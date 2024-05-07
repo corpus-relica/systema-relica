@@ -73,8 +73,8 @@ services:
     ports:
       - "3000:3000"
     volumes:
-      - ./packages/archivist:/app
-      - /app/node_modules
+      - ./packages/archivist:/usr/src/app/packages/archivist
+      - /usr/src/app/packages/archivist/node_modules
     restart: always
     command: ["npm", "run", "start:dev"]
     depends_on:
