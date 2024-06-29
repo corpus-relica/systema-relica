@@ -11,6 +11,15 @@ import Divider from "@mui/material/Divider";
 
 import { sockSendCC } from "../../socket";
 
+const SH = "SH";
+const SHOW_CLASSIFIED = "show classified";
+const SHOW_ALL = "show 'all'";
+const SHOW_SUBTYPES = "show subtypes";
+const SHOW_SUBTYPES_CONE = "show subtypes cone";
+const REM_THIS = "rem this";
+const REM_SUBTYPES_R = "rem subtypes(r)";
+const DELETE_THIS = "delete this!";
+
 interface KindContextMenuProps {
   uid: number;
   open: boolean;
@@ -32,29 +41,31 @@ const KindContextMenu: React.FC<KindContextMenuProps> = (props) => {
       const value = e.currentTarget.getAttribute("value");
       console.log(`Clicked item with value: ${value}`);
       switch (value) {
-        case "SH":
+        case SH:
           sockSendCC("user", "getSpecializationHierarchy", { uid });
           handleClose();
           break;
-        case "show classified":
+        case SHOW_CLASSIFIED:
           // queryClassified();
           break;
-        case "show 'all'":
+        case SHOW_ALL:
+          sockSendCC("user", "getAllRelatedFacts", { uid });
+          handleClose();
           // queryOmni();
           break;
-        case "show subtypes":
+        case SHOW_SUBTYPES:
           // querySubtypes();
           break;
-        case "show subtypes cone":
+        case SHOW_SUBTYPES_CONE:
           // querySubtypesCone();
           break;
-        case "rem this":
+        case REM_THIS:
           // removeEntity();
           break;
-        case "rem subtypes(r)":
+        case REM_SUBTYPES_R:
           // removeEntitySubtypesRecursive();
           break;
-        case "delete this!":
+        case DELETE_THIS:
           // setUidToDelete(uid);
           // setWarnIsOpen(true);
           break;
@@ -92,15 +103,19 @@ const KindContextMenu: React.FC<KindContextMenuProps> = (props) => {
       <MenuItem value="SH" onClick={handleItemClick}>
         SH
       </MenuItem>
-      <MenuItem value="show classified">show classified</MenuItem>
-      <MenuItem value="show 'all'">show 'all'</MenuItem>
-      <MenuItem value="show subtypes">show subtypes</MenuItem>
-      <MenuItem value="show subtypes cone">show subtypes cone</MenuItem>
+      <MenuItem value={SHOW_CLASSIFIED} disabled>
+        show classified
+      </MenuItem>
+      <MenuItem value={SHOW_ALL} onClick={handleItemClick}>
+        show 'all'
+      </MenuItem>
+      <MenuItem value={SHOW_SUBTYPES}>show subtypes</MenuItem>
+      <MenuItem value={SHOW_SUBTYPES_CONE}>show subtypes cone</MenuItem>
       <Divider />
-      <MenuItem value="rem this">rem this</MenuItem>
-      <MenuItem value="rem subtypes(r)">rem subtypes(r)</MenuItem>
+      <MenuItem value={REM_THIS}>rem this</MenuItem>
+      <MenuItem value={REM_SUBTYPES_R}>rem subtypes(r)</MenuItem>
       <Divider />
-      <MenuItem value="delete this!" className={menuItemClassName}>
+      <MenuItem value={DELETE_THIS} className={menuItemClassName}>
         delete this!
       </MenuItem>
     </Menu>
