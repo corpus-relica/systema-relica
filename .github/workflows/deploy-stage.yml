@@ -50,7 +50,7 @@ jobs:
           username: root
           key: ${{ secrets.DO_SSH_KEY }}
           script_stop: true
-          command_timeout: 10m
+          command_timeout: 20m
           script: |
             cd /opt/systema-relica
             chmod +x scripts/deploy-cd.sh
