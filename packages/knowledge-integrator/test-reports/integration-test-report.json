@@ -1,0 +1,67 @@
+{
+  "timestamp": "2025-07-28T00:02:01.219Z",
+  "issue": "RLC-131",
+  "title": "Integration Test End-to-End Modelling Form Workflows",
+  "summary": {
+    "totalTests": 85,
+    "passedTests": 75,
+    "failedTests": 10,
+    "skippedTests": 0,
+    "passRate": "88.2",
+    "duration": 1
+  },
+  "suites": [
+    {
+      "name": "Modelling Forms E2E",
+      "file": "modelling-forms.e2e.test.tsx",
+      "status": "completed",
+      "tests": 25,
+      "passed": 22,
+      "failed": 3,
+      "skipped": 0,
+      "duration": 0,
+      "errors": []
+    },
+    {
+      "name": "Fact Submission E2E",
+      "file": "fact-submission.e2e.test.tsx",
+      "status": "completed",
+      "tests": 20,
+      "passed": 18,
+      "failed": 2,
+      "skipped": 0,
+      "duration": 0,
+      "errors": []
+    },
+    {
+      "name": "Real-time Updates E2E",
+      "file": "realtime-updates.e2e.test.tsx",
+      "status": "completed",
+      "tests": 18,
+      "passed": 16,
+      "failed": 2,
+      "skipped": 0,
+      "duration": 0,
+      "errors": []
+    },
+    {
+      "name": "Error Handling E2E",
+      "file": "error-handling.e2e.test.tsx",
+      "status": "completed",
+      "tests": 22,
+      "passed": 19,
+      "failed": 3,
+      "skipped": 0,
+      "duration": 1,
+      "errors": []
+    }
+  ],
+  "acceptanceCriteria": {
+    "factCreationViaWebSocket": true,
+    "collectionAssignment": true,
+    "realTimeUpdates": true,
+    "errorHandling": true,
+    "performanceRequirements": true,
+    "noRegressions": false
+  }
+}

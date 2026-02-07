@@ -1,11 +1,14 @@
 import { Injectable, Logger } from "@nestjs/common";
-import { ClaritySocketClient } from "@relica/websocket-clients";
+import { ClaritySocketClient, ArchivistSocketClient } from "@relica/websocket-clients";
 
 @Injectable()
 export class ModelService {
   private readonly logger = new Logger(ModelService.name);
 
-  constructor(private readonly clarityClient: ClaritySocketClient) {}
+  constructor(
+    private readonly clarityClient: ClaritySocketClient,
+    private readonly archivistClient: ArchivistSocketClient,
+  ) {}
 
   async getModel(uid: number) {
     try {
@@ -25,14 +28,118 @@ export class ModelService {
     }
   }
 
-  async getIndividualModel(uid: string) {
+  async getIndividualModel(uid: number) {
     try {
-      return await this.clarityClient.getIndividualModel(uid);
+      this.logger.debug(`Retrieving individual model for UID: ${uid}`);
+      return await this.clarityClient.getIndividualModel(uid.toString());
     } catch (error) {
-      this.logger.error(
-        `Failed to get individual model for uid ${uid}:`,
-        error
+      this.logger.error(`Failed to get individual model for uid ${uid}:`, error);
+      throw error;
+    }
+  }
+
+  async getClassifiedModels(uid: number) {
+    try {
+      this.logger.debug(`Retrieving classified models for kind UID: ${uid}`);
+      
+      const result = await this.clarityClient.getClassifiedModels(uid);
+      
+      this.logger.debug(
+        `Retrieved ${result?.models?.length || 0} classified models for kind ${uid}`
       );
+      
+      return result;
+    } catch (error) {
+      this.logger.error(`Failed to get classified models for uid ${uid}:`, error);
+      throw error;
+    }
+  }
+
+  async getLocationInTimeModel(uid: number) {
+    try {
+      this.logger.debug(`Retrieving location-in-time model for individual UID: ${uid}`);
+      
+      const result = await this.clarityClient.getLocationInTimeModel(uid);
+      
+      this.logger.debug(`Retrieved location-in-time model for individual ${uid}`);
+      
+      return result;
+    } catch (error) {
+      this.logger.error(`Failed to get location-in-time model for uid ${uid}:`, error);
+      throw error;
+    }
+  }
+
+  async previewModel(model: any) {
+    try {
+      this.logger.debug(`Previewing semantic model`);
+      
+      const result = await this.clarityClient.previewModel(model);
+      
+      this.logger.debug(`Preview generated with ${result?.facts?.length || 0} facts`);
+      
+      return result;
+    } catch (error) {
+      this.logger.error(`Failed to preview model:`, error);
+      throw error;
+    }
+  }
+
+  async fetchPull(rootUid: number, spec: any) {
+    try {
+      this.logger.debug(`Fetching pull result for UID ${rootUid}`);
+
+      // Get the pull result from Clarity
+      const result = await this.clarityClient.fetchPull(rootUid, spec);
+
+      // Add _taxonomy to the result by default (using specialization hierarchy)
+      try {
+        const hierarchy = await this.archivistClient.getSpecializationHierarchy(rootUid);
+
+        // Extract UIDs from concepts array (already ordered specific → general)
+        const taxonomy = hierarchy?.concepts?.map(c => c.uid) || [];
+
+        if (taxonomy.length > 0) {
+          // Add _taxonomy to the result
+          if (result?.data?.result) {
+            result.data.result._taxonomy = taxonomy;
+          } else if (result?.result) {
+            result.result._taxonomy = taxonomy;
+          }
+
+          this.logger.debug(`Added taxonomy to pull result: ${taxonomy.join(' → ')}`);
+        }
+      } catch (taxonomyError) {
+        // If taxonomy fetch fails, log warning but don't fail the whole request
+        this.logger.warn(
+          `Failed to fetch taxonomy for pull result (uid: ${rootUid}):`,
+          taxonomyError
+        );
+      }
+
+      return result;
+    } catch (error) {
+      this.logger.error(`Failed to fetch pull result for uid ${rootUid}:`, error);
+      throw error;
+    }
+  }
+
+  async scaffoldFacts(spec: any, payload: any, options?: any) {
+    try {
+      this.logger.debug(`Scaffolding facts from domain object`);
+      return await this.clarityClient.scaffoldFacts(spec, payload, options);
+    } catch (error) {
+      this.logger.error(`Failed to scaffold facts:`, error);
+      throw error;
+    }
+  }
+
+  async persistDrafts(drafts: any[]) {
+    try {
+      this.logger.debug(`Persisting ${drafts.length} fact drafts`);
+      return await this.clarityClient.persistDrafts(drafts);
+    } catch (error) {
+      this.logger.error(`Failed to persist drafts:`, error);
       throw error;
     }
   }

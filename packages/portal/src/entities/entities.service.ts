@@ -42,4 +42,26 @@ export class EntitiesService {
       throw error;
     }
   }
+
+  async deleteEntities(uids: number[]) {
+    try {
+      return await this.archivistClient.deleteEntities(uids);
+    } catch (error) {
+      this.logger.error(`Failed to delete entities with UIDs ${uids.join(", ")}:`, error);
+      throw error;
+    }
+  }
+
+  async getSpecializationHierarchy(uid: number) {
+    try {
+      this.logger.debug(`Retrieving specialization hierarchy for UID: ${uid}`);
+      return await this.archivistClient.getSpecializationHierarchy(uid);
+    } catch (error) {
+      this.logger.error(
+        `Failed to get specialization hierarchy for uid ${uid}:`,
+        error
+      );
+      throw error;
+    }
+  }
 }

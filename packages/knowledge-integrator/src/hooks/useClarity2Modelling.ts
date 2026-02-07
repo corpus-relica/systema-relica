@@ -1,0 +1,690 @@
+import { useState, useCallback } from "react";
+import { portalWs } from "../socket";
+import { ClarityActions } from "@relica/websocket-contracts";
+import type {
+  KindOfPhysicalObject,
+  KindOfAspect,
+  KindOfRole,
+  KindOfRelation,
+  KindOfOccurrence,
+} from "@relica/types";
+
+/**
+ * Reusable hook for Clarity2 modelling operations
+ * Now quintessential schema aware - maps directly to @relica/types schemas
+ *
+ * @param modelType - The type of model being created/previewed
+ * @returns Object with preview state and operations
+ */
+export const useClarity2Modelling = (modelType: string) => {
+  const [preview, setPreview] = useState<any>(null);
+  const [previewFacts, setPreviewFacts] = useState<any[]>([]); // Store facts from preview
+  const [isPreviewLoading, setIsPreviewLoading] = useState(false);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+
+  /**
+   * Generate preview of facts without persistence
+   */
+  const generatePreview = useCallback(
+    async (formValues: any) => {
+      const model = mapFormToModel(formValues, modelType);
+      setIsPreviewLoading(true);
+      setPreviewError(null);
+
+      try {
+        const result = await portalWs.sendRequest(
+          ClarityActions.PREVIEW_MODEL,
+          {
+            model,
+          }
+        );
+
+        const facts = result.preview?.facts || [];
+        setPreview(result.preview || null);
+        console.log("Preview generation result:", facts);
+        setPreviewFacts(facts); // Store facts for later persistence
+        return facts;
+
+        // // Handle both wrapped and unwrapped response formats
+        // if (result.success && result.data) {
+        //   // Standard wrapped format
+        //   setPreview(result.data.preview);
+        //   return result.data.preview.facts || [];
+        // } else if (result.modelType && result.facts) {
+        //   // Direct format from Clarity service
+        //   setPreview(result);
+        //   return result.facts || [];
+        // } else {
+        //   const error = result.error || "Failed to generate preview";
+        //   setPreviewError(error);
+        //   console.error("Preview generation failed:", error);
+        //   return [];
+        // }
+      } catch (error) {
+        const errorMessage =
+          error instanceof Error ? error.message : "Preview generation failed";
+        setPreviewError(errorMessage);
+        console.error("Preview generation error:", error);
+        return [];
+      } finally {
+        setIsPreviewLoading(false);
+      }
+    },
+    [modelType]
+  );
+
+  /**
+   * Submit the internally stored preview facts for persistence
+   * Uses facts that were generated and stored by generatePreview
+   */
+  const submitModel = useCallback(
+    async (formValues: any) => {
+      console.log("Submitting facts:", previewFacts);
+
+      // Validate we have facts to persist
+      if (!previewFacts || previewFacts.length === 0) {
+        setSubmitError("No facts to persist. Please generate preview first.");
+        throw new Error("No facts to persist");
+      }
+
+      setIsSubmitting(true);
+      setSubmitError(null);
+
+      try {
+        const result = await portalWs.sendRequest(
+          ClarityActions.PERSIST_FACTS,
+          {
+            facts: previewFacts,
+            options: {
+              collection: formValues.collection?.name || "Generated Models",
+              returnFullFacts: false,
+            },
+          }
+        );
+
+        // Handle response from PERSIST_FACTS action
+        if (result.success && result.data) {
+          // Standard wrapped format with facts
+          console.log("Facts persisted successfully:", result.data);
+          // Clear preview after successful persistence
+          setPreviewFacts([]);
+          return result.data;
+        } else if (result.facts && result.factIds) {
+          // Direct format from Clarity service (unwrapped)
+          console.log("Facts persisted successfully:", result);
+          setPreviewFacts([]);
+          return result;
+        } else {
+          const error = result.error || "Failed to persist facts";
+          setSubmitError(error);
+          throw new Error(error);
+        }
+      } catch (error) {
+        const errorMessage =
+          error instanceof Error ? error.message : "Model creation failed";
+        setSubmitError(errorMessage);
+        console.error("Model submission error:", error);
+        throw error;
+      } finally {
+        setIsSubmitting(false);
+      }
+    },
+    [previewFacts]
+  );
+
+  /**
+   * Clear preview state
+   */
+  const clearPreview = useCallback(() => {
+    setPreview(null);
+    setPreviewFacts([]);
+    setPreviewError(null);
+  }, []);
+
+  /**
+   * Clear all errors
+   */
+  const clearErrors = useCallback(() => {
+    setPreviewError(null);
+    setSubmitError(null);
+  }, []);
+
+  return {
+    // Preview state
+    preview,
+    previewFacts, // Expose stored facts for debugging/validation
+    isPreviewLoading,
+    previewError,
+
+    // Submit state
+    isSubmitting,
+    submitError,
+
+    // Operations
+    generatePreview,
+    submitModel,
+    clearPreview,
+    clearErrors,
+  };
+};
+
+/**
+ * Map form values to quintessential semantic model structure
+ * Direct mapping to @relica/types schema structures
+ */
+export const mapFormToModel = (values: any, type: string) => {
+  switch (type) {
+    case "binary-fact":
+      return {
+        modelType: "binary-fact",
+        lh_object: values.lh_object,
+        rel_type: values.rel_type,
+        rh_object: values.rh_object,
+        collection: values.collection,
+      };
+
+    case "classification":
+      return {
+        modelType: "classification",
+        name: values.name,
+        definition: values.definition,
+        kindUid: values.kind.lh_object_uid,
+        kindName: values.kind.lh_object_name,
+        collection: values.collection,
+      };
+
+    case "date":
+      return {
+        modelType: "date",
+        dateValue: values.date,
+        collection: values.collection,
+      };
+
+    case "collection":
+      return {
+        modelType: "collection",
+        name: values.name,
+        description: values.description,
+        collection: values.collection,
+      };
+
+    case "aspect":
+      // Map to KindOfAspect schema structure
+      return {
+        modelType: "aspect",
+        uid: values.uid || 1,
+        name: values.name,
+        nature: "kind" as const,
+        category: "aspect" as const,
+        definitions: values.definition ? [values.definition] : [],
+        supertypes: values.supertype?.lh_object_uid
+          ? [values.supertype.lh_object_uid]
+          : [],
+        // Additional form fields for processing
+        possessors: values.possessors || [],
+        qualifications: values.qualifications || [],
+        collection: values.collection,
+      };
+
+    case "role":
+      // Map to KindOfRole schema structure
+      return {
+        modelType: "role",
+        uid: values.uid || 1,
+        name: values.name,
+        nature: "kind" as const,
+        category: "role" as const,
+        definitions: values.definition ? [values.definition] : [],
+        supertypes: values.supertype?.lh_object_uid
+          ? [values.supertype.lh_object_uid]
+          : [],
+        // Additional form fields for processing
+        definitiveRolePlayers: values.definitiveRolePlayers || [],
+        possibleRolePlayers: values.possibleRolePlayers || [],
+        requiringRelations: values.requiringRelations || [],
+        collection: values.collection,
+      };
+
+    case "qualitative-aspect":
+      // Map to QualitativeAspect schema structure (a KIND, not individual)
+      // Creates a kind of qualitative aspect that qualifies a conceptual aspect
+      return {
+        modelType: "qualitative-aspect",
+        uid: values.uid || 1, // Temp UID for this KIND
+        name: values.name,
+        nature: "kind" as const, // This is a KIND, not an individual
+        category: "aspect" as const,
+        type: "qualitative",
+        supertypes: [values.aspectType?.lh_object_uid],
+        conceptual_aspect: values.aspectType?.lh_object_uid || null,
+        // conceptual_aspect_name: values.aspectType?.lh_object_name,
+        definitions: values.content ? [values.content] : [],
+        value: values.content, // The actual information content
+        defined_possessors: values.applicableTo?.lh_object_uid
+          ? [values.applicableTo.lh_object_uid]
+          : undefined,
+        // defined_possessors_names: values.applicableTo?.lh_object_name
+        //   ? [values.applicableTo.lh_object_name]
+        //   : undefined,
+        meta: {
+          collection: values.collection.uid,
+        },
+      };
+
+    case "kind-of-physical-object":
+      // Full KindOfPhysicalObject schema mapping with new structure
+      const physicalObjectModel: Partial<KindOfPhysicalObject> & {
+        modelType: string;
+        collection: any;
+      } = {
+        modelType: type,
+        uid: values.uid,
+        name: values.name,
+        nature: "kind" as const,
+        category: "physical-object" as const,
+        definitions: values.definitions || [],
+        supertypes: values.supertypes || [],
+
+        // DEFINING characteristics (essential to this kind)
+        defining_qualitative_aspects: values.defining_qualitative_aspects || [],
+        defining_components: values.defining_components || [],
+        defining_involvements: values.defining_involvements || [],
+        defining_roles: values.defining_roles || [],
+
+        // POSSIBLE characteristics (can be associated)
+        possible_aspects: values.possible_aspects || [],
+        possible_components: values.possible_components || [],
+        possible_connections: values.possible_connections || [],
+        possible_involvements: values.possible_involvements || [],
+        possible_roles: values.possible_roles || [],
+
+        // Note: possible_compositions and possible_connected are in schema
+        // but not included in form (object-centric focus)
+
+        // Alternative names from EntityBaseSchema
+        alt_names: {
+          synonyms: values.synonyms || [],
+          abbrevs: values.abbreviations || [],
+          codes: values.codes || [],
+          inverses: values.inverses || [],
+        },
+
+        meta: {
+          // Additional metadata for processing
+          collection: values.collection,
+        },
+      };
+
+      // Legacy support: Map intrinsic aspects to defining_qualitative_aspects if present
+      // if (values.intrinsicAspects && values.intrinsicAspects.length > 0) {
+      //   physicalObjectModel.defining_qualitative_aspects =
+      //     values.intrinsicAspects.map((aspect: any) => ({
+      //       uid: aspect.uid || Math.floor(Math.random() * 1000000),
+      //       name: aspect.name || "",
+      //       nature: "kind" as const,
+      //       category: "aspect" as const,
+      //       definitions: aspect.definition ? [aspect.definition] : [],
+      //       supertypes: aspect.supertypeIntrinsicAspect?.lh_object_uid
+      //         ? [aspect.supertypeIntrinsicAspect.lh_object_uid]
+      //         : [790229], // Default to aspect
+      //     }));
+      // }
+
+      return physicalObjectModel;
+
+    case "individual-physical-object":
+      // Individual Physical Object mapping
+      return {
+        modelType: type,
+        uid: values.uid,
+        name: values.name,
+        nature: "individual" as const,
+        category: "physical-object" as const,
+        classifiers: values.classifiers || [],
+
+        // Individual-specific properties
+        aspects: values.aspects || [],
+        involvements: values.involvements || [],
+        roles: values.roles || [],
+
+        // composition
+
+        // connection
+
+        // Alternative names from EntityBaseSchema
+        alt_names: {
+          synonyms: values.synonyms || [],
+          abbrevs: values.abbreviations || [],
+          codes: values.codes || [],
+          inverses: values.inverses || [],
+        },
+
+        meta: {
+          collection: values.collection,
+        },
+      };
+
+    case "kind-of-aspect":
+      // Kind of Aspect mapping
+      return {
+        modelType: type,
+        uid: values.uid,
+        name: values.name,
+        nature: "kind" as const,
+        category: "aspect" as const,
+        definitions: values.definitions || [],
+        supertypes: values.supertypes || [],
+
+        // Alternative names
+        synonyms: values.synonyms || [],
+        abbreviations: values.abbreviations || [],
+        codes: values.codes || [],
+        inverses: values.inverses || [],
+
+        collection: values.collection,
+      };
+
+    case "individual-aspect":
+      // Individual Aspect mapping
+      return {
+        modelType: type,
+        uid: values.uid,
+        name: values.name,
+        nature: "individual" as const,
+        category: "aspect" as const,
+        classifiers: values.classifiers || [],
+        possessed_by: values.possessed_by || [],
+        qualification_value: values.qualification_value || null,
+
+        // Alternative names
+        synonyms: values.synonyms || [],
+        abbreviations: values.abbreviations || [],
+        codes: values.codes || [],
+        inverses: values.inverses || [],
+
+        collection: values.collection,
+      };
+
+    case "kind-of-role":
+      // Kind of Role mapping with new schema fields
+      return {
+        modelType: type,
+        uid: values.uid,
+        name: values.name,
+        nature: "kind" as const,
+        category: "role" as const,
+        definitions: values.definitions || [],
+        supertypes: values.supertypes || [],
+
+        // Role-specific fields from new schema
+        requiring_relations: values.requiring_relations || [],
+        defined_role_players: values.defined_role_players || [],
+        possible_role_players: values.possible_role_players || [],
+
+        // Alternative names
+        alt_names: {
+          synonyms: values.synonyms || [],
+          abbrevs: values.abbreviations || [],
+          codes: values.codes || [],
+          inverses: values.inverses || [],
+        },
+
+        meta: {
+          collection: values.collection,
+        },
+      };
+
+    case "kind-of-occurrence":
+      // Kind of Occurrence mapping with new schema fields
+      return {
+        modelType: type,
+        uid: values.uid,
+        name: values.name,
+        nature: "kind" as const,
+        category: "occurrence" as const,
+        definitions: values.definitions || [],
+        supertypes: values.supertypes || [],
+
+        // DEFINING characteristics
+        defining_qualitative_aspects: values.defining_qualitative_aspects || [],
+        defining_components: values.defining_components || [],
+        defining_involvements: values.defining_involvements || [], // Nested array of tuples
+
+        // POSSIBLE characteristics
+        possible_involvements: values.possible_involvements || [], // Nested array of tuples
+        possible_period_of_occurrence:
+          values.possible_period_of_occurrence || null,
+        possible_place_of_occurrence:
+          values.possible_place_of_occurrence || null,
+
+        // Alternative names
+        alt_names: {
+          synonyms: values.synonyms || [],
+          abbrevs: values.abbreviations || [],
+          codes: values.codes || [],
+          inverses: values.inverses || [],
+        },
+
+        meta: {
+          collection: values.collection,
+        },
+      };
+
+    case "individual-occurrence":
+      // Individual Occurrence mapping with new schema fields
+      return {
+        modelType: type,
+        uid: values.uid,
+        name: values.name,
+        nature: "individual" as const,
+        category: "occurrence" as const,
+        classifiers: values.classifiers || [],
+
+        // Composition fields
+        components: values.components || [],
+        composed: values.composed || [],
+
+        // Temporal chain fields
+        previous_occurrences: values.previous_occurrences || [],
+        next_occurrences: values.next_occurrences || [],
+
+        // Involvements (nested array of tuples)
+        involved: values.involved || [],
+
+        // Temporal and spatial context
+        period_of_occurrence: values.period_of_occurrence || null,
+        place_of_occurrence: values.place_of_occurrence || null,
+
+        // Alternative names
+        alt_names: {
+          synonyms: values.synonyms || [],
+          abbrevs: values.abbreviations || [],
+          codes: values.codes || [],
+          inverses: values.inverses || [],
+        },
+
+        meta: {
+          collection: values.collection.uid,
+        },
+      };
+
+    case "individual-role":
+      // Individual Role mapping (rarely used)
+      return {
+        modelType: type,
+        uid: values.uid,
+        name: values.name,
+        nature: "individual" as const,
+        category: "role" as const,
+        classifiers: values.classifiers || [],
+
+        // Alternative names
+        synonyms: values.synonyms || [],
+        abbreviations: values.abbreviations || [],
+        codes: values.codes || [],
+        inverses: values.inverses || [],
+
+        collection: values.collection,
+      };
+
+    case "individual-relation":
+      // Individual Relation mapping with new schema fields
+      return {
+        modelType: type,
+        uid: values.uid,
+        name: values.name,
+        nature: "individual" as const,
+        category: "relation" as const,
+        classifiers: values.classifiers || [],
+
+        // Relation participants from new schema
+        lh_object: values.lh_object || null,
+        role1: values.role1 || null,
+        rel_type: values.rel_type || null,
+        rh_object: values.rh_object || null,
+        role2: values.role2 || null,
+
+        // Alternative names
+        alt_names: {
+          synonyms: values.synonyms || [],
+          abbrevs: values.abbreviations || [],
+          codes: values.codes || [],
+          inverses: values.inverses || [],
+        },
+
+        meta: {
+          collection: values.collection,
+        },
+      };
+
+    case "physical-object":
+      // Handle legacy physical object format for backward compatibility
+      return {
+        modelType: type,
+        uid: values.uid,
+        name: values.name,
+        nature: type.includes("individual")
+          ? ("individual" as const)
+          : ("kind" as const),
+        category: "physical-object" as const,
+        definitions: values.definition ? [values.definition] : [],
+        supertypes: values.supertype?.lh_object_uid
+          ? [values.supertype.lh_object_uid]
+          : [],
+        // Legacy fields maintained for processing
+        languageUid: values.languageUid,
+        language: values.language,
+        languageCommunityUid: values.languageCommunityUid,
+        languageCommunity: values.languageCommunity,
+        synonyms: values.synonyms || [],
+        abbreviations: values.abbreviations || [],
+        codes: values.codes || [],
+        intrinsicAspects: values.intrinsicAspects || [],
+        func: values.func,
+        part: values.part,
+        collection: values.collection,
+      };
+
+    case "kind-of-relation":
+      // Map to KindOfRelation schema structure with new fields
+      return {
+        modelType: type,
+        uid: values.uid,
+        name: values.name,
+        nature: "kind" as const,
+        category: "relation" as const,
+        definitions: values.definitions || [],
+        supertypes: values.supertypes || [],
+
+        // Required roles from new schema
+        required_role1: values.required_role1 || null,
+        required_role2: values.required_role2 || null,
+
+        // Alternative names
+        alt_names: {
+          synonyms: values.synonyms || [],
+          abbrevs: values.abbreviations || [],
+          codes: values.codes || [],
+          inverses: values.inverses || [],
+        },
+
+        meta: {
+          collection: values.collection,
+        },
+
+        // Legacy fields for backward compatibility if needed
+        isRealized: values.isRealized || false,
+        realizedRequiredRole1: values.realizedRequiredRole1,
+        realizedRequiredRole1Name: values.realizedRequiredRole1Name,
+        realizedRequiredRole1Definition: values.realizedRequiredRole1Definition,
+        realizedRequiredRole1Supertype: values.realizedRequiredRole1Supertype,
+        realizedRequiredRole1RolePlayer: values.realizedRequiredRole1RolePlayer,
+        realizedRequiredRole2: values.realizedRequiredRole2,
+        realizedRequiredRole2Name: values.realizedRequiredRole2Name,
+        realizedRequiredRole2Definition: values.realizedRequiredRole2Definition,
+        realizedRequiredRole2Supertype: values.realizedRequiredRole2Supertype,
+        realizedRequiredRole2RolePlayer: values.realizedRequiredRole2RolePlayer,
+        conceptualRequiredRole1: values.conceptualRequiredRole1,
+        conceptualRequiredRole1Name: values.conceptualRequiredRole1Name,
+        conceptualRequiredRole1Definition:
+          values.conceptualRequiredRole1Definition,
+        conceptualRequiredRole1Supertype:
+          values.conceptualRequiredRole1Supertype,
+        conceptualRequiredRole1RolePlayer:
+          values.conceptualRequiredRole1RolePlayer,
+        conceptualRequiredRole2: values.conceptualRequiredRole2,
+        conceptualRequiredRole2Name: values.conceptualRequiredRole2Name,
+        conceptualRequiredRole2Definition:
+          values.conceptualRequiredRole2Definition,
+        conceptualRequiredRole2Supertype:
+          values.conceptualRequiredRole2Supertype,
+        conceptualRequiredRole2RolePlayer:
+          values.conceptualRequiredRole2RolePlayer,
+        conceptualRelation: values.conceptualRelation,
+        collection: values.collection,
+      };
+
+    case "relation":
+      // Generic relation - determine nature from context
+      return {
+        modelType: type,
+        uid: values.uid,
+        name: values.name,
+        nature: values.nature || ("kind" as const),
+        category: "relation" as const,
+        definitions: values.definition ? [values.definition] : [],
+        supertypes: values.supertype?.lh_object_uid
+          ? [values.supertype.lh_object_uid]
+          : [],
+        collection: values.collection,
+      };
+
+    case "occurrence":
+      // Generic occurrence - determine nature from context
+      return {
+        modelType: type,
+        uid: values.uid,
+        name: values.name,
+        nature: values.nature || ("kind" as const),
+        category: "occurrence" as const,
+        definitions: values.definition ? [values.definition] : [],
+        supertypes: values.supertype?.lh_object_uid
+          ? [values.supertype.lh_object_uid]
+          : [],
+        involvements: values.involvements || [],
+        temporalContext: values.temporalContext,
+        locationContext: values.locationContext,
+        collection: values.collection,
+      };
+
+    default:
+      // Fallback for unknown types - pass through as-is
+      return {
+        modelType: type,
+        ...values,
+      };
+  }
+};

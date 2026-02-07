@@ -1,0 +1,392 @@
+import React, { useState } from "react";
+import { Box, Typography, Stack, Button, IconButton } from "@mui/material";
+import {
+  Edit as EditIcon,
+  Delete as DeleteIcon,
+  CheckCircle as ValidateIcon,
+  Close as CloseIcon,
+} from "@mui/icons-material";
+import { useStore } from "react-admin";
+import {
+  PanelChrome,
+  FactTriple,
+  UIDChip,
+  ValidationIndicator,
+  PropertyList,
+  CollectionDropdown,
+  DefinitionDisplay,
+  RelatedFactsTable,
+} from "../../shared";
+import {
+  useFactDetails,
+  useFactValidation,
+  useRelatedFacts,
+} from "../../hooks";
+import {
+  useAllCollections,
+  useFactCollectionMutation,
+} from "../../hooks/useCollections";
+import { FactActions } from "@relica/websocket-contracts";
+import { Fact } from "@relica/types";
+
+/**
+ * FactPanel displays comprehensive details when a user selects an edge (fact) in the graph view.
+ *
+ * Layout:
+ * ├── Header: Fact UID, relation type, validation status
+ * ├── Fact Triple: LH → REL → RH (clickable navigation)
+ * ├── Metadata Section: dates, creator, status
+ * ├── Collection Assignment: current + inline editor
+ * ├── Partial Definition: editable text
+ * ├── Related Facts: other facts in context
+ * └── Actions: edit, delete, validate, move collection
+ */
+export const FactPanel: React.FC = () => {
+  // Get selected fact UID from selection state
+  const [selectedEdges] = useStore("selectedEdges", []);
+  const [selectedEdge] = useStore("selectedEdge");
+
+  // Use the single selected edge (priority: selectedEdge > selectedEdges[0])
+  const factUid = selectedEdge || selectedEdges[0] || null;
+
+  // Fetch fact details
+  const { data: fact, isLoading, error } = useFactDetails(factUid);
+
+  console.log("$$$$$$$$$$$$$ FACT PANEL FACT UID $$$$$$$$$$$$$$", factUid);
+  console.log(fact);
+
+  // Fetch fact validation status
+  const { data: validation } = useFactValidation(fact);
+
+  // Fetch related facts
+  const { data: relatedFacts = [] } = useRelatedFacts(fact);
+
+  // Collection management hooks
+  const { data: allCollections = [] } = useAllCollections();
+  const { updateFactCollection, isUpdating } = useFactCollectionMutation();
+
+  // Local state for editing modes
+  const [editingDefinition, setEditingDefinition] = useState(false);
+
+  // Handle panel close
+  const handleClose = () => {
+    // Clear selection - will trigger panel route to NONE
+    // Note: This would typically interact with the graph component
+    console.log("Close fact panel");
+  };
+
+  // Handle entity navigation
+  const handleEntityClick = (uid: number) => {
+    console.log("Navigate to entity:", uid);
+    // TODO: Implement entity navigation
+  };
+
+  // Handle fact actions
+  const handleEdit = () => {
+    console.log("Edit fact:", factUid);
+    // TODO: Implement fact editing
+  };
+
+  const handleDelete = () => {
+    console.log("Delete fact:", factUid);
+    // TODO: Implement fact deletion using FactActions.DELETE
+  };
+
+  const handleValidate = async () => {
+    if (!fact) return;
+    console.log("Validate fact:", factUid);
+    // Validation is handled by useFactValidation hook
+  };
+
+  // Handle definition update
+  const handleDefinitionUpdate = (
+    factUid: number,
+    partial: string,
+    full: string
+  ) => {
+    console.log("Update definition for fact:", factUid, { partial, full });
+    // TODO: Implement definition update using FactActions.UPDATE
+  };
+
+  // Handle collection change - simplified for dropdown
+  const handleCollectionChange = (collectionUid: number | null) => {
+    if (!fact || !factUid) return;
+
+    if (collectionUid === null) {
+      // Remove collection
+      updateFactCollection({
+        factUid: factUid,
+        collectionUid: null,
+        collectionName: null,
+      });
+    } else {
+      // Find the collection name and assign
+      const collection = allCollections.find((c) => c.uid === collectionUid);
+      if (!collection) {
+        console.error("Collection not found:", collectionUid);
+        return;
+      }
+
+      updateFactCollection({
+        factUid: factUid,
+        collectionUid: collectionUid,
+        collectionName: collection.name,
+      });
+    }
+  };
+
+  // Loading state
+  if (isLoading) {
+    return (
+      <PanelChrome title="Fact Details" subtitle="Loading...">
+        <Box sx={{ p: 2 }}>
+          <Typography>Loading fact details...</Typography>
+        </Box>
+      </PanelChrome>
+    );
+  }
+
+  // Error state
+  if (error) {
+    return (
+      <PanelChrome title="Fact Details" subtitle="Error" onClose={handleClose}>
+        <Box sx={{ p: 2 }}>
+          <Typography color="error">
+            Error loading fact details: {error.message}
+          </Typography>
+        </Box>
+      </PanelChrome>
+    );
+  }
+
+  // No fact selected
+  if (!factUid || !fact) {
+    return (
+      <PanelChrome
+        title="Fact Details"
+        subtitle="No fact selected"
+        onClose={handleClose}
+      >
+        <Box sx={{ p: 2 }}>
+          <Typography>No fact selected</Typography>
+        </Box>
+      </PanelChrome>
+    );
+  }
+
+  // Build fact as typed object for components
+  const typedFact = fact as Fact;
+
+  // Prepare data for shared components
+  const factTripleData = {
+    leftEntity: {
+      uid: typedFact.lh_object_uid,
+      name: typedFact.lh_object_name || `Entity ${typedFact.lh_object_uid}`,
+    },
+    relation: {
+      uid: typedFact.rel_type_uid,
+      name: typedFact.rel_type_name || `Relation ${typedFact.rel_type_uid}`,
+    },
+    rightEntity: {
+      uid: typedFact.rh_object_uid,
+      name: typedFact.rh_object_name || `Entity ${typedFact.rh_object_uid}`,
+    },
+    factUid: typedFact.fact_uid,
+  };
+
+  const properties = [
+    { key: "Fact UID", value: typedFact.fact_uid, type: "uid" as const },
+    {
+      key: "Relation Type",
+      value: typedFact.rel_type_name || "Unknown",
+      type: "text" as const,
+    },
+    {
+      key: "Author",
+      value: typedFact.author || "Unknown",
+      type: "text" as const,
+    },
+    {
+      key: "Created",
+      value: typedFact.effective_from || "Unknown",
+      type: "text" as const,
+    },
+    {
+      key: "Last Modified",
+      value: typedFact.latest_update || "Unknown",
+      type: "text" as const,
+    },
+    {
+      key: "Approval Status",
+      value: typedFact.approval_status || "Pending",
+      type: "text" as const,
+    },
+  ].filter((p) => p.value !== undefined);
+
+  // Get the currently selected collection UID
+  const selectedCollectionUid = typedFact.collection_uid || null;
+
+  const definitions = [
+    {
+      fact_uid: typedFact.fact_uid,
+      partial_definition: typedFact.partial_definition || "",
+      full_definition: typedFact.full_definition || "",
+    },
+  ];
+
+  // Determine validation status for UI
+  const getValidationStatus = ():
+    | "loading"
+    | "success"
+    | "error"
+    | "warning" => {
+    if (!validation) return "loading";
+    return validation.valid ? "success" : "error";
+  };
+
+  // Action buttons for panel header
+  const headerActions = [
+    <ValidationIndicator
+      key="validation"
+      status={getValidationStatus()}
+      tooltip={validation?.message || "Validating fact..."}
+    />,
+    <IconButton key="edit" size="small" onClick={handleEdit} title="Edit fact">
+      <EditIcon fontSize="small" />
+    </IconButton>,
+    <IconButton
+      key="validate"
+      size="small"
+      onClick={handleValidate}
+      title="Validate fact"
+    >
+      <ValidateIcon fontSize="small" />
+    </IconButton>,
+    <IconButton
+      key="delete"
+      size="small"
+      onClick={handleDelete}
+      title="Delete fact"
+    >
+      <DeleteIcon fontSize="small" />
+    </IconButton>,
+  ];
+
+  return (
+    <PanelChrome
+      title="Fact Details"
+      subtitle={`${typedFact.rel_type_name || "Relation"} (${factUid})`}
+      onClose={handleClose}
+      actions={headerActions}
+    >
+      <Stack spacing={3} sx={{ p: 2 }}>
+        {/* Fact UID Display */}
+        <Box>
+          <UIDChip uid={factUid} label="Fact" copyable={true} />
+        </Box>
+
+        {/* Fact Triple Display */}
+        <Box>
+          <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
+            Fact Triple
+          </Typography>
+          <FactTriple
+            leftEntity={factTripleData.leftEntity}
+            relation={factTripleData.relation}
+            rightEntity={factTripleData.rightEntity}
+            factUid={factTripleData.factUid}
+            onEntityClick={handleEntityClick}
+          />
+        </Box>
+
+        {/* Metadata Section */}
+        <Box>
+          <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
+            Metadata
+          </Typography>
+          <PropertyList
+            properties={properties}
+            onPropertyUpdate={(key, value) => {
+              console.log("Property update:", key, value);
+              // TODO: Implement property updates
+            }}
+          />
+        </Box>
+
+        {/* Collection Assignment */}
+        <Box>
+          <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
+            Collection
+          </Typography>
+          <CollectionDropdown
+            selectedCollectionUid={selectedCollectionUid}
+            onChange={handleCollectionChange}
+            disabled={isUpdating}
+            label="Fact Collection"
+          />
+          {isUpdating && (
+            <Typography
+              variant="caption"
+              sx={{ color: "rgba(255, 255, 255, 0.6)", mt: 0.5, display: "block" }}
+            >
+              Updating collection...
+            </Typography>
+          )}
+        </Box>
+
+        {/* Partial Definition */}
+        <Box>
+          <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
+            Definition
+          </Typography>
+          <DefinitionDisplay
+            definitions={definitions}
+            editable={true}
+            onUpdate={handleDefinitionUpdate}
+          />
+        </Box>
+
+        {/* Related Facts Section */}
+        <Box>
+          <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
+            Related Facts ({relatedFacts.length})
+          </Typography>
+          {relatedFacts.length > 0 ? (
+            <RelatedFactsTable
+              facts={relatedFacts.map((fact) => ({
+                fact_uid: fact.fact_uid,
+                lh_object_uid: fact.lh_object_uid,
+                lh_object_name:
+                  fact.lh_object_name || `Entity ${fact.lh_object_uid}`,
+                rel_type_uid: fact.rel_type_uid,
+                rel_type_name:
+                  fact.rel_type_name || `Relation ${fact.rel_type_uid}`,
+                rh_object_uid: fact.rh_object_uid,
+                rh_object_name:
+                  fact.rh_object_name || `Entity ${fact.rh_object_uid}`,
+                collection_uid: fact.collection_uid,
+                collection_name: fact.collection_name,
+              }))}
+              sortable={true}
+              filterable={true}
+              onFactClick={(factUid) => {
+                console.log("Navigate to related fact:", factUid);
+                // TODO: Implement fact navigation
+              }}
+              pageSize={10}
+            />
+          ) : (
+            <Typography
+              variant="body2"
+              sx={{ fontStyle: "italic", opacity: 0.7 }}
+            >
+              No related facts found.
+            </Typography>
+          )}
+        </Box>
+      </Stack>
+    </PanelChrome>
+  );
+};
+
+export default FactPanel;

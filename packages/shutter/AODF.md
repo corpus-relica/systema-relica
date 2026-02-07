@@ -1,0 +1,98 @@
+# SERVICE: SHUTTER - AI Development Guide
+
+## IDENTITY & PURPOSE
+- **Service ID**: shutter
+- **Package Path**: packages/shutter/
+- **Namespace**: @relica/shutter
+- **Primary Role**: Authentication and authorization - manages user security and access control
+- **Mental Model**: "The Gatekeeper" - Validates user identity and manages access permissions
+
+## INTEGRATION POINTS
+- **WebSocket Actions**: None (REST-only service)
+- **REST Endpoints**: 
+  - POST /api/login -> src/auth/auth.controller.ts:signIn (line 25)
+  - POST /api/guest-auth -> src/auth/auth.controller.ts:guestAuth (line 33)
+  - POST /auth/validate -> src/auth/auth.controller.ts:validateToken (line 41)
+  - POST /api/tokens/create -> src/tokens/tokens.controller.ts:createToken (line 32)
+  - GET /api/tokens -> src/tokens/tokens.controller.ts:listTokens (line 48)
+- **Dependencies**: PostgreSQL (user data, API tokens)
+- **Dependents**: Portal (authentication validation), all services requiring auth
+- **Data Stores**: 
+  - PostgreSQL: User accounts, password hashes, API tokens, session management
+
+## CODE STRUCTURE (AI Navigation)
+- **Entry Point**: src/main.ts:bootstrap() (line 6)
+- **Key Controllers**: 
+  - AuthController: src/auth/auth.controller.ts:AuthController (line 18)
+  - TokensController: src/tokens/tokens.controller.ts:TokensController (line 25)
+- **Key Services**: 
+  - AuthService: src/auth/auth.service.ts:AuthService (line 22)
+  - TokensService: src/tokens/tokens.service.ts
+  - UsersService: src/users/users.service.ts
+- **WebSocket Handlers**: None (REST-only service)
+- **Database Models**: 
+  - User: src/entities/user.entity.ts
+  - AccessToken: src/entities/access-token.entity.ts
+- **Types/Interfaces**: 
+  - LoginDto: src/auth/auth.service.ts:LoginDto (line 6)
+  - LoginResponse: src/auth/auth.service.ts:LoginResponse (line 11)
+
+## DEVELOPMENT PATTERNS
+- **Common Operations**: 
+  - User Authentication: POST /api/login with username/password validation
+  - Token Validation: POST /auth/validate for JWT verification by other services
+  - Guest Access: POST /api/guest-auth for setup/demo access
+  - API Token Management: Create/list/revoke API tokens for programmatic access
+- **State Management**: Stateful service with PostgreSQL user/token persistence
+- **Error Handling**: NestJS exception filters with UnauthorizedException for auth failures
+- **Testing Approach**: Unit tests with mocked database and JWT service dependencies
+- **Debugging Tips**: 
+  - Check JWT token payload and expiration for auth failures
+  - Verify password hashing and comparison logic for login issues
+  - Monitor API token creation and usage patterns
+
+## API SURFACE
+### WebSocket API
+- **Port**: None (REST-only service)
+
+### REST API
+- **Port**: 3004 (configurable via SHUTTER_PORT)
+- **Endpoints**: 
+  - Authentication: /api/login, /api/guest-auth, /auth/validate, /auth/profile
+  - API Tokens: /api/tokens (CRUD operations)
+- **Authentication**: JWT Bearer tokens; /api/login and /api/guest-auth are public
+- **Documentation**: Swagger UI available at http://localhost:3004/api/docs
+
+## ENVIRONMENT & DEPLOYMENT
+- **Port**: 3004 (configurable via SHUTTER_PORT)
+- **Environment Variables**: 
+  - `SHUTTER_PORT`: Service port (default: 3004)
+  - `DATABASE_URL`: PostgreSQL connection string
+  - `JWT_SECRET`: Secret key for JWT token signing/verification
+  - JWT configuration for token expiration and refresh policies
+- **Database Requirements**: PostgreSQL for user accounts and API token storage
+- **Service Dependencies**: None (foundational authentication service)
+- **Docker Configuration**: Uses TypeORM with PostgreSQL connection and JWT configuration
+
+## AI DEVELOPMENT CONTEXT
+- **When to Modify**: Adding new authentication methods, authorization policies, or user management features
+- **Related Files**: 
+  - packages/portal/ (primary consumer for auth validation)
+  - All services that require authentication (indirect dependency)
+  - Frontend login/authentication components
+- **Contract Integration**: No WebSocket contracts (REST-only service)
+- **Architecture Notes**: 
+  - Foundational security service - no dependencies on other business services
+  - JWT-based authentication with Bearer token validation
+  - API token system for programmatic access (recently added in RLC-78)
+  - Guest authentication for setup/demo scenarios
+
+## TROUBLESHOOTING
+- **Service Won't Start**: Check PostgreSQL connection and JWT_SECRET configuration
+- **Database Connection Issues**: Verify PostgreSQL is running and DATABASE_URL is correct
+- **WebSocket Problems**: N/A (REST-only service)
+- **Performance Issues**: Monitor JWT verification overhead and database query performance
+- **Authentication Failures**: Check JWT token validity, user active status, and password hash comparison
+
+---
+*This documentation is optimized for AI development assistance. For API details, see [Swagger Documentation](http://localhost:3004/api/docs) when service is running*

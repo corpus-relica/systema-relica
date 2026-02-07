@@ -5,50 +5,53 @@
 # =============================================================================
 # Starts the NOUS AI service on port 3006 with local environment configuration
 
-echo "🤖 Starting NOUS AI service locally..."
+echo "🤖 Starting NOUS service locally..."
 echo ""
 
-# Check if required services are available
-services=("clarity:3001" "aperture:3002" "archivist:3000")
-for service_info in "${services[@]}"; do
-  service_name=$(echo $service_info | cut -d: -f1)
-  service_port=$(echo $service_info | cut -d: -f2)
-  
-  if ! curl -s http://localhost:$service_port > /dev/null 2>&1; then
-    echo "⚠️  $service_name service not available on http://localhost:$service_port"
-    echo "   NOUS may not function properly until this service is started."
-  fi
-done
-echo ""
+# Check if Clarity and Aperture are reachable (dependencies)
+if ! curl -s http://localhost:3001/health > /dev/null 2>&1; then
+  echo "⚠️  Clarity service not available on http://localhost:3001"
+  echo "   NOUS may have limited functionality until Clarity is started."
+  echo ""
+fi
+
+if ! curl -s http://localhost:3003/health > /dev/null 2>&1; then
+  echo "⚠️  Aperture service not available on http://localhost:3003"
+  echo "   NOUS may have limited functionality until Aperture is started."
+  echo ""
+fi
 
 # Navigate to nous directory
 cd packages_py/nous
 
-# Set service-specific environment variables
-export NOUS_PORT=3006
-export NODE_ENV=development
-export PYTHONPATH=/home/marc/Documents/labs/systema-relica
-export PYTHONUNBUFFERED=1
+# Check if virtual environment exists, create if not
+if [ ! -d "venv" ]; then
+  echo "🔧 Creating Python virtual environment..."
+  python3 -m venv venv
+fi
 
-# Service endpoint configuration (local services)
+# Activate virtual environment
+source venv/bin/activate
+
+# Check if dependencies are installed
+if ! python -c "import rich" 2>/dev/null; then
+  echo "📦 Installing Python dependencies..."
+  pip install -r requirements.txt
+fi
+
+# Set service-specific environment variables
+export PORT=3006
+export NODE_ENV=development
 export CLARITY_HOST=localhost
 export CLARITY_PORT=3001
-export APERTURE_HOST=localhost  
-export APERTURE_PORT=3002
+export APERTURE_HOST=localhost
+export APERTURE_PORT=3003
 export ARCHIVIST_HOST=localhost
 export ARCHIVIST_PORT=3000
 
-# Load API keys from main .env
-source ../../.env
-
 echo "🚀 Starting NOUS on http://localhost:3006"
-echo "🔗 Connecting to local services:"
-echo "   🧠 Clarity: http://localhost:3001"
-echo "   🔭 Aperture: http://localhost:3002"
-echo "   📂 Archivist: http://localhost:3000"
-echo "🤖 LLM APIs configured"
+echo "🧠 AI service ready for inference"
 echo ""
 
-# Start the service
-conda activate systema-relica-nous
+# Start the Python service
 python main.py

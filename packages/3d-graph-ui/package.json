@@ -8,7 +8,10 @@
     "build": "tsc && vite build",
     "build:watch": "nodemon -w src -e ts,tsx --exec 'yarn build'",
     "lint": "eslint . --ext ts,tsx --report-unused-disable-directives --max-warnings 0",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "jest",
+    "test:watch": "jest --watch",
+    "test:cov": "jest --coverage"
   },
   "dependencies": {
     "@react-three/drei": "^9.84.3",
@@ -19,6 +22,9 @@
     "vite-plugin-checker": "^0.6.2"
   },
   "devDependencies": {
+    "@testing-library/jest-dom": "^6.6.4",
+    "@testing-library/react": "^16.3.0",
+    "@types/jest": "^30.0.0",
     "@types/react": "^18.2.15",
     "@types/react-dom": "^18.2.7",
     "@types/three": "^0.162.0",
@@ -29,14 +35,50 @@
     "eslint": "^8.45.0",
     "eslint-plugin-react-hooks": "^4.6.0",
     "eslint-plugin-react-refresh": "^0.4.3",
+    "jest": "^30.0.5",
+    "jest-environment-jsdom": "^30.0.5",
     "mobx": "^6.10.2",
     "mobx-react": "^9.0.1",
     "nodemon": "^3.0.1",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
+    "ts-jest": "^29.4.0",
     "typescript": "^5.0.2",
     "vite": "^4.4.5"
   },
   "main": "dist/3d-graph-ui.cjs",
-  "module": "dist/3d-graph-ui.js"
+  "module": "dist/3d-graph-ui.js",
+  "jest": {
+    "preset": "ts-jest",
+    "testEnvironment": "jsdom",
+    "moduleFileExtensions": [
+      "js",
+      "json",
+      "ts",
+      "tsx"
+    ],
+    "rootDir": "src",
+    "testRegex": ".*\\.test\\.(ts|tsx)$",
+    "transform": {
+      "^.+\\.(t|j)sx?$": "ts-jest"
+    },
+    "collectCoverageFrom": [
+      "**/*.(t|j)s",
+      "**/*.(t|j)sx",
+      "!**/*.d.ts",
+      "!**/node_modules/**",
+      "!**/examples/**"
+    ],
+    "coverageDirectory": "../coverage",
+    "setupFilesAfterEnv": [
+      "<rootDir>/overlays/__tests__/setup.ts"
+    ],
+    "moduleNameMapper": {
+      "^@/(.*)$": "<rootDir>/$1"
+    },
+    "testPathIgnorePatterns": [
+      "<rootDir>/node_modules/",
+      "<rootDir>/dist/"
+    ]
+  }
 }

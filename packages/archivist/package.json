@@ -17,7 +17,8 @@
     "test:watch": "jest --watch",
     "test:cov": "jest --coverage",
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
-    "test:e2e": "jest --config ./test/jest-e2e.json"
+    "test:e2e": "jest --config ./test/jest-e2e.json",
+    "test:parity": "ts-node scripts/test-fact-parity.ts"
   },
   "dependencies": {
     "@nestjs-modules/ioredis": "^2.0.2",
@@ -32,9 +33,9 @@
     "@relica/constants": "*",
     "@relica/hsm-manager": "^0.0.0",
     "@relica/types": "*",
+    "@relica/websocket-contracts": "*",
     "c3-linearization": "^0.3.0",
     "ioredis": "^5.3.2",
-    "nest-neo4j": "^0.3.1",
     "ohm-js": "^17.1.0",
     "pg": "^8.13.1",
     "reflect-metadata": "^0.2.0",

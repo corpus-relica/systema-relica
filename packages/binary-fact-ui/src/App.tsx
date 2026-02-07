@@ -39,6 +39,7 @@ const App = ({ config, setFact }: BinaryFactUIProps) => {
     ) {
       if (!setFact) return;
       setFact({
+        fact_uid: -1, // Placeholder - will be assigned by database on persist
         lh_object_uid,
         lh_object_name,
         rel_type_uid,

@@ -23,9 +23,6 @@ export * from './kinds';
 // UID generation
 export * from './uids';
 
-// Completion operations
-export * from './completion';
-
 // Definition operations
 export * from './definition';
 
@@ -46,6 +43,7 @@ export * from './entities';
 
 // Specialization operations
 export * from './specialization';
+export * from './pull';
 
 // Import actions to create combined object
 import {
@@ -91,13 +89,6 @@ import {
 } from './uids';
 
 import {
-  CompletionActions,
-  CompletionEvents,
-  type CompletionActionType,
-  type CompletionEventType,
-} from './completion';
-
-import {
   DefinitionActions,
   DefinitionEvents,
   type DefinitionActionType,
@@ -134,9 +125,9 @@ import {
 
 import {
   EntityActions,
-  EntityEvents,
+  // EntityEvents, // Commented out due to conflict with ConceptEvents
   type EntityActionType,
-  type EntityEventType,
+  // type EntityEventType, // Commented out due to conflict with ConceptEvents
 } from './entities';
 
 import {
@@ -146,6 +137,13 @@ import {
   type SpecializationHierarchyGetRequest,
   type SpecializationHierarchyGetResponse,
 } from './specialization';
+
+import {
+  PullActions,
+  type PullActionType,
+  type PullFetchRequest,
+  type PullFetchResponse,
+} from './pull';
 
 // Re-export commonly used action constants
 export {
@@ -191,13 +189,6 @@ export {
 };
 
 export {
-  CompletionActions,
-  CompletionEvents,
-  type CompletionActionType,
-  type CompletionEventType,
-};
-
-export {
   DefinitionActions,
   DefinitionEvents,
   type DefinitionActionType,
@@ -234,9 +225,9 @@ export {
 
 export {
   EntityActions,
-  EntityEvents,
+  // EntityEvents, // Commented out due to conflict with ConceptEvents
   type EntityActionType,
-  type EntityEventType,
+  // type EntityEventType, // Commented out due to conflict with ConceptEvents
 };
 
 export {
@@ -245,6 +236,13 @@ export {
   type SpecializationFactGetResponse,
   type SpecializationHierarchyGetRequest,
   type SpecializationHierarchyGetResponse,
+};
+
+export {
+  PullActions,
+  type PullActionType,
+  type PullFetchRequest,
+  type PullFetchResponse,
 };
 
 // All Archivist actions combined
@@ -261,8 +259,6 @@ export const ArchivistActions = {
   ...KindActions,
   // UIDs
   ...UIDActions,
-  // Completion
-  ...CompletionActions,
   // Definition
   ...DefinitionActions,
   // Submission
@@ -277,4 +273,6 @@ export const ArchivistActions = {
   ...EntityActions,
   // Specialization
   ...SpecializationActions,
+  // Pull API
+  ...PullActions,
 } as const;

@@ -1,0 +1,216 @@
+import {
+  AllowedEdge,
+  ParsedField,
+  ParsedNode,
+  ParsedSpec,
+  PathStep,
+  PullFieldSpec,
+  PullNodeSpec,
+  PullSpec,
+  PullSpecEntry,
+} from './pull.types';
+
+const ALLOWED_FIELD_COLUMNS = new Set<string>([
+  'rh_object_name',
+  'lh_object_name',
+  'rh_object_uid',
+  'lh_object_uid',
+  'rel_type_name',
+  'uom_name',
+  'uom_uid',
+  'precision',
+  'created_at',
+  'updated_at',
+  'fact_uid',
+  'full_definition',
+  'partial_definition',
+  'effective_from',
+  'latest_update',
+  'created_at',
+  'updated_at',
+]);
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isFieldSpec(value: PullSpecEntry): value is PullFieldSpec {
+  if (!isPlainObject(value)) {
+    return false;
+  }
+
+  const keys = Object.keys(value);
+  if (!keys.length) {
+    return false;
+  }
+
+  return keys.every((key) => key === '_field');
+}
+
+function serializeStep(step: PathStep): string {
+  return `${step.reverse ? 'R' : 'F'}${step.relTypeUid}`;
+}
+
+function serializePath(path: PathStep[]): string {
+  return path.map(serializeStep).join('.');
+}
+
+export function parsePullSpec(spec: PullSpec): ParsedSpec {
+  const allowedEdges: AllowedEdge[] = [];
+  const edgeKey = new Set<string>();
+
+  const rootNode: ParsedNode = {
+    key: '__root__',
+    path: [],
+    children: [],
+    fields: [],
+  };
+
+  const addEdge = (
+    pathPrefix: PathStep[],
+    relTypeUid: number,
+    reverse: boolean,
+  ) => {
+    const key = `${serializePath(pathPrefix)}:${relTypeUid}:${reverse ? 'R' : 'F'}`;
+    if (!edgeKey.has(key)) {
+      allowedEdges.push({ pathPrefix, relTypeUid, reverse });
+      edgeKey.add(key);
+    }
+  };
+
+  const ensureAllowedColumn = (column: string, context: string) => {
+    if (!ALLOWED_FIELD_COLUMNS.has(column)) {
+      throw new Error(
+        `Field '${context}' references unsupported column '${column}'.`,
+      );
+    }
+  };
+
+  const parseField = (key: string, value: PullFieldSpec): ParsedField => {
+    ensureAllowedColumn(value._field, key);
+    return { key, column: value._field };
+  };
+
+  const parseNode = (
+    key: string,
+    value: PullNodeSpec,
+    parent: ParsedNode,
+    pathPrefix: PathStep[],
+  ) => {
+    if (typeof value._via !== 'number') {
+      throw new Error(`Node '${key}' requires a numeric _via.`);
+    }
+
+    const reverse = value._reverse === true;
+    const nodePath = [...pathPrefix, { relTypeUid: value._via, reverse }];
+    addEdge(pathPrefix, value._via, reverse);
+
+    const node: ParsedNode = {
+      key,
+      via: value._via,
+      reverse,
+      array: value._array === true,
+      fieldColumn: typeof value._field === 'string' ? value._field : undefined,
+      type:
+        Array.isArray(value._type) && value._type.length === 2
+          ? value._type
+          : undefined,
+      path: nodePath,
+      children: [],
+      fields: [],
+      scalar: false,
+    };
+
+    // Add classification edge when _type constraint is present
+    // This allows the query to fetch classification facts for type filtering
+    if (node.type) {
+      const [classRelUid] = node.type;
+      addEdge(nodePath, classRelUid, false);
+    }
+
+    if (node.fieldColumn) {
+      ensureAllowedColumn(node.fieldColumn, `${key}._field`);
+    }
+
+    Object.entries(value).forEach(([childKey, raw]) => {
+      if (childKey.startsWith('_')) {
+        return;
+      }
+
+      if (raw === undefined) {
+        return;
+      }
+
+      const childValue = raw as PullSpecEntry;
+
+      if (isFieldSpec(childValue)) {
+        node.fields.push(parseField(childKey, childValue));
+        return;
+      }
+
+      if (!isPlainObject(childValue)) {
+        throw new Error(`Unsupported spec value for '${childKey}'.`);
+      }
+
+      parseNode(childKey, childValue as PullNodeSpec, node, nodePath);
+    });
+
+    node.scalar =
+      typeof node.fieldColumn === 'string' &&
+      node.children.length === 0 &&
+      node.fields.length === 0;
+
+    parent.children.push(node);
+  };
+
+  Object.entries(spec).forEach(([key, value]) => {
+    // Skip root-level _type directive
+    if (key === '_type') {
+      return;
+    }
+
+    const entry = value as PullSpecEntry;
+
+    if (isFieldSpec(entry)) {
+      rootNode.fields.push(parseField(key, entry));
+      return;
+    }
+
+    if (!isPlainObject(entry)) {
+      throw new Error(`Invalid pull spec entry for '${key}'.`);
+    }
+
+    parseNode(key, entry as PullNodeSpec, rootNode, []);
+  });
+
+  const maxDepth = allowedEdges.reduce((acc, edge) => {
+    const depth = edge.pathPrefix.length + 1;
+    return Math.max(acc, depth);
+  }, 0);
+
+  return {
+    root: rootNode,
+    allowedEdges,
+    maxDepth,
+  };
+}
+
+export function buildPullQuery(edges: AllowedEdge[], maxDepth: number): string {
+  if (edges.length === 0) {
+    return '';
+  }
+
+  const allowedValues = edges
+    .map(({ pathPrefix, relTypeUid, reverse }) => {
+      const pathLiteral =
+        pathPrefix.length === 0
+          ? `'{}'::text[]`
+          : `ARRAY[${pathPrefix.map((step) => `'${serializeStep(step)}'`).join(', ')}]::text[]`;
+      return `(${pathLiteral}, ${relTypeUid}::bigint, ${reverse ? 'true' : 'false'})`;
+    })
+    .join(',\n    ');
+
+  const depthLimit = Math.max(maxDepth, 1);
+
+  return `WITH RECURSIVE allowed_edges(path_prefix, rel_type_uid, reverse) AS (\n    VALUES\n    ${allowedValues}\n  ),\n  pull_tree AS (\n    SELECT\n      f.fact_uid,\n      f.lh_object_uid,\n      f.lh_object_name,\n      f.rel_type_uid,\n      f.rel_type_name,\n      f.rh_object_uid,\n      f.rh_object_name,\n      f.rh_role_uid,\n      f.rh_role_name,\n      f.uom_uid,\n      f.uom_name,\n      f.partial_definition,\n      f.full_definition,\n      f.language_uid,\n      f.language,\n      f.collection_uid,\n      f.collection_name,\n      f.created_at,\n      f.updated_at,\n      CASE WHEN ae.reverse THEN f.lh_object_uid ELSE f.rh_object_uid END AS current_uid,\n      ARRAY[(CASE WHEN ae.reverse THEN 'R' ELSE 'F' END) || f.rel_type_uid::text]::text[] AS path,\n      1 AS depth\n    FROM facts f\n    JOIN allowed_edges ae\n      ON cardinality(ae.path_prefix) = 0\n     AND ae.rel_type_uid = f.rel_type_uid\n    WHERE (ae.reverse = false AND f.lh_object_uid = $1)\n       OR (ae.reverse = true AND f.rh_object_uid = $1)\n\n    UNION ALL\n\n    SELECT\n      f.fact_uid,\n      f.lh_object_uid,\n      f.lh_object_name,\n      f.rel_type_uid,\n      f.rel_type_name,\n      f.rh_object_uid,\n      f.rh_object_name,\n      f.rh_role_uid,\n      f.rh_role_name,\n      f.uom_uid,\n      f.uom_name,\n      f.partial_definition,\n      f.full_definition,\n      f.language_uid,\n      f.language,\n      f.collection_uid,\n      f.collection_name,\n      f.created_at,\n      f.updated_at,\n      CASE WHEN ae.reverse THEN f.lh_object_uid ELSE f.rh_object_uid END AS current_uid,\n      pt.path || ARRAY[(CASE WHEN ae.reverse THEN 'R' ELSE 'F' END) || f.rel_type_uid::text],\n      pt.depth + 1\n    FROM pull_tree pt\n    JOIN allowed_edges ae\n      ON ae.path_prefix = pt.path\n    JOIN facts f\n      ON f.rel_type_uid = ae.rel_type_uid\n     AND (\n        (ae.reverse = false AND f.lh_object_uid = pt.current_uid)\n        OR (ae.reverse = true AND f.rh_object_uid = pt.current_uid)\n      )\n    WHERE cardinality(pt.path) < ${depthLimit}\n  )\nSELECT\n  fact_uid,\n  lh_object_uid,\n  lh_object_name,\n  rel_type_uid,\n  rel_type_name,\n  rh_object_uid,\n  rh_object_name,\n  rh_role_uid,\n  rh_role_name,\n  uom_uid,\n  uom_name,\n  partial_definition,\n  full_definition,\n  language_uid,\n  language,\n  collection_uid,\n  collection_name,\n  created_at,\n  updated_at,\n  path\nFROM pull_tree\nORDER BY path, fact_uid;`;
+}

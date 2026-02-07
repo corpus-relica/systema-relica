@@ -1,20 +1,45 @@
 import React, { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useNavigate } from "react-router-dom";
 import Box from "@mui/material/Box";
 import InputLabel from "@mui/material/InputLabel";
 import MenuItem from "@mui/material/MenuItem";
 import FormControl from "@mui/material/FormControl";
+import Divider from "@mui/material/Divider";
 import Select, { SelectChangeEvent } from "@mui/material/Select";
+import { Card, CardContent, Typography, Paper } from "@mui/material";
+import { portalWs } from "../../socket";
+import { EntityActions } from "@relica/websocket-contracts";
+import { useStores } from "../../context/RootStoreContext";
+import { useFactSearchUIFunctions } from "../../hooks/useFactSearchUIFunctions";
+import { getDefaultCollectionForFact } from "../../utils/defaultCollectionUtils";
 // ------------------------------------------------------------
-import Foo from "./definition/PhysicalObject";
+// Import new forms
+import KindOfPhysicalObjectForm from "./kinds/KindOfPhysicalObjectForm";
+import KindOfAspectForm from "./kinds/KindOfAspectForm";
+import KindOfRoleForm from "./kinds/KindOfRoleForm";
+import KindOfRelationForm from "./kinds/KindOfRelationForm";
+import KindOfOccurrenceForm from "./kinds/KindOfOccurrenceForm";
+import IndividualPhysicalObjectForm from "./individuals/IndividualPhysicalObjectForm";
+import IndividualAspectForm from "./individuals/IndividualAspectForm";
+import IndividualRoleForm from "./individuals/IndividualRoleForm";
+import IndividualRelationForm from "./individuals/IndividualRelationForm";
+import IndividualOccurrenceForm from "./individuals/IndividualOccurrenceForm";
+
+// Legacy forms
+import CreateTemporalEntity from "./CreateTemporalEntity";
+import CreateBinaryFact from "./CreateBinaryFact";
+import ClassifyIndividual from "./ClassifyIndividual";
+import QualifyInformation from "./QualifyInformation";
+import CreateDate from "./CreateDate";
 import CreateAspect from "./CreateAspect";
 import CreateRole from "./CreateRole";
+import PhysicalObject from "./definition";
 import CreateRelation from "./CreateRelation";
 import CreateOccurrence from "./CreateOccurrence";
-import ReviewAspect from "./misc/ReviewAspect";
-import CreateBinaryFact from "./misc/CreateBinaryFact";
-import ClassifyIndividual from "./misc/ClassifyIndividual";
-import CreateDate from "./misc/CreateDate";
+
+// Qualification management
+import QualifyAspect from "./QualifyAspect";
 
 import XXX from "@relica/fact-search-ui";
 import Button from "@mui/material/Button";
@@ -28,6 +53,10 @@ export default function BasicSelect() {
   const [filter, setFilter] = useState<number>(0);
   const [openKey, setOpenKey] = useState("");
 
+  // Get authentication token from store
+  const rootStore = useStores();
+  const authToken = rootStore.authStore.token;
+
   const {
     isPending,
     isError,
@@ -36,12 +65,52 @@ export default function BasicSelect() {
   } = useQuery({
     queryKey: ["collections"],
     queryFn: async () => {
-      const res = await fetch(
-        "http://localhost:3000/retrieveEntity/collections"
-      );
-      return res.json();
+      try {
+        // Use WebSocket to get collections via Portal
+        console.log("Fetching collections via WebSocket...");
+        const result = await portalWs.sendRequest(
+          EntityActions.COLLECTIONS_GET,
+          {}
+        );
+        console.log("Collections fetched via WebSocket:", result);
+        return result;
+      } catch (error) {
+        console.error("Failed to fetch collections via WebSocket:", error);
+        throw error;
+      }
     },
   });
+
+  // Load default collection when collections are available
+  useEffect(() => {
+    const loadDefaultCollection = async () => {
+      if (!collectionItems || !rootStore.authStore.userId) return;
+
+      try {
+        const defaultCollection = await getDefaultCollectionForFact(
+          rootStore.authStore.userId,
+          rootStore.environmentId
+        );
+
+        if (defaultCollection) {
+          console.log("Setting default collection:", defaultCollection);
+          setCollection({
+            uid: defaultCollection.uid,
+            name: defaultCollection.name,
+          });
+        } else {
+          console.log(
+            "No default collection configured or collection not found"
+          );
+        }
+      } catch (error) {
+        console.error("Error loading default collection:", error);
+        // Keep current collection selection (fallback gracefully)
+      }
+    };
+
+    loadDefaultCollection();
+  }, [collectionItems, rootStore.authStore.userId, rootStore.environmentId]);
 
   // console.log("COLLECTION ITEMS:");
   // console.log(collectionItems);
@@ -97,9 +166,104 @@ export default function BasicSelect() {
 
   let element;
   switch (form) {
+    // New Kind forms
+    case "kind-physical-object":
+      element = (
+        <KindOfPhysicalObjectForm
+          handleOpen={handleOpen}
+          handleClose={handleClose}
+          collection={collection}
+        />
+      );
+      break;
+    case "kind-aspect":
+      element = (
+        <KindOfAspectForm
+          handleOpen={handleOpen}
+          handleClose={handleClose}
+          collection={collection}
+        />
+      );
+      break;
+    case "kind-role":
+      element = (
+        <KindOfRoleForm
+          handleOpen={handleOpen}
+          handleClose={handleClose}
+          collection={collection}
+        />
+      );
+      break;
+    case "kind-relation":
+      element = (
+        <KindOfRelationForm
+          handleOpen={handleOpen}
+          handleClose={handleClose}
+          collection={collection}
+        />
+      );
+      break;
+    case "kind-occurrence":
+      element = (
+        <KindOfOccurrenceForm
+          handleOpen={handleOpen}
+          handleClose={handleClose}
+          collection={collection}
+        />
+      );
+      break;
+    
+    // New Individual forms
+    case "individual-physical-object":
+      element = (
+        <IndividualPhysicalObjectForm
+          handleOpen={handleOpen}
+          handleClose={handleClose}
+          collection={collection}
+        />
+      );
+      break;
+    case "individual-aspect":
+      element = (
+        <IndividualAspectForm
+          handleOpen={handleOpen}
+          handleClose={handleClose}
+          collection={collection}
+        />
+      );
+      break;
+    case "individual-role":
+      element = (
+        <IndividualRoleForm
+          handleOpen={handleOpen}
+          handleClose={handleClose}
+          collection={collection}
+        />
+      );
+      break;
+    case "individual-relation":
+      element = (
+        <IndividualRelationForm
+          handleOpen={handleOpen}
+          handleClose={handleClose}
+          collection={collection}
+        />
+      );
+      break;
+    case "individual-occurrence":
+      element = (
+        <IndividualOccurrenceForm
+          handleOpen={handleOpen}
+          handleClose={handleClose}
+          collection={collection}
+        />
+      );
+      break;
+    
+    // Legacy forms
     case "dmpo":
       element = (
-        <Foo
+        <PhysicalObject
           handleOpen={handleOpen}
           handleClose={handleClose}
           collection={collection}
@@ -115,11 +279,6 @@ export default function BasicSelect() {
         />
       );
       break;
-    // case "review aspect":
-    //   element = (
-    //     <ReviewAspect handleOpen={handleOpen} handleClose={handleClose} />
-    //   );
-    //   break;
     case "create role":
       element = (
         <CreateRole
@@ -165,9 +324,36 @@ export default function BasicSelect() {
         />
       );
       break;
+    case "qualify-information":
+      element = (
+        <QualifyInformation
+          handleOpen={handleOpen}
+          handleClose={handleClose}
+          collection={collection}
+        />
+      );
+      break;
     case "create date":
       element = (
         <CreateDate
+          handleOpen={handleOpen}
+          handleClose={handleClose}
+          collection={collection}
+        />
+      );
+      break;
+    case "create temporal entity":
+      element = (
+        <CreateTemporalEntity
+          handleOpen={handleOpen}
+          handleClose={handleClose}
+          collection={collection}
+        />
+      );
+      break;
+    case "qualify-aspect":
+      element = (
+        <QualifyAspect
           handleOpen={handleOpen}
           handleClose={handleClose}
           collection={collection}
@@ -181,6 +367,9 @@ export default function BasicSelect() {
   useEffect(() => {
     console.log("FORM: ", form);
   }, [form]);
+
+  // All fact-search-ui WebSocket functions with consolidated validation logic
+  const { executeSearch, getCollections } = useFactSearchUIFunctions(portalWs);
 
   return (
     <>
@@ -200,10 +389,18 @@ export default function BasicSelect() {
           }}
         >
           <XXX
-            filter={{ type: "should't matter", uid: filter }}
+            mode={filter ? "constrained" : "search"}
+            constraintUID={filter || undefined}
+            constraintLabel={
+              filter ? `Constrained to UID: ${filter}` : undefined
+            }
+            showModeToggle={!filter}
             callback={(res: any) => {
               handleClose(res);
             }}
+            token={authToken}
+            executeSearch={executeSearch}
+            getCollections={getCollections}
           />
           <Button
             onClick={() => {
@@ -214,59 +411,142 @@ export default function BasicSelect() {
           </Button>
         </Box>
       </Modal>
-      <Box>
-        <Box sx={{ minWidth: 120 }}>
-          <h1>Modelling</h1>
-          <FormControl fullWidth>
-            <InputLabel id="demo-simple-select-label">Workflow</InputLabel>
-            <Select
-              labelId="demo-simple-select-label"
-              id="demo-simple-select"
-              value={form}
-              label="Workflow"
-              onChange={handleChange}
-            >
-              <MenuItem value={"dmpo"}>
-                Definition Model - Physical Object
-              </MenuItem>
-              <MenuItem value={"create aspect"}>Create Aspect</MenuItem>
-              <MenuItem value={"create role"}>Create Role</MenuItem>
-              <MenuItem value={"create relation"}>Create Relation</MenuItem>
-              <MenuItem value={"create occurrence"}>Create Occurrence</MenuItem>
-              <MenuItem value={"create binary fact"}>
-                Create Binary Fact
-              </MenuItem>
-              <MenuItem value={"classify individual"}>
-                Classify Individual
-              </MenuItem>
-              <MenuItem value={"create date"}>Create Date</MenuItem>
+      <Box sx={{ p: 3 }}>
+        <Typography variant="h4" component="h1" gutterBottom>
+          Modelling
+        </Typography>
 
-              {/*<MenuItem value={"review aspect"}>Review Aspect</MenuItem>*/}
-            </Select>
-          </FormControl>
-          <FormControl fullWidth>
-            <InputLabel id="demo-simple-select-label">
-              Collection of Facts
-            </InputLabel>
-            <Select
-              labelId="demo-simple-select-label"
-              id="demo-simple-select"
-              value={collection.uid}
-              label="collection of facts"
-              onChange={handleCollectionChange}
-            >
-              {collectionItems &&
-                collectionItems
-                  .concat([{ name: "None", uid: 0 }])
-                  .map((item: any) => (
-                    <MenuItem key={item.uid} value={item.uid}>
-                      {item.name}
-                    </MenuItem>
-                  ))}
-            </Select>
-          </FormControl>
-        </Box>
-        <Box>{element}</Box>
+        <Card sx={{ mb: 3 }}>
+          <CardContent>
+            <Typography variant="h6" gutterBottom>
+              Configuration
+            </Typography>
+            <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
+              <FormControl fullWidth>
+                <InputLabel id="workflow-select-label">Workflow</InputLabel>
+                <Select
+                  labelId="workflow-select-label"
+                  id="workflow-select"
+                  value={form}
+                  label="Workflow"
+                  onChange={handleChange}
+                >
+                  {/* New Kind Forms */}
+                  <MenuItem disabled style={{ opacity: 1 }}>
+                    <Typography variant="caption" color="primary">
+                      — Define Kinds (Types) —
+                    </Typography>
+                  </MenuItem>
+                  <MenuItem value={"kind-physical-object"}>
+                    Kind of Physical Object
+                  </MenuItem>
+                  <MenuItem value={"kind-aspect"}>
+                    Kind of Aspect
+                  </MenuItem>
+                  <MenuItem value={"kind-role"}>
+                    Kind of Role
+                  </MenuItem>
+                  <MenuItem value={"kind-relation"}>
+                    Kind of Relation
+                  </MenuItem>
+                  <MenuItem value={"kind-occurrence"}>
+                    Kind of Occurrence
+                  </MenuItem>
+                  
+                  <Divider />
+                  
+                  {/* New Individual Forms */}
+                  <MenuItem disabled style={{ opacity: 1 }}>
+                    <Typography variant="caption" color="secondary">
+                      — Create Individuals (Instances) —
+                    </Typography>
+                  </MenuItem>
+                  <MenuItem value={"individual-physical-object"}>
+                    Individual Physical Object
+                  </MenuItem>
+                  <MenuItem value={"individual-aspect"}>
+                    Individual Aspect
+                  </MenuItem>
+                  <MenuItem value={"individual-role"}>
+                    Individual Role (Rare)
+                  </MenuItem>
+                  <MenuItem value={"individual-relation"}>
+                    Individual Relation
+                  </MenuItem>
+                  <MenuItem value={"individual-occurrence"}>
+                    Individual Occurrence
+                  </MenuItem>
+                  
+                  <Divider />
+                  
+                  {/* Legacy Forms */}
+                  <MenuItem disabled style={{ opacity: 1 }}>
+                    <Typography variant="caption" color="text.secondary">
+                      — Legacy Forms —
+                    </Typography>
+                  </MenuItem>
+                  <MenuItem value={"dmpo"}>
+                    Definition Model - Physical Object
+                  </MenuItem>
+                  <MenuItem value={"create aspect"}>Create Aspect</MenuItem>
+                  <MenuItem value={"create role"}>Create Role</MenuItem>
+                  <MenuItem value={"create relation"}>Create Relation</MenuItem>
+                  <MenuItem value={"create occurrence"}>
+                    Create Occurrence
+                  </MenuItem>
+                  <Divider />
+                  <MenuItem value={"classify individual"}>
+                    Classify Individual
+                  </MenuItem>
+                  <Divider />
+                  <MenuItem value={"qualify-information"}>
+                    Qualify Information
+                  </MenuItem>
+                  <MenuItem value={"qualify-aspect"}>
+                    Qualify Aspect
+                  </MenuItem>
+                  <Divider />
+                  <MenuItem value={"create binary fact"}>
+                    Create Binary Fact
+                  </MenuItem>
+                  <Divider />
+                  <MenuItem value={"create date"}>Create Date</MenuItem>
+                  <MenuItem value={"create temporal entity"}>
+                    Create Temporal Entity
+                  </MenuItem>
+                </Select>
+              </FormControl>
+
+              <FormControl fullWidth>
+                <InputLabel id="collection-select-label">
+                  Collection of Facts
+                </InputLabel>
+                <Select
+                  labelId="collection-select-label"
+                  id="collection-select"
+                  value={collection.uid + ""}
+                  label="Collection of Facts"
+                  onChange={handleCollectionChange}
+                >
+                  {collectionItems &&
+                    collectionItems
+                      .concat([{ name: "None", uid: 0 }])
+                      .map((item: any) => (
+                        <MenuItem key={item.uid} value={item.uid}>
+                          {item.name}
+                        </MenuItem>
+                      ))}
+                </Select>
+              </FormControl>
+            </Box>
+          </CardContent>
+        </Card>
+
+        {form && (
+          <Card>
+            <CardContent>{element}</CardContent>
+          </Card>
+        )}
       </Box>
     </>
   );

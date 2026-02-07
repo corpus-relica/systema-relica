@@ -1,67 +1,97 @@
 // Clarity WebSocket Service Contracts
-// Semantic modeling and AI inference operations
+// Semantic modeling operations - matches Clojure implementation
 
 export const ClarityActions = {
-  // Model operations
+  // Core model operations (from Clojure handlers)
   MODEL_GET: 'clarity/model-get',
   MODEL_GET_BATCH: 'clarity/model-get-batch',
-  MODEL_CREATE: 'clarity/model-create', 
-  MODEL_UPDATE: 'clarity/model-update',
 
-  // Kind operations
+  // Kind operations  
   KIND_GET: 'clarity/kind-get',
 
-  // Individual operations  
+  // Individual operations
   INDIVIDUAL_GET: 'clarity/individual-get',
 
-  // Environment operations
-  ENVIRONMENT_GET: 'clarity/environment-get',
+  // Name retrieval operations
+  NAME_GET: 'clarity/name-get',
+  NAME_GET_BATCH: 'clarity/name-get-batch',
 
-  // System operations (common across services)
-  STATUS_REQUEST: 'clarity/status-request',
-  HEARTBEAT: 'clarity/heartbeat',
+  // Definition retrieval operations (returns [target-uid, parent-uid, name, definition])
+  DEFINITION_GET: 'clarity/definition-get',
+  DEFINITION_GET_BATCH: 'clarity/definition-get-batch',
+
+  // Classified models retrieval (for Sightcone integration)
+  GET_CLASSIFIED_MODELS: 'clarity/get-classified-models',
+
+  // Location in time operations
+  LOCATION_IN_TIME_GET: 'clarity/location-in-time-get',
+
+  // Pull API orchestration
+  PULL_FETCH: 'clarity/pull-fetch',
+
+  // Scaffold API orchestration (transforms domain objects to facts without persistence)
+  SCAFFOLD_FACTS: 'clarity/scaffold-facts',
+
+  // Persist API orchestration (persists scaffolded facts with upsert logic)
+  PERSIST_DRAFTS: 'clarity/persist-drafts',
+
+  // Modelling operations (Phase 1 - Foundation & Infrastructure)
+  PREVIEW_MODEL: 'modelling/preview',
+  CREATE_MODEL: 'modelling/create', // @deprecated Use PERSIST_FACTS instead - will be removed in future version
+  PERSIST_FACTS: 'modelling/persist-facts', // Direct persistence of pre-generated facts from preview
 } as const;
 
 export type ClarityActionType = typeof ClarityActions[keyof typeof ClarityActions];
 
-// Request/Response schemas for Clarity operations
+// Request schemas matching Clojure handler expectations
 export interface ModelGetRequest {
-  uid?: string;
+  uid: number; // Clojure handler expects :uid
 }
 
-export interface ModelBatchRequest {
-  uids: string[];
-}
-
-export interface ModelCreateRequest {
-  name: string;
-  type: string;
-  data: any;
-}
-
-export interface ModelUpdateRequest {
-  modelId: string;
-  name?: string;
-  type?: string;
-  data?: any;
+export interface ModelBatchGetRequest {
+  uids: number[]; // Clojure handler expects :uids array
 }
 
 export interface KindGetRequest {
-  uid: string;
+  'kind-id': number; // Clojure handler expects :kind-id (note kebab-case)
 }
 
 export interface IndividualGetRequest {
-  uid: string;
+  'individual-id': number; // Clojure handler expects :individual-id (note kebab-case)
 }
 
-export interface ClarityEnvironmentGetRequest {
-  environmentId: string;
+export interface NameGetRequest {
+  uid: number;
 }
 
-// Response types
-export interface ModelResponse {
+export interface NameGetBatchRequest {
+  uids: number[];
+}
+
+export interface ClarityDefinitionGetRequest {
+  uid: number;
+}
+
+export interface ClarityDefinitionGetBatchRequest {
+  uids: number[];
+}
+
+export interface GetClassifiedModelsRequest {
+  uid: number;
+}
+
+export interface LocationInTimeGetRequest {
+  uid: number;
+}
+
+export interface ClarityPullFetchRequest {
+  rootUid: number;
+  spec: Record<string, any>;
+}
+
+// Base response interface matching Clojure response pattern
+interface BaseResponse {
   success: boolean;
-  model?: any;
   error?: {
     code: string;
     message: string;
@@ -69,45 +99,68 @@ export interface ModelResponse {
   };
 }
 
-export interface ModelBatchResponse {
-  success: boolean;
-  models?: any[];
-  error?: {
-    code: string;
-    message: string;
-    details?: any;
+// Response schemas matching Clojure handler responses
+export interface ModelGetResponse extends BaseResponse {
+  model?: any; // Clojure returns {:model sm}
+}
+
+export interface ModelBatchGetResponse extends BaseResponse {
+  models?: any[]; // Clojure returns {:models models}
+}
+
+export interface KindGetResponse extends BaseResponse {
+  model?: any; // Clojure returns {:model kind}
+}
+
+export interface IndividualGetResponse extends BaseResponse {
+  model?: any; // Clojure returns {:model individual}
+}
+
+export interface NameGetResponse extends BaseResponse {
+  data?: {
+    uid: number;
+    name: string;
   };
 }
 
-export interface KindResponse {
-  success: boolean;
-  model?: any;
-  error?: {
-    code: string;
-    message: string;
-    details?: any;
+export interface NameGetBatchResponse extends BaseResponse {
+  data?: {
+    names: Array<{
+      uid: number;
+      name: string;
+    }>;
   };
 }
 
-export interface IndividualResponse {
-  success: boolean;
-  model?: any;
-  error?: {
-    code: string;
-    message: string;
-    details?: any;
+// Definition quad format: [target-entity-uid, parent-entity-uid, name, definition]
+export type DefinitionQuad = [number, number, string, string];
+
+export interface ClarityDefinitionGetResponse extends BaseResponse {
+  data?: {
+    definition: DefinitionQuad;
   };
 }
 
-export interface ClarityEnvironmentResponse {
-  success: boolean;
-  environment?: any;
-  error?: {
-    code: string;
-    message: string;
-    details?: any;
+export interface ClarityDefinitionGetBatchResponse extends BaseResponse {
+  data?: {
+    definitions: DefinitionQuad[];
   };
 }
+
+export interface GetClassifiedModelsResponse extends BaseResponse {
+  models?: any[]; // Array of semantic models
+}
+
+export interface LocationInTimeGetResponse extends BaseResponse {
+  model?: any; // IndividualPointInTime | IndividualPeriodOfTime
+}
+
+export interface ClarityPullFetchResponse extends BaseResponse {
+  data?: {
+    result: any;
+  };
+}
+
 
 // Event types for real-time updates
 export interface ClarityModelEvent {
@@ -122,4 +175,71 @@ export interface ClarityIndividualEvent {
   individualId: string;
   timestamp: number;
   data?: any;
+}
+
+// Modelling operation contracts (Phase 1 - Foundation & Infrastructure)
+export interface PreviewModelRequest {
+  model: any; // Generic model data - will be typed more specifically as we implement generators
+}
+
+export interface PreviewModelResponse extends BaseResponse {
+  data?: {
+    modelType: string; // Detected model type (temporal-entity, physical-object, etc.)
+    facts?: any[]; // Generated fact previews (stubs for Phase 1)
+    validation?: {
+      valid: boolean;
+      errors?: string[];
+      warnings?: string[];
+    };
+  };
+}
+
+export interface CreateModelRequest {
+  model: any; // Generic model data - will be typed more specifically as we implement generators
+  options?: {
+    skipValidation?: boolean;
+    collection?: string;
+  };
+}
+
+export interface CreateModelResponse extends BaseResponse {
+  data?: {
+    modelType: string;
+    factIds?: number[]; // UIDs of created facts
+    modelId?: number; // Primary model entity UID
+    collection?: string;
+  };
+}
+
+// New PERSIST_FACTS operation - directly persists facts generated during preview
+export interface PersistFactsRequest {
+  facts: Array<{
+    lh_object_uid: number;
+    rel_type_uid: number;
+    rh_object_uid: number;
+    partial_definition?: string;
+    collection_uid?: number;
+    collection_name?: string;
+    fact_uid?: number; // Optional - may be stub from preview
+    [key: string]: any; // Allow additional metadata
+  }>;
+  options?: {
+    collection?: string;
+    returnFullFacts?: boolean; // If true, return complete fact objects, not just IDs
+  };
+}
+
+export interface PersistFactsResponse extends BaseResponse {
+  data?: {
+    facts: Array<{
+      fact_uid: number; // Persisted fact UID
+      lh_object_uid: number;
+      rel_type_uid: number;
+      rh_object_uid: number;
+      collection_uid?: number;
+      collection_name?: string;
+    }>;
+    factIds: number[]; // Array of just the fact UIDs for convenience
+    collection?: string;
+  };
 }

@@ -9,12 +9,14 @@ import { jwtConstants } from './constants';
 import { Request } from 'express';
 import { Reflector } from '@nestjs/core';
 import { IS_PUBLIC_KEY } from './auth.decorator';
+import { TokensService } from '../tokens/tokens.service';
 
 @Injectable()
 export class AuthGuard implements CanActivate {
   constructor(
     private jwtService: JwtService,
     private reflector: Reflector,
+    private tokensService: TokensService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -31,6 +33,23 @@ export class AuthGuard implements CanActivate {
     if (!token) {
       throw new UnauthorizedException();
     }
+
+    // Check if it's an API token
+    if (token.startsWith('srt_')) {
+      const validation = await this.tokensService.validateToken(token);
+      if (!validation.valid) {
+        throw new UnauthorizedException();
+      }
+      // Set user info for API tokens
+      request['user'] = {
+        'user-id': validation.userId,
+        'token-id': validation.tokenId,
+        'token-type': 'api',
+      };
+      return true;
+    }
+
+    // Otherwise, treat as JWT
     try {
       const payload = await this.jwtService.verifyAsync(token, {
         secret: jwtConstants.secret,

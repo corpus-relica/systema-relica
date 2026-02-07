@@ -1,0 +1,92 @@
+import { useStores } from "../context/RootStoreContext";
+import { PortalUserActions } from "@relica/websocket-contracts";
+
+interface WebSocketClient {
+  isConnected(): boolean;
+  getAuthenticationStatus(): boolean;
+  sendRequest(action: string, payload: any): Promise<any>;
+}
+
+/**
+ * Custom hook for WebSocket-based functions used by fact-search-ui
+ * Consolidates connection validation, authentication, and request patterns
+ * for search, query, and other WebSocket operations
+ */
+export const useFactSearchUIFunctions = (portalSocket: WebSocketClient) => {
+  const rootStore = useStores();
+
+  const executeSearch = async (searchTerm: string, options: any = {}) => {
+    // Handle connection state validation
+    if (!portalSocket.isConnected()) {
+      throw new Error("Not connected to server");
+    }
+    if (!portalSocket.getAuthenticationStatus()) {
+      throw new Error("Authentication required");
+    }
+    
+    // Execute search with full context
+    return await portalSocket.sendRequest(PortalUserActions.EXECUTE_SEARCH, {
+      searchTerm,
+      userId: rootStore.authStore.userId,
+      environmentId: rootStore.environmentId,
+      ...options
+    });
+  };
+
+  const getCollections = async () => {
+    // Handle connection state validation
+    if (!portalSocket.isConnected()) {
+      throw new Error("Not connected to server");
+    }
+    if (!portalSocket.getAuthenticationStatus()) {
+      throw new Error("Authentication required");
+    }
+    
+    // Get collections with user context
+    return await portalSocket.sendRequest(PortalUserActions.GET_COLLECTIONS, {
+      userId: rootStore.authStore.userId,
+      environmentId: rootStore.environmentId,
+    });
+  };
+
+  const executeQuery = async (query: string, options: any = {}) => {
+    // Handle connection state validation
+    if (!portalSocket.isConnected()) {
+      throw new Error("Not connected to server");
+    }
+    if (!portalSocket.getAuthenticationStatus()) {
+      throw new Error("Authentication required");
+    }
+    
+    // Execute with full context
+    return await portalSocket.sendRequest(PortalUserActions.EXECUTE_QUERY, {
+      query,
+      userId: rootStore.authStore.userId,
+      environmentId: rootStore.environmentId,
+      ...options
+    });
+  };
+
+  const validateQuery = async (query: string) => {
+    // Handle connection state validation
+    if (!portalSocket.isConnected()) {
+      throw new Error("Not connected to server");
+    }
+    if (!portalSocket.getAuthenticationStatus()) {
+      throw new Error("Authentication required");
+    }
+    
+    // Validate with user context
+    return await portalSocket.sendRequest(PortalUserActions.VALIDATE_QUERY, {
+      query,
+      userId: rootStore.authStore.userId,
+    });
+  };
+
+  return {
+    executeSearch,
+    getCollections,
+    executeQuery,
+    validateQuery,
+  };
+};

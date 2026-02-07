@@ -2,8 +2,7 @@ import React, { useState, useEffect, useCallback } from "react";
 //@ts-ignore
 import { Box, FormField, TextInput } from "grommet";
 import FactTable from "./FactTable";
-//@ts-ignore
-import Fact from "@relica/types";
+import { Fact } from "@relica/types";
 
 interface ConceptUIOpenFactSearchProps {
   onChange?: ({ uid, name }: { uid: number; name: string }) => void;

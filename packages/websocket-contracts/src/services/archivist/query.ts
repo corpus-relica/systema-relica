@@ -6,11 +6,39 @@ import { BaseRequestSchema, BaseResponseSchema } from '../../base';
 // =====================================================
 
 /**
+ * Text search schema for filtering GEL query results by name fields
+ */
+export const TextSearchSchema = z.object({
+  /** Field to search in */
+  field: z.enum(['lh_object_name', 'rh_object_name', 'rel_type_name']),
+  /** Search term (case-insensitive) */
+  term: z.string().min(1),
+  /** Search mode: contains (%term%), prefix (term%), or fuzzy (%t%e%r%m%) */
+  mode: z.enum(['contains', 'prefix', 'fuzzy']).default('contains'),
+});
+
+export type TextSearch = z.infer<typeof TextSearchSchema>;
+
+/**
  * Query message data structure
  */
 export const QueryMessageSchema = z.object({
   query: z.string(),
   parameters: z.any().optional(),
+  page: z.number().optional(),
+  pageSize: z.number().optional(),
+  filterOptions: z.object({
+    collections: z.array(z.number()).optional(),
+    dateRange: z.object({
+      start: z.string().optional(),
+      end: z.string().optional(),
+    }).optional(),
+    creators: z.array(z.string()).optional(),
+    factTypes: z.array(z.number()).optional(),
+    maxRecords: z.number().optional(),
+    /** Optional text search filter for name fields */
+    search: TextSearchSchema.optional(),
+  }).optional(),
 });
 
 export type QueryMessage = z.infer<typeof QueryMessageSchema>;

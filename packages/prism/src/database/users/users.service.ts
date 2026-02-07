@@ -62,8 +62,21 @@ export class UsersService {
     return bcrypt.compare(password, hash);
   }
 
+  async createUserSettings(userId: number): Promise<void> {
+    // Create empty user settings entry for the user
+    await this.usersRepository.query(
+      'INSERT INTO user_settings (user_id) VALUES ($1)',
+      [userId]
+    );
+  }
+
   async clearAllUsers(): Promise<void> {
-    await this.usersRepository.clear();
+    // Clear dependent tables first to avoid foreign key constraint violations
+    await this.usersRepository.query('DELETE FROM refresh_tokens');
+    await this.usersRepository.query('DELETE FROM access_tokens'); 
+    await this.usersRepository.query('DELETE FROM user_settings');
+    // Use DELETE instead of TRUNCATE to properly handle foreign key constraints
+    await this.usersRepository.query('DELETE FROM users');
   }
 
   async count(): Promise<number> {

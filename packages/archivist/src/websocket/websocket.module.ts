@@ -4,9 +4,7 @@ import { FactHandlers } from './handlers/fact.handlers';
 import { SearchHandlers } from './handlers/search.handlers';
 import { QueryHandlers } from './handlers/query.handlers';
 import { ValidationHandlers } from './handlers/validation.handlers';
-import { CompletionHandlers } from './handlers/completion.handlers';
 import { ConceptHandlers } from './handlers/concept.handlers';
-import { DefinitionHandlers } from './handlers/definition.handlers';
 import { KindHandlers } from './handlers/kind.handlers';
 import { SubmissionHandlers } from './handlers/submission.handlers';
 import { TransactionHandlers } from './handlers/transaction.handlers';
@@ -14,43 +12,47 @@ import { UIDHandlers } from './handlers/uid.handlers';
 import { LineageHandlers } from './handlers/lineage.handlers';
 import { EntityHandlers } from './handlers/entity.handlers';
 import { SpecializationHandlers } from './handlers/specialization.handlers';
+import { PullHandlers } from './handlers/pull.handlers';
 
-// Import all the services that handlers depend on
-import { FactService } from '../fact/fact.service';
-import { GeneralSearchService } from '../general-search/general-search.service';
-import { IndividualSearchService } from '../individual-search/individual-search.service';
-import { KindSearchService } from '../kind-search/kind-search.service';
-import { ExecuteSearchQueryService } from '../execute-search-query/execute-search-query.service';
-import { QueryService } from '../query/query.service';
-import { ValidationService } from '../validation/validation.service';
-import { CompletionService } from '../completion/completion.service';
-import { GraphService } from '../graph/graph.service';
-import { CacheService } from '../cache/cache.service';
-import { GellishBaseService } from '../gellish-base/gellish-base.service';
-import { UIDService } from '../uid/uid.service';
-import { LinearizationService } from '../linearization/linearization.service';
-import { GellishToCypherConverter } from '../query/GellishToCypherConverter';
-import { ConceptService } from '../concept/concept.service';
-import { DefinitionService } from '../definition/definition.service';
-import { EntityRetrievalService } from '../entity-retrieval/entity-retrieval.service';
-import { KindService } from '../kind/kind.service';
-import { KindsService } from '../kinds/kinds.service';
-import { AspectService } from '../aspect/aspect.service';
-import { SubmissionService } from '../submission/submission.service';
-import { TransactionService } from '../transaction/transaction.service';
+// Import domain modules
+import { UIDModule } from '../uid/uid.module';
+import { GraphModule } from '../graph/graph.module';
+import { FactModule } from '../fact/fact.module';
+import { SearchModule } from '../search/search.module';
+import { QueryModule } from '../query/query.module';
+import { KindModule } from '../kind/kind.module';
+import { CoreModule } from '../core/core.module';
+import { TransactionModule } from '../transaction/transaction.module';
+// BasisModule temporarily disabled - requires Neo4j migration to PostgreSQL
+// import { BasisModule } from '../basis/basis.module';
+import { PullModule } from '../pull/pull.module';
 
 @Module({
+  imports: [
+    // Core system modules
+    UIDModule,
+    GraphModule,
+
+    // Domain modules
+    FactModule,
+    SearchModule,
+    QueryModule,
+    KindModule,
+    CoreModule,
+    TransactionModule,
+    // BasisModule, // Disabled - requires PostgreSQL migration
+    PullModule,
+  ],
   providers: [
-    // Main gateway (connection/health only)
+    // Main gateway
     ArchivistGateway,
-    // Handler classes
+
+    // Handler classes only - services come from imported modules
     FactHandlers,
     SearchHandlers,
     QueryHandlers,
     ValidationHandlers,
-    CompletionHandlers,
     ConceptHandlers,
-    DefinitionHandlers,
     KindHandlers,
     SubmissionHandlers,
     TransactionHandlers,
@@ -58,29 +60,7 @@ import { TransactionService } from '../transaction/transaction.service';
     LineageHandlers,
     EntityHandlers,
     SpecializationHandlers,
-    // Core services
-    FactService,
-    GeneralSearchService,
-    IndividualSearchService,
-    KindSearchService,
-    ExecuteSearchQueryService,
-    QueryService,
-    ValidationService,
-    CompletionService,
-    ConceptService,
-    DefinitionService,
-    EntityRetrievalService,
-    KindService,
-    KindsService,
-    AspectService,
-    SubmissionService,
-    TransactionService,
-    GraphService,
-    CacheService,
-    GellishBaseService,
-    UIDService,
-    LinearizationService,
-    GellishToCypherConverter,
+    PullHandlers,
   ],
   exports: [ArchivistGateway],
 })

@@ -1,7 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import { BatchService, UidMap, UidConfig } from '../batch.service';
-import { Neo4jService } from '../../database/neo4j.service';
+import { PostgresService } from '../../database/postgres.service';
 import * as XLSX from 'xlsx';
 
 // Mock external dependencies
@@ -12,7 +12,6 @@ jest.mock('path');
 describe('XLS Processing Unit Tests', () => {
   let service: BatchService;
   let configService: ConfigService;
-  let neo4jService: Neo4jService;
 
   // Test data fixtures
   const mockUidConfig: UidConfig = {
@@ -22,7 +21,8 @@ describe('XLS Processing Unit Tests', () => {
   };
 
   const mockUidMap: UidMap = {
-    mappings: {},
+    entityMappings: {},
+    factMappings: {},
     nextFreeUid: 1000000000,
     nextFreeFactUid: 2000000000,
   };
@@ -45,17 +45,14 @@ describe('XLS Processing Unit Tests', () => {
           },
         },
         {
-          provide: Neo4jService,
-          useValue: {
-            // Mock Neo4j methods that might be used
-          },
+          provide: PostgresService,
+          useValue: {},
         },
       ],
     }).compile();
 
     service = module.get<BatchService>(BatchService);
     configService = module.get<ConfigService>(ConfigService);
-    neo4jService = module.get<Neo4jService>(Neo4jService);
 
     // Clear all mocks
     jest.clearAllMocks();
@@ -65,10 +62,29 @@ describe('XLS Processing Unit Tests', () => {
     it('should remove commas from string values', () => {
       // Use reflection to access private method for testing
       const normalizeValue = (service as any).normalizeValue.bind(service);
-      
+
       expect(normalizeValue(0, 'Hello, World')).toBe('Hello World');
       expect(normalizeValue(1, '1,234,567')).toBe('1234567');
       expect(normalizeValue(5, 'Test, with, many, commas')).toBe('Test with many commas');
+    });
+
+    it('should preserve commas in cardinality columns (44 and 45)', () => {
+      const normalizeValue = (service as any).normalizeValue.bind(service);
+
+      // Cardinality values like "1:1" or "1:n" should keep commas
+      expect(normalizeValue(44, '1,n')).toBe('1,n');
+      expect(normalizeValue(45, '1,1')).toBe('1,1');
+      expect(normalizeValue(44, '0,n')).toBe('0,n');
+    });
+
+    it('should preserve commas in object name columns (101 and 201)', () => {
+      const normalizeValue = (service as any).normalizeValue.bind(service);
+
+      // Object names may contain comma-delimited triples
+      expect(normalizeValue(101, '10,0,5')).toBe('10,0,5');
+      expect(normalizeValue(201, '10,0,5')).toBe('10,0,5');
+      expect(normalizeValue(101, 'value1,value2,value3')).toBe('value1,value2,value3');
+      expect(normalizeValue(201, 'a,b,c,d')).toBe('a,b,c,d');
     });
 
     it('should format dates properly for date columns (8 and 9)', () => {
@@ -332,10 +348,56 @@ describe('XLS Processing Unit Tests', () => {
   describe('Integration with External Libraries', () => {
     it('should handle XLSX parsing errors gracefully', () => {
       const mockedXLSX = XLSX as jest.Mocked<typeof XLSX>;
-      
+
       // Test that service can handle XLSX errors if they occur
       // This is more of a contract test to ensure the service structure
       expect(mockedXLSX).toBeDefined();
+    });
+  });
+
+  describe('Formula Resolution', () => {
+    it('should resolve absolute cell references like =$H$401', () => {
+      // This tests the regex pattern matching for absolute references
+      const pattern = /^\$?([A-Z]+)\$?([0-9]+)$/;
+
+      // Test absolute references
+      expect('$H$401'.match(pattern)).toBeTruthy();
+      expect('$H$401'.match(pattern)?.[1]).toBe('H');
+      expect('$H$401'.match(pattern)?.[2]).toBe('401');
+
+      // Test mixed references
+      expect('$H401'.match(pattern)).toBeTruthy();
+      expect('H$401'.match(pattern)).toBeTruthy();
+
+      // Test relative references (should still work)
+      expect('H401'.match(pattern)).toBeTruthy();
+      expect('H401'.match(pattern)?.[1]).toBe('H');
+      expect('H401'.match(pattern)?.[2]).toBe('401');
+
+      // Test multi-letter columns
+      expect('$AB$100'.match(pattern)).toBeTruthy();
+      expect('$AB$100'.match(pattern)?.[1]).toBe('AB');
+      expect('$AB$100'.match(pattern)?.[2]).toBe('100');
+    });
+
+    it('should not match complex formulas', () => {
+      const pattern = /^\$?([A-Z]+)\$?([0-9]+)$/;
+
+      // These should NOT match (they're not simple cell references)
+      expect('SUM(A1:A10)'.match(pattern)).toBeNull();
+      expect('A1+B1'.match(pattern)).toBeNull();
+      expect('IF(A1>0,A1,0)'.match(pattern)).toBeNull();
+    });
+
+    it('should correctly construct cell address from absolute references', () => {
+      const formula = '$H$401';
+      const match = formula.match(/^\$?([A-Z]+)\$?([0-9]+)$/);
+
+      expect(match).toBeTruthy();
+      if (match) {
+        const cellAddr = match[1] + match[2];
+        expect(cellAddr).toBe('H401');
+      }
     });
   });
 });

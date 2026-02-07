@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App.tsx";
 import "./index.css";
@@ -440,6 +440,12 @@ paletteMap.set(1146, "#ff0000");
 const Harness = ({ facts }: { facts: Array<Fact> }) => {
   const [selectedNode, setSelectedNode] = useState<number>(1);
   const [selectedEdge, setSelectedEdge] = useState<number>(1);
+  
+  // Log when selected node changes
+  useEffect(() => {
+    console.log('[Harness] Selected node changed to:', selectedNode);
+  }, [selectedNode]);
+  
   return (
     <React.StrictMode>
       <App
@@ -448,6 +454,7 @@ const Harness = ({ facts }: { facts: Array<Fact> }) => {
         paletteMap={paletteMap}
         selectedNode={selectedNode}
         selectedEdge={selectedEdge}
+        enableOverlays={true}  // Enable the overlay system!
         onNodeClick={(id) => {
           console.log("clicked node", id);
           setSelectedNode(id);
@@ -457,6 +464,7 @@ const Harness = ({ facts }: { facts: Array<Fact> }) => {
         }}
         onStageClick={() => {
           console.log("clicked stage");
+          setSelectedNode(null);  // Clear selection on stage click
         }}
         onEdgeRollOver={(id) => {
           console.log("rolled over edge", id);

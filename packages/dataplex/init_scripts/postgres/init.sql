@@ -1,12 +1,26 @@
--- DROP SCHEMA public;
+-- =============================================================================
+-- Systema Relica - PostgreSQL Schema Initialization
+-- =============================================================================
+-- This script is executed automatically by Docker's postgres entrypoint on
+-- first start (when the data volume is empty). It is idempotent - safe to
+-- re-run on an existing database.
+--
+-- Table ownership:
+--   Shutter:   users, refresh_tokens, access_tokens, user_settings
+--   Aperture:  environments
+--   Clarity:   modelling_session
+--   NOUS:      chat_history, vector_store
+--   Prism:     facts, entities
+-- =============================================================================
 
--- CREATE SCHEMA public AUTHORIZATION postgres;
+-- Enable pgvector extension (installed in Dockerfile)
+CREATE EXTENSION IF NOT EXISTS vector;
 
-COMMENT ON SCHEMA public IS 'standard public schema';
+-- =============================================================================
+-- NOUS: Chat History
+-- =============================================================================
 
--- DROP SEQUENCE public.chat_history_id_seq;
-
-CREATE SEQUENCE public.chat_history_id_seq
+CREATE SEQUENCE IF NOT EXISTS public.chat_history_id_seq
 	INCREMENT BY 1
 	MINVALUE 1
 	MAXVALUE 2147483647
@@ -14,17 +28,10 @@ CREATE SEQUENCE public.chat_history_id_seq
 	CACHE 1
 	NO CYCLE;
 
--- Permissions
-
 ALTER SEQUENCE public.chat_history_id_seq OWNER TO postgres;
 GRANT ALL ON SEQUENCE public.chat_history_id_seq TO postgres;
--- public.chat_history definition
 
--- Drop table
-
--- DROP TABLE public.chat_history;
-
-CREATE TABLE public.chat_history (
+CREATE TABLE IF NOT EXISTS public.chat_history (
 	id serial4 NOT NULL,
 	"role" varchar(10) NULL,
 	"content" text NULL,
@@ -33,92 +40,66 @@ CREATE TABLE public.chat_history (
 	CONSTRAINT chat_history_pkey PRIMARY KEY (id),
 	CONSTRAINT chat_history_role_check CHECK (((role)::text = ANY ((ARRAY['user'::character varying, 'assistant'::character varying, 'system'::character varying])::text[])))
 );
-CREATE INDEX chat_history_vector_idx ON public.chat_history USING gin (search_vector);
-
--- Permissions
+CREATE INDEX IF NOT EXISTS chat_history_vector_idx ON public.chat_history USING gin (search_vector);
 
 ALTER TABLE public.chat_history OWNER TO postgres;
 GRANT ALL ON TABLE public.chat_history TO postgres;
 
+-- =============================================================================
+-- Aperture: Environments
+-- =============================================================================
 
--- public.env_fact definition
-
--- Drop table
-
--- DROP TABLE public.env_fact;
-
-CREATE TABLE public.env_fact (
-	uid int8 NOT NULL,
-	fact json NOT NULL
+CREATE TABLE IF NOT EXISTS public.environments (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    name varchar(255) NOT NULL,
+    user_id varchar(255) NOT NULL,
+    selected_entity_id varchar(255),
+    selected_fact_id varchar(255),
+    facts jsonb DEFAULT '[]',
+    created_at timestamp DEFAULT CURRENT_TIMESTAMP,
+    updated_at timestamp DEFAULT CURRENT_TIMESTAMP
 );
 
--- Permissions
+CREATE INDEX IF NOT EXISTS idx_environments_user_id ON public.environments(user_id);
 
-ALTER TABLE public.env_fact OWNER TO postgres;
-GRANT ALL ON TABLE public.env_fact TO postgres;
+ALTER TABLE public.environments OWNER TO postgres;
+GRANT ALL ON TABLE public.environments TO postgres;
 
+-- =============================================================================
+-- Clarity: Modelling Session
+-- =============================================================================
 
--- public.env_model definition
-
--- Drop table
-
--- DROP TABLE public.env_model;
-
-CREATE TABLE public.env_model (
-	uid int8 NOT NULL,
-	model json NULL
-);
-
--- Permissions
-
-ALTER TABLE public.env_model OWNER TO postgres;
-GRANT ALL ON TABLE public.env_model TO postgres;
-
-
--- public.env_selected_entity definition
-
--- Drop table
-
--- DROP TABLE public.env_selected_entity;
-
-CREATE TYPE entity_fact_enum AS ENUM ('entity', 'fact', 'none');
-
-CREATE TABLE public.env_selected_entity (
-    id int4 NOT NULL DEFAULT 1,
-    uid int8 NULL DEFAULT 0,
-    type entity_fact_enum NOT NULL DEFAULT 'none'
-);
-
-INSERT INTO public.env_selected_entity DEFAULT VALUES;
-
--- Permissions
-
-ALTER TABLE public.env_selected_entity OWNER TO postgres;
-GRANT ALL ON TABLE public.env_selected_entity TO postgres;
-
--- Create the vector store table
-
-CREATE TABLE public.vector_store (
+CREATE TABLE IF NOT EXISTS public.modelling_session (
     uid bigint PRIMARY KEY,
-    embedding vector(4096)  -- Adjust the dimension (4096) based on your embedding model
+    state jsonb NOT NULL
 );
 
--- Create an index on the embedding column for faster similarity search
--- CREATE INDEX ON public.vector_store USING hnsw (embedding vector_cosine_ops);
--- NEED TO CHOOSE A DIFFERENT EMBEDDING MODEL TO USE THIS INDEX, NEED FEWER THAN 2000 DIMENSIONS
--- CURRENTLY USING 4096 DIMENSIONS; https://huggingface.co/nvidia/NV-Embed-v2
+ALTER TABLE public.modelling_session OWNER TO postgres;
+GRANT ALL ON TABLE public.modelling_session TO postgres;
 
--- Permissions
+-- =============================================================================
+-- NOUS/Archivist: Vector Store
+-- =============================================================================
+
+CREATE TABLE IF NOT EXISTS public.vector_store (
+    uid bigint PRIMARY KEY,
+    embedding vector(4096)
+);
 
 ALTER TABLE public.vector_store OWNER TO postgres;
 GRANT ALL ON TABLE public.vector_store TO postgres;
 
--- Permissions
+-- =============================================================================
+-- Schema Permissions
+-- =============================================================================
 
 GRANT ALL ON SCHEMA public TO postgres;
 
--- Users table for authentication
-CREATE TABLE public.users (
+-- =============================================================================
+-- Shutter: Users & Authentication
+-- =============================================================================
+
+CREATE TABLE IF NOT EXISTS public.users (
     id serial PRIMARY KEY,
     username varchar(50) UNIQUE NOT NULL,
     email varchar(255) UNIQUE NOT NULL,
@@ -132,12 +113,10 @@ CREATE TABLE public.users (
     is_admin boolean DEFAULT false
 );
 
--- Add indexes for faster lookups
-CREATE INDEX idx_users_email ON public.users(email);
-CREATE INDEX idx_users_username ON public.users(username);
+CREATE INDEX IF NOT EXISTS idx_users_email ON public.users(email);
+CREATE INDEX IF NOT EXISTS idx_users_username ON public.users(username);
 
--- Table to store refresh tokens
-CREATE TABLE public.refresh_tokens (
+CREATE TABLE IF NOT EXISTS public.refresh_tokens (
     id serial PRIMARY KEY,
     user_id integer REFERENCES users(id) ON DELETE CASCADE,
     token varchar(255) UNIQUE NOT NULL,
@@ -150,15 +129,115 @@ CREATE TABLE public.refresh_tokens (
         REFERENCES users(id)
 );
 
--- Add indexes for faster token lookups
-CREATE INDEX idx_refresh_tokens_token ON public.refresh_tokens(token);
-CREATE INDEX idx_refresh_tokens_user_id ON public.refresh_tokens(user_id);
+CREATE INDEX IF NOT EXISTS idx_refresh_tokens_token ON public.refresh_tokens(token);
+CREATE INDEX IF NOT EXISTS idx_refresh_tokens_user_id ON public.refresh_tokens(user_id);
 
--- Permissions
+CREATE TABLE IF NOT EXISTS public.access_tokens (
+    id serial PRIMARY KEY,
+    user_id integer NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    token_hash varchar(255) NOT NULL UNIQUE,
+    name varchar(255) NOT NULL,
+    created_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    is_active boolean NOT NULL DEFAULT true,
+    CONSTRAINT fk_access_tokens_user
+        FOREIGN KEY(user_id)
+        REFERENCES users(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_access_tokens_token_hash ON public.access_tokens(token_hash);
+CREATE INDEX IF NOT EXISTS idx_access_tokens_user_id ON public.access_tokens(user_id);
+
+CREATE TABLE IF NOT EXISTS public.user_settings (
+    id serial PRIMARY KEY,
+    user_id integer UNIQUE NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    default_collection_id integer,
+    created_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_user_settings_user
+        FOREIGN KEY(user_id)
+        REFERENCES users(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_user_settings_user_id ON public.user_settings(user_id);
+
 ALTER TABLE public.users OWNER TO postgres;
 GRANT ALL ON TABLE public.users TO postgres;
 ALTER TABLE public.refresh_tokens OWNER TO postgres;
 GRANT ALL ON TABLE public.refresh_tokens TO postgres;
+ALTER TABLE public.access_tokens OWNER TO postgres;
+GRANT ALL ON TABLE public.access_tokens TO postgres;
+ALTER TABLE public.user_settings OWNER TO postgres;
+GRANT ALL ON TABLE public.user_settings TO postgres;
 
--- Sequences
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO postgres;
+
+-- =============================================================================
+-- Prism: Facts and Entities (Knowledge Graph)
+-- =============================================================================
+
+CREATE TABLE IF NOT EXISTS public.entities (
+    uid BIGINT PRIMARY KEY,
+    name VARCHAR(500) NOT NULL,
+    type_uid BIGINT,
+    type_name VARCHAR(500),
+    definition TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS public.facts (
+    fact_uid BIGINT PRIMARY KEY,
+    sequence INTEGER,
+    language_uid BIGINT,
+    language VARCHAR(100),
+    lh_context_uid BIGINT,
+    lh_context_name VARCHAR(500),
+    lh_object_uid BIGINT NOT NULL,
+    lh_cardinalities VARCHAR(50),
+    lh_object_name VARCHAR(500),
+    lh_role_uid BIGINT,
+    lh_role_name VARCHAR(500),
+    rel_type_uid BIGINT NOT NULL,
+    rel_type_name VARCHAR(500),
+    rh_object_uid BIGINT NOT NULL,
+    rh_cardinalities VARCHAR(50),
+    rh_object_name VARCHAR(500),
+    rh_role_uid BIGINT,
+    rh_role_name VARCHAR(500),
+    partial_definition TEXT,
+    full_definition TEXT,
+    uom_uid BIGINT,
+    uom_name VARCHAR(100),
+    remarks TEXT,
+    approval_status VARCHAR(50),
+    successor_uid BIGINT,
+    effective_from VARCHAR(100),
+    latest_update VARCHAR(100),
+    author VARCHAR(255),
+    reference VARCHAR(500),
+    collection_uid BIGINT,
+    collection_name VARCHAR(500),
+    validity_context_uid BIGINT,
+    validity_context_name VARCHAR(500),
+    intention VARCHAR(500),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_facts_lh_uid ON public.facts(lh_object_uid);
+CREATE INDEX IF NOT EXISTS idx_facts_rh_uid ON public.facts(rh_object_uid);
+CREATE INDEX IF NOT EXISTS idx_facts_rel_type ON public.facts(rel_type_uid);
+CREATE INDEX IF NOT EXISTS idx_facts_collection ON public.facts(collection_uid);
+CREATE INDEX IF NOT EXISTS idx_facts_language ON public.facts(language_uid);
+CREATE INDEX IF NOT EXISTS idx_facts_approval ON public.facts(approval_status);
+
+CREATE INDEX IF NOT EXISTS idx_entities_type ON public.entities(type_uid);
+CREATE INDEX IF NOT EXISTS idx_entities_name ON public.entities(name);
+
+CREATE INDEX IF NOT EXISTS idx_facts_lh_rel_rh ON public.facts(lh_object_uid, rel_type_uid, rh_object_uid);
+CREATE INDEX IF NOT EXISTS idx_facts_collection_rel ON public.facts(collection_uid, rel_type_uid);
+
+ALTER TABLE public.entities OWNER TO postgres;
+GRANT ALL ON TABLE public.entities TO postgres;
+ALTER TABLE public.facts OWNER TO postgres;
+GRANT ALL ON TABLE public.facts TO postgres;

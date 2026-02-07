@@ -1,23 +1,18 @@
 #!/bin/bash
 set -e
 
-# Start the PostgreSQL server in the background
-docker-entrypoint.sh postgres &
+# =============================================================================
+# PostgreSQL initialization hook
+# =============================================================================
+# This script runs as part of Docker's standard postgres entrypoint.
+# Files in /docker-entrypoint-initdb.d/ are executed alphabetically on first
+# start (when the data volume is empty). The .sql files handle schema creation;
+# this .sh file is kept for any non-SQL initialization steps.
+#
+# NOTE: PostgreSQL is already running when this script executes - do NOT start
+# it manually or use 'tail -f /dev/null'. Docker manages the process lifecycle.
+# =============================================================================
 
-# Wait for the PostgreSQL server to be ready
-until pg_isready -U postgres; do
-  echo "Waiting for PostgreSQL to be ready..."
-  sleep 1
-done
-echo "PostgreSQL is ready"
-
-# Enable pg_vector extension
-echo "Enabling pg_vector extension..."
-PGPASSWORD=$POSTGRES_PASSWORD psql -h localhost -U $POSTGRES_USER -d $POSTGRES_DB -c "CREATE EXTENSION IF NOT EXISTS vector;"
-
-# Execute the SQL script to initialize the database
-PGPASSWORD=$POSTGRES_PASSWORD psql -h localhost -U $POSTGRES_USER -d $POSTGRES_DB -f /docker-entrypoint-initdb.d/init.sql
-echo "Database initialization completed"
-
-# Keep the container running
-tail -f /dev/null
+echo "Systema Relica PostgreSQL initialization complete"
+echo "  Extension: pgvector (enabled via init.sql)"
+echo "  Tables: see init.sql for full schema"

@@ -23,12 +23,36 @@ async function bootstrap() {
   // Setup Swagger documentation
   const config = new DocumentBuilder()
     .setTitle('Portal API Gateway')
-    .setDescription('Central API gateway and WebSocket router for Systema Relica')
+    .setDescription(
+      'Central API gateway and WebSocket router for Systema Relica\n\n' +
+      '## Authentication\n' +
+      '1. Use `/auth/login` endpoint with your email and password\n' +
+      '2. Copy the `access_token` from the response\n' +
+      '3. Click the "Authorize" button (🔓) at the top right\n' +
+      '4. Paste the token (do NOT include "Bearer " prefix)\n' +
+      '5. Click "Authorize" and then "Close"\n' +
+      '6. All authenticated endpoints will now work with your token'
+    )
     .setVersion('1.0')
-    .addBearerAuth()
+    .addBearerAuth({
+      type: 'http',
+      scheme: 'bearer',
+      bearerFormat: 'JWT',
+      name: 'Authorization',
+      description: 'Enter JWT token from /auth/login (without Bearer prefix)',
+      in: 'header',
+    })
     .build();
   const document = SwaggerModule.createDocument(app, config);
-  SwaggerModule.setup('api/docs', app, document);
+  SwaggerModule.setup('api/docs', app, document, {
+    customSiteTitle: 'Portal API Documentation',
+    customCss: '.swagger-ui .topbar { display: none }',
+    swaggerOptions: {
+      persistAuthorization: true,
+      tagsSorter: 'alpha',
+      operationsSorter: 'alpha',
+    },
+  });
 
   const port = configService.get<number>('PORTAL_PORT', 2204);
   await app.listen(port);

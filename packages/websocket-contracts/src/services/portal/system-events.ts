@@ -4,9 +4,12 @@ import { z } from "zod";
 export const PortalSystemEvents = {
   LOADED_FACTS: "system:loadedFacts",
   UNLOADED_FACTS: "system:unloadedFacts",
+
   SELECTED_ENTITY: "system:selectedEntity",
-  SELECTED_FACT: "system:selectedFact",
   SELECTED_NONE: "system:selectedNone",
+  SELECTED_FACT: "system:selectedFact",
+  DESELECTED_FACT: "system:deselectedFact",
+
   ENTITIES_CLEARED: "system:entitiesCleared",
   STATE_INITIALIZED: "system:stateInitialized",
   STATE_CHANGED: "system:stateChanged",
@@ -16,7 +19,7 @@ export const PortalSystemEvents = {
   CHAT_FINAL_ANSER: "portal:finalAnswer",
   // NOUS Events
   NOUS_CHAT_RESPONSE: "system:nousChatResponse",
-  NOUS_CHAT_ERROR: "system:nousChatError", 
+  NOUS_CHAT_ERROR: "system:nousChatError",
   NOUS_AI_RESPONSE: "system:nousAiResponse",
   NOUS_AI_ERROR: "system:nousAiError",
   NOUS_CONNECTION_STATUS: "system:nousConnectionStatus",
@@ -83,34 +86,34 @@ export const NOUSChatResponseEventSchema = z.object({
     user_id: z.string().optional(),
     processed_at: z.number(),
     status: z.string(),
-    context: z.record(z.unknown()).optional()
-  })
+    context: z.record(z.unknown()).optional(),
+  }),
 });
 
 export const NOUSChatErrorEventSchema = z.object({
   error: z.string(),
   timestamp: z.number().optional(),
-  details: z.record(z.unknown()).optional()
+  details: z.record(z.unknown()).optional(),
 });
 
 export const NOUSAIResponseEventSchema = z.object({
   response: z.string(),
   metadata: z.object({
     generated_at: z.number(),
-    context: z.record(z.unknown()).optional()
-  })
+    context: z.record(z.unknown()).optional(),
+  }),
 });
 
 export const NOUSAIErrorEventSchema = z.object({
   error: z.string(),
   timestamp: z.number().optional(),
-  details: z.record(z.unknown()).optional()
+  details: z.record(z.unknown()).optional(),
 });
 
 export const NOUSConnectionStatusEventSchema = z.object({
   message: z.string(),
   timestamp: z.number(),
-  connected: z.boolean().optional()
+  connected: z.boolean().optional(),
 });
 
 // Type exports
@@ -131,7 +134,9 @@ export type NOUSChatResponseEvent = z.infer<typeof NOUSChatResponseEventSchema>;
 export type NOUSChatErrorEvent = z.infer<typeof NOUSChatErrorEventSchema>;
 export type NOUSAIResponseEvent = z.infer<typeof NOUSAIResponseEventSchema>;
 export type NOUSAIErrorEvent = z.infer<typeof NOUSAIErrorEventSchema>;
-export type NOUSConnectionStatusEvent = z.infer<typeof NOUSConnectionStatusEventSchema>;
+export type NOUSConnectionStatusEvent = z.infer<
+  typeof NOUSConnectionStatusEventSchema
+>;
 
 // Event type union
 export type PortalSystemEventType =

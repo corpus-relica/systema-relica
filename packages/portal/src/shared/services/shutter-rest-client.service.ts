@@ -43,6 +43,12 @@ export class ShutterRestClientService {
     error?: string;
   }> {
     try {
+      // Check if it's an API token
+      if (token.startsWith('srt_')) {
+        return await this.validateApiToken(token);
+      }
+
+      // Otherwise, validate as JWT
       const config: AxiosRequestConfig = {
         headers: {
           Authorization: `Bearer ${token}`,
@@ -58,6 +64,42 @@ export class ShutterRestClientService {
       }
       this.logger.error('Token validation failed', error);
       throw new Error('Token validation failed');
+    }
+  }
+
+  async validateApiToken(token: string): Promise<{
+    valid: boolean;
+    user?: any;
+    error?: string;
+  }> {
+    try {
+      const config: AxiosRequestConfig = {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      };
+      const response = await firstValueFrom(
+        this.httpService.post(`${this.baseUrl}/api/tokens/validate-token`, {}, config)
+      );
+      
+      if (response.data.valid) {
+        return {
+          valid: true,
+          user: {
+            id: response.data.user_id,
+            tokenType: 'api',
+            tokenId: response.data.token_id,
+          },
+        };
+      }
+      
+      return { valid: false, error: 'Invalid API token' };
+    } catch (error) {
+      if (error.response?.status === 401) {
+        return { valid: false, error: 'Invalid API token' };
+      }
+      this.logger.error('API token validation failed', error);
+      throw new Error('API token validation failed');
     }
   }
 

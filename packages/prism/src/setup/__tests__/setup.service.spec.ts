@@ -1,25 +1,19 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { SetupService } from '../setup.service';
-import { Neo4jService } from '../../database/neo4j.service';
+import { PostgresService } from '../../database/postgres.service';
 import { BatchService } from '../../batch/batch.service';
 import { CacheService } from '../../cache/cache.service';
 import { UsersService } from '../../database/users/users.service';
-import { 
-  mockNeo4jService, 
-  setupNeo4jMockDefaults,
-  setupNeo4jForEmptyDatabase,
-  setupNeo4jForNonEmptyDatabase,
-  setupNeo4jForConnectionError
-} from '../../__tests__/mocks/neo4j.service.mock';
-import { 
-  mockBatchService, 
+import { ApertureSocketClient } from '@relica/websocket-clients';
+import {
+  mockBatchService,
   setupBatchMockDefaults,
   setupBatchForSuccessfulSeeding,
   setupBatchForSeedingError,
   setupBatchForSeedingException
 } from '../../__tests__/mocks/batch.service.mock';
-import { 
-  mockCacheService, 
+import {
+  mockCacheService,
   setupCacheMockDefaults,
   setupCacheForSuccessfulBuilding,
   setupCacheForFactsBuildingError,
@@ -32,13 +26,21 @@ import {
   mockUsersService,
   setupUsersServiceMockDefaults
 } from '../../__tests__/mocks/users.service.mock';
-import { 
-  mockWebSocketGateway, 
+import {
+  mockWebSocketGateway,
   setupWebSocketMockDefaults,
   getLastBroadcastCall,
   getAllBroadcastCalls,
   clearWebSocketMocks
 } from '../../__tests__/mocks/websocket.gateway.mock';
+import {
+  mockPostgresService,
+  setupPostgresMockDefaults,
+  setupPostgresForEmptyDatabase,
+  setupPostgresForPopulatedDatabase,
+  setupPostgresForQueryError,
+  setupPostgresForConnectionError
+} from '../../__tests__/mocks/postgres.service.mock';
 
 describe('SetupService', () => {
   let service: SetupService;
@@ -47,20 +49,27 @@ describe('SetupService', () => {
   beforeEach(async () => {
     // Reset all mocks before each test
     jest.clearAllMocks();
-    
+
     // Setup default mock behaviors
-    setupNeo4jMockDefaults();
     setupBatchMockDefaults();
     setupCacheMockDefaults();
     setupUsersServiceMockDefaults();
     setupWebSocketMockDefaults();
+    setupPostgresMockDefaults();
+
+    const mockApertureClient = {
+      emit: jest.fn(),
+      on: jest.fn(),
+      connect: jest.fn(),
+      disconnect: jest.fn(),
+    };
 
     module = await Test.createTestingModule({
       providers: [
         SetupService,
         {
-          provide: Neo4jService,
-          useValue: mockNeo4jService,
+          provide: PostgresService,
+          useValue: mockPostgresService,
         },
         {
           provide: BatchService,
@@ -73,6 +82,10 @@ describe('SetupService', () => {
         {
           provide: UsersService,
           useValue: mockUsersService,
+        },
+        {
+          provide: ApertureSocketClient,
+          useValue: mockApertureClient,
         },
       ],
     }).compile();
@@ -112,7 +125,7 @@ describe('SetupService', () => {
 
   describe('Setup Flow - Empty Database', () => {
     beforeEach(() => {
-      setupNeo4jForEmptyDatabase();
+      setupPostgresForEmptyDatabase();
       setupBatchForSuccessfulSeeding();
       setupCacheForSuccessfulBuilding();
     });
@@ -140,7 +153,7 @@ describe('SetupService', () => {
       expect(state.progress).toBe(100);
       
       // Verify all services were called
-      expect(mockNeo4jService.isDatabaseEmpty).toHaveBeenCalled();
+      expect(mockPostgresService.isDatabaseEmpty).toHaveBeenCalled();
       expect(mockBatchService.seedDatabase).toHaveBeenCalled();
       expect(mockCacheService.buildEntityFactsCache).toHaveBeenCalled();
       expect(mockCacheService.buildEntityLineageCache).toHaveBeenCalled();
@@ -164,7 +177,7 @@ describe('SetupService', () => {
 
   describe('Setup Flow - Non-Empty Database', () => {
     beforeEach(() => {
-      setupNeo4jForNonEmptyDatabase();
+      setupPostgresForPopulatedDatabase();
     });
 
     it('should skip setup when database already contains data', async () => {
@@ -184,7 +197,7 @@ describe('SetupService', () => {
 
   describe('Error Handling', () => {
     it('should handle database connection errors', async () => {
-      setupNeo4jForConnectionError();
+      setupPostgresForConnectionError();
       
       service.startSetup();
       
@@ -197,7 +210,7 @@ describe('SetupService', () => {
     });
 
     it('should handle seeding errors', async () => {
-      setupNeo4jForEmptyDatabase();
+      setupPostgresForEmptyDatabase();
       setupBatchForSeedingError();
       
       service.startSetup();
@@ -212,7 +225,7 @@ describe('SetupService', () => {
     });
 
     it('should handle seeding exceptions', async () => {
-      setupNeo4jForEmptyDatabase();
+      setupPostgresForEmptyDatabase();
       setupBatchForSeedingException();
       
       service.startSetup();
@@ -227,7 +240,7 @@ describe('SetupService', () => {
     });
 
     it('should handle facts cache building errors', async () => {
-      setupNeo4jForEmptyDatabase();
+      setupPostgresForEmptyDatabase();
       setupBatchForSuccessfulSeeding();
       setupCacheForFactsBuildingError();
       
@@ -243,7 +256,7 @@ describe('SetupService', () => {
     });
 
     it('should handle lineage cache building errors', async () => {
-      setupNeo4jForEmptyDatabase();
+      setupPostgresForEmptyDatabase();
       setupBatchForSuccessfulSeeding();
       setupCacheForLineageBuildingError();
       
@@ -259,7 +272,7 @@ describe('SetupService', () => {
     });
 
     it('should handle subtypes cache building errors', async () => {
-      setupNeo4jForEmptyDatabase();
+      setupPostgresForEmptyDatabase();
       setupBatchForSuccessfulSeeding();
       setupCacheForSubtypesBuildingError();
       
@@ -275,7 +288,7 @@ describe('SetupService', () => {
     });
 
     it('should handle cache building exceptions', async () => {
-      setupNeo4jForEmptyDatabase();
+      setupPostgresForEmptyDatabase();
       setupBatchForSuccessfulSeeding();
       setupCacheForBuildingException('facts');
       
@@ -300,7 +313,7 @@ describe('SetupService', () => {
       expect(result.errors).toBeUndefined();
       
       // Verify all clearing methods were called
-      expect(mockNeo4jService.clearDatabase).toHaveBeenCalled();
+      expect(mockPostgresService.clearDatabase).toHaveBeenCalled();
       expect(mockCacheService.clearCache).toHaveBeenCalled();
       
       // Verify state machine was reset
@@ -308,17 +321,17 @@ describe('SetupService', () => {
       expect(state.status).toBe('idle');
     });
 
-    it('should handle Neo4j clearing errors during reset', async () => {
-      mockNeo4jService.clearDatabase.mockResolvedValue({ 
-        success: false, 
-        error: 'Failed to clear Neo4j' 
+    it('should handle PostgreSQL clearing errors during reset', async () => {
+      mockPostgresService.clearDatabase.mockResolvedValue({
+        success: false,
+        error: 'Failed to clear PostgreSQL'
       });
-      
+
       const result = await service.resetSystem();
-      
+
       expect(result.success).toBe(false);
       expect(result.message).toContain('System reset completed with 1 error(s)');
-      expect(result.errors).toContain('Neo4j: Failed to clear Neo4j');
+      expect(result.errors).toContain('PostgreSQL: Failed to clear PostgreSQL');
     });
 
     it('should handle Redis clearing errors during reset', async () => {
@@ -332,9 +345,9 @@ describe('SetupService', () => {
     });
 
     it('should handle multiple clearing errors during reset', async () => {
-      mockNeo4jService.clearDatabase.mockResolvedValue({ 
-        success: false, 
-        error: 'Neo4j error' 
+      mockPostgresService.clearDatabase.mockResolvedValue({
+        success: false,
+        error: 'PostgreSQL error'
       });
       setupCacheForClearError();
       
@@ -346,7 +359,7 @@ describe('SetupService', () => {
     });
 
     it('should handle reset exceptions', async () => {
-      mockNeo4jService.clearDatabase.mockRejectedValue(new Error('Critical error'));
+      mockPostgresService.clearDatabase.mockRejectedValue(new Error('Critical error'));
       
       const result = await service.resetSystem();
       
@@ -369,7 +382,7 @@ describe('SetupService', () => {
     });
 
     it('should format compound states with substates correctly', async () => {
-      setupNeo4jForEmptyDatabase();
+      setupPostgresForEmptyDatabase();
       setupBatchForSuccessfulSeeding();
       setupCacheForSuccessfulBuilding();
       
@@ -411,7 +424,7 @@ describe('SetupService', () => {
 
   describe('WebSocket Integration', () => {
     it('should broadcast state updates on every state change', async () => {
-      setupNeo4jForEmptyDatabase();
+      setupPostgresForEmptyDatabase();
       
       service.startSetup();
       await new Promise(resolve => setTimeout(resolve, 100));
@@ -449,7 +462,7 @@ describe('SetupService', () => {
 
   describe('Credential Submission', () => {
     beforeEach(() => {
-      setupNeo4jForEmptyDatabase();
+      setupPostgresForEmptyDatabase();
     });
 
     it('should handle credential submission correctly', async () => {

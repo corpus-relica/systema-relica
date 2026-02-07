@@ -64,7 +64,7 @@ const IndividualContextMenu: React.FC<IndividualContextMenuProps> = (props) => {
           portalSocket.send(PortalUserActions.UNLOAD_ENTITIES, {
             userId,
             environmentId,
-            uid,
+            uids: [uid],
           });
           handleClose();
           break;

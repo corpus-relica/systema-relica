@@ -1,8 +1,9 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Inject } from '@nestjs/common';
+import { Pool } from 'pg';
 
-import { CacheService } from 'src/cache/cache.service';
-import { GraphService } from 'src/graph/graph.service';
-import { FactService } from 'src/fact/fact.service';
+import { CacheService } from '../cache/cache.service';
+import { GraphServicePg } from '../graph/graph.service.pg';
+import { FactService } from '../fact/fact.service';
 
 @Injectable()
 export class EntityRetrievalService {
@@ -10,11 +11,11 @@ export class EntityRetrievalService {
 
   constructor(
     private readonly cacheService: CacheService,
-    private readonly graphService: GraphService,
+    private readonly graphService: GraphServicePg,
     private readonly factService: FactService,
   ) {}
 
-  async getCollections() {
+  async getCollections(includeCounts: boolean = false) {
     const foo = await this.cacheService.allDescendantsOf(970178); // 970187 : collection of facts
     foo.push(970178);
     this.logger.verbose('Getting collections');
@@ -25,49 +26,313 @@ export class EntityRetrievalService {
       const individuals = await this.factService.getClassified(uid);
       if (individuals.length > 0) {
         for (const f of individuals) {
-          result.push({ name: f.lh_object_name, uid: f.lh_object_uid });
+          const collection: any = {
+            name: f.lh_object_name,
+            uid: f.lh_object_uid,
+            description: f.partial_definition || f.full_definition,
+          };
+
+          // Include fact count if requested
+          if (includeCounts) {
+            collection.factCount = await this.getCollectionFactCount(
+              f.lh_object_uid,
+            );
+          }
+
+          result.push(collection);
         }
       }
     }
     return result;
   }
 
+  async getCollectionFactCount(collectionUid: number): Promise<number> {
+    const query = `
+      SELECT COUNT(*) as "factCount"
+      FROM facts
+      WHERE collection_uid = $1
+    `;
+
+    try {
+      const result = await this.graphService.execQuery(query, [collectionUid]);
+      if (result && result.length > 0 && result[0]) {
+        const count = result[0].factCount;
+        return parseInt(count) || 0;
+      }
+      return 0;
+    } catch (error) {
+      this.logger.error(
+        `Error counting facts for collection ${collectionUid}:`,
+        error,
+      );
+      return 0;
+    }
+  }
+
+  async updateCollection(
+    collectionUid: number,
+    newName: string,
+    newDescription?: string,
+  ): Promise<{
+    success: boolean;
+    collection?: {
+      uid: number;
+      name: string;
+      description?: string;
+      updatedFactCount: number;
+    };
+    error?: string;
+  }> {
+    this.logger.log(
+      `Updating collection ${collectionUid} with name: ${newName}`,
+    );
+
+    // Start transaction for atomic updates
+    const client = await this.graphService.getClient();
+
+    try {
+      await client.query('BEGIN');
+
+      // Step 1: Update collection entity (classification fact)
+      const updateCollectionQuery = `
+        UPDATE facts
+        SET lh_object_name = $2,
+            partial_definition = $3,
+            full_definition = $3
+        WHERE lh_object_uid = $1 AND rel_type_uid = 1225
+        RETURNING *
+      `;
+
+      const collectionResult = await client.query(updateCollectionQuery, [
+        collectionUid,
+        newName,
+        newDescription || null,
+      ]);
+
+      if (collectionResult.rows.length === 0) {
+        throw new Error(`Collection entity not found for UID ${collectionUid}`);
+      }
+
+      // Step 2: Update all referencing facts with new collection name
+      const updateFactsQuery = `
+        UPDATE facts
+        SET collection_name = $2
+        WHERE collection_uid = $1
+      `;
+
+      const factsResult = await client.query(updateFactsQuery, [
+        collectionUid,
+        newName,
+      ]);
+
+      const updatedFactCount = factsResult.rowCount || 0;
+
+      // Commit the transaction
+      await client.query('COMMIT');
+
+      this.logger.log(
+        `Successfully updated collection ${collectionUid}: ${updatedFactCount} facts updated`,
+      );
+
+      return {
+        success: true,
+        collection: {
+          uid: collectionUid,
+          name: newName,
+          description: newDescription,
+          updatedFactCount,
+        },
+      };
+    } catch (error) {
+      // Rollback transaction on error
+      await client.query('ROLLBACK');
+      this.logger.error(`Error updating collection ${collectionUid}:`, error);
+
+      return {
+        success: false,
+        error:
+          error.message || 'Unknown error occurred during collection update',
+      };
+    } finally {
+      // Always release the client
+      client.release();
+    }
+  }
+
+  async deleteCollection(
+    collectionUid: number,
+    factHandling: 'clear' | 'move_to_default' = 'clear',
+  ): Promise<{
+    success: boolean;
+    deletedCollection?: {
+      uid: number;
+      name: string;
+    };
+    affectedFacts?: {
+      count: number;
+      action: 'cleared' | 'moved_to_default';
+    };
+    defaultCollectionCleared?: boolean;
+    error?: string;
+  }> {
+    this.logger.log(
+      `Deleting collection ${collectionUid} with fact handling: ${factHandling}`,
+    );
+
+    // System collection protection - prevent deletion of core collections
+    const SYSTEM_COLLECTIONS = [1049, 970178]; // facts about concepts, collection of facts
+    if (SYSTEM_COLLECTIONS.includes(collectionUid)) {
+      return {
+        success: false,
+        error:
+          'Cannot delete system collections. System collections are protected to maintain data integrity.',
+      };
+    }
+
+    // Start transaction for atomic deletion
+    const client = await this.graphService.getClient();
+
+    try {
+      await client.query('BEGIN');
+
+      // Step 1: Get collection info before deletion
+      const getCollectionQuery = `
+        SELECT lh_object_name as name
+        FROM facts
+        WHERE lh_object_uid = $1 AND rel_type_uid = 1225
+      `;
+
+      const collectionResult = await client.query(getCollectionQuery, [
+        collectionUid,
+      ]);
+
+      if (collectionResult.rows.length === 0) {
+        throw new Error(`Collection not found for UID ${collectionUid}`);
+      }
+
+      const collectionName = collectionResult.rows[0].name;
+
+      // Step 2: Count affected facts
+      const countFactsQuery = `
+        SELECT COUNT(*) as "affectedCount"
+        FROM facts
+        WHERE collection_uid = $1
+      `;
+
+      const countResult = await client.query(countFactsQuery, [collectionUid]);
+      const affectedCount =
+        countResult.rows.length > 0
+          ? parseInt(countResult.rows[0].affectedCount) || 0
+          : 0;
+
+      // Step 3: Handle fact references based on strategy
+      let factAction: 'cleared' | 'moved_to_default';
+
+      if (factHandling === 'move_to_default') {
+        // Move facts to default collection (1049: "facts about concepts")
+        const moveFactsQuery = `
+          UPDATE facts
+          SET collection_uid = 1049,
+              collection_name = 'facts about concepts'
+          WHERE collection_uid = $1
+        `;
+
+        await client.query(moveFactsQuery, [collectionUid]);
+        factAction = 'moved_to_default';
+        this.logger.log(`Moved ${affectedCount} facts to default collection`);
+      } else {
+        // Clear collection references from facts
+        const clearFactsQuery = `
+          UPDATE facts
+          SET collection_uid = NULL,
+              collection_name = NULL
+          WHERE collection_uid = $1
+        `;
+
+        await client.query(clearFactsQuery, [collectionUid]);
+        factAction = 'cleared';
+        this.logger.log(
+          `Cleared collection references from ${affectedCount} facts`,
+        );
+      }
+
+      // Step 4: Delete collection entity (classification fact)
+      const deleteCollectionQuery = `
+        DELETE FROM facts
+        WHERE lh_object_uid = $1 AND rel_type_uid = 1225
+      `;
+
+      await client.query(deleteCollectionQuery, [collectionUid]);
+
+      // Commit the transaction
+      await client.query('COMMIT');
+
+      this.logger.log(
+        `Successfully deleted collection ${collectionUid}: ${affectedCount} facts ${factAction}`,
+      );
+
+      return {
+        success: true,
+        deletedCollection: {
+          uid: collectionUid,
+          name: collectionName,
+        },
+        affectedFacts: {
+          count: affectedCount,
+          action: factAction,
+        },
+        // Note: defaultCollectionCleared will be handled at the service layer
+      };
+    } catch (error) {
+      // Rollback transaction on error
+      await client.query('ROLLBACK');
+      this.logger.error(`Error deleting collection ${collectionUid}:`, error);
+
+      return {
+        success: false,
+        error:
+          error.message || 'Unknown error occurred during collection deletion',
+      };
+    } finally {
+      // Always release the client
+      client.release();
+    }
+  }
+
   async getEntityType(uid: number) {
     if (uid === undefined) return undefined;
     if (uid === 730000) return 'anything';
 
-    const q = `MATCH ()--(r)-->() WHERE r.lh_object_uid = $uid AND (r.rel_type_uid = 1146 OR r.rel_type_uid = 1726 OR r.rel_type_uid = 1225) RETURN r`;
-    const result = await this.graphService.execQuery(q, { uid: +uid });
+    const q = `
+      SELECT rel_type_uid
+      FROM facts
+      WHERE lh_object_uid = $1
+        AND rel_type_uid IN (1146, 1726, 1225)
+      LIMIT 1
+    `;
+    const result = await this.graphService.execQuery(q, [uid]);
 
-    if (result[0] === undefined) {
+    if (!result || result.length === 0) {
       console.error('No entity type found for uid', uid);
       return undefined;
     }
 
-    const { rel_type_uid } = result[0].toObject().r.properties;
+    const rel_type_uid = result[0].rel_type_uid;
 
     if (!rel_type_uid) {
       console.error('No rel_type_uid found for uid', uid);
-      console.log(result[0].toObject().r.properties);
+      console.log(result[0]);
       return undefined;
     }
 
-    //TODO: figure out what situation this 'toInt()' call is meant to handl3e
-    if (
-      rel_type_uid === 1146 ||
-      (rel_type_uid.toInt && rel_type_uid.toInt() === 1146)
-    )
-      return 'kind';
-    if (
-      rel_type_uid === 1726 ||
-      (rel_type_uid.toInt && rel_type_uid.toInt() === 1726)
-    )
-      return 'qualification'; //which is a subtype of kind
-    if (
-      rel_type_uid === 1225 ||
-      (rel_type_uid.toInt && rel_type_uid.toInt() === 1225)
-    )
-      return 'individual';
+    // Convert to number if it's a string
+    const relTypeId = typeof rel_type_uid === 'string' ? parseInt(rel_type_uid) : rel_type_uid;
+
+    if (relTypeId === 1146) return 'kind';
+    if (relTypeId === 1726) return 'qualification'; // which is a subtype of kind
+    if (relTypeId === 1225) return 'individual';
+
+    return undefined;
   }
 
   // async getPrompt(uid) {

@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { UsersModule } from '../users/users.module';
+import { TokensModule } from '../tokens/tokens.module';
 import { JwtModule } from '@nestjs/jwt';
 import { jwtConstants } from './constants';
 import { APP_GUARD } from '@nestjs/core';
@@ -12,6 +13,7 @@ import { ConfigModule } from '@nestjs/config';
   imports: [
     ConfigModule,
     UsersModule,
+    TokensModule,
     JwtModule.register({
       global: true,
       secret: jwtConstants.secret,

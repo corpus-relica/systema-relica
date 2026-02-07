@@ -38,12 +38,11 @@ export * from './services/nous';
 // Simplified validation utilities
 export * from './validation';
 
-// Response utilities
-export * from './utils/response.utils';
+// Utilities
+export * from './utils';
 
-
-// Broadcasting utilities
-export * from './utils/broadcast.util';
+// Gateway base classes and error handling
+// NOTE: Gateway exports are now in server.ts to avoid browser compatibility issues
 
 export {
   PrismActions,
@@ -74,6 +73,9 @@ export {
   type FactBatchGetMessage,
   type FactCountRequest,
   type FactCountResponse,
+  type FactGetDefinitiveBatchRequest,
+  type FactGetDefinitiveBatchResponse,
+  type FactGetDefinitiveBatchMessage,
   
   // Search operations
   SearchActions,
@@ -115,14 +117,7 @@ export {
   type UIDActionType,
   type UIDEventType,
   type UIDMessage,
-  
-  // Completion operations
-  CompletionActions,
-  CompletionEvents,
-  type CompletionActionType,
-  type CompletionEventType,
-  type CompletionMessage,
-  
+
   // Definition operations
   DefinitionActions,
   DefinitionEvents,
@@ -163,6 +158,28 @@ export {
   type LineageQueryMessage,
   type LineageGetRequest,
   type LineageGetResponse,
+  
+  // Entity operations
+  EntityActions,
+  type EntityActionType,
+  type EntityBatchResolveRequest,
+  type EntityBatchResolveResponse,
+  type EntityCategoryGetRequest,
+  type EntityCategoryGetResponse,
+  type EntityTypeGetRequest,
+  type EntityTypeGetResponse,
+  type EntityCollectionsGetRequest,
+  type EntityCollectionsGetResponse,
+  type EntityCollectionCreateRequest,
+  type EntityCollectionCreateResponse,
+  type EntityCollectionUpdateRequest,
+  type EntityCollectionUpdateResponse,
+  type EntityCollectionDeleteRequest,
+  type EntityCollectionDeleteResponse,
+  PullActions,
+  type PullActionType,
+  type PullFetchRequest,
+  type PullFetchResponse,
 } from './services/archivist';
 
 export {
@@ -247,17 +264,19 @@ export {
   ClarityActions,
   type ClarityActionType,
   type ModelGetRequest,
-  type ModelBatchRequest,
-  type ModelCreateRequest,
-  type ModelUpdateRequest,
+  type ModelBatchGetRequest,
   type KindGetRequest,
   type IndividualGetRequest,
-  type ClarityEnvironmentGetRequest,
-  type ModelResponse,
-  type ModelBatchResponse,
-  type KindResponse,
-  type IndividualResponse,
-  type ClarityEnvironmentResponse,
+  type NameGetRequest,
+  type NameGetBatchRequest,
+  type ModelGetResponse,
+  type ModelBatchGetResponse,
+  type KindGetResponse,
+  type IndividualGetResponse,
+  type NameGetResponse,
+  type NameGetBatchResponse,
+  type ClarityPullFetchRequest,
+  type ClarityPullFetchResponse,
   type ClarityModelEvent,
   type ClarityIndividualEvent,
 } from './services/clarity';

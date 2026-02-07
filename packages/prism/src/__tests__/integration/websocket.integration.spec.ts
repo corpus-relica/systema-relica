@@ -1,7 +1,11 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import { SetupService } from '../../setup/setup.service';
-import { Neo4jService } from '../../database/neo4j.service';
+import { PostgresService } from '../../database/postgres.service';
+import { ApertureSocketClient } from '@relica/websocket-clients';
+import { UsersService } from '../../database/users/users.service';
+
+
 import { BatchService } from '../../batch/batch.service';
 import { CacheService } from '../../cache/cache.service';
 import { 
@@ -17,7 +21,7 @@ describe('WebSocket Integration Tests', () => {
   let setupService: SetupService;
 
   // Mock implementations for all dependencies
-  const mockNeo4jService = {
+  const mockPostgresService = {
     isDatabaseEmpty: jest.fn(),
     loadNodesFromCsv: jest.fn(),
     loadRelationshipsFromCsv: jest.fn(),
@@ -44,14 +48,32 @@ describe('WebSocket Integration Tests', () => {
     resetRebuildStatus: jest.fn(),
   };
 
+  const mockUsersService = {
+    create: jest.fn(),
+    findByEmail: jest.fn(),
+    findOne: jest.fn(),
+    findById: jest.fn(),
+    clearAllUsers: jest.fn(),
+    count: jest.fn(),
+  };
+
+  const mockApertureClient = {
+    emit: jest.fn(),
+    on: jest.fn(),
+    connect: jest.fn(),
+    disconnect: jest.fn(),
+  };
+
   const mockConfigService = {
     get: jest.fn((key: string, defaultValue?: any) => {
       const config = {
         REDIS_URL: 'redis://localhost:6379',
         REDIS_PASSWORD: 'test',
-        NEO4J_URI: 'bolt://localhost:7687',
-        NEO4J_USER: 'neo4j',
-        NEO4J_PASSWORD: 'password',
+        POSTGRES_HOST: 'localhost',
+        POSTGRES_PORT: 5432,
+        POSTGRES_DB: 'postgres',
+        POSTGRES_USER: 'postgres',
+        POSTGRES_PASSWORD: 'password',
         PRISM_MIN_FREE_UID: 1000000000,
         PRISM_MIN_FREE_FACT_UID: 2000000000,
         PRISM_MAX_TEMP_UID: 1000,
@@ -67,11 +89,11 @@ describe('WebSocket Integration Tests', () => {
     clearWebSocketMocks();
     
     // Setup default successful behaviors
-    mockNeo4jService.isDatabaseEmpty.mockResolvedValue(true);
-    mockNeo4jService.loadNodesFromCsv.mockResolvedValue({ success: true });
-    mockNeo4jService.loadRelationshipsFromCsv.mockResolvedValue({ success: true });
-    mockNeo4jService.clearDatabase.mockResolvedValue({ success: true });
-    mockNeo4jService.withRetry.mockImplementation((operation) => operation());
+    mockPostgresService.isDatabaseEmpty.mockResolvedValue(true);
+    mockPostgresService.loadNodesFromCsv.mockResolvedValue({ success: true });
+    mockPostgresService.loadRelationshipsFromCsv.mockResolvedValue({ success: true });
+    mockPostgresService.clearDatabase.mockResolvedValue({ success: true });
+    mockPostgresService.withRetry.mockImplementation((operation) => operation());
 
     mockBatchService.seedDatabase.mockResolvedValue({ success: true });
     mockBatchService.processSeedDirectory.mockReturnValue(['/test/0.csv', '/test/1.csv']);
@@ -88,8 +110,8 @@ describe('WebSocket Integration Tests', () => {
       providers: [
         SetupService,
         {
-          provide: Neo4jService,
-          useValue: mockNeo4jService,
+          provide: PostgresService,
+          useValue: mockPostgresService,
         },
         {
           provide: BatchService,
@@ -102,6 +124,14 @@ describe('WebSocket Integration Tests', () => {
         {
           provide: ConfigService,
           useValue: mockConfigService,
+        },
+        {
+          provide: UsersService,
+          useValue: mockUsersService,
+        },
+        {
+          provide: ApertureSocketClient,
+          useValue: mockApertureClient,
         },
       ],
     }).compile();
@@ -160,7 +190,7 @@ describe('WebSocket Integration Tests', () => {
     });
 
     it('should broadcast error states with error information', async () => {
-      mockNeo4jService.isDatabaseEmpty.mockRejectedValue(new Error('Database connection failed'));
+      mockPostgresService.isDatabaseEmpty.mockRejectedValue(new Error('Database connection failed'));
       
       setupService.startSetup();
       

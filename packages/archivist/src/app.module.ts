@@ -2,54 +2,39 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { AppService } from './app.service';
 
-import { Neo4jModule } from 'nest-neo4j';
 import { RedisModule } from '@nestjs-modules/ioredis';
-import { TransactionModule } from './transaction/transaction.module';
-import { BasisModule } from './basis/basis.module';
-import { WebSocketModule } from './websocket/websocket.module';
-
-import { CacheService } from './cache/cache.service';
-import { GraphService } from './graph/graph.service';
-import { GellishBaseService } from './gellish-base/gellish-base.service';
-import { DefinitionService } from './definition/definition.service';
-import { KindSearchService } from './kind-search/kind-search.service';
-import { ExecuteSearchQueryService } from './execute-search-query/execute-search-query.service';
-import { IndividualSearchService } from './individual-search/individual-search.service';
-import { GeneralSearchService } from './general-search/general-search.service';
-import { FactService } from './fact/fact.service';
-import { EntityRetrievalService } from './entity-retrieval/entity-retrieval.service';
-import { CompletionService } from './completion/completion.service';
-import { ValidationService } from './validation/validation.service';
-import { SubmissionService } from './submission/submission.service';
-import { UIDService } from './uid/uid.service';
-import { KindService } from './kind/kind.service';
-import { KindsService } from './kinds/kinds.service';
-import { AspectService } from './aspect/aspect.service';
-import { LinearizationService } from './linearization/linearization.service';
-import { QueryService } from './query/query.service';
-import { GellishToCypherConverter } from './query/GellishToCypherConverter';
-import { ConceptService } from './concept/concept.service';
 import { TypeOrmModule } from '@nestjs/typeorm';
+
+// Import all domain modules
+import { TransactionModule } from './transaction/transaction.module';
+// BasisModule temporarily disabled - requires Neo4j migration to PostgreSQL
+// TODO: Issue needed to migrate basis/ module Cypher queries to SQL
+// import { BasisModule } from './basis/basis.module';
+import { WebSocketModule } from './websocket/websocket.module';
+import { UIDModule } from './uid/uid.module';
+import { GraphModule } from './graph/graph.module';
+import { FactModule } from './fact/fact.module';
+import { SearchModule } from './search/search.module';
+import { QueryModule } from './query/query.module';
+import { KindModule } from './kind/kind.module';
+import { CoreModule } from './core/core.module';
+import { PullModule } from './pull/pull.module';
 
 @Module({
   imports: [
+    // Global configuration
     ConfigModule.forRoot({
       isGlobal: true,
       envFilePath: ['../../.env', '../../.env.local'],
     }),
+    
+    // Database connections
     RedisModule.forRoot({
       type: 'single',
       url: process.env.REDIS_URL || 'redis://localhost:6379',
       options: {
         password: process.env.REDIS_PASSWORD || 'redis',
       },
-    }),
-    Neo4jModule.forRoot({
-      scheme: 'neo4j',
-      host: process.env.NEO4J_HOST || 'localhost',
-      port: parseInt(process.env.NEO4J_PORT) || 7687,
-      username: process.env.NEO4J_USER || 'neo4j',
-      password: process.env.NEO4J_PASSWORD || 'password',
     }),
     TypeOrmModule.forRoot({
       type: 'postgres',
@@ -61,34 +46,25 @@ import { TypeOrmModule } from '@nestjs/typeorm';
       entities: [__dirname + '/**/*.entity{.ts,.js}'],
       synchronize: true,
     }),
+    
+    // Domain modules - services provided by modules, no duplicates
     TransactionModule,
-    BasisModule,
+    // BasisModule, // Disabled - requires PostgreSQL migration
+    UIDModule,
+    GraphModule,
+    FactModule,
+    SearchModule,
+    QueryModule,
+    KindModule,
+    CoreModule,
+    PullModule,
+    
+    // WebSocket module imports all domain modules
     WebSocketModule,
   ],
-  controllers: [], // No more REST controllers - WebSocket only!
+  controllers: [], // No REST controllers - WebSocket only
   providers: [
-    AppService,
-    CacheService,
-    GraphService,
-    GellishBaseService,
-    DefinitionService,
-    KindSearchService,
-    ExecuteSearchQueryService,
-    IndividualSearchService,
-    GeneralSearchService,
-    FactService,
-    EntityRetrievalService,
-    CompletionService,
-    ValidationService,
-    SubmissionService,
-    UIDService,
-    KindService,
-    KindsService,
-    AspectService,
-    LinearizationService,
-    QueryService,
-    GellishToCypherConverter,
-    ConceptService,
+    AppService, // Only app service, all others come from modules
   ],
 })
 export class AppModule {}

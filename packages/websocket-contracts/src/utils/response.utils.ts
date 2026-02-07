@@ -4,19 +4,9 @@ import { BaseResponse } from '../base';
  * Cross-platform UUID generation
  */
 function generateUUID(): string {
-  // Use crypto.randomUUID if available (Node.js 14.17.0+)
+  // Use crypto.randomUUID if available (Node.js 14.17.0+ and modern browsers)
   if (typeof globalThis !== 'undefined' && globalThis.crypto?.randomUUID) {
     return globalThis.crypto.randomUUID();
-  }
-  
-  // Use Node.js crypto module if available
-  if (typeof require !== 'undefined') {
-    try {
-      const { randomUUID } = require('crypto');
-      return randomUUID();
-    } catch {
-      // Fall through to fallback
-    }
   }
   
   // Fallback to manual UUID v4 generation

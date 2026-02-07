@@ -4,6 +4,8 @@ import {
   Post,
   Query,
   Body,
+  Param,
+  ParseIntPipe,
   BadRequestException,
 } from "@nestjs/common";
 import {
@@ -75,14 +77,14 @@ export class EntitiesController {
       // Validate that all UIDs are valid numbers
       if (uidArray.some((uid) => isNaN(uid))) {
         throw new BadRequestException(
-          "Invalid UID format. All UIDs must be valid numbers."
+          "Invalid UID format. All UIDs must be valid numbers.",
         );
       }
 
       const result = await this.entitiesService.resolveUIDs(uidArray);
       if (result.success === false) {
         throw new Error(
-          `Failed to resolve entities: ${result.payload || "Unknown error"}`
+          `Failed to resolve entities: ${result.payload || "Unknown error"}`,
         );
       }
 
@@ -112,7 +114,7 @@ export class EntitiesController {
   @ApiResponse({ status: 200, description: "Entities resolved successfully" })
   async resolveEntitiesPost(
     @User() user: any,
-    @Body() body: { uids: number[] }
+    @Body() body: { uids: number[] },
   ) {
     try {
       if (!body.uids || !Array.isArray(body.uids)) {
@@ -148,7 +150,7 @@ export class EntitiesController {
   })
   async retrieveEntityType(
     @User() user: any,
-    @Query("uid") uid: number // Optional query parameter to filter by kind
+    @Query("uid") uid: number, // Optional query parameter to filter by kind
   ) {
     try {
       const entityType = await this.entitiesService.getEntityType(+uid);
@@ -170,7 +172,7 @@ export class EntitiesController {
   })
   async retrieveEntityCategory(
     @User() user: any,
-    @Query("uid") uid: number // Optional query parameter to filter by kind
+    @Query("uid") uid: number, // Optional query parameter to filter by kind
   ) {
     try {
       const entityCat = await this.entitiesService.getEntityCategory(+uid);
@@ -201,6 +203,136 @@ export class EntitiesController {
       return {
         success: false,
         error: error.message || "Failed to retrieve entity collections",
+      };
+    }
+  }
+
+  @Post("/concept/entities/delete")
+  @ApiOperation({ summary: "Delete multiple entities by UIDs" })
+  @ApiBearerAuth()
+  @ApiBody({
+    schema: {
+      type: "object",
+      properties: {
+        uids: {
+          type: "array",
+          items: { type: "number" },
+          description: "Array of entity UIDs to delete",
+        },
+      },
+      required: ["uids"],
+    },
+  })
+  @ApiResponse({
+    status: 200,
+    description: "Entities deleted successfully",
+  })
+  @ApiResponse({
+    status: 400,
+    description: "Invalid request parameters",
+  })
+  async deleteEntities(@User() user: any, @Body() body: { uids: number[] }) {
+    try {
+      if (!body.uids || !Array.isArray(body.uids)) {
+        throw new BadRequestException("uids array is required in request body");
+      }
+
+      if (body.uids.length === 0) {
+        throw new BadRequestException("uids array cannot be empty");
+      }
+
+      // Validate that all UIDs are valid numbers
+      if (body.uids.some((uid) => typeof uid !== "number" || isNaN(uid))) {
+        throw new BadRequestException("All UIDs must be valid numbers");
+      }
+
+      const result = await this.entitiesService.deleteEntities(body.uids);
+
+      return {
+        success: true,
+        deletedUids: body.uids,
+        result,
+      };
+    } catch (error) {
+      if (error instanceof BadRequestException) {
+        throw error;
+      }
+      return {
+        success: false,
+        error: error.message || "Failed to delete entities",
+      };
+    }
+  }
+
+  @Get("concept/specialization-hierarchy/:uid")
+  @ApiOperation({
+    summary: "Get specialization hierarchy for an entity",
+    description:
+      "Returns the specialization hierarchy (facts and concepts) for a given entity UID. " +
+      "The concepts array is ordered from specific to general (e.g., [Car, Vehicle, PhysicalObject, Anything]). " +
+      "This is used by the SDK for taxonomy-based method resolution.",
+  })
+  @ApiBearerAuth()
+  @ApiResponse({
+    status: 200,
+    description: "Specialization hierarchy retrieved successfully",
+    schema: {
+      type: "object",
+      properties: {
+        success: { type: "boolean" },
+        data: {
+          type: "object",
+          properties: {
+            facts: {
+              type: "array",
+              items: { type: "object" },
+              description: "Specialization facts in the hierarchy",
+            },
+            concepts: {
+              type: "array",
+              items: {
+                type: "object",
+                properties: { uid: { type: "number" } },
+              },
+              description:
+                "Concepts in the hierarchy, ordered from specific to general",
+            },
+          },
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 400,
+    description: "Invalid UID parameter",
+  })
+  @ApiResponse({
+    status: 500,
+    description: "Internal server error",
+  })
+  async getSpecializationHierarchy(
+    @User() user: any,
+    @Param("uid", ParseIntPipe) uid: number,
+  ) {
+    try {
+      if (!uid || uid <= 0) {
+        throw new BadRequestException("Valid UID parameter is required");
+      }
+
+      const result = await this.entitiesService.getSpecializationHierarchy(uid);
+
+      return {
+        success: true,
+        data: result,
+      };
+    } catch (error) {
+      if (error instanceof BadRequestException) {
+        throw error;
+      }
+      return {
+        success: false,
+        error: error.message || "Failed to retrieve specialization hierarchy",
+        data: null,
       };
     }
   }

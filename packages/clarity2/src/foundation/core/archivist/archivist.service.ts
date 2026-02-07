@@ -1,0 +1,373 @@
+import { Injectable, Logger, Inject } from "@nestjs/common";
+import { ArchivistSocketClient } from "@relica/websocket-clients";
+
+// Real WebSocket client integration - port from archivist_api.clj
+@Injectable()
+export class ArchivistService {
+  private readonly logger = new Logger(ArchivistService.name);
+
+  constructor(
+    @Inject("ARCHIVIST_CLIENT")
+    private readonly archivistClient: ArchivistSocketClient,
+  ) {}
+
+  // Port from archivist_api.clj:get-entity-type
+  async getEntityType(uid: number): Promise<string> {
+    this.logger.debug(`Getting entity type for UID: ${uid}`);
+
+    try {
+      const response = await this.archivistClient.getEntityType(uid);
+
+      if (response?.type) {
+        return response.type; // Directly return type if available
+      }
+
+      this.logger.warn(
+        `No entity type found for UID: ${uid}, defaulting to 'kind'`,
+      );
+      return "kind"; // Default fallback
+    } catch (error) {
+      this.logger.error(`Failed to get entity type for UID: ${uid}`, error);
+      return "kind"; // Fallback for errors
+    }
+  }
+
+  // Port from archivist_api.clj:get-entity-category
+  async getEntityCategory(uid: number): Promise<string> {
+    this.logger.debug(`Getting entity category for UID: ${uid}`);
+
+    try {
+      const response = await this.archivistClient.getEntityCategory(uid);
+
+      // Handle response format - extract category from response
+      // if (response?.success && response?.data) {
+      //   return (
+      //     response.data.category || response.data.entity_category || "anything"
+      //   );
+      // }
+
+      if (!response) {
+        this.logger.warn(
+          `No entity category found for UID: ${uid}, defaulting to 'anything'`,
+        );
+        return "anything"; // Default fallback
+      }
+
+      return response;
+    } catch (error) {
+      this.logger.error(`Failed to get entity category for UID: ${uid}`, error);
+      return "anything"; // Fallback for errors
+    }
+  }
+
+  // Port from archivist_api.clj:get-core-sample
+  async getCoreSample(uid: number, relTypeUid: number): Promise<any[]> {
+    this.logger.debug(
+      `Getting core sample for UID: ${uid}, relTypeUid: ${relTypeUid}`,
+    );
+
+    try {
+      // Use the recursive relations method as it's closest to core sample functionality
+      const response = await this.archivistClient.getCoreSample(
+        uid,
+        relTypeUid,
+      );
+
+      if (response?.success && response?.data) {
+        return Array.isArray(response.data) ? response.data : [response.data];
+      }
+
+      return [];
+    } catch (error) {
+      this.logger.error(
+        `Failed to get core sample for UID: ${uid}, relTypeUid: ${relTypeUid}`,
+        error,
+      );
+      return [];
+    }
+  }
+
+  // Port from archivist_api.clj:get-related-facts
+  async getRelatedFacts(uid: number, relTypeUid: number): Promise<any[]> {
+    this.logger.debug(
+      `Getting related facts for UID: ${uid}, relTypeUid: ${relTypeUid}`,
+    );
+
+    try {
+      // Get all related facts and filter by relation type
+      const response = await this.archivistClient.getRelatedOnUIDSubtypeCone(
+        uid,
+        relTypeUid,
+      );
+
+      return response || [];
+      // if (response?.success && response?.data) {
+      //   const facts = Array.isArray(response.data)
+      //     ? response.data
+      //     : [response.data];
+      //   // Filter by relation type if specified
+      //   return relTypeUid
+      //     ? facts.filter((fact) => fact.rel_type_uid === relTypeUid)
+      //     : facts;
+      // }
+
+      // return [];
+    } catch (error) {
+      this.logger.error(
+        `Failed to get related facts for UID: ${uid}, relTypeUid: ${relTypeUid}`,
+        error,
+      );
+      return [];
+    }
+  }
+
+  // Port from archivist_api.clj:get-entity-name
+  async getEntityName(uid: number): Promise<string> {
+    this.logger.debug(`Getting entity name for UID: ${uid}`);
+
+    try {
+      const response = await this.archivistClient.getEntity(uid);
+
+      if (response?.length > 0) {
+        // If response is an array, return the first entity's name
+        return response[0].lh_object_name || `Entity ${uid}`;
+      }
+      // if (response?.success && response?.data) {
+      //   return (
+      //     response.data.name || response.data.lh_object_name || `Entity ${uid}`
+      //   );
+      // }
+
+      return `Entity ${uid}`;
+    } catch (error) {
+      this.logger.error(`Failed to get entity name for UID: ${uid}`, error);
+      return `Entity ${uid}`;
+    }
+  }
+
+  // Port from archivist_api.clj:get-definitions
+  async getDefinitions(uid: number): Promise<string[]> {
+    this.logger.debug(`Getting definitions for UID: ${uid}`);
+
+    try {
+      const response = await this.archivistClient.getDefinitiveFacts(uid);
+
+      if (!response || response?.length === 0) return [];
+
+      // if (response?.success && response?.data) {
+      const facts = Array.isArray(response) ? response : [response];
+      const ret = facts
+        .map((fact) => fact.full_definition || fact.partial_definition)
+        .filter((def) => def && def.trim() !== "");
+
+      return ret;
+      // }
+    } catch (error) {
+      this.logger.error(`Failed to get definitions for UID: ${uid}`, error);
+      return [];
+    }
+  }
+
+  // Port from archivist_api.clj:get-supertypes
+  async getSupertypes(uid: number): Promise<number[]> {
+    this.logger.debug(`Getting supertypes for UID: ${uid}`);
+
+    try {
+      const response = await this.archivistClient.getSupertypes(uid);
+
+      if (!response || response?.length === 0) return [];
+
+      // if (response?.success && response?.data) {
+      const facts = Array.isArray(response) ? response : [response];
+      const ret = facts.map((fact) => fact.rh_object_uid).filter((uid) => uid);
+
+      return ret;
+      // }
+    } catch (error) {
+      this.logger.error(`Failed to get supertypes for UID: ${uid}`, error);
+      return [];
+    }
+  }
+
+  async getQualificationFact(uid: number): Promise<number[]> {
+    this.logger.debug(`Getting qualification for UID: ${uid}`);
+
+    // try {
+    //   const response = await this.archivistClient.getQualificationFact(uid);
+
+    //   if (!response || response?.length === 0) return [];
+
+    //   // if (response?.success && response?.data) {
+    //   const facts = Array.isArray(response) ? response : [response];
+    //   // const ret = facts.map((fact) => fact.rh_object_uid).filter((uid) => uid);
+
+    //   return facts;
+    //   // }
+    // } catch (error) {
+    //   this.logger.error(`Failed to get supertypes for UID: ${uid}`, error);
+    return [];
+    // }
+  }
+
+  // Port from archivist_api.clj:get-classifiers
+  async getClassifiers(uid: number): Promise<number[]> {
+    this.logger.debug(`Getting classifiers for UID: ${uid}`);
+
+    try {
+      const response = await this.archivistClient.getClassificationFact(uid);
+
+      if (response.length > 0) {
+        return response.map((fact) => fact.rh_object_uid).filter((uid) => uid);
+      }
+
+      return [];
+    } catch (error) {
+      this.logger.error(`Failed to get classifiers for UID: ${uid}`, error);
+      return [];
+    }
+  }
+
+  // Thin wrapper around archivistClient.getDefinitiveFacts
+  async getDefinitiveFacts(uid: number): Promise<any[]> {
+    this.logger.debug(`Getting definitive facts for UID: ${uid}`);
+    return await this.archivistClient.getDefinitiveFacts(uid);
+  }
+
+  // Thin wrapper around archivistClient.getDefinitiveFactsBatch
+  async getDefinitiveFactsBatch(uids: number[]): Promise<any> {
+    this.logger.debug(`Getting definitive facts batch for ${uids.length} UIDs`);
+    return await this.archivistClient.getDefinitiveFactsBatch(uids);
+  }
+
+  /**
+   * Create a single fact in the knowledge graph
+   * @param fact The fact to persist
+   * @returns The created fact with real Neo4j fact_uid
+   */
+  async createFact(fact: {
+    lh_object_uid: number;
+    rel_type_uid: number;
+    rh_object_uid: number;
+    partial_definition?: string;
+    collection_uid?: number;
+    collection_name?: string;
+    [key: string]: any;
+  }): Promise<any> {
+    try {
+      const response = await this.archivistClient.submitFact(fact);
+
+      if (!response || response.error) {
+        throw new Error(
+          response?.error?.message || "Failed to create fact in Archivist",
+        );
+      }
+
+      return response;
+    } catch (error) {
+      this.logger.error(`Failed to create fact: ${error.message}`, error);
+      throw error;
+    }
+  }
+
+  /**
+   * Create multiple facts in the knowledge graph as a batch
+   * @param facts Array of facts to persist
+   * @returns Array of created facts with real Neo4j fact_uids
+   */
+  async createFactBatch(
+    facts: Array<{
+      lh_object_uid: number;
+      rel_type_uid: number;
+      rh_object_uid: number;
+      partial_definition?: string;
+      collection_uid?: number;
+      collection_name?: string;
+      [key: string]: any;
+    }>,
+  ): Promise<any> {
+    try {
+      const response = await this.archivistClient.submitFactBatch(facts);
+
+      if (!response || response.error) {
+        throw new Error(
+          response?.error?.message ||
+            "Failed to create fact batch in Archivist",
+        );
+      }
+
+      return response;
+    } catch (error) {
+      this.logger.error(`Failed to create fact batch: ${error.message}`, error);
+      throw error;
+    }
+  }
+
+  // Get classified instances recursively (for Sightcone integration)
+  async getClassifiedRecursive(uid: number): Promise<any[]> {
+    this.logger.debug(
+      `Getting classified instances recursively for UID: ${uid}`,
+    );
+
+    try {
+      const response = await this.archivistClient.getClassifiedRecursive(uid);
+
+      if (Array.isArray(response)) {
+        return response;
+      }
+
+      this.logger.warn(`No classified instances found for UID: ${uid}`);
+      return [];
+    } catch (error) {
+      this.logger.error(
+        `Failed to get classified instances for UID: ${uid}`,
+        error,
+      );
+      return [];
+    }
+  }
+
+  async executePull(rootUid: number, spec: any): Promise<any> {
+    this.logger.debug(`Executing pull for UID: ${rootUid}`);
+
+    try {
+      const response = await this.archivistClient.fetchPull(rootUid, spec);
+      return response;
+    } catch (error) {
+      this.logger.error(
+        `Failed to execute pull for UID: ${rootUid}`,
+        error,
+      );
+      throw error;
+    }
+  }
+
+  async scaffoldFacts(spec: any, payload: any, options?: any): Promise<any> {
+    this.logger.debug(`Scaffolding facts from domain object`);
+
+    try {
+      const response = await this.archivistClient.scaffoldFacts(spec, payload, options);
+      return response;
+    } catch (error) {
+      this.logger.error(
+        `Failed to scaffold facts`,
+        error,
+      );
+      throw error;
+    }
+  }
+
+  async persistFacts(drafts: any[]): Promise<any> {
+    this.logger.debug(`Persisting ${drafts.length} fact drafts`);
+
+    try {
+      const response = await this.archivistClient.persistFacts(drafts);
+      return response;
+    } catch (error) {
+      this.logger.error(
+        `Failed to persist facts`,
+        error,
+      );
+      throw error;
+    }
+  }
+}

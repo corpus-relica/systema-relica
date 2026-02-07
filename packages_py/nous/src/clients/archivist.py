@@ -61,12 +61,14 @@ class ArchivistClient(BaseSocketIOClient):
             logger.error(f"Failed to delete fact {fact_uid}: {e}")
             return False
     
-    async def get_specialization_hierarchy(self, root_uid: Optional[str] = None) -> Dict[str, Any]:
-        """Get specialization hierarchy"""
-        payload = {}
-        if root_uid:
-            payload['rootUid'] = root_uid
-        return await self.send_request('get-specialization-hierarchy', payload)
+    async def get_specialization_hierarchy(self, uid: int) -> Dict[str, Any]:
+        """Get specialization hierarchy from Archivist using WebSocket contracts"""
+        print("Getting specialization hierarchy for UID:", uid, "$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$")
+        payload = {'uid': uid}
+        ret = await self.send_request('archivist.specialization/hierarchy-get', payload)
+
+        print("Received specialization hierarchy:", ret, "$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$")
+        return ret
     
     async def get_fact_subtypes(self, fact_type_uid: str) -> List[Dict[str, Any]]:
         """Get subtypes of a fact type"""

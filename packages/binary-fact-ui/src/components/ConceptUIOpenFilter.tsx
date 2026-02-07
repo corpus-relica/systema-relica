@@ -1,8 +1,7 @@
 import React, { useState, useCallback, useEffect } from "react";
 import { Box, FormField, TextInput } from "grommet";
 import FactTable from "./FactTable";
-//@ts-ignore
-import Fact from "@relica/types";
+import { Fact } from "@relica/types";
 
 interface ConceptUIOpenFilterProps {
   filter: {

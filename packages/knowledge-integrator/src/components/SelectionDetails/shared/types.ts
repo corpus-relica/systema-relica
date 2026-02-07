@@ -1,0 +1,95 @@
+// Shared TypeScript interfaces for selection detail panels
+// Based on clarity2 semantic model types
+
+import { SemanticModel } from '@relica/clarity2/src/types/semantic-models';
+
+export interface PanelChromeProps {
+  title: string;
+  subtitle?: string;
+  onClose?: () => void;
+  actions?: React.ReactNode[];
+  children: React.ReactNode;
+}
+
+export interface EntityBadgeProps {
+  entity: {
+    uid: number;
+    name: string;
+    nature: 'kind' | 'individual' | 'qualification';
+    category: string;
+  };
+  size?: 'small' | 'medium' | 'large';
+  showIcon?: boolean;
+}
+
+export interface UIDChipProps {
+  uid: number;
+  label?: string;
+  copyable?: boolean;
+}
+
+export interface FactTripleProps {
+  leftEntity: { uid: number; name: string };
+  relation: { uid: number; name: string };
+  rightEntity: { uid: number; name: string };
+  factUid?: number;
+  onEntityClick?: (uid: number) => void;
+}
+
+export interface CollectionChipsProps {
+  collections: Array<{ uid: number; name: string }>;
+  editable?: boolean;
+  onAdd?: (collectionUid: number) => void;
+  onRemove?: (collectionUid: number) => void;
+}
+
+export interface DefinitionDisplayProps {
+  definitions: Array<{
+    fact_uid: number;
+    partial_definition: string;
+    full_definition: string;
+  }>;
+  editable?: boolean;
+  onUpdate?: (factUid: number, partial: string, full: string) => void;
+}
+
+export interface ValidationIndicatorProps {
+  status: 'loading' | 'success' | 'error' | 'warning';
+  message?: string;
+  tooltip?: string;
+}
+
+export interface PropertyListProps {
+  properties: Array<{
+    key: string;
+    value: string | number | React.ReactNode;
+    editable?: boolean;
+    type?: 'text' | 'number' | 'uid' | 'list';
+  }>;
+  onPropertyUpdate?: (key: string, value: any) => void;
+}
+
+export interface RelatedFactsTableProps {
+  facts: Array<{
+    fact_uid: number;
+    lh_object_uid: number;
+    lh_object_name: string;
+    rel_type_uid: number;
+    rel_type_name: string;
+    rh_object_uid: number;
+    rh_object_name: string;
+    collection_uid?: number;
+    collection_name?: string;
+  }>;
+  sortable?: boolean;
+  filterable?: boolean;
+  onFactClick?: (factUid: number) => void;
+  pageSize?: number;
+}
+
+// Base panel state interface
+export interface PanelState {
+  isLoading: boolean;
+  error?: string;
+  data?: SemanticModel;
+}

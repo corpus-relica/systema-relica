@@ -3,16 +3,22 @@
 # =============================================================================
 # START APERTURE SERVICE LOCALLY
 # =============================================================================
-# Starts the Aperture service on port 3002 with local environment configuration
+# Starts the Aperture service on port 3003 with local environment configuration
 
 echo "🔭 Starting Aperture service locally..."
 echo ""
 
-# Check if Archivist is available
-if ! curl -s http://localhost:3000 > /dev/null 2>&1; then
+# Check if databases are running
+if ! docker ps | grep -q postgres; then
+  echo "❌ PostgreSQL container not running. Start databases first:"
+  echo "   ./scripts/start-databases.sh"
+  exit 1
+fi
+
+# Check if Archivist is reachable (dependency)
+if ! curl -s http://localhost:3000/health > /dev/null 2>&1; then
   echo "⚠️  Archivist service not available on http://localhost:3000"
-  echo "   Aperture will retry connection when needed."
-  echo "   Start Archivist with: ./scripts/start-archivist.sh"
+  echo "   Aperture may have limited functionality until Archivist is started."
   echo ""
 fi
 
@@ -20,23 +26,15 @@ fi
 cd packages/aperture
 
 # Set service-specific environment variables
-export PORT=3002
+export APERTURE_PORT=3003
 export NODE_ENV=development
-
-# Database connection settings
+export ARCHIVIST_HOST=localhost
+export ARCHIVIST_PORT=3000
 export DB_HOST=localhost
 export DB_PORT=5432
-export DB_USERNAME=postgres
-export DB_PASSWORD=password
-export DB_DATABASE=postgres
 
-# Archivist connection settings
-export ARCHIVIST_HOST=localhost
-export ARCHIVIST_URL=http://localhost:3000
-
-echo "🚀 Starting Aperture on http://localhost:3002"
-echo "🔗 Will connect to Archivist at http://localhost:3000"
-echo "📊 Connected to PostgreSQL on localhost:5432"
+echo "🚀 Starting Aperture on http://localhost:3003"
+echo "📊 Connected to PostgreSQL and Archivist"
 echo ""
 
 # Start the service

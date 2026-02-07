@@ -9,7 +9,7 @@ export class EnvironmentService {
   constructor(
     @InjectRepository(Environment)
     private environmentRepository: Repository<Environment>,
-    private readonly archivistClient: ArchivistSocketClient
+    private readonly archivistClient: ArchivistSocketClient,
   ) {}
 
   async create(data: { name: string; userId: string }): Promise<Environment> {
@@ -55,7 +55,7 @@ export class EnvironmentService {
   async update(
     id: string,
     userId: string,
-    updateData: Partial<Environment>
+    updateData: Partial<Environment>,
   ): Promise<Environment> {
     const environment = await this.findOne(id, userId);
 
@@ -72,7 +72,7 @@ export class EnvironmentService {
   async selectEntity(
     id: string,
     userId: string,
-    entityId: string
+    entityId: string,
   ): Promise<Environment> {
     return this.update(id, userId, { selectedEntityId: entityId });
   }
@@ -81,19 +81,31 @@ export class EnvironmentService {
     return this.update(id, userId, { selectedEntityId: null });
   }
 
+  async selectFact(
+    id: string,
+    userId: string,
+    factUid: string,
+  ): Promise<Environment> {
+    return this.update(id, userId, { selectedFactId: factUid });
+  }
+
+  async deselectFact(id: string, userId: string): Promise<Environment> {
+    return this.update(id, userId, { selectedFactId: null });
+  }
+
   async addFacts(
     id: string,
     userId: string,
-    facts: any[]
+    facts: any[],
   ): Promise<Environment> {
     const environment = await this.findOne(id, userId);
 
     const existingFactUids = new Set(
-      environment.facts.map((fact) => fact.fact_uid)
+      environment.facts.map((fact) => fact.fact_uid),
     );
 
     const newFacts = facts.filter(
-      (fact) => !existingFactUids.has(fact.fact_uid)
+      (fact) => !existingFactUids.has(fact.fact_uid),
     );
 
     const updatedFacts = [...environment.facts, ...newFacts];
@@ -104,26 +116,61 @@ export class EnvironmentService {
   async removeFacts(
     id: string,
     userId: string,
-    factUids: string[]
+    factUids: string[],
   ): Promise<Environment> {
     const environment = await this.findOne(id, userId);
 
     const factUidsToRemove = new Set(factUids);
     const remainingFacts = environment.facts.filter(
-      (fact) => !factUidsToRemove.has(fact.fact_uid)
+      (fact) => !factUidsToRemove.has(fact.fact_uid),
     );
 
     return this.update(id, userId, { facts: remainingFacts });
+  }
+
+  async removeEntity(
+    id: string,
+    userId: string,
+    entityUid: number,
+  ): Promise<{ environment: Environment; removedFactUids: number[] }> {
+    const environment = await this.findOne(id, userId);
+
+    // Find all facts that involve this entity (either as left-hand or right-hand object)
+    const factsToRemove = environment.facts.filter(
+      (fact) =>
+        fact.lh_object_uid === entityUid || fact.rh_object_uid === entityUid,
+    );
+
+    const factUidsToRemove = factsToRemove.map((fact) => fact.fact_uid);
+
+    // Keep only facts that don't involve the deleted entity
+    const remainingFacts = environment.facts.filter(
+      (fact) =>
+        fact.lh_object_uid !== entityUid && fact.rh_object_uid !== entityUid,
+    );
+
+    const updatedEnvironment = await this.update(id, userId, {
+      facts: remainingFacts,
+    });
+
+    return {
+      environment: updatedEnvironment,
+      removedFactUids: factUidsToRemove,
+    };
   }
 
   async clearFacts(id: string, userId: string): Promise<Environment> {
     return this.update(id, userId, { facts: [] });
   }
 
+  async clearAllEnvironments(): Promise<void> {
+    await this.environmentRepository.clear();
+  }
+
   async loadSpecializationHierarchy(
     userId: number,
     uid: number,
-    environmentId?: number
+    environmentId?: number,
   ): Promise<{
     success: boolean;
     facts?: any[];
@@ -136,7 +183,7 @@ export class EnvironmentService {
       if (environmentId) {
         environment = await this.findOne(
           environmentId.toString(),
-          userId.toString()
+          userId.toString(),
         );
       } else {
         environment = await this.findDefaultForUser(userId.toString());
@@ -151,7 +198,7 @@ export class EnvironmentService {
       const updatedEnvironment = await this.addFacts(
         environment.id,
         userId.toString(),
-        Array.isArray(facts) ? facts : []
+        Array.isArray(facts) ? facts : [],
       );
 
       return {
@@ -170,7 +217,7 @@ export class EnvironmentService {
   async loadAllRelatedFacts(
     userId: number,
     environmentId: string,
-    uid: number
+    uid: number,
   ): Promise<{
     success: boolean;
     facts?: any[];
@@ -188,7 +235,7 @@ export class EnvironmentService {
       const updatedEnvironment = await this.addFacts(
         environment.id,
         userId.toString(),
-        newFacts
+        newFacts,
       );
       return { success: true, facts, environment: updatedEnvironment };
     } catch (error) {
@@ -198,11 +245,32 @@ export class EnvironmentService {
       };
     }
   }
+
+  async findEnvironmentsWithFact(factUid: number): Promise<Environment[]> {
+    // Find environments that contain the specified fact
+    const allEnvironments = await this.environmentRepository.find();
+
+    return allEnvironments.filter((environment) =>
+      environment.facts.some((fact) => fact.fact_uid === factUid),
+    );
+  }
+
+  async findEnvironmentsWithEntity(entityUid: number): Promise<Environment[]> {
+    // Find environments that contain the specified entity
+    const allEnvironments = await this.environmentRepository.find();
+
+    return allEnvironments.filter((environment) =>
+      environment.facts.some(
+        (fact) =>
+          fact.lh_object_uid === entityUid || fact.rh_object_uid === entityUid,
+      ),
+    );
+  }
 }
 
 const deduplicateFacts = (facts: any[]): any[] => {
   return facts.filter(
     (fact, index, self) =>
-      index === self.findIndex((t) => t.fact_uid === fact.fact_uid)
+      index === self.findIndex((t) => t.fact_uid === fact.fact_uid),
   );
 };

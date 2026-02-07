@@ -1,0 +1,45 @@
+import { Test, TestingModule } from '@nestjs/testing';
+import { FactHandlers } from './fact.handlers';
+import { FactService } from '../../fact/fact.service';
+import { GellishBaseService } from '../../gellish-base/gellish-base.service';
+
+describe('FactHandlers', () => {
+  let handlers: FactHandlers;
+
+  beforeEach(async () => {
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        FactHandlers,
+        {
+          provide: FactService,
+          useValue: {
+            submitBinaryFact: jest.fn(),
+            submitBinaryFacts: jest.fn(),
+          },
+        },
+        {
+          provide: GellishBaseService,
+          useValue: {},
+        },
+      ],
+    }).compile();
+
+    handlers = module.get<FactHandlers>(FactHandlers);
+  });
+
+  it('should be defined', () => {
+    expect(handlers).toBeDefined();
+  });
+
+  describe('handleFactSubmitFact', () => {
+    it('should be defined', () => {
+      expect(handlers.handleFactSubmitFact).toBeDefined();
+    });
+  });
+
+  describe('handleFactSubmitBatch', () => {
+    it('should be defined', () => {
+      expect(handlers.handleFactSubmitBatch).toBeDefined();
+    });
+  });
+});

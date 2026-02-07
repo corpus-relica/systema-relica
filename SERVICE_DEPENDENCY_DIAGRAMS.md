@@ -1,0 +1,251 @@
+# Service Dependency Diagrams - AI Development Guide
+
+This document provides manually created dependency diagrams optimized for AI consumption, showing how services in the Systema Relica architecture interact with each other.
+
+## Service Interaction Overview
+
+```
+Frontend/Client Applications
+        │
+        ▼ HTTP/WebSocket
+┌─────────────────┐
+│     Portal      │◄─── API Gateway & Auth Orchestration
+│    (port 2204)  │     - Routes all external requests
+└─────────┬───────┘     - Delegates auth to Shutter
+          │             - Orchestrates service calls
+          ▼
+    ┌─────────────┐
+    │   Shutter   │◄─── Authentication & Authorization
+    │ (port 3004) │     - JWT token validation
+    └─────────────┘     - User management
+                        - API token management
+
+Portal distributes requests to business services:
+    │
+    ├─── Archivist (port 3000) ◄─── Knowledge Graph & Data Persistence
+    │    │                          - PostgreSQL, Redis
+    │    │                          - Fact storage and retrieval
+    │    │
+    ├─── Clarity (port 3001) ◄───── Semantic Object Mapping
+    │    │                          - OSM service layer
+    │    │                          - Quintessential Model patterns
+    │    │
+    ├─── Aperture (port 3003) ◄──── Environment & Working Memory
+    │    │                          - User environments
+    │    │                          - Fact collections
+    │    │
+    ├─── Prism (port 3005) ◄─────── System Initialization
+    │    │                          - Setup orchestration
+    │    │                          - Health monitoring
+    │    │
+    └─── NOUS (port 3006) ◄──────── AI/ML Inference
+         │                          - LangChain agents
+         │                          - Semantic reasoning
+```
+
+## Data Flow Dependencies
+
+```
+┌─────────────────────────────────────────────────────────┐
+│                    Data Layer                           │
+├─────────────────────────────────┬───────────────────────┤
+│           PostgreSQL            │        Redis          │
+│   (Users/State/Knowledge Graph) │   (Cache/Sessions)    │
+└─────────────────────────────────┴───────────────────────┘
+         △                                   △
+         │                                   │
+    ┌────────────┐                     ┌─────────┐
+    │  Shutter   │                     │Archivist│
+    │  Aperture  │                     │ Cache   │
+    │  Archivist │                     └─────────┘
+    └────────────┘
+
+Direct Database Access:
+- Shutter → PostgreSQL (users, auth tokens)
+- Aperture → PostgreSQL (environments, user data)
+- Archivist → PostgreSQL + Redis (primary data layer, knowledge graph)
+
+Indirect Database Access (via Archivist):
+- Clarity → Archivist → PostgreSQL (semantic data)
+- NOUS → Archivist + Aperture → Data stores (via WebSocket clients)
+- Prism → Multiple services → Data validation
+```
+
+## Service Communication Patterns
+
+### WebSocket-First Architecture
+```
+All business services use WebSocket for inter-service communication:
+
+Portal ←WebSocket→ Archivist
+Portal ←WebSocket→ Clarity  
+Portal ←WebSocket→ Aperture
+Portal ←WebSocket→ Prism
+Portal ←WebSocket→ NOUS
+
+Business Service Interconnections:
+Clarity ←WebSocket→ Archivist (semantic data access)
+NOUS ←WebSocket→ Archivist (knowledge graph queries)
+NOUS ←WebSocket→ Aperture (environment context)
+Prism ←WebSocket→ All Services (health checks)
+```
+
+### REST-Only Services
+```
+Shutter: REST-only authentication service
+├── Portal → Shutter (HTTP): Auth validation
+├── Frontend → Shutter (HTTP): Login/token management
+└── No WebSocket connections (foundational security layer)
+```
+
+## Service Dependency Hierarchy
+
+### Layer 1: Foundation Services (No Dependencies)
+```
+┌─────────────────────────────────────────────────┐
+│ Shutter (Authentication)                        │
+│ - No service dependencies                       │
+│ - Direct PostgreSQL access                      │
+│ - Provides: JWT validation, user management     │
+└─────────────────────────────────────────────────┘
+```
+
+### Layer 2: Data Layer (Minimal Dependencies)
+```
+┌─────────────────────────────────────────────────┐
+│ Archivist (Knowledge Graph)                     │
+│ - No service dependencies                       │
+│ - Direct Neo4j + PostgreSQL + Redis access      │
+│ - Provides: Data persistence, graph operations  │
+└─────────────────────────────────────────────────┘
+```
+
+### Layer 3: Business Logic (Data Dependencies)
+```
+┌─────────────────────────────────────────────────┐
+│ Aperture (Working Memory)                       │
+│ - Depends on: Archivist (WebSocket)             │
+│ - Direct PostgreSQL access                      │
+│ - Provides: Environment management               │
+└─────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────┐
+│ Clarity (Semantic Mapping)                      │
+│ - Depends on: Archivist (WebSocket)             │
+│ - No direct database access                     │
+│ - Provides: OSM, semantic object access         │
+└─────────────────────────────────────────────────┘
+```
+
+### Layer 4: AI & Orchestration (Multiple Dependencies)
+```
+┌─────────────────────────────────────────────────┐
+│ NOUS (AI/ML)                                    │
+│ - Depends on: Archivist, Aperture (WebSocket)   │
+│ - No direct database access                     │
+│ - Provides: AI reasoning, semantic understanding│
+└─────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────┐
+│ Prism (System Orchestration)                    │
+│ - Depends on: All other services (health checks)│
+│ - Limited direct database access                │
+│ - Provides: Setup flow, system monitoring       │
+└─────────────────────────────────────────────────┘
+```
+
+### Layer 5: Gateway (All Dependencies)
+```
+┌─────────────────────────────────────────────────┐
+│ Portal (API Gateway)                            │
+│ - Depends on: All other services                │
+│ - No direct database access                     │
+│ - Provides: External API, request routing       │
+└─────────────────────────────────────────────────┘
+```
+
+## Startup Sequence & Dependencies
+
+```
+Required Startup Order:
+1. Databases (PostgreSQL, Neo4j, Redis)
+2. Shutter (independent authentication)
+3. Archivist (data layer foundation)
+4. Aperture + Clarity (business logic, depend on Archivist)
+5. NOUS (AI layer, depends on Archivist + Aperture)
+6. Prism (orchestration, validates all services)
+7. Portal (gateway, routes to all services)
+
+Critical Path Dependencies:
+- Portal cannot start without all downstream services
+- NOUS requires both Archivist and Aperture connectivity
+- Clarity is stateless but requires Archivist for all operations
+- Prism performs health checks on all services during startup
+```
+
+## Failure Modes & Resilience
+
+```
+Single Service Failures:
+- Shutter down → Authentication fails, Portal rejects requests
+- Archivist down → Most operations fail (data layer dependency)
+- Portal down → External access lost, internal services continue
+- Clarity down → OSM operations fail, raw data access continues
+- Aperture down → Environment operations fail, affects NOUS context
+- NOUS down → AI features fail, manual operations continue
+- Prism down → Setup/health monitoring fails, services continue
+
+Cascade Failure Patterns:
+Archivist failure → Clarity + NOUS degraded → Portal returns errors
+Portal failure → External access lost but services remain healthy
+Shutter failure → Authentication fails → Portal rejects all requests
+```
+
+## WebSocket Contract Integration
+
+```
+Contract Definitions: packages/websocket-contracts/src/services/
+├── archivist.ts → FactActions, QueryActions
+├── clarity.ts → ClarityActions, ModelActions  
+├── aperture.ts → ApertureActions, EnvironmentActions
+├── prism.ts → PrismActions, SetupActions
+├── nous.ts → NOUSActions, ChatActions
+└── portal.ts → PortalUserActions
+
+Message Flow Pattern:
+Frontend → Portal → [Contract Action] → Target Service → Response → Portal → Frontend
+
+Each service implements handlers for its contract actions:
+- Archivist: FactsGateway handles FactActions
+- Clarity: EventsGateway handles ClarityActions
+- Aperture: ApertureGateway handles ApertureActions
+- Prism: PrismWebSocketGateway handles PrismActions
+- NOUS: NOUSSocketIOServer handles NOUSActions
+- Portal: PortalGateway orchestrates all actions
+```
+
+## Development Implications
+
+### Adding New Service
+1. Add to Layer 3 or 4 (avoid new foundation dependencies)
+2. Define WebSocket contracts in websocket-contracts package
+3. Implement WebSocket client connections to required services
+4. Add health checks to Prism service
+5. Add routing logic to Portal service
+6. Update this dependency diagram
+
+### Modifying Existing Service
+1. Check dependency layers - avoid creating circular dependencies
+2. Update WebSocket contracts if API changes
+3. Test cascade effects on dependent services
+4. Update service AODF documentation
+5. Verify health checks and monitoring continue to work
+
+### Database Schema Changes
+1. Coordinate with Archivist team for Neo4j/Redis changes
+2. Direct PostgreSQL access services: Shutter, Aperture
+3. Test migration scripts against service startup sequence
+4. Verify backup/restore procedures work with new schema
+
+---
+*This diagram set is optimized for AI development assistance and architectural understanding*

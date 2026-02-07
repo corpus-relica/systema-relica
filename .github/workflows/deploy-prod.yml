@@ -1,0 +1,57 @@
+name: Deploy to Production
+
+on:
+  push:
+    branches: [main]
+
+concurrency:
+  group: deploy-prod
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy to Production Droplet
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      DEPLOY_HOST: ${{ secrets.DO_PROD_HOST }}
+      DEPLOY_USER: root
+      DEPLOY_DIR: /opt/systema-relica
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up SSH key
+        env:
+          SSH_KEY: ${{ secrets.DO_SSH_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+
+      - name: Rsync code to droplet
+        run: |
+          rsync -avz --delete \
+            --exclude '.git' \
+            --exclude 'node_modules' \
+            --exclude '.env*' \
+            --exclude '*.log' \
+            --exclude 'dist' \
+            --exclude '.github' \
+            -e "ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no" \
+            ./ "${DEPLOY_USER}@${DEPLOY_HOST}:${DEPLOY_DIR}/"
+
+      - name: Run deploy script on droplet
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.DO_PROD_HOST }}
+          username: root
+          key: ${{ secrets.DO_SSH_KEY }}
+          script_stop: true
+          command_timeout: 10m
+          script: |
+            cd /opt/systema-relica
+            chmod +x scripts/deploy-cd.sh
+            ./scripts/deploy-cd.sh

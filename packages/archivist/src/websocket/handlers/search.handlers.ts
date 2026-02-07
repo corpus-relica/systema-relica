@@ -1,67 +1,62 @@
 import { Injectable } from '@nestjs/common';
 import { Socket } from 'socket.io';
-import { GeneralSearchService } from '../../general-search/general-search.service';
-import { IndividualSearchService } from '../../individual-search/individual-search.service';
-import { KindSearchService } from '../../kind-search/kind-search.service';
-import { ExecuteSearchQueryService } from '../../execute-search-query/execute-search-query.service';
+import { SearchService } from '../../search/search.service';
 import { SearchMessage } from '@relica/websocket-contracts';
 
 @Injectable()
 export class SearchHandlers {
   constructor(
-    private readonly generalSearchService: GeneralSearchService,
-    private readonly individualSearchService: IndividualSearchService,
-    private readonly kindSearchService: KindSearchService,
-    private readonly executeSearchQueryService: ExecuteSearchQueryService
+    private readonly searchService: SearchService,
   ) {}
 
   async handleGeneralSearch(data: SearchMessage, client: Socket) {
-    return await this.generalSearchService.getTextSearch(
+    return await this.searchService.searchGeneral(
       data.searchTerm,
       data.collectionUID || null,
       data.page || 1,
       data.pageSize || 20,
       data.filter || null,
-      false // exactMatch
+      false, // exactMatch
     );
   }
 
   async handleIndividualSearch(data: SearchMessage, client: Socket) {
-    // search method doesn't exist on IndividualSearchService - returning empty results
-    return [];
+    return await this.searchService.searchIndividuals(
+      data.searchTerm,
+      data.collectionUID || null,
+      data.page || 1,
+      data.pageSize || 20,
+    );
   }
 
   async handleKindSearch(data: SearchMessage, client: Socket) {
-    return await this.kindSearchService.getTextSearchKind(
-      data.searchTerm, 
+    return await this.searchService.searchKinds(
+      data.searchTerm,
       data.collectionUID || null,
-      data.page || 1, 
-      data.pageSize || 20
+      data.page || 1,
+      data.pageSize || 20,
     );
   }
 
   async handleExecuteSearch(data: SearchMessage, client: Socket) {
-    // executeSearchQuery requires specific parameters - providing defaults
-    return await this.executeSearchQueryService.executeSearchQuery(
+    // Generic search - defaults to general search
+    return await this.searchService.searchGeneral(
       data.searchTerm,
-      data.searchTerm, // using same for countQuery
-      data.searchTerm || '',
-      [], // relTypeUIDs
-      [], // filterUIDs
       data.collectionUID || null,
       data.page || 1,
       data.pageSize || 20,
-      false // exactMatch
+      data.filter || null,
+      false, // exactMatch
     );
   }
 
   async handleUidSearch(data: { uid: number }, client: Socket) {
-    return await this.generalSearchService.getUIDSearch(
-      data.uid, 
+    return await this.searchService.searchGeneralByUID(
+      data.uid,
       null, // collectionUID
       1, // page
       20, // pageSize
-      null // filter
+      null, // filter
     );
   }
 }

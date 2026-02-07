@@ -1,5 +1,5 @@
-import { z } from 'zod';
-import { BaseRequestSchema, BaseResponseSchema } from '../../base';
+import { z } from "zod";
+import { BaseRequestSchema, BaseResponseSchema } from "../../base";
 
 // =====================================================
 // LINEAGE MESSAGE TYPES
@@ -19,8 +19,8 @@ export type LineageQueryMessage = z.infer<typeof LineageQueryMessageSchema>;
 // =====================================================
 
 export const LineageGetRequestSchema = BaseRequestSchema.extend({
-  service: z.literal('archivist'),
-  action: z.literal('lineage:get'),
+  service: z.literal("archivist"),
+  action: z.literal("lineage:get"),
   payload: LineageQueryMessageSchema,
 });
 
@@ -35,22 +35,48 @@ export const LineageGetResponseSchema = BaseResponseSchema.extend({
 export type LineageGetResponse = z.infer<typeof LineageGetResponseSchema>;
 
 // =====================================================
+// CORE-SAMPE GET CONTRACT
+// =====================================================
+
+export const CoreSampleQueryMessageSchema = z.object({
+  uid: z.number(),
+  relTypeUid: z.number(),
+});
+
+export const CoreSampleGetRequestSchema = BaseRequestSchema.extend({
+  service: z.literal("archivist"),
+  action: z.literal("core-sample:get"),
+  payload: CoreSampleQueryMessageSchema,
+});
+
+export type CoreSampleGetRequest = z.infer<typeof CoreSampleGetRequestSchema>;
+
+export const CoreSampleGetResponseSchema = BaseResponseSchema.extend({
+  data: z.array(z.object({})), // Array of facts in the core sample
+});
+
+export type CoreSampleGetResponse = z.infer<typeof CoreSampleGetResponseSchema>;
+
+// =====================================================
 // LINEAGE SERVICE ACTIONS
 // =====================================================
 
 export const LineageActions = {
-  GET: 'lineage:get',
+  GET: "lineage:get",
+  GET_CORE_SAMPLE: "lineage:get-core-sample",
 } as const;
 
-export type LineageActionType = typeof LineageActions[keyof typeof LineageActions];
+export type LineageActionType =
+  (typeof LineageActions)[keyof typeof LineageActions];
 
 // =====================================================
 // LINEAGE EVENTS
 // =====================================================
 
 export const LineageEvents = {
-  RETRIEVED: 'lineage:retrieved',
-  ERROR: 'lineage:error',
+  RETRIEVED: "lineage:retrieved",
+  ERROR: "lineage:error",
 } as const;
 
-export type LineageEventType = typeof LineageEvents[keyof typeof LineageEvents];
+export type LineageEventType =
+  (typeof LineageEvents)[keyof typeof LineageEvents];

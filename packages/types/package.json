@@ -1,13 +1,32 @@
 {
   "name": "@relica/types",
   "version": "0.0.0",
-  "description": "Common type definitions for systema-relica",
+  "description": "Common type definitions and Zod schemas for systema-relica",
   "private": true,
-  "main": "./dist/index.js",
-  "types": "./dist/index.d.ts",
-  "files": ["dist"],
+  "main": "./dist/cjs/index.js",
+  "module": "./dist/esm/index.js",
+  "types": "./dist/types/index.d.ts",
+  "exports": {
+    ".": {
+      "import": "./dist/esm/index.js",
+      "require": "./dist/cjs/index.js",
+      "types": "./dist/types/index.d.ts"
+    },
+    "./schemas/quintessential": {
+      "import": "./dist/esm/schemas/quintessential/index.js",
+      "require": "./dist/cjs/schemas/quintessential/index.js",
+      "types": "./dist/types/schemas/quintessential/index.d.ts"
+    }
+  },
+  "files": [
+    "dist/"
+  ],
   "scripts": {
-    "build": "tsc",
+    "build": "npm run build:cjs && npm run build:esm && npm run build:types",
+    "build:cjs": "tsc -p tsconfig.cjs.json",
+    "build:esm": "tsc -p tsconfig.esm.json",
+    "build:types": "tsc -p tsconfig.types.json",
+    "dev": "tsc --watch",
     "type-check": "tsc --noEmit",
     "test": "echo \"Error: no test specified\" && exit 1",
     "lint": "echo \"No linting configured\"",
@@ -15,6 +34,9 @@
     "clean": "rm -rf dist"
   },
   "devDependencies": {
-    "typescript": "^4.0.0"
+    "typescript": "^5.0.0"
+  },
+  "dependencies": {
+    "zod": "^4.0.17"
   }
 }

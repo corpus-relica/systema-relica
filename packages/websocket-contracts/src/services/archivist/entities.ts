@@ -1,5 +1,5 @@
-import { z } from 'zod';
-import { BaseRequestSchema, BaseResponseSchema } from '../../base';
+import { z } from "zod";
+import { BaseRequestSchema, BaseResponseSchema } from "../../base";
 
 // =====================================================
 // ENTITY MESSAGE TYPES (from archivist websocket.types.ts)
@@ -8,13 +8,15 @@ import { BaseRequestSchema, BaseResponseSchema } from '../../base';
 /**
  * Resolved entity data structure
  */
-export const ResolvedEntitySchema = z.object({
-  uid: z.number(),
-  name: z.string(),
-  descendants: z.array(z.number()).optional(),
-  definition: z.string().optional(),
-  category: z.string().optional(),
-}).catchall(z.any()); // Allow additional properties
+export const ResolvedEntitySchema = z
+  .object({
+    uid: z.number(),
+    name: z.string(),
+    descendants: z.array(z.number()).optional(),
+    definition: z.string().optional(),
+    category: z.string().optional(),
+  })
+  .catchall(z.any()); // Allow additional properties
 
 export type ResolvedEntity = z.infer<typeof ResolvedEntitySchema>;
 
@@ -25,7 +27,9 @@ export const EntityBatchResolveMessageSchema = z.object({
   uids: z.array(z.number()),
 });
 
-export type EntityBatchResolveMessage = z.infer<typeof EntityBatchResolveMessageSchema>;
+export type EntityBatchResolveMessage = z.infer<
+  typeof EntityBatchResolveMessageSchema
+>;
 
 /**
  * Entity category message data structure
@@ -50,30 +54,36 @@ export type EntityTypeMessage = z.infer<typeof EntityTypeMessageSchema>;
 // =====================================================
 
 export const EntityBatchResolveRequestSchema = BaseRequestSchema.extend({
-  service: z.literal('archivist'),
-  action: z.literal('entity:batch-resolve'),
+  service: z.literal("archivist"),
+  action: z.literal("entity:batch-resolve"),
   payload: EntityBatchResolveMessageSchema,
 });
 
-export type EntityBatchResolveRequest = z.infer<typeof EntityBatchResolveRequestSchema>;
+export type EntityBatchResolveRequest = z.infer<
+  typeof EntityBatchResolveRequestSchema
+>;
 
 export const EntityBatchResolveResponseSchema = BaseResponseSchema.extend({
   data: z.array(ResolvedEntitySchema),
 });
 
-export type EntityBatchResolveResponse = z.infer<typeof EntityBatchResolveResponseSchema>;
+export type EntityBatchResolveResponse = z.infer<
+  typeof EntityBatchResolveResponseSchema
+>;
 
 // =====================================================
 // ENTITY CATEGORY GET CONTRACT
 // =====================================================
 
 export const EntityCategoryGetRequestSchema = BaseRequestSchema.extend({
-  service: z.literal('archivist'),
-  action: z.literal('entity:category-get'),
+  service: z.literal("archivist"),
+  action: z.literal("entity:category-get"),
   payload: EntityCategoryMessageSchema,
 });
 
-export type EntityCategoryGetRequest = z.infer<typeof EntityCategoryGetRequestSchema>;
+export type EntityCategoryGetRequest = z.infer<
+  typeof EntityCategoryGetRequestSchema
+>;
 
 export const EntityCategoryGetResponseSchema = BaseResponseSchema.extend({
   data: z.object({
@@ -81,15 +91,17 @@ export const EntityCategoryGetResponseSchema = BaseResponseSchema.extend({
   }),
 });
 
-export type EntityCategoryGetResponse = z.infer<typeof EntityCategoryGetResponseSchema>;
+export type EntityCategoryGetResponse = z.infer<
+  typeof EntityCategoryGetResponseSchema
+>;
 
 // =====================================================
 // ENTITY TYPE GET CONTRACT
 // =====================================================
 
 export const EntityTypeGetRequestSchema = BaseRequestSchema.extend({
-  service: z.literal('archivist'),
-  action: z.literal('entity:type-get'),
+  service: z.literal("archivist"),
+  action: z.literal("entity:type-get"),
   payload: EntityTypeMessageSchema,
 });
 
@@ -109,46 +121,176 @@ export type EntityTypeGetResponse = z.infer<typeof EntityTypeGetResponseSchema>;
 
 export const EntityCollectionsGetMessageSchema = z.object({});
 
-export type EntityCollectionsGetMessage = z.infer<typeof EntityCollectionsGetMessageSchema>;
+export type EntityCollectionsGetMessage = z.infer<
+  typeof EntityCollectionsGetMessageSchema
+>;
 
 export const EntityCollectionsGetRequestSchema = BaseRequestSchema.extend({
-  service: z.literal('archivist'),
-  action: z.literal('entity:collections-get'),
+  service: z.literal("archivist"),
+  action: z.literal("entity:collections-get"),
   payload: EntityCollectionsGetMessageSchema,
 });
 
-export type EntityCollectionsGetRequest = z.infer<typeof EntityCollectionsGetRequestSchema>;
+export type EntityCollectionsGetRequest = z.infer<
+  typeof EntityCollectionsGetRequestSchema
+>;
 
 export const EntityCollectionsGetResponseSchema = BaseResponseSchema.extend({
-  data: z.array(z.object({
-    name: z.string(),
-    uid: z.number(),
-  })).optional(),
+  data: z
+    .array(
+      z.object({
+        name: z.string(),
+        uid: z.number(),
+      })
+    )
+    .optional(),
 });
 
-export type EntityCollectionsGetResponse = z.infer<typeof EntityCollectionsGetResponseSchema>;
+export type EntityCollectionsGetResponse = z.infer<
+  typeof EntityCollectionsGetResponseSchema
+>;
+
+// =====================================================
+// ENTITY COLLECTION CREATE CONTRACT
+// =====================================================
+
+export const EntityCollectionCreateMessageSchema = z.object({
+  name: z.string().min(1),
+  description: z.string().optional(),
+});
+
+export type EntityCollectionCreateMessage = z.infer<
+  typeof EntityCollectionCreateMessageSchema
+>;
+
+export const EntityCollectionCreateRequestSchema = BaseRequestSchema.extend({
+  service: z.literal("archivist"),
+  action: z.literal("entity:collection-create"),
+  payload: EntityCollectionCreateMessageSchema,
+});
+
+export type EntityCollectionCreateRequest = z.infer<
+  typeof EntityCollectionCreateRequestSchema
+>;
+
+export const EntityCollectionCreateResponseSchema = BaseResponseSchema.extend({
+  data: z.object({
+    uid: z.number(),
+    name: z.string(),
+    description: z.string().optional(),
+  }),
+});
+
+export type EntityCollectionCreateResponse = z.infer<
+  typeof EntityCollectionCreateResponseSchema
+>;
+
+// =====================================================
+// ENTITY COLLECTION UPDATE CONTRACT
+// =====================================================
+
+export const EntityCollectionUpdateMessageSchema = z.object({
+  uid: z.number(),
+  name: z.string().min(1),
+  description: z.string().optional(),
+});
+
+export type EntityCollectionUpdateMessage = z.infer<
+  typeof EntityCollectionUpdateMessageSchema
+>;
+
+export const EntityCollectionUpdateRequestSchema = BaseRequestSchema.extend({
+  service: z.literal("archivist"),
+  action: z.literal("entity:collection-update"),
+  payload: EntityCollectionUpdateMessageSchema,
+});
+
+export type EntityCollectionUpdateRequest = z.infer<
+  typeof EntityCollectionUpdateRequestSchema
+>;
+
+export const EntityCollectionUpdateResponseSchema = BaseResponseSchema.extend({
+  data: z.object({
+    uid: z.number(),
+    name: z.string(),
+    description: z.string().optional(),
+    updatedFactCount: z.number(),
+    settingsUpdated: z.boolean().optional(),
+  }),
+});
+
+export type EntityCollectionUpdateResponse = z.infer<
+  typeof EntityCollectionUpdateResponseSchema
+>;
+
+// =====================================================
+// ENTITY COLLECTION DELETE CONTRACT
+// =====================================================
+
+export const EntityCollectionDeleteMessageSchema = z.object({
+  uid: z.number(),
+  factHandling: z.enum(['clear', 'move_to_default']).default('clear'),
+});
+
+export type EntityCollectionDeleteMessage = z.infer<
+  typeof EntityCollectionDeleteMessageSchema
+>;
+
+export const EntityCollectionDeleteRequestSchema = BaseRequestSchema.extend({
+  service: z.literal("archivist"),
+  action: z.literal("entity:collection-delete"),
+  payload: EntityCollectionDeleteMessageSchema,
+});
+
+export type EntityCollectionDeleteRequest = z.infer<
+  typeof EntityCollectionDeleteRequestSchema
+>;
+
+export const EntityCollectionDeleteResponseSchema = BaseResponseSchema.extend({
+  data: z.object({
+    deletedCollection: z.object({
+      uid: z.number(),
+      name: z.string(),
+    }),
+    affectedFacts: z.object({
+      count: z.number(),
+      action: z.enum(['cleared', 'moved_to_default']),
+    }),
+    defaultCollectionCleared: z.boolean().optional(),
+  }),
+});
+
+export type EntityCollectionDeleteResponse = z.infer<
+  typeof EntityCollectionDeleteResponseSchema
+>;
 
 // =====================================================
 // ACTION CONSTANTS
 // =====================================================
 
 export const EntityActions = {
-  BATCH_RESOLVE: 'entity:batch-resolve',
-  CATEGORY_GET: 'entity:category-get',
-  TYPE_GET: 'entity:type-get',
-  COLLECTIONS_GET: 'entity:collections-get',
+  BATCH_RESOLVE: "entity:batch-resolve",
+  CATEGORY_GET: "entity:category-get",
+  TYPE_GET: "entity:type-get",
+  COLLECTIONS_GET: "entity:collections-get",
+  COLLECTION_CREATE: "entity:collection-create",
+  COLLECTION_UPDATE: "entity:collection-update",
+  COLLECTION_DELETE: "entity:collection-delete",
 } as const;
 
-export type EntityActionType = typeof EntityActions[keyof typeof EntityActions];
+export type EntityActionType =
+  (typeof EntityActions)[keyof typeof EntityActions];
 
 // =====================================================
 // EVENT CONSTANTS (for potential real-time updates)
 // =====================================================
 
-export const EntityEvents = {
-  ENTITY_UPDATED: 'entity:updated',
-  ENTITY_CREATED: 'entity:created',
-  ENTITY_DELETED: 'entity:deleted',
-} as const;
+// TODO: Currently commented out due to conflict with ConceptEvents
+// Plan to migrate from concept* to entity* naming convention stack-wide
+// export const EntityEvents = {
+//   ENTITY_UPDATED: 'entity:updated',
+//   ENTITY_CREATED: 'entity:created',
+//   ENTITY_DELETED: 'entity:deleted',
+// } as const;
 
-export type EntityEventType = typeof EntityEvents[keyof typeof EntityEvents];
+// export type EntityEventType = typeof EntityEvents[keyof typeof EntityEvents];

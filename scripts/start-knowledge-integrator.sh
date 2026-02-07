@@ -9,7 +9,7 @@ echo "🎨 Starting Knowledge Integrator frontend locally..."
 echo ""
 
 # Check if Portal is available
-if ! curl -s http://localhost:2204 > /dev/null 2>&1; then
+if ! curl -s http://localhost:2204/health > /dev/null 2>&1; then
   echo "⚠️  Portal service not available on http://localhost:2204"
   echo "   Frontend will work but API calls will fail until Portal is started."
   echo "   Start Portal with: ./scripts/start-portal.sh"
@@ -17,11 +17,22 @@ if ! curl -s http://localhost:2204 > /dev/null 2>&1; then
 fi
 
 # Navigate to knowledge-integrator directory
-cd packages/knowledge-integrator
+cd packages/fact-search-ui
+
+export VITE_RELICA_API_URL=http://localhost:2204
+
+yarn build
+
+# Navigate to knowledge-integrator directory
+cd ../knowledge-integrator
 
 # Set environment variables for Vite
 export VITE_PORTAL_URL=http://localhost:2204
+export VITE_PORTAL_API_URL=http://localhost:2204
+export VITE_PORTAL_WS_URL=ws://localhost:2204
 export VITE_NODE_ENV=development
+# are the above even needed?
+export VITE_RELICA_API_URL=http://localhost:2204
 export CHOKIDAR_USEPOLLING=true
 
 echo "🚀 Starting Knowledge Integrator on http://localhost:5173"

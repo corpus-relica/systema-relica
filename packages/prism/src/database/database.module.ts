@@ -1,9 +1,11 @@
 import { Module, Global } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { Neo4jService } from './neo4j.service';
+import { PostgresService } from './postgres.service';
 import { UsersModule } from './users/users.module';
 import { User } from './entities/user.entity';
+import { GellishEntity } from './entities/gellish-entity.entity';
+import { FactEntity } from './entities/fact.entity';
 
 @Global()
 @Module({
@@ -16,15 +18,22 @@ import { User } from './entities/user.entity';
         username: configService.get('POSTGRES_USER', 'postgres'),
         password: configService.get('POSTGRES_PASSWORD', 'password'),
         database: configService.get('POSTGRES_DB', 'postgres'),
-        entities: [User],
+        entities: [User, GellishEntity, FactEntity],
         synchronize: false, // Don't auto-sync in production
         logging: configService.get('NODE_ENV') === 'development',
       }),
       inject: [ConfigService],
     }),
+    TypeOrmModule.forFeature([GellishEntity, FactEntity]),
     UsersModule,
   ],
-  providers: [Neo4jService],
-  exports: [Neo4jService, UsersModule],
+  providers: [
+    PostgresService,
+  ],
+  exports: [
+    PostgresService,
+    UsersModule,
+    TypeOrmModule,
+  ],
 })
 export class DatabaseModule {}

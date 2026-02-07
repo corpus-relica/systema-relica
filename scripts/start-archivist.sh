@@ -15,12 +15,6 @@ if ! docker ps | grep -q postgres; then
   exit 1
 fi
 
-if ! docker ps | grep -q neo4j; then
-  echo "❌ Neo4j container not running. Start databases first:"
-  echo "   ./scripts/start-databases.sh"
-  exit 1
-fi
-
 if ! docker ps | grep -q redis; then
   echo "❌ Redis container not running. Start databases first:"
   echo "   ./scripts/start-databases.sh"

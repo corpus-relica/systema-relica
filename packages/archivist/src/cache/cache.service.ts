@@ -1,10 +1,10 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Inject, forwardRef } from '@nestjs/common';
 import { Redis } from 'ioredis';
 import { InjectRedis } from '@nestjs-modules/ioredis';
 import { Fact } from '@relica/types';
 
 import { linearize } from 'c3-linearization';
-import { LinearizationService } from 'src/linearization/linearization.service';
+import { LinearizationService } from '../linearization/linearization.service';
 
 @Injectable()
 export class CacheService {
@@ -16,6 +16,7 @@ export class CacheService {
 
   constructor(
     @InjectRedis() private readonly redisClient: Redis,
+    @Inject(forwardRef(() => LinearizationService))
     private readonly linearizationService: LinearizationService,
   ) {
     this.descendantsCache = {};
@@ -28,7 +29,7 @@ export class CacheService {
     // const result = await execQuery(allFactsInvolvingEntity, { uid });
     // if (result.length === 0) return [];
     // const facts = result.map((item) => {
-    //     return convertNeo4jInts(item.toObject().r).properties;
+    //     return convertNeo4jNode(item.toObject().r).properties;
     // });
     // const factsKey = `rlc:db:YYYY:entity:${uid}:facts`;
     // const uidsToAdd = [];

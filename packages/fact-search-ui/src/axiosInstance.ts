@@ -17,7 +17,7 @@ import qs from "qs"; // You may need to install the 'qs' library
 // Create a function to initialize the axios instance with a token
 export const createAxiosInstance = (token?: string) => {
   const instance = axios.create({
-    baseURL: import.meta.env.VITE_RELICA_DB_API_URL,
+    baseURL: import.meta.env.VITE_RELICA_API_URL,
   });
 
   instance.interceptors.request.use((config) => {
@@ -26,6 +26,21 @@ export const createAxiosInstance = (token?: string) => {
     }
     return config;
   });
+
+  // Add response interceptor to handle 401 errors
+  instance.interceptors.response.use(
+    (response) => response,
+    (error) => {
+      if (error.response?.status === 401) {
+        localStorage.removeItem("access_token");
+        localStorage.removeItem("user");
+        if (!window.location.hash.includes("/login")) {
+          window.location.href = "/#/login";
+        }
+      }
+      return Promise.reject(error);
+    }
+  );
 
   return instance;
 };
@@ -58,7 +73,7 @@ export const uidSearch = async (
 
 export const getCollections = async () => {
   try {
-    console.log("eat veggies!!!");
+    console.log("eat veggies!!!", import.meta.env.VITE_RELICA_API_URL);
     const response = await axiosInstance.get(COLLECTIONS_ENDPOINT);
     const collections = response.data;
     return collections;
@@ -125,13 +140,13 @@ export const performSearch = async (
       console.log("response.data", response.data);
       return {
         facts: response.data.facts,
-        count: response.data.totalCount,
+        totalCount: response.data.totalCount,
       };
     }
 
     return {
       facts: [],
-      count: 0,
+      totalCount: 0,
     };
   } catch (error) {
     console.error("Error:", error);
@@ -139,24 +154,55 @@ export const performSearch = async (
   }
 };
 
+// Filter options type for text search
+interface FilterOptions {
+  search?: {
+    field: 'lh_object_name' | 'rh_object_name' | 'rel_type_name';
+    term: string;
+    mode: 'contains' | 'prefix' | 'fuzzy';
+  };
+}
+
 export const performQuery = async (
   query: string,
+  executeQueryFn: (query: string, options?: any) => Promise<any>,
   page: number = 1,
-  pageSize: number = 50
+  pageSize: number = 50,
+  filterOptions?: FilterOptions
 ) => {
+  // If no WebSocket function provided, fall back to HTTP (for backward compatibility)
+  if (!executeQueryFn) {
+    try {
+      const response = await axiosInstance.post("/query/queryString", {
+        queryString: query,
+        page,
+        pageSize,
+        ...(filterOptions ? { filterOptions } : {}),
+      });
+      return response.data;
+    } catch (error) {
+      console.error("HTTP query error:", error);
+      throw error;
+    }
+  }
+
+  // Use WebSocket via injected function
   try {
-    // const response = await axiosInstance.get("/query/queryString", {
-    //   params: { queryString: query },
-    // });
-    // POST
-    const response = await axiosInstance.post("/query/queryString", {
-      queryString: query,
+    const result = await executeQueryFn(query, {
       page,
       pageSize,
+      ...(filterOptions ? { filterOptions } : {}),
     });
-    return response.data;
+
+    // Format response for compatibility with existing code
+    return {
+      facts: result.facts || [],
+      groundingFacts: result.groundingFacts || [],
+      vars: result.vars || [],
+      totalCount: result.totalCount || 0,
+    };
   } catch (error) {
-    console.error("Error:", error);
+    console.error("WebSocket query execution error:", error);
     throw error;
   }
 };

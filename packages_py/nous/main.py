@@ -14,6 +14,7 @@ from src.clients.archivist import archivist_client
 from src.clients.clarity import clarity_client
 
 from src.server import nous_socketio_server
+from src.services.definition_generator import definition_generator
 
 from src.agent.nous_agent import NOUSAgent
 from src.models.semantic_model import semantic_model
@@ -31,14 +32,15 @@ messages = []
 async def main():
     print("RELICA :: NOUS :: STARTING UP....")
 
-    async def retrieveEnv():
+    async def retrieveEnv(user_id:str, env_id: str) -> dict:
         try:
             # Connect if not already connected
             if not aperture_client.is_connected():
                 await aperture_client.connect()
 
             result = await aperture_client.retrieve_environment(
-                DEFAULT_ENVIRONMENT_ID, None
+                user_id=user_id,
+                environment_id=env_id
             )
             print("*******************************************")
             print(result)
@@ -60,6 +62,7 @@ async def main():
         logger.info(
             f"Handling input for user '{user_id}', env '{env_id}', client '{client_id}': '{message}'"
         )
+        logger.info("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~")
 
         # Ensure clients are connected
         if not aperture_client.is_connected():
@@ -79,6 +82,8 @@ async def main():
             user_id=user_id,
             env_id=env_id,
         )
+
+        await retrieveEnv(user_id, env_id)
 
         # 4. Invoke the agent to process the input
         try:
@@ -112,6 +117,9 @@ async def main():
 
     # Register async handler with Socket.IO server
     nous_socketio_server.set_nous_handler(handle_user_input)
+    
+    # Register definition generator with Socket.IO server
+    nous_socketio_server.set_definition_generator(definition_generator.generate_definition)
 
     # Connect to services
     clarity_connected = await clarity_client.connect()
@@ -120,15 +128,17 @@ async def main():
     # Use the singleton aperture_client for connection
     aperture_connected = await aperture_client.connect()
     print(f"Aperture connection status: {aperture_connected}")
+    
+    # Connect to Archivist for definition generation
+    archivist_connected = await archivist_client.connect()
+    print(f"Archivist connection status: {archivist_connected}")
 
     # Check connections before retrieving environment
     if aperture_connected:
+        pass
         # Call retrieveEnv which uses the singleton client
-        env = await retrieveEnv()
-        print(f">>>>>>>>>> Retrieved environment - direct socketio: {env is not None}")
-
-        # if not archivist_client.is_connected():
-        #     await archivist_client.connect()
+        # env = await retrieveEnv()
+        # print(f">>>>>>>>>> Retrieved environment - direct socketio: {env is not None}")
         # archivist_proxy = ArchivistSocketIOProxy(archivist_client, 34, "bb121d97-1ab4-4cd3-bcb9-54459ad9b9b3")
 
         # foo = await categorizeConceptType('Chrysanthemum')

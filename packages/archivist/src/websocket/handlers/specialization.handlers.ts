@@ -16,8 +16,8 @@ export class SpecializationHandlers {
     data: SpecializationFactGetRequest,
     client: Socket,
   ) {
-    this.logger.debug(`Getting specialization fact for UID: ${data.uid}`);
-    
+    // this.logger.debug(`Getting specialization fact for UID: ${data.uid}`);
+
     // Call the appropriate service method for specialization fact
     return await this.gellishBaseService.getSpecializationFact(data.uid);
   }
@@ -26,8 +26,8 @@ export class SpecializationHandlers {
     data: SpecializationHierarchyGetRequest,
     client: Socket,
   ) {
-    this.logger.debug(`Getting specialization hierarchy for UID: ${data.uid}`);
-    
+    // this.logger.debug(`Getting specialization hierarchy for UID: ${data.uid}`);
+
     // Call the appropriate service method for specialization hierarchy
     return await this.gellishBaseService.getSpecializationHierarchy(data.uid);
   }

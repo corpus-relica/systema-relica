@@ -1,71 +1,129 @@
 import { Injectable } from '@nestjs/common';
-import { Socket } from 'socket.io';
+import { Socket, Server } from 'socket.io';
 import { ConceptService } from '../../concept/concept.service';
 import { ConceptMessage, WsResponse } from '../types/websocket.types';
+import { ConceptEvents } from '@relica/websocket-contracts';
 
 @Injectable()
 export class ConceptHandlers {
+  private server: Server;
+
   constructor(private readonly conceptService: ConceptService) {}
 
-  async handleConceptGet(data: ConceptMessage, client: Socket): Promise<WsResponse> {
+  setServer(server: Server): void {
+    this.server = server;
+  }
+
+  async handleConceptGet(
+    data: ConceptMessage,
+    client: Socket,
+  ): Promise<WsResponse> {
     try {
       // getConcept method doesn't exist - returning empty result
       const result = null;
       return {
         event: 'concept:retrieved',
-        data: result
+        data: result,
       };
     } catch (error) {
       return {
         event: 'concept:error',
-        data: { message: error.message }
+        data: { message: error.message },
       };
     }
   }
 
-  async handleConceptCreate(data: ConceptMessage, client: Socket): Promise<WsResponse> {
+  async handleConceptCreate(
+    data: ConceptMessage,
+    client: Socket,
+  ): Promise<WsResponse> {
     try {
       // createConcept method doesn't exist - returning success stub
       const result = { success: true, message: 'Create not implemented' };
       return {
         event: 'concept:created',
-        data: result
+        data: result,
       };
     } catch (error) {
       return {
         event: 'concept:error',
-        data: { message: error.message }
+        data: { message: error.message },
       };
     }
   }
 
-  async handleConceptUpdate(data: ConceptMessage, client: Socket): Promise<WsResponse> {
+  async handleConceptUpdate(
+    data: ConceptMessage,
+    client: Socket,
+  ): Promise<WsResponse> {
     try {
       // updateConcept method doesn't exist - returning success stub
       const result = { success: true, message: 'Update not implemented' };
       return {
         event: 'concept:updated',
-        data: result
+        data: result,
       };
     } catch (error) {
       return {
         event: 'concept:error',
-        data: { message: error.message }
+        data: { message: error.message },
       };
     }
   }
 
-  async handleConceptDelete(data: ConceptMessage, client: Socket): Promise<WsResponse> {
+  async handleConceptDelete(
+    data: ConceptMessage,
+    client: Socket,
+  ): Promise<WsResponse> {
     try {
       const result = await this.conceptService.deleteEntity(data.uid);
+
+      // Broadcast entity deletion event to all connected clients (other services)
+      if (this.server) {
+        this.server.emit(ConceptEvents.DELETED, {
+          uid: data.uid,
+          deletedEntity: result,
+          timestamp: Date.now(),
+        });
+      }
+
       return {
         event: 'concept:deleted',
-        data: { uid: data.uid, success: true }
+        data: { uid: data.uid, success: true },
       };
     } catch (error) {
       return {
         event: 'concept:error',
-        data: { message: error.message }
+        data: { message: error.message },
+      };
+    }
+  }
+
+  async handleConceptsDelete(data: any, client: Socket): Promise<WsResponse> {
+    try {
+      const results = await Promise.all(
+        data.uids.map(async (uid: number) => {
+          return await this.conceptService.deleteEntity(uid);
+        }),
+      );
+
+      // Broadcast entity deletion event to all connected clients (other services)
+      if (this.server) {
+        this.server.emit(ConceptEvents.DELETED, {
+          uids: data.uids,
+          deletedEntities: results,
+          timestamp: Date.now(),
+        });
+      }
+
+      return {
+        event: 'concepts:deleted',
+        data: { uids: data.uids, success: true },
+      };
+    } catch (error) {
+      return {
+        event: 'concept:error',
+        data: { message: error.message },
       };
     }
   }

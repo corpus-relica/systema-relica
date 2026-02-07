@@ -10,7 +10,7 @@ import {
 import { Fact } from "@relica/types";
 
 const axiosInstance = axios.create({
-  baseURL: import.meta.env.VITE_RELICA_DB_API_URL,
+  baseURL: import.meta.env.VITE_RELICA_API_URL,
 });
 
 export default axiosInstance;
@@ -28,7 +28,7 @@ export const getSpecFact = async (uid: number): Promise<Fact> => {
   }
 };
 
-export const getSynFacts = async (uid: number): Promise<Fact> => {
+export const getSynFacts = async (uid: number): Promise<Fact[]> => {
   try {
     const response = await axiosInstance.get(SYNONYM_FACTS_ENDPOINT, {
       params: { uid },

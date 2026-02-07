@@ -7,47 +7,60 @@ import { UIDMessage, WsResponse } from '../types/websocket.types';
 export class UIDHandlers {
   constructor(private readonly uidService: UIDService) {}
 
-  async handleUIDGenerate(data: UIDMessage, client: Socket): Promise<WsResponse> {
+  async handleUIDGenerate(
+    data: UIDMessage,
+    client: Socket,
+  ): Promise<WsResponse> {
     try {
-      const result = this.uidService.reserveUID(1);
+      // TODO: Add type parameter to allow clients to specify fact vs entity UIDs
+      // Currently defaults to entity UIDs (most common use case)
+      // See: docs/dev/uid-service-ambiguous-cases-analysis.md
+      const result = this.uidService.reserveEntityUID(1);
       return {
         event: 'uid:generated',
-        data: result
+        data: result,
       };
     } catch (error) {
       return {
         event: 'uid:error',
-        data: { message: error.message }
+        data: { message: error.message },
       };
     }
   }
 
   async handleUIDBatch(data: UIDMessage, client: Socket): Promise<WsResponse> {
     try {
-      const result = this.uidService.reserveUID(data.count || 1);
+      // TODO: Add type parameter to allow clients to specify fact vs entity UIDs
+      // See: docs/dev/uid-service-ambiguous-cases-analysis.md
+      const result = this.uidService.reserveEntityUID(data.count || 1);
       return {
         event: 'uid:batch:generated',
-        data: result
+        data: result,
       };
     } catch (error) {
       return {
         event: 'uid:error',
-        data: { message: error.message }
+        data: { message: error.message },
       };
     }
   }
 
-  async handleUIDReserve(data: UIDMessage, client: Socket): Promise<WsResponse> {
+  async handleUIDReserve(
+    data: UIDMessage,
+    client: Socket,
+  ): Promise<WsResponse> {
     try {
-      const result = this.uidService.reserveUID(data.count || 1);
+      // TODO: Add type parameter to allow clients to specify fact vs entity UIDs
+      // See: docs/dev/uid-service-ambiguous-cases-analysis.md
+      const result = this.uidService.reserveEntityUID(data.count || 1);
       return {
         event: 'uid:range:reserved',
-        data: result
+        data: result,
       };
     } catch (error) {
       return {
         event: 'uid:error',
-        data: { message: error.message }
+        data: { message: error.message },
       };
     }
   }

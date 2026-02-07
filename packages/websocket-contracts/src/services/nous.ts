@@ -5,7 +5,8 @@ export const NOUSActions = {
   CHAT_PROCESS_INPUT: 'process-chat-input',
   AI_GENERATE_RESPONSE: 'generate-response',
   SYSTEM_PING: 'ping',
-  CHAT_CLEAR_HISTORY: 'nous.chat/clear-history'
+  CHAT_CLEAR_HISTORY: 'nous.chat/clear-history',
+  CONJURE_DEFINITION: 'conjure-definition'
 } as const;
 
 // NOUS WebSocket Events - server emission events  
@@ -41,6 +42,11 @@ export const PingRequestSchema = z.object({
   timestamp: z.number().optional()
 });
 
+export const ConjureDefinitionRequestSchema = z.object({
+  supertypeUID: z.number().min(1, 'Supertype UID must be a positive number'),
+  newKindName: z.string().min(1, 'New kind name is required')
+});
+
 // Response Schemas
 export const ChatResponseSchema = z.object({
   response: z.string(),
@@ -65,6 +71,17 @@ export const PongResponseSchema = z.object({
   timestamp: z.number()
 });
 
+export const ConjureDefinitionResponseSchema = z.object({
+  definition: z.string(),
+  metadata: z.object({
+    supertypeUID: z.number(),
+    newKindName: z.string(),
+    generated_at: z.number(),
+    model_used: z.string().optional(),
+    hierarchy_context: z.array(z.string()).optional()
+  })
+});
+
 export const ChatReceiptAcknowledgmentSchema = z.object({
   success: z.boolean(),
   message: z.string(),
@@ -81,12 +98,14 @@ export const ErrorResponseSchema = z.object({
 export type ProcessChatInputRequest = z.infer<typeof ProcessChatInputRequestSchema>;
 export type GenerateResponseRequest = z.infer<typeof GenerateResponseRequestSchema>;
 export type PingRequest = z.infer<typeof PingRequestSchema>;
+export type ConjureDefinitionRequest = z.infer<typeof ConjureDefinitionRequestSchema>;
 export type ChatResponse = z.infer<typeof ChatResponseSchema>;
 export type AIResponse = z.infer<typeof AIResponseSchema>;
 export type PongResponse = z.infer<typeof PongResponseSchema>;
+export type ConjureDefinitionResponse = z.infer<typeof ConjureDefinitionResponseSchema>;
 export type ChatReceiptAcknowledgment = z.infer<typeof ChatReceiptAcknowledgmentSchema>;
 export type NOUSErrorResponse = z.infer<typeof ErrorResponseSchema>;
 
 // Union types for convenience
-export type NOUSRequest = ProcessChatInputRequest | GenerateResponseRequest | PingRequest;
-export type NOUSResponse = ChatResponse | AIResponse | PongResponse | ChatReceiptAcknowledgment | NOUSErrorResponse;
+export type NOUSRequest = ProcessChatInputRequest | GenerateResponseRequest | PingRequest | ConjureDefinitionRequest;
+export type NOUSResponse = ChatResponse | AIResponse | PongResponse | ConjureDefinitionResponse | ChatReceiptAcknowledgment | NOUSErrorResponse;

@@ -1,0 +1,101 @@
+# SERVICE: PORTAL - AI Development Guide
+
+## IDENTITY & PURPOSE
+- **Service ID**: portal
+- **Package Path**: packages/portal/
+- **Namespace**: @relica/portal
+- **Primary Role**: API Gateway and auth orchestration - central entry point for external requests
+- **Mental Model**: "The Gateway" - Smart proxy that routes requests to internal services with authentication
+
+## INTEGRATION POINTS
+- **WebSocket Actions**: 
+  - PortalUserActions.SELECT_ENTITY -> src/gateways/portal.gateway.ts:handleSelectEntity (line 214)
+  - PortalUserActions.LOAD_ENTITY -> src/gateways/portal.gateway.ts:handleLoadEntity (line 299)
+  - PortalUserActions.EXECUTE_QUERY -> src/gateways/portal.gateway.ts:handleExecuteQuery (line 739)
+  - PortalUserActions.CHAT_USER_INPUT -> src/gateways/portal.gateway.ts:handleChatUserInput (line 703)
+  - "auth" -> src/gateways/portal.gateway.ts:handleAuth (line 135)
+  - "guest-auth" -> src/gateways/portal.gateway.ts:handleGuestAuth (line 176)
+- **REST Endpoints**: Full REST API with controllers for all major operations
+- **Dependencies**: All other services (Archivist, Aperture, Clarity, Prism, Shutter, NOUS)
+- **Dependents**: Frontend applications, external API consumers
+- **Data Stores**: No direct database connections - delegates to other services
+
+## CODE STRUCTURE (AI Navigation)
+- **Entry Point**: src/main.ts:bootstrap() (line 7)
+- **Key Controllers**: 
+  - AuthController: src/auth/auth.controller.ts
+  - FactsController: src/facts/facts.controller.ts
+  - EntitiesController: src/entities/entities.controller.ts
+  - SearchController: src/search/search.controller.ts
+  - EnvironmentController: src/environment/environment.controller.ts
+- **Key Services**: 
+  - PortalGateway: src/gateways/portal.gateway.ts:PortalGateway (line 61)
+  - ApertureWebSocketClientService: src/shared/services/aperture-websocket-client.service.ts
+  - ShutterRestClientService: src/shared/services/shutter-rest-client.service.ts
+  - NousWebSocketClientService: src/shared/services/nous-websocket-client.service.ts
+- **WebSocket Handlers**: 
+  - user:selectEntity -> src/gateways/portal.gateway.ts:handleSelectEntity (line 214)
+  - user:loadEntity -> src/gateways/portal.gateway.ts:handleLoadEntity (line 299)
+  - user:executeQuery -> src/gateways/portal.gateway.ts:handleExecuteQuery (line 739)
+  - auth -> src/gateways/portal.gateway.ts:handleAuth (line 135)
+- **Database Models**: None (stateless gateway pattern)
+- **Types/Interfaces**: 
+  - PortalUserActions, ConnectedClient in websocket-contracts and portal.gateway.ts
+  - REST DTOs in individual controller directories
+
+## DEVELOPMENT PATTERNS
+- **Common Operations**: 
+  - Request Routing: Portal receives client requests and forwards to appropriate services
+  - Authentication Flow: JWT validation via Shutter service before processing requests
+  - WebSocket Proxying: Maintains client connections and routes messages bidirectionally
+  - Error Aggregation: Collects and standardizes errors from downstream services
+- **State Management**: Stateless service - no persistence, maintains only connection state
+- **Error Handling**: NestJS exception filters with service-specific error forwarding
+- **Testing Approach**: Integration tests with all service clients mocked
+- **Debugging Tips**: 
+  - Check service client connections (Aperture, Archivist, NOUS, Prism, Shutter)
+  - Monitor authentication flow through Shutter integration
+  - Verify WebSocket message routing and client connection management
+
+## API SURFACE
+### WebSocket API
+- **Port**: 2204 (configurable via PORTAL_PORT)
+- **Actions**: See [websocket-contracts documentation](../websocket-contracts/README.md#portal-actions)
+- **Message Patterns**: Client ↔ Portal ↔ Service routing with authentication context
+
+### REST API
+- **Endpoints**: Complete CRUD operations for all domain objects (facts, entities, search, etc.)
+- **Authentication**: JWT Bearer token validation via Shutter service
+- **Documentation**: Swagger UI available at http://localhost:2204/api/docs
+
+## ENVIRONMENT & DEPLOYMENT
+- **Port**: 2204 (configurable via PORTAL_PORT)
+- **Environment Variables**: 
+  - `PORTAL_PORT`: Service port (default: 2204)
+  - Service-specific connection configurations for downstream services
+- **Database Requirements**: None (gateway pattern - no direct data storage)
+- **Service Dependencies**: ALL services must be accessible (Archivist, Aperture, Clarity, Prism, Shutter, NOUS)
+- **Docker Configuration**: Lightweight container with service discovery configuration
+
+## AI DEVELOPMENT CONTEXT
+- **When to Modify**: Adding new API endpoints, authentication patterns, or service integration
+- **Related Files**: 
+  - packages/websocket-contracts/src/services/portal/ (contract definitions)
+  - All service clients in src/shared/services/ (service integrations)
+  - Frontend applications that consume Portal APIs
+- **Contract Integration**: Central hub for all websocket-contracts - imports from all services
+- **Architecture Notes**: 
+  - Implements API Gateway pattern with service discovery
+  - No business logic - purely routing and orchestration
+  - Maintains WebSocket connection state for real-time updates
+  - Single point of authentication enforcement via Shutter integration
+
+## TROUBLESHOOTING
+- **Service Won't Start**: Check service discovery configuration and downstream service availability
+- **Database Connection Issues**: Portal has no database - check downstream service connections
+- **WebSocket Problems**: Verify all service clients are connected and authentication is working
+- **Performance Issues**: Monitor service client latencies and connection pool usage
+- **Authentication Failures**: Check Shutter service integration and JWT token validation
+
+---
+*This documentation is optimized for AI development assistance. For API details, see [WebSocket Contracts](../websocket-contracts/WEBSOCKET_API_DOCS.md)*

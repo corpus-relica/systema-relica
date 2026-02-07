@@ -32,12 +32,14 @@ class NOUSSocketIOServer:
         # Register event handlers
         self.sio.on("connect", self.handle_connect)
         self.sio.on("disconnect", self.handle_disconnect)
+        self.sio.on("connect_error", self.handle_connect_error)
         self.sio.on("message", self.handle_message)
 
         # Register direct event handlers for each message type
         self.sio.on("ping", self.handle_ping_direct)
         self.sio.on("process-chat-input", self.handle_process_chat_input_direct)
         self.sio.on("generate-response", self.handle_generate_response_direct)
+        self.sio.on("conjure-definition", self.handle_conjure_definition_direct)
 
         # Register standard handlers for backwards compatibility
         # self.register_handler('ping', self.handle_ping)
@@ -55,7 +57,7 @@ class NOUSSocketIOServer:
             "connected_at": asyncio.get_event_loop().time(),
             "environ": environ,
         }
-        logger.info(f"Client connected: {sid}")
+        logger.info(f"Client connected: {sid} (total clients: {len(self.connected_clients)})")
 
         # Send connection confirmation
         await self.sio.emit(
@@ -70,11 +72,24 @@ class NOUSSocketIOServer:
     async def handle_disconnect(self, sid: str):
         """Handle client disconnection"""
         if sid in self.connected_clients:
+            client_info = self.connected_clients[sid]
+            connection_duration = asyncio.get_event_loop().time() - client_info["connected_at"]
             del self.connected_clients[sid]
-        logger.info(f"Client disconnected: {sid}")
+            logger.info(f"Client disconnected: {sid} (was connected for {connection_duration:.2f}s, remaining clients: {len(self.connected_clients)})")
+        else:
+            logger.warning(f"Disconnect event for unknown client: {sid}")
+
+    async def handle_connect_error(self, sid: str, data):
+        """Handle connection errors"""
+        logger.error(f"Connection error for client {sid}: {data}")
 
     async def handle_message(self, sid: str, data: Dict[str, Any]):
         """Handle incoming messages"""
+        # Check if client is still connected
+        if sid not in self.connected_clients:
+            logger.warning(f"Received message from unknown client {sid}, ignoring")
+            return
+        
         print("HANDLE THE MESSAGE", sid, data)
         try:
             # Use JSON data directly from TypeScript services
@@ -212,6 +227,11 @@ class NOUSSocketIOServer:
     # Direct event handlers for Socket.IO events
     async def handle_ping_direct(self, sid: str, data=None):
         """Handle direct ping events with acknowledgment"""
+        # Check if client is still connected
+        if sid not in self.connected_clients:
+            logger.warning(f"Direct ping from unknown client {sid}, ignoring")
+            return {"error": "Client not connected"}
+            
         logger.debug(f"Direct ping from {sid}")
         try:
             result = await self.handle_ping(data or {}, sid)
@@ -222,6 +242,11 @@ class NOUSSocketIOServer:
 
     async def handle_process_chat_input_direct(self, sid: str, data):
         """Handle direct process-chat-input events - return receipt acknowledgment only"""
+        # Check if client is still connected
+        if sid not in self.connected_clients:
+            logger.warning(f"Direct process-chat-input from unknown client {sid}, ignoring")
+            return {"success": False, "message": "Client not connected"}
+            
         print(f"Direct process-chat-input from {sid}: {data}")
         logger.debug(f"Direct process-chat-input from {sid}: {data}")
         try:
@@ -249,6 +274,11 @@ class NOUSSocketIOServer:
 
     async def handle_generate_response_direct(self, sid: str, data):
         """Handle direct generate-response events with acknowledgment"""
+        # Check if client is still connected
+        if sid not in self.connected_clients:
+            logger.warning(f"Direct generate-response from unknown client {sid}, ignoring")
+            return {"error": "Client not connected"}
+            
         logger.debug(f"Direct generate-response from {sid}: {data}")
         try:
             payload = data.get("payload", data) if isinstance(data, dict) else data
@@ -257,6 +287,63 @@ class NOUSSocketIOServer:
         except Exception as e:
             logger.error(f"Error handling direct generate-response: {e}")
             return {"error": str(e)}
+
+    async def handle_conjure_definition_direct(self, sid: str, data):
+        """Handle direct conjure-definition events with acknowledgment"""
+        # Check if client is still connected
+        if sid not in self.connected_clients:
+            logger.warning(f"Direct conjure-definition from unknown client {sid}, ignoring")
+            return {"error": "Client not connected"}
+            
+        logger.debug(f"Direct conjure-definition from {sid}: {data}")
+        try:
+            payload = data.get("payload", data) if isinstance(data, dict) else data
+            result = await self.handle_conjure_definition(payload, sid)
+            return result  # Return directly for acknowledgment
+        except Exception as e:
+            logger.error(f"Error handling direct conjure-definition: {e}")
+            return {"error": str(e)}
+
+    async def handle_conjure_definition(
+        self, payload: Dict[str, Any], sid: str
+    ) -> Dict[str, Any]:
+        """Handle definition generation requests"""
+        supertype_uid = payload.get("supertypeUID")
+        new_kind_name = payload.get("newKindName")
+
+        if not supertype_uid or not new_kind_name:
+            raise ValueError("Both supertypeUID and newKindName are required")
+
+        logger.info(f"Generating definition for {new_kind_name} with supertype {supertype_uid}")
+
+        try:
+            # Use the definition generation handler if available
+            if hasattr(self, "_definition_generator"):
+                definition = await self._definition_generator(supertype_uid, new_kind_name)
+                
+                return {
+                    "definition": definition,
+                    "metadata": {
+                        "supertypeUID": supertype_uid,
+                        "newKindName": new_kind_name,
+                        "generated_at": asyncio.get_event_loop().time(),
+                        "model_used": "gpt-4o-mini"
+                    }
+                }
+            else:
+                # Fallback response
+                return {
+                    "definition": f"A {new_kind_name} is a specialized type that...",
+                    "metadata": {
+                        "supertypeUID": supertype_uid,
+                        "newKindName": new_kind_name,
+                        "generated_at": asyncio.get_event_loop().time(),
+                        "model_used": "fallback"
+                    }
+                }
+        except Exception as e:
+            logger.error(f"Error generating definition: {e}")
+            raise
 
     async def broadcast(self, event: str, data: Dict[str, Any]):
         """Broadcast message to all connected clients"""
@@ -292,6 +379,11 @@ class NOUSSocketIOServer:
         """Set the NOUS user input handler"""
         self._nous_user_input_handler = handler
         logger.info("NOUS user input handler registered with Socket.IO server")
+
+    def set_definition_generator(self, generator):
+        """Set the definition generation handler"""
+        self._definition_generator = generator
+        logger.info("Definition generator registered with Socket.IO server")
 
     async def send_final_answer(self, client_id: str, answer: str):
         """Send final answer to client"""

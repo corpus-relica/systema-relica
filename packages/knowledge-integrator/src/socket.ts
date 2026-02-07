@@ -112,6 +112,17 @@ class PortalWebSocketClient extends EventEmitter {
       console.error("❌ Authentication failed:", message.error);
       this.isAuthenticated = false;
       this.emit("authenticationFailed", message.error);
+      
+      // If auth failed due to invalid token, redirect to login
+      if (message.error?.includes('Invalid JWT') || message.error?.includes('Unauthorized')) {
+        localStorage.removeItem('access_token');
+        localStorage.removeItem('user');
+        
+        // Only redirect if not already on login page
+        if (!window.location.hash.includes('/login')) {
+          window.location.href = '/#/login';
+        }
+      }
     }
   }
 
@@ -138,6 +149,45 @@ class PortalWebSocketClient extends EventEmitter {
 
     console.log("Sending Socket.IO message:", message);
     this.socket.emit(type, message);
+  }
+
+  /**
+   * Send a request and wait for response using Socket.IO acknowledgments
+   */
+  sendRequest(action: string, payload: any): Promise<any> {
+    return new Promise((resolve, reject) => {
+      if (!this.socket?.connected) {
+        reject(new Error("Socket.IO not connected"));
+        return;
+      }
+
+      if (!this.isAuthenticated && action !== "auth") {
+        reject(new Error("Not authenticated"));
+        return;
+      }
+
+      const id = Math.random().toString(36).substr(2, 9);
+      const user = JSON.parse(localStorage.getItem("user") || "{}");
+      
+      const message = {
+        id,
+        type: action,
+        payload: { ...payload, userId: user.id, clientId: this.clientId },
+      };
+
+      console.log("Sending Socket.IO request:", message);
+      
+      // Socket.IO acknowledgment callback
+      this.socket.emit(action, message, (response: any) => {
+        console.log("Received Socket.IO response:", response);
+        
+        if (response.success) {
+          resolve(response.data);
+        } else {
+          reject(new Error(response.error?.message || 'Request failed'));
+        }
+      });
+    });
   }
 
   async connect(jwtToken?: string) {

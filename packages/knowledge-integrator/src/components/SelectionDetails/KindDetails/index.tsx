@@ -8,7 +8,7 @@ import { sockSendCC } from "../../../socket.js";
 
 import Box from "@mui/material/Box";
 import IconButton from "@mui/material/IconButton";
-import CopyAllIcon from "@mui/icons-material/CopyAll";
+import { CopyAll as CopyAllIcon } from "@mui/icons-material";
 import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
 
@@ -19,6 +19,16 @@ import TableContainer from "@mui/material/TableContainer";
 import TableHead from "@mui/material/TableHead";
 import TableRow from "@mui/material/TableRow";
 import Paper from "@mui/material/Paper";
+
+import {
+  PanelChrome,
+  EntityBadge,
+  UIDChip,
+  DefinitionDisplay,
+  CollectionChips,
+  ValidationIndicator,
+} from "../shared";
+import { useEntityDefinitiveFactCollection } from "../hooks/useCollections";
 
 import Specialization from "../display/Specialization.js";
 import Definition from "../display/Definition.js";
@@ -33,35 +43,132 @@ import RelationKindDetails from "./Relation.js";
 import OccurrenceKindDetails from "./Occurrence.js";
 
 const KindDetails: React.FC = () => {
-  const [selectedNode] = useStore("selectedNode");
+  const [selectedNode, setSelectedNode] = useStore("selectedNode");
 
   const { isLoading, error, data } = useQuery({
     queryKey: ["kindModel", selectedNode],
     queryFn: () =>
       selectedNode
-        ? retrieveKindModel(selectedNode).then((res) => res.kind)
+        ? retrieveKindModel(selectedNode).then((res) => res.model)
         : Promise.resolve(null),
     enabled: !!selectedNode, // This disables the query if selectedNode is null
   });
 
-  if (!selectedNode) return <div>No node selected</div>;
-  if (isLoading) return <div>Loading...</div>;
-  if (error) return <div>Error: {error.message}</div>;
+  console.log("KindDetails data: ", data);
 
-  const { uid, name, nature, category, supertypes, definitions, synonyms } =
-    data;
+  // Handle close functionality
+  const handleClose = () => {
+    setSelectedNode(null);
+  };
 
-  if (!definitions) return <div>No definitions found</div>;
+  // Collection management for definitive fact
+  const { data: definitiveFactCollection } =
+    useEntityDefinitiveFactCollection(selectedNode);
 
-  const tempDefs = definitions.map((def) => ({
+  console.log("FOOBARBAZ $$$$$$$$$$$ ", definitiveFactCollection);
+  // Keyboard shortcuts
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (
+        ((event.ctrlKey || event.metaKey) &&
+          event.key === "c" &&
+          !event.target) ||
+        (event.target as HTMLElement).tagName !== "INPUT"
+      ) {
+        // Only trigger copy if not focused on an input field
+        if (
+          document.activeElement?.tagName !== "INPUT" &&
+          document.activeElement?.tagName !== "TEXTAREA"
+        ) {
+          event.preventDefault();
+          pushDataToClipboard();
+        }
+      }
+    };
+
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [data]); // Re-register when data changes
+
+  if (!selectedNode) {
+    return (
+      <PanelChrome title="Kind Details" onClose={handleClose}>
+        <Box sx={{ display: "flex", justifyContent: "center", p: 2 }}>
+          <ValidationIndicator status="warning" message="No entity selected" />
+        </Box>
+      </PanelChrome>
+    );
+  }
+
+  if (isLoading) {
+    return (
+      <PanelChrome title="Kind Details" onClose={handleClose}>
+        <Box sx={{ display: "flex", justifyContent: "center", p: 2 }}>
+          <ValidationIndicator
+            status="loading"
+            message="Loading entity data..."
+          />
+        </Box>
+      </PanelChrome>
+    );
+  }
+
+  if (error) {
+    return (
+      <PanelChrome title="Kind Details" onClose={handleClose}>
+        <Box sx={{ display: "flex", justifyContent: "center", p: 2 }}>
+          <ValidationIndicator
+            status="error"
+            message={`Error: ${error.message}`}
+            tooltip="Failed to load entity data. Try refreshing or selecting a different entity."
+          />
+        </Box>
+      </PanelChrome>
+    );
+  }
+
+  const {
+    uid,
+    name,
+    nature,
+    category,
+    supertypes,
+    definitions,
+    synonyms,
+    facts,
+    possRoles,
+    inverses,
+    reqRole1,
+    reqRole2,
+  } = data;
+
+  if (!definitions) {
+    return (
+      <PanelChrome title="Kind Details" onClose={handleClose}>
+        <Box sx={{ display: "flex", justifyContent: "center", p: 2 }}>
+          <ValidationIndicator
+            status="warning"
+            message="No definitions found for this entity"
+            tooltip="This entity may not have been fully loaded or may be missing definition data."
+          />
+        </Box>
+      </PanelChrome>
+    );
+  }
+
+  const tempDefs = definitions.map((def, index) => ({
+    fact_uid: 0, // TODO: Get actual fact UID when available
     full_definition: def,
     partial_definition: "",
   }));
-  const defsComp = <Definition definitions={tempDefs} />;
+  const defsComp = (
+    <DefinitionDisplay definitions={tempDefs} editable={false} />
+  );
   const specComp = <Specialization uids={supertypes} childUID={uid} />;
 
   let catComp;
   switch (category) {
+    case "physical-object":
     case "physical object":
       catComp = <PhysicalObjectKindDetails {...data} />;
       break;
@@ -95,15 +202,48 @@ const KindDetails: React.FC = () => {
   // const reqRole2 = data[4733];
   // const possRoles = data[4714];
 
-  // const loadAllPossRoles = (uid) => {
-  //   possRoles.forEach((possRole) => {
-  //     sockSendCC("user", "loadEntity", { uid: possRole });
-  //   });
-  // };
+  const loadAllPossRoles = (uid: number) => {
+    // TODO: Implement batch loading for possible roles
+    // This was stubbed out as requested - implement later
+    console.log("TODO: Batch load possible roles for UID:", uid);
+    // possRoles.forEach((possRole) => {
+    //   sockSendCC("user", "loadEntity", { uid: possRole });
+    // });
+  };
 
-  // const pushDataToClipboard = async () => {
-  //   await window.navigator.clipboard.writeText(JSON.stringify(data));
-  // };
+  const pushDataToClipboard = async () => {
+    try {
+      // Enhanced copy functionality - multiple formats
+      const copyData = {
+        entity: {
+          uid,
+          name,
+          nature: nature || "kind",
+          category,
+        },
+        metadata: {
+          supertypes,
+          synonyms,
+          definitions,
+        },
+        timestamp: new Date().toISOString(),
+      };
+
+      await navigator.clipboard.writeText(JSON.stringify(copyData, null, 2));
+
+      // TODO: Add success notification feedback
+      console.log("Entity data copied to clipboard");
+    } catch (error) {
+      console.error("Failed to copy to clipboard:", error);
+      // Fallback for older browsers
+      const textArea = document.createElement("textarea");
+      textArea.value = JSON.stringify(data);
+      document.body.appendChild(textArea);
+      textArea.select();
+      document.execCommand("copy");
+      document.body.removeChild(textArea);
+    }
+  };
 
   // const text = `${uid} (${type}) :: ${name}`;
   // const factTableRows = facts.map((fact) => {
@@ -124,21 +264,213 @@ const KindDetails: React.FC = () => {
 
   // console.log("data: ", data);
 
+  // Create entity object for EntityBadge
+  const entity = {
+    uid,
+    name,
+    nature: nature || "kind", // Default to 'kind' since this is KindDetails
+    category: category?.replace(" ", "-") || "anything", // Convert to kebab-case for styling
+  };
+
   return (
-    <Stack direction="column" spacing="1">
-      {category}
-      {specComp}
-      <Box>
-        <Typography size="18px" style={{ fontWeight: 800, color: "black" }}>
-          {uid}:{name}
-        </Typography>
-      </Box>
-      {synonyms &&
-        synonyms.length > 0 &&
-        synonyms.map((syn) => <div>{syn}</div>)}
-      {defsComp}
-      {catComp}
-    </Stack>
+    <PanelChrome
+      title={
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+          <EntityBadge entity={entity} size="medium" />
+          <UIDChip uid={uid} copyable />
+        </Box>
+      }
+      subtitle={category}
+      onClose={handleClose}
+      actions={[
+        <IconButton
+          size="small"
+          onClick={pushDataToClipboard}
+          sx={{ color: "text.secondary" }}
+          title="Copy entity data to clipboard"
+        >
+          <CopyAllIcon fontSize="small" />
+        </IconButton>,
+      ]}
+    >
+      <Stack direction="column" spacing={2}>
+        {/* Collection from Definitive Fact (Read-only) */}
+        <Box>
+          <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
+            Definitive Fact Collection
+          </Typography>
+          <CollectionChips
+            collections={
+              definitiveFactCollection &&
+              definitiveFactCollection.collection_uid
+                ? [
+                    {
+                      uid: definitiveFactCollection.collection_uid,
+                      name:
+                        definitiveFactCollection.collection_name ||
+                        `Collection ${definitiveFactCollection.collection_uid}`,
+                    },
+                  ]
+                : []
+            }
+            editable={false}
+          />
+          {definitiveFactCollection?.fact_uid && (
+            <Typography
+              variant="caption"
+              sx={{ color: "rgba(255, 255, 255, 0.6)", mt: 0.5 }}
+            >
+              From definitive fact #{definitiveFactCollection.fact_uid}
+            </Typography>
+          )}
+        </Box>
+
+        {specComp}
+
+        {synonyms && synonyms.length > 0 && (
+          <Box>
+            <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
+              Synonyms
+            </Typography>
+            {synonyms.map((syn, index) => (
+              <Typography key={index} variant="body2" sx={{ ml: 1 }}>
+                {syn}
+              </Typography>
+            ))}
+          </Box>
+        )}
+
+        {defsComp}
+        {catComp}
+
+        {/* Relation Inverses */}
+        {inverses && inverses.length > 0 && (
+          <Box>
+            <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
+              Inverses:
+            </Typography>
+            <Typography variant="body2" sx={{ ml: 1 }}>
+              {inverses.join(", ")}
+            </Typography>
+          </Box>
+        )}
+
+        {/* Required Roles */}
+        {((reqRole1 && reqRole1.length > 0) ||
+          (reqRole2 && reqRole2.length > 0)) && (
+          <Box>
+            <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
+              Required Roles:
+            </Typography>
+            {reqRole1 && reqRole1.length > 0 && (
+              <Typography variant="body2" sx={{ ml: 1 }}>
+                Role 1: {reqRole1.join(", ")}
+              </Typography>
+            )}
+            {reqRole2 && reqRole2.length > 0 && (
+              <Typography variant="body2" sx={{ ml: 1 }}>
+                Role 2: {reqRole2.join(", ")}
+              </Typography>
+            )}
+          </Box>
+        )}
+
+        {/* Possible Roles */}
+        {possRoles && possRoles.length > 0 && (
+          <Box>
+            <Stack
+              direction="row"
+              spacing={1}
+              sx={{ mb: 1, alignItems: "center" }}
+            >
+              <Typography
+                variant="caption"
+                sx={{
+                  fontWeight: 600,
+                  cursor: "pointer",
+                  color: "primary.main",
+                  "&:hover": { textDecoration: "underline" },
+                }}
+                onClick={() => loadAllPossRoles(uid)}
+                title="Load all possible roles (TODO: implement batch loading)"
+              >
+                [Load All]
+              </Typography>
+              <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
+                Possible Roles:
+              </Typography>
+            </Stack>
+            {possRoles.map((roleUID: number) => (
+              <PossibleRole key={roleUID} uid={roleUID} roleplayerUID={uid} />
+            ))}
+          </Box>
+        )}
+
+        {/* All Related Facts */}
+        {facts && facts.length > 0 && (
+          <Box>
+            <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
+              All Related Facts
+            </Typography>
+            <WorkflowFactsVisualizer facts={facts} sparse={true} />
+
+            {/* Fact Table View */}
+            <Box sx={{ mt: 2 }}>
+              <Typography
+                variant="caption"
+                sx={{ mb: 1, fontWeight: 600, display: "block" }}
+              >
+                Table View:
+              </Typography>
+              <TableContainer component={Paper} sx={{ maxHeight: 300 }}>
+                <Table size="small">
+                  <TableHead>
+                    <TableRow>
+                      <TableCell sx={{ fontWeight: "bold", fontSize: "10px" }}>
+                        LH Object
+                      </TableCell>
+                      <TableCell sx={{ fontWeight: "bold", fontSize: "10px" }}>
+                        Relation
+                      </TableCell>
+                      <TableCell sx={{ fontWeight: "bold", fontSize: "10px" }}>
+                        RH Object
+                      </TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {facts.map((fact: any, index: number) => (
+                      <TableRow
+                        key={index}
+                        sx={{
+                          backgroundColor:
+                            index % 2 === 0 ? "#f5f5f5" : "white",
+                        }}
+                      >
+                        <TableCell
+                          sx={{ fontSize: "10px", padding: "4px 8px" }}
+                        >
+                          {fact.lh_object_name}
+                        </TableCell>
+                        <TableCell
+                          sx={{ fontSize: "10px", padding: "4px 8px" }}
+                        >
+                          {fact.rel_type_name}
+                        </TableCell>
+                        <TableCell
+                          sx={{ fontSize: "10px", padding: "4px 8px" }}
+                        >
+                          {fact.rh_object_name}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </TableContainer>
+            </Box>
+          </Box>
+        )}
+      </Stack>
+    </PanelChrome>
   );
 };
 

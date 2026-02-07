@@ -1,8 +1,17 @@
 import { Controller, Post, Body, UnauthorizedException, Headers } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
+import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiBody } from '@nestjs/swagger';
 import { AuthService } from './auth.service';
 import { User } from '../shared/decorators/user.decorator';
 import { Public } from '../shared/decorators/public.decorator';
+
+class LoginDto {
+  username: string;
+  password: string;
+}
+
+class RefreshTokenDto {
+  refresh_token: string;
+}
 
 @ApiTags('Authentication')
 @Controller('auth')
@@ -11,12 +20,44 @@ export class AuthController {
 
   @Post('login')
   @Public()
-  @ApiOperation({ summary: 'User login' })
-  @ApiResponse({ 
-    status: 200, 
-    description: 'Login successful',
+  @ApiOperation({ summary: 'User login - Get access token for API authentication' })
+  @ApiBody({
+    type: LoginDto,
+    description: 'Login credentials (use email as username)',
+    examples: {
+      example1: {
+        summary: 'Sample login',
+        value: {
+          username: 'user@example.com',
+          password: 'your-password'
+        }
+      }
+    }
   })
-  async login(@Body() credentials: { username: string; password: string }) {
+  @ApiResponse({
+    status: 200,
+    description: 'Login successful - Returns access_token and refresh_token',
+    schema: {
+      type: 'object',
+      properties: {
+        success: { type: 'boolean', example: true },
+        access_token: { type: 'string', description: 'JWT access token - Copy this to the Authorize button' },
+        refresh_token: { type: 'string', description: 'JWT refresh token for getting new access tokens' },
+        user: {
+          type: 'object',
+          properties: {
+            id: { type: 'number' },
+            email: { type: 'string' }
+          }
+        }
+      }
+    }
+  })
+  @ApiResponse({
+    status: 401,
+    description: 'Invalid credentials',
+  })
+  async login(@Body() credentials: LoginDto) {
     try {
       const result = await this.authService.authenticate(
         credentials.username,
@@ -34,12 +75,28 @@ export class AuthController {
 
   @Post('refresh')
   @Public()
-  @ApiOperation({ summary: 'Refresh access token' })
-  @ApiResponse({ 
-    status: 200, 
-    description: 'Token refreshed successfully',
+  @ApiOperation({ summary: 'Refresh access token using refresh_token' })
+  @ApiBody({
+    type: RefreshTokenDto,
+    description: 'Refresh token from login response',
   })
-  async refreshToken(@Body() body: { refresh_token: string }) {
+  @ApiResponse({
+    status: 200,
+    description: 'Token refreshed successfully - Returns new access_token',
+    schema: {
+      type: 'object',
+      properties: {
+        success: { type: 'boolean', example: true },
+        access_token: { type: 'string', description: 'New JWT access token' },
+        refresh_token: { type: 'string', description: 'New refresh token' }
+      }
+    }
+  })
+  @ApiResponse({
+    status: 401,
+    description: 'Invalid refresh token',
+  })
+  async refreshToken(@Body() body: RefreshTokenDto) {
     try {
       const result = await this.authService.refreshToken(body.refresh_token);
       return {

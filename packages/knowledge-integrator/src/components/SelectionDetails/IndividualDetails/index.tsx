@@ -6,27 +6,46 @@ import { useQuery } from "@tanstack/react-query";
 import Box from "@mui/material/Box";
 import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
-// import IconButton from "@mui/material/IconButton";
-// import CopyAllIcon from "@mui/icons-material/FileCopy";
+import IconButton from "@mui/material/IconButton";
+import { FileCopy as CopyAllIcon } from "@mui/icons-material";
+
+import Table from "@mui/material/Table";
+import TableBody from "@mui/material/TableBody";
+import TableCell from "@mui/material/TableCell";
+import TableContainer from "@mui/material/TableContainer";
+import TableHead from "@mui/material/TableHead";
+import TableRow from "@mui/material/TableRow";
+import Paper from "@mui/material/Paper";
+
+import {
+  PanelChrome,
+  EntityBadge,
+  UIDChip,
+  CollectionChips,
+  ValidationIndicator,
+} from "../shared";
+import {
+  useEntityDefinitiveFactCollection,
+} from "../hooks/useCollections";
 
 // import Collection from "./display/Collection";
 // import IndividualName from "../display/IndividualName";
 import Classification from "../display/Classification";
 // import Value from "../display/Value";
 // import Definition from "../display/Definition";
-// import WorkflowFactsVisualizer from "../../pages/Workflows/WorkflowFactsVisualizer";
+import WorkflowFactsVisualizer from "../../../pages/Workflows/WorkflowFactsVisualizer";
 // import Synonyms from "../display/Synonyms";
 
-import {retrieveIndividualModel} from "../../../CCClient.js";
+import { retrieveIndividualModel } from "../../../CCClient.js";
 
-import IndividualPhysicalObjectDetails from "./PhysicalObject.js"
-import IndividualAspectDetails from "./Aspect.js"
+import IndividualPhysicalObjectDetails from "./PhysicalObject.js";
+import IndividualAspectDetails from "./Aspect.js";
 // import RoleKindDetails from "./Role.js"
-import IndividualRelationDetails from "./Relation.js"
-import IndividualOccurrenceDetails from "./Occurrence.js"
+import IndividualRelationDetails from "./Relation.js";
+import IndividualOccurrenceDetails from "./Occurrence.js";
 
 const IndividualDetails: React.FC = () => {
-  const [selectedNode] = useStore("selectedNode");
+  const [selectedNode, setSelectedNode] = useStore("selectedNode");
 
   const { isLoading, error, data } = useQuery({
     queryKey: ["individualModel", selectedNode],
@@ -37,32 +56,99 @@ const IndividualDetails: React.FC = () => {
     enabled: !!selectedNode, // This disables the query if selectedNode is null
   });
 
-  if (isLoading || !selectedNode) return <div>Loading...</div>;
-  if (error) return <div>Error: {error.message}</div>;
+  // Handle close functionality
+  const handleClose = () => {
+    setSelectedNode(null);
+  };
 
-  const { uid, name, nature, category, classifiers, } = data;
+  // Collection management for definitive fact
+  const { data: definitiveFactCollection } = useEntityDefinitiveFactCollection(selectedNode);
 
-  const classComp = <Classification uids={classifiers} individualUID={uid}/>
+  // Keyboard shortcuts
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (
+        ((event.ctrlKey || event.metaKey) &&
+          event.key === "c" &&
+          !event.target) ||
+        (event.target as HTMLElement).tagName !== "INPUT"
+      ) {
+        // Only trigger copy if not focused on an input field
+        if (
+          document.activeElement?.tagName !== "INPUT" &&
+          document.activeElement?.tagName !== "TEXTAREA"
+        ) {
+          event.preventDefault();
+          pushDataToClipboard();
+        }
+      }
+    };
+
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [data]); // Re-register when data changes
+
+  if (!selectedNode) {
+    return (
+      <PanelChrome title="Individual Details" onClose={handleClose}>
+        <Box sx={{ display: "flex", justifyContent: "center", p: 2 }}>
+          <ValidationIndicator status="warning" message="No entity selected" />
+        </Box>
+      </PanelChrome>
+    );
+  }
+
+  if (isLoading) {
+    return (
+      <PanelChrome title="Individual Details" onClose={handleClose}>
+        <Box sx={{ display: "flex", justifyContent: "center", p: 2 }}>
+          <ValidationIndicator
+            status="loading"
+            message="Loading entity data..."
+          />
+        </Box>
+      </PanelChrome>
+    );
+  }
+
+  if (error) {
+    return (
+      <PanelChrome title="Individual Details" onClose={handleClose}>
+        <Box sx={{ display: "flex", justifyContent: "center", p: 2 }}>
+          <ValidationIndicator
+            status="error"
+            message={`Error: ${error.message}`}
+            tooltip="Failed to load entity data. Try refreshing or selecting a different entity."
+          />
+        </Box>
+      </PanelChrome>
+    );
+  }
+
+  const { uid, name, nature, category, classifiers, facts } = data;
+
+  const classComp = <Classification uids={classifiers} individualUID={uid} />;
 
   let catComp;
-  switch(category){
-      case "physical object":
-        catComp = <IndividualPhysicalObjectDetails {...data}/>
+  switch (category) {
+    case "physical-object":
+    case "physical object":
+      catComp = <IndividualPhysicalObjectDetails {...data} />;
       break;
-      case "aspect":
-        catComp = <IndividualAspectDetails {...data}/>
+    case "aspect":
+      catComp = <IndividualAspectDetails {...data} />;
       break;
-      // case "role":
-      //   catComp = <RoleIndividualDetails {...data}/>
-      // break;
-      case "relation":
-        catComp = <IndividualRelationDetails {...data}/>
+    // case "role":
+    //   catComp = <RoleIndividualDetails {...data}/>
+    // break;
+    case "relation":
+      catComp = <IndividualRelationDetails {...data} />;
       break;
-      case "occurrence":
-        catComp = <IndividualOccurrenceDetails {...data}/>
+    case "occurrence":
+      catComp = <IndividualOccurrenceDetails {...data} />;
       break;
-      default:
-        catComp = <div>Unknown Entity Category: {category}</div>
+    default:
+      catComp = <div>Unknown Entity Category: {category}</div>;
       break;
   }
   // const classFact = facts.find((fact) => fact.rel_type_uid === 1225);
@@ -77,19 +163,154 @@ const IndividualDetails: React.FC = () => {
   // const possRoles = data[4714];
 
   const pushDataToClipboard = async () => {
-    await window.navigator.clipboard.writeText(JSON.stringify(data));
+    try {
+      // Enhanced copy functionality - multiple formats
+      const copyData = {
+        entity: {
+          uid,
+          name,
+          nature: nature || "individual",
+          category,
+        },
+        metadata: {
+          classifiers,
+        },
+        timestamp: new Date().toISOString(),
+      };
+
+      await navigator.clipboard.writeText(JSON.stringify(copyData, null, 2));
+
+      // TODO: Add success notification feedback
+      console.log("Entity data copied to clipboard");
+    } catch (error) {
+      console.error("Failed to copy to clipboard:", error);
+      // Fallback for older browsers
+      const textArea = document.createElement("textarea");
+      textArea.value = JSON.stringify(data);
+      document.body.appendChild(textArea);
+      textArea.select();
+      document.execCommand("copy");
+      document.body.removeChild(textArea);
+    }
+  };
+
+  // Create entity object for EntityBadge
+  const entity = {
+    uid,
+    name,
+    nature: nature || "individual", // Default to 'individual' since this is IndividualDetails
+    category: category?.replace(" ", "-") || "anything", // Convert to kebab-case for styling
   };
 
   return (
-    <Stack direction="column" spacing="1">
-      {classComp}
-      <Box>
-        <Typography size="18px" style={{ fontWeight: 800, color: "black" }}>
-          {uid}:{name}
-        </Typography>
-      </Box>
-      {catComp}
-    </Stack>
+    <PanelChrome
+      title={
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+          <EntityBadge entity={entity} size="medium" />
+          <UIDChip uid={uid} copyable />
+        </Box>
+      }
+      subtitle={category}
+      onClose={handleClose}
+      actions={[
+        <IconButton
+          size="small"
+          onClick={pushDataToClipboard}
+          sx={{ color: "text.secondary" }}
+          title="Copy entity data to clipboard"
+        >
+          <CopyAllIcon fontSize="small" />
+        </IconButton>,
+      ]}
+    >
+      <Stack direction="column" spacing={2}>
+        {/* Collection from Definitive Fact (Read-only) */}
+        <Box>
+          <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
+            Definitive Fact Collection
+          </Typography>
+          <CollectionChips
+            collections={definitiveFactCollection && definitiveFactCollection.collection_uid ? [{
+              uid: definitiveFactCollection.collection_uid,
+              name: definitiveFactCollection.collection_name || `Collection ${definitiveFactCollection.collection_uid}`
+            }] : []}
+            editable={false}
+          />
+          {definitiveFactCollection?.fact_uid && (
+            <Typography variant="caption" sx={{ color: 'rgba(255, 255, 255, 0.6)', mt: 0.5 }}>
+              From definitive fact #{definitiveFactCollection.fact_uid}
+            </Typography>
+          )}
+        </Box>
+
+        {classComp}
+        {catComp}
+
+        {/* All Related Facts */}
+        {facts && facts.length > 0 && (
+          <Box>
+            <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
+              All Related Facts
+            </Typography>
+            <WorkflowFactsVisualizer facts={facts} sparse={true} />
+
+            {/* Fact Table View */}
+            <Box sx={{ mt: 2 }}>
+              <Typography
+                variant="caption"
+                sx={{ mb: 1, fontWeight: 600, display: "block" }}
+              >
+                Table View:
+              </Typography>
+              <TableContainer component={Paper} sx={{ maxHeight: 300 }}>
+                <Table size="small">
+                  <TableHead>
+                    <TableRow>
+                      <TableCell sx={{ fontWeight: "bold", fontSize: "10px" }}>
+                        LH Object
+                      </TableCell>
+                      <TableCell sx={{ fontWeight: "bold", fontSize: "10px" }}>
+                        Relation
+                      </TableCell>
+                      <TableCell sx={{ fontWeight: "bold", fontSize: "10px" }}>
+                        RH Object
+                      </TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {facts.map((fact: any, index: number) => (
+                      <TableRow
+                        key={index}
+                        sx={{
+                          backgroundColor:
+                            index % 2 === 0 ? "#f5f5f5" : "white",
+                        }}
+                      >
+                        <TableCell
+                          sx={{ fontSize: "10px", padding: "4px 8px" }}
+                        >
+                          {fact.lh_object_name}
+                        </TableCell>
+                        <TableCell
+                          sx={{ fontSize: "10px", padding: "4px 8px" }}
+                        >
+                          {fact.rel_type_name}
+                        </TableCell>
+                        <TableCell
+                          sx={{ fontSize: "10px", padding: "4px 8px" }}
+                        >
+                          {fact.rh_object_name}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </TableContainer>
+            </Box>
+          </Box>
+        )}
+      </Stack>
+    </PanelChrome>
   );
 
   // return (
@@ -100,49 +321,49 @@ const IndividualDetails: React.FC = () => {
 
 export default IndividualDetails;
 
-      // <Grid item xs={12}>
-      //   <Typography size="18px" style={{ fontWeight: 800 }}>
-      //     {uid}
-      //   </Typography>
-      //   <IndividualName uid={classFact.fact_uid} name={name} />
-      //   <Synonyms synonymFacts={synFacts} />
-      //   <Collection uid={definition[0].fact_uid} collection={collection} />
-      //   <Typography size="12px" style={{ fontWeight: 500 }}>
-      //     {classification && classification.length > 0
-      //       ? `Classification:`
-      //       : "error, concept seemingly not classified"}
-      //   </Typography>
-      //   {classification && classification.length > 0 ? (
-      //     <Classification uids={classification} individualUID={uid} />
-      //   ) : (
-      //     "error, concept seemingly not classified"
-      //   )}
-      //   {value && <Value value={value} />}
-      //   {definition && <Definition definitions={definition} />}
-      // </Grid>
-      // <Grid
-      //   item
-      //   xs={12}
-      //   border={1}
-      //   borderRadius={2}
-      //   borderColor={"orange"}
-      //   margin={1}
-      // >
-      //   <IconButton onClick={pushDataToClipboard}>
-      //     <CopyAllIcon />
-      //   </IconButton>
-      // </Grid>
+// <Grid item xs={12}>
+//   <Typography size="18px" style={{ fontWeight: 800 }}>
+//     {uid}
+//   </Typography>
+//   <IndividualName uid={classFact.fact_uid} name={name} />
+//   <Synonyms synonymFacts={synFacts} />
+//   <Collection uid={definition[0].fact_uid} collection={collection} />
+//   <Typography size="12px" style={{ fontWeight: 500 }}>
+//     {classification && classification.length > 0
+//       ? `Classification:`
+//       : "error, concept seemingly not classified"}
+//   </Typography>
+//   {classification && classification.length > 0 ? (
+//     <Classification uids={classification} individualUID={uid} />
+//   ) : (
+//     "error, concept seemingly not classified"
+//   )}
+//   {value && <Value value={value} />}
+//   {definition && <Definition definitions={definition} />}
+// </Grid>
+// <Grid
+//   item
+//   xs={12}
+//   border={1}
+//   borderRadius={2}
+//   borderColor={"orange"}
+//   margin={1}
+// >
+//   <IconButton onClick={pushDataToClipboard}>
+//     <CopyAllIcon />
+//   </IconButton>
+// </Grid>
 
-      // {facts && facts.length > 0 && (
-      //   <Box>
-      //     <Typography size="12px" style={{ fontWeight: 600 }}>
-      //       AllRelatedFacts:
-      //     </Typography>
-      //     {/*<TableContainer component={Paper}>
-      //         <Table>
-      //           <TableBody>{factTableRows}</TableBody>
-      //         </Table>
-      //       </TableContainer>*/}
-      //     <WorkflowFactsVisualizer facts={facts} sparse={true} />
-      //   </Box>
-      // )}
+// {facts && facts.length > 0 && (
+//   <Box>
+//     <Typography size="12px" style={{ fontWeight: 600 }}>
+//       AllRelatedFacts:
+//     </Typography>
+//     {/*<TableContainer component={Paper}>
+//         <Table>
+//           <TableBody>{factTableRows}</TableBody>
+//         </Table>
+//       </TableContainer>*/}
+//     <WorkflowFactsVisualizer facts={facts} sparse={true} />
+//   </Box>
+// )}

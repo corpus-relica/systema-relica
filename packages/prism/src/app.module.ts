@@ -7,6 +7,8 @@ import { HealthModule } from './health/health.module';
 import { BatchModule } from './batch/batch.module';
 import { DatabaseModule } from './database/database.module';
 import { WebSocketModule } from './websocket/websocket.module';
+import { ExportModule } from './export/export.module';
+import { ServicesModule } from './services/services.module';
 
 @Module({
   imports: [
@@ -15,10 +17,12 @@ import { WebSocketModule } from './websocket/websocket.module';
       envFilePath: ['../../.env', '../../.env.local'],
     }),
     DatabaseModule,
+    ServicesModule,
     SetupModule,
     HealthModule,
     BatchModule,
     WebSocketModule,
+    ExportModule,
   ],
   controllers: [AppController],
   providers: [AppService],

@@ -1,0 +1,504 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { Pool } from 'pg';
+import { ConfigService } from '@nestjs/config';
+import * as queries from './queries.pg';
+
+@Injectable()
+export class GraphServicePg {
+  private readonly logger = new Logger(GraphServicePg.name);
+  private pgPool: Pool;
+
+  constructor(private readonly configService: ConfigService) {
+    this.logger.log('Initializing PostgreSQL-only GraphService');
+
+    // Initialize PostgreSQL connection pool
+    // Handle case where configService might not be available in tests
+    this.pgPool = new Pool({
+      host: this.configService?.get?.('POSTGRES_HOST') || process.env.POSTGRES_HOST || 'localhost',
+      port: parseInt(this.configService?.get?.('POSTGRES_PORT') || process.env.POSTGRES_PORT || '5432'),
+      database: this.configService?.get?.('POSTGRES_DB') || process.env.POSTGRES_DB || 'postgres',
+      user: this.configService?.get?.('POSTGRES_USER') || process.env.POSTGRES_USER || 'postgres',
+      password: this.configService?.get?.('POSTGRES_PASSWORD') || process.env.POSTGRES_PASSWORD || 'password',
+      max: 20,
+      idleTimeoutMillis: 30000,
+      connectionTimeoutMillis: 2000,
+    });
+  }
+
+  async execQuery(queryNameOrString: string, params = null) {
+    // Determine if this is a query name or a raw query string
+    const query = queries[queryNameOrString] || queryNameOrString;
+
+    if (!query) {
+      throw new Error(`Query not found: ${queryNameOrString}`);
+    }
+
+    // Convert parameters to PostgreSQL array format
+    const pgParams = this.convertToPostgresParams(queryNameOrString, params);
+
+    try {
+      const result = await this.pgPool.query(query, pgParams);
+      return this.mapPostgresResult(result);
+    } catch (error) {
+      this.logger.error('PostgreSQL query error:', error);
+      throw error;
+    }
+  }
+
+  async execWriteQuery(queryNameOrString: string, params = null) {
+    // For PostgreSQL, write queries are handled the same as read queries
+    return this.execQuery(queryNameOrString, params);
+  }
+
+  // Expose pool for transaction handling
+  async getClient() {
+    return await this.pgPool.connect();
+  }
+
+  /**
+   * Find existing fact by semantic triplet (lh_object_uid, rel_type_uid, rh_object_uid)
+   * Used by scaffold to determine if a relationship already exists in the database
+   * @param lh_object_uid Left-hand object UID
+   * @param rel_type_uid Relation type UID
+   * @param rh_object_uid Right-hand object UID
+   * @returns fact_uid if found, undefined if not found
+   * @throws Error if database query fails
+   */
+  async findFactByTriplet(
+    lh_object_uid: number,
+    rel_type_uid: number,
+    rh_object_uid: number,
+  ): Promise<number | undefined> {
+    const query = `
+      SELECT fact_uid
+      FROM facts
+      WHERE lh_object_uid = $1
+        AND rel_type_uid = $2
+        AND rh_object_uid = $3
+      LIMIT 1
+    `;
+
+    try {
+      const result = await this.pgPool.query(query, [
+        lh_object_uid,
+        rel_type_uid,
+        rh_object_uid,
+      ]);
+
+      if (result.rows.length > 0) {
+        return Number(result.rows[0].fact_uid);
+      }
+
+      // No existing fact found - this is valid, will CREATE new fact
+      return undefined;
+    } catch (error) {
+      this.logger.error(
+        `Database error during fact triplet lookup (${lh_object_uid}, ${rel_type_uid}, ${rh_object_uid}):`,
+        error,
+      );
+      // Re-throw error - don't silently create duplicate facts on DB errors
+      throw new Error(
+        `Failed to lookup fact by triplet: ${error.message}`,
+      );
+    }
+  }
+
+  /**
+   * Find existing fact by semantic triplet with field-based lookup
+   * Used by scaffold to determine if a relationship already exists when we have
+   * the field value but not the rh_object_uid (e.g., for _field specs)
+   *
+   * @param lh_object_uid Left-hand object UID
+   * @param rel_type_uid Relation type UID
+   * @param field_name Name of the field to match (must be whitelisted)
+   * @param field_value Value to match in the specified field
+   * @returns Object with fact_uid and rh_object_uid if found, undefined if not found
+   * @throws Error if field_name is not whitelisted or if database query fails
+   */
+  async findFactByTripletAndField(
+    lh_object_uid: number,
+    rel_type_uid: number,
+    field_name: string,
+    field_value: string,
+  ): Promise<{ fact_uid: number; rh_object_uid: number } | undefined> {
+    // Whitelist of allowed field names from Fact interface
+    const allowedFields = [
+      'lh_object_name',
+      'lh_role_name',
+      'lh_context_name',
+      'rel_type_name',
+      'rh_object_name',
+      'rh_role_name',
+      'uom_name',
+      'partial_definition',
+      'full_definition',
+      'collection_name',
+      'validity_context_name',
+      'language',
+      'remarks',
+      'approval_status',
+      'effective_from',
+      'latest_update',
+      'author',
+      'reference',
+      'intention',
+    ];
+
+    if (!allowedFields.includes(field_name)) {
+      throw new Error(
+        `Invalid field name for fact lookup: ${field_name}. Must be one of: ${allowedFields.join(', ')}`,
+      );
+    }
+
+    // Construct query with validated field name (safe from SQL injection)
+    const query = `
+      SELECT fact_uid, rh_object_uid
+      FROM facts
+      WHERE lh_object_uid = $1
+        AND rel_type_uid = $2
+        AND ${field_name} = $3
+      LIMIT 1
+    `;
+
+    try {
+      const result = await this.pgPool.query(query, [
+        lh_object_uid,
+        rel_type_uid,
+        field_value,
+      ]);
+
+      if (result.rows.length > 0) {
+        const foundFactUid = Number(result.rows[0].fact_uid);
+        const foundRhUid = Number(result.rows[0].rh_object_uid);
+        return { fact_uid: foundFactUid, rh_object_uid: foundRhUid };
+      }
+
+      // No existing fact found - this is valid, will CREATE new fact
+      return undefined;
+    } catch (error) {
+      this.logger.error(
+        `Database error during fact triplet+field lookup (${lh_object_uid}, ${rel_type_uid}, ${field_name}='${field_value}'):`,
+        error,
+      );
+      // Re-throw error - don't silently create duplicate facts on DB errors
+      throw new Error(
+        `Failed to lookup fact by triplet and field: ${error.message}`,
+      );
+    }
+  }
+
+  /**
+   * Find the classification fact for an entity (rel_type_uid = 1225)
+   * Used when updating root fields on existing entities
+   */
+  async findClassificationFact(
+    lh_object_uid: number,
+  ): Promise<{ fact_uid: number; rh_object_uid: number } | undefined> {
+    const query = `
+      SELECT fact_uid, rh_object_uid
+      FROM facts
+      WHERE lh_object_uid = $1
+        AND rel_type_uid = 1225
+      LIMIT 1
+    `;
+
+    try {
+      const result = await this.pgPool.query(query, [lh_object_uid]);
+
+      if (result.rows.length > 0) {
+        const foundFactUid = Number(result.rows[0].fact_uid);
+        const foundRhUid = Number(result.rows[0].rh_object_uid);
+        return { fact_uid: foundFactUid, rh_object_uid: foundRhUid };
+      }
+
+      // No classification fact found - entity doesn't exist or hasn't been classified
+      return undefined;
+    } catch (error) {
+      this.logger.error(
+        `Database error during classification fact lookup for entity ${lh_object_uid}:`,
+        error,
+      );
+      throw new Error(
+        `Failed to lookup classification fact: ${error.message}`,
+      );
+    }
+  }
+
+  /**
+   * Find existing fact by relationship only (lh_object_uid, rel_type_uid)
+   * Used for singular (non-array) relationships where only one fact can exist
+   * For example: start_point has only ONE value, so we can find it without knowing the rh_object_uid
+   * 
+   * @param lh_object_uid Left-hand object UID
+   * @param rel_type_uid Relation type UID
+   * @returns Object with fact_uid and rh_object_uid if found, undefined if not found
+   * @throws Error if database query fails
+   */
+  async findFactByRelationship(
+    lh_object_uid: number,
+    rel_type_uid: number,
+  ): Promise<{ fact_uid: number; rh_object_uid: number } | undefined> {
+    const query = `
+      SELECT fact_uid, rh_object_uid
+      FROM facts
+      WHERE lh_object_uid = $1
+        AND rel_type_uid = $2
+      LIMIT 1
+    `;
+
+    try {
+      const result = await this.pgPool.query(query, [lh_object_uid, rel_type_uid]);
+
+      if (result.rows.length > 0) {
+        const foundFactUid = Number(result.rows[0].fact_uid);
+        const foundRhUid = Number(result.rows[0].rh_object_uid);
+        return { fact_uid: foundFactUid, rh_object_uid: foundRhUid };
+      }
+
+      // No fact found - this is valid for CREATE operations
+      return undefined;
+    } catch (error) {
+      this.logger.error(
+        `Database error during relationship lookup (${lh_object_uid}, ${rel_type_uid}):`,
+        error,
+      );
+      throw new Error(
+        `Failed to lookup fact by relationship: ${error.message}`,
+      );
+    }
+  }
+
+  private convertToPostgresParams(queryName: string, params: any): any[] {
+    if (!params) return [];
+
+    // If params is already an array, it's positional - return as-is
+    if (Array.isArray(params)) {
+      return params;
+    }
+
+    // Parameter mappings for each query (Neo4j param name -> PostgreSQL position)
+    const parameterMappings = {
+      fact: ['uid'],
+      facts: ['uids'],
+      entity: ['uid'],
+      entities: ['uids'],
+      partialDefs: ['uid'],
+      textSearchQuery: [
+        'relTypeUIDs',
+        'exactMatch',
+        'searchTerm',
+        'collectionUID',
+        'filterUIDs',
+        'skip',
+        'pageSize',
+      ],
+      countTextSearchQuery: [
+        'relTypeUIDs',
+        'exactMatch',
+        'searchTerm',
+        'collectionUID',
+        'filterUIDs',
+      ],
+      uidSearchQuery: [
+        'relTypeUIDs',
+        'searchTerm',
+        'collectionUID',
+        'skip',
+        'pageSize',
+      ],
+      countUIDSearchQuery: ['relTypeUIDs', 'searchTerm', 'collectionUID'],
+      specializationHierarchy: ['uid', 'rel_type_uids'],
+      allSubtypePaths: ['uid'],
+      specializationFact: ['uid'],
+      qualificationFact: ['uid'],
+      qualificationsFact: ['uid'],
+      supertypes: ['uid'],
+      subtypes: ['uid'],
+      classified: ['uid'],
+      classificationFact: ['uid'],
+      requiredRole1: ['uid'],
+      requiredRole2: ['uid'],
+      requiringRelations: ['uid'],
+      factFromFactUID: ['factUID'],
+      possibleRolePlayers: ['uid'],
+      possibleRoles: ['uid'],
+      synonyms: ['uid'],
+      inverses: ['uid'],
+      factsAboutIndividual: ['uid'],
+      intrinsicAspectsDef: ['uid'],
+      qualitativeAspectsDef: ['uid'],
+      qualificationsOfAspect: ['uid'],
+      partsDef: ['uid'],
+      collectionsDef: ['uid'],
+      allFactsInvolvingEntity: ['uid'],
+      deleteFactQuery: ['uid'],
+      deleteEntityQuery: ['uid'],
+      getFactsBatch: ['skip', 'range'],
+      getFactsBatchOnRelationType: ['relationTypeUIDs', 'skip', 'range'],
+      updateFactDefinitionQuery: [
+        'fact_uid',
+        'full_definition',
+        'partial_definition',
+      ],
+      updateFactCollectionQuery: [
+        'fact_uid',
+        'collection_uid',
+        'collection_name',
+      ],
+      updateFactNameQuery: ['fact_uid', 'name'],
+      updateFactNamesQuery: ['fact_uid', 'lh_name', 'rh_name'],
+      getListOfKindsQuery: ['sortOrder', 'sortField', 'skip', 'pageSize'],
+      reparentKindQuery: [
+        'uid',
+        'newParentUID',
+        'partialDefinition',
+        'fullDefinition',
+        'latestUpdate',
+      ],
+      removeSupertypeQuery: ['uid', 'supertypeUid'],
+      allRelatedFactsQuery: ['start_uid', 'end_uid'],
+      allRelatedFactsQueryb: ['start_uid', 'end_uid'],
+      allRelatedFactsQueryc: ['start_uid', 'rel_type_uids'],
+      allRelatedFactsQueryd: ['start_uid', 'rel_type_uids'],
+      highestUID: ['minThreshold', 'maxThreshold'],
+    };
+
+    // Check if queryName exists in queries
+    const mapping =
+      parameterMappings[queryName] ||
+      parameterMappings[
+        Object.keys(queries).find((key) => queries[key] === queryName)
+      ];
+
+    if (!mapping) {
+      // Special handling for createFact
+      if (
+        queryName === 'createFact' ||
+        queryName.includes('INSERT INTO facts')
+      ) {
+        const props = params.properties || {};
+        return [
+          props.fact_uid,
+          params.lh_object_uid || props.lh_object_uid,
+          params.rh_object_uid || props.rh_object_uid,
+          props.rel_type_uid,
+          props.lh_object_name,
+          props.rh_object_name,
+          props.rel_type_name,
+          props.partial_definition,
+          props.full_definition,
+          props.collection_uid,
+          props.collection_name,
+          props.language_uid,
+          props.language,
+          props.approval_status,
+          props.author,
+          props.reference,
+        ];
+      }
+      // If no mapping, return empty array
+      return [];
+    }
+
+    // Convert named parameters to positional array
+    return mapping.map((paramName) => {
+      const value = params[paramName];
+      // Handle numeric conversions
+      if (typeof value === 'object' && value?.toNumber) {
+        return value.toNumber();
+      }
+      return value;
+    });
+  }
+
+  private mapPostgresResult(pgResult: any): any[] {
+    // For PostgreSQL, return plain objects directly without Neo4j wrapper
+    return pgResult.rows.map((row) => {
+      // Convert string numbers back to numbers for consistency
+      const normalizedRow = { ...row };
+
+      // Convert known numeric fields from strings to numbers
+      const numericFields = [
+        'fact_uid',
+        'lh_object_uid',
+        'rh_object_uid',
+        'rel_type_uid',
+        'collection_uid',
+        'language_uid',
+        'uom_uid',
+        'successor_uid',
+        'validity_context_uid',
+        'lh_context_uid',
+        'rh_role_uid',
+        'lh_role_uid',
+        'total',
+        'count',
+      ];
+
+      numericFields.forEach((field) => {
+        if (
+          normalizedRow[field] !== null &&
+          normalizedRow[field] !== undefined
+        ) {
+          normalizedRow[field] = Number(normalizedRow[field]);
+        }
+      });
+
+      // Return plain object for PostgreSQL usage
+      return normalizedRow;
+    });
+  }
+
+  // Transform methods for compatibility with existing code
+  transformResult(res) {
+    // For PostgreSQL, res is already a plain object
+    const item = res.toObject ? res.toObject().r.properties : res;
+    return {
+      fact_uid: item.fact_uid,
+      lh_object_uid: item.lh_object_uid,
+      lh_object_name: item.lh_object_name,
+      rel_type_uid: item.rel_type_uid,
+      rel_type_name: item.rel_type_name,
+      rh_object_uid: item.rh_object_uid,
+      rh_object_name: item.rh_object_name,
+      collection_uid: item.collection_uid,
+      collection_name: item.collection_name,
+      partial_definition: item.partial_definition,
+      full_definition: item.full_definition,
+      uom_uid: item.uom_uid,
+      uom_name: item.uom_name,
+    };
+  }
+
+  transformResults(res) {
+    return res.map((item) => {
+      return this.transformResult(item);
+    });
+  }
+
+  transformPathResults(res) {
+    this.logger.debug('transformPathResults');
+    this.logger.debug(res);
+
+    const result = res.map((item) => {
+      const path = item.get('path');
+      const rels = path.segments.map((seg) => {
+        const { end } = seg;
+        if (end.labels && end.labels.includes('Fact')) {
+          return end.properties;
+        }
+        return null;
+      });
+      const filteredRels = rels.filter((rel) => rel !== null);
+      return filteredRels;
+    });
+    return result;
+  }
+
+  // Cleanup method
+  async onModuleDestroy() {
+    if (this.pgPool) {
+      await this.pgPool.end();
+    }
+  }
+}

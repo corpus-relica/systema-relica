@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from "react";
+import { useState, useCallback } from "react";
 
 import { useStores } from "../context/RootStoreContext";
 
@@ -12,7 +12,7 @@ import { PortalUserActions } from "@relica/websocket-contracts";
 import Box from "@mui/material/Box";
 
 import Fab from "@mui/material/Fab";
-import CopyAllIcon from "@mui/icons-material/CopyAll";
+import { CopyAll as CopyAllIcon } from "@mui/icons-material";
 
 import XXX from "@relica/fact-search-ui";
 import Button from "@mui/material/Button";
@@ -22,6 +22,7 @@ import GraphAndSelectionLayout from "./GraphToo";
 import { Fact } from "../types";
 
 import authProvider, { getAuthToken } from "../authProvider";
+import { useFactSearchUIFunctions } from "../hooks/useFactSearchUIFunctions";
 
 const USER = "user";
 
@@ -35,15 +36,23 @@ const Graph = observer(() => {
   const [selectedEdge] = useStore("selectedEdge");
 
   const [searchUIOpen, setSearchUIOpen] = useState(false);
-  const [filter, setFilter] = useState<number>(0);
+  const [filter] = useState<number>(0);
 
   const selectNode = (id: number) => {
     const userId = authStore.userId;
     const environmentId = rootStore.environmentId;
-    portalSocket.send(PortalUserActions.SELECT_ENTITY, { userId, environmentId, uid: id });
+    portalSocket.send(PortalUserActions.SELECT_ENTITY, {
+      userId,
+      environmentId,
+      uid: id,
+    });
   };
 
   const token = getAuthToken();
+
+  // All fact-search-ui WebSocket functions with consolidated validation logic
+  const { executeQuery, validateQuery, executeSearch, getCollections } =
+    useFactSearchUIFunctions(portalSocket);
 
   // START MENU
   const [open, setOpen] = useState(false);
@@ -81,12 +90,18 @@ const Graph = observer(() => {
     console.log("EDGE ROLLOVER:", uid);
   };
 
-  const handleEdgeRollOut = useCallback((uid: number) => {
+  const handleEdgeRollOut = useCallback(() => {
     // graphViewStore.hoveredLinkType = null;
   }, []);
 
   const handleEdgeClick = (uid: any) => {
-    portalSocket.send(PortalUserActions.SELECT_FACT, { uid });
+    const userId = authStore.userId;
+    const environmentId = rootStore.environmentId;
+    portalSocket.send(PortalUserActions.SELECT_FACT, {
+      userId,
+      environmentId,
+      uid,
+    });
   };
 
   const onStageClick = () => {
@@ -94,6 +109,53 @@ const Graph = observer(() => {
     const userId = authStore.userId;
     const environmentId = rootStore.environmentId;
     portalSocket.send(PortalUserActions.SELECT_NONE, { userId, environmentId });
+  };
+
+  // Helper function to load entities from query results
+  const loadQueryResultEntities = async (
+    queryResult: any,
+    userId: number,
+    environmentId: string
+  ) => {
+    try {
+      const { facts = [], groundingFacts = [] } = queryResult;
+
+      if (facts.length === 0) {
+        console.log("No facts in query results");
+        return;
+      }
+
+      const allFacts = [...facts, ...groundingFacts];
+
+      // Extract all unique entity UIDs
+      const entityUIDs = new Set<number>();
+
+      allFacts.forEach((fact: any) => {
+        if (fact.lh_object_uid) entityUIDs.add(fact.lh_object_uid);
+        if (fact.rh_object_uid) entityUIDs.add(fact.rh_object_uid);
+      });
+
+      const uniqueUIDs = Array.from(entityUIDs);
+
+      if (uniqueUIDs.length > 0) {
+        // Load all entities from query results
+        portalSocket.send(PortalUserActions.LOAD_ENTITIES, {
+          uids: uniqueUIDs,
+          userId,
+          environmentId,
+        });
+
+        // Select the first entity for initial focus
+        selectNode(uniqueUIDs[0]);
+
+        console.log(
+          `Loaded ${uniqueUIDs.length} entities from query results:`,
+          uniqueUIDs
+        );
+      }
+    } catch (error) {
+      console.error("Error loading query result entities:", error);
+    }
   };
 
   const handleSearchUIClose = async (res: any) => {
@@ -104,14 +166,33 @@ const Graph = observer(() => {
     console.log("Search UI closed with result:", authStore.userId, res);
 
     const identityx = await authProvider.getIdentity();
-    console.log("authprovider userId:", identityx);
-    const { lh_object_uid } = res;
-    portalSocket.send(USER + ":loadSpecializationHierarchy", {
-      uid: lh_object_uid,
-      userId: authStore.userId || identityx?.id || "unknown",
-      environmentId: rootStore.environmentId,
-    });
-    selectNode(lh_object_uid);
+    const userId = authStore.userId;
+    const environmentId = rootStore.environmentId;
+
+    // Handle different result types
+    if (res.lh_object_uid) {
+      // Single entity result (search mode)
+      console.log(
+        "Loading single entity from search result:",
+        res.lh_object_uid
+      );
+      portalSocket.send(PortalUserActions.LOAD_SPECIALIZATION_HIERARCHY, {
+        uid: res.lh_object_uid,
+        userId,
+        environmentId,
+      });
+      selectNode(res.lh_object_uid);
+    } else if (res.facts && Array.isArray(res.facts)) {
+      // Query result with multiple facts
+      console.log(
+        "Loading entities from query results:",
+        res.facts.length,
+        "facts"
+      );
+      await loadQueryResultEntities(res, userId, environmentId);
+    } else {
+      console.warn("Unknown result type:", res);
+    }
   };
 
   const copyAll = () => {
@@ -148,11 +229,20 @@ const Graph = observer(() => {
         >
           <XXX
             token={token}
-            filter={{ type: "should't matter", uid: filter }}
+            mode={filter ? "constrained" : "search"}
+            constraintUID={filter}
+            constraintLabel={
+              filter ? `Constrained to UID: ${filter}` : undefined
+            }
             callback={(res: any) => {
               handleSearchUIClose(res);
             }}
             height="90vh"
+            showModeToggle={!filter}
+            executeQuery={executeQuery}
+            validateQuery={validateQuery}
+            executeSearch={executeSearch}
+            getCollections={getCollections}
           />
           <Button
             onClick={() => {

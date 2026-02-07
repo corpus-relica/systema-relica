@@ -1,0 +1,356 @@
+import { GELParserResult, Fact } from '@relica/types';
+import {
+  isFactsResult,
+  isOrBlocksResult,
+  isOrStatementsResult,
+  flattenToFacts,
+  extractAllFacts,
+  getParserResultDepth,
+  countFactNodes,
+  getUniqueFacts,
+  transformParserResult
+} from './gel-parser-result-handler';
+
+describe('GELParserResultHandler', () => {
+  const mockFact1: Fact = {
+    lh_object_uid: 101,
+    rel_type_uid: 1190,
+    rh_object_uid: 201,
+    fact_uid: 1001,
+    lh_object_name: 'Pump',
+    rel_type_name: 'has part',
+    rh_object_name: 'Impeller'
+  };
+
+  const mockFact2: Fact = {
+    lh_object_uid: 102,
+    rel_type_uid: 1190,
+    rh_object_uid: 202,
+    fact_uid: 1002,
+    lh_object_name: 'Motor',
+    rel_type_name: 'has part',
+    rh_object_name: 'Shaft'
+  };
+
+  const mockFact3: Fact = {
+    lh_object_uid: 101,
+    rel_type_uid: 1225,
+    rh_object_uid: 203,
+    fact_uid: 1003,
+    lh_object_name: 'Pump',
+    rel_type_name: 'is classified as',
+    rh_object_name: 'Machine'
+  };
+
+  describe('Type Guards', () => {
+    it('should correctly identify facts result', () => {
+      const factsResult: GELParserResult = {
+        type: 'facts',
+        content: [mockFact1, mockFact2]
+      };
+
+      expect(isFactsResult(factsResult)).toBe(true);
+      expect(isOrBlocksResult(factsResult)).toBe(false);
+      expect(isOrStatementsResult(factsResult)).toBe(false);
+    });
+
+    it('should correctly identify or_blocks result', () => {
+      const orBlocksResult: GELParserResult = {
+        type: 'or_blocks',
+        content: [
+          { type: 'facts', content: [mockFact1] },
+          { type: 'facts', content: [mockFact2] }
+        ] as GELParserResult[]
+      };
+
+      expect(isOrBlocksResult(orBlocksResult)).toBe(true);
+      expect(isFactsResult(orBlocksResult)).toBe(false);
+      expect(isOrStatementsResult(orBlocksResult)).toBe(false);
+    });
+
+    it('should correctly identify or_statements result', () => {
+      const orStatementsResult: GELParserResult = {
+        type: 'or_statements',
+        content: [
+          { type: 'facts', content: [mockFact1] },
+          { type: 'facts', content: [mockFact2] }
+        ] as GELParserResult[]
+      };
+
+      expect(isOrStatementsResult(orStatementsResult)).toBe(true);
+      expect(isFactsResult(orStatementsResult)).toBe(false);
+      expect(isOrBlocksResult(orStatementsResult)).toBe(false);
+    });
+  });
+
+  describe('flattenToFacts', () => {
+    it('should return facts directly for facts result', () => {
+      const factsResult: GELParserResult = {
+        type: 'facts',
+        content: [mockFact1, mockFact2]
+      };
+
+      const result = flattenToFacts(factsResult);
+      expect(result).toEqual([mockFact1, mockFact2]);
+    });
+
+    it('should flatten OR statements to facts', () => {
+      const orStatementsResult: GELParserResult = {
+        type: 'or_statements',
+        content: [
+          { type: 'facts', content: [mockFact1] },
+          { type: 'facts', content: [mockFact2] }
+        ] as GELParserResult[]
+      };
+
+      const result = flattenToFacts(orStatementsResult);
+      expect(result).toEqual([mockFact1, mockFact2]);
+    });
+
+    it('should flatten OR blocks to facts', () => {
+      const orBlocksResult: GELParserResult = {
+        type: 'or_blocks',
+        content: [
+          { type: 'facts', content: [mockFact1] },
+          { type: 'facts', content: [mockFact2] }
+        ] as GELParserResult[]
+      };
+
+      const result = flattenToFacts(orBlocksResult);
+      expect(result).toEqual([mockFact1, mockFact2]);
+    });
+
+    it('should handle nested OR structures', () => {
+      const nestedResult: GELParserResult = {
+        type: 'or_blocks',
+        content: [
+          {
+            type: 'or_statements',
+            content: [
+              { type: 'facts', content: [mockFact1] },
+              { type: 'facts', content: [mockFact2] }
+            ] as GELParserResult[]
+          },
+          { type: 'facts', content: [mockFact3] }
+        ] as GELParserResult[]
+      };
+
+      const result = flattenToFacts(nestedResult);
+      expect(result).toEqual([mockFact1, mockFact2, mockFact3]);
+    });
+  });
+
+  describe('extractAllFacts', () => {
+    it('should preserve duplicates across OR branches', () => {
+      const orStatementsResult: GELParserResult = {
+        type: 'or_statements',
+        content: [
+          { type: 'facts', content: [mockFact1, mockFact2] },
+          { type: 'facts', content: [mockFact1, mockFact3] } // mockFact1 appears twice
+        ] as GELParserResult[]
+      };
+
+      const result = extractAllFacts(orStatementsResult);
+      expect(result).toHaveLength(4); // Should include duplicate
+      expect(result.filter(f => f.fact_uid === mockFact1.fact_uid)).toHaveLength(2);
+    });
+
+    it('should return array copy but same fact objects', () => {
+      const factsResult: GELParserResult = {
+        type: 'facts',
+        content: [mockFact1]
+      };
+
+      const result = extractAllFacts(factsResult);
+      expect(result[0]).toEqual(mockFact1);
+      expect(result[0]).toBe(mockFact1); // Same fact object reference
+      expect(result).not.toBe(factsResult.content); // But different array
+    });
+  });
+
+  describe('getParserResultDepth', () => {
+    it('should return 1 for facts result', () => {
+      const factsResult: GELParserResult = {
+        type: 'facts',
+        content: [mockFact1]
+      };
+
+      expect(getParserResultDepth(factsResult)).toBe(1);
+    });
+
+    it('should return 2 for single-level OR result', () => {
+      const orResult: GELParserResult = {
+        type: 'or_statements',
+        content: [
+          { type: 'facts', content: [mockFact1] }
+        ] as GELParserResult[]
+      };
+
+      expect(getParserResultDepth(orResult)).toBe(2);
+    });
+
+    it('should return correct depth for nested structures', () => {
+      const nestedResult: GELParserResult = {
+        type: 'or_blocks',
+        content: [
+          {
+            type: 'or_statements',
+            content: [
+              { type: 'facts', content: [mockFact1] }
+            ] as GELParserResult[]
+          }
+        ] as GELParserResult[]
+      };
+
+      expect(getParserResultDepth(nestedResult)).toBe(3);
+    });
+  });
+
+  describe('countFactNodes', () => {
+    it('should count facts in simple result', () => {
+      const factsResult: GELParserResult = {
+        type: 'facts',
+        content: [mockFact1, mockFact2]
+      };
+
+      expect(countFactNodes(factsResult)).toBe(2);
+    });
+
+    it('should count all facts in OR structure', () => {
+      const orResult: GELParserResult = {
+        type: 'or_statements',
+        content: [
+          { type: 'facts', content: [mockFact1] },
+          { type: 'facts', content: [mockFact2, mockFact3] }
+        ] as GELParserResult[]
+      };
+
+      expect(countFactNodes(orResult)).toBe(3);
+    });
+
+    it('should handle empty results', () => {
+      const emptyResult: GELParserResult = {
+        type: 'facts',
+        content: []
+      };
+
+      expect(countFactNodes(emptyResult)).toBe(0);
+    });
+  });
+
+  describe('getUniqueFacts', () => {
+    it('should deduplicate facts by fact_uid', () => {
+      const duplicateFact = { ...mockFact1 }; // Same fact_uid as mockFact1
+      const orResult: GELParserResult = {
+        type: 'or_statements',
+        content: [
+          { type: 'facts', content: [mockFact1, mockFact2] },
+          { type: 'facts', content: [duplicateFact, mockFact3] }
+        ] as GELParserResult[]
+      };
+
+      const result = getUniqueFacts(orResult);
+      expect(result).toHaveLength(3); // Should remove duplicate
+      expect(result.map(f => f.fact_uid).sort()).toEqual([1001, 1002, 1003]);
+    });
+
+    it('should preserve first occurrence of duplicate facts', () => {
+      const modifiedFact = { ...mockFact1, lh_object_name: 'Modified' };
+      const orResult: GELParserResult = {
+        type: 'or_statements',
+        content: [
+          { type: 'facts', content: [mockFact1] },
+          { type: 'facts', content: [modifiedFact] } // Same fact_uid, different data
+        ] as GELParserResult[]
+      };
+
+      const result = getUniqueFacts(orResult);
+      expect(result).toHaveLength(1);
+      expect(result[0].lh_object_name).toBe('Pump'); // Should keep first occurrence
+    });
+  });
+
+  describe('transformParserResult', () => {
+    it('should transform facts in facts result', () => {
+      const factsResult: GELParserResult = {
+        type: 'facts',
+        content: [mockFact1, mockFact2]
+      };
+
+      const visitor = (facts: Fact[]) => facts.filter(f => f.fact_uid === 1001);
+      const result = transformParserResult(factsResult, visitor);
+
+      expect(result.type).toBe('facts');
+      expect((result.content as Fact[])).toHaveLength(1);
+      expect((result.content as Fact[])[0].fact_uid).toBe(1001);
+    });
+
+    it('should recursively transform nested structures', () => {
+      const orResult: GELParserResult = {
+        type: 'or_statements',
+        content: [
+          { type: 'facts', content: [mockFact1, mockFact2] },
+          { type: 'facts', content: [mockFact3] }
+        ] as GELParserResult[]
+      };
+
+      const visitor = (facts: Fact[]) => facts.filter(f => f.lh_object_uid === 101);
+      const result = transformParserResult(orResult, visitor);
+
+      expect(result.type).toBe('or_statements');
+      const content = result.content as GELParserResult[];
+      expect(content).toHaveLength(2);
+      expect((content[0].content as Fact[])).toHaveLength(1); // Only mockFact1
+      expect((content[1].content as Fact[])).toHaveLength(1); // Only mockFact3
+    });
+
+    it('should preserve structure while transforming content', () => {
+      const nestedResult: GELParserResult = {
+        type: 'or_blocks',
+        content: [
+          {
+            type: 'or_statements',
+            content: [
+              { type: 'facts', content: [mockFact1] }
+            ] as GELParserResult[]
+          }
+        ] as GELParserResult[]
+      };
+
+      const visitor = (facts: Fact[]) => facts;
+      const result = transformParserResult(nestedResult, visitor);
+
+      expect(result.type).toBe('or_blocks');
+      expect((result.content as GELParserResult[]).length).toBe(1);
+      expect((result.content as GELParserResult[])[0].type).toBe('or_statements');
+    });
+  });
+
+  describe('Edge Cases', () => {
+    it('should handle empty OR structures', () => {
+      const emptyOrResult: GELParserResult = {
+        type: 'or_statements',
+        content: []
+      };
+
+      expect(flattenToFacts(emptyOrResult)).toEqual([]);
+      expect(extractAllFacts(emptyOrResult)).toEqual([]);
+      expect(countFactNodes(emptyOrResult)).toBe(0);
+      expect(getParserResultDepth(emptyOrResult)).toBe(1);
+      expect(getUniqueFacts(emptyOrResult)).toEqual([]);
+    });
+
+    it('should handle OR structures with empty fact arrays', () => {
+      const emptyFactsResult: GELParserResult = {
+        type: 'or_statements',
+        content: [
+          { type: 'facts', content: [] },
+          { type: 'facts', content: [mockFact1] }
+        ] as GELParserResult[]
+      };
+
+      expect(flattenToFacts(emptyFactsResult)).toEqual([mockFact1]);
+      expect(countFactNodes(emptyFactsResult)).toBe(1);
+    });
+  });
+});

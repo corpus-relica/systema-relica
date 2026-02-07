@@ -83,7 +83,7 @@ const GraphContextMenu: React.FC<GraphContextMenuProps> = (props) => {
               />
             );
           } else if (kind === "individual") {
-            console.log("KIND INDIVIDUAL MENU")//, model);
+            console.log("KIND INDIVIDUAL MENU"); //, model);
             setMenu(
               <IndividualContextMenu
                 uid={uid}
@@ -185,16 +185,20 @@ const GraphContextMenu: React.FC<GraphContextMenuProps> = (props) => {
             setSubtypesDialogueIsOpen(false);
             const userId = authStore.userId;
             const environmentId = rootStore.environmentId;
-            portalSocket.send(PortalUserActions.LOAD_ENTITIES, {
-              userId,
-              environmentId,
-              uids: selected,
-            });
-            portalSocket.send(PortalUserActions.UNLOAD_ENTITIES, {
-              userId,
-              environmentId,
-              uids: notSelected,
-            });
+            if (selected.length > 0) {
+              portalSocket.send(PortalUserActions.LOAD_ENTITIES, {
+                userId,
+                environmentId,
+                uids: selected,
+              });
+            }
+            if (notSelected.length > 0) {
+              portalSocket.send(PortalUserActions.UNLOAD_ENTITIES, {
+                userId,
+                environmentId,
+                uids: notSelected,
+              });
+            }
           }}
         />
       )}
@@ -211,16 +215,20 @@ const GraphContextMenu: React.FC<GraphContextMenuProps> = (props) => {
             setClassifiedDialogueIsOpen(false);
             const userId = authStore.userId;
             const environmentId = rootStore.environmentId;
-            portalSocket.send(PortalUserActions.LOAD_ENTITIES, {
-              userId,
-              environmentId,
-              uids: selected,
-            });
-            portalSocket.send(PortalUserActions.UNLOAD_ENTITIES, {
-              userId,
-              environmentId,
-              uids: notSelected,
-            });
+            if (selected.length > 0) {
+              portalSocket.send(PortalUserActions.LOAD_ENTITIES, {
+                userId,
+                environmentId,
+                uids: selected,
+              });
+            }
+            if (notSelected.length > 0) {
+              portalSocket.send(PortalUserActions.UNLOAD_ENTITIES, {
+                userId,
+                environmentId,
+                uids: notSelected,
+              });
+            }
           }}
         />
       )}

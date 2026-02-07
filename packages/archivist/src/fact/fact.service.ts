@@ -1,51 +1,155 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Fact } from '@relica/types';
-import { UIDService } from 'src/uid/uid.service';
-import { GraphService } from 'src/graph/graph.service';
-import { ConceptService } from 'src/concept/concept.service';
-import { createFact } from 'src/graph/queries';
-import { int }  from 'neo4j-driver';
-import { serializeRecord } from '../util';
+import { UIDService } from '../uid/uid.service';
+import { GraphServicePg } from '../graph/graph.service.pg';
+import { QueryService } from '../query/query.service';
+import { ConceptService } from '../concept/concept.service';
 
 import {
   subtypes,
   supertypes,
   classified,
+  classifiedMultiple,
   factsAboutIndividual,
   allRelatedFactsQuery,
   allRelatedFactsQueryb,
   allRelatedFactsQueryc,
   allRelatedFactsQueryd,
   deleteFactQuery,
-  deleteEntityQuery,
   getFactsBatch,
   getFactsBatchOnRelationType,
   getFactsCount,
-} from 'src/graph/queries';
-import { GellishBaseService } from 'src/gellish-base/gellish-base.service';
-import { CacheService } from 'src/cache/cache.service';
+  createFact,
+} from '../graph/queries.pg';
+import { GellishBaseService } from '../gellish-base/gellish-base.service';
+import { CacheService } from '../cache/cache.service';
+import { ValidationService } from '../validation/validation.service';
 
+export interface ExportFilterCriteria {
+  collections?: number[];
+  dateRange?: {
+    start?: string;
+    end?: string;
+  };
+  creators?: string[];
+  factTypes?: number[];
+  maxRecords?: number;
+}
+
+export interface FactExportData {
+  fact_uid: number;
+  lh_object_uid: number;
+  lh_object_name: string;
+  rel_type_uid: number;
+  rel_type_name: string;
+  rh_object_uid: number;
+  rh_object_name: string;
+  created_at: string;
+  author?: string;
+  collection_uid?: number;
+  collection_name?: string;
+}
+
+/**
+ * FactService - PostgreSQL implementation
+ * Handles all fact-related operations using PostgreSQL via TypeORM.
+ */
 @Injectable()
 export class FactService {
   private readonly logger = new Logger(FactService.name);
 
+  // Helper to normalize PostgreSQL results to standard format
+  private normalizeFactResult(fact: any): any {
+    if (!fact) return fact;
+
+    const normalized = { ...fact };
+
+    // Convert null to undefined for optional fields
+    const undefinedFields = [
+      'collection_uid',
+      'uom_uid',
+      'uom_name',
+      'validity_context_uid',
+      'successor_uid',
+      'author',
+      'reference',
+    ];
+
+    undefinedFields.forEach((field) => {
+      if (normalized[field] === null) {
+        normalized[field] = undefined;
+      }
+    });
+
+    // Convert null/undefined to empty string for text fields
+    const emptyStringFields = [
+      'partial_definition',
+      'full_definition',
+      'lh_object_name',
+      'rh_object_name',
+      'rel_type_name',
+      'collection_name',
+    ];
+
+    emptyStringFields.forEach((field) => {
+      if (normalized[field] === null || normalized[field] === undefined) {
+        normalized[field] = '';
+      }
+    });
+
+    // Handle approval_status - normalize null or 'accepted' to undefined
+    if (
+      normalized.approval_status === null ||
+      normalized.approval_status === 'accepted'
+    ) {
+      normalized.approval_status = undefined;
+    }
+
+    // Handle language_uid - default to 910036 (English) if null
+    if (normalized.language_uid === null) {
+      normalized.language_uid = 910036;
+    }
+    if (normalized.language === null) {
+      normalized.language = undefined;
+    }
+
+    return normalized;
+  }
+
+  private normalizeFactResults(facts: any[]): any[] {
+    return facts.map((fact) => this.normalizeFactResult(fact));
+  }
+
   constructor(
-    private readonly graphService: GraphService,
+    private readonly graphService: GraphServicePg,
     private readonly gellishBaseService: GellishBaseService,
     private readonly cacheService: CacheService,
     private readonly conceptService: ConceptService,
     private readonly uidService: UIDService,
+    private readonly validationService: ValidationService,
+    private readonly queryService: QueryService,
   ) {}
 
   isTempUIDP = (uid) => {
     return parseInt(uid) >= 1 && parseInt(uid) <= 100;
   };
 
-  getSubtypes = async (uid) => {
-    const result = await this.graphService.execQuery(subtypes, { uid });
+  getSupertypes = async (uid) => {
+    const result = await this.graphService.execQuery(supertypes, [uid]);
+    // Process results to standard format
     const facts = result.map((item) => {
-      const obj = this.graphService.convertNeo4jInts(item.toObject().r);
-      return Object.assign({}, obj.properties);
+      const fact = item.toObject ? item.toObject().r.properties : item;
+      return this.normalizeFactResult(fact);
+    });
+    return facts;
+  };
+
+  getSubtypes = async (uid) => {
+    const result = await this.graphService.execQuery(subtypes, [uid]);
+    // Transform results to ensure proper format
+    const facts = result.map((item) => {
+      const fact = item.toObject ? item.toObject().r.properties : item;
+      return this.normalizeFactResult(fact);
     });
     return facts;
   };
@@ -54,12 +158,11 @@ export class FactService {
     const subtypes = await this.cacheService.allDescendantsOf(uid);
     const facts = await Promise.all(
       subtypes.map(async (subtype) => {
-        const result = await this.graphService.execQuery(supertypes, {
-          uid: subtype,
-        });
+        const result = await this.graphService.execQuery(supertypes, [subtype]);
+        // Transform results to ensure proper format
         return result.map((item) => {
-          const obj = this.graphService.convertNeo4jInts(item.toObject().r);
-          return Object.assign({}, obj.properties);
+          const fact = item.toObject ? item.toObject().r.properties : item;
+          return this.normalizeFactResult(fact);
         });
       }),
     );
@@ -70,23 +173,26 @@ export class FactService {
 
   getClassified = async (uid: number, recursive: boolean = false) => {
     if (!recursive) {
-      const result = await this.graphService.execQuery(classified, { uid });
+      const result = await this.graphService.execQuery(classified, [uid]);
       if (result.length === 0) return [];
-      return this.graphService.transformResults(result);
+      // Use transformResults and normalize
+      const transformed = this.graphService.transformResults(result);
+      return this.normalizeFactResults(transformed);
     } else {
+      // Get all subtypes including the original type
       const subtypes = await this.cacheService.allDescendantsOf(uid);
-      const facts = await Promise.all(
-        subtypes.map(async (subtype) => {
-          const result = await this.graphService.execQuery(classified, {
-            uid: subtype,
-          });
-          return this.graphService.transformResults(result);
-        }),
-      );
+      const allTypeUids = [uid, ...subtypes]; // Include the original type
 
-      const flattenedFacts = facts.flat();
+      // Single query using ANY operator for all type UIDs
+      const result = await this.graphService.execQuery(classifiedMultiple, [
+        allTypeUids,
+      ]);
 
-      return flattenedFacts;
+      if (result.length === 0) return [];
+
+      // Transform and normalize results
+      const transformed = this.graphService.transformResults(result);
+      return this.normalizeFactResults(transformed);
     }
   };
 
@@ -126,7 +232,6 @@ export class FactService {
   };
 
   getFactsAboutKind = async (uid) => {
-    // getAllFactsAboutKind(uid);
     if (uid === '730000') return {};
 
     const category = await this.gellishBaseService.getCategory(uid);
@@ -135,7 +240,6 @@ export class FactService {
     const inv = await this.gellishBaseService.getInverses(uid);
     const partialDefs = await this.gellishBaseService.getPartialDefs(uid);
     const possRoles = await this.gellishBaseService.getPossibleRoles(uid);
-
 
     const commonComponents = {
       category,
@@ -165,12 +269,6 @@ export class FactService {
           commonComponents,
           await this.getFactsAboutRole(uid),
         );
-      // case 'quality':
-      //     return Object.assign(
-      //         {},
-      //         commonComponents,
-      //         await this.getFactsAboutQuality(uid),
-      //     );
       case 'aspect':
         return Object.assign(
           {},
@@ -189,8 +287,8 @@ export class FactService {
   };
 
   getAllRelatedFacts = async (uid: number) => {
-    const subtypes1146 = await this.cacheService.allDescendantsOf(1146); // 'is a specialization of'
-    const subtypes2850 = await this.cacheService.allDescendantsOf(2850); // 'relation'
+    const subtypes1146 = await this.cacheService.allDescendantsOf(1146);
+    const subtypes2850 = await this.cacheService.allDescendantsOf(2850);
 
     const rel_type_uids = subtypes2850.filter(
       (item) => !subtypes1146.includes(item) && item !== 1146,
@@ -198,43 +296,42 @@ export class FactService {
 
     const results2850 = await this.graphService.execQuery(
       allRelatedFactsQueryc,
-      {
-        start_uid: uid,
-        rel_type_uids,
-      },
+      [uid, rel_type_uids],
     );
-    const res2850 = this.graphService.transformResults(results2850);
 
     const results2850b = await this.graphService.execQuery(
       allRelatedFactsQueryd,
-      {
-        start_uid: uid,
-        rel_type_uids,
-      },
+      [uid, rel_type_uids],
     );
-    const res2850b = this.graphService.transformResults(results2850b);
 
-    return res2850.concat(res2850b);
+    const combined = results2850.concat(results2850b);
+    // Transform results to ensure proper format
+    return combined.map((item) => {
+      const fact = item.toObject ? item.toObject().r.properties : item;
+      return this.normalizeFactResult(fact);
+    });
   };
 
   getAllRelatedFactsRecursive = async (uid: number, depth = 1) => {
-    const maxDepth = 3; // Define the maximum allowed depth
-    const actualDepth = Math.min(depth, maxDepth); // Ensure the depth does not exceed the maximum
+    const maxDepth = 3;
+    const actualDepth = Math.min(depth, maxDepth);
 
     const recurse = async (
       currentUid: number,
       currDepth: number,
     ): Promise<Fact[]> => {
       if (currDepth < actualDepth) {
-        let result = await this.getAllRelatedFacts(currentUid);
-        let nextUids = result.map((item) => item.lh_object_uid);
+        const result = await this.getAllRelatedFacts(currentUid);
+        const nextUids = result
+          .map((item) => item.lh_object_uid)
+          .filter((uid, index, self) => self.indexOf(uid) === index);
 
-        let recursiveResults = await Promise.all(
+        const recursiveResults = await Promise.all(
           nextUids.map((nextUid) => recurse(nextUid, currDepth + 1)),
         );
         return [...result, ...recursiveResults.flat()];
       } else {
-        return [];
+        return await this.getAllRelatedFacts(currentUid);
       }
     };
 
@@ -250,17 +347,80 @@ export class FactService {
   };
 
   getFactsAboutIndividual = async (uid) => {
-    const result = await this.graphService.execQuery(factsAboutIndividual, {
+    const result = await this.graphService.execQuery(factsAboutIndividual, [
       uid,
-    });
-    const transformedResult = result.map((item) => {
-      return Object.assign({}, item.toObject().r.properties, {
-        rel_type_name: item.get('r').type,
-      });
-    });
-
-    return { factsAboutIndividual: transformedResult };
+    ]);
+    return { factsAboutIndividual: result };
   };
+
+  /**
+   * Update an existing fact with partial fields
+   * Rejects if fact_uid doesn't exist
+   * @param factUid The fact UID to update
+   * @param updates Partial fact fields to update
+   * @throws {Error} If fact doesn't exist
+   */
+  async upsertFact(factUid: number, updates: Partial<Fact>): Promise<Fact> {
+    // Remove fact_uid from updates if present
+    const { fact_uid, ...updateFields } = updates as any;
+
+    if (Object.keys(updateFields).length === 0) {
+      throw new Error('No fields to update');
+    }
+
+    // Build dynamic update query
+    const setClause = Object.keys(updateFields)
+      .map((key, index) => `${key} = $${index + 2}`)
+      .join(', ');
+
+    const values = [factUid, ...Object.values(updateFields)];
+
+    const query = `
+      UPDATE facts
+      SET ${setClause}, updated_at = NOW()
+      WHERE fact_uid = $1
+      RETURNING *
+    `;
+
+    const result = await this.graphService.execQuery(query, values);
+
+    if (result.length === 0) {
+      throw new Error(`Fact ${factUid} not found`);
+    }
+
+    return this.normalizeFactResult(result[0]);
+  }
+
+  /**
+   * Batch update facts with partial fields
+   * @param updates Array of fact updates with fact_uid and fields to update
+   * @returns Object with successful updates and failures
+   */
+  async upsertFactsBatch(
+    updates: Array<{ fact_uid: number } & Partial<Fact>>,
+  ): Promise<{
+    successful: Fact[];
+    failed: Array<{ fact_uid: number; error: string }>;
+  }> {
+    const successful: Fact[] = [];
+    const failed: Array<{ fact_uid: number; error: string }> = [];
+
+    // Process each update sequentially to maintain transaction integrity
+    for (const update of updates) {
+      try {
+        const { fact_uid, ...fields } = update;
+        const updatedFact = await this.upsertFact(fact_uid, fields);
+        successful.push(updatedFact);
+      } catch (error) {
+        failed.push({
+          fact_uid: update.fact_uid,
+          error: error.message || 'Update failed',
+        });
+      }
+    }
+
+    return { successful, failed };
+  }
 
   getRelatedOnUIDSubtypeCone = async (
     lh_object_uid: number,
@@ -270,39 +430,53 @@ export class FactService {
       await this.cacheService.allDescendantsOf(rel_type_uid)
     ).concat([rel_type_uid]);
 
-    const results = await this.graphService.execQuery(allRelatedFactsQueryc, {
-      start_uid: lh_object_uid,
-      rel_type_uids: subtypesOfRelType,
-    });
-    const res = this.graphService.transformResults(results);
-
-    const possiblyReduntResults = res; //.concat(resb);
-    const uniqueResults = possiblyReduntResults.filter(
-      (item: Fact, index: number) => {
-        const indexOfFirstOccurence = possiblyReduntResults.findIndex(
-          (item2: Fact) => item2.fact_uid === item.fact_uid,
-        );
-        return indexOfFirstOccurence === index;
-      },
+    this.logger.debug(
+      `getRelatedOnUIDSubtypeCone: lh_uid=${lh_object_uid}, rel_type=${rel_type_uid}, subtypes=${JSON.stringify(subtypesOfRelType)}`,
     );
+
+    const results = await this.graphService.execQuery(allRelatedFactsQueryc, [
+      lh_object_uid,
+      subtypesOfRelType,
+    ]);
+
+    this.logger.debug(
+      `getRelatedOnUIDSubtypeCone: query returned ${results.length} results`,
+    );
+    if (results.length > 0) {
+      this.logger.debug(`First result: ${JSON.stringify(results[0])}`);
+    }
+
+    // Remove duplicates based on fact_uid
+    const uniqueResults = results.filter((item: Fact, index: number) => {
+      const indexOfFirstOccurence = results.findIndex(
+        (item2: Fact) => item2.fact_uid === item.fact_uid,
+      );
+      return indexOfFirstOccurence === index;
+    });
+
+    // If we get an empty result, ensure we return empty array not [{}]
+    if (uniqueResults.length === 1 && !uniqueResults[0].fact_uid) {
+      this.logger.warn(
+        'getRelatedOnUIDSubtypeCone: Returning empty array due to invalid result',
+      );
+      return [];
+    }
 
     return uniqueResults;
   };
 
   getFactsRelatingEntities = async (uid1: number, uid2: number) => {
-    const results = await this.graphService.execQuery(allRelatedFactsQuery, {
-      start_uid: uid1,
-      end_uid: uid2,
-    });
-    const res = this.graphService.transformResults(results);
+    const results = await this.graphService.execQuery(allRelatedFactsQuery, [
+      uid1,
+      uid2,
+    ]);
 
-    const resultsb = await this.graphService.execQuery(allRelatedFactsQueryb, {
-      start_uid: uid1,
-      end_uid: uid2,
-    });
-    const resb = this.graphService.transformResults(resultsb);
+    const resultsb = await this.graphService.execQuery(allRelatedFactsQueryb, [
+      uid1,
+      uid2,
+    ]);
 
-    const possiblyReduntResults = res.concat(resb);
+    const possiblyReduntResults = results.concat(resultsb);
     const uniqueResults = possiblyReduntResults.filter((item, index) => {
       const indexOfFirstOccurence = possiblyReduntResults.findIndex(
         (item2) => item2.fact_uid === item.fact_uid,
@@ -315,23 +489,25 @@ export class FactService {
 
   confirmFact = async (fact: Fact): Promise<Fact | null> => {
     try {
-      const result = await this.graphService.execQuery(
-        `MATCH (r:Fact {lh_object_uid: $lh_object_uid, rh_object_uid: $rh_object_uid, rel_type_uid: $rel_type_uid})
-RETURN r
-`,
-        {
-          lh_object_uid: fact.lh_object_uid,
-          rh_object_uid: fact.rh_object_uid,
-          rel_type_uid: fact.rel_type_uid,
-        },
-      );
+      const query = `
+        SELECT *
+        FROM facts
+        WHERE lh_object_uid = $1
+          AND rh_object_uid = $2
+          AND rel_type_uid = $3
+        LIMIT 1
+      `;
+      const result = await this.graphService.execQuery(query, [
+        fact.lh_object_uid,
+        fact.rh_object_uid,
+        fact.rel_type_uid,
+      ]);
       if (result.length === 0) {
         return null;
       }
-      return this.graphService.transformResults(result)[0];
+      return result[0];
     } catch (error) {
       this.logger.error('Error while finding fact:', error);
-    } finally {
     }
     return null;
   };
@@ -351,23 +527,23 @@ RETURN r
       );
     }
 
-    let query = `MATCH (r:Fact) WHERE 1=1`;
-    const params: any = {};
+    const conditions: string[] = [];
+    const params: any[] = [];
+    let paramIndex = 1;
 
     if (lh_object_uids !== null) {
-      query += ` AND r.lh_object_uid IN $lh_object_uids`;
-      params.lh_object_uids = lh_object_uids;
+      conditions.push(`lh_object_uid = ANY($${paramIndex}::bigint[])`);
+      params.push(lh_object_uids);
+      paramIndex++;
     }
 
     if (rh_object_uids !== null) {
-      query += ` AND r.rh_object_uid IN $rh_object_uids`;
-      params.rh_object_uids = rh_object_uids;
+      conditions.push(`rh_object_uid = ANY($${paramIndex}::bigint[])`);
+      params.push(rh_object_uids);
+      paramIndex++;
     }
 
     if (rel_type_uids !== null) {
-      // const relSubtypes = rel_type_uids.reduce((acc, curr) => {
-      //   return acc.concat(this.cacheService.allDescendantsOf(curr));
-      // }, []);
       const relSubtypes = [];
       for (let i = 0; i < rel_type_uids.length; i++) {
         const tempSubtypes = await this.cacheService.allDescendantsOf(
@@ -376,11 +552,15 @@ RETURN r
         relSubtypes.push(rel_type_uids[i]);
         relSubtypes.push(...tempSubtypes);
       }
-      query += ` AND r.rel_type_uid IN $relSubtypes`;
-      params.relSubtypes = relSubtypes;
+      conditions.push(`rel_type_uid = ANY($${paramIndex}::bigint[])`);
+      params.push(relSubtypes);
     }
 
-    query += ` RETURN r`;
+    const query = `
+      SELECT *
+      FROM facts
+      WHERE ${conditions.join(' AND ')}
+    `;
 
     try {
       const results = await this.graphService.execQuery(query, params);
@@ -389,7 +569,7 @@ RETURN r
         return [];
       }
 
-      return this.graphService.transformResults(results);
+      return results;
     } catch (error) {
       this.logger.error('Error while finding facts:', error);
       return null;
@@ -397,58 +577,101 @@ RETURN r
   }
 
   deleteFact = async (uid) => {
-    const fact = await this.gellishBaseService.getFact(uid);
-    const { fact_uid, lh_object_uid, rh_object_uid } = fact;
+    const client = await this.graphService.getClient();
 
-    const lhFactUIDs =
-      await this.cacheService.allFactsInvolvingEntity(lh_object_uid);
-    const rhFactUIDs =
-      await this.cacheService.allFactsInvolvingEntity(rh_object_uid);
+    try {
+      await client.query('BEGIN');
 
-    await this.cacheService.removeFromFactsInvolvingEntity(
-      lh_object_uid,
-      fact_uid,
-    );
-    await this.cacheService.removeFromFactsInvolvingEntity(
-      rh_object_uid,
-      fact_uid,
-    );
-    await this.graphService.execWriteQuery(deleteFactQuery, {
-      uid: fact_uid,
-    });
+      // Get fact details
+      const fact = await this.gellishBaseService.getFact(uid);
 
-    // remove orphans
-    if (lhFactUIDs.length === 1 && lhFactUIDs[0] === uid) {
-      await this.cacheService.removeEntity(lh_object_uid);
-      await this.conceptService.deleteEntity(lh_object_uid);
+      // Handle case where fact doesn't exist
+      if (!fact) {
+        await client.query('ROLLBACK');
+        this.logger.warn(`Fact ${uid} not found for deletion`);
+        return false;
+      }
+
+      const { fact_uid, lh_object_uid, rh_object_uid } = fact;
+
+      // Check for facts involving these entities
+      const lhFactUIDs =
+        await this.cacheService.allFactsInvolvingEntity(lh_object_uid);
+      const rhFactUIDs =
+        await this.cacheService.allFactsInvolvingEntity(rh_object_uid);
+
+      // Update cache
+      await this.cacheService.removeFromFactsInvolvingEntity(
+        lh_object_uid,
+        fact_uid,
+      );
+      await this.cacheService.removeFromFactsInvolvingEntity(
+        rh_object_uid,
+        fact_uid,
+      );
+
+      // Delete the fact
+      await client.query(deleteFactQuery, [fact_uid]);
+
+      // Check for orphaned entities and clean up
+      if (lhFactUIDs.length === 1 && lhFactUIDs[0] === uid) {
+        await this.cacheService.removeEntity(lh_object_uid);
+        // In PostgreSQL, entities don't need explicit deletion
+      }
+      if (rhFactUIDs.length === 1 && rhFactUIDs[0] === uid) {
+        await this.cacheService.removeEntity(rh_object_uid);
+        // In PostgreSQL, entities don't need explicit deletion
+      }
+
+      await client.query('COMMIT');
+      return { result: 'success', uid: uid, deletedFact: fact };
+    } catch (error) {
+      await client.query('ROLLBACK');
+      this.logger.error(`Error deleting fact ${uid}:`, error);
+      throw error;
+    } finally {
+      client.release();
     }
-    if (rhFactUIDs.length === 1 && rhFactUIDs[0] === uid) {
-      await this.cacheService.removeEntity(rh_object_uid);
-      await this.conceptService.deleteEntity(rh_object_uid);
-    }
-
-    return { result: 'success', uid: uid, deletedFact: fact };
   };
 
   deleteFacts = async (uids) => {
     const results = await Promise.all(
       uids.map(async (uid) => {
-        return await this.deleteFact(uid);
+        try {
+          return await this.deleteFact(uid);
+        } catch (error) {
+          this.logger.error(`Error deleting fact ${uid}:`, error.message);
+          return false;
+        }
       }),
     );
 
     return results;
   };
 
-  //TODO: if essential fields are partially complete (e.g. only rh_object_uid is
-  //provided), then the function should resolve the missing fields by querying
-  //the graph
   submitBinaryFact = async (fact) => {
-    const [lh_object_uid, rh_object_uid, fact_uid] =
-      this.uidService.reserveUID(3);
+    const [lh_object_uid, rh_object_uid] = this.uidService.reserveEntityUID(2);
+    const [fact_uid] = this.uidService.reserveFactUID(1);
 
     let finalFact = Object.assign({}, fact, { fact_uid });
 
+    // Handle collection_uid and collection_name resolution
+    if (finalFact.collection_uid && !finalFact.collection_name) {
+      try {
+        const names = await this.gellishBaseService.getNames(
+          finalFact.collection_uid,
+        );
+        if (names && names.length > 0) {
+          finalFact.collection_name = names[0];
+        }
+      } catch (error) {
+        this.logger.warn(
+          `Failed to resolve collection_name for collection_uid ${finalFact.collection_uid}: ${error.message}`,
+        );
+      }
+    }
+
+    // Handle temp UIDs (0-100)
     if (
       parseInt(fact.lh_object_uid) >= 0 &&
       parseInt(fact.lh_object_uid) <= 100
@@ -456,15 +679,12 @@ RETURN r
       finalFact = Object.assign({}, finalFact, {
         lh_object_uid,
       });
-      const result = await this.graphService.execWriteQuery(
-        `MERGE (n:Entity {uid: $uid}) RETURN n`,
-        {
-          uid: lh_object_uid,
-        },
-      );
-      if (result.length == 0) {
-        throw new Error('LH Merge operation failed');
-      }
+    }
+
+    // Handle date UIDs (15,000,000 - 30,000,000)
+    const lhUidInt = parseInt(fact.lh_object_uid);
+    if (lhUidInt >= 15000000 && lhUidInt <= 30000000) {
+      // For date UIDs, use the provided UID as-is
     }
 
     if (
@@ -474,37 +694,56 @@ RETURN r
       finalFact = Object.assign({}, finalFact, {
         rh_object_uid,
       });
-      const result = await this.graphService.execWriteQuery(
-        `MERGE (n:Entity {uid: $uid}) RETURN n`,
-        {
-          uid: rh_object_uid,
-        },
-      );
-      if (result.length == 0) {
-        throw new Error('RH Merge operation failed');
-      }
     }
 
-    const result = await this.graphService.execWriteQuery(createFact, {
-      lh_object_uid: finalFact.lh_object_uid,
-      rh_object_uid: finalFact.rh_object_uid,
-      properties: finalFact,
-    });
+    // Create the fact with PostgreSQL
+    const params = [
+      finalFact.fact_uid,
+      finalFact.lh_object_uid,
+      finalFact.rh_object_uid,
+      finalFact.rel_type_uid,
+      finalFact.lh_object_name || '',
+      finalFact.rh_object_name || '',
+      finalFact.rel_type_name || '',
+      finalFact.partial_definition || '',
+      finalFact.full_definition || '',
+      finalFact.collection_uid || null,
+      finalFact.collection_name || '',
+      finalFact.language_uid || null,
+      finalFact.language || '',
+      finalFact.approval_status || 'accepted',
+      finalFact.author || null,
+      finalFact.reference || null,
+      finalFact.sequence || null,
+      finalFact.lh_context_uid || null,
+      finalFact.lh_context_name || '',
+      finalFact.lh_role_uid || null,
+      finalFact.lh_role_name || '',
+      finalFact.lh_cardinalities || '',
+      finalFact.rh_role_uid || null,
+      finalFact.rh_role_name || '',
+      finalFact.rh_cardinalities || '',
+      finalFact.uom_uid || null,
+      finalFact.uom_name || '',
+      finalFact.remarks || '',
+      finalFact.successor_uid || null,
+      finalFact.effective_from || '',
+      finalFact.latest_update || '',
+      finalFact.validity_context_uid || null,
+      finalFact.validity_context_name || '',
+      finalFact.intention || '',
+      // Note: created_at and updated_at are handled by CURRENT_TIMESTAMP in the query
+    ];
+
+    const result = await this.graphService.execWriteQuery(createFact, params);
 
     if (!result || result.length == 0) {
       throw new Error('Execution of createFact failed');
     }
 
-    const convertedResult = this.graphService.convertNeo4jInts(
-      result[0].toObject().r,
-    );
-    const returnFact = Object.assign(
-      { rel_type_name: finalFact.rel_type_name },
-      convertedResult.properties,
-    );
+    const returnFact = result[0];
 
-    // UPATE CACHE
-    // collect all the uids of the nodes involved in the fact
+    // UPDATE CACHE
     const uids = [returnFact.lh_object_uid, returnFact.rh_object_uid];
     await Promise.all(
       uids.map(async (uid) => {
@@ -512,7 +751,6 @@ RETURN r
       }),
     );
 
-    // Return the fact directly
     return returnFact;
   };
 
@@ -531,130 +769,196 @@ RETURN r
         .values(),
     );
 
-    const newUIDMap = tempUIDs.reduce((acc, tempUID: number) => {
-      acc[tempUID] = this.uidService.reserveUID()[0];
-      return acc;
-    }, {});
+    // Allocate entity UIDs for temp UIDs
+    const newUIDMap: { [key: number]: number } = {};
+    for (const tempUID of tempUIDs as number[]) {
+      newUIDMap[tempUID] = this.uidService.reserveEntityUID(1)[0];
+    }
 
-    const resolvedFacts = facts.map((fact, index) => {
+    // Allocate fact UIDs and resolve temp UIDs
+    const resolvedFacts = [];
+    for (const fact of facts) {
       const { lh_object_uid, rel_type_uid, rh_object_uid } = fact;
+      const fact_uid = this.uidService.reserveFactUID(1)[0];
 
       // if the uid is a temp uid, replace it with the new uid
-      return Object.assign({}, fact, {
-        fact_uid: this.uidService.reserveUID()[0],
-        lh_object_uid: this.isTempUIDP(lh_object_uid)
-          ? newUIDMap[lh_object_uid]
-          : lh_object_uid,
-        rh_object_uid: this.isTempUIDP(rh_object_uid)
-          ? newUIDMap[rh_object_uid]
-          : rh_object_uid,
-        rel_type_uid: this.isTempUIDP(rel_type_uid)
-          ? newUIDMap[rel_type_uid]
-          : rel_type_uid,
-      });
-    });
+      resolvedFacts.push(
+        Object.assign({}, fact, {
+          fact_uid,
+          lh_object_uid: this.isTempUIDP(lh_object_uid)
+            ? newUIDMap[lh_object_uid]
+            : lh_object_uid,
+          rh_object_uid: this.isTempUIDP(rh_object_uid)
+            ? newUIDMap[rh_object_uid]
+            : rh_object_uid,
+          rel_type_uid: this.isTempUIDP(rel_type_uid)
+            ? newUIDMap[rel_type_uid]
+            : rel_type_uid,
+        }),
+      );
+    }
+
+    console.log('$$$$$$$$$$$$$$$$$ -- Updating cache with new facts...');
+    console.log(resolvedFacts);
+
+    // Resolve collection names for facts that have collection_uid but no collection_name
+    const factsWithCollectionNames = await Promise.all(
+      resolvedFacts.map(async (fact) => {
+        if (fact.collection_uid && !fact.collection_name) {
+          try {
+            const names = await this.gellishBaseService.getNames(
+              fact.collection_uid,
+            );
+            if (names && names.length > 0) {
+              return Object.assign({}, fact, { collection_name: names[0] });
+            }
+          } catch (error) {
+            this.logger.warn(
+              `Failed to resolve collection_name for collection_uid ${fact.collection_uid}: ${error.message}`,
+            );
+          }
+        }
+        return fact;
+      }),
+    );
+
+    const client = await this.graphService.getClient();
 
     try {
-      // Create nodes
-      const createNodesQuery = `
-  UNWIND $params AS param
-  MERGE (n:Entity {uid: param.uid})
-  RETURN n`;
+      await client.query('BEGIN');
 
-      // collect all the uids of the nodes involved in the fact
-      const nodeParams = resolvedFacts.flatMap((item) => [
-        { uid: parseInt(item.lh_object_uid) },
-        { uid: parseInt(item.rh_object_uid) },
+      // Batch insert facts using VALUES with multiple rows
+      const insertQuery = `
+        INSERT INTO facts (
+          fact_uid, lh_object_uid, rh_object_uid, rel_type_uid,
+          lh_object_name, rh_object_name, rel_type_name,
+          partial_definition, full_definition,
+          collection_uid, collection_name,
+          language_uid, language,
+          approval_status, author, reference,
+          created_at, updated_at
+        ) VALUES ${factsWithCollectionNames
+          .map((_, index) => {
+            const base = index * 18;
+            return `($${base + 1}, $${base + 2}, $${base + 3}, $${base + 4}, $${base + 5}, $${base + 6}, $${base + 7}, $${base + 8}, $${base + 9}, $${base + 10}, $${base + 11}, $${base + 12}, $${base + 13}, $${base + 14}, $${base + 15}, $${base + 16}, $${base + 17}, $${base + 18})`;
+          })
+          .join(', ')}
+        RETURNING *
+      `;
+
+      // Flatten all parameters into a single array
+      const params = factsWithCollectionNames.flatMap((fact) => [
+        fact.fact_uid,
+        fact.lh_object_uid,
+        fact.rh_object_uid,
+        fact.rel_type_uid,
+        fact.lh_object_name,
+        fact.rh_object_name,
+        fact.rel_type_name,
+        fact.partial_definition,
+        fact.full_definition,
+        fact.collection_uid,
+        fact.collection_name,
+        fact.language_uid,
+        fact.language,
+        fact.approval_status,
+        fact.author,
+        fact.reference,
+        new Date().toISOString(),
+        new Date().toISOString(),
       ]);
 
-      const result = await this.graphService.execWriteQuery(createNodesQuery, {
-        params: nodeParams,
-      });
+      const result = await client.query(insertQuery, params);
 
-      // Create relationships
-      const createRelationshipsQuery = `
-  UNWIND $params AS param
-  MATCH (lh:Entity {uid: param.lh_object_uid})
-  MATCH (rh:Entity {uid: param.rh_object_uid})
-CREATE (r:Fact)
-SET r += param.properties
-WITH lh, rh, r
-CALL apoc.create.relationship(lh, 'role', {}, r) YIELD rel AS rel1
-CALL apoc.create.relationship(r, 'role', {}, rh) YIELD rel AS rel2
-RETURN r
-`;
+      await client.query('COMMIT');
 
-      const relationshipParams = resolvedFacts.map((item) => ({
-        lh_object_uid: item.lh_object_uid,
-        rh_object_uid: item.rh_object_uid,
-        rel_type_uid: item.rel_type_uid,
-        rel_type_name: item.rel_type_name,
-        properties: item,
-      }));
+      const returnFacts = result.rows;
 
-      const result2 = await this.graphService.execWriteQuery(
-        createRelationshipsQuery,
-        {
-          params: relationshipParams,
-        },
-      );
-
-      const returnFacts = result2.map((item) => {
-        return Object.assign(
-          { rel_type_name: item.get('r').type },
-          item.toObject().r.properties,
-        );
-      });
-
-      // UPATE CACHE
-      // collect all the uids of the nodes involved in the fact
-      // const uids = resolvedFacts.flatMap((fact) => [
-      //   fact.lh_object_uid,
-      //   fact.rh_object_uid,
-      // ]);
-      // await Promise.all(
-      //   uids.map(async (uid) => {
-      //     await this.cacheService.updateFactsInvolvingEntity(uid);
-      //   }),
-      // );
+      // UPDATE CACHE
       await Promise.all(
         resolvedFacts.map(async (fact) => {
           await this.cacheService.appendFact(fact);
         }),
       );
-      //
 
-      // Return the facts directly
-      return returnFacts;
+      // Return the facts in the expected format
+      return { facts: returnFacts };
     } catch (error) {
-      console.error(`Error in submitBinaryFacts: ${error.message}`);
+      await client.query('ROLLBACK');
+      this.logger.error(
+        `Error in submitBinaryFacts: ${error.message}`,
+        error.stack,
+      );
       throw error;
+    } finally {
+      client.release();
     }
   };
 
-  // Batch operations for cache building (ported from Clojure)
-  async getBatchFacts(skip: number, range: number, relTypeUids?: number[]): Promise<{ facts: any[] }> {
+  // Validation methods using existing ValidationService
+  validateFact = async (
+    fact: any,
+  ): Promise<{ valid: boolean; message?: string }> => {
     try {
-      const params = { 
-        skip: int(skip),
-        range: int(range)
-      };
+      const result =
+        await this.validationService.simpleValidateBinaryFact(fact);
+      return { valid: result.isValid, message: result.message };
+    } catch (error) {
+      this.logger.error(`Fact validation failed: ${error.message}`);
+      return { valid: false, message: `Validation error: ${error.message}` };
+    }
+  };
+
+  validateFacts = async (
+    facts: any[],
+  ): Promise<{ valid: boolean; message?: string }> => {
+    try {
+      // Validate each fact individually
+      const validationResults = await Promise.all(
+        facts.map(async (fact) => {
+          const result =
+            await this.validationService.simpleValidateBinaryFact(fact);
+          return { fact, ...result };
+        }),
+      );
+
+      // Check if all facts are valid
+      const invalidFacts = validationResults.filter((r) => !r.isValid);
+      if (invalidFacts.length > 0) {
+        return {
+          valid: false,
+          message: `${invalidFacts.length} facts failed validation: ${invalidFacts
+            .map((f) => f.message)
+            .join('; ')}`,
+        };
+      }
+
+      return { valid: true };
+    } catch (error) {
+      this.logger.error(`Facts validation failed: ${error.message}`);
+      return { valid: false, message: `Validation error: ${error.message}` };
+    }
+  };
+
+  // Batch operations for cache building
+  async getBatchFacts(
+    skip: number,
+    range: number,
+    relTypeUids?: number[],
+  ): Promise<{ facts: any[] }> {
+    try {
       let query = getFactsBatch;
-      
+      let params: any[] = [skip, range];
+
       if (relTypeUids && relTypeUids.length > 0) {
         query = getFactsBatchOnRelationType;
-        (params as any).relationTypeUIDs = relTypeUids;
+        params = [relTypeUids, skip, range];
       }
 
       const result = await this.graphService.execQuery(query, params);
 
-      // Transform results to match Clojure format
-      const facts = result.map((record) => {
-        const factNode = record.toObject().r;
-        return serializeRecord(factNode.properties);
-      });
-
-      return { facts };
+      // PostgreSQL results are already in correct format
+      return { facts: result };
     } catch (error) {
       this.logger.error('Error getting batch facts:', error);
       return { facts: [] };
@@ -663,12 +967,474 @@ RETURN r
 
   async getFactsCount(): Promise<number> {
     try {
-      const result = await this.graphService.execQuery(getFactsCount, {});
-      return result.length > 0 ? result[0].toObject().count : 0;
+      const result = await this.graphService.execQuery(getFactsCount, []);
+      if (result && result.length > 0) {
+        // PostgreSQL returns plain objects with direct property access
+        const count = result[0].count || result[0].total || result[0].COUNT;
+        const parsedCount = count ? parseInt(count) : 0;
+        this.logger.debug(
+          `getFactsCount: raw result=${JSON.stringify(result[0])}, parsed=${parsedCount}`,
+        );
+        return parsedCount;
+      }
+      this.logger.warn('getFactsCount: No results returned from query');
+      return 0;
     } catch (error) {
       this.logger.error('Error getting facts count:', error);
       return 0;
     }
   }
 
+  async getFilteredFactsCount(criteria: ExportFilterCriteria): Promise<number> {
+    this.logger.log('Getting filtered facts count', {
+      hasGelQuery: !!criteria['customGelQuery'],
+    });
+
+    // Check if we have a custom GEL query - use unified approach
+    if (criteria['customGelQuery'] && criteria['customGelQuery'].trim()) {
+      try {
+        // Convert ExportFilterCriteria to ExportFilterOptions format
+        const filterOptions = {
+          collections: criteria.collections,
+          dateRange: criteria.dateRange,
+          creators: criteria.creators,
+          factTypes: criteria.factTypes,
+          maxRecords: criteria.maxRecords,
+        };
+
+        // Use the unified query approach with filters
+        const result = await this.queryService.execute(
+          criteria['customGelQuery'],
+          filterOptions,
+        );
+
+        this.logger.log(
+          `Unified GEL query with filters returned ${result.facts.length} facts`,
+        );
+        return result.facts.length;
+      } catch (error) {
+        this.logger.error('Unified GEL query execution failed:', error);
+        // Fall through to traditional filtering
+      }
+    }
+
+    // Traditional filtering (no GEL query or GEL query failed)
+    const { query, parameters } = this.buildFilteredExportQuery(criteria);
+
+    // Modify query to return count instead of full results
+    // Remove SELECT, ORDER BY, and LIMIT clauses for count query
+    const countQuery = query
+      .replace(/SELECT[\s\S]*?FROM/, 'SELECT COUNT(*) as total FROM')
+      .replace(/ORDER BY[\s\S]*$/, '')
+      .replace(/LIMIT\s+\$\d+/, '');
+
+    // Remove the last parameter (maxRecords) since we removed the LIMIT clause
+    const countParameters = parameters.slice(0, -1);
+
+    try {
+      const result = await this.graphService.execQuery(
+        countQuery,
+        countParameters,
+      );
+
+      if (!result || result.length === 0) {
+        this.logger.warn('Count query returned no results, defaulting to 0');
+        return 0;
+      }
+
+      const count = parseInt(result[0].total) || 0;
+      this.logger.log(`Traditional filtering returned count: ${count}`);
+      return count;
+    } catch (error) {
+      this.logger.error('Error executing count query:', error);
+      return 0;
+    }
+  }
+
+  /**
+   * Generic function to get unique values from fact fields
+   * @param fieldKey The base field name (e.g., 'author', 'rel_type', 'collection')
+   * @returns Array of unique values - strings for single fields, objects for uid/name pairs
+   */
+  async getUniqueFactValues(
+    fieldKey: string,
+  ): Promise<string[] | { uid: number; name: string }[]> {
+    try {
+      // First check if the field exists
+      const schemaQuery = `
+        SELECT column_name
+        FROM information_schema.columns
+        WHERE table_name = 'facts'
+          AND column_name = $1
+      `;
+
+      const fieldExists = await this.graphService.execQuery(schemaQuery, [
+        fieldKey,
+      ]);
+
+      // If field doesn't exist at all, return empty array
+      if (!fieldExists || fieldExists.length === 0) {
+        this.logger.warn(
+          `Field '${fieldKey}' does not exist in facts table, returning empty array`,
+        );
+        // For compatibility with Neo4j, return empty array rather than failing
+        return [];
+      }
+
+      // Check if this field has both UID and name variants
+      const hasUidNamePair = await this.checkForUidNamePair(fieldKey);
+
+      this.logger.debug(
+        `getUniqueFactValues for '${fieldKey}': hasUidNamePair=${hasUidNamePair}`,
+      );
+
+      if (hasUidNamePair) {
+        // Query for UID/name pairs in PostgreSQL using parameterized query
+        const query = `
+          SELECT DISTINCT ${fieldKey}_uid as uid, ${fieldKey}_name as name
+          FROM facts
+          WHERE ${fieldKey}_uid IS NOT NULL
+            AND ${fieldKey}_name IS NOT NULL
+            AND ${fieldKey}_name != ''
+          ORDER BY ${fieldKey}_name
+        `;
+
+        const result = await this.graphService.execQuery(query, []);
+
+        return result.map((record) => {
+          return {
+            uid: parseInt(record.uid),
+            name: record.name,
+          };
+        });
+      } else {
+        // Query for single field values in PostgreSQL
+        const query = `
+          SELECT DISTINCT ${fieldKey} as value
+          FROM facts
+          WHERE ${fieldKey} IS NOT NULL AND ${fieldKey} != ''
+          ORDER BY ${fieldKey}
+        `;
+
+        const result = await this.graphService.execQuery(query, []);
+
+        return result.map((record) => record.value);
+      }
+    } catch (error) {
+      this.logger.error(
+        `Error getting unique values for field '${fieldKey}':`,
+        error,
+      );
+      return [];
+    }
+  }
+
+  /**
+   * Check if a field has both UID and name variants in the database
+   */
+  private async checkForUidNamePair(fieldKey: string): Promise<boolean> {
+    // First check if the field exists in the table schema
+    const schemaQuery = `
+      SELECT column_name
+      FROM information_schema.columns
+      WHERE table_name = 'facts'
+        AND (column_name = $1 OR column_name = $2 OR column_name = $3)
+    `;
+
+    try {
+      const schemaResult = await this.graphService.execQuery(schemaQuery, [
+        fieldKey,
+        `${fieldKey}_uid`,
+        `${fieldKey}_name`,
+      ]);
+
+      // Check if we have both _uid and _name variants
+      const hasUid = schemaResult.some(
+        (r) => r.column_name === `${fieldKey}_uid`,
+      );
+      const hasName = schemaResult.some(
+        (r) => r.column_name === `${fieldKey}_name`,
+      );
+
+      return hasUid && hasName;
+    } catch (error) {
+      this.logger.error(
+        `Error checking field existence for '${fieldKey}':`,
+        error,
+      );
+      return false;
+    }
+  }
+
+  private buildFilteredExportQuery(criteria: ExportFilterCriteria): {
+    query: string;
+    parameters: any;
+  } {
+    // Build WHERE clauses for filtering
+    const whereClauses = [];
+    const parameters: any[] = [];
+    let paramIndex = 1;
+
+    // Collection filtering
+    if (criteria.collections && criteria.collections.length > 0) {
+      whereClauses.push(`collection_uid = ANY($${paramIndex}::bigint[])`);
+      parameters.push(criteria.collections);
+      paramIndex++;
+    }
+
+    // Date range filtering
+    if (criteria.dateRange) {
+      if (criteria.dateRange.start) {
+        whereClauses.push(`created_at >= $${paramIndex}`);
+        parameters.push(criteria.dateRange.start);
+        paramIndex++;
+      }
+      if (criteria.dateRange.end) {
+        whereClauses.push(`created_at <= $${paramIndex}`);
+        parameters.push(criteria.dateRange.end);
+        paramIndex++;
+      }
+    }
+
+    // Creator filtering
+    if (criteria.creators && criteria.creators.length > 0) {
+      whereClauses.push(`author = ANY($${paramIndex}::text[])`);
+      parameters.push(criteria.creators);
+      paramIndex++;
+    }
+
+    // Fact type filtering
+    if (criteria.factTypes && criteria.factTypes.length > 0) {
+      whereClauses.push(`rel_type_uid = ANY($${paramIndex}::bigint[])`);
+      parameters.push(criteria.factTypes);
+      paramIndex++;
+    }
+
+    // Build the complete query for PostgreSQL
+    const whereClause =
+      whereClauses.length > 0 ? `WHERE ${whereClauses.join(' AND ')}` : '';
+
+    const query = `
+      SELECT
+        fact_uid,
+        lh_object_uid,
+        lh_object_name,
+        rel_type_uid,
+        rel_type_name,
+        rh_object_uid,
+        rh_object_name,
+        created_at,
+        author as created_by,
+        collection_name
+      FROM facts
+      ${whereClause}
+      ORDER BY created_at DESC
+      LIMIT $${paramIndex}
+    `;
+
+    parameters.push(criteria.maxRecords || 10000);
+
+    return { query, parameters };
+  }
+
+  /**
+   * Create a fact establishing a relationship between two entities
+   * Assumes entities are already grounded (have definitive facts)
+   */
+  async relateByTriple(
+    lh_object_uid: number,
+    rel_type_uid: number,
+    rh_object_uid: number,
+    additionalFields?: Partial<Fact>,
+  ): Promise<Fact> {
+    // Check if fact already exists with this triple
+    const existingFactQuery = `
+      SELECT *
+      FROM facts
+      WHERE lh_object_uid = $1
+        AND rel_type_uid = $2
+        AND rh_object_uid = $3
+      LIMIT 1
+    `;
+
+    const existingFact = await this.graphService.execQuery(existingFactQuery, [
+      lh_object_uid,
+      rel_type_uid,
+      rh_object_uid,
+    ]);
+
+    if (existingFact && existingFact.length > 0) {
+      // Fact already exists, return it
+      return this.normalizeFactResult(existingFact[0]);
+    }
+
+    // Validate entities exist (have definitive facts) and extract names
+    const lhEntity =
+      await this.gellishBaseService.getDefinitiveFacts(lh_object_uid);
+    const rhEntity =
+      await this.gellishBaseService.getDefinitiveFacts(rh_object_uid);
+    const relTypeEntity =
+      await this.gellishBaseService.getDefinitiveFacts(rel_type_uid);
+
+    if (!lhEntity || lhEntity.length === 0) {
+      throw new Error(
+        `Left-hand entity ${lh_object_uid} not found or not grounded`,
+      );
+    }
+    if (!rhEntity || rhEntity.length === 0) {
+      throw new Error(
+        `Right-hand entity ${rh_object_uid} not found or not grounded`,
+      );
+    }
+    if (!relTypeEntity || relTypeEntity.length === 0) {
+      throw new Error(
+        `Relation type ${rel_type_uid} not found or not grounded`,
+      );
+    }
+
+    // Extract entity names from definitive facts
+    const lh_object_name = lhEntity[0].lh_object_name || '';
+    const rh_object_name = rhEntity[0].lh_object_name || '';
+    const rel_type_name = relTypeEntity[0].lh_object_name || '';
+
+    // Generate fact_uid using in-memory allocation
+    const [fact_uid] = this.uidService.reserveFactUID(1);
+
+    // Build the final fact object with all fields and sensible defaults
+    const finalFact = {
+      fact_uid,
+      lh_object_uid,
+      rel_type_uid,
+      rh_object_uid,
+      lh_object_name,
+      rh_object_name,
+      rel_type_name,
+      partial_definition: '',
+      full_definition: '',
+      collection_uid: null,
+      collection_name: '',
+      language_uid: null,
+      language: '',
+      approval_status: 'accepted',
+      author: null,
+      reference: null,
+      sequence: null,
+      lh_context_uid: null,
+      lh_context_name: '',
+      lh_role_uid: null,
+      lh_role_name: '',
+      lh_cardinalities: '',
+      rh_role_uid: null,
+      rh_role_name: '',
+      rh_cardinalities: '',
+      uom_uid: null,
+      uom_name: '',
+      remarks: '',
+      successor_uid: null,
+      effective_from: '',
+      latest_update: '',
+      validity_context_uid: null,
+      validity_context_name: '',
+      intention: '',
+      ...additionalFields, // Client-provided values override defaults
+    };
+
+    // Create the fact with PostgreSQL
+    const params = [
+      finalFact.fact_uid,
+      finalFact.lh_object_uid,
+      finalFact.rh_object_uid,
+      finalFact.rel_type_uid,
+      finalFact.lh_object_name,
+      finalFact.rh_object_name,
+      finalFact.rel_type_name,
+      finalFact.partial_definition,
+      finalFact.full_definition,
+      finalFact.collection_uid,
+      finalFact.collection_name,
+      finalFact.language_uid,
+      finalFact.language,
+      finalFact.approval_status,
+      finalFact.author,
+      finalFact.reference,
+      finalFact.sequence,
+      finalFact.lh_context_uid,
+      finalFact.lh_context_name,
+      finalFact.lh_role_uid,
+      finalFact.lh_role_name,
+      finalFact.lh_cardinalities,
+      finalFact.rh_role_uid,
+      finalFact.rh_role_name,
+      finalFact.rh_cardinalities,
+      finalFact.uom_uid,
+      finalFact.uom_name,
+      finalFact.remarks,
+      finalFact.successor_uid,
+      finalFact.effective_from,
+      finalFact.latest_update,
+      finalFact.validity_context_uid,
+      finalFact.validity_context_name,
+      finalFact.intention,
+    ];
+
+    const result = await this.graphService.execWriteQuery(createFact, params);
+
+    if (!result || result.length === 0) {
+      throw new Error('Failed to create relationship fact');
+    }
+
+    const newFact = result[0];
+
+    // Update cache
+    await Promise.all([
+      this.cacheService.updateFactsInvolvingEntity(lh_object_uid),
+      this.cacheService.updateFactsInvolvingEntity(rh_object_uid),
+    ]);
+
+    return this.normalizeFactResult(newFact);
+  }
+
+  /**
+   * Delete a fact by triple (lh_object_uid, rel_type_uid, rh_object_uid)
+   * Looks up the fact_uid internally
+   */
+  async unrelateByTriple(
+    lh_object_uid: number,
+    rel_type_uid: number,
+    rh_object_uid: number,
+  ): Promise<{ success: boolean; fact_uid?: number; message: string }> {
+    // Find the fact by triple
+    const query = `
+      SELECT fact_uid
+      FROM facts
+      WHERE lh_object_uid = $1
+        AND rel_type_uid = $2
+        AND rh_object_uid = $3
+      LIMIT 1
+    `;
+
+    const result = await this.graphService.execQuery(query, [
+      lh_object_uid,
+      rel_type_uid,
+      rh_object_uid,
+    ]);
+
+    if (!result || result.length === 0) {
+      return {
+        success: false,
+        message: `No fact found with triple (${lh_object_uid}, ${rel_type_uid}, ${rh_object_uid})`,
+      };
+    }
+
+    const fact_uid = result[0].fact_uid;
+
+    // Delete the fact
+    await this.deleteFact(fact_uid);
+
+    return {
+      success: true,
+      fact_uid,
+      message: `Successfully deleted fact ${fact_uid}`,
+    };
+  }
 }

@@ -1,6 +1,9 @@
-import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
-import { PrismSocketClient } from '@relica/websocket-clients';
-import { PrismEvents, SetupStatusBroadcastEvent } from '@relica/websocket-contracts';
+import { Injectable, Logger, OnModuleInit } from "@nestjs/common";
+import { PrismSocketClient } from "@relica/websocket-clients";
+import {
+  PrismEvents,
+  SetupStatusBroadcastEvent,
+} from "@relica/websocket-contracts";
 
 @Injectable()
 export class PrismWebSocketClientService implements OnModuleInit {
@@ -11,15 +14,57 @@ export class PrismWebSocketClientService implements OnModuleInit {
 
   async onModuleInit() {
     // Set up event forwarding from Prism to Portal
-    this.prismClient.on(PrismEvents.SETUP_STATUS_UPDATE, (broadcastEvent: SetupStatusBroadcastEvent) => {
-      this.logger.log('📡 Received setup status broadcast from Prism, forwarding to frontend clients');
-      if (!this.portalGateway) {
-        this.logger.warn('PortalGateway not set, cannot forward event');
-        return;
-      }
-      // Forward event directly to frontend clients
-      this.portalGateway.server.emit(PrismEvents.SETUP_STATUS_UPDATE, broadcastEvent);
-    });
+    this.prismClient.on(
+      PrismEvents.SETUP_STATUS_UPDATE,
+      (broadcastEvent: SetupStatusBroadcastEvent) => {
+        if (!this.portalGateway) {
+          this.logger.warn("PortalGateway not set, cannot forward event");
+          return;
+        }
+
+        if (!this.portalGateway.server) {
+          this.logger.warn(
+            "PortalGateway server not initialized, cannot forward event",
+          );
+          return;
+        }
+
+        // Forward event directly to frontend clients
+        this.portalGateway.server.emit(
+          PrismEvents.SETUP_STATUS_UPDATE,
+          broadcastEvent,
+        );
+      },
+    );
+
+    // Set up cache status event forwarding
+    this.prismClient.on(
+      PrismEvents.CACHE_STATUS_UPDATE,
+      (broadcastEvent: any) => {
+        this.logger.log(
+          `🔄 Cache status event received from Prism: ${JSON.stringify(broadcastEvent)}`,
+        );
+
+        if (!this.portalGateway) {
+          this.logger.warn("PortalGateway not set, cannot forward cache event");
+          return;
+        }
+
+        if (!this.portalGateway.server) {
+          this.logger.warn(
+            "PortalGateway server not initialized, cannot forward cache event",
+          );
+          return;
+        }
+
+        this.logger.log(`📡 Forwarding cache status event to frontend clients`);
+        // Forward cache status event directly to frontend clients
+        this.portalGateway.server.emit(
+          PrismEvents.CACHE_STATUS_UPDATE,
+          broadcastEvent,
+        );
+      },
+    );
   }
 
   setPortalGateway(gateway: any) {
@@ -30,7 +75,7 @@ export class PrismWebSocketClientService implements OnModuleInit {
   async getSetupStatus(): Promise<any> {
     const result = await this.prismClient.getSetupStatus();
     if (!result.success && result.error) {
-      throw new Error(result.error.message || 'Failed to get setup status');
+      throw new Error(result.error.message || "Failed to get setup status");
     }
     return result.data || result;
   }
@@ -38,23 +83,31 @@ export class PrismWebSocketClientService implements OnModuleInit {
   async startSetup(): Promise<any> {
     const result = await this.prismClient.startSetup();
     if (!result.success && result.error) {
-      throw new Error(result.error.message || 'Failed to start setup');
+      throw new Error(result.error.message || "Failed to start setup");
     }
     return result.data || result;
   }
 
-  async createUser(userData: { username: string; email?: string; password: string; confirmPassword?: string }): Promise<any> {
+  async createUser(userData: {
+    username: string;
+    email?: string;
+    password: string;
+    confirmPassword?: string;
+  }): Promise<any> {
     const result = await this.prismClient.createUser(userData);
     if (!result.success && result.error) {
-      throw new Error(result.error.message || 'Failed to create user');
+      throw new Error(result.error.message || "Failed to create user");
     }
     return result.data || result;
   }
 
-  async importData(importData: { dataSource: string; options?: any }): Promise<any> {
+  async importData(importData: {
+    dataSource: string;
+    options?: any;
+  }): Promise<any> {
     const result = await this.prismClient.importData(importData);
     if (!result.success && result.error) {
-      throw new Error(result.error.message || 'Failed to import data');
+      throw new Error(result.error.message || "Failed to import data");
     }
     return result.data || result;
   }
@@ -62,9 +115,106 @@ export class PrismWebSocketClientService implements OnModuleInit {
   async resetSystem(): Promise<any> {
     const result = await this.prismClient.resetSystem();
     if (!result.success && result.error) {
-      throw new Error(result.error.message || 'Failed to reset system');
+      throw new Error(result.error.message || "Failed to reset system");
     }
     return result.data || result;
   }
 
+  async rebuildCache(): Promise<any> {
+    const result = await this.prismClient.rebuildCache();
+    if (!result.success && result.error) {
+      throw new Error(result.error.message || "Failed to rebuild cache");
+    }
+    return result.data || result;
+  }
+
+  async getCacheStatus(): Promise<any> {
+    const result = await this.prismClient.getCacheStatus();
+    if (!result.success && result.error) {
+      throw new Error(result.error.message || "Failed to get cache status");
+    }
+    return result.data || result;
+  }
+
+  // =====================================================
+  // EXPORT OPERATIONS
+  // =====================================================
+
+  async startBulkExport(exportRequest: {
+    userId: number;
+    environmentId?: string;
+    criteria: {
+      collections?: number[];
+      dateRange?: {
+        start?: string;
+        end?: string;
+      };
+      creators?: string[];
+      factTypes?: number[];
+    };
+    options: {
+      format: "csv" | "excel";
+      includeMetadata: boolean;
+      maxRecords: number;
+      excelOptions?: {
+        includeCharts: boolean;
+        includeConditionalFormatting: boolean;
+        includeHyperlinks: boolean;
+      };
+    };
+  }): Promise<any> {
+    const result = await this.prismClient.startBulkExport(exportRequest);
+    if (!result.success && result.error) {
+      throw new Error(result.error.message || "Failed to start bulk export");
+    }
+    return result.data || result;
+  }
+
+  async getExportCreators(exportRequest: {
+    userId: number;
+    exportId: string;
+  }): Promise<any> {
+    const result = await this.prismClient.getExportCreators(exportRequest);
+    if (!result.success && result.error) {
+      throw new Error(result.error.message || "Failed to download export");
+    }
+    return result.data || result;
+  }
+
+  async getExportFactTypes(exportRequest: {
+    userId: number;
+    environmentId?: string;
+  }): Promise<any> {
+    const result = await this.prismClient.getExportFactTypes(exportRequest);
+    if (!result.success && result.error) {
+      throw new Error(
+        result.error.message || "Failed to get export fact types",
+      );
+    }
+    return result.data || result;
+  }
+
+  async getExportPreview(exportRequest: {
+    userId: number;
+    environmentId?: string;
+    criteria: any;
+  }): Promise<any> {
+    const result = await this.prismClient.getExportPreview(exportRequest);
+    if (!result.success && result.error) {
+      throw new Error(result.error.message || "Failed to get export preview");
+    }
+    return result.data || result;
+  }
+
+  async validateGelQuery(validationRequest: {
+    userId: number;
+    query: string;
+    estimatePerformance?: boolean;
+  }): Promise<any> {
+    const result = await this.prismClient.validateGelQuery(validationRequest);
+    if (!result.success && result.error) {
+      throw new Error(result.error.message || "Failed to validate GEL query");
+    }
+    return result.data || result;
+  }
 }

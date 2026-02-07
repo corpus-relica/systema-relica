@@ -125,6 +125,18 @@ export class NOUSSocketClient extends BaseWebSocketClient {
     return this.sendRequestMessage(NOUSActions.CHAT_CLEAR_HISTORY, payload);
   }
 
+  /**
+   * Generate a definition for a new concept based on its supertype
+   * @param supertypeUID UID of the supertype concept
+   * @param newKindName Name of the new concept to define
+   * @returns Promise<any>
+   */
+  async conjureDefinition(supertypeUID: number, newKindName: string): Promise<any> {
+    const payload = { supertypeUID, newKindName };
+
+    return this.sendRequestMessage(NOUSActions.CONJURE_DEFINITION, payload);
+  }
+
   // =====================================================
   // UTILITY METHODS
   // =====================================================

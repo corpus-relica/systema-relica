@@ -25,29 +25,12 @@ export class ClaritySocketClient extends BaseWebSocketClient {
     return this.sendRequestMessage(ClarityActions.MODEL_GET_BATCH, payload);
   }
 
-  async createModel(modelData: {
-    name: string;
-    type: string;
-    data: any;
-  }): Promise<any> {
-    return this.sendRequestMessage(ClarityActions.MODEL_CREATE, modelData);
-  }
-
-  async updateModel(
-    modelId: string,
-    modelData: { name?: string; type?: string; data?: any }
-  ): Promise<any> {
-    const payload = { modelId, ...modelData };
-    return this.sendRequestMessage(ClarityActions.MODEL_UPDATE, payload);
-  }
-
   // =====================================================
   // KIND OPERATIONS
   // =====================================================
 
   async getKindModel(uid: number): Promise<any> {
     const payload = { uid };
-    console.log("SEND PAYLOAD!!!", payload);
     return this.sendRequestMessage(ClarityActions.KIND_GET, payload);
   }
 
@@ -61,13 +44,98 @@ export class ClaritySocketClient extends BaseWebSocketClient {
   }
 
   // =====================================================
-  // ENVIRONMENT OPERATIONS
+  // NAME OPERATIONS
   // =====================================================
 
-  async getEnvironment(environmentId: string): Promise<any> {
-    const payload = { environmentId };
-    return this.sendRequestMessage(ClarityActions.ENVIRONMENT_GET, payload);
+  async getName(uid: number): Promise<any> {
+    const payload = { uid };
+    return this.sendRequestMessage(ClarityActions.NAME_GET, payload);
   }
 
-  // Connection utilities inherited from BaseWebSocketClient
+  async getNamesBatch(uids: number[]): Promise<any> {
+    const payload = { uids };
+    return this.sendRequestMessage(ClarityActions.NAME_GET_BATCH, payload);
+  }
+
+  // =====================================================
+  // DEFINITION OPERATIONS
+  // =====================================================
+
+  async getDefinition(uid: number): Promise<any> {
+    const payload = { uid };
+    return this.sendRequestMessage(ClarityActions.DEFINITION_GET, payload);
+  }
+
+  async getDefinitionsBatch(uids: number[]): Promise<any> {
+    const payload = { uids };
+    return this.sendRequestMessage(
+      ClarityActions.DEFINITION_GET_BATCH,
+      payload
+    );
+  }
+
+  // =====================================================
+  // CLASSIFICATION OPERATIONS
+  // =====================================================
+
+  async getClassifiedModels(uid: number): Promise<any> {
+    const payload = { uid };
+    return this.sendRequestMessage(
+      ClarityActions.GET_CLASSIFIED_MODELS,
+      payload
+    );
+  }
+
+  // =====================================================
+  // TEMPORAL MODEL OPERATIONS
+  // =====================================================
+
+  async getLocationInTimeModel(uid: number): Promise<any> {
+    const payload = { uid };
+    return this.sendRequestMessage(
+      ClarityActions.LOCATION_IN_TIME_GET,
+      payload
+    );
+  }
+
+  // =====================================================
+  // MODELLING OPERATIONS (Phase 1 - Foundation)
+  // =====================================================
+
+  async previewModel(model: any): Promise<any> {
+    const payload = { model };
+    return this.sendRequestMessage(ClarityActions.PREVIEW_MODEL, payload);
+  }
+
+  async createModel(model: any, options?: any): Promise<any> {
+    const payload = { model, options };
+    return this.sendRequestMessage(ClarityActions.CREATE_MODEL, payload);
+  }
+
+  async persistFacts(facts: any[], options?: any): Promise<any> {
+    const payload = { facts, options };
+    return this.sendRequestMessage(ClarityActions.PERSIST_FACTS, payload);
+  }
+
+  async fetchPull(rootUid: number, spec: any): Promise<any> {
+    const payload = { rootUid, spec };
+    return this.sendRequestMessage(ClarityActions.PULL_FETCH, payload);
+  }
+
+  async scaffoldFacts(spec: any, payload: any, options?: any): Promise<any> {
+    const message = { spec, payload, options };
+    return this.sendRequestMessage(ClarityActions.SCAFFOLD_FACTS, message);
+  }
+
+  /**
+   * Persist fact drafts from scaffold operation using Push API
+   * (saves facts to database with upsert logic)
+   * @param drafts Array of fact drafts to persist
+   * @returns Object with created, updated, and failed facts
+   */
+  async persistDrafts(drafts: any[]): Promise<any> {
+    return this.sendRequestMessage(ClarityActions.PERSIST_DRAFTS, {
+      drafts,
+    });
+  }
 }

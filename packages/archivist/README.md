@@ -301,7 +301,7 @@ socket.on('transaction:rolledback', (result) => {
 
 ## 🧠 Basis Namespace
 
-The Basis namespace provides advanced graph traversal and semantic operations, ported from the Clojure reference implementation:
+The Basis namespace provides advanced graph traversal and semantic operations:
 
 ### Core Operations
 
@@ -502,11 +502,12 @@ The Archivist service relies on upstream authentication from the Shutter service
 
 - **Clarity**: Semantic model definitions and ontology management
 - **Shutter**: Authentication and authorization services
+- **Prism**: File processing and document management
+- **Aperture**: User interface and visualization
 
 ### Downstream Services
 
-- **Prism**: File processing and document management
-- **Aperture**: User interface and visualization
+ - None
 
 ### External Dependencies
 

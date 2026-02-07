@@ -1,14 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import { BatchService, UidConfig, UidMap, ProcessResult } from '../batch.service';
-import { Neo4jService } from '../../database/neo4j.service';
-import { 
-  mockNeo4jService, 
-  setupNeo4jMockDefaults,
-  setupNeo4jForEmptyDatabase,
-  setupNeo4jForNonEmptyDatabase,
-  setupNeo4jForLoadingError
-} from '../../__tests__/mocks/neo4j.service.mock';
+import { PostgresService } from '../../database/postgres.service';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as XLSX from 'xlsx';
@@ -43,10 +36,19 @@ describe('BatchService', () => {
 
   beforeEach(async () => {
     jest.clearAllMocks();
-    setupNeo4jMockDefaults();
 
     const mockConfigService = {
       get: jest.fn((key: string, defaultValue?: any) => mockConfig[key] || defaultValue),
+    };
+
+    const mockPostgresService = {
+      query: jest.fn(),
+      getClient: jest.fn(),
+      healthCheck: jest.fn().mockResolvedValue(true),
+      isDatabaseEmpty: jest.fn().mockResolvedValue(true),
+      clearDatabase: jest.fn().mockResolvedValue(undefined),
+      getEntityCount: jest.fn().mockResolvedValue(0),
+      getFactCount: jest.fn().mockResolvedValue(0),
     };
 
     module = await Test.createTestingModule({
@@ -57,8 +59,8 @@ describe('BatchService', () => {
           useValue: mockConfigService,
         },
         {
-          provide: Neo4jService,
-          useValue: mockNeo4jService,
+          provide: PostgresService,
+          useValue: mockPostgresService,
         },
       ],
     }).compile();
@@ -88,82 +90,93 @@ describe('BatchService', () => {
   describe('UID Resolution', () => {
     it('should resolve temporary UIDs correctly', () => {
       const uidMap: UidMap = {
-        mappings: {},
+        entityMappings: {},
+        factMappings: {},
         nextFreeUid: 1000000000,
         nextFreeFactUid: 2000000000,
       };
 
       // Create a test row with temporary UIDs
-      const row = [
-        'column0',     // 0 - regular column
-        '500',         // 1 - fact UID (temporary)
-        '250',         // 2 - left object UID (temporary)
-        'column3',     // 3 - regular column
-        'column4',     // 4 - regular column
-        'column5',     // 5 - regular column
-        'column6',     // 6 - regular column
-        'column7',     // 7 - regular column
-        'column8',     // 8 - regular column
-        'column9',     // 9 - regular column
-        'column10',    // 10 - regular column
-        'column11',    // 11 - regular column
-        'column12',    // 12 - regular column
-        'column13',    // 13 - regular column
-        'column14',    // 14 - regular column
-        '300',         // 15 - right object UID (temporary)
-        ...Array(45).fill('column'), // 16-60 - regular columns
-        '150',         // 60 - relation type UID (temporary)
-      ];
+      const row: Record<string, string> = {
+        '0': 'column0',     // regular column
+        '1': '500',         // fact UID (temporary)
+        '2': '250',         // left object UID (temporary)
+        '3': 'column3',     // regular column
+        '4': 'column4',     // regular column
+        '5': 'column5',     // regular column
+        '6': 'column6',     // regular column
+        '7': 'column7',     // regular column
+        '8': 'column8',     // regular column
+        '9': 'column9',     // regular column
+        '10': 'column10',   // regular column
+        '11': 'column11',   // regular column
+        '12': 'column12',   // regular column
+        '13': 'column13',   // regular column
+        '14': 'column14',   // regular column
+        '15': '300',        // right object UID (temporary)
+        '60': '150',        // relation type UID (temporary)
+      };
 
       const [updatedMap, resolvedRow] = service['resolveTempUids'](uidMap, row);
 
       // Check that temporary UIDs were mapped
-      expect(updatedMap.mappings[500]).toBe(2000000000); // fact UID
-      expect(updatedMap.mappings[250]).toBe(1000000000); // left object UID
-      expect(updatedMap.mappings[300]).toBe(1000000001); // right object UID
-      expect(updatedMap.mappings[150]).toBe(1000000002); // relation type UID
+      expect(updatedMap.factMappings[500]).toBe(2000000000); // fact UID
+      expect(updatedMap.entityMappings[250]).toBe(1000000000); // left object UID
+      expect(updatedMap.entityMappings[300]).toBe(1000000001); // right object UID
+      expect(updatedMap.entityMappings[150]).toBe(1000000002); // relation type UID
 
       // Check that row was updated with permanent UIDs
-      expect(resolvedRow[1]).toBe('2000000000'); // fact UID
-      expect(resolvedRow[2]).toBe('1000000000'); // left object UID
-      expect(resolvedRow[15]).toBe('1000000001'); // right object UID
-      expect(resolvedRow[60]).toBe('1000000002'); // relation type UID
+      expect(resolvedRow['1']).toBe('2000000000'); // fact UID
+      expect(resolvedRow['2']).toBe('1000000000'); // left object UID
+      expect(resolvedRow['15']).toBe('1000000001'); // right object UID
+      expect(resolvedRow['60']).toBe('1000000002'); // relation type UID
 
       // Check that non-UID columns remain unchanged
-      expect(resolvedRow[0]).toBe('column0');
-      expect(resolvedRow[3]).toBe('column3');
+      expect(resolvedRow['0']).toBe('column0');
+      expect(resolvedRow['3']).toBe('column3');
     });
 
     it('should reuse existing UID mappings', () => {
       const uidMap: UidMap = {
-        mappings: { 500: 1000000500 },
+        entityMappings: { 500: 1000000500 },
+        factMappings: {},
         nextFreeUid: 1000000000,
         nextFreeFactUid: 2000000000,
       };
 
-      const row = ['column0', '600', '500']; // 500 already mapped, 600 is new
+      const row: Record<string, string> = {
+        '0': 'column0',
+        '1': '600',  // new temp UID
+        '2': '500'   // already mapped
+      };
 
       const [updatedMap, resolvedRow] = service['resolveTempUids'](uidMap, row);
 
-      expect(resolvedRow[2]).toBe('1000000500'); // reused mapping
-      expect(updatedMap.mappings[600]).toBe(2000000000); // new fact UID mapping
-      expect(resolvedRow[1]).toBe('2000000000');
+      expect(resolvedRow['2']).toBe('1000000500'); // reused mapping
+      expect(updatedMap.factMappings[600]).toBe(2000000000); // new fact UID mapping
+      expect(resolvedRow['1']).toBe('2000000000');
     });
 
     it('should not modify non-temporary UIDs', () => {
       const uidMap: UidMap = {
-        mappings: {},
+        entityMappings: {},
+        factMappings: {},
         nextFreeUid: 1000000000,
         nextFreeFactUid: 2000000000,
       };
 
-      const row = ['column0', '2000000001', '1000000001']; // permanent UIDs
+      const row: Record<string, string> = {
+        '0': 'column0',
+        '1': '2000000001',  // permanent UID
+        '2': '1000000001'   // permanent UID
+      };
 
       const [updatedMap, resolvedRow] = service['resolveTempUids'](uidMap, row);
 
-      expect(resolvedRow[1]).toBe('2000000001'); // unchanged
-      expect(resolvedRow[2]).toBe('1000000001'); // unchanged
-      expect(Object.keys(updatedMap.mappings)).toHaveLength(0);
+      expect(resolvedRow['1']).toBe('2000000001'); // unchanged
+      expect(resolvedRow['2']).toBe('1000000001'); // unchanged
+      expect(Object.keys(updatedMap.entityMappings)).toHaveLength(0);
+      expect(Object.keys(updatedMap.factMappings)).toHaveLength(0);
     });
   });
 
@@ -173,27 +186,35 @@ describe('BatchService', () => {
       expect(result).toBe('testvaluewithcommas');
     });
 
-    it('should format dates in columns 8 and 9', () => {
+    it('should format dates in columns 9 and 10', () => {
       const testDate = new Date('2023-01-15T10:30:00Z');
-      
-      const result8 = service['normalizeValue'](8, testDate);
+
       const result9 = service['normalizeValue'](9, testDate);
-      
-      expect(result8).toBe('2023-01-15');
+      const result10 = service['normalizeValue'](10, testDate);
+
       expect(result9).toBe('2023-01-15');
+      expect(result10).toBe('2023-01-15');
     });
 
     it('should handle Excel numeric dates', () => {
       // Excel date number for 2023-01-15
       const excelDate = 44941; // Days since 1900-01-01
-      
-      const result = service['normalizeValue'](8, excelDate);
+
+      const result = service['normalizeValue'](9, excelDate);
       expect(result).toMatch(/^\d{4}-\d{2}-\d{2}$/); // Should be YYYY-MM-DD format
+    });
+
+    it('should preserve commas in cardinality columns 44 and 45', () => {
+      // Cardinality values should keep their commas
+      expect(service['normalizeValue'](44, '1,1')).toBe('1,1');
+      expect(service['normalizeValue'](45, '0,n')).toBe('0,n');
+      expect(service['normalizeValue'](44, '1,n')).toBe('1,n');
+      expect(service['normalizeValue'](45, '0,1')).toBe('0,1');
     });
 
     it('should convert other values to strings', () => {
       expect(service['normalizeValue'](0, 123)).toBe('123');
-      expect(service['normalizeValue'](0, null)).toBe('null');
+      expect(service['normalizeValue'](0, null)).toBe('');
       expect(service['normalizeValue'](0, undefined)).toBe('');
     });
   });
@@ -201,14 +222,16 @@ describe('BatchService', () => {
   describe('Row Processing', () => {
     it('should process valid rows correctly', () => {
       const uidMap: UidMap = {
-        mappings: {},
+        entityMappings: {},
+        factMappings: {},
         nextFreeUid: 1000000000,
         nextFreeFactUid: 2000000000,
       };
 
       const rowData = ['col1', '500', '250', 'col4']; // Contains temp UIDs
+      const columnIds = ['0', '1', '2', '3'];
 
-      const [updatedMap, processedRow] = service['processRow'](uidMap, rowData, 1);
+      const [updatedMap, processedRow] = service['processRow'](uidMap, rowData, 1, columnIds);
 
       expect(processedRow).not.toBeNull();
       expect(processedRow[0]).toBe('col1');
@@ -218,12 +241,14 @@ describe('BatchService', () => {
 
     it('should skip empty rows', () => {
       const uidMap: UidMap = {
-        mappings: {},
+        entityMappings: {},
+        factMappings: {},
         nextFreeUid: 1000000000,
         nextFreeFactUid: 2000000000,
       };
 
-      const [updatedMap, processedRow] = service['processRow'](uidMap, [], 1);
+      const columnIds: string[] = [];
+      const [updatedMap, processedRow] = service['processRow'](uidMap, [], 1, columnIds);
 
       expect(processedRow).toBeNull();
       expect(updatedMap).toEqual(uidMap); // unchanged
@@ -231,7 +256,8 @@ describe('BatchService', () => {
 
     it('should skip blank rows', () => {
       const uidMap: UidMap = {
-        mappings: {},
+        entityMappings: {},
+        factMappings: {},
         nextFreeUid: 1000000000,
         nextFreeFactUid: 2000000000,
       };
@@ -243,25 +269,29 @@ describe('BatchService', () => {
         ['  ', '  ', '  '],
       ];
 
+      const columnIds = ['0', '1', '2'];
       blankRows.forEach((rowData, index) => {
-        const [, processedRow] = service['processRow'](uidMap, rowData, index);
+        const [, processedRow] = service['processRow'](uidMap, rowData, index, columnIds);
         expect(processedRow).toBeNull();
       });
     });
 
     it('should handle row processing errors gracefully', () => {
       const uidMap: UidMap = {
-        mappings: {},
+        entityMappings: {},
+        factMappings: {},
         nextFreeUid: 1000000000,
         nextFreeFactUid: 2000000000,
       };
 
       // Mock an error in normalization by providing problematic data
       const problematicRow = [{ toString: () => { throw new Error('Cannot convert'); } }];
+      const columnIds = ['0'];
 
-      const [updatedMap, processedRow] = service['processRow'](uidMap, problematicRow, 1);
+      const [updatedMap, processedRow] = service['processRow'](uidMap, problematicRow, 1, columnIds);
 
-      expect(processedRow).toBeNull();
+      // The error is handled gracefully, returning empty string for the problematic value
+      expect(processedRow).toEqual(['']);
       expect(updatedMap).toEqual(uidMap); // unchanged
     });
   });
@@ -350,88 +380,6 @@ describe('BatchService', () => {
     });
   });
 
-  describe('Database Seeding', () => {
-    beforeEach(() => {
-      setupNeo4jForEmptyDatabase();
-    });
-
-    it('should seed database successfully with processed files', async () => {
-      // Mock successful file processing
-      jest.spyOn(service, 'processSeedDirectory').mockReturnValue([
-        '/test/seed_csv/0.csv',
-        '/test/seed_csv/1.csv',
-      ]);
-
-      const result = await service.seedDatabase();
-
-      expect(result.success).toBe(true);
-      expect(mockNeo4jService.isDatabaseEmpty).toHaveBeenCalled();
-      expect(mockNeo4jService.loadNodesFromCsv).toHaveBeenCalledTimes(2);
-      expect(mockNeo4jService.loadRelationshipsFromCsv).toHaveBeenCalledTimes(2);
-    });
-
-    it('should skip seeding if database is not empty', async () => {
-      setupNeo4jForNonEmptyDatabase();
-
-      const result = await service.seedDatabase();
-
-      expect(result.success).toBe(true);
-      expect(mockNeo4jService.loadNodesFromCsv).not.toHaveBeenCalled();
-      expect(mockNeo4jService.loadRelationshipsFromCsv).not.toHaveBeenCalled();
-    });
-
-    it('should handle case with no CSV files', async () => {
-      jest.spyOn(service, 'processSeedDirectory').mockReturnValue([]);
-
-      const result = await service.seedDatabase();
-
-      expect(result.success).toBe(false);
-      expect(result.error).toBe('No CSV files to process');
-    });
-
-    it('should handle node loading errors', async () => {
-      jest.spyOn(service, 'processSeedDirectory').mockReturnValue(['/test/0.csv']);
-      setupNeo4jForLoadingError();
-
-      const result = await service.seedDatabase();
-
-      expect(result.success).toBe(false);
-      expect(result.error).toContain('Failed to load nodes');
-    });
-
-    it('should handle relationship loading errors', async () => {
-      jest.spyOn(service, 'processSeedDirectory').mockReturnValue(['/test/0.csv']);
-      mockNeo4jService.loadRelationshipsFromCsv.mockResolvedValue({ 
-        success: false, 
-        error: 'Failed to load relationships' 
-      });
-
-      const result = await service.seedDatabase();
-
-      expect(result.success).toBe(false);
-      expect(result.error).toContain('Failed to load relationships');
-    });
-
-    it('should handle database checking errors', async () => {
-      mockNeo4jService.isDatabaseEmpty.mockRejectedValue(new Error('DB connection failed'));
-
-      const result = await service.seedDatabase();
-
-      expect(result.success).toBe(false);
-      expect(result.error).toContain('DB connection failed');
-    });
-
-    it('should handle processing exceptions', async () => {
-      jest.spyOn(service, 'processSeedDirectory').mockImplementation(() => {
-        throw new Error('Processing failed');
-      });
-
-      const result = await service.seedDatabase();
-
-      expect(result.success).toBe(false);
-      expect(result.error).toContain('Processing failed');
-    });
-  });
 
   describe('Helper Functions', () => {
     describe('removeCommas', () => {

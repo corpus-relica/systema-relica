@@ -28,6 +28,14 @@ export class ApertureSocketClient extends BaseWebSocketClient {
     this.socket.on(ApertureEvents.ENTITY_DESELECTED, (payload) => {
       this.emitToHandlers(ApertureEvents.ENTITY_DESELECTED, payload);
     });
+
+    this.socket.on(ApertureEvents.FACT_SELECTED, (payload) => {
+      this.emitToHandlers(ApertureEvents.FACT_SELECTED, payload);
+    });
+
+    this.socket.on(ApertureEvents.FACT_DESELECTED, (payload) => {
+      this.emitToHandlers(ApertureEvents.FACT_DESELECTED, payload);
+    });
   }
 
   // =====================================================
@@ -54,6 +62,10 @@ export class ApertureSocketClient extends BaseWebSocketClient {
     return this.sendRequestMessage(ApertureActions.ENVIRONMENT_CLEAR, payload);
   }
 
+  async clearAllEnvironments(): Promise<any> {
+    return this.sendRequestMessage(ApertureActions.ENVIRONMENT_CLEAR_ALL, {});
+  }
+
   // =====================================================
   // ENTITY OPERATIONS
   // =====================================================
@@ -65,6 +77,15 @@ export class ApertureSocketClient extends BaseWebSocketClient {
   ): Promise<any> {
     const payload = { userId, environmentId, uid };
     return this.sendRequestMessage(ApertureActions.SELECT_ENTITY, payload);
+  }
+
+  async selectFact(
+    userId: string,
+    environmentId: string,
+    uid: string
+  ): Promise<any> {
+    const payload = { userId, environmentId, uid };
+    return this.sendRequestMessage(ApertureActions.SELECT_FACT, payload);
   }
 
   async deselectEntity(userId: string, environmentId: string): Promise<any> {

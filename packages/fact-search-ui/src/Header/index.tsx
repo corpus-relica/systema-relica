@@ -8,6 +8,7 @@ import FormControlLabel from "@mui/material/FormControlLabel";
 import Switch from "@mui/material/Switch";
 import SearchMode from "./SearchMode";
 import QueryMode from "./QueryMode";
+import ConstrainedMode from "./ConstrainedMode";
 import QueryResultsDisplay from "./QueryResultsDisplay";
 
 interface HeaderProps {
@@ -21,6 +22,9 @@ const Header: React.FC<HeaderProps> = observer(
     const rootStore = useStores();
     const { mode } = rootStore;
     const [isQueryMode, setIsQueryMode] = useState(false);
+
+    // In constrained mode, never show mode toggle
+    const shouldShowModeToggle = showModeToggle && mode !== "constrained";
 
     useEffect(() => {
       if (mode === "query") {
@@ -47,7 +51,7 @@ const Header: React.FC<HeaderProps> = observer(
               </Typography>
             </Grid>
           )}
-          {showModeToggle && (
+          {shouldShowModeToggle && (
             <Grid item xs={12}>
               <FormControlLabel
                 control={
@@ -61,7 +65,9 @@ const Header: React.FC<HeaderProps> = observer(
               />
             </Grid>
           )}
-          {isQueryMode ? (
+          {mode === "constrained" ? (
+            <ConstrainedMode />
+          ) : isQueryMode ? (
             <Grid container item xs={12} spacing={2}>
               <Grid item xs={8}>
                 <QueryMode readonly={readonly} autoload={autoload} />

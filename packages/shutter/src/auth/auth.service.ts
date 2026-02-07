@@ -1,7 +1,7 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
-import { UsersService } from '../users/users.service';
-import { JwtService } from '@nestjs/jwt';
-import { ConfigService } from '@nestjs/config';
+import { Injectable, UnauthorizedException } from "@nestjs/common";
+import { UsersService } from "../users/users.service";
+import { JwtService } from "@nestjs/jwt";
+import { ConfigService } from "@nestjs/config";
 
 export interface LoginDto {
   username: string;
@@ -27,11 +27,10 @@ export class AuthService {
   ) {}
 
   async signIn(loginDto: LoginDto): Promise<LoginResponse> {
-
     const user = await this.usersService.findByUsername(loginDto.username);
 
     if (!user || !user.is_active) {
-      throw new UnauthorizedException('Invalid credentials');
+      throw new UnauthorizedException("Invalid credentials");
     }
 
     const isPasswordValid = await this.usersService.verifyPassword(
@@ -40,7 +39,7 @@ export class AuthService {
     );
 
     if (!isPasswordValid) {
-      throw new UnauthorizedException('Invalid credentials');
+      throw new UnauthorizedException("Invalid credentials");
     }
 
     // Update last login timestamp
@@ -53,7 +52,7 @@ export class AuthService {
     };
 
     const token = await this.jwtService.signAsync(payload, {
-      expiresIn: '24h',
+      expiresIn: "1h",
     });
 
     return {
@@ -71,18 +70,18 @@ export class AuthService {
     try {
       const payload = await this.jwtService.verifyAsync(token);
       return {
-        message: 'Token valid',
+        message: "Token valid",
         identity: payload,
       };
     } catch (error) {
-      throw new UnauthorizedException('Invalid token');
+      throw new UnauthorizedException("Invalid token");
     }
   }
 
   async getProfile(userId: number) {
     const user = await this.usersService.findById(userId);
     if (!user) {
-      throw new UnauthorizedException('User not found');
+      throw new UnauthorizedException("User not found");
     }
     return {
       sub: user.id.toString(),
@@ -92,22 +91,22 @@ export class AuthService {
 
   async createGuestToken() {
     const payload = {
-      userId: 'guest',
-      email: 'guest',
-      roles: ['setup'],
+      userId: "guest",
+      email: "guest",
+      roles: ["setup"],
       guest: true,
     };
 
     const token = await this.jwtService.signAsync(payload, {
-      expiresIn: '30m', // 30 minutes for guest tokens
+      expiresIn: "30m", // 30 minutes for guest tokens
     });
 
     return {
       token,
       user: {
-        id: 'guest',
-        username: 'guest',
-        roles: ['setup'],
+        id: "guest",
+        username: "guest",
+        roles: ["setup"],
       },
     };
   }

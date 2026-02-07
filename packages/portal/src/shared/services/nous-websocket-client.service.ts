@@ -163,6 +163,18 @@ export class NousWebSocketClientService implements OnModuleInit {
     }
   }
 
+  async conjureDefinition(supertypeUID: number, newKindName: string): Promise<any> {
+    try {
+      const result = await this.nousClient.conjureDefinition(supertypeUID, newKindName);
+      return result;
+    } catch (error) {
+      this.logger.error("Failed to conjure definition:", error);
+      throw new Error(
+        error instanceof Error ? error.message : "Failed to conjure definition"
+      );
+    }
+  }
+
   // Utility methods
   async isServiceHealthy(): Promise<boolean> {
     return this.nousClient.isServiceHealthy();

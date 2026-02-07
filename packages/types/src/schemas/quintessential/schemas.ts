@@ -1,0 +1,496 @@
+/**
+ * Centralized schema definitions to resolve circular dependencies
+ *
+ * This file contains all schema definitions in the correct order
+ * to avoid circular dependency issues with z.lazy() references.
+ */
+
+import { z } from "zod";
+
+// ============================================================================
+// BASE SCHEMAS
+// ============================================================================
+
+export const EntityNatureSchema = z.enum([
+  "kind",
+  "individual",
+  "qualification",
+]);
+
+export const EntityCategorySchema = z.enum([
+  "physical-object",
+  "aspect",
+  "role",
+  "relation",
+  "state",
+  "occurrence",
+  "anything",
+]);
+
+export const AltNamesSchema = z.object({
+  synonyms: z.array(z.string()).optional(),
+  abbrevs: z.array(z.string()).optional(),
+  codes: z.array(z.string()).optional(),
+  inverses: z.array(z.string()).optional(),
+});
+
+export const MetadataSchema = z.object({
+  collection: z.union([z.number(), z.string()]).optional(),
+  collections: z.array(z.union([z.number(), z.string()])).optional(),
+});
+
+export const EntityBaseSchema = z.object({
+  uid: z.number(),
+  name: z.string(),
+  nature: EntityNatureSchema,
+  category: EntityCategorySchema,
+  // Alternative names fields
+  alt_names: AltNamesSchema.optional(),
+  meta: MetadataSchema.optional(),
+});
+
+export const KindOfEntitySchema = EntityBaseSchema.extend({
+  nature: z.literal("kind"),
+  definitions: z.array(z.string()),
+  supertypes: z.array(z.number()),
+});
+
+export const IndividualEntitySchema = EntityBaseSchema.extend({
+  nature: z.literal("individual"),
+  classifiers: z.array(z.number()),
+});
+
+export const QualificationEntitySchema = EntityBaseSchema.extend({
+  nature: z.literal("qualification"),
+  qualified_entity: z.union([z.number(), z.lazy(() => KindOfEntitySchema)]),
+});
+
+// ============================================================================
+// ROLE SCHEMAS (no dependencies)
+// ============================================================================
+
+export const KindOfRoleSchema = KindOfEntitySchema.extend({
+  category: z.literal("role"),
+  //
+  requiring_relations: z
+    .array(z.union([z.number(), z.lazy((): any => KindOfRelationSchema)]))
+    .optional(),
+
+  defined_role_players: z
+    .array(z.union([z.number(), z.lazy(() => KindOfEntitySchema)]))
+    .optional(),
+
+  possible_role_players: z
+    .array(z.union([z.number(), z.lazy(() => KindOfEntitySchema)]))
+    .optional(),
+});
+
+// Individual roles are not defined in this schema, as roles are typically
+// not explicitly instantiated as individual entities.
+export const IndividualRoleSchema = IndividualEntitySchema.extend({
+  category: z.literal("role"),
+  // Individual roles are typically not instantiated as entities,
+  // but rather as part of relations.
+  // However, if needed, we could define specific instances here.
+  role_player: z.union([z.number(), z.lazy(() => IndividualEntitySchema)]),
+  relation: z.union([z.number(), z.lazy(() => IndividualRelationSchema)]),
+});
+
+// ============================================================================
+// ASPECT SCHEMAS
+// ============================================================================
+
+export const KindOfAspectSchema = KindOfEntitySchema.extend({
+  category: z.literal("aspect"),
+});
+
+// see page 362; Semantic Information Modeling Methodology
+export const KindOfConceptualAspectSchema: z.ZodType<any> =
+  KindOfAspectSchema.extend({
+    type: z.literal("conceptual"),
+    qualitative_subtypes: z
+      .array(z.union([z.number(), z.lazy((): any => QualitativeAspectSchema)]))
+      .optional(),
+    discriminated_possessors: z
+      .array(z.union([z.number(), z.lazy(() => KindOfEntitySchema)]))
+      .optional(),
+  });
+
+// --
+
+export const IndividualAspectSchema = IndividualEntitySchema.extend({
+  category: z.literal("aspect"),
+  possessed_by: z
+    .array(z.union([z.number(), z.lazy(() => KindOfEntitySchema)]))
+    .optional(),
+});
+
+export const QualitativeAspectSchema: z.ZodType<any> =
+  KindOfAspectSchema.extend({
+    type: z.literal("qualitative"),
+    conceptual_aspect: z.union([
+      z.number(),
+      z.lazy((): any => KindOfConceptualAspectSchema),
+    ]),
+    defined_possessors: z
+      .array(z.union([z.number(), z.lazy(() => KindOfEntitySchema)]))
+      .optional(),
+    value: z.string(),
+  });
+
+// TODO: revisit this; it's a bit sloppy to union the string, number, and KindOfRelationSchema
+export const QuantitativeAspectSchema = IndividualAspectSchema.extend({
+  type: z.literal("quantitative"),
+  value: z.union([z.number(), z.lazy(() => IndividualAspectSchema)]).optional(),
+  unit: z
+    .union([z.string(), z.number(), z.lazy((): any => KindOfRelationSchema)])
+    .optional(),
+});
+
+export const PointInTimeIndividualAspectSchema =
+  QuantitativeAspectSchema.extend({
+    type: z.literal("point-in-time"),
+    // timestamp_value: z.number(),
+    // unix_time_ms: z.number(),
+    // iso_string: z.string(),
+    // formatted_display: z.string(),
+    starting_periods: z
+      .array(
+        z.union([z.number(), z.lazy(() => PeriodInTimeIndividualAspectSchema)])
+      )
+      .optional(),
+    ending_periods: z
+      .array(
+        z.union([z.number(), z.lazy(() => PeriodInTimeIndividualAspectSchema)])
+      )
+      .optional(),
+  });
+
+export const PeriodInTimeIndividualAspectSchema = IndividualAspectSchema.extend(
+  {
+    type: z.literal("period-in-time"),
+    start_point: z
+      .object({
+        uid: z.number(),
+        timestamp: z.string(),
+        unix_time_ms: z.number(),
+      })
+      .optional(),
+    end_point: z
+      .object({
+        uid: z.number(),
+        timestamp: z.string(),
+        unix_time_ms: z.number(),
+      })
+      .optional(),
+    duration_ms: z.number().optional(),
+  }
+);
+
+// ============================================================================
+// RELATION SCHEMAS
+// ============================================================================
+
+export const KindOfRelationSchema = KindOfEntitySchema.extend({
+  category: z.literal("relation"),
+  required_role1: z.union([z.number(), z.lazy((): any => KindOfRoleSchema)]),
+  required_role2: z.union([z.number(), z.lazy((): any => KindOfRoleSchema)]),
+});
+
+export const KindOfConceptualRelationSchema = KindOfRelationSchema.extend({
+  type: z.literal("conceptual"),
+  possible_realizations: z
+    .array(
+      z.union([z.number(), z.lazy((): any => KindOfRealizedRelationSchema)])
+    )
+    .optional(),
+});
+
+export const KindOfRealizedRelationSchema = KindOfRelationSchema.extend({
+  type: z.literal("realized"),
+  conceptual_relation: z.union([
+    z.number(),
+    z.lazy((): any => KindOfConceptualRelationSchema),
+  ]),
+});
+
+export const IndividualRelationSchema = IndividualEntitySchema.extend({
+  category: z.literal("relation"),
+  lh_object: z.union([z.number(), z.lazy(() => IndividualEntitySchema)]),
+  role1: z.union([z.number(), z.lazy(() => KindOfRoleSchema)]).optional(),
+  rel_type: z.union([z.number(), z.lazy(() => KindOfRelationSchema)]),
+  rh_object: z.union([z.number(), z.lazy(() => IndividualEntitySchema)]),
+  role2: z.union([z.number(), z.lazy(() => KindOfRoleSchema)]).optional(),
+});
+
+// ============================================================================
+// Forward declare schemas that have circular dependencies
+// ============================================================================
+
+// ============================================================================
+// OCCURRENCE SCHEMAS
+//============================================================================
+
+// what, via which involvment relation
+export const involvementOfKindsSchema = z.array(
+  z.tuple([
+    z.union([z.number(), z.lazy((): any => KindOfEntitySchema)]),
+    z.union([z.number(), z.lazy((): any => KindOfRelationSchema)]),
+  ])
+);
+
+export const involvementOfIndividualsSchema = z.array(
+  z.tuple([
+    z.union([z.number(), z.lazy(() => IndividualPhysicalObjectSchema)]),
+    z.union([z.number(), z.lazy((): any => KindOfRelationSchema)]),
+  ])
+);
+
+export const KindOfOccurrenceSchema: z.ZodType<any> = KindOfEntitySchema.extend(
+  {
+    category: z.literal("occurrence"),
+
+    defining_qualitative_aspects: z
+      .array(z.union([z.number(), z.lazy((): any => QualitativeAspectSchema)]))
+      .optional(),
+
+    defining_components: z
+      .array(z.union([z.number(), z.lazy((): any => KindOfOccurrenceSchema)]))
+      .optional(),
+
+    defining_involvements: z.array(involvementOfKindsSchema).optional(),
+
+    //
+
+    possible_involvements: z.array(involvementOfKindsSchema).optional(),
+
+    possible_period_of_occurrence: z
+      .union([z.number(), z.lazy(() => KindOfAspectSchema)])
+      .optional(),
+
+    possible_place_of_occurrence: z
+      .union([z.number(), z.lazy(() => KindOfPhysicalObjectSchema)])
+      .optional(),
+  }
+);
+
+export const IndividualOccurrenceSchema: z.ZodType<any> =
+  IndividualEntitySchema.extend({
+    category: z.literal("occurrence"),
+
+    components: z
+      .array(
+        z.union([z.number(), z.lazy((): any => IndividualOccurrenceSchema)])
+      )
+      .optional(),
+    composed: z
+      .array(
+        z.union([z.number(), z.lazy((): any => IndividualOccurrenceSchema)])
+      )
+      .optional(),
+
+    previous_occurrences: z
+      .array(
+        z.union([z.number(), z.lazy((): any => IndividualOccurrenceSchema)])
+      )
+      .optional(),
+    next_occurrences: z
+      .array(
+        z.union([z.number(), z.lazy((): any => IndividualOccurrenceSchema)])
+      )
+      .optional(),
+
+    involved: z.array(involvementOfIndividualsSchema).optional(),
+
+    period_of_occurrence: z
+      .union([
+        z.number(),
+        z.lazy(() => PointInTimeIndividualAspectSchema),
+        z.lazy(() => PeriodInTimeIndividualAspectSchema),
+        z.null(),
+      ])
+      .optional(),
+
+    place_of_occurrence: z
+      .union([
+        z.number(),
+        z.lazy(() => IndividualPhysicalObjectSchema),
+        z.null(),
+      ])
+      .optional(),
+  });
+
+// ============================================================================
+// PHYSICAL OBJECT SCHEMAS
+//============================================================================
+
+export const KindOfPhysicalObjectSchema: z.ZodType<any> =
+  KindOfEntitySchema.extend({
+    category: z.literal("physical-object"),
+
+    defining_qualitative_aspects: z
+      .array(z.union([z.number(), z.lazy(() => QualitativeAspectSchema)]))
+      .optional(),
+
+    defining_components: z
+      .array(z.union([z.number(), z.lazy(() => KindOfPhysicalObjectSchema)]))
+      .optional(),
+
+    defining_involvements: z
+      .array(z.union([z.number(), z.lazy(() => KindOfRelationSchema)]))
+      .optional(),
+
+    defining_roles: z
+      .array(z.union([z.number(), z.lazy(() => KindOfRoleSchema)]))
+      .optional(),
+
+    // defining_functions: null,
+
+    //
+
+    possible_aspects: z
+      .array(z.union([z.number(), z.lazy(() => KindOfAspectSchema)]))
+      .optional(),
+
+    // what is a part of this physical object
+    possible_components: z
+      .array(z.union([z.number(), z.lazy(() => KindOfPhysicalObjectSchema)]))
+      .optional(),
+    // what is this physical object a part of
+    possible_compositions: z
+      .array(z.union([z.number(), z.lazy(() => KindOfPhysicalObjectSchema)]))
+      .optional(),
+
+    // what is this physical object connected to
+    possible_connections: z
+      .array(z.union([z.number(), z.lazy(() => KindOfRelationSchema)]))
+      .optional(),
+    // what is connected to this physical object
+    possible_connected: z
+      .array(z.union([z.number(), z.lazy(() => KindOfRelationSchema)]))
+      .optional(),
+
+    possible_involvements: z
+      .array(z.union([z.number(), z.lazy(() => KindOfRelationSchema)]))
+      .optional(),
+
+    possible_roles: z
+      .array(z.union([z.number(), z.lazy(() => KindOfRoleSchema)]))
+      .optional(),
+
+    // possible_functions: null,
+  });
+
+export const IndividualPhysicalObjectSchema: z.ZodType<any> =
+  IndividualEntitySchema.extend({
+    category: z.literal("physical-object"),
+    aspects: z
+      .array(z.union([z.number(), z.lazy(() => IndividualAspectSchema)]))
+      .optional(),
+    involvements: z
+      .array(z.union([z.number(), z.lazy(() => IndividualOccurrenceSchema)]))
+      .optional(),
+    roles: z
+      .array(z.union([z.number(), z.lazy(() => KindOfRoleSchema)]))
+      .optional(),
+
+    // composition
+
+    // connection
+  });
+
+// ============================================================================
+// UNION SCHEMAS
+// ============================================================================
+
+export const EntitySchema = z.union([
+  KindOfEntitySchema,
+  IndividualEntitySchema,
+  QualificationEntitySchema,
+]);
+
+export const PhysicalObjectModelSchema = z.union([
+  KindOfPhysicalObjectSchema,
+  IndividualPhysicalObjectSchema,
+]);
+
+export const AspectModelSchema = z.union([
+  KindOfAspectSchema,
+  IndividualAspectSchema,
+  PointInTimeIndividualAspectSchema,
+  PeriodInTimeIndividualAspectSchema,
+]);
+
+export const RoleModelSchema = KindOfRoleSchema;
+
+export const RelationModelSchema = z.union([
+  KindOfRelationSchema,
+  IndividualRelationSchema,
+]);
+
+export const OccurrenceModelSchema = z.union([
+  KindOfOccurrenceSchema,
+  IndividualOccurrenceSchema,
+]);
+
+export const TemporalModelSchema = z.union([
+  PointInTimeIndividualAspectSchema,
+  PeriodInTimeIndividualAspectSchema,
+]);
+
+// ============================================================================
+// TYPE EXPORTS
+// ============================================================================
+
+export type EntityNature = z.infer<typeof EntityNatureSchema>;
+export type EntityCategory = z.infer<typeof EntityCategorySchema>;
+export type EntityBase = z.infer<typeof EntityBaseSchema>;
+export type KindOfEntity = z.infer<typeof KindOfEntitySchema>;
+export type IndividualEntity = z.infer<typeof IndividualEntitySchema>;
+export type QualificationEntity = z.infer<typeof QualificationEntitySchema>;
+export type Entity = z.infer<typeof EntitySchema>;
+
+export type KindOfPhysicalObject = z.infer<typeof KindOfPhysicalObjectSchema>;
+export type IndividualPhysicalObject = z.infer<
+  typeof IndividualPhysicalObjectSchema
+>;
+export type PhysicalObjectModel = z.infer<typeof PhysicalObjectModelSchema>;
+
+export type KindOfAspect = z.infer<typeof KindOfAspectSchema>;
+export type IndividualAspect = z.infer<typeof IndividualAspectSchema>;
+export type PointInTimeIndividualAspect = z.infer<
+  typeof PointInTimeIndividualAspectSchema
+>;
+export type PeriodInTimeIndividualAspect = z.infer<
+  typeof PeriodInTimeIndividualAspectSchema
+>;
+export type AspectModel = z.infer<typeof AspectModelSchema>;
+
+export type KindOfRole = z.infer<typeof KindOfRoleSchema>;
+export type RoleModel = z.infer<typeof RoleModelSchema>;
+
+export type KindOfRelation = z.infer<typeof KindOfRelationSchema>;
+export type IndividualRelation = z.infer<typeof IndividualRelationSchema>;
+export type RelationModel = z.infer<typeof RelationModelSchema>;
+
+export type KindOfOccurrence = z.infer<typeof KindOfOccurrenceSchema>;
+export type IndividualOccurrence = z.infer<typeof IndividualOccurrenceSchema>;
+export type OccurrenceModel = z.infer<typeof OccurrenceModelSchema>;
+
+export type TemporalModel = z.infer<typeof TemporalModelSchema>;
+
+// ============================================================================
+// VALIDATORS / TYPE GUARDS
+// ============================================================================
+
+export const isPointInTimeAspect = (
+  aspect: unknown
+): aspect is PointInTimeIndividualAspect => {
+  return PointInTimeIndividualAspectSchema.safeParse(aspect).success;
+};
+
+export const isPeriodInTimeAspect = (
+  aspect: unknown
+): aspect is PeriodInTimeIndividualAspect => {
+  return PeriodInTimeIndividualAspectSchema.safeParse(aspect).success;
+};

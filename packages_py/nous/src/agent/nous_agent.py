@@ -214,7 +214,8 @@ from langchain_groq import ChatGroq
 def get_llm():
     """Get the LLM instance. Called after config is loaded."""
     return ChatGroq(
-        model="qwen-qwq-32b",
+        model="moonshotai/kimi-k2-instruct",
+        # model="qwen/qwen3-32b",
         # model="mistral-saba-24b",
         temperature=0.6,
         max_retries=2,

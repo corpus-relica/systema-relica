@@ -4,238 +4,407 @@ import {
   SubscribeMessage,
   MessageBody,
   ConnectedSocket,
-  OnGatewayConnection,
-  OnGatewayDisconnect,
-  OnGatewayInit,
-} from '@nestjs/websockets';
-import { Server, Socket } from 'socket.io';
-import { Injectable, Logger } from '@nestjs/common';
-import { SetupService } from '../setup/setup.service';
-import { CacheService } from '../cache/cache.service';
-import { HealthService } from '../health/health.service';
-import { PrismActions, PrismEvents, SetupStatusBroadcastEvent, toResponse, toErrorResponse, createBroadcast } from '@relica/websocket-contracts';
+} from "@nestjs/websockets";
+import { Server, Socket } from "socket.io";
+import { Injectable } from "@nestjs/common";
+import { SetupService } from "../setup/setup.service";
+import { CacheService } from "../cache/cache.service";
+import { HealthService } from "../health/health.service";
+import { ExportService } from "../export/export.service";
+import {
+  PrismActions,
+  PrismEvents,
+  SetupStatusBroadcastEvent,
+  PortalUserActions,
+} from "@relica/websocket-contracts";
+import {
+  BaseGateway,
+  createBroadcast,
+} from "@relica/websocket-contracts/server";
 
 @Injectable()
-@WebSocketGateway({ 
-  cors: true,
-  transports: ['websocket'],
-})
-export class PrismWebSocketGateway implements OnGatewayConnection, OnGatewayDisconnect, OnGatewayInit {
-  private readonly logger = new Logger(PrismWebSocketGateway.name);
-
+@WebSocketGateway(BaseGateway.createGatewayConfig())
+export class PrismWebSocketGateway extends BaseGateway {
   @WebSocketServer()
   server: Server;
 
   private clients: Set<Socket> = new Set();
 
-
   constructor(
     private setupService: SetupService,
     private cacheService: CacheService,
     private healthService: HealthService,
-  ) {}
+    private exportService: ExportService,
+  ) {
+    super("Prism");
+  }
 
-  afterInit() {
+  protected onGatewayInit(server: Server): void {
     // Wire up the circular dependency after initialization
     this.setupService.setWebSocketGateway(this);
     this.cacheService.setWebSocketGateway(this);
   }
 
-  handleConnection(client: Socket) {
+  protected onClientConnect(client: Socket): void {
     this.clients.add(client);
-    console.log(`Client connected. Total clients: ${this.clients.size}`);
-    
-    // Send connection acknowledgment
-    client.emit('message', {
-      type: ':relica.connection/open',
+    this.logger.log(`Client connected. Total clients: ${this.clients.size}`);
+
+    // Send custom connection acknowledgment (in addition to base class)
+    client.emit("message", {
+      type: ":relica.connection/open",
       payload: {
         connectionId: `conn-${Date.now()}`,
         connectedAt: Date.now(),
         clientInfo: {
-          ip: 'unknown',
-          userAgent: 'unknown',
+          ip: "unknown",
+          userAgent: "unknown",
         },
       },
     });
   }
 
-  handleDisconnect(client: Socket) {
+  protected onClientDisconnect(client: Socket): void {
     this.clients.delete(client);
-    console.log(`Client disconnected. Total clients: ${this.clients.size}`);
+    this.logger.log(`Client disconnected. Total clients: ${this.clients.size}`);
   }
 
-  @SubscribeMessage(':relica.app/heartbeat')
-  handleHeartbeat(@MessageBody() message: any) {
-    try {
-      const payload = message.payload;
-      this.logger.log('Heartbeat received:', payload);
-      const data = {
+  @SubscribeMessage(":relica.app/heartbeat")
+  handleHeartbeat(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      () => ({
         receivedAt: Date.now(),
         serverTime: new Date().toISOString(),
-      };
-      return toResponse(data, message.id);
-    } catch (error) {
-      this.logger.error('Heartbeat failed', error);
-      return toErrorResponse(error, message.id);
-    }
+      }),
+      message,
+      client,
+    );
   }
 
   @SubscribeMessage(PrismActions.GET_SETUP_STATUS)
-  handleGetSetupStatus(@MessageBody() message: any) {
-    try {
-      this.logger.log('Handling setup status request');
-      const status = this.setupService.getSetupState();
-      return toResponse(status, message.id);
-    } catch (error) {
-      this.logger.error('Failed to get setup status', error);
-      return toErrorResponse(error, message.id);
-    }
+  handleGetSetupStatus(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      () => this.setupService.getSetupState(),
+      message,
+      client,
+    );
   }
 
   @SubscribeMessage(PrismActions.START_SETUP)
-  handleStartSetup(@MessageBody() message: any) {
-    try {
-      this.logger.log('Starting setup sequence via WebSocket');
-      this.setupService.startSetup();
-      const data = { message: 'Setup sequence started' };
-      return toResponse(data, message.id);
-    } catch (error) {
-      this.logger.error('Failed to start setup', error);
-      return toErrorResponse(error, message.id);
-    }
+  handleStartSetup(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      () => {
+        this.setupService.startSetup();
+        return { message: "Setup sequence started" };
+      },
+      message,
+      client,
+    );
   }
 
   @SubscribeMessage(PrismActions.CREATE_USER)
-  handleCreateUser(@MessageBody() message: any) {
-    try {
-      const { username, email, password } = message.payload || {};
-      this.logger.log('Creating admin user via WebSocket:', username);
+  handleCreateUser(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) => {
+        const { username, email, password } = payload || {};
 
-      if (!username || !password || !email) {
-        const error = new Error('Missing required fields: username, email, and password are required');
-        this.logger.error('User creation validation failed', error);
-        return toErrorResponse(error, message.id);
-      }
+        if (!username || !password || !email) {
+          throw new Error(
+            "Missing required fields: username, email, and password are required",
+          );
+        }
 
-      // Submit credentials to setup service
-      this.setupService.submitCredentials(username, email, password);
-      
-      const data = {
-        message: 'Admin user creation initiated',
-        user: {
-          username,
-          role: 'admin',
-        },
-      };
-      return toResponse(data, message.id);
-    } catch (error) {
-      this.logger.error('Failed to create user', error);
-      return toErrorResponse(error, message.id);
-    }
+        // Submit credentials to setup service
+        this.setupService.submitCredentials(username, email, password);
+
+        return {
+          message: "Admin user creation initiated",
+          user: {
+            username,
+            role: "admin",
+          },
+        };
+      },
+      message,
+      client,
+    );
   }
 
   @SubscribeMessage(PrismActions.RESET_SYSTEM)
-  async handleResetSystem(@MessageBody() message: any) {
-    try {
-      this.logger.warn('🚨 Resetting system state via WebSocket');
-      const result = await this.setupService.resetSystem();
-      const data = {
-        success: result.success,
-        message: result.message,
-        errors: result.errors,
-        timestamp: new Date().toISOString(),
-      };
-      return toResponse(data, message.id);
-    } catch (error) {
-      this.logger.error('System reset failed via WebSocket', error);
-      return toErrorResponse(error, message.id);
-    }
+  async handleResetSystem(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async () => {
+        this.logger.warn("🚨 Resetting system state via WebSocket");
+        const result = await this.setupService.resetSystem();
+        return {
+          success: result.success,
+          message: result.message,
+        };
+      },
+      message,
+      client,
+    );
   }
 
-  @SubscribeMessage(':prism.cache/rebuild')
-  async handleCacheRebuild(@MessageBody() message: any) {
-    try {
-      this.logger.log('Starting cache rebuild via WebSocket');
-      const result = await this.cacheService.rebuildAllCaches();
-      const data = {
-        success: result,
-        message: result 
-          ? 'Cache rebuild completed successfully'
-          : 'Cache rebuild failed',
-      };
-      return toResponse(data, message.id);
-    } catch (error) {
-      this.logger.error('Failed to start cache rebuild', error);
-      return toErrorResponse(error, message.id);
-    }
+  @SubscribeMessage(PrismActions.REBUILD_CACHE)
+  async handleRebuildCache(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async () => {
+        this.logger.log("🔄 Cache rebuild requested via WebSocket");
+        const result = await this.cacheService.rebuildAllCaches();
+        return {
+          success: result,
+          message: result
+            ? "Cache rebuild started successfully"
+            : "Failed to start cache rebuild",
+          status: this.cacheService.getRebuildStatus(),
+        };
+      },
+      message,
+      client,
+    );
   }
 
-  @SubscribeMessage(':prism.cache/status')
-  handleGetCacheStatus(@MessageBody() message: any) {
-    try {
-      this.logger.log('Getting cache rebuild status');
-      const status = this.cacheService.getRebuildStatus();
-      return toResponse(status, message.id);
-    } catch (error) {
-      this.logger.error('Failed to get cache status', error);
-      return toErrorResponse(error, message.id);
-    }
+  @SubscribeMessage(PrismActions.GET_CACHE_STATUS)
+  handleGetCacheStatus(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      () => this.cacheService.getRebuildStatus(),
+      message,
+      client,
+    );
   }
 
-  @SubscribeMessage(':prism.health/status')
-  async handleGetHealthStatus(@MessageBody() message: any) {
-    try {
-      this.logger.log('Getting system health status');
-      const health = await this.healthService.checkSystemHealth();
-      return toResponse(health, message.id);
-    } catch (error) {
-      this.logger.error('Failed to get health status', error);
-      return toErrorResponse(error, message.id);
-    }
-  }
-
-  @SubscribeMessage(':prism.health/neo4j')
-  async handleGetNeo4jHealth(@MessageBody() message: any) {
-    try {
-      this.logger.log('Getting Neo4j health status');
-      const health = await this.healthService.checkNeo4jHealth();
-      return toResponse(health, message.id);
-    } catch (error) {
-      this.logger.error('Failed to get Neo4j health', error);
-      return toErrorResponse(error, message.id);
-    }
-  }
-
-  @SubscribeMessage(':prism.health/cache')
-  async handleGetCacheHealthStatus(@MessageBody() message: any) {
-    try {
-      this.logger.log('Getting cache health status');
-      const health = await this.healthService.checkCacheHealth();
-      return toResponse(health, message.id);
-    } catch (error) {
-      this.logger.error('Failed to get cache health', error);
-      return toErrorResponse(error, message.id);
-    }
-  }
-
-  public broadcastSetupUpdate(setupStatus: any) {
-    // Create canonical setup status broadcast event
-    const broadcastEvent: SetupStatusBroadcastEvent = {
+  // Public broadcast method for services to use
+  broadcastSetupStatus(status: any): void {
+    const event = {
       type: PrismEvents.SETUP_STATUS_UPDATE,
-      data: setupStatus,
+      data: status,
     };
-    
-    this.broadcast(broadcastEvent);
+    this.server.emit(PrismEvents.SETUP_STATUS_UPDATE, event);
   }
 
-  public broadcastCacheUpdate(data: any) {
-    this.broadcast({
-      type: ':prism.cache/rebuild-progress',
-      payload: data,
-    });
+  broadcastCacheUpdate(status: any): void {
+    const event = {
+      type: PrismEvents.CACHE_STATUS_UPDATE,
+      data: status,
+    };
+    this.server.emit(PrismEvents.CACHE_STATUS_UPDATE, event);
   }
 
-  private broadcast(message: any) {
-    createBroadcast(this.server, message.type, message.data || message);
+  @SubscribeMessage(PortalUserActions.START_BULK_EXPORT)
+  async handleStartBulkExport(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const { userId, environmentId, criteria, options } = payload || {};
+        console.log("START BULK EXPORT payload:", payload);
+
+        if (!userId) {
+          throw new Error("Missing required field: userId");
+        }
+
+        if (!criteria || !options) {
+          throw new Error("Missing required fields: criteria and options");
+        }
+
+        // Validate format
+        if (options.format !== "csv" && options.format !== "excel") {
+          throw new Error("Only CSV and Excel formats are supported");
+        }
+
+        // Create export criteria
+        const exportCriteria = {
+          userId,
+          environmentId,
+          customGelQuery: criteria.customGelQuery,
+          collections: criteria.collections || [],
+          dateRange: criteria.dateRange,
+          creators: criteria.creators,
+          factTypes: criteria.factTypes,
+          format: options.format,
+          includeMetadata: options.includeMetadata ?? true,
+          maxRecords: Math.min(options.maxRecords || 10000, 10000), // Enforce 10K limit
+        };
+
+        this.logger.log(`Starting bulk export for user ${userId}`, {
+          collections:
+            exportCriteria.collections.length > 0
+              ? exportCriteria.collections.join(",")
+              : "all",
+          dateRange: exportCriteria.dateRange
+            ? `${exportCriteria.dateRange.start || "any"} to ${exportCriteria.dateRange.end || "any"}`
+            : "none",
+          creators:
+            exportCriteria.creators?.length > 0
+              ? exportCriteria.creators.join(",")
+              : "all",
+          factTypes:
+            exportCriteria.factTypes?.length > 0
+              ? exportCriteria.factTypes.join(",")
+              : "all",
+        });
+
+        const result = await this.exportService.startBulkExport(exportCriteria);
+
+        return {
+          message: result.message || "Export completed successfully",
+          recordCount: result.recordCount,
+          csvData: result.csvData,
+          excelData: result.excelData,
+          filename: result.filename,
+          contentType: result.contentType,
+        };
+      },
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(PortalUserActions.GET_EXPORT_CREATORS)
+  async handleGetExportCreators(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const { userId, environmentId } = payload || {};
+
+        if (!userId) {
+          throw new Error("Missing required field: userId");
+        }
+
+        this.logger.log(`Getting export creators for user ${userId}`);
+
+        const result = await this.exportService.getAvailableCreators();
+
+        return {
+          success: true,
+          data: result,
+        };
+      },
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(PortalUserActions.GET_EXPORT_FACT_TYPES)
+  async handleGetExportFactTypes(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const { userId, environmentId } = payload || {};
+
+        if (!userId) {
+          throw new Error("Missing required field: userId");
+        }
+
+        this.logger.log(`Getting export fact types for user ${userId}`);
+
+        const result = await this.exportService.getAvailableFactTypes();
+
+        return {
+          success: true,
+          data: result,
+        };
+      },
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(PortalUserActions.GET_EXPORT_PREVIEW)
+  async handleGetExportPreview(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const { userId, environmentId, criteria } = payload || {};
+
+        if (!userId) {
+          throw new Error("Missing required field: userId");
+        }
+
+        this.logger.log(`Getting export preview for user ${userId}`, {
+          criteria,
+        });
+
+        const preview = await this.exportService.getExportPreview(
+          criteria || {},
+        );
+
+        return {
+          recordCount: preview.recordCount,
+          message: preview.message,
+        };
+      },
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(PortalUserActions.VALIDATE_GEL_QUERY)
+  async handleValidateGelQuery(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const { userId, query, estimatePerformance } = payload || {};
+
+        if (!userId) {
+          throw new Error("Missing required field: userId");
+        }
+
+        if (!query || typeof query !== "string") {
+          throw new Error("Missing or invalid required field: query");
+        }
+
+        this.logger.log(`Validating GEL query for user ${userId}`, {
+          queryLength: query.length,
+          estimatePerformance,
+        });
+
+        const validation = await this.exportService.validateGelQuery(query);
+
+        return validation;
+      },
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage("health")
+  handleHealth(@ConnectedSocket() client: Socket) {
+    return super.handleHealthCheck(client);
+  }
+
+  @SubscribeMessage("ping")
+  handlePing(@ConnectedSocket() client: Socket) {
+    return super.handlePing(client);
   }
 }

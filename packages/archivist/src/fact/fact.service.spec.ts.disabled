@@ -1,0 +1,65 @@
+import { Test, TestingModule } from '@nestjs/testing';
+import { FactService } from './fact.service';
+import { GraphService } from '../graph/graph.service';
+import { GellishBaseService } from '../gellish-base/gellish-base.service';
+import { CacheService } from '../cache/cache.service';
+import { ConceptService } from '../concept/concept.service';
+import { UIDService } from '../uid/uid.service';
+import { ValidationService } from '../validation/validation.service';
+
+describe('FactService', () => {
+  let service: FactService;
+
+  beforeEach(async () => {
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        FactService,
+        {
+          provide: GraphService,
+          useValue: {
+            execQuery: jest.fn(),
+            convertNeo4jNode: jest.fn(),
+          },
+        },
+        {
+          provide: GellishBaseService,
+          useValue: {},
+        },
+        {
+          provide: CacheService,
+          useValue: {},
+        },
+        {
+          provide: ConceptService,
+          useValue: {},
+        },
+        {
+          provide: UIDService,
+          useValue: {},
+        },
+        {
+          provide: ValidationService,
+          useValue: {},
+        },
+      ],
+    }).compile();
+
+    service = module.get<FactService>(FactService);
+  });
+
+  it('should be defined', () => {
+    expect(service).toBeDefined();
+  });
+
+  describe('validateFact', () => {
+    it('should be defined', () => {
+      expect(service.validateFact).toBeDefined();
+    });
+  });
+
+  describe('validateFacts', () => {
+    it('should be defined', () => {
+      expect(service.validateFacts).toBeDefined();
+    });
+  });
+});

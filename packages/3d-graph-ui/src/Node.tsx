@@ -23,8 +23,8 @@ export interface NodeProps {
   hovered: boolean;
 }
 
-const circleTexture = new THREE.TextureLoader().load("../assets/circle.png");
-const squareTexture = new THREE.TextureLoader().load("../assets/square.png");
+// const circleTexture = new THREE.TextureLoader().load("../assets/circle.png");
+// const squareTexture = new THREE.TextureLoader().load("../assets/square.png");
 
 // Custom hook to wait for geometry to be ready
 function useGeometryBounds(meshRef: React.RefObject<THREE.Mesh>) {
@@ -146,7 +146,7 @@ const Node: React.FC<NodeProps> = observer(
         </Billboard>
       </group>
     );
-  },
+  }
 );
 
 export default Node;

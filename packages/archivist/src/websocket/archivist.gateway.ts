@@ -1,41 +1,38 @@
 import {
   WebSocketGateway,
   WebSocketServer,
-  OnGatewayInit,
-  OnGatewayConnection,
-  OnGatewayDisconnect,
   SubscribeMessage,
   ConnectedSocket,
   MessageBody,
 } from '@nestjs/websockets';
-import { Logger } from '@nestjs/common';
 import { Server, Socket } from 'socket.io';
 import { EntityHandlers } from './handlers/entity.handlers';
-import { EntityActions } from '@relica/websocket-contracts';
-import { FactActions } from '@relica/websocket-contracts';
+import {
+  EntityActions,
+  FactActions,
+  KindActions,
+  LineageActions,
+  QueryActions,
+  SearchActions,
+  SpecializationActions,
+  ConceptActions,
+  PullActions,
+  PushActions,
+} from '@relica/websocket-contracts';
+import { BaseGateway } from '@relica/websocket-contracts/server';
 import { FactHandlers } from './handlers/fact.handlers';
 import { KindHandlers } from './handlers/kind.handlers';
-import { KindActions } from '@relica/websocket-contracts';
 import { LineageHandlers } from './handlers/lineage.handlers';
-import { LineageActions } from '@relica/websocket-contracts';
 import { QueryHandlers } from './handlers/query.handlers';
-import { QueryActions } from '@relica/websocket-contracts';
 import { SearchHandlers } from './handlers/search.handlers';
-import { SearchActions } from '@relica/websocket-contracts';
 import { SpecializationHandlers } from './handlers/specialization.handlers';
-import { SpecializationActions } from '@relica/websocket-contracts';
-import { toResponse, toErrorResponse } from '@relica/websocket-contracts';
+import { PullHandlers } from './handlers/pull.handlers';
+import { ConceptHandlers } from './handlers/concept.handlers';
 
-@WebSocketGateway({
-  cors: {
-    origin: '*',
-  },
-  transports: ['websocket'],
-})
-export class ArchivistGateway
-  implements OnGatewayInit, OnGatewayConnection, OnGatewayDisconnect
-{
-  private readonly logger = new Logger(ArchivistGateway.name);
+@WebSocketGateway(BaseGateway.createGatewayConfig())
+export class ArchivistGateway extends BaseGateway {
+  @WebSocketServer()
+  server: Server;
 
   constructor(
     private readonly entityHandlers: EntityHandlers,
@@ -45,28 +42,16 @@ export class ArchivistGateway
     private readonly queryHandlers: QueryHandlers,
     private readonly searchHandlers: SearchHandlers,
     private readonly specializationHandlers: SpecializationHandlers,
-  ) {}
-
-  @WebSocketServer()
-  server: Server;
-
-
-  afterInit(server: Server) {
-    this.logger.log(
-      'Main Archivist Gateway initialized (connection/health only)',
-    );
+    private readonly conceptHandlers: ConceptHandlers,
+    private readonly pullHandlers: PullHandlers,
+  ) {
+    super('Archivist');
   }
 
-  handleConnection(client: Socket, ...args: any[]) {
-    this.logger.log(`Client connected: ${client.id}`);
-    client.emit('connection:established', {
-      clientId: client.id,
-      server: 'archivist',
-    });
-  }
-
-  handleDisconnect(client: Socket) {
-    this.logger.log(`Client disconnected: ${client.id}`);
+  protected onGatewayInit(server: Server): void {
+    // Set server reference on handlers that need to broadcast events
+    this.factHandlers.setServer(server);
+    this.conceptHandlers.setServer(server);
   }
 
   // =====================================================
@@ -75,19 +60,12 @@ export class ArchivistGateway
 
   @SubscribeMessage('ping')
   handlePing(@ConnectedSocket() client: Socket) {
-    return { event: 'pong', data: { timestamp: Date.now() } };
+    return super.handlePing(client);
   }
 
   @SubscribeMessage('health')
   handleHealth(@ConnectedSocket() client: Socket) {
-    return {
-      event: 'health:status',
-      data: {
-        status: 'healthy',
-        service: 'archivist',
-        timestamp: Date.now(),
-      },
-    };
+    return super.handleHealthCheck(client);
   }
 
   // =====================================================
@@ -99,15 +77,12 @@ export class ArchivistGateway
     @ConnectedSocket() client: Socket,
     @MessageBody() message: any,
   ) {
-    try {
-      const result = await this.entityHandlers.handleEntityBatchResolve(
-        message.payload,
-        client,
-      );
-      return toResponse(result, message.id);
-    } catch (error) {
-      return toErrorResponse(error, message.id);
-    }
+    return this.handleMessage(
+      (payload) =>
+        this.entityHandlers.handleEntityBatchResolve(payload, client),
+      message,
+      client,
+    );
   }
 
   @SubscribeMessage(EntityActions.CATEGORY_GET)
@@ -115,16 +90,11 @@ export class ArchivistGateway
     @ConnectedSocket() client: Socket,
     @MessageBody() message: any,
   ) {
-    try {
-      
-      const result = await this.entityHandlers.handleEntityCategoryGet(
-        message.payload,
-        client,
-      );
-      return toResponse(result, message.id);
-    } catch (error) {
-      return toErrorResponse(error, message.id);
-    }
+    return this.handleMessage(
+      (payload) => this.entityHandlers.handleEntityCategoryGet(payload, client),
+      message,
+      client,
+    );
   }
 
   @SubscribeMessage(EntityActions.TYPE_GET)
@@ -132,16 +102,11 @@ export class ArchivistGateway
     @ConnectedSocket() client: Socket,
     @MessageBody() message: any,
   ) {
-    try {
-      
-      const result = await this.entityHandlers.handleEntityTypeGet(
-        message.payload,
-        client,
-      );
-      return toResponse(result, message.id);
-    } catch (error) {
-      return toErrorResponse(error, message.id);
-    }
+    return this.handleMessage(
+      (payload) => this.entityHandlers.handleEntityTypeGet(payload, client),
+      message,
+      client,
+    );
   }
 
   @SubscribeMessage(EntityActions.COLLECTIONS_GET)
@@ -149,16 +114,119 @@ export class ArchivistGateway
     @ConnectedSocket() client: Socket,
     @MessageBody() message: any,
   ) {
-    try {
-      
-      const result = await this.entityHandlers.handleEntityCollectionsGet(
-        message.payload,
-        client,
-      );
-      return toResponse(result, message.id);
-    } catch (error) {
-      return toErrorResponse(error, message.id);
-    }
+    return this.handleMessage(
+      (payload) =>
+        this.entityHandlers.handleEntityCollectionsGet(payload, client),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(EntityActions.COLLECTION_CREATE)
+  async handleEntityCollectionCreate(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) =>
+        this.entityHandlers.handleEntityCollectionCreate(payload, client),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(EntityActions.COLLECTION_UPDATE)
+  async handleEntityCollectionUpdate(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) =>
+        this.entityHandlers.handleEntityCollectionUpdate(payload, client),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(EntityActions.COLLECTION_DELETE)
+  async handleEntityCollectionDelete(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) =>
+        this.entityHandlers.handleEntityCollectionDelete(payload, client),
+      message,
+      client,
+    );
+  }
+
+  // =====================================================
+  // CONCEPT SERVICE
+  // =====================================================
+
+  @SubscribeMessage(ConceptActions.DELETE)
+  async handleConceptDelete(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) => this.conceptHandlers.handleConceptDelete(payload, client),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(ConceptActions.DELETE_BATCH)
+  async handleConceptDeleteBatch(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) => this.conceptHandlers.handleConceptsDelete(payload, client),
+      message,
+      client,
+    );
+  }
+
+  // =====================================================
+  // PULL SERVICE
+  // =====================================================
+
+  @SubscribeMessage(PullActions.FETCH)
+  async handlePullFetch(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) => this.pullHandlers.handlePullFetch(payload, client),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(PushActions.SCAFFOLD)
+  async handlePushScaffold(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) => this.pullHandlers.handlePushScaffold(payload, client),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(PushActions.PERSIST)
+  async handlePushPersist(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) => this.pullHandlers.handlePushPersist(payload, client),
+      message,
+      client,
+    );
   }
 
   // =====================================================
@@ -170,16 +238,11 @@ export class ArchivistGateway
     @ConnectedSocket() client: Socket,
     @MessageBody() message: any,
   ) {
-    try {
-      
-      const result = await this.factHandlers.handleFactCreate(
-        message.payload,
-        client,
-      );
-      return toResponse(result, message.id);
-    } catch (error) {
-      return toErrorResponse(error, message.id);
-    }
+    return this.handleMessage(
+      (payload) => this.factHandlers.handleFactCreate(payload, client),
+      message,
+      client,
+    );
   }
 
   @SubscribeMessage(FactActions.UPDATE)
@@ -187,16 +250,35 @@ export class ArchivistGateway
     @ConnectedSocket() client: Socket,
     @MessageBody() message: any,
   ) {
-    try {
-      
-      const result = await this.factHandlers.handleFactUpdate(
-        message.payload,
-        client,
-      );
-      return toResponse(result, message.id);
-    } catch (error) {
-      return toErrorResponse(error, message.id);
-    }
+    return this.handleMessage(
+      (payload) => this.factHandlers.handleFactUpdate(payload, client),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(FactActions.UPSERT)
+  async handleFactUpsert(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) => this.factHandlers.handleFactUpsert(payload, client),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(FactActions.UPSERT_BATCH)
+  async handleFactUpsertBatch(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) => this.factHandlers.handleFactUpsertBatch(payload, client),
+      message,
+      client,
+    );
   }
 
   @SubscribeMessage(FactActions.DELETE)
@@ -204,16 +286,11 @@ export class ArchivistGateway
     @ConnectedSocket() client: Socket,
     @MessageBody() message: any,
   ) {
-    try {
-      
-      const result = await this.factHandlers.handleFactDelete(
-        message.payload,
-        client,
-      );
-      return toResponse(result, message.id);
-    } catch (error) {
-      return toErrorResponse(error, message.id);
-    }
+    return this.handleMessage(
+      (payload) => this.factHandlers.handleFactDelete(payload, client),
+      message,
+      client,
+    );
   }
 
   @SubscribeMessage(FactActions.GET)
@@ -221,17 +298,11 @@ export class ArchivistGateway
     @ConnectedSocket() client: Socket,
     @MessageBody() message: any,
   ) {
-    try {
-      this.logger.debug(`Handling ${FactActions.GET} from ${client.id}`);
-      
-      const result = await this.factHandlers.handleFactGet(
-        message.payload,
-        client,
-      );
-      return toResponse(result, message.id);
-    } catch (error) {
-      return toErrorResponse(error, message.id);
-    }
+    return this.handleMessage(
+      (payload) => this.factHandlers.handleFactGet(payload, client),
+      message,
+      client,
+    );
   }
 
   @SubscribeMessage(FactActions.GET_DEFINITIVE)
@@ -239,40 +310,39 @@ export class ArchivistGateway
     @ConnectedSocket() client: Socket,
     @MessageBody() message: any,
   ) {
-    try {
-      
-      const result = await this.factHandlers.handleFactGetDefinitive(
-        message.payload,
-        client,
-      );
-      return toResponse(result, message.id);
-    } catch (error) {
-      return toErrorResponse(error, message.id);
-    }
+    return this.handleMessage(
+      async (payload) => {
+        const result = await this.factHandlers.handleFactGetDefinitive(
+          payload,
+          client,
+        );
+        if (result.length > 0) {
+          return result;
+        } else {
+          return null;
+        }
+      },
+      message,
+      client,
+    );
   }
 
-  // TODO: do this right, this is placeholder
-  @SubscribeMessage('get-definition')
-  async handleGetDefinition(
+  @SubscribeMessage(FactActions.GET_DEFINITIVE_BATCH)
+  async handleFactGetDefinitiveBatch(
     @ConnectedSocket() client: Socket,
     @MessageBody() message: any,
   ) {
-    try {
-      
-      const result = await this.factHandlers.handleFactGetDefinitive(
-        message.payload,
-        client,
-      );
-
-      if (result.length > 0) {
-        const def = result.map((f) => f.full_definition);
-        return toResponse(def, message.id);
-      } else {
-        return toResponse('no definition found', message.id);
-      }
-    } catch (error) {
-      return toErrorResponse(error, message.id);
-    }
+    return this.handleMessage(
+      async (payload) => {
+        const result = await this.factHandlers.handleFactGetDefinitiveBatch(
+          payload,
+          client,
+        );
+        return result;
+      },
+      message,
+      client,
+    );
   }
 
   @SubscribeMessage(FactActions.GET_ALL_RELATED)
@@ -280,16 +350,11 @@ export class ArchivistGateway
     @ConnectedSocket() client: Socket,
     @MessageBody() message: any,
   ) {
-    try {
-      
-      const result = await this.factHandlers.handleGetAllRelated(
-        message.payload,
-        client,
-      );
-      return toResponse(result, message.id);
-    } catch (error) {
-      return toErrorResponse(error, message.id);
-    }
+    return this.handleMessage(
+      (payload) => this.factHandlers.handleGetAllRelated(payload, client),
+      message,
+      client,
+    );
   }
 
   @SubscribeMessage(FactActions.GET_SUBTYPES)
@@ -297,19 +362,11 @@ export class ArchivistGateway
     @ConnectedSocket() client: Socket,
     @MessageBody() message: any,
   ) {
-    try {
-      this.logger.debug(
-        `Handling ${FactActions.GET_SUBTYPES} from ${client.id}`,
-      );
-      
-      const result = await this.factHandlers.handleFactGetSubtypes(
-        message.payload,
-        client,
-      );
-      return toResponse(result, message.id);
-    } catch (error) {
-      return toErrorResponse(error, message.id);
-    }
+    return this.handleMessage(
+      (payload) => this.factHandlers.handleFactGetSubtypes(payload, client),
+      message,
+      client,
+    );
   }
 
   @SubscribeMessage(FactActions.GET_SUBTYPES_CONE)
@@ -317,19 +374,11 @@ export class ArchivistGateway
     @ConnectedSocket() client: Socket,
     @MessageBody() message: any,
   ) {
-    try {
-      this.logger.debug(
-        `Handling ${FactActions.GET_SUBTYPES_CONE} from ${client.id}`,
-      );
-      
-      const result = await this.factHandlers.handleFactGetSubtypesCone(
-        message.payload,
-        client,
-      );
-      return toResponse(result, message.id);
-    } catch (error) {
-      return toErrorResponse(error, message.id);
-    }
+    return this.handleMessage(
+      (payload) => this.factHandlers.handleFactGetSubtypesCone(payload, client),
+      message,
+      client,
+    );
   }
 
   @SubscribeMessage(FactActions.GET_SUPERTYPES)
@@ -337,16 +386,11 @@ export class ArchivistGateway
     @ConnectedSocket() client: Socket,
     @MessageBody() message: any,
   ) {
-    try {
-      
-      const result = await this.factHandlers.handleFactGetSupertypes(
-        message.payload,
-        client,
-      );
-      return toResponse(result, message.id);
-    } catch (error) {
-      return toErrorResponse(error, message.id);
-    }
+    return this.handleMessage(
+      (payload) => this.factHandlers.handleFactGetSupertypes(payload, client),
+      message,
+      client,
+    );
   }
 
   @SubscribeMessage(FactActions.GET_CLASSIFIED)
@@ -354,16 +398,11 @@ export class ArchivistGateway
     @ConnectedSocket() client: Socket,
     @MessageBody() message: any,
   ) {
-    try {
-      
-      const result = await this.factHandlers.handleFactGetClassified(
-        message.payload,
-        client,
-      );
-      return toResponse(result, message.id);
-    } catch (error) {
-      return toErrorResponse(error, message.id);
-    }
+    return this.handleMessage(
+      (payload) => this.factHandlers.handleFactGetClassified(payload, client),
+      message,
+      client,
+    );
   }
 
   @SubscribeMessage(FactActions.VALIDATE)
@@ -371,16 +410,11 @@ export class ArchivistGateway
     @ConnectedSocket() client: Socket,
     @MessageBody() message: any,
   ) {
-    try {
-      
-      const result = await this.factHandlers.handleFactValidate(
-        message.payload,
-        client,
-      );
-      return toResponse(result, message.id);
-    } catch (error) {
-      return toErrorResponse(error, message.id);
-    }
+    return this.handleMessage(
+      (payload) => this.factHandlers.handleFactValidate(payload, client),
+      message,
+      client,
+    );
   }
 
   @SubscribeMessage(FactActions.BATCH_GET)
@@ -388,16 +422,11 @@ export class ArchivistGateway
     @ConnectedSocket() client: Socket,
     @MessageBody() message: any,
   ) {
-    try {
-      
-      const result = await this.factHandlers.handleFactBatchGet(
-        message.payload,
-        client,
-      );
-      return toResponse(result, message.id);
-    } catch (error) {
-      return toErrorResponse(error, message.id);
-    }
+    return this.handleMessage(
+      (payload) => this.factHandlers.handleFactBatchGet(payload, client),
+      message,
+      client,
+    );
   }
 
   @SubscribeMessage(FactActions.COUNT)
@@ -405,17 +434,302 @@ export class ArchivistGateway
     @ConnectedSocket() client: Socket,
     @MessageBody() message: any,
   ) {
-    try {
-      this.logger.debug(`Handling ${FactActions.COUNT} from ${client.id}`);
-      
-      const result = await this.factHandlers.handleFactCount(
-        message.payload,
-        client,
-      );
-      return toResponse(result, message.id);
-    } catch (error) {
-      return toErrorResponse(error, message.id);
-    }
+    return this.handleMessage(
+      (payload) => this.factHandlers.handleFactCount(payload, client),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(FactActions.SUBMIT_FACT)
+  async handleFactSubmitFact(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) => this.factHandlers.handleFactSubmitFact(payload, client),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(FactActions.SUBMIT_BATCH)
+  async handleFactSubmitBatch(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) => this.factHandlers.handleFactSubmitBatch(payload, client),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage('fact:getMetadataUniqueValues')
+  async handleGetFactMetadataUniqueValues(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) => this.factHandlers.handleGetUniqueFactValues(payload, client),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage('fact:getExportPreview')
+  async handleGetExportPreview(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) => this.factHandlers.handleGetExportPreview(payload, client),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage('fact:getFilteredFactsForExport')
+  async handleGetFilteredFactsForExport(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) => this.queryHandlers.handleQueryExecute(payload, client),
+      message,
+      client,
+    );
+  }
+
+  // =====================================================
+  // NEW FACT ENDPOINTS (migrated from FactController)
+  // =====================================================
+
+  @SubscribeMessage(FactActions.GET_CLASSIFICATION_FACT)
+  async handleGetClassificationFact(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) =>
+        this.factHandlers.handleGetClassificationFact(payload, client),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(FactActions.GET_CLASSIFICATION_FACTS)
+  async handleGetClassificationFacts(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) =>
+        this.factHandlers.handleGetClassificationFacts(payload, client),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(FactActions.GET_SPECIALIZATION_HIERARCHY)
+  async handleGetSpecializationHierarchy(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) =>
+        this.factHandlers.handleGetSpecializationHierarchy(payload, client),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(FactActions.GET_SH)
+  async handleGetSH(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) => this.factHandlers.handleGetSH(payload, client),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(FactActions.GET_SPECIALIZATION_FACT)
+  async handleGetSpecializationFact(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) =>
+        this.factHandlers.handleGetSpecializationFact(payload, client),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(FactActions.GET_SPECIALIZATION_FACTS)
+  async handleGetSpecializationFacts(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) =>
+        this.factHandlers.handleGetSpecializationFacts(payload, client),
+      message,
+      client,
+    );
+  }
+
+  // @SubscribeMessage(FactActions.GET_SPECIALIZATION_FACT)
+  @SubscribeMessage(FactActions.GET_QUALIFICATION_FACT)
+  async handleGetQualificationFact(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) =>
+        this.factHandlers.handleGetQualificationFact(payload, client),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(FactActions.GET_QUALIFICATIONS)
+  async handleGetQualifications(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) => this.factHandlers.handleGetQualifications(payload, client),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(FactActions.GET_SYNONYMS)
+  async handleGetSynonyms(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) => this.factHandlers.handleGetSynonyms(payload, client),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(FactActions.GET_INVERSES)
+  async handleGetInverses(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) => this.factHandlers.handleGetInverses(payload, client),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(FactActions.GET_FACTS_ABOUT_KIND)
+  async handleGetFactsAboutKind(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) => this.factHandlers.handleGetFactsAboutKind(payload, client),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(FactActions.GET_FACTS_ABOUT_INDIVIDUAL)
+  async handleGetFactsAboutIndividual(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) =>
+        this.factHandlers.handleGetFactsAboutIndividual(payload, client),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(FactActions.GET_FACTS_ABOUT_RELATION)
+  async handleGetFactsAboutRelation(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) =>
+        this.factHandlers.handleGetFactsAboutRelation(payload, client),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(FactActions.GET_FACTS_RELATING_ENTITIES)
+  async handleGetFactsRelatingEntities(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) =>
+        this.factHandlers.handleGetFactsRelatingEntities(payload, client),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(FactActions.DELETE_BATCH)
+  async handleDeleteBatch(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) => this.factHandlers.handleDeleteBatch(payload, client),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(FactActions.GET_RELATED_SUBTYPES_CONE)
+  async handleGetRelatedSubtypesCone(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) =>
+        this.factHandlers.handleGetRelatedSubtypesCone(payload, client),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(FactActions.RELATE_BY_TRIPLE)
+  async handleRelateByTriple(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) => this.factHandlers.handleRelateByTriple(payload, client),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(FactActions.UNRELATE_BY_TRIPLE)
+  async handleUnrelateByTriple(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) => this.factHandlers.handleUnrelateByTriple(payload, client),
+      message,
+      client,
+    );
   }
 
   // =====================================================
@@ -427,20 +741,11 @@ export class ArchivistGateway
     @ConnectedSocket() client: Socket,
     @MessageBody() message: any,
   ) {
-    try {
-      this.logger.debug(
-        `Handling ${KindActions.LIST} from ${client.id}:`,
-        message,
-      );
-      
-      const result = await this.kindHandlers.handleKindsList(
-        message.payload,
-        client,
-      );
-      return toResponse(result, message.id);
-    } catch (error) {
-      return toErrorResponse(error, message.id);
-    }
+    return this.handleMessage(
+      (payload) => this.kindHandlers.handleKindsList(payload, client),
+      message,
+      client,
+    );
   }
 
   // =====================================================
@@ -452,22 +757,25 @@ export class ArchivistGateway
     @ConnectedSocket() client: Socket,
     @MessageBody() message: any,
   ) {
-    try {
-      this.logger.debug(
-        `Handling ${LineageActions.GET} from ${client.id}:`,
-        message,
-      );
-      
-      const result = await this.lineageHandlers.handleLineageGet(
-        message.payload,
-        client,
-      );
-      return toResponse(result, message.id);
-    } catch (error) {
-      return toErrorResponse(error, message.id);
-    }
+    return this.handleMessage(
+      (payload) => this.lineageHandlers.handleLineageGet(payload, client),
+      message,
+      client,
+    );
   }
 
+  @SubscribeMessage(LineageActions.GET_CORE_SAMPLE)
+  async handleLineageGetCoreSample(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) =>
+        this.lineageHandlers.handleLineageGetCoreSample(payload, client),
+      message,
+      client,
+    );
+  }
   // =====================================================
   // QUERY SERVICE
   // =====================================================
@@ -477,20 +785,14 @@ export class ArchivistGateway
     @ConnectedSocket() client: Socket,
     @MessageBody() message: any,
   ) {
-    try {
-      
-      this.logger.debug(
-        `Handling ${QueryActions.EXECUTE} from ${client.id}:`,
-        message.payload,
-      );
-      const result = await this.queryHandlers.handleQueryExecute(
-        message,
-        client,
-      );
-      return toResponse(result, message.id);
-    } catch (error) {
-      return toErrorResponse(error, message.id);
-    }
+    return this.handleMessage(
+      // Note: QueryHandlers expect the full message, not just payload
+      async (payload) => {
+        return await this.queryHandlers.handleQueryExecute(payload, client);
+      },
+      message,
+      client,
+    );
   }
 
   @SubscribeMessage(QueryActions.VALIDATE)
@@ -498,20 +800,12 @@ export class ArchivistGateway
     @ConnectedSocket() client: Socket,
     @MessageBody() message: any,
   ) {
-    try {
-      
-      this.logger.debug(
-        `Handling ${QueryActions.VALIDATE} from ${client.id}:`,
-        message.payload,
-      );
-      const result = await this.queryHandlers.handleQueryValidate(
-        message,
-        client,
-      );
-      return toResponse(result, message.id);
-    } catch (error) {
-      return toErrorResponse(error, message.id);
-    }
+    return this.handleMessage(
+      // Note: QueryHandlers expect the full message, not just payload
+      (payload) => this.queryHandlers.handleQueryValidate(payload, client),
+      message,
+      client,
+    );
   }
 
   @SubscribeMessage(QueryActions.PARSE)
@@ -519,20 +813,11 @@ export class ArchivistGateway
     @ConnectedSocket() client: Socket,
     @MessageBody() message: any,
   ) {
-    try {
-      
-      this.logger.debug(
-        `Handling ${QueryActions.PARSE} from ${client.id}:`,
-        message.payload,
-      );
-      const result = await this.queryHandlers.handleQueryParse(
-        message.payload,
-        client,
-      );
-      return toResponse(result, message.id);
-    } catch (error) {
-      return toErrorResponse(error, message.id);
-    }
+    return this.handleMessage(
+      (payload) => this.queryHandlers.handleQueryParse(payload, client),
+      message,
+      client,
+    );
   }
 
   // =====================================================
@@ -544,23 +829,11 @@ export class ArchivistGateway
     @ConnectedSocket() client: Socket,
     @MessageBody() message: any,
   ) {
-    try {
-      
-      this.logger.debug(
-        `Handling ${SearchActions.GENERAL} from ${client.id}:`,
-        message,
-      );
-      const result = await this.searchHandlers.handleGeneralSearch(
-        message.payload,
-        client,
-      );
-      this.logger.debug(
-        `Found ${result.facts.length} search results for ${SearchActions.GENERAL}`,
-      );
-      return toResponse(result, message.id);
-    } catch (error) {
-      return toErrorResponse(error, message.id);
-    }
+    return this.handleMessage(
+      (payload) => this.searchHandlers.handleGeneralSearch(payload, client),
+      message,
+      client,
+    );
   }
 
   @SubscribeMessage(SearchActions.INDIVIDUAL)
@@ -568,20 +841,11 @@ export class ArchivistGateway
     @ConnectedSocket() client: Socket,
     @MessageBody() message: any,
   ) {
-    try {
-      
-      this.logger.debug(
-        `Handling ${SearchActions.INDIVIDUAL} from ${client.id}:`,
-        message.payload,
-      );
-      const result = await this.searchHandlers.handleIndividualSearch(
-        message.payload,
-        client,
-      );
-      return toResponse(result, message.id);
-    } catch (error) {
-      return toErrorResponse(error, message.id);
-    }
+    return this.handleMessage(
+      (payload) => this.searchHandlers.handleIndividualSearch(payload, client),
+      message,
+      client,
+    );
   }
 
   @SubscribeMessage(SearchActions.KIND)
@@ -589,20 +853,11 @@ export class ArchivistGateway
     @ConnectedSocket() client: Socket,
     @MessageBody() message: any,
   ) {
-    try {
-      
-      this.logger.debug(
-        `Handling ${SearchActions.KIND} from ${client.id}:`,
-        message.payload,
-      );
-      const result = await this.searchHandlers.handleKindSearch(
-        message.payload,
-        client,
-      );
-      return toResponse(result, message.id);
-    } catch (error) {
-      return toErrorResponse(error, message.id);
-    }
+    return this.handleMessage(
+      (payload) => this.searchHandlers.handleKindSearch(payload, client),
+      message,
+      client,
+    );
   }
 
   @SubscribeMessage(SearchActions.EXECUTE)
@@ -610,20 +865,12 @@ export class ArchivistGateway
     @ConnectedSocket() client: Socket,
     @MessageBody() message: any,
   ) {
-    try {
-      
-      this.logger.debug(
-        `Handling ${SearchActions.EXECUTE} from ${client.id}:`,
-        message,
-      );
-      const result = await this.searchHandlers.handleExecuteSearch(
-        message,
-        client,
-      );
-      return toResponse(result, message.id);
-    } catch (error) {
-      return toErrorResponse(error, message.id);
-    }
+    return this.handleMessage(
+      // Note: SearchHandlers expect the full message, not just payload
+      () => this.searchHandlers.handleExecuteSearch(message, client),
+      message,
+      client,
+    );
   }
 
   @SubscribeMessage(SearchActions.UID)
@@ -631,20 +878,11 @@ export class ArchivistGateway
     @ConnectedSocket() client: Socket,
     @MessageBody() message: any,
   ) {
-    try {
-      
-      this.logger.debug(
-        `Handling ${SearchActions.UID} from ${client.id}:`,
-        message,
-      );
-      const result = await this.searchHandlers.handleUidSearch(
-        message.payload,
-        client,
-      );
-      return toResponse(result, message.id);
-    } catch (error) {
-      return toErrorResponse(error, message.id);
-    }
+    return this.handleMessage(
+      (payload) => this.searchHandlers.handleUidSearch(payload, client),
+      message,
+      client,
+    );
   }
 
   // =====================================================
@@ -656,21 +894,15 @@ export class ArchivistGateway
     @ConnectedSocket() client: Socket,
     @MessageBody() message: any,
   ) {
-    try {
-      
-      this.logger.debug(
-        `Handling ${SpecializationActions.SPECIALIZATION_FACT_GET} from ${client.id}:`,
-        message,
-      );
-      const result =
-        await this.specializationHandlers.handleSpecializationFactGet(
-          message.payload,
+    return this.handleMessage(
+      (payload) =>
+        this.specializationHandlers.handleSpecializationFactGet(
+          payload,
           client,
-        );
-      return toResponse(result, message.id);
-    } catch (error) {
-      return toErrorResponse(error, message.id);
-    }
+        ),
+      message,
+      client,
+    );
   }
 
   @SubscribeMessage(SpecializationActions.SPECIALIZATION_HIERARCHY_GET)
@@ -678,20 +910,14 @@ export class ArchivistGateway
     @ConnectedSocket() client: Socket,
     @MessageBody() message: any,
   ) {
-    try {
-      
-      this.logger.debug(
-        `Handling ${SpecializationActions.SPECIALIZATION_HIERARCHY_GET} from ${client.id}:`,
-        message.payload,
-      );
-      const result =
-        await this.specializationHandlers.handleSpecializationHierarchyGet(
-          message.payload,
+    return this.handleMessage(
+      (payload) =>
+        this.specializationHandlers.handleSpecializationHierarchyGet(
+          payload,
           client,
-        );
-      return toResponse(result, message.id);
-    } catch (error) {
-      return toErrorResponse(error, message.id);
-    }
+        ),
+      message,
+      client,
+    );
   }
 }

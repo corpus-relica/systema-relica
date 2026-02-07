@@ -7,32 +7,38 @@ import { SubmissionMessage, WsResponse } from '../types/websocket.types';
 export class SubmissionHandlers {
   constructor(private readonly submissionService: SubmissionService) {}
 
-  async handleSubmissionSubmit(data: SubmissionMessage, client: Socket): Promise<WsResponse> {
+  async handleSubmissionSubmit(
+    data: SubmissionMessage,
+    client: Socket,
+  ): Promise<WsResponse> {
     try {
       const result = await this.submissionService.submitBinaryFacts(data.facts);
       return {
         event: 'submission:completed',
-        data: result
+        data: result,
       };
     } catch (error) {
       return {
         event: 'submission:error',
-        data: { message: error.message }
+        data: { message: error.message },
       };
     }
   }
 
-  async handleSubmissionBatch(data: SubmissionMessage, client: Socket): Promise<WsResponse> {
+  async handleSubmissionBatch(
+    data: SubmissionMessage,
+    client: Socket,
+  ): Promise<WsResponse> {
     try {
       const result = await this.submissionService.submitBinaryFacts(data.facts);
       return {
         event: 'submission:batch:completed',
-        data: result
+        data: result,
       };
     } catch (error) {
       return {
         event: 'submission:error',
-        data: { message: error.message }
+        data: { message: error.message },
       };
     }
   }

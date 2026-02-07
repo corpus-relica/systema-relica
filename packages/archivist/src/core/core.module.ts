@@ -1,0 +1,36 @@
+import { Module } from '@nestjs/common';
+import { CacheService } from '../cache/cache.service';
+import { GellishBaseService } from '../gellish-base/gellish-base.service';
+import { LinearizationService } from '../linearization/linearization.service';
+import { SubmissionService } from '../submission/submission.service';
+import { ConceptService } from '../concept/concept.service';
+import { GraphModule } from '../graph/graph.module';
+import { UIDModule } from '../uid/uid.module';
+
+/**
+ * CoreModule manages circular dependencies between core services.
+ * These services have complex interdependencies that require careful management.
+ */
+@Module({
+  imports: [GraphModule, UIDModule],
+  providers: [
+    CacheService,
+    GellishBaseService,
+    {
+      provide: 'LinearizationService',
+      useClass: LinearizationService,
+    },
+    LinearizationService, // Also provide directly for services that import it by class name
+    SubmissionService,
+    ConceptService,
+  ],
+  exports: [
+    CacheService,
+    GellishBaseService,
+    'LinearizationService',
+    LinearizationService,
+    SubmissionService,
+    ConceptService,
+  ],
+})
+export class CoreModule {}

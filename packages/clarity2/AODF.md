@@ -1,0 +1,426 @@
+# Clarity2 Service - AODF Documentation
+
+Domains-first semantic modeling service implementing the Gellish Ontological Modelling Language with clear architectural boundaries and primitive-based temporal handling.
+
+## Service Identity
+
+**Service Name**: Clarity2  
+**Port**: 3007  
+**Mental Model**: "The Semantic Layer" - Domain-driven semantic modeling with primitive-based instancing  
+**Dependencies**: Archivist (WebSocket)  
+**Database Access**: None (service-mediated through Archivist)  
+
+## Purpose & Scope
+
+Clarity2 provides semantic model operations and entity classification using a domains-first architecture. The service organizes functionality by semantic domains (physical-object, aspect, role, relation, occurrence) with temporal entities implemented as instancing primitives rather than separate domains.
+
+### Architectural Principles
+- **Domains-First Structure**: Clear separation by semantic domain, not technical layers
+- **Primitive-Based Temporal**: Point-in-time and period-in-time as foundational building blocks
+- **Orchestration Pattern**: Central coordination of domain services
+- **Gateway Abstraction**: Clean WebSocket API with contract validation
+
+## Architecture Overview
+
+### Directory Structure
+
+```
+packages/clarity2/
+├── src/
+│   ├── main.ts                           # NestJS bootstrap (port 3007)
+│   ├── app.module.ts                     # Root module configuration
+│   │
+│   ├── foundation/                       # Core services and primitives
+│   │   ├── foundation.module.ts
+│   │   ├── core/
+│   │   │   └── archivist/               # Archivist service integration
+│   │   │       └── archivist.service.ts
+│   │   └── primitives/
+│   │       ├── relational/              # Relational primitives (facts, classifications)
+│   │       │   ├── binary-fact.primitive.ts
+│   │       │   └── classification.primitive.ts
+│   │       └── instancing/              # Instancing primitives
+│   │           ├── collection.primitive.ts
+│   │           ├── date.primitive.ts
+│   │           ├── point-in-time.primitive.ts    # Temporal primitive
+│   │           └── period-in-time.primitive.ts   # Temporal primitive
+│   │
+│   ├── domains/                         # Business domains
+│   │   ├── domains.module.ts
+│   │   ├── physical-object/
+│   │   │   ├── shared/                  # Cross-order utilities
+│   │   │   ├── definition/              # Definition order operations
+│   │   │   │   ├── physical-object-reader.service.ts
+│   │   │   │   └── physical-object-writer.service.ts
+│   │   │   ├── knowledge/               # Knowledge order (future)
+│   │   │   └── requirements/            # Requirements order (future)
+│   │   ├── aspect/
+│   │   │   ├── definition/
+│   │   │   │   ├── aspect-reader.service.ts
+│   │   │   │   └── aspect-writer.service.ts
+│   │   │   └── shared/
+│   │   ├── role/
+│   │   │   └── definition/
+│   │   ├── relation/
+│   │   │   └── definition/
+│   │   └── occurrence/
+│   │       └── definition/
+│   │           ├── occurrence-reader.service.ts
+│   │           └── occurrence-writer.service.ts  # Uses temporal primitives
+│   │
+│   ├── orchestration/                   # Service coordination
+│   │   ├── orchestration.module.ts
+│   │   ├── fact-orchestration.service.ts
+│   │   ├── readers/
+│   │   │   └── model-reader-orchestrator.service.ts
+│   │   └── writers/
+│   │       └── model-writer-orchestrator.service.ts
+│   │
+│   ├── gateway/                         # WebSocket API layer
+│   │   ├── gateway.module.ts
+│   │   ├── events.gateway.ts            # Main WebSocket gateway
+│   │   └── handlers/
+│   │       ├── model-gateway.handler.ts
+│   │       └── fact-gateway.handler.ts
+│   │
+│   ├── model-retrieval/                 # Legacy compatibility
+│   │   └── model-retrieval.service.ts
+│   │
+│   ├── validation/                      # Cross-cutting validation
+│   │   ├── model-validation.service.ts
+│   │   └── model-type-detector.service.ts
+│   │
+│   ├── types/                           # Type definitions
+│   │   ├── base-entity.ts
+│   │   ├── semantic-models.ts
+│   │   └── temporal.types.ts
+│   │
+│   └── constants/
+│       └── index.ts                     # UIDs and business constants
+│
+└── test/
+    ├── unit/
+    │   ├── foundation/
+    │   │   └── primitives/
+    │   │       ├── relational/
+    │   │       └── instancing/
+    │   │           ├── point-in-time.spec.ts
+    │   │           └── period-in-time.spec.ts
+    │   ├── domains/
+    │   │   ├── physical-object/
+    │   │   ├── aspect/
+    │   │   ├── occurrence/
+    │   │   │   └── occurrence-temporal.spec.ts
+    │   │   └── [other domains]/
+    │   ├── orchestration/
+    │   └── gateway/
+    ├── integration/
+    └── e2e/
+        └── temporal-workflows.spec.ts
+```
+
+## Domain Architecture
+
+### Foundation Layer
+
+**Purpose**: Provides core services and primitive building blocks
+
+#### Core Services
+- **ArchivistService**: WebSocket client for data persistence
+  - Location: `foundation/core/archivist/archivist.service.ts`
+  - Handles all Neo4j/PostgreSQL operations via Archivist service
+
+#### Primitives
+- **Relational Primitives**: Binary facts, classifications, specializations
+- **Instancing Primitives**: Collections, dates, temporal entities
+  - **Point-in-Time**: Instant temporal references (meetings, events)
+  - **Period-in-Time**: Duration temporal references (projects, phases)
+
+### Domain Services
+
+Each domain follows a consistent pattern:
+```typescript
+interface DomainStructure {
+  shared/          // Cross-order utilities and helpers
+  definition/      // Definition order operations (readers/writers)
+  knowledge/       // Knowledge order operations (future)
+  requirements/    // Requirements order operations (future)
+}
+```
+
+#### Physical Object Domain
+- **Readers**: Retrieve physical object models, hierarchies, relationships
+- **Writers**: Generate facts for physical objects and their properties
+- **Integration**: Works with aspects, roles, and parts
+
+#### Aspect Domain
+- **Purpose**: Handles qualities, properties, and characteristics
+- **Operations**: Create/retrieve aspect models and classifications
+
+#### Role Domain
+- **Purpose**: Manages roles and involvements
+- **Operations**: Role assignment, involvement tracking
+
+#### Relation Domain
+- **Purpose**: Binary and n-ary relationships
+- **Operations**: Relation creation, validation, traversal
+
+#### Occurrence Domain
+- **Purpose**: Events, activities, and happenings
+- **Temporal Integration**: Uses point-in-time and period-in-time primitives
+- **Operations**: Event creation with temporal references
+
+### Orchestration Layer
+
+**Purpose**: Coordinates operations across domains
+
+```typescript
+// Example orchestration flow
+FactOrchestrationService.createModel(model):
+  1. Detect model type (physical-object, occurrence, etc.)
+  2. Validate model structure
+  3. Route to appropriate domain writer
+  4. Handle temporal primitives if needed
+  5. Coordinate fact generation
+  6. Return unified result
+```
+
+### Gateway Layer
+
+**Purpose**: WebSocket API and contract validation
+
+```typescript
+// Gateway handles WebSocket messages
+@SubscribeMessage(ClarityActions.CREATE_MODEL)
+handleCreateModel(client: Socket, data: CreateModelRequest):
+  1. Validate against WebSocket contract
+  2. Call orchestration service
+  3. Format response per contract
+  4. Emit response or error
+```
+
+## Temporal Architecture
+
+### Temporal as Primitives (Not Domains)
+
+Temporal entities are **instancing primitives**, not business domains:
+
+```typescript
+// Occurrence uses temporal primitives
+class OccurrenceWriterService {
+  constructor(
+    private pointInTime: PointInTimePrimitive,
+    private periodInTime: PeriodInTimePrimitive
+  ) {}
+
+  async create(occurrence: OccurrenceModel) {
+    // Create occurrence facts
+    const occurrenceFacts = this.generateOccurrenceFacts(occurrence);
+    
+    // Create temporal primitive if needed
+    if (occurrence.temporal_data?.start && occurrence.temporal_data?.end) {
+      const period = this.periodInTime.create(
+        occurrence.temporal_data.start,
+        occurrence.temporal_data.end
+      );
+      const temporalFact = this.periodInTime.toFact(period);
+      // Link occurrence to temporal primitive
+    }
+  }
+}
+```
+
+### Benefits of Primitive Approach
+- **Simplicity**: No cross-domain coordination for temporal
+- **Reusability**: Any domain can use temporal primitives
+- **Clear boundaries**: Temporal logic isolated in primitives
+- **Performance**: Direct primitive operations, no routing overhead
+
+## WebSocket API
+
+### Contract-First Design
+
+All WebSocket operations defined in `@relica/websocket-contracts`:
+
+```typescript
+// Model operations
+ClarityActions.CREATE_MODEL: 'model/create'
+ClarityActions.GET_MODEL: 'model/get'
+ClarityActions.UPDATE_MODEL: 'model/update'
+ClarityActions.DELETE_MODEL: 'model/delete'
+ClarityActions.VALIDATE_MODEL: 'model/validate'
+ClarityActions.PREVIEW_MODEL: 'model/preview'
+
+// Batch operations
+ClarityActions.CREATE_MODEL_BATCH: 'model/create-batch'
+ClarityActions.GET_MODEL_BATCH: 'model/get-batch'
+
+// Fact operations  
+FactActions.SUBMIT_FACT: 'facts/submit-fact'
+FactActions.SUBMIT_BATCH: 'facts/submit-batch'
+```
+
+### Message Flow
+
+```
+Client → Portal → Clarity2 Gateway → Orchestration → Domain → Foundation → Archivist
+                     ↑                                              ↓
+                     └──────────── Response ←──────────────────────┘
+```
+
+## Development Patterns
+
+### Adding New Domain
+
+1. Create domain directory structure:
+```bash
+mkdir -p src/domains/new-domain/{shared,definition,knowledge,requirements}
+```
+
+2. Implement readers and writers:
+```typescript
+// definition/new-domain-reader.service.ts
+@Injectable()
+export class NewDomainReaderService {
+  constructor(private archivist: ArchivistService) {}
+  // Implementation
+}
+```
+
+3. Register in domains.module.ts
+4. Add orchestration routing
+5. Create gateway handlers
+6. Add tests
+
+### Using Temporal Primitives
+
+```typescript
+// Any domain can use temporal primitives
+import { PointInTimePrimitive, PeriodInTimePrimitive } from '@foundation/primitives/instancing';
+
+// Create instant
+const meeting = this.pointInTime.create('2025-01-14T10:00:00Z');
+
+// Create duration  
+const sprint = this.periodInTime.create(
+  '2025-01-14T00:00:00Z',
+  '2025-01-28T00:00:00Z'
+);
+
+// Convert to facts
+const meetingFact = this.pointInTime.toFact(meeting);
+const sprintFact = this.periodInTime.toFact(sprint);
+```
+
+## Testing Strategy
+
+### Test Organization
+
+```
+test/
+├── unit/           # Isolated component tests
+├── integration/    # Cross-service integration
+└── e2e/           # Full workflow tests
+```
+
+### Coverage Requirements
+- Unit tests: >90% coverage per domain
+- Integration: All orchestration paths
+- E2E: Critical user workflows
+
+### Temporal Testing Focus
+- Primitive operations (create, validate, toFact)
+- Domain integration (occurrence + temporal)
+- No cross-temporal domain complexity (simplified)
+
+## Configuration
+
+### Environment Variables
+```bash
+CLARITY2_PORT=3007
+ARCHIVIST_HOST=localhost
+ARCHIVIST_PORT=3000
+NODE_ENV=development
+LOG_LEVEL=debug
+```
+
+### Service Dependencies
+- **Runtime**: Archivist service must be running
+- **Development**: Docker containers for databases
+- **Testing**: Mock Archivist for unit tests
+
+## Troubleshooting
+
+### Common Issues
+
+| Issue | Solution |
+|-------|----------|
+| WebSocket connection failed | Check Archivist is running on port 3000 |
+| Temporal validation errors | Verify timestamp formats (ISO 8601) |
+| Domain not found | Check domain registration in domains.module.ts |
+| Contract validation failed | Update @relica/websocket-contracts version |
+
+### Debug Patterns
+
+```typescript
+// Enable detailed logging
+@Injectable()
+export class DomainService {
+  private readonly logger = new Logger(DomainService.name);
+  
+  async operation() {
+    this.logger.debug('Input', { data });
+    // ... operation
+    this.logger.debug('Output', { result });
+  }
+}
+```
+
+## Performance Considerations
+
+### Optimization Points
+- **Primitive caching**: Reuse temporal primitive instances
+- **Batch operations**: Use fact batching for multiple entities
+- **Lazy loading**: Load domain services on demand
+- **Connection pooling**: Reuse WebSocket connections
+
+### Benchmarks
+- Point-in-time creation: <10ms
+- Period-in-time creation: <10ms  
+- Occurrence with temporal: <50ms
+- Model retrieval: <30ms
+- Batch operations: Linear scaling
+
+## Migration Notes
+
+### From Old Clarity Structure
+1. Temporal services → Temporal primitives
+2. Service modules → Domain modules
+3. Direct routing → Orchestration pattern
+4. Mixed concerns → Clear domain boundaries
+
+### Backward Compatibility
+- Legacy endpoints maintained in gateway
+- Model retrieval service for compatibility
+- Validation service wraps domain validators
+
+## Future Enhancements
+
+### Planned Features
+- Knowledge order implementation per domain
+- Requirements order for each domain
+- Advanced temporal reasoning
+- Graph-based model traversal
+- Caching layer for frequent queries
+
+### Architecture Evolution
+- Event sourcing for model changes
+- CQRS for read/write separation
+- GraphQL gateway option
+- Microservice extraction readiness
+
+---
+
+*Last Updated: 2025-01-14*  
+*Architecture: Domains-First with Primitive-Based Temporals*  
+*Version: 2.0.0*

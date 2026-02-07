@@ -1,30 +1,42 @@
-import { Injectable, Logger } from "@nestjs/common";
+import { Injectable } from "@nestjs/common";
 import {
   ConnectedSocket,
   MessageBody,
-  OnGatewayConnection,
-  OnGatewayDisconnect,
   SubscribeMessage,
   WebSocketGateway,
   WebSocketServer,
 } from "@nestjs/websockets";
-import { ArchivistSocketClient } from "@relica/websocket-clients";
+import { ArchivistSocketClient, ClaritySocketClient } from "@relica/websocket-clients";
 import {
   ClearEntitiesRequestSchema,
+  ClarityActions,
   DeleteEntityRequestSchema,
   DeleteFactRequestSchema,
+  EntityActions,
+  ExecuteQueryRequestSchema,
+  ExecuteSearchRequestSchema,
+  FactActions,
+  GetCollectionsRequestSchema,
   GetSpecializationHierarchyRequestSchema,
   LoadEntitiesRequestSchema,
   LoadEntityRequestSchema,
   LoadSpecializationHierarchyRequestSchema,
   LoadSubtypesConeRequestSchema,
+  NOUSActions,
   PortalUserActions,
+  PrismActions,
   SelectEntityRequestSchema,
+  SelectFactRequestSchema,
   UnloadEntitiesRequestSchema,
   UnloadEntityRequestSchema,
   UnloadSubtypesConeRequestSchema,
-  createTargetedBroadcast,
+  ValidateQueryRequestSchema,
 } from "@relica/websocket-contracts";
+import {
+  BaseGateway,
+  createTargetedBroadcast,
+  WebSocketErrors,
+} from "@relica/websocket-contracts/server";
 import { Server, Socket } from "socket.io";
 import { ApertureWebSocketClientService } from "../shared/services/aperture-websocket-client.service";
 import { NousWebSocketClientService } from "../shared/services/nous-websocket-client.service";
@@ -40,18 +52,18 @@ interface ConnectedClient {
 }
 
 @Injectable()
-@WebSocketGateway({
-  cors: {
-    origin: true,
-    credentials: true,
-  },
-  transports: ["websocket"],
-})
-export class PortalGateway implements OnGatewayConnection, OnGatewayDisconnect {
+@WebSocketGateway(
+  BaseGateway.createGatewayConfig({
+    cors: {
+      origin: true,
+      credentials: true,
+    },
+  }),
+)
+export class PortalGateway extends BaseGateway {
   @WebSocketServer()
   server: Server;
 
-  private readonly logger = new Logger(PortalGateway.name);
   private connectedClients = new Map<string, ConnectedClient>();
   private socketTokens = new Map<
     string,
@@ -63,22 +75,23 @@ export class PortalGateway implements OnGatewayConnection, OnGatewayDisconnect {
     private readonly shutterClient: ShutterRestClientService,
     private readonly nousClient: NousWebSocketClientService,
     private readonly prismClient: PrismWebSocketClientService,
-    private readonly archivistClient: ArchivistSocketClient
+    private readonly archivistClient: ArchivistSocketClient,
+    private readonly clarityClient: ClaritySocketClient,
   ) {
+    super("Portal");
     // Set up the broadcast forwarding after initialization
     this.prismClient.setPortalGateway(this);
     this.apertureClient.setPortalGateway(this);
     this.nousClient.setPortalGateway(this);
   }
 
-  // Binary serialization methods are now provided by shared utilities
-
-  handleConnection(client: Socket) {
-    this.logger.log(`Client connected: ${client.id}`);
+  // Override connection handling for auth tracking
+  protected onClientConnect(client: Socket): void {
+    // Let base class handle the connection
+    // Portal-specific auth will be handled in auth handlers
   }
 
-  handleDisconnect(client: Socket) {
-    this.logger.log(`Client disconnected: ${client.id}`);
+  protected onClientDisconnect(client: Socket): void {
     this.connectedClients.delete(client.id);
   }
 
@@ -87,7 +100,7 @@ export class PortalGateway implements OnGatewayConnection, OnGatewayDisconnect {
   }
 
   private async validateJWT(
-    jwt: string
+    jwt: string,
   ): Promise<{ userId: string; user: any } | null> {
     try {
       const validationResult = await this.shutterClient.validateToken(jwt);
@@ -104,6 +117,14 @@ export class PortalGateway implements OnGatewayConnection, OnGatewayDisconnect {
     }
   }
 
+  private requireAuth(client: Socket): ConnectedClient {
+    const clientData = this.connectedClients.get(client.id);
+    if (!clientData) {
+      throw WebSocketErrors.unauthorized("Not authenticated");
+    }
+    return clientData;
+  }
+
   private broadcastToEnvironment(environmentId: string, message: any) {
     const targetClients = [];
     for (const [clientId, clientData] of this.connectedClients) {
@@ -117,1194 +138,1684 @@ export class PortalGateway implements OnGatewayConnection, OnGatewayDisconnect {
   @SubscribeMessage("auth")
   async handleAuth(
     @ConnectedSocket() client: Socket,
-    @MessageBody() rawMessage: any
-  ): Promise<any> {
-    try {
-      const message = rawMessage;
-      const { jwt } = message.payload;
-      const authResult = await this.validateJWT(jwt);
-      if (!authResult) {
-        const error = new Error("Invalid JWT");
-        this.logger.error("Auth validation failed", error);
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const jwt = payload?.jwt;
+        if (!jwt) {
+          throw WebSocketErrors.badRequest("JWT is required");
+        }
+
+        const authResult = await this.validateJWT(jwt);
+        if (!authResult) {
+          throw WebSocketErrors.unauthorized("Invalid JWT");
+        }
+
+        const socketToken = this.generateSocketToken();
+        this.socketTokens.set(socketToken, {
+          userId: authResult.userId,
+          createdAt: Date.now(),
+        });
+
+        this.connectedClients.set(client.id, {
+          userId: authResult.userId,
+          socketToken,
+          socket: client,
+        });
+
         return {
-          error: error.message,
-          id: message.id,
-          success: false,
-          timestamp: Date.now(),
+          token: socketToken,
+          userId: authResult.userId,
+          user: authResult.user,
+          clientId: client.id,
         };
-      }
-
-      const socketToken = this.generateSocketToken();
-      this.socketTokens.set(socketToken, {
-        userId: authResult.userId,
-        createdAt: Date.now(),
-      });
-
-      this.connectedClients.set(client.id, {
-        userId: authResult.userId,
-        socketToken,
-        socket: client,
-      });
-
-      const data = {
-        token: socketToken,
-        userId: authResult.userId,
-        user: authResult.user,
-        clientId: client.id,
-      };
-      return {
-        data,
-        id: message.id,
-        success: true,
-        timestamp: Date.now(),
-      };
-    } catch (error) {
-      this.logger.error("Auth error:", error);
-      return {
-        error: error.message,
-        id: rawMessage.id || "unknown",
-        success: false,
-        timestamp: Date.now(),
-      };
-    }
+      },
+      message,
+      client,
+    );
   }
 
   @SubscribeMessage("guest-auth")
   async handleGuestAuth(
     @ConnectedSocket() client: Socket,
-    @MessageBody() message: any
-  ): Promise<any> {
-    try {
-      const socketToken = this.generateSocketToken();
-      const guestId = "guest-user";
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async () => {
+        const socketToken = this.generateSocketToken();
+        const guestId = "guest-user";
 
-      this.socketTokens.set(socketToken, {
-        userId: guestId,
-        createdAt: Date.now(),
-        isGuest: true,
-      });
+        this.socketTokens.set(socketToken, {
+          userId: guestId,
+          createdAt: Date.now(),
+          isGuest: true,
+        });
 
-      this.connectedClients.set(client.id, {
-        userId: guestId,
-        socketToken,
-        isGuest: true,
-        socket: client,
-      });
+        this.connectedClients.set(client.id, {
+          userId: guestId,
+          socketToken,
+          isGuest: true,
+          socket: client,
+        });
 
-      const data = {
-        token: socketToken,
-        userId: guestId,
-      };
-      return {
-        data,
-        id: message.id,
-        success: true,
-        timestamp: Date.now(),
-      };
-    } catch (error) {
-      this.logger.error("Guest auth error:", error);
-      return {
-        error: error.message,
-        id: message.id,
-        success: false,
-        timestamp: Date.now(),
-      };
-    }
+        return {
+          token: socketToken,
+          userId: guestId,
+        };
+      },
+      message,
+      client,
+    );
   }
 
   @SubscribeMessage("ping")
-  async handlePing(
-    @ConnectedSocket() client: Socket,
-    @MessageBody() message: any
-  ): Promise<any> {
-    try {
-      const data = {
-        message: "Pong",
-        timestamp: Date.now(),
-      };
-      return {
-        data,
-        id: message.id,
-        success: true,
-        timestamp: Date.now(),
-      };
-    } catch (error) {
-      this.logger.error("Ping failed", error);
-      return {
-        error: error.message,
-        id: message.id,
-        success: false,
-        timestamp: Date.now(),
-      };
-    }
+  handlePing(@ConnectedSocket() client: Socket) {
+    return super.handlePing(client);
   }
 
   @SubscribeMessage(PortalUserActions.SELECT_ENTITY)
   async handleSelectEntity(
     @ConnectedSocket() client: Socket,
-    @MessageBody() rawMessage: any
-  ): Promise<any> {
-    try {
-      const message = rawMessage;
-      const payload = message.payload;
-      // Validate payload
-      const validation = SelectEntityRequestSchema.safeParse(payload);
-      if (!validation.success) {
-        const error = new Error(
-          `Invalid payload format: ${validation.error.issues.map((i) => i.message).join(", ")}`
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        // Validate payload
+        const validation = SelectEntityRequestSchema.safeParse(payload);
+        if (!validation.success) {
+          throw WebSocketErrors.validation(
+            `Invalid payload format: ${validation.error.issues.map((i) => i.message).join(", ")}`,
+          );
+        }
+
+        const clientData = this.requireAuth(client);
+        const environmentId = payload.environmentId || "1";
+
+        await this.apertureClient.selectEntity(
+          payload.userId,
+          environmentId,
+          payload.uid,
         );
-        this.logger.error("Select entity validation failed", error);
-        return {
-          error: error.message,
-          id: message.id,
-          success: false,
-          timestamp: Date.now(),
-        };
-      }
 
-      const clientData = this.connectedClients.get(client.id);
+        return { message: "Entity selected" };
+      },
+      message,
+      client,
+    );
+  }
 
-      if (!clientData) {
-        const error = new Error("Not authenticated");
-        this.logger.error("Select Entity authentication failed", error);
-        return {
-          error: error.message,
-          id: message.id,
-          success: false,
-          timestamp: Date.now(),
-        };
-      }
+  @SubscribeMessage(PortalUserActions.SELECT_FACT)
+  async handleSelectFact(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        // Validate payload
+        const validation = SelectFactRequestSchema.safeParse(payload);
+        if (!validation.success) {
+          throw WebSocketErrors.validation(
+            `Invalid payload format: ${validation.error.issues.map((i) => i.message).join(", ")}`,
+          );
+        }
 
-      const environmentId = payload.environmentId || "1";
+        const clientData = this.requireAuth(client);
+        const environmentId = payload.environmentId || "1";
 
-      const result = await this.apertureClient.selectEntity(
-        payload.userId,
-        environmentId,
-        payload.uid
-      );
+        await this.apertureClient.selectFact(
+          payload.userId,
+          environmentId,
+          payload.uid,
+        );
 
-      const data = { message: "Entity selected" };
-      return {
-        data,
-        id: message.id,
-        success: true,
-        timestamp: Date.now(),
-      };
-    } catch (error) {
-      this.logger.error("Select entity error:", error);
-      return {
-        error: error.message,
-        id: rawMessage.id || "unknown",
-        success: false,
-        timestamp: Date.now(),
-      };
-    }
+        return { message: "Entity selected" };
+      },
+      message,
+      client,
+    );
   }
 
   @SubscribeMessage(PortalUserActions.SELECT_NONE)
   async handleSelectNone(
     @ConnectedSocket() client: Socket,
-    @MessageBody() message: any
-  ): Promise<any> {
-    try {
-      const payload = message.payload;
-      const clientData = this.connectedClients.get(client.id);
-      if (!clientData) {
-        const error = new Error("Not authenticated");
-        this.logger.error("Chat User Input authentication failed", error);
-        return {
-          error: error.message,
-          id: message.id,
-          success: false,
-          timestamp: Date.now(),
-        };
-      }
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const clientData = this.requireAuth(client);
+        const environmentId = payload.environmentId || "1";
 
-      const environmentId = payload.environmentId || "1";
+        await this.apertureClient.selectNone(
+          payload.userId,
+          "" + environmentId,
+        );
 
-      const result = await this.apertureClient.selectNone(
-        payload.userId,
-        "" + environmentId
-      );
-      // Broadcast entity deselected event to environment
-      // this.broadcastToEnvironment(environmentId, {
-      //   id: 'system',
-      //   type: 'portal:entitySelectedNone',
-      //   payload: {
-      //     type: 'aperture.entity/deselected',
-      //     userId: payload.userId,
-      //     environment_id: environmentId,
-      //   },
-      // });
-
-      const data = { message: "Entity deselected" };
-      return {
-        data,
-        id: message.id,
-        success: true,
-        timestamp: Date.now(),
-      };
-    } catch (error) {
-      this.logger.error("Select none error:", error);
-      return {
-        error: error.message,
-        id: message.id,
-        success: false,
-        timestamp: Date.now(),
-      };
-    }
+        return { message: "Entity deselected" };
+      },
+      message,
+      client,
+    );
   }
 
   @SubscribeMessage(PortalUserActions.LOAD_SPECIALIZATION_HIERARCHY)
   async handleLoadSpecializationHierarchy(
     @ConnectedSocket() client: Socket,
-    @MessageBody() message: any
-  ): Promise<any> {
-    try {
-      const payload = message.payload;
-      // Validate payload
-      const validation =
-        LoadSpecializationHierarchyRequestSchema.safeParse(payload);
-      if (!validation.success) {
-        const error = new Error(
-          `Invalid payload format: ${validation.error.issues.map((i) => i.message).join(", ")}`
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        // Validate payload
+        const validation =
+          LoadSpecializationHierarchyRequestSchema.safeParse(payload);
+        if (!validation.success) {
+          throw WebSocketErrors.validation(
+            `Invalid payload format: ${validation.error.issues.map((i) => i.message).join(", ")}`,
+          );
+        }
+
+        const result = await this.apertureClient.loadSpecializationHierarchy(
+          payload.uid.toString(),
+          "" + payload.userId,
         );
-        this.logger.error(
-          "Load specialization hierarchy validation failed",
-          error
-        );
-        return {
-          error: error.message,
-          id: message.id,
-          success: false,
-          timestamp: Date.now(),
-        };
-      }
 
-      const result = await this.apertureClient.loadSpecializationHierarchy(
-        payload.uid.toString(),
-        "" + payload.userId
-      );
+        if (!result) {
+          throw new Error("Failed to load specialization hierarchy");
+        }
 
-      if (!result) {
-        const error = new Error("Failed to load specialization hierarchy");
-        this.logger.error("Load specialization hierarchy failed", error);
-        return {
-          error: error.message,
-          id: message.id,
-          success: false,
-          timestamp: Date.now(),
-        };
-      }
-
-      return {
-        data: result,
-        id: message.id,
-        success: true,
-        timestamp: Date.now(),
-      };
-    } catch (error) {
-      this.logger.error("Load specialization hierarchy error:", error);
-      return {
-        error: error.message,
-        id: message.id,
-        success: false,
-        timestamp: Date.now(),
-      };
-    }
+        return result;
+      },
+      message,
+      client,
+    );
   }
 
   @SubscribeMessage(PortalUserActions.LOAD_ENTITY)
   async handleLoadEntity(
     @ConnectedSocket() client: Socket,
-    @MessageBody() rawMessage: any
-  ): Promise<any> {
-    try {
-      const message = rawMessage;
-      const payload = message.payload;
-      // Validate payload
-      const validation = LoadEntityRequestSchema.safeParse(payload);
-      if (!validation.success) {
-        const error = new Error(
-          `Invalid payload format: ${validation.error.issues.map((i) => i.message).join(", ")}`
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        // Validate payload
+        const validation = LoadEntityRequestSchema.safeParse(payload);
+        if (!validation.success) {
+          throw WebSocketErrors.validation(
+            `Invalid payload format: ${validation.error.issues.map((i) => i.message).join(", ")}`,
+          );
+        }
+
+        const userId = payload.userId;
+        const environmentId = payload.environmentId || "1";
+        const uid = payload.uid;
+
+        // Call Aperture service to load entity
+        const result = await this.apertureClient.loadEntity(
+          Number(userId),
+          Number(uid),
+          Number(environmentId),
         );
-        this.logger.error("Load entity validation failed", error);
-        return {
-          error: error.message,
-          id: message.id,
-          success: false,
-          timestamp: Date.now(),
-        };
-      }
 
-      const userId = payload.userId;
-      const environmentId = payload.environmentId || "1";
-      const uid = payload.uid;
+        if (!result) {
+          throw new Error(
+            "Failed to load entity - no response from Aperture service",
+          );
+        }
 
-      // Call Aperture service to load entity
-      const result = await this.apertureClient.loadEntity(
-        Number(userId),
-        Number(uid),
-        Number(environmentId)
-      );
-
-      if (!result) {
-        const error = new Error(
-          "Failed to load entity - no response from Aperture service"
-        );
-        this.logger.error("Load entity failed", error);
-        return {
-          error: error.message,
-          id: message.id,
-          success: false,
-          timestamp: Date.now(),
-        };
-      }
-
-      return {
-        data: result,
-        id: message.id,
-        success: true,
-        timestamp: Date.now(),
-      };
-    } catch (error) {
-      this.logger.error("Load entity error:", error);
-      return {
-        error: error.message,
-        id: rawMessage.id || "unknown",
-        success: false,
-        timestamp: Date.now(),
-      };
-    }
+        return result;
+      },
+      message,
+      client,
+    );
   }
 
   @SubscribeMessage(PortalUserActions.CLEAR_ENTITIES)
   async handleClearEntities(
     @ConnectedSocket() client: Socket,
-    @MessageBody() message: any
-  ): Promise<any> {
-    try {
-      const payload = message.payload;
-      // Validate payload
-      const validation = ClearEntitiesRequestSchema.safeParse(payload);
-      if (!validation.success) {
-        const error = new Error(
-          `Invalid payload format: ${validation.error.issues.map((i) => i.message).join(", ")}`
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        // Validate payload
+        const validation = ClearEntitiesRequestSchema.safeParse(payload);
+        if (!validation.success) {
+          throw WebSocketErrors.validation(
+            `Invalid payload format: ${validation.error.issues.map((i) => i.message).join(", ")}`,
+          );
+        }
+
+        const clientData = this.requireAuth(client);
+        const userId = payload.userId;
+        const environmentId = payload.environmentId || "1";
+
+        // Call Aperture service to clear environment entities
+        const result = await this.apertureClient.clearEnvironmentEntities(
+          "" + userId,
+          "" + environmentId,
         );
-        this.logger.error("Clear entities validation failed", error);
+
+        if (!result) {
+          throw new Error(
+            "Failed to clear entities - no response from Aperture service",
+          );
+        }
+
         return {
-          error: error.message,
-          id: message.id,
-          success: false,
-          timestamp: Date.now(),
+          message: "Entities cleared",
+          data: {
+            ...result,
+            clearedFactCount: result.factUids ? result.factUids.length : 0,
+          },
         };
-      }
-
-      this.logger.log("CLEAR ENTITIES", payload);
-      const clientData = this.connectedClients.get(client.id);
-      if (!clientData) {
-        const error = new Error("Not authenticated");
-        this.logger.error("Clear Entities authentication failed", error);
-        return {
-          error: error.message,
-          id: message.id,
-          success: false,
-          timestamp: Date.now(),
-        };
-      }
-
-      const userId = payload.userId; // || clientData.userId;
-      const environmentId = payload.environmentId || "1"; // Default to environment 1 if not provided
-
-      // Call Aperture service to clear environment entities
-      const result = await this.apertureClient.clearEnvironmentEntities(
-        "" + userId,
-        "" + environmentId
-      );
-
-      if (!result) {
-        const error = new Error(
-          "Failed to clear entities - no response from Aperture service"
-        );
-        this.logger.error("Clear entities failed", error);
-        return {
-          error: error.message,
-          id: message.id,
-          success: false,
-          timestamp: Date.now(),
-        };
-      }
-
-      const data = {
-        message: "Entities cleared",
-        data: {
-          ...result,
-          clearedFactCount: result.factUids ? result.factUids.length : 0,
-        },
-      };
-      return {
-        data,
-        id: message.id,
-        success: true,
-        timestamp: Date.now(),
-      };
-    } catch (error) {
-      this.logger.error("Clear entities error:", error);
-      return {
-        error: error.message,
-        id: message.id,
-        success: false,
-        timestamp: Date.now(),
-      };
-    }
+      },
+      message,
+      client,
+    );
   }
 
   @SubscribeMessage(PortalUserActions.LOAD_ALL_RELATED_FACTS)
   async handleLoadAllRelatedFacts(
     @ConnectedSocket() client: Socket,
-    @MessageBody() message: any
-  ): Promise<any> {
-    try {
-      const payload = message.payload;
-      const result = await this.apertureClient.loadAllRelatedFacts(
-        payload.userId,
-        payload.environmentId,
-        payload.uid
-      );
-      // TODO: Implement Aperture service call
-      return {
-        data: result,
-        id: message.id,
-        success: true,
-        timestamp: Date.now(),
-      };
-    } catch (error) {
-      this.logger.error("Load all related facts error:", error);
-      return {
-        error: error.message,
-        id: message.id,
-        success: false,
-        timestamp: Date.now(),
-      };
-    }
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const result = await this.apertureClient.loadAllRelatedFacts(
+          payload.userId,
+          payload.environmentId,
+          payload.uid,
+        );
+        return result;
+      },
+      message,
+      client,
+    );
   }
 
   @SubscribeMessage(PortalUserActions.LOAD_SUBTYPES_CONE)
   async handleLoadSubtypesCone(
     @ConnectedSocket() client: Socket,
-    @MessageBody() message: any
-  ): Promise<any> {
-    try {
-      const payload = message.payload;
-      // Validate payload
-      const validation = LoadSubtypesConeRequestSchema.safeParse(payload);
-      if (!validation.success) {
-        const error = new Error(
-          `Invalid payload format: ${validation.error.issues.map((i) => i.message).join(", ")}`
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        // Validate payload
+        const validation = LoadSubtypesConeRequestSchema.safeParse(payload);
+        if (!validation.success) {
+          throw WebSocketErrors.validation(
+            `Invalid payload format: ${validation.error.issues.map((i) => i.message).join(", ")}`,
+          );
+        }
+
+        const userId = payload.userId;
+        const environmentId = payload.environmentId || "1";
+        const uid = payload.uid;
+
+        // Call Aperture service to load subtypes cone
+        const result = await this.apertureClient.loadSubtypesCone(
+          userId,
+          uid,
+          environmentId,
         );
-        this.logger.error("Load subtypes cone validation failed", error);
-        return {
-          error: error.message,
-          id: message.id,
-          success: false,
-          timestamp: Date.now(),
-        };
-      }
 
-      const userId = payload.userId;
-      const environmentId = payload.environmentId || "1";
-      const uid = payload.uid;
+        if (!result) {
+          throw new Error(
+            "Failed to load subtypes cone - no response from Aperture service",
+          );
+        }
 
-      // Call Aperture service to load subtypes cone
-      const result = await this.apertureClient.loadSubtypesCone(
-        userId,
-        uid,
-        environmentId
-      );
-
-      if (!result) {
-        const error = new Error(
-          "Failed to load subtypes cone - no response from Aperture service"
-        );
-        this.logger.error("Load subtypes cone failed", error);
-        return {
-          error: error.message,
-          id: message.id,
-          success: false,
-          timestamp: Date.now(),
-        };
-      }
-
-      return {
-        data: result,
-        id: message.id,
-        success: true,
-        timestamp: Date.now(),
-      };
-    } catch (error) {
-      this.logger.error("Load subtypes cone error:", error);
-      return {
-        error: error.message,
-        id: message.id,
-        success: false,
-        timestamp: Date.now(),
-      };
-    }
+        return result;
+      },
+      message,
+      client,
+    );
   }
 
   @SubscribeMessage(PortalUserActions.UNLOAD_ENTITY)
   async handleUnloadEntity(
     @ConnectedSocket() client: Socket,
-    @MessageBody() message: any
-  ): Promise<any> {
-    try {
-      const payload = message.payload;
-      // Validate payload
-      const validation = UnloadEntityRequestSchema.safeParse(payload);
-      if (!validation.success) {
-        const error = new Error(
-          `Invalid payload format: ${validation.error.issues.map((i) => i.message).join(", ")}`
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        // Validate payload
+        const validation = UnloadEntityRequestSchema.safeParse(payload);
+
+        if (!validation.success) {
+          throw WebSocketErrors.validation(
+            `Invalid payload format: ${validation.error.issues.map((i) => i.message).join(", ")}`,
+          );
+        }
+
+        const userId = payload.userId;
+        const environmentId = payload.environmentId || "1";
+        const uid = payload.uid;
+
+        // Call Aperture service to unload entity
+        const result = await this.apertureClient.unloadEntity(
+          userId,
+          uid,
+          environmentId,
         );
-        this.logger.error("Unload entity validation failed", error);
-        return {
-          error: error.message,
-          id: message.id,
-          success: false,
-          timestamp: Date.now(),
-        };
-      }
 
-      const userId = payload.userId;
-      const environmentId = payload.environmentId || "1";
-      const uid = payload.uid;
+        if (!result) {
+          throw new Error(
+            "Failed to unload entity - no response from Aperture service",
+          );
+        }
 
-      // Call Aperture service to unload entity
-      const result = await this.apertureClient.unloadEntity(
-        userId,
-        uid,
-        environmentId
-      );
-
-      if (!result) {
-        const error = new Error(
-          "Failed to unload entity - no response from Aperture service"
-        );
-        this.logger.error("Unload entity failed", error);
-        return {
-          error: error.message,
-          id: message.id,
-          success: false,
-          timestamp: Date.now(),
-        };
-      }
-
-      return {
-        data: result,
-        id: message.id,
-        success: true,
-        timestamp: Date.now(),
-      };
-    } catch (error) {
-      this.logger.error("Unload entity error:", error);
-      return {
-        error: error.message,
-        id: message.id,
-        success: false,
-        timestamp: Date.now(),
-      };
-    }
+        return result;
+      },
+      message,
+      client,
+    );
   }
 
   @SubscribeMessage(PortalUserActions.UNLOAD_SUBTYPES_CONE)
   async handleUnloadSubtypesCone(
     @ConnectedSocket() client: Socket,
-    @MessageBody() message: any
-  ): Promise<any> {
-    try {
-      const payload = message.payload;
-      // Validate payload
-      const validation = UnloadSubtypesConeRequestSchema.safeParse(payload);
-      if (!validation.success) {
-        const error = new Error(
-          `Invalid payload format: ${validation.error.issues.map((i) => i.message).join(", ")}`
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        // Validate payload
+        const validation = UnloadSubtypesConeRequestSchema.safeParse(payload);
+        if (!validation.success) {
+          throw WebSocketErrors.validation(
+            `Invalid payload format: ${validation.error.issues.map((i) => i.message).join(", ")}`,
+          );
+        }
+
+        const userId = payload.userId;
+        const environmentId = payload.environmentId || "1";
+        const uid = payload.uid;
+
+        // Call Aperture service to unload subtypes cone
+        const result = await this.apertureClient.unloadSubtypesCone(
+          userId,
+          uid,
+          environmentId,
         );
-        this.logger.error("Unload subtypes cone validation failed", error);
-        return {
-          error: error.message,
-          id: message.id,
-          success: false,
-          timestamp: Date.now(),
-        };
-      }
 
-      const userId = payload.userId;
-      const environmentId = payload.environmentId || "1";
-      const uid = payload.uid;
+        if (!result) {
+          throw new Error(
+            "Failed to unload subtypes cone - no response from Aperture service",
+          );
+        }
 
-      // Call Aperture service to unload subtypes cone
-      const result = await this.apertureClient.unloadSubtypesCone(
-        userId,
-        uid,
-        environmentId
-      );
-
-      if (!result) {
-        const error = new Error(
-          "Failed to unload subtypes cone - no response from Aperture service"
-        );
-        this.logger.error("Unload subtypes cone failed", error);
-        return {
-          error: error.message,
-          id: message.id,
-          success: false,
-          timestamp: Date.now(),
-        };
-      }
-
-      return {
-        data: result,
-        id: message.id,
-        success: true,
-        timestamp: Date.now(),
-      };
-    } catch (error) {
-      this.logger.error("Unload subtypes cone error:", error);
-      return {
-        error: error.message,
-        id: message.id,
-        success: false,
-        timestamp: Date.now(),
-      };
-    }
+        return result;
+      },
+      message,
+      client,
+    );
   }
 
   @SubscribeMessage(PortalUserActions.DELETE_ENTITY)
   async handleDeleteEntity(
     @ConnectedSocket() client: Socket,
-    @MessageBody() message: any
-  ): Promise<any> {
-    try {
-      const payload = message.payload;
-      // Validate payload
-      const validation = DeleteEntityRequestSchema.safeParse(payload);
-      if (!validation.success) {
-        const error = new Error(
-          `Invalid payload format: ${validation.error.issues.map((i) => i.message).join(", ")}`
-        );
-        this.logger.error("Delete entity validation failed", error);
-        return {
-          error: error.message,
-          id: message.id,
-          success: false,
-          timestamp: Date.now(),
-        };
-      }
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        // Validate payload
+        const validation = DeleteEntityRequestSchema.safeParse(payload);
+        if (!validation.success) {
+          throw WebSocketErrors.validation(
+            `Invalid payload format: ${validation.error.issues.map((i) => i.message).join(", ")}`,
+          );
+        }
 
-      const uid = payload.uid;
+        const uid = payload.uid;
 
-      // Call Archivist service to delete entity
-      const result = await this.archivistClient.deleteEntity(Number(uid));
+        // Call Archivist service to delete entity
+        const result = await this.archivistClient.deleteEntity(Number(uid));
 
-      if (!result) {
-        const error = new Error(
-          "Failed to delete entity - no response from Archivist service"
-        );
-        this.logger.error("Delete entity failed", error);
-        return {
-          error: error.message,
-          id: message.id,
-          success: false,
-          timestamp: Date.now(),
-        };
-      }
+        if (!result) {
+          throw new Error(
+            "Failed to delete entity - no response from Archivist service",
+          );
+        }
 
-      return {
-        data: result,
-        id: message.id,
-        success: true,
-        timestamp: Date.now(),
-      };
-    } catch (error) {
-      this.logger.error("Delete entity error:", error);
-      return {
-        error: error.message,
-        id: message.id,
-        success: false,
-        timestamp: Date.now(),
-      };
-    }
+        return result;
+      },
+      message,
+      client,
+    );
   }
 
   @SubscribeMessage(PortalUserActions.DELETE_FACT)
   async handleDeleteFact(
     @ConnectedSocket() client: Socket,
-    @MessageBody() message: any
-  ): Promise<any> {
-    try {
-      const payload = message.payload;
-      // Validate payload
-      const validation = DeleteFactRequestSchema.safeParse(payload);
-      if (!validation.success) {
-        const error = new Error(
-          `Invalid payload format: ${validation.error.issues.map((i) => i.message).join(", ")}`
-        );
-        this.logger.error("Delete fact validation failed", error);
-        return {
-          error: error.message,
-          id: message.id,
-          success: false,
-          timestamp: Date.now(),
-        };
-      }
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        // Validate payload
+        const validation = DeleteFactRequestSchema.safeParse(payload);
+        if (!validation.success) {
+          throw WebSocketErrors.validation(
+            `Invalid payload format: ${validation.error.issues.map((i) => i.message).join(", ")}`,
+          );
+        }
 
-      const factUid = payload.factUid;
+        const factUid = payload.uid;
 
-      // Call Archivist service to delete fact
-      const result = await this.archivistClient.deleteFact(Number(factUid));
+        // Call Archivist service to delete fact
+        const result = await this.archivistClient.deleteFact(Number(factUid));
 
-      if (!result) {
-        const error = new Error(
-          "Failed to delete fact - no response from Archivist service"
-        );
-        this.logger.error("Delete fact failed", error);
-        return {
-          error: error.message,
-          id: message.id,
-          success: false,
-          timestamp: Date.now(),
-        };
-      }
+        if (!result) {
+          throw new Error(
+            "Failed to delete fact - no response from Archivist service",
+          );
+        }
 
-      return {
-        data: result,
-        id: message.id,
-        success: true,
-        timestamp: Date.now(),
-      };
-    } catch (error) {
-      this.logger.error("Delete fact error:", error);
-      return {
-        error: error.message,
-        id: message.id,
-        success: false,
-        timestamp: Date.now(),
-      };
-    }
+        return result;
+      },
+      message,
+      client,
+    );
   }
 
   @SubscribeMessage(PortalUserActions.LOAD_ENTITIES)
   async handleLoadEntities(
     @ConnectedSocket() client: Socket,
-    @MessageBody() message: any
-  ): Promise<any> {
-    try {
-      const payload = message.payload;
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        // Validate payload
+        const validation = LoadEntitiesRequestSchema.safeParse(payload);
+        if (!validation.success) {
+          throw WebSocketErrors.validation(
+            `Invalid payload format: ${validation.error.issues.map((i) => i.message).join(", ")}`,
+          );
+        }
 
-      // Validate payload
-      const validation = LoadEntitiesRequestSchema.safeParse(payload);
-      if (!validation.success) {
-        const error = new Error(
-          `Invalid payload format: ${validation.error.issues.map((i) => i.message).join(", ")}`
+        const userId = payload.userId;
+        const environmentId = payload.environmentId || "1";
+        const uids = payload.uids;
+
+        if (!Array.isArray(uids) || uids.length === 0) {
+          throw WebSocketErrors.badRequest("uids must be a non-empty array");
+        }
+
+        // Call Aperture service to load multiple entities
+        const result = await this.apertureClient.loadMultipleEntities(
+          userId,
+          uids,
+          environmentId,
         );
-        this.logger.error("Load entities validation failed", error);
-        return {
-          error: error.message,
-          id: message.id,
-          success: false,
-          timestamp: Date.now(),
-        };
-      }
 
-      const userId = payload.userId;
-      const environmentId = payload.environmentId || "1";
-      const uids = payload.uids;
+        if (!result) {
+          throw new Error(
+            "Failed to load entities - no response from Aperture service",
+          );
+        }
 
-      if (!Array.isArray(uids) || uids.length === 0) {
-        const error = new Error("uids must be a non-empty array");
-        this.logger.error("Load entities invalid uids", error);
-        return {
-          error: error.message,
-          id: message.id,
-          success: false,
-          timestamp: Date.now(),
-        };
-      }
-
-      // Call Aperture service to load multiple entities
-      const result = await this.apertureClient.loadMultipleEntities(
-        userId,
-        uids,
-        environmentId
-      );
-
-      if (!result) {
-        const error = new Error(
-          "Failed to load entities - no response from Aperture service"
-        );
-        this.logger.error("Load entities failed", error);
-        return {
-          error: error.message,
-          id: message.id,
-          success: false,
-          timestamp: Date.now(),
-        };
-      }
-
-      return {
-        data: result,
-        id: message.id,
-        success: true,
-        timestamp: Date.now(),
-      };
-    } catch (error) {
-      this.logger.error("Load entities error:", error);
-      return {
-        error: error.message,
-        id: message.id,
-        success: false,
-        timestamp: Date.now(),
-      };
-    }
+        return result;
+      },
+      message,
+      client,
+    );
   }
 
   @SubscribeMessage(PortalUserActions.UNLOAD_ENTITIES)
   async handleUnloadEntities(
     @ConnectedSocket() client: Socket,
-    @MessageBody() message: any
-  ): Promise<any> {
-    try {
-      const payload = message.payload;
-      // Validate payload
-      const validation = UnloadEntitiesRequestSchema.safeParse(payload);
-      if (!validation.success) {
-        const error = new Error(
-          `Invalid payload format: ${validation.error.issues.map((i) => i.message).join(", ")}`
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        // Validate payload
+        const validation = UnloadEntitiesRequestSchema.safeParse(payload);
+        if (!validation.success) {
+          throw WebSocketErrors.validation(
+            `Invalid payload format: ${validation.error.issues.map((i) => i.message).join(", ")}`,
+          );
+        }
+
+        const userId = payload.userId;
+        const environmentId = payload.environmentId || "1";
+        const uids = payload.uids;
+
+        if (!Array.isArray(uids) || uids.length === 0) {
+          throw WebSocketErrors.badRequest("uids must be a non-empty array");
+        }
+
+        // Call Aperture service to unload multiple entities
+        const result = await this.apertureClient.unloadMultipleEntities(
+          Number(userId),
+          uids.map((uid) => Number(uid)),
+          environmentId,
         );
-        this.logger.error("Unload entities validation failed", error);
-        return {
-          error: error.message,
-          id: message.id,
-          success: false,
-          timestamp: Date.now(),
-        };
-      }
+        if (!result) {
+          throw new Error(
+            "Failed to unload entities - no response from Aperture service",
+          );
+        }
 
-      const userId = payload.userId;
-      const environmentId = payload.environmentId || "1";
-      const uids = payload.uids;
-
-      if (!Array.isArray(uids) || uids.length === 0) {
-        const error = new Error("uids must be a non-empty array");
-        this.logger.error("Unload entities invalid uids", error);
-        return {
-          error: error.message,
-          id: message.id,
-          success: false,
-          timestamp: Date.now(),
-        };
-      }
-
-      // Call Aperture service to unload multiple entities
-      const result = await this.apertureClient.unloadMultipleEntities(
-        Number(userId),
-        uids.map((uid) => Number(uid)),
-        environmentId
-      );
-      if (!result) {
-        const error = new Error(
-          "Failed to unload entities - no response from Aperture service"
-        );
-        this.logger.error("Unload entities failed", error);
-        return {
-          error: error.message,
-          id: message.id,
-          success: false,
-          timestamp: Date.now(),
-        };
-      }
-
-      return {
-        data: result,
-        id: message.id,
-        success: true,
-        timestamp: Date.now(),
-      };
-    } catch (error) {
-      this.logger.error("Unload entities error:", error);
-      return {
-        error: error.message,
-        id: message.id,
-        success: false,
-        timestamp: Date.now(),
-      };
-    }
+        return result;
+      },
+      message,
+      client,
+    );
   }
 
   @SubscribeMessage(PortalUserActions.GET_SPECIALIZATION_HIERARCHY)
   async handleGetSpecializationHierarchy(
     @ConnectedSocket() client: Socket,
-    @MessageBody() message: any
-  ): Promise<any> {
-    try {
-      const payload = message.payload;
-      // Validate payload
-      const validation =
-        GetSpecializationHierarchyRequestSchema.safeParse(payload);
-      if (!validation.success) {
-        const error = new Error(
-          `Invalid payload format: ${validation.error.issues.map((i) => i.message).join(", ")}`
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        // Validate payload
+        const validation =
+          GetSpecializationHierarchyRequestSchema.safeParse(payload);
+        if (!validation.success) {
+          throw WebSocketErrors.validation(
+            `Invalid payload format: ${validation.error.issues.map((i) => i.message).join(", ")}`,
+          );
+        }
+
+        // Call Aperture service to get specialization hierarchy
+        const result = await this.apertureClient.loadSpecializationHierarchy(
+          payload.uid.toString(),
+          "" + payload.userId,
         );
-        this.logger.error(
-          "Get specialization hierarchy validation failed",
-          error
-        );
-        return {
-          error: error.message,
-          id: message.id,
-          success: false,
-          timestamp: Date.now(),
-        };
-      }
 
-      // Call Aperture service to get specialization hierarchy
-      const result = await this.apertureClient.loadSpecializationHierarchy(
-        payload.uid.toString(),
-        "" + payload.userId
-      );
+        if (!result) {
+          throw new Error("Failed to get specialization hierarchy");
+        }
 
-      if (!result) {
-        const error = new Error("Failed to get specialization hierarchy");
-        this.logger.error("Get specialization hierarchy failed", error);
-        return {
-          error: error.message,
-          id: message.id,
-          success: false,
-          timestamp: Date.now(),
-        };
-      }
-
-      return {
-        data: result,
-        id: message.id,
-        success: true,
-        timestamp: Date.now(),
-      };
-    } catch (error) {
-      this.logger.error("Get specialization hierarchy error:", error);
-      return {
-        error: error.message,
-        id: message.id,
-        success: false,
-        timestamp: Date.now(),
-      };
-    }
+        return result;
+      },
+      message,
+      client,
+    );
   }
 
   @SubscribeMessage(PortalUserActions.CHAT_USER_INPUT)
   async handleChatUserInput(
     @ConnectedSocket() client: Socket,
-    @MessageBody() message: any
-  ): Promise<any> {
-    try {
-      const payload = message.payload;
-      const clientData = this.connectedClients.get(client.id);
-      console.log("client:", client);
-      console.log("Client data:", clientData);
-      console.log(this.connectedClients);
-      if (!clientData) {
-        const error = new Error("Not authenticated");
-        this.logger.error("Chat User Input authentication failed", error);
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const clientData = this.requireAuth(client);
+
+        // Get environment context for the user
+        const environmentId = payload.environmentId || "1";
+
+        // Process chat input through NOUS - this returns only receipt acknowledgment
+        const result = await this.nousClient.processChatInput(
+          payload.message,
+          payload.userId,
+          {
+            environmentId,
+            timestamp: Date.now(),
+          },
+        );
+
+        // Note: The actual AI response will come via event forwarding
+        // from NousWebSocketClientService when the nous.chat/response event is received
+
         return {
-          error: error.message,
-          id: message.id,
-          success: false,
-          timestamp: Date.now(),
+          message: result.message,
+          success: result.success,
+          timestamp: result.timestamp,
         };
-      }
+      },
+      message,
+      client,
+    );
+  }
 
-      // Get environment context for the user
-      const environmentId = payload.environmentId || "1";
-
-      // Process chat input through NOUS - this returns only receipt acknowledgment
-      const result = await this.nousClient.processChatInput(
-        payload.message,
-        payload.userId,
-        {
-          environmentId,
-          timestamp: Date.now(),
+  @SubscribeMessage(PortalUserActions.EXECUTE_QUERY)
+  async handleExecuteQuery(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        // Validate payload
+        const validation = ExecuteQueryRequestSchema.safeParse(payload);
+        if (!validation.success) {
+          throw WebSocketErrors.validation(
+            `Invalid payload format: ${validation.error.issues.map((i) => i.message).join(", ")}`,
+          );
         }
-      );
 
-      // Note: The actual AI response will come via event forwarding
-      // from NousWebSocketClientService when the nous.chat/response event is received
-      // No need to broadcast here - the event forwarding handles it automatically
+        const clientData = this.requireAuth(client);
 
-      const data = {
-        message: result.message,
-        success: result.success,
-        timestamp: result.timestamp,
-      };
-      return {
-        data,
-        id: message.id,
-        success: true,
-        timestamp: Date.now(),
-      };
-    } catch (error) {
-      this.logger.error("Chat input error:", error);
-      return {
-        error: error.message,
-        id: message.id,
-        success: false,
-        timestamp: Date.now(),
-      };
-    }
+        // Forward to Archivist for query execution
+        const result = await this.archivistClient.executeQuery(payload.query, {
+          page: payload.page,
+          pageSize: payload.pageSize,
+          filterOptions: payload.filterOptions,
+        });
+
+        return result;
+      },
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(PortalUserActions.VALIDATE_QUERY)
+  async handleValidateQuery(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        // Validate payload
+        const validation = ValidateQueryRequestSchema.safeParse(payload);
+        if (!validation.success) {
+          throw WebSocketErrors.validation(
+            `Invalid payload format: ${validation.error.issues.map((i) => i.message).join(", ")}`,
+          );
+        }
+        const clientData = this.requireAuth(client);
+        // Forward to Archivist for query validation (no execution)
+        const result = await this.archivistClient.validateQuery(payload.query);
+        return result;
+      },
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(PortalUserActions.EXECUTE_SEARCH)
+  async handleExecuteSearch(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        // Validate payload
+        const validation = ExecuteSearchRequestSchema.safeParse(payload);
+        if (!validation.success) {
+          throw WebSocketErrors.validation(
+            `Invalid payload format: ${validation.error.issues.map((i) => i.message).join(", ")}`,
+          );
+        }
+
+        const clientData = this.requireAuth(client);
+
+        // Forward to Archivist for search execution
+        const result = await this.archivistClient.searchText(
+          payload.searchTerm,
+          undefined, // collectionUID - can be added later
+          payload.pageSize, // limit
+          payload.page || 1, // page (not offset!)
+          payload.filter,
+        );
+
+        return result;
+      },
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(PortalUserActions.GET_COLLECTIONS)
+  async handleGetCollections(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        // Validate payload
+        const validation = GetCollectionsRequestSchema.safeParse(payload);
+        if (!validation.success) {
+          throw WebSocketErrors.validation(
+            `Invalid payload format: ${validation.error.issues.map((i) => i.message).join(", ")}`,
+          );
+        }
+
+        const clientData = this.requireAuth(client);
+
+        // Forward to Archivist for collections retrieval with includeCounts parameter
+        const result = await this.archivistClient.getEntityCollections(
+          validation.data.includeCounts,
+        );
+
+        return result;
+      },
+      message,
+      client,
+    );
   }
 
   @SubscribeMessage("generateAIResponse")
   async handleGenerateAIResponse(
     @ConnectedSocket() client: Socket,
-    @MessageBody() message: any
-  ): Promise<any> {
-    try {
-      const payload = message.payload;
-      const clientData = this.connectedClients.get(client.id);
-      if (!clientData) {
-        const error = new Error("Not authenticated");
-        this.logger.error("Generate AI response authentication failed", error);
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const clientData = this.requireAuth(client);
+
+        // Generate AI response through NOUS
+        const result = await this.nousClient.generateResponse(payload.prompt, {
+          ...payload.context,
+          userId: clientData.userId,
+          environmentId: clientData.environmentId || "1",
+        });
+
         return {
-          error: error.message,
-          id: message.id,
-          success: false,
-          timestamp: Date.now(),
+          response: result.response,
+          metadata: result.metadata,
         };
-      }
-
-      // Generate AI response through NOUS
-      const result = await this.nousClient.generateResponse(payload.prompt, {
-        ...payload.context,
-        userId: clientData.userId,
-        environmentId: clientData.environmentId || "1",
-      });
-
-      const data = {
-        response: result.response,
-        metadata: result.metadata,
-      };
-      return {
-        data,
-        id: message.id,
-        success: true,
-        timestamp: Date.now(),
-      };
-    } catch (error) {
-      this.logger.error("Generate AI response error:", error);
-      return {
-        error: error.message,
-        id: message.id,
-        success: false,
-        timestamp: Date.now(),
-      };
-    }
+      },
+      message,
+      client,
+    );
   }
 
   @SubscribeMessage("clearChatHistory")
   async handleClearChatHistory(
     @ConnectedSocket() client: Socket,
-    @MessageBody() message: any
-  ): Promise<any> {
-    try {
-      const payload = message.payload;
-      const clientData = this.connectedClients.get(client.id);
-      if (!clientData) {
-        const error = new Error("Not authenticated");
-        this.logger.error("Clear chat history authentication failed", error);
-        return {
-          error: error.message,
-          id: message.id,
-          success: false,
-          timestamp: Date.now(),
-        };
-      }
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async () => {
+        const clientData = this.requireAuth(client);
 
-      // TODO: Implement chat history clearing when NOUS supports it
-      const data = { message: "Chat history cleared" };
-      return {
-        data,
-        id: message.id,
-        success: true,
-        timestamp: Date.now(),
-      };
-    } catch (error) {
-      this.logger.error("Clear chat history error:", error);
-      return {
-        error: error.message,
-        id: message.id,
-        success: false,
-        timestamp: Date.now(),
-      };
-    }
+        // TODO: Implement chat history clearing when NOUS supports it
+        return { message: "Chat history cleared" };
+      },
+      message,
+      client,
+    );
   }
 
   // Prism setup handlers
   @SubscribeMessage("prism/startSetup")
   async handlePrismStartSetup(
     @ConnectedSocket() client: Socket,
-    @MessageBody() message: any
-  ): Promise<any> {
-    try {
-      // TODO: Implement Prism service call
-      const data = { result: {} };
-      return {
-        data,
-        id: message.id,
-        success: true,
-        timestamp: Date.now(),
-      };
-    } catch (error) {
-      this.logger.error("Prism start setup error:", error);
-      return {
-        error: error.message,
-        id: message.id,
-        success: false,
-        timestamp: Date.now(),
-      };
-    }
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async () => {
+        const result = await this.prismClient.startSetup();
+        return result;
+      },
+      message,
+      client,
+    );
   }
 
   @SubscribeMessage("prism/createUser")
   async handlePrismCreateUser(
     @ConnectedSocket() client: Socket,
-    @MessageBody() message: any
-  ): Promise<any> {
-    try {
-      const payload = message.payload;
-      // TODO: Implement Prism service call
-      const data = { result: {} };
-      return {
-        data,
-        id: message.id,
-        success: true,
-        timestamp: Date.now(),
-      };
-    } catch (error) {
-      this.logger.error("Prism create user error:", error);
-      return {
-        error: error.message,
-        id: message.id,
-        success: false,
-        timestamp: Date.now(),
-      };
-    }
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const { username, email, password } = payload;
+
+        if (!username || !email || !password) {
+          throw new Error(
+            "Missing required fields: username, email, and password are required",
+          );
+        }
+
+        const result = await this.prismClient.createUser({
+          username,
+          email,
+          password,
+        });
+        return result;
+      },
+      message,
+      client,
+    );
   }
 
-  // Generic message handler for unrecognized message types
-  // @SubscribeMessage('*')
-  // handleUnknownMessage(@ConnectedSocket() client: Socket, @MessageBody() data: any): any {
-  //   this.logger.warn(`Unknown message type received from ${client.id}:`, data);
-  //   return this.createResponse(client.id, false, {
-  //     type: 'unknown-message-type',
-  //     message: `Unknown message type`,
-  //   });
-  // }
+  @SubscribeMessage("prism/getSetupStatus")
+  async handlePrismGetSetupStatus(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async () => {
+        const result = await this.prismClient.getSetupStatus();
+        return result;
+      },
+      message,
+      client,
+    );
+  }
+
+  // Contract-based Prism handlers
+  @SubscribeMessage(PrismActions.GET_SETUP_STATUS)
+  async handleGetSetupStatus(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async () => {
+        const result = await this.prismClient.getSetupStatus();
+        return result;
+      },
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(PrismActions.START_SETUP)
+  async handleStartSetup(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async () => {
+        const result = await this.prismClient.startSetup();
+        return result;
+      },
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(PrismActions.CREATE_USER)
+  async handleCreateUser(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const { username, email, password } = payload;
+
+        if (!username || !email || !password) {
+          throw new Error(
+            "Missing required fields: username, email, and password are required",
+          );
+        }
+
+        const result = await this.prismClient.createUser({
+          username,
+          email,
+          password,
+        });
+        return result;
+      },
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(PrismActions.REBUILD_CACHE)
+  async handleRebuildCache(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async () => {
+        const result = await this.prismClient.rebuildCache();
+        return result;
+      },
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(PrismActions.GET_CACHE_STATUS)
+  async handleGetCacheStatus(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async () => {
+        const result = await this.prismClient.getCacheStatus();
+        return result;
+      },
+      message,
+      client,
+    );
+  }
+
+  // =====================================================
+  // FACT OPERATIONS (for modelling interface)
+  // =====================================================
+
+  @SubscribeMessage(FactActions.CREATE)
+  async handleFactCreate(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const clientData = this.requireAuth(client);
+
+        // Forward to Archivist for unvalidated fact creation
+        const result = await this.archivistClient.createFact(payload);
+        return result;
+      },
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(FactActions.SUBMIT_FACT)
+  async handleFactSubmitFact(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const clientData = this.requireAuth(client);
+
+        // Forward to Archivist for validated fact creation
+        const result = await this.archivistClient.submitFact(payload);
+        return result;
+      },
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(FactActions.SUBMIT_BATCH)
+  async handleFactSubmitBatch(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const clientData = this.requireAuth(client);
+
+        // Forward to Archivist for validated batch fact creation
+        const result = await this.archivistClient.submitFactBatch(payload);
+        return result;
+      },
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(FactActions.VALIDATE)
+  async handleFactValidate(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const clientData = this.requireAuth(client);
+
+        // Forward to Archivist for fact validation
+        const result = await this.archivistClient.validateFact(payload);
+        return result;
+      },
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(EntityActions.COLLECTIONS_GET)
+  async handleEntityCollectionsGet(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const clientData = this.requireAuth(client);
+
+        // Forward to Archivist for entity collections
+        const result = await this.archivistClient.getEntityCollections();
+        return result;
+      },
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(EntityActions.COLLECTION_CREATE)
+  async handleEntityCollectionCreate(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const clientData = this.requireAuth(client);
+
+        // Forward to Archivist for collection creation
+        const result = await this.archivistClient.createCollection(payload);
+        return result;
+      },
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(EntityActions.COLLECTION_UPDATE)
+  async handleEntityCollectionUpdate(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const clientData = this.requireAuth(client);
+
+        // Validate payload structure
+        if (!payload.uid || typeof payload.uid !== "number") {
+          throw new Error("Collection UID is required and must be a number");
+        }
+
+        if (
+          !payload.name ||
+          typeof payload.name !== "string" ||
+          payload.name.trim().length === 0
+        ) {
+          throw new Error(
+            "Collection name is required and must be a non-empty string",
+          );
+        }
+
+        // Forward to Archivist for collection update
+        const result = await this.archivistClient.updateCollection(payload);
+        return result;
+      },
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(EntityActions.COLLECTION_DELETE)
+  async handleEntityCollectionDelete(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    this.logger.log("[Portal] Conjure definition request received", { messageId: message.id });
+
+    return this.handleMessage(
+      async (payload) => {
+        const clientData = this.requireAuth(client);
+
+        // Validate payload structure
+        if (!payload.uid || typeof payload.uid !== "number") {
+          throw new Error("Collection UID is required and must be a number");
+        }
+
+        if (
+          payload.factHandling &&
+          !["clear", "move_to_default"].includes(payload.factHandling)
+        ) {
+          throw new Error(
+            'Fact handling must be either "clear" or "move_to_default"',
+          );
+        }
+
+        // Forward to Archivist for collection deletion
+        const result = await this.archivistClient.deleteCollection(payload);
+        return result;
+      },
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(NOUSActions.CONJURE_DEFINITION)
+  async handleConjureDefinition(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const clientData = this.requireAuth(client);
+
+        // Forward to NOUS for definition generation
+        const result = await this.nousClient.conjureDefinition(
+          payload.supertypeUID,
+          payload.newKindName,
+        );
+        return result;
+      },
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(FactActions.GET_DEFINITIVE)
+  async handleFactGetDefinitive(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const clientData = this.requireAuth(client);
+
+        this.logger.log("[Portal] GET_DEFINITIVE request", { uid: payload.uid });
+
+        // Forward to Archivist for definitive fact retrieval
+        const result = await this.archivistClient.getDefinitiveFacts(
+          payload.uid,
+        );
+
+        return result;
+      },
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(FactActions.GET_QUALIFICATIONS)
+  async handleGetQualifications(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const clientData = this.requireAuth(client);
+
+        this.logger.log("[Portal] GET_QUALIFICATIONS request", { uid: payload.uid });
+
+        // Forward to Archivist for qualifications retrieval
+        const result = await this.archivistClient.getQualifications(
+          payload.uid,
+        );
+
+        return result;
+      },
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(FactActions.UPDATE)
+  async handleFactUpdate(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const clientData = this.requireAuth(client);
+
+        // Forward to Archivist for fact update
+        const result = await this.archivistClient.updateFact(payload);
+        return result;
+      },
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(FactActions.GET)
+  async handleFactGet(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const clientData = this.requireAuth(client);
+
+        // Forward to Archivist for fact retrieval (convert string to number)
+        const result = await this.archivistClient.getFact(Number(payload.uid));
+        return result;
+      },
+      message,
+      client,
+    );
+  }
+
+  // =====================================================
+  // EXPORT OPERATIONS (forward to Prism)
+  // =====================================================
+
+  @SubscribeMessage(PortalUserActions.START_BULK_EXPORT)
+  async handleStartBulkExport(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const clientData = this.requireAuth(client);
+
+        try {
+          // Forward to Prism for bulk export
+          const result = await this.prismClient.startBulkExport(payload);
+          return result;
+        } catch (error) {
+          this.logger.error("Error forwarding to Prism", error.stack);
+          throw error;
+        }
+      },
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(PortalUserActions.GET_EXPORT_CREATORS)
+  async handleGetExportCreators(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const clientData = this.requireAuth(client);
+
+        try {
+          // Forward to Archivist for export creators
+          const result = await this.prismClient.getExportCreators(payload);
+          return { success: true, data: result };
+        } catch (error) {
+          this.logger.error("Error forwarding to Prism", error.stack);
+          return {
+            success: false,
+            error: error.message || "Unknown error occurred",
+          };
+        }
+      },
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(PortalUserActions.GET_EXPORT_FACT_TYPES)
+  async handleGetExportFactTypes(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const clientData = this.requireAuth(client);
+
+        try {
+          // Forward to Archivist for export fact types
+          const result = await this.prismClient.getExportFactTypes(payload);
+          return { success: true, data: result };
+        } catch (error) {
+          this.logger.error("Error forwarding to Prism", error.stack);
+          return {
+            success: false,
+            error: error.message || "Unknown error occurred",
+          };
+        }
+      },
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(PortalUserActions.GET_EXPORT_PREVIEW)
+  async handleGetExportPreview(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const clientData = this.requireAuth(client);
+
+        try {
+          // Forward to Prism for export preview (matches other export operations)
+          const result = await this.prismClient.getExportPreview(payload);
+          return result;
+        } catch (error) {
+          this.logger.error("Error getting export preview:", error);
+          throw error;
+        }
+      },
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(PortalUserActions.VALIDATE_GEL_QUERY)
+  async handleValidateGelQuery(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const clientData = this.requireAuth(client);
+
+        try {
+          // Forward to Prism for GEL query validation
+          const result = await this.prismClient.validateGelQuery(payload);
+          return result;
+        } catch (error) {
+          this.logger.error("Error validating GEL query:", error);
+          throw error;
+        }
+      },
+      message,
+      client,
+    );
+  }
+
+  // =====================================================
+  // NAME OPERATIONS (forward to Clarity)
+  // =====================================================
+
+  // Single name retrieval
+  @SubscribeMessage(ClarityActions.NAME_GET)
+  async getName(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        this.logger.debug('Portal routing NAME_GET to Clarity service');
+        
+        // Validate payload
+        const uid = payload?.uid;
+        if (!uid || typeof uid !== 'number') {
+          throw new Error('Valid UID is required');
+        }
+
+        const clientData = this.requireAuth(client);
+
+        // Forward to Clarity service
+        const clarityResponse = await this.clarityClient.getName(uid);
+
+        return clarityResponse;
+      },
+      message,
+      client,
+    );
+  }
+
+  // Batch name retrieval
+  @SubscribeMessage(ClarityActions.NAME_GET_BATCH)
+  async getNameBatch(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        this.logger.debug('Portal routing NAME_GET_BATCH to Clarity service');
+        
+        // Validate payload
+        const uids = payload?.uids;
+        if (!Array.isArray(uids) || uids.length === 0) {
+          throw new Error('Valid UIDs array is required');
+        }
+
+        // Validate all UIDs are numbers
+        const validUIDs = uids.filter(uid => typeof uid === 'number' && !isNaN(uid));
+        if (validUIDs.length !== uids.length) {
+          throw new Error('All UIDs must be valid numbers');
+        }
+
+        this.logger.debug(`Portal routing batch name request for ${uids.length} UIDs`);
+
+        const clientData = this.requireAuth(client);
+
+        // Forward to Clarity service
+        const clarityResponse = await this.clarityClient.getNamesBatch(validUIDs);
+
+        return clarityResponse;
+      },
+      message,
+      client,
+    );
+  }
+
+  // =====================================================
+  // DEFINITION OPERATIONS (forward to Clarity)
+  // =====================================================
+
+  // Single definition retrieval
+  @SubscribeMessage(ClarityActions.DEFINITION_GET)
+  async getDefinition(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        this.logger.debug('Portal routing DEFINITION_GET to Clarity service');
+        
+        // Validate payload
+        const uid = payload?.uid;
+        if (!uid || typeof uid !== 'number') {
+          throw new Error('Valid UID is required');
+        }
+
+        const clientData = this.requireAuth(client);
+
+        // Forward to Clarity service
+        const clarityResponse = await this.clarityClient.getDefinition(uid);
+
+        return clarityResponse;
+      },
+      message,
+      client,
+    );
+  }
+
+  // Batch definition retrieval
+  @SubscribeMessage(ClarityActions.DEFINITION_GET_BATCH)
+  async getDefinitionBatch(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        this.logger.debug('Portal routing DEFINITION_GET_BATCH to Clarity service');
+        
+        // Validate payload
+        const uids = payload?.uids;
+        if (!Array.isArray(uids) || uids.length === 0) {
+          throw new Error('Valid UIDs array is required');
+        }
+
+        // Validate all UIDs are numbers
+        const validUIDs = uids.filter(uid => typeof uid === 'number' && !isNaN(uid));
+        if (validUIDs.length !== uids.length) {
+          throw new Error('All UIDs must be valid numbers');
+        }
+
+        this.logger.debug(`Portal routing batch definition request for ${uids.length} UIDs`);
+
+        const clientData = this.requireAuth(client);
+
+        // Forward to Clarity service
+        const clarityResponse = await this.clarityClient.getDefinitionsBatch(validUIDs);
+
+        return clarityResponse;
+      },
+      message,
+      client,
+    );
+  }
+
+  // =====================================================
+  // MODELLING OPERATIONS (forward to Clarity2) - Phase 1
+  // =====================================================
+
+  // Preview model for real-time fact generation
+  @SubscribeMessage(ClarityActions.PREVIEW_MODEL)
+  async previewModel(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        this.logger.debug('Portal routing PREVIEW_MODEL to Clarity service');
+        
+        // Validate payload
+        const model = payload?.model;
+        if (!model) {
+          throw new Error('Model data is required');
+        }
+
+        const clientData = this.requireAuth(client);
+
+        this.logger.debug(`Portal routing preview model request`);
+
+        // Forward to Clarity service
+        const clarityResponse = await this.clarityClient.previewModel(model);
+
+        this.logger.debug(`Portal received preview response from Clarity`);
+
+        return clarityResponse;
+      },
+      message,
+      client,
+    );
+  }
+
+  // Create model with fact persistence
+  @SubscribeMessage(ClarityActions.CREATE_MODEL)
+  async createModel(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        this.logger.debug('Portal routing CREATE_MODEL to Clarity service');
+        
+        // Validate payload
+        const model = payload?.model;
+        if (!model) {
+          throw new Error('Model data is required');
+        }
+
+        const clientData = this.requireAuth(client);
+
+        this.logger.debug(`Portal routing create model request`);
+
+        // Forward to Clarity service
+        const clarityResponse = await this.clarityClient.createModel(model, payload?.options);
+
+        this.logger.debug(`Portal received create response from Clarity`);
+
+        return clarityResponse;
+      },
+      message,
+      client,
+    );
+  }
+
+  // Persist pre-generated facts directly without regeneration
+  @SubscribeMessage(ClarityActions.PERSIST_FACTS)
+  async persistFacts(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        this.logger.debug('Portal routing PERSIST_FACTS to Clarity service');
+        
+        // Validate payload
+        const facts = payload?.facts;
+        if (!facts || !Array.isArray(facts)) {
+          throw new Error('Facts array is required');
+        }
+
+        const clientData = this.requireAuth(client);
+
+        this.logger.debug(`Portal routing persist facts request for ${facts.length} facts`);
+
+        // Forward to Clarity service
+        const clarityResponse = await this.clarityClient.persistFacts(facts, payload?.options);
+
+        this.logger.debug(`Portal received persist response from Clarity`);
+
+        return clarityResponse;
+      },
+      message,
+      client,
+    );
+  }
+
+  // =====================================================
+  // CLASSIFICATION OPERATIONS (forward to Clarity)
+  // =====================================================
+
+  // Get classified models for Sightcone integration
+  @SubscribeMessage(ClarityActions.GET_CLASSIFIED_MODELS)
+  async getClassifiedModels(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        this.logger.debug('Portal routing GET_CLASSIFIED_MODELS to Clarity service');
+        
+        // Validate payload
+        const uid = payload?.uid;
+        if (!uid || typeof uid !== 'number') {
+          throw new Error('Valid UID is required');
+        }
+
+        const clientData = this.requireAuth(client);
+
+        this.logger.debug(`Portal routing classified models request for kind UID: ${uid}`);
+
+        // Forward to Clarity service
+        const clarityResponse = await this.clarityClient.getClassifiedModels(uid);
+
+        this.logger.debug(`Portal received ${clarityResponse?.models?.length || 0} classified models from Clarity`);
+
+        return clarityResponse;
+      },
+      message,
+      client,
+    );
+  }
+
+  // Get location-in-time model for temporal entities
+  @SubscribeMessage(ClarityActions.LOCATION_IN_TIME_GET)
+  async getLocationInTimeModel(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        this.logger.debug('Portal routing LOCATION_IN_TIME_GET to Clarity service');
+        
+        // Validate payload
+        const uid = payload?.uid;
+        if (!uid || typeof uid !== 'number') {
+          throw new Error('Valid UID is required');
+        }
+        
+        const clientData = this.requireAuth(client);
+        this.logger.debug(`Portal routing location-in-time model request for individual UID: ${uid}`);
+        
+        // Forward to Clarity service
+        const clarityResponse = await this.clarityClient.getLocationInTimeModel(uid);
+        
+        this.logger.debug(`Portal received location-in-time model from Clarity for UID: ${uid}`);
+      return clarityResponse;
+    },
+    message,
+    client,
+  );
+  }
+
+  @SubscribeMessage(ClarityActions.PULL_FETCH)
+  async fetchPull(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        this.logger.debug('Portal routing PULL_FETCH to Clarity service');
+
+        const rootUid = payload?.rootUid;
+        const spec = payload?.spec;
+
+        if (typeof rootUid !== 'number' || Number.isNaN(rootUid)) {
+          throw new Error('Valid rootUid is required');
+        }
+
+        if (!spec || typeof spec !== 'object') {
+          throw new Error('Spec object is required');
+        }
+
+        this.requireAuth(client);
+
+        const clarityResponse = await this.clarityClient.fetchPull(
+          rootUid,
+          spec,
+        );
+
+        return clarityResponse;
+      },
+      message,
+      client,
+    );
+  }
 }

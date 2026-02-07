@@ -1,101 +1,776 @@
-import { BadRequestException, Controller, Get, Query } from "@nestjs/common";
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  Post,
+  Query,
+  Param,
+  ParseIntPipe,
+} from "@nestjs/common";
 import {
   ApiBearerAuth,
   ApiOperation,
   ApiQuery,
+  ApiParam,
   ApiResponse,
   ApiTags,
+  ApiBody,
 } from "@nestjs/swagger";
 import { User } from "../shared/decorators/user.decorator";
 import { ModelService } from "./model.service";
 
 @ApiTags("Model")
-// @Controller('model')
 @Controller("model")
 export class ModelController {
   constructor(private readonly modelService: ModelService) {}
 
-  @Get()
-  @ApiOperation({ summary: "Retrieve model information" })
+  @Get(":uid")
+  @ApiOperation({
+    summary: "Retrieve semantic model for any entity",
+    description:
+      "Returns the semantic model for any entity by UID. Automatically determines the entity type and returns the appropriate model structure.",
+  })
   @ApiBearerAuth()
+  @ApiParam({
+    name: "uid",
+    description: "UID of the entity to retrieve model for",
+    type: "number",
+  })
   @ApiResponse({
     status: 200,
     description: "Model information retrieved successfully",
+    schema: {
+      type: "object",
+      properties: {
+        success: { type: "boolean" },
+        model: {
+          type: "object",
+          description: "Semantic model for the entity",
+        },
+      },
+    },
   })
-  async getModel(@User() user: any, @Query("uid") uid: number) {
+  @ApiResponse({
+    status: 400,
+    description: "Invalid UID parameter",
+  })
+  @ApiResponse({
+    status: 404,
+    description: "Entity not found",
+  })
+  async getModel(@User() user: any, @Param("uid", ParseIntPipe) uid: number) {
     try {
-      console.log("Retrieving model information for user:", user, uid);
-      const model = await this.modelService.getModel(uid);
+      if (!uid || uid <= 0) {
+        throw new BadRequestException("Valid UID parameter is required");
+      }
+
+      console.log(
+        `Retrieving model for UID: ${uid}, user:`,
+        user?.userId || "anonymous",
+      );
+      const modelResponse = await this.modelService.getModel(uid);
+
+      const model = modelResponse.model;
 
       return {
         success: true,
         model,
       };
     } catch (error) {
+      console.error(`Error retrieving model for UID ${uid}:`, error);
+
+      if (error instanceof BadRequestException) {
+        throw error;
+      }
+
       return {
         success: false,
         error: error.message || "Failed to retrieve model",
+        model: null,
       };
     }
   }
 
-  @Get("kind")
-  @ApiOperation({ summary: "Retrieve kind model information" })
+  @Get("kind/:uid")
+  @ApiOperation({
+    summary: "Retrieve semantic model for a kind",
+    description:
+      "Returns the semantic model for a specific kind entity, including its properties, relationships, and hierarchical information.",
+  })
   @ApiBearerAuth()
-  @ApiQuery({ name: "uid", description: "UID of the kind", required: true })
+  @ApiParam({
+    name: "uid",
+    description: "UID of the kind entity",
+    type: "number",
+  })
   @ApiResponse({
     status: 200,
     description: "Kind model retrieved successfully",
+    schema: {
+      type: "object",
+      properties: {
+        success: { type: "boolean" },
+        model: {
+          type: "object",
+          description: "Semantic model for the kind entity",
+        },
+      },
+    },
   })
-  async getKindModel(@User() user: any, @Query("uid") uid: number) {
+  @ApiResponse({
+    status: 400,
+    description: "Invalid UID parameter",
+  })
+  @ApiResponse({
+    status: 404,
+    description: "Kind not found",
+  })
+  async getKindModel(
+    @User() user: any,
+    @Param("uid", ParseIntPipe) uid: number,
+  ) {
     try {
-      if (!uid) {
-        throw new BadRequestException("uid parameter is required");
+      if (!uid || uid <= 0) {
+        throw new BadRequestException("Valid UID parameter is required");
       }
 
-      const kind = await this.modelService.getKindModel(uid);
+      console.log(
+        `Retrieving kind model for UID: ${uid}, user:`,
+        user?.userId || "anonymous",
+      );
+      const kindModelResponse = await this.modelService.getKindModel(uid);
+
+      const model = kindModelResponse.kind;
 
       return {
         success: true,
-        kind,
+        model,
       };
     } catch (error) {
+      console.error(`Error retrieving kind model for UID ${uid}:`, error);
+
+      if (error instanceof BadRequestException) {
+        throw error;
+      }
+
       return {
         success: false,
-        error: error.message || "Kind not found",
+        error: error.message || "Failed to retrieve kind model",
+        model: null,
       };
     }
   }
 
-  @Get("individual")
-  @ApiOperation({ summary: "Retrieve individual model information" })
+  @Get("individual/:uid")
+  @ApiOperation({
+    summary: "Retrieve semantic model for an individual",
+    description:
+      "Returns the semantic model for a specific individual entity, including its properties, classifications, and relationships.",
+  })
   @ApiBearerAuth()
-  @ApiQuery({
+  @ApiParam({
     name: "uid",
-    description: "UID of the individual",
-    required: true,
+    description: "UID of the individual entity",
+    type: "number",
   })
   @ApiResponse({
     status: 200,
     description: "Individual model retrieved successfully",
+    schema: {
+      type: "object",
+      properties: {
+        success: { type: "boolean" },
+        model: {
+          type: "object",
+          description: "Semantic model for the individual entity",
+        },
+      },
+    },
   })
-  async getIndividualModel(@User() user: any, @Query("uid") uid: string) {
+  @ApiResponse({
+    status: 400,
+    description: "Invalid UID parameter",
+  })
+  @ApiResponse({
+    status: 404,
+    description: "Individual not found",
+  })
+  async getIndividualModel(
+    @User() user: any,
+    @Param("uid", ParseIntPipe) uid: number,
+  ) {
     try {
-      if (!uid) {
-        throw new BadRequestException("uid parameter is required");
+      if (!uid || uid <= 0) {
+        throw new BadRequestException("Valid UID parameter is required");
       }
 
-      const individual = await this.modelService.getIndividualModel(uid);
+      console.log(
+        `Retrieving individual model for UID: ${uid}, user:`,
+        user?.userId || "anonymous",
+      );
+      const individualModelResponse =
+        await this.modelService.getIndividualModel(uid);
+
+      const model = individualModelResponse.individual;
 
       return {
         success: true,
-        individual,
+        model,
       };
     } catch (error) {
+      console.error(`Error retrieving individual model for UID ${uid}:`, error);
+
+      if (error instanceof BadRequestException) {
+        throw error;
+      }
+
       return {
         success: false,
-        error: error.message || "Individual not found",
+        error: error.message || "Failed to retrieve individual model",
+        model: null,
       };
     }
+  }
+
+  @Get("kinds/classified-as/:uid")
+  @ApiOperation({
+    summary: "Retrieve all models classified under a kind",
+    description:
+      "Returns semantic models for all individual entities that are classified under the specified kind, including recursive sub-classifications. Useful for retrieving all instances of a particular type.",
+  })
+  @ApiBearerAuth()
+  @ApiParam({
+    name: "uid",
+    description: "UID of the kind to retrieve classified models for",
+    type: "number",
+  })
+  @ApiResponse({
+    status: 200,
+    description: "Classified models retrieved successfully",
+    schema: {
+      type: "object",
+      properties: {
+        success: { type: "boolean" },
+        models: {
+          type: "array",
+          items: { type: "object" },
+          description:
+            "Array of semantic models for entities classified under this kind",
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 400,
+    description: "Invalid UID parameter",
+  })
+  @ApiResponse({
+    status: 500,
+    description: "Internal server error",
+  })
+  async getClassifiedModels(
+    @User() user: any,
+    @Param("uid", ParseIntPipe) uid: number,
+  ) {
+    try {
+      if (!uid || uid <= 0) {
+        throw new BadRequestException("Valid UID parameter is required");
+      }
+
+      console.log(
+        `Retrieving classified models for kind ${uid}, user:`,
+        user?.userId || "anonymous",
+      );
+
+      const result = await this.modelService.getClassifiedModels(uid);
+
+      return {
+        success: true,
+        models: result.models || [],
+      };
+    } catch (error) {
+      console.error(
+        `Error retrieving classified models for kind ${uid}:`,
+        error,
+      );
+
+      if (error instanceof BadRequestException) {
+        throw error;
+      }
+
+      return {
+        success: false,
+        error: error.message || "Failed to retrieve classified models",
+        models: [],
+      };
+    }
+  }
+
+  @Get("individual/location-in-time/:uid")
+  @ApiOperation({
+    summary: "Retrieve temporal model for an individual entity",
+    description:
+      "Returns the location-in-time semantic model for individual temporal entities. Automatically determines if the entity represents a point-in-time (with timestamp) or period-in-time (with start/end points) and returns the appropriate temporal model structure.",
+  })
+  @ApiBearerAuth()
+  @ApiParam({
+    name: "uid",
+    description: "UID of the individual temporal entity",
+    type: "number",
+  })
+  @ApiResponse({
+    status: 200,
+    description: "Temporal model retrieved successfully",
+    schema: {
+      type: "object",
+      properties: {
+        success: { type: "boolean" },
+        model: {
+          type: "object",
+          description:
+            "Temporal semantic model (point-in-time or period-in-time)",
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 400,
+    description: "Invalid UID parameter",
+  })
+  @ApiResponse({
+    status: 404,
+    description: "Entity not found or not classified as temporal",
+  })
+  @ApiResponse({
+    status: 500,
+    description: "Internal server error",
+  })
+  async getLocationInTimeModel(
+    @User() user: any,
+    @Param("uid", ParseIntPipe) uid: number,
+  ) {
+    try {
+      if (!uid || uid <= 0) {
+        throw new BadRequestException("Valid UID parameter is required");
+      }
+
+      console.log(
+        `Retrieving temporal model for individual ${uid}, user:`,
+        user?.userId || "anonymous",
+      );
+
+      const result = await this.modelService.getLocationInTimeModel(uid);
+
+      return {
+        success: true,
+        model: result.model || null,
+      };
+    } catch (error) {
+      console.error(
+        `Error retrieving temporal model for individual ${uid}:`,
+        error,
+      );
+
+      if (error instanceof BadRequestException) {
+        throw error;
+      }
+
+      // Check if this is a classification error (entity not temporal)
+      if (error.message && error.message.includes("not classified as")) {
+        return {
+          success: false,
+          error: "Entity is not classified as a temporal entity",
+          model: null,
+        };
+      }
+
+      return {
+        success: false,
+        error: error.message || "Failed to retrieve temporal model",
+        model: null,
+      };
+    }
+  }
+
+  @Post("preview")
+  @ApiOperation({
+    summary: "Preview semantic model facts without persistence",
+    description:
+      "Generates and returns facts that would be created from the provided semantic model without persisting them to the database. Useful for validating model structure before actual creation.",
+  })
+  @ApiBearerAuth()
+  @ApiResponse({
+    status: 200,
+    description: "Model preview generated successfully",
+    schema: {
+      type: "object",
+      properties: {
+        success: { type: "boolean" },
+        facts: {
+          type: "array",
+          items: { type: "object" },
+          description: "Array of generated facts that would be created",
+        },
+        summary: {
+          type: "object",
+          properties: {
+            totalFacts: { type: "number" },
+            byRelationType: { type: "object" },
+          },
+          description: "Summary statistics of the generated facts",
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 400,
+    description: "Invalid model data",
+  })
+  @ApiResponse({
+    status: 500,
+    description: "Internal server error",
+  })
+  async previewModel(@User() user: any, @Body() body: { model: any }) {
+    try {
+      console.log("PRVIEW MODEL REQUEST RECEIVED:", body);
+      const model = body?.model;
+      if (!model || typeof model !== "object") {
+        throw new BadRequestException("Valid model data is required");
+      }
+
+      console.log(`Previewing model for user:`, user?.userId || "anonymous");
+
+      const result = await this.modelService.previewModel(model);
+
+      // return {
+      //   success: true,
+      //   facts: result.facts || [],
+      //   summary: result.summary || null,
+      // };
+      return result.preview;
+    } catch (error) {
+      console.error(`Error previewing model:`, JSON.stringify(error, null, 2));
+
+      if (error instanceof BadRequestException) {
+        throw error;
+      }
+
+      return {
+        success: false,
+        error: error.message || "Failed to preview model",
+        facts: [],
+        summary: null,
+      };
+    }
+  }
+
+  @Post('pull')
+  @ApiOperation({
+    summary: 'Execute pull specification - Fetch entity with custom shape',
+    description:
+      'Retrieves an entity using a Pull specification to define the desired data shape. ' +
+      'Automatically includes _taxonomy field with the entity\'s type hierarchy.',
+  })
+  @ApiBearerAuth()
+  @ApiBody({
+    description: 'Pull request with rootUid and spec',
+    examples: {
+      simpleExample: {
+        summary: 'Simple pull - just name (Meeting individual)',
+        value: {
+          rootUid: 1000000022,
+          spec: {
+            name: { _field: 'lh_object_name' }
+          }
+        }
+      },
+      fullExample: {
+        summary: 'Full pull - name and classification (Meeting individual)',
+        value: {
+          rootUid: 1000000022,
+          spec: {
+            name: { _field: 'lh_object_name' },
+            kind: {
+              _via: 1225,
+              name: { _field: 'rh_object_name' }
+            }
+          }
+        }
+      },
+      physicalObjectExample: {
+        summary: 'Pull physical object kind',
+        value: {
+          rootUid: 730044,
+          spec: {
+            name: { _field: 'lh_object_name' }
+          }
+        }
+      }
+    },
+    schema: {
+      type: 'object',
+      required: ['rootUid', 'spec'],
+      properties: {
+        rootUid: {
+          type: 'number',
+          description: 'UID of the root entity to pull',
+          example: 1000000022
+        },
+        spec: {
+          type: 'object',
+          description: 'Pull specification defining the shape of data to retrieve',
+          example: {
+            name: { _field: 'lh_object_name' },
+            kind: { _via: 1225, name: { _field: 'rh_object_name' } }
+          }
+        }
+      }
+    }
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Pull executed successfully - Returns shaped object with _taxonomy',
+    schema: {
+      type: 'object',
+      properties: {
+        success: { type: 'boolean', example: true },
+        result: {
+          type: 'object',
+          description: 'Shaped object matching the spec',
+          properties: {
+            _uid: { type: 'number', example: 1000000022 },
+            _taxonomy: {
+              type: 'array',
+              items: { type: 'number' },
+              description: 'Array of type UIDs from specific to general (e.g., [Meeting, Occurrence, ...])',
+              example: [1000000022, 730000, 1]
+            },
+            name: {
+              type: 'object',
+              properties: {
+                _factUid: { type: 'number' },
+                value: { type: 'string', example: 'Team Standup' }
+              }
+            }
+          }
+        }
+      }
+    }
+  })
+  @ApiResponse({ status: 400, description: 'Invalid payload - rootUid or spec missing/invalid' })
+  @ApiResponse({ status: 500, description: 'Failed to execute pull' })
+  async executePull(@Body() body: { rootUid?: number; spec?: any }) {
+    const rootUid = body?.rootUid;
+    const spec = body?.spec;
+
+    if (typeof rootUid !== 'number' || Number.isNaN(rootUid) || rootUid <= 0) {
+      throw new BadRequestException('Valid numeric rootUid is required');
+    }
+
+    if (!spec || typeof spec !== 'object') {
+      throw new BadRequestException('Spec object is required');
+    }
+
+    const clarityResponse = await this.modelService.fetchPull(rootUid, spec);
+    const result =
+      clarityResponse?.data?.result ?? clarityResponse?.result ?? clarityResponse;
+
+    return {
+      success: true,
+      result,
+    };
+  }
+
+  @Post('scaffold')
+  @ApiOperation({
+    summary: 'Scaffold facts from domain object',
+    description:
+      'Transforms a domain object into fact drafts using the Push API scaffold operation. Returns scaffolded facts WITHOUT persistence - useful for previewing transformations or preparing facts for batch operations.',
+  })
+  @ApiBearerAuth()
+  @ApiBody({
+    description: 'Scaffold request with spec, payload, and optional options',
+    examples: {
+      simpleIndividual: {
+        summary: 'Create simple individual (Meeting)',
+        value: {
+          spec: {
+            _kind: 730000,
+            name: { _field: 'lh_object_name' }
+          },
+          payload: {
+            name: 'Team Standup'
+          }
+        }
+      },
+      individualWithClassification: {
+        summary: 'Create individual with classification',
+        value: {
+          spec: {
+            _kind: 730000,
+            name: { _field: 'lh_object_name' },
+            kind: {
+              _via: 1225,
+              name: { _field: 'rh_object_name' }
+            }
+          },
+          payload: {
+            name: 'Project Kickoff',
+            kind: { name: 'Meeting' }
+          }
+        }
+      },
+      withOptions: {
+        summary: 'With collection context',
+        value: {
+          spec: {
+            _kind: 730000,
+            name: { _field: 'lh_object_name' }
+          },
+          payload: {
+            name: 'Daily Sync'
+          },
+          options: {
+            collectionUid: 500001,
+            collectionName: 'Project Meetings'
+          }
+        }
+      }
+    },
+    schema: {
+      type: 'object',
+      required: ['spec', 'payload'],
+      properties: {
+        spec: {
+          type: 'object',
+          description: 'Push specification defining how to transform the payload into facts',
+          properties: {
+            _kind: {
+              type: 'number',
+              description: 'UID of the kind this individual belongs to (e.g., 730000 for occurrence)',
+              example: 730000
+            },
+            name: {
+              type: 'object',
+              description: 'Field mapping for the entity name',
+              properties: {
+                _field: { type: 'string', example: 'lh_object_name' }
+              }
+            }
+          }
+        },
+        payload: {
+          type: 'object',
+          description: 'Domain object to transform into facts',
+          properties: {
+            name: {
+              type: 'string',
+              description: 'Name of the entity',
+              example: 'Team Standup'
+            }
+          }
+        },
+        options: {
+          type: 'object',
+          description: 'Optional configuration for scaffolding',
+          properties: {
+            collectionUid: {
+              type: 'number',
+              description: 'UID of collection to associate facts with'
+            },
+            collectionName: {
+              type: 'string',
+              description: 'Name of collection to associate facts with'
+            }
+          }
+        }
+      }
+    }
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Facts scaffolded successfully',
+    schema: {
+      type: 'object',
+      properties: {
+        success: { type: 'boolean', example: true },
+        drafts: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              lh_object_uid: { type: 'number' },
+              rel_type_uid: { type: 'number' },
+              rh_object_uid: { type: 'number' },
+              lh_object_name: { type: 'string' },
+              rel_type_name: { type: 'string' },
+              rh_object_name: { type: 'string' }
+            }
+          },
+          description: 'Array of fact drafts ready for persistence'
+        },
+        summary: {
+          type: 'object',
+          properties: {
+            totalFacts: { type: 'number' },
+            newEntities: { type: 'number' }
+          }
+        }
+      }
+    }
+  })
+  @ApiResponse({ status: 400, description: 'Invalid payload - spec or payload missing/invalid' })
+  @ApiResponse({ status: 500, description: 'Failed to scaffold facts' })
+  async scaffoldFacts(@Body() body: { spec?: any; payload?: any; options?: any }) {
+    const spec = body?.spec;
+    const payload = body?.payload;
+    const options = body?.options;
+
+    if (!spec || typeof spec !== 'object') {
+      throw new BadRequestException('Spec object is required');
+    }
+
+    if (!payload || typeof payload !== 'object') {
+      throw new BadRequestException('Payload object is required');
+    }
+
+    const clarityResponse = await this.modelService.scaffoldFacts(spec, payload, options);
+    const result = clarityResponse?.data ?? clarityResponse;
+
+    return {
+      success: true,
+      ...result,
+    };
+  }
+
+  @Post('persist')
+  @ApiOperation({
+    summary: 'Persist fact drafts to database',
+    description:
+      'Persists fact drafts (typically from scaffold operation) to the database using upsert logic. New facts (UIDs 1-99) are created, existing facts (UIDs 100+) are updated with only the provided fields.',
+  })
+  @ApiBearerAuth()
+  @ApiResponse({ status: 200, description: 'Facts persisted successfully' })
+  @ApiResponse({ status: 400, description: 'Invalid payload' })
+  @ApiResponse({ status: 500, description: 'Failed to persist facts' })
+  async persistFacts(@Body() body: { drafts: any[] }) {
+    const drafts = body?.drafts;
+
+    if (!drafts || !Array.isArray(drafts)) {
+      throw new BadRequestException('Drafts array is required');
+    }
+
+    if (drafts.length === 0) {
+      throw new BadRequestException('Drafts array cannot be empty');
+    }
+
+    const clarityResponse = await this.modelService.persistDrafts(drafts);
+    const result = clarityResponse?.data ?? clarityResponse;
+
+    return {
+      success: true,
+      ...result,
+    };
   }
 }

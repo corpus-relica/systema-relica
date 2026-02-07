@@ -14,6 +14,24 @@ PortalAxiosInstance.interceptors.request.use((config) => {
   return config;
 });
 
+// Add response interceptor to handle 401 errors
+PortalAxiosInstance.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error.response?.status === 401) {
+      // Clear auth tokens
+      localStorage.removeItem('access_token');
+      localStorage.removeItem('user');
+      
+      // Only redirect if not already on login page
+      if (!window.location.hash.includes('/login')) {
+        window.location.href = '/#/login';
+      }
+    }
+    return Promise.reject(error);
+  }
+);
+
 // Import canonical types from contracts
 import type { SetupStatus } from "@relica/websocket-contracts";
 export type { SetupStatus } from "@relica/websocket-contracts";
@@ -165,22 +183,51 @@ export const checkAuthenticationStatus = async (): Promise<{
 };
 
 export const loadUserEnvironment = async (userId: number): Promise<any> => {
-  const response = await PortalAxiosInstance.get(
-    "/environment/retrieve?userId=" + userId
-  );
-  return response.data;
+  try {
+    console.log(`🔄 Loading user environment for userId: ${userId}`);
+    
+    const response = await PortalAxiosInstance.get(
+      "/environment/retrieve?userId=" + userId,
+      {
+        timeout: 10000 // 10 second timeout
+      }
+    );
+    
+    console.log(`✅ User environment loaded successfully:`, response.data);
+    return response.data;
+  } catch (error) {
+    console.error(`❌ Failed to load user environment for userId ${userId}:`, error);
+    
+    // Return a minimal environment to prevent the app from hanging
+    const fallbackEnvironment = {
+      id: "1",
+      userId: userId,
+      facts: [],
+      message: "Using fallback environment due to load error"
+    };
+    
+    console.warn(`⚠️ Using fallback environment:`, fallbackEnvironment);
+    return fallbackEnvironment;
+  }
 };
 
 export const resolveUIDs = async (uids: number[]): Promise<any> => {
   try {
+    console.log(`🔄 Resolving UIDs: [${uids.join(', ')}]`);
+    
     const response = await PortalAxiosInstance.get("/concept/entities", {
       params: { uids: "[" + uids.join(",") + "]" },
+      timeout: 10000 // 10 second timeout
     });
 
+    console.log(`✅ UIDs resolved successfully:`, response.data);
     return response.data;
   } catch (error) {
-    console.error("Failed to resolve UIDs:", error);
-    throw new Error(`Failed to resolve UIDs: ${error.message}`);
+    console.error("❌ Failed to resolve UIDs:", error);
+    
+    // Return empty array to allow app to continue
+    console.warn("⚠️ Using empty UID resolution due to error");
+    return [];
   }
 };
 

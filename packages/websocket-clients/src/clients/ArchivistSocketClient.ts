@@ -5,28 +5,50 @@ import {
   FactActions,
   SearchActions,
   ConceptActions,
-  SubmissionActions,
   DefinitionActions,
   KindActions,
   EntityActions,
   QueryActions,
   UIDActions,
-  CompletionActions,
   TransactionActions,
   ValidationActions,
   SpecializationActions,
   LineageActions,
+  PullActions,
+  PushActions,
 } from "@relica/websocket-contracts";
 
 @Injectable()
 export class ArchivistSocketClient extends BaseWebSocketClient {
   constructor(configService: ConfigService) {
-    super(configService, "archivist", 3002);
+    super(configService, "archivist", 3000);
+  }
+
+  protected setupServiceSpecificEventHandlers(): void {
+    if (!this.socket) return;
+
+    // Listen for fact deletion events and forward to registered handlers
+    this.socket.on("fact:deleted", (eventData) => {
+      this.emitToHandlers("fact:deleted", eventData);
+    });
+
+    // Listen for entity deletion events and forward to registered handlers
+    this.socket.on("concept:deleted", (eventData) => {
+      this.emitToHandlers("concept:deleted", eventData);
+    });
+
+    this.socket.on("concepts:deleted", (eventData) => {
+      this.emitToHandlers("concepts:deleted", eventData);
+    });
   }
 
   // =====================================================
   // FACT OPERATIONS
   // =====================================================
+
+  async createFact(fact: any): Promise<any> {
+    return this.sendRequestMessage(FactActions.CREATE, fact);
+  }
 
   async getFact(uid: number): Promise<any> {
     const payload = { uid };
@@ -39,12 +61,12 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     return Promise.all(promises);
   }
 
-  async createFact(fact: any): Promise<any> {
-    return this.sendRequestMessage(FactActions.CREATE, fact);
+  async updateFact(fact: any): Promise<any> {
+    return this.sendRequestMessage(FactActions.UPDATE, fact);
   }
 
-  async deleteFact(factUid: number): Promise<any> {
-    const payload = { fact_uid: factUid };
+  async deleteFact(fact_uid: number): Promise<any> {
+    const payload = { fact_uid };
     return this.sendRequestMessage(FactActions.DELETE, payload);
   }
 
@@ -63,25 +85,28 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     return this.sendRequestMessage(FactActions.GET_SUPERTYPES, payload);
   }
 
-  async getSpecializationHierarchy(
-    uidOrUserId: number,
-    uid?: number
-  ): Promise<any> {
+  async getSpecializationHierarchy(uid: number): Promise<any> {
     // Support both signatures:
     // getSpecializationHierarchy(uid: number) - original
     // getSpecializationHierarchy(userId: number, uid: number) - Aperture style
-    if (uid !== undefined) {
-      // Aperture-style call with userId
-      const payload = { uid, userId: uidOrUserId };
-      return this.sendRequestMessage(
-        SpecializationActions.SPECIALIZATION_HIERARCHY_GET,
-        payload
-      );
-    } else {
-      // Original style call with just uid
-      const payload = { uid: uidOrUserId };
-      return this.sendRequestMessage(FactActions.GET_SUPERTYPES, payload);
-    }
+    // Aperture-style call with userId
+
+    const payload = { uid };
+    console.log("Fetching specialization hierarchy with payload:", payload);
+    return this.sendRequestMessage(
+      SpecializationActions.SPECIALIZATION_HIERARCHY_GET,
+      payload
+    );
+
+    // } else {
+    //   // Original style call with just uid
+    //   const payload = { uid: uidOrUserId };
+    //   console.log(
+    //     "Fetching specialization hierarchy with payload XXXXXXXX:",
+    //     payload
+    //   );
+    //   return this.sendRequestMessage(FactActions.GET_SUPERTYPES, payload);
+    // }
   }
 
   async getSpecializationFact(userId: number, uid: number): Promise<any> {
@@ -92,14 +117,32 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     );
   }
 
+  async getQualificationFact(uid: number): Promise<any> {
+    const payload = { uid };
+    return this.sendRequestMessage(FactActions.GET_QUALIFICATION_FACT, payload);
+  }
+
+  async getQualifications(uid: number): Promise<any> {
+    const payload = { uid };
+    return this.sendRequestMessage(FactActions.GET_QUALIFICATIONS, payload);
+  }
+
   async getClassified(uid: number): Promise<any> {
     const payload = { uid };
     return this.sendRequestMessage(FactActions.GET_CLASSIFIED, payload);
   }
 
+  async getClassifiedRecursive(uid: number): Promise<any> {
+    const payload = { uid, recursive: true };
+    return this.sendRequestMessage(FactActions.GET_CLASSIFIED, payload);
+  }
+
   async getClassificationFact(uid: number): Promise<any> {
     const payload = { uid };
-    return this.sendRequestMessage(FactActions.GET_CLASSIFIED, payload);
+    return this.sendRequestMessage(
+      FactActions.GET_CLASSIFICATION_FACT,
+      payload
+    );
   }
 
   async retrieveAllFacts(uid: number): Promise<any> {
@@ -112,8 +155,13 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     return this.sendRequestMessage(FactActions.GET_DEFINITIVE, payload);
   }
 
+  async getDefinitiveFactsBatch(uids: number[]): Promise<any> {
+    const payload = { uids };
+    return this.sendRequestMessage(FactActions.GET_DEFINITIVE_BATCH, payload);
+  }
+
   async getFactsRelatingEntities(uid1: number, uid2: number): Promise<any> {
-    const payload = { query: `relating:${uid1}:${uid2}` };
+    const payload = { query: `${uid1} > ? > ${uid2} | ${uid2} > ? > ${uid1}` };
     return this.sendRequestMessage(QueryActions.EXECUTE, payload);
   }
 
@@ -159,16 +207,11 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
 
   async getEntity(uid: number): Promise<any> {
     const payload = { uid };
-    return this.sendRequestMessage(ConceptActions.GET, payload);
+    return this.sendRequestMessage(FactActions.GET_DEFINITIVE, payload);
   }
 
   async getCategory(uid: number): Promise<any> {
     const payload = { uid };
-    console.log(
-      "Fetching category for entity UID:",
-      EntityActions.CATEGORY_GET,
-      uid
-    );
     return this.sendRequestMessage(EntityActions.CATEGORY_GET, payload);
   }
 
@@ -187,14 +230,50 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     return this.sendRequestMessage(ConceptActions.DELETE, payload);
   }
 
+  async deleteEntities(uids: number[]): Promise<any> {
+    const payload = { uids };
+    return this.sendRequestMessage(ConceptActions.DELETE_BATCH, payload);
+  }
+
   async resolveUIDs(uids: number[]): Promise<any> {
     const payload = { uids };
     return this.sendRequestMessage(EntityActions.BATCH_RESOLVE, payload);
   }
 
-  async getEntityCollections(): Promise<any> {
-    const payload = {};
+  async getEntityCollections(includeCounts: boolean = true): Promise<any> {
+    const payload = { includeCounts };
     return this.sendRequestMessage(EntityActions.COLLECTIONS_GET, payload);
+  }
+
+  async createCollection(collectionData: {
+    name: string;
+    description?: string;
+  }): Promise<any> {
+    return this.sendRequestMessage(
+      EntityActions.COLLECTION_CREATE,
+      collectionData
+    );
+  }
+
+  async updateCollection(collectionData: {
+    uid: number;
+    name: string;
+    description?: string;
+  }): Promise<any> {
+    return this.sendRequestMessage(
+      EntityActions.COLLECTION_UPDATE,
+      collectionData
+    );
+  }
+
+  async deleteCollection(collectionData: {
+    uid: number;
+    factHandling?: "clear" | "move_to_default";
+  }): Promise<any> {
+    return this.sendRequestMessage(
+      EntityActions.COLLECTION_DELETE,
+      collectionData
+    );
   }
 
   // =====================================================
@@ -213,10 +292,6 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     pageSize: number = 10,
     filters: any = {}
   ): Promise<any> {
-    console.log(
-      "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!! Fetching kinds with filters:",
-      { sortField, sortOrder, skip, pageSize, filters }
-    );
     const payload = {
       filters: {
         sort: [sortField, sortOrder],
@@ -224,7 +299,6 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
         filter: filters,
       },
     };
-    console.log("#####", payload);
     return this.sendRequestMessage(KindActions.LIST, payload);
   }
 
@@ -236,16 +310,13 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     query: string,
     collectionUID?: number,
     limit?: number,
-    offset?: number,
+    page?: number,
     searchFilter?: string
   ): Promise<any> {
-    // Convert offset to page number (1-based)
-    const page = offset ? Math.floor(offset / (limit || 20)) + 1 : 1;
-
     const payload = {
       searchTerm: query,
       collectionUID,
-      page,
+      page: page || 1,
       pageSize: limit || 20,
       filter: searchFilter,
     };
@@ -282,9 +353,7 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
   // =====================================================
 
   async submitFact(factData: any): Promise<any> {
-    return this.sendRequestMessage(SubmissionActions.SUBMIT, {
-      facts: [factData],
-    });
+    return this.sendRequestMessage(FactActions.SUBMIT_FACT, factData);
   }
 
   async submitDefinition(
@@ -316,9 +385,8 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
           collection_name,
         },
       ],
-      metadata: { type: "collection_update" },
     };
-    return this.sendRequestMessage(SubmissionActions.SUBMIT, payload);
+    return this.sendRequestMessage(FactActions.SUBMIT_BATCH, payload);
   }
 
   async submitName(fact_uid: number, name: string): Promise<any> {
@@ -331,14 +399,21 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
           name,
         },
       ],
-      metadata: { type: "name_update" },
     };
-    return this.sendRequestMessage(SubmissionActions.SUBMIT, payload);
+    return this.sendRequestMessage(FactActions.SUBMIT_BATCH, payload);
+  }
+
+  async validateFact(factData: any): Promise<any> {
+    return this.sendRequestMessage(FactActions.VALIDATE, factData);
+  }
+
+  async submitFactBatch(batchData: any): Promise<any> {
+    return this.sendRequestMessage(FactActions.SUBMIT_BATCH, batchData);
   }
 
   // =====================================================
   // SPECIALIZED OPERATIONS (from Aperture implementation)
-  // =====================================================
+  // ======================================================
 
   async getAllRelated(uid: number): Promise<any> {
     const payload = { uid };
@@ -371,16 +446,40 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     return this.sendRequestMessage(QueryActions.EXECUTE, payload);
   }
 
+  async executeQuery(
+    query: string,
+    options?: { page?: number; pageSize?: number; filterOptions?: any }
+  ): Promise<any> {
+    const payload = {
+      query,
+      page: options?.page || 1,
+      pageSize: options?.pageSize || 50,
+      filterOptions: options?.filterOptions,
+    };
+    return this.sendRequestMessage(QueryActions.EXECUTE, payload);
+  }
+
+  async validateQuery(query: string): Promise<any> {
+    const payload = { query };
+    return this.sendRequestMessage(QueryActions.VALIDATE, payload);
+  }
+
+  // =====================================================
+  //
+  // ======================================================
+
   async getRelatedOnUIDSubtypeCone(
     lh_object_uid: number,
     rel_type_uid: number
   ): Promise<any> {
     const payload = {
-      uid: lh_object_uid,
-      includeSubtypes: true,
-      maxDepth: 10, // reasonable default for cone searches
+      lh_object_uid,
+      rel_type_uid,
     };
-    return this.sendRequestMessage(FactActions.GET, payload);
+    return this.sendRequestMessage(
+      FactActions.GET_RELATED_SUBTYPES_CONE,
+      payload
+    );
   }
 
   // Connection utilities inherited from BaseWebSocketClient
@@ -395,5 +494,83 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
 
   async getEntityLineageViaEndpoint(entityUid: number): Promise<any> {
     return this.sendRequestMessage(LineageActions.GET, { uid: entityUid });
+  }
+
+  async getCoreSample(uid: number, relTypeUid: number): Promise<any> {
+    return this.sendRequestMessage(LineageActions.GET_CORE_SAMPLE, {
+      uid,
+      relTypeUid,
+    });
+  }
+
+  // =====================================================
+  // EXPORT OPERATIONS
+  // =====================================================
+
+  async getFactMetadataUniqueValues(field: string): Promise<any> {
+    return this.sendRequestMessage("fact:getMetadataUniqueValues", { field });
+  }
+
+  async getExportPreview(criteria: any): Promise<any> {
+    return this.sendRequestMessage("fact:getExportPreview", { criteria });
+  }
+
+  // =====================================================
+  // PULL API OPERATIONS
+  // =====================================================
+
+  async fetchPull(rootUid: number, spec: any): Promise<any> {
+    const payload = { rootUid, spec };
+    return this.sendRequestMessage(PullActions.FETCH, payload);
+  }
+
+  // =====================================================
+  // SCAFFOLD API OPERATIONS (Push without persistence)
+  // =====================================================
+
+  async scaffoldFacts(spec: any, payload: any, options?: any): Promise<any> {
+    const message = { spec, payload, options };
+    return this.sendRequestMessage(PushActions.SCAFFOLD, message);
+  }
+
+  // =====================================================
+  // PERSIST API OPERATIONS (Persists scaffolded facts)
+  // =====================================================
+
+  async persistFacts(drafts: any[]): Promise<any> {
+    const message = { drafts };
+    return this.sendRequestMessage(PushActions.PERSIST, message);
+  }
+
+  // =====================================================
+  // FACT RELATE/UNRELATE OPERATIONS
+  // =====================================================
+
+  async relateByTriple(
+    lh_object_uid: number,
+    rel_type_uid: number,
+    rh_object_uid: number,
+    additionalFields?: any
+  ): Promise<any> {
+    const payload = {
+      lh_object_uid,
+      rel_type_uid,
+      rh_object_uid,
+      ...additionalFields
+    };
+    return this.sendRequestMessage(FactActions.RELATE_BY_TRIPLE, payload);
+  }
+
+  async unrelateByTriple(
+    lh_object_uid: number,
+    rel_type_uid: number,
+    rh_object_uid: number
+  ): Promise<any> {
+    const payload = {
+      lh_object_uid,
+      rel_type_uid,
+      rh_object_uid
+    };
+    return this.sendRequestMessage(FactActions.UNRELATE_BY_TRIPLE, payload);
   }
 }

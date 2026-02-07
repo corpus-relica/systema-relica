@@ -13,10 +13,16 @@ yarn-error.log*
 .eslintcache
 
 .env
+.env.local
+.env.production
+secrets/
+*.key
+*.pem
 .aider*
 
 seed_csv/
-seed_xls/
+seed_csv_bak/
+packages/dataplex/data_bak/
 
 temp.*
 /postgres_backup/
@@ -28,6 +34,7 @@ temp.*
 /CLAUDE.local.md
 /packages/archivist/dist/
 /packages/clarity/dist/
+/packages/clarity2/dist/
 /packages/clarity-core/dist/
 /packages/aperture/dist/
 /packages/prism/dist/
@@ -51,3 +58,8 @@ packages/dataplex/neo4j/
 **/neostore*
 **/server_id
 packages/coverage/
+packages_clj
+.serena/
+
+# Obsidian workspace files
+.obsidian/

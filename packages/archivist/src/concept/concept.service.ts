@@ -1,13 +1,13 @@
 import { Injectable } from '@nestjs/common';
-import { deleteFactQuery, deleteEntityQuery } from 'src/graph/queries';
-import { GraphService } from 'src/graph/graph.service';
-import { CacheService } from 'src/cache/cache.service';
-import { GellishBaseService } from 'src/gellish-base/gellish-base.service';
+import { deleteFactQuery, deleteEntityQuery } from '../graph/queries.pg';
+import { GraphServicePg } from '../graph/graph.service.pg';
+import { CacheService } from '../cache/cache.service';
+import { GellishBaseService } from '../gellish-base/gellish-base.service';
 
 @Injectable()
 export class ConceptService {
   constructor(
-    private readonly graphService: GraphService,
+    private readonly graphService: GraphServicePg,
     private readonly cacheService: CacheService,
     private readonly gellishBaseService: GellishBaseService,
   ) {}
@@ -34,16 +34,14 @@ export class ConceptService {
           fact.rh_object_uid,
           fact.fact_uid,
         );
-        await this.graphService.execWriteQuery(deleteFactQuery, {
-          uid: fact.fact_uid,
-        });
+        await this.graphService.execWriteQuery(deleteFactQuery, [fact.fact_uid]);
       }),
     );
 
     await this.cacheService.removeEntity(uid);
 
     // delete all the facts
-    await this.graphService.execWriteQuery(deleteEntityQuery, { uid });
+    await this.graphService.execWriteQuery(deleteEntityQuery, [uid]);
 
     return { result: 'success', uid: uid, deletedFacts: facts };
   }

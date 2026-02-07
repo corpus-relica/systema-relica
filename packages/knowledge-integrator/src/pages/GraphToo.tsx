@@ -66,9 +66,9 @@ const GraphAndSelectionLayout = ({
             categories={categories}
             facts={facts}
             onNodeClick={selectNode}
-            onNodeRightClick={(uid, event) =>{
+            onNodeRightClick={(uid, event) => {
               console.log("Node right-clicked:", uid);
-              handleContextMenuTrigger(uid, "entity", event)
+              handleContextMenuTrigger(uid, "entity", event);
             }}
             onStageClick={onStageClick}
             onEdgeRollOver={handleEdgeRollOver}
@@ -83,9 +83,10 @@ const GraphAndSelectionLayout = ({
                 fact && fact.rel_type_uid
               );
             }}
-            selectedNode={selectedNode}
+            selectedNode={parseInt(selectedNode)}
             selectedEdge={selectedEdge}
             paletteMap={paletteMap}
+            enableOverlays={true}
           />
         </Box>
       </Box>

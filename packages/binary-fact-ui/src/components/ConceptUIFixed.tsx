@@ -23,11 +23,8 @@ const ConceptUIFixed = ({ config, onChange }: ConceptUIFixedProps) => {
   });
 
   const {
-    isLoading: synIsLoading,
-    isError: synIsError,
     data: synData,
-    error: synError,
-  } = useQuery({
+  } = useQuery<Fact[]>({
     queryKey: ["synonyms", uid],
     queryFn: () => getSynFacts(uid),
   });
@@ -57,7 +54,7 @@ const ConceptUIFixed = ({ config, onChange }: ConceptUIFixedProps) => {
   }
 
   let xxx;
-  if (synData.length > 0) {
+  if (synData && synData.length > 0) {
     const nameList = synData.map((fact: Fact) => fact.lh_object_name);
     xxx = (
       <Select

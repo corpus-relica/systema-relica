@@ -1,44 +1,188 @@
-import { Injectable } from '@nestjs/common';
-import { Socket } from 'socket.io';
+import { Logger, Injectable } from '@nestjs/common';
+import { Socket, Server } from 'socket.io';
 import { FactService } from '../../fact/fact.service';
 import { GellishBaseService } from '../../gellish-base/gellish-base.service';
+import { CacheService } from '../../cache/cache.service';
 import {
   FactCreateMessage,
   FactUpdateMessage,
   FactDeleteMessage,
   FactQueryMessage,
 } from '../types/websocket.types';
-import { FactActions, FactEvents } from '@relica/websocket-contracts';
+import {
+  FactActions,
+  FactEvents,
+  FactSubmitBatchMessage,
+  FactUidQueryMessage,
+  FactMultiUidQueryMessage,
+  FactEntityRelationQueryMessage,
+  FactRelatedSubtypesConeQueryMessage,
+  FactBatchDeleteMessage,
+} from '@relica/websocket-contracts';
+import { Fact } from '@relica/types';
 
 @Injectable()
 export class FactHandlers {
+  private readonly logger = new Logger(FactHandlers.name);
+  private server: Server;
+
   constructor(
     private readonly factService: FactService,
     private readonly gellishBaseService: GellishBaseService,
+    private readonly cacheService: CacheService,
   ) {}
+
+  setServer(server: Server) {
+    this.server = server;
+  }
+
+  // Cache management helper method (from FactController)
+  private async updateLineage(descendantUID: number) {
+    const lineage = await this.cacheService.lineageOf(descendantUID);
+
+    await Promise.all(
+      lineage.map(async (ancestorUID) => {
+        await this.cacheService.addDescendantTo(ancestorUID, descendantUID);
+      }),
+    );
+  }
 
   async handleFactCreate(data: FactCreateMessage, client: Socket) {
     // Service now returns raw data and throws errors
-    return await this.factService.submitBinaryFact(data);
+    const result = await this.factService.submitBinaryFact(data);
+
+    // Update the lineage cache
+    await this.updateLineage(result.fact.lh_object_uid);
+    this.cacheService.clearDescendants();
+
+    return result;
   }
 
-  async handleFactUpdate(data: FactUpdateMessage, client: Socket) {
-    // updateFact method doesn't exist - using deleteFact and submitBinaryFact as workaround
-    await this.factService.deleteFact(data.fact_uid);
-    return await this.factService.submitBinaryFact(data.updates);
+  // async handleFactUpdate(data: FactUpdateMessage, client: Socket) {
+  async handleFactUpdate(fact: any, client: Socket) {
+    const updatedFact = await this.gellishBaseService.updateFact(fact);
+    if (!updatedFact) {
+      throw new Error(`Fact with UID ${fact.fact_uid} not found`);
+    }
+
+    // Broadcast fact update event to all connected clients (other services)
+    if (this.server) {
+      this.server.emit(FactEvents.UPDATED, {
+        fact_uid: updatedFact.fact_uid,
+        updatedFact,
+        timestamp: Date.now(),
+      });
+    }
+    return {
+      success: true,
+      updatedFact,
+    };
+  }
+
+  async handleFactUpsert(data: any, client: Socket) {
+    const { fact_uid, ...updates } = data;
+
+    // Use the new upsert method that throws on missing fact
+    const updatedFact = await this.factService.upsertFact(fact_uid, updates);
+
+    // Broadcast fact update event to all connected clients (other services)
+    if (this.server) {
+      this.server.emit(FactEvents.UPDATED, {
+        fact_uid: updatedFact.fact_uid,
+        updatedFact,
+        timestamp: Date.now(),
+      });
+    }
+
+    return {
+      success: true,
+      updatedFact,
+    };
+  }
+
+  async handleFactUpsertBatch(data: any, client: Socket) {
+    const { updates } = data;
+
+    // Use the batch upsert method
+    const result = await this.factService.upsertFactsBatch(updates);
+
+    // Broadcast update events for successful updates
+    if (this.server && result.successful.length > 0) {
+      result.successful.forEach((fact) => {
+        this.server.emit(FactEvents.UPDATED, {
+          fact_uid: fact.fact_uid,
+          updatedFact: fact,
+          timestamp: Date.now(),
+        });
+      });
+    }
+
+    return {
+      success: true,
+      successful: result.successful,
+      failed: result.failed,
+      summary: {
+        total: updates.length,
+        succeeded: result.successful.length,
+        failed: result.failed.length,
+      },
+    };
   }
 
   async handleFactDelete(data: FactDeleteMessage, client: Socket) {
-    await this.factService.deleteFact(data.fact_uid);
-    return { fact_uid: data.fact_uid, success: true };
+    console.log('HANDLE FACT DELETE');
+    console.log(data);
+
+    const deleteResult = await this.factService.deleteFact(data.fact_uid);
+
+    // Broadcast fact deletion event to all connected clients (other services)
+    if (this.server && deleteResult) {
+      this.server.emit(FactEvents.DELETED, {
+        fact_uid: data.fact_uid,
+        deletedFact: { fact_uid: data.fact_uid }, // PostgreSQL returns boolean, provide minimal fact data
+        timestamp: Date.now(),
+      });
+    }
+
+    return { fact_uid: data.fact_uid, success: deleteResult };
   }
 
   async handleFactGet(data: FactQueryMessage, client: Socket) {
-    return await this.factService.getFactsAboutKind(data.uid);
+    const dbFact = await this.gellishBaseService.getFact(data.uid);
+    return dbFact;
   }
 
   async handleFactGetDefinitive(data: FactQueryMessage, client: Socket) {
-    return await this.gellishBaseService.getDefinitiveFacts(data.uid);
+    this.logger.log('🔍 Getting entity definitive facts');
+    const facts = await this.gellishBaseService.getDefinitiveFacts(data.uid);
+    this.logger.log(`✅ Successfully retrieved ${facts?.length} facts`);
+    return facts;
+  }
+
+  async handleFactGetDefinitiveBatch(data: { uids: number[] }, client: Socket) {
+    this.logger.log(
+      `🔍 Getting batch definitive facts for ${data.uids?.length} UIDs`,
+    );
+
+    if (!Array.isArray(data.uids) || data.uids.length === 0) {
+      throw new Error('UIDs array is required and must not be empty');
+    }
+
+    // Validate UIDs are numbers
+    const validUIDs = data.uids.filter(
+      (uid) => typeof uid === 'number' && !isNaN(uid),
+    );
+    if (validUIDs.length !== data.uids.length) {
+      throw new Error('All UIDs must be valid numbers');
+    }
+
+    const results =
+      await this.gellishBaseService.getDefinitiveFactsBatch(validUIDs);
+    console.log(results[0]);
+    this.logger.log(
+      `✅ Successfully retrieved batch facts for ${results.length} entities`,
+    );
+    return results;
   }
 
   async handleGetAllRelated(data: FactQueryMessage, client: Socket) {
@@ -54,17 +198,18 @@ export class FactHandlers {
   }
 
   async handleFactGetSupertypes(data: FactQueryMessage, client: Socket) {
-    // getSupertypesOf method doesn't exist - returning empty result
-    return [];
+    return await this.factService.getSupertypes(data.uid);
   }
 
-  async handleFactGetClassified(data: FactQueryMessage, client: Socket) {
-    return await this.factService.getClassified(data.uid);
+  async handleFactGetClassified(data: FactUidQueryMessage, client: Socket) {
+    return await this.factService.getClassified(
+      data.uid,
+      data.recursive || false,
+    );
   }
 
   async handleFactValidate(data: FactCreateMessage, client: Socket) {
-    // validateFact method doesn't exist on FactService - returning success
-    return { valid: true, message: 'Validation not implemented' };
+    return await this.factService.validateFact(data);
   }
 
   // Batch operations for cache building (ported from Clojure :archivist.fact/batch-get)
@@ -82,5 +227,239 @@ export class FactHandlers {
   async handleFactCount(data: any, client: Socket) {
     const count = await this.factService.getFactsCount();
     return { count };
+  }
+
+  // Single fact submission with validation
+  async handleFactSubmitFact(data: Fact, client: Socket) {
+    // Validate the fact before submission
+    const validation = await this.factService.validateFact(data);
+    if (!validation.valid) {
+      throw new Error(`Fact validation failed: ${validation.message}`);
+    }
+
+    const result = await this.factService.submitBinaryFact(data);
+
+    // Update the lineage cache
+    await this.updateLineage(result.lh_object_uid);
+    this.cacheService.clearDescendants();
+
+    return result;
+  }
+
+  // Batch fact submission with validation
+  // async handleFactSubmitBatch(data: FactSubmitBatchMessage, client: Socket) {
+  async handleFactSubmitBatch(data: any, client: Socket) {
+    // const { facts } = data;
+    const facts = (() => {
+      if (Array.isArray(data)) {
+        return data;
+      } else if (data.facts && Array.isArray(data.facts)) {
+        return data.facts;
+      } else {
+        throw new Error('Invalid batch data format');
+      }
+    })();
+
+    // Fill in missing names from UIDs where possible
+    // This helps with validation and user feedback
+    for (const fact of facts) {
+      const {
+        lh_object_uid,
+        rel_type_uid,
+        rh_object_uid,
+        lh_object_name,
+        rel_type_name,
+        rh_object_name,
+      } = fact;
+
+      if (!lh_object_name && lh_object_uid) {
+        const names = await this.gellishBaseService.getNames(lh_object_uid);
+        if (names.length > 0) {
+          fact.lh_object_name = names[0];
+        }
+      }
+
+      if (!rel_type_name && rel_type_uid) {
+        const names = await this.gellishBaseService.getNames(rel_type_uid);
+        if (names.length > 0) {
+          fact.rel_type_name = names[0];
+        }
+      }
+
+      if (!rh_object_name && rh_object_uid) {
+        const names = await this.gellishBaseService.getNames(rh_object_uid);
+        if (names.length > 0) {
+          fact.rh_object_name = names[0];
+        }
+      }
+    }
+
+    // Validate the facts before submission
+    const validation = await this.factService.validateFacts(facts);
+    this.logger.log(
+      `🔍 Validating batch of ${JSON.stringify(facts, null, 2)} facts before submission`,
+    );
+    if (!validation.valid) {
+      throw new Error(`Batch validation failed: ${validation.message}`);
+    }
+
+    const result = await this.factService.submitBinaryFacts(facts);
+
+    // Update the lineage cache for all facts
+    await Promise.all(
+      result.facts.map(async (fact) => {
+        await this.updateLineage(fact.lh_object_uid);
+      }),
+    );
+    this.cacheService.clearDescendants();
+
+    return result;
+  }
+
+  // Export filtering methods
+  async handleGetUniqueFactValues(data: any, client: Socket) {
+    const { field } = data;
+    const result = await this.factService.getUniqueFactValues(field);
+    return result;
+  }
+
+  async handleGetExportPreview(data: any, client: Socket) {
+    const { criteria } = data;
+    // Extract the actual filter criteria from the nested structure
+    const filterCriteria = criteria.criteria || criteria;
+    const recordCount =
+      await this.factService.getFilteredFactsCount(filterCriteria);
+    return { recordCount };
+  }
+
+  // =====================================================
+  // NEW HANDLERS (from FactController migration)
+  // =====================================================
+
+  async handleGetClassificationFact(data: FactUidQueryMessage, client: Socket) {
+    return await this.gellishBaseService.getClassificationFact(data.uid);
+  }
+
+  async handleGetClassificationFacts(
+    data: FactUidQueryMessage,
+    client: Socket,
+  ) {
+    return await this.gellishBaseService.getClassificationFacts([data.uid]);
+  }
+
+  async handleGetSpecializationHierarchy(
+    data: FactUidQueryMessage,
+    client: Socket,
+  ) {
+    return await this.gellishBaseService.getSpecializationHierarchy(data.uid);
+  }
+
+  async handleGetSH(data: FactUidQueryMessage, client: Socket) {
+    return await this.gellishBaseService.getSH(data.uid);
+  }
+
+  async handleGetSpecializationFact(data: FactUidQueryMessage, client: Socket) {
+    return await this.gellishBaseService.getSpecializationFact(data.uid);
+  }
+
+  async handleGetSpecializationFacts(
+    data: FactMultiUidQueryMessage,
+    client: Socket,
+  ) {
+    return await this.gellishBaseService.getSpecializationFacts(data.uids);
+  }
+
+  async handleGetQualificationFact(data: FactUidQueryMessage, client: Socket) {
+    return await this.gellishBaseService.getQualificationFact(data.uid);
+  }
+
+  async handleGetQualifications(data: FactUidQueryMessage, client: Socket) {
+    return await this.gellishBaseService.getQualifications(data.uid);
+  }
+
+  async handleGetSynonyms(data: FactUidQueryMessage, client: Socket) {
+    return await this.gellishBaseService.getSynonyms(data.uid);
+  }
+
+  async handleGetInverses(data: FactUidQueryMessage, client: Socket) {
+    return await this.gellishBaseService.getInverses(data.uid);
+  }
+
+  async handleGetFactsAboutKind(data: FactUidQueryMessage, client: Socket) {
+    return await this.factService.getFactsAboutKind(data.uid);
+  }
+
+  async handleGetFactsAboutIndividual(
+    data: FactUidQueryMessage,
+    client: Socket,
+  ) {
+    return await this.factService.getFactsAboutIndividual(data.uid);
+  }
+
+  async handleGetFactsAboutRelation(data: FactUidQueryMessage, client: Socket) {
+    return await this.factService.getFactsAboutRelation(data.uid);
+  }
+
+  async handleGetFactsRelatingEntities(
+    data: FactEntityRelationQueryMessage,
+    client: Socket,
+  ) {
+    return await this.factService.getFactsRelatingEntities(
+      data.uid1,
+      data.uid2,
+    );
+  }
+
+  async handleDeleteBatch(data: FactBatchDeleteMessage, client: Socket) {
+    this.logger.log(`🗑️ Deleting batch of ${data.uids.length} facts`);
+    const result = await this.factService.deleteFacts(data.uids);
+
+    // Broadcast batch deletion event to all connected clients
+    if (this.server) {
+      this.server.emit(FactEvents.DELETED, {
+        fact_uids: data.uids,
+        deleteResult: result,
+        timestamp: Date.now(),
+      });
+    }
+
+    this.logger.log(`✅ Successfully deleted ${data.uids.length} facts`);
+    return result;
+  }
+
+  async handleGetRelatedSubtypesCone(
+    data: FactRelatedSubtypesConeQueryMessage,
+    client: Socket,
+  ) {
+    return await this.factService.getRelatedOnUIDSubtypeCone(
+      data.lh_object_uid,
+      data.rel_type_uid,
+    );
+  }
+
+  async handleRelateByTriple(payload: any, client: Socket) {
+    const { lh_object_uid, rel_type_uid, rh_object_uid, ...additionalFields } =
+      payload;
+
+    const fact = await this.factService.relateByTriple(
+      lh_object_uid,
+      rel_type_uid,
+      rh_object_uid,
+      additionalFields,
+    );
+
+    return { success: true, fact };
+  }
+
+  async handleUnrelateByTriple(payload: any, client: Socket) {
+    const { lh_object_uid, rel_type_uid, rh_object_uid } = payload;
+
+    const result = await this.factService.unrelateByTriple(
+      lh_object_uid,
+      rel_type_uid,
+      rh_object_uid,
+    );
+
+    return result;
   }
 }

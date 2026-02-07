@@ -7,62 +7,80 @@ import { TransactionMessage, WsResponse } from '../types/websocket.types';
 export class TransactionHandlers {
   constructor(private readonly transactionService: TransactionService) {}
 
-  async handleTransactionStart(data: TransactionMessage, client: Socket): Promise<WsResponse> {
+  async handleTransactionStart(
+    data: TransactionMessage,
+    client: Socket,
+  ): Promise<WsResponse> {
     try {
       const result = this.transactionService.startMachine('default');
       return {
         event: 'transaction:started',
-        data: result
+        data: result,
       };
     } catch (error) {
       return {
         event: 'transaction:error',
-        data: { message: error.message }
+        data: { message: error.message },
       };
     }
   }
 
-  async handleTransactionCommit(data: TransactionMessage, client: Socket): Promise<WsResponse> {
+  async handleTransactionCommit(
+    data: TransactionMessage,
+    client: Socket,
+  ): Promise<WsResponse> {
     try {
-      const result = this.transactionService.sendEvent({ type: 'COMMIT', transactionId: data.transaction_id });
+      const result = this.transactionService.sendEvent({
+        type: 'COMMIT',
+        transactionId: data.transaction_id,
+      });
       return {
         event: 'transaction:committed',
-        data: result
+        data: result,
       };
     } catch (error) {
       return {
         event: 'transaction:error',
-        data: { message: error.message }
+        data: { message: error.message },
       };
     }
   }
 
-  async handleTransactionRollback(data: TransactionMessage, client: Socket): Promise<WsResponse> {
+  async handleTransactionRollback(
+    data: TransactionMessage,
+    client: Socket,
+  ): Promise<WsResponse> {
     try {
-      const result = this.transactionService.sendEvent({ type: 'ROLLBACK', transactionId: data.transaction_id });
+      const result = this.transactionService.sendEvent({
+        type: 'ROLLBACK',
+        transactionId: data.transaction_id,
+      });
       return {
         event: 'transaction:rolledback',
-        data: result
+        data: result,
       };
     } catch (error) {
       return {
         event: 'transaction:error',
-        data: { message: error.message }
+        data: { message: error.message },
       };
     }
   }
 
-  async handleTransactionGet(data: TransactionMessage, client: Socket): Promise<WsResponse> {
+  async handleTransactionGet(
+    data: TransactionMessage,
+    client: Socket,
+  ): Promise<WsResponse> {
     try {
       const result = this.transactionService.getSnapshot();
       return {
         event: 'transaction:retrieved',
-        data: result
+        data: result,
       };
     } catch (error) {
       return {
         event: 'transaction:error',
-        data: { message: error.message }
+        data: { message: error.message },
       };
     }
   }

@@ -16,6 +16,7 @@ The specific problem: the information needed to interpret a database traditional
 
 - [Install](#install)
 - [Usage](#usage)
+- [Deployment](#deployment)
 - [Architecture](#architecture)
 - [Project Structure](#project-structure)
 - [Contributing](#contributing)
@@ -23,23 +24,335 @@ The specific problem: the information needed to interpret a database traditional
 
 ## Install
 
+### Prerequisites
+- Docker 24.0+ and Docker Compose 2.0+
+- 8GB RAM minimum, 16GB recommended
+- 20GB free disk space
+
+### Development Setup
 ```bash
 # Clone the repository
 git clone https://github.com/corpus-relica/systema-relica.git
 cd systema-relica
 
-# Start all services
-docker-compose up --build -d
+# Install dependencies
+yarn install
+
+# Copy environment template and configure
+cp .env.example .env
+# Edit .env with your values (or use defaults for development)
+
+# Start database containers (PostgreSQL, Redis)
+./scripts/start-databases.sh
+
+# Build and start all services
+yarn build
+yarn start:dev
+```
+
+### Running Services
+```bash
+# Start only databases (Docker)
+./scripts/start-databases.sh
+
+# Start all services locally
+yarn start:dev
+
+# Or start individual services
+yarn workspace @relica/archivist start:dev
+yarn workspace @relica/portal start:dev
+# etc.
 ```
 
 ## Usage
 
 After installation, the system will be available at:
 
-- **Portal API**: http://localhost:2204
-- **Knowledge Integrator UI**: http://localhost:2205
+- **Frontend (Knowledge Integrator)**: http://localhost:5173
+- **API Gateway (Portal)**: http://localhost:2204
+
+### Basic Troubleshooting
+
+**Services won't start:**
+- Ensure databases are running: `./scripts/start-databases.sh`
+- Check service logs in terminal output
+- Check port conflicts: `lsof -i :3000` (or relevant port)
+
+**Database connection issues:**
+- Verify environment variables in `.env`
+- Check database containers: `docker compose logs postgres redis`
+- Ensure containers are healthy: `docker compose ps`
+
+**Frontend not loading:**
+- Check backend is running: `curl http://localhost:2204/health`
+- Check browser console for errors
+- Verify no firewall blocking ports 5173 or 2204
 
 The platform enables applications to maintain persistent, relationship-aware representations of complex information using the Gellish Ontological Modeling Language.
+
+## Deployment
+
+### PM2 Deployment (Recommended for Stage/Dev)
+
+PM2 provides process management with auto-restart, log aggregation, and monitoring - ideal for stage and development deployments.
+
+#### Prerequisites
+- Node.js 18+
+- Python 3.10+ (for NOUS service)
+- PM2 installed globally: `npm install -g pm2`
+- Docker (for databases)
+
+#### Quick Start
+```bash
+# Configure environment (optional - defaults work for local dev)
+cp .env.stage.example .env.stage
+# Edit .env.stage if needed
+
+# Deploy everything (builds, starts databases, starts services)
+yarn deploy:stage
+```
+
+#### PM2 Commands
+```bash
+# Deployment
+yarn deploy:stage      # Build and start all services
+yarn deploy:stop       # Stop all services
+yarn deploy:restart    # Restart all services
+yarn deploy:status     # View status and recent logs
+yarn deploy:logs       # Stream all logs
+
+# Direct PM2 commands
+pm2 status             # Service status table
+pm2 logs               # Stream all logs
+pm2 logs portal        # Stream specific service logs
+pm2 monit              # Real-time monitoring dashboard
+pm2 restart portal     # Restart specific service
+```
+
+#### Service Ports
+| Service | Port | Description |
+|---------|------|-------------|
+| Knowledge Integrator | — | Frontend (served by nginx from static build) |
+| Portal | 2204 | API Gateway (proxied by nginx) |
+| Archivist | 3000 | Data Layer (internal only) |
+| Clarity2 | 3001 | Semantic Mapper (internal only) |
+| Aperture | 3003 | Environment Manager (internal only) |
+| Shutter | 3004 | Auth Service (internal only) |
+| Prism | 3005 | System Initializer (internal only) |
+| NOUS | 3006 | AI/ML Service (internal only) |
+
+### Digital Ocean Droplet Provisioning
+
+Automated scripts for creating and configuring DO droplets as deployment targets.
+
+#### Prerequisites
+- [doctl](https://docs.digitalocean.com/reference/doctl/how-to/install/) installed and authenticated (`doctl auth init`)
+- SSH key registered in your DO account
+- DO API token configured for doctl
+
+#### Create a Droplet
+```bash
+# Create a stage droplet (Ubuntu 24.04, 8GB RAM)
+yarn droplet:create stage
+
+# Create a prod droplet
+yarn droplet:create prod
+
+# Custom region/size
+yarn droplet:create stage --region sfo3 --size s-2vcpu-4gb
+
+# Preview without creating
+yarn droplet:create stage --dry-run
+```
+
+#### Provision a Droplet
+```bash
+# Install all software and configure the droplet
+yarn droplet:provision <droplet-ip>
+
+# Preview without executing
+yarn droplet:provision <droplet-ip> --dry-run
+```
+
+This installs: Node.js 22 LTS, Yarn, Python 3, PM2, Docker CE + Compose, Git.
+Configures: UFW firewall (SSH/HTTP/HTTPS only), PM2 auto-start on reboot.
+
+#### Verify a Droplet
+```bash
+# Run health checks against a provisioned droplet
+yarn droplet:verify <droplet-ip>
+```
+
+#### Full Workflow
+```bash
+# 1. Create droplet
+yarn droplet:create stage
+# Note the IP from output
+
+# 2. Provision it (wait ~30s after creation for SSH)
+yarn droplet:provision <ip>
+
+# 3. Verify everything installed
+yarn droplet:verify <ip>
+
+# 4. Set up CD pipeline (see below)
+```
+
+### Continuous Deployment (GitHub Actions)
+
+Automated deployment via GitHub Actions. Code is rsynced from the GitHub Actions runner to the droplet, built on the droplet, and services are reloaded via PM2.
+
+#### How It Works
+- **Stage**: Auto-deploys on every push to `develop-ts`
+- **Production**: Auto-deploys on push to `main` (requires manual approval via GitHub Environments)
+
+#### GitHub Secrets Required
+
+Configure these in the repo's Settings > Secrets and variables > Actions:
+
+| Secret | Description |
+|--------|-------------|
+| `DO_STAGE_HOST` | Stage droplet IP address |
+| `DO_PROD_HOST` | Production droplet IP address |
+| `DO_SSH_KEY` | SSH private key for root access to droplets |
+
+#### GitHub Environments Required
+
+Create these in Settings > Environments:
+- **stage** - No protection rules (auto-deploy)
+- **production** - Add required reviewers for approval gate
+
+#### One-Time Droplet Setup
+
+Before the first deploy, manually place the environment file on each droplet:
+```bash
+# Copy env template and configure
+scp .env.stage.example root@<droplet-ip>:/opt/systema-relica/.env.stage
+ssh root@<droplet-ip> "vi /opt/systema-relica/.env.stage"
+# Edit with real values (DB passwords, JWT secret, API keys)
+```
+
+#### Deploy Flow
+```
+Push to develop-ts/main
+  → GitHub Actions checks out code
+  → Rsyncs to droplet (excludes node_modules, .env*, dist)
+  → SSHs into droplet
+  → yarn install → yarn build → docker compose up -d → pm2 reload
+  → nginx reload (updates config + frontend static files)
+  → Health check (pm2 status)
+```
+
+### Nginx Reverse Proxy + SSL
+
+Nginx provides HTTPS access, serves the frontend, and proxies API requests to Portal.
+
+#### How It Works
+```
+Internet → nginx (port 443/HTTPS)
+  ├── / ............... Frontend static files (knowledge-integrator dist/)
+  ├── /socket.io ...... WebSocket proxy → Portal (localhost:2204)
+  └── /auth, /api, ... HTTP proxy → Portal (localhost:2204)
+```
+
+- Frontend is served directly by nginx from static build output (no PM2 process)
+- Portal API and WebSocket connections are proxied through nginx
+- All other backend services (Archivist, Clarity, etc.) are internal only
+- SSL certificates from Let's Encrypt with auto-renewal
+
+#### Domains
+| Environment | Domain | Droplet IP |
+|-------------|--------|------------|
+| Stage | stage.relica.dev | 142.93.126.46 |
+| Production | relica.dev | 159.65.218.179 |
+
+#### DNS Setup
+Point domain A records at the droplet IPs before running nginx setup:
+- `stage.relica.dev` → `142.93.126.46`
+- `relica.dev` → `159.65.218.179`
+
+#### One-Time Nginx Setup (per droplet)
+After provisioning and first deploy, SSH into each droplet and run:
+```bash
+# On the droplet (after code is deployed)
+cd /opt/systema-relica
+./scripts/setup-nginx.sh stage.relica.dev   # or relica.dev for prod
+```
+
+This installs nginx + certbot, obtains SSL certificates, and configures the reverse proxy.
+
+#### Nginx Config
+- Template: `config/nginx/systema-relica.conf` (version-controlled)
+- Deployed config: `/etc/nginx/sites-available/systema-relica`
+- Config is automatically updated on each CD deploy
+
+### Database Initialization
+
+PostgreSQL and Redis run as Docker containers. On first deploy, the database is automatically initialized.
+
+#### How It Works
+1. `docker compose up -d` starts postgres and redis containers
+2. On first start (empty data volume), Docker runs `init.sql` which creates all tables
+3. Prism's setup flow detects an empty database and prompts for admin user creation
+4. After admin user is created, Prism seeds the knowledge graph from `seed_xls/` files (~53K facts)
+5. Prism builds Redis caches (entity facts, lineage, subtypes)
+
+On subsequent starts, the data volume persists and initialization is skipped.
+
+#### Schema Ownership
+| Tables | Service | Init Method |
+|--------|---------|-------------|
+| `facts`, `entities` | Prism | init.sql |
+| `users`, `refresh_tokens`, `access_tokens`, `user_settings` | Shutter | init.sql + TypeORM |
+| `environments` | Aperture | init.sql + TypeORM |
+| `chat_history`, `vector_store` | NOUS | init.sql |
+| `modelling_session` | Clarity | init.sql |
+
+#### Seed Data
+- **Source:** `seed_xls/` (11 Gellish ontology XLS files)
+- **Generated:** `seed_csv/` (created by Prism from XLS on first run)
+- Prism processes XLS → CSV → PostgreSQL `facts` and `entities` tables
+
+#### Resetting the Database (Stage Only)
+```bash
+# On the droplet - removes all data, next deploy will re-initialize
+pm2 stop all
+docker compose down -v    # -v removes data volumes
+docker compose up -d
+pm2 start ecosystem.config.js
+# Prism will detect empty DB and start setup flow
+```
+
+### Database Backups
+
+#### Manual Backup
+```bash
+# On the droplet
+./scripts/backup-postgres.sh                    # Default: /opt/systema-relica/backups/
+./scripts/backup-postgres.sh --keep 14          # Keep last 14 backups
+./scripts/backup-postgres.sh --dir /mnt/backups # Custom directory
+```
+
+#### Automated Backups (Cron)
+```bash
+# One-time setup on each droplet
+./scripts/setup-backup-cron.sh            # Daily at 2 AM UTC, keep 7
+./scripts/setup-backup-cron.sh --keep 3   # Stage: fewer backups
+```
+
+#### Restoring from Backup
+```bash
+# On the droplet
+pm2 stop all
+./scripts/restore-postgres.sh /opt/systema-relica/backups/systema-relica_20260206_020000.sql.gz
+pm2 start ecosystem.config.js
+# Redis caches rebuild automatically on Prism startup
+```
+
+#### Backup Locations
+- Backup files: `/opt/systema-relica/backups/`
+- Backup logs: `/opt/systema-relica/logs/backup.log`
+- Cron schedule: `crontab -l` (look for `backup-postgres.sh`)
 
 ## Architecture
 
@@ -60,7 +373,7 @@ The platform enables applications to maintain persistent, relationship-aware rep
 └───────┘ └─────┘ └─────┘ └─────┘ └────┘ └────┘
      │       │       │       │       │      │
 ┌────▼───────▼───────▼───────▼───────▼──────▼─┐
-│  PostgreSQL │ Neo4j │ Redis │ File Storage  │
+│     PostgreSQL     │  Redis  │ File Storage │
 └──────────────────────────────────────────────┘
 ```
 
@@ -89,7 +402,7 @@ systema-relica/
 ├── packages_py/           # Python services
 │   └── nous/              # AI/ML service
 ├── seed_csv/              # Initial data files
-└── docker-compose.yml     # Service orchestration
+└── docker-compose.yml     # Database containers (postgres, redis)
 ```
 
 ## Contributing

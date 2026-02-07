@@ -6,49 +6,31 @@ import {
   RELATION_UID,
 } from '../bootstrapping';
 
-import { Injectable, Logger } from '@nestjs/common';
-import { GraphService } from 'src/graph/graph.service';
-import { CacheService } from 'src/cache/cache.service';
-
-import {
-  entity,
-  entities,
-  specializationHierarchy,
-  possibleRoles,
-  synonyms,
-  inverses,
-  partialDefs,
-  classificationFact,
-  specializationFact,
-  possibleRolePlayers,
-  requiringRelations,
-  requiredRole1,
-  requiredRole2,
-  fact,
-  facts,
-  updateFactDefinitionQuery,
-  updateFactCollectionQuery,
-  updateFactNameQuery,
-  updateFactNamesQuery,
-  qualificationFact,
-  allFactsInvolvingEntity,
-} from 'src/graph/queries';
-
+import { Injectable, Logger, Inject, forwardRef } from '@nestjs/common';
+import { GraphServicePg } from '../graph/graph.service.pg';
+import { CacheService } from '../cache/cache.service';
 import { linearize } from 'c3-linearization';
 
+/**
+ * PostgreSQL implementation of GellishBaseService (now the default)
+ */
 @Injectable()
 export class GellishBaseService {
   private readonly logger = new Logger(GellishBaseService.name);
 
   constructor(
-    private readonly graphService: GraphService,
+    private readonly graphService: GraphServicePg,
+    @Inject(forwardRef(() => CacheService))
     private readonly cacheService: CacheService,
   ) {}
 
   ////////////////////////////////////////////////////////////////////////////////
+  // Read Operations
+  ////////////////////////////////////////////////////////////////////////////////
 
   getSpecializationHierarchy = async (uid: number) => {
     const classFact = await this.getClassificationFact(uid);
+
     if (classFact.length > 0) {
       uid = classFact[0].rh_object_uid;
     }
@@ -61,11 +43,11 @@ export class GellishBaseService {
     const facts = await lineage.reduce(async (accPromise, uid) => {
       const acc = await accPromise;
       const specFacts = await this.getSpecializationFact(uid);
-      return acc.concat(specFacts); // Using concat to avoid nested arrays
+      return acc.concat(specFacts);
     }, Promise.resolve([]));
 
     if (classFact.length > 0) {
-      facts.push(classFact[0]);
+      facts.unshift(classFact[0]);
     }
 
     facts.forEach((fact) => {
@@ -97,37 +79,63 @@ export class GellishBaseService {
   };
 
   getEntities = async (uids: number[]) => {
-    const result = await this.graphService.execQuery(entities, { uids });
+    // PostgreSQL query to get entities
+    const query = `
+      SELECT DISTINCT
+        uid,
+        name
+      FROM (
+        SELECT DISTINCT lh_object_uid as uid, lh_object_name as name
+        FROM facts
+        WHERE lh_object_uid = ANY($1::bigint[])
+        UNION
+        SELECT DISTINCT rh_object_uid as uid, rh_object_name as name
+        FROM facts
+        WHERE rh_object_uid = ANY($1::bigint[])
+      ) as entities
+      ORDER BY uid
+    `;
+
+    const result = await this.graphService.execQuery(query, [uids]);
+
     if (result.length === 0) {
       return null;
     }
-    return await Promise.all(
-      result.map(async (record) => {
-        const entity = record.get('n');
-        this.graphService.convertNeo4jInts(entity);
-        // get descendants from Redis
-        const descendants = await this.cacheService.allDescendantsOf(
-          entity.properties.uid,
-        );
 
-        // Combine the entity properties and the descendants
-        return Object.assign({}, entity.properties, { descendants });
+    // For each entity, get descendants from Redis cache
+    // Match the order of the input UIDs like Neo4j does
+    const entityMap = new Map();
+    await Promise.all(
+      result.map(async (record) => {
+        const entityUid = Number(record.uid);
+        const descendants = await this.cacheService.allDescendantsOf(entityUid);
+        entityMap.set(entityUid, { uid: entityUid, descendants });
       }),
     );
+
+    // Return in the order of the input UIDs
+    return uids
+      .map((uid) => entityMap.get(uid))
+      .filter((entity) => entity !== undefined);
   };
 
-  getSpecializationFact = async (uid) => {
-    const result = await this.graphService.execQuery(specializationFact, {
-      uid,
-    });
+  getSpecializationFact = async (uid: number) => {
+    const query = `
+      SELECT * FROM facts
+      WHERE lh_object_uid = $1
+      AND rel_type_uid = 1146
+    `;
+
+    const result = await this.graphService.execQuery(query, [uid]);
+
     if (result.length === 0) {
       return [];
     }
 
-    return result.map((r) => this.graphService.transformResult(r));
+    return result;
   };
 
-  getSpecializationFacts = async (uids) => {
+  getSpecializationFacts = async (uids: number | number[]) => {
     if (Array.isArray(uids) && uids.length === 0) {
       return [];
     } else if (!Array.isArray(uids) && uids === undefined) {
@@ -135,10 +143,11 @@ export class GellishBaseService {
     } else if (!Array.isArray(uids)) {
       uids = [uids];
     }
+
     const result = (
       await Promise.all(
         uids.map(async (uid) => {
-          const result = await this.getSpecializationFact(parseInt(uid));
+          const result = await this.getSpecializationFact(parseInt(uid as any));
           return result;
         }),
       )
@@ -149,26 +158,56 @@ export class GellishBaseService {
     }, []);
   };
 
-  getQualificationFact = async (uid) => {
-    const result = await this.graphService.execQuery(qualificationFact, {
-      uid,
-    });
+  getQualificationFact = async (uid: number) => {
+    const query = `
+      SELECT * FROM facts
+      WHERE lh_object_uid = $1
+      AND rel_type_uid = 1726
+    `;
+
+    const result = await this.graphService.execQuery(query, [uid]);
+
     if (result.length === 0) {
       return [];
     }
 
-    return result.map((r) => this.graphService.transformResult(r));
+    return result;
   };
 
-  getClassificationFact = async (uid) => {
-    const result = await this.graphService.execQuery(classificationFact, {
-      uid,
-    });
-    if (result.length === 0) return [];
-    return this.graphService.transformResults(result);
+  getQualifications = async (uid: number) => {
+    // Get all qualification facts for this entity
+    const query = `
+      SELECT * FROM facts
+      WHERE (lh_object_uid = $1 OR rh_object_uid = $1)
+      AND rel_type_uid = 1726
+    `;
+
+    const result = await this.graphService.execQuery(query, [uid]);
+
+    if (result.length === 0) {
+      return [];
+    }
+
+    return result;
   };
 
-  getClassificationFacts = async (uids) => {
+  getClassificationFact = async (uid: number) => {
+    const query = `
+      SELECT * FROM facts
+      WHERE lh_object_uid = $1
+      AND rel_type_uid = 1225
+    `;
+
+    const result = await this.graphService.execQuery(query, [uid]);
+
+    if (result.length === 0) {
+      return [];
+    }
+
+    return result;
+  };
+
+  getClassificationFacts = async (uids: number[]) => {
     const preres = await Promise.all(
       uids.map(async (uid) => {
         const result = await this.getClassificationFact(uid);
@@ -181,8 +220,43 @@ export class GellishBaseService {
     return res;
   };
 
-  getCategory = async (uid) => {
-    //is this an individual or a kind?
+  /**
+   * Find an entity by its classification and name (case-insensitive).
+   * Used for scalar value deduplication to avoid creating duplicate entities.
+   *
+   * @param relationUid - Classification relation UID (e.g., 1225 for kinds, 1726 for aspects)
+   * @param typeUid - Type UID that the entity should be classified under
+   * @param name - Entity name to search for (case-insensitive)
+   * @returns The entity UID if found, undefined otherwise
+   */
+  findEntityByClassificationAndName = async (
+    relationUid: number,
+    typeUid: number,
+    name: string,
+  ): Promise<number | undefined> => {
+    const query = `
+      SELECT lh_object_uid FROM facts
+      WHERE rel_type_uid = $1
+        AND rh_object_uid = $2
+        AND LOWER(lh_object_name) = LOWER($3)
+      LIMIT 1
+    `;
+
+    const result = await this.graphService.execQuery(query, [
+      relationUid,
+      typeUid,
+      name,
+    ]);
+
+    if (result.length === 0) {
+      return undefined;
+    }
+
+    return result[0].lh_object_uid;
+  };
+
+  getCategory = async (uid: number) => {
+    // Is this an individual or a kind?
     const classificationFact = await this.getClassificationFact(uid);
     if (classificationFact.length > 0) {
       uid = classificationFact[0].rh_object_uid;
@@ -212,37 +286,90 @@ export class GellishBaseService {
     }
   };
 
-  getSynonyms = async (uid) => {
-    const result = await this.graphService.execQuery(synonyms, { uid });
-    return this.graphService.transformResults(result);
+  getSynonyms = async (uid: number) => {
+    // Get synonym facts (rel_type_uid 1981 = is synonym of)
+    const query = `
+      SELECT
+        fact_uid,
+        lh_object_uid,
+        lh_object_name,
+        rel_type_uid,
+        rel_type_name,
+        rh_object_uid,
+        rh_object_name,
+        partial_definition,
+        full_definition,
+        collection_uid,
+        collection_name
+      FROM facts
+      WHERE (lh_object_uid = $1 OR rh_object_uid = $1)
+      AND rel_type_uid = 1981
+      ORDER BY fact_uid
+    `;
+
+    const result = await this.graphService.execQuery(query, [uid]);
+
+    // Return all synonyms, ensuring we're returning the same fields as Neo4j
+    if (result.length > 0) {
+      // Filter to only include the fields Neo4j returns
+      return result.map((row) => ({
+        fact_uid: row.fact_uid,
+        lh_object_uid: row.lh_object_uid,
+        lh_object_name: row.lh_object_name,
+        rel_type_uid: row.rel_type_uid,
+        rel_type_name: row.rel_type_name,
+        rh_object_uid: row.rh_object_uid,
+        rh_object_name: row.rh_object_name,
+        partial_definition: row.partial_definition,
+        full_definition: row.full_definition,
+        collection_uid: row.collection_uid,
+        collection_name: row.collection_name,
+      }));
+    }
+
+    return result;
   };
 
-  getInverses = async (uid) => {
-    const result = await this.graphService.execQuery(inverses, { uid });
-    return this.graphService.transformResults(result);
+  getInverses = async (uid: number) => {
+    // Get inverse facts (rel_type_uid 1986 = is inverse of)
+    const query = `
+      SELECT * FROM facts
+      WHERE (lh_object_uid = $1 OR rh_object_uid = $1)
+      AND rel_type_uid = 1986
+    `;
+
+    const result = await this.graphService.execQuery(query, [uid]);
+    return result;
   };
 
-  getPossibleRoles = async (uid) => {
+  getPossibleRoles = async (uid: number) => {
     const specH = await this.getSpecializationHierarchy(uid);
     const facts = specH.facts;
 
     let i = 0;
-    const uniqueResults = new Set(); // Use a Set to store unique entries
+    const uniqueResults = new Set();
+
     while (i < facts.length - 1) {
       const fact = facts[i];
-      const res = await this.graphService.execQuery(possibleRoles, {
-        uid: fact.lh_object_uid,
-      });
+
+      // Query for possible roles (rel_type_uid 4714 = can have role)
+      const query = `
+        SELECT * FROM facts
+        WHERE lh_object_uid = $1
+        AND rel_type_uid = 4714
+      `;
+
+      const res = await this.graphService.execQuery(query, [
+        fact.lh_object_uid,
+      ]);
 
       res.forEach((item) => {
-        const transformedItem = Object.assign(
-          {},
-          item.toObject().r.properties,
-          {
-            rel_type_name: item.get('r').type,
-          },
-        );
-        uniqueResults.add(JSON.stringify(transformedItem)); // Add the stringified transformed item to the Set
+        // Add rel_type_name from the relationship type
+        const transformedItem = {
+          ...item,
+          rel_type_name: 'can have role', // This would need to be looked up properly
+        };
+        uniqueResults.add(JSON.stringify(transformedItem));
       });
 
       i++;
@@ -254,23 +381,56 @@ export class GellishBaseService {
 
     const transformedResult = Array.from(uniqueResults).map((item: string) =>
       JSON.parse(item),
-    ); // Convert the unique items back to objects
+    );
 
     return transformedResult;
   };
 
-  getPartialDefs = async (uid) => {
-    const result = await this.graphService.execQuery(partialDefs, { uid });
-    const ret = result.map((item) => {
-      return {
-        sourceUID: item.get('source_uid'),
-        partialDef: item.get('partial_definition'),
-      };
-    });
-    return ret;
+  getPartialDefs = async (uid: number) => {
+    // Use recursive CTE to traverse up the specialization hierarchy
+    const query = `
+      WITH RECURSIVE hierarchy AS (
+        -- Base case: start with the given entity
+        SELECT
+          fact_uid,
+          lh_object_uid,
+          rh_object_uid,
+          partial_definition,
+          lh_object_uid as source_uid,
+          0 as level
+        FROM facts
+        WHERE lh_object_uid = $1
+          AND rel_type_uid = 1146
+          AND partial_definition IS NOT NULL
+
+        UNION ALL
+
+        -- Recursive case: traverse up the hierarchy
+        SELECT
+          f.fact_uid,
+          f.lh_object_uid,
+          f.rh_object_uid,
+          f.partial_definition,
+          f.lh_object_uid as source_uid,
+          h.level + 1
+        FROM facts f
+        JOIN hierarchy h ON f.lh_object_uid = h.rh_object_uid
+        WHERE f.rel_type_uid = 1146
+          AND f.partial_definition IS NOT NULL
+          AND h.rh_object_uid != 730000  -- Stop at 'anything'
+      )
+      SELECT
+        source_uid as "sourceUID",
+        partial_definition as "partialDef"
+      FROM hierarchy
+      ORDER BY level;
+    `;
+
+    const result = await this.graphService.execQuery(query, [uid]);
+    return result;
   };
 
-  getNames = async (uid) => {
+  getNames = async (uid: number) => {
     const specFact = await this.getSpecializationFact(uid);
     const specFactNames = specFact.map((x) => x.lh_object_name);
     const classFact = await this.getClassificationFact(uid);
@@ -281,34 +441,46 @@ export class GellishBaseService {
     return names;
   };
 
-  getRequiredRole = async (relationUID, roleIndex) => {
+  getRequiredRole = async (relationUID: number, roleIndex: number) => {
     const specH = await this.getSpecializationHierarchy(relationUID);
-    const query = roleIndex === 1 ? requiredRole1 : requiredRole2;
+
+    // Query for required role1 (4731) or role2 (4733)
+    const relTypeUid = roleIndex === 1 ? 4731 : 4733;
 
     let i = 0;
     let result = [];
     while (i < specH.facts.length - 1 && result.length === 0) {
       const fact = specH.facts[i];
-      result = await this.graphService.execQuery(query, {
-        uid: fact.lh_object_uid,
-      });
+
+      const query = `
+        SELECT * FROM facts
+        WHERE lh_object_uid = $1
+        AND rel_type_uid = $2
+      `;
+
+      result = await this.graphService.execQuery(query, [
+        fact.lh_object_uid,
+        relTypeUid,
+      ]);
       i++;
     }
+
     if (result.length === 0) {
       return null;
     }
-    return this.graphService.transformResult(result[0]);
+
+    return result[0];
   };
 
-  getRequiredRole1 = async (relationUID) => {
+  getRequiredRole1 = async (relationUID: number) => {
     return await this.getRequiredRole(relationUID, 1);
   };
 
-  getRequiredRole2 = async (relationUID) => {
+  getRequiredRole2 = async (relationUID: number) => {
     return await this.getRequiredRole(relationUID, 2);
   };
 
-  getPossibleRolePlayers = async (roleUID) => {
+  getPossibleRolePlayers = async (roleUID: number) => {
     const specH = await this.getSpecializationHierarchy(roleUID);
     const facts = specH.facts;
 
@@ -316,20 +488,29 @@ export class GellishBaseService {
     let result = [];
     while (i <= facts.length - 1 && result.length === 0) {
       const fact = facts[i];
-      const res = await this.graphService.execQuery(possibleRolePlayers, {
-        uid: fact.lh_object_uid,
-      });
-      const txRes = this.graphService.transformResults(res);
-      result = [...result, ...txRes];
+
+      // Query for possible role players (rel_type_uid 4714 = can play role)
+      const query = `
+        SELECT * FROM facts
+        WHERE rh_object_uid = $1
+        AND rel_type_uid = 4714
+      `;
+
+      const res = await this.graphService.execQuery(query, [
+        fact.lh_object_uid,
+      ]);
+      result = [...result, ...res];
       i++;
     }
+
     if (result.length === 0) {
       return [];
     }
+
     return result;
   };
 
-  getRequiringRelations = async (roleUID) => {
+  getRequiringRelations = async (roleUID: number) => {
     const specH = await this.getSpecializationHierarchy(roleUID);
     const facts = specH.facts;
 
@@ -337,47 +518,51 @@ export class GellishBaseService {
     let result = [];
     while (i < facts.length - 1 && result.length === 0) {
       const fact = facts[i];
-      const res = await this.graphService.execQuery(requiringRelations, {
-        uid: fact.lh_object_uid,
-      });
-      const txRes = this.graphService.transformResults(res);
-      result = [...result, ...txRes];
+
+      // Query for relations requiring this role (rel_type_uid 5343 or 5344)
+      const query = `
+        SELECT * FROM facts
+        WHERE rh_object_uid = $1
+        AND rel_type_uid IN (5343, 5344)
+      `;
+
+      const res = await this.graphService.execQuery(query, [
+        fact.lh_object_uid,
+      ]);
+      result = [...result, ...res];
       i++;
     }
+
     if (result.length === 0) {
       return [];
     }
+
     return result;
   };
 
-  getFact = async (factUID) => {
-    const result = await this.graphService.execQuery(fact, {
-      uid: factUID,
-    });
+  getFact = async (factUID: number) => {
+    const query = `SELECT * FROM facts WHERE fact_uid = $1`;
+    const result = await this.graphService.execQuery(query, [factUID]);
+
     if (result.length === 0) {
       return null;
     }
-    const restultFact = result[0].get('n');
-    this.graphService.convertNeo4jInts(restultFact);
 
-    return restultFact.properties;
+    return result[0];
   };
 
-  getFacts = async (factUIDs) => {
-    const result = await this.graphService.execQuery(facts, {
-      uids: factUIDs,
-    });
+  getFacts = async (factUIDs: number[]) => {
+    const query = `SELECT * FROM facts WHERE fact_uid = ANY($1::bigint[])`;
+    const result = await this.graphService.execQuery(query, [factUIDs]);
+
     if (result.length === 0) {
       return null;
     }
-    return result.map((record) => {
-      const fact = record.get('n');
-      this.graphService.convertNeo4jInts(fact);
-      return fact.properties;
-    });
+
+    return result;
   };
 
-  getDefinitiveFacts = async (uid) => {
+  getDefinitiveFacts = async (uid: number) => {
     const specializationFact = await this.getSpecializationFact(uid);
     const classificationFact = await this.getClassificationFact(uid);
     const qualificationFact = await this.getQualificationFact(uid);
@@ -405,20 +590,174 @@ export class GellishBaseService {
     return [];
   };
 
+  getDefinitiveFactsBatch = async (
+    uids: number[],
+  ): Promise<{ uid: number; facts: any[] }[]> => {
+    this.logger.debug(`Getting definitive facts batch for ${uids.length} UIDs`);
+
+    if (uids.length === 0) {
+      return [];
+    }
+
+    try {
+      const query = `
+        SELECT
+          fact_uid,
+          lh_object_uid,
+          lh_object_name,
+          rel_type_uid,
+          rel_type_name,
+          rh_object_uid,
+          rh_object_name,
+          partial_definition,
+          full_definition,
+          collection_uid,
+          collection_name,
+          language_uid,
+          language,
+          approval_status,
+          author,
+          reference
+        FROM facts
+        WHERE lh_object_uid = ANY($1::bigint[])
+          AND rel_type_uid IN (1146, 1225, 1726)
+        ORDER BY lh_object_uid, rel_type_uid
+      `;
+
+      const result = await this.graphService.execQuery(query, [uids]);
+
+      // Group facts by UID and apply priority logic
+      const factsByUid = new Map<number, any[]>();
+
+      result.forEach((row) => {
+        const uid = Number(row.lh_object_uid);
+
+        if (!factsByUid.has(uid)) {
+          factsByUid.set(uid, []);
+        }
+
+        // Don't include extra fields that Neo4j doesn't return
+        const cleanFact = {
+          fact_uid: row.fact_uid,
+          lh_object_uid: row.lh_object_uid,
+          lh_object_name: row.lh_object_name,
+          rel_type_uid: row.rel_type_uid,
+          rel_type_name: row.rel_type_name,
+          rh_object_uid: row.rh_object_uid,
+          rh_object_name: row.rh_object_name,
+          partial_definition: row.partial_definition,
+          full_definition: row.full_definition,
+          collection_uid: row.collection_uid,
+          collection_name: row.collection_name,
+        };
+
+        // Add optional fields only if they exist
+        if (row.language_uid) cleanFact['language_uid'] = row.language_uid;
+        if (row.language) cleanFact['language'] = row.language;
+        if (row.approval_status)
+          cleanFact['approval_status'] = row.approval_status;
+        if (row.author) cleanFact['author'] = row.author;
+        if (row.reference) cleanFact['reference'] = row.reference;
+
+        factsByUid.get(uid)!.push(cleanFact);
+      });
+
+      // Apply priority logic: specialization (1146) > classification (1225) > qualification (1726)
+      return uids.map((uid) => {
+        const facts = factsByUid.get(uid) || [];
+
+        if (facts.length === 0) {
+          return { uid, facts: [] };
+        }
+
+        // Find facts by priority
+        const specializationFacts = facts.filter(
+          (f) => f.rel_type_uid === 1146,
+        );
+        if (specializationFacts.length > 0) {
+          return { uid, facts: specializationFacts };
+        }
+
+        const classificationFacts = facts.filter(
+          (f) => f.rel_type_uid === 1225,
+        );
+        if (classificationFacts.length > 0) {
+          return { uid, facts: classificationFacts };
+        }
+
+        const qualificationFacts = facts.filter((f) => f.rel_type_uid === 1726);
+        if (qualificationFacts.length > 0) {
+          return { uid, facts: qualificationFacts };
+        }
+
+        return { uid, facts: [] };
+      });
+    } catch (error) {
+      this.logger.error(
+        `Error getting definitive facts batch for UIDs: ${uids}`,
+        error,
+      );
+      throw error;
+    }
+  };
+
+  ////////////////////////////////////////////////////////////////////////////////
+  // Write Operations
+  ////////////////////////////////////////////////////////////////////////////////
+
+  updateFact = async (fact: any) => {
+    const existingFact = await this.getFact(fact.fact_uid);
+    if (!existingFact) {
+      this.logger.warn(`Fact with UID ${fact.fact_uid} not found`);
+      return null;
+    }
+
+    // Update the fact properties
+    const updatedFact = Object.assign({}, existingFact, fact);
+
+    // Build dynamic update query
+    const updateFields = Object.keys(updatedFact)
+      .filter((key) => key !== 'fact_uid')
+      .map((key, index) => `${key} = $${index + 2}`)
+      .join(', ');
+
+    const values = [
+      updatedFact.fact_uid,
+      ...Object.keys(updatedFact)
+        .filter((key) => key !== 'fact_uid')
+        .map((key) => updatedFact[key]),
+    ];
+
+    const query = `
+      UPDATE facts
+      SET ${updateFields}
+      WHERE fact_uid = $1
+      RETURNING *
+    `;
+
+    const result = await this.graphService.execQuery(query, values);
+    return result[0];
+  };
+
   updateFactDefinition = async (
-    fact_uid,
-    partial_definition,
-    full_definition,
+    fact_uid: number,
+    partial_definition: string,
+    full_definition: string,
   ) => {
-    const result = await this.graphService.execWriteQuery(
-      updateFactDefinitionQuery,
-      {
-        fact_uid,
-        partial_definition,
-        full_definition,
-      },
-    );
-    return this.graphService.transformResult(result[0]);
+    const query = `
+      UPDATE facts
+      SET partial_definition = $2, full_definition = $3
+      WHERE fact_uid = $1
+      RETURNING *
+    `;
+
+    const result = await this.graphService.execQuery(query, [
+      fact_uid,
+      partial_definition,
+      full_definition,
+    ]);
+
+    return result[0];
   };
 
   updateFactCollection = async (
@@ -433,61 +772,80 @@ export class GellishBaseService {
       collection_name,
     );
 
-    const result = await this.graphService.execWriteQuery(
-      updateFactCollectionQuery,
-      {
-        fact_uid,
-        collection_uid,
-        collection_name,
-      },
-    );
+    const query = `
+      UPDATE facts
+      SET collection_uid = $2, collection_name = $3
+      WHERE fact_uid = $1
+      RETURNING *
+    `;
+
+    const result = await this.graphService.execQuery(query, [
+      fact_uid,
+      collection_uid,
+      collection_name,
+    ]);
 
     this.logger.verbose('UPDATE FACT COLLECTION', result);
 
-    return this.graphService.transformResult(result[0]);
+    return result[0];
   };
 
   updateFactName = async (fact_uid: number, name: string) => {
     this.logger.verbose('UPDATE FACT NAME', fact_uid, name);
 
-    const result = await this.graphService.execWriteQuery(updateFactNameQuery, {
-      fact_uid,
-      name,
-    });
+    // This might need to update either lh_object_name or rh_object_name
+    // For now, assuming it updates lh_object_name
+    const query = `
+      UPDATE facts
+      SET lh_object_name = $2
+      WHERE fact_uid = $1
+      RETURNING *
+    `;
+
+    const result = await this.graphService.execQuery(query, [fact_uid, name]);
 
     this.logger.verbose('UPDATE FACT NAME', result);
 
-    return this.graphService.transformResult(result[0]);
+    return result[0];
   };
 
-  // renameFactName = async (uid: number, oldName: string, newName: string) => {
-  // renameFactInContext = async (uid: number, context_uid: number, newName: string) => {
+  blanketUpdateFactName = async (uid: number, newName: string) => {
+    // Get all facts involving this entity
+    const query = `
+      SELECT * FROM facts
+      WHERE lh_object_uid = $1 OR rh_object_uid = $1
+    `;
 
-  blanketUpdateFactName = async (uid: Number, newName: string) => {
-    const foo = await this.graphService.execQuery(allFactsInvolvingEntity, {
-      uid: uid,
-    });
-    const bar = foo.map((x) => x.get('r').properties);
-    const baz = bar.map((x) => {
-      if (x.rh_object_uid === uid) x.rh_object_name = newName;
-      if (x.lh_object_uid === uid) x.lh_object_name = newName;
-      return x;
+    const facts = await this.graphService.execQuery(query, [uid]);
+
+    // Update names in each fact
+    const updatedFacts = facts.map((fact) => {
+      if (fact.rh_object_uid === uid) fact.rh_object_name = newName;
+      if (fact.lh_object_uid === uid) fact.lh_object_name = newName;
+      return fact;
     });
 
-    //for each in baz run updateFactNamesQuery
-    const result = await Promise.all(
-      baz.map(async (fact) => {
-        return await this.graphService.execWriteQuery(updateFactNamesQuery, {
-          fact_uid: fact.fact_uid,
-          lh_name: fact.lh_object_name,
-          rh_name: fact.rh_object_name,
-        });
+    // Update each fact in the database
+    const results = await Promise.all(
+      updatedFacts.map(async (fact) => {
+        const updateQuery = `
+          UPDATE facts
+          SET lh_object_name = $2, rh_object_name = $3
+          WHERE fact_uid = $1
+          RETURNING *
+        `;
+
+        const result = await this.graphService.execQuery(updateQuery, [
+          fact.fact_uid,
+          fact.lh_object_name,
+          fact.rh_object_name,
+        ]);
+
+        return result[0];
       }),
     );
 
-    const barResult = result.map((x) => x[0].get('r').properties);
-
-    this.logger.verbose('BLANKET UPDATE FACT NAME', barResult);
-    return barResult;
+    this.logger.verbose('BLANKET UPDATE FACT NAME', results);
+    return results;
   };
 }

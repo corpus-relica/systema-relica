@@ -2,9 +2,7 @@ import { AuthProvider, HttpError } from "react-admin";
 import { checkAuthenticationStatus } from "./PortalClient";
 
 export const getAuthToken = () => {
-  const token = localStorage.getItem('access_token');
-  console.log(token)
-  console.log('getAuthToken called, token:', token ? 'exists' : 'missing');
+  const token = localStorage.getItem("access_token");
   return token;
 };
 
@@ -13,11 +11,12 @@ export const getAuthToken = () => {
  */
 export const authProvider: AuthProvider = {
   login: async ({ username, password }) => {
-    const portalUrl = import.meta.env.VITE_PORTAL_API_URL || 'http://localhost:2204';
+    const portalUrl =
+      import.meta.env.VITE_PORTAL_API_URL || "http://localhost:2204";
     const response = await fetch(`${portalUrl}/auth/login`, {
-      method: 'POST',
+      method: "POST",
       headers: {
-        'Content-Type': 'application/json',
+        "Content-Type": "application/json",
       },
       body: JSON.stringify({ username, password }),
     });
@@ -32,8 +31,6 @@ export const authProvider: AuthProvider = {
 
     const { token, user } = result;
 
-    console.log("🔐 Login successful, token:", token, "user:", user);
-
     localStorage.setItem("access_token", token);
     localStorage.setItem("user", JSON.stringify(user));
     return Promise.resolve(result);
@@ -43,16 +40,23 @@ export const authProvider: AuthProvider = {
     localStorage.removeItem("user");
     return Promise.resolve();
   },
-  checkError: () => Promise.resolve(),
+  checkError: (error) => {
+    const status = error.status;
+    if (status === 401 || status === 403) {
+      localStorage.removeItem("access_token");
+      localStorage.removeItem("user");
+      return Promise.reject();
+    }
+    return Promise.resolve();
+  },
   checkAuth: async () => {
     const accessToken = localStorage.getItem("access_token");
     if (!accessToken) {
       return Promise.reject();
-    }else{
-      console.log("🔑 Auth check passed, access token exists");
+    } else {
       return Promise.resolve();
     }
-    
+
     // try {
     //   const authStatus = await checkAuthenticationStatus();
     //   if (!authStatus.authenticated) {
@@ -74,11 +78,11 @@ export const authProvider: AuthProvider = {
   getIdentity: () => {
     const accessToken = localStorage.getItem("access_token");
     const userStr = localStorage.getItem("user");
-    
+
     if (!accessToken || !userStr) {
       return Promise.reject();
     }
-    
+
     try {
       const user = JSON.parse(userStr);
       return Promise.resolve({

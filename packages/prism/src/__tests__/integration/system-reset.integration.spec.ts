@@ -1,12 +1,14 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { SetupService } from '../../setup/setup.service';
-import { Neo4jService } from '../../database/neo4j.service';
+import { PostgresService } from '../../database/postgres.service';
+
+
 import { CacheService } from '../../cache/cache.service';
 import { ConfigService } from '@nestjs/config';
 
 describe('System Reset Integration Tests', () => {
   let setupService: SetupService;
-  let neo4jService: Neo4jService;
+  let postgresService: any;
   let cacheService: CacheService;
   let module: TestingModule;
 
@@ -15,7 +17,7 @@ describe('System Reset Integration Tests', () => {
       providers: [
         SetupService,
         {
-          provide: Neo4jService,
+          provide: PostgresService,
           useValue: {
             executeQuery: jest.fn(),
             clearDatabase: jest.fn(),
@@ -37,7 +39,7 @@ describe('System Reset Integration Tests', () => {
     }).compile();
 
     setupService = module.get<SetupService>(SetupService);
-    neo4jService = module.get<Neo4jService>(Neo4jService);
+    postgresService = module.get<PostgresService>(PostgresService);
     cacheService = module.get<CacheService>(CacheService);
 
     jest.clearAllMocks();
@@ -50,7 +52,7 @@ describe('System Reset Integration Tests', () => {
   describe('Complete System Reset', () => {
     it('should reset all system components successfully', async () => {
       // Mock successful operations
-      (neo4jService.executeQuery as jest.Mock).mockResolvedValue({
+      (postgresService.executeQuery as jest.Mock).mockResolvedValue({
         success: true,
         results: [],
       });
@@ -67,23 +69,23 @@ describe('System Reset Integration Tests', () => {
       expect(result.errors).toBeUndefined();
 
       // Verify all services were called
-      expect(neo4jService.executeQuery).toHaveBeenCalledWith(
+      expect(postgresService.executeQuery).toHaveBeenCalledWith(
         expect.stringContaining('DETACH DELETE')
       );
       expect(cacheService.clearCache).toHaveBeenCalled();
 
       // Verify logging
       expect(consoleSpy).toHaveBeenCalledWith('🚨 Starting complete system reset...');
-      expect(consoleSpy).toHaveBeenCalledWith('Clearing Neo4j database...');
+      expect(consoleSpy).toHaveBeenCalledWith('Clearing PostgreSQL database...');
       expect(consoleSpy).toHaveBeenCalledWith('Clearing Redis cache...');
       expect(consoleSpy).toHaveBeenCalledWith('✅ System reset completed successfully');
 
       consoleSpy.mockRestore();
     });
 
-    it('should handle Neo4j reset failures', async () => {
-      // Mock Neo4j failure
-      (neo4jService.executeQuery as jest.Mock).mockResolvedValue({
+    it('should handle PostgreSQL reset failures', async () => {
+      // Mock PostgreSQL failure
+      (postgresService.executeQuery as jest.Mock).mockResolvedValue({
         success: false,
         error: 'Database connection failed',
       });
@@ -98,12 +100,12 @@ describe('System Reset Integration Tests', () => {
 
       expect(result.success).toBe(false);
       expect(result.message).toBe('⚠️ System reset completed with 1 error(s)');
-      expect(result.errors).toEqual(['Neo4j: Database connection failed']);
+      expect(result.errors).toEqual(['PostgreSQL: Database connection failed']);
 
       // Should still attempt cache clearing
       expect(cacheService.clearCache).toHaveBeenCalled();
 
-      expect(consoleErrorSpy).toHaveBeenCalledWith('Reset errors:', ['Neo4j: Database connection failed']);
+      expect(consoleErrorSpy).toHaveBeenCalledWith('Reset errors:', ['PostgreSQL: Database connection failed']);
 
       consoleSpy.mockRestore();
       consoleErrorSpy.mockRestore();
@@ -111,7 +113,7 @@ describe('System Reset Integration Tests', () => {
 
     it('should handle Redis reset failures', async () => {
       // Mock Redis failure
-      (neo4jService.executeQuery as jest.Mock).mockResolvedValue({
+      (postgresService.executeQuery as jest.Mock).mockResolvedValue({
         success: true,
         results: [],
       });
@@ -137,9 +139,9 @@ describe('System Reset Integration Tests', () => {
 
     it('should handle multiple service failures', async () => {
       // Mock both services failing
-      (neo4jService.executeQuery as jest.Mock).mockResolvedValue({
+      (postgresService.executeQuery as jest.Mock).mockResolvedValue({
         success: false,
-        error: 'Neo4j error',
+        error: 'PostgreSQL error',
       });
       (cacheService.clearCache as jest.Mock).mockResolvedValue({
         success: false,
@@ -153,17 +155,17 @@ describe('System Reset Integration Tests', () => {
 
       expect(result.success).toBe(false);
       expect(result.message).toBe('⚠️ System reset completed with 2 error(s)');
-      expect(result.errors).toEqual(['Neo4j: Neo4j error', 'Redis: Redis error']);
+      expect(result.errors).toEqual(['PostgreSQL: PostgreSQL error', 'Redis: Redis error']);
 
-      expect(consoleErrorSpy).toHaveBeenCalledWith('Reset errors:', ['Neo4j: Neo4j error', 'Redis: Redis error']);
+      expect(consoleErrorSpy).toHaveBeenCalledWith('Reset errors:', ['PostgreSQL: PostgreSQL error', 'Redis: Redis error']);
 
       consoleSpy.mockRestore();
       consoleErrorSpy.mockRestore();
     });
 
     it('should handle service exceptions during reset', async () => {
-      // Mock Neo4j throwing an exception
-      (neo4jService.executeQuery as jest.Mock).mockRejectedValue(new Error('Unexpected Neo4j error'));
+      // Mock PostgreSQL throwing an exception
+      (postgresService.executeQuery as jest.Mock).mockRejectedValue(new Error('Unexpected PostgreSQL error'));
       (cacheService.clearCache as jest.Mock).mockResolvedValue({
         success: true,
       });
@@ -174,8 +176,8 @@ describe('System Reset Integration Tests', () => {
       const result = await setupService.resetSystem();
 
       expect(result.success).toBe(false);
-      expect(result.message).toBe('System reset failed: Unexpected Neo4j error');
-      expect(result.errors).toEqual(['Unexpected Neo4j error']);
+      expect(result.message).toBe('System reset failed: Unexpected PostgreSQL error');
+      expect(result.errors).toEqual(['Unexpected PostgreSQL error']);
 
       expect(consoleErrorSpy).toHaveBeenCalledWith('❌ System reset failed:', expect.any(Error));
 
@@ -188,7 +190,7 @@ describe('System Reset Integration Tests', () => {
     it('should execute reset operations in correct order', async () => {
       const operationOrder: string[] = [];
 
-      (neo4jService.executeQuery as jest.Mock).mockImplementation(async () => {
+      (postgresService.executeQuery as jest.Mock).mockImplementation(async () => {
         operationOrder.push('neo4j');
         return { success: true, results: [] };
       });
@@ -206,9 +208,9 @@ describe('System Reset Integration Tests', () => {
     it('should continue with remaining operations even if one fails', async () => {
       const operationOrder: string[] = [];
 
-      (neo4jService.executeQuery as jest.Mock).mockImplementation(async () => {
+      (postgresService.executeQuery as jest.Mock).mockImplementation(async () => {
         operationOrder.push('neo4j');
-        return { success: false, error: 'Neo4j failed' };
+        return { success: false, error: 'PostgreSQL failed' };
       });
 
       (cacheService.clearCache as jest.Mock).mockImplementation(async () => {
@@ -222,9 +224,9 @@ describe('System Reset Integration Tests', () => {
     });
   });
 
-  describe('Neo4j Database Clearing', () => {
-    it('should execute correct Neo4j query for database clearing', async () => {
-      (neo4jService.executeQuery as jest.Mock).mockResolvedValue({
+  describe('PostgreSQL Database Clearing', () => {
+    it('should execute correct PostgreSQL query for database clearing', async () => {
+      (postgresService.executeQuery as jest.Mock).mockResolvedValue({
         success: true,
         results: [],
       });
@@ -234,17 +236,17 @@ describe('System Reset Integration Tests', () => {
 
       await setupService.resetSystem();
 
-      expect(neo4jService.executeQuery).toHaveBeenCalledWith(
+      expect(postgresService.executeQuery).toHaveBeenCalledWith(
         'MATCH (n) DETACH DELETE n'
       );
     });
 
-    it('should handle Neo4j query response correctly', async () => {
+    it('should handle PostgreSQL query response correctly', async () => {
       const mockResults = [
         { deleted_nodes: 100, deleted_relationships: 50 }
       ];
       
-      (neo4jService.executeQuery as jest.Mock).mockResolvedValue({
+      (postgresService.executeQuery as jest.Mock).mockResolvedValue({
         success: true,
         results: mockResults,
       });
@@ -255,13 +257,13 @@ describe('System Reset Integration Tests', () => {
       const result = await setupService.resetSystem();
 
       expect(result.success).toBe(true);
-      expect(neo4jService.executeQuery).toHaveBeenCalledTimes(1);
+      expect(postgresService.executeQuery).toHaveBeenCalledTimes(1);
     });
   });
 
   describe('Redis Cache Clearing', () => {
     it('should call cache service clear method', async () => {
-      (neo4jService.executeQuery as jest.Mock).mockResolvedValue({
+      (postgresService.executeQuery as jest.Mock).mockResolvedValue({
         success: true,
         results: [],
       });
@@ -276,7 +278,7 @@ describe('System Reset Integration Tests', () => {
     });
 
     it('should handle cache service response correctly', async () => {
-      (neo4jService.executeQuery as jest.Mock).mockResolvedValue({
+      (postgresService.executeQuery as jest.Mock).mockResolvedValue({
         success: true,
         results: [],
       });
@@ -293,7 +295,7 @@ describe('System Reset Integration Tests', () => {
 
   describe('PostgreSQL Reset Warning', () => {
     it('should log warning about PostgreSQL reset not implemented', async () => {
-      (neo4jService.executeQuery as jest.Mock).mockResolvedValue({
+      (postgresService.executeQuery as jest.Mock).mockResolvedValue({
         success: true,
         results: [],
       });
@@ -315,7 +317,7 @@ describe('System Reset Integration Tests', () => {
 
   describe('Reset Result Format', () => {
     it('should return success result with correct format', async () => {
-      (neo4jService.executeQuery as jest.Mock).mockResolvedValue({
+      (postgresService.executeQuery as jest.Mock).mockResolvedValue({
         success: true,
         results: [],
       });
@@ -333,9 +335,9 @@ describe('System Reset Integration Tests', () => {
     });
 
     it('should return failure result with errors array', async () => {
-      (neo4jService.executeQuery as jest.Mock).mockResolvedValue({
+      (postgresService.executeQuery as jest.Mock).mockResolvedValue({
         success: false,
-        error: 'Neo4j error',
+        error: 'PostgreSQL error',
       });
       (cacheService.clearCache as jest.Mock).mockResolvedValue({
         success: false,
@@ -347,12 +349,12 @@ describe('System Reset Integration Tests', () => {
       expect(result).toEqual({
         success: false,
         message: '⚠️ System reset completed with 2 error(s)',
-        errors: ['Neo4j: Neo4j error', 'Redis: Redis error'],
+        errors: ['PostgreSQL: PostgreSQL error', 'Redis: Redis error'],
       });
     });
 
     it('should return exception result with error message', async () => {
-      (neo4jService.executeQuery as jest.Mock).mockRejectedValue(
+      (postgresService.executeQuery as jest.Mock).mockRejectedValue(
         new Error('Catastrophic failure')
       );
 
@@ -368,7 +370,7 @@ describe('System Reset Integration Tests', () => {
 
   describe('Logging and Monitoring', () => {
     it('should log all reset steps with appropriate messages', async () => {
-      (neo4jService.executeQuery as jest.Mock).mockResolvedValue({
+      (postgresService.executeQuery as jest.Mock).mockResolvedValue({
         success: true,
         results: [],
       });
@@ -382,7 +384,7 @@ describe('System Reset Integration Tests', () => {
 
       const logCalls = consoleSpy.mock.calls.map(call => call[0]);
       expect(logCalls).toContain('🚨 Starting complete system reset...');
-      expect(logCalls).toContain('Clearing Neo4j database...');
+      expect(logCalls).toContain('Clearing PostgreSQL database...');
       expect(logCalls).toContain('Clearing Redis cache...');
       expect(logCalls).toContain('⚠️ PostgreSQL reset not implemented (requires Clarity/Aperture integration)');
       expect(logCalls).toContain('✅ System reset completed successfully');
@@ -391,7 +393,7 @@ describe('System Reset Integration Tests', () => {
     });
 
     it('should log errors appropriately when services fail', async () => {
-      (neo4jService.executeQuery as jest.Mock).mockResolvedValue({
+      (postgresService.executeQuery as jest.Mock).mockResolvedValue({
         success: false,
         error: 'Database locked',
       });
@@ -404,7 +406,7 @@ describe('System Reset Integration Tests', () => {
 
       await setupService.resetSystem();
 
-      expect(consoleErrorSpy).toHaveBeenCalledWith('Reset errors:', ['Neo4j: Database locked']);
+      expect(consoleErrorSpy).toHaveBeenCalledWith('Reset errors:', ['PostgreSQL: Database locked']);
 
       consoleSpy.mockRestore();
       consoleErrorSpy.mockRestore();
@@ -413,7 +415,7 @@ describe('System Reset Integration Tests', () => {
 
   describe('Edge Cases and Error Handling', () => {
     it('should handle service methods returning undefined', async () => {
-      (neo4jService.executeQuery as jest.Mock).mockResolvedValue(undefined);
+      (postgresService.executeQuery as jest.Mock).mockResolvedValue(undefined);
       (cacheService.clearCache as jest.Mock).mockResolvedValue(undefined);
 
       const result = await setupService.resetSystem();
@@ -423,7 +425,7 @@ describe('System Reset Integration Tests', () => {
     });
 
     it('should handle services throwing non-Error objects', async () => {
-      (neo4jService.executeQuery as jest.Mock).mockRejectedValue('String error');
+      (postgresService.executeQuery as jest.Mock).mockRejectedValue('String error');
 
       const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation();
 
@@ -437,7 +439,7 @@ describe('System Reset Integration Tests', () => {
 
     it('should handle concurrent reset attempts gracefully', async () => {
       // This would be more relevant if there was locking, but we can test basic concurrency
-      (neo4jService.executeQuery as jest.Mock).mockImplementation(async () => {
+      (postgresService.executeQuery as jest.Mock).mockImplementation(async () => {
         await new Promise(resolve => setTimeout(resolve, 100));
         return { success: true, results: [] };
       });

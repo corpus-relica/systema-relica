@@ -1,8 +1,7 @@
-import { Logger } from "@nestjs/common";
+import { Injectable } from "@nestjs/common";
 import {
   MessageBody,
-  OnGatewayConnection,
-  OnGatewayDisconnect,
+  ConnectedSocket,
   SubscribeMessage,
   WebSocketGateway,
   WebSocketServer,
@@ -11,181 +10,335 @@ import { ArchivistSocketClient } from "@relica/websocket-clients";
 import {
   ApertureActions,
   ApertureEvents,
-  toErrorResponse,
-  toResponse,
+  FactEvents,
+  ConceptEvents,
 } from "@relica/websocket-contracts";
+import { BaseGateway } from "@relica/websocket-contracts/server";
 import { Server, Socket } from "socket.io";
 import { EnvironmentService } from "../environment/environment.service";
 
-@WebSocketGateway({
-  cors: {
-    origin: "*",
-  },
-  transports: ["websocket"],
-  // parser: customParser,
-})
-export class ApertureGateway
-  implements OnGatewayConnection, OnGatewayDisconnect
-{
-  private readonly logger = new Logger(ApertureGateway.name);
-
+@Injectable()
+@WebSocketGateway(BaseGateway.createGatewayConfig())
+export class ApertureGateway extends BaseGateway {
   @WebSocketServer()
   server: Server;
 
   constructor(
     private readonly environmentService: EnvironmentService,
-    private readonly archivistClient: ArchivistSocketClient
-  ) {}
+    private readonly archivistClient: ArchivistSocketClient,
+  ) {
+    super("Aperture");
+  }
 
-  handleConnection(client: Socket) {
-    this.logger.log(`Client connected: ${client.id}`);
+  protected onClientConnect(client: Socket): void {
     client.emit("aperture.connection/established", {
       message: "Connected to Aperture service",
       timestamp: new Date().toISOString(),
     });
   }
 
-  handleDisconnect(client: Socket) {
-    this.logger.log(`Client disconnected: ${client.id}`);
+  protected onGatewayInit(server: Server): void {
+    // Set up fact deletion event listener from Archivist
+    this.archivistClient.on(FactEvents.DELETED, async (eventData: any) => {
+      await this.handleFactDeleted(eventData);
+    });
+
+    // Set up entity deletion event listener from Archivist
+    this.archivistClient.on(ConceptEvents.DELETED, async (eventData: any) => {
+      await this.handleEntityDeleted(eventData);
+    });
+  }
+
+  private async handleFactDeleted(eventData: any): Promise<void> {
+    const { fact_uid, deletedFact } = eventData;
+
+    try {
+      // Find all environments that contain this fact
+      const affectedEnvironments =
+        await this.environmentService.findEnvironmentsWithFact(fact_uid);
+
+      for (const environment of affectedEnvironments) {
+        // Remove the fact from each environment
+        const updatedEnvironment = await this.environmentService.removeFacts(
+          environment.id,
+          environment.userId.toString(),
+          [fact_uid],
+        );
+
+        // Broadcast facts unloaded event for this environment
+        this.broadcastFactsUnloaded(
+          [fact_uid],
+          deletedFact
+            ? [deletedFact.lh_object_uid, deletedFact.rh_object_uid]
+            : [],
+          environment.userId,
+          environment.id,
+        );
+      }
+    } catch (error) {
+      this.logger.error("Error handling fact deletion event:", error);
+    }
+  }
+
+  private async handleEntityDeleted(eventData: any): Promise<void> {
+    const { uid, deletedEntity } = eventData;
+
+    try {
+      // Find all environments that contain this entity
+      const affectedEnvironments =
+        await this.environmentService.findEnvironmentsWithEntity(uid);
+
+      for (const environment of affectedEnvironments) {
+        // Remove the entity from each environment (removes all facts involving this entity)
+        const result = await this.environmentService.removeEntity(
+          environment.id,
+          environment.userId.toString(),
+          uid,
+        );
+
+        // Broadcast facts unloaded event for this environment
+        this.broadcastFactsUnloaded(
+          result.removedFactUids,
+          [uid], // The deleted entity
+          environment.userId,
+          environment.id,
+        );
+      }
+    } catch (error) {
+      this.logger.error("Error handling entity deletion event:", error);
+    }
   }
 
   // Environment Operations
   @SubscribeMessage(ApertureActions.ENVIRONMENT_GET)
-  async getEnvironment(@MessageBody() message: any) {
-    try {
-      const { userId, environmentId } = message.payload;
-      let environment;
+  async getEnvironment(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const { userId, environmentId } = payload;
+        let environment;
 
-      if (environmentId) {
-        environment = await this.environmentService.findOne(
-          environmentId,
-          userId
-        );
-      } else {
-        environment = await this.environmentService.findDefaultForUser(userId);
-      }
+        if (environmentId) {
+          environment = await this.environmentService.findOne(
+            environmentId,
+            userId,
+          );
+        } else {
+          environment =
+            await this.environmentService.findDefaultForUser(userId);
+        }
 
-      return toResponse(environment, message.id);
-    } catch (error) {
-      this.logger.error("Failed to get environment", error);
-      return toErrorResponse(error, message.id);
-    }
+        return environment;
+      },
+      message,
+      client,
+    );
   }
 
   @SubscribeMessage(ApertureActions.ENVIRONMENT_LIST)
-  async listEnvironments(@MessageBody() message: any) {
-    try {
-      const { userId } = message.payload;
-      const environments = await this.environmentService.findAll(userId);
-
-      return toResponse(environments, message.id);
-    } catch (error) {
-      this.logger.error("Failed to list environments", error);
-      return toErrorResponse(error, message.id);
-    }
+  async listEnvironments(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const { userId } = payload;
+        const environments = await this.environmentService.findAll(userId);
+        return environments;
+      },
+      message,
+      client,
+    );
   }
 
   @SubscribeMessage(ApertureActions.ENVIRONMENT_CREATE)
-  async createEnvironment(@MessageBody() message: any) {
-    try {
-      const { userId, name } = message.payload;
-      const environment = await this.environmentService.create({
-        userId,
-        name,
-      });
-
-      return toResponse(environment, message.id);
-    } catch (error) {
-      this.logger.error("Failed to create environment", error);
-      return toErrorResponse(error, message.id);
-    }
+  async createEnvironment(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const { userId, name } = payload;
+        const environment = await this.environmentService.create({
+          userId,
+          name,
+        });
+        return environment;
+      },
+      message,
+      client,
+    );
   }
 
   // Entity Operations
-  // @SubscribeMessage('aperture.entity/select')
   @SubscribeMessage(ApertureActions.SELECT_ENTITY)
-  async selectEntity(@MessageBody() message: any) {
-    try {
-      const { userId, environmentId, uid } = message.payload;
-      const environment = await this.environmentService.selectEntity(
-        environmentId,
-        userId,
-        uid
-      );
+  async selectEntity(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const { userId, environmentId, uid } = payload;
+        const environment = await this.environmentService.selectEntity(
+          environmentId,
+          userId,
+          uid,
+        );
 
-      // Broadcast to all clients
-      this.server.emit(ApertureEvents.ENTITY_SELECTED, {
-        uid,
-        userId,
-        environmentId,
-      });
+        // Broadcast to all clients
+        this.server.emit(ApertureEvents.ENTITY_SELECTED, {
+          uid,
+          userId,
+          environmentId,
+        });
 
-      return toResponse(
-        {
+        return {
           selectedEntity: uid,
-        },
-        message.id
-      );
-    } catch (error) {
-      this.logger.error("Failed to select entity", error);
-      return toErrorResponse(error, message.id);
-    }
+        };
+      },
+      message,
+      client,
+    );
   }
 
   @SubscribeMessage(ApertureActions.ENTITY_DESELECT)
-  async deselectEntity(@MessageBody() message: any) {
-    try {
-      const { userId, environmentId } = message.payload;
-      await this.environmentService.deselectEntity(environmentId, userId);
+  async deselectEntity(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const { userId, environmentId } = payload;
+        await this.environmentService.deselectEntity(environmentId, userId);
 
-      // Broadcast to all clients
-      this.server.emit(ApertureEvents.ENTITY_DESELECTED, {
-        userId,
-        environmentId,
-      });
+        // Broadcast to all clients
+        this.server.emit(ApertureEvents.ENTITY_DESELECTED, {
+          userId,
+          environmentId,
+        });
 
-      return toResponse({}, message.id);
-    } catch (error) {
-      this.logger.error("Failed to deselect entity", error);
-      return toErrorResponse(error, message.id);
-    }
+        return {};
+      },
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(ApertureActions.SELECT_FACT)
+  async selectFact(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const { userId, environmentId, uid } = payload;
+        const environment = await this.environmentService.selectFact(
+          environmentId,
+          userId,
+          uid,
+        );
+
+        // Broadcast to all clients
+        this.server.emit(ApertureEvents.FACT_SELECTED, {
+          uid,
+          userId,
+          environmentId,
+        });
+
+        return {
+          selectedFact: uid,
+        };
+      },
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(ApertureActions.DESELECT_FACT)
+  async deselectFact(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const { userId, environmentId } = payload;
+        await this.environmentService.deselectFact(environmentId, userId);
+
+        // Broadcast to all clients
+        this.server.emit(ApertureEvents.FACT_DESELECTED, {
+          userId,
+          environmentId,
+        });
+
+        return {};
+      },
+      message,
+      client,
+    );
   }
 
   @SubscribeMessage(ApertureActions.ENVIRONMENT_CLEAR)
-  async clearEnvironment(@MessageBody() message: any) {
-    try {
-      const { userId, environmentId } = message.payload;
-      const environment = await this.environmentService.findOne(
-        environmentId,
-        userId
-      );
-      const factUids = environment.facts.map((fact) => fact.fact_uid);
+  async clearEnvironment(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const { userId, environmentId } = payload;
+        const environment = await this.environmentService.findOne(
+          environmentId,
+          userId,
+        );
+        const factUids = environment.facts.map((fact) => fact.fact_uid);
 
-      await this.environmentService.clearFacts(environmentId, userId);
+        await this.environmentService.clearFacts(environmentId, userId);
 
-      // Broadcast to all clients - matches FactsUnloadedEventSchema
-      this.server.emit("aperture.facts/unloaded", {
-        factUids,
-        modelUids: [],
-        userId: Number(userId),
-        environmentId: Number(environmentId),
-      });
+        // Broadcast to all clients - matches FactsUnloadedEventSchema
+        this.server.emit("aperture.facts/unloaded", {
+          factUids,
+          modelUids: [],
+          userId: Number(userId),
+          environmentId: Number(environmentId),
+        });
 
-      return toResponse({ factUids }, message.id);
-    } catch (error) {
-      this.logger.error("Failed to clear environment", error);
-      return toErrorResponse(error, message.id);
-    }
+        return { factUids };
+      },
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(ApertureActions.ENVIRONMENT_CLEAR_ALL)
+  async clearAllEnvironments(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async () => {
+        await this.environmentService.clearAllEnvironments();
+        return { success: true };
+      },
+      message,
+      client,
+    );
   }
 
   // Heartbeat
   @SubscribeMessage("relica.app/heartbeat")
-  async heartbeat(@MessageBody() message: any) {
-    return toResponse(
-      {
-        timestamp: Date.now(),
+  async heartbeat(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async () => {
+        return {
+          timestamp: Date.now(),
+        };
       },
-      message.id
+      message,
+      client,
     );
   }
 
@@ -202,8 +355,8 @@ export class ApertureGateway
   broadcastFactsUnloaded(
     factUids: number[],
     modelUids: number[],
-    userId: number,
-    environmentId: string
+    userId: number | string,
+    environmentId: string,
   ) {
     this.server.emit(ApertureEvents.UNLOADED_FACTS, {
       factUids,
@@ -213,995 +366,1060 @@ export class ApertureGateway
     });
   }
 
+  // Helper method to broadcast entity unloaded
+  broadcastEntityUnloaded(
+    entityUid: number,
+    userId: number | string,
+    environmentId: string,
+  ) {
+    this.server.emit(ApertureEvents.UNLOADED_FACTS, {
+      factUids: [], // No specific facts, entity was deleted
+      modelUids: [entityUid],
+      userId,
+      environmentId,
+    });
+  }
+
   // Search Operations
   @SubscribeMessage(ApertureActions.SEARCH_LOAD_TEXT)
-  async searchLoadText(@MessageBody() message: any) {
-    try {
-      const { userId, term } = message.payload;
+  async searchLoadText(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const { userId, term } = payload;
 
-      // Get text search results from Archivist
-      const searchResult = await this.archivistClient.textSearch(term, true);
+        // Get text search results from Archivist
+        const searchResult = await this.archivistClient.textSearch(term, true);
 
-      // Get or create default environment
-      const environment = await this.environmentService.findDefaultForUser(
-        userId.toString()
-      );
-
-      // Filter facts to load (those matching the search term)
-      const facts = searchResult.results?.facts || [];
-      const factsToLoad = facts.filter(
-        (fact: any) => fact.lh_object_name === term
-      );
-
-      // Add facts to environment
-      let updatedEnvironment = environment;
-      if (factsToLoad.length > 0) {
-        updatedEnvironment = await this.environmentService.addFacts(
-          environment.id,
+        // Get or create default environment
+        const environment = await this.environmentService.findDefaultForUser(
           userId.toString(),
-          factsToLoad
         );
-      }
 
-      // Broadcast facts loaded event
-      this.broadcastFactsLoaded(factsToLoad, userId.toString(), environment.id);
+        // Filter facts to load (those matching the search term)
+        const facts = searchResult.results?.facts || [];
+        const factsToLoad = facts.filter(
+          (fact: any) => fact.lh_object_name === term,
+        );
 
-      return toResponse(
-        {
+        // Add facts to environment
+        let updatedEnvironment = environment;
+        if (factsToLoad.length > 0) {
+          updatedEnvironment = await this.environmentService.addFacts(
+            environment.id,
+            userId.toString(),
+            factsToLoad,
+          );
+        }
+
+        // Broadcast facts loaded event
+        this.broadcastFactsLoaded(
+          factsToLoad,
+          userId.toString(),
+          environment.id,
+        );
+
+        return {
           environment: updatedEnvironment,
           facts: factsToLoad,
-        },
-        message.id
-      );
-    } catch (error) {
-      this.logger.error("Failed to load text search results", error);
-      return toErrorResponse(error, message.id);
-    }
+        };
+      },
+      message,
+      client,
+    );
   }
 
   @SubscribeMessage(ApertureActions.SEARCH_LOAD_UID)
-  async searchLoadUid(@MessageBody() message: any) {
-    try {
-      const { userId, uid } = message.payload;
+  async searchLoadUid(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const { userId, uid } = payload;
 
-      // Get UID search results from Archivist
-      const searchResult = await this.archivistClient.uidSearch({
-        searchUID: uid,
-      });
+        // Get UID search results from Archivist
+        const searchResult = await this.archivistClient.uidSearch({
+          searchUID: uid,
+        });
 
-      // Get or create default environment
-      const environment = await this.environmentService.findDefaultForUser(
-        userId.toString()
-      );
-
-      // Filter facts to load (those matching the UID)
-      const facts = searchResult.results?.facts || [];
-      const factsToLoad = facts.filter(
-        (fact: any) => fact.lh_object_uid === uid
-      );
-
-      // Add facts to environment
-      let updatedEnvironment = environment;
-      if (factsToLoad.length > 0) {
-        updatedEnvironment = await this.environmentService.addFacts(
-          environment.id,
+        // Get or create default environment
+        const environment = await this.environmentService.findDefaultForUser(
           userId.toString(),
-          factsToLoad
         );
-      }
 
-      // Broadcast facts loaded event
-      this.broadcastFactsLoaded(factsToLoad, userId.toString(), environment.id);
+        // Filter facts to load (those matching the UID)
+        const facts = searchResult.results?.facts || [];
+        const factsToLoad = facts.filter(
+          (fact: any) => fact.lh_object_uid === uid,
+        );
 
-      return toResponse(
-        {
+        // Add facts to environment
+        let updatedEnvironment = environment;
+        if (factsToLoad.length > 0) {
+          updatedEnvironment = await this.environmentService.addFacts(
+            environment.id,
+            userId.toString(),
+            factsToLoad,
+          );
+        }
+
+        // Broadcast facts loaded event
+        this.broadcastFactsLoaded(
+          factsToLoad,
+          userId.toString(),
+          environment.id,
+        );
+
+        return {
           environment: updatedEnvironment,
           facts: factsToLoad,
-        },
-        message.id
-      );
-    } catch (error) {
-      this.logger.error("Failed to load UID search results", error);
-      return toErrorResponse(error, message.id);
-    }
+        };
+      },
+      message,
+      client,
+    );
   }
 
   // Specialization Operations
   @SubscribeMessage(ApertureActions.SPECIALIZATION_LOAD_FACT)
-  async specializationLoadFact(@MessageBody() message: any) {
-    try {
-      const { userId, environmentId: envId, uid } = message.payload;
+  async specializationLoadFact(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const { userId, environmentId: envId, uid } = payload;
 
-      // Get specialization fact from Archivist
-      const result = await this.archivistClient.getSpecializationFact(
-        userId,
-        uid
-      );
-
-      // Get environment
-      const environment = envId
-        ? await this.environmentService.findOne(
-            envId.toString(),
-            userId.toString()
-          )
-        : await this.environmentService.findDefaultForUser(userId.toString());
-
-      // Add facts to environment
-      const facts = result.facts || [];
-      let updatedEnvironment = environment;
-      if (facts.length > 0) {
-        updatedEnvironment = await this.environmentService.addFacts(
-          environment.id,
-          userId.toString(),
-          facts
+        // Get specialization fact from Archivist
+        const result = await this.archivistClient.getSpecializationFact(
+          userId,
+          uid,
         );
-      }
 
-      // Broadcast facts loaded event
-      this.broadcastFactsLoaded(facts, userId.toString(), environment.id);
+        // Get environment
+        const environment = envId
+          ? await this.environmentService.findOne(
+              envId.toString(),
+              userId.toString(),
+            )
+          : await this.environmentService.findDefaultForUser(userId.toString());
 
-      return toResponse(
-        {
+        // Add facts to environment
+        const facts = result.facts || [];
+        let updatedEnvironment = environment;
+        if (facts.length > 0) {
+          updatedEnvironment = await this.environmentService.addFacts(
+            environment.id,
+            userId.toString(),
+            facts,
+          );
+        }
+
+        // Broadcast facts loaded event
+        this.broadcastFactsLoaded(facts, userId.toString(), environment.id);
+
+        return {
           environment: updatedEnvironment,
           facts: facts,
-        },
-        message.id
-      );
-    } catch (error) {
-      this.logger.error("Failed to load specialization fact", error);
-      return toErrorResponse(error, message.id);
-    }
+        };
+      },
+      message,
+      client,
+    );
   }
 
   @SubscribeMessage(ApertureActions.SPECIALIZATION_LOAD)
-  async specializationLoad(@MessageBody() message: any) {
-    try {
-      const { userId, environmentId, uid } = message.payload;
+  async specializationLoad(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const { userId, environmentId, uid } = payload;
 
-      // Get specialization hierarchy from Archivist
-      const result = await this.archivistClient.getSpecializationHierarchy(
-        userId,
-        uid
-      );
-
-      // Get environment
-      const environment = environmentId
-        ? await this.environmentService.findOne(
-            environmentId,
-            userId.toString()
-          )
-        : await this.environmentService.findDefaultForUser(userId.toString());
-
-      // Add facts to environment
-      const facts = result.facts || [];
-      let updatedEnvironment = environment;
-      if (facts.length > 0) {
-        updatedEnvironment = await this.environmentService.addFacts(
-          environment.id,
-          userId.toString(),
-          facts
+        // Get specialization hierarchy from Archivist
+        const result = await this.archivistClient.getSpecializationHierarchy(
+          // userId,
+          uid,
         );
-      }
 
-      // Broadcast facts loaded event
-      this.broadcastFactsLoaded(facts, userId.toString(), environment.id);
+        // Get environment
+        const environment = environmentId
+          ? await this.environmentService.findOne(
+              environmentId,
+              userId.toString(),
+            )
+          : await this.environmentService.findDefaultForUser(userId.toString());
 
-      return toResponse(
-        {
+        // Add facts to environment
+        const facts = result.facts || [];
+        let updatedEnvironment = environment;
+        if (facts.length > 0) {
+          updatedEnvironment = await this.environmentService.addFacts(
+            environment.id,
+            userId.toString(),
+            facts,
+          );
+        }
+
+        // Broadcast facts loaded event
+        this.broadcastFactsLoaded(facts, userId.toString(), environment.id);
+
+        return {
           environment: updatedEnvironment,
           facts: facts,
-        },
-        message.id
-      );
-    } catch (error) {
-      this.logger.error("Failed to load specialization hierarchy", error);
-      return toErrorResponse(error, message.id);
-    }
+        };
+      },
+      message,
+      client,
+    );
   }
 
   // Entity Operations
   @SubscribeMessage(ApertureActions.ENTITY_LOAD)
-  async entityLoad(@MessageBody() message: any) {
-    try {
-      const { userId, environmentId, entityUid } = message.payload;
+  async entityLoad(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const { userId, environmentId, entityUid } = payload;
 
-      // Get environment
-      const environment = environmentId
-        ? await this.environmentService.findOne(
-            environmentId,
-            userId.toString()
-          )
-        : await this.environmentService.findDefaultForUser(userId.toString());
+        console.log("KINGS DOMINION", payload);
 
-      // Get definitive facts for the entity
-      const defResult =
-        await this.archivistClient.getDefinitiveFacts(entityUid);
+        // Get environment
+        const environment = environmentId
+          ? await this.environmentService.findOne(
+              environmentId,
+              userId.toString(),
+            )
+          : await this.environmentService.findDefaultForUser(userId.toString());
 
-      // If there's a selected entity, get facts relating it to our entity
-      let relatingFacts = [];
-      if (environment.selectedEntityId) {
-        const relResult = await this.archivistClient.getFactsRelatingEntities(
-          entityUid,
-          parseInt(environment.selectedEntityId)
-        );
-        relatingFacts = relResult.facts || [];
-      }
+        console.log("PARAMOUNT");
 
-      // Combine all new facts
-      const allNewFacts = [...defResult, ...relatingFacts];
+        // Get definitive facts for the entity
+        const defResult =
+          await this.archivistClient.getDefinitiveFacts(entityUid);
 
-      // Add facts to environment
-      let updatedEnvironment = environment;
-      if (allNewFacts.length > 0) {
-        updatedEnvironment = await this.environmentService.addFacts(
-          environment.id,
+        console.log("QQQQQQQQQQQQQQQQQQQQQQ");
+
+        // If there's a selected entity, get facts relating it to our entity
+        let relatingFacts = [];
+        if (environment.selectedEntityId) {
+          const relResult = await this.archivistClient.getFactsRelatingEntities(
+            entityUid,
+            parseInt(environment.selectedEntityId),
+          );
+          relatingFacts = relResult.facts || [];
+        }
+
+        // Combine all new facts
+        const allNewFacts = [...defResult, ...relatingFacts];
+
+        // Add facts to environment
+        let updatedEnvironment = environment;
+        if (allNewFacts.length > 0) {
+          updatedEnvironment = await this.environmentService.addFacts(
+            environment.id,
+            userId.toString(),
+            allNewFacts,
+          );
+        }
+
+        // Broadcast facts loaded event
+        this.broadcastFactsLoaded(
+          allNewFacts,
           userId.toString(),
-          allNewFacts
+          environment.id,
         );
-      }
 
-      // Broadcast facts loaded event
-      this.broadcastFactsLoaded(allNewFacts, userId.toString(), environment.id);
-
-      return toResponse(
-        {
+        return {
           environment: updatedEnvironment,
           facts: allNewFacts,
-        },
-        message.id
-      );
-    } catch (error) {
-      this.logger.error("Failed to load entity", error);
-      return toErrorResponse(error, message.id);
-    }
+        };
+      },
+      message,
+      client,
+    );
   }
 
   @SubscribeMessage(ApertureActions.ENTITY_UNLOAD)
-  async entityUnload(@MessageBody() message: any) {
-    try {
-      const { userId, environmentId: envId, entityUid } = message.payload;
+  async entityUnload(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const { userId, environmentId: envId, uid } = payload;
 
-      // Get environment
-      const environment = envId
-        ? await this.environmentService.findOne(
-            envId.toString(),
-            userId.toString()
-          )
-        : await this.environmentService.findDefaultForUser(userId.toString());
+        // Get environment
+        const environment = envId
+          ? await this.environmentService.findOne(
+              envId.toString(),
+              userId.toString(),
+            )
+          : await this.environmentService.findDefaultForUser(userId.toString());
 
-      // Find facts to remove (those where the entity is on either side)
-      const factsToRemove = environment.facts.filter(
-        (fact: any) =>
-          fact.lh_object_uid === entityUid || fact.rh_object_uid === entityUid
-      );
+        // Find facts to remove (those where the entity is on either side)
+        const factsToRemove = environment.facts.filter(
+          (fact: any) =>
+            fact.lh_object_uid === uid || fact.rh_object_uid === uid,
+        );
 
-      const factUidsToRemove = factsToRemove.map((fact: any) => fact.fact_uid);
+        const factUidsToRemove = factsToRemove.map(
+          (fact: any) => fact.fact_uid,
+        );
 
-      // Remove facts from environment
-      const updatedEnvironment = await this.environmentService.removeFacts(
-        environment.id,
-        userId.toString(),
-        factUidsToRemove
-      );
+        // Remove facts from environment
+        const updatedEnvironment = await this.environmentService.removeFacts(
+          environment.id,
+          userId.toString(),
+          factUidsToRemove,
+        );
 
-      // Find candidate model UIDs to remove (entities referenced in removed facts)
-      const candidateModelUids = new Set<number>();
-      factsToRemove.forEach((fact: any) => {
-        candidateModelUids.add(fact.lh_object_uid);
-        candidateModelUids.add(fact.rh_object_uid);
-      });
+        // Find candidate model UIDs to remove (entities referenced in removed facts)
+        const candidateModelUids = new Set<number>();
+        factsToRemove.forEach((fact: any) => {
+          candidateModelUids.add(fact.lh_object_uid);
+          candidateModelUids.add(fact.rh_object_uid);
+        });
 
-      // Remove models from candidates if they're still referenced in remaining facts
-      const remainingFacts = updatedEnvironment.facts;
-      const finalModelUidsToRemove = Array.from(candidateModelUids).filter(
-        (modelUid) => {
-          return !remainingFacts.some(
-            (fact: any) =>
-              fact.lh_object_uid === modelUid || fact.rh_object_uid === modelUid
-          );
-        }
-      );
+        // Remove models from candidates if they're still referenced in remaining facts
+        const remainingFacts = updatedEnvironment.facts;
+        const finalModelUidsToRemove = Array.from(candidateModelUids).filter(
+          (modelUid) => {
+            return !remainingFacts.some(
+              (fact: any) =>
+                fact.lh_object_uid === modelUid ||
+                fact.rh_object_uid === modelUid,
+            );
+          },
+        );
 
-      // Broadcast facts unloaded event
-      this.broadcastFactsUnloaded(
-        factUidsToRemove,
-        finalModelUidsToRemove,
-        userId.toString(),
-        environment.id
-      );
+        // Broadcast facts unloaded event
+        this.broadcastFactsUnloaded(
+          factUidsToRemove,
+          finalModelUidsToRemove,
+          userId,
+          environment.id,
+        );
 
-      return toResponse(
-        {
+        return {
           environment: updatedEnvironment,
           factUidsRemoved: factUidsToRemove,
           modelUidsRemoved: finalModelUidsToRemove,
-        },
-        message.id
-      );
-    } catch (error) {
-      this.logger.error("Failed to unload entity", error);
-      return toErrorResponse(error, message.id);
-    }
+        };
+      },
+      message,
+      client,
+    );
   }
 
   @SubscribeMessage(ApertureActions.ENTITY_LOAD_MULTIPLE)
-  async entityLoadMultiple(@MessageBody() message: any) {
-    try {
-      const { userId, environmentId, uids } = message.payload;
+  async entityLoadMultiple(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const { userId, environmentId, uids } = payload;
 
-      // Get environment
-      const environment = environmentId
-        ? await this.environmentService.findOne(
-            environmentId,
-            userId.toString()
-          )
-        : await this.environmentService.findDefaultForUser(userId.toString());
+        console.log("ENTITY LOAD MULTIPLE");
+        console.log(payload);
 
-      // Load each entity and collect all facts
-      const allNewFacts = [];
-      for (const entityUid of uids) {
-        const result = await this.entityLoad({
-          payload: {
-            userId,
-            environmentId,
-            entityUid,
-          },
-          id: message.id,
-        });
+        // Get environment
+        const environment = environmentId
+          ? await this.environmentService.findOne(
+              environmentId,
+              userId.toString(),
+            )
+          : await this.environmentService.findDefaultForUser(userId.toString());
 
-        if (result.success && (result.data as any)?.facts) {
-          allNewFacts.push(...(result.data as any).facts);
+        console.log("FOOOOOOOOOOOOOOOOOOOOOO");
+
+        // Load each entity and collect all facts
+        const allNewFacts = [];
+        for (const entityUid of uids) {
+          const result = await this.entityLoad(client, {
+            payload: {
+              userId,
+              environmentId,
+              entityUid,
+            },
+            id: message.id,
+          });
+
+          if (result.success && (result.data as any)?.facts) {
+            allNewFacts.push(...(result.data as any).facts);
+          }
         }
-      }
 
-      // Deduplicate facts by fact_uid
-      const uniqueFacts = Array.from(
-        new Map(allNewFacts.map((fact) => [fact.fact_uid, fact])).values()
-      );
+        console.log("BAAAAAAAAAAAAAAAAAAAAAAAAAAAAAR");
 
-      // Get updated environment
-      const updatedEnvironment = await this.environmentService.findOne(
-        environment.id,
-        userId.toString()
-      );
+        // Deduplicate facts by fact_uid
+        const uniqueFacts = Array.from(
+          new Map(allNewFacts.map((fact) => [fact.fact_uid, fact])).values(),
+        );
 
-      return toResponse(
-        {
+        console.log("QUUUUUUUUUUUUUUUUUX");
+
+        // Get updated environment
+        const updatedEnvironment = await this.environmentService.findOne(
+          environment.id,
+          userId.toString(),
+        );
+
+        console.log("SUNNUVABITCH");
+
+        return {
           environment: updatedEnvironment,
           facts: uniqueFacts,
-        },
-        message.id
-      );
-    } catch (error) {
-      this.logger.error("Failed to load entities", error);
-      return toErrorResponse(error, message.id);
-    }
+        };
+      },
+      message,
+      client,
+    );
   }
 
   @SubscribeMessage(ApertureActions.ENTITY_UNLOAD_MULTIPLE)
-  async entityUnloadMultiple(@MessageBody() message: any) {
-    try {
-      const { userId, environmentId: envId, entityUids } = message.payload;
+  async entityUnloadMultiple(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const { userId, environmentId: envId, entityUids } = payload;
 
-      // Get environment
-      const environment = envId
-        ? await this.environmentService.findOne(
-            envId.toString(),
-            userId.toString()
-          )
-        : await this.environmentService.findDefaultForUser(userId.toString());
+        // Get environment
+        const environment = envId
+          ? await this.environmentService.findOne(
+              envId.toString(),
+              userId.toString(),
+            )
+          : await this.environmentService.findDefaultForUser(userId.toString());
 
-      // Find all facts to remove (those where any entity is on either side)
-      const factsToRemove = environment.facts.filter(
-        (fact: any) =>
-          entityUids.includes(fact.lh_object_uid) ||
-          entityUids.includes(fact.rh_object_uid)
-      );
+        // Find all facts to remove (those where any entity is on either side)
+        const factsToRemove = environment.facts.filter(
+          (fact: any) =>
+            entityUids.includes(fact.lh_object_uid) ||
+            entityUids.includes(fact.rh_object_uid),
+        );
 
-      const factUidsToRemove = factsToRemove.map((fact: any) => fact.fact_uid);
+        const factUidsToRemove = factsToRemove.map(
+          (fact: any) => fact.fact_uid,
+        );
 
-      // Remove facts from environment
-      const updatedEnvironment = await this.environmentService.removeFacts(
-        environment.id,
-        userId.toString(),
-        factUidsToRemove
-      );
+        // Remove facts from environment
+        const updatedEnvironment = await this.environmentService.removeFacts(
+          environment.id,
+          userId.toString(),
+          factUidsToRemove,
+        );
 
-      // Find candidate model UIDs to remove
-      const candidateModelUids = new Set<number>();
-      factsToRemove.forEach((fact: any) => {
-        candidateModelUids.add(fact.lh_object_uid);
-        candidateModelUids.add(fact.rh_object_uid);
-      });
+        // Find candidate model UIDs to remove
+        const candidateModelUids = new Set<number>();
+        factsToRemove.forEach((fact: any) => {
+          candidateModelUids.add(fact.lh_object_uid);
+          candidateModelUids.add(fact.rh_object_uid);
+        });
 
-      // Remove models from candidates if they're still referenced in remaining facts
-      const remainingFacts = updatedEnvironment.facts;
-      const finalModelUidsToRemove = Array.from(candidateModelUids).filter(
-        (modelUid) => {
-          return !remainingFacts.some(
-            (fact: any) =>
-              fact.lh_object_uid === modelUid || fact.rh_object_uid === modelUid
-          );
-        }
-      );
+        // Remove models from candidates if they're still referenced in remaining facts
+        const remainingFacts = updatedEnvironment.facts;
+        const finalModelUidsToRemove = Array.from(candidateModelUids).filter(
+          (modelUid) => {
+            return !remainingFacts.some(
+              (fact: any) =>
+                fact.lh_object_uid === modelUid ||
+                fact.rh_object_uid === modelUid,
+            );
+          },
+        );
 
-      // Broadcast facts unloaded event
-      this.broadcastFactsUnloaded(
-        factUidsToRemove,
-        finalModelUidsToRemove,
-        userId,
-        environment.id
-      );
+        // Broadcast facts unloaded event
+        this.broadcastFactsUnloaded(
+          factUidsToRemove,
+          finalModelUidsToRemove,
+          userId,
+          environment.id,
+        );
 
-      return toResponse(
-        {
+        return {
           environment: updatedEnvironment,
           factUidsRemoved: factUidsToRemove,
           modelUidsRemoved: finalModelUidsToRemove,
-        },
-        message.id
-      );
-    } catch (error) {
-      this.logger.error("Failed to unload entities", error);
-      return toErrorResponse(error, message.id);
-    }
+        };
+      },
+      message,
+      client,
+    );
   }
 
   @SubscribeMessage(ApertureActions.LOAD_ALL_RELATED_FACTS)
-  async loadAllRelatedFacts(@MessageBody() message: any) {
-    try {
-      const result = await this.environmentService.loadAllRelatedFacts(
-        message.payload.userId,
-        message.payload.environmentId,
-        message.payload.uid
-      );
+  async loadAllRelatedFacts(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const result = await this.environmentService.loadAllRelatedFacts(
+          payload.userId,
+          payload.environmentId,
+          payload.uid,
+        );
 
-      // Broadcast facts loaded event
-      this.broadcastFactsLoaded(
-        result.facts,
-        "" + message.payload.userId,
-        message.payload.environmentId
-      );
+        // Broadcast facts loaded event
+        this.broadcastFactsLoaded(
+          result.facts,
+          "" + payload.userId,
+          payload.environmentId,
+        );
 
-      return toResponse(result, message.id);
-    } catch (error) {
-      this.logger.error("Failed to load all related facts", error);
-      return toErrorResponse(error, message.id);
-    }
+        return result;
+      },
+      message,
+      client,
+    );
   }
 
   // Subtype Operations
   @SubscribeMessage(ApertureActions.SUBTYPE_LOAD)
-  async subtypeLoad(@MessageBody() message: any) {
-    try {
-      const { userId, environmentId, uid } = message.payload;
+  async subtypeLoad(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const { userId, environmentId, uid } = payload;
 
-      // Get subtypes from Archivist
-      const result = await this.archivistClient.getSubtypes(uid);
+        // Get subtypes from Archivist
+        const result = await this.archivistClient.getSubtypes(uid);
 
-      // Get environment
-      const environment = environmentId
-        ? await this.environmentService.findOne(
-            environmentId.toString(),
-            userId.toString()
-          )
-        : await this.environmentService.findDefaultForUser(userId.toString());
+        // Get environment
+        const environment = environmentId
+          ? await this.environmentService.findOne(
+              environmentId.toString(),
+              userId.toString(),
+            )
+          : await this.environmentService.findDefaultForUser(userId.toString());
 
-      // Add facts to environment
-      const facts = result;
-      let updatedEnvironment = environment;
-      if (facts.length > 0) {
-        updatedEnvironment = await this.environmentService.addFacts(
-          environment.id,
-          userId.toString(),
-          facts
-        );
-      }
+        // Add facts to environment
+        const facts = result;
+        let updatedEnvironment = environment;
+        if (facts.length > 0) {
+          updatedEnvironment = await this.environmentService.addFacts(
+            environment.id,
+            userId.toString(),
+            facts,
+          );
+        }
 
-      // Broadcast facts loaded event
-      this.broadcastFactsLoaded(facts, userId.toString(), environment.id);
+        // Broadcast facts loaded event
+        this.broadcastFactsLoaded(facts, userId.toString(), environment.id);
 
-      return toResponse(
-        {
+        return {
           environment: updatedEnvironment,
           facts: facts,
-        },
-        message.id
-      );
-    } catch (error) {
-      this.logger.error("Failed to load subtypes", error);
-      return toErrorResponse(error, message.id);
-    }
+        };
+      },
+      message,
+      client,
+    );
   }
 
   @SubscribeMessage(ApertureActions.SUBTYPE_LOAD_CONE)
-  async subtypeLoadCone(@MessageBody() message: any) {
-    try {
-      const { userId, environmentId, uid } = message.payload;
+  async subtypeLoadCone(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const { userId, environmentId, uid } = payload;
 
-      // Get subtypes cone from Archivist
-      const result = await this.archivistClient.getSubtypesCone(uid);
+        // Get subtypes cone from Archivist
+        const result = await this.archivistClient.getSubtypesCone(uid);
 
-      // Get environment
-      const environment = environmentId
-        ? await this.environmentService.findOne(
-            environmentId.toString(),
-            userId.toString()
-          )
-        : await this.environmentService.findDefaultForUser(userId.toString());
+        // Get environment
+        const environment = environmentId
+          ? await this.environmentService.findOne(
+              environmentId.toString(),
+              userId.toString(),
+            )
+          : await this.environmentService.findDefaultForUser(userId.toString());
 
-      // Add facts to environment
-      const facts = result;
-      let updatedEnvironment = environment;
-      if (facts.length > 0) {
-        updatedEnvironment = await this.environmentService.addFacts(
-          environment.id,
-          userId.toString(),
-          facts
-        );
-      }
+        // Add facts to environment
+        const facts = result;
+        let updatedEnvironment = environment;
+        if (facts.length > 0) {
+          updatedEnvironment = await this.environmentService.addFacts(
+            environment.id,
+            userId.toString(),
+            facts,
+          );
+        }
 
-      // Broadcast facts loaded event
-      this.broadcastFactsLoaded(facts, userId.toString(), environment.id);
+        // Broadcast facts loaded event
+        this.broadcastFactsLoaded(facts, userId.toString(), environment.id);
 
-      return toResponse(
-        {
+        return {
           environment: updatedEnvironment,
           facts: facts,
-        },
-        message.id
-      );
-    } catch (error) {
-      this.logger.error("Failed to load subtypes cone", error);
-      return toErrorResponse(error, message.id);
-    }
+        };
+      },
+      message,
+      client,
+    );
   }
 
   @SubscribeMessage(ApertureActions.SUBTYPE_UNLOAD_CONE)
-  async subtypeUnloadCone(@MessageBody() message: any) {
-    try {
-      const { userId, environmentId, uid } = message.payload;
+  async subtypeUnloadCone(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const { userId, environmentId, uid } = payload;
 
-      // Get subtypes cone from Archivist
-      const result = await this.archivistClient.getSubtypesCone(uid);
+        // Get subtypes cone from Archivist
+        const result = await this.archivistClient.getSubtypesCone(uid);
 
-      // Get environment
-      const environment = environmentId
-        ? await this.environmentService.findOne(
-            environmentId.toString(),
-            userId.toString()
-          )
-        : await this.environmentService.findDefaultForUser(userId.toString());
+        // Get environment
+        const environment = environmentId
+          ? await this.environmentService.findOne(
+              environmentId.toString(),
+              userId.toString(),
+            )
+          : await this.environmentService.findDefaultForUser(userId.toString());
 
-      // This is a complex operation that requires recursive removal of subtype hierarchies
-      // For now, we'll implement a simplified version that removes facts where the entity is the RH (parent)
-      const factsToRemove = result;
-      // environment.facts.filter(
-      //   (fact: any) =>
-      //     fact.rh_object_uid === uid && fact.rel_type_uid === 1146 // 1146 is subtyping relation
-      // );
+        // This is a complex operation that requires recursive removal of subtype hierarchies
+        // For now, we'll implement a simplified version that removes facts where the entity is the RH (parent)
+        const factsToRemove = result;
 
-      const factUidsToRemove = factsToRemove.map((fact: any) => fact.fact_uid);
+        const factUidsToRemove = factsToRemove.map(
+          (fact: any) => fact.fact_uid,
+        );
 
-      // Remove facts from environment
-      const updatedEnvironment = await this.environmentService.removeFacts(
-        environment.id,
-        userId.toString(),
-        factUidsToRemove
-      );
+        // Remove facts from environment
+        const updatedEnvironment = await this.environmentService.removeFacts(
+          environment.id,
+          userId.toString(),
+          factUidsToRemove,
+        );
 
-      // Find candidate model UIDs to remove
-      const candidateModelUids = new Set<number>();
-      factsToRemove.forEach((fact: any) => {
-        candidateModelUids.add(fact.lh_object_uid);
-        candidateModelUids.add(fact.rh_object_uid);
-      });
+        // Find candidate model UIDs to remove
+        const candidateModelUids = new Set<number>();
+        factsToRemove.forEach((fact: any) => {
+          candidateModelUids.add(fact.lh_object_uid);
+          candidateModelUids.add(fact.rh_object_uid);
+        });
 
-      // Remove models from candidates if they're still referenced in remaining facts
-      const remainingFacts = updatedEnvironment.facts;
-      const finalModelUidsToRemove = Array.from(candidateModelUids).filter(
-        (modelUid) => {
-          return !remainingFacts.some(
-            (fact: any) =>
-              fact.lh_object_uid === modelUid || fact.rh_object_uid === modelUid
-          );
-        }
-      );
+        // Remove models from candidates if they're still referenced in remaining facts
+        const remainingFacts = updatedEnvironment.facts;
+        const finalModelUidsToRemove = Array.from(candidateModelUids).filter(
+          (modelUid) => {
+            return !remainingFacts.some(
+              (fact: any) =>
+                fact.lh_object_uid === modelUid ||
+                fact.rh_object_uid === modelUid,
+            );
+          },
+        );
 
-      // Broadcast facts unloaded event
-      this.broadcastFactsUnloaded(
-        factUidsToRemove,
-        finalModelUidsToRemove,
-        userId.toString(),
-        environment.id
-      );
+        // Broadcast facts unloaded event
+        this.broadcastFactsUnloaded(
+          factUidsToRemove,
+          finalModelUidsToRemove,
+          userId,
+          environment.id,
+        );
 
-      return toResponse(
-        {
+        return {
           environment: updatedEnvironment,
           factUidsRemoved: factUidsToRemove,
           modelUidsRemoved: finalModelUidsToRemove,
-        },
-        message.id
-      );
-    } catch (error) {
-      this.logger.error("Failed to unload subtypes cone", error);
-      return toErrorResponse(error, message.id);
-    }
+        };
+      },
+      message,
+      client,
+    );
   }
 
   // Classification Operations
   @SubscribeMessage(ApertureActions.CLASSIFICATION_LOAD)
-  async classificationLoad(@MessageBody() message: any) {
-    try {
-      const { userId, environmentId: envId, entityUid } = message.payload;
+  async classificationLoad(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const { userId, environmentId: envId, entityUid } = payload;
 
-      // Get classified entities from Archivist
-      const result = await this.archivistClient.getClassified(entityUid);
+        // Get classified entities from Archivist
+        const result = await this.archivistClient.getClassified(entityUid);
 
-      // Get environment
-      const environment = envId
-        ? await this.environmentService.findOne(
-            envId.toString(),
-            userId.toString()
-          )
-        : await this.environmentService.findDefaultForUser(userId.toString());
+        // Get environment
+        const environment = envId
+          ? await this.environmentService.findOne(
+              envId.toString(),
+              userId.toString(),
+            )
+          : await this.environmentService.findDefaultForUser(userId.toString());
 
-      // Add facts to environment
-      const facts = result.facts || [];
-      let updatedEnvironment = environment;
-      if (facts.length > 0) {
-        updatedEnvironment = await this.environmentService.addFacts(
-          environment.id,
-          userId.toString(),
-          facts
-        );
-      }
+        // Add facts to environment
+        const facts = result.facts || [];
+        let updatedEnvironment = environment;
+        if (facts.length > 0) {
+          updatedEnvironment = await this.environmentService.addFacts(
+            environment.id,
+            userId.toString(),
+            facts,
+          );
+        }
 
-      // Broadcast facts loaded event
-      this.broadcastFactsLoaded(facts, userId.toString(), environment.id);
+        // Broadcast facts loaded event
+        this.broadcastFactsLoaded(facts, userId.toString(), environment.id);
 
-      return toResponse(
-        {
+        return {
           environment: updatedEnvironment,
           facts: facts,
-        },
-        message.id
-      );
-    } catch (error) {
-      this.logger.error("Failed to load classified entities", error);
-      return toErrorResponse(error, message.id);
-    }
+        };
+      },
+      message,
+      client,
+    );
   }
 
   @SubscribeMessage(ApertureActions.CLASSIFICATION_LOAD_FACT)
-  async classificationLoadFact(@MessageBody() message: any) {
-    try {
-      const { userId, environmentId: envId, entityUid } = message.payload;
+  async classificationLoadFact(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const { userId, environmentId: envId, entityUid } = payload;
 
-      // Get classification fact from Archivist
-      const result =
-        await this.archivistClient.getClassificationFact(entityUid);
+        // Get classification fact from Archivist
+        const result =
+          await this.archivistClient.getClassificationFact(entityUid);
 
-      // Get environment
-      const environment = envId
-        ? await this.environmentService.findOne(
-            envId.toString(),
-            userId.toString()
-          )
-        : await this.environmentService.findDefaultForUser(userId.toString());
+        // Get environment
+        const environment = envId
+          ? await this.environmentService.findOne(
+              envId.toString(),
+              userId.toString(),
+            )
+          : await this.environmentService.findDefaultForUser(userId.toString());
 
-      // Add facts to environment
-      const facts = result.facts || [];
-      let updatedEnvironment = environment;
-      if (facts.length > 0) {
-        updatedEnvironment = await this.environmentService.addFacts(
-          environment.id,
-          userId.toString(),
-          facts
-        );
-      }
+        // Add facts to environment
+        const facts = result.facts || [];
+        let updatedEnvironment = environment;
+        if (facts.length > 0) {
+          updatedEnvironment = await this.environmentService.addFacts(
+            environment.id,
+            userId.toString(),
+            facts,
+          );
+        }
 
-      // Broadcast facts loaded event
-      this.broadcastFactsLoaded(facts, userId.toString(), environment.id);
+        // Broadcast facts loaded event
+        this.broadcastFactsLoaded(facts, userId.toString(), environment.id);
 
-      return toResponse(
-        {
+        return {
           environment: updatedEnvironment,
           facts: facts,
-        },
-        message.id
-      );
-    } catch (error) {
-      this.logger.error("Failed to load classification fact", error);
-      return toErrorResponse(error, message.id);
-    }
+        };
+      },
+      message,
+      client,
+    );
   }
 
   // Composition Operations
   @SubscribeMessage(ApertureActions.COMPOSITION_LOAD)
-  async compositionLoad(@MessageBody() message: any) {
-    try {
-      const { userId, environmentId: envId, entityUid } = message.payload;
+  async compositionLoad(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const { userId, environmentId: envId, entityUid } = payload;
 
-      // Get composition relationships from Archivist (1190 is composition relation type)
-      const result = await this.archivistClient.getRecursiveRelations(
-        entityUid,
-        1190
-      );
-
-      // Get environment
-      const environment = envId
-        ? await this.environmentService.findOne(
-            envId.toString(),
-            userId.toString()
-          )
-        : await this.environmentService.findDefaultForUser(userId.toString());
-
-      // Add facts to environment
-      const facts = result.facts || [];
-      let updatedEnvironment = environment;
-      if (facts.length > 0) {
-        updatedEnvironment = await this.environmentService.addFacts(
-          environment.id,
-          userId.toString(),
-          facts
+        // Get composition relationships from Archivist (1190 is composition relation type)
+        const result = await this.archivistClient.getRecursiveRelations(
+          entityUid,
+          1190,
         );
-      }
 
-      // Broadcast facts loaded event
-      this.broadcastFactsLoaded(facts, userId.toString(), environment.id);
+        // Get environment
+        const environment = envId
+          ? await this.environmentService.findOne(
+              envId.toString(),
+              userId.toString(),
+            )
+          : await this.environmentService.findDefaultForUser(userId.toString());
 
-      return toResponse(
-        {
+        // Add facts to environment
+        const facts = result.facts || [];
+        let updatedEnvironment = environment;
+        if (facts.length > 0) {
+          updatedEnvironment = await this.environmentService.addFacts(
+            environment.id,
+            userId.toString(),
+            facts,
+          );
+        }
+
+        // Broadcast facts loaded event
+        this.broadcastFactsLoaded(facts, userId.toString(), environment.id);
+
+        return {
           environment: updatedEnvironment,
           facts: facts,
-        },
-        message.id
-      );
-    } catch (error) {
-      this.logger.error("Failed to load composition relationships", error);
-      return toErrorResponse(error, message.id);
-    }
+        };
+      },
+      message,
+      client,
+    );
   }
 
   @SubscribeMessage(ApertureActions.COMPOSITION_LOAD_IN)
-  async compositionLoadIn(@MessageBody() message: any) {
-    try {
-      const { userId, environmentId: envId, entityUid } = message.payload;
+  async compositionLoadIn(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const { userId, environmentId: envId, entityUid } = payload;
 
-      // Get incoming composition relationships from Archivist (1190 is composition relation type)
-      const result = await this.archivistClient.getRecursiveRelationsTo(
-        entityUid,
-        1190
-      );
-
-      // Get environment
-      const environment = envId
-        ? await this.environmentService.findOne(
-            envId.toString(),
-            userId.toString()
-          )
-        : await this.environmentService.findDefaultForUser(userId.toString());
-
-      // Add facts to environment
-      const facts = result.facts || [];
-      let updatedEnvironment = environment;
-      if (facts.length > 0) {
-        updatedEnvironment = await this.environmentService.addFacts(
-          environment.id,
-          userId.toString(),
-          facts
+        // Get incoming composition relationships from Archivist (1190 is composition relation type)
+        const result = await this.archivistClient.getRecursiveRelationsTo(
+          entityUid,
+          1190,
         );
-      }
 
-      // Broadcast facts loaded event
-      this.broadcastFactsLoaded(facts, userId.toString(), environment.id);
+        // Get environment
+        const environment = envId
+          ? await this.environmentService.findOne(
+              envId.toString(),
+              userId.toString(),
+            )
+          : await this.environmentService.findDefaultForUser(userId.toString());
 
-      return toResponse(
-        {
+        // Add facts to environment
+        const facts = result.facts || [];
+        let updatedEnvironment = environment;
+        if (facts.length > 0) {
+          updatedEnvironment = await this.environmentService.addFacts(
+            environment.id,
+            userId.toString(),
+            facts,
+          );
+        }
+
+        // Broadcast facts loaded event
+        this.broadcastFactsLoaded(facts, userId.toString(), environment.id);
+
+        return {
           environment: updatedEnvironment,
           facts: facts,
-        },
-        message.id
-      );
-    } catch (error) {
-      this.logger.error(
-        "Failed to load incoming composition relationships",
-        error
-      );
-      return toErrorResponse(error, message.id);
-    }
+        };
+      },
+      message,
+      client,
+    );
   }
 
   // Connection Operations
   @SubscribeMessage(ApertureActions.CONNECTION_LOAD)
-  async connectionLoad(@MessageBody() message: any) {
-    try {
-      const { userId, environmentId: envId, entityUid } = message.payload;
+  async connectionLoad(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const { userId, environmentId: envId, entityUid } = payload;
 
-      // Get connection relationships from Archivist (1487 is connection relation type)
-      const result = await this.archivistClient.getRecursiveRelations(
-        entityUid,
-        1487
-      );
-
-      // Get environment
-      const environment = envId
-        ? await this.environmentService.findOne(
-            envId.toString(),
-            userId.toString()
-          )
-        : await this.environmentService.findDefaultForUser(userId.toString());
-
-      // Add facts to environment
-      const facts = result.facts || [];
-      let updatedEnvironment = environment;
-      if (facts.length > 0) {
-        updatedEnvironment = await this.environmentService.addFacts(
-          environment.id,
-          userId.toString(),
-          facts
+        // Get connection relationships from Archivist (1487 is connection relation type)
+        const result = await this.archivistClient.getRecursiveRelations(
+          entityUid,
+          1487,
         );
-      }
 
-      // Broadcast facts loaded event
-      this.broadcastFactsLoaded(facts, userId.toString(), environment.id);
+        // Get environment
+        const environment = envId
+          ? await this.environmentService.findOne(
+              envId.toString(),
+              userId.toString(),
+            )
+          : await this.environmentService.findDefaultForUser(userId.toString());
 
-      return toResponse(
-        {
+        // Add facts to environment
+        const facts = result.facts || [];
+        let updatedEnvironment = environment;
+        if (facts.length > 0) {
+          updatedEnvironment = await this.environmentService.addFacts(
+            environment.id,
+            userId.toString(),
+            facts,
+          );
+        }
+
+        // Broadcast facts loaded event
+        this.broadcastFactsLoaded(facts, userId.toString(), environment.id);
+
+        return {
           environment: updatedEnvironment,
           facts: facts,
-        },
-        message.id
-      );
-    } catch (error) {
-      this.logger.error("Failed to load connection relationships", error);
-      return toErrorResponse(error, message.id);
-    }
+        };
+      },
+      message,
+      client,
+    );
   }
 
   @SubscribeMessage(ApertureActions.CONNECTION_LOAD_IN)
-  async connectionLoadIn(@MessageBody() message: any) {
-    try {
-      const { userId, environmentId: envId, entityUid } = message.payload;
+  async connectionLoadIn(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const { userId, environmentId: envId, entityUid } = payload;
 
-      // Get incoming connection relationships from Archivist (1487 is connection relation type)
-      const result = await this.archivistClient.getRecursiveRelationsTo(
-        entityUid,
-        1487
-      );
-
-      // Get environment
-      const environment = envId
-        ? await this.environmentService.findOne(
-            envId.toString(),
-            userId.toString()
-          )
-        : await this.environmentService.findDefaultForUser(userId.toString());
-
-      // Add facts to environment
-      const facts = result.facts || [];
-      let updatedEnvironment = environment;
-      if (facts.length > 0) {
-        updatedEnvironment = await this.environmentService.addFacts(
-          environment.id,
-          userId.toString(),
-          facts
+        // Get incoming connection relationships from Archivist (1487 is connection relation type)
+        const result = await this.archivistClient.getRecursiveRelationsTo(
+          entityUid,
+          1487,
         );
-      }
 
-      // Broadcast facts loaded event
-      this.broadcastFactsLoaded(facts, userId.toString(), environment.id);
+        // Get environment
+        const environment = envId
+          ? await this.environmentService.findOne(
+              envId.toString(),
+              userId.toString(),
+            )
+          : await this.environmentService.findDefaultForUser(userId.toString());
 
-      return toResponse(
-        {
+        // Add facts to environment
+        const facts = result.facts || [];
+        let updatedEnvironment = environment;
+        if (facts.length > 0) {
+          updatedEnvironment = await this.environmentService.addFacts(
+            environment.id,
+            userId.toString(),
+            facts,
+          );
+        }
+
+        // Broadcast facts loaded event
+        this.broadcastFactsLoaded(facts, userId.toString(), environment.id);
+
+        return {
           environment: updatedEnvironment,
           facts: facts,
-        },
-        message.id
-      );
-    } catch (error) {
-      this.logger.error(
-        "Failed to load incoming connection relationships",
-        error
-      );
-      return toErrorResponse(error, message.id);
-    }
+        };
+      },
+      message,
+      client,
+    );
   }
 
   // Relation Operations
   @SubscribeMessage(ApertureActions.RELATION_REQUIRED_ROLES_LOAD)
-  async relationRequiredRolesLoad(@MessageBody() message: any) {
-    try {
-      const { userId, environmentId: envId, uid } = message.payload;
+  async relationRequiredRolesLoad(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const { userId, environmentId: envId, uid } = payload;
 
-      // Get required roles from Archivist
-      const result = await this.archivistClient.getRequiredRoles(uid);
+        // Get required roles from Archivist
+        const result = await this.archivistClient.getRequiredRoles(uid);
 
-      // Get environment
-      const environment = envId
-        ? await this.environmentService.findOne(
-            envId.toString(),
-            userId.toString()
-          )
-        : await this.environmentService.findDefaultForUser(userId.toString());
+        // Get environment
+        const environment = envId
+          ? await this.environmentService.findOne(
+              envId.toString(),
+              userId.toString(),
+            )
+          : await this.environmentService.findDefaultForUser(userId.toString());
 
-      // Add facts to environment
-      const facts = result.data || [];
-      let updatedEnvironment = environment;
-      if (facts.length > 0) {
-        updatedEnvironment = await this.environmentService.addFacts(
-          environment.id,
-          userId.toString(),
-          facts
-        );
-      }
+        // Add facts to environment
+        const facts = result.data || [];
+        let updatedEnvironment = environment;
+        if (facts.length > 0) {
+          updatedEnvironment = await this.environmentService.addFacts(
+            environment.id,
+            userId.toString(),
+            facts,
+          );
+        }
 
-      // Broadcast facts loaded event
-      this.broadcastFactsLoaded(facts, userId.toString(), environment.id);
+        // Broadcast facts loaded event
+        this.broadcastFactsLoaded(facts, userId.toString(), environment.id);
 
-      return toResponse(
-        {
+        return {
           environment: updatedEnvironment,
           facts: facts,
-        },
-        message.id
-      );
-    } catch (error) {
-      this.logger.error("Failed to load required roles", error);
-      return toErrorResponse(error, message.id);
-    }
+        };
+      },
+      message,
+      client,
+    );
   }
 
   @SubscribeMessage(ApertureActions.RELATION_ROLE_PLAYERS_LOAD)
-  async relationRolePlayersLoad(@MessageBody() message: any) {
-    try {
-      const { userId, environmentId: envId, uid } = message.payload;
+  async relationRolePlayersLoad(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const { userId, environmentId: envId, uid } = payload;
 
-      // Get role players from Archivist
-      const result = await this.archivistClient.getRolePlayers(uid);
+        // Get role players from Archivist
+        const result = await this.archivistClient.getRolePlayers(uid);
 
-      // Get environment
-      const environment = envId
-        ? await this.environmentService.findOne(
-            envId.toString(),
-            userId.toString()
-          )
-        : await this.environmentService.findDefaultForUser(userId.toString());
+        // Get environment
+        const environment = envId
+          ? await this.environmentService.findOne(
+              envId.toString(),
+              userId.toString(),
+            )
+          : await this.environmentService.findDefaultForUser(userId.toString());
 
-      // Extract facts from the role player data structure (based on Clojure implementation)
-      const data = result.data || [];
-      const facts = [];
+        // Extract facts from the role player data structure (based on Clojure implementation)
+        const data = result.data || [];
+        const facts = [];
 
-      for (const roleData of data) {
-        if (roleData.requirement) facts.push(roleData.requirement);
-        if (roleData.player) facts.push(roleData.player);
-      }
+        for (const roleData of data) {
+          if (roleData.requirement) facts.push(roleData.requirement);
+          if (roleData.player) facts.push(roleData.player);
+        }
 
-      // Add facts to environment
-      let updatedEnvironment = environment;
-      if (facts.length > 0) {
-        updatedEnvironment = await this.environmentService.addFacts(
-          environment.id,
-          userId.toString(),
-          facts
-        );
-      }
+        // Add facts to environment
+        let updatedEnvironment = environment;
+        if (facts.length > 0) {
+          updatedEnvironment = await this.environmentService.addFacts(
+            environment.id,
+            userId.toString(),
+            facts,
+          );
+        }
 
-      // Broadcast facts loaded event
-      this.broadcastFactsLoaded(facts, userId.toString(), environment.id);
+        // Broadcast facts loaded event
+        this.broadcastFactsLoaded(facts, userId.toString(), environment.id);
 
-      return toResponse(
-        {
+        return {
           environment: updatedEnvironment,
           facts: facts,
-        },
-        message.id
-      );
-    } catch (error) {
-      this.logger.error("Failed to load role players", error);
-      return toErrorResponse(error, message.id);
-    }
+        };
+      },
+      message,
+      client,
+    );
   }
 }

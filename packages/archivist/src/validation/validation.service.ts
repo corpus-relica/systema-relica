@@ -1,24 +1,35 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Inject, forwardRef } from '@nestjs/common';
 
-import { ANYTHING, APPLICATION_CONTEXT } from 'src/bootstrapping';
-import { EntityRetrievalService } from 'src/entity-retrieval/entity-retrieval.service';
-import { GellishBaseService } from 'src/gellish-base/gellish-base.service';
+import { ANYTHING, APPLICATION_CONTEXT } from '../bootstrapping';
+import { EntityRetrievalService } from '../entity-retrieval/entity-retrieval.service';
+import { GellishBaseService } from '../gellish-base/gellish-base.service';
 
 @Injectable()
 export class ValidationService {
   constructor(
+    @Inject(forwardRef(() => EntityRetrievalService))
     private readonly entityRetrievalService: EntityRetrievalService,
     private readonly gellishBaseService: GellishBaseService,
   ) {}
 
   async canPlayRoleP(entity_uid, role_uid) {
+    const isTempUID = this.isTempUID(entity_uid);
+    if (isTempUID) {
+      // if the entity_uid is a temporary UID, we assume it can play any role
+      // this is because temporary UIDs are usually used for new entities being created
+      return true;
+    }
     const type = await this.entityRetrievalService.getEntityType(entity_uid);
+
     let kind_uid;
     if (type === 'individual') {
       const classFact =
         await this.gellishBaseService.getClassificationFact(entity_uid);
-      console.log('classFact:', classFact);
       kind_uid = classFact[0].rh_object_uid;
+    } else if (type === 'qualification') {
+      const qualFact =
+        await this.gellishBaseService.getQualificationFact(entity_uid);
+      kind_uid = qualFact[0].rh_object_uid;
     } else {
       kind_uid = entity_uid;
     }
@@ -111,6 +122,12 @@ export class ValidationService {
     };
   }
 
+  private isTempUID(uid) {
+    // Check if the UID is a temporary one (1-99)
+    const uidInt = parseInt(uid);
+    return uidInt >= 1 && uidInt <= 99;
+  }
+
   async simpleValidateBinaryFact(fact) {
     const {
       lh_object_uid,
@@ -130,13 +147,13 @@ export class ValidationService {
       ', ',
       lh_object_name,
       ', ',
-      rh_object_uid,
-      ', ',
-      rh_object_name,
-      ', ',
       rel_type_uid,
       ', ',
       rel_type_name,
+      ', ',
+      rh_object_uid,
+      ', ',
+      rh_object_name,
       ', ',
       valid_ctx_uid,
       ', ',
@@ -144,10 +161,8 @@ export class ValidationService {
     );
 
     // Determine if UIDs are unknown
-    const LHUnknownUID =
-      parseInt(lh_object_uid) >= 1 && parseInt(lh_object_uid) <= 99;
-    const RHUnknownUID =
-      parseInt(rh_object_uid) >= 1 && parseInt(rh_object_uid) <= 99;
+    const LHUnknownUID = this.isTempUID(lh_object_uid);
+    const RHUnknownUID = this.isTempUID(rh_object_uid);
 
     // Check necessary fields are defined
     if (rh_object_uid === '' || rel_type_uid === '' || lh_object_uid === '') {
@@ -166,28 +181,73 @@ export class ValidationService {
       return validityContext;
     }
 
-    // Check if the names in uids even line up
-    const qux = LHUnknownUID
-      ? true
-      : await this.validateUIDNamePair(lh_object_uid, lh_object_name);
-    const quux = await this.validateUIDNamePair(rel_type_uid, rel_type_name);
-    const bat = RHUnknownUID
-      ? true
-      : this.validateUIDNamePair(rh_object_uid, rh_object_name);
+    // Check if LH UID is in the date range (15,000,000 - 30,000,000)
+    const lhUidInt = parseInt(lh_object_uid);
+    const isDateUID = lhUidInt >= 15000000 && lhUidInt <= 30000000;
 
-    if (!qux && !(rel_type_uid === 1981)) {
+    // Special handling for date entities
+    let validLHUIDNamePair;
+    if (isDateUID) {
+      // For date UIDs, we accept either format:
+      // 1. UID as string (e.g., "20250728") - legacy format
+      // 2. Readable MM/DD/YYYY format (e.g., "07/28/2025") - new format
+      const uidAsString = lh_object_uid.toString();
+      const isLegacyFormat = lh_object_name === uidAsString;
+
+      // Check if it's readable format by trying to parse MM/DD/YYYY
+      let isReadableFormat = false;
+      if (!isLegacyFormat && lh_object_name.includes('/')) {
+        const dateParts = lh_object_name.split('/');
+        if (dateParts.length === 3) {
+          const month = dateParts[0].padStart(2, '0');
+          const day = dateParts[1].padStart(2, '0');
+          const year = dateParts[2];
+          const expectedUID = parseInt(year + month + day);
+          isReadableFormat = expectedUID === parseInt(lh_object_uid);
+        }
+      }
+
+      validLHUIDNamePair = isLegacyFormat || isReadableFormat;
+
+      // Also verify we're classifying it as a date or subtype of date
+      if (parseInt(rel_type_uid) === 1225) {
+        // "is classified as"
+        // Check if rh_object_uid is date (550571) or a subtype of date
+        // For now, we'll accept 550571 (date) directly
+        if (parseInt(rh_object_uid) !== 550571) {
+          // TODO: Check if rh_object_uid is a subtype of date
+          console.log('Warning: Date UID being classified as non-date type');
+        }
+      }
+    } else {
+      // Regular validation for non-date UIDs
+      validLHUIDNamePair = LHUnknownUID
+        ? true
+        : await this.validateUIDNamePair(lh_object_uid, lh_object_name);
+    }
+
+    const validRelUIDNamePair = await this.validateUIDNamePair(
+      rel_type_uid,
+      rel_type_name,
+    );
+
+    const validRHUIDNamePair = RHUnknownUID
+      ? true
+      : await this.validateUIDNamePair(rh_object_uid, rh_object_name);
+
+    if (!validLHUIDNamePair && !(rel_type_uid === 1981)) {
       return {
         isValid: false,
         message: 'lh_object_uid and lh_object_name do not match',
       };
     }
-    if (!quux) {
+    if (!validRelUIDNamePair) {
       return {
         isValid: false,
         message: 'rel_type_uid and rel_type_name do not match',
       };
     }
-    if (!bat) {
+    if (!validRHUIDNamePair) {
       return {
         isValid: false,
         message: 'rh_object_uid and rh_object_name do not match',
@@ -243,17 +303,38 @@ export class ValidationService {
     const role2 = await this.gellishBaseService.getRequiredRole2(
       parseInt(rel_type_uid),
     );
-    const foo = await this.canPlayRoleP(
-      parseInt(lh_object_uid),
-      role1.rh_object_uid,
-    );
+
+    console.log('!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!');
+    console.log('role1:', role1.rh_object_name);
+    console.log('role2:', role2.rh_object_name);
+    console.log('isDateUID:', isDateUID);
+    console.log('LHUnknownUID:', LHUnknownUID);
+    console.log('parseInt(rel_type_uid):', parseInt(rel_type_uid) === 1225);
+
+    // Special handling for date entities and unknown UIDs in role validation
+    let foo, bar;
+    if (isDateUID && parseInt(rel_type_uid) === 1225) {
+      // For date entities being classified as dates, skip role validation
+      // Date entities can play the role of "classified individual thing" by definition
+      foo = true;
+    } else if (LHUnknownUID && parseInt(rel_type_uid) === 1225) {
+      // For unknown UIDs (1-99) being established with "is classified as" relation,
+      // skip role validation as we're creating new entities
+      foo = true;
+    } else {
+      foo = await this.canPlayRoleP(
+        parseInt(lh_object_uid),
+        role1.rh_object_uid,
+      );
+    }
+
     message += !foo
       ? `(${lh_object_name}) can't play role1 (${role1.rh_object_name}) of relation (${rel_type_name}).  `
       : '';
-    const bar = await this.canPlayRoleP(
-      parseInt(rh_object_uid),
-      role2.rh_object_uid,
-    );
+
+    console.log('foo:', foo);
+    bar = await this.canPlayRoleP(parseInt(rh_object_uid), role2.rh_object_uid);
+    console.log('bar:', bar);
     message += !bar
       ? `(${rh_object_name}) can't play role2 (${role2.rh_object_name}) of relation (${rel_type_name}).`
       : '';
@@ -269,12 +350,12 @@ export class ValidationService {
   async isClassifiedAsP(indvUID, kindUID) {
     // Call the getClassificationFact function with indvUID as an argument.
     // This function is awaited, meaning execution will pause until the Promise it returns is resolved.
-    const classificationFact =
+    const classificationFacts =
       await this.gellishBaseService.getClassificationFact(indvUID);
 
-    // Check if a classification fact was found (i.e., if classificationFact is truthy).
-    if (classificationFact) {
-      const { rh_object_uid } = classificationFact;
+    // Check if a classification fact was found (array with at least one element).
+    if (classificationFacts && classificationFacts.length > 0) {
+      const { rh_object_uid } = classificationFacts[0];
 
       // Check if rh_object_uid is equal to kindUID.
       if (rh_object_uid === kindUID) {

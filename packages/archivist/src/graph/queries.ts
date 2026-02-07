@@ -36,8 +36,8 @@ MATCH (kind:Entity)-->(r:Fact)-->(parent:Entity)
 WHERE r.rel_type_uid IN $relTypeUIDs
 AND
 CASE $exactMatch
-  WHEN true THEN toLower(r.lh_object_name) = toLower($searchTerm)
-  ELSE toLower(r.lh_object_name) CONTAINS toLower($searchTerm)
+  WHEN true THEN toLower(toString(r.lh_object_name)) = toLower($searchTerm)
+  ELSE toLower(toString(r.lh_object_name)) CONTAINS toLower($searchTerm)
 END
 AND ($collectionUID = '' OR r.collection_uid = $collectionUID)
 AND ($filterUIDs IS NULL OR size($filterUIDs) = 0 OR kind.uid IN $filterUIDs)
@@ -50,8 +50,8 @@ MATCH (kind:Entity)-->(r:Fact)-->(parent:Entity)
 WHERE r.rel_type_uid IN $relTypeUIDs
 AND
 CASE $exactMatch
-  WHEN true THEN toLower(r.lh_object_name) = toLower($searchTerm)
-  ELSE toLower(r.lh_object_name) CONTAINS toLower($searchTerm)
+  WHEN true THEN toLower(toString(r.lh_object_name)) = toLower($searchTerm)
+  ELSE toLower(toString(r.lh_object_name)) CONTAINS toLower($searchTerm)
 END
 AND ($collectionUID = '' OR r.collection_uid = $collectionUID)
 AND ($filterUIDs IS NULL OR size($filterUIDs) = 0 OR kind.uid IN $filterUIDs)
@@ -110,6 +110,12 @@ RETURN r
 export const qualificationFact = `
 MATCH (a)--(r)-->(b)
 WHERE r.rel_type_uid = 1726 AND r.lh_object_uid = $uid
+RETURN r
+`;
+
+export const qualificationsFact = `
+MATCH (a)--(r)-->(b)
+WHERE r.rel_type_uid = 1726 AND r.rh_object_uid = $uid
 RETURN r
 `;
 
@@ -211,8 +217,8 @@ export const highestUID = `
 MATCH (n)
 WITH
 CASE
-  WHEN n.uid IS NOT NULL THEN toInteger(n.uid)
-  ELSE toInteger(n.fact_uid)
+  WHEN n.uid IS NOT NULL THEN n.uid
+  ELSE n.fact_uid
 END AS nodeID
 WHERE nodeID > $minThreshold AND nodeID < $maxThreshold
 RETURN max(nodeID) AS highestValue

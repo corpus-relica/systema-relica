@@ -10,6 +10,7 @@ import { FactsModule } from './facts/facts.module';
 import { KindsModule } from './kinds/kinds.module';
 import { ModelModule } from './model/model.module';
 import { PrismModule } from './prism/prism.module';
+import { QueryModule } from './query/query.module';
 import { SearchModule } from './search/search.module';
 import { SystemModule } from './system/system.module';
 import { AuthGuard } from './shared/guards/auth.guard';
@@ -28,6 +29,7 @@ import { AuthGuard } from './shared/guards/auth.guard';
     KindsModule,
     ModelModule,
     PrismModule,
+    QueryModule,
     SearchModule,
     SystemModule,
   ],

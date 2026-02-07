@@ -38,6 +38,9 @@ interface BaseMessage {
 PrismActions.GET_SETUP_STATUS  // 'setup/get-status'
 PrismActions.RESET_SYSTEM      // 'setup/reset-system'
 PrismActions.CREATE_USER       // 'setup/create-user'
+
+FactActions.SUBMIT_FACT        // 'facts/submit-fact'
+FactActions.SUBMIT_BATCH       // 'facts/submit-batch'
 ```
 
 **Why this simplified approach?**
@@ -335,18 +338,94 @@ When adding a new logical domain (e.g., `auth`, `workflow`, `reporting`):
 
 ## 📚 Examples
 
+### Fact Submission with Collections
+
+```typescript
+import { FactActions, FactSchema, FactSubmitBatchMessageSchema } from '@relica/websocket-contracts';
+
+// Single fact submission
+const singleFactMessage = {
+  lh_object_uid: 123456,
+  rel_type_uid: 1146,
+  rh_object_uid: 789012,
+  collection_uid: 500001,
+  collection_name: 'Vehicles',
+  partial_definition: 'A car is a vehicle'
+};
+
+// Use action directly as WebSocket topic
+socket.emit(FactActions.SUBMIT_FACT, singleFactMessage);
+
+// Batch fact submission
+const batchMessage = {
+  facts: [
+    {
+      lh_object_uid: 123456,
+      rel_type_uid: 1146,
+      rh_object_uid: 789012,
+      collection_uid: 500001,
+      collection_name: 'Vehicles',
+      partial_definition: 'A car is a vehicle'
+    },
+    {
+      lh_object_uid: 234567,
+      rel_type_uid: 1146,
+      rh_object_uid: 789012,
+      collection_uid: 500001,
+      collection_name: 'Vehicles',
+      partial_definition: 'A truck is a vehicle'
+    }
+  ]
+};
+
+socket.emit(FactActions.SUBMIT_BATCH, batchMessage);
+
+// Response handling
+socket.on(FactActions.SUBMIT_FACT, (result) => {
+  console.log('Fact created:', result.fact_uid);
+  console.log('Collection:', result.collection_name);
+});
+
+socket.on(FactActions.SUBMIT_BATCH, (result) => {
+  console.log('Batch created:', result.facts.length, 'facts');
+  result.facts.forEach(fact => {
+    console.log(`Created fact ${fact.fact_uid} in collection ${fact.collection_name}`);
+  });
+});
+```
+
+### Contract Validation
+
+```typescript
+import { FactSubmitBatchMessageSchema, ValidationUtils } from '@relica/websocket-contracts';
+
+// Validate batch submission
+const validation = ValidationUtils.validateWithSchema(
+  FactSubmitBatchMessageSchema,
+  batchMessage
+);
+
+if (validation.success) {
+  // Message is valid, proceed with submission
+  socket.emit(FactActions.SUBMIT_BATCH, batchMessage);
+} else {
+  console.error('Validation failed:', validation.error);
+}
+```
+
 See existing contracts for reference patterns:
 
 - **Prism Service**: `src/services/prism.ts` - Complete service contract example
+- **Fact Service**: `src/services/archivist/facts.ts` - Fact submission contracts
 - **Message Registry**: `src/registry.ts` - Contract definitions and validation schemas
 - **Base Types**: `src/base.ts` - Foundation message types with Zod schemas
 - **Validation Utilities**: `src/validation.ts` - Runtime validation patterns
 
 ## 🔗 Related Documentation
 
+- [WebSocket API Documentation](WEBSOCKET_API_DOCS.md) - Comprehensive API reference for all services
+- [Quick Reference Guide](QUICK_REFERENCE.md) - Common usage patterns and examples
 - [Systema Relica Development Guide](../../CLAUDE.md) - Overall architecture and patterns
-- [Service Integration Patterns](../../docs/service-integration.md) - How services use contracts
-- [WebSocket Communication Guide](../../docs/websocket-patterns.md) - Real-time communication patterns
 
 ---
 

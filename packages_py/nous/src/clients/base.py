@@ -60,7 +60,7 @@ class BaseSocketIOClient:
     
     async def send_request(self, action: str, payload: Dict[str, Any], timeout: float = 30.0) -> Dict[str, Any]:
         """Send a request and wait for response using Socket.IO acknowledgment pattern like TypeScript clients"""
-        if not self.connected:
+        if not self.sio.connected:
             raise ConnectionError(f"Not connected to {self.service_name}")
         
         request_id = str(uuid.uuid4())
@@ -69,32 +69,43 @@ class BaseSocketIOClient:
             'type': 'request',
             'service': self.service_name,
             'action': action,
-            'payload': payload  # Send payload as JSON
+            'payload': payload
         }
         
+        logger.info(f"Sending {action} request to {self.service_name}: {message}")
+        
         try:
-            # Use sio.call() which mirrors TypeScript's emit with callback acknowledgment
+            # Use sio.call() which sends emit with callback acknowledgment like TypeScript
             response = await self.sio.call(action, message, timeout=timeout)
             
-            # Use JSON response directly from TypeScript services
-            if response and response.get('success', False):
-                return response.get('data', response.get('payload', {}))
+            logger.info(f"Received response from {self.service_name}: {response}")
+            
+            # Handle different response formats from NestJS services
+            if isinstance(response, dict):
+                if response.get('success') is False:
+                    error_msg = response.get('error', 'Request failed')
+                    raise Exception(f"{self.service_name} error: {error_msg}")
+                
+                # Return data field if present, otherwise return full response
+                return response.get('data', response)
             else:
-                error_msg = response.get('error', 'Unknown error') if response else 'No response received'
-                raise Exception(f"{self.service_name} error: {error_msg}")
+                # Direct response without wrapper
+                return response
                 
         except asyncio.TimeoutError:
+            logger.error(f"Request to {self.service_name} timed out after {timeout}s")
             raise TimeoutError(f"Request to {self.service_name} timed out")
         except Exception as e:
-            raise e
+            logger.error(f"Error sending request to {self.service_name}: {e}")
+            raise
     
     async def emit_event(self, event: str, data: Any):
         """Emit an event without expecting a response"""
-        if not self.connected:
+        if not self.sio.connected:
             raise ConnectionError(f"Not connected to {self.service_name}")
         
         await self.sio.emit(event, data)
     
     def is_connected(self) -> bool:
         """Check if connected to service"""
-        return self.connected
+        return self.sio.connected

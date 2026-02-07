@@ -1,0 +1,596 @@
+/**
+ * PostgreSQL query equivalents for Neo4j Cypher queries
+ * These map to the facts table structure in PostgreSQL
+ */
+
+// Simple fact lookup by UID
+export const fact = `
+  SELECT * FROM facts WHERE fact_uid = $1
+`;
+
+// Multiple facts by UIDs
+export const facts = `
+  SELECT * FROM facts WHERE fact_uid = ANY($1::bigint[])
+`;
+
+// Entity lookup - entities table doesn't exist yet, so query facts by object UID
+export const entity = `
+  SELECT DISTINCT
+    lh_object_uid as uid,
+    lh_object_name as name
+  FROM facts
+  WHERE lh_object_uid = $1
+  UNION
+  SELECT DISTINCT
+    rh_object_uid as uid,
+    rh_object_name as name
+  FROM facts
+  WHERE rh_object_uid = $1
+  LIMIT 1
+`;
+
+// Multiple entities by UIDs
+export const entities = `
+  SELECT DISTINCT
+    uid,
+    name
+  FROM (
+    SELECT DISTINCT lh_object_uid as uid, lh_object_name as name
+    FROM facts
+    WHERE lh_object_uid = ANY($1::bigint[])
+    UNION
+    SELECT DISTINCT rh_object_uid as uid, rh_object_name as name
+    FROM facts
+    WHERE rh_object_uid = ANY($1::bigint[])
+  ) as entities
+`;
+
+// Get partial definitions traversing up the specialization hierarchy
+export const partialDefs = `
+  WITH RECURSIVE hierarchy AS (
+    -- Base case: start from the given entity
+    SELECT
+      f.partial_definition,
+      f.lh_object_uid as source_uid,
+      f.rh_object_uid,
+      1 as depth
+    FROM facts f
+    WHERE f.lh_object_uid = $1
+      AND f.rel_type_uid = 1146  -- specialization relation
+      AND f.partial_definition IS NOT NULL
+
+    UNION ALL
+
+    -- Recursive case: traverse up the hierarchy
+    SELECT
+      f.partial_definition,
+      f.lh_object_uid as source_uid,
+      f.rh_object_uid,
+      h.depth + 1
+    FROM facts f
+    INNER JOIN hierarchy h ON f.lh_object_uid = h.rh_object_uid
+    WHERE f.rel_type_uid = 1146
+      AND f.partial_definition IS NOT NULL
+      AND h.rh_object_uid != 730000  -- stop at entity (top of hierarchy)
+      AND h.depth < 20  -- prevent infinite recursion
+  )
+  SELECT partial_definition, source_uid
+  FROM hierarchy
+  ORDER BY depth
+`;
+
+// Text search query with various filters
+export const textSearchQuery = `
+  SELECT * FROM facts f
+  WHERE f.rel_type_uid = ANY($1::bigint[])
+    AND (
+      CASE
+        WHEN $2 = true THEN lower(f.lh_object_name) = lower($3)
+        ELSE lower(f.lh_object_name) LIKE lower('%' || $3 || '%')
+      END
+    )
+    AND ($4 = '' OR $4 IS NULL OR f.collection_uid::text = $4)
+    AND (
+      $5::bigint[] IS NULL
+      OR cardinality($5::bigint[]) = 0
+      OR f.lh_object_uid = ANY($5::bigint[])
+    )
+  ORDER BY f.lh_object_name
+  OFFSET $6 LIMIT $7
+`;
+
+// Count for text search
+export const countTextSearchQuery = `
+  SELECT COUNT(*) as total
+  FROM facts f
+  WHERE f.rel_type_uid = ANY($1::bigint[])
+    AND (
+      CASE
+        WHEN $2 = true THEN lower(f.lh_object_name) = lower($3)
+        ELSE lower(f.lh_object_name) LIKE lower('%' || $3 || '%')
+      END
+    )
+    AND ($4 = '' OR $4 IS NULL OR f.collection_uid::text = $4)
+    AND (
+      $5::bigint[] IS NULL
+      OR cardinality($5::bigint[]) = 0
+      OR f.lh_object_uid = ANY($5::bigint[])
+    )
+`;
+
+// UID search query
+export const uidSearchQuery = `
+  SELECT * FROM facts f
+  WHERE f.rel_type_uid = ANY($1::bigint[])
+    AND f.lh_object_uid = $2
+    AND ($3 = '' OR $3 IS NULL OR f.collection_uid::text = $3)
+  ORDER BY f.lh_object_name
+  OFFSET $4 LIMIT $5
+`;
+
+// Count for UID search
+export const countUIDSearchQuery = `
+  SELECT COUNT(*) as total
+  FROM facts f
+  WHERE f.rel_type_uid = ANY($1::bigint[])
+    AND f.lh_object_uid = $2
+    AND ($3 = '' OR $3 IS NULL OR f.collection_uid::text = $3)
+`;
+
+// Specialization hierarchy - finds paths from an entity to the top (730000)
+// This is complex in SQL and might need multiple approaches
+export const specializationHierarchy = `
+  WITH RECURSIVE hierarchy AS (
+    -- Direct specialization to entity (730000)
+    SELECT
+      f.fact_uid,
+      f.lh_object_uid as start_uid,
+      f.rh_object_uid as end_uid,
+      f.rel_type_uid,
+      ARRAY[f.fact_uid] as path,
+      ARRAY[f.lh_object_uid, f.rh_object_uid] as node_path,
+      1 as depth
+    FROM facts f
+    WHERE f.lh_object_uid = $1
+      AND f.rel_type_uid = ANY($2::bigint[])
+      AND f.rh_object_uid = 730000
+
+    UNION ALL
+
+    -- Recursive specializations
+    SELECT
+      f.fact_uid,
+      h.start_uid,
+      f.rh_object_uid as end_uid,
+      f.rel_type_uid,
+      h.path || f.fact_uid,
+      h.node_path || f.rh_object_uid,
+      h.depth + 1
+    FROM facts f
+    INNER JOIN hierarchy h ON f.lh_object_uid = h.end_uid
+    WHERE f.rel_type_uid = 1146  -- only follow specialization relations
+      AND NOT f.rh_object_uid = ANY(h.node_path)  -- prevent cycles
+      AND h.depth < 100  -- max depth
+  )
+  SELECT * FROM hierarchy
+  WHERE end_uid = 730000  -- only paths that reach the top
+`;
+
+// All subtype paths - finds all entities that specialize the given entity
+export const allSubtypePaths = `
+  WITH RECURSIVE subtypes AS (
+    -- Direct subtypes
+    SELECT
+      f.fact_uid,
+      f.lh_object_uid,
+      f.rh_object_uid,
+      ARRAY[f.fact_uid] as path,
+      ARRAY[f.lh_object_uid] as node_path,
+      1 as depth
+    FROM facts f
+    WHERE f.rh_object_uid = $1
+      AND f.rel_type_uid = 1146  -- specialization relation
+
+    UNION ALL
+
+    -- Recursive subtypes (entities that specialize the subtypes)
+    SELECT
+      f.fact_uid,
+      f.lh_object_uid,
+      f.rh_object_uid,
+      s.path || f.fact_uid,
+      s.node_path || f.lh_object_uid,
+      s.depth + 1
+    FROM facts f
+    INNER JOIN subtypes s ON f.rh_object_uid = s.lh_object_uid
+    WHERE f.rel_type_uid = 1146
+      AND NOT f.lh_object_uid = ANY(s.node_path)  -- prevent cycles
+      AND s.depth < 10  -- max depth as in original query
+  )
+  SELECT * FROM subtypes
+`;
+
+// Specialization fact for a specific entity
+export const specializationFact = `
+  SELECT * FROM facts
+  WHERE rel_type_uid = 1146 AND lh_object_uid = $1
+`;
+
+// Qualification fact (aspect/property)
+export const qualificationFact = `
+  SELECT * FROM facts
+  WHERE rel_type_uid = 1726 AND lh_object_uid = $1
+`;
+
+// Qualifications of an entity (where entity is qualified by something)
+export const qualificationsFact = `
+  SELECT * FROM facts
+  WHERE rel_type_uid = 1726 AND rh_object_uid = $1
+`;
+
+// Get supertypes of an entity
+export const supertypes = `
+  SELECT * FROM facts
+  WHERE lh_object_uid = $1 AND rel_type_uid = 1146
+`;
+
+// Get subtypes of an entity (specializations or qualifications)
+export const subtypes = `
+  SELECT * FROM facts
+  WHERE rh_object_uid = $1 AND (rel_type_uid = 1146 OR rel_type_uid = 1726)
+`;
+
+// Get entities classified as the given type
+export const classified = `
+  SELECT * FROM facts
+  WHERE rh_object_uid = $1 AND rel_type_uid = 1225
+`;
+
+// Get entities classified as any of the given types (optimized for recursive case)
+export const classifiedMultiple = `
+  SELECT * FROM facts
+  WHERE rh_object_uid = ANY($1::bigint[]) AND rel_type_uid = 1225
+`;
+
+// Classification fact for an entity
+export const classificationFact = `
+  SELECT * FROM facts
+  WHERE lh_object_uid = $1 AND rel_type_uid = 1225
+`;
+
+// Required role 1
+export const requiredRole1 = `
+  SELECT * FROM facts
+  WHERE lh_object_uid = $1 AND rel_type_uid = 4731
+`;
+
+// Required role 2
+export const requiredRole2 = `
+  SELECT * FROM facts
+  WHERE lh_object_uid = $1 AND rel_type_uid = 4733
+`;
+
+// Relations requiring a specific role
+export const requiringRelations = `
+  SELECT * FROM facts
+  WHERE (rel_type_uid = 4731 OR rel_type_uid = 4733) AND rh_object_uid = $1
+`;
+
+// Get fact by fact_uid
+export const factFromFactUID = `
+  SELECT * FROM facts
+  WHERE fact_uid = $1
+`;
+
+// Possible role players
+export const possibleRolePlayers = `
+  SELECT * FROM facts
+  WHERE rel_type_uid = 4714 AND rh_object_uid = $1
+`;
+
+// Possible roles
+export const possibleRoles = `
+  SELECT * FROM facts
+  WHERE rel_type_uid = 4714 AND lh_object_uid = $1
+`;
+
+// Synonyms (self-referential)
+export const synonyms = `
+  SELECT * FROM facts
+  WHERE lh_object_uid = $1 AND rh_object_uid = $1 AND rel_type_uid = 1981
+`;
+
+// Inverses (self-referential)
+export const inverses = `
+  SELECT * FROM facts
+  WHERE lh_object_uid = $1 AND rh_object_uid = $1 AND rel_type_uid = 1986
+`;
+
+// Create fact - PostgreSQL INSERT
+export const createFact = `
+  INSERT INTO facts (
+    fact_uid, lh_object_uid, rh_object_uid, rel_type_uid,
+    lh_object_name, rh_object_name, rel_type_name,
+    partial_definition, full_definition,
+    collection_uid, collection_name,
+    language_uid, language,
+    approval_status, author, reference,
+    sequence,
+    lh_context_uid, lh_context_name, lh_role_uid, lh_role_name, lh_cardinalities,
+    rh_role_uid, rh_role_name, rh_cardinalities,
+    uom_uid, uom_name,
+    remarks, successor_uid,
+    effective_from, latest_update,
+    validity_context_uid, validity_context_name,
+    intention,
+    created_at, updated_at
+  ) VALUES (
+    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16,
+    $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30,
+    $31, $32, $33, $34,
+    CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+  )
+  RETURNING *
+`;
+
+// Get highest UID within a range
+export const highestUID = `
+  SELECT MAX(uid) as highestValue FROM (
+    SELECT fact_uid as uid FROM facts
+    WHERE fact_uid > $1 AND fact_uid < $2
+    UNION ALL
+    SELECT lh_object_uid as uid FROM facts
+    WHERE lh_object_uid > $1 AND lh_object_uid < $2
+    UNION ALL
+    SELECT rh_object_uid as uid FROM facts
+    WHERE rh_object_uid > $1 AND rh_object_uid < $2
+  ) as all_uids
+`;
+
+// Facts about an individual entity
+export const factsAboutIndividual = `
+  SELECT * FROM facts
+  WHERE lh_object_uid = $1 OR rh_object_uid = $1
+`;
+
+// Intrinsic aspects definition
+export const intrinsicAspectsDef = `
+  SELECT * FROM facts
+  WHERE lh_object_uid = $1 AND rel_type_uid = 5848
+`;
+
+// Qualitative aspects definition
+export const qualitativeAspectsDef = `
+  SELECT * FROM facts
+  WHERE lh_object_uid = $1 AND rel_type_uid = 5283
+`;
+
+// Qualifications of an aspect
+export const qualificationsOfAspect = `
+  SELECT * FROM facts
+  WHERE rh_object_uid = $1 AND rel_type_uid = 1726
+`;
+
+// Intended functions definition
+export const intendedFunctionsDef = `
+  SELECT * FROM facts
+  WHERE rel_type_uid = 5536
+`;
+
+// Parts definition
+export const partsDef = `
+  SELECT * FROM facts
+  WHERE (lh_object_uid = $1 OR rh_object_uid = $1) AND rel_type_uid = 5519
+`;
+
+// Collections definition
+export const collectionsDef = `
+  SELECT * FROM facts
+  WHERE (lh_object_uid = $1 OR rh_object_uid = $1)
+    AND (rel_type_uid = 5713 OR rel_type_uid = 5013)
+`;
+
+// All facts involving an entity
+export const allFactsInvolvingEntity = `
+  SELECT * FROM facts
+  WHERE lh_object_uid = $1 OR rh_object_uid = $1
+`;
+
+/////////////////////////////////////////////////////////////
+// DELETE/UPDATE Queries
+/////////////////////////////////////////////////////////////
+
+// Delete fact
+export const deleteFactQuery = `
+  DELETE FROM facts WHERE fact_uid = $1 RETURNING *
+`;
+
+// Delete entity - removes all facts involving this entity
+export const deleteEntityQuery = `
+  DELETE FROM facts
+  WHERE lh_object_uid = $1 OR rh_object_uid = $1
+  RETURNING *
+`;
+
+// Batch queries for cache building
+export const getFactsBatch = `
+  SELECT * FROM facts
+  ORDER BY fact_uid ASC
+  OFFSET $1 LIMIT $2
+`;
+
+// Get facts batch filtered by relation type
+export const getFactsBatchOnRelationType = `
+  SELECT * FROM facts
+  WHERE rel_type_uid = ANY($1::bigint[])
+  ORDER BY fact_uid ASC
+  OFFSET $2 LIMIT $3
+`;
+
+// Get total facts count
+export const getFactsCount = `
+  SELECT COUNT(*) as count FROM facts
+`;
+
+// Update fact definitions
+export const updateFactDefinitionQuery = `
+  UPDATE facts
+  SET full_definition = $2,
+      partial_definition = $3,
+      updated_at = CURRENT_TIMESTAMP
+  WHERE fact_uid = $1
+  RETURNING *
+`;
+
+// Update fact collection
+export const updateFactCollectionQuery = `
+  UPDATE facts
+  SET collection_uid = $2,
+      collection_name = $3,
+      updated_at = CURRENT_TIMESTAMP
+  WHERE fact_uid = $1
+  RETURNING *
+`;
+
+// Update fact name
+export const updateFactNameQuery = `
+  UPDATE facts
+  SET lh_object_name = $2,
+      updated_at = CURRENT_TIMESTAMP
+  WHERE fact_uid = $1
+  RETURNING *
+`;
+
+// Update both fact names
+export const updateFactNamesQuery = `
+  UPDATE facts
+  SET lh_object_name = $2,
+      rh_object_name = $3,
+      updated_at = CURRENT_TIMESTAMP
+  WHERE fact_uid = $1
+  RETURNING *
+`;
+
+/////////////////////////////////////////////////////////////
+// Kind management queries
+/////////////////////////////////////////////////////////////
+
+// Get list of kinds with sorting and pagination
+export const getListOfKindsQuery = `
+  SELECT * FROM facts
+  WHERE rel_type_uid = 1146 OR rel_type_uid = 1726
+  ORDER BY
+    CASE WHEN $1 = 'ASC' THEN
+      CASE $2
+        WHEN 'lh_object_name' THEN lh_object_name
+        WHEN 'rh_object_name' THEN rh_object_name
+        WHEN 'fact_uid' THEN fact_uid::text
+        ELSE lh_object_name
+      END
+    END ASC,
+    CASE WHEN $1 = 'DESC' THEN
+      CASE $2
+        WHEN 'lh_object_name' THEN lh_object_name
+        WHEN 'rh_object_name' THEN rh_object_name
+        WHEN 'fact_uid' THEN fact_uid::text
+        ELSE lh_object_name
+      END
+    END DESC
+  OFFSET $3 LIMIT $4
+`;
+
+// Count kinds
+export const countKindsQuery = `
+  SELECT COUNT(*) as total FROM facts
+  WHERE rel_type_uid = 1146 OR rel_type_uid = 1726
+`;
+
+// Reparent kind - complex update operation
+export const reparentKindQuery = `
+  UPDATE facts
+  SET rh_object_uid = $2,
+      rh_object_name = (
+        SELECT lh_object_name FROM facts
+        WHERE lh_object_uid = $2 AND rel_type_uid = 1146
+        LIMIT 1
+      ),
+      partial_definition = $3,
+      full_definition = $4,
+      latest_update = $5,
+      updated_at = CURRENT_TIMESTAMP
+  WHERE lh_object_uid = $1 AND rel_type_uid = 1146
+  RETURNING *
+`;
+
+// Remove supertype
+export const removeSupertypeQuery = `
+  DELETE FROM facts
+  WHERE lh_object_uid = $1
+    AND rh_object_uid = $2
+    AND rel_type_uid = 1146
+  RETURNING *
+`;
+
+// All related facts between two entities
+export const allRelatedFactsQuery = `
+  SELECT * FROM facts
+  WHERE lh_object_uid = $1 AND rh_object_uid = $2
+`;
+
+// All related facts (reverse direction)
+export const allRelatedFactsQueryb = `
+  SELECT * FROM facts
+  WHERE lh_object_uid = $2 AND rh_object_uid = $1
+`;
+
+// All related facts with specific relation types
+export const allRelatedFactsQueryc = `
+  SELECT * FROM facts
+  WHERE lh_object_uid = $1 AND rel_type_uid = ANY($2::bigint[])
+`;
+
+// All related facts with specific relation types (reverse)
+export const allRelatedFactsQueryd = `
+  SELECT * FROM facts
+  WHERE rh_object_uid = $1 AND rel_type_uid = ANY($2::bigint[])
+`;
+
+// Get subtypes cone - all subtypes of a given entity
+export const subtypesCone = `
+  SELECT DISTINCT lh_object_uid as uid
+  FROM facts
+  WHERE rh_object_uid = $1
+  AND rel_type_uid = 1146
+`;
+
+// Get supertypes - all supertypes of a given entity
+export const supertypesQuery = `
+  SELECT DISTINCT rh_object_uid as uid
+  FROM facts
+  WHERE lh_object_uid = $1
+  AND rel_type_uid = 1146
+`;
+
+// Specialization hierarchy for linearization (inline version)
+// This returns the facts that form the specialization path from an entity to 730000
+export const specializationHierarchyInline = `
+  WITH RECURSIVE hierarchy AS (
+    -- Start from the given entity
+    SELECT f.*, 1 as level, ARRAY[f.fact_uid] as path_facts
+    FROM facts f
+    WHERE f.lh_object_uid = $1
+    AND f.rel_type_uid = ANY($2::bigint[])
+
+    UNION ALL
+
+    -- Recursively follow specialization relationships
+    SELECT f2.*, h.level + 1, h.path_facts || f2.fact_uid
+    FROM facts f2
+    JOIN hierarchy h ON f2.lh_object_uid = h.rh_object_uid
+    WHERE f2.rel_type_uid = ANY($2::bigint[])
+    AND h.level < 100
+    AND NOT (f2.fact_uid = ANY(h.path_facts))  -- Prevent cycles
+  )
+  SELECT * FROM hierarchy
+  ORDER BY level
+`;

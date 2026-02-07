@@ -24,7 +24,7 @@ type CollectionsMenuData = {
 
 const SearchMode: React.FC = observer(() => {
   const rootStore = useStores();
-  const pageSize = 50;
+  const { pageSize } = rootStore;
   const [collections, setCollections] = useState<CollectionsMenuData[]>([]);
   const [selectedColl, setSelectedColl] = useState({ name: ALL, uid: "" });
   const [selectedType, setSelectedType] = useState({ name: ALL });
@@ -34,21 +34,30 @@ const SearchMode: React.FC = observer(() => {
 
   const { data: collectionsData } = useQuery({
     queryKey: ["collections"],
-    queryFn: getCollections,
+    queryFn: rootStore.getCollections || getCollections,
   });
 
-  const { data: { facts, count } = { facts: [], count: 0 } } = useQuery({
+  const { data: { facts, totalCount } = { facts: [], totalCount: 0 } } = useQuery({
     queryKey: ["search", debouncedSearchTerm, page],
     queryFn: () => {
       if (searchTerm !== "") {
-        return performSearch(
-          debouncedSearchTerm,
-          page,
-          pageSize,
-          rootStore.filter
-        );
+        // Use injected search function if available, fallback to direct axios
+        if (rootStore.executeSearch) {
+          return rootStore.executeSearch(debouncedSearchTerm, {
+            page,
+            pageSize,
+            filter: rootStore.filter
+          });
+        } else {
+          return performSearch(
+            debouncedSearchTerm,
+            page,
+            pageSize,
+            rootStore.filter
+          );
+        }
       }
-      return { facts: [], count: 0 };
+      return { facts: [], totalCount: 0 };
     },
     placeholderData: (previousData) => previousData,
   });
@@ -86,8 +95,14 @@ const SearchMode: React.FC = observer(() => {
     }
   };
 
+  const handlePageSizeChange = (event: SelectChangeEvent<string>) => {
+    const newPageSize = parseInt(event.target.value) as 10 | 20 | 50 | 100;
+    rootStore.pageSize = newPageSize;
+    setPage(1); // Reset to first page when page size changes
+  };
+
   const incPage = () => {
-    if (page * pageSize < count) {
+    if (page * pageSize < totalCount) {
       setPage(page + 1);
     }
   };
@@ -101,16 +116,16 @@ const SearchMode: React.FC = observer(() => {
   return (
     <>
       <Grid item xs={12} sm={3}>
-        {count > 0 && (
+        {totalCount > 0 && (
           <Box display="flex" alignItems="center">
             <IconButton onClick={decPage} disabled={page === 1}>
               <ArrowBackIcon />
             </IconButton>
             <Typography variant="body2" sx={{ mx: 1 }}>
               {page * pageSize - (pageSize - 1)} -{" "}
-              {Math.min(page * pageSize, count)} of {count}
+              {Math.min(page * pageSize, totalCount)} of {totalCount}
             </Typography>
-            <IconButton onClick={incPage} disabled={page * pageSize >= count}>
+            <IconButton onClick={incPage} disabled={page * pageSize >= totalCount}>
               <ArrowForwardIcon />
             </IconButton>
           </Box>
@@ -153,6 +168,19 @@ const SearchMode: React.FC = observer(() => {
               {item.name}
             </MenuItem>
           ))}
+        </Select>
+      </Grid>
+      <Grid item xs={12} sm={3}>
+        <Typography variant="caption">Results per page</Typography>
+        <Select
+          fullWidth
+          value={pageSize.toString()}
+          onChange={handlePageSizeChange}
+        >
+          <MenuItem value="10">10 per page</MenuItem>
+          <MenuItem value="20">20 per page</MenuItem>
+          <MenuItem value="50">50 per page</MenuItem>
+          <MenuItem value="100">100 per page</MenuItem>
         </Select>
       </Grid>
     </>

@@ -6,6 +6,7 @@ import ColorPaletteStore from "./ColorPaletteStore";
 import SetupStore from "./SetupStore";
 import AuthStore from "./AuthStore";
 import NOUSDataStore from "./NOUSDataStore";
+import PrismStore from "./PrismStore";
 
 export class RootStore {
   factDataStore: FactDataStore;
@@ -16,6 +17,7 @@ export class RootStore {
   setupStore: SetupStore;
   authStore: AuthStore;
   nousDataStore: NOUSDataStore;
+  prismStore: PrismStore;
 
   private _environmentId: string | null;
 
@@ -29,6 +31,7 @@ export class RootStore {
     this.setupStore = new SetupStore();
     this.authStore = new AuthStore();
     this.nousDataStore = new NOUSDataStore();
+    this.prismStore = new PrismStore();
 
     this._environmentId = null;
   }

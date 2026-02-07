@@ -1,0 +1,157 @@
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { portalWs } from "../../../socket";
+import { EntityActions, FactActions } from "@relica/websocket-contracts";
+
+export interface Collection {
+  uid: number;
+  name: string;
+  description?: string;
+  // Add other collection properties as needed
+}
+
+/**
+ * Hook to fetch the collection of an entity's definitive fact
+ * Looks for classification (1225), specialization (1146), or qualification (1726) facts
+ */
+export const useEntityDefinitiveFactCollection = (entityUid: number | null) => {
+  return useQuery({
+    queryKey: ["entityDefinitiveFactCollection", entityUid],
+    queryFn: async (): Promise<{
+      collection_uid?: number;
+      collection_name?: string;
+      fact_uid?: number;
+    } | null> => {
+      if (!entityUid) return null;
+
+      try {
+        const result = await portalWs.sendRequest(FactActions.GET_DEFINITIVE, {
+          uid: Number(entityUid),
+        });
+
+        // The result should contain fact information including collection fields
+        if (
+          result &&
+          result[0] &&
+          (result[0].collection_uid || result[0].collection_name)
+        ) {
+          return {
+            collection_uid: result[0].collection_uid,
+            collection_name: result[0].collection_name,
+            fact_uid: result[0].fact_uid,
+          };
+        }
+
+        return null;
+      } catch (error) {
+        console.error("Failed to fetch definitive fact collection:", error);
+        return null;
+      }
+    },
+    enabled: !!entityUid,
+  });
+};
+
+/**
+ * Hook to fetch all available collections
+ * Used by collection management components
+ */
+export const useAllCollections = () => {
+  return useQuery({
+    queryKey: ["allCollections"],
+    queryFn: async (): Promise<Collection[]> => {
+      try {
+        console.log("Fetching collections via WebSocket...");
+        const result = await portalWs.sendRequest(
+          EntityActions.COLLECTIONS_GET,
+          {}
+        );
+        console.log("Collections fetched:", result);
+
+        // The response format should match what's used in Modelling page
+        // Expecting an array of collection objects with uid and name
+        if (Array.isArray(result)) {
+          return result.map((collection: any) => ({
+            uid: collection.uid,
+            name: collection.name,
+            description: collection.description,
+          }));
+        }
+
+        return [];
+      } catch (error) {
+        console.error("Failed to fetch collections:", error);
+        throw error;
+      }
+    },
+  });
+};
+
+/**
+ * Hook to update fact collection assignment
+ * Returns mutation function for updating fact's collection
+ */
+export const useFactCollectionMutation = () => {
+  const queryClient = useQueryClient();
+
+  const updateFactCollection = useMutation({
+    mutationFn: async ({
+      factUid,
+      collectionUid,
+      collectionName,
+    }: {
+      factUid: number;
+      collectionUid: number | null;
+      collectionName: string | null;
+    }) => {
+      // Build the fact object
+      const fact: any = {
+        fact_uid: Number(factUid),
+      };
+      if (collectionUid !== null) {
+        fact.collection_uid = collectionUid;
+        fact.collection_name = collectionName;
+      } else {
+        // Removing collection - set to null/undefined
+        fact.collection_uid = null;
+        fact.collection_name = null;
+      }
+
+      // Use FactActions.UPDATE to update the fact
+      const result = await portalWs.sendRequest(FactActions.UPDATE, fact);
+
+      // Extract the actual fact from the response structure
+      const updatedFact = result?.updatedFact || result;
+      return updatedFact;
+    },
+    onSuccess: (data, variables) => {
+      // Update the cached fact data immediately with the new collection info
+      if (data && data.fact_uid) {
+        // Ensure we have a valid fact object before caching
+        console.log("Setting query data for factDetails with:", {
+          factUid: variables.factUid,
+          data: data,
+          hasRequiredFields: !!(
+            data.lh_object_uid &&
+            data.rel_type_uid &&
+            data.rh_object_uid
+          ),
+        });
+        queryClient.setQueryData(["factDetails", variables.factUid], data);
+      } else {
+        // Fallback to invalidation if no valid fact returned
+        console.warn("No valid fact data returned, invalidating cache instead");
+        queryClient.invalidateQueries({
+          queryKey: ["factDetails", variables.factUid],
+        });
+      }
+    },
+    onError: (error) => {
+      console.error("Failed to update fact collection:", error);
+    },
+  });
+
+  return {
+    updateFactCollection: updateFactCollection.mutate,
+    isUpdating: updateFactCollection.isPending,
+  };
+};

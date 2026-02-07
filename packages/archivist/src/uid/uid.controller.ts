@@ -10,7 +10,10 @@ export class UIDController {
   constructor(private readonly uidService: UIDService) {}
 
   @Get('reserve-uid')
-  getReserveUID(@Query('n') n: string) {
-    return this.uidService.reserveUID(parseInt(n));
+  async getReserveUID(@Query('n') n: string) {
+    // TODO: Add type parameter to allow clients to specify fact vs entity UIDs
+    // Currently defaults to entity UIDs (most common use case)
+    // See: docs/dev/uid-service-ambiguous-cases-analysis.md
+    return this.uidService.reserveEntityUID(parseInt(n));
   }
 }

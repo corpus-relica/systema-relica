@@ -1,0 +1,218 @@
+import { Injectable, Logger } from "@nestjs/common";
+import { Socket } from "socket.io";
+import { FactWriter } from "../../../orchestration/definition/writers/fact.writer";
+import { ModelValidator } from "../../../orchestration/definition/validation/model.validator";
+import { FactOrchestrationService } from "../../../orchestration/fact-orchestration.service";
+
+/**
+ * Write Handlers for Definition Order
+ *
+ * Handles all write operations for the definition knowledge order.
+ * Uses orchestration services to validate and write models.
+ */
+@Injectable()
+export class DefinitionWriteHandlers {
+  private readonly logger = new Logger(DefinitionWriteHandlers.name);
+
+  constructor(
+    private readonly factWriter: FactWriter,
+    private readonly modelValidator: ModelValidator,
+    private readonly factOrchestrationService: FactOrchestrationService,
+  ) {}
+
+  /**
+   * Handle PREVIEW_MODEL request
+   * Validates and previews a model without persisting it
+   */
+  async handlePreviewModel(client: Socket, message: any) {
+    try {
+      const model = message?.payload?.model || message?.model;
+      if (!model) {
+        throw new Error("Model is required for PREVIEW_MODEL");
+      }
+
+      // Validate the model
+      const validationResult = await this.modelValidator.validateModel(model);
+      if (!validationResult.valid) {
+        return this.createValidationErrorResponse(
+          message.id,
+          validationResult.errors,
+        );
+      }
+
+      // Generate facts preview using orchestration service
+      const preview = await this.factOrchestrationService.previewModel(model);
+
+      console.log("PREVIEW MODEL:");
+      console.table(preview.facts, [
+        "lh_object_uid",
+        "lh_object_name",
+        "rel_type_uid",
+        "rel_type_name",
+        "rh_object_uid",
+        "rh_object_name",
+        "partial_definition",
+        "full_definition",
+      ]);
+
+      const ret = this.createSuccessResponse(message.id, {
+        preview,
+        validation: validationResult,
+      });
+
+      return ret;
+    } catch (error) {
+      this.logger.error(
+        `Error in handlePreviewModel: ${error.message}`,
+        error.stack,
+      );
+      return this.createErrorResponse(message.id, error);
+    }
+  }
+
+  /**
+   * Handle CREATE_MODEL request
+   * Validates and persists a model
+   */
+  async handleCreateModel(client: Socket, message: any) {
+    try {
+      // Log deprecation warning
+      this.logger.warn(
+        "CREATE_MODEL action is deprecated. Use PERSIST_FACTS instead for direct fact persistence without regeneration.",
+      );
+
+      const model = message?.payload?.model || message?.model;
+      if (!model) {
+        throw new Error("Model is required for CREATE_MODEL");
+      }
+
+      // Validate the model
+      const validationResult = await this.modelValidator.validateModel(model);
+      if (!validationResult.valid) {
+        return this.createValidationErrorResponse(
+          message.id,
+          validationResult.errors,
+        );
+      }
+
+      // Create the model using orchestration service
+      const result = await this.factOrchestrationService.createModel(model);
+
+      // Emit success event to all connected clients
+      if (result.modelId) {
+        client.broadcast.emit("model:created", {
+          uid: result.modelId,
+          modelType: result.modelType,
+          factIds: result.factIds,
+          collection: result.collection,
+        });
+      }
+
+      return this.createSuccessResponse(message.id, {
+        uid: result.modelId,
+        modelType: result.modelType,
+        factIds: result.factIds,
+        collection: result.collection,
+        validation: validationResult,
+      });
+    } catch (error) {
+      this.logger.error(
+        `Error in handleCreateModel: ${error.message}`,
+        error.stack,
+      );
+      return this.createErrorResponse(message.id, error);
+    }
+  }
+
+  /**
+   * Handle PERSIST_FACTS request - directly persist pre-generated facts
+   * @param client Socket client
+   * @param message Message containing facts array to persist
+   */
+  async handlePersistFacts(client: Socket, message: any) {
+    try {
+      const facts = message?.payload?.facts || message?.facts;
+      const options = message?.payload?.options || message?.options || {};
+
+      if (!facts || !Array.isArray(facts) || facts.length === 0) {
+        throw new Error("Facts array is required for PERSIST_FACTS");
+      }
+
+      // Validate fact structure (basic validation)
+      for (const fact of facts) {
+        if (!fact.lh_object_uid || !fact.rel_type_uid || !fact.rh_object_uid) {
+          throw new Error("Invalid fact structure: missing required UIDs");
+        }
+      }
+
+      // Persist facts using orchestration service
+      const result = await this.factOrchestrationService.persistFacts(
+        facts,
+        options,
+      );
+
+      // Emit success event to all connected clients
+      if (result.factIds && result.factIds.length > 0) {
+        client.broadcast.emit("facts:persisted", {
+          factIds: result.factIds,
+          collection: result.collection,
+          count: result.factIds.length,
+        });
+      }
+
+      return this.createSuccessResponse(message.id, {
+        facts: result.facts,
+        factIds: result.factIds,
+        collection: result.collection,
+      });
+    } catch (error) {
+      this.logger.error(
+        `Error in handlePersistFacts: ${error.message}`,
+        error.stack,
+      );
+      return this.createErrorResponse(message.id, error);
+    }
+  }
+
+  /**
+   * Create a success response
+   */
+  private createSuccessResponse(messageId: string, data: any) {
+    return {
+      id: messageId,
+      type: "response",
+      success: true,
+      data,
+    };
+  }
+
+  /**
+   * Create an error response
+   */
+  private createErrorResponse(messageId: string, error: Error) {
+    return {
+      id: messageId,
+      type: "response",
+      success: false,
+      error: {
+        message: error.message,
+        stack: error.stack,
+      },
+    };
+  }
+
+  /**
+   * Create a validation error response
+   */
+  private createValidationErrorResponse(messageId: string, errors: any[]) {
+    return {
+      id: messageId,
+      type: "response",
+      success: false,
+      error: {
+        message: "Validation failed",
+        validationErrors: errors,
+      },
+    };
+  }
+}

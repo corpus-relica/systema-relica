@@ -1,10 +1,20 @@
-import { SubscribeMessage, MessageBody, ConnectedSocket } from '@nestjs/websockets';
+import {
+  SubscribeMessage,
+  MessageBody,
+  ConnectedSocket,
+} from '@nestjs/websockets';
 import { Logger, Injectable } from '@nestjs/common';
 import { Socket } from 'socket.io';
-import { EntityActions, EntityBatchResolveMessage } from '@relica/websocket-contracts';
+import {
+  EntityActions,
+  EntityBatchResolveMessage,
+  EntityCollectionCreateMessage,
+  EntityCollectionUpdateMessage,
+  EntityCollectionDeleteMessage,
+} from '@relica/websocket-contracts';
 import { GellishBaseService } from '../../gellish-base/gellish-base.service';
 import { EntityRetrievalService } from '../../entity-retrieval/entity-retrieval.service';
-
+import { SubmissionService } from '../../submission/submission.service';
 
 @Injectable()
 export class EntityHandlers {
@@ -12,7 +22,8 @@ export class EntityHandlers {
 
   constructor(
     private readonly gellishBaseService: GellishBaseService,
-    private readonly entityRetrievalService: EntityRetrievalService
+    private readonly entityRetrievalService: EntityRetrievalService,
+    private readonly submissionService: SubmissionService,
   ) {
     this.logger.log('EntityHandlers initialized');
   }
@@ -29,7 +40,7 @@ export class EntityHandlers {
       throw new Error('UIDs array is required');
     }
 
-    if (data.uids.some(uid => typeof uid !== 'number' || isNaN(uid))) {
+    if (data.uids.some((uid) => typeof uid !== 'number' || isNaN(uid))) {
       throw new Error('All UIDs must be valid numbers');
     }
 
@@ -56,6 +67,8 @@ export class EntityHandlers {
     @MessageBody() data: { uid: number },
     @ConnectedSocket() client: Socket,
   ) {
+    console.log(`🔍 Getting entity type for UID: ${data.uid}`);
+
     if (!data.uid || typeof data.uid !== 'number') {
       throw new Error('Valid UID is required');
     }
@@ -66,12 +79,137 @@ export class EntityHandlers {
 
   @SubscribeMessage(EntityActions.COLLECTIONS_GET)
   async handleEntityCollectionsGet(
-    @MessageBody() data: any,
+    @MessageBody() data: { includeCounts?: boolean },
     @ConnectedSocket() client: Socket,
   ) {
-    this.logger.log('🔍 Getting entity collections');
-    const collections = await this.entityRetrievalService.getCollections();
-    this.logger.log(`✅ Successfully retrieved ${collections.length} collections`);
+    this.logger.log('🔍 Getting entity collections', { includeCounts: data?.includeCounts });
+    const collections = await this.entityRetrievalService.getCollections(data?.includeCounts);
+    this.logger.log(
+      `✅ Successfully retrieved ${collections.length} collections`,
+    );
     return collections;
+  }
+
+  @SubscribeMessage(EntityActions.COLLECTION_CREATE)
+  async handleEntityCollectionCreate(
+    @MessageBody() data: EntityCollectionCreateMessage,
+    @ConnectedSocket() client: Socket,
+  ) {
+    this.logger.log(`🔍 Creating collection: ${data.name}`);
+
+    // Validate the request data
+    if (
+      !data.name ||
+      typeof data.name !== 'string' ||
+      data.name.trim().length === 0
+    ) {
+      throw new Error(
+        'Collection name is required and must be a non-empty string',
+      );
+    }
+
+    if (data.description && typeof data.description !== 'string') {
+      throw new Error('Collection description must be a string if provided');
+    }
+
+    const result = await this.submissionService.createCollection(
+      data.name.trim(),
+      data.description?.trim() || undefined,
+    );
+
+    if (!result.success) {
+      throw new Error(result.message || 'Failed to create collection');
+    }
+
+    this.logger.log(
+      `✅ Successfully created collection: ${result.collection.name} (UID: ${result.collection.uid})`,
+    );
+
+    return result.collection;
+  }
+
+  @SubscribeMessage(EntityActions.COLLECTION_UPDATE)
+  async handleEntityCollectionUpdate(
+    @MessageBody() data: EntityCollectionUpdateMessage,
+    @ConnectedSocket() client: Socket,
+  ) {
+    this.logger.log(`🔍 Updating collection ${data.uid} with name: ${data.name}`);
+
+    // Validate the request data
+    if (!data.uid || typeof data.uid !== 'number') {
+      throw new Error('Collection UID is required and must be a number');
+    }
+
+    if (
+      !data.name ||
+      typeof data.name !== 'string' ||
+      data.name.trim().length === 0
+    ) {
+      throw new Error(
+        'Collection name is required and must be a non-empty string',
+      );
+    }
+
+    if (data.description && typeof data.description !== 'string') {
+      throw new Error('Collection description must be a string if provided');
+    }
+
+    const result = await this.entityRetrievalService.updateCollection(
+      data.uid,
+      data.name.trim(),
+      data.description?.trim() || undefined,
+    );
+
+    if (!result.success) {
+      throw new Error(result.error || 'Failed to update collection');
+    }
+
+    this.logger.log(
+      `✅ Successfully updated collection ${data.uid}: ${result.collection.updatedFactCount} facts updated`,
+    );
+
+    return {
+      success: true,
+      collection: result.collection,
+      // TODO: Add settingsUpdated logic when settings integration is implemented
+      settingsUpdated: false,
+    };
+  }
+
+  @SubscribeMessage(EntityActions.COLLECTION_DELETE)
+  async handleEntityCollectionDelete(
+    @MessageBody() data: EntityCollectionDeleteMessage,
+    @ConnectedSocket() client: Socket,
+  ) {
+    this.logger.log(`🔍 Deleting collection ${data.uid} with fact handling: ${data.factHandling}`);
+
+    // Validate the request data
+    if (!data.uid || typeof data.uid !== 'number') {
+      throw new Error('Collection UID is required and must be a number');
+    }
+
+    if (data.factHandling && !['clear', 'move_to_default'].includes(data.factHandling)) {
+      throw new Error('Fact handling must be either "clear" or "move_to_default"');
+    }
+
+    const result = await this.entityRetrievalService.deleteCollection(
+      data.uid,
+      data.factHandling || 'clear',
+    );
+
+    if (!result.success) {
+      throw new Error(result.error || 'Failed to delete collection');
+    }
+
+    this.logger.log(
+      `✅ Successfully deleted collection ${data.uid}: ${result.affectedFacts.count} facts ${result.affectedFacts.action}`,
+    );
+
+    return {
+      success: true,
+      deletedCollection: result.deletedCollection,
+      affectedFacts: result.affectedFacts,
+      defaultCollectionCleared: result.defaultCollectionCleared,
+    };
   }
 }

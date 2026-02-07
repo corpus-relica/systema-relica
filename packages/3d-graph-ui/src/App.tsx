@@ -12,6 +12,10 @@ import RootStore from "./stores/RootStore";
 import { observer } from "mobx-react";
 import { toJS } from "mobx";
 
+// Import overlay system components
+import { OverlayProvider, OverlayRenderer, Overlay3DRenderer } from "./overlays";
+
+
 // import './index.css'
 const rootStore = new RootStore();
 
@@ -28,6 +32,8 @@ export interface AppProps {
   selectedNode: number | null;
   selectedEdge: number | null;
   paletteMap: Map<number, string> | null;
+  /** Enable overlay system (default: false for backward compatibility) */
+  enableOverlays?: boolean;
 }
 
 interface MouseEvent {
@@ -63,6 +69,7 @@ const App: React.FC<AppProps> = observer(
     selectedNode,
     selectedEdge,
     paletteMap,
+    enableOverlays = false,
   }: AppProps) => {
     const [dimensions, setDimensions] = useState({ width: 0, height: 0 });
     const containerRef = useRef(null);
@@ -207,7 +214,7 @@ const App: React.FC<AppProps> = observer(
       }
     };
 
-    return (
+    const AppContent = (
       <RootStoreContext.Provider value={rootStore}>
         <div
           ref={containerRef}
@@ -230,11 +237,12 @@ const App: React.FC<AppProps> = observer(
               onMouseDown={handleMouseDown}
               onMouseUp={handleMouseUp}
               onClick={(e) => {
-                console.log("MUTHERFUCKIN CLICK!!");
+                console.log("MIKEYFICKEY CLICK!!");
                 console.log(e);
               }}
             >
-              <GraphRenderer />
+              <GraphRenderer enableOverlays={enableOverlays} />
+              {enableOverlays && <Overlay3DRenderer />}
               <Stats />
               {/*<directionalLight
                 color="orange"
@@ -266,9 +274,26 @@ const App: React.FC<AppProps> = observer(
               <fog attach="fog" args={["#000000", 25, 100]} />
             </Canvas>
           </div>
+          {/* Render overlay system outside Canvas - handles both HTML and 3D overlays */}
+          {enableOverlays && (
+            <>
+              <OverlayRenderer />
+            </>
+          )}
         </div>
       </RootStoreContext.Provider>
     );
+
+    // Conditionally wrap with OverlayProvider if overlays are enabled
+    if (enableOverlays) {
+      return (
+        <OverlayProvider>
+          {AppContent}
+        </OverlayProvider>
+      );
+    } else {
+      return AppContent;
+    }
   }
 );
 

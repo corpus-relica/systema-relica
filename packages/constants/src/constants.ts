@@ -29,9 +29,6 @@ export const ENTITY_TYPE_ENDPOINT = "/retrieveEntity/type";
 export const COLLECTIONS_ENDPOINT = "/retrieveEntity/collections";
 export const ENTITY_CATEGORY_ENDPOINT = "/retrieveEntity/category";
 
-export const LH_OBJECT_COMPLETION_ENDPOINT = "/completion/lhObject";
-export const RH_OBJECT_COMPLETION_ENDPOINT = "/completion/rhObject";
-
 export const UID_SEARCH_KIND_ENDPOINT = "/kindSearch/uid";
 export const TEXT_SEARCH_KIND_ENDPOINT = "/kindSearch/text";
 export const UID_SEARCH_INDIVIDUAL_ENDPOINT = "/individualSearch/uid";

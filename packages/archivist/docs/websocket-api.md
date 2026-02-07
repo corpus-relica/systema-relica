@@ -114,6 +114,104 @@ socket.on('fact:error', (error) => {
 });
 ```
 
+### Submit Single Fact (New)
+
+**Event**: `facts/submit-fact`
+**Response**: Fact object | `fact:error`
+
+```javascript
+// Request - Single fact with collection support
+socket.emit('facts/submit-fact', {
+  lh_object_uid: 123456,
+  lh_object_name: 'Car',
+  rel_type_uid: 1146,
+  rel_type_name: 'is a specialization of',
+  rh_object_uid: 789012,
+  rh_object_name: 'Vehicle',
+  collection_uid: 500001,           // Optional: Collection UID
+  collection_name: 'Vehicles',      // Optional: Collection name
+  partial_definition: 'A car is a vehicle designed for transportation',
+  full_definition: 'A car is a motor vehicle with four wheels designed for passenger transportation on roads',
+  language_uid: 910036,
+  language: 'English',
+  sequence: 1
+});
+
+// Success Response - Returns created fact with collection info
+socket.on('facts/submit-fact', (result) => {
+  console.log('Fact submitted:', {
+    fact_uid: result.fact_uid,
+    collection_uid: result.collection_uid,
+    collection_name: result.collection_name,
+    // ... other fact properties
+  });
+});
+
+// Error Response
+socket.on('fact:error', (error) => {
+  console.error('Fact submission failed:', error.message);
+});
+```
+
+### Submit Batch Facts (New)
+
+**Event**: `facts/submit-batch`
+**Response**: `{ facts: Fact[] }` | `fact:error`
+
+```javascript
+// Request - Batch submission with collection support
+socket.emit('facts/submit-batch', {
+  facts: [
+    {
+      lh_object_uid: 123456,
+      rel_type_uid: 1146,
+      rh_object_uid: 789012,
+      collection_uid: 500001,
+      collection_name: 'Vehicles',
+      partial_definition: 'A car is a vehicle'
+    },
+    {
+      lh_object_uid: 234567,
+      rel_type_uid: 1146,
+      rh_object_uid: 789012,
+      collection_uid: 500001,
+      collection_name: 'Vehicles',
+      partial_definition: 'A truck is a vehicle'
+    },
+    {
+      lh_object_uid: 345678,
+      rel_type_uid: 1146,
+      rh_object_uid: 789012,
+      // Collection fields are optional
+      partial_definition: 'A motorcycle is a vehicle'
+    }
+  ]
+});
+
+// Success Response - Returns array of created facts
+socket.on('facts/submit-batch', (result) => {
+  console.log('Batch submitted:', result.facts);
+  result.facts.forEach(fact => {
+    console.log(`Created fact ${fact.fact_uid} in collection ${fact.collection_name}`);
+  });
+});
+
+// Error Response
+socket.on('fact:error', (error) => {
+  console.error('Batch submission failed:', error.message);
+});
+```
+
+### Collection Support Features
+
+**Collection Name Resolution**: When `collection_uid` is provided without `collection_name`, the system automatically resolves the collection name.
+
+**Batch Validation**: All facts in a batch are validated before submission. If any fact fails validation, the entire batch is rejected.
+
+**Atomic Transactions**: Batch submissions are atomic - either all facts are created successfully or none are created.
+
+**Temporary UIDs**: Facts can reference temporary UIDs (1-100) which are resolved to permanent UIDs during submission.
+
 ### Retrieve Facts
 
 **Event**: `fact:get`

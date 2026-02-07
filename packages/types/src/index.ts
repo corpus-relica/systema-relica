@@ -7,12 +7,16 @@ export interface Fact {
   lh_object_uid: number;
   lh_cardinalities?: string;
   lh_object_name?: string;
+  lh_role_uid?: number;
+  lh_role_name?: string;
   fact_uid: number;
   rel_type_uid: number;
   rel_type_name?: string;
   rh_object_uid: number;
   rh_cardinalities?: string;
   rh_object_name?: string;
+  rh_role_uid?: number;
+  rh_role_name?: string;
   partial_definition?: string;
   full_definition?: string;
   uom_uid?: number;
@@ -29,6 +33,11 @@ export interface Fact {
   validity_context_uid?: number;
   validity_context_name?: string;
   intention?: string;
+}
+
+export interface GELParserResult {
+  type: 'facts' | 'or_blocks' | 'or_statements';
+  content: Fact[] | GELParserResult[];
 }
 
 export const emptyFact: Fact = {
@@ -205,3 +214,10 @@ export interface SubsetBusiness extends SubsetProduct {
   addressee_name: string;
   expression_uid: number;
 }
+
+// Export API Token types
+export * from './api-tokens';
+
+// Export Quintessential Semantic Model Schemas and Types
+// This is part of Phase 1 - adding Zod schemas alongside existing interfaces
+export * from './schemas/quintessential';

@@ -219,11 +219,12 @@ const InProgressStep = (props: any) => {
           }}
         >
           <XXX
-            filter={{ type: "should't matter, sucker", uid: filter }}
+            mode={filter ? "constrained" : "query"}
+            constraintUID={filter}
+            constraintLabel={filter ? `Constrained to UID: ${filter}` : undefined}
             callback={(res: any) => {
               handleClose(res);
             }}
-            mode="query"
             readonly={true}
             autoload={true}
             initialQuery={resolvePatternVars(pattern).join("\n")}

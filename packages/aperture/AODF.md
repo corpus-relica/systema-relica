@@ -1,0 +1,100 @@
+# SERVICE: APERTURE - AI Development Guide
+
+## IDENTITY & PURPOSE
+- **Service ID**: aperture
+- **Package Path**: packages/aperture/
+- **Namespace**: @relica/aperture
+- **Primary Role**: Environment management and working memory - manages collections of facts/objects
+- **Mental Model**: "The Working Memory" - Maintains user's current focus set of entities and facts for exploration
+
+## INTEGRATION POINTS
+- **WebSocket Actions**: 
+  - ApertureActions.ENVIRONMENT_GET -> src/websocket/aperture.gateway.ts:handleGetEnvironment (line 113)
+  - ApertureActions.ENVIRONMENT_CREATE -> src/websocket/aperture.gateway.ts:handleCreateEnvironment (line 156)
+  - ApertureActions.ENTITY_LOAD -> src/websocket/aperture.gateway.ts:handleLoadEntity (line 529)
+  - ApertureActions.ENTITY_UNLOAD -> src/websocket/aperture.gateway.ts:handleUnloadEntity (line 596)
+  - ApertureActions.SEARCH_LOAD_TEXT -> src/websocket/aperture.gateway.ts:handleSearchLoadText (line 331)
+  - ApertureActions.SPECIALIZATION_LOAD -> src/websocket/aperture.gateway.ts:handleSpecializationLoad (line 481)
+  - ApertureActions.CLASSIFICATION_LOAD -> src/websocket/aperture.gateway.ts:handleClassificationLoad (line 997)
+- **REST Endpoints**: WebSocket-only service (no REST API)
+- **Dependencies**: Archivist (fact/entity data), PostgreSQL (environment persistence)
+- **Dependents**: Portal (API gateway), Frontend applications for knowledge exploration
+- **Data Stores**: 
+  - PostgreSQL: Environment definitions, user sessions, loaded fact collections
+  - Via ArchivistSocketClient: Access to Neo4j knowledge graph data
+
+## CODE STRUCTURE (AI Navigation)
+- **Entry Point**: src/main.ts:bootstrap() (line 4)
+- **Key Controllers**: WebSocket-only (no REST controllers)
+- **Key Services**: 
+  - EnvironmentService: src/environment/environment.service.ts:EnvironmentService (line 8)
+  - ApertureGateway: src/websocket/aperture.gateway.ts:ApertureGateway (line 22)
+- **WebSocket Handlers**: 
+  - aperture.environment/get -> src/websocket/aperture.gateway.ts:handleGetEnvironment (line 113)
+  - aperture.entity/load -> src/websocket/aperture.gateway.ts:handleLoadEntity (line 529)
+  - aperture.search/load-text -> src/websocket/aperture.gateway.ts:handleSearchLoadText (line 331)
+  - aperture.specialization/load -> src/websocket/aperture.gateway.ts:handleSpecializationLoad (line 481)
+- **Database Models**: 
+  - Environment: src/environment/entities/environment.entity.ts
+- **Types/Interfaces**: 
+  - ApertureActions, events in websocket-contracts/src/services/aperture.ts
+  - Environment entity with fact collection management
+
+## DEVELOPMENT PATTERNS
+- **Common Operations**: 
+  - Environment Management: Create/load user working environments with ApertureActions.ENVIRONMENT_CREATE
+  - Entity Loading: Load facts and related entities into working memory with ApertureActions.ENTITY_LOAD
+  - Search Integration: Load search results into environment with ApertureActions.SEARCH_LOAD_TEXT
+  - Fact Collection Management: Track loaded facts per user environment for contextual exploration
+- **State Management**: Stateful service with PostgreSQL persistence of environment state
+- **Error Handling**: NestJS exception filters with BaseGateway standardized error responses
+- **Testing Approach**: Unit tests with PostgreSQL test containers and mocked ArchivistSocketClient
+- **Debugging Tips**: 
+  - Monitor ArchivistSocketClient connection for data retrieval issues
+  - Check environment fact collections for missing/stale data
+  - Verify PostgreSQL environment persistence and user isolation
+
+## API SURFACE
+### WebSocket API
+- **Port**: 3007 (or APERTURE_PORT environment variable)
+- **Actions**: See [websocket-contracts documentation](../websocket-contracts/README.md#aperture-actions)
+- **Message Patterns**: Request/response with environment context, fact loading events
+
+### REST API
+- **Endpoints**: None (WebSocket-only service)
+
+## ENVIRONMENT & DEPLOYMENT
+- **Port**: 3007 (configurable via APERTURE_PORT)
+- **Environment Variables**: 
+  - `APERTURE_PORT`: Service port (default: 3007)
+  - `DB_HOST`: PostgreSQL host
+  - `DB_PORT`: PostgreSQL port
+  - `DB_USERNAME`: PostgreSQL username
+  - `DB_DATABASE`: PostgreSQL database name
+  - `NODE_ENV`: Environment (development/production)
+- **Database Requirements**: PostgreSQL for environment persistence
+- **Service Dependencies**: Archivist service for fact/entity data access
+- **Docker Configuration**: Uses TypeORM with PostgreSQL connection
+
+## AI DEVELOPMENT CONTEXT
+- **When to Modify**: Adding new environment management features, fact loading patterns, or search integration
+- **Related Files**: 
+  - packages/websocket-contracts/src/services/aperture.ts (contract definitions)
+  - packages/websocket-clients/ (ArchivistSocketClient integration)
+  - Frontend components that manage knowledge exploration sessions
+- **Contract Integration**: Extensive WebSocket action set with user/environment context schemas
+- **Architecture Notes**: 
+  - Implements working memory pattern for knowledge exploration
+  - Manages user-specific fact collections and entity focus sets
+  - Event-driven updates from Archivist for fact deletion cleanup
+  - Environment-based isolation for multi-user knowledge exploration
+
+## TROUBLESHOOTING
+- **Service Won't Start**: Check PostgreSQL connection and environment variables (DB_HOST, DB_PORT, etc.)
+- **Database Connection Issues**: Verify PostgreSQL is running and credentials are correct
+- **WebSocket Problems**: Check ArchivistSocketClient connection to Archivist service
+- **Performance Issues**: Monitor environment fact collection sizes; implement pagination for large environments
+- **Environment Sync Issues**: Check fact deletion event handling from Archivist service
+
+---
+*This documentation is optimized for AI development assistance. For API details, see [WebSocket Contracts](../websocket-contracts/WEBSOCKET_API_DOCS.md)*

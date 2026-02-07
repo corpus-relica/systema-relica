@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { BaseRequestSchema, BaseResponseSchema } from "../../base";
+import { Fact } from "@relica/types";
 
 // =====================================================
 // FACT MESSAGE TYPES (from archivist websocket.types.ts)
@@ -27,6 +28,39 @@ export const FactUpdateMessageSchema = z.object({
 });
 
 export type FactUpdateMessage = z.infer<typeof FactUpdateMessageSchema>;
+
+/**
+ * Fact upsert data structure (update-only, fails if fact doesn't exist)
+ */
+export const FactUpsertMessageSchema = z.object({
+  fact_uid: z.number(),
+  // Any partial fields to update
+  lh_object_uid: z.number().optional(),
+  lh_object_name: z.string().optional(),
+  rel_type_uid: z.number().optional(),
+  rel_type_name: z.string().optional(),
+  rh_object_uid: z.number().optional(),
+  rh_object_name: z.string().optional(),
+  rh_role_uid: z.number().optional(),
+  rh_role_name: z.string().optional(),
+  partial_definition: z.string().optional(),
+  full_definition: z.string().optional(),
+  collection_uid: z.number().optional(),
+  collection_name: z.string().optional(),
+  uom_uid: z.number().optional(),
+  uom_name: z.string().optional(),
+});
+
+export type FactUpsertMessage = z.infer<typeof FactUpsertMessageSchema>;
+
+/**
+ * Batch fact upsert data structure
+ */
+export const FactUpsertBatchMessageSchema = z.object({
+  updates: z.array(FactUpsertMessageSchema),
+});
+
+export type FactUpsertBatchMessage = z.infer<typeof FactUpsertBatchMessageSchema>;
 
 /**
  * Fact delete data structure
@@ -264,12 +298,302 @@ export const FactCountResponseSchema = BaseResponseSchema.extend({
 export type FactCountResponse = z.infer<typeof FactCountResponseSchema>;
 
 // =====================================================
+// FACT SCHEMA
+// =====================================================
+
+/**
+ * Zod schema for the Fact type from @relica/types
+ */
+export const FactSchema = z.object({
+  sequence: z.number().optional(),
+  language_uid: z.number().optional(),
+  language: z.string().optional(),
+  lh_context_uid: z.number().optional(),
+  lh_context_name: z.string().optional(),
+  lh_object_uid: z.number(),
+  lh_cardinalities: z.string().optional(),
+  lh_object_name: z.string().optional(),
+  fact_uid: z.number(),
+  rel_type_uid: z.number(),
+  rel_type_name: z.string().optional(),
+  rh_object_uid: z.number(),
+  rh_cardinalities: z.string().optional(),
+  rh_object_name: z.string().optional(),
+  partial_definition: z.string().optional(),
+  full_definition: z.string().optional(),
+  uom_uid: z.number().optional(),
+  uom_name: z.string().optional(),
+  remarks: z.string().optional(),
+  approval_status: z.string().optional(),
+  successor_uid: z.number().optional(),
+  effective_from: z.string().optional(),
+  latest_update: z.string().optional(),
+  author: z.string().optional(),
+  reference: z.string().optional(),
+  collection_uid: z.number().optional(),
+  collection_name: z.string().optional(),
+  validity_context_uid: z.number().optional(),
+  validity_context_name: z.string().optional(),
+  intention: z.string().optional(),
+});
+
+// =====================================================
+// FACT SUBMIT FACT CONTRACT
+// =====================================================
+
+export const FactSubmitFactRequestSchema = BaseRequestSchema.extend({
+  service: z.literal("archivist"),
+  action: z.literal("fact:submitFact"),
+  payload: FactSchema,
+});
+
+export type FactSubmitFactRequest = z.infer<typeof FactSubmitFactRequestSchema>;
+
+export const FactSubmitFactResponseSchema = BaseResponseSchema.extend({
+  data: FactSchema, // Single created fact object conforming to FactSchema
+});
+
+export type FactSubmitFactResponse = z.infer<
+  typeof FactSubmitFactResponseSchema
+>;
+
+// =====================================================
+// FACT SUBMIT BATCH CONTRACT
+// =====================================================
+
+/**
+ * Fact submit batch data structure - array of facts
+ */
+export const FactSubmitBatchMessageSchema = z.object({
+  facts: z.array(FactSchema),
+});
+
+export type FactSubmitBatchMessage = z.infer<
+  typeof FactSubmitBatchMessageSchema
+>;
+
+export const FactSubmitBatchRequestSchema = BaseRequestSchema.extend({
+  service: z.literal("archivist"),
+  action: z.literal("fact:submitBatch"),
+  payload: FactSubmitBatchMessageSchema,
+});
+
+export type FactSubmitBatchRequest = z.infer<
+  typeof FactSubmitBatchRequestSchema
+>;
+
+export const FactSubmitBatchResponseSchema = BaseResponseSchema.extend({
+  data: z.object({
+    facts: z.array(FactSchema), // Array of created fact objects conforming to FactSchema
+  }),
+});
+
+export type FactSubmitBatchResponse = z.infer<
+  typeof FactSubmitBatchResponseSchema
+>;
+
+// =====================================================
+// FACT GET DEFINITIVE BATCH CONTRACT
+// =====================================================
+
+/**
+ * Batch definitive facts request data structure
+ */
+export const FactGetDefinitiveBatchMessageSchema = z.object({
+  uids: z.array(z.number()),
+});
+
+export type FactGetDefinitiveBatchMessage = z.infer<
+  typeof FactGetDefinitiveBatchMessageSchema
+>;
+
+export const FactGetDefinitiveBatchRequestSchema = BaseRequestSchema.extend({
+  service: z.literal("archivist"),
+  action: z.literal("fact:getDefinitiveBatch"),
+  payload: FactGetDefinitiveBatchMessageSchema,
+});
+
+export type FactGetDefinitiveBatchRequest = z.infer<
+  typeof FactGetDefinitiveBatchRequestSchema
+>;
+
+export const FactGetDefinitiveBatchResponseSchema = BaseResponseSchema.extend({
+  data: z.array(
+    z.object({
+      uid: z.number(),
+      facts: z.array(FactSchema),
+    })
+  ),
+});
+
+export type FactGetDefinitiveBatchResponse = z.infer<
+  typeof FactGetDefinitiveBatchResponseSchema
+>;
+
+// =====================================================
+// NEW FACT CONTRACTS (from FactController migration)
+// =====================================================
+
+// Basic UID query message for new endpoints
+export const FactUidQueryMessageSchema = z.object({
+  uid: z.number(),
+  recursive: z.boolean().optional(),
+});
+
+export type FactUidQueryMessage = z.infer<typeof FactUidQueryMessageSchema>;
+
+// Multi-UID query for batch operations
+export const FactMultiUidQueryMessageSchema = z.object({
+  uids: z.array(z.number()),
+});
+
+export type FactMultiUidQueryMessage = z.infer<
+  typeof FactMultiUidQueryMessageSchema
+>;
+
+// Entity relationship query
+export const FactEntityRelationQueryMessageSchema = z.object({
+  uid1: z.number(),
+  uid2: z.number(),
+});
+
+export type FactEntityRelationQueryMessage = z.infer<
+  typeof FactEntityRelationQueryMessageSchema
+>;
+
+// Related subtypes cone query
+export const FactRelatedSubtypesConeQueryMessageSchema = z.object({
+  lh_object_uid: z.number(),
+  rel_type_uid: z.number(),
+});
+
+export type FactRelatedSubtypesConeQueryMessage = z.infer<
+  typeof FactRelatedSubtypesConeQueryMessageSchema
+>;
+
+// Generic response for most fact queries
+export const FactGenericResponseSchema = BaseResponseSchema.extend({
+  data: z.any().optional(),
+});
+
+export type FactGenericResponse = z.infer<typeof FactGenericResponseSchema>;
+
+// Batch delete message
+export const FactBatchDeleteMessageSchema = z.object({
+  uids: z.array(z.number()),
+});
+
+export type FactBatchDeleteMessage = z.infer<
+  typeof FactBatchDeleteMessageSchema
+>;
+
+// Triple-based fact message with comprehensive optional fields
+export const FactTripleMessageSchema = z.object({
+  // Required fields
+  lh_object_uid: z.number(),
+  rel_type_uid: z.number(),
+  rh_object_uid: z.number(),
+
+  // Optional - entity/relation names (auto-looked up if not provided)
+  lh_object_name: z.string().optional(),
+  rel_type_name: z.string().optional(),
+  rh_object_name: z.string().optional(),
+
+  // Optional - definitions and collection
+  partial_definition: z.string().optional(),
+  full_definition: z.string().optional(),
+  collection_uid: z.number().optional(),
+  collection_name: z.string().optional(),
+
+  // Optional - language
+  language_uid: z.number().optional(),
+  language: z.string().optional(),
+
+  // Optional - metadata
+  approval_status: z.string().optional(),
+  author: z.string().optional(),
+  reference: z.string().optional(),
+  sequence: z.number().optional(),
+
+  // Optional - context fields
+  lh_context_uid: z.number().optional(),
+  lh_context_name: z.string().optional(),
+  validity_context_uid: z.number().optional(),
+  validity_context_name: z.string().optional(),
+
+  // Optional - role fields
+  lh_role_uid: z.number().optional(),
+  lh_role_name: z.string().optional(),
+  rh_role_uid: z.number().optional(),
+  rh_role_name: z.string().optional(),
+
+  // Optional - cardinalities
+  lh_cardinalities: z.string().optional(),
+  rh_cardinalities: z.string().optional(),
+
+  // Optional - unit of measure
+  uom_uid: z.number().optional(),
+  uom_name: z.string().optional(),
+
+  // Optional - additional fields
+  remarks: z.string().optional(),
+  successor_uid: z.number().optional(),
+  intention: z.string().optional(),
+
+  // Optional - temporal fields
+  effective_from: z.string().optional(),
+  latest_update: z.string().optional(),
+});
+
+export type FactTripleMessage = z.infer<typeof FactTripleMessageSchema>;
+
+// Relate by triple request/response
+export const FactRelateByTripleRequestSchema = BaseRequestSchema.extend({
+  service: z.literal("archivist"),
+  action: z.literal("fact:relateByTriple"),
+  payload: FactTripleMessageSchema,
+});
+
+export type FactRelateByTripleRequest = z.infer<typeof FactRelateByTripleRequestSchema>;
+
+export const FactRelateByTripleResponseSchema = BaseResponseSchema.extend({
+  data: FactSchema.optional(),
+});
+
+export type FactRelateByTripleResponse = z.infer<typeof FactRelateByTripleResponseSchema>;
+
+// Unrelate by triple request/response
+export const FactUnrelateByTripleRequestSchema = BaseRequestSchema.extend({
+  service: z.literal("archivist"),
+  action: z.literal("fact:unrelateByTriple"),
+  payload: FactTripleMessageSchema.pick({
+    lh_object_uid: true,
+    rel_type_uid: true,
+    rh_object_uid: true,
+  }),
+});
+
+export type FactUnrelateByTripleRequest = z.infer<typeof FactUnrelateByTripleRequestSchema>;
+
+export const FactUnrelateByTripleResponseSchema = BaseResponseSchema.extend({
+  data: z.object({
+    success: z.boolean(),
+    fact_uid: z.number().optional(),
+    message: z.string(),
+  }),
+});
+
+export type FactUnrelateByTripleResponse = z.infer<typeof FactUnrelateByTripleResponseSchema>;
+
+// =====================================================
 // FACT SERVICE ACTIONS
 // =====================================================
 
 export const FactActions = {
   CREATE: "fact:create",
   UPDATE: "fact:update",
+  UPSERT: "fact:upsert",
+  UPSERT_BATCH: "fact:upsertBatch",
   DELETE: "fact:delete",
   GET: "fact:get",
   GET_SUBTYPES: "fact:getSubtypes",
@@ -277,10 +601,31 @@ export const FactActions = {
   GET_SUPERTYPES: "fact:getSupertypes",
   GET_CLASSIFIED: "fact:getClassified",
   GET_DEFINITIVE: "fact:getDefinitive",
+  GET_DEFINITIVE_BATCH: "fact:getDefinitiveBatch",
   GET_ALL_RELATED: "fact:getAllRelated",
   VALIDATE: "fact:validate",
   BATCH_GET: "fact:batch-get",
   COUNT: "fact:count",
+  SUBMIT_FACT: "fact:submitFact",
+  SUBMIT_BATCH: "fact:submitBatch",
+  GET_CLASSIFICATION_FACT: "fact:getClassificationFact",
+  GET_CLASSIFICATION_FACTS: "fact:getClassificationFacts",
+  GET_SPECIALIZATION_HIERARCHY: "fact:getSpecializationHierarchy",
+  GET_SH: "fact:getSH",
+  GET_SPECIALIZATION_FACT: "fact:getSpecializationFact",
+  GET_SPECIALIZATION_FACTS: "fact:getSpecializationFacts",
+  GET_QUALIFICATION_FACT: "fact:getQualificationFact",
+  GET_QUALIFICATIONS: "fact:getQualifications",
+  GET_SYNONYMS: "fact:getSynonyms",
+  GET_INVERSES: "fact:getInverses",
+  GET_FACTS_ABOUT_KIND: "fact:getFactsAboutKind",
+  GET_FACTS_ABOUT_INDIVIDUAL: "fact:getFactsAboutIndividual",
+  GET_FACTS_ABOUT_RELATION: "fact:getFactsAboutRelation",
+  GET_FACTS_RELATING_ENTITIES: "fact:getFactsRelatingEntities",
+  DELETE_BATCH: "fact:deleteBatch",
+  GET_RELATED_SUBTYPES_CONE: "fact:getRelatedSubtypesCone",
+  RELATE_BY_TRIPLE: "fact:relateByTriple",
+  UNRELATE_BY_TRIPLE: "fact:unrelateByTriple",
 } as const;
 
 export type FactActionType = (typeof FactActions)[keyof typeof FactActions];
@@ -299,6 +644,7 @@ export const FactEvents = {
   CLASSIFIED: "fact:classified",
   VALIDATED: "fact:validated",
   BATCH_RETRIEVED: "fact:batch-retrieved",
+  DEFINITIVE_BATCH_RETRIEVED: "fact:definitive-batch-retrieved",
   COUNT_RETRIEVED: "fact:count-retrieved",
   ERROR: "fact:error",
 } as const;

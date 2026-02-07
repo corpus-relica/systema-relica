@@ -3,10 +3,17 @@
 # =============================================================================
 # START PRISM SERVICE LOCALLY
 # =============================================================================
-# Starts the Prism system management service on port 3005 with local environment configuration
+# Starts the Prism service on port 3005 with local environment configuration
 
-echo "🔮 Starting Prism system management service locally..."
+echo "🔮 Starting Prism service locally..."
 echo ""
+
+# Check if databases are running
+if ! docker ps | grep -q postgres; then
+  echo "❌ PostgreSQL container not running. Start databases first:"
+  echo "   ./scripts/start-databases.sh"
+  exit 1
+fi
 
 # Navigate to prism directory
 cd packages/prism
@@ -14,19 +21,12 @@ cd packages/prism
 # Set service-specific environment variables
 export PORT=3005
 export NODE_ENV=development
-
-# Database connection settings for Neo4j and Redis
-export NEO4J_HOST=localhost
-export NEO4J_PORT=7687
-export NEO4J_USER=neo4j
-export NEO4J_PASSWORD=password
-
-export REDIS_URL=redis://localhost:6379
-export REDIS_PASSWORD=redis
+export ARCHIVIST_HOST=localhost
+export ARCHIVIST_PORT=3000
+export ARCHIVIST_URL=http://localhost:3000
 
 echo "🚀 Starting Prism on http://localhost:3005"
-echo "🔗 Connected to Neo4j on localhost:7687"
-echo "🔴 Connected to Redis on localhost:6379"
+echo "🔧 System initialization service ready"
 echo ""
 
 # Start the service

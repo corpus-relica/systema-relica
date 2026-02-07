@@ -63,6 +63,15 @@ export interface ValidationMessage {
 export interface QueryMessage {
   query: string;
   parameters?: any;
+  page?: number;
+  pageSize?: number;
+  filterOptions?: {
+    collections?: number[];
+    dateRange?: { start?: string; end?: string };
+    creators?: string[];
+    factTypes?: number[];
+    maxRecords?: number;
+  };
 }
 
 // Entity retrieval message types

@@ -1,0 +1,112 @@
+import { z } from 'zod';
+import { BaseRequestSchema, BaseResponseSchema } from '../../base';
+
+/**
+ * Pull API request payload schema.
+ * Allows arbitrary spec structures while enforcing a numeric root UID.
+ */
+export const PullFetchMessageSchema = z.object({
+  rootUid: z.number(),
+  spec: z.any(),
+});
+
+export type PullFetchMessage = z.infer<typeof PullFetchMessageSchema>;
+
+export const PullFetchRequestSchema = BaseRequestSchema.extend({
+  service: z.literal('archivist'),
+  action: z.literal('pull:fetch'),
+  payload: PullFetchMessageSchema,
+});
+
+export type PullFetchRequest = z.infer<typeof PullFetchRequestSchema>;
+
+export const PullFetchResponseSchema = BaseResponseSchema.extend({
+  data: z
+    .object({
+      result: z.any(),
+    })
+    .optional(),
+});
+
+export type PullFetchResponse = z.infer<typeof PullFetchResponseSchema>;
+
+/**
+ * Push API request payload schema.
+ * Allows arbitrary spec and payload structures while enforcing basic structure.
+ */
+export const PushScaffoldMessageSchema = z.object({
+  spec: z.any(),
+  payload: z.any(),
+  options: z.object({
+    useUidService: z.boolean().optional(),
+    placeholderStart: z.number().optional(),
+    placeholderEnd: z.number().optional(),
+    rootUid: z.number().optional(),
+  }).optional(),
+});
+
+export type PushScaffoldMessage = z.infer<typeof PushScaffoldMessageSchema>;
+
+export const PushScaffoldRequestSchema = BaseRequestSchema.extend({
+  service: z.literal('archivist'),
+  action: z.literal('push:scaffold'),
+  payload: PushScaffoldMessageSchema,
+});
+
+export type PushScaffoldRequest = z.infer<typeof PushScaffoldRequestSchema>;
+
+export const PushScaffoldResponseSchema = BaseResponseSchema.extend({
+  data: z
+    .object({
+      object: z.any(),
+      facts: z.array(z.any()),
+    })
+    .optional(),
+});
+
+export type PushScaffoldResponse = z.infer<typeof PushScaffoldResponseSchema>;
+
+/**
+ * Push Persist request payload schema.
+ * Takes fact drafts (typically from scaffold) and persists them to the database.
+ */
+export const PushPersistMessageSchema = z.object({
+  drafts: z.array(z.any()), // Array of PushFactDraft objects
+});
+
+export type PushPersistMessage = z.infer<typeof PushPersistMessageSchema>;
+
+export const PushPersistRequestSchema = BaseRequestSchema.extend({
+  service: z.literal('archivist'),
+  action: z.literal('push:persist'),
+  payload: PushPersistMessageSchema,
+});
+
+export type PushPersistRequest = z.infer<typeof PushPersistRequestSchema>;
+
+export const PushPersistResponseSchema = BaseResponseSchema.extend({
+  data: z
+    .object({
+      created: z.array(z.any()),
+      updated: z.array(z.any()),
+      failed: z.array(z.object({
+        fact: z.any(),
+        error: z.string(),
+      })),
+    })
+    .optional(),
+});
+
+export type PushPersistResponse = z.infer<typeof PushPersistResponseSchema>;
+
+export const PullActions = {
+  FETCH: 'pull:fetch',
+} as const;
+
+export const PushActions = {
+  SCAFFOLD: 'push:scaffold',
+  PERSIST: 'push:persist',
+} as const;
+
+export type PullActionType = (typeof PullActions)[keyof typeof PullActions];
+export type PushActionType = (typeof PushActions)[keyof typeof PushActions];

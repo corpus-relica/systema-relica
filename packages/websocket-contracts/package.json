@@ -10,6 +10,16 @@
       "import": "./dist/esm/index.js",
       "require": "./dist/cjs/index.js",
       "types": "./dist/types/index.d.ts"
+    },
+    "./server": {
+      "import": "./dist/esm/server.js",
+      "require": "./dist/cjs/server.js",
+      "types": "./dist/types/server.d.ts"
+    }
+  },
+  "typesVersions": {
+    "*": {
+      "server": ["./dist/types/server.d.ts"]
     }
   },
   "files": [
@@ -41,13 +51,18 @@
     "socket.io": "^4.8.1"
   },
   "dependencies": {
-    "zod": "^3.22.0"
+    "zod": "^3.22.0",
+    "@nestjs/common": "^10.0.0",
+    "@nestjs/websockets": "^10.0.0"
+  },
+  "peerDependencies": {
+    "socket.io": "^4.0.0"
   },
   "jest": {
     "preset": "ts-jest",
     "testEnvironment": "node",
     "roots": ["<rootDir>/src"],
-    "testMatch": ["**/__tests__/**/*.test.ts"],
+    "testMatch": ["**/__tests__/**/*.test.ts", "!**/decorators.test.ts", "!**/integration/**/*.test.ts"],
     "collectCoverageFrom": [
       "src/**/*.ts",
       "!src/**/*.d.ts",

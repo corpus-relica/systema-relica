@@ -44,7 +44,6 @@ Configuration is managed through environment variables loaded from the monorepo'
 - `APERTURE_URL`: Aperture service URL
 - `ARCHIVIST_URL`: Archivist service URL
 - `CLARITY_URL`: Clarity service URL
-- `DEFAULT_ENVIRONMENT_ID`: Default environment to load on startup
 
 ## Communication
 

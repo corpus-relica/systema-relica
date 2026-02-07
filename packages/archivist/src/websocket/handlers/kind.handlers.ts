@@ -8,7 +8,7 @@ import { KindMessage } from '../types/websocket.types';
 export class KindHandlers {
   constructor(
     private readonly kindService: KindService,
-    private readonly kindsService: KindsService
+    private readonly kindsService: KindsService,
   ) {}
 
   async handleKindGet(data: KindMessage, client: Socket) {
@@ -28,27 +28,29 @@ export class KindHandlers {
     const [skip, pageSize] = range;
 
     // Validate parameters
-    const validSortOrder = ['ASC', 'DESC'].includes(sortOrder?.toUpperCase()) 
-      ? sortOrder.toUpperCase() 
+    const validSortOrder = ['ASC', 'DESC'].includes(sortOrder?.toUpperCase())
+      ? sortOrder.toUpperCase()
       : 'ASC';
 
     const validSkip = Math.max(0, parseInt(skip) || 0);
     const validPageSize = Math.max(1, Math.min(100, parseInt(pageSize) || 10)); // Cap at 100
 
-    console.log(`Getting kinds list: field=${sortField}, order=${validSortOrder}, skip=${validSkip}, pageSize=${validPageSize}`);
+    console.log(
+      `Getting kinds list: field=${sortField}, order=${validSortOrder}, skip=${validSkip}, pageSize=${validPageSize}`,
+    );
 
     const result = await this.kindsService.getList(
       sortField || 'lh_object_name',
       validSortOrder,
       validSkip,
-      validPageSize
+      validPageSize,
     );
 
     // Transform response to match contract expectations
     // NOTE: Change 'data' to 'facts' to match Clojure implementation
     return {
       facts: result.data || [],
-      total: result.total || 0
+      total: result.total || 0,
     };
   }
 

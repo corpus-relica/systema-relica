@@ -1,0 +1,149 @@
+import React, { useState, useEffect } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { performSearch } from "../axiosInstance";
+import { useStores } from "../context/RootStoreContext";
+import { observer } from "mobx-react-lite";
+import { useDebounce } from "../utils";
+
+import Grid from "@mui/material/Grid";
+import IconButton from "@mui/material/IconButton";
+import SearchIcon from "@mui/icons-material/Search";
+import ArrowForwardIcon from "@mui/icons-material/ArrowForward";
+import ArrowBackIcon from "@mui/icons-material/ArrowBack";
+import Typography from "@mui/material/Typography";
+import TextField from "@mui/material/TextField";
+import Box from "@mui/material/Box";
+import Chip from "@mui/material/Chip";
+
+const ConstrainedMode: React.FC = observer(() => {
+  const rootStore = useStores();
+  const { pageSize, constraintUID, constraintLabel } = rootStore;
+  const [searchTerm, setSearchTerm] = useState(rootStore.initialQuery);
+  const debouncedSearchTerm = useDebounce(searchTerm, 250);
+  const [page, setPage] = useState(1);
+
+  // Create constraint filter object for the existing filter system
+  const constraintFilter = constraintUID ? { type: "constraint", uid: constraintUID } : undefined;
+
+  const { data: { facts, totalCount } = { facts: [], totalCount: 0 } } = useQuery({
+    queryKey: ["constrained-search", debouncedSearchTerm, page, constraintUID],
+    queryFn: () => {
+      if (searchTerm !== "") {
+        // Use injected search function if available, fallback to direct axios
+        if (rootStore.executeSearch) {
+          return rootStore.executeSearch(debouncedSearchTerm, {
+            page,
+            pageSize,
+            filter: constraintFilter
+          });
+        } else {
+          return performSearch(
+            debouncedSearchTerm,
+            page,
+            pageSize,
+            constraintFilter
+          );
+        }
+      }
+      return { facts: [], totalCount: 0 };
+    },
+    placeholderData: (previousData) => previousData,
+    enabled: !!constraintUID, // Only run query if constraint is provided
+  });
+
+  useEffect(() => {
+    rootStore.facts = facts;
+  }, [facts, rootStore]);
+
+  const handleSearchChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    setSearchTerm(event.target.value);
+    setPage(1); // Reset to first page on new search
+  };
+
+  const handleKeyPress = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "Enter") {
+      // Search is already triggered by debounced input
+    }
+  };
+
+  const incPage = () => {
+    if (page * pageSize < totalCount) {
+      setPage(page + 1);
+    }
+  };
+
+  const decPage = () => {
+    if (page > 1) {
+      setPage(page - 1);
+    }
+  };
+
+  // Show error state if constraint is missing
+  if (!constraintUID) {
+    return (
+      <Grid item xs={12}>
+        <Box sx={{ p: 2, bgcolor: 'error.light', borderRadius: 1 }}>
+          <Typography variant="body2" color="error">
+            Error: Constrained mode requires a constraintUID to be provided.
+          </Typography>
+        </Box>
+      </Grid>
+    );
+  }
+
+  return (
+    <>
+      {/* Constraint indicator */}
+      {constraintLabel && (
+        <Grid item xs={12}>
+          <Box sx={{ mb: 1 }}>
+            <Chip 
+              label={`Searching within: ${constraintLabel}`}
+              size="small"
+              variant="outlined"
+              color="primary"
+            />
+          </Box>
+        </Grid>
+      )}
+      
+      {/* Search field - minimal interface */}
+      <Grid item xs={12} sm={8}>
+        <TextField
+          fullWidth
+          value={searchTerm}
+          onChange={handleSearchChange}
+          onKeyPress={handleKeyPress}
+          placeholder="Search..."
+          InputProps={{
+            endAdornment: (
+              <IconButton>
+                <SearchIcon />
+              </IconButton>
+            ),
+          }}
+        />
+      </Grid>
+
+      {/* Pagination controls */}
+      <Grid item xs={12} sm={4}>
+        {totalCount > 0 && (
+          <Box display="flex" alignItems="center" justifyContent="flex-end">
+            <IconButton onClick={decPage} disabled={page === 1}>
+              <ArrowBackIcon />
+            </IconButton>
+            <Typography variant="body2" sx={{ mx: 1 }}>
+              {page * pageSize - (pageSize - 1)} -{" "}
+              {Math.min(page * pageSize, totalCount)} of {totalCount}
+            </Typography>
+            <IconButton onClick={incPage} disabled={page * pageSize >= totalCount}>
+              <ArrowForwardIcon />
+            </IconButton>
+          </Box>
+        )}
+      </Grid>
+    </>
+  );
+});
+
+export default ConstrainedMode;

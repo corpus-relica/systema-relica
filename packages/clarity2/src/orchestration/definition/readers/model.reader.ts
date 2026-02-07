@@ -1,0 +1,244 @@
+import { Injectable, Logger } from "@nestjs/common";
+import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
+import { EntityBaseService } from "../../../foundation/core/entity/entity-base.service";
+import { PhysicalObjectReader } from "../../../domains/physical-object/definition/physical-object.reader";
+import { PhysicalObjectIndividualReader } from "../../../domains/physical-object/individual/physical-object-individual.reader";
+import { AspectReader } from "../../../domains/aspect/definition/aspect.reader";
+import { AspectIndividualReader } from "../../../domains/aspect/individual/aspect-individual.reader";
+import { RoleReader } from "../../../domains/role/definition/role.reader";
+import { RelationReader } from "../../../domains/relation/definition/relation.reader";
+import { RelationIndividualReader } from "../../../domains/relation/individual/relation-individual.reader";
+import { OccurrenceReader } from "../../../domains/occurrence/definition/occurrence.reader";
+import { OccurrenceIndividualReader } from "../../../domains/occurrence/individual/occurrence-individual.reader";
+import { TypeDetector } from "../validation/type.detector";
+import { SemanticModel } from "../../../types/semantic-models";
+import { ENTITY_TYPES, ENTITY_CATEGORIES } from "../../../constants";
+
+/**
+ * ModelReader - Orchestrates read operations across domain readers
+ *
+ * This service routes model retrieval requests to the appropriate domain reader
+ * based on entity type and category detection. It replaces the former
+ * ModelRetrievalService with a cleaner orchestration pattern.
+ *
+ * Key responsibilities:
+ * - Type detection and routing
+ * - Cross-domain read coordination
+ * - Error handling and validation
+ */
+@Injectable()
+export class ModelReader {
+  private readonly logger = new Logger(ModelReader.name);
+
+  constructor(
+    private readonly archivistService: ArchivistService,
+    private readonly entityModelService: EntityBaseService,
+    private readonly physicalObjectReader: PhysicalObjectReader,
+    private readonly physicalObjectIndividualReader: PhysicalObjectIndividualReader,
+    private readonly aspectReader: AspectReader,
+    private readonly aspectIndividualReader: AspectIndividualReader,
+    private readonly roleReader: RoleReader,
+    private readonly relationReader: RelationReader,
+    private readonly relationIndividualReader: RelationIndividualReader,
+    private readonly occurrenceReader: OccurrenceReader,
+    private readonly occurrenceIndividualReader: OccurrenceIndividualReader,
+    private readonly typeDetector: TypeDetector,
+  ) {}
+
+  /**
+   * Retrieve a semantic model by UID
+   * Routes to the appropriate domain reader based on entity type and category
+   */
+  async readModel(
+    uid: number,
+  ): Promise<SemanticModel | { valid: false; error: string; uid: number }> {
+    try {
+      this.logger.debug(`Reading semantic model for UID: ${uid}`);
+
+      // 1. Get entity type and category directly
+      const entityType = await this.archivistService.getEntityType(uid);
+      const category = await this.archivistService.getEntityCategory(uid);
+
+      this.logger.debug(`Entity type: ${entityType}, category: ${category}`);
+
+      // 2. Route based on entity type and category
+      if (entityType === ENTITY_TYPES.KIND) {
+        return await this.routeKindModel(uid, category);
+      } else if (entityType === ENTITY_TYPES.INDIVIDUAL) {
+        return await this.routeIndividualModel(uid, category);
+      }
+
+      this.logger.warn(`Unknown entity type: ${entityType} for UID: ${uid}`);
+      return { valid: false, error: `Unknown entity type: ${entityType}`, uid };
+    } catch (error) {
+      this.logger.error(`Error reading semantic model for UID: ${uid}`, error);
+      return {
+        valid: false,
+        error: error.message || "Unknown error occurred",
+        uid,
+      };
+    }
+  }
+
+  /**
+   * Route KIND entity models to appropriate domain reader
+   */
+  private async routeKindModel(
+    uid: number,
+    category: string,
+  ): Promise<SemanticModel | { valid: false; error: string; uid: number }> {
+    switch (category) {
+      case ENTITY_CATEGORIES.PHYSICAL_OBJECT:
+        return await this.physicalObjectReader.retrieveKindOfPhysicalObjectModel(
+          uid,
+        );
+      case ENTITY_CATEGORIES.ASPECT:
+        return await this.aspectReader.retrieveKindOfAspectModel(uid);
+      case ENTITY_CATEGORIES.ROLE:
+        return await this.roleReader.retrieveKindOfRoleModel(uid);
+      case ENTITY_CATEGORIES.RELATION:
+        return await this.relationReader.retrieveKindOfRelationModel(uid);
+      case ENTITY_CATEGORIES.OCCURRENCE:
+        return await this.occurrenceReader.retrieveKindOfOccurrenceModel(uid);
+      case ENTITY_CATEGORIES.ANYTHING:
+        return await this.entityModelService.retrieveKindOfEntityModel(uid);
+      default:
+        this.logger.warn(`Unknown kind category: ${category} for UID: ${uid}`);
+        return {
+          valid: false,
+          error: `Unknown kind category: ${category}`,
+          uid,
+        };
+    }
+  }
+
+  /**
+   * Route INDIVIDUAL entity models to appropriate domain reader
+   */
+  private async routeIndividualModel(
+    uid: number,
+    category: string,
+  ): Promise<SemanticModel | { valid: false; error: string; uid: number }> {
+    switch (category) {
+      case ENTITY_CATEGORIES.PHYSICAL_OBJECT:
+        return await this.physicalObjectIndividualReader.retrieveIndividualPhysicalObjectModel(
+          uid,
+        );
+      case ENTITY_CATEGORIES.ASPECT:
+        return await this.aspectIndividualReader.retrieveIndividualAspectModel(uid);
+      // NOTE: Individual roles are intentionally omitted (as in original Clojure)
+      case ENTITY_CATEGORIES.RELATION:
+        return await this.relationIndividualReader.retrieveIndividualRelationModel(uid);
+      case ENTITY_CATEGORIES.OCCURRENCE:
+        return await this.occurrenceIndividualReader.retrieveIndividualOccurrenceModel(
+          uid,
+        );
+      default:
+        this.logger.warn(
+          `Unknown individual category: ${category} for UID: ${uid}`,
+        );
+        return {
+          valid: false,
+          error: `Unknown individual category: ${category}`,
+          uid,
+        };
+    }
+  }
+
+  /**
+   * Batch retrieval for multiple UIDs
+   */
+  async readModelBatch(uids: number[]): Promise<SemanticModel[]> {
+    this.logger.debug(`Reading semantic models for ${uids.length} UIDs`);
+
+    const models = await Promise.all(uids.map((uid) => this.readModel(uid)));
+
+    // Filter out invalid models
+    return models.filter(
+      (model) => !("valid" in model) || model.valid !== false,
+    ) as SemanticModel[];
+  }
+
+  /**
+   * Read models classified by a given classifier UID
+   * Returns all models that are classified by the specified classifier and its subtypes
+   */
+  async readClassifiedModels(
+    classificationUid: number,
+    collectionUid?: number,
+  ): Promise<SemanticModel[]> {
+    try {
+      this.logger.debug(
+        `Reading models classified by UID: ${classificationUid}${
+          collectionUid ? ` in collection ${collectionUid}` : ""
+        }`,
+      );
+
+      // Get all facts for instances classified by the given classification (recursively)
+      const classifiedFacts =
+        await this.archivistService.getClassifiedRecursive(classificationUid);
+
+      if (!classifiedFacts || classifiedFacts.length === 0) {
+        this.logger.debug(
+          `No models found for classification UID: ${classificationUid}`,
+        );
+        return [];
+      }
+
+      // Extract UIDs from the fact objects
+      // The facts have structure like: { lh_object_uid: number, ... }
+      const targetUids = classifiedFacts
+        .map((fact: any) => {
+          // Handle both direct UIDs and fact objects
+          if (typeof fact === "number") {
+            return fact;
+          } else if (fact && typeof fact.lh_object_uid === "number") {
+            return fact.lh_object_uid;
+          } else {
+            this.logger.warn(
+              `Unexpected fact structure: ${JSON.stringify(fact)}`,
+            );
+            return null;
+          }
+        })
+        .filter((uid): uid is number => uid !== null);
+
+      if (targetUids.length === 0) {
+        this.logger.debug("No valid UIDs extracted from classified facts");
+        return [];
+      }
+
+      // Filter by collection if specified
+      if (collectionUid) {
+        // TODO: Add collection filtering once collection service is available
+        this.logger.warn(
+          "Collection filtering not yet implemented for classified models",
+        );
+      }
+
+      // Read all the models
+      const models = await this.readModelBatch(targetUids);
+
+      return models;
+    } catch (error) {
+      this.logger.error(
+        `Error reading classified models for UID ${classificationUid}: ${error.message}`,
+        error.stack,
+      );
+      throw error;
+    }
+  }
+
+  /**
+   * Service lifecycle methods
+   */
+  start(): void {
+    this.logger.log("Initializing model reader...");
+    // Initialize any resources, connections, or state needed by the service
+  }
+
+  stop(): void {
+    this.logger.log("Shutting down model reader...");
+    // Clean up any resources, connections, or state used by the service
+  }
+}

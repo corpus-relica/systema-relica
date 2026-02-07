@@ -5,6 +5,7 @@ import {
   PrismActions,
   PrismEvents,
   SetupStatusBroadcastEvent,
+  PortalUserActions,
 } from '@relica/websocket-contracts';
 
 @Injectable()
@@ -19,6 +20,11 @@ export class PrismSocketClient extends BaseWebSocketClient {
     // Forward Prism setup status broadcast events to registered handlers
     this.socket.on(PrismEvents.SETUP_STATUS_UPDATE, (broadcastEvent: SetupStatusBroadcastEvent) => {
       this.emitToHandlers(PrismEvents.SETUP_STATUS_UPDATE, broadcastEvent);
+    });
+
+    // Forward Prism cache status broadcast events to registered handlers
+    this.socket.on(PrismEvents.CACHE_STATUS_UPDATE, (broadcastEvent: any) => {
+      this.emitToHandlers(PrismEvents.CACHE_STATUS_UPDATE, broadcastEvent);
     });
   }
 
@@ -47,6 +53,81 @@ export class PrismSocketClient extends BaseWebSocketClient {
   async resetSystem(): Promise<any> {
     const payload = {};
     return this.sendRequestMessage(PrismActions.RESET_SYSTEM, payload);
+  }
+
+  // =====================================================
+  // CACHE OPERATIONS
+  // =====================================================
+
+  async rebuildCache(): Promise<any> {
+    const payload = {};
+    return this.sendRequestMessage(PrismActions.REBUILD_CACHE, payload);
+  }
+
+  async getCacheStatus(): Promise<any> {
+    const payload = {};
+    return this.sendRequestMessage(PrismActions.GET_CACHE_STATUS, payload);
+  }
+
+  // =====================================================
+  // EXPORT OPERATIONS
+  // =====================================================
+
+  async startBulkExport(exportRequest: {
+    userId: number;
+    environmentId?: string;
+    criteria: {
+      collections?: number[];
+      dateRange?: {
+        start?: string;
+        end?: string;
+      };
+      creators?: string[];
+      factTypes?: number[];
+    };
+    options: {
+      format: 'csv' | 'excel';
+      includeMetadata: boolean;
+      maxRecords: number;
+      excelOptions?: {
+        includeCharts: boolean;
+        includeConditionalFormatting: boolean;
+        includeHyperlinks: boolean;
+      };
+    };
+  }): Promise<any> {
+    return this.sendRequestMessage(PortalUserActions.START_BULK_EXPORT, exportRequest);
+  }
+
+
+  async getExportCreators(exportRequest: {
+    userId: number;
+    environmentId?: string;
+  }): Promise<any> {
+    return this.sendRequestMessage(PortalUserActions.GET_EXPORT_CREATORS, exportRequest);
+  }
+
+  async getExportFactTypes(exportRequest: {
+    userId: number;
+    environmentId?: string;
+  }): Promise<any> {
+    return this.sendRequestMessage(PortalUserActions.GET_EXPORT_FACT_TYPES, exportRequest);
+  }
+
+  async getExportPreview(exportRequest: {
+    userId: number;
+    environmentId?: string;
+    criteria: any;
+  }): Promise<any> {
+    return this.sendRequestMessage(PortalUserActions.GET_EXPORT_PREVIEW, exportRequest);
+  }
+
+  async validateGelQuery(validationRequest: {
+    userId: number;
+    query: string;
+    estimatePerformance?: boolean;
+  }): Promise<any> {
+    return this.sendRequestMessage(PortalUserActions.VALIDATE_GEL_QUERY, validationRequest);
   }
 
   // Connection utilities inherited from BaseWebSocketClient

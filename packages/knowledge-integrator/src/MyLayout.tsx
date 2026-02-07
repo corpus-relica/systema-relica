@@ -10,13 +10,13 @@ import Chat from "./components/Chat";
 import { useStores } from "./context/RootStoreContext";
 import { authProvider } from "./authProvider";
 import { loadUserEnvironment, resolveUIDs } from "./PortalClient";
-import { PortalSystemEvents } from "@relica/websocket-contracts";
+import { PortalSystemEvents, PrismEvents } from "@relica/websocket-contracts";
 
 const replHeight = "40vh"; // Adjust as needed
 const chatHeight = "50vh"; // Adjust as needed
 
 import { PortalUserActions } from "@relica/websocket-contracts";
-import { portalSocket, initializeWebSocket  } from "./socket";
+import { portalSocket, initializeWebSocket } from "./socket";
 
 // const memStore = localStorageStore();
 
@@ -35,7 +35,7 @@ export const MyLayout = observer((props: any) => {
 
   console.log("vvvv - ROOT STORE vvvv:");
   console.log(rootStore);
-  const { factDataStore, authStore, nousDataStore } = rootStore;
+  const { factDataStore, authStore, nousDataStore, prismStore } = rootStore;
 
   const [replOpen, setReplOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
@@ -45,6 +45,8 @@ export const MyLayout = observer((props: any) => {
 
   const [selectedNode, setSelectedNode] = useStore("selectedNode", null);
   const [selectedEdge, setSelectedEdge] = useStore("selectedEdge", null);
+  const [selectedNodes, setSelectedNodes] = useStore("selectedNodes", []);
+  const [selectedEdges, setSelectedEdges] = useStore("selectedEdges", []);
 
   const socketInitialized = React.useRef(false);
 
@@ -100,7 +102,7 @@ export const MyLayout = observer((props: any) => {
       };
 
       const onClientRegistered = (d) => {
-        console.log("CLIENT REGISTERED?", d)
+        console.log("CLIENT REGISTERED?", d);
         if (d.clientId) {
           // portalSocket.clientId = d.clientId;
           // Clean up the one-time listener
@@ -145,14 +147,20 @@ export const MyLayout = observer((props: any) => {
     };
 
     const onSelectFact = (d) => {
-      setSelectedNode(null);
+      // setSelectedNode(null);
       setSelectedEdge(d.uid);
       // memStore.setItem("selectedNode", null);
       // memStore.setItem("selectedEdge", d.uid);
     };
 
+    const onDeselectFact = (d) => {
+      // setSelectedNode(null);
+      setSelectedEdge(null);
+      // memStore.setItem("selectedNode", null);
+      // memStore.setItem("selectedEdge", d.uid);
+    };
+
     const onAddFacts = (d) => {
-      console.log("Adding facts:", d.facts);
       factDataStore.addFacts(d.facts);
     };
 
@@ -211,6 +219,16 @@ export const MyLayout = observer((props: any) => {
       nousDataStore.addMessage("assistant", d.response);
     };
 
+    const onCacheStatusUpdate = (d: any) => {
+      console.log("🔄 PRISM CACHE STATUS UPDATE received in MyLayout:", d);
+      if (d && d.data) {
+        prismStore.updateCacheStatus(d.data);
+      } else if (d) {
+        // Handle case where data is directly in the event
+        prismStore.updateCacheStatus(d);
+      }
+    };
+
     const initializeEnvironment = async () => {
       try {
         // First ensure socket connection and client registration
@@ -222,11 +240,7 @@ export const MyLayout = observer((props: any) => {
         // Then proceed with environment setup
         await establishCats();
         const foo = await authProvider.getIdentity();
-        console.log(
-          "vvvv - MUTHERFUCKING IDENTITY vvvv:",
-          foo,
-          authStore.userId
-        );
+        console.log("vvvv - IDENTITY vvvv:", foo, authStore.userId);
         console.log("vvvv - USER ID vvvv:");
 
         const env = await loadUserEnvironment(foo.id as number);
@@ -246,11 +260,17 @@ export const MyLayout = observer((props: any) => {
     portalSocket.on("disconnect", onDisconnect);
 
     portalSocket.on(PortalSystemEvents.SELECTED_ENTITY, onSelectEntity);
-    // ccSocket.on("system:selectedFact", onSelectFact);
     portalSocket.on(PortalSystemEvents.SELECTED_NONE, onNoneSelected);
+
+    portalSocket.on(PortalSystemEvents.SELECTED_FACT, onSelectFact);
+    portalSocket.on(PortalSystemEvents.DESELECTED_FACT, onDeselectFact);
+
     portalSocket.on(PortalSystemEvents.LOADED_FACTS, onAddFacts);
     portalSocket.on(PortalSystemEvents.UNLOADED_FACTS, onRemFacts);
     portalSocket.on(PortalSystemEvents.NOUS_CHAT_RESPONSE, onFinalAnswer);
+    
+    // Prism event listeners
+    portalSocket.on(PrismEvents.CACHE_STATUS_UPDATE, onCacheStatusUpdate);
     // ccSocket.on("system:loadedModels", onAddModels);
     // ccSocket.on("system:unloadedModels", onRemModels);
     // ccSocket.on("system:updateCategoryDescendantsCache", establishCats);
@@ -267,6 +287,9 @@ export const MyLayout = observer((props: any) => {
       portalSocket.off(PortalSystemEvents.LOADED_FACTS, onAddFacts);
       portalSocket.off(PortalSystemEvents.UNLOADED_FACTS, onRemFacts);
       portalSocket.off(PortalSystemEvents.NOUS_CHAT_RESPONSE, onFinalAnswer);
+      
+      // Prism event cleanup
+      portalSocket.off(PrismEvents.CACHE_STATUS_UPDATE, onCacheStatusUpdate);
     };
   }, []);
 

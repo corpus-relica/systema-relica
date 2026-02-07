@@ -18,11 +18,24 @@ interface FactTableProps {
   };
   initialQuery?: string;
   showModeToggle?: boolean;
-  mode?: "search" | "query";
+  mode?: "search" | "query" | "constrained";
+  constraintUID?: number;
+  constraintLabel?: string;
   height?: string | number;
   autoload?: boolean;
   readonly?: boolean;
   token?: string;
+  executeQuery?: (query: string, options?: {
+    page?: number;
+    pageSize?: number;
+  }) => Promise<any>;
+  validateQuery?: (query: string) => Promise<any>;
+  executeSearch?: (searchTerm: string, options?: {
+    page?: number;
+    pageSize?: number;
+    filter?: any;
+  }) => Promise<any>;
+  getCollections?: () => Promise<any>;
 }
 
 const FactTable: React.FC<FactTableProps> = ({
@@ -31,19 +44,38 @@ const FactTable: React.FC<FactTableProps> = ({
   initialQuery = "",
   showModeToggle = false,
   mode = "search",
+  constraintUID,
+  constraintLabel,
   height = "100%",
   autoload = false,
   readonly = false,
   token,
+  executeQuery,
+  validateQuery,
+  executeSearch,
+  getCollections,
 }) => {
   React.useEffect(() => {
     updateAxiosInstance(token);
   }, [token]);
 
+  // Validate constrained mode setup
+  React.useEffect(() => {
+    if (mode === "constrained" && !constraintUID) {
+      console.warn("FactTable: constraintUID is required when mode is 'constrained'");
+    }
+  }, [mode, constraintUID]);
+
   rootStore.filter = filter;
   rootStore.initialQuery = initialQuery;
   rootStore.mode = mode;
+  rootStore.constraintUID = constraintUID;
+  rootStore.constraintLabel = constraintLabel;
   rootStore.token = token;
+  rootStore.executeQuery = executeQuery;
+  rootStore.validateQuery = validateQuery;
+  rootStore.executeSearch = executeSearch;
+  rootStore.getCollections = getCollections;
 
   return (
     <RootStoreContext.Provider value={rootStore}>
