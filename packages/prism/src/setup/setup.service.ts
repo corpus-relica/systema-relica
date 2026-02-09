@@ -316,6 +316,7 @@ export class SetupService implements OnModuleInit {
         password: userCredentials.password,
         first_name: "Admin",
         last_name: "User",
+        is_admin: true,
       });
 
       // Create user settings entry for the admin user
