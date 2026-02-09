@@ -6,6 +6,7 @@ export interface AuthenticatedRequest extends Request {
   user?: {
     userId: string;
     jwt: string;
+    isAdmin?: boolean;
   };
 }
 
@@ -34,6 +35,7 @@ export class AuthMiddleware implements NestMiddleware {
       req.user = {
         userId: validationResult.user.id,
         jwt: jwt,
+        isAdmin: validationResult.user.admin || false,
       };
       
       next();
