@@ -40,6 +40,7 @@ import { retrieveEnvironment } from "./CCClient";
 import { MyLayout } from "./MyLayout";
 import Graph from "./pages/Graph";
 import Settings from "./pages/Settings";
+import Users from "./pages/Users";
 import Modelling from "./pages/Modelling/";
 import Collections from "./pages/Collections";
 import Workflows from "./pages/Workflows";
@@ -259,6 +260,7 @@ export const App = () => {
           <Route path="/collections" element={<Collections />} />
           <Route path="/workflows" element={<Workflows />} />
           <Route path="/settings" element={<Settings />} />
+          <Route path="/users" element={<Users />} />
         </CustomRoutes>
       </Admin>
 
