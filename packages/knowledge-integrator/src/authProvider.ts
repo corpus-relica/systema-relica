@@ -1,5 +1,6 @@
 import { AuthProvider, HttpError } from "react-admin";
 import { checkAuthenticationStatus } from "./PortalClient";
+import rootStore from "./stores/RootStore";
 
 export const getAuthToken = () => {
   const token = localStorage.getItem("access_token");
@@ -33,18 +34,17 @@ export const authProvider: AuthProvider = {
 
     localStorage.setItem("access_token", token);
     localStorage.setItem("user", JSON.stringify(user));
+    rootStore.authStore.setAuthenticated(true, user, token);
     return Promise.resolve(result);
   },
   logout: () => {
-    localStorage.removeItem("access_token");
-    localStorage.removeItem("user");
+    rootStore.authStore.clearAuth();
     return Promise.resolve();
   },
   checkError: (error) => {
     const status = error.status;
     if (status === 401 || status === 403) {
-      localStorage.removeItem("access_token");
-      localStorage.removeItem("user");
+      rootStore.authStore.clearAuth();
       return Promise.reject();
     }
     return Promise.resolve();

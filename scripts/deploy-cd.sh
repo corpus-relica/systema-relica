@@ -58,7 +58,12 @@ if ! command -v docker &> /dev/null; then
 fi
 echo "  Docker:  $(docker --version | awk '{print $3}' | tr -d ',')"
 
-if [ ! -f ".env.stage" ]; then
+if [ -f ".env.stage" ]; then
+  echo "  Loading environment from .env.stage"
+  set -a
+  source .env.stage
+  set +a
+else
   echo "WARNING: .env.stage not found. Services may use default values."
   echo "  Place .env.stage on the droplet: scp .env.stage root@<ip>:$DEPLOY_DIR/"
 fi

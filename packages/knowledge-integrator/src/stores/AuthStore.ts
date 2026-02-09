@@ -6,6 +6,7 @@ interface User {
   fullName?: string;
   email?: string;
   avatar?: string;
+  is_admin?: boolean;
 }
 
 class AuthStore {
@@ -91,6 +92,10 @@ class AuthStore {
   // get user() {
   //   return this.user;
   // }
+
+  get isAdmin() {
+    return this.user?.is_admin || false;
+  }
 
   get userId() {
     return this.user?.id || '';

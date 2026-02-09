@@ -38,6 +38,7 @@ export class AuthGuard implements CanActivate {
       request.user = {
         userId: validationResult.user.id,
         jwt: jwt,
+        isAdmin: validationResult.user.admin || false,
       };
       
       return true;

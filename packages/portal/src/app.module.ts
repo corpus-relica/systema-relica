@@ -3,6 +3,7 @@ import { ConfigModule } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { PortalGateway } from './gateways/portal.gateway';
 import { SharedModule } from './shared/shared.module';
+import { AdminModule } from './admin/admin.module';
 import { AuthModule } from './auth/auth.module';
 import { EntitiesModule } from './entities/entities.module';
 import { EnvironmentModule } from './environment/environment.module';
@@ -22,6 +23,7 @@ import { AuthGuard } from './shared/guards/auth.guard';
       envFilePath: ['../../.env', '../../.env.local'],
     }),
     SharedModule,
+    AdminModule,
     AuthModule,
     EntitiesModule,
     EnvironmentModule,

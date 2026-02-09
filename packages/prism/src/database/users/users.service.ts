@@ -35,6 +35,7 @@ export class UsersService {
     password: string;
     first_name: string;
     last_name: string;
+    is_admin?: boolean;
   }): Promise<User> {
     const saltRounds = 12;
     const password_hash = await bcrypt.hash(userData.password, saltRounds);

@@ -35,12 +35,31 @@ export class UsersService {
     });
   }
 
+  async findAll(): Promise<Omit<User, 'password_hash'>[]> {
+    const users = await this.usersRepository.find({
+      select: [
+        'id',
+        'username',
+        'email',
+        'first_name',
+        'last_name',
+        'created_at',
+        'updated_at',
+        'last_login',
+        'is_active',
+        'is_admin',
+      ],
+    });
+    return users;
+  }
+
   async create(userData: {
     email: string;
     username: string;
     password: string;
     first_name: string;
     last_name: string;
+    is_admin?: boolean;
   }): Promise<User> {
     const saltRounds = 12;
     const password_hash = await bcrypt.hash(userData.password, saltRounds);
@@ -62,6 +81,10 @@ export class UsersService {
     await this.usersRepository.update(id, {
       last_login: new Date(),
     });
+  }
+
+  async delete(id: number): Promise<void> {
+    await this.usersRepository.delete(id);
   }
 
   async verifyPassword(password: string, hash: string): Promise<boolean> {

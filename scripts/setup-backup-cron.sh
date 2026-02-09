@@ -64,7 +64,7 @@ CRON_CMD="$CRON_SCHEDULE $BACKUP_SCRIPT --dir $BACKUP_DIR --keep $KEEP_COUNT >> 
 
 # Install cron job (idempotent - removes existing entry first)
 CRON_MARKER="# systema-relica-backup"
-(crontab -l 2>/dev/null | grep -v "$CRON_MARKER" | grep -v "backup-postgres.sh"; echo "$CRON_CMD $CRON_MARKER") | crontab -
+( (crontab -l 2>/dev/null || true) | grep -v "$CRON_MARKER" | grep -v "backup-postgres.sh"; echo "$CRON_CMD $CRON_MARKER" ) | crontab -
 
 echo "Cron job installed:"
 echo "  $CRON_CMD"
