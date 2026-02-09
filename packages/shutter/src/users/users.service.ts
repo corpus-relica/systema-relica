@@ -83,6 +83,10 @@ export class UsersService {
     });
   }
 
+  async delete(id: number): Promise<void> {
+    await this.usersRepository.delete(id);
+  }
+
   async verifyPassword(password: string, hash: string): Promise<boolean> {
     return bcrypt.compare(password, hash);
   }

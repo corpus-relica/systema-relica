@@ -18,11 +18,18 @@ import {
   Paper,
   Checkbox,
   FormControlLabel,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogContentText,
+  DialogActions,
+  IconButton,
 } from "@mui/material";
 import { Title } from "react-admin";
 import Button from "@mui/material/Button";
 import AddIcon from "@mui/icons-material/Add";
 import RefreshIcon from "@mui/icons-material/Refresh";
+import DeleteIcon from "@mui/icons-material/Delete";
 
 import { observer } from "mobx-react-lite";
 import { useStores } from "../context/RootStoreContext";
@@ -56,6 +63,10 @@ const Users = observer(() => {
   const [lastName, setLastName] = useState("");
   const [isAdmin, setIsAdmin] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
+
+  // Delete confirmation state
+  const [deleteTarget, setDeleteTarget] = useState<UserRecord | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   // Snackbar state
   const [snackbarOpen, setSnackbarOpen] = useState(false);
@@ -162,6 +173,42 @@ const Users = observer(() => {
     }
   };
 
+  const handleDeleteUser = async () => {
+    if (!authStore.token || !deleteTarget) return;
+
+    setIsDeleting(true);
+    try {
+      const response = await fetch(
+        `${PORTAL_URL}/admin/users/${deleteTarget.id}`,
+        {
+          method: "DELETE",
+          headers: {
+            Authorization: `Bearer ${authStore.token}`,
+            "Content-Type": "application/json",
+          },
+        }
+      );
+
+      if (response.ok) {
+        showSnackbar(`User "${deleteTarget.username}" deleted`, "success");
+        await loadUsers();
+      } else if (response.status === 403) {
+        showSnackbar("Administrator access required", "error");
+      } else {
+        const errorData = await response.json().catch(() => null);
+        showSnackbar(
+          errorData?.message || `Failed to delete user (${response.status})`,
+          "error"
+        );
+      }
+    } catch (error) {
+      showSnackbar("Error deleting user", "error");
+    } finally {
+      setIsDeleting(false);
+      setDeleteTarget(null);
+    }
+  };
+
   if (!authStore.isAdmin) {
     return (
       <Box>
@@ -214,6 +261,7 @@ const Users = observer(() => {
                     <TableCell>Name</TableCell>
                     <TableCell>Admin</TableCell>
                     <TableCell>Created</TableCell>
+                    <TableCell>Actions</TableCell>
                   </TableRow>
                 </TableHead>
                 <TableBody>
@@ -237,6 +285,16 @@ const Users = observer(() => {
                         {user.created_at
                           ? new Date(user.created_at).toLocaleDateString()
                           : "—"}
+                      </TableCell>
+                      <TableCell>
+                        <IconButton
+                          size="small"
+                          color="error"
+                          onClick={() => setDeleteTarget(user)}
+                          title="Delete user"
+                        >
+                          <DeleteIcon fontSize="small" />
+                        </IconButton>
                       </TableCell>
                     </TableRow>
                   ))}
@@ -320,6 +378,30 @@ const Users = observer(() => {
           </Box>
         </CardContent>
       </Card>
+
+      {/* Delete Confirmation Dialog */}
+      <Dialog open={!!deleteTarget} onClose={() => setDeleteTarget(null)}>
+        <DialogTitle>Delete User</DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            Are you sure you want to delete user "{deleteTarget?.username}"? This
+            action cannot be undone.
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setDeleteTarget(null)} disabled={isDeleting}>
+            Cancel
+          </Button>
+          <Button
+            onClick={handleDeleteUser}
+            color="error"
+            variant="contained"
+            disabled={isDeleting}
+          >
+            {isDeleting ? "Deleting..." : "Delete"}
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       {/* Snackbar */}
       <Snackbar

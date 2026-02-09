@@ -192,6 +192,23 @@ export class ShutterRestClientService {
     }
   }
 
+  async deleteUser(id: number, adminToken: string): Promise<any> {
+    try {
+      const config: AxiosRequestConfig = {
+        headers: {
+          Authorization: `Bearer ${adminToken}`,
+        },
+      };
+      const response = await firstValueFrom(
+        this.httpService.delete(`${this.baseUrl}/api/users/${id}`, config)
+      );
+      return response.data;
+    } catch (error) {
+      this.logger.error('Failed to delete user', error);
+      throw new Error('Failed to delete user');
+    }
+  }
+
   async listUsers(adminToken: string): Promise<any> {
     try {
       const config: AxiosRequestConfig = {

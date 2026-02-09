@@ -2,7 +2,9 @@ import {
   Controller,
   Get,
   Post,
+  Delete,
   Body,
+  Param,
   ForbiddenException,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
@@ -40,5 +42,14 @@ export class AdminController {
       throw new ForbiddenException('Admin access required');
     }
     return this.shutterClient.createUser(body, user.jwt);
+  }
+
+  @Delete(':id')
+  @ApiOperation({ summary: 'Delete a user (admin only)' })
+  async deleteUser(@User() user: any, @Param('id') id: string) {
+    if (!user.isAdmin) {
+      throw new ForbiddenException('Admin access required');
+    }
+    return this.shutterClient.deleteUser(Number(id), user.jwt);
   }
 }

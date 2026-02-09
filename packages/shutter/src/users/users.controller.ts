@@ -2,9 +2,12 @@ import {
   Controller,
   Get,
   Post,
+  Delete,
   Body,
+  Param,
   UseGuards,
   ConflictException,
+  NotFoundException,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { IsString, IsEmail, IsOptional, IsBoolean } from 'class-validator';
@@ -67,5 +70,18 @@ export class UsersController {
     const user = await this.usersService.create(createUserDto);
     const { password_hash, ...result } = user;
     return result;
+  }
+
+  @UseGuards(AdminGuard)
+  @Delete(':id')
+  @ApiOperation({ summary: 'Delete a user (admin only)' })
+  @ApiBearerAuth()
+  async delete(@Param('id') id: string) {
+    const user = await this.usersService.findById(Number(id));
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+    await this.usersService.delete(Number(id));
+    return { message: 'User deleted' };
   }
 }
