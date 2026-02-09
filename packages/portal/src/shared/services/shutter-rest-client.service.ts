@@ -169,10 +169,12 @@ export class ShutterRestClientService {
   }
 
   async createUser(userData: {
+    email: string;
     username: string;
     password: string;
-    email?: string;
-    role?: string;
+    first_name: string;
+    last_name: string;
+    is_admin?: boolean;
   }, adminToken: string): Promise<any> {
     try {
       const config: AxiosRequestConfig = {
@@ -181,12 +183,29 @@ export class ShutterRestClientService {
         },
       };
       const response = await firstValueFrom(
-        this.httpService.post(`${this.baseUrl}/users`, userData, config)
+        this.httpService.post(`${this.baseUrl}/api/users`, userData, config)
       );
       return response.data;
     } catch (error) {
       this.logger.error('Failed to create user', error);
       throw new Error('Failed to create user');
+    }
+  }
+
+  async listUsers(adminToken: string): Promise<any> {
+    try {
+      const config: AxiosRequestConfig = {
+        headers: {
+          Authorization: `Bearer ${adminToken}`,
+        },
+      };
+      const response = await firstValueFrom(
+        this.httpService.get(`${this.baseUrl}/api/users`, config)
+      );
+      return response.data;
+    } catch (error) {
+      this.logger.error('Failed to list users', error);
+      throw new Error('Failed to list users');
     }
   }
 }
