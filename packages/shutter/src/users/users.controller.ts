@@ -5,8 +5,10 @@ import {
   Delete,
   Body,
   Param,
+  Request,
   UseGuards,
   ConflictException,
+  ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
@@ -76,7 +78,10 @@ export class UsersController {
   @Delete(':id')
   @ApiOperation({ summary: 'Delete a user (admin only)' })
   @ApiBearerAuth()
-  async delete(@Param('id') id: string) {
+  async delete(@Request() req, @Param('id') id: string) {
+    if (Number(id) === req.user.userId) {
+      throw new ForbiddenException('Cannot delete your own account');
+    }
     const user = await this.usersService.findById(Number(id));
     if (!user) {
       throw new NotFoundException('User not found');

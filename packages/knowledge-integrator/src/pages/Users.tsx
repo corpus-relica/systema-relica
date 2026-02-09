@@ -291,7 +291,12 @@ const Users = observer(() => {
                           size="small"
                           color="error"
                           onClick={() => setDeleteTarget(user)}
-                          title="Delete user"
+                          disabled={String(user.id) === String(authStore.user?.id)}
+                          title={
+                            String(user.id) === String(authStore.user?.id)
+                              ? "Cannot delete your own account"
+                              : "Delete user"
+                          }
                         >
                           <DeleteIcon fontSize="small" />
                         </IconButton>
