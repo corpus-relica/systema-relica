@@ -59,8 +59,8 @@ export const getSetupStatus = async (retries = 3): Promise<SetupStatus> => {
         !getAuthToken()
       ) {
         try {
-          const { token } = await getGuestToken();
-          localStorage.setItem("access_token", token);
+          const { access_token } = await getGuestToken();
+          localStorage.setItem("access_token", access_token);
           // Retry the request with the guest token
           const response = await PortalAxiosInstance.get(
             "/api/prism/setup/status"
@@ -140,7 +140,7 @@ export const createAdminUser = async (
 
 export const getGuestToken = async (
   retries = 3
-): Promise<{ token: string }> => {
+): Promise<{ access_token: string }> => {
   // Create a fresh axios instance without auth interceptor for guest token
   const guestAxios = axios.create({
     baseURL: import.meta.env.VITE_PORTAL_API_URL || "http://localhost:2204",

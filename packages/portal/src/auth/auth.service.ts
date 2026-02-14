@@ -9,16 +9,8 @@ export class AuthService {
     return this.shutterClient.authenticate(username, password);
   }
 
-  async refreshToken(refreshToken: string) {
-    return this.shutterClient.refreshToken(refreshToken);
-  }
-
   async getGuestToken() {
     return this.shutterClient.getGuestToken();
-  }
-
-  async logout(token: string) {
-    return this.shutterClient.logout(token);
   }
 
   async validateToken(token: string) {

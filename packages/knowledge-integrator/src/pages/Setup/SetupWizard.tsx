@@ -157,15 +157,15 @@ const SetupWizard: React.FC<SetupWizardProps> = ({ onSetupComplete }) => {
     if (guestTokenObtained) return;
 
     try {
-      const { token } = await withRetry(() => getGuestToken(), {
+      const { access_token } = await withRetry(() => getGuestToken(), {
         maxRetries: 2,
         baseDelay: 1000,
       });
 
-      localStorage.setItem("access_token", token);
+      localStorage.setItem("access_token", access_token);
 
       // Initialize WebSocket connection with guest token
-      await initializeWebSocket(token);
+      await initializeWebSocket(access_token);
 
       setGuestTokenObtained(true);
     } catch (err) {

@@ -30,11 +30,11 @@ export const authProvider: AuthProvider = {
 
     const result = await response.json();
 
-    const { token, user } = result;
+    const { access_token, user } = result;
 
-    localStorage.setItem("access_token", token);
+    localStorage.setItem("access_token", access_token);
     localStorage.setItem("user", JSON.stringify(user));
-    rootStore.authStore.setAuthenticated(true, user, token);
+    rootStore.authStore.setAuthenticated(true, user, access_token);
     return Promise.resolve(result);
   },
   logout: () => {

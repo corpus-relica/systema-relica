@@ -9,7 +9,8 @@ export interface LoginDto {
 }
 
 export interface LoginResponse {
-  token: string;
+  access_token: string;
+  token_type: string;
   user: {
     id: number;
     username: string;
@@ -56,7 +57,8 @@ export class AuthService {
     });
 
     return {
-      token,
+      access_token: token,
+      token_type: 'Bearer',
       user: {
         id: user.id,
         username: user.username,
@@ -102,7 +104,8 @@ export class AuthService {
     });
 
     return {
-      token,
+      access_token: token,
+      token_type: 'Bearer',
       user: {
         id: "guest",
         username: "guest",

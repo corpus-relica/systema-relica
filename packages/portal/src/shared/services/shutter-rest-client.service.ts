@@ -20,7 +20,7 @@ export class ShutterRestClientService {
 
   async authenticate(username: string, password: string): Promise<{
     access_token: string;
-    refresh_token: string;
+    token_type: string;
     user: any;
   }> {
     try {
@@ -103,23 +103,6 @@ export class ShutterRestClientService {
     }
   }
 
-  async refreshToken(refreshToken: string): Promise<{
-    access_token: string;
-    refresh_token: string;
-  }> {
-    try {
-      const response = await firstValueFrom(
-        this.httpService.post(`${this.baseUrl}/auth/refresh`, {
-          refresh_token: refreshToken,
-        })
-      );
-      return response.data;
-    } catch (error) {
-      this.logger.error('Token refresh failed', error);
-      throw new Error('Token refresh failed');
-    }
-  }
-
   async getGuestToken(): Promise<{
     access_token: string;
     token_type: string;
@@ -132,22 +115,6 @@ export class ShutterRestClientService {
     } catch (error) {
       this.logger.error('Guest token request failed', error);
       throw new Error('Guest token request failed');
-    }
-  }
-
-  async logout(token: string): Promise<void> {
-    try {
-      const config: AxiosRequestConfig = {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      };
-      await firstValueFrom(
-        this.httpService.post(`${this.baseUrl}/auth/logout`, {}, config)
-      );
-    } catch (error) {
-      this.logger.error('Logout failed', error);
-      throw new Error('Logout failed');
     }
   }
 
