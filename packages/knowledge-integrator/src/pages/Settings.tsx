@@ -56,6 +56,7 @@ import {
   ListTokensResponse,
 } from "@relica/types";
 import { portalWs } from "../socket";
+import { authFetch } from "../utils/authFetch";
 import {
   PortalUserActions,
   PrismActions,
@@ -534,13 +535,7 @@ const Settings = observer(() => {
 
     setIsLoadingTokens(true);
     try {
-      const response = await fetch(`http://localhost:3004/api/tokens`, {
-        method: "GET",
-        headers: {
-          Authorization: `Bearer ${authStore.token}`,
-          "Content-Type": "application/json",
-        },
-      });
+      const response = await authFetch(`http://localhost:3004/api/tokens`);
 
       if (response.ok) {
         const data: ListTokensResponse = await response.json();
@@ -567,12 +562,8 @@ const Settings = observer(() => {
     }
 
     try {
-      const response = await fetch(`http://localhost:3004/api/tokens/create`, {
+      const response = await authFetch(`http://localhost:3004/api/tokens/create`, {
         method: "POST",
-        headers: {
-          Authorization: `Bearer ${authStore.token}`,
-          "Content-Type": "application/json",
-        },
         body: JSON.stringify({ name: newTokenName.trim() }),
       });
 
@@ -597,15 +588,9 @@ const Settings = observer(() => {
     if (!authStore.token) return;
 
     try {
-      const response = await fetch(
+      const response = await authFetch(
         `http://localhost:3004/api/tokens/${tokenId}`,
-        {
-          method: "DELETE",
-          headers: {
-            Authorization: `Bearer ${authStore.token}`,
-            "Content-Type": "application/json",
-          },
-        }
+        { method: "DELETE" }
       );
 
       if (response.ok) {

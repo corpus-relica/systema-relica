@@ -33,6 +33,7 @@ import DeleteIcon from "@mui/icons-material/Delete";
 
 import { observer } from "mobx-react-lite";
 import { useStores } from "../context/RootStoreContext";
+import { authFetch } from "../utils/authFetch";
 
 interface UserRecord {
   id: number;
@@ -86,13 +87,7 @@ const Users = observer(() => {
 
     setIsLoadingUsers(true);
     try {
-      const response = await fetch(`${PORTAL_URL}/admin/users`, {
-        method: "GET",
-        headers: {
-          Authorization: `Bearer ${authStore.token}`,
-          "Content-Type": "application/json",
-        },
-      });
+      const response = await authFetch(`${PORTAL_URL}/admin/users`);
 
       if (response.ok) {
         const data = await response.json();
@@ -128,12 +123,8 @@ const Users = observer(() => {
 
     setIsCreating(true);
     try {
-      const response = await fetch(`${PORTAL_URL}/admin/users`, {
+      const response = await authFetch(`${PORTAL_URL}/admin/users`, {
         method: "POST",
-        headers: {
-          Authorization: `Bearer ${authStore.token}`,
-          "Content-Type": "application/json",
-        },
         body: JSON.stringify({
           username: username.trim(),
           email: email.trim(),
@@ -178,15 +169,9 @@ const Users = observer(() => {
 
     setIsDeleting(true);
     try {
-      const response = await fetch(
+      const response = await authFetch(
         `${PORTAL_URL}/admin/users/${deleteTarget.id}`,
-        {
-          method: "DELETE",
-          headers: {
-            Authorization: `Bearer ${authStore.token}`,
-            "Content-Type": "application/json",
-          },
-        }
+        { method: "DELETE" }
       );
 
       if (response.ok) {

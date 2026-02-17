@@ -16,4 +16,12 @@ export class AuthService {
   async validateToken(token: string) {
     return this.shutterClient.validateToken(token);
   }
+
+  async refreshToken(refreshToken: string) {
+    return this.shutterClient.refreshToken(refreshToken);
+  }
+
+  async logout(accessToken: string, refreshToken?: string) {
+    return this.shutterClient.logout(accessToken, refreshToken);
+  }
 }

@@ -4,20 +4,23 @@ import { AuthService } from './auth.service';
 import { UsersModule } from '../users/users.module';
 import { TokensModule } from '../tokens/tokens.module';
 import { JwtModule } from '@nestjs/jwt';
-import { jwtConstants } from './constants';
+import { jwtConstants, tokenConfig } from './constants';
 import { APP_GUARD } from '@nestjs/core';
 import { AuthGuard } from './auth.guard';
 import { ConfigModule } from '@nestjs/config';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { RefreshToken } from '../entities/refresh-token.entity';
 
 @Module({
   imports: [
     ConfigModule,
     UsersModule,
     TokensModule,
+    TypeOrmModule.forFeature([RefreshToken]),
     JwtModule.register({
       global: true,
       secret: jwtConstants.secret,
-      signOptions: { expiresIn: '24h' },
+      signOptions: { expiresIn: tokenConfig.accessTokenExpiresIn },
     }),
   ],
   controllers: [AuthController],

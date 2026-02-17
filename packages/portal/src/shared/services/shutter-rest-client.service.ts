@@ -20,7 +20,9 @@ export class ShutterRestClientService {
 
   async authenticate(username: string, password: string): Promise<{
     access_token: string;
+    refresh_token?: string;
     token_type: string;
+    expires_in: number;
     user: any;
   }> {
     try {
@@ -86,7 +88,7 @@ export class ShutterRestClientService {
         return {
           valid: true,
           user: {
-            id: response.data.user_id,
+            userId: response.data.user_id,
             tokenType: 'api',
             tokenId: response.data.token_id,
           },
@@ -115,6 +117,44 @@ export class ShutterRestClientService {
     } catch (error) {
       this.logger.error('Guest token request failed', error);
       throw new Error('Guest token request failed');
+    }
+  }
+
+  async refreshToken(refreshToken: string): Promise<any> {
+    try {
+      const response = await firstValueFrom(
+        this.httpService.post(`${this.baseUrl}/auth/refresh`, {
+          refresh_token: refreshToken,
+        })
+      );
+      return response.data;
+    } catch (error) {
+      if (error.response?.status === 401) {
+        throw new Error(error.response.data?.message || 'Invalid refresh token');
+      }
+      this.logger.error('Token refresh failed', error);
+      throw new Error('Token refresh failed');
+    }
+  }
+
+  async logout(accessToken: string, refreshToken?: string): Promise<any> {
+    try {
+      const config: AxiosRequestConfig = {
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+        },
+      };
+      const response = await firstValueFrom(
+        this.httpService.post(
+          `${this.baseUrl}/auth/logout`,
+          { refresh_token: refreshToken },
+          config,
+        )
+      );
+      return response.data;
+    } catch (error) {
+      this.logger.error('Logout failed', error);
+      throw new Error('Logout failed');
     }
   }
 

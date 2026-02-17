@@ -13,7 +13,7 @@ export class UserSettingsController {
 
   @Get()
   async getUserSettings(@Request() req) {
-    const userId = req.user.sub;
+    const userId = req.user.userId;
     const settings = await this.userSettingsService.getUserSettings(userId);
     
     return {
@@ -23,7 +23,7 @@ export class UserSettingsController {
 
   @Put()
   async updateUserSettings(@Request() req, @Body() updateDto: UpdateUserSettingsDto) {
-    const userId = req.user.sub;
+    const userId = req.user.userId;
     
     const settings: UserSettingsData = {};
     if (updateDto.default_collection_id !== undefined) {

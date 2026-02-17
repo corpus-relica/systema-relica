@@ -33,7 +33,7 @@ export class AuthMiddleware implements NestMiddleware {
       
       // Attach user info to request
       req.user = {
-        userId: validationResult.user.id,
+        userId: validationResult.user.userId,
         jwt: jwt,
         isAdmin: validationResult.user.admin || false,
       };

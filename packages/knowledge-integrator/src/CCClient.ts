@@ -1,37 +1,14 @@
 import axios from "axios";
-import { getAuthToken } from "./authProvider";
 import { portalWs } from "./socket";
 import { NOUSActions } from "@relica/websocket-contracts";
+import { setupAuthInterceptors } from "./utils/authFetch";
 
 const CCAxiosInstance = axios.create({
   baseURL: import.meta.env.VITE_RELICA_API_URL,
 });
 
-// Add request interceptor to include auth token
-CCAxiosInstance.interceptors.request.use((config) => {
-  const token = getAuthToken();
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
-  }
-  return config;
-});
-
-// Add response interceptor to handle 401 errors
-CCAxiosInstance.interceptors.response.use(
-  (response) => response,
-  (error) => {
-    console.error("🚨 CCClient: Error in response", error);
-    if (error.response?.status === 401) {
-      console.log("🚨 CCClient: 401 detected, redirecting to login");
-      localStorage.removeItem("access_token");
-      localStorage.removeItem("user");
-      if (!window.location.hash.includes("/login")) {
-        window.location.href = "/#/login";
-      }
-    }
-    return Promise.reject(error);
-  }
-);
+// Shared auth interceptors with automatic token refresh on 401
+setupAuthInterceptors(CCAxiosInstance);
 
 export const retrieveEnvironment = async () => {
   const response = await CCAxiosInstance.get("/environment/retrieve");

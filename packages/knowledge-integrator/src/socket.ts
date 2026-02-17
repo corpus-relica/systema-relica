@@ -305,10 +305,20 @@ class PortalWebSocketClient extends EventEmitter {
     }
   }
 
+  /**
+   * Update the cached JWT token after a refresh.
+   * Called by authFetch when tokens are refreshed on 401.
+   */
+  updateJwtToken(newToken: string) {
+    this.jwtToken = newToken;
+  }
+
   private scheduleReconnect() {
-    if (this.jwtToken) {
+    // Re-read token from localStorage to pick up any refreshed token
+    const currentToken = getAuthToken();
+    if (currentToken) {
       setTimeout(() => {
-        this.connect(this.jwtToken!);
+        this.connect(currentToken);
       }, this.reconnectTimeout);
 
       this.reconnectTimeout = Math.min(

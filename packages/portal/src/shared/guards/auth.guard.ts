@@ -36,7 +36,7 @@ export class AuthGuard implements CanActivate {
       
       // Attach user info to request
       request.user = {
-        userId: validationResult.user.id,
+        userId: validationResult.user.userId,
         jwt: jwt,
         isAdmin: validationResult.user.admin || false,
       };

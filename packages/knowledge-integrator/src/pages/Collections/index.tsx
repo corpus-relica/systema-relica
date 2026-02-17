@@ -33,6 +33,7 @@ import FolderIcon from "@mui/icons-material/Folder";
 import { portalWs } from "../../socket";
 import { PortalUserActions, EntityActions, FactActions } from "@relica/websocket-contracts";
 import { useStores } from "../../context/RootStoreContext";
+import { authFetch } from "../../utils/authFetch";
 import CreateCollection from "./CreateCollection";
 
 interface Collection {
@@ -145,13 +146,7 @@ const Collections: React.FC = () => {
     
     setIsLoadingUserSettings(true);
     try {
-      const response = await fetch(`http://localhost:3004/api/user-settings`, {
-        method: 'GET',
-        headers: {
-          'Authorization': `Bearer ${authStore.token}`,
-          'Content-Type': 'application/json',
-        },
-      });
+      const response = await authFetch(`http://localhost:3004/api/user-settings`);
 
       if (response.ok) {
         const data = await response.json();
@@ -170,12 +165,8 @@ const Collections: React.FC = () => {
     if (!authStore.token) return;
 
     try {
-      const response = await fetch(`http://localhost:3004/api/user-settings`, {
+      const response = await authFetch(`http://localhost:3004/api/user-settings`, {
         method: 'PUT',
-        headers: {
-          'Authorization': `Bearer ${authStore.token}`,
-          'Content-Type': 'application/json',
-        },
         body: JSON.stringify({
           default_collection_id: localDefaultCollectionId,
         }),

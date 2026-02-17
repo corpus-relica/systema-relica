@@ -118,18 +118,15 @@ CREATE INDEX IF NOT EXISTS idx_users_username ON public.users(username);
 
 CREATE TABLE IF NOT EXISTS public.refresh_tokens (
     id serial PRIMARY KEY,
-    user_id integer REFERENCES users(id) ON DELETE CASCADE,
-    token varchar(255) UNIQUE NOT NULL,
+    user_id integer NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    token_hash varchar(255) UNIQUE NOT NULL,
     expires_at timestamp NOT NULL,
     created_at timestamp DEFAULT CURRENT_TIMESTAMP,
-    revoked boolean DEFAULT false,
     revoked_at timestamp,
-    CONSTRAINT fk_user
-        FOREIGN KEY(user_id)
-        REFERENCES users(id)
+    replaced_by_token_hash varchar(255)
 );
 
-CREATE INDEX IF NOT EXISTS idx_refresh_tokens_token ON public.refresh_tokens(token);
+CREATE INDEX IF NOT EXISTS idx_refresh_tokens_token_hash ON public.refresh_tokens(token_hash);
 CREATE INDEX IF NOT EXISTS idx_refresh_tokens_user_id ON public.refresh_tokens(user_id);
 
 CREATE TABLE IF NOT EXISTS public.access_tokens (

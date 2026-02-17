@@ -40,8 +40,9 @@ export class AuthGuard implements CanActivate {
       if (!validation.valid) {
         throw new UnauthorizedException();
       }
-      // Set user info for API tokens
+      // Set user info for API tokens (userId is canonical, keep user-id for backward compat)
       request['user'] = {
+        userId: validation.userId,
         'user-id': validation.userId,
         'token-id': validation.tokenId,
         'token-type': 'api',

@@ -1,5 +1,6 @@
 import { portalWs } from "../socket";
 import { PortalUserActions } from "@relica/websocket-contracts";
+import { authFetch } from "./authFetch";
 
 export interface CollectionSettings {
   defaultCollectionId: number | null;
@@ -15,20 +16,13 @@ export interface Collection {
  */
 export const getUserSettings = async (): Promise<CollectionSettings> => {
   try {
-    const user = JSON.parse(localStorage.getItem("user") || "{}");
     const token = localStorage.getItem("access_token");
-    
+
     if (!token) {
       return { defaultCollectionId: null };
     }
 
-    const response = await fetch(`http://localhost:3004/api/user-settings`, {
-      method: 'GET',
-      headers: {
-        'Authorization': `Bearer ${token}`,
-        'Content-Type': 'application/json',
-      },
-    });
+    const response = await authFetch(`http://localhost:3004/api/user-settings`);
 
     if (response.ok) {
       const data = await response.json();
@@ -161,12 +155,8 @@ export const clearDefaultCollectionSetting = async (): Promise<void> => {
     const token = localStorage.getItem("access_token");
     if (!token) return;
 
-    await fetch(`http://localhost:3004/api/user-settings`, {
+    await authFetch(`http://localhost:3004/api/user-settings`, {
       method: 'PUT',
-      headers: {
-        'Authorization': `Bearer ${token}`,
-        'Content-Type': 'application/json',
-      },
       body: JSON.stringify({
         default_collection_id: null,
       }),

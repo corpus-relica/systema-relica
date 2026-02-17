@@ -7,6 +7,7 @@ import { TokensModule } from './tokens/tokens.module';
 import { UserSettingsModule } from './user-settings/user-settings.module';
 import { User } from './entities/user.entity';
 import { AccessToken } from './entities/access-token.entity';
+import { RefreshToken } from './entities/refresh-token.entity';
 import { UserSettings } from './entities/user-settings.entity';
 
 @Module({
@@ -22,7 +23,7 @@ import { UserSettings } from './entities/user-settings.entity';
       username: process.env.POSTGRES_USER || 'postgres',
       password: process.env.POSTGRES_PASSWORD || 'password',
       database: process.env.POSTGRES_DB || 'postgres',
-      entities: [User, AccessToken, UserSettings],
+      entities: [User, AccessToken, RefreshToken, UserSettings],
       synchronize: true, // Disable in production
       logging: process.env.NODE_ENV === 'development',
     }),

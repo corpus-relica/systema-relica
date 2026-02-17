@@ -1,36 +1,13 @@
 import axios from "axios";
 import { getAuthToken } from "./authProvider";
+import { setupAuthInterceptors } from "./utils/authFetch";
 
 const PortalAxiosInstance = axios.create({
   baseURL: import.meta.env.VITE_PORTAL_API_URL || "http://localhost:2204",
 });
 
-// Add request interceptor to include auth token
-PortalAxiosInstance.interceptors.request.use((config) => {
-  const token = getAuthToken();
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
-  }
-  return config;
-});
-
-// Add response interceptor to handle 401 errors
-PortalAxiosInstance.interceptors.response.use(
-  (response) => response,
-  (error) => {
-    if (error.response?.status === 401) {
-      // Clear auth tokens
-      localStorage.removeItem('access_token');
-      localStorage.removeItem('user');
-      
-      // Only redirect if not already on login page
-      if (!window.location.hash.includes('/login')) {
-        window.location.href = '/#/login';
-      }
-    }
-    return Promise.reject(error);
-  }
-);
+// Shared auth interceptors with automatic token refresh on 401
+setupAuthInterceptors(PortalAxiosInstance);
 
 // Import canonical types from contracts
 import type { SetupStatus } from "@relica/websocket-contracts";

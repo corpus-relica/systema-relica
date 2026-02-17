@@ -106,7 +106,7 @@ export class PortalGateway extends BaseGateway {
       const validationResult = await this.shutterClient.validateToken(jwt);
       if (validationResult.valid && validationResult.user) {
         return {
-          userId: validationResult.user.id,
+          userId: validationResult.user.userId,
           user: validationResult.user,
         };
       }

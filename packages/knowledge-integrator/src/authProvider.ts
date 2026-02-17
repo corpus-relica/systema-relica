@@ -1,6 +1,8 @@
 import { AuthProvider, HttpError } from "react-admin";
-import { checkAuthenticationStatus } from "./PortalClient";
 import rootStore from "./stores/RootStore";
+
+const PORTAL_URL =
+  import.meta.env.VITE_PORTAL_API_URL || "http://localhost:2204";
 
 export const getAuthToken = () => {
   const token = localStorage.getItem("access_token");
@@ -8,13 +10,11 @@ export const getAuthToken = () => {
 };
 
 /**
- * Enhanced authProvider with setup wizard integration
+ * Enhanced authProvider with refresh token support and setup wizard integration
  */
 export const authProvider: AuthProvider = {
   login: async ({ username, password }) => {
-    const portalUrl =
-      import.meta.env.VITE_PORTAL_API_URL || "http://localhost:2204";
-    const response = await fetch(`${portalUrl}/auth/login`, {
+    const response = await fetch(`${PORTAL_URL}/auth/login`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -30,51 +30,70 @@ export const authProvider: AuthProvider = {
 
     const result = await response.json();
 
-    const { access_token, user } = result;
+    const { access_token, refresh_token, expires_in, user } = result;
 
-    localStorage.setItem("access_token", access_token);
-    localStorage.setItem("user", JSON.stringify(user));
+    // Store tokens via AuthStore (handles localStorage + observables)
     rootStore.authStore.setAuthenticated(true, user, access_token);
+    rootStore.authStore.setTokens(access_token, refresh_token, expires_in);
+
     return Promise.resolve(result);
   },
-  logout: () => {
+
+  logout: async () => {
+    const refreshToken = localStorage.getItem("refresh_token");
+    const accessToken = localStorage.getItem("access_token");
+
+    // Disconnect WebSocket before clearing auth to prevent stale reconnects
+    try {
+      const { portalWs } = await import("./socket");
+      portalWs.close();
+    } catch {
+      // socket module may not be loaded
+    }
+
+    // Attempt server-side logout to revoke refresh token
+    if (accessToken && refreshToken) {
+      try {
+        await fetch(`${PORTAL_URL}/auth/logout`, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ refresh_token: refreshToken }),
+        });
+      } catch {
+        // Best-effort; continue with local cleanup regardless
+      }
+    }
+
     rootStore.authStore.clearAuth();
     return Promise.resolve();
   },
-  checkError: (error) => {
+
+  checkError: async (error) => {
     const status = error.status;
     if (status === 401 || status === 403) {
+      // The shared authFetch/interceptors already handle 401 refresh.
+      // If we still get a 401 here, the refresh also failed — redirect to login.
       rootStore.authStore.clearAuth();
       return Promise.reject();
     }
     return Promise.resolve();
   },
+
   checkAuth: async () => {
     const accessToken = localStorage.getItem("access_token");
     if (!accessToken) {
       return Promise.reject();
-    } else {
-      return Promise.resolve();
     }
-
-    // try {
-    //   const authStatus = await checkAuthenticationStatus();
-    //   if (!authStatus.authenticated) {
-    //     localStorage.removeItem("access_token");
-    //     localStorage.removeItem("user");
-    //     return Promise.reject();
-    //   }
-    //   return Promise.resolve();
-    // } catch (error) {
-    //   // If we can't verify, assume token is invalid
-    //   localStorage.removeItem("access_token");
-    //   localStorage.removeItem("user");
-    //   return Promise.reject();
-    // }
+    return Promise.resolve();
   },
+
   getPermissions: () => {
     return Promise.resolve(undefined);
   },
+
   getIdentity: () => {
     const accessToken = localStorage.getItem("access_token");
     const userStr = localStorage.getItem("user");

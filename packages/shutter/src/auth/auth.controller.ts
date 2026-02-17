@@ -50,7 +50,29 @@ export class AuthController {
   @ApiOperation({ summary: 'Get user profile' })
   @ApiBearerAuth()
   getProfile(@Request() req) {
-    return this.authService.getProfile(req.user['user-id']);
+    return this.authService.getProfile(req.user.userId);
+  }
+
+  @Public()
+  @HttpCode(HttpStatus.OK)
+  @Post('auth/refresh')
+  @ApiOperation({ summary: 'Refresh access token using refresh token' })
+  async refresh(@Body() body: { refresh_token: string }) {
+    return this.authService.refreshAccessToken(body.refresh_token);
+  }
+
+  @UseGuards(AuthGuard)
+  @HttpCode(HttpStatus.OK)
+  @Post('auth/logout')
+  @ApiOperation({ summary: 'Logout — revoke refresh token(s)' })
+  @ApiBearerAuth()
+  async logout(@Request() req, @Body() body: { refresh_token?: string }) {
+    if (body.refresh_token) {
+      await this.authService.revokeRefreshToken(body.refresh_token);
+    } else {
+      await this.authService.revokeAllUserTokens(req.user.userId);
+    }
+    return { success: true, message: 'Logged out' };
   }
 
   @Public()

@@ -92,19 +92,41 @@ export class AuthController {
     }
   }
 
+  @Post('refresh')
+  @Public()
+  @ApiOperation({ summary: 'Refresh access token using refresh token' })
+  @ApiResponse({ status: 200, description: 'Token refreshed successfully' })
+  @ApiResponse({ status: 401, description: 'Invalid or expired refresh token' })
+  async refresh(@Body() body: { refresh_token: string }) {
+    try {
+      const result = await this.authService.refreshToken(body.refresh_token);
+      return {
+        success: true,
+        ...result,
+      };
+    } catch (error) {
+      throw new UnauthorizedException(error.message || 'Token refresh failed');
+    }
+  }
+
   @Post('logout')
-  @ApiOperation({ summary: 'User logout' })
+  @ApiOperation({ summary: 'User logout — revoke refresh token(s)' })
   @ApiBearerAuth()
-  @ApiResponse({ 
-    status: 200, 
-    description: 'Logout successful',
-  })
-  async logout() {
-    // Local-only logout — server-side token invalidation deferred to #474
-    return {
-      success: true,
-      message: 'Logged out successfully',
-    };
+  @ApiResponse({ status: 200, description: 'Logout successful' })
+  async logout(@Headers('authorization') authHeader: string, @Body() body: { refresh_token?: string }) {
+    try {
+      const accessToken = authHeader?.replace('Bearer ', '');
+      const result = await this.authService.logout(accessToken, body.refresh_token);
+      return {
+        success: true,
+        ...result,
+      };
+    } catch (error) {
+      return {
+        success: true,
+        message: 'Logged out successfully',
+      };
+    }
   }
 
   @Post('websocket')
@@ -131,7 +153,7 @@ export class AuthController {
       return {
         success: true,
         token: socketToken,
-        userId: validationResult.user?.id || user.id,
+        userId: validationResult.user?.userId,
       };
     } catch (error) {
       return {
