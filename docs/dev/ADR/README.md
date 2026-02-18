@@ -39,6 +39,17 @@ Each ADR follows this structure:
 | [008](008-portal-websocket-wrappers-architectural-necessity.md) | Portal WebSocket Wrappers Architectural Necessity | Accepted | 2025-10-12 |
 | [009](009-workflow-engine-over-hierarchical-state-machines.md) | Workflow Engine Over Hierarchical State Machines | Accepted | 2025-11-20 |
 | [010](010-clarity2-domains-first-architecture.md) | Clarity2 Domains-First Architecture | Accepted | 2025-01-13 |
+| [011](011-fourth-knowledge-order-individual.md) | Fourth Knowledge Order Individual | Accepted | — |
+| [012](012-zod-quintessential-model.md) | Zod Quintessential Model | Accepted | — |
+| [013](013-neo4j-to-postgresql-migration.md) | Neo4j to PostgreSQL Migration | Accepted (Completed) | 2024-09-14 |
+| [014](014-pull-push-archivist-layer.md) | Pull/Push Archivist Layer | Accepted | — |
+| [015](015-refresh-token-rotation-session-management.md) | Refresh Token Rotation for Session Management | Accepted | 2026-02-18 |
+| [016](016-collection-based-multi-tenancy.md) | Collection-Based Multi-Tenancy for Knowledge Graph | Proposed | 2026-02-18 |
+| [017](017-spicedb-rebac-for-collection-sharing.md) | SpiceDB/ReBAC for Collection Sharing and Collaboration | Proposed | 2026-02-18 |
+| [018](018-declarative-scaffold-auto-update-create.md) | Declarative Scaffold: Auto UPDATE/CREATE Detection | Accepted | 2025-10-06 |
+| [019](019-gel-to-sql-compiler.md) | GEL-to-SQL Compiler on PostgreSQL | Accepted | 2026-01-15 |
+| [020](020-deployment-architecture-pm2-rsync-cd.md) | Deployment Architecture: DB Docker, PM2, rsync CD | Accepted | 2026-02-05 |
+| [021](021-type-discrimination-specialization-hierarchy.md) | Type Discrimination via Specialization Hierarchy | Accepted | 2025-11-06 |
 
 ## Creating a New ADR
 
