@@ -21,7 +21,7 @@ import Modal from "@mui/material/Modal";
 import GraphAndSelectionLayout from "./GraphToo";
 import { Fact } from "../types";
 
-import authProvider, { getAuthToken } from "../authProvider";
+import authProvider from "../authProvider";
 import { useFactSearchUIFunctions } from "../hooks/useFactSearchUIFunctions";
 
 const USER = "user";
@@ -48,7 +48,7 @@ const Graph = observer(() => {
     });
   };
 
-  const token = getAuthToken();
+  const token = authStore.token;
 
   // All fact-search-ui WebSocket functions with consolidated validation logic
   const { executeQuery, validateQuery, executeSearch, getCollections } =

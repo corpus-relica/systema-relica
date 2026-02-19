@@ -47,6 +47,14 @@ async function doRefresh(): Promise<boolean> {
         localStorage.setItem("refresh_token", data.refresh_token);
       }
 
+      // Sync MobX authStore so reactive components pick up the new token
+      try {
+        const { default: rootStore } = await import("../stores/RootStore");
+        rootStore.authStore.setTokens(data.access_token, data.refresh_token);
+      } catch {
+        // store module may not be loaded yet
+      }
+
       // Notify WebSocket client of new token (if available)
       try {
         const { portalWs } = await import("../socket");

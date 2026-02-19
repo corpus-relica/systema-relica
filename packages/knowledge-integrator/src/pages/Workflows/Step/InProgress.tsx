@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { observer } from "mobx-react";
 import {
   getWorkflows,
   getWorkflowState,
@@ -20,6 +21,7 @@ import Modal from "@mui/material/Modal";
 import Stack from "@mui/material/Stack";
 
 import XXX from "@relica/fact-search-ui";
+import { useStores } from "../../../context/RootStoreContext";
 
 interface ContextItem {
   uid: number;
@@ -45,9 +47,11 @@ const KGInput = (props: any) => {
   );
 };
 
-const InProgressStep = (props: any) => {
+const InProgressStep = observer((props: any) => {
   const { state, processState } = props;
   const { workflow, context, isComplete } = state;
+  const { authStore } = useStores();
+  const token = authStore.token;
   const { isFinalStep } = workflow;
 
   const [description, setDescription] = useState("");
@@ -219,6 +223,7 @@ const InProgressStep = (props: any) => {
           }}
         >
           <XXX
+            token={token}
             mode={filter ? "constrained" : "query"}
             constraintUID={filter}
             constraintLabel={filter ? `Constrained to UID: ${filter}` : undefined}
@@ -290,6 +295,6 @@ const InProgressStep = (props: any) => {
       </Stack>
     </>
   );
-};
+});
 
 export default InProgressStep;

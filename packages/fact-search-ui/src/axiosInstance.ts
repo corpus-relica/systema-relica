@@ -14,44 +14,97 @@ import {
 } from "@relica/constants";
 import qs from "qs"; // You may need to install the 'qs' library
 
-// Create a function to initialize the axios instance with a token
-export const createAxiosInstance = (token?: string) => {
-  const instance = axios.create({
-    baseURL: import.meta.env.VITE_RELICA_API_URL,
-  });
+const PORTAL_URL =
+  import.meta.env.VITE_PORTAL_API_URL || "http://localhost:2204";
 
-  instance.interceptors.request.use((config) => {
-    if (token) {
-      config.headers["Authorization"] = `Bearer ${token}`;
+// Mutex to prevent concurrent refresh attempts
+let refreshPromise: Promise<boolean> | null = null;
+
+async function doRefresh(): Promise<boolean> {
+  const refreshToken = localStorage.getItem("refresh_token");
+  if (!refreshToken) {
+    return false;
+  }
+
+  try {
+    const response = await fetch(`${PORTAL_URL}/auth/refresh`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ refresh_token: refreshToken }),
+    });
+
+    if (!response.ok) {
+      return false;
     }
-    return config;
-  });
 
-  // Add response interceptor to handle 401 errors
-  instance.interceptors.response.use(
-    (response) => response,
-    (error) => {
-      if (error.response?.status === 401) {
-        localStorage.removeItem("access_token");
-        localStorage.removeItem("user");
-        if (!window.location.hash.includes("/login")) {
-          window.location.href = "/#/login";
-        }
+    const data = await response.json();
+    if (data.access_token) {
+      localStorage.setItem("access_token", data.access_token);
+      if (data.refresh_token) {
+        localStorage.setItem("refresh_token", data.refresh_token);
       }
-      return Promise.reject(error);
+      return true;
     }
-  );
+    return false;
+  } catch {
+    return false;
+  }
+}
 
-  return instance;
-};
+async function refreshTokens(): Promise<boolean> {
+  if (refreshPromise) {
+    return refreshPromise;
+  }
+  refreshPromise = doRefresh().finally(() => {
+    refreshPromise = null;
+  });
+  return refreshPromise;
+}
 
-// Export a default instance for cases where no token is needed
-let axiosInstance = createAxiosInstance();
+function clearAuthAndRedirect() {
+  localStorage.removeItem("access_token");
+  localStorage.removeItem("refresh_token");
+  localStorage.removeItem("user");
+  if (!window.location.hash.includes("/login")) {
+    window.location.href = "/#/login";
+  }
+}
 
-// Export a function to update the instance when token changes
-export const updateAxiosInstance = (token?: string) => {
-  axiosInstance = createAxiosInstance(token);
-};
+const axiosInstance = axios.create({
+  baseURL: import.meta.env.VITE_RELICA_API_URL,
+});
+
+// Request interceptor: read token from localStorage on every request
+axiosInstance.interceptors.request.use((config) => {
+  const token = localStorage.getItem("access_token");
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+  return config;
+});
+
+// Response interceptor: on 401, attempt refresh and retry once
+axiosInstance.interceptors.response.use(
+  (response) => response,
+  async (error) => {
+    const originalRequest = error.config;
+
+    if (error.response?.status === 401 && !originalRequest._retried) {
+      originalRequest._retried = true;
+
+      const refreshed = await refreshTokens();
+      if (refreshed) {
+        const newToken = localStorage.getItem("access_token");
+        originalRequest.headers.Authorization = `Bearer ${newToken}`;
+        return axiosInstance.request(originalRequest);
+      }
+
+      clearAuthAndRedirect();
+    }
+
+    return Promise.reject(error);
+  },
+);
 
 export default axiosInstance;
 

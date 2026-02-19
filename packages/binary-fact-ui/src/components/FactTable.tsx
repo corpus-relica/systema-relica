@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { Box, Button, Footer, Layer } from "grommet";
 //@ts-ignore
-import FactSearch from "@relica/fact-search";
+import FactSearch from "@relica/fact-search-ui";
 
 interface FactTableProps {
   isOpen: boolean;
