@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-// System event constants - events sent FROM portal TO knowledge-integrator
+// System event constants - events sent FROM portal TO viewfinder
 export const PortalSystemEvents = {
   LOADED_FACTS: "system:loadedFacts",
   UNLOADED_FACTS: "system:unloadedFacts",

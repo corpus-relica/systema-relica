@@ -3,7 +3,7 @@
 ## Project Structure & Module Organization
 - Monorepo using Yarn workspaces; primary code in `packages/` (TypeScript services and UI).
 - Python components live in `packages_py/` (e.g., `nous`).
-- Service examples: `packages/portal` (API gateway), `packages/archivist` (data), `packages/clarity2` (semantic), `packages/knowledge-integrator` (React UI).
+- Service examples: `packages/portal` (API gateway), `packages/archivist` (data), `packages/clarity2` (semantic), `packages/viewfinder` (React UI).
 - Tests usually live alongside source (`src/**` with `*.spec.ts`) or under `src/**/__tests__` depending on package.
 - Docker orchestration at `docker-compose.yml`; env templates in `.env.example`.
 

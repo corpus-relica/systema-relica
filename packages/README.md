@@ -25,7 +25,7 @@ This directory contains all the microservices and shared packages that make up t
 
 | Service | Port | Purpose | Framework |
 |---------|------|---------|-----------|
-| **Knowledge Integrator** | 5173 | Main Admin UI | React + Vite |
+| **Viewfinder** | 5173 | Main Admin UI | React + Vite |
 | **3D Graph UI** | - | 3D Graph Component | React + Three.js |
 | **Fact Search UI** | - | Search Interface | React |
 
@@ -148,7 +148,7 @@ yarn workspace @relica/prism test
 - Intelligent analysis and insights
 - Integration with external AI APIs
 
-### Knowledge Integrator (Frontend)
+### Viewfinder (Frontend)
 - Administrative user interface
 - Knowledge exploration and visualization
 - System configuration and management

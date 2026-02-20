@@ -64,7 +64,7 @@ For detailed patterns, service-specific implementation details, and integration 
 ### Package Structure Standards
 - **TypeScript Services**: `packages/[service]/` - Standard NestJS structure with domain-driven organization
 - **Shared Libraries**: `packages/websocket-contracts/` (API contracts), `packages/types/` (shared types), `packages/websocket-clients/` (service clients)
-- **Frontend**: `packages/knowledge-integrator/` - React/Vite application with component-based architecture
+- **Frontend**: `packages/viewfinder/` - React/Vite application with component-based architecture
 - **Python Services**: `packages_py/[service]/` - Python-specific structure for AI/ML services
 
 Each service follows consistent patterns for entry points (`src/main.ts`), domain organization, and WebSocket handlers. See @SERVICE_DOCUMENTATION_INDEX.md for service-specific file structure details.

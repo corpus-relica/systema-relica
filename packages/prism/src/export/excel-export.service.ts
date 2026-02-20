@@ -13,7 +13,7 @@ export class ExcelExportService {
     const workbook = new ExcelJS.Workbook();
 
     // Set workbook properties
-    workbook.creator = 'Relica Knowledge Integrator';
+    workbook.creator = 'Relica Viewfinder';
     workbook.created = new Date();
     workbook.modified = new Date();
     workbook.calcProperties.fullCalcOnLoad = true;
@@ -34,7 +34,7 @@ export class ExcelExportService {
   ): Promise<void> {
     const worksheet = workbook.addWorksheet('Facts', {
       headerFooter: {
-        firstHeader: 'Fact Export - Relica Knowledge Integrator',
+        firstHeader: 'Fact Export - Relica Viewfinder',
       },
       views: [{ state: 'frozen', ySplit: 1 }],
     });
@@ -265,7 +265,7 @@ export class ExcelExportService {
       ['Total Facts:', facts.length],
       ['Collections Included:', criteria.collections.length || 'All'],
       ['Date Range:', criteria.dateRange ? `${criteria.dateRange.start || 'Any'} to ${criteria.dateRange.end || 'Any'}` : 'All Dates'],
-      ['Created By:', 'Relica Knowledge Integrator'],
+      ['Created By:', 'Relica Viewfinder'],
     ];
 
     let currentRow = 4;

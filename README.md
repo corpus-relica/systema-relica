@@ -68,7 +68,7 @@ yarn workspace @relica/portal start:dev
 
 After installation, the system will be available at:
 
-- **Frontend (Knowledge Integrator)**: http://localhost:5173
+- **Frontend (Viewfinder)**: http://localhost:5173
 - **API Gateway (Portal)**: http://localhost:2204
 
 ### Basic Troubleshooting
@@ -132,7 +132,7 @@ pm2 restart portal     # Restart specific service
 #### Service Ports
 | Service | Port | Description |
 |---------|------|-------------|
-| Knowledge Integrator | — | Frontend (served by nginx from static build) |
+| Viewfinder | — | Frontend (served by nginx from static build) |
 | Portal | 2204 | API Gateway (proxied by nginx) |
 | Archivist | 3000 | Data Layer (internal only) |
 | Clarity2 | 3001 | Semantic Mapper (internal only) |
@@ -250,7 +250,7 @@ Nginx provides HTTPS access, serves the frontend, and proxies API requests to Po
 #### How It Works
 ```
 Internet → nginx (port 443/HTTPS)
-  ├── / ............... Frontend static files (knowledge-integrator dist/)
+  ├── / ............... Frontend static files (viewfinder dist/)
   ├── /socket.io ...... WebSocket proxy → Portal (localhost:2204)
   └── /auth, /api, ... HTTP proxy → Portal (localhost:2204)
 ```
@@ -359,7 +359,7 @@ pm2 start ecosystem.config.js
 ```
 ┌─────────────────────────────────────────────┐
 │          Frontend Layer                     │
-│    Knowledge Integrator (React/Vite)        │
+│    Viewfinder (React/Vite)                  │
 └─────────────────┬───────────────────────────┘
                   │ HTTP/WebSocket
 ┌─────────────────▼───────────────────────────┐
@@ -398,7 +398,7 @@ systema-relica/
 │   ├── aperture/          # Environment manager
 │   ├── prism/             # System coordinator
 │   ├── shutter/           # Auth service
-│   └── knowledge-integrator/  # Frontend UI
+│   └── viewfinder/            # Frontend UI
 ├── packages_py/           # Python services
 │   └── nous/              # AI/ML service
 ├── seed_csv/              # Initial data files

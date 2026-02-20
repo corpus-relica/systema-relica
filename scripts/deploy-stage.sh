@@ -80,7 +80,7 @@ yarn workspace @relica/portal build
 
 # Build frontend
 echo "   Building frontend..."
-yarn workspace @relica/knowledge-integrator build
+yarn workspace @relica/viewfinder build
 
 echo "   ✓ All services built"
 
@@ -158,7 +158,7 @@ echo "   🛡️  Shutter:               http://localhost:3004"
 echo "   🔮 Prism:                 http://localhost:3005"
 echo "   🌐 Portal:                http://localhost:2204"
 echo "   🤖 NOUS:                  http://localhost:3006"
-echo "   📺 Knowledge Integrator:  http://localhost:5173"
+echo "   📺 Viewfinder:            http://localhost:5173"
 echo ""
 echo "📱 Database URLs:"
 echo "   🐘 PostgreSQL: localhost:5432"

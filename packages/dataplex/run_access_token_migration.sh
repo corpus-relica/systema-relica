@@ -51,7 +51,7 @@ if psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" -f "migrations/0
         
         echo ""
         echo "🎉 API Token management is now ready!"
-        echo "   You can now create API tokens through the Knowledge Integrator Settings page."
+        echo "   You can now create API tokens through the Viewfinder Settings page."
     else
         echo "❌ Error: Table verification failed"
         exit 1

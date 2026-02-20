@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { TextSearchSchema } from "../archivist/query";
 
-// User action constants - actions sent FROM knowledge-integrator TO portal
+// User action constants - actions sent FROM viewfinder TO portal
 export const PortalUserActions = {
   SELECT_ENTITY: "user:selectEntity",
   SELECT_FACT: "user:selectFact",

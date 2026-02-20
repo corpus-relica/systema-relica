@@ -1,7 +1,7 @@
 # =============================================================================
-# KNOWLEDGE INTEGRATOR .DOCKERIGNORE
+# VIEWFINDER .DOCKERIGNORE
 # =============================================================================
-# Service-specific exclusions for Knowledge Integrator (Frontend Admin UI)
+# Service-specific exclusions for Viewfinder (Frontend Admin UI)
 # React/Vite Application
 # =============================================================================
 

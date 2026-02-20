@@ -215,7 +215,7 @@ export {
 } from './services/aperture';
 
 export {
-  // Portal user actions (knowledge-integrator → portal)
+  // Portal user actions (viewfinder → portal)
   PortalUserActions,
   PortalSystemEvents,
   PortalActions,
@@ -238,7 +238,7 @@ export {
   type UnloadEntitiesRequest,
   type GetSpecializationHierarchyRequest,
   type StandardResponse,
-  // Portal system events (portal → knowledge-integrator)
+  // Portal system events (portal → viewfinder)
   type LoadedFactsEvent,
   type UnloadedFactsEvent,
   type SelectedEntityEvent,
