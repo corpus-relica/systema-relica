@@ -136,13 +136,6 @@ export {
   type SubmissionSubmitRequest,
   type SubmissionSubmitResponse,
   
-  // Transaction operations
-  TransactionActions,
-  TransactionEvents,
-  type TransactionActionType,
-  type TransactionEventType,
-  type TransactionMessage,
-  
   // Validation operations
   ValidationActions,
   ValidationEvents,

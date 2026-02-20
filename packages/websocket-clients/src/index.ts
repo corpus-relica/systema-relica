@@ -22,7 +22,6 @@ export type {
   EntityActions,
   QueryActions,
   UIDActions,
-  TransactionActions,
   ValidationActions,
   SpecializationActions,
   ClarityActions,

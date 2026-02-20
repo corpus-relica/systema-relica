@@ -29,9 +29,6 @@ export * from './definition';
 // Submission operations
 export * from './submission';
 
-// Transaction operations
-export * from './transaction';
-
 // Validation operations
 export * from './validation';
 
@@ -101,13 +98,6 @@ import {
   type SubmissionActionType,
   type SubmissionEventType,
 } from './submission';
-
-import {
-  TransactionActions,
-  TransactionEvents,
-  type TransactionActionType,
-  type TransactionEventType,
-} from './transaction';
 
 import {
   ValidationActions,
@@ -203,13 +193,6 @@ export {
 };
 
 export {
-  TransactionActions,
-  TransactionEvents,
-  type TransactionActionType,
-  type TransactionEventType,
-};
-
-export {
   ValidationActions,
   ValidationEvents,
   type ValidationActionType,
@@ -263,8 +246,6 @@ export const ArchivistActions = {
   ...DefinitionActions,
   // Submission
   ...SubmissionActions,
-  // Transaction
-  ...TransactionActions,
   // Validation
   ...ValidationActions,
   // Lineage

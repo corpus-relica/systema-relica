@@ -10,7 +10,6 @@ import {
   EntityActions,
   QueryActions,
   UIDActions,
-  TransactionActions,
   ValidationActions,
   SpecializationActions,
   LineageActions,

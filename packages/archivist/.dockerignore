@@ -2,7 +2,7 @@
 # ARCHIVIST SERVICE .DOCKERIGNORE
 # =============================================================================
 # Service-specific exclusions for Archivist (Data Persistence and Retrieval)
-# Port: 3000 | Dependencies: websocket-contracts, types, constants, hsm-manager
+# Port: 3000 | Dependencies: websocket-contracts, types, constants
 # =============================================================================
 
 # -----------------------------------------------------------------------------

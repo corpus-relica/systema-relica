@@ -91,7 +91,6 @@ yarn workspace @relica/types build 2>/dev/null || true
 yarn workspace @relica/constants build 2>/dev/null || true
 yarn workspace @relica/websocket-contracts build
 yarn workspace @relica/websocket-clients build
-yarn workspace @relica/hsm-manager build 2>/dev/null || true
 
 # Build UI component libraries (needed by knowledge-integrator)
 echo "  Building UI libraries..."

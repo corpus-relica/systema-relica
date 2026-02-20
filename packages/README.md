@@ -37,7 +37,6 @@ This directory contains all the microservices and shared packages that make up t
 | **websocket-clients** | WebSocket client implementations | Portal, frontend |
 | **types** | Shared TypeScript definitions | All TypeScript services |
 | **constants** | Shared constants & enums | All services |
-| **hsm-manager** | State machine utilities | Services with complex state |
 
 ## 🔗 Service Communication Patterns
 

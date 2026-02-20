@@ -22,7 +22,6 @@
     "@relica/3d-graph-ui": "0.0.0",
     "@relica/constants": "0.0.0",
     "@relica/fact-search-ui": "^0.0.1",
-    "@relica/hsm-manager": "^0.0.0",
     "@relica/types": "*",
     "@relica/websocket-contracts": "*",
     "@tanstack/react-query": "^5.36.2",

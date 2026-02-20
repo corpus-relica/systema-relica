@@ -6,7 +6,6 @@ import { RedisModule } from '@nestjs-modules/ioredis';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
 // Import all domain modules
-import { TransactionModule } from './transaction/transaction.module';
 // BasisModule temporarily disabled - requires Neo4j migration to PostgreSQL
 // TODO: Issue needed to migrate basis/ module Cypher queries to SQL
 // import { BasisModule } from './basis/basis.module';
@@ -48,7 +47,6 @@ import { PullModule } from './pull/pull.module';
     }),
     
     // Domain modules - services provided by modules, no duplicates
-    TransactionModule,
     // BasisModule, // Disabled - requires PostgreSQL migration
     UIDModule,
     GraphModule,

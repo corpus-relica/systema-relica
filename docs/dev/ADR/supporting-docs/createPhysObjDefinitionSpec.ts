@@ -1,3 +1,42 @@
+/**
+ * ARCHIVED from packages/hsm-manager/src/hsm-definitions/createPhysObjDefinitionSpec.ts
+ *
+ * Physical Object Definition Workflow State Machine
+ * --------------------------------------------------
+ * This XState v5 machine definition models the multi-step workflow for defining
+ * a physical object in the Relica semantic model. It was part of the HSM-based
+ * approach that was superseded by the Workflow Engine (ADR-009) and later by
+ * the Reflex project (https://github.com/corpus-relica/reflex).
+ *
+ * Preserved as a reference for the workflow structure, which is implementation-agnostic:
+ *
+ * Main Flow (PO compound state):
+ *   SDQA  -> Select/Define Qualitative Aspects
+ *   SDNIA -> Select/Define Non-Intrinsic Aspects
+ *   SDVIA -> Select/Define Variable Intrinsic Aspects (Quantities)
+ *   SIF   -> Select Intrinsic Features
+ *   SC    -> Select Composition (container/contained relationships)
+ *   DGO   -> Define Graphical Object (upload images, define picture spec)
+ *   DTO   -> Define Textual Object (upload text files, define info spec)
+ *   ITM   -> Integrate Textual Material (finalize)
+ *   END   -> Final state
+ *
+ * Branching States (exit from main flow, return via history):
+ *   DNQualA   -> Define New Qualitative Aspect
+ *   DNIA      -> Define New Intrinsic Aspect
+ *   DNQuantA  -> Define New Quantitative Aspect
+ *   DNKO      -> Define New Kind of Object
+ *   CCRPO     -> Create Container Relationship (Physical Object)
+ *   CCDPO     -> Create Contained Definition (Physical Object)
+ *   DGO_UCIF  -> Upload Graphical Object Image File
+ *   DGO_DPS   -> Define Picture Specification
+ *   DTO_UCTF  -> Upload Textual Content File
+ *   DTO_DIS   -> Define Information Specification
+ *
+ * Archived: 2026-02-19 (Issue #483)
+ * See also: ADR-009, https://github.com/corpus-relica/reflex
+ */
+
 import { createMachine } from "xstate";
 
 const createPhysObjDefinitionSpec = () =>
