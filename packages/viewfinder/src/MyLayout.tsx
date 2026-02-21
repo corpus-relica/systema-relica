@@ -239,12 +239,8 @@ export const MyLayout = observer((props: any) => {
 
         // Then proceed with environment setup
         await establishCats();
-        const foo = await authProvider.getIdentity();
-        console.log("vvvv - IDENTITY vvvv:", foo, authStore.userId);
-        console.log("vvvv - USER ID vvvv:");
-
-        const env = await loadUserEnvironment(foo.id as number);
-        console.log("vvvv - ENVIRONMENT foo vvvv:", env);
+        const env = await loadUserEnvironment();
+        console.log("vvvv - ENVIRONMENT vvvv:", env);
         factDataStore.addFacts(env.facts);
         rootStore.environmentId = env.id;
 

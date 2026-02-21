@@ -43,7 +43,12 @@ export class RootStore {
   set environmentId(id: string) {
     console.log("Setting environmentId:", id);
     this._environmentId = id;
-    // You can add any additional logic here if needed when the environmentId changes
+  }
+
+  clearSessionState() {
+    this.factDataStore.clearFacts();
+    this._environmentId = null;
+    this.nousDataStore.clearMessages();
   }
 }
 

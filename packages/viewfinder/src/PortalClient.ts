@@ -159,32 +159,22 @@ export const checkAuthenticationStatus = async (): Promise<{
   }
 };
 
-export const loadUserEnvironment = async (userId: number): Promise<any> => {
+export const loadUserEnvironment = async (): Promise<any> => {
   try {
-    console.log(`🔄 Loading user environment for userId: ${userId}`);
-    
+    console.log(`🔄 Loading user environment`);
+
     const response = await PortalAxiosInstance.get(
-      "/environment/retrieve?userId=" + userId,
+      "/environment/retrieve",
       {
         timeout: 10000 // 10 second timeout
       }
     );
-    
+
     console.log(`✅ User environment loaded successfully:`, response.data);
     return response.data;
   } catch (error) {
-    console.error(`❌ Failed to load user environment for userId ${userId}:`, error);
-    
-    // Return a minimal environment to prevent the app from hanging
-    const fallbackEnvironment = {
-      id: "1",
-      userId: userId,
-      facts: [],
-      message: "Using fallback environment due to load error"
-    };
-    
-    console.warn(`⚠️ Using fallback environment:`, fallbackEnvironment);
-    return fallbackEnvironment;
+    console.error(`❌ Failed to load user environment:`, error);
+    throw new Error(`Failed to load user environment: ${error.message}`);
   }
 };
 

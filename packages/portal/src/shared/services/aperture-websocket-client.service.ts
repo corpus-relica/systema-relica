@@ -16,79 +16,72 @@ export class ApertureWebSocketClientService implements OnModuleInit {
     // Set up event forwarding from Aperture to Portal
     this.apertureClient.on(ApertureEvents.LOADED_FACTS, (payload) => {
       this.logger.debug(`Received aperture.facts/loaded event`);
-      if (!this.portalGateway) {
-        this.logger.warn("PortalGateway not set, cannot forward event");
-        return;
-      }
-      // Forward event directly to frontend clients
-      this.portalGateway.server.emit(PortalSystemEvents.LOADED_FACTS, {
+      this.forwardToEnvironmentRoom(
+        PortalSystemEvents.LOADED_FACTS,
         payload,
-      });
+      );
     });
 
     this.apertureClient.on(ApertureEvents.UNLOADED_FACTS, (payload) => {
       this.logger.debug(`Received aperture.facts/unloaded event`);
-      if (!this.portalGateway) {
-        this.logger.warn("PortalGateway not set, cannot forward event");
-        return;
-      }
-      // Forward event directly to frontend clients
-      this.portalGateway.server.emit(PortalSystemEvents.UNLOADED_FACTS, {
+      this.forwardToEnvironmentRoom(
+        PortalSystemEvents.UNLOADED_FACTS,
         payload,
-      });
+      );
     });
 
     this.apertureClient.on(ApertureEvents.ENTITY_SELECTED, (payload) => {
       this.logger.debug(`Received entity selected event`, payload);
-      if (!this.portalGateway) {
-        this.logger.warn("PortalGateway not set, cannot forward event");
-        return;
-      }
-      // Forward event directly to frontend clients
-      this.portalGateway.server.emit(PortalSystemEvents.SELECTED_ENTITY, {
+      this.forwardToEnvironmentRoom(
+        PortalSystemEvents.SELECTED_ENTITY,
         payload,
-      });
+      );
     });
 
     this.apertureClient.on(ApertureEvents.ENTITY_DESELECTED, (payload) => {
       this.logger.debug(`Received entity deselected event`);
-      if (!this.portalGateway) {
-        this.logger.warn("PortalGateway not set, cannot forward event");
-        return;
-      }
-      // Forward event directly to frontend clients
-      this.portalGateway.server.emit(PortalSystemEvents.SELECTED_NONE, {
+      this.forwardToEnvironmentRoom(
+        PortalSystemEvents.SELECTED_NONE,
         payload,
-      });
+      );
     });
 
     this.apertureClient.on(ApertureEvents.FACT_SELECTED, (payload) => {
       this.logger.debug(`Received fact selected event`, payload);
-      if (!this.portalGateway) {
-        this.logger.warn("PortalGateway not set, cannot forward event");
-        return;
-      }
-      // Forward event directly to frontend clients
-      this.portalGateway.server.emit(PortalSystemEvents.SELECTED_FACT, {
+      this.forwardToEnvironmentRoom(
+        PortalSystemEvents.SELECTED_FACT,
         payload,
-      });
+      );
     });
 
     this.apertureClient.on(ApertureEvents.FACT_DESELECTED, (payload) => {
       this.logger.debug(`Received fact deselected event`);
-      if (!this.portalGateway) {
-        this.logger.warn("PortalGateway not set, cannot forward event");
-        return;
-      }
-      // Forward event directly to frontend clients
-      this.portalGateway.server.emit(PortalSystemEvents.DESELECTED_FACT, {
+      this.forwardToEnvironmentRoom(
+        PortalSystemEvents.DESELECTED_FACT,
         payload,
-      });
+      );
     });
   }
 
   setPortalGateway(gateway: any) {
     this.portalGateway = gateway;
+  }
+
+  private forwardToEnvironmentRoom(event: string, payload: any) {
+    if (!this.portalGateway) {
+      this.logger.warn("PortalGateway not set, cannot forward event");
+      return;
+    }
+    const environmentId = payload?.environmentId;
+    if (!environmentId) {
+      this.logger.warn(
+        `No environmentId in payload for ${event}, skipping forward`,
+      );
+      return;
+    }
+    this.portalGateway.server
+      .to(`env:${environmentId}`)
+      .emit(event, { payload });
   }
 
   // private setupBroadcastListener() {
@@ -146,7 +139,7 @@ export class ApertureWebSocketClientService implements OnModuleInit {
 
   async selectEntity(
     userId: number,
-    environmentId: string = "1",
+    environmentId: string,
     uid: number,
   ): Promise<any> {
     const result = await this.apertureClient.selectEntity(
@@ -162,7 +155,7 @@ export class ApertureWebSocketClientService implements OnModuleInit {
 
   async selectFact(
     userId: number,
-    environmentId: string = "1",
+    environmentId: string,
     uid: number,
   ): Promise<any> {
     const result = await this.apertureClient.selectFact(
@@ -176,7 +169,7 @@ export class ApertureWebSocketClientService implements OnModuleInit {
     return result.data || result;
   }
 
-  async selectNone(userId: number, environmentId: string = "1"): Promise<any> {
+  async selectNone(userId: number, environmentId: string): Promise<any> {
     const result = await this.apertureClient.deselectEntity(
       userId.toString(),
       environmentId,
@@ -225,7 +218,7 @@ export class ApertureWebSocketClientService implements OnModuleInit {
   ): Promise<any> {
     const result = await this.apertureClient.clearEnvironment(
       userId,
-      environmentId || "1",
+      environmentId,
     );
     if (!result.success && result.error) {
       throw new Error(

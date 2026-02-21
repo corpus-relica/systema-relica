@@ -34,7 +34,6 @@ import {
 } from "@relica/websocket-contracts";
 import {
   BaseGateway,
-  createTargetedBroadcast,
   WebSocketErrors,
 } from "@relica/websocket-contracts/server";
 import { Server, Socket } from "socket.io";
@@ -127,14 +126,12 @@ export class PortalGateway extends BaseGateway {
     return clientData;
   }
 
-  private broadcastToEnvironment(environmentId: string, message: any) {
-    const targetClients = [];
-    for (const [clientId, clientData] of this.connectedClients) {
-      if (clientData.environmentId === environmentId) {
-        targetClients.push(clientData.socket);
-      }
-    }
-    createTargetedBroadcast(targetClients, "message", message, "portal");
+  private broadcastToEnvironment(
+    environmentId: string,
+    event: string,
+    message: any,
+  ) {
+    this.server.to(`env:${environmentId}`).emit(event, message);
   }
 
   private requireVisibleCollections(clientData: ConnectedClient): number[] {
@@ -256,6 +253,23 @@ export class PortalGateway extends BaseGateway {
         const { visibleCollections, defaultCollectionId } =
           await this.resolveVisibleCollections(jwt);
 
+        // Resolve user's default environment and join Socket.IO room
+        let environmentId: string | undefined;
+        try {
+          const env = await this.apertureClient.getEnvironment(
+            parseInt(authResult.userId),
+          );
+          environmentId = env?.id?.toString();
+          if (environmentId) {
+            client.join(`env:${environmentId}`);
+          }
+        } catch (error) {
+          this.logger.warn(
+            `Failed to resolve environment for user ${authResult.userId}:`,
+            error,
+          );
+        }
+
         const socketToken = this.generateSocketToken();
         this.socketTokens.set(socketToken, {
           userId: authResult.userId,
@@ -264,6 +278,7 @@ export class PortalGateway extends BaseGateway {
 
         this.connectedClients.set(client.id, {
           userId: authResult.userId,
+          environmentId,
           socketToken,
           socket: client,
           visibleCollections,
@@ -273,6 +288,7 @@ export class PortalGateway extends BaseGateway {
         return {
           token: socketToken,
           userId: authResult.userId,
+          environmentId,
           user: authResult.user,
           clientId: client.id,
           visibleCollections,
@@ -363,11 +379,10 @@ export class PortalGateway extends BaseGateway {
         }
 
         const clientData = this.requireAuth(client);
-        const environmentId = payload.environmentId || "1";
 
         await this.apertureClient.selectEntity(
-          payload.userId,
-          environmentId,
+          Number(clientData.userId),
+          clientData.environmentId,
           payload.uid,
         );
 
@@ -394,15 +409,14 @@ export class PortalGateway extends BaseGateway {
         }
 
         const clientData = this.requireAuth(client);
-        const environmentId = payload.environmentId || "1";
 
         await this.apertureClient.selectFact(
-          payload.userId,
-          environmentId,
+          Number(clientData.userId),
+          clientData.environmentId,
           payload.uid,
         );
 
-        return { message: "Entity selected" };
+        return { message: "Fact selected" };
       },
       message,
       client,
@@ -417,11 +431,10 @@ export class PortalGateway extends BaseGateway {
     return this.handleMessage(
       async (payload) => {
         const clientData = this.requireAuth(client);
-        const environmentId = payload.environmentId || "1";
 
         await this.apertureClient.selectNone(
-          payload.userId,
-          "" + environmentId,
+          Number(clientData.userId),
+          clientData.environmentId,
         );
 
         return { message: "Entity deselected" };
@@ -447,9 +460,11 @@ export class PortalGateway extends BaseGateway {
           );
         }
 
+        const clientData = this.requireAuth(client);
+
         const result = await this.apertureClient.loadSpecializationHierarchy(
           payload.uid.toString(),
-          "" + payload.userId,
+          clientData.userId,
         );
 
         if (!result) {
@@ -478,15 +493,14 @@ export class PortalGateway extends BaseGateway {
           );
         }
 
-        const userId = payload.userId;
-        const environmentId = payload.environmentId || "1";
+        const clientData = this.requireAuth(client);
         const uid = payload.uid;
 
         // Call Aperture service to load entity
         const result = await this.apertureClient.loadEntity(
-          Number(userId),
+          Number(clientData.userId),
           Number(uid),
-          Number(environmentId),
+          Number(clientData.environmentId),
         );
 
         if (!result) {
@@ -518,13 +532,11 @@ export class PortalGateway extends BaseGateway {
         }
 
         const clientData = this.requireAuth(client);
-        const userId = payload.userId;
-        const environmentId = payload.environmentId || "1";
 
         // Call Aperture service to clear environment entities
         const result = await this.apertureClient.clearEnvironmentEntities(
-          "" + userId,
-          "" + environmentId,
+          clientData.userId,
+          clientData.environmentId,
         );
 
         if (!result) {
@@ -553,9 +565,11 @@ export class PortalGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
+        const clientData = this.requireAuth(client);
+
         const result = await this.apertureClient.loadAllRelatedFacts(
-          payload.userId,
-          payload.environmentId,
+          Number(clientData.userId),
+          clientData.environmentId,
           payload.uid,
         );
         return result;
@@ -580,15 +594,14 @@ export class PortalGateway extends BaseGateway {
           );
         }
 
-        const userId = payload.userId;
-        const environmentId = payload.environmentId || "1";
+        const clientData = this.requireAuth(client);
         const uid = payload.uid;
 
         // Call Aperture service to load subtypes cone
         const result = await this.apertureClient.loadSubtypesCone(
-          userId,
+          Number(clientData.userId),
           uid,
-          environmentId,
+          clientData.environmentId,
         );
 
         if (!result) {
@@ -620,15 +633,14 @@ export class PortalGateway extends BaseGateway {
           );
         }
 
-        const userId = payload.userId;
-        const environmentId = payload.environmentId || "1";
+        const clientData = this.requireAuth(client);
         const uid = payload.uid;
 
         // Call Aperture service to unload entity
         const result = await this.apertureClient.unloadEntity(
-          userId,
+          Number(clientData.userId),
           uid,
-          environmentId,
+          clientData.environmentId,
         );
 
         if (!result) {
@@ -659,15 +671,14 @@ export class PortalGateway extends BaseGateway {
           );
         }
 
-        const userId = payload.userId;
-        const environmentId = payload.environmentId || "1";
+        const clientData = this.requireAuth(client);
         const uid = payload.uid;
 
         // Call Aperture service to unload subtypes cone
         const result = await this.apertureClient.unloadSubtypesCone(
-          userId,
+          Number(clientData.userId),
           uid,
-          environmentId,
+          clientData.environmentId ? Number(clientData.environmentId) : undefined,
         );
 
         if (!result) {
@@ -764,8 +775,7 @@ export class PortalGateway extends BaseGateway {
           );
         }
 
-        const userId = payload.userId;
-        const environmentId = payload.environmentId || "1";
+        const clientData = this.requireAuth(client);
         const uids = payload.uids;
 
         if (!Array.isArray(uids) || uids.length === 0) {
@@ -774,9 +784,9 @@ export class PortalGateway extends BaseGateway {
 
         // Call Aperture service to load multiple entities
         const result = await this.apertureClient.loadMultipleEntities(
-          userId,
+          Number(clientData.userId),
           uids,
-          environmentId,
+          clientData.environmentId,
         );
 
         if (!result) {
@@ -807,8 +817,7 @@ export class PortalGateway extends BaseGateway {
           );
         }
 
-        const userId = payload.userId;
-        const environmentId = payload.environmentId || "1";
+        const clientData = this.requireAuth(client);
         const uids = payload.uids;
 
         if (!Array.isArray(uids) || uids.length === 0) {
@@ -817,9 +826,9 @@ export class PortalGateway extends BaseGateway {
 
         // Call Aperture service to unload multiple entities
         const result = await this.apertureClient.unloadMultipleEntities(
-          Number(userId),
+          Number(clientData.userId),
           uids.map((uid) => Number(uid)),
-          environmentId,
+          clientData.environmentId ? Number(clientData.environmentId) : undefined,
         );
         if (!result) {
           throw new Error(
@@ -850,10 +859,12 @@ export class PortalGateway extends BaseGateway {
           );
         }
 
+        const clientData = this.requireAuth(client);
+
         // Call Aperture service to get specialization hierarchy
         const result = await this.apertureClient.loadSpecializationHierarchy(
           payload.uid.toString(),
-          "" + payload.userId,
+          clientData.userId,
         );
 
         if (!result) {
@@ -876,15 +887,12 @@ export class PortalGateway extends BaseGateway {
       async (payload) => {
         const clientData = this.requireAuth(client);
 
-        // Get environment context for the user
-        const environmentId = payload.environmentId || "1";
-
         // Process chat input through NOUS - this returns only receipt acknowledgment
         const result = await this.nousClient.processChatInput(
           payload.message,
-          payload.userId,
+          clientData.userId,
           {
-            environmentId,
+            environmentId: clientData.environmentId,
             timestamp: Date.now(),
           },
         );
@@ -1044,7 +1052,7 @@ export class PortalGateway extends BaseGateway {
         const result = await this.nousClient.generateResponse(payload.prompt, {
           ...payload.context,
           userId: clientData.userId,
-          environmentId: clientData.environmentId || "1",
+          environmentId: clientData.environmentId,
         });
 
         return {

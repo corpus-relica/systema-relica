@@ -67,6 +67,7 @@ export const authProvider: AuthProvider = {
       }
     }
 
+    rootStore.clearSessionState();
     rootStore.authStore.clearAuth();
     return Promise.resolve();
   },
@@ -76,6 +77,7 @@ export const authProvider: AuthProvider = {
     if (status === 401 || status === 403) {
       // The shared authFetch/interceptors already handle 401 refresh.
       // If we still get a 401 here, the refresh also failed — redirect to login.
+      rootStore.clearSessionState();
       rootStore.authStore.clearAuth();
       return Promise.reject();
     }

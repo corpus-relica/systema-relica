@@ -1,10 +1,9 @@
-import { Controller, Get, Query, BadRequestException } from "@nestjs/common";
+import { Controller, Get } from "@nestjs/common";
 import {
   ApiTags,
   ApiOperation,
   ApiResponse,
   ApiBearerAuth,
-  ApiQuery,
 } from "@nestjs/swagger";
 import { EnvironmentService } from "./environment.service";
 import { User } from "../shared/decorators/user.decorator";
@@ -15,28 +14,23 @@ export class EnvironmentController {
   constructor(private readonly environmentService: EnvironmentService) {}
 
   @Get("retrieve")
-  @ApiOperation({ summary: "Retrieve environment information" })
+  @ApiOperation({ summary: "Retrieve environment for authenticated user" })
   @ApiBearerAuth()
-  @ApiQuery({
-    name: "uid",
-    description: "UID of the environment",
-    required: true,
-  })
   @ApiResponse({
     status: 200,
     description: "Environment retrieved successfully",
   })
-  async retrieveEnvironment(
-    @User() user: any,
-    @Query("userId") userId: number
-  ) {
+  async retrieveEnvironment(@User() user: any) {
     try {
-      if (!userId) {
-        throw new BadRequestException("uid parameter is required");
+      if (!user?.userId) {
+        return {
+          success: false,
+          error: "Authentication required",
+        };
       }
 
       const result = await this.environmentService.getEnvironment(
-        userId.toString()
+        user.userId.toString(),
       );
 
       return result;
