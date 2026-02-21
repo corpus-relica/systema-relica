@@ -27,6 +27,7 @@ export class SearchService {
     pageSize = 10,
     filter = null,
     exactMatch = false,
+    visibleCollections?: number[],
   ) {
     let descendants = [];
     if (filter) {
@@ -45,6 +46,7 @@ export class SearchService {
       page,
       pageSize,
       exactMatch,
+      visibleCollections,
     );
   }
 
@@ -57,6 +59,7 @@ export class SearchService {
     page = 1,
     pageSize = 10,
     filter = null,
+    visibleCollections?: number[],
   ) {
     let descendants = [];
     if (filter) {
@@ -75,6 +78,7 @@ export class SearchService {
       page,
       pageSize,
       false,
+      visibleCollections,
     );
   }
 
@@ -86,6 +90,7 @@ export class SearchService {
     collectionUID: number,
     page = 1,
     pageSize = 10,
+    visibleCollections?: number[],
   ) {
     return this.executeSearch(
       textSearchQuery,
@@ -97,6 +102,7 @@ export class SearchService {
       page,
       pageSize,
       false,
+      visibleCollections,
     );
   }
 
@@ -108,6 +114,7 @@ export class SearchService {
     collectionUID: number,
     page = 1,
     pageSize = 10,
+    visibleCollections?: number[],
   ) {
     return this.executeSearch(
       uidSearchQuery,
@@ -119,6 +126,7 @@ export class SearchService {
       page,
       pageSize,
       false,
+      visibleCollections,
     );
   }
 
@@ -130,6 +138,7 @@ export class SearchService {
     collectionUID: number,
     page = 1,
     pageSize = 10,
+    visibleCollections?: number[],
   ) {
     return this.executeSearch(
       textSearchQuery,
@@ -141,6 +150,7 @@ export class SearchService {
       page,
       pageSize,
       false,
+      visibleCollections,
     );
   }
 
@@ -152,6 +162,7 @@ export class SearchService {
     collectionUID: number,
     page = 1,
     pageSize = 50,
+    visibleCollections?: number[],
   ) {
     return this.executeSearch(
       uidSearchQuery,
@@ -163,6 +174,7 @@ export class SearchService {
       page,
       pageSize,
       false,
+      visibleCollections,
     );
   }
 
@@ -179,6 +191,7 @@ export class SearchService {
     page = 1,
     pageSize = 10,
     exactMatch = false,
+    visibleCollections?: number[],
   ) {
     const skip = (page - 1) * pageSize;
 
@@ -191,6 +204,7 @@ export class SearchService {
       skip: skip,
       pageSize: pageSize,
       exactMatch,
+      visibleCollections: visibleCollections?.length ? visibleCollections : null,
     });
 
     // Transform results
@@ -205,6 +219,7 @@ export class SearchService {
       filterUIDs,
       collectionUID: collectionUID || '',
       exactMatch,
+      visibleCollections: visibleCollections?.length ? visibleCollections : null,
     });
 
     // PostgreSQL returns plain objects

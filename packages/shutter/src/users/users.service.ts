@@ -2,6 +2,9 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { User } from '../entities/user.entity';
+import { AccessToken } from '../entities/access-token.entity';
+import { RefreshToken } from '../entities/refresh-token.entity';
+import { UserSettings } from '../entities/user-settings.entity';
 import * as bcrypt from 'bcrypt';
 
 @Injectable()
@@ -84,7 +87,12 @@ export class UsersService {
   }
 
   async delete(id: number): Promise<void> {
-    await this.usersRepository.delete(id);
+    await this.usersRepository.manager.transaction(async (manager) => {
+      await manager.delete(UserSettings, { user_id: id });
+      await manager.delete(AccessToken, { userId: id });
+      await manager.delete(RefreshToken, { userId: id });
+      await manager.delete(User, { id });
+    });
   }
 
   async verifyPassword(password: string, hash: string): Promise<boolean> {

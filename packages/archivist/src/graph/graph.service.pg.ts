@@ -291,6 +291,7 @@ export class GraphServicePg {
         'filterUIDs',
         'skip',
         'pageSize',
+        'visibleCollections',
       ],
       countTextSearchQuery: [
         'relTypeUIDs',
@@ -298,6 +299,7 @@ export class GraphServicePg {
         'searchTerm',
         'collectionUID',
         'filterUIDs',
+        'visibleCollections',
       ],
       uidSearchQuery: [
         'relTypeUIDs',
@@ -305,8 +307,14 @@ export class GraphServicePg {
         'collectionUID',
         'skip',
         'pageSize',
+        'visibleCollections',
       ],
-      countUIDSearchQuery: ['relTypeUIDs', 'searchTerm', 'collectionUID'],
+      countUIDSearchQuery: [
+        'relTypeUIDs',
+        'searchTerm',
+        'collectionUID',
+        'visibleCollections',
+      ],
       specializationHierarchy: ['uid', 'rel_type_uids'],
       allSubtypePaths: ['uid'],
       specializationFact: ['uid'],

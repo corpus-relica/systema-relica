@@ -77,6 +77,7 @@ export const UIDActions = {
   GENERATE: 'uid:generate',
   BATCH: 'uid:batch',
   RESERVE: 'uid:reserve',
+  CALIBRATE_COUNTERS: 'uid:calibrate-counters',
 } as const;
 
 export type UIDActionType = typeof UIDActions[keyof typeof UIDActions];

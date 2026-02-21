@@ -9,11 +9,16 @@ import {
   UseGuards,
   ConflictException,
   ForbiddenException,
+  InternalServerErrorException,
   NotFoundException,
+  Logger,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { IsString, IsEmail, IsOptional, IsBoolean } from 'class-validator';
 import { UsersService } from './users.service';
+import { UserSettingsService } from '../user-settings/user-settings.service';
+import { ArchivistSocketClient } from '@relica/websocket-clients';
 import { AdminGuard } from '../auth/admin.guard';
 
 export class CreateUserDto {
@@ -40,7 +45,13 @@ export class CreateUserDto {
 @ApiTags('Users')
 @Controller('api/users')
 export class UsersController {
-  constructor(private readonly usersService: UsersService) {}
+  private readonly logger = new Logger(UsersController.name);
+
+  constructor(
+    private readonly usersService: UsersService,
+    private readonly userSettingsService: UserSettingsService,
+    private readonly archivistClient: ArchivistSocketClient,
+  ) {}
 
   @UseGuards(AdminGuard)
   @Get()
@@ -69,9 +80,70 @@ export class UsersController {
       throw new ConflictException('Email already exists');
     }
 
+    // Step 1: Create user
     const user = await this.usersService.create(createUserDto);
-    const { password_hash, ...result } = user;
-    return result;
+
+    // Step 2: Create personal fact collection via Archivist (required)
+    let defaultCollectionId: number | null = null;
+    try {
+      if (!this.archivistClient.isConnected()) {
+        throw new ServiceUnavailableException(
+          'Archivist is unavailable; cannot provision personal collection',
+        );
+      }
+
+      const collResult = await this.archivistClient.createPersonalCollection({
+        name: `${createUserDto.username}'s Facts`,
+        description: `Personal fact collection for ${createUserDto.username}`,
+      });
+      defaultCollectionId = collResult?.uid ?? null;
+
+      if (defaultCollectionId == null) {
+        throw new Error('Archivist did not return a collection UID');
+      }
+
+      this.logger.log(
+        `Created personal collection for ${createUserDto.username} (UID: ${defaultCollectionId})`,
+      );
+
+      // Step 3: Create user settings with default collection
+      await this.userSettingsService.updateUserSettings(user.id, {
+        default_collection_id: defaultCollectionId,
+      });
+
+      const { password_hash, ...result } = user;
+      return { ...result, default_collection_id: defaultCollectionId };
+    } catch (error) {
+      this.logger.error(
+        `Failed to fully provision user ${createUserDto.username}; rolling back user creation`,
+        error,
+      );
+
+      // Best-effort cleanup of created collection if user provisioning failed mid-way.
+      if (defaultCollectionId != null && this.archivistClient.isConnected()) {
+        try {
+          await this.archivistClient.deleteCollection({
+            uid: defaultCollectionId,
+            factHandling: 'delete_facts',
+          });
+        } catch (cleanupError) {
+          this.logger.warn(
+            `Failed to cleanup collection ${defaultCollectionId} after provisioning failure`,
+            cleanupError,
+          );
+        }
+      }
+
+      await this.usersService.delete(user.id);
+
+      if (error instanceof ServiceUnavailableException) {
+        throw error;
+      }
+
+      throw new InternalServerErrorException(
+        'Failed to provision personal collection and user settings',
+      );
+    }
   }
 
   @UseGuards(AdminGuard)
@@ -79,14 +151,58 @@ export class UsersController {
   @ApiOperation({ summary: 'Delete a user (admin only)' })
   @ApiBearerAuth()
   async delete(@Request() req, @Param('id') id: string) {
-    if (Number(id) === req.user.userId) {
+    const userId = Number(id);
+
+    if (userId === req.user.userId) {
       throw new ForbiddenException('Cannot delete your own account');
     }
-    const user = await this.usersService.findById(Number(id));
+
+    const user = await this.usersService.findById(userId);
     if (!user) {
       throw new NotFoundException('User not found');
     }
-    await this.usersService.delete(Number(id));
-    return { message: 'User deleted' };
+
+    const settings = await this.userSettingsService.getUserSettings(userId);
+    const defaultCollectionId = settings?.default_collection_id ?? null;
+
+    if (defaultCollectionId != null) {
+      if (!this.archivistClient.isConnected()) {
+        throw new ServiceUnavailableException(
+          'Archivist is unavailable; cannot safely delete user with personal collection',
+        );
+      }
+
+      try {
+        const deletionResult = await this.archivistClient.deleteCollection({
+          uid: defaultCollectionId,
+          factHandling: 'delete_facts',
+        });
+
+        if (deletionResult?.success === false) {
+          const errorMessage =
+            deletionResult.error || 'Unknown collection deletion error';
+
+          // Idempotent behavior: if collection already gone, allow user deletion.
+          if (!errorMessage.toLowerCase().includes('not found')) {
+            throw new Error(errorMessage);
+          }
+
+          this.logger.warn(
+            `Personal collection ${defaultCollectionId} not found during user deletion; continuing with user removal`,
+          );
+        }
+      } catch (error) {
+        this.logger.error(
+          `Failed deleting personal collection ${defaultCollectionId} for user ${userId}`,
+          error,
+        );
+        throw new InternalServerErrorException(
+          'Failed to delete personal collection; user was not deleted',
+        );
+      }
+    }
+
+    await this.usersService.delete(userId);
+    return { message: 'User deleted', deleted_collection_id: defaultCollectionId };
   }
 }

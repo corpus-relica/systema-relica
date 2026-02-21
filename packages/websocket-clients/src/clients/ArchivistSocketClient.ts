@@ -239,9 +239,16 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     return this.sendRequestMessage(EntityActions.BATCH_RESOLVE, payload);
   }
 
-  async getEntityCollections(includeCounts: boolean = true): Promise<any> {
-    const payload = { includeCounts };
+  async getEntityCollections(
+    includeCounts: boolean = true,
+    visibleCollections?: number[],
+  ): Promise<any> {
+    const payload = { includeCounts, visibleCollections };
     return this.sendRequestMessage(EntityActions.COLLECTIONS_GET, payload);
+  }
+
+  async getPublicCollectionUids(): Promise<number[]> {
+    return this.sendRequestMessage(EntityActions.PUBLIC_COLLECTIONS_GET, {});
   }
 
   async createCollection(collectionData: {
@@ -252,6 +259,20 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
       EntityActions.COLLECTION_CREATE,
       collectionData
     );
+  }
+
+  async createPersonalCollection(data: {
+    name: string;
+    description?: string;
+  }): Promise<any> {
+    return this.sendRequestMessage(
+      EntityActions.PERSONAL_COLLECTION_CREATE,
+      data,
+    );
+  }
+
+  async calibrateTempUIDCounters(): Promise<any> {
+    return this.sendRequestMessage(UIDActions.CALIBRATE_COUNTERS, {});
   }
 
   async updateCollection(collectionData: {
@@ -267,7 +288,7 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
 
   async deleteCollection(collectionData: {
     uid: number;
-    factHandling?: "clear" | "move_to_default";
+    factHandling?: "clear" | "move_to_default" | "delete_facts";
   }): Promise<any> {
     return this.sendRequestMessage(
       EntityActions.COLLECTION_DELETE,
@@ -310,7 +331,8 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     collectionUID?: number,
     limit?: number,
     page?: number,
-    searchFilter?: string
+    searchFilter?: string,
+    visibleCollections?: number[],
   ): Promise<any> {
     const payload = {
       searchTerm: query,
@@ -318,6 +340,7 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
       page: page || 1,
       pageSize: limit || 20,
       filter: searchFilter,
+      visibleCollections,
     };
     return this.sendRequestMessage(SearchActions.GENERAL, payload);
   }

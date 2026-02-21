@@ -49,6 +49,8 @@ interface ConnectedClient {
   socketToken?: string;
   isGuest?: boolean;
   socket: Socket;
+  visibleCollections?: number[];
+  defaultCollectionId?: number | null;
 }
 
 @Injectable()
@@ -135,6 +137,104 @@ export class PortalGateway extends BaseGateway {
     createTargetedBroadcast(targetClients, "message", message, "portal");
   }
 
+  private requireVisibleCollections(clientData: ConnectedClient): number[] {
+    const visibleCollections = (clientData.visibleCollections || [])
+      .map((uid) => Number(uid))
+      .filter((uid) => Number.isFinite(uid));
+
+    if (visibleCollections.length === 0) {
+      throw WebSocketErrors.forbidden(
+        "No visible collections resolved for this session",
+      );
+    }
+
+    return visibleCollections;
+  }
+
+  private enforceWriteCollectionAccess(
+    fact: any,
+    clientData: ConnectedClient,
+  ): void {
+    if (clientData.isGuest) {
+      throw WebSocketErrors.forbidden("Guest sessions cannot write facts");
+    }
+
+    const visibleCollections = this.requireVisibleCollections(clientData);
+
+    if (
+      (fact?.collection_uid === undefined ||
+        fact?.collection_uid === null ||
+        fact?.collection_uid === "") &&
+      clientData.defaultCollectionId != null
+    ) {
+      fact.collection_uid = clientData.defaultCollectionId;
+    }
+
+    const collectionUid = Number(fact?.collection_uid);
+    if (!Number.isFinite(collectionUid)) {
+      throw WebSocketErrors.badRequest(
+        "collection_uid is required for fact writes",
+      );
+    }
+
+    if (!visibleCollections.includes(collectionUid)) {
+      throw WebSocketErrors.forbidden(
+        `Write access denied for collection_uid ${collectionUid}`,
+      );
+    }
+
+    fact.collection_uid = collectionUid;
+  }
+
+  private async resolveVisibleCollections(jwt: string): Promise<{
+    visibleCollections: number[];
+    defaultCollectionId: number | null;
+  }> {
+    // Fetch user settings and public collections in parallel.
+    let userSettings: { default_collection_id: number | null } | null = null;
+    let pubColls: number[] = [];
+
+    try {
+      [userSettings, pubColls] = await Promise.all([
+        this.shutterClient.getUserSettings(jwt),
+        this.archivistClient.getPublicCollectionUids(),
+      ]);
+    } catch (error) {
+      this.logger.error("Failed to resolve visible collections", error);
+      throw WebSocketErrors.serviceUnavailable(
+        "Failed to resolve collection visibility for session",
+      );
+    }
+
+    const parsedDefaultCollection =
+      userSettings?.default_collection_id != null
+        ? Number(userSettings.default_collection_id)
+        : null;
+    const defaultCollectionId =
+      parsedDefaultCollection != null && Number.isFinite(parsedDefaultCollection)
+        ? parsedDefaultCollection
+        : null;
+    const publicCollections = (pubColls || [])
+      .map((uid) => Number(uid))
+      .filter((uid) => Number.isFinite(uid));
+
+    // Combine: personal collection + all public collections (deduplicated)
+    const visibleCollections = Array.from(
+      new Set([
+        ...(defaultCollectionId != null ? [defaultCollectionId] : []),
+        ...publicCollections,
+      ]),
+    );
+
+    if (visibleCollections.length === 0) {
+      throw WebSocketErrors.forbidden(
+        "No visible collections available for this user",
+      );
+    }
+
+    return { visibleCollections, defaultCollectionId };
+  }
+
   @SubscribeMessage("auth")
   async handleAuth(
     @ConnectedSocket() client: Socket,
@@ -152,6 +252,10 @@ export class PortalGateway extends BaseGateway {
           throw WebSocketErrors.unauthorized("Invalid JWT");
         }
 
+        // Resolve visible collections for this session
+        const { visibleCollections, defaultCollectionId } =
+          await this.resolveVisibleCollections(jwt);
+
         const socketToken = this.generateSocketToken();
         this.socketTokens.set(socketToken, {
           userId: authResult.userId,
@@ -162,6 +266,8 @@ export class PortalGateway extends BaseGateway {
           userId: authResult.userId,
           socketToken,
           socket: client,
+          visibleCollections,
+          defaultCollectionId,
         });
 
         return {
@@ -169,6 +275,8 @@ export class PortalGateway extends BaseGateway {
           userId: authResult.userId,
           user: authResult.user,
           clientId: client.id,
+          visibleCollections,
+          defaultCollectionId,
         };
       },
       message,
@@ -186,23 +294,48 @@ export class PortalGateway extends BaseGateway {
         const socketToken = this.generateSocketToken();
         const guestId = "guest-user";
 
-        this.socketTokens.set(socketToken, {
-          userId: guestId,
-          createdAt: Date.now(),
-          isGuest: true,
-        });
+        // Guests see public collections only
+        try {
+          const publicCollections = await this.archivistClient.getPublicCollectionUids();
+          const visibleCollections = (publicCollections || [])
+            .map((uid) => Number(uid))
+            .filter((uid) => Number.isFinite(uid));
 
-        this.connectedClients.set(client.id, {
-          userId: guestId,
-          socketToken,
-          isGuest: true,
-          socket: client,
-        });
+          if (visibleCollections.length === 0) {
+            throw WebSocketErrors.forbidden(
+              "No public collections available for guest session",
+            );
+          }
 
-        return {
-          token: socketToken,
-          userId: guestId,
-        };
+          this.socketTokens.set(socketToken, {
+            userId: guestId,
+            createdAt: Date.now(),
+            isGuest: true,
+          });
+
+          this.connectedClients.set(client.id, {
+            userId: guestId,
+            socketToken,
+            isGuest: true,
+            socket: client,
+            visibleCollections,
+            defaultCollectionId: null,
+          });
+
+          return {
+            token: socketToken,
+            userId: guestId,
+            visibleCollections,
+          };
+        } catch (error) {
+          this.logger.error(
+            "Failed to resolve public collections for guest session",
+            error,
+          );
+          throw WebSocketErrors.serviceUnavailable(
+            "Guest session initialization failed",
+          );
+        }
       },
       message,
       client,
@@ -786,12 +919,19 @@ export class PortalGateway extends BaseGateway {
         }
 
         const clientData = this.requireAuth(client);
+        const visibleCollections = this.requireVisibleCollections(clientData);
+
+        // Inject visible collections for tenant isolation
+        const filterOptions = {
+          ...payload.filterOptions,
+          collections: visibleCollections,
+        };
 
         // Forward to Archivist for query execution
         const result = await this.archivistClient.executeQuery(payload.query, {
           page: payload.page,
           pageSize: payload.pageSize,
-          filterOptions: payload.filterOptions,
+          filterOptions,
         });
 
         return result;
@@ -841,14 +981,16 @@ export class PortalGateway extends BaseGateway {
         }
 
         const clientData = this.requireAuth(client);
+        const visibleCollections = this.requireVisibleCollections(clientData);
 
-        // Forward to Archivist for search execution
+        // Forward to Archivist for search execution with tenant isolation
         const result = await this.archivistClient.searchText(
           payload.searchTerm,
-          undefined, // collectionUID - can be added later
+          undefined, // collectionUID - single-collection filter
           payload.pageSize, // limit
           payload.page || 1, // page (not offset!)
           payload.filter,
+          visibleCollections, // tenant isolation
         );
 
         return result;
@@ -874,10 +1016,12 @@ export class PortalGateway extends BaseGateway {
         }
 
         const clientData = this.requireAuth(client);
+        const visibleCollections = this.requireVisibleCollections(clientData);
 
-        // Forward to Archivist for collections retrieval with includeCounts parameter
+        // Forward to Archivist for collections retrieval, scoped to visible collections
         const result = await this.archivistClient.getEntityCollections(
           validation.data.includeCounts,
+          visibleCollections,
         );
 
         return result;
@@ -1088,6 +1232,7 @@ export class PortalGateway extends BaseGateway {
     return this.handleMessage(
       async (payload) => {
         const clientData = this.requireAuth(client);
+        this.enforceWriteCollectionAccess(payload, clientData);
 
         // Forward to Archivist for unvalidated fact creation
         const result = await this.archivistClient.createFact(payload);
@@ -1106,6 +1251,7 @@ export class PortalGateway extends BaseGateway {
     return this.handleMessage(
       async (payload) => {
         const clientData = this.requireAuth(client);
+        this.enforceWriteCollectionAccess(payload, clientData);
 
         // Forward to Archivist for validated fact creation
         const result = await this.archivistClient.submitFact(payload);
@@ -1124,6 +1270,14 @@ export class PortalGateway extends BaseGateway {
     return this.handleMessage(
       async (payload) => {
         const clientData = this.requireAuth(client);
+        const facts = Array.isArray(payload) ? payload : payload?.facts;
+        if (!Array.isArray(facts) || facts.length === 0) {
+          throw WebSocketErrors.badRequest("Facts array is required");
+        }
+
+        for (const fact of facts) {
+          this.enforceWriteCollectionAccess(fact, clientData);
+        }
 
         // Forward to Archivist for validated batch fact creation
         const result = await this.archivistClient.submitFactBatch(payload);
@@ -1239,10 +1393,12 @@ export class PortalGateway extends BaseGateway {
 
         if (
           payload.factHandling &&
-          !["clear", "move_to_default"].includes(payload.factHandling)
+          !["clear", "move_to_default", "delete_facts"].includes(
+            payload.factHandling,
+          )
         ) {
           throw new Error(
-            'Fact handling must be either "clear" or "move_to_default"',
+            'Fact handling must be one of: "clear", "move_to_default", "delete_facts"',
           );
         }
 
@@ -1704,6 +1860,9 @@ export class PortalGateway extends BaseGateway {
         }
 
         const clientData = this.requireAuth(client);
+        for (const fact of facts) {
+          this.enforceWriteCollectionAccess(fact, clientData);
+        }
 
         this.logger.debug(`Portal routing persist facts request for ${facts.length} facts`);
 

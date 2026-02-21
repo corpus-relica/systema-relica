@@ -95,6 +95,11 @@ export const textSearchQuery = `
       OR cardinality($5::bigint[]) = 0
       OR f.lh_object_uid = ANY($5::bigint[])
     )
+    AND (
+      $8::bigint[] IS NULL
+      OR f.collection_uid = ANY($8::bigint[])
+      OR f.collection_uid IS NULL
+    )
   ORDER BY f.lh_object_name
   OFFSET $6 LIMIT $7
 `;
@@ -116,6 +121,11 @@ export const countTextSearchQuery = `
       OR cardinality($5::bigint[]) = 0
       OR f.lh_object_uid = ANY($5::bigint[])
     )
+    AND (
+      $6::bigint[] IS NULL
+      OR f.collection_uid = ANY($6::bigint[])
+      OR f.collection_uid IS NULL
+    )
 `;
 
 // UID search query
@@ -124,6 +134,11 @@ export const uidSearchQuery = `
   WHERE f.rel_type_uid = ANY($1::bigint[])
     AND f.lh_object_uid = $2
     AND ($3 = '' OR $3 IS NULL OR f.collection_uid::text = $3)
+    AND (
+      $6::bigint[] IS NULL
+      OR f.collection_uid = ANY($6::bigint[])
+      OR f.collection_uid IS NULL
+    )
   ORDER BY f.lh_object_name
   OFFSET $4 LIMIT $5
 `;
@@ -135,6 +150,11 @@ export const countUIDSearchQuery = `
   WHERE f.rel_type_uid = ANY($1::bigint[])
     AND f.lh_object_uid = $2
     AND ($3 = '' OR $3 IS NULL OR f.collection_uid::text = $3)
+    AND (
+      $4::bigint[] IS NULL
+      OR f.collection_uid = ANY($4::bigint[])
+      OR f.collection_uid IS NULL
+    )
 `;
 
 // Specialization hierarchy - finds paths from an entity to the top (730000)

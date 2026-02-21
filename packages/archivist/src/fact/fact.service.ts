@@ -171,9 +171,22 @@ export class FactService {
     return flattenedFacts;
   };
 
-  getClassified = async (uid: number, recursive: boolean = false) => {
+  getClassified = async (
+    uid: number,
+    recursive: boolean = false,
+    visibleCollections?: number[],
+  ) => {
     if (!recursive) {
-      const result = await this.graphService.execQuery(classified, [uid]);
+      let query: string = classified;
+      let params: any[] = [uid];
+
+      // Add collection filtering when visibleCollections is provided
+      if (visibleCollections?.length) {
+        query = `SELECT * FROM facts WHERE rh_object_uid = $1 AND rel_type_uid = 1225 AND (collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)`;
+        params = [uid, visibleCollections];
+      }
+
+      const result = await this.graphService.execQuery(query, params);
       if (result.length === 0) return [];
       // Use transformResults and normalize
       const transformed = this.graphService.transformResults(result);
@@ -183,10 +196,16 @@ export class FactService {
       const subtypes = await this.cacheService.allDescendantsOf(uid);
       const allTypeUids = [uid, ...subtypes]; // Include the original type
 
-      // Single query using ANY operator for all type UIDs
-      const result = await this.graphService.execQuery(classifiedMultiple, [
-        allTypeUids,
-      ]);
+      let query: string = classifiedMultiple;
+      let params: any[] = [allTypeUids];
+
+      // Add collection filtering when visibleCollections is provided
+      if (visibleCollections?.length) {
+        query = `SELECT * FROM facts WHERE rh_object_uid = ANY($1::bigint[]) AND rel_type_uid = 1225 AND (collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)`;
+        params = [allTypeUids, visibleCollections];
+      }
+
+      const result = await this.graphService.execQuery(query, params);
 
       if (result.length === 0) return [];
 
@@ -286,7 +305,7 @@ export class FactService {
     }
   };
 
-  getAllRelatedFacts = async (uid: number) => {
+  getAllRelatedFacts = async (uid: number, visibleCollections?: number[]) => {
     const subtypes1146 = await this.cacheService.allDescendantsOf(1146);
     const subtypes2850 = await this.cacheService.allDescendantsOf(2850);
 
@@ -294,15 +313,21 @@ export class FactService {
       (item) => !subtypes1146.includes(item) && item !== 1146,
     );
 
-    const results2850 = await this.graphService.execQuery(
-      allRelatedFactsQueryc,
-      [uid, rel_type_uids],
-    );
+    let queryC: string = allRelatedFactsQueryc;
+    let queryD: string = allRelatedFactsQueryd;
+    let paramsC: any[] = [uid, rel_type_uids];
+    let paramsD: any[] = [uid, rel_type_uids];
 
-    const results2850b = await this.graphService.execQuery(
-      allRelatedFactsQueryd,
-      [uid, rel_type_uids],
-    );
+    // Add collection filtering when visibleCollections is provided
+    if (visibleCollections?.length) {
+      queryC = `SELECT * FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = ANY($2::bigint[]) AND (collection_uid = ANY($3::bigint[]) OR collection_uid IS NULL)`;
+      queryD = `SELECT * FROM facts WHERE rh_object_uid = $1 AND rel_type_uid = ANY($2::bigint[]) AND (collection_uid = ANY($3::bigint[]) OR collection_uid IS NULL)`;
+      paramsC = [uid, rel_type_uids, visibleCollections];
+      paramsD = [uid, rel_type_uids, visibleCollections];
+    }
+
+    const results2850 = await this.graphService.execQuery(queryC, paramsC);
+    const results2850b = await this.graphService.execQuery(queryD, paramsD);
 
     const combined = results2850.concat(results2850b);
     // Transform results to ensure proper format
@@ -312,7 +337,11 @@ export class FactService {
     });
   };
 
-  getAllRelatedFactsRecursive = async (uid: number, depth = 1) => {
+  getAllRelatedFactsRecursive = async (
+    uid: number,
+    depth = 1,
+    visibleCollections?: number[],
+  ) => {
     const maxDepth = 3;
     const actualDepth = Math.min(depth, maxDepth);
 
@@ -321,7 +350,10 @@ export class FactService {
       currDepth: number,
     ): Promise<Fact[]> => {
       if (currDepth < actualDepth) {
-        const result = await this.getAllRelatedFacts(currentUid);
+        const result = await this.getAllRelatedFacts(
+          currentUid,
+          visibleCollections,
+        );
         const nextUids = result
           .map((item) => item.lh_object_uid)
           .filter((uid, index, self) => self.indexOf(uid) === index);
@@ -331,7 +363,7 @@ export class FactService {
         );
         return [...result, ...recursiveResults.flat()];
       } else {
-        return await this.getAllRelatedFacts(currentUid);
+        return await this.getAllRelatedFacts(currentUid, visibleCollections);
       }
     };
 

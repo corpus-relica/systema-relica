@@ -216,6 +216,25 @@ export class ShutterRestClientService {
     }
   }
 
+  async getUserSettings(token: string): Promise<{
+    default_collection_id: number | null;
+  }> {
+    try {
+      const config: AxiosRequestConfig = {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      };
+      const response = await firstValueFrom(
+        this.httpService.get(`${this.baseUrl}/api/user-settings`, config)
+      );
+      return response.data;
+    } catch (error) {
+      this.logger.error('Failed to get user settings', error);
+      return { default_collection_id: null };
+    }
+  }
+
   async listUsers(adminToken: string): Promise<any> {
     try {
       const config: AxiosRequestConfig = {

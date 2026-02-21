@@ -48,11 +48,11 @@ export class FactHandlers {
   }
 
   async handleFactCreate(data: FactCreateMessage, client: Socket) {
-    // Service now returns raw data and throws errors
+    // Service returns the raw fact row directly (throws on failure)
     const result = await this.factService.submitBinaryFact(data);
 
     // Update the lineage cache
-    await this.updateLineage(result.fact.lh_object_uid);
+    await this.updateLineage(result.lh_object_uid);
     this.cacheService.clearDescendants();
 
     return result;
@@ -185,8 +185,14 @@ export class FactHandlers {
     return results;
   }
 
-  async handleGetAllRelated(data: FactQueryMessage, client: Socket) {
-    return await this.factService.getAllRelatedFacts(data.uid);
+  async handleGetAllRelated(
+    data: FactQueryMessage & { visibleCollections?: number[] },
+    client: Socket,
+  ) {
+    return await this.factService.getAllRelatedFacts(
+      data.uid,
+      data.visibleCollections,
+    );
   }
 
   async handleFactGetSubtypes(data: FactQueryMessage, client: Socket) {
@@ -201,10 +207,14 @@ export class FactHandlers {
     return await this.factService.getSupertypes(data.uid);
   }
 
-  async handleFactGetClassified(data: FactUidQueryMessage, client: Socket) {
+  async handleFactGetClassified(
+    data: FactUidQueryMessage & { visibleCollections?: number[] },
+    client: Socket,
+  ) {
     return await this.factService.getClassified(
       data.uid,
       data.recursive || false,
+      data.visibleCollections,
     );
   }
 

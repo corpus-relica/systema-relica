@@ -473,9 +473,11 @@ export class GellishToSQLConverter {
     const filterClauses: string[] = [];
     const filterParams: any = {};
 
-    // Collection filtering
+    // Collection filtering — include NULL collection_uid (public/legacy data)
     if (filterOptions.collections && filterOptions.collections.length > 0) {
-      filterClauses.push('f.collection_uid = ANY($collections)');
+      filterClauses.push(
+        '(f.collection_uid = ANY($collections) OR f.collection_uid IS NULL)',
+      );
       filterParams.collections = filterOptions.collections;
     }
 
