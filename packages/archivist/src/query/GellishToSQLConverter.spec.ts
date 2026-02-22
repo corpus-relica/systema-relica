@@ -4,7 +4,6 @@ import { CacheService } from '../cache/cache.service';
 
 describe('GellishToSQLConverter', () => {
   let converter: GellishToSQLConverter;
-  let cacheService: CacheService;
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
@@ -21,7 +20,6 @@ describe('GellishToSQLConverter', () => {
     }).compile();
 
     converter = module.get<GellishToSQLConverter>(GellishToSQLConverter);
-    cacheService = module.get<CacheService>(CacheService);
   });
 
   describe('Skeleton Tests', () => {
@@ -109,9 +107,15 @@ describe('GellishToSQLConverter', () => {
         expect(result.query).toContain('rh0_descendants');
 
         // Check for IN clauses using CTEs
-        expect(result.query).toContain('f.lh_object_uid IN (SELECT uid FROM lh0_descendants)');
-        expect(result.query).toContain('f.rel_type_uid IN (SELECT uid FROM rel0_descendants)');
-        expect(result.query).toContain('f.rh_object_uid IN (SELECT uid FROM rh0_descendants)');
+        expect(result.query).toContain(
+          'f.lh_object_uid IN (SELECT uid FROM lh0_descendants)',
+        );
+        expect(result.query).toContain(
+          'f.rel_type_uid IN (SELECT uid FROM rel0_descendants)',
+        );
+        expect(result.query).toContain(
+          'f.rh_object_uid IN (SELECT uid FROM rh0_descendants)',
+        );
 
         // Check CTE includes base UID
         expect(result.query).toContain('SELECT 101::BIGINT as uid');
@@ -138,7 +142,9 @@ describe('GellishToSQLConverter', () => {
         expect(result.query).toContain('rel0_descendants');
         expect(result.query).not.toContain('rh0_descendants');
         // Should not have RH constraint in main WHERE clause
-        expect(result.query).not.toMatch(/f\.rh_object_uid IN \(SELECT uid FROM rh0_descendants\)/);
+        expect(result.query).not.toMatch(
+          /f\.rh_object_uid IN \(SELECT uid FROM rh0_descendants\)/,
+        );
       });
     });
 
@@ -160,7 +166,9 @@ describe('GellishToSQLConverter', () => {
         expect(result.query).toContain('rel0_descendants');
         expect(result.query).toContain('rh0_descendants');
         // Should not have LH constraint in main WHERE clause
-        expect(result.query).not.toMatch(/f\.lh_object_uid IN \(SELECT uid FROM lh0_descendants\)/);
+        expect(result.query).not.toMatch(
+          /f\.lh_object_uid IN \(SELECT uid FROM lh0_descendants\)/,
+        );
       });
     });
 
@@ -182,7 +190,9 @@ describe('GellishToSQLConverter', () => {
         expect(result.query).not.toContain('rel0_descendants');
         expect(result.query).toContain('rh0_descendants');
         // Should not have REL constraint in main WHERE clause
-        expect(result.query).not.toMatch(/f\.rel_type_uid IN \(SELECT uid FROM rel0_descendants\)/);
+        expect(result.query).not.toMatch(
+          /f\.rel_type_uid IN \(SELECT uid FROM rel0_descendants\)/,
+        );
       });
     });
 
@@ -259,7 +269,9 @@ describe('GellishToSQLConverter', () => {
 
         // Should have placeholder CTE
         expect(result.query).toContain('placeholder_2 AS');
-        expect(result.query).toContain('SELECT DISTINCT f.rh_object_uid as uid');
+        expect(result.query).toContain(
+          'SELECT DISTINCT f.rh_object_uid as uid',
+        );
         // Placeholder CTE should use constraints from other positions
         expect(result.query).toContain('lh0_descendants');
         expect(result.query).toContain('rel0_descendants');
@@ -280,7 +292,9 @@ describe('GellishToSQLConverter', () => {
 
         // Should have placeholder CTE capturing LH values
         expect(result.query).toContain('placeholder_3 AS');
-        expect(result.query).toContain('SELECT DISTINCT f.lh_object_uid as uid');
+        expect(result.query).toContain(
+          'SELECT DISTINCT f.lh_object_uid as uid',
+        );
         // Constraints from REL and RH should be in placeholder CTE
         expect(result.query).toContain('rel0_descendants');
         expect(result.query).toContain('rh0_descendants');
@@ -328,7 +342,9 @@ describe('GellishToSQLConverter', () => {
         // Should have one placeholder_2 CTE (from first statement)
         expect(result.query).toContain('placeholder_2 AS');
         // Second statement should reference it
-        expect(result.query).toContain('f.lh_object_uid IN (SELECT uid FROM placeholder_2)');
+        expect(result.query).toContain(
+          'f.lh_object_uid IN (SELECT uid FROM placeholder_2)',
+        );
         // Should NOT have lh1_descendants (since LH is placeholder reference)
         expect(result.query).not.toContain('lh1_descendants');
       });
@@ -355,7 +371,9 @@ describe('GellishToSQLConverter', () => {
         // Should have one placeholder_5 CTE (from first statement)
         expect(result.query).toContain('placeholder_5 AS');
         // Second statement should reference it in RH
-        expect(result.query).toContain('f.rh_object_uid IN (SELECT uid FROM placeholder_5)');
+        expect(result.query).toContain(
+          'f.rh_object_uid IN (SELECT uid FROM placeholder_5)',
+        );
       });
     });
 
@@ -415,7 +433,12 @@ describe('GellishToSQLConverter', () => {
         collections: [500001, 500002],
       };
 
-      const result = await converter.processGellishQuery([], 1, 10, filterOptions);
+      const result = await converter.processGellishQuery(
+        [],
+        1,
+        10,
+        filterOptions,
+      );
 
       expect(result.query).toContain('f.collection_uid = ANY($collections)');
       expect(result.params.collections).toEqual([500001, 500002]);
@@ -429,7 +452,12 @@ describe('GellishToSQLConverter', () => {
         },
       };
 
-      const result = await converter.processGellishQuery([], 1, 10, filterOptions);
+      const result = await converter.processGellishQuery(
+        [],
+        1,
+        10,
+        filterOptions,
+      );
 
       expect(result.query).toContain('$startDate');
       expect(result.query).toContain('$endDate');
@@ -446,7 +474,12 @@ describe('GellishToSQLConverter', () => {
           },
         };
 
-        const result = await converter.processGellishQuery([], 1, 10, filterOptions);
+        const result = await converter.processGellishQuery(
+          [],
+          1,
+          10,
+          filterOptions,
+        );
 
         expect(result.query).toContain('f.lh_object_name ILIKE $searchTerm');
         expect(result.params.searchTerm).toBe('%pump%');
@@ -461,7 +494,12 @@ describe('GellishToSQLConverter', () => {
           },
         };
 
-        const result = await converter.processGellishQuery([], 1, 10, filterOptions);
+        const result = await converter.processGellishQuery(
+          [],
+          1,
+          10,
+          filterOptions,
+        );
 
         expect(result.query).toContain('f.rh_object_name ILIKE $searchTerm');
         expect(result.params.searchTerm).toBe('%motor%');
@@ -476,7 +514,12 @@ describe('GellishToSQLConverter', () => {
           },
         };
 
-        const result = await converter.processGellishQuery([], 1, 10, filterOptions);
+        const result = await converter.processGellishQuery(
+          [],
+          1,
+          10,
+          filterOptions,
+        );
 
         expect(result.query).toContain('f.lh_object_name ILIKE $searchTerm');
         expect(result.params.searchTerm).toBe('centi%');
@@ -491,7 +534,12 @@ describe('GellishToSQLConverter', () => {
           },
         };
 
-        const result = await converter.processGellishQuery([], 1, 10, filterOptions);
+        const result = await converter.processGellishQuery(
+          [],
+          1,
+          10,
+          filterOptions,
+        );
 
         expect(result.query).toContain('f.rel_type_name ILIKE $searchTerm');
         // Fuzzy: %s%p%e%c%
@@ -507,7 +555,12 @@ describe('GellishToSQLConverter', () => {
           },
         };
 
-        const result = await converter.processGellishQuery([], 1, 10, filterOptions);
+        const result = await converter.processGellishQuery(
+          [],
+          1,
+          10,
+          filterOptions,
+        );
 
         // % and _ should be escaped with backslash
         expect(result.params.searchTerm).toBe('%100\\%\\_test%');
@@ -554,7 +607,12 @@ describe('GellishToSQLConverter', () => {
           },
         };
 
-        const result = await converter.processGellishQuery([], 1, 10, filterOptions);
+        const result = await converter.processGellishQuery(
+          [],
+          1,
+          10,
+          filterOptions,
+        );
 
         // Should have both collection and text search filters
         expect(result.query).toContain('f.collection_uid = ANY($collections)');
@@ -574,21 +632,25 @@ describe('GellishToSQLConverter', () => {
           content: [
             {
               type: 'facts' as const,
-              content: [{
-                fact_uid: 998,
-                lh_object_uid: 101,
-                rel_type_uid: 1190,
-                rh_object_uid: 201,
-              }],
+              content: [
+                {
+                  fact_uid: 998,
+                  lh_object_uid: 101,
+                  rel_type_uid: 1190,
+                  rh_object_uid: 201,
+                },
+              ],
             },
             {
               type: 'facts' as const,
-              content: [{
-                fact_uid: 999,
-                lh_object_uid: 102,
-                rel_type_uid: 1191,
-                rh_object_uid: 202,
-              }],
+              content: [
+                {
+                  fact_uid: 999,
+                  lh_object_uid: 102,
+                  rel_type_uid: 1191,
+                  rh_object_uid: 202,
+                },
+              ],
             },
           ],
         };
@@ -626,12 +688,14 @@ describe('GellishToSQLConverter', () => {
             },
             {
               type: 'facts' as const,
-              content: [{
-                fact_uid: 999,
-                lh_object_uid: 102,
-                rel_type_uid: 1191,
-                rh_object_uid: 201,
-              }],
+              content: [
+                {
+                  fact_uid: 999,
+                  lh_object_uid: 102,
+                  rel_type_uid: 1191,
+                  rh_object_uid: 201,
+                },
+              ],
             },
           ],
         };
@@ -653,21 +717,25 @@ describe('GellishToSQLConverter', () => {
           content: [
             {
               type: 'facts' as const,
-              content: [{
-                fact_uid: 998,
-                lh_object_uid: 101,
-                rel_type_uid: 1190,
-                rh_object_uid: 201,
-              }],
+              content: [
+                {
+                  fact_uid: 998,
+                  lh_object_uid: 101,
+                  rel_type_uid: 1190,
+                  rh_object_uid: 201,
+                },
+              ],
             },
             {
               type: 'facts' as const,
-              content: [{
-                fact_uid: 999,
-                lh_object_uid: 102,
-                rel_type_uid: 1191,
-                rh_object_uid: 202,
-              }],
+              content: [
+                {
+                  fact_uid: 999,
+                  lh_object_uid: 102,
+                  rel_type_uid: 1191,
+                  rh_object_uid: 202,
+                },
+              ],
             },
           ],
         };
@@ -704,12 +772,14 @@ describe('GellishToSQLConverter', () => {
             },
             {
               type: 'facts' as const,
-              content: [{
-                fact_uid: 999,
-                lh_object_uid: 102,
-                rel_type_uid: 1191,
-                rh_object_uid: 201,
-              }],
+              content: [
+                {
+                  fact_uid: 999,
+                  lh_object_uid: 102,
+                  rel_type_uid: 1191,
+                  rh_object_uid: 201,
+                },
+              ],
             },
           ],
         };
@@ -728,21 +798,25 @@ describe('GellishToSQLConverter', () => {
           content: [
             {
               type: 'facts' as const,
-              content: [{
-                fact_uid: 998,
-                lh_object_uid: 101,
-                rel_type_uid: 1190,
-                rh_object_uid: 201,
-              }],
+              content: [
+                {
+                  fact_uid: 998,
+                  lh_object_uid: 101,
+                  rel_type_uid: 1190,
+                  rh_object_uid: 201,
+                },
+              ],
             },
             {
               type: 'facts' as const,
-              content: [{
-                fact_uid: 999,
-                lh_object_uid: 102,
-                rel_type_uid: 1191,
-                rh_object_uid: 202,
-              }],
+              content: [
+                {
+                  fact_uid: 999,
+                  lh_object_uid: 102,
+                  rel_type_uid: 1191,
+                  rh_object_uid: 202,
+                },
+              ],
             },
           ],
         };

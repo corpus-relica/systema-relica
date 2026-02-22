@@ -1,7 +1,7 @@
-import { Injectable } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
-import { UserSettings } from '../entities/user-settings.entity';
+import { Injectable } from "@nestjs/common";
+import { InjectRepository } from "@nestjs/typeorm";
+import { Repository } from "typeorm";
+import { UserSettings } from "../entities/user-settings.entity";
 
 export interface UserSettingsData {
   default_collection_id?: number;
@@ -20,7 +20,10 @@ export class UserSettingsService {
     });
   }
 
-  async updateUserSettings(userId: number, settings: UserSettingsData): Promise<UserSettings> {
+  async updateUserSettings(
+    userId: number,
+    settings: UserSettingsData,
+  ): Promise<UserSettings> {
     // Try to find existing settings
     let userSettings = await this.userSettingsRepository.findOne({
       where: { user_id: userId },
@@ -45,7 +48,10 @@ export class UserSettingsService {
     return settings?.default_collection_id || null;
   }
 
-  async setDefaultCollectionId(userId: number, collectionId: number | null): Promise<void> {
+  async setDefaultCollectionId(
+    userId: number,
+    collectionId: number | null,
+  ): Promise<void> {
     await this.updateUserSettings(userId, {
       default_collection_id: collectionId,
     });

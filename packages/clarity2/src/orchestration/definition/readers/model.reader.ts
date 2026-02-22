@@ -125,10 +125,14 @@ export class ModelReader {
           uid,
         );
       case ENTITY_CATEGORIES.ASPECT:
-        return await this.aspectIndividualReader.retrieveIndividualAspectModel(uid);
+        return await this.aspectIndividualReader.retrieveIndividualAspectModel(
+          uid,
+        );
       // NOTE: Individual roles are intentionally omitted (as in original Clojure)
       case ENTITY_CATEGORIES.RELATION:
-        return await this.relationIndividualReader.retrieveIndividualRelationModel(uid);
+        return await this.relationIndividualReader.retrieveIndividualRelationModel(
+          uid,
+        );
       case ENTITY_CATEGORIES.OCCURRENCE:
         return await this.occurrenceIndividualReader.retrieveIndividualOccurrenceModel(
           uid,

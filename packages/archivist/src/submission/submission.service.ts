@@ -29,18 +29,25 @@ export class SubmissionService {
    */
   submitBinaryFact = async (fact: any) => {
     try {
-      const [lh_object_uid, rh_object_uid] = this.uidService.reserveEntityUID(2);
+      const [lh_object_uid, rh_object_uid] =
+        this.uidService.reserveEntityUID(2);
       const [fact_uid] = this.uidService.reserveFactUID(1);
 
       let finalFact = Object.assign({}, fact, { fact_uid });
 
       // Handle temp UID for left-hand object
-      if (parseInt(fact.lh_object_uid) >= 0 && parseInt(fact.lh_object_uid) <= 100) {
+      if (
+        parseInt(fact.lh_object_uid) >= 0 &&
+        parseInt(fact.lh_object_uid) <= 100
+      ) {
         finalFact = Object.assign({}, finalFact, { lh_object_uid });
       }
 
       // Handle temp UID for right-hand object
-      if (parseInt(fact.rh_object_uid) >= 0 && parseInt(fact.rh_object_uid) <= 100) {
+      if (
+        parseInt(fact.rh_object_uid) >= 0 &&
+        parseInt(fact.rh_object_uid) <= 100
+      ) {
         finalFact = Object.assign({}, finalFact, { rh_object_uid });
       }
 
@@ -143,18 +150,20 @@ export class SubmissionService {
       const { lh_object_uid, rel_type_uid, rh_object_uid } = fact;
       const fact_uid = this.uidService.reserveFactUID(1)[0];
 
-      resolvedFacts.push(Object.assign({}, fact, {
-        fact_uid,
-        lh_object_uid: this.isTempUIDP(lh_object_uid)
-          ? newUIDMap[lh_object_uid]
-          : lh_object_uid,
-        rh_object_uid: this.isTempUIDP(rh_object_uid)
-          ? newUIDMap[rh_object_uid]
-          : rh_object_uid,
-        rel_type_uid: this.isTempUIDP(rel_type_uid)
-          ? newUIDMap[rel_type_uid]
-          : rel_type_uid,
-      }));
+      resolvedFacts.push(
+        Object.assign({}, fact, {
+          fact_uid,
+          lh_object_uid: this.isTempUIDP(lh_object_uid)
+            ? newUIDMap[lh_object_uid]
+            : lh_object_uid,
+          rh_object_uid: this.isTempUIDP(rh_object_uid)
+            ? newUIDMap[rh_object_uid]
+            : rh_object_uid,
+          rel_type_uid: this.isTempUIDP(rel_type_uid)
+            ? newUIDMap[rel_type_uid]
+            : rel_type_uid,
+        }),
+      );
     }
 
     console.log('resolvedFacts', resolvedFacts);
@@ -165,8 +174,9 @@ export class SubmissionService {
 
       try {
         // Batch insert facts directly (no separate entity creation needed)
-        const factValues = resolvedFacts.map(fact => {
-          return `(
+        const factValues = resolvedFacts
+          .map((fact) => {
+            return `(
             ${fact.fact_uid},
             ${fact.lh_object_uid},
             ${fact.lh_object_name ? `'${fact.lh_object_name.replace(/'/g, "''")}'` : 'NULL'},
@@ -180,7 +190,8 @@ export class SubmissionService {
             ${fact.collection_name ? `'${fact.collection_name.replace(/'/g, "''")}'` : 'NULL'},
             NOW()
           )`;
-        }).join(',');
+          })
+          .join(',');
 
         const createFactsQuery = `
           INSERT INTO facts (
@@ -192,13 +203,16 @@ export class SubmissionService {
           RETURNING *
         `;
 
-        const result = await this.graphService.execWriteQuery(createFactsQuery, []);
+        const result = await this.graphService.execWriteQuery(
+          createFactsQuery,
+          [],
+        );
 
         // Commit transaction
         await this.graphService.execWriteQuery('COMMIT', []);
 
         // Transform results to standard format
-        const returnFacts = result.map(row => ({
+        const returnFacts = result.map((row) => ({
           fact_uid: row.fact_uid,
           lh_object_uid: row.lh_object_uid,
           lh_object_name: row.lh_object_name,
@@ -239,7 +253,7 @@ export class SubmissionService {
    */
   submitDate = async (fact: any) => {
     try {
-      const [lh_object_uid, rh_object_uid] = this.uidService.reserveEntityUID(2);
+      this.uidService.reserveEntityUID(2);
       const [fact_uid] = this.uidService.reserveFactUID(1);
 
       const finalFact = Object.assign({}, fact, { fact_uid });
@@ -329,7 +343,9 @@ export class SubmissionService {
       const result = await this.submitBinaryFact(collectionFact);
 
       if (result.success) {
-        this.logger.log(`✅ Successfully created collection: ${name} with UID ${result.fact.lh_object_uid}`);
+        this.logger.log(
+          `✅ Successfully created collection: ${name} with UID ${result.fact.lh_object_uid}`,
+        );
 
         return {
           success: true,
@@ -337,7 +353,7 @@ export class SubmissionService {
             uid: result.fact.lh_object_uid,
             name: name,
             description: description,
-          }
+          },
         };
       } else {
         throw new Error(result.message);
@@ -346,7 +362,7 @@ export class SubmissionService {
       this.logger.error(`Failed to create collection: ${name}`, error);
       return {
         success: false,
-        message: `Failed to create collection: ${error.message}`
+        message: `Failed to create collection: ${error.message}`,
       };
     }
   }
@@ -399,7 +415,9 @@ export class SubmissionService {
 
       if (result.success) {
         const uid = result.fact.lh_object_uid;
-        this.logger.log(`✅ Created personal collection: ${name} (UID: ${uid})`);
+        this.logger.log(
+          `✅ Created personal collection: ${name} (UID: ${uid})`,
+        );
 
         // Self-referential scoping: the collection's own fact should belong to itself
         // Update the fact's collection_uid to point to itself

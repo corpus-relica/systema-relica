@@ -7,8 +7,8 @@ export const mockBatchService = {
 export const setupBatchMockDefaults = () => {
   mockBatchService.seedDatabase.mockResolvedValue({ success: true });
   mockBatchService.processSeedDirectory.mockReturnValue([
-    '/path/to/0.csv',
-    '/path/to/1.csv'
+    "/path/to/0.csv",
+    "/path/to/1.csv",
   ]);
 };
 
@@ -18,20 +18,20 @@ export const setupBatchForSuccessfulSeeding = () => {
 };
 
 export const setupBatchForSeedingError = () => {
-  mockBatchService.seedDatabase.mockResolvedValue({ 
-    success: false, 
-    error: 'No CSV files to process' 
+  mockBatchService.seedDatabase.mockResolvedValue({
+    success: false,
+    error: "No CSV files to process",
   });
 };
 
 export const setupBatchForSeedingException = () => {
-  mockBatchService.seedDatabase.mockRejectedValue(new Error('Seeding failed'));
+  mockBatchService.seedDatabase.mockRejectedValue(new Error("Seeding failed"));
 };
 
 export const setupBatchForNoFiles = () => {
   mockBatchService.processSeedDirectory.mockReturnValue([]);
-  mockBatchService.seedDatabase.mockResolvedValue({ 
-    success: false, 
-    error: 'No CSV files to process' 
+  mockBatchService.seedDatabase.mockResolvedValue({
+    success: false,
+    error: "No CSV files to process",
   });
 };

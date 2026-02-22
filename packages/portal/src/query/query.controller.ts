@@ -1,28 +1,28 @@
-import { Controller, Post, Body, BadRequestException } from '@nestjs/common';
+import { Controller, Post, Body, BadRequestException } from "@nestjs/common";
 import {
   ApiTags,
   ApiOperation,
   ApiResponse,
   ApiBearerAuth,
   ApiBody,
-} from '@nestjs/swagger';
-import { QueryService, QueryExecuteOptions } from './query.service';
-import { User } from '../shared/decorators/user.decorator';
+} from "@nestjs/swagger";
+import { QueryService, QueryExecuteOptions } from "./query.service";
+import { User } from "../shared/decorators/user.decorator";
 import {
   ExecuteQueryDto,
   ValidateQueryDto,
   QueryExecuteResponseDto,
   QueryValidateResponseDto,
-} from './dto/query.dto';
+} from "./dto/query.dto";
 
-@ApiTags('Query')
-@Controller('query')
+@ApiTags("Query")
+@Controller("query")
 export class QueryController {
   constructor(private readonly queryService: QueryService) {}
 
-  @Post('execute')
+  @Post("execute")
   @ApiOperation({
-    summary: 'Execute a GEL (Gellish Expression Language) query',
+    summary: "Execute a GEL (Gellish Expression Language) query",
     description: `
 Executes a GEL query against the knowledge graph and returns matching facts.
 
@@ -66,18 +66,18 @@ Optionally filter results by text search on name fields:
   @ApiBody({ type: ExecuteQueryDto })
   @ApiResponse({
     status: 200,
-    description: 'Query executed successfully',
+    description: "Query executed successfully",
     type: QueryExecuteResponseDto,
   })
-  @ApiResponse({ status: 400, description: 'Invalid query syntax' })
-  @ApiResponse({ status: 500, description: 'Query execution failed' })
+  @ApiResponse({ status: 400, description: "Invalid query syntax" })
+  @ApiResponse({ status: 500, description: "Query execution failed" })
   async executeQuery(
     @User() _user: any,
     @Body() body: ExecuteQueryDto,
   ): Promise<QueryExecuteResponseDto> {
     try {
       if (!body.query) {
-        throw new BadRequestException('query field is required');
+        throw new BadRequestException("query field is required");
       }
 
       const options: QueryExecuteOptions = {
@@ -95,14 +95,14 @@ Optionally filter results by text search on name fields:
     } catch (error) {
       return {
         success: false,
-        error: error.message || 'Failed to execute query',
+        error: error.message || "Failed to execute query",
       };
     }
   }
 
-  @Post('validate')
+  @Post("validate")
   @ApiOperation({
-    summary: 'Validate a GEL query without executing it',
+    summary: "Validate a GEL query without executing it",
     description: `
 Checks if a GEL query has valid syntax without actually executing it.
 Useful for validating queries before execution or providing real-time syntax feedback.
@@ -118,7 +118,7 @@ Useful for validating queries before execution or providing real-time syntax fee
   @ApiBody({ type: ValidateQueryDto })
   @ApiResponse({
     status: 200,
-    description: 'Query validation result',
+    description: "Query validation result",
     type: QueryValidateResponseDto,
   })
   async validateQuery(
@@ -127,7 +127,7 @@ Useful for validating queries before execution or providing real-time syntax fee
   ): Promise<QueryValidateResponseDto> {
     try {
       if (!body.query) {
-        throw new BadRequestException('query field is required');
+        throw new BadRequestException("query field is required");
       }
 
       const result = await this.queryService.validateQuery(body.query);
@@ -139,7 +139,7 @@ Useful for validating queries before execution or providing real-time syntax fee
     } catch (error) {
       return {
         success: false,
-        error: error.message || 'Failed to validate query',
+        error: error.message || "Failed to validate query",
       };
     }
   }

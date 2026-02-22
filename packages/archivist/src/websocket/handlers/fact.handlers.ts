@@ -5,14 +5,11 @@ import { GellishBaseService } from '../../gellish-base/gellish-base.service';
 import { CacheService } from '../../cache/cache.service';
 import {
   FactCreateMessage,
-  FactUpdateMessage,
   FactDeleteMessage,
   FactQueryMessage,
 } from '../types/websocket.types';
 import {
-  FactActions,
   FactEvents,
-  FactSubmitBatchMessage,
   FactUidQueryMessage,
   FactMultiUidQueryMessage,
   FactEntityRelationQueryMessage,
@@ -361,7 +358,10 @@ export class FactHandlers {
     data: FactUidQueryMessage & { visibleCollections?: number[] },
     client: Socket,
   ) {
-    return await this.gellishBaseService.getSpecializationHierarchy(data.uid, data.visibleCollections);
+    return await this.gellishBaseService.getSpecializationHierarchy(
+      data.uid,
+      data.visibleCollections,
+    );
   }
 
   async handleGetSH(data: FactUidQueryMessage, client: Socket) {

@@ -30,13 +30,19 @@ describe('PullHandlers', () => {
 
   it('throws when rootUid is missing', async () => {
     await expect(
-      handlers.handlePullFetch({ rootUid: undefined as any, spec: {} }, {} as any),
+      handlers.handlePullFetch(
+        { rootUid: undefined as any, spec: {} },
+        {} as any,
+      ),
     ).rejects.toThrow('Valid numeric rootUid is required');
   });
 
   it('throws when spec is missing', async () => {
     await expect(
-      handlers.handlePullFetch({ rootUid: 1, spec: undefined as any }, {} as any),
+      handlers.handlePullFetch(
+        { rootUid: 1, spec: undefined as any },
+        {} as any,
+      ),
     ).rejects.toThrow('Spec object is required');
   });
 });

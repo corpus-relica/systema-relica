@@ -1,7 +1,6 @@
 import { PullService } from '../pull.service';
 import { PullEntity, PullNode, PullScalar, PullSpec } from '../pull.types';
 import { GraphServicePg } from '../../graph/graph.service.pg';
-import { CacheService } from '../../cache/cache.service';
 
 describe('PullService (unit)', () => {
   const baseSpec: PullSpec = {
@@ -462,7 +461,10 @@ describe('PullService (integration)', () => {
 
     const result = await service.pull(targetUid, realEventSpec);
 
-    console.log('EVENT WITH TYPE CONSTRAINTS:', JSON.stringify(result, null, 2));
+    console.log(
+      'EVENT WITH TYPE CONSTRAINTS:',
+      JSON.stringify(result, null, 2),
+    );
 
     // These assertions will likely FAIL, reproducing the bug
     expect(result._uid).toBe(targetUid);

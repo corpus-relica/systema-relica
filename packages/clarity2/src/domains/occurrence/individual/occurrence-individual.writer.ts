@@ -70,8 +70,6 @@ export class OccurrenceIndividualWriter implements FactGenerator {
         ? await this.resolveNames(uidsToResolve)
         : new Map<number, string>();
 
-    const facts: Fact[] = [];
-
     // Validate the model first
     const validation = this.validateModel(model);
     if (!validation.valid) {

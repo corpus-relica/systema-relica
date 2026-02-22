@@ -1,6 +1,11 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { ValidationResult, ValidationOptions, ModelType, TemporalType } from '../types/fact-generation.types';
-import { ModelTypeDetectorService } from './model-type-detector.service';
+import { Injectable, Logger } from "@nestjs/common";
+import {
+  ValidationResult,
+  ValidationOptions,
+  ModelType,
+  TemporalType,
+} from "../types/fact-generation.types";
+import { ModelTypeDetectorService } from "./model-type-detector.service";
 
 /**
  * Model Validation Service
@@ -17,15 +22,18 @@ export class ModelValidationService {
    * Validate model data structure
    * Extracted from ModellingService.validateModel()
    */
-  validateModel(model: any, options: ValidationOptions = { allowPartial: false }): ValidationResult {
-    this.logger.debug('Validating model structure');
+  validateModel(
+    model: any,
+    options: ValidationOptions = { allowPartial: false },
+  ): ValidationResult {
+    this.logger.debug("Validating model structure");
 
     const errors: string[] = [];
     const warnings: string[] = [];
 
     // Basic structure validation
-    if (!model || typeof model !== 'object') {
-      errors.push('Model must be a valid object');
+    if (!model || typeof model !== "object") {
+      errors.push("Model must be a valid object");
       return { valid: false, errors, warnings };
     }
 
@@ -35,7 +43,10 @@ export class ModelValidationService {
 
       switch (modelType) {
         case ModelType.TEMPORAL_ENTITY:
-          const temporalValidation = this.validateTemporalEntity(model, options);
+          const temporalValidation = this.validateTemporalEntity(
+            model,
+            options,
+          );
           errors.push(...temporalValidation.errors);
           warnings.push(...temporalValidation.warnings);
           break;
@@ -55,7 +66,9 @@ export class ModelValidationService {
           this.validateKindOfOccurrence(model, errors, warnings);
           break;
         default:
-          warnings.push(`Model type '${modelType}' has no specific validation rules`);
+          warnings.push(
+            `Model type '${modelType}' has no specific validation rules`,
+          );
       }
     } catch (error) {
       errors.push(`Model type detection failed: ${error.message}`);
@@ -63,7 +76,7 @@ export class ModelValidationService {
 
     // Common validation rules
     if (!model.name && !model.title && !model.label) {
-      errors.push('Model must have a name, title, or label for identification');
+      errors.push("Model must have a name, title, or label for identification");
     }
 
     return {
@@ -77,7 +90,10 @@ export class ModelValidationService {
    * Validate temporal entity with soft/strict validation modes
    * Extracted from ModellingService.validateIndividualTemporalEntity()
    */
-  validateTemporalEntity(model: any, options: ValidationOptions): ValidationResult {
+  validateTemporalEntity(
+    model: any,
+    options: ValidationOptions,
+  ): ValidationResult {
     const result: ValidationResult = {
       valid: true,
       errors: [],
@@ -90,12 +106,15 @@ export class ModelValidationService {
     const temporalType = this.typeDetector.detectTemporalType(model);
     if (!temporalType) {
       if (options.allowPartial) {
-        result.warnings.push('Temporal type not specified');
-        result.suggestions.push('Select point-in-time or period-in-time');
-        result.missingFields = [...(result.missingFields || []), 'temporalType'];
+        result.warnings.push("Temporal type not specified");
+        result.suggestions.push("Select point-in-time or period-in-time");
+        result.missingFields = [
+          ...(result.missingFields || []),
+          "temporalType",
+        ];
       } else {
         result.valid = false;
-        result.errors.push('Temporal type is required');
+        result.errors.push("Temporal type is required");
       }
     }
 
@@ -103,12 +122,12 @@ export class ModelValidationService {
     const entityName = model.name || model.entityName;
     if (!entityName || !entityName.trim()) {
       if (options.allowPartial) {
-        result.warnings.push('Entity name not specified');
-        result.suggestions.push('Provide a name for the temporal entity');
-        result.missingFields = [...(result.missingFields || []), 'entityName'];
+        result.warnings.push("Entity name not specified");
+        result.suggestions.push("Provide a name for the temporal entity");
+        result.missingFields = [...(result.missingFields || []), "entityName"];
       } else {
         result.valid = false;
-        result.errors.push('Entity name is required');
+        result.errors.push("Entity name is required");
       }
     }
 
@@ -117,12 +136,18 @@ export class ModelValidationService {
       const hasTimestamp = model.timestamp || model.pointDateTime || model.date;
       if (!hasTimestamp) {
         if (options.allowPartial) {
-          result.warnings.push('Point-in-time entities should specify timestamp or date');
-          result.suggestions.push('Add timestamp for precise temporal reference');
-          result.missingFields = [...(result.missingFields || []), 'timestamp'];
+          result.warnings.push(
+            "Point-in-time entities should specify timestamp or date",
+          );
+          result.suggestions.push(
+            "Add timestamp for precise temporal reference",
+          );
+          result.missingFields = [...(result.missingFields || []), "timestamp"];
         } else {
           result.valid = false;
-          result.errors.push('Point-in-time entities require timestamp or date');
+          result.errors.push(
+            "Point-in-time entities require timestamp or date",
+          );
         }
       }
     }
@@ -134,20 +159,29 @@ export class ModelValidationService {
 
       if (!hasStartDate || !hasEndDate) {
         if (options.allowPartial) {
-          result.warnings.push('Period-in-time entities should specify start and end dates');
-          result.suggestions.push('Add both start and end dates for the time period');
+          result.warnings.push(
+            "Period-in-time entities should specify start and end dates",
+          );
+          result.suggestions.push(
+            "Add both start and end dates for the time period",
+          );
           if (!hasStartDate)
-            result.missingFields = [...(result.missingFields || []), 'startDate'];
+            result.missingFields = [
+              ...(result.missingFields || []),
+              "startDate",
+            ];
           if (!hasEndDate)
-            result.missingFields = [...(result.missingFields || []), 'endDate'];
+            result.missingFields = [...(result.missingFields || []), "endDate"];
         } else {
           result.valid = false;
           if (!hasStartDate && !hasEndDate) {
-            result.errors.push('Period-in-time entities require start and end dates');
+            result.errors.push(
+              "Period-in-time entities require start and end dates",
+            );
           } else if (!hasStartDate) {
-            result.errors.push('Period-in-time entities require start date');
+            result.errors.push("Period-in-time entities require start date");
           } else {
-            result.errors.push('Period-in-time entities require end date');
+            result.errors.push("Period-in-time entities require end date");
           }
         }
       }
@@ -156,12 +190,14 @@ export class ModelValidationService {
     // Collection validation
     if (!model.collection || !model.collection.uid) {
       if (options.allowPartial) {
-        result.warnings.push('No collection specified');
-        result.suggestions.push('Assign to a collection for better organization');
-        result.missingFields = [...(result.missingFields || []), 'collection'];
+        result.warnings.push("No collection specified");
+        result.suggestions.push(
+          "Assign to a collection for better organization",
+        );
+        result.missingFields = [...(result.missingFields || []), "collection"];
       } else {
         result.valid = false;
-        result.errors.push('Collection assignment is required');
+        result.errors.push("Collection assignment is required");
       }
     }
 
@@ -172,12 +208,15 @@ export class ModelValidationService {
    * Validate physical object model
    * Placeholder for future implementation
    */
-  validatePhysicalObject(model: any, options: ValidationOptions): ValidationResult {
+  validatePhysicalObject(
+    model: any,
+    options: ValidationOptions,
+  ): ValidationResult {
     // Future implementation for physical object validation
     return {
       valid: true,
       errors: [],
-      warnings: ['Physical object validation not yet implemented'],
+      warnings: ["Physical object validation not yet implemented"],
     };
   }
 
@@ -190,7 +229,7 @@ export class ModelValidationService {
     return {
       valid: true,
       errors: [],
-      warnings: ['Aspect validation not yet implemented'],
+      warnings: ["Aspect validation not yet implemented"],
     };
   }
 
@@ -198,27 +237,47 @@ export class ModelValidationService {
    * Private validation methods (stub implementations from original service)
    */
 
-  private validateKindOfPhysicalObject(model: any, errors: string[], warnings: string[]): void {
+  private validateKindOfPhysicalObject(
+    model: any,
+    errors: string[],
+    warnings: string[],
+  ): void {
     // Future implementation for kind of physical object validation
     // Currently empty as in original implementation
   }
 
-  private validateKindOfAspect(model: any, errors: string[], warnings: string[]): void {
+  private validateKindOfAspect(
+    model: any,
+    errors: string[],
+    warnings: string[],
+  ): void {
     // Future implementation for kind of aspect validation
     // Currently empty as in original implementation
   }
 
-  private validateKindOfRole(model: any, errors: string[], warnings: string[]): void {
+  private validateKindOfRole(
+    model: any,
+    errors: string[],
+    warnings: string[],
+  ): void {
     // Future implementation for kind of role validation
     // Currently empty as in original implementation
   }
 
-  private validateKindOfRelation(model: any, errors: string[], warnings: string[]): void {
+  private validateKindOfRelation(
+    model: any,
+    errors: string[],
+    warnings: string[],
+  ): void {
     // Future implementation for kind of relation validation
     // Currently empty as in original implementation
   }
 
-  private validateKindOfOccurrence(model: any, errors: string[], warnings: string[]): void {
+  private validateKindOfOccurrence(
+    model: any,
+    errors: string[],
+    warnings: string[],
+  ): void {
     // Future implementation for kind of occurrence validation
     // Currently empty as in original implementation
   }

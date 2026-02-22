@@ -1,6 +1,6 @@
-import { Injectable, Logger } from '@nestjs/common';
-import * as ExcelJS from 'exceljs';
-import { ExportCriteria, FactExportData } from './export.interfaces';
+import { Injectable, Logger } from "@nestjs/common";
+import * as ExcelJS from "exceljs";
+import { ExportCriteria, FactExportData } from "./export.interfaces";
 
 @Injectable()
 export class ExcelExportService {
@@ -13,7 +13,7 @@ export class ExcelExportService {
     const workbook = new ExcelJS.Workbook();
 
     // Set workbook properties
-    workbook.creator = 'Relica Viewfinder';
+    workbook.creator = "Relica Viewfinder";
     workbook.created = new Date();
     workbook.modified = new Date();
     workbook.calcProperties.fullCalcOnLoad = true;
@@ -32,36 +32,36 @@ export class ExcelExportService {
     workbook: ExcelJS.Workbook,
     facts: FactExportData[],
   ): Promise<void> {
-    const worksheet = workbook.addWorksheet('Facts', {
+    const worksheet = workbook.addWorksheet("Facts", {
       headerFooter: {
-        firstHeader: 'Fact Export - Relica Viewfinder',
+        firstHeader: "Fact Export - Relica Viewfinder",
       },
-      views: [{ state: 'frozen', ySplit: 1 }],
+      views: [{ state: "frozen", ySplit: 1 }],
     });
 
     // Define columns with styling
     worksheet.columns = [
-      { header: 'Fact UID', key: 'fact_uid', width: 12 },
-      { header: 'Left Entity UID', key: 'lh_object_uid', width: 15 },
-      { header: 'Left Entity Name', key: 'lh_object_name', width: 25 },
-      { header: 'Relationship Type UID', key: 'rel_type_uid', width: 20 },
-      { header: 'Relationship Name', key: 'rel_type_name', width: 25 },
-      { header: 'Right Entity UID', key: 'rh_object_uid', width: 15 },
-      { header: 'Right Entity Name', key: 'rh_object_name', width: 25 },
-      { header: 'Created At', key: 'created_at', width: 18 },
-      { header: 'Created By', key: 'created_by', width: 20 },
-      { header: 'Collection', key: 'collection_name', width: 20 },
+      { header: "Fact UID", key: "fact_uid", width: 12 },
+      { header: "Left Entity UID", key: "lh_object_uid", width: 15 },
+      { header: "Left Entity Name", key: "lh_object_name", width: 25 },
+      { header: "Relationship Type UID", key: "rel_type_uid", width: 20 },
+      { header: "Relationship Name", key: "rel_type_name", width: 25 },
+      { header: "Right Entity UID", key: "rh_object_uid", width: 15 },
+      { header: "Right Entity Name", key: "rh_object_name", width: 25 },
+      { header: "Created At", key: "created_at", width: 18 },
+      { header: "Created By", key: "created_by", width: 20 },
+      { header: "Collection", key: "collection_name", width: 20 },
     ];
 
     // Style header row
     const headerRow = worksheet.getRow(1);
-    headerRow.font = { bold: true, color: { argb: 'FFFFFF' } };
+    headerRow.font = { bold: true, color: { argb: "FFFFFF" } };
     headerRow.fill = {
-      type: 'pattern',
-      pattern: 'solid',
-      fgColor: { argb: '366092' },
+      type: "pattern",
+      pattern: "solid",
+      fgColor: { argb: "366092" },
     };
-    headerRow.alignment = { vertical: 'middle', horizontal: 'center' };
+    headerRow.alignment = { vertical: "middle", horizontal: "center" };
     headerRow.height = 20;
 
     // Add data with formatting
@@ -71,22 +71,22 @@ export class ExcelExportService {
       // Alternate row colors for better readability
       if (index % 2 === 0) {
         row.fill = {
-          type: 'pattern',
-          pattern: 'solid',
-          fgColor: { argb: 'F8F9FA' },
+          type: "pattern",
+          pattern: "solid",
+          fgColor: { argb: "F8F9FA" },
         };
       }
 
       // Format dates
-      const dateCell = row.getCell('created_at');
+      const dateCell = row.getCell("created_at");
       if (dateCell.value) {
-        dateCell.numFmt = 'yyyy-mm-dd hh:mm:ss';
+        dateCell.numFmt = "yyyy-mm-dd hh:mm:ss";
       }
     });
 
     // Add auto filter
     worksheet.autoFilter = {
-      from: 'A1',
+      from: "A1",
       to: `J${facts.length + 1}`,
     };
 
@@ -94,10 +94,10 @@ export class ExcelExportService {
     worksheet.eachRow({ includeEmpty: false }, (row) => {
       row.eachCell({ includeEmpty: false }, (cell) => {
         cell.border = {
-          top: { style: 'thin' },
-          left: { style: 'thin' },
-          bottom: { style: 'thin' },
-          right: { style: 'thin' },
+          top: { style: "thin" },
+          left: { style: "thin" },
+          bottom: { style: "thin" },
+          right: { style: "thin" },
         };
       });
     });
@@ -107,12 +107,15 @@ export class ExcelExportService {
     workbook: ExcelJS.Workbook,
     facts: FactExportData[],
   ): Promise<void> {
-    const worksheet = workbook.addWorksheet('Entities', {
-      views: [{ state: 'frozen', ySplit: 1 }],
+    const worksheet = workbook.addWorksheet("Entities", {
+      views: [{ state: "frozen", ySplit: 1 }],
     });
 
     // Extract unique entities from facts
-    const entitiesMap = new Map<number, { uid: number; name: string; occurrences: number }>();
+    const entitiesMap = new Map<
+      number,
+      { uid: number; name: string; occurrences: number }
+    >();
 
     facts.forEach((fact) => {
       // Process left entities
@@ -140,40 +143,42 @@ export class ExcelExportService {
 
     // Define columns
     worksheet.columns = [
-      { header: 'Entity UID', key: 'uid', width: 15 },
-      { header: 'Entity Name', key: 'name', width: 35 },
-      { header: 'Occurrences in Facts', key: 'occurrences', width: 20 },
+      { header: "Entity UID", key: "uid", width: 15 },
+      { header: "Entity Name", key: "name", width: 35 },
+      { header: "Occurrences in Facts", key: "occurrences", width: 20 },
     ];
 
     // Style header row
     const headerRow = worksheet.getRow(1);
-    headerRow.font = { bold: true, color: { argb: 'FFFFFF' } };
+    headerRow.font = { bold: true, color: { argb: "FFFFFF" } };
     headerRow.fill = {
-      type: 'pattern',
-      pattern: 'solid',
-      fgColor: { argb: '366092' },
+      type: "pattern",
+      pattern: "solid",
+      fgColor: { argb: "366092" },
     };
-    headerRow.alignment = { vertical: 'middle', horizontal: 'center' };
+    headerRow.alignment = { vertical: "middle", horizontal: "center" };
     headerRow.height = 20;
 
     // Add entity data
-    const entities = Array.from(entitiesMap.values()).sort((a, b) => b.occurrences - a.occurrences);
+    const entities = Array.from(entitiesMap.values()).sort(
+      (a, b) => b.occurrences - a.occurrences,
+    );
     entities.forEach((entity, index) => {
       const row = worksheet.addRow(entity);
 
       // Alternate row colors
       if (index % 2 === 0) {
         row.fill = {
-          type: 'pattern',
-          pattern: 'solid',
-          fgColor: { argb: 'F8F9FA' },
+          type: "pattern",
+          pattern: "solid",
+          fgColor: { argb: "F8F9FA" },
         };
       }
     });
 
     // Add auto filter
     worksheet.autoFilter = {
-      from: 'A1',
+      from: "A1",
       to: `C${entities.length + 1}`,
     };
   }
@@ -182,33 +187,33 @@ export class ExcelExportService {
     workbook: ExcelJS.Workbook,
     facts: FactExportData[],
   ): Promise<void> {
-    const worksheet = workbook.addWorksheet('Collections', {
-      views: [{ state: 'frozen', ySplit: 1 }],
+    const worksheet = workbook.addWorksheet("Collections", {
+      views: [{ state: "frozen", ySplit: 1 }],
     });
 
     // Extract collection statistics
     const collectionsMap = new Map<string, number>();
     facts.forEach((fact) => {
-      const collection = fact.collection_name || 'No Collection';
+      const collection = fact.collection_name || "No Collection";
       collectionsMap.set(collection, (collectionsMap.get(collection) || 0) + 1);
     });
 
     // Define columns
     worksheet.columns = [
-      { header: 'Collection Name', key: 'name', width: 35 },
-      { header: 'Fact Count', key: 'count', width: 15 },
-      { header: 'Percentage', key: 'percentage', width: 15 },
+      { header: "Collection Name", key: "name", width: 35 },
+      { header: "Fact Count", key: "count", width: 15 },
+      { header: "Percentage", key: "percentage", width: 15 },
     ];
 
     // Style header row
     const headerRow = worksheet.getRow(1);
-    headerRow.font = { bold: true, color: { argb: 'FFFFFF' } };
+    headerRow.font = { bold: true, color: { argb: "FFFFFF" } };
     headerRow.fill = {
-      type: 'pattern',
-      pattern: 'solid',
-      fgColor: { argb: '366092' },
+      type: "pattern",
+      pattern: "solid",
+      fgColor: { argb: "366092" },
     };
-    headerRow.alignment = { vertical: 'middle', horizontal: 'center' };
+    headerRow.alignment = { vertical: "middle", horizontal: "center" };
     headerRow.height = 20;
 
     // Add collection data
@@ -217,7 +222,7 @@ export class ExcelExportService {
       .map(([name, count]) => ({
         name,
         count,
-        percentage: ((count / totalFacts) * 100).toFixed(2) + '%',
+        percentage: ((count / totalFacts) * 100).toFixed(2) + "%",
       }))
       .sort((a, b) => b.count - a.count);
 
@@ -227,9 +232,9 @@ export class ExcelExportService {
       // Alternate row colors
       if (index % 2 === 0) {
         row.fill = {
-          type: 'pattern',
-          pattern: 'solid',
-          fgColor: { argb: 'F8F9FA' },
+          type: "pattern",
+          pattern: "solid",
+          fgColor: { argb: "F8F9FA" },
         };
       }
     });
@@ -240,32 +245,37 @@ export class ExcelExportService {
     facts: FactExportData[],
     criteria: ExportCriteria,
   ): Promise<void> {
-    const worksheet = workbook.addWorksheet('Summary', {
-      properties: { tabColor: { argb: 'FF0000' } },
+    const worksheet = workbook.addWorksheet("Summary", {
+      properties: { tabColor: { argb: "FF0000" } },
     });
 
     // Add title
-    worksheet.mergeCells('A1:D1');
-    const titleCell = worksheet.getCell('A1');
-    titleCell.value = 'Export Summary Report';
+    worksheet.mergeCells("A1:D1");
+    const titleCell = worksheet.getCell("A1");
+    titleCell.value = "Export Summary Report";
     titleCell.font = { size: 18, bold: true };
-    titleCell.alignment = { horizontal: 'center', vertical: 'middle' };
+    titleCell.alignment = { horizontal: "center", vertical: "middle" };
     titleCell.fill = {
-      type: 'pattern',
-      pattern: 'solid',
-      fgColor: { argb: 'E6E6E6' },
+      type: "pattern",
+      pattern: "solid",
+      fgColor: { argb: "E6E6E6" },
     };
 
     // Add export details
-    worksheet.getCell('A3').value = 'Export Details';
-    worksheet.getCell('A3').font = { bold: true, size: 14 };
+    worksheet.getCell("A3").value = "Export Details";
+    worksheet.getCell("A3").font = { bold: true, size: 14 };
 
     const exportDetails = [
-      ['Export Date:', new Date().toLocaleString()],
-      ['Total Facts:', facts.length],
-      ['Collections Included:', criteria.collections.length || 'All'],
-      ['Date Range:', criteria.dateRange ? `${criteria.dateRange.start || 'Any'} to ${criteria.dateRange.end || 'Any'}` : 'All Dates'],
-      ['Created By:', 'Relica Viewfinder'],
+      ["Export Date:", new Date().toLocaleString()],
+      ["Total Facts:", facts.length],
+      ["Collections Included:", criteria.collections.length || "All"],
+      [
+        "Date Range:",
+        criteria.dateRange
+          ? `${criteria.dateRange.start || "Any"} to ${criteria.dateRange.end || "Any"}`
+          : "All Dates",
+      ],
+      ["Created By:", "Relica Viewfinder"],
     ];
 
     let currentRow = 4;
@@ -278,7 +288,7 @@ export class ExcelExportService {
 
     // Add statistics section
     currentRow += 2;
-    worksheet.getCell(`A${currentRow}`).value = 'Statistics';
+    worksheet.getCell(`A${currentRow}`).value = "Statistics";
     worksheet.getCell(`A${currentRow}`).font = { bold: true, size: 14 };
 
     // Calculate statistics
@@ -287,9 +297,9 @@ export class ExcelExportService {
     const uniqueCollections = new Set(facts.map((f) => f.collection_name)).size;
 
     const statistics = [
-      ['Unique Relationship Types:', uniqueRelTypes],
-      ['Unique Creators:', uniqueCreators],
-      ['Unique Collections:', uniqueCollections],
+      ["Unique Relationship Types:", uniqueRelTypes],
+      ["Unique Creators:", uniqueCreators],
+      ["Unique Collections:", uniqueCollections],
     ];
 
     currentRow++;
@@ -301,8 +311,8 @@ export class ExcelExportService {
     });
 
     // Style columns
-    worksheet.getColumn('A').width = 25;
-    worksheet.getColumn('B').width = 30;
+    worksheet.getColumn("A").width = 25;
+    worksheet.getColumn("B").width = 30;
   }
 
   private getEntityRowNumber(entityUid: number): number {

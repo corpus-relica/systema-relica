@@ -3,13 +3,13 @@ import { EntityBaseService } from "../../../foundation/core/entity/entity-base.s
 import {
   KindOfOccurrence,
   IndividualOccurrence,
-  OccurrenceModel
+  OccurrenceModel,
 } from "../shared/occurrence.types";
 
 /**
  * Occurrence Definition Reader
  * Handles retrieval operations for occurrences
- * 
+ *
  * BREAKING CHANGE: Now returns quintessential schema structures
  * KindOfOccurrence and IndividualOccurrence from @relica/types
  */
@@ -17,9 +17,7 @@ import {
 export class OccurrenceReader {
   private readonly logger = new Logger(OccurrenceReader.name);
 
-  constructor(
-    private readonly entityModelService: EntityBaseService,
-  ) {}
+  constructor(private readonly entityModelService: EntityBaseService) {}
 
   /**
    * Retrieve occurrence model (auto-detects kind vs individual)
@@ -30,14 +28,15 @@ export class OccurrenceReader {
 
       // Try to retrieve as individual first, if that fails, try as kind
       try {
-        const individualModel = await this.entityModelService.retrieveIndividualEntityModel(uid);
+        const individualModel =
+          await this.entityModelService.retrieveIndividualEntityModel(uid);
         if (individualModel) {
           return this.retrieveIndividualOccurrenceModel(uid);
         }
       } catch (error) {
         // Not an individual, try as kind
       }
-      
+
       // Try as kind
       return this.retrieveKindOfOccurrenceModel(uid);
     } catch (error) {
@@ -64,10 +63,10 @@ export class OccurrenceReader {
       const occurrenceModel: KindOfOccurrence = {
         uid: baseModel.uid,
         name: baseModel.name,
-        nature: 'kind' as const,
-        category: 'occurrence' as const,
+        nature: "kind" as const,
+        category: "occurrence" as const,
         definitions: baseModel.definitions || [],
-        supertypes: baseModel.supertypes || []
+        supertypes: baseModel.supertypes || [],
       };
 
       return occurrenceModel;
@@ -83,9 +82,13 @@ export class OccurrenceReader {
   /**
    * Retrieve individual occurrence model
    */
-  async retrieveIndividualOccurrenceModel(uid: number): Promise<IndividualOccurrence> {
+  async retrieveIndividualOccurrenceModel(
+    uid: number,
+  ): Promise<IndividualOccurrence> {
     try {
-      this.logger.debug(`Retrieving individual occurrence model for UID: ${uid}`);
+      this.logger.debug(
+        `Retrieving individual occurrence model for UID: ${uid}`,
+      );
 
       // Get base entity model
       const baseModel =
@@ -95,17 +98,17 @@ export class OccurrenceReader {
       const occurrenceModel: IndividualOccurrence = {
         uid: baseModel.uid,
         name: baseModel.name,
-        nature: 'individual' as const,
-        category: 'occurrence' as const,
+        nature: "individual" as const,
+        category: "occurrence" as const,
         classifiers: baseModel.classifiers || [],
         // These fields would need to be populated from additional fact queries
         location_in_time: undefined, // TODO: Query for temporal relationships
-        involvements: undefined // TODO: Query for involvement relationships
+        involvements: undefined, // TODO: Query for involvement relationships
       };
 
       // TODO: Query for temporal context (location_in_time)
       // This would involve querying for facts with rel_type_uid = OCCURS_DURING_UID
-      
+
       // TODO: Query for involved entities
       // This would involve querying for facts with rel_type_uid = INVOLVES_UID
 
@@ -124,17 +127,20 @@ export class OccurrenceReader {
    */
   async retrieveOccurrenceModels(uids: number[]): Promise<OccurrenceModel[]> {
     const models: OccurrenceModel[] = [];
-    
+
     for (const uid of uids) {
       try {
         const model = await this.retrieveOccurrenceModel(uid);
         models.push(model);
       } catch (error) {
-        this.logger.warn(`Failed to retrieve occurrence model for UID: ${uid}`, error);
+        this.logger.warn(
+          `Failed to retrieve occurrence model for UID: ${uid}`,
+          error,
+        );
         // Continue with other UIDs even if one fails
       }
     }
-    
+
     return models;
   }
 }

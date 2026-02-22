@@ -1,32 +1,30 @@
-import { Injectable } from '@nestjs/common';
-import { CacheService } from '../cache/cache.service';
+import { Injectable } from "@nestjs/common";
+import { CacheService } from "../cache/cache.service";
 
 export interface ServiceHealth {
   service: string;
-  status: 'healthy' | 'unhealthy' | 'degraded';
+  status: "healthy" | "unhealthy" | "degraded";
   lastCheck: string;
   details?: any;
 }
 
 export interface SystemHealth {
-  overall: 'healthy' | 'unhealthy' | 'degraded';
+  overall: "healthy" | "unhealthy" | "degraded";
   services: ServiceHealth[];
   timestamp: string;
 }
 
 @Injectable()
 export class HealthService {
-  constructor(
-    private cacheService: CacheService,
-  ) {}
+  constructor(private cacheService: CacheService) {}
 
   async checkCacheHealth(): Promise<ServiceHealth> {
     try {
       const rebuildStatus = this.cacheService.getRebuildStatus();
-      const status = rebuildStatus.status === 'error' ? 'unhealthy' : 'healthy';
+      const status = rebuildStatus.status === "error" ? "unhealthy" : "healthy";
 
       return {
-        service: 'cache',
+        service: "cache",
         status,
         lastCheck: new Date().toISOString(),
         details: {
@@ -36,8 +34,8 @@ export class HealthService {
       };
     } catch (error) {
       return {
-        service: 'cache',
-        status: 'unhealthy',
+        service: "cache",
+        status: "unhealthy",
         lastCheck: new Date().toISOString(),
         details: { error: error.message },
       };
@@ -50,14 +48,14 @@ export class HealthService {
     const services = [cacheHealth];
 
     // Determine overall health
-    const unhealthyServices = services.filter(s => s.status === 'unhealthy');
-    const degradedServices = services.filter(s => s.status === 'degraded');
+    const unhealthyServices = services.filter((s) => s.status === "unhealthy");
+    const degradedServices = services.filter((s) => s.status === "degraded");
 
-    let overall: 'healthy' | 'unhealthy' | 'degraded' = 'healthy';
+    let overall: "healthy" | "unhealthy" | "degraded" = "healthy";
     if (unhealthyServices.length > 0) {
-      overall = 'unhealthy';
+      overall = "unhealthy";
     } else if (degradedServices.length > 0) {
-      overall = 'degraded';
+      overall = "degraded";
     }
 
     return {

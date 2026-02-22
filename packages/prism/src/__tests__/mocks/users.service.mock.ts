@@ -10,16 +10,16 @@ export const mockUsersService = {
 export const setupUsersServiceMockDefaults = () => {
   mockUsersService.create.mockResolvedValue({
     id: 1,
-    username: 'admin',
-    email: 'admin@test.com',
-    first_name: 'Admin',
-    last_name: 'User',
+    username: "admin",
+    email: "admin@test.com",
+    first_name: "Admin",
+    last_name: "User",
     is_active: true,
     is_admin: true,
     created_at: new Date(),
     updated_at: new Date(),
   });
-  
+
   mockUsersService.clearAllUsers.mockResolvedValue(undefined);
   mockUsersService.count.mockResolvedValue(0);
   mockUsersService.findByEmail.mockResolvedValue(null);

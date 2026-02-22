@@ -1,127 +1,134 @@
-import { Entity, PrimaryColumn, Column, CreateDateColumn, UpdateDateColumn, Index } from 'typeorm';
-import { Fact as IFact } from '@relica/types';
+import {
+  Entity,
+  PrimaryColumn,
+  Column,
+  CreateDateColumn,
+  UpdateDateColumn,
+  Index,
+} from "typeorm";
+import { Fact as IFact } from "@relica/types";
 
 /**
  * Entity model for Gellish facts (relationships)
  * Note: Does not implement IFact directly due to BigInt/string conversion
  * Use toFact() and fromFact() methods for conversion
  */
-@Entity('facts')
-@Index(['lh_object_uid'])
-@Index(['rh_object_uid'])
-@Index(['rel_type_uid'])
-@Index(['collection_uid'])
-@Index(['language_uid'])
-@Index(['approval_status'])
-@Index(['lh_object_uid', 'rel_type_uid', 'rh_object_uid']) // Composite index
-@Index(['collection_uid', 'rel_type_uid']) // Composite index
+@Entity("facts")
+@Index(["lh_object_uid"])
+@Index(["rh_object_uid"])
+@Index(["rel_type_uid"])
+@Index(["collection_uid"])
+@Index(["language_uid"])
+@Index(["approval_status"])
+@Index(["lh_object_uid", "rel_type_uid", "rh_object_uid"]) // Composite index
+@Index(["collection_uid", "rel_type_uid"]) // Composite index
 export class FactEntity {
-  @PrimaryColumn({ type: 'bigint' })
+  @PrimaryColumn({ type: "bigint" })
   fact_uid: string; // BigInt stored as string
 
-  @Column({ type: 'int', nullable: true })
+  @Column({ type: "int", nullable: true })
   sequence?: number;
 
-  @Column({ type: 'bigint', nullable: true })
+  @Column({ type: "bigint", nullable: true })
   language_uid?: string;
 
-  @Column({ type: 'varchar', length: 100, nullable: true })
+  @Column({ type: "varchar", length: 100, nullable: true })
   language?: string;
 
-  @Column({ type: 'bigint', nullable: true })
+  @Column({ type: "bigint", nullable: true })
   lh_context_uid?: string;
 
-  @Column({ type: 'varchar', length: 500, nullable: true })
+  @Column({ type: "varchar", length: 500, nullable: true })
   lh_context_name?: string;
 
-  @Column({ type: 'bigint' })
+  @Column({ type: "bigint" })
   lh_object_uid: string;
 
-  @Column({ type: 'varchar', length: 50, nullable: true })
+  @Column({ type: "varchar", length: 50, nullable: true })
   lh_cardinalities?: string;
 
-  @Column({ type: 'varchar', length: 500, nullable: true })
+  @Column({ type: "varchar", length: 500, nullable: true })
   lh_object_name?: string;
 
-  @Column({ type: 'bigint', nullable: true })
+  @Column({ type: "bigint", nullable: true })
   lh_role_uid?: string;
 
-  @Column({ type: 'varchar', length: 500, nullable: true })
+  @Column({ type: "varchar", length: 500, nullable: true })
   lh_role_name?: string;
 
-  @Column({ type: 'bigint' })
+  @Column({ type: "bigint" })
   rel_type_uid: string;
 
-  @Column({ type: 'varchar', length: 500, nullable: true })
+  @Column({ type: "varchar", length: 500, nullable: true })
   rel_type_name?: string;
 
-  @Column({ type: 'bigint' })
+  @Column({ type: "bigint" })
   rh_object_uid: string;
 
-  @Column({ type: 'varchar', length: 50, nullable: true })
+  @Column({ type: "varchar", length: 50, nullable: true })
   rh_cardinalities?: string;
 
-  @Column({ type: 'varchar', length: 500, nullable: true })
+  @Column({ type: "varchar", length: 500, nullable: true })
   rh_object_name?: string;
 
-  @Column({ type: 'bigint', nullable: true })
+  @Column({ type: "bigint", nullable: true })
   rh_role_uid?: string;
 
-  @Column({ type: 'varchar', length: 500, nullable: true })
+  @Column({ type: "varchar", length: 500, nullable: true })
   rh_role_name?: string;
 
-  @Column({ type: 'text', nullable: true })
+  @Column({ type: "text", nullable: true })
   partial_definition?: string;
 
-  @Column({ type: 'text', nullable: true })
+  @Column({ type: "text", nullable: true })
   full_definition?: string;
 
-  @Column({ type: 'bigint', nullable: true })
+  @Column({ type: "bigint", nullable: true })
   uom_uid?: string;
 
-  @Column({ type: 'varchar', length: 100, nullable: true })
+  @Column({ type: "varchar", length: 100, nullable: true })
   uom_name?: string;
 
-  @Column({ type: 'text', nullable: true })
+  @Column({ type: "text", nullable: true })
   remarks?: string;
 
-  @Column({ type: 'varchar', length: 50, nullable: true })
+  @Column({ type: "varchar", length: 50, nullable: true })
   approval_status?: string;
 
-  @Column({ type: 'bigint', nullable: true })
+  @Column({ type: "bigint", nullable: true })
   successor_uid?: string;
 
-  @Column({ type: 'varchar', length: 100, nullable: true })
+  @Column({ type: "varchar", length: 100, nullable: true })
   effective_from?: string;
 
-  @Column({ type: 'varchar', length: 100, nullable: true })
+  @Column({ type: "varchar", length: 100, nullable: true })
   latest_update?: string;
 
-  @Column({ type: 'varchar', length: 255, nullable: true })
+  @Column({ type: "varchar", length: 255, nullable: true })
   author?: string;
 
-  @Column({ type: 'varchar', length: 500, nullable: true })
+  @Column({ type: "varchar", length: 500, nullable: true })
   reference?: string;
 
-  @Column({ type: 'bigint', nullable: true })
+  @Column({ type: "bigint", nullable: true })
   collection_uid?: string;
 
-  @Column({ type: 'varchar', length: 500, nullable: true })
+  @Column({ type: "varchar", length: 500, nullable: true })
   collection_name?: string;
 
-  @Column({ type: 'bigint', nullable: true })
+  @Column({ type: "bigint", nullable: true })
   validity_context_uid?: string;
 
-  @Column({ type: 'varchar', length: 500, nullable: true })
+  @Column({ type: "varchar", length: 500, nullable: true })
   validity_context_name?: string;
 
-  @Column({ type: 'varchar', length: 500, nullable: true })
+  @Column({ type: "varchar", length: 500, nullable: true })
   intention?: string;
 
-  @CreateDateColumn({ type: 'timestamp' })
+  @CreateDateColumn({ type: "timestamp" })
   created_at: Date;
 
-  @UpdateDateColumn({ type: 'timestamp' })
+  @UpdateDateColumn({ type: "timestamp" })
   updated_at: Date;
 
   /**
@@ -134,7 +141,9 @@ export class FactEntity {
       sequence: this.sequence,
       language_uid: this.language_uid ? parseInt(this.language_uid) : undefined,
       language: this.language,
-      lh_context_uid: this.lh_context_uid ? parseInt(this.lh_context_uid) : undefined,
+      lh_context_uid: this.lh_context_uid
+        ? parseInt(this.lh_context_uid)
+        : undefined,
       lh_context_name: this.lh_context_name,
       lh_object_uid: parseInt(this.lh_object_uid),
       lh_cardinalities: this.lh_cardinalities,
@@ -154,14 +163,20 @@ export class FactEntity {
       uom_name: this.uom_name,
       remarks: this.remarks,
       approval_status: this.approval_status,
-      successor_uid: this.successor_uid ? parseInt(this.successor_uid) : undefined,
+      successor_uid: this.successor_uid
+        ? parseInt(this.successor_uid)
+        : undefined,
       effective_from: this.effective_from,
       latest_update: this.latest_update,
       author: this.author,
       reference: this.reference,
-      collection_uid: this.collection_uid ? parseInt(this.collection_uid) : undefined,
+      collection_uid: this.collection_uid
+        ? parseInt(this.collection_uid)
+        : undefined,
       collection_name: this.collection_name,
-      validity_context_uid: this.validity_context_uid ? parseInt(this.validity_context_uid) : undefined,
+      validity_context_uid: this.validity_context_uid
+        ? parseInt(this.validity_context_uid)
+        : undefined,
       validity_context_name: this.validity_context_name,
       intention: this.intention,
     };

@@ -1,15 +1,18 @@
-import { ClaritySocketClient, ArchivistSocketClient } from '@relica/websocket-clients';
-import { PortalGateway } from './portal.gateway';
-import { ApertureWebSocketClientService } from '../shared/services/aperture-websocket-client.service';
-import { ShutterRestClientService } from '../shared/services/shutter-rest-client.service';
-import { NousWebSocketClientService } from '../shared/services/nous-websocket-client.service';
-import { PrismWebSocketClientService } from '../shared/services/prism-websocket-client.service';
+import {
+  ClaritySocketClient,
+  ArchivistSocketClient,
+} from "@relica/websocket-clients";
+import { PortalGateway } from "./portal.gateway";
+import { ApertureWebSocketClientService } from "../shared/services/aperture-websocket-client.service";
+import { ShutterRestClientService } from "../shared/services/shutter-rest-client.service";
+import { NousWebSocketClientService } from "../shared/services/nous-websocket-client.service";
+import { PrismWebSocketClientService } from "../shared/services/prism-websocket-client.service";
 
 type Mocked<T> = {
   [K in keyof T]?: jest.Mock;
 };
 
-describe('PortalGateway', () => {
+describe("PortalGateway", () => {
   let gateway: PortalGateway;
 
   let apertureClient: Mocked<ApertureWebSocketClientService>;
@@ -19,21 +22,24 @@ describe('PortalGateway', () => {
   let archivistClient: Mocked<ArchivistSocketClient>;
   let clarityClient: Mocked<ClaritySocketClient>;
 
-  const createClient = (id = 'socket-1') => ({
+  const createClient = (id = "socket-1") => ({
     id,
     emit: jest.fn(),
     broadcast: { emit: jest.fn() },
   });
 
-  const createMessage = (payload: any, id = 'msg-1', type = 'test/action') => ({
+  const createMessage = (payload: any, id = "msg-1", type = "test/action") => ({
     id,
     type,
     payload,
   });
 
-  const setConnectedClient = (client: any, overrides: Record<string, any> = {}) => {
+  const setConnectedClient = (
+    client: any,
+    overrides: Record<string, any> = {},
+  ) => {
     (gateway as any).connectedClients.set(client.id, {
-      userId: '7',
+      userId: "7",
       socket: client,
       visibleCollections: [11, 22],
       defaultCollectionId: 11,
@@ -49,9 +55,11 @@ describe('PortalGateway', () => {
     shutterClient = {
       validateToken: jest.fn().mockResolvedValue({
         valid: true,
-        user: { userId: '7', username: 'hugo' },
+        user: { userId: "7", username: "hugo" },
       }),
-      getUserSettings: jest.fn().mockResolvedValue({ default_collection_id: 11 }),
+      getUserSettings: jest
+        .fn()
+        .mockResolvedValue({ default_collection_id: 11 }),
     };
 
     nousClient = {
@@ -96,26 +104,26 @@ describe('PortalGateway', () => {
     jest.clearAllMocks();
   });
 
-  it('fails closed on auth when visible collections cannot be resolved', async () => {
-    const client = createClient('socket-auth-fail');
-    (archivistClient.getPublicCollectionUids as jest.Mock).mockRejectedValueOnce(
-      new Error('archivist down'),
-    );
+  it("fails closed on auth when visible collections cannot be resolved", async () => {
+    const client = createClient("socket-auth-fail");
+    (
+      archivistClient.getPublicCollectionUids as jest.Mock
+    ).mockRejectedValueOnce(new Error("archivist down"));
 
     const response = await gateway.handleAuth(
       client as any,
-      createMessage({ jwt: 'jwt-token' }, 'auth-1', 'auth'),
+      createMessage({ jwt: "jwt-token" }, "auth-1", "auth"),
     );
 
     expect(response.success).toBe(false);
     expect(response.error).toContain(
-      'Failed to resolve collection visibility for session',
+      "Failed to resolve collection visibility for session",
     );
     expect((gateway as any).connectedClients.has(client.id)).toBe(false);
   });
 
-  it('injects resolved visible collections into execute-query requests', async () => {
-    const client = createClient('socket-query-ok');
+  it("injects resolved visible collections into execute-query requests", async () => {
+    const client = createClient("socket-query-ok");
     setConnectedClient(client, { visibleCollections: [101, 202] });
 
     const response = await gateway.handleExecuteQuery(
@@ -123,25 +131,25 @@ describe('PortalGateway', () => {
       createMessage(
         {
           userId: 7,
-          query: 'select Fact',
+          query: "select Fact",
           page: 1,
           pageSize: 50,
         },
-        'query-1',
-        'portal-user/execute-query',
+        "query-1",
+        "portal-user/execute-query",
       ),
     );
 
     expect(response.success).toBe(true);
-    expect(archivistClient.executeQuery).toHaveBeenCalledWith('select Fact', {
+    expect(archivistClient.executeQuery).toHaveBeenCalledWith("select Fact", {
       page: 1,
       pageSize: 50,
       filterOptions: { collections: [101, 202] },
     });
   });
 
-  it('blocks execute-query when session has no visible collections', async () => {
-    const client = createClient('socket-query-denied');
+  it("blocks execute-query when session has no visible collections", async () => {
+    const client = createClient("socket-query-denied");
     setConnectedClient(client, { visibleCollections: [] });
 
     const response = await gateway.handleExecuteQuery(
@@ -149,20 +157,22 @@ describe('PortalGateway', () => {
       createMessage(
         {
           userId: 7,
-          query: 'select Fact',
+          query: "select Fact",
         },
-        'query-2',
-        'portal-user/execute-query',
+        "query-2",
+        "portal-user/execute-query",
       ),
     );
 
     expect(response.success).toBe(false);
-    expect(response.error).toContain('No visible collections resolved for this session');
+    expect(response.error).toContain(
+      "No visible collections resolved for this session",
+    );
     expect(archivistClient.executeQuery).not.toHaveBeenCalled();
   });
 
-  it('assigns default collection_uid for create-fact when omitted', async () => {
-    const client = createClient('socket-create-default');
+  it("assigns default collection_uid for create-fact when omitted", async () => {
+    const client = createClient("socket-create-default");
     setConnectedClient(client, {
       visibleCollections: [500, 600],
       defaultCollectionId: 500,
@@ -177,7 +187,7 @@ describe('PortalGateway', () => {
 
     const response = await gateway.handleFactCreate(
       client as any,
-      createMessage(payload, 'fact-create-1', 'fact/create'),
+      createMessage(payload, "fact-create-1", "fact/create"),
     );
 
     expect(response.success).toBe(true);
@@ -187,8 +197,8 @@ describe('PortalGateway', () => {
     );
   });
 
-  it('blocks guest sessions from write operations', async () => {
-    const client = createClient('socket-guest-write');
+  it("blocks guest sessions from write operations", async () => {
+    const client = createClient("socket-guest-write");
     setConnectedClient(client, {
       isGuest: true,
       visibleCollections: [500],
@@ -197,16 +207,20 @@ describe('PortalGateway', () => {
 
     const response = await gateway.handleFactCreate(
       client as any,
-      createMessage({ collection_uid: 500 }, 'fact-create-guest', 'fact/create'),
+      createMessage(
+        { collection_uid: 500 },
+        "fact-create-guest",
+        "fact/create",
+      ),
     );
 
     expect(response.success).toBe(false);
-    expect(response.error).toContain('Guest sessions cannot write facts');
+    expect(response.error).toContain("Guest sessions cannot write facts");
     expect(archivistClient.createFact).not.toHaveBeenCalled();
   });
 
-  it('blocks writes to collection_uids outside visibility scope', async () => {
-    const client = createClient('socket-create-denied');
+  it("blocks writes to collection_uids outside visibility scope", async () => {
+    const client = createClient("socket-create-denied");
     setConnectedClient(client, {
       isGuest: false,
       visibleCollections: [500],
@@ -215,16 +229,18 @@ describe('PortalGateway', () => {
 
     const response = await gateway.handleFactCreate(
       client as any,
-      createMessage({ collection_uid: 999 }, 'fact-create-2', 'fact/create'),
+      createMessage({ collection_uid: 999 }, "fact-create-2", "fact/create"),
     );
 
     expect(response.success).toBe(false);
-    expect(response.error).toContain('Write access denied for collection_uid 999');
+    expect(response.error).toContain(
+      "Write access denied for collection_uid 999",
+    );
     expect(archivistClient.createFact).not.toHaveBeenCalled();
   });
 
-  it('enforces collection visibility for each fact in submit-batch', async () => {
-    const client = createClient('socket-batch-denied');
+  it("enforces collection visibility for each fact in submit-batch", async () => {
+    const client = createClient("socket-batch-denied");
     setConnectedClient(client, {
       isGuest: false,
       visibleCollections: [11],
@@ -240,18 +256,20 @@ describe('PortalGateway', () => {
             { relation_uid: 2, collection_uid: 12 },
           ],
         },
-        'batch-1',
-        'fact/submit-batch',
+        "batch-1",
+        "fact/submit-batch",
       ),
     );
 
     expect(response.success).toBe(false);
-    expect(response.error).toContain('Write access denied for collection_uid 12');
+    expect(response.error).toContain(
+      "Write access denied for collection_uid 12",
+    );
     expect(archivistClient.submitFactBatch).not.toHaveBeenCalled();
   });
 
-  it('enforces collection visibility for clarity persist-facts payloads', async () => {
-    const client = createClient('socket-persist-denied');
+  it("enforces collection visibility for clarity persist-facts payloads", async () => {
+    const client = createClient("socket-persist-denied");
     setConnectedClient(client, {
       isGuest: false,
       visibleCollections: [50],
@@ -264,13 +282,15 @@ describe('PortalGateway', () => {
         {
           facts: [{ relation_uid: 1, collection_uid: 51 }],
         },
-        'persist-1',
-        'clarity/persist-facts',
+        "persist-1",
+        "clarity/persist-facts",
       ),
     );
 
     expect(response.success).toBe(false);
-    expect(response.error).toContain('Write access denied for collection_uid 51');
+    expect(response.error).toContain(
+      "Write access denied for collection_uid 51",
+    );
     expect(clarityClient.persistFacts).not.toHaveBeenCalled();
   });
 });

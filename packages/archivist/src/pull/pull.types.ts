@@ -10,7 +10,13 @@ export interface PullNodeSpec {
   _array?: boolean;
   _field?: string;
   _type?: [number, number]; // [relation_uid, type_uid] for classification (Push only)
-  [key: string]: PullSpecEntry | number | boolean | string | [number, number] | undefined;
+  [key: string]:
+    | PullSpecEntry
+    | number
+    | boolean
+    | string
+    | [number, number]
+    | undefined;
 }
 
 export type PullSpecEntry = PullFieldSpec | PullNodeSpec;

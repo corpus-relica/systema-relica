@@ -70,7 +70,7 @@ describe('FactService UPSERT functionality', () => {
 
       expect(mockGraphService.execQuery).toHaveBeenCalledWith(
         expect.stringContaining('UPDATE facts'),
-        [12345, 'Updated Name', 'New definition']
+        [12345, 'Updated Name', 'New definition'],
       );
       expect(result).toEqual(mockFact);
     });
@@ -81,14 +81,14 @@ describe('FactService UPSERT functionality', () => {
       await expect(
         factService.upsertFact(99999, {
           lh_object_name: 'Some Name',
-        })
+        }),
       ).rejects.toThrow('Fact 99999 not found');
     });
 
     it('should throw error when no fields to update', async () => {
-      await expect(
-        factService.upsertFact(12345, {})
-      ).rejects.toThrow('No fields to update');
+      await expect(factService.upsertFact(12345, {})).rejects.toThrow(
+        'No fields to update',
+      );
     });
   });
 
@@ -131,7 +131,9 @@ describe('FactService UPSERT functionality', () => {
 
       mockGraphService.execQuery
         .mockResolvedValueOnce([{ fact_uid: 111, partial_definition: 'Def 1' }])
-        .mockResolvedValueOnce([{ fact_uid: 222, partial_definition: 'Def 2' }]);
+        .mockResolvedValueOnce([
+          { fact_uid: 222, partial_definition: 'Def 2' },
+        ]);
 
       const result = await factService.upsertFactsBatch(updates);
 

@@ -7,36 +7,36 @@ import {
   Post,
   Request,
   UseGuards,
-} from '@nestjs/common';
-import { AuthGuard } from './auth.guard';
-import { AuthService, LoginDto } from './auth.service';
-import { Public } from './auth.decorator';
-import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
+} from "@nestjs/common";
+import { AuthGuard } from "./auth.guard";
+import { AuthService, LoginDto } from "./auth.service";
+import { Public } from "./auth.decorator";
+import { ApiTags, ApiOperation, ApiBearerAuth } from "@nestjs/swagger";
 
-@ApiTags('Authentication')
+@ApiTags("Authentication")
 @Controller()
 export class AuthController {
   constructor(private authService: AuthService) {}
 
   @Public()
   @HttpCode(HttpStatus.OK)
-  @Post('api/login')
-  @ApiOperation({ summary: 'User login' })
+  @Post("api/login")
+  @ApiOperation({ summary: "User login" })
   signIn(@Body() loginDto: LoginDto) {
     return this.authService.signIn(loginDto);
   }
 
   @Public()
   @HttpCode(HttpStatus.OK)
-  @Post('api/guest-auth')
-  @ApiOperation({ summary: 'Guest authentication for setup' })
+  @Post("api/guest-auth")
+  @ApiOperation({ summary: "Guest authentication for setup" })
   guestAuth() {
     return this.authService.createGuestToken();
   }
 
   @UseGuards(AuthGuard)
-  @Post('auth/validate')
-  @ApiOperation({ summary: 'Validate JWT token' })
+  @Post("auth/validate")
+  @ApiOperation({ summary: "Validate JWT token" })
   @ApiBearerAuth()
   validateToken(@Request() req) {
     return {
@@ -46,8 +46,8 @@ export class AuthController {
   }
 
   @UseGuards(AuthGuard)
-  @Get('auth/profile')
-  @ApiOperation({ summary: 'Get user profile' })
+  @Get("auth/profile")
+  @ApiOperation({ summary: "Get user profile" })
   @ApiBearerAuth()
   getProfile(@Request() req) {
     return this.authService.getProfile(req.user.userId);
@@ -55,16 +55,16 @@ export class AuthController {
 
   @Public()
   @HttpCode(HttpStatus.OK)
-  @Post('auth/refresh')
-  @ApiOperation({ summary: 'Refresh access token using refresh token' })
+  @Post("auth/refresh")
+  @ApiOperation({ summary: "Refresh access token using refresh token" })
   async refresh(@Body() body: { refresh_token: string }) {
     return this.authService.refreshAccessToken(body.refresh_token);
   }
 
   @UseGuards(AuthGuard)
   @HttpCode(HttpStatus.OK)
-  @Post('auth/logout')
-  @ApiOperation({ summary: 'Logout — revoke refresh token(s)' })
+  @Post("auth/logout")
+  @ApiOperation({ summary: "Logout — revoke refresh token(s)" })
   @ApiBearerAuth()
   async logout(@Request() req, @Body() body: { refresh_token?: string }) {
     if (body.refresh_token) {
@@ -72,16 +72,16 @@ export class AuthController {
     } else {
       await this.authService.revokeAllUserTokens(req.user.userId);
     }
-    return { success: true, message: 'Logged out' };
+    return { success: true, message: "Logged out" };
   }
 
   @Public()
-  @Get('health')
-  @ApiOperation({ summary: 'Health check' })
+  @Get("health")
+  @ApiOperation({ summary: "Health check" })
   healthCheck() {
     return {
-      status: 'healthy',
-      service: 'shutter',
+      status: "healthy",
+      service: "shutter",
       timestamp: new Date().toISOString(),
     };
   }

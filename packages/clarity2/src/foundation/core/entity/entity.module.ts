@@ -1,6 +1,6 @@
-import { Module } from '@nestjs/common';
-import { EntityBaseService } from './entity-base.service';
-import { ArchivistModule } from '../archivist/archivist.module';
+import { Module } from "@nestjs/common";
+import { EntityBaseService } from "./entity-base.service";
+import { ArchivistModule } from "../archivist/archivist.module";
 
 /**
  * Entity Module - Foundation layer

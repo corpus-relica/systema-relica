@@ -47,7 +47,10 @@ export class EntitiesService {
     try {
       return await this.archivistClient.deleteEntities(uids);
     } catch (error) {
-      this.logger.error(`Failed to delete entities with UIDs ${uids.join(", ")}:`, error);
+      this.logger.error(
+        `Failed to delete entities with UIDs ${uids.join(", ")}:`,
+        error,
+      );
       throw error;
     }
   }
@@ -59,7 +62,7 @@ export class EntitiesService {
     } catch (error) {
       this.logger.error(
         `Failed to get specialization hierarchy for uid ${uid}:`,
-        error
+        error,
       );
       throw error;
     }

@@ -1,5 +1,4 @@
-import { Injectable, Logger, Inject } from '@nestjs/common';
-import { Pool } from 'pg';
+import { Injectable, Logger } from '@nestjs/common';
 
 import { CacheService } from '../cache/cache.service';
 import { GraphServicePg } from '../graph/graph.service.pg';
@@ -271,7 +270,9 @@ export class EntityRetrievalService {
         await client.query(deleteMembershipFactsQuery, [collectionUid]);
 
         factAction = 'deleted';
-        this.logger.log(`Deleted ${affectedCount} facts from collection ${collectionUid}`);
+        this.logger.log(
+          `Deleted ${affectedCount} facts from collection ${collectionUid}`,
+        );
       } else {
         // Clear collection references from facts
         const clearFactsQuery = `
@@ -356,7 +357,9 @@ export class EntityRetrievalService {
     try {
       const result = await this.graphService.execQuery(query, []);
       if (!result || result.length === 0) {
-        this.logger.warn('No public collections found — "public fact collections" entity may not exist yet');
+        this.logger.warn(
+          'No public collections found — "public fact collections" entity may not exist yet',
+        );
         return [];
       }
       return result.map((row: any) => {
@@ -396,7 +399,8 @@ export class EntityRetrievalService {
     }
 
     // Convert to number if it's a string
-    const relTypeId = typeof rel_type_uid === 'string' ? parseInt(rel_type_uid) : rel_type_uid;
+    const relTypeId =
+      typeof rel_type_uid === 'string' ? parseInt(rel_type_uid) : rel_type_uid;
 
     if (relTypeId === 1146) return 'kind';
     if (relTypeId === 1726) return 'qualification'; // which is a subtype of kind

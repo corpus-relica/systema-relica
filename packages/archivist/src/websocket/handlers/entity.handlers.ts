@@ -79,10 +79,13 @@ export class EntityHandlers {
 
   @SubscribeMessage(EntityActions.COLLECTIONS_GET)
   async handleEntityCollectionsGet(
-    @MessageBody() data: { includeCounts?: boolean; visibleCollections?: number[] },
+    @MessageBody()
+    data: { includeCounts?: boolean; visibleCollections?: number[] },
     @ConnectedSocket() client: Socket,
   ) {
-    this.logger.log('🔍 Getting entity collections', { includeCounts: data?.includeCounts });
+    this.logger.log('🔍 Getting entity collections', {
+      includeCounts: data?.includeCounts,
+    });
     const collections = await this.entityRetrievalService.getCollections(
       data?.includeCounts,
       data?.visibleCollections,
@@ -111,7 +114,11 @@ export class EntityHandlers {
   ) {
     this.logger.log(`🔍 Creating personal collection: ${data.name}`);
 
-    if (!data.name || typeof data.name !== 'string' || data.name.trim().length === 0) {
+    if (
+      !data.name ||
+      typeof data.name !== 'string' ||
+      data.name.trim().length === 0
+    ) {
       throw new Error('Collection name is required');
     }
 
@@ -173,7 +180,9 @@ export class EntityHandlers {
     @MessageBody() data: EntityCollectionUpdateMessage,
     @ConnectedSocket() client: Socket,
   ) {
-    this.logger.log(`🔍 Updating collection ${data.uid} with name: ${data.name}`);
+    this.logger.log(
+      `🔍 Updating collection ${data.uid} with name: ${data.name}`,
+    );
 
     // Validate the request data
     if (!data.uid || typeof data.uid !== 'number') {
@@ -221,7 +230,9 @@ export class EntityHandlers {
     @MessageBody() data: EntityCollectionDeleteMessage,
     @ConnectedSocket() client: Socket,
   ) {
-    this.logger.log(`🔍 Deleting collection ${data.uid} with fact handling: ${data.factHandling}`);
+    this.logger.log(
+      `🔍 Deleting collection ${data.uid} with fact handling: ${data.factHandling}`,
+    );
 
     // Validate the request data
     if (!data.uid || typeof data.uid !== 'number') {

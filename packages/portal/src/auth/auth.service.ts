@@ -1,5 +1,5 @@
-import { Injectable } from '@nestjs/common';
-import { ShutterRestClientService } from '../shared/services/shutter-rest-client.service';
+import { Injectable } from "@nestjs/common";
+import { ShutterRestClientService } from "../shared/services/shutter-rest-client.service";
 
 @Injectable()
 export class AuthService {

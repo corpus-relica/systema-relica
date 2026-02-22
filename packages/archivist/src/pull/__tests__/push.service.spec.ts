@@ -138,7 +138,11 @@ describe('PushService', () => {
       }),
     };
 
-    const service = new PushService(mockUidService, undefined, mockGraphService as any);
+    const service = new PushService(
+      mockUidService,
+      undefined,
+      mockGraphService as any,
+    );
 
     // Reset mock to return predictable UIDs
     let uidCounter = 1;
@@ -369,7 +373,9 @@ describe('PushService', () => {
     // Mock UID resolution
     let realUidCounter = 1000000;
     mockUidService.reserveUID.mockImplementation(() => [realUidCounter++]);
-    mockUidService.reserveEntityUID.mockImplementation(() => [realUidCounter++]);
+    mockUidService.reserveEntityUID.mockImplementation(() => [
+      realUidCounter++,
+    ]);
 
     const prepared = await service.prepareDraftsForPersist(drafts);
 
@@ -546,7 +552,11 @@ describe('PushService', () => {
         findFactByTriplet: jest.fn().mockResolvedValue(undefined),
       };
 
-      const service = new PushService(mockUidService, undefined, mockGraphService as any);
+      const service = new PushService(
+        mockUidService,
+        undefined,
+        mockGraphService as any,
+      );
 
       // Scenario: Update an existing event (UID 1000000085) with existing nested entities
       // This simulates SDK updating an event's period with existing period/point entities
@@ -606,7 +616,9 @@ describe('PushService', () => {
 
       // ❌ THIS IS THE BUG: rh_object_name should be populated for existing entities
       // The fact references an existing entity (1000000073) but rh_object_name is empty
-      expect(eventToPeriodFact?.rh_object_name).toBe('Bedtime! - period in time');
+      expect(eventToPeriodFact?.rh_object_name).toBe(
+        'Bedtime! - period in time',
+      );
 
       // Find the fact that relates period to start_point
       const periodToStartFact = result.facts.find(
@@ -624,7 +636,9 @@ describe('PushService', () => {
 
       // Also verify lh_object_name is set from the entityNames cache
       expect(eventToPeriodFact?.lh_object_name).toBe('Bedtime!');
-      expect(periodToStartFact?.lh_object_name).toBe('Bedtime! - period in time');
+      expect(periodToStartFact?.lh_object_name).toBe(
+        'Bedtime! - period in time',
+      );
       expect(periodToEndFact?.lh_object_name).toBe('Bedtime! - period in time');
     });
 
@@ -634,19 +648,23 @@ describe('PushService', () => {
 
       const mockGraphService = {
         execQuery: jest.fn().mockResolvedValue([{ name: 'Test Entity' }]),
-        findClassificationFact: jest.fn().mockResolvedValue({ fact_uid: 1000, rh_object_uid: 1000000022 }),
+        findClassificationFact: jest
+          .fn()
+          .mockResolvedValue({ fact_uid: 1000, rh_object_uid: 1000000022 }),
         // Simulate existing fact with old value entity
-        findFactByRelationship: jest.fn().mockImplementation((lhUid, relUid) => {
-          if (lhUid === 1000000064 && relUid === 5025) {
-            return Promise.resolve({
-              fact_uid: 2000000092,
-              lh_object_uid: 1000000064,
-              rel_type_uid: 5025,
-              rh_object_uid: 1000000048, // OLD value entity
-            });
-          }
-          return Promise.resolve(undefined);
-        }),
+        findFactByRelationship: jest
+          .fn()
+          .mockImplementation((lhUid, relUid) => {
+            if (lhUid === 1000000064 && relUid === 5025) {
+              return Promise.resolve({
+                fact_uid: 2000000092,
+                lh_object_uid: 1000000064,
+                rel_type_uid: 5025,
+                rh_object_uid: 1000000048, // OLD value entity
+              });
+            }
+            return Promise.resolve(undefined);
+          }),
         findFactByTripletAndField: jest.fn().mockResolvedValue(undefined), // New value doesn't exist
         findFactByTriplet: jest.fn().mockResolvedValue(undefined),
       };
@@ -680,7 +698,9 @@ describe('PushService', () => {
       // ✅ THE FIX: Classification fact should be generated for the NEW value entity
       // even though the VALUE FACT itself was existing (being updated)
       const classificationFact = result.facts.find(
-        (f) => f.lh_object_uid === valueFact?.rh_object_uid && f.rel_type_uid === 1726,
+        (f) =>
+          f.lh_object_uid === valueFact?.rh_object_uid &&
+          f.rel_type_uid === 1726,
       );
       expect(classificationFact).toBeDefined();
       expect(classificationFact?.rel_type_uid).toBe(1726); // is a qualification of
@@ -717,31 +737,35 @@ describe('PushService', () => {
           return undefined;
         }),
         // Simulate existing fact with OLD color value (red)
-        findFactByRelationship: jest.fn().mockImplementation(async (lhUid, relTypeUid) => {
-          if (lhUid === 100 && relTypeUid === 5712) {
-            return {
-              fact_uid: 5000,
-              lh_object_uid: 100,
-              rel_type_uid: 5712,
-              rh_object_uid: 551598, // Old "red" entity
-              rh_object_name: 'red',
-            };
-          }
-          return undefined;
-        }),
+        findFactByRelationship: jest
+          .fn()
+          .mockImplementation(async (lhUid, relTypeUid) => {
+            if (lhUid === 100 && relTypeUid === 5712) {
+              return {
+                fact_uid: 5000,
+                lh_object_uid: 100,
+                rel_type_uid: 5712,
+                rh_object_uid: 551598, // Old "red" entity
+                rh_object_name: 'red',
+              };
+            }
+            return undefined;
+          }),
         // No fact with new value exists yet
         findFactByTripletAndField: jest.fn().mockResolvedValue(undefined),
       };
 
       // Mock GellishBaseService to return existing entity for "blue"
       const mockGellishBaseService = {
-        findEntityByClassificationAndName: jest.fn().mockImplementation((relationUid, typeUid, name) => {
-          // Simulate existing "blue" entity with UID 551599
-          if (typeUid === 550003 && name.toLowerCase() === 'blue') {
-            return Promise.resolve(551599);
-          }
-          return Promise.resolve(undefined);
-        }),
+        findEntityByClassificationAndName: jest
+          .fn()
+          .mockImplementation((relationUid, typeUid, name) => {
+            // Simulate existing "blue" entity with UID 551599
+            if (typeUid === 550003 && name.toLowerCase() === 'blue') {
+              return Promise.resolve(551599);
+            }
+            return Promise.resolve(undefined);
+          }),
       };
 
       const service = new PushService(
@@ -775,7 +799,9 @@ describe('PushService', () => {
       const result = await service.scaffold(spec, payload);
 
       // Verify findEntityByClassificationAndName was called with correct params
-      expect(mockGellishBaseService.findEntityByClassificationAndName).toHaveBeenCalledWith(
+      expect(
+        mockGellishBaseService.findEntityByClassificationAndName,
+      ).toHaveBeenCalledWith(
         1726, // is a qualification of
         550003, // colour
         'blue',
@@ -807,7 +833,9 @@ describe('PushService', () => {
 
       // Mock GellishBaseService to return undefined (no existing entity)
       const mockGellishBaseService = {
-        findEntityByClassificationAndName: jest.fn().mockResolvedValue(undefined),
+        findEntityByClassificationAndName: jest
+          .fn()
+          .mockResolvedValue(undefined),
       };
 
       const service = new PushService(
@@ -849,7 +877,9 @@ describe('PushService', () => {
 
       // ✅ SHOULD create classification fact for new entity
       const classificationFact = result.facts.find(
-        (f) => f.lh_object_uid === colorFact?.rh_object_uid && f.rel_type_uid === 1726,
+        (f) =>
+          f.lh_object_uid === colorFact?.rh_object_uid &&
+          f.rel_type_uid === 1726,
       );
       expect(classificationFact).toBeDefined();
       expect(classificationFact?.rh_object_uid).toBe(550003); // colour

@@ -22,13 +22,13 @@ console.log('---');
 try {
   // Run jest with specific configuration
   const command = `npx jest --testPathPattern="${testFile}" --runInBand --detectOpenHandles --forceExit --testTimeout=5000`;
-  
+
   console.log(`Executing: ${command}`);
   console.log('---');
-  
+
   execSync(command, {
     stdio: 'inherit',
-    cwd: path.resolve(__dirname, '..')
+    cwd: path.resolve(__dirname, '..'),
   });
 } catch (error) {
   console.error('Test failed or was interrupted');

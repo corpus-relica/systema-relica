@@ -4,14 +4,12 @@ import {
   Controller,
   Get,
   Post,
-  Query,
   Param,
   ParseIntPipe,
 } from "@nestjs/common";
 import {
   ApiBearerAuth,
   ApiOperation,
-  ApiQuery,
   ApiParam,
   ApiResponse,
   ApiTags,
@@ -465,116 +463,124 @@ export class ModelController {
     }
   }
 
-  @Post('pull')
+  @Post("pull")
   @ApiOperation({
-    summary: 'Execute pull specification - Fetch entity with custom shape',
+    summary: "Execute pull specification - Fetch entity with custom shape",
     description:
-      'Retrieves an entity using a Pull specification to define the desired data shape. ' +
-      'Automatically includes _taxonomy field with the entity\'s type hierarchy.',
+      "Retrieves an entity using a Pull specification to define the desired data shape. " +
+      "Automatically includes _taxonomy field with the entity's type hierarchy.",
   })
   @ApiBearerAuth()
   @ApiBody({
-    description: 'Pull request with rootUid and spec',
+    description: "Pull request with rootUid and spec",
     examples: {
       simpleExample: {
-        summary: 'Simple pull - just name (Meeting individual)',
+        summary: "Simple pull - just name (Meeting individual)",
         value: {
           rootUid: 1000000022,
           spec: {
-            name: { _field: 'lh_object_name' }
-          }
-        }
+            name: { _field: "lh_object_name" },
+          },
+        },
       },
       fullExample: {
-        summary: 'Full pull - name and classification (Meeting individual)',
+        summary: "Full pull - name and classification (Meeting individual)",
         value: {
           rootUid: 1000000022,
           spec: {
-            name: { _field: 'lh_object_name' },
+            name: { _field: "lh_object_name" },
             kind: {
               _via: 1225,
-              name: { _field: 'rh_object_name' }
-            }
-          }
-        }
+              name: { _field: "rh_object_name" },
+            },
+          },
+        },
       },
       physicalObjectExample: {
-        summary: 'Pull physical object kind',
+        summary: "Pull physical object kind",
         value: {
           rootUid: 730044,
           spec: {
-            name: { _field: 'lh_object_name' }
-          }
-        }
-      }
+            name: { _field: "lh_object_name" },
+          },
+        },
+      },
     },
     schema: {
-      type: 'object',
-      required: ['rootUid', 'spec'],
+      type: "object",
+      required: ["rootUid", "spec"],
       properties: {
         rootUid: {
-          type: 'number',
-          description: 'UID of the root entity to pull',
-          example: 1000000022
+          type: "number",
+          description: "UID of the root entity to pull",
+          example: 1000000022,
         },
         spec: {
-          type: 'object',
-          description: 'Pull specification defining the shape of data to retrieve',
+          type: "object",
+          description:
+            "Pull specification defining the shape of data to retrieve",
           example: {
-            name: { _field: 'lh_object_name' },
-            kind: { _via: 1225, name: { _field: 'rh_object_name' } }
-          }
-        }
-      }
-    }
+            name: { _field: "lh_object_name" },
+            kind: { _via: 1225, name: { _field: "rh_object_name" } },
+          },
+        },
+      },
+    },
   })
   @ApiResponse({
     status: 200,
-    description: 'Pull executed successfully - Returns shaped object with _taxonomy',
+    description:
+      "Pull executed successfully - Returns shaped object with _taxonomy",
     schema: {
-      type: 'object',
+      type: "object",
       properties: {
-        success: { type: 'boolean', example: true },
+        success: { type: "boolean", example: true },
         result: {
-          type: 'object',
-          description: 'Shaped object matching the spec',
+          type: "object",
+          description: "Shaped object matching the spec",
           properties: {
-            _uid: { type: 'number', example: 1000000022 },
+            _uid: { type: "number", example: 1000000022 },
             _taxonomy: {
-              type: 'array',
-              items: { type: 'number' },
-              description: 'Array of type UIDs from specific to general (e.g., [Meeting, Occurrence, ...])',
-              example: [1000000022, 730000, 1]
+              type: "array",
+              items: { type: "number" },
+              description:
+                "Array of type UIDs from specific to general (e.g., [Meeting, Occurrence, ...])",
+              example: [1000000022, 730000, 1],
             },
             name: {
-              type: 'object',
+              type: "object",
               properties: {
-                _factUid: { type: 'number' },
-                value: { type: 'string', example: 'Team Standup' }
-              }
-            }
-          }
-        }
-      }
-    }
+                _factUid: { type: "number" },
+                value: { type: "string", example: "Team Standup" },
+              },
+            },
+          },
+        },
+      },
+    },
   })
-  @ApiResponse({ status: 400, description: 'Invalid payload - rootUid or spec missing/invalid' })
-  @ApiResponse({ status: 500, description: 'Failed to execute pull' })
+  @ApiResponse({
+    status: 400,
+    description: "Invalid payload - rootUid or spec missing/invalid",
+  })
+  @ApiResponse({ status: 500, description: "Failed to execute pull" })
   async executePull(@Body() body: { rootUid?: number; spec?: any }) {
     const rootUid = body?.rootUid;
     const spec = body?.spec;
 
-    if (typeof rootUid !== 'number' || Number.isNaN(rootUid) || rootUid <= 0) {
-      throw new BadRequestException('Valid numeric rootUid is required');
+    if (typeof rootUid !== "number" || Number.isNaN(rootUid) || rootUid <= 0) {
+      throw new BadRequestException("Valid numeric rootUid is required");
     }
 
-    if (!spec || typeof spec !== 'object') {
-      throw new BadRequestException('Spec object is required');
+    if (!spec || typeof spec !== "object") {
+      throw new BadRequestException("Spec object is required");
     }
 
     const clarityResponse = await this.modelService.fetchPull(rootUid, spec);
     const result =
-      clarityResponse?.data?.result ?? clarityResponse?.result ?? clarityResponse;
+      clarityResponse?.data?.result ??
+      clarityResponse?.result ??
+      clarityResponse;
 
     return {
       success: true,
@@ -582,160 +588,171 @@ export class ModelController {
     };
   }
 
-  @Post('scaffold')
+  @Post("scaffold")
   @ApiOperation({
-    summary: 'Scaffold facts from domain object',
+    summary: "Scaffold facts from domain object",
     description:
-      'Transforms a domain object into fact drafts using the Push API scaffold operation. Returns scaffolded facts WITHOUT persistence - useful for previewing transformations or preparing facts for batch operations.',
+      "Transforms a domain object into fact drafts using the Push API scaffold operation. Returns scaffolded facts WITHOUT persistence - useful for previewing transformations or preparing facts for batch operations.",
   })
   @ApiBearerAuth()
   @ApiBody({
-    description: 'Scaffold request with spec, payload, and optional options',
+    description: "Scaffold request with spec, payload, and optional options",
     examples: {
       simpleIndividual: {
-        summary: 'Create simple individual (Meeting)',
+        summary: "Create simple individual (Meeting)",
         value: {
           spec: {
             _kind: 730000,
-            name: { _field: 'lh_object_name' }
+            name: { _field: "lh_object_name" },
           },
           payload: {
-            name: 'Team Standup'
-          }
-        }
+            name: "Team Standup",
+          },
+        },
       },
       individualWithClassification: {
-        summary: 'Create individual with classification',
+        summary: "Create individual with classification",
         value: {
           spec: {
             _kind: 730000,
-            name: { _field: 'lh_object_name' },
+            name: { _field: "lh_object_name" },
             kind: {
               _via: 1225,
-              name: { _field: 'rh_object_name' }
-            }
+              name: { _field: "rh_object_name" },
+            },
           },
           payload: {
-            name: 'Project Kickoff',
-            kind: { name: 'Meeting' }
-          }
-        }
+            name: "Project Kickoff",
+            kind: { name: "Meeting" },
+          },
+        },
       },
       withOptions: {
-        summary: 'With collection context',
+        summary: "With collection context",
         value: {
           spec: {
             _kind: 730000,
-            name: { _field: 'lh_object_name' }
+            name: { _field: "lh_object_name" },
           },
           payload: {
-            name: 'Daily Sync'
+            name: "Daily Sync",
           },
           options: {
             collectionUid: 500001,
-            collectionName: 'Project Meetings'
-          }
-        }
-      }
+            collectionName: "Project Meetings",
+          },
+        },
+      },
     },
     schema: {
-      type: 'object',
-      required: ['spec', 'payload'],
+      type: "object",
+      required: ["spec", "payload"],
       properties: {
         spec: {
-          type: 'object',
-          description: 'Push specification defining how to transform the payload into facts',
+          type: "object",
+          description:
+            "Push specification defining how to transform the payload into facts",
           properties: {
             _kind: {
-              type: 'number',
-              description: 'UID of the kind this individual belongs to (e.g., 730000 for occurrence)',
-              example: 730000
+              type: "number",
+              description:
+                "UID of the kind this individual belongs to (e.g., 730000 for occurrence)",
+              example: 730000,
             },
             name: {
-              type: 'object',
-              description: 'Field mapping for the entity name',
+              type: "object",
+              description: "Field mapping for the entity name",
               properties: {
-                _field: { type: 'string', example: 'lh_object_name' }
-              }
-            }
-          }
+                _field: { type: "string", example: "lh_object_name" },
+              },
+            },
+          },
         },
         payload: {
-          type: 'object',
-          description: 'Domain object to transform into facts',
+          type: "object",
+          description: "Domain object to transform into facts",
           properties: {
             name: {
-              type: 'string',
-              description: 'Name of the entity',
-              example: 'Team Standup'
-            }
-          }
+              type: "string",
+              description: "Name of the entity",
+              example: "Team Standup",
+            },
+          },
         },
         options: {
-          type: 'object',
-          description: 'Optional configuration for scaffolding',
+          type: "object",
+          description: "Optional configuration for scaffolding",
           properties: {
             collectionUid: {
-              type: 'number',
-              description: 'UID of collection to associate facts with'
+              type: "number",
+              description: "UID of collection to associate facts with",
             },
             collectionName: {
-              type: 'string',
-              description: 'Name of collection to associate facts with'
-            }
-          }
-        }
-      }
-    }
+              type: "string",
+              description: "Name of collection to associate facts with",
+            },
+          },
+        },
+      },
+    },
   })
   @ApiResponse({
     status: 200,
-    description: 'Facts scaffolded successfully',
+    description: "Facts scaffolded successfully",
     schema: {
-      type: 'object',
+      type: "object",
       properties: {
-        success: { type: 'boolean', example: true },
+        success: { type: "boolean", example: true },
         drafts: {
-          type: 'array',
+          type: "array",
           items: {
-            type: 'object',
+            type: "object",
             properties: {
-              lh_object_uid: { type: 'number' },
-              rel_type_uid: { type: 'number' },
-              rh_object_uid: { type: 'number' },
-              lh_object_name: { type: 'string' },
-              rel_type_name: { type: 'string' },
-              rh_object_name: { type: 'string' }
-            }
+              lh_object_uid: { type: "number" },
+              rel_type_uid: { type: "number" },
+              rh_object_uid: { type: "number" },
+              lh_object_name: { type: "string" },
+              rel_type_name: { type: "string" },
+              rh_object_name: { type: "string" },
+            },
           },
-          description: 'Array of fact drafts ready for persistence'
+          description: "Array of fact drafts ready for persistence",
         },
         summary: {
-          type: 'object',
+          type: "object",
           properties: {
-            totalFacts: { type: 'number' },
-            newEntities: { type: 'number' }
-          }
-        }
-      }
-    }
+            totalFacts: { type: "number" },
+            newEntities: { type: "number" },
+          },
+        },
+      },
+    },
   })
-  @ApiResponse({ status: 400, description: 'Invalid payload - spec or payload missing/invalid' })
-  @ApiResponse({ status: 500, description: 'Failed to scaffold facts' })
-  async scaffoldFacts(@Body() body: { spec?: any; payload?: any; options?: any }) {
+  @ApiResponse({
+    status: 400,
+    description: "Invalid payload - spec or payload missing/invalid",
+  })
+  @ApiResponse({ status: 500, description: "Failed to scaffold facts" })
+  async scaffoldFacts(
+    @Body() body: { spec?: any; payload?: any; options?: any },
+  ) {
     const spec = body?.spec;
     const payload = body?.payload;
     const options = body?.options;
 
-    if (!spec || typeof spec !== 'object') {
-      throw new BadRequestException('Spec object is required');
+    if (!spec || typeof spec !== "object") {
+      throw new BadRequestException("Spec object is required");
     }
 
-    if (!payload || typeof payload !== 'object') {
-      throw new BadRequestException('Payload object is required');
+    if (!payload || typeof payload !== "object") {
+      throw new BadRequestException("Payload object is required");
     }
 
-    const clarityResponse = await this.modelService.scaffoldFacts(spec, payload, options);
+    const clarityResponse = await this.modelService.scaffoldFacts(
+      spec,
+      payload,
+      options,
+    );
     const result = clarityResponse?.data ?? clarityResponse;
 
     return {
@@ -744,25 +761,25 @@ export class ModelController {
     };
   }
 
-  @Post('persist')
+  @Post("persist")
   @ApiOperation({
-    summary: 'Persist fact drafts to database',
+    summary: "Persist fact drafts to database",
     description:
-      'Persists fact drafts (typically from scaffold operation) to the database using upsert logic. New facts (UIDs 1-99) are created, existing facts (UIDs 100+) are updated with only the provided fields.',
+      "Persists fact drafts (typically from scaffold operation) to the database using upsert logic. New facts (UIDs 1-99) are created, existing facts (UIDs 100+) are updated with only the provided fields.",
   })
   @ApiBearerAuth()
-  @ApiResponse({ status: 200, description: 'Facts persisted successfully' })
-  @ApiResponse({ status: 400, description: 'Invalid payload' })
-  @ApiResponse({ status: 500, description: 'Failed to persist facts' })
+  @ApiResponse({ status: 200, description: "Facts persisted successfully" })
+  @ApiResponse({ status: 400, description: "Invalid payload" })
+  @ApiResponse({ status: 500, description: "Failed to persist facts" })
   async persistFacts(@Body() body: { drafts: any[] }) {
     const drafts = body?.drafts;
 
     if (!drafts || !Array.isArray(drafts)) {
-      throw new BadRequestException('Drafts array is required');
+      throw new BadRequestException("Drafts array is required");
     }
 
     if (drafts.length === 0) {
-      throw new BadRequestException('Drafts array cannot be empty');
+      throw new BadRequestException("Drafts array cannot be empty");
     }
 
     const clarityResponse = await this.modelService.persistDrafts(drafts);

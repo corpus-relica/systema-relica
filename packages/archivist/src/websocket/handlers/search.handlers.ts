@@ -5,11 +5,12 @@ import { SearchMessage } from '@relica/websocket-contracts';
 
 @Injectable()
 export class SearchHandlers {
-  constructor(
-    private readonly searchService: SearchService,
-  ) {}
+  constructor(private readonly searchService: SearchService) {}
 
-  async handleGeneralSearch(data: SearchMessage & { visibleCollections?: number[] }, client: Socket) {
+  async handleGeneralSearch(
+    data: SearchMessage & { visibleCollections?: number[] },
+    client: Socket,
+  ) {
     return await this.searchService.searchGeneral(
       data.searchTerm,
       data.collectionUID || null,
@@ -21,7 +22,10 @@ export class SearchHandlers {
     );
   }
 
-  async handleIndividualSearch(data: SearchMessage & { visibleCollections?: number[] }, client: Socket) {
+  async handleIndividualSearch(
+    data: SearchMessage & { visibleCollections?: number[] },
+    client: Socket,
+  ) {
     return await this.searchService.searchIndividuals(
       data.searchTerm,
       data.collectionUID || null,
@@ -31,7 +35,10 @@ export class SearchHandlers {
     );
   }
 
-  async handleKindSearch(data: SearchMessage & { visibleCollections?: number[] }, client: Socket) {
+  async handleKindSearch(
+    data: SearchMessage & { visibleCollections?: number[] },
+    client: Socket,
+  ) {
     return await this.searchService.searchKinds(
       data.searchTerm,
       data.collectionUID || null,
@@ -41,7 +48,10 @@ export class SearchHandlers {
     );
   }
 
-  async handleExecuteSearch(data: SearchMessage & { visibleCollections?: number[] }, client: Socket) {
+  async handleExecuteSearch(
+    data: SearchMessage & { visibleCollections?: number[] },
+    client: Socket,
+  ) {
     // Generic search - defaults to general search
     return await this.searchService.searchGeneral(
       data.searchTerm,
@@ -54,7 +64,10 @@ export class SearchHandlers {
     );
   }
 
-  async handleUidSearch(data: { uid: number; visibleCollections?: number[] }, client: Socket) {
+  async handleUidSearch(
+    data: { uid: number; visibleCollections?: number[] },
+    client: Socket,
+  ) {
     return await this.searchService.searchGeneralByUID(
       data.uid,
       null, // collectionUID

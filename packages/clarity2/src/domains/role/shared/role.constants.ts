@@ -15,15 +15,15 @@ export const ROLE_RELATION_UIDS = {
 
 // Model type identifiers
 export const ROLE_MODEL_TYPES = {
-  KIND_OF_ROLE: 'kind-of-role',
-  INDIVIDUAL_ROLE: 'individual-role',
-  ROLE: 'role',
+  KIND_OF_ROLE: "kind-of-role",
+  INDIVIDUAL_ROLE: "individual-role",
+  ROLE: "role",
 } as const;
 
 // Default values
 export const ROLE_DEFAULTS = {
   COLLECTION_UID: 500001,
-  COLLECTION_NAME: 'Default Collection',
-  LANGUAGE_UID: '910036', // English
-  APPROVAL_STATUS: 'proposed',
+  COLLECTION_NAME: "Default Collection",
+  LANGUAGE_UID: "910036", // English
+  APPROVAL_STATUS: "proposed",
 } as const;

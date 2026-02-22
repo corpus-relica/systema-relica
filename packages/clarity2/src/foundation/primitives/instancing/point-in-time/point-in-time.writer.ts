@@ -1,13 +1,13 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { 
-  Fact, 
-  ValidationResult, 
-  FactGenerationOptions, 
-  ValidationOptions, 
+import { Injectable, Logger } from "@nestjs/common";
+import {
+  Fact,
+  ValidationResult,
+  FactGenerationOptions,
+  ValidationOptions,
   ModelType,
-  TemporalType 
-} from '../../../../types/fact-generation.types';
-import { TEMPORAL_ENTITY_CONSTANTS } from '../../../../constants/temporal-entities.constants';
+  TemporalType,
+} from "../../../../types/fact-generation.types";
+import { TEMPORAL_ENTITY_CONSTANTS } from "../../../../constants/temporal-entities.constants";
 
 /**
  * Temporal Generation Service
@@ -43,14 +43,17 @@ export class PointInTimeWriter {
     };
   }
 
-  async generateFacts(model: any, options: FactGenerationOptions): Promise<Fact[]> {
-    this.logger.debug('Generating temporal entity facts', {
+  async generateFacts(
+    model: any,
+    options: FactGenerationOptions,
+  ): Promise<Fact[]> {
+    this.logger.debug("Generating temporal entity facts", {
       preview: options.preview,
       allowPartial: options.allowPartial,
     });
 
     const facts: Fact[] = [];
-    const entityName = model.name || model.entityName || 'Temporal Entity';
+    const entityName = model.name || model.entityName || "Temporal Entity";
     const temporalType = this.detectTemporalType(model);
 
     // Generate base fact template (based on frontend baseFact.ts)
@@ -59,14 +62,14 @@ export class PointInTimeWriter {
       const formattedDate = date.toISOString().slice(0, 10);
 
       return {
-        language_uid: '910036',
-        language: 'English',
+        language_uid: "910036",
+        language: "English",
         fact_uid: null,
-        approval_status: 'proposed',
+        approval_status: "proposed",
         effective_from: formattedDate,
         latest_update: formattedDate,
-        author: 'anonymous',
-        reference: 'Corpus Relica Generalis',
+        author: "anonymous",
+        reference: "Corpus Relica Generalis",
         collection_uid: options.collection?.uid || model.collection?.uid,
         collection_name: options.collection?.name || model.collection?.name,
       };
@@ -74,10 +77,19 @@ export class PointInTimeWriter {
 
     if (temporalType === TemporalType.POINT) {
       // Point-in-time entity facts
-      facts.push(...this.generatePointInTimeFacts(model, entityName, createBaseFact));
+      facts.push(
+        ...this.generatePointInTimeFacts(model, entityName, createBaseFact),
+      );
     } else if (temporalType === TemporalType.PERIOD) {
       // Period-in-time entity facts
-      facts.push(...this.generatePeriodInTimeFacts(model, entityName, createBaseFact, options));
+      facts.push(
+        ...this.generatePeriodInTimeFacts(
+          model,
+          entityName,
+          createBaseFact,
+          options,
+        ),
+      );
     }
 
     this.logger.debug(
@@ -105,9 +117,9 @@ export class PointInTimeWriter {
       lh_object_uid: entityUID,
       lh_object_name: entityName,
       rel_type_uid: TEMPORAL_ENTITY_CONSTANTS.IS_CLASSIFIED_AS,
-      rel_type_name: 'is classified as',
+      rel_type_name: "is classified as",
       rh_object_uid: TEMPORAL_ENTITY_CONSTANTS.POINT_IN_TIME_UID,
-      rh_object_name: 'point in time',
+      rh_object_name: "point in time",
       partial_definition: `${entityName} is a point in time occurring at ${timestamp?.toISOString?.() || timestamp}`,
     });
 
@@ -118,11 +130,11 @@ export class PointInTimeWriter {
         lh_object_uid: entityUID,
         lh_object_name: entityName,
         rel_type_uid: TEMPORAL_ENTITY_CONSTANTS.HAS_ON_SCALE_AS_VALUE,
-        rel_type_name: 'has on scale as value',
+        rel_type_name: "has on scale as value",
         rh_object_uid: entityUID + 1,
         rh_object_name: timestamp?.toISOString?.() || timestamp,
         uom_uid: TEMPORAL_ENTITY_CONSTANTS.UNIX_TIME_MILLISECONDS,
-        uom_name: 'Unix time in milliseconds',
+        uom_name: "Unix time in milliseconds",
         partial_definition: `${entityName} occurs at the timestamp ${timestamp?.toISOString?.() || timestamp}`,
       });
     }
@@ -151,9 +163,9 @@ export class PointInTimeWriter {
       lh_object_uid: entityUID,
       lh_object_name: entityName,
       rel_type_uid: TEMPORAL_ENTITY_CONSTANTS.IS_CLASSIFIED_AS,
-      rel_type_name: 'is classified as',
+      rel_type_name: "is classified as",
       rh_object_uid: TEMPORAL_ENTITY_CONSTANTS.PERIOD_IN_TIME_UID,
-      rh_object_name: 'period in time',
+      rh_object_name: "period in time",
       partial_definition: `${entityName} is a period in time from ${startDateTime?.toISOString?.() || startDateTime} to ${endDateTime?.toISOString?.() || endDateTime}`,
     });
 
@@ -179,7 +191,7 @@ export class PointInTimeWriter {
         lh_object_uid: entityUID,
         lh_object_name: entityName,
         rel_type_uid: TEMPORAL_ENTITY_CONSTANTS.BEGINS_AT,
-        rel_type_name: 'start point of period of time',
+        rel_type_name: "start point of period of time",
         rh_object_uid: entityUID + 1,
         rh_object_name: startPointName,
         partial_definition: `${entityName} starts at ${startDateTime?.toISOString?.() || startDateTime}`,
@@ -208,7 +220,7 @@ export class PointInTimeWriter {
         lh_object_uid: entityUID,
         lh_object_name: entityName,
         rel_type_uid: TEMPORAL_ENTITY_CONSTANTS.TERMINATES_AT,
-        rel_type_name: 'end point of period of time',
+        rel_type_name: "end point of period of time",
         rh_object_uid: entityUID + 3,
         rh_object_name: endPointName,
         partial_definition: `${entityName} ends at ${endDateTime?.toISOString?.() || endDateTime}`,
@@ -223,13 +235,15 @@ export class PointInTimeWriter {
    */
   private detectTemporalType(model: any): TemporalType | null {
     // Handle frontend form field
-    if (model.temporalType === 'point' || model.temporalType === 'period') {
-      return model.temporalType === 'point' ? TemporalType.POINT : TemporalType.PERIOD;
+    if (model.temporalType === "point" || model.temporalType === "period") {
+      return model.temporalType === "point"
+        ? TemporalType.POINT
+        : TemporalType.PERIOD;
     }
 
     // Handle semantic model field
-    if (model.type === 'point-in-time') return TemporalType.POINT;
-    if (model.type === 'period-in-time') return TemporalType.PERIOD;
+    if (model.type === "point-in-time") return TemporalType.POINT;
+    if (model.type === "period-in-time") return TemporalType.PERIOD;
 
     return null;
   }

@@ -1,5 +1,5 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { ArchivistService } from '../../../foundation/core/archivist/archivist.service';
+import { Injectable, Logger } from "@nestjs/common";
+import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
 
 @Injectable()
 export class PullReader {
@@ -15,7 +15,11 @@ export class PullReader {
 
   async scaffoldFacts(spec: any, payload: any, options?: any) {
     this.logger.debug(`Scaffolding facts from domain object`);
-    const response = await this.archivistService.scaffoldFacts(spec, payload, options);
+    const response = await this.archivistService.scaffoldFacts(
+      spec,
+      payload,
+      options,
+    );
     return response;
   }
 }

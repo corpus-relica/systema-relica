@@ -65,10 +65,7 @@ export class UIDHandlers {
     }
   }
 
-  async handleCalibrateTempUIDCounters(
-    data: any,
-    client: Socket,
-  ) {
+  async handleCalibrateTempUIDCounters(data: any, client: Socket) {
     await this.uidService.syncWithDatabase();
     return {
       factUidHighest: this.uidService.getFactUidHighest(),

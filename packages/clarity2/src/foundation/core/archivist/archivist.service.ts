@@ -333,10 +333,7 @@ export class ArchivistService {
       const response = await this.archivistClient.fetchPull(rootUid, spec);
       return response;
     } catch (error) {
-      this.logger.error(
-        `Failed to execute pull for UID: ${rootUid}`,
-        error,
-      );
+      this.logger.error(`Failed to execute pull for UID: ${rootUid}`, error);
       throw error;
     }
   }
@@ -345,13 +342,14 @@ export class ArchivistService {
     this.logger.debug(`Scaffolding facts from domain object`);
 
     try {
-      const response = await this.archivistClient.scaffoldFacts(spec, payload, options);
+      const response = await this.archivistClient.scaffoldFacts(
+        spec,
+        payload,
+        options,
+      );
       return response;
     } catch (error) {
-      this.logger.error(
-        `Failed to scaffold facts`,
-        error,
-      );
+      this.logger.error(`Failed to scaffold facts`, error);
       throw error;
     }
   }
@@ -363,10 +361,7 @@ export class ArchivistService {
       const response = await this.archivistClient.persistFacts(drafts);
       return response;
     } catch (error) {
-      this.logger.error(
-        `Failed to persist facts`,
-        error,
-      );
+      this.logger.error(`Failed to persist facts`, error);
       throw error;
     }
   }

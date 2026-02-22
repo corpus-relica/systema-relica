@@ -10,29 +10,29 @@ import {
   HttpStatus,
   HttpCode,
   UnauthorizedException,
-} from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
-import { TokensService } from './tokens.service';
-import { AuthGuard } from '../auth/auth.guard';
-import { Public } from '../auth/auth.decorator';
+} from "@nestjs/common";
+import { ApiTags, ApiOperation, ApiBearerAuth } from "@nestjs/swagger";
+import { TokensService } from "./tokens.service";
+import { AuthGuard } from "../auth/auth.guard";
+import { Public } from "../auth/auth.decorator";
 
 export class CreateTokenDto {
   name: string;
 }
 
-@ApiTags('API Tokens')
-@Controller('api/tokens')
+@ApiTags("API Tokens")
+@Controller("api/tokens")
 export class TokensController {
   constructor(private readonly tokensService: TokensService) {}
 
   @UseGuards(AuthGuard)
-  @Post('create')
-  @ApiOperation({ summary: 'Create a new API token' })
+  @Post("create")
+  @ApiOperation({ summary: "Create a new API token" })
   @ApiBearerAuth()
   async createToken(@Request() req, @Body() createTokenDto: CreateTokenDto) {
     const userId = req.user.userId;
     if (!userId) {
-      throw new UnauthorizedException('User ID not found in token');
+      throw new UnauthorizedException("User ID not found in token");
     }
 
     return this.tokensService.createToken({
@@ -43,12 +43,14 @@ export class TokensController {
 
   @UseGuards(AuthGuard)
   @Get()
-  @ApiOperation({ summary: 'List all active tokens for the authenticated user' })
+  @ApiOperation({
+    summary: "List all active tokens for the authenticated user",
+  })
   @ApiBearerAuth()
   async listTokens(@Request() req) {
     const userId = req.user.userId;
     if (!userId) {
-      throw new UnauthorizedException('User ID not found in token');
+      throw new UnauthorizedException("User ID not found in token");
     }
 
     return {
@@ -57,35 +59,35 @@ export class TokensController {
   }
 
   @UseGuards(AuthGuard)
-  @Delete(':id')
+  @Delete(":id")
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Revoke an API token' })
+  @ApiOperation({ summary: "Revoke an API token" })
   @ApiBearerAuth()
-  async revokeToken(@Request() req, @Param('id') id: string) {
+  async revokeToken(@Request() req, @Param("id") id: string) {
     const userId = req.user.userId;
     if (!userId) {
-      throw new UnauthorizedException('User ID not found in token');
+      throw new UnauthorizedException("User ID not found in token");
     }
 
     await this.tokensService.revokeToken(parseInt(id, 10), userId);
     return {
-      message: 'Token revoked successfully',
+      message: "Token revoked successfully",
     };
   }
 
   @Public()
-  @Post('validate-token')
+  @Post("validate-token")
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Validate an API token (for internal service use)' })
+  @ApiOperation({ summary: "Validate an API token (for internal service use)" })
   async validateToken(@Request() req) {
     const authHeader = req.headers.authorization;
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    if (!authHeader || !authHeader.startsWith("Bearer ")) {
       return { valid: false };
     }
 
     const token = authHeader.substring(7);
     const validation = await this.tokensService.validateToken(token);
-    
+
     if (!validation.valid) {
       return { valid: false };
     }

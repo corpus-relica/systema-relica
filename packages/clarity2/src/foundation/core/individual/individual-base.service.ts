@@ -1,6 +1,5 @@
-import { Injectable, Logger, Inject } from '@nestjs/common';
-import { ArchivistService } from '../archivist/archivist.service';
-import { IndividualEntityModel } from './individual.types';
+import { Injectable, Logger, Inject } from "@nestjs/common";
+import { ArchivistService } from "../archivist/archivist.service";
 
 /**
  * Base service for individual entity operations
@@ -12,7 +11,7 @@ export class IndividualBaseService {
 
   constructor(
     protected readonly archivistService: ArchivistService,
-    @Inject('ARCHIVIST_CLIENT') 
+    @Inject("ARCHIVIST_CLIENT")
     protected readonly archivistClient: any, // ArchivistSocketClient type
   ) {}
 
@@ -26,20 +25,24 @@ export class IndividualBaseService {
   } | null> {
     try {
       // Use the archivistClient's getClassificationFact method
-      const classificationFacts = await this.archivistClient.getClassificationFact(uid);
-      
+      const classificationFacts =
+        await this.archivistClient.getClassificationFact(uid);
+
       if (classificationFacts && classificationFacts.length > 0) {
         // Return the first classification (usually there's only one)
         const fact = classificationFacts[0];
         return {
           kindUid: fact.rh_object_uid,
-          kindName: fact.rh_object_name
+          kindName: fact.rh_object_name,
         };
       }
-      
+
       return null;
     } catch (error) {
-      this.logger.error(`Failed to retrieve kind for individual ${uid}:`, error);
+      this.logger.error(
+        `Failed to retrieve kind for individual ${uid}:`,
+        error,
+      );
       throw error;
     }
   }
@@ -51,13 +54,25 @@ export class IndividualBaseService {
   async retrieveIndividualProperties(uid: number): Promise<any[]> {
     try {
       // Use getRelatedFacts for aspect relations
-      const aspectFacts = await this.archivistService.getRelatedFacts(uid, 1726); // has as aspect
-      const possessFacts = await this.archivistService.getRelatedFacts(uid, 1727); // possesses
-      const propertyFacts = await this.archivistService.getRelatedFacts(uid, 2069); // has property
-      
+      const aspectFacts = await this.archivistService.getRelatedFacts(
+        uid,
+        1726,
+      ); // has as aspect
+      const possessFacts = await this.archivistService.getRelatedFacts(
+        uid,
+        1727,
+      ); // possesses
+      const propertyFacts = await this.archivistService.getRelatedFacts(
+        uid,
+        2069,
+      ); // has property
+
       return [...aspectFacts, ...possessFacts, ...propertyFacts];
     } catch (error) {
-      this.logger.error(`Failed to retrieve properties for individual ${uid}:`, error);
+      this.logger.error(
+        `Failed to retrieve properties for individual ${uid}:`,
+        error,
+      );
       throw error;
     }
   }
@@ -69,15 +84,21 @@ export class IndividualBaseService {
   async retrieveIndividualTemporalContext(uid: number): Promise<any> {
     try {
       // Try various temporal relations
-      const existsDuring = await this.archivistService.getRelatedFacts(uid, 5476);
+      const existsDuring = await this.archivistService.getRelatedFacts(
+        uid,
+        5476,
+      );
       const createdAt = await this.archivistService.getRelatedFacts(uid, 5477);
       const endedAt = await this.archivistService.getRelatedFacts(uid, 5478);
-      
+
       // Return the first found temporal context
       const temporalFacts = [...existsDuring, ...createdAt, ...endedAt];
       return temporalFacts.length > 0 ? temporalFacts[0] : null;
     } catch (error) {
-      this.logger.error(`Failed to retrieve temporal context for individual ${uid}:`, error);
+      this.logger.error(
+        `Failed to retrieve temporal context for individual ${uid}:`,
+        error,
+      );
       throw error;
     }
   }
@@ -90,12 +111,15 @@ export class IndividualBaseService {
       // Try various spatial relations
       const locatedAt = await this.archivistService.getRelatedFacts(uid, 5479);
       const existsAt = await this.archivistService.getRelatedFacts(uid, 5480);
-      
+
       // Return the first found spatial context
       const spatialFacts = [...locatedAt, ...existsAt];
       return spatialFacts.length > 0 ? spatialFacts[0] : null;
     } catch (error) {
-      this.logger.error(`Failed to retrieve spatial context for individual ${uid}:`, error);
+      this.logger.error(
+        `Failed to retrieve spatial context for individual ${uid}:`,
+        error,
+      );
       throw error;
     }
   }
@@ -104,25 +128,31 @@ export class IndividualBaseService {
    * List all individuals of a specific kind
    * Uses the archivistClient's getClassified or getClassifiedRecursive methods
    */
-  async listIndividualsOfKind(kindUid: number, recursive: boolean = false): Promise<any[]> {
+  async listIndividualsOfKind(
+    kindUid: number,
+    recursive: boolean = false,
+  ): Promise<any[]> {
     try {
       // Use either getClassified or getClassifiedRecursive based on needs
-      const classified = recursive 
+      const classified = recursive
         ? await this.archivistClient.getClassifiedRecursive(kindUid)
         : await this.archivistClient.getClassified(kindUid);
-      
+
       // The response is already an array of classified entities
       if (Array.isArray(classified)) {
-        return classified.map(item => ({
+        return classified.map((item) => ({
           uid: item.lh_object_uid || item.uid,
           name: item.lh_object_name || item.name,
-          description: item.partial_definition || item.description || ''
+          description: item.partial_definition || item.description || "",
         }));
       }
-      
+
       return [];
     } catch (error) {
-      this.logger.error(`Failed to list individuals of kind ${kindUid}:`, error);
+      this.logger.error(
+        `Failed to list individuals of kind ${kindUid}:`,
+        error,
+      );
       throw error;
     }
   }
@@ -134,13 +164,17 @@ export class IndividualBaseService {
   async isIndividual(uid: number): Promise<boolean> {
     try {
       // Check if entity has classification facts (is classified as something)
-      const classificationFacts = await this.archivistClient.getClassificationFact(uid);
-      const isClassified = classificationFacts && classificationFacts.length > 0;
-      
+      const classificationFacts =
+        await this.archivistClient.getClassificationFact(uid);
+      const isClassified =
+        classificationFacts && classificationFacts.length > 0;
+
       // Check if entity has specialization facts (specializes something)
-      const specializationFacts = await this.archivistClient.getSpecializationFact(uid);
-      const doesSpecialize = specializationFacts && specializationFacts.length > 0;
-      
+      const specializationFacts =
+        await this.archivistClient.getSpecializationFact(uid);
+      const doesSpecialize =
+        specializationFacts && specializationFacts.length > 0;
+
       // An individual is classified but doesn't specialize
       return isClassified && !doesSpecialize;
     } catch (error) {
@@ -158,7 +192,7 @@ export class IndividualBaseService {
     kindUid: number,
     kindName: string,
     description?: string,
-    collectionUid?: number
+    collectionUid?: number,
   ): Promise<any> {
     try {
       // Use archivistClient's createIndividual method
@@ -167,9 +201,9 @@ export class IndividualBaseService {
         kindUid,
         kindName,
         description,
-        collectionUid
+        collectionUid,
       });
-      
+
       this.logger.debug(`Created individual ${name} classified as ${kindName}`);
       return result;
     } catch (error) {
@@ -189,18 +223,18 @@ export class IndividualBaseService {
     kindUid: number,
     kindName: string,
     collectionUid?: number,
-    collectionName?: string
+    collectionName?: string,
   ): any {
     return {
       lh_object_uid: individualUid,
       lh_object_name: individualName,
       rel_type_uid: 1225,
-      rel_type_name: 'is classified as a',
+      rel_type_name: "is classified as a",
       rh_object_uid: kindUid,
       rh_object_name: kindName,
       collection_uid: collectionUid,
       collection_name: collectionName,
-      partial_definition: `${individualName} is classified as a ${kindName}`
+      partial_definition: `${individualName} is classified as a ${kindName}`,
     };
   }
 }

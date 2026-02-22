@@ -20,7 +20,7 @@ export { Fact, ValidationResult, FactGenerationOptions, ModelType };
  * @deprecated Use KindOfRelation or IndividualRelation from @relica/types instead
  * This legacy interface is maintained only for backwards compatibility with UI forms
  * and will be removed in a future version.
- * 
+ *
  * Domain-specific UI helper types - stay local
  */
 export interface RelationModel {

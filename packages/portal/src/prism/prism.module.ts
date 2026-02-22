@@ -1,7 +1,7 @@
-import { Module } from '@nestjs/common';
-import { PrismController } from './prism.controller';
-import { PrismService } from './prism.service';
-import { SharedModule } from '../shared/shared.module';
+import { Module } from "@nestjs/common";
+import { PrismController } from "./prism.controller";
+import { PrismService } from "./prism.service";
+import { SharedModule } from "../shared/shared.module";
 
 @Module({
   imports: [SharedModule],

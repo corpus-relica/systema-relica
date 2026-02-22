@@ -4,30 +4,23 @@
  */
 
 // Import core types from @relica/types
-export { 
-  KindOfRole
-} from '@relica/types';
+export { KindOfRole } from "@relica/types";
 
-import { 
-  Fact, 
-  ValidationResult, 
-  FactGenerationOptions, 
-  ModelType 
-} from '../../../types/fact-generation.types';
-
-// Re-export for convenience
-export { 
+import {
   Fact,
   ValidationResult,
   FactGenerationOptions,
-  ModelType
-};
+  ModelType,
+} from "../../../types/fact-generation.types";
+
+// Re-export for convenience
+export { Fact, ValidationResult, FactGenerationOptions, ModelType };
 
 /**
  * @deprecated Use KindOfRole from @relica/types instead
  * This legacy interface is maintained only for backwards compatibility with UI forms
  * and will be removed in a future version.
- * 
+ *
  * Domain-specific UI helper types - stay local
  */
 export interface RoleModel {

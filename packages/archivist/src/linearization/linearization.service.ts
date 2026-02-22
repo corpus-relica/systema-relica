@@ -3,26 +3,9 @@ import { GraphServicePg } from '../graph/graph.service.pg';
 import { GellishBaseService } from '../gellish-base/gellish-base.service';
 
 import {
-  entity,
-  entities,
-  specializationHierarchy,
   specializationHierarchyInline,
-  possibleRoles,
-  synonyms,
-  inverses,
-  partialDefs,
-  classificationFact,
-  specializationFact,
-  possibleRolePlayers,
-  requiringRelations,
-  requiredRole1,
-  requiredRole2,
-  fact,
-  facts,
   allFactsInvolvingEntity,
   allRelatedFactsQueryc,
-  updateFactDefinitionQuery,
-  qualificationFact,
   subtypesCone,
   supertypesQuery,
 } from '../graph/queries.pg';
@@ -47,7 +30,7 @@ export class LinearizationService {
     try {
       const result = await this.graphService.execQuery(
         specializationHierarchyInline,
-        [uid, [1146, 1726]]  // PostgreSQL uses positional params
+        [uid, [1146, 1726]], // PostgreSQL uses positional params
       );
 
       // Return the facts directly - no path object processing needed
@@ -97,7 +80,7 @@ export class LinearizationService {
     // Ensure all UIDs are integers
     Object.keys(lineage).forEach((key) => {
       lineage[key] = lineage[key].map((uid) =>
-        typeof uid === 'number' ? uid : parseInt(uid)
+        typeof uid === 'number' ? uid : parseInt(uid),
       );
     });
 
@@ -119,7 +102,8 @@ export class LinearizationService {
       );
 
       // Step 1: Get specialization hierarchy
-      const specH = await this.gellishBaseService.getSpecializationHierarchy(uid);
+      const specH =
+        await this.gellishBaseService.getSpecializationHierarchy(uid);
 
       // Step 2: Reverse facts to get subject-centric order
       const specFacts = [...specH.facts].reverse();
@@ -307,7 +291,7 @@ export class LinearizationService {
     try {
       const result = await this.graphService.execQuery(
         allFactsInvolvingEntity,
-        [uid]  // PostgreSQL positional param
+        [uid], // PostgreSQL positional param
       );
 
       // Direct access to fact data - no Neo4j node unwrapping
@@ -375,7 +359,7 @@ export class LinearizationService {
     try {
       const relatedFacts = await this.graphService.execQuery(
         allRelatedFactsQueryc,
-        [uid, [relTypeUid]]  // PostgreSQL positional params
+        [uid, [relTypeUid]], // PostgreSQL positional params
       );
 
       // Simple result mapping - no Neo4j node conversion

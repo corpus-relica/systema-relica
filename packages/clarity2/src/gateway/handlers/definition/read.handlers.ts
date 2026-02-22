@@ -265,12 +265,12 @@ export class DefinitionReadHandlers {
       const rootUid = message?.payload?.rootUid ?? message?.rootUid;
       const spec = message?.payload?.spec ?? message?.spec;
 
-      if (typeof rootUid !== 'number' || Number.isNaN(rootUid)) {
-        throw new Error('Valid rootUid is required for PULL_FETCH');
+      if (typeof rootUid !== "number" || Number.isNaN(rootUid)) {
+        throw new Error("Valid rootUid is required for PULL_FETCH");
       }
 
-      if (!spec || typeof spec !== 'object') {
-        throw new Error('Spec object is required for PULL_FETCH');
+      if (!spec || typeof spec !== "object") {
+        throw new Error("Spec object is required for PULL_FETCH");
       }
 
       const result = await this.pullReader.fetchPull(rootUid, spec);
@@ -293,15 +293,19 @@ export class DefinitionReadHandlers {
       const payload = message?.payload?.payload ?? message?.payload;
       const options = message?.payload?.options ?? message?.options;
 
-      if (!spec || typeof spec !== 'object') {
-        throw new Error('Spec object is required for SCAFFOLD_FACTS');
+      if (!spec || typeof spec !== "object") {
+        throw new Error("Spec object is required for SCAFFOLD_FACTS");
       }
 
-      if (!payload || typeof payload !== 'object') {
-        throw new Error('Payload object is required for SCAFFOLD_FACTS');
+      if (!payload || typeof payload !== "object") {
+        throw new Error("Payload object is required for SCAFFOLD_FACTS");
       }
 
-      const result = await this.pullReader.scaffoldFacts(spec, payload, options);
+      const result = await this.pullReader.scaffoldFacts(
+        spec,
+        payload,
+        options,
+      );
       return this.createSuccessResponse(message.id, result);
     } catch (error) {
       this.logger.error(
@@ -320,11 +324,11 @@ export class DefinitionReadHandlers {
       const drafts = message?.payload?.drafts ?? message?.drafts;
 
       if (!drafts || !Array.isArray(drafts)) {
-        throw new Error('Drafts array is required for PERSIST_DRAFTS');
+        throw new Error("Drafts array is required for PERSIST_DRAFTS");
       }
 
       if (drafts.length === 0) {
-        throw new Error('Drafts array cannot be empty');
+        throw new Error("Drafts array cannot be empty");
       }
 
       // Use the archivistService to persist the fact drafts

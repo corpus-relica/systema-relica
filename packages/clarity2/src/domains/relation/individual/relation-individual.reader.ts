@@ -44,7 +44,7 @@ export class RelationIndividualReader {
         uid,
         4714, // has as role player
       );
-      const rolePlayers = rolePlayersResult.map((fact: any) => ({
+      const _rolePlayers = rolePlayersResult.map((fact: any) => ({
         roleUid: fact.rh_object_uid,
         playerUid: fact.lh_object_uid,
         playerName: fact.lh_object_name,
@@ -55,7 +55,7 @@ export class RelationIndividualReader {
         uid,
         1775, // is realized from
       );
-      const realizedFrom =
+      const _realizedFrom =
         realizedFromResult.length > 0
           ? {
               uid: realizedFromResult[0].rh_object_uid,
@@ -64,11 +64,11 @@ export class RelationIndividualReader {
           : null;
 
       // Get temporal context of this relation instance
-      const temporalContext =
+      const _temporalContext =
         await this.individualBaseService.retrieveIndividualTemporalContext(uid);
 
       // Get spatial context of this relation instance
-      const spatialContext =
+      const _spatialContext =
         await this.individualBaseService.retrieveIndividualSpatialContext(uid);
 
       return {

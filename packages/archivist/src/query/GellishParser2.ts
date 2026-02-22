@@ -60,9 +60,9 @@ Gellish {
 `);
 
 // Global context for tracking placeholders during parsing
-let placeholderContext = {
+const placeholderContext = {
   counter: 0,
-  nextId: () => ++placeholderContext.counter
+  nextId: () => ++placeholderContext.counter,
 };
 
 const s = myGrammar.createSemantics();
@@ -70,7 +70,7 @@ const s = myGrammar.createSemantics();
 s.addOperation('interpret', {
   Document(firstBlock, _pipe, restBlocks) {
     const blocks = [firstBlock.interpret(), ...restBlocks.interpret()];
-    
+
     if (blocks.length === 1) {
       // Single block - return its content directly
       return blocks[0];
@@ -78,14 +78,14 @@ s.addOperation('interpret', {
       // Multiple blocks - return OR_BLOCKS structure
       return {
         type: 'or_blocks',
-        content: blocks
+        content: blocks,
       };
     }
   },
 
   Block(firstGroup, _pipe, restGroups) {
     const groups = [firstGroup.interpret(), ...restGroups.interpret()];
-    
+
     if (groups.length === 1) {
       // Single group - return its content directly
       return groups[0];
@@ -93,7 +93,7 @@ s.addOperation('interpret', {
       // Multiple groups - return OR_STATEMENTS structure
       return {
         type: 'or_statements',
-        content: groups
+        content: groups,
       };
     }
   },
@@ -101,7 +101,7 @@ s.addOperation('interpret', {
   StatementGroup(items) {
     const processedItems = items.interpret();
     const facts = [];
-    let metadataState = {};
+    const metadataState = {};
 
     // Process items sequentially to handle metadata accumulation
     for (const item of processedItems) {
@@ -117,7 +117,7 @@ s.addOperation('interpret', {
 
     return {
       type: 'facts',
-      content: facts
+      content: facts,
     };
   },
 
@@ -190,7 +190,7 @@ s.addOperation('interpret', {
     }
 
     return {
-      ...fact  // Just return the fact without type: 'statement'
+      ...fact, // Just return the fact without type: 'statement'
     };
   },
 
@@ -305,7 +305,7 @@ s.addOperation('interpret', {
 function parseGellish(input) {
   // Reset placeholder counter for each parse
   placeholderContext.counter = 0;
-  
+
   const matchResult = myGrammar.match(input);
   if (matchResult.succeeded()) {
     return s(matchResult).interpret();
@@ -357,22 +357,22 @@ export class GellishParser {
   private processWithFactUIDs(result: QueryResult): QueryResult {
     if (result.type === 'facts') {
       // Process facts to add proper UIDs
-      const facts = (result.content as Fact[]).map(fact => ({
+      const facts = (result.content as Fact[]).map((fact) => ({
         ...fact,
-        fact_uid: this.generateFactUID()
+        fact_uid: this.generateFactUID(),
       }));
       return {
         type: 'facts',
-        content: facts
+        content: facts,
       };
     } else {
       // Recursively process nested QueryResults
-      const processedContent = (result.content as QueryResult[]).map(item => 
-        this.processWithFactUIDs(item)
+      const processedContent = (result.content as QueryResult[]).map((item) =>
+        this.processWithFactUIDs(item),
       );
       return {
         type: result.type,
-        content: processedContent
+        content: processedContent,
       };
     }
   }

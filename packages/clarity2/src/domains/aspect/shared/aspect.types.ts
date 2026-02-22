@@ -4,33 +4,28 @@
  */
 
 // Import core types from @relica/types
-export { 
+export {
   KindOfAspect,
   IndividualAspect,
   PointInTimeIndividualAspect,
-  PeriodInTimeIndividualAspect
-} from '@relica/types';
+  PeriodInTimeIndividualAspect,
+} from "@relica/types";
 
-import { 
-  Fact, 
-  ValidationResult, 
-  FactGenerationOptions, 
-  ModelType 
-} from '../../../types/fact-generation.types';
-
-// Re-export for convenience
-export { 
+import {
   Fact,
   ValidationResult,
   FactGenerationOptions,
-  ModelType
-};
+  ModelType,
+} from "../../../types/fact-generation.types";
+
+// Re-export for convenience
+export { Fact, ValidationResult, FactGenerationOptions, ModelType };
 
 /**
  * @deprecated Use KindOfAspect or IndividualAspect from @relica/types instead
  * This legacy interface is maintained only for backwards compatibility with UI forms
  * and will be removed in a future version.
- * 
+ *
  * Domain-specific UI helper types - stay local
  * This is a UI form model, not a core semantic model
  */

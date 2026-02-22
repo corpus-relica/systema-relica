@@ -17,7 +17,7 @@ export class FactsService {
     } catch (error) {
       this.logger.error(
         `Failed to get classified facts for uid ${uid} (recursive: ${recursive}):`,
-        error
+        error,
       );
       throw error;
     }
@@ -50,13 +50,19 @@ export class FactsService {
     }
   }
 
-  async getRelatedOnUIDSubtypeCone(lh_object_uid: number, rel_type_uid: number) {
+  async getRelatedOnUIDSubtypeCone(
+    lh_object_uid: number,
+    rel_type_uid: number,
+  ) {
     try {
-      return await this.archivistClient.getRelatedOnUIDSubtypeCone(lh_object_uid, rel_type_uid);
+      return await this.archivistClient.getRelatedOnUIDSubtypeCone(
+        lh_object_uid,
+        rel_type_uid,
+      );
     } catch (error) {
       this.logger.error(
         `Failed to get related facts on UID subtypes cone for lh_uid ${lh_object_uid}, rel_type_uid ${rel_type_uid}:`,
-        error
+        error,
       );
       throw error;
     }

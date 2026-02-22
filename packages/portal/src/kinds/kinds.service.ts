@@ -12,7 +12,7 @@ export class KindsService {
     sortOrder: string,
     skip: number,
     pageSize: number,
-    filterParams: any
+    filterParams: any,
   ) {
     try {
       return await this.archivistClient.getKindsList(
@@ -20,7 +20,7 @@ export class KindsService {
         sortOrder,
         skip,
         pageSize,
-        filterParams
+        filterParams,
       );
     } catch (error) {
       this.logger.error(`Failed to get kinds list:`, error);

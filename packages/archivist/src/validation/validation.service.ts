@@ -45,7 +45,7 @@ export class ValidationService {
     );
     let idx = 0;
     while (idx < possibleRolePlayers.length) {
-      const rp_name = possibleRolePlayers[idx].lh_object_name;
+      const _rp_name = possibleRolePlayers[idx].lh_object_name;
       const rp_uid = possibleRolePlayers[idx].lh_object_uid;
       if (rp_uid === ANYTHING || rp_uid === kind_uid) {
         return true;
@@ -138,7 +138,7 @@ export class ValidationService {
       rel_type_name,
       valid_ctx_uid,
       valid_ctx_name,
-      reference,
+      _reference,
     } = fact;
     console.log('simpleValidateBinaryFact:');
     console.log(fact);
@@ -312,7 +312,7 @@ export class ValidationService {
     console.log('parseInt(rel_type_uid):', parseInt(rel_type_uid) === 1225);
 
     // Special handling for date entities and unknown UIDs in role validation
-    let foo, bar;
+    let foo;
     if (isDateUID && parseInt(rel_type_uid) === 1225) {
       // For date entities being classified as dates, skip role validation
       // Date entities can play the role of "classified individual thing" by definition
@@ -333,7 +333,10 @@ export class ValidationService {
       : '';
 
     console.log('foo:', foo);
-    bar = await this.canPlayRoleP(parseInt(rh_object_uid), role2.rh_object_uid);
+    const bar = await this.canPlayRoleP(
+      parseInt(rh_object_uid),
+      role2.rh_object_uid,
+    );
     console.log('bar:', bar);
     message += !bar
       ? `(${rh_object_name}) can't play role2 (${role2.rh_object_name}) of relation (${rel_type_name}).`

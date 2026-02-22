@@ -62,7 +62,11 @@ export class AuthService {
     // Update last login timestamp
     await this.usersService.updateLastLogin(user.id);
 
-    const accessToken = await this.signAccessToken(user.id, user.email, user.is_admin);
+    const accessToken = await this.signAccessToken(
+      user.id,
+      user.email,
+      user.is_admin,
+    );
     const refreshToken = await this.generateRefreshToken(user.id);
 
     return {
@@ -79,7 +83,9 @@ export class AuthService {
     };
   }
 
-  async refreshAccessToken(rawRefreshToken: string): Promise<AuthTokenResponse> {
+  async refreshAccessToken(
+    rawRefreshToken: string,
+  ): Promise<AuthTokenResponse> {
     const tokenHash = this.hashToken(rawRefreshToken);
 
     const storedToken = await this.refreshTokenRepository.findOne({
@@ -96,7 +102,9 @@ export class AuthService {
         `Refresh token reuse detected for user ${storedToken.userId} — revoking all tokens`,
       );
       await this.revokeAllUserTokens(storedToken.userId);
-      throw new UnauthorizedException("Refresh token reuse detected — all sessions revoked");
+      throw new UnauthorizedException(
+        "Refresh token reuse detected — all sessions revoked",
+      );
     }
 
     // Check expiration
@@ -118,7 +126,11 @@ export class AuthService {
     storedToken.replacedByTokenHash = newTokenHash;
     await this.refreshTokenRepository.save(storedToken);
 
-    const accessToken = await this.signAccessToken(user.id, user.email, user.is_admin);
+    const accessToken = await this.signAccessToken(
+      user.id,
+      user.email,
+      user.is_admin,
+    );
 
     return {
       access_token: accessToken,
@@ -202,7 +214,11 @@ export class AuthService {
 
   // --- Private helpers ---
 
-  private async signAccessToken(userId: number, email: string, isAdmin: boolean): Promise<string> {
+  private async signAccessToken(
+    userId: number,
+    email: string,
+    isAdmin: boolean,
+  ): Promise<string> {
     const payload = { userId, email, admin: isAdmin };
     return this.jwtService.signAsync(payload, {
       expiresIn: tokenConfig.accessTokenExpiresIn,
@@ -213,7 +229,9 @@ export class AuthService {
     const rawToken = crypto.randomBytes(40).toString("hex");
     const tokenHash = this.hashToken(rawToken);
 
-    const expiresAt = new Date(Date.now() + tokenConfig.refreshTokenExpiresInSeconds * 1000);
+    const expiresAt = new Date(
+      Date.now() + tokenConfig.refreshTokenExpiresInSeconds * 1000,
+    );
 
     const refreshToken = this.refreshTokenRepository.create({
       userId,

@@ -78,7 +78,7 @@ export class EntityBaseService {
 
       const { names, supertypes, definitions } =
         await this.retrieveSupertypesAndDefinitions(uid);
-      const stuff = await this.retrieveStuff(uid);
+      const _stuff = await this.retrieveStuff(uid);
 
       // console.log("WHAT IS STUFF:", stuff);
 

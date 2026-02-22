@@ -36,7 +36,8 @@ describe('QueryService', () => {
                 params: { pageSize: 10, offset: 0 },
               }),
               buildFilterOnlyQuery: jest.fn().mockReturnValue({
-                query: 'SELECT * FROM facts ORDER BY created_at DESC LIMIT $pageSize OFFSET $offset',
+                query:
+                  'SELECT * FROM facts ORDER BY created_at DESC LIMIT $pageSize OFFSET $offset',
                 params: { pageSize: 20, offset: 0 },
               }),
             },
@@ -55,7 +56,9 @@ describe('QueryService', () => {
       }).compile();
 
       queryService = module.get<QueryService>(QueryService);
-      gellishToSQLConverter = module.get<GellishToSQLConverter>(GellishToSQLConverter);
+      gellishToSQLConverter = module.get<GellishToSQLConverter>(
+        GellishToSQLConverter,
+      );
       graphServicePg = module.get<GraphServicePg>(GraphServicePg);
     });
 
@@ -70,7 +73,8 @@ describe('QueryService', () => {
       };
 
       // Mock PostgreSQL to return empty results and count
-      graphServicePg.execQuery = jest.fn()
+      graphServicePg.execQuery = jest
+        .fn()
         .mockResolvedValueOnce([]) // Query results
         .mockResolvedValueOnce([{ total: 0 }]); // Count results
 
@@ -99,7 +103,8 @@ describe('QueryService', () => {
       ];
 
       // Mock PostgreSQL to return facts and count
-      graphServicePg.execQuery = jest.fn()
+      graphServicePg.execQuery = jest
+        .fn()
         .mockResolvedValueOnce(mockFacts) // Query results
         .mockResolvedValueOnce([{ total: 1 }]); // Count results
 
@@ -120,7 +125,8 @@ describe('QueryService', () => {
 
     it('should handle filter-only queries via PostgreSQL', async () => {
       // Mock PostgreSQL to return empty results and count
-      graphServicePg.execQuery = jest.fn()
+      graphServicePg.execQuery = jest
+        .fn()
         .mockResolvedValueOnce([]) // Query results
         .mockResolvedValueOnce([{ total: 0 }]); // Count results
 
@@ -141,12 +147,14 @@ describe('QueryService', () => {
 
       // Set up the mock to return a query with named params
       gellishToSQLConverter.processParserResult = jest.fn().mockResolvedValue({
-        query: 'SELECT * FROM facts WHERE lh_object_uid = $lhUid LIMIT $pageSize OFFSET $offset',
+        query:
+          'SELECT * FROM facts WHERE lh_object_uid = $lhUid LIMIT $pageSize OFFSET $offset',
         params: { lhUid: 123, pageSize: 10, offset: 0 },
       });
 
       // Mock PostgreSQL responses
-      graphServicePg.execQuery = jest.fn()
+      graphServicePg.execQuery = jest
+        .fn()
         .mockResolvedValueOnce([]) // Query results
         .mockResolvedValueOnce([{ total: 0 }]); // Count results
 
@@ -169,7 +177,8 @@ describe('QueryService', () => {
         content: [],
       };
 
-      graphServicePg.execQuery = jest.fn()
+      graphServicePg.execQuery = jest
+        .fn()
         .mockResolvedValueOnce([{ fact_uid: 1 }, { fact_uid: 2 }]) // Query results
         .mockResolvedValueOnce([{ total: 42 }]); // Count results
 

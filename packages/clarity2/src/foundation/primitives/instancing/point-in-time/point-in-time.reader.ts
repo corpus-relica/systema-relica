@@ -1,9 +1,7 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { ArchivistService } from "../../../core/archivist/archivist.service";
 import { PointInTimeIndividualAspect } from "../../../../types/semantic-models";
-import {
-  HAS_ON_SCALE_AS_VALUE,
-} from "../../../../constants/temporal-entities.constants";
+import { HAS_ON_SCALE_AS_VALUE } from "../../../../constants/temporal-entities.constants";
 
 /**
  * Point-in-Time Reader Service
@@ -89,10 +87,7 @@ export class PointInTimeReader {
       // The value is stored in rh_object_uid
       return valueResult[0].rh_object_uid;
     } catch (error) {
-      this.logger.error(
-        `Failed to retrieve timestamp value for ${uid}`,
-        error,
-      );
+      this.logger.error(`Failed to retrieve timestamp value for ${uid}`, error);
       throw error;
     }
   }

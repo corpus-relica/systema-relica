@@ -9,7 +9,6 @@ import {
 import { Injectable, Logger, Inject, forwardRef } from '@nestjs/common';
 import { GraphServicePg } from '../graph/graph.service.pg';
 import { CacheService } from '../cache/cache.service';
-import { linearize } from 'c3-linearization';
 
 /**
  * PostgreSQL implementation of GellishBaseService (now the default)
@@ -28,7 +27,10 @@ export class GellishBaseService {
   // Read Operations
   ////////////////////////////////////////////////////////////////////////////////
 
-  getSpecializationHierarchy = async (uid: number, visibleCollections?: number[]) => {
+  getSpecializationHierarchy = async (
+    uid: number,
+    visibleCollections?: number[],
+  ) => {
     const classFact = await this.getClassificationFact(uid, visibleCollections);
 
     if (classFact.length > 0) {
@@ -42,7 +44,10 @@ export class GellishBaseService {
 
     const facts = await lineage.reduce(async (accPromise, uid) => {
       const acc = await accPromise;
-      const specFacts = await this.getSpecializationFact(uid, visibleCollections);
+      const specFacts = await this.getSpecializationFact(
+        uid,
+        visibleCollections,
+      );
       return acc.concat(specFacts);
     }, Promise.resolve([]));
 
@@ -119,7 +124,10 @@ export class GellishBaseService {
       .filter((entity) => entity !== undefined);
   };
 
-  getSpecializationFact = async (uid: number, visibleCollections?: number[]) => {
+  getSpecializationFact = async (
+    uid: number,
+    visibleCollections?: number[],
+  ) => {
     let query: string;
     let params: any[];
 
@@ -205,7 +213,10 @@ export class GellishBaseService {
     return result;
   };
 
-  getClassificationFact = async (uid: number, visibleCollections?: number[]) => {
+  getClassificationFact = async (
+    uid: number,
+    visibleCollections?: number[],
+  ) => {
     let query: string;
     let params: any[];
 

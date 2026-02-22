@@ -13,13 +13,13 @@ import {
   NotFoundException,
   Logger,
   ServiceUnavailableException,
-} from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
-import { IsString, IsEmail, IsOptional, IsBoolean } from 'class-validator';
-import { UsersService } from './users.service';
-import { UserSettingsService } from '../user-settings/user-settings.service';
-import { ArchivistSocketClient } from '@relica/websocket-clients';
-import { AdminGuard } from '../auth/admin.guard';
+} from "@nestjs/common";
+import { ApiTags, ApiOperation, ApiBearerAuth } from "@nestjs/swagger";
+import { IsString, IsEmail, IsOptional, IsBoolean } from "class-validator";
+import { UsersService } from "./users.service";
+import { UserSettingsService } from "../user-settings/user-settings.service";
+import { ArchivistSocketClient } from "@relica/websocket-clients";
+import { AdminGuard } from "../auth/admin.guard";
 
 export class CreateUserDto {
   @IsEmail()
@@ -42,8 +42,8 @@ export class CreateUserDto {
   is_admin?: boolean;
 }
 
-@ApiTags('Users')
-@Controller('api/users')
+@ApiTags("Users")
+@Controller("api/users")
 export class UsersController {
   private readonly logger = new Logger(UsersController.name);
 
@@ -55,7 +55,7 @@ export class UsersController {
 
   @UseGuards(AdminGuard)
   @Get()
-  @ApiOperation({ summary: 'List all users (admin only)' })
+  @ApiOperation({ summary: "List all users (admin only)" })
   @ApiBearerAuth()
   async findAll() {
     return this.usersService.findAll();
@@ -63,21 +63,21 @@ export class UsersController {
 
   @UseGuards(AdminGuard)
   @Post()
-  @ApiOperation({ summary: 'Create a new user (admin only)' })
+  @ApiOperation({ summary: "Create a new user (admin only)" })
   @ApiBearerAuth()
   async create(@Body() createUserDto: CreateUserDto) {
     const existingByUsername = await this.usersService.findByUsername(
       createUserDto.username,
     );
     if (existingByUsername) {
-      throw new ConflictException('Username already exists');
+      throw new ConflictException("Username already exists");
     }
 
     const existingByEmail = await this.usersService.findByEmail(
       createUserDto.email,
     );
     if (existingByEmail) {
-      throw new ConflictException('Email already exists');
+      throw new ConflictException("Email already exists");
     }
 
     // Step 1: Create user
@@ -88,7 +88,7 @@ export class UsersController {
     try {
       if (!this.archivistClient.isConnected()) {
         throw new ServiceUnavailableException(
-          'Archivist is unavailable; cannot provision personal collection',
+          "Archivist is unavailable; cannot provision personal collection",
         );
       }
 
@@ -99,7 +99,7 @@ export class UsersController {
       defaultCollectionId = collResult?.uid ?? null;
 
       if (defaultCollectionId == null) {
-        throw new Error('Archivist did not return a collection UID');
+        throw new Error("Archivist did not return a collection UID");
       }
 
       this.logger.log(
@@ -124,7 +124,7 @@ export class UsersController {
         try {
           await this.archivistClient.deleteCollection({
             uid: defaultCollectionId,
-            factHandling: 'delete_facts',
+            factHandling: "delete_facts",
           });
         } catch (cleanupError) {
           this.logger.warn(
@@ -141,25 +141,25 @@ export class UsersController {
       }
 
       throw new InternalServerErrorException(
-        'Failed to provision personal collection and user settings',
+        "Failed to provision personal collection and user settings",
       );
     }
   }
 
   @UseGuards(AdminGuard)
-  @Delete(':id')
-  @ApiOperation({ summary: 'Delete a user (admin only)' })
+  @Delete(":id")
+  @ApiOperation({ summary: "Delete a user (admin only)" })
   @ApiBearerAuth()
-  async delete(@Request() req, @Param('id') id: string) {
+  async delete(@Request() req, @Param("id") id: string) {
     const userId = Number(id);
 
     if (userId === req.user.userId) {
-      throw new ForbiddenException('Cannot delete your own account');
+      throw new ForbiddenException("Cannot delete your own account");
     }
 
     const user = await this.usersService.findById(userId);
     if (!user) {
-      throw new NotFoundException('User not found');
+      throw new NotFoundException("User not found");
     }
 
     const settings = await this.userSettingsService.getUserSettings(userId);
@@ -168,22 +168,22 @@ export class UsersController {
     if (defaultCollectionId != null) {
       if (!this.archivistClient.isConnected()) {
         throw new ServiceUnavailableException(
-          'Archivist is unavailable; cannot safely delete user with personal collection',
+          "Archivist is unavailable; cannot safely delete user with personal collection",
         );
       }
 
       try {
         const deletionResult = await this.archivistClient.deleteCollection({
           uid: defaultCollectionId,
-          factHandling: 'delete_facts',
+          factHandling: "delete_facts",
         });
 
         if (deletionResult?.success === false) {
           const errorMessage =
-            deletionResult.error || 'Unknown collection deletion error';
+            deletionResult.error || "Unknown collection deletion error";
 
           // Idempotent behavior: if collection already gone, allow user deletion.
-          if (!errorMessage.toLowerCase().includes('not found')) {
+          if (!errorMessage.toLowerCase().includes("not found")) {
             throw new Error(errorMessage);
           }
 
@@ -197,12 +197,15 @@ export class UsersController {
           error,
         );
         throw new InternalServerErrorException(
-          'Failed to delete personal collection; user was not deleted',
+          "Failed to delete personal collection; user was not deleted",
         );
       }
     }
 
     await this.usersService.delete(userId);
-    return { message: 'User deleted', deleted_collection_id: defaultCollectionId };
+    return {
+      message: "User deleted",
+      deleted_collection_id: defaultCollectionId,
+    };
   }
 }

@@ -58,9 +58,7 @@ export class ModelRetrievalService {
           case ENTITY_CATEGORIES.ROLE:
             return await this.roleReader.retrieveKindOfRoleModel(uid);
           case ENTITY_CATEGORIES.RELATION:
-            return await this.relationReader.retrieveKindOfRelationModel(
-              uid,
-            );
+            return await this.relationReader.retrieveKindOfRelationModel(uid);
           case ENTITY_CATEGORIES.OCCURRENCE:
             return await this.occurrenceReader.retrieveKindOfOccurrenceModel(
               uid,

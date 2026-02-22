@@ -1,8 +1,8 @@
-import { Injectable } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
-import { User } from '../entities/user.entity';
-import * as bcrypt from 'bcrypt';
+import { Injectable } from "@nestjs/common";
+import { InjectRepository } from "@nestjs/typeorm";
+import { Repository } from "typeorm";
+import { User } from "../entities/user.entity";
+import * as bcrypt from "bcrypt";
 
 @Injectable()
 export class UsersService {
@@ -39,12 +39,12 @@ export class UsersService {
   }): Promise<User> {
     const saltRounds = 12;
     const password_hash = await bcrypt.hash(userData.password, saltRounds);
-    
+
     const user = this.usersRepository.create({
       ...userData,
       password_hash,
     });
-    
+
     return this.usersRepository.save(user);
   }
 
@@ -66,18 +66,18 @@ export class UsersService {
   async createUserSettings(userId: number): Promise<void> {
     // Create empty user settings entry for the user
     await this.usersRepository.query(
-      'INSERT INTO user_settings (user_id) VALUES ($1)',
-      [userId]
+      "INSERT INTO user_settings (user_id) VALUES ($1)",
+      [userId],
     );
   }
 
   async clearAllUsers(): Promise<void> {
     // Clear dependent tables first to avoid foreign key constraint violations
-    await this.usersRepository.query('DELETE FROM refresh_tokens');
-    await this.usersRepository.query('DELETE FROM access_tokens'); 
-    await this.usersRepository.query('DELETE FROM user_settings');
+    await this.usersRepository.query("DELETE FROM refresh_tokens");
+    await this.usersRepository.query("DELETE FROM access_tokens");
+    await this.usersRepository.query("DELETE FROM user_settings");
     // Use DELETE instead of TRUNCATE to properly handle foreign key constraints
-    await this.usersRepository.query('DELETE FROM users');
+    await this.usersRepository.query("DELETE FROM users");
   }
 
   async count(): Promise<number> {

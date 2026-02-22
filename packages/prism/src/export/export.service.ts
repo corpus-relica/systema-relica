@@ -1,5 +1,4 @@
 import { Injectable, Logger } from "@nestjs/common";
-import { v4 as uuidv4 } from "uuid";
 import { ArchivistSocketClient } from "@relica/websocket-clients";
 import {
   ExportCriteria,
@@ -204,7 +203,9 @@ export class ExportService {
       collection_name: fact.collection_name || "Unknown",
     }));
 
-    this.logger.log(`Traditional export query returned ${transformedFacts.length} facts`);
+    this.logger.log(
+      `Traditional export query returned ${transformedFacts.length} facts`,
+    );
 
     return transformedFacts;
   }
@@ -273,14 +274,12 @@ export class ExportService {
     const result =
       await this.archivistClient.getFactMetadataUniqueValues("author");
 
-
     return result;
   }
 
   async getAvailableFactTypes(): Promise<{ uid: number; name: string }[]> {
     const result =
       await this.archivistClient.getFactMetadataUniqueValues("rel_type");
-
 
     return result;
   }

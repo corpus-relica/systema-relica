@@ -16,18 +16,12 @@ export class ApertureWebSocketClientService implements OnModuleInit {
     // Set up event forwarding from Aperture to Portal
     this.apertureClient.on(ApertureEvents.LOADED_FACTS, (payload) => {
       this.logger.debug(`Received aperture.facts/loaded event`);
-      this.forwardToEnvironmentRoom(
-        PortalSystemEvents.LOADED_FACTS,
-        payload,
-      );
+      this.forwardToEnvironmentRoom(PortalSystemEvents.LOADED_FACTS, payload);
     });
 
     this.apertureClient.on(ApertureEvents.UNLOADED_FACTS, (payload) => {
       this.logger.debug(`Received aperture.facts/unloaded event`);
-      this.forwardToEnvironmentRoom(
-        PortalSystemEvents.UNLOADED_FACTS,
-        payload,
-      );
+      this.forwardToEnvironmentRoom(PortalSystemEvents.UNLOADED_FACTS, payload);
     });
 
     this.apertureClient.on(ApertureEvents.ENTITY_SELECTED, (payload) => {
@@ -40,18 +34,12 @@ export class ApertureWebSocketClientService implements OnModuleInit {
 
     this.apertureClient.on(ApertureEvents.ENTITY_DESELECTED, (payload) => {
       this.logger.debug(`Received entity deselected event`);
-      this.forwardToEnvironmentRoom(
-        PortalSystemEvents.SELECTED_NONE,
-        payload,
-      );
+      this.forwardToEnvironmentRoom(PortalSystemEvents.SELECTED_NONE, payload);
     });
 
     this.apertureClient.on(ApertureEvents.FACT_SELECTED, (payload) => {
       this.logger.debug(`Received fact selected event`, payload);
-      this.forwardToEnvironmentRoom(
-        PortalSystemEvents.SELECTED_FACT,
-        payload,
-      );
+      this.forwardToEnvironmentRoom(PortalSystemEvents.SELECTED_FACT, payload);
     });
 
     this.apertureClient.on(ApertureEvents.FACT_DESELECTED, (payload) => {
@@ -199,7 +187,11 @@ export class ApertureWebSocketClientService implements OnModuleInit {
     return result.data || result;
   }
 
-  async loadSpecializationHierarchy(uid: string, userId: string, visibleCollections?: number[]): Promise<any> {
+  async loadSpecializationHierarchy(
+    uid: string,
+    userId: string,
+    visibleCollections?: number[],
+  ): Promise<any> {
     const result = await this.apertureClient.loadSpecializationHierarchy(
       Number(userId),
       Number(uid),

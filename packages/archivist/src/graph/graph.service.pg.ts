@@ -14,11 +14,27 @@ export class GraphServicePg {
     // Initialize PostgreSQL connection pool
     // Handle case where configService might not be available in tests
     this.pgPool = new Pool({
-      host: this.configService?.get?.('POSTGRES_HOST') || process.env.POSTGRES_HOST || 'localhost',
-      port: parseInt(this.configService?.get?.('POSTGRES_PORT') || process.env.POSTGRES_PORT || '5432'),
-      database: this.configService?.get?.('POSTGRES_DB') || process.env.POSTGRES_DB || 'postgres',
-      user: this.configService?.get?.('POSTGRES_USER') || process.env.POSTGRES_USER || 'postgres',
-      password: this.configService?.get?.('POSTGRES_PASSWORD') || process.env.POSTGRES_PASSWORD || 'password',
+      host:
+        this.configService?.get?.('POSTGRES_HOST') ||
+        process.env.POSTGRES_HOST ||
+        'localhost',
+      port: parseInt(
+        this.configService?.get?.('POSTGRES_PORT') ||
+          process.env.POSTGRES_PORT ||
+          '5432',
+      ),
+      database:
+        this.configService?.get?.('POSTGRES_DB') ||
+        process.env.POSTGRES_DB ||
+        'postgres',
+      user:
+        this.configService?.get?.('POSTGRES_USER') ||
+        process.env.POSTGRES_USER ||
+        'postgres',
+      password:
+        this.configService?.get?.('POSTGRES_PASSWORD') ||
+        process.env.POSTGRES_PASSWORD ||
+        'password',
       max: 20,
       idleTimeoutMillis: 30000,
       connectionTimeoutMillis: 2000,
@@ -97,9 +113,7 @@ export class GraphServicePg {
         error,
       );
       // Re-throw error - don't silently create duplicate facts on DB errors
-      throw new Error(
-        `Failed to lookup fact by triplet: ${error.message}`,
-      );
+      throw new Error(`Failed to lookup fact by triplet: ${error.message}`);
     }
   }
 
@@ -218,9 +232,7 @@ export class GraphServicePg {
         `Database error during classification fact lookup for entity ${lh_object_uid}:`,
         error,
       );
-      throw new Error(
-        `Failed to lookup classification fact: ${error.message}`,
-      );
+      throw new Error(`Failed to lookup classification fact: ${error.message}`);
     }
   }
 
@@ -228,7 +240,7 @@ export class GraphServicePg {
    * Find existing fact by relationship only (lh_object_uid, rel_type_uid)
    * Used for singular (non-array) relationships where only one fact can exist
    * For example: start_point has only ONE value, so we can find it without knowing the rh_object_uid
-   * 
+   *
    * @param lh_object_uid Left-hand object UID
    * @param rel_type_uid Relation type UID
    * @returns Object with fact_uid and rh_object_uid if found, undefined if not found
@@ -247,7 +259,10 @@ export class GraphServicePg {
     `;
 
     try {
-      const result = await this.pgPool.query(query, [lh_object_uid, rel_type_uid]);
+      const result = await this.pgPool.query(query, [
+        lh_object_uid,
+        rel_type_uid,
+      ]);
 
       if (result.rows.length > 0) {
         const foundFactUid = Number(result.rows[0].fact_uid);

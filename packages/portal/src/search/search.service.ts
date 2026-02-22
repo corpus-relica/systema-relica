@@ -12,7 +12,7 @@ export class SearchService {
     collectionUID?: number,
     limit?: number,
     offset?: number,
-    filter?: string
+    filter?: string,
   ) {
     try {
       return await this.archivistClient.searchText(
@@ -20,12 +20,12 @@ export class SearchService {
         collectionUID,
         limit,
         offset,
-        filter
+        filter,
       );
     } catch (error) {
       this.logger.error(
         `Failed to search text for term '${searchTerm}':`,
-        error
+        error,
       );
       throw error;
     }

@@ -415,8 +415,7 @@ export class SetupService implements OnModuleInit {
           );
 
           // Check if we had significant data skipping
-          const totalSkipped =
-            stats.entities.skipped + stats.facts.skipped;
+          const totalSkipped = stats.entities.skipped + stats.facts.skipped;
           const totalLoaded = stats.entities.loaded + stats.facts.loaded;
 
           if (totalSkipped > 0 && totalLoaded > 0) {
@@ -444,7 +443,9 @@ export class SetupService implements OnModuleInit {
           await this.createFoundationEntities();
           this.sendEvent({ type: "SEEDING_COMPLETE" });
         } else {
-          throw new Error("No data was loaded during seed; cannot continue setup safely");
+          throw new Error(
+            "No data was loaded during seed; cannot continue setup safely",
+          );
         }
       }
     } catch (error) {
@@ -469,7 +470,9 @@ export class SetupService implements OnModuleInit {
     console.log("[Setup] Creating multi-tenancy foundation entities...");
     // Ensure Archivist client is ready before provisioning.
     if (!this.archivistClient.isConnected()) {
-      console.log("[Setup] Archivist client not connected; attempting connection...");
+      console.log(
+        "[Setup] Archivist client not connected; attempting connection...",
+      );
       await this.archivistClient.connect();
     }
 
@@ -477,7 +480,9 @@ export class SetupService implements OnModuleInit {
     // (Seeding writes directly to PostgreSQL, bypassing Archivist's UIDService)
     console.log("[Setup] Calibrating Archivist UID counters after seeding...");
     const uidResult = await this.archivistClient.calibrateTempUIDCounters();
-    console.log(`[Setup] UID counters calibrated — fact: ${uidResult?.factUidHighest}, entity: ${uidResult?.entityUidHighest}`);
+    console.log(
+      `[Setup] UID counters calibrated — fact: ${uidResult?.factUidHighest}, entity: ${uidResult?.entityUidHighest}`,
+    );
 
     // Step 1: Migrate collection_uid = 0 to NULL
     await this.migrateCollectionUidZeroToNull();
@@ -510,9 +515,13 @@ export class SetupService implements OnModuleInit {
     );
     const count = result.rowCount || 0;
     if (count > 0) {
-      console.log(`[Setup] Migrated ${count} facts from collection_uid=0 to NULL`);
+      console.log(
+        `[Setup] Migrated ${count} facts from collection_uid=0 to NULL`,
+      );
     } else {
-      console.log("[Setup] No facts with collection_uid=0 found (already clean)");
+      console.log(
+        "[Setup] No facts with collection_uid=0 found (already clean)",
+      );
     }
   }
 
@@ -528,12 +537,16 @@ export class SetupService implements OnModuleInit {
 
     if (existing.rows.length > 0) {
       const uid = existing.rows[0].lh_object_uid;
-      console.log(`[Setup] "personal collection of facts" already exists (UID: ${uid})`);
+      console.log(
+        `[Setup] "personal collection of facts" already exists (UID: ${uid})`,
+      );
       return typeof uid === "string" ? parseInt(uid, 10) : uid;
     }
 
     // Create via Archivist
-    console.log('[Setup] Creating "personal collection of facts" specialization...');
+    console.log(
+      '[Setup] Creating "personal collection of facts" specialization...',
+    );
     const result = await this.archivistClient.createKind(
       970178,
       "collection of facts",
@@ -543,7 +556,9 @@ export class SetupService implements OnModuleInit {
 
     const uid = result?.lh_object_uid ?? result?.fact?.lh_object_uid;
     if (uid) {
-      console.log(`[Setup] ✅ Created "personal collection of facts" (UID: ${uid})`);
+      console.log(
+        `[Setup] ✅ Created "personal collection of facts" (UID: ${uid})`,
+      );
       return typeof uid === "string" ? parseInt(uid, 10) : uid;
     }
 
@@ -563,7 +578,9 @@ export class SetupService implements OnModuleInit {
 
     if (existing.rows.length > 0) {
       const uid = existing.rows[0].lh_object_uid;
-      console.log(`[Setup] "public fact collections" already exists (UID: ${uid})`);
+      console.log(
+        `[Setup] "public fact collections" already exists (UID: ${uid})`,
+      );
       return typeof uid === "string" ? parseInt(uid, 10) : uid;
     }
 
@@ -582,12 +599,17 @@ export class SetupService implements OnModuleInit {
       return typeof uid === "string" ? parseInt(uid, 10) : uid;
     }
 
-    console.error("[Setup] Failed to create public fact collections entity:", result);
+    console.error(
+      "[Setup] Failed to create public fact collections entity:",
+      result,
+    );
     return null;
   }
 
   private async populatePublicCollectionElements(publicCollUid: number) {
-    console.log("[Setup] Populating public collection element-of relationships...");
+    console.log(
+      "[Setup] Populating public collection element-of relationships...",
+    );
 
     // Get all distinct collection_uid values for ontology/system fact collections.
     // Restrict to collections classified directly as "collection of facts" (970178)
@@ -644,7 +666,8 @@ export class SetupService implements OnModuleInit {
            LIMIT 1`,
           [collUid],
         );
-        const collName = nameResult.rows[0]?.lh_object_name || `collection ${collUid}`;
+        const collName =
+          nameResult.rows[0]?.lh_object_name || `collection ${collUid}`;
 
         // Submit element-of fact: [collection] --(1227: is an element of)--> [public fact collections]
         // Uses unvalidated create path during setup to avoid validation rejections on ontology bootstrap facts.
@@ -662,7 +685,10 @@ export class SetupService implements OnModuleInit {
         });
         created++;
       } catch (error) {
-        console.error(`[Setup] Failed to register collection ${collUid} as public:`, error);
+        console.error(
+          `[Setup] Failed to register collection ${collUid} as public:`,
+          error,
+        );
         failed++;
       }
     }
@@ -672,12 +698,16 @@ export class SetupService implements OnModuleInit {
     );
 
     if (failed > 0) {
-      throw new Error(`Failed to register ${failed} public collection membership facts`);
+      throw new Error(
+        `Failed to register ${failed} public collection membership facts`,
+      );
     }
   }
 
   private async provisionExistingUsersCollections() {
-    console.log("[Setup] Provisioning personal collections for existing users...");
+    console.log(
+      "[Setup] Provisioning personal collections for existing users...",
+    );
 
     // Find users without a default_collection_id
     const usersResult = await this.postgresService.query(
@@ -704,7 +734,9 @@ export class SetupService implements OnModuleInit {
         ? Number(personalTypeResult.rows[0].lh_object_uid)
         : null;
     if (!personalTypeUid) {
-      throw new Error('Cannot provision user collections: personal collection type missing');
+      throw new Error(
+        "Cannot provision user collections: personal collection type missing",
+      );
     }
 
     const failedUsers: string[] = [];
@@ -726,10 +758,11 @@ export class SetupService implements OnModuleInit {
             : null;
 
         if (!collectionUid) {
-          const collResult = await this.archivistClient.createPersonalCollection({
-            name: `${row.username}'s Facts`,
-            description: `Personal fact collection for ${row.username}`,
-          });
+          const collResult =
+            await this.archivistClient.createPersonalCollection({
+              name: `${row.username}'s Facts`,
+              description: `Personal fact collection for ${row.username}`,
+            });
           collectionUid = collResult?.uid ? Number(collResult.uid) : null;
         }
 

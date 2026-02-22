@@ -1,5 +1,5 @@
 export const jwtConstants = {
-  secret: process.env.JWT_SECRET || 'development-secret-change-in-production',
+  secret: process.env.JWT_SECRET || "development-secret-change-in-production",
 };
 
 /**
@@ -10,16 +10,21 @@ function parseDurationToSeconds(duration: string): number {
   if (!match) return 900; // fallback: 15 minutes
   const value = parseInt(match[1], 10);
   switch (match[2]) {
-    case 's': return value;
-    case 'm': return value * 60;
-    case 'h': return value * 3600;
-    case 'd': return value * 86400;
-    default: return 900;
+    case "s":
+      return value;
+    case "m":
+      return value * 60;
+    case "h":
+      return value * 3600;
+    case "d":
+      return value * 86400;
+    default:
+      return 900;
   }
 }
 
-const accessTTL = process.env.ACCESS_TOKEN_TTL || '15m';
-const refreshTTL = process.env.REFRESH_TOKEN_TTL || '1h';
+const accessTTL = process.env.ACCESS_TOKEN_TTL || "15m";
+const refreshTTL = process.env.REFRESH_TOKEN_TTL || "1h";
 
 export const tokenConfig = {
   accessTokenExpiresIn: accessTTL,

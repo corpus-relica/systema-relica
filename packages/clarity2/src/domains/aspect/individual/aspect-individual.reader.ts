@@ -47,14 +47,16 @@ export class AspectIndividualReader {
 
       // Check if this is a temporal aspect
       const classifierUid = await this.getAspectClassifier(uid);
-      
+
       // Handle point-in-time aspects
       if (classifierUid === POINT_IN_TIME_UID) {
         this.logger.debug(`Detected point-in-time aspect: ${uid}`);
         // Get basic aspect properties first
         const basicAspectModel = await this.getBasicAspectModel(uid, baseModel);
         // Enrich with temporal data
-        return await this.pointInTimeReader.enrichPointInTimeAspect(basicAspectModel);
+        return await this.pointInTimeReader.enrichPointInTimeAspect(
+          basicAspectModel,
+        );
       }
 
       // Handle period-in-time aspects
@@ -63,7 +65,9 @@ export class AspectIndividualReader {
         // Get basic aspect properties first
         const basicAspectModel = await this.getBasicAspectModel(uid, baseModel);
         // Enrich with temporal data
-        return await this.periodInTimeReader.enrichPeriodInTimeAspect(basicAspectModel);
+        return await this.periodInTimeReader.enrichPeriodInTimeAspect(
+          basicAspectModel,
+        );
       }
 
       // Default handling for non-temporal aspects
@@ -79,12 +83,15 @@ export class AspectIndividualReader {
 
   /**
    * Get the basic aspect model with standard properties
-   * 
+   *
    * @param uid - The UID of the aspect
    * @param baseModel - The base entity model
    * @returns Basic aspect model
    */
-  private async getBasicAspectModel(uid: number, baseModel: any): Promise<IndividualAspect> {
+  private async getBasicAspectModel(
+    uid: number,
+    baseModel: any,
+  ): Promise<IndividualAspect> {
     // Get entities that possess this aspect
     const possessedByResult = await this.archivistService.getRelatedFacts(
       uid,
@@ -115,7 +122,7 @@ export class AspectIndividualReader {
 
   /**
    * Get the classifier UID for an aspect
-   * 
+   *
    * @param uid - The UID of the aspect
    * @returns The classifier UID or null
    */

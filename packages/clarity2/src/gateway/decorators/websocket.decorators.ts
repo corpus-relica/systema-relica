@@ -1,6 +1,10 @@
-import { createParamDecorator, ExecutionContext, applyDecorators, SetMetadata, UseInterceptors } from '@nestjs/common';
-import { Socket } from 'socket.io';
-import { Type } from '@nestjs/common';
+import {
+  createParamDecorator,
+  ExecutionContext,
+  applyDecorators,
+  SetMetadata,
+} from "@nestjs/common";
+import { Socket } from "socket.io";
 
 /**
  * Custom WebSocket Decorators for Clarity2
@@ -18,18 +22,17 @@ import { Type } from '@nestjs/common';
  */
 export const ValidatedMessage = createParamDecorator(
   (data: unknown, ctx: ExecutionContext) => {
-    const client = ctx.switchToWs().getClient<Socket>();
     const payload = ctx.switchToWs().getData();
-    
+
     // Basic validation
     if (!payload) {
-      throw new Error('No message payload received');
+      throw new Error("No message payload received");
     }
-    
+
     if (!payload.id) {
-      console.warn('Message missing ID field');
+      console.warn("Message missing ID field");
     }
-    
+
     return payload;
   },
 );
@@ -53,7 +56,7 @@ export const ClientSocket = createParamDecorator(
 /**
  * Metadata key for logging
  */
-export const LOG_EXECUTION_KEY = 'log_execution';
+export const LOG_EXECUTION_KEY = "log_execution";
 
 /**
  * Decorator to enable execution logging for a handler
@@ -74,7 +77,7 @@ export function LogExecution(enabled = true) {
 /**
  * Metadata key for authentication requirement
  */
-export const REQUIRE_AUTH_KEY = 'require_auth';
+export const REQUIRE_AUTH_KEY = "require_auth";
 
 /**
  * Decorator to require authentication for a handler (stub for future use)
@@ -105,7 +108,7 @@ export function RequireAuth(roles?: string[]) {
  * ```
  */
 export function ValidateMessage(schema?: any) {
-  return SetMetadata('validate_message', schema);
+  return SetMetadata("validate_message", schema);
 }
 
 /**
@@ -113,10 +116,10 @@ export function ValidateMessage(schema?: any) {
  * @param options Configuration options
  * @example
  * ```typescript
- * @WebSocketHandler({ 
- *   log: true, 
+ * @WebSocketHandler({
+ *   log: true,
  *   validate: ModelGetSchema,
- *   requireAuth: true 
+ *   requireAuth: true
  * })
  * @SubscribeMessage('model:get')
  * async getModel(client: Socket, message: any) {
@@ -130,20 +133,22 @@ export function WebSocketHandler(options?: {
   requireAuth?: boolean | string[];
 }) {
   const decorators = [];
-  
+
   if (options?.log) {
     decorators.push(LogExecution(true));
   }
-  
+
   if (options?.validate) {
     decorators.push(ValidateMessage(options.validate));
   }
-  
+
   if (options?.requireAuth) {
-    const roles = Array.isArray(options.requireAuth) ? options.requireAuth : undefined;
+    const roles = Array.isArray(options.requireAuth)
+      ? options.requireAuth
+      : undefined;
     decorators.push(RequireAuth(roles));
   }
-  
+
   return applyDecorators(...decorators);
 }
 
@@ -159,7 +164,7 @@ export function WebSocketHandler(options?: {
  * ```
  */
 export function MonitorPerformance() {
-  return SetMetadata('monitor_performance', true);
+  return SetMetadata("monitor_performance", true);
 }
 
 /**
@@ -175,7 +180,7 @@ export function MonitorPerformance() {
  * ```
  */
 export function CacheResult(ttl?: number) {
-  return SetMetadata('cache_result', { enabled: true, ttl: ttl || 60 });
+  return SetMetadata("cache_result", { enabled: true, ttl: ttl || 60 });
 }
 
 /**
@@ -192,5 +197,5 @@ export function CacheResult(ttl?: number) {
  * ```
  */
 export function RetryOnError(attempts = 3, delay = 1000) {
-  return SetMetadata('retry_on_error', { attempts, delay });
+  return SetMetadata("retry_on_error", { attempts, delay });
 }

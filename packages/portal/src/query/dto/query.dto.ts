@@ -1,22 +1,29 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsString, IsNumber, IsOptional, IsArray, ValidateNested, IsIn } from 'class-validator';
-import { Type } from 'class-transformer';
+import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
+import {
+  IsString,
+  IsNumber,
+  IsOptional,
+  IsArray,
+  ValidateNested,
+  IsIn,
+} from "class-validator";
+import { Type } from "class-transformer";
 
 /**
  * Date range filter for queries
  */
 export class QueryDateRangeDto {
   @ApiPropertyOptional({
-    description: 'Start date for filtering (ISO 8601 format)',
-    example: '2024-01-01T00:00:00Z',
+    description: "Start date for filtering (ISO 8601 format)",
+    example: "2024-01-01T00:00:00Z",
   })
   @IsOptional()
   @IsString()
   start?: string;
 
   @ApiPropertyOptional({
-    description: 'End date for filtering (ISO 8601 format)',
-    example: '2024-12-31T23:59:59Z',
+    description: "End date for filtering (ISO 8601 format)",
+    example: "2024-12-31T23:59:59Z",
   })
   @IsOptional()
   @IsString()
@@ -28,30 +35,31 @@ export class QueryDateRangeDto {
  */
 export class QueryTextSearchDto {
   @ApiProperty({
-    description: 'Field to search in',
-    enum: ['lh_object_name', 'rh_object_name', 'rel_type_name'],
-    example: 'lh_object_name',
+    description: "Field to search in",
+    enum: ["lh_object_name", "rh_object_name", "rel_type_name"],
+    example: "lh_object_name",
   })
   @IsString()
-  @IsIn(['lh_object_name', 'rh_object_name', 'rel_type_name'])
-  field: 'lh_object_name' | 'rh_object_name' | 'rel_type_name';
+  @IsIn(["lh_object_name", "rh_object_name", "rel_type_name"])
+  field: "lh_object_name" | "rh_object_name" | "rel_type_name";
 
   @ApiProperty({
-    description: 'Search term (case-insensitive)',
-    example: 'pump',
+    description: "Search term (case-insensitive)",
+    example: "pump",
   })
   @IsString()
   term: string;
 
   @ApiPropertyOptional({
-    description: 'Search mode: contains (%term%), prefix (term%), or fuzzy (%t%e%r%m%)',
-    enum: ['contains', 'prefix', 'fuzzy'],
-    default: 'contains',
+    description:
+      "Search mode: contains (%term%), prefix (term%), or fuzzy (%t%e%r%m%)",
+    enum: ["contains", "prefix", "fuzzy"],
+    default: "contains",
   })
   @IsOptional()
   @IsString()
-  @IsIn(['contains', 'prefix', 'fuzzy'])
-  mode?: 'contains' | 'prefix' | 'fuzzy';
+  @IsIn(["contains", "prefix", "fuzzy"])
+  mode?: "contains" | "prefix" | "fuzzy";
 }
 
 /**
@@ -59,7 +67,7 @@ export class QueryTextSearchDto {
  */
 export class QueryFilterOptionsDto {
   @ApiPropertyOptional({
-    description: 'Collection UIDs to filter by',
+    description: "Collection UIDs to filter by",
     example: [500001, 500002],
     type: [Number],
   })
@@ -69,7 +77,7 @@ export class QueryFilterOptionsDto {
   collections?: number[];
 
   @ApiPropertyOptional({
-    description: 'Date range filter',
+    description: "Date range filter",
     type: QueryDateRangeDto,
   })
   @IsOptional()
@@ -78,8 +86,8 @@ export class QueryFilterOptionsDto {
   dateRange?: QueryDateRangeDto;
 
   @ApiPropertyOptional({
-    description: 'Creator usernames to filter by',
-    example: ['user1', 'user2'],
+    description: "Creator usernames to filter by",
+    example: ["user1", "user2"],
     type: [String],
   })
   @IsOptional()
@@ -88,7 +96,7 @@ export class QueryFilterOptionsDto {
   creators?: string[];
 
   @ApiPropertyOptional({
-    description: 'Fact type UIDs to filter by',
+    description: "Fact type UIDs to filter by",
     example: [1146, 1225],
     type: [Number],
   })
@@ -98,7 +106,7 @@ export class QueryFilterOptionsDto {
   factTypes?: number[];
 
   @ApiPropertyOptional({
-    description: 'Maximum number of records to return',
+    description: "Maximum number of records to return",
     example: 1000,
   })
   @IsOptional()
@@ -106,7 +114,7 @@ export class QueryFilterOptionsDto {
   maxRecords?: number;
 
   @ApiPropertyOptional({
-    description: 'Text search filter for name fields',
+    description: "Text search filter for name fields",
     type: QueryTextSearchDto,
   })
   @IsOptional()
@@ -120,14 +128,14 @@ export class QueryFilterOptionsDto {
  */
 export class ExecuteQueryDto {
   @ApiProperty({
-    description: 'GEL (Gellish Expression Language) query string',
-    example: '101 > 1190 > ?',
+    description: "GEL (Gellish Expression Language) query string",
+    example: "101 > 1190 > ?",
   })
   @IsString()
   query: string;
 
   @ApiPropertyOptional({
-    description: 'Page number for pagination (1-indexed)',
+    description: "Page number for pagination (1-indexed)",
     example: 1,
     default: 1,
   })
@@ -136,7 +144,7 @@ export class ExecuteQueryDto {
   page?: number;
 
   @ApiPropertyOptional({
-    description: 'Number of results per page',
+    description: "Number of results per page",
     example: 50,
     default: 50,
   })
@@ -145,7 +153,7 @@ export class ExecuteQueryDto {
   pageSize?: number;
 
   @ApiPropertyOptional({
-    description: 'Optional filters to apply to query results',
+    description: "Optional filters to apply to query results",
     type: QueryFilterOptionsDto,
   })
   @IsOptional()
@@ -159,8 +167,8 @@ export class ExecuteQueryDto {
  */
 export class ValidateQueryDto {
   @ApiProperty({
-    description: 'GEL (Gellish Expression Language) query string to validate',
-    example: '101 > 1190 > 1.?\n1.? > 5935 > 40043',
+    description: "GEL (Gellish Expression Language) query string to validate",
+    example: "101 > 1190 > 1.?\n1.? > 5935 > 40043",
   })
   @IsString()
   query: string;
@@ -170,31 +178,31 @@ export class ValidateQueryDto {
  * Query execution response
  */
 export class QueryExecuteResponseDto {
-  @ApiProperty({ description: 'Whether the request was successful' })
+  @ApiProperty({ description: "Whether the request was successful" })
   success: boolean;
 
   @ApiPropertyOptional({
-    description: 'Query results',
-    type: 'object',
+    description: "Query results",
+    type: "object",
     properties: {
       facts: {
-        type: 'array',
-        description: 'Facts matching the query',
-        items: { type: 'object' },
+        type: "array",
+        description: "Facts matching the query",
+        items: { type: "object" },
       },
       groundingFacts: {
-        type: 'array',
-        description: 'Grounding facts (specialization/classification)',
-        items: { type: 'object' },
+        type: "array",
+        description: "Grounding facts (specialization/classification)",
+        items: { type: "object" },
       },
       vars: {
-        type: 'array',
-        description: 'Resolved variables from query placeholders',
-        items: { type: 'object' },
+        type: "array",
+        description: "Resolved variables from query placeholders",
+        items: { type: "object" },
       },
       totalCount: {
-        type: 'number',
-        description: 'Total number of matching facts',
+        type: "number",
+        description: "Total number of matching facts",
       },
     },
   })
@@ -205,7 +213,7 @@ export class QueryExecuteResponseDto {
     totalCount: number;
   };
 
-  @ApiPropertyOptional({ description: 'Error message if request failed' })
+  @ApiPropertyOptional({ description: "Error message if request failed" })
   error?: string;
 }
 
@@ -213,15 +221,15 @@ export class QueryExecuteResponseDto {
  * Query validation response
  */
 export class QueryValidateResponseDto {
-  @ApiProperty({ description: 'Whether the request was successful' })
+  @ApiProperty({ description: "Whether the request was successful" })
   success: boolean;
 
-  @ApiPropertyOptional({ description: 'Whether the query syntax is valid' })
+  @ApiPropertyOptional({ description: "Whether the query syntax is valid" })
   valid?: boolean;
 
-  @ApiPropertyOptional({ description: 'Validation message or error details' })
+  @ApiPropertyOptional({ description: "Validation message or error details" })
   message?: string;
 
-  @ApiPropertyOptional({ description: 'Error message if request failed' })
+  @ApiPropertyOptional({ description: "Error message if request failed" })
   error?: string;
 }

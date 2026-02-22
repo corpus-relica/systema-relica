@@ -1,7 +1,7 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { ArchivistService } from '../../../foundation/core/archivist/archivist.service';
-import { EntityBaseService } from '../../../foundation/core/entity/entity-base.service';
-import { KindOfRelation } from '../shared/relation.types';
+import { Injectable, Logger } from "@nestjs/common";
+import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
+import { EntityBaseService } from "../../../foundation/core/entity/entity-base.service";
+import { KindOfRelation } from "../shared/relation.types";
 
 /**
  * Relation Definition Reader
@@ -25,11 +25,12 @@ export class RelationReader {
       this.logger.debug(`Retrieving kind of relation model for UID: ${uid}`);
 
       // Get base entity model
-      const baseModel = await this.entityModelService.retrieveKindOfEntityModel(uid);
+      const baseModel =
+        await this.entityModelService.retrieveKindOfEntityModel(uid);
 
       return {
         ...baseModel,
-        category: 'relation',
+        category: "relation",
         // TODO: Add relation-specific properties from Clojure service
         // Properties to add in future:
         // - required_roles: roles required by this relation
@@ -37,7 +38,10 @@ export class RelationReader {
         // - conceptual_relations: conceptual forms that this can realize
       };
     } catch (error) {
-      this.logger.error(`Failed to retrieve kind of relation model for UID: ${uid}`, error);
+      this.logger.error(
+        `Failed to retrieve kind of relation model for UID: ${uid}`,
+        error,
+      );
       throw error;
     }
   }

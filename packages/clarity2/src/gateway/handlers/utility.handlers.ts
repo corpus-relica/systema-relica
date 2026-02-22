@@ -1,16 +1,16 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { Socket } from 'socket.io';
+import { Injectable, Logger } from "@nestjs/common";
+import { Socket } from "socket.io";
 
 /**
  * Utility Handlers
- * 
+ *
  * Handles utility operations like health checks, ping, version, and metrics.
  * These are not specific to any knowledge order.
  */
 @Injectable()
 export class UtilityHandlers {
   private readonly logger = new Logger(UtilityHandlers.name);
-  private readonly VERSION = '2.0.0'; // Clarity2 version
+  private readonly VERSION = "2.0.0"; // Clarity2 version
 
   constructor() {}
 
@@ -20,12 +20,15 @@ export class UtilityHandlers {
   async handleHealthCheck(client: Socket, message: any) {
     try {
       return this.createSuccessResponse(message?.id, {
-        status: 'healthy',
-        service: 'clarity2',
+        status: "healthy",
+        service: "clarity2",
         timestamp: new Date().toISOString(),
       });
     } catch (error) {
-      this.logger.error(`Error in handleHealthCheck: ${error.message}`, error.stack);
+      this.logger.error(
+        `Error in handleHealthCheck: ${error.message}`,
+        error.stack,
+      );
       return this.createErrorResponse(message?.id, error);
     }
   }
@@ -52,13 +55,16 @@ export class UtilityHandlers {
     try {
       return this.createSuccessResponse(message?.id, {
         version: this.VERSION,
-        service: 'clarity2',
-        architecture: 'domains-first',
-        knowledgeOrders: ['definition', 'knowledge', 'requirements'],
+        service: "clarity2",
+        architecture: "domains-first",
+        knowledgeOrders: ["definition", "knowledge", "requirements"],
         timestamp: new Date().toISOString(),
       });
     } catch (error) {
-      this.logger.error(`Error in handleVersion: ${error.message}`, error.stack);
+      this.logger.error(
+        `Error in handleVersion: ${error.message}`,
+        error.stack,
+      );
       return this.createErrorResponse(message?.id, error);
     }
   }
@@ -79,7 +85,10 @@ export class UtilityHandlers {
         timestamp: new Date().toISOString(),
       });
     } catch (error) {
-      this.logger.error(`Error in handleMetrics: ${error.message}`, error.stack);
+      this.logger.error(
+        `Error in handleMetrics: ${error.message}`,
+        error.stack,
+      );
       return this.createErrorResponse(message?.id, error);
     }
   }
@@ -89,8 +98,8 @@ export class UtilityHandlers {
    */
   private createSuccessResponse(messageId: string, data: any) {
     return {
-      id: messageId || 'unknown',
-      type: 'response',
+      id: messageId || "unknown",
+      type: "response",
       success: true,
       data,
     };
@@ -101,8 +110,8 @@ export class UtilityHandlers {
    */
   private createErrorResponse(messageId: string, error: Error) {
     return {
-      id: messageId || 'unknown',
-      type: 'response',
+      id: messageId || "unknown",
+      type: "response",
       success: false,
       error: {
         message: error.message,

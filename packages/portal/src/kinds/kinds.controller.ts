@@ -45,7 +45,7 @@ export class KindsController {
     @User() user: any,
     @Query("sort") sort?: string,
     @Query("range") range?: string,
-    @Query("filter") filter?: string
+    @Query("filter") filter?: string,
   ) {
     try {
       // Parse parameters with defaults (following Clojure implementation pattern)
@@ -71,12 +71,12 @@ export class KindsController {
         sortOrder.toUpperCase(),
         skip,
         pageSize,
-        filterParams
+        filterParams,
       );
 
       if (result.success === false) {
         throw new BadRequestException(
-          result.payload || "Failed to retrieve kinds list"
+          result.payload || "Failed to retrieve kinds list",
         );
       }
 
@@ -114,7 +114,7 @@ export class KindsController {
     } catch (error) {
       console.warn(
         `Failed to parse JSON parameter: ${param}, using default:`,
-        defaultValue
+        defaultValue,
       );
       return defaultValue;
     }

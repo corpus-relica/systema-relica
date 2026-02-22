@@ -29,6 +29,9 @@ export class SpecializationHandlers {
     // this.logger.debug(`Getting specialization hierarchy for UID: ${data.uid}`);
 
     // Call the appropriate service method for specialization hierarchy
-    return await this.gellishBaseService.getSpecializationHierarchy(data.uid, data.visibleCollections);
+    return await this.gellishBaseService.getSpecializationHierarchy(
+      data.uid,
+      data.visibleCollections,
+    );
   }
 }

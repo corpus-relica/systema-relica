@@ -26,7 +26,7 @@ import { PullModule } from './pull/pull.module';
       isGlobal: true,
       envFilePath: ['../../.env', '../../.env.local'],
     }),
-    
+
     // Database connections
     RedisModule.forRoot({
       type: 'single',
@@ -45,7 +45,7 @@ import { PullModule } from './pull/pull.module';
       entities: [__dirname + '/**/*.entity{.ts,.js}'],
       synchronize: true,
     }),
-    
+
     // Domain modules - services provided by modules, no duplicates
     // BasisModule, // Disabled - requires PostgreSQL migration
     UIDModule,
@@ -56,7 +56,7 @@ import { PullModule } from './pull/pull.module';
     KindModule,
     CoreModule,
     PullModule,
-    
+
     // WebSocket module imports all domain modules
     WebSocketModule,
   ],

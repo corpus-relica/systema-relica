@@ -59,7 +59,7 @@ export class ApertureGateway extends BaseGateway {
 
       for (const environment of affectedEnvironments) {
         // Remove the fact from each environment
-        const updatedEnvironment = await this.environmentService.removeFacts(
+        await this.environmentService.removeFacts(
           environment.id,
           environment.userId.toString(),
           [fact_uid],
@@ -81,7 +81,7 @@ export class ApertureGateway extends BaseGateway {
   }
 
   private async handleEntityDeleted(eventData: any): Promise<void> {
-    const { uid, deletedEntity } = eventData;
+    const { uid } = eventData;
 
     try {
       // Find all environments that contain this entity
@@ -181,11 +181,7 @@ export class ApertureGateway extends BaseGateway {
     return this.handleMessage(
       async (payload) => {
         const { userId, environmentId, uid } = payload;
-        const environment = await this.environmentService.selectEntity(
-          environmentId,
-          userId,
-          uid,
-        );
+        await this.environmentService.selectEntity(environmentId, userId, uid);
 
         // Broadcast to all clients
         this.server.emit(ApertureEvents.ENTITY_SELECTED, {
@@ -234,11 +230,7 @@ export class ApertureGateway extends BaseGateway {
     return this.handleMessage(
       async (payload) => {
         const { userId, environmentId, uid } = payload;
-        const environment = await this.environmentService.selectFact(
-          environmentId,
-          userId,
-          uid,
-        );
+        await this.environmentService.selectFact(environmentId, userId, uid);
 
         // Broadcast to all clients
         this.server.emit(ApertureEvents.FACT_SELECTED, {

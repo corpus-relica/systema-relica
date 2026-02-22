@@ -1,81 +1,102 @@
-import { Controller, Post, Body, UnauthorizedException, Headers } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiBody } from '@nestjs/swagger';
-import { AuthService } from './auth.service';
-import { User } from '../shared/decorators/user.decorator';
-import { Public } from '../shared/decorators/public.decorator';
+import {
+  Controller,
+  Post,
+  Body,
+  UnauthorizedException,
+  Headers,
+} from "@nestjs/common";
+import {
+  ApiTags,
+  ApiOperation,
+  ApiResponse,
+  ApiBearerAuth,
+  ApiBody,
+} from "@nestjs/swagger";
+import { AuthService } from "./auth.service";
+import { User } from "../shared/decorators/user.decorator";
+import { Public } from "../shared/decorators/public.decorator";
 
 class LoginDto {
   username: string;
   password: string;
 }
 
-@ApiTags('Authentication')
-@Controller('auth')
+@ApiTags("Authentication")
+@Controller("auth")
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
-  @Post('login')
+  @Post("login")
   @Public()
-  @ApiOperation({ summary: 'User login - Get access token for API authentication' })
+  @ApiOperation({
+    summary: "User login - Get access token for API authentication",
+  })
   @ApiBody({
     type: LoginDto,
-    description: 'Login credentials (use email as username)',
+    description: "Login credentials (use email as username)",
     examples: {
       example1: {
-        summary: 'Sample login',
+        summary: "Sample login",
         value: {
-          username: 'user@example.com',
-          password: 'your-password'
-        }
-      }
-    }
+          username: "user@example.com",
+          password: "your-password",
+        },
+      },
+    },
   })
   @ApiResponse({
     status: 200,
-    description: 'Login successful - Returns access_token',
+    description: "Login successful - Returns access_token",
     schema: {
-      type: 'object',
+      type: "object",
       properties: {
-        success: { type: 'boolean', example: true },
-        access_token: { type: 'string', description: 'JWT access token - Copy this to the Authorize button' },
-        token_type: { type: 'string', example: 'Bearer', description: 'Token type (always Bearer)' },
+        success: { type: "boolean", example: true },
+        access_token: {
+          type: "string",
+          description: "JWT access token - Copy this to the Authorize button",
+        },
+        token_type: {
+          type: "string",
+          example: "Bearer",
+          description: "Token type (always Bearer)",
+        },
         user: {
-          type: 'object',
+          type: "object",
           properties: {
-            id: { type: 'number' },
-            username: { type: 'string' },
-            email: { type: 'string' },
-            is_admin: { type: 'boolean' }
-          }
-        }
-      }
-    }
+            id: { type: "number" },
+            username: { type: "string" },
+            email: { type: "string" },
+            is_admin: { type: "boolean" },
+          },
+        },
+      },
+    },
   })
   @ApiResponse({
     status: 401,
-    description: 'Invalid credentials',
+    description: "Invalid credentials",
   })
   async login(@Body() credentials: LoginDto) {
     try {
       const result = await this.authService.authenticate(
         credentials.username,
-        credentials.password
+        credentials.password,
       );
       return {
         success: true,
         ...result,
       };
     } catch (error) {
-      throw new UnauthorizedException('Invalid credentials');
+      throw new UnauthorizedException("Invalid credentials");
     }
   }
 
-  @Post('guest')
+  @Post("guest")
   @Public()
-  @ApiOperation({ summary: 'Get guest token for setup flow' })
-  @ApiResponse({ 
-    status: 200, 
-    description: 'Guest token retrieved successfully',
+  @ApiOperation({ summary: "Get guest token for setup flow" })
+  @ApiResponse({
+    status: 200,
+    description: "Guest token retrieved successfully",
   })
   async getGuestToken() {
     try {
@@ -87,16 +108,16 @@ export class AuthController {
     } catch (error) {
       return {
         success: false,
-        error: error.message || 'Failed to get guest token',
+        error: error.message || "Failed to get guest token",
       };
     }
   }
 
-  @Post('refresh')
+  @Post("refresh")
   @Public()
-  @ApiOperation({ summary: 'Refresh access token using refresh token' })
-  @ApiResponse({ status: 200, description: 'Token refreshed successfully' })
-  @ApiResponse({ status: 401, description: 'Invalid or expired refresh token' })
+  @ApiOperation({ summary: "Refresh access token using refresh token" })
+  @ApiResponse({ status: 200, description: "Token refreshed successfully" })
+  @ApiResponse({ status: 401, description: "Invalid or expired refresh token" })
   async refresh(@Body() body: { refresh_token: string }) {
     try {
       const result = await this.authService.refreshToken(body.refresh_token);
@@ -105,18 +126,24 @@ export class AuthController {
         ...result,
       };
     } catch (error) {
-      throw new UnauthorizedException(error.message || 'Token refresh failed');
+      throw new UnauthorizedException(error.message || "Token refresh failed");
     }
   }
 
-  @Post('logout')
-  @ApiOperation({ summary: 'User logout — revoke refresh token(s)' })
+  @Post("logout")
+  @ApiOperation({ summary: "User logout — revoke refresh token(s)" })
   @ApiBearerAuth()
-  @ApiResponse({ status: 200, description: 'Logout successful' })
-  async logout(@Headers('authorization') authHeader: string, @Body() body: { refresh_token?: string }) {
+  @ApiResponse({ status: 200, description: "Logout successful" })
+  async logout(
+    @Headers("authorization") authHeader: string,
+    @Body() body: { refresh_token?: string },
+  ) {
     try {
-      const accessToken = authHeader?.replace('Bearer ', '');
-      const result = await this.authService.logout(accessToken, body.refresh_token);
+      const accessToken = authHeader?.replace("Bearer ", "");
+      const result = await this.authService.logout(
+        accessToken,
+        body.refresh_token,
+      );
       return {
         success: true,
         ...result,
@@ -124,32 +151,37 @@ export class AuthController {
     } catch (error) {
       return {
         success: true,
-        message: 'Logged out successfully',
+        message: "Logged out successfully",
       };
     }
   }
 
-  @Post('websocket')
-  @ApiOperation({ summary: 'Authenticate for WebSocket connections' })
+  @Post("websocket")
+  @ApiOperation({ summary: "Authenticate for WebSocket connections" })
   @ApiBearerAuth()
-  @ApiResponse({ 
-    status: 200, 
-    description: 'WebSocket authentication successful',
+  @ApiResponse({
+    status: 200,
+    description: "WebSocket authentication successful",
   })
-  async authenticateWebSocket(@User() user: any, @Headers('authorization') authHeader: string) {
+  async authenticateWebSocket(
+    @User() user: any,
+    @Headers("authorization") authHeader: string,
+  ) {
     try {
-      const token = authHeader?.replace('Bearer ', '');
+      const token = authHeader?.replace("Bearer ", "");
       if (!token) {
-        throw new UnauthorizedException('No token provided');
+        throw new UnauthorizedException("No token provided");
       }
-      
+
       const validationResult = await this.authService.validateToken(token);
       if (!validationResult.valid) {
-        throw new UnauthorizedException(validationResult.error || 'Invalid token');
+        throw new UnauthorizedException(
+          validationResult.error || "Invalid token",
+        );
       }
 
       const socketToken = `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
-      
+
       return {
         success: true,
         token: socketToken,
@@ -158,7 +190,7 @@ export class AuthController {
     } catch (error) {
       return {
         success: false,
-        error: error.message || 'Invalid JWT token',
+        error: error.message || "Invalid JWT token",
       };
     }
   }

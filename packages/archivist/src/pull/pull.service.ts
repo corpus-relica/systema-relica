@@ -17,13 +17,18 @@ import {
   ScalarPrimitive,
 } from './pull.types';
 
-const ROOT_REL_TYPE_PRIORITIES: Array<{ relTypeUid: number; priority: number }> = [
+const ROOT_REL_TYPE_PRIORITIES: Array<{
+  relTypeUid: number;
+  priority: number;
+}> = [
   { relTypeUid: 1225, priority: 0 },
   { relTypeUid: 1146, priority: 1 },
   { relTypeUid: 1726, priority: 2 },
 ];
 
-const ROOT_REL_TYPE_UIDS = ROOT_REL_TYPE_PRIORITIES.map((entry) => entry.relTypeUid);
+const ROOT_REL_TYPE_UIDS = ROOT_REL_TYPE_PRIORITIES.map(
+  (entry) => entry.relTypeUid,
+);
 
 interface IndexedFacts {
   byRelation: Map<string, FactRow[]>;
@@ -50,7 +55,9 @@ export class PullService {
       }
 
       const rows = await this.graphService.execQuery(query, [rootUid]);
-      const normalizedRows = (rows as FactRow[]).map((row) => normalizeFactRow(row));
+      const normalizedRows = (rows as FactRow[]).map((row) =>
+        normalizeFactRow(row),
+      );
       indexed = indexFacts(normalizedRows);
     }
 
@@ -165,8 +172,13 @@ function indexFacts(rows: FactRow[]): IndexedFacts {
 
   rows.forEach((row) => {
     const direction = getDirectionFromPath(row.path ?? []);
-    const parentUid = direction === 'reverse' ? row.rh_object_uid : row.lh_object_uid;
-    const key = composeRelationKey(direction === 'reverse', parentUid, row.rel_type_uid);
+    const parentUid =
+      direction === 'reverse' ? row.rh_object_uid : row.lh_object_uid;
+    const key = composeRelationKey(
+      direction === 'reverse',
+      parentUid,
+      row.rel_type_uid,
+    );
     if (!byRelation.has(key)) {
       byRelation.set(key, []);
     }
@@ -181,7 +193,11 @@ function getDirectionFromPath(path: string[]): 'forward' | 'reverse' {
   return last.startsWith('R') ? 'reverse' : 'forward';
 }
 
-function composeRelationKey(reverse: boolean, parentUid: number, relTypeUid: number): string {
+function composeRelationKey(
+  reverse: boolean,
+  parentUid: number,
+  relTypeUid: number,
+): string {
   return `${reverse ? 'R' : 'F'}:${parentUid}:${relTypeUid}`;
 }
 
@@ -202,7 +218,9 @@ async function hasClassification(
 
   // DEBUG: Log for timestamp values (type 1000000023)
   if (typeUid === 1000000023 && classFacts.length === 0) {
-    console.warn(`[CLASSIFICATION] Entity ${entityUid} has NO classification facts for rel ${classRelUid}`);
+    console.warn(
+      `[CLASSIFICATION] Entity ${entityUid} has NO classification facts for rel ${classRelUid}`,
+    );
   }
 
   // Check if entity is classified as requested type OR a subtype of it
@@ -211,7 +229,9 @@ async function hasClassification(
 
     // DEBUG: Log for timestamp values
     if (typeUid === 1000000023) {
-      console.log(`[CLASSIFICATION] Entity ${entityUid} classified as ${actualType} (${fact.rh_object_name}), need ${typeUid}`);
+      console.log(
+        `[CLASSIFICATION] Entity ${entityUid} classified as ${actualType} (${fact.rh_object_name}), need ${typeUid}`,
+      );
     }
 
     // Direct match
@@ -231,7 +251,10 @@ async function hasClassification(
         return true;
       }
     } catch (error) {
-      console.error(`[PULL ERROR] Failed to get lineage for type ${actualType}:`, error);
+      console.error(
+        `[PULL ERROR] Failed to get lineage for type ${actualType}:`,
+        error,
+      );
       // Continue checking other facts
     }
   }
@@ -267,8 +290,15 @@ async function resolveNode(params: ResolveNodeParams): Promise<PullNode> {
     const beforeCount = facts.length;
 
     for (const fact of facts) {
-      const targetUid = node.reverse === true ? fact.lh_object_uid : fact.rh_object_uid;
-      const hasClass = await hasClassification(indexed, targetUid, classRelUid, typeUid, cacheService);
+      const targetUid =
+        node.reverse === true ? fact.lh_object_uid : fact.rh_object_uid;
+      const hasClass = await hasClassification(
+        indexed,
+        targetUid,
+        classRelUid,
+        typeUid,
+        cacheService,
+      );
 
       if (hasClass) {
         filteredFacts.push(fact);
@@ -279,9 +309,13 @@ async function resolveNode(params: ResolveNodeParams): Promise<PullNode> {
 
     // Only log if time-related data was filtered out
     if (isTimeRelated && facts.length === 0 && beforeCount > 0) {
-      console.warn(`[PULL WARNING] Time data filtered out for node '${node.key}' (via: ${node.via})`);
+      console.warn(
+        `[PULL WARNING] Time data filtered out for node '${node.key}' (via: ${node.via})`,
+      );
       console.warn(`  Type constraint: [${classRelUid}, ${typeUid}]`);
-      console.warn(`  Before filter: ${beforeCount} facts, After filter: 0 facts`);
+      console.warn(
+        `  Before filter: ${beforeCount} facts, After filter: 0 facts`,
+      );
     }
   }
 
@@ -291,10 +325,14 @@ async function resolveNode(params: ResolveNodeParams): Promise<PullNode> {
 
   const processFact = async (fact: FactRow): Promise<PullNode> => {
     if (node.scalar) {
-      return createScalar(fact.fact_uid, extractColumnValue(fact, node.fieldColumn ?? 'rh_object_name'));
+      return createScalar(
+        fact.fact_uid,
+        extractColumnValue(fact, node.fieldColumn ?? 'rh_object_name'),
+      );
     }
 
-    const childUid = node.reverse === true ? fact.lh_object_uid : fact.rh_object_uid;
+    const childUid =
+      node.reverse === true ? fact.lh_object_uid : fact.rh_object_uid;
     const result: PullEntity = {
       _uid: childUid,
       _factUid: fact.fact_uid,
@@ -309,7 +347,8 @@ async function resolveNode(params: ResolveNodeParams): Promise<PullNode> {
     for (const childNode of node.children) {
       const childResult = await resolveNode({
         node: childNode,
-        parentUid: node.reverse === true ? fact.lh_object_uid : fact.rh_object_uid,
+        parentUid:
+          node.reverse === true ? fact.lh_object_uid : fact.rh_object_uid,
         indexed,
         cacheService,
       });

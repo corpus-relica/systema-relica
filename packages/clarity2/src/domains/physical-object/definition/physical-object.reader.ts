@@ -1,9 +1,7 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
 import { EntityBaseService } from "../../../foundation/core/entity/entity-base.service";
-import {
-  KindOfPhysicalObject,
-} from "../shared/physical-object.types";
+import { KindOfPhysicalObject } from "../shared/physical-object.types";
 import { PHYSICAL_OBJECT_RELATION_UIDS } from "../shared/physical-object.constants";
 
 /**

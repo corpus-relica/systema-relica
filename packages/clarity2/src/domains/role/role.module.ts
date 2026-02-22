@@ -1,8 +1,8 @@
-import { Module } from '@nestjs/common';
-import { RoleDefinitionModule } from './definition/definition.module';
-import { RoleIndividualModule } from './individual/role-individual.module';
-import { RoleKnowledgeModule } from './knowledge/knowledge.module';
-import { RoleRequirementsModule } from './requirements/requirements.module';
+import { Module } from "@nestjs/common";
+import { RoleDefinitionModule } from "./definition/definition.module";
+import { RoleIndividualModule } from "./individual/role-individual.module";
+import { RoleKnowledgeModule } from "./knowledge/knowledge.module";
+import { RoleRequirementsModule } from "./requirements/requirements.module";
 
 /**
  * Role Domain Module

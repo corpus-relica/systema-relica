@@ -49,21 +49,21 @@ export const setupPostgresForUnhealthy = () => {
 
 export const setupPostgresForClearError = () => {
   mockPostgresService.clearDatabase.mockRejectedValue(
-    new Error('Failed to clear database')
+    new Error("Failed to clear database"),
   );
 };
 
 export const setupPostgresForQueryError = () => {
   mockPostgresService.query.mockRejectedValue(
-    new Error('Query execution failed')
+    new Error("Query execution failed"),
   );
 };
 
 export const setupPostgresForConnectionError = () => {
   mockPostgresService.healthCheck.mockRejectedValue(
-    new Error('Connection failed')
+    new Error("Connection failed"),
   );
   mockPostgresService.isDatabaseEmpty.mockRejectedValue(
-    new Error('Connection failed')
+    new Error("Connection failed"),
   );
 };

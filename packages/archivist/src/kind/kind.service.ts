@@ -30,10 +30,13 @@ export class KindService {
     fullDefinition: string,
   ) {
     // Get the supertype information
-    const supertypeFacts = await this.gellishBaseService.getSpecializationFact(newSupertypeUid);
+    const supertypeFacts =
+      await this.gellishBaseService.getSpecializationFact(newSupertypeUid);
 
     if (!supertypeFacts || supertypeFacts.length === 0) {
-      this.logger.warn(`No specialization fact found for supertype UID: ${newSupertypeUid}`);
+      this.logger.warn(
+        `No specialization fact found for supertype UID: ${newSupertypeUid}`,
+      );
       return [];
     }
 
@@ -78,7 +81,10 @@ export class KindService {
     ];
 
     try {
-      const result = await this.graphService.execWriteQuery(insertQuery, params);
+      const result = await this.graphService.execWriteQuery(
+        insertQuery,
+        params,
+      );
 
       if (result && result.length > 0) {
         // Update caches
@@ -95,13 +101,16 @@ export class KindService {
 
   async removeSupertype(uid: number, supertypeUid: number) {
     // Get the specialization facts for this entity
-    const specializationFacts = await this.gellishBaseService.getSpecializationFact(uid);
+    const specializationFacts =
+      await this.gellishBaseService.getSpecializationFact(uid);
     const supertype = specializationFacts.find(
       (s: Fact) => s.rh_object_uid === supertypeUid,
     );
 
     if (!supertype) {
-      this.logger.warn(`No supertype found for uid: ${uid}, supertypeUid: ${supertypeUid}`);
+      this.logger.warn(
+        `No supertype found for uid: ${uid}, supertypeUid: ${supertypeUid}`,
+      );
       return [];
     }
 
@@ -118,7 +127,10 @@ export class KindService {
     `;
 
     try {
-      const result = await this.graphService.execWriteQuery(deleteQuery, [uid, supertypeUid]);
+      const result = await this.graphService.execWriteQuery(deleteQuery, [
+        uid,
+        supertypeUid,
+      ]);
 
       if (!result || result.length === 0) {
         return [];
@@ -141,14 +153,21 @@ export class KindService {
         await this.cacheService.addToEntityLineageCache(uid, lineage);
         await Promise.all(
           descendants.map(async (descendant) => {
-            const descendantLineage = await this.linService.calculateLineage(descendant);
-            await this.cacheService.addToEntityLineageCache(descendant, descendantLineage);
+            const descendantLineage =
+              await this.linService.calculateLineage(descendant);
+            await this.cacheService.addToEntityLineageCache(
+              descendant,
+              descendantLineage,
+            );
           }),
         );
       }
 
       // Remove descendant UIDs from each ancestor on lineage
-      await this.cacheService.removeEntityFromLineageDescendants(uid, supertypeUid);
+      await this.cacheService.removeEntityFromLineageDescendants(
+        uid,
+        supertypeUid,
+      );
 
       // Remove from facts cache of involved entities
       await this.cacheService.removeFromFactsInvolvingEntity(

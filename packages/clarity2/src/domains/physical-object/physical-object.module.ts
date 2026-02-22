@@ -1,8 +1,8 @@
-import { Module } from '@nestjs/common';
-import { PhysicalObjectDefinitionModule } from './definition/definition.module';
-import { PhysicalObjectIndividualModule } from './individual/physical-object-individual.module';
-import { PhysicalObjectKnowledgeModule } from './knowledge/knowledge.module';
-import { PhysicalObjectRequirementsModule } from './requirements/requirements.module';
+import { Module } from "@nestjs/common";
+import { PhysicalObjectDefinitionModule } from "./definition/definition.module";
+import { PhysicalObjectIndividualModule } from "./individual/physical-object-individual.module";
+import { PhysicalObjectKnowledgeModule } from "./knowledge/knowledge.module";
+import { PhysicalObjectRequirementsModule } from "./requirements/requirements.module";
 
 /**
  * Physical Object Domain Module

@@ -34,7 +34,9 @@ export class ConceptService {
           fact.rh_object_uid,
           fact.fact_uid,
         );
-        await this.graphService.execWriteQuery(deleteFactQuery, [fact.fact_uid]);
+        await this.graphService.execWriteQuery(deleteFactQuery, [
+          fact.fact_uid,
+        ]);
       }),
     );
 

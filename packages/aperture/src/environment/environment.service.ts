@@ -227,7 +227,10 @@ export class EnvironmentService {
   }> {
     try {
       console.log("EnvironmentService.loadAllRelatedFacts", uid);
-      const result = await this.archivistClient.getAllRelated(uid, visibleCollections);
+      const result = await this.archivistClient.getAllRelated(
+        uid,
+        visibleCollections,
+      );
       const environment = await this.findOne(environmentId, userId.toString());
       const oldFacts = environment.facts;
       const facts = result;

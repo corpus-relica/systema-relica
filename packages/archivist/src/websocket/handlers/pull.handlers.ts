@@ -53,7 +53,11 @@ export class PullHandlers {
     }
 
     this.logger.debug(`Executing push scaffold`);
-    const result = await this.pushService.scaffold(spec as PullSpec, data, options);
+    const result = await this.pushService.scaffold(
+      spec as PullSpec,
+      data,
+      options,
+    );
     return result;
   }
 
@@ -71,7 +75,8 @@ export class PullHandlers {
     this.logger.debug(`Executing push persist for ${drafts.length} drafts`);
 
     // Prepare drafts for persistence (resolve UIDs and capture isNew state)
-    const preparedDrafts = await this.pushService.prepareDraftsForPersist(drafts);
+    const preparedDrafts =
+      await this.pushService.prepareDraftsForPersist(drafts);
 
     // Persist the prepared drafts with upsert logic
     const result = await this.pushService.persist(preparedDrafts);

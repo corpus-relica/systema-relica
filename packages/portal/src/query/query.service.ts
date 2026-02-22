@@ -1,5 +1,5 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { ArchivistSocketClient } from '@relica/websocket-clients';
+import { Injectable, Logger } from "@nestjs/common";
+import { ArchivistSocketClient } from "@relica/websocket-clients";
 
 export interface QueryExecuteOptions {
   page?: number;
@@ -15,9 +15,9 @@ export interface QueryExecuteOptions {
     maxRecords?: number;
     /** Text search filter for name fields */
     search?: {
-      field: 'lh_object_name' | 'rh_object_name' | 'rel_type_name';
+      field: "lh_object_name" | "rh_object_name" | "rel_type_name";
       term: string;
-      mode?: 'contains' | 'prefix' | 'fuzzy';
+      mode?: "contains" | "prefix" | "fuzzy";
     };
   };
 }

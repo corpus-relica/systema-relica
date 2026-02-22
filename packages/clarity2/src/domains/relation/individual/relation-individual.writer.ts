@@ -1,10 +1,10 @@
-import { Injectable, Logger, Inject } from '@nestjs/common';
-import { IndividualBaseService } from '../../../foundation/core/individual/individual-base.service';
-import { ArchivistService } from '../../../foundation/core/archivist/archivist.service';
+import { Injectable, Logger, Inject } from "@nestjs/common";
+import { IndividualBaseService } from "../../../foundation/core/individual/individual-base.service";
+import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
 
 /**
  * Relation Individual Writer Service
- * 
+ *
  * Handles creation and modification operations for individual relations.
  * This includes creating relation instances and managing role players.
  */
@@ -15,13 +15,13 @@ export class RelationIndividualWriter {
   constructor(
     private readonly individualBaseService: IndividualBaseService,
     private readonly archivistService: ArchivistService,
-    @Inject('ARCHIVIST_CLIENT') 
+    @Inject("ARCHIVIST_CLIENT")
     private readonly archivistClient: any, // ArchivistSocketClient type
   ) {}
 
   /**
    * Create a new individual relation
-   * 
+   *
    * @param name - Name of the individual relation
    * @param kindUid - UID of the kind this individual belongs to
    * @param kindName - Name of the kind
@@ -58,7 +58,7 @@ export class RelationIndividualWriter {
 
   /**
    * Assign a role player to an individual relation
-   * 
+   *
    * @param relationUid - UID of the relation
    * @param relationName - Name of the relation
    * @param playerUid - UID of the entity playing the role
@@ -83,7 +83,7 @@ export class RelationIndividualWriter {
         lh_object_uid: playerUid,
         lh_object_name: playerName,
         rel_type_uid: 4723, // plays role in
-        rel_type_name: 'plays role in',
+        rel_type_name: "plays role in",
         rh_object_uid: relationUid,
         rh_object_name: relationName,
         partial_definition: `${playerName} plays role ${roleName} in ${relationName}`,
@@ -94,11 +94,11 @@ export class RelationIndividualWriter {
       };
 
       const result = await this.archivistClient.submitFact(fact);
-      
+
       this.logger.debug(
         `Assigned ${playerName} as ${roleName} in ${relationName}`,
       );
-      
+
       return result;
     } catch (error) {
       this.logger.error(
@@ -112,7 +112,7 @@ export class RelationIndividualWriter {
   /**
    * Create a binary relation between two entities
    * This is a convenience method for common binary relations
-   * 
+   *
    * @param leftEntityUid - UID of the left entity
    * @param leftEntityName - Name of the left entity
    * @param relationTypeUid - UID of the relation type
@@ -144,11 +144,11 @@ export class RelationIndividualWriter {
       };
 
       const result = await this.archivistClient.submitFact(fact);
-      
+
       this.logger.debug(
         `Created binary relation: ${leftEntityName} ${relationTypeName} ${rightEntityName}`,
       );
-      
+
       return result;
     } catch (error) {
       this.logger.error(
@@ -162,7 +162,7 @@ export class RelationIndividualWriter {
   /**
    * Link an individual relation to its conceptual relation
    * This establishes that the individual relation realizes a conceptual relation type
-   * 
+   *
    * @param individualRelationUid - UID of the individual relation
    * @param individualRelationName - Name of the individual relation
    * @param conceptualRelationUid - UID of the conceptual relation being realized
@@ -182,7 +182,7 @@ export class RelationIndividualWriter {
         lh_object_uid: individualRelationUid,
         lh_object_name: individualRelationName,
         rel_type_uid: 1775, // is realized from
-        rel_type_name: 'is realized from',
+        rel_type_name: "is realized from",
         rh_object_uid: conceptualRelationUid,
         rh_object_name: conceptualRelationName,
         partial_definition: `${individualRelationName} is realized from ${conceptualRelationName}`,
@@ -190,11 +190,11 @@ export class RelationIndividualWriter {
       };
 
       const result = await this.archivistClient.submitFact(fact);
-      
+
       this.logger.debug(
         `Linked individual relation ${individualRelationName} to conceptual relation ${conceptualRelationName}`,
       );
-      
+
       return result;
     } catch (error) {
       this.logger.error(

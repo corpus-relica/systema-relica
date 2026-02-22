@@ -1,5 +1,4 @@
-import { Controller, Post, Body, Get, Query, Logger } from '@nestjs/common';
-import { ApiBody } from '@nestjs/swagger';
+import { Controller, Get, Query, Logger } from '@nestjs/common';
 import { UIDService } from './uid.service';
 // import { SendEventDto, startTransactionDto } from './transaction.dto';
 

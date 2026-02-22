@@ -204,7 +204,9 @@ export class SearchService {
       skip: skip,
       pageSize: pageSize,
       exactMatch,
-      visibleCollections: visibleCollections?.length ? visibleCollections : null,
+      visibleCollections: visibleCollections?.length
+        ? visibleCollections
+        : null,
     });
 
     // Transform results
@@ -219,7 +221,9 @@ export class SearchService {
       filterUIDs,
       collectionUID: collectionUID || '',
       exactMatch,
-      visibleCollections: visibleCollections?.length ? visibleCollections : null,
+      visibleCollections: visibleCollections?.length
+        ? visibleCollections
+        : null,
     });
 
     // PostgreSQL returns plain objects
@@ -232,27 +236,39 @@ export class SearchService {
   }
 
   // Legacy method names for backward compatibility
-  async getTextSearch(...args: Parameters<typeof SearchService.prototype.searchGeneral>) {
+  async getTextSearch(
+    ...args: Parameters<typeof SearchService.prototype.searchGeneral>
+  ) {
     return this.searchGeneral(...args);
   }
 
-  async getUIDSearch(...args: Parameters<typeof SearchService.prototype.searchGeneralByUID>) {
+  async getUIDSearch(
+    ...args: Parameters<typeof SearchService.prototype.searchGeneralByUID>
+  ) {
     return this.searchGeneralByUID(...args);
   }
 
-  async getTextSearchIndividual(...args: Parameters<typeof SearchService.prototype.searchIndividuals>) {
+  async getTextSearchIndividual(
+    ...args: Parameters<typeof SearchService.prototype.searchIndividuals>
+  ) {
     return this.searchIndividuals(...args);
   }
 
-  async getUIDSearchIndividual(...args: Parameters<typeof SearchService.prototype.searchIndividualsByUID>) {
+  async getUIDSearchIndividual(
+    ...args: Parameters<typeof SearchService.prototype.searchIndividualsByUID>
+  ) {
     return this.searchIndividualsByUID(...args);
   }
 
-  async getTextSearchKind(...args: Parameters<typeof SearchService.prototype.searchKinds>) {
+  async getTextSearchKind(
+    ...args: Parameters<typeof SearchService.prototype.searchKinds>
+  ) {
     return this.searchKinds(...args);
   }
 
-  async getUIDSearchKind(...args: Parameters<typeof SearchService.prototype.searchKindsByUID>) {
+  async getUIDSearchKind(
+    ...args: Parameters<typeof SearchService.prototype.searchKindsByUID>
+  ) {
     return this.searchKindsByUID(...args);
   }
 }

@@ -250,12 +250,11 @@ export class QueryService {
     totalCount: number;
   }> {
     try {
-      const { query, params } =
-        this.gellishToSQLConverter.buildFilterOnlyQuery(
-          filterOptions,
-          page,
-          pageSize,
-        );
+      const { query, params } = this.gellishToSQLConverter.buildFilterOnlyQuery(
+        filterOptions,
+        page,
+        pageSize,
+      );
 
       const { query: pgQuery, values } = this.convertNamedToPositionalParams(
         query,
