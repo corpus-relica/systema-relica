@@ -29,6 +29,7 @@ export interface AuthTokenResponse {
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
+  private static readonly tokenReuseGracePeriodMs = 10_000;
 
   constructor(
     private usersService: UsersService,
@@ -96,8 +97,15 @@ export class AuthService {
       throw new UnauthorizedException("Invalid refresh token");
     }
 
-    // Reuse detection: if token is already revoked, someone may have stolen it
+    // Reuse detection with short grace path for benign cross-tab races.
+    // Fail closed unless all grace conditions pass.
     if (storedToken.revokedAt) {
+      const recoveredResponse =
+        await this.tryRecoverFromRecentRotation(storedToken);
+      if (recoveredResponse) {
+        return recoveredResponse;
+      }
+
       this.logger.warn(
         `Refresh token reuse detected for user ${storedToken.userId} — revoking all tokens`,
       );
@@ -107,43 +115,7 @@ export class AuthService {
       );
     }
 
-    // Check expiration
-    if (storedToken.expiresAt < new Date()) {
-      throw new UnauthorizedException("Refresh token expired");
-    }
-
-    // Verify user still exists and is active
-    const user = await this.usersService.findById(storedToken.userId);
-    if (!user || !user.is_active) {
-      throw new UnauthorizedException("User not found or inactive");
-    }
-
-    // Rotate: revoke old, generate new
-    const newRefreshToken = await this.generateRefreshToken(user.id);
-    const newTokenHash = this.hashToken(newRefreshToken);
-
-    storedToken.revokedAt = new Date();
-    storedToken.replacedByTokenHash = newTokenHash;
-    await this.refreshTokenRepository.save(storedToken);
-
-    const accessToken = await this.signAccessToken(
-      user.id,
-      user.email,
-      user.is_admin,
-    );
-
-    return {
-      access_token: accessToken,
-      refresh_token: newRefreshToken,
-      token_type: "Bearer",
-      expires_in: tokenConfig.accessTokenExpiresInSeconds,
-      user: {
-        id: user.id,
-        username: user.username,
-        email: user.email,
-        is_admin: user.is_admin,
-      },
-    };
+    return this.rotateTokenAndIssueAuthResponse(storedToken);
   }
 
   async revokeRefreshToken(rawRefreshToken: string): Promise<void> {
@@ -213,6 +185,84 @@ export class AuthService {
   }
 
   // --- Private helpers ---
+
+  private async tryRecoverFromRecentRotation(
+    revokedToken: RefreshToken,
+  ): Promise<AuthTokenResponse | null> {
+    const now = Date.now();
+    const revokedAtMs = revokedToken.revokedAt.getTime();
+    const elapsedMs = now - revokedAtMs;
+    const withinGracePeriod =
+      elapsedMs >= 0 && elapsedMs <= AuthService.tokenReuseGracePeriodMs;
+
+    if (!withinGracePeriod || !revokedToken.replacedByTokenHash) {
+      return null;
+    }
+
+    const replacementToken = await this.refreshTokenRepository.findOne({
+      where: { tokenHash: revokedToken.replacedByTokenHash },
+    });
+
+    if (!replacementToken) {
+      return null;
+    }
+
+    if (replacementToken.userId !== revokedToken.userId) {
+      return null;
+    }
+
+    if (replacementToken.revokedAt) {
+      return null;
+    }
+
+    if (replacementToken.expiresAt < new Date()) {
+      return null;
+    }
+
+    return this.rotateTokenAndIssueAuthResponse(replacementToken);
+  }
+
+  private async rotateTokenAndIssueAuthResponse(
+    tokenToRotate: RefreshToken,
+  ): Promise<AuthTokenResponse> {
+    // Check expiration
+    if (tokenToRotate.expiresAt < new Date()) {
+      throw new UnauthorizedException("Refresh token expired");
+    }
+
+    // Verify user still exists and is active
+    const user = await this.usersService.findById(tokenToRotate.userId);
+    if (!user || !user.is_active) {
+      throw new UnauthorizedException("User not found or inactive");
+    }
+
+    // Rotate: revoke old, generate new
+    const newRefreshToken = await this.generateRefreshToken(user.id);
+    const newTokenHash = this.hashToken(newRefreshToken);
+
+    tokenToRotate.revokedAt = new Date();
+    tokenToRotate.replacedByTokenHash = newTokenHash;
+    await this.refreshTokenRepository.save(tokenToRotate);
+
+    const accessToken = await this.signAccessToken(
+      user.id,
+      user.email,
+      user.is_admin,
+    );
+
+    return {
+      access_token: accessToken,
+      refresh_token: newRefreshToken,
+      token_type: "Bearer",
+      expires_in: tokenConfig.accessTokenExpiresInSeconds,
+      user: {
+        id: user.id,
+        username: user.username,
+        email: user.email,
+        is_admin: user.is_admin,
+      },
+    };
+  }
 
   private async signAccessToken(
     userId: number,
