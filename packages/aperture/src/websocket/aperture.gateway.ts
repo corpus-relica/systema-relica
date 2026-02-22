@@ -287,13 +287,14 @@ export class ApertureGateway extends BaseGateway {
 
         await this.environmentService.clearFacts(environmentId, userId);
 
-        // Broadcast to all clients - matches FactsUnloadedEventSchema
-        this.server.emit("aperture.facts/unloaded", {
+        // Broadcast unload event with canonical payload shape.
+        // Environment IDs are UUIDs, so avoid numeric coercion.
+        this.broadcastFactsUnloaded(
           factUids,
-          modelUids: [],
-          userId: Number(userId),
-          environmentId: Number(environmentId),
-        });
+          [],
+          Number(userId),
+          environment.id,
+        );
 
         return { factUids };
       },
