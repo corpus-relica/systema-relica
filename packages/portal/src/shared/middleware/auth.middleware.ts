@@ -11,6 +11,8 @@ export interface AuthenticatedRequest extends Request {
     userId: string;
     jwt: string;
     isAdmin?: boolean;
+    visibleCollections?: number[];
+    defaultCollectionId?: number | null;
   };
 }
 

@@ -345,8 +345,8 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     return this.sendRequestMessage(SearchActions.GENERAL, payload);
   }
 
-  async searchUid(uid: string): Promise<any> {
-    const payload = { uid };
+  async searchUid(uid: string, visibleCollections?: number[]): Promise<any> {
+    const payload = { uid, visibleCollections };
     return this.sendRequestMessage(SearchActions.UID, payload);
   }
 

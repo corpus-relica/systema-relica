@@ -1,4 +1,10 @@
-import { Controller, Get, Query, BadRequestException } from "@nestjs/common";
+import {
+  BadRequestException,
+  Controller,
+  Get,
+  Query,
+  UseInterceptors,
+} from "@nestjs/common";
 import {
   ApiTags,
   ApiOperation,
@@ -8,6 +14,8 @@ import {
 } from "@nestjs/swagger";
 import { SearchService } from "./search.service";
 import { User } from "../shared/decorators/user.decorator";
+import { CollectionScopeInterceptor } from "../shared/interceptors/collection-scope.interceptor";
+import { AuthenticatedRequest } from "../shared/middleware/auth.middleware";
 
 @ApiTags("Search")
 @Controller()
@@ -17,9 +25,6 @@ export class SearchController {
   @Get("generalSearch/text")
   @ApiOperation({ summary: "Search entities by text" })
   @ApiBearerAuth()
-  // @ApiQuery({ name: 'query', description: 'Text to search for', required: true })
-  // @ApiQuery({ name: 'limit', description: 'Maximum number of results', required: false })
-  // @ApiQuery({ name: 'offset', description: 'Offset for pagination', required: false })
   @ApiQuery({
     name: "searchTerm",
     description: "Text to search for",
@@ -49,12 +54,13 @@ export class SearchController {
     status: 200,
     description: "Search results retrieved successfully",
   })
+  @UseInterceptors(CollectionScopeInterceptor)
   async searchText(
-    @User() user: any,
+    @User() user: AuthenticatedRequest["user"],
     @Query("searchTerm") searchTerm: string,
-    @Query("collectionUID") collectionUID?: number,
-    @Query("page") page?: number,
-    @Query("pageSize") pageSize?: number,
+    @Query("collectionUID") collectionUID?: number | string,
+    @Query("page") page?: number | string,
+    @Query("pageSize") pageSize?: number | string,
     @Query("filter") searchFilter?: string,
   ) {
     try {
@@ -62,15 +68,31 @@ export class SearchController {
         throw new BadRequestException("query parameter is required");
       }
 
-      const limitNum = pageSize ? pageSize : 10; // Default to 10 if not provided
-      const offsetNum = page ? page : 0; // Default to 0 if not provided
+      const visibleCollections = (user?.visibleCollections || [])
+        .map((uid) => Number(uid))
+        .filter((uid) => Number.isFinite(uid));
+      const requestedCollectionUid =
+        collectionUID !== undefined ? Number(collectionUID) : null;
+      const scopedCollectionUid =
+        requestedCollectionUid != null &&
+        Number.isFinite(requestedCollectionUid) &&
+        visibleCollections.includes(requestedCollectionUid)
+          ? requestedCollectionUid
+          : undefined;
+
+      const pageSizeNum = pageSize !== undefined ? Number(pageSize) : NaN;
+      const pageNum = page !== undefined ? Number(page) : NaN;
+      const limitNum =
+        Number.isFinite(pageSizeNum) && pageSizeNum > 0 ? pageSizeNum : 10;
+      const safePageNum = Number.isFinite(pageNum) && pageNum > 0 ? pageNum : 1;
 
       const results = await this.searchService.searchText(
         searchTerm,
-        collectionUID,
+        scopedCollectionUid,
         limitNum,
-        offsetNum,
+        safePageNum,
         searchFilter,
+        visibleCollections,
       );
       return results;
     } catch (error) {
@@ -86,13 +108,21 @@ export class SearchController {
   @ApiBearerAuth()
   @ApiQuery({ name: "uid", description: "UID to search for", required: true })
   @ApiResponse({ status: 200, description: "Entity found successfully" })
-  async searchByUid(@User() user: any, @Query("uid") uid: string) {
+  @UseInterceptors(CollectionScopeInterceptor)
+  async searchByUid(
+    @User() user: AuthenticatedRequest["user"],
+    @Query("uid") uid: string,
+  ) {
     try {
       if (!uid) {
         throw new BadRequestException("uid parameter is required");
       }
 
-      const entity = await this.searchService.searchUid(uid);
+      const visibleCollections = (user?.visibleCollections || [])
+        .map((collectionUid) => Number(collectionUid))
+        .filter((collectionUid) => Number.isFinite(collectionUid));
+
+      const entity = await this.searchService.searchUid(uid, visibleCollections);
 
       return {
         success: true,

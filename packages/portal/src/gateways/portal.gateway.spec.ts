@@ -7,6 +7,7 @@ import { ApertureWebSocketClientService } from "../shared/services/aperture-webs
 import { ShutterRestClientService } from "../shared/services/shutter-rest-client.service";
 import { NousWebSocketClientService } from "../shared/services/nous-websocket-client.service";
 import { PrismWebSocketClientService } from "../shared/services/prism-websocket-client.service";
+import { CollectionScopeService } from "../shared/services/collection-scope.service";
 
 type Mocked<T> = {
   [K in keyof T]?: jest.Mock;
@@ -21,6 +22,7 @@ describe("PortalGateway", () => {
   let prismClient: Mocked<PrismWebSocketClientService>;
   let archivistClient: Mocked<ArchivistSocketClient>;
   let clarityClient: Mocked<ClaritySocketClient>;
+  let collectionScopeService: Mocked<CollectionScopeService>;
 
   const createClient = (id = "socket-1") => ({
     id,
@@ -84,6 +86,13 @@ describe("PortalGateway", () => {
       persistFacts: jest.fn().mockResolvedValue({ success: true }),
     };
 
+    collectionScopeService = {
+      resolveForJwt: jest.fn().mockResolvedValue({
+        visibleCollections: [11, 22, 33],
+        defaultCollectionId: 11,
+      }),
+    };
+
     gateway = new PortalGateway(
       apertureClient as any,
       shutterClient as any,
@@ -91,6 +100,7 @@ describe("PortalGateway", () => {
       prismClient as any,
       archivistClient as any,
       clarityClient as any,
+      collectionScopeService as any,
     );
 
     gateway.server = {} as any;
@@ -106,9 +116,9 @@ describe("PortalGateway", () => {
 
   it("fails closed on auth when visible collections cannot be resolved", async () => {
     const client = createClient("socket-auth-fail");
-    (
-      archivistClient.getPublicCollectionUids as jest.Mock
-    ).mockRejectedValueOnce(new Error("archivist down"));
+    (collectionScopeService.resolveForJwt as jest.Mock).mockRejectedValueOnce(
+      new Error("archivist down"),
+    );
 
     const response = await gateway.handleAuth(
       client as any,
