@@ -218,6 +218,7 @@ export class EnvironmentService {
     userId: number,
     environmentId: string,
     uid: number,
+    visibleCollections?: number[],
   ): Promise<{
     success: boolean;
     facts?: any[];
@@ -226,7 +227,7 @@ export class EnvironmentService {
   }> {
     try {
       console.log("EnvironmentService.loadAllRelatedFacts", uid);
-      const result = await this.archivistClient.getAllRelated(uid);
+      const result = await this.archivistClient.getAllRelated(uid, visibleCollections);
       const environment = await this.findOne(environmentId, userId.toString());
       const oldFacts = environment.facts;
       const facts = result;

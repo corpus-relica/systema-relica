@@ -15,6 +15,7 @@ export const SpecializationFactGetRequestSchema = z.object({
 export const SpecializationHierarchyGetRequestSchema = z.object({
   uid: z.number(),
   userId: z.number().optional(),
+  visibleCollections: z.array(z.number()).optional(),
 });
 
 // Response schemas

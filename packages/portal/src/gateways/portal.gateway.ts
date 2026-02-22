@@ -461,10 +461,12 @@ export class PortalGateway extends BaseGateway {
         }
 
         const clientData = this.requireAuth(client);
+        const visibleCollections = this.requireVisibleCollections(clientData);
 
         const result = await this.apertureClient.loadSpecializationHierarchy(
           payload.uid.toString(),
           clientData.userId,
+          visibleCollections,
         );
 
         if (!result) {
@@ -566,11 +568,13 @@ export class PortalGateway extends BaseGateway {
     return this.handleMessage(
       async (payload) => {
         const clientData = this.requireAuth(client);
+        const visibleCollections = this.requireVisibleCollections(clientData);
 
         const result = await this.apertureClient.loadAllRelatedFacts(
           Number(clientData.userId),
           clientData.environmentId,
           payload.uid,
+          visibleCollections,
         );
         return result;
       },
@@ -860,11 +864,13 @@ export class PortalGateway extends BaseGateway {
         }
 
         const clientData = this.requireAuth(client);
+        const visibleCollections = this.requireVisibleCollections(clientData);
 
         // Call Aperture service to get specialization hierarchy
         const result = await this.apertureClient.loadSpecializationHierarchy(
           payload.uid.toString(),
           clientData.userId,
+          visibleCollections,
         );
 
         if (!result) {

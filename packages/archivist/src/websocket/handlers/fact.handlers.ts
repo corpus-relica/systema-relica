@@ -358,10 +358,10 @@ export class FactHandlers {
   }
 
   async handleGetSpecializationHierarchy(
-    data: FactUidQueryMessage,
+    data: FactUidQueryMessage & { visibleCollections?: number[] },
     client: Socket,
   ) {
-    return await this.gellishBaseService.getSpecializationHierarchy(data.uid);
+    return await this.gellishBaseService.getSpecializationHierarchy(data.uid, data.visibleCollections);
   }
 
   async handleGetSH(data: FactUidQueryMessage, client: Socket) {

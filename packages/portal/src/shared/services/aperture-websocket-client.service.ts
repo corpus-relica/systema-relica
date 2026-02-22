@@ -199,10 +199,12 @@ export class ApertureWebSocketClientService implements OnModuleInit {
     return result.data || result;
   }
 
-  async loadSpecializationHierarchy(uid: string, userId: string): Promise<any> {
+  async loadSpecializationHierarchy(uid: string, userId: string, visibleCollections?: number[]): Promise<any> {
     const result = await this.apertureClient.loadSpecializationHierarchy(
       Number(userId),
       Number(uid),
+      undefined,
+      visibleCollections,
     );
     if (!result.success && result.error) {
       throw new Error(
@@ -232,11 +234,13 @@ export class ApertureWebSocketClientService implements OnModuleInit {
     userId: number,
     environmentId: string,
     uid: number,
+    visibleCollections?: number[],
   ): Promise<any> {
     const result = await this.apertureClient.loadAllRelatedFacts(
       Number(userId),
       environmentId,
       Number(uid),
+      visibleCollections,
     );
     if (!result.success && result.error) {
       throw new Error(result.error.message || "Failed to load related facts");

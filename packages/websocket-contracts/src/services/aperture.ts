@@ -115,6 +115,7 @@ export const SpecializationLoadFactRequestSchema =
 export const SpecializationLoadRequestSchema =
   BaseEnvironmentPayloadSchema.extend({
     uid: z.number(),
+    visibleCollections: z.array(z.number()).optional(),
   });
 
 // Entity Operations

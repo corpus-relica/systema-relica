@@ -538,12 +538,12 @@ export class ApertureGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        const { userId, environmentId, uid } = payload;
+        const { userId, environmentId, uid, visibleCollections } = payload;
 
         // Get specialization hierarchy from Archivist
         const result = await this.archivistClient.getSpecializationHierarchy(
-          // userId,
           uid,
+          visibleCollections,
         );
 
         // Get environment
@@ -868,6 +868,7 @@ export class ApertureGateway extends BaseGateway {
           payload.userId,
           payload.environmentId,
           payload.uid,
+          payload.visibleCollections,
         );
 
         // Broadcast facts loaded event

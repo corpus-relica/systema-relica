@@ -172,12 +172,14 @@ export class ApertureSocketClient extends BaseWebSocketClient {
   async loadSpecializationHierarchy(
     userId: number,
     uid: number,
-    environmentId?: number
+    environmentId?: number,
+    visibleCollections?: number[]
   ): Promise<any> {
     const payload = {
       userId,
       uid,
       environmentId,
+      visibleCollections,
     };
     return this.sendRequestMessage(
       ApertureActions.SPECIALIZATION_LOAD,
@@ -389,12 +391,14 @@ export class ApertureSocketClient extends BaseWebSocketClient {
   async loadAllRelatedFacts(
     userId: number,
     environmentId: string,
-    uid: number
+    uid: number,
+    visibleCollections?: number[]
   ): Promise<any> {
     const payload = {
       userId,
       uid,
       environmentId,
+      visibleCollections,
     };
     return this.sendRequestMessage(
       ApertureActions.LOAD_ALL_RELATED_FACTS,

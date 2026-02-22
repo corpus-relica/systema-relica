@@ -84,28 +84,12 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     return this.sendRequestMessage(FactActions.GET_SUPERTYPES, payload);
   }
 
-  async getSpecializationHierarchy(uid: number): Promise<any> {
-    // Support both signatures:
-    // getSpecializationHierarchy(uid: number) - original
-    // getSpecializationHierarchy(userId: number, uid: number) - Aperture style
-    // Aperture-style call with userId
-
-    const payload = { uid };
-    console.log("Fetching specialization hierarchy with payload:", payload);
+  async getSpecializationHierarchy(uid: number, visibleCollections?: number[]): Promise<any> {
+    const payload = { uid, visibleCollections };
     return this.sendRequestMessage(
       SpecializationActions.SPECIALIZATION_HIERARCHY_GET,
       payload
     );
-
-    // } else {
-    //   // Original style call with just uid
-    //   const payload = { uid: uidOrUserId };
-    //   console.log(
-    //     "Fetching specialization hierarchy with payload XXXXXXXX:",
-    //     payload
-    //   );
-    //   return this.sendRequestMessage(FactActions.GET_SUPERTYPES, payload);
-    // }
   }
 
   async getSpecializationFact(userId: number, uid: number): Promise<any> {
@@ -437,8 +421,8 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
   // SPECIALIZED OPERATIONS (from Aperture implementation)
   // ======================================================
 
-  async getAllRelated(uid: number): Promise<any> {
-    const payload = { uid };
+  async getAllRelated(uid: number, visibleCollections?: number[]): Promise<any> {
+    const payload = { uid, visibleCollections };
     return this.sendRequestMessage(FactActions.GET_ALL_RELATED, payload);
   }
 

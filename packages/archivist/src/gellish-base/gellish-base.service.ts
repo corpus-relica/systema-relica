@@ -28,8 +28,8 @@ export class GellishBaseService {
   // Read Operations
   ////////////////////////////////////////////////////////////////////////////////
 
-  getSpecializationHierarchy = async (uid: number) => {
-    const classFact = await this.getClassificationFact(uid);
+  getSpecializationHierarchy = async (uid: number, visibleCollections?: number[]) => {
+    const classFact = await this.getClassificationFact(uid, visibleCollections);
 
     if (classFact.length > 0) {
       uid = classFact[0].rh_object_uid;
@@ -42,7 +42,7 @@ export class GellishBaseService {
 
     const facts = await lineage.reduce(async (accPromise, uid) => {
       const acc = await accPromise;
-      const specFacts = await this.getSpecializationFact(uid);
+      const specFacts = await this.getSpecializationFact(uid, visibleCollections);
       return acc.concat(specFacts);
     }, Promise.resolve([]));
 
@@ -119,14 +119,28 @@ export class GellishBaseService {
       .filter((entity) => entity !== undefined);
   };
 
-  getSpecializationFact = async (uid: number) => {
-    const query = `
-      SELECT * FROM facts
-      WHERE lh_object_uid = $1
-      AND rel_type_uid = 1146
-    `;
+  getSpecializationFact = async (uid: number, visibleCollections?: number[]) => {
+    let query: string;
+    let params: any[];
 
-    const result = await this.graphService.execQuery(query, [uid]);
+    if (visibleCollections && visibleCollections.length > 0) {
+      query = `
+        SELECT * FROM facts
+        WHERE lh_object_uid = $1
+        AND rel_type_uid = 1146
+        AND (collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
+      `;
+      params = [uid, visibleCollections];
+    } else {
+      query = `
+        SELECT * FROM facts
+        WHERE lh_object_uid = $1
+        AND rel_type_uid = 1146
+      `;
+      params = [uid];
+    }
+
+    const result = await this.graphService.execQuery(query, params);
 
     if (result.length === 0) {
       return [];
@@ -191,14 +205,28 @@ export class GellishBaseService {
     return result;
   };
 
-  getClassificationFact = async (uid: number) => {
-    const query = `
-      SELECT * FROM facts
-      WHERE lh_object_uid = $1
-      AND rel_type_uid = 1225
-    `;
+  getClassificationFact = async (uid: number, visibleCollections?: number[]) => {
+    let query: string;
+    let params: any[];
 
-    const result = await this.graphService.execQuery(query, [uid]);
+    if (visibleCollections && visibleCollections.length > 0) {
+      query = `
+        SELECT * FROM facts
+        WHERE lh_object_uid = $1
+        AND rel_type_uid = 1225
+        AND (collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
+      `;
+      params = [uid, visibleCollections];
+    } else {
+      query = `
+        SELECT * FROM facts
+        WHERE lh_object_uid = $1
+        AND rel_type_uid = 1225
+      `;
+      params = [uid];
+    }
+
+    const result = await this.graphService.execQuery(query, params);
 
     if (result.length === 0) {
       return [];
