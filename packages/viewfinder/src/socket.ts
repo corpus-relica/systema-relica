@@ -306,11 +306,57 @@ class PortalWebSocketClient extends EventEmitter {
   }
 
   /**
-   * Update the cached JWT token after a refresh.
-   * Called by authFetch when tokens are refreshed on 401.
+   * Re-authenticate the existing socket session with a refreshed JWT.
+   * If not connected or not yet authenticated, cache token only.
    */
-  updateJwtToken(newToken: string) {
+  async reauthenticate(newToken: string): Promise<void> {
     this.jwtToken = newToken;
+
+    if (!this.socket?.connected || !this.isAuthenticated) {
+      return;
+    }
+
+    const authMessage = {
+      id: Math.random().toString(36).substr(2, 9),
+      type: "auth",
+      payload: { jwt: this.jwtToken },
+    };
+
+    await new Promise<void>((resolve, reject) => {
+      const timeoutId = window.setTimeout(() => {
+        this.isAuthenticated = false;
+        this.socketToken = null;
+        this.clientId = null;
+        this.emit(
+          "authenticationFailed",
+          "Socket.IO re-authentication timed out",
+        );
+        reject(new Error("Socket.IO re-authentication timed out"));
+      }, 10000);
+
+      this.socket?.emit("auth", authMessage, (response: any) => {
+        clearTimeout(timeoutId);
+
+        if (response?.success && response?.data?.token) {
+          this.socketToken = response.data.token;
+          this.clientId = response.data.clientID;
+          this.isAuthenticated = true;
+          this.emit("system:clientRegistered", response.data);
+          resolve();
+          return;
+        }
+
+        this.isAuthenticated = false;
+        this.socketToken = null;
+        this.clientId = null;
+        const errorMessage =
+          response?.error?.message ||
+          response?.error ||
+          "Socket.IO re-authentication failed";
+        this.emit("authenticationFailed", errorMessage);
+        reject(new Error(errorMessage));
+      });
+    });
   }
 
   private scheduleReconnect() {

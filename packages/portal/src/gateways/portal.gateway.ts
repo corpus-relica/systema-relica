@@ -1,4 +1,8 @@
-import { ForbiddenException, Injectable, ServiceUnavailableException } from "@nestjs/common";
+import {
+  ForbiddenException,
+  Injectable,
+  ServiceUnavailableException,
+} from "@nestjs/common";
 import {
   ConnectedSocket,
   MessageBody,
@@ -98,6 +102,23 @@ export class PortalGateway extends BaseGateway {
   }
 
   protected onClientDisconnect(client: Socket): void {
+    this.cleanupClientState(client);
+  }
+
+  private cleanupClientState(client: Socket): void {
+    const existingClient = this.connectedClients.get(client.id);
+    if (!existingClient) {
+      return;
+    }
+
+    if (existingClient.environmentId) {
+      client.leave(`env:${existingClient.environmentId}`);
+    }
+
+    if (existingClient.socketToken) {
+      this.socketTokens.delete(existingClient.socketToken);
+    }
+
     this.connectedClients.delete(client.id);
   }
 
@@ -199,6 +220,8 @@ export class PortalGateway extends BaseGateway {
         if (!jwt) {
           throw WebSocketErrors.badRequest("JWT is required");
         }
+
+        this.cleanupClientState(client);
 
         const authResult = await this.validateJWT(jwt);
         if (!authResult) {

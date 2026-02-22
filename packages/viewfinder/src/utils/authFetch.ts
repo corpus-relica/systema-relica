@@ -54,7 +54,7 @@ async function syncTokensLocally(
   // Notify WebSocket client of new token (if available)
   try {
     const { portalWs } = await import("../socket");
-    portalWs.updateJwtToken(accessToken);
+    await portalWs.reauthenticate(accessToken);
   } catch {
     // socket module may not be loaded yet
   }

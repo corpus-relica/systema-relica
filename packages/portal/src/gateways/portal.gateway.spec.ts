@@ -27,6 +27,8 @@ describe("PortalGateway", () => {
   const createClient = (id = "socket-1") => ({
     id,
     emit: jest.fn(),
+    join: jest.fn(),
+    leave: jest.fn(),
     broadcast: { emit: jest.fn() },
   });
 
@@ -52,6 +54,7 @@ describe("PortalGateway", () => {
   beforeEach(() => {
     apertureClient = {
       setPortalGateway: jest.fn(),
+      getEnvironment: jest.fn().mockResolvedValue({ id: 12 }),
     };
 
     shutterClient = {
@@ -130,6 +133,145 @@ describe("PortalGateway", () => {
       "Failed to resolve collection visibility for session",
     );
     expect((gateway as any).connectedClients.has(client.id)).toBe(false);
+  });
+
+  it("re-auth leaves old env room and joins new room", async () => {
+    const client = createClient("socket-reauth-rooms");
+
+    (gateway as any).connectedClients.set(client.id, {
+      userId: "7",
+      environmentId: "12",
+      socketToken: "old-socket-token",
+      socket: client,
+      visibleCollections: [11],
+      defaultCollectionId: 11,
+    });
+    (gateway as any).socketTokens.set("old-socket-token", {
+      userId: "7",
+      createdAt: Date.now(),
+    });
+
+    (collectionScopeService.resolveForJwt as jest.Mock).mockResolvedValueOnce({
+      visibleCollections: [44, 55],
+      defaultCollectionId: 44,
+    });
+    (apertureClient.getEnvironment as jest.Mock).mockResolvedValueOnce({
+      id: 99,
+    });
+
+    const response = await gateway.handleAuth(
+      client as any,
+      createMessage({ jwt: "jwt-token" }, "auth-reauth-rooms", "auth"),
+    );
+
+    expect(response.success).toBe(true);
+    expect(client.leave).toHaveBeenCalledWith("env:12");
+    expect(client.join).toHaveBeenCalledWith("env:99");
+  });
+
+  it("removes old socket token and stores a new one on re-auth", async () => {
+    const client = createClient("socket-reauth-token");
+
+    (gateway as any).connectedClients.set(client.id, {
+      userId: "7",
+      environmentId: "12",
+      socketToken: "old-socket-token",
+      socket: client,
+      visibleCollections: [11],
+      defaultCollectionId: 11,
+    });
+    (gateway as any).socketTokens.set("old-socket-token", {
+      userId: "7",
+      createdAt: Date.now(),
+    });
+
+    (collectionScopeService.resolveForJwt as jest.Mock).mockResolvedValueOnce({
+      visibleCollections: [11, 22],
+      defaultCollectionId: 11,
+    });
+    (apertureClient.getEnvironment as jest.Mock).mockResolvedValueOnce({
+      id: 12,
+    });
+
+    const response = await gateway.handleAuth(
+      client as any,
+      createMessage({ jwt: "jwt-token" }, "auth-reauth-token", "auth"),
+    );
+    const newToken = (response.data as { token?: string } | undefined)?.token;
+
+    expect(response.success).toBe(true);
+    expect((gateway as any).socketTokens.has("old-socket-token")).toBe(false);
+    expect(newToken).toBeDefined();
+    expect(newToken).not.toBe("old-socket-token");
+    expect((gateway as any).socketTokens.has(newToken)).toBe(true);
+  });
+
+  it("refreshes visibleCollections and defaultCollectionId on re-auth", async () => {
+    const client = createClient("socket-reauth-collections");
+
+    (gateway as any).connectedClients.set(client.id, {
+      userId: "7",
+      environmentId: "12",
+      socketToken: "old-socket-token",
+      socket: client,
+      visibleCollections: [1, 2],
+      defaultCollectionId: 1,
+    });
+    (gateway as any).socketTokens.set("old-socket-token", {
+      userId: "7",
+      createdAt: Date.now(),
+    });
+
+    (collectionScopeService.resolveForJwt as jest.Mock).mockResolvedValueOnce({
+      visibleCollections: [777, 888],
+      defaultCollectionId: 777,
+    });
+    (apertureClient.getEnvironment as jest.Mock).mockResolvedValueOnce({
+      id: 13,
+    });
+
+    const response = await gateway.handleAuth(
+      client as any,
+      createMessage({ jwt: "jwt-token" }, "auth-reauth-collections", "auth"),
+    );
+
+    expect(response.success).toBe(true);
+    const refreshedClient = (gateway as any).connectedClients.get(client.id);
+    expect(refreshedClient?.visibleCollections).toEqual([777, 888]);
+    expect(refreshedClient?.defaultCollectionId).toBe(777);
+  });
+
+  it("failed re-auth leaves client unauthenticated (fail closed)", async () => {
+    const client = createClient("socket-reauth-fail");
+
+    (gateway as any).connectedClients.set(client.id, {
+      userId: "7",
+      environmentId: "12",
+      socketToken: "old-socket-token",
+      socket: client,
+      visibleCollections: [11],
+      defaultCollectionId: 11,
+    });
+    (gateway as any).socketTokens.set("old-socket-token", {
+      userId: "7",
+      createdAt: Date.now(),
+    });
+
+    (shutterClient.validateToken as jest.Mock).mockResolvedValueOnce({
+      valid: false,
+      user: null,
+    });
+
+    const response = await gateway.handleAuth(
+      client as any,
+      createMessage({ jwt: "bad-jwt" }, "auth-reauth-fail", "auth"),
+    );
+
+    expect(response.success).toBe(false);
+    expect(response.error).toContain("Invalid JWT");
+    expect(client.leave).toHaveBeenCalledWith("env:12");
+    expect((gateway as any).connectedClients.has(client.id)).toBe(false);
+    expect((gateway as any).socketTokens.has("old-socket-token")).toBe(false);
   });
 
   it("injects resolved visible collections into execute-query requests", async () => {
