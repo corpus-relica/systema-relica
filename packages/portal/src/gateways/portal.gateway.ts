@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { ForbiddenException, Injectable, ServiceUnavailableException } from "@nestjs/common";
 import {
   ConnectedSocket,
   MessageBody,
@@ -40,6 +40,7 @@ import { Server, Socket } from "socket.io";
 import { ApertureWebSocketClientService } from "../shared/services/aperture-websocket-client.service";
 import { NousWebSocketClientService } from "../shared/services/nous-websocket-client.service";
 import { PrismWebSocketClientService } from "../shared/services/prism-websocket-client.service";
+import { CollectionScopeService } from "../shared/services/collection-scope.service";
 import { ShutterRestClientService } from "../shared/services/shutter-rest-client.service";
 
 interface ConnectedClient {
@@ -78,6 +79,7 @@ export class PortalGateway extends BaseGateway {
     private readonly prismClient: PrismWebSocketClientService,
     private readonly archivistClient: ArchivistSocketClient,
     private readonly clarityClient: ClaritySocketClient,
+    private readonly collectionScopeService: CollectionScopeService,
   ) {
     super("Portal");
     // Set up the broadcast forwarding after initialization
@@ -183,55 +185,6 @@ export class PortalGateway extends BaseGateway {
     fact.collection_uid = collectionUid;
   }
 
-  private async resolveVisibleCollections(jwt: string): Promise<{
-    visibleCollections: number[];
-    defaultCollectionId: number | null;
-  }> {
-    // Fetch user settings and public collections in parallel.
-    let userSettings: { default_collection_id: number | null } | null = null;
-    let pubColls: number[] = [];
-
-    try {
-      [userSettings, pubColls] = await Promise.all([
-        this.shutterClient.getUserSettings(jwt),
-        this.archivistClient.getPublicCollectionUids(),
-      ]);
-    } catch (error) {
-      this.logger.error("Failed to resolve visible collections", error);
-      throw WebSocketErrors.serviceUnavailable(
-        "Failed to resolve collection visibility for session",
-      );
-    }
-
-    const parsedDefaultCollection =
-      userSettings?.default_collection_id != null
-        ? Number(userSettings.default_collection_id)
-        : null;
-    const defaultCollectionId =
-      parsedDefaultCollection != null && Number.isFinite(parsedDefaultCollection)
-        ? parsedDefaultCollection
-        : null;
-    const publicCollections = (pubColls || [])
-      .map((uid) => Number(uid))
-      .filter((uid) => Number.isFinite(uid));
-
-    // Combine: personal collection + all public collections (deduplicated)
-    const visibleCollections = Array.from(
-      new Set([
-        ...(defaultCollectionId != null ? [defaultCollectionId] : []),
-        ...publicCollections,
-      ]),
-    );
-
-    if (visibleCollections.length === 0) {
-      throw WebSocketErrors.forbidden(
-        "No visible collections available for this user",
-      );
-    }
-
-    return { visibleCollections, defaultCollectionId };
-  }
-
   @SubscribeMessage("auth")
   async handleAuth(
     @ConnectedSocket() client: Socket,
@@ -250,8 +203,23 @@ export class PortalGateway extends BaseGateway {
         }
 
         // Resolve visible collections for this session
-        const { visibleCollections, defaultCollectionId } =
-          await this.resolveVisibleCollections(jwt);
+        let visibleCollections: number[] = [];
+        let defaultCollectionId: number | null = null;
+        try {
+          ({ visibleCollections, defaultCollectionId } =
+            await this.collectionScopeService.resolveForJwt(jwt));
+        } catch (error) {
+          if (error instanceof ForbiddenException) {
+            throw WebSocketErrors.forbidden(error.message);
+          }
+          if (error instanceof ServiceUnavailableException) {
+            throw WebSocketErrors.serviceUnavailable(error.message);
+          }
+          this.logger.error("Failed to resolve visible collections", error);
+          throw WebSocketErrors.serviceUnavailable(
+            "Failed to resolve collection visibility for session",
+          );
+        }
 
         // Resolve user's default environment and join Socket.IO room
         let environmentId: string | undefined;

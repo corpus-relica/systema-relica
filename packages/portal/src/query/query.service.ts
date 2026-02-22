@@ -28,10 +28,25 @@ export class QueryService {
 
   constructor(private readonly archivistClient: ArchivistSocketClient) {}
 
-  async executeQuery(query: string, options?: QueryExecuteOptions) {
+  async executeQuery(
+    query: string,
+    options?: QueryExecuteOptions,
+    visibleCollections?: number[],
+  ) {
     try {
       this.logger.debug(`Executing GEL query: ${query.substring(0, 100)}...`);
-      return await this.archivistClient.executeQuery(query, options);
+      const scopedCollections = (visibleCollections || []).filter((uid) =>
+        Number.isFinite(uid),
+      );
+      const scopedOptions: QueryExecuteOptions = {
+        ...(options || {}),
+        filterOptions: {
+          ...(options?.filterOptions || {}),
+          collections: scopedCollections,
+        },
+      };
+
+      return await this.archivistClient.executeQuery(query, scopedOptions);
     } catch (error) {
       this.logger.error(`Failed to execute GEL query:`, error);
       throw error;

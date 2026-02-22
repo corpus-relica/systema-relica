@@ -1,4 +1,10 @@
-import { Controller, Post, Body, BadRequestException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Post,
+  UseInterceptors,
+} from '@nestjs/common';
 import {
   ApiTags,
   ApiOperation,
@@ -8,6 +14,8 @@ import {
 } from '@nestjs/swagger';
 import { QueryService, QueryExecuteOptions } from './query.service';
 import { User } from '../shared/decorators/user.decorator';
+import { CollectionScopeInterceptor } from '../shared/interceptors/collection-scope.interceptor';
+import { AuthenticatedRequest } from '../shared/middleware/auth.middleware';
 import {
   ExecuteQueryDto,
   ValidateQueryDto,
@@ -71,8 +79,9 @@ Optionally filter results by text search on name fields:
   })
   @ApiResponse({ status: 400, description: 'Invalid query syntax' })
   @ApiResponse({ status: 500, description: 'Query execution failed' })
+  @UseInterceptors(CollectionScopeInterceptor)
   async executeQuery(
-    @User() _user: any,
+    @User() user: AuthenticatedRequest['user'],
     @Body() body: ExecuteQueryDto,
   ): Promise<QueryExecuteResponseDto> {
     try {
@@ -86,7 +95,14 @@ Optionally filter results by text search on name fields:
         filterOptions: body.filterOptions,
       };
 
-      const results = await this.queryService.executeQuery(body.query, options);
+      const visibleCollections = (user?.visibleCollections || [])
+        .map((uid) => Number(uid))
+        .filter((uid) => Number.isFinite(uid));
+      const results = await this.queryService.executeQuery(
+        body.query,
+        options,
+        visibleCollections,
+      );
 
       return {
         success: true,

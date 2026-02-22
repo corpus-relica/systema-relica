@@ -12,7 +12,8 @@ export class SearchService {
     collectionUID?: number,
     limit?: number,
     offset?: number,
-    filter?: string
+    filter?: string,
+    visibleCollections?: number[],
   ) {
     try {
       return await this.archivistClient.searchText(
@@ -20,7 +21,8 @@ export class SearchService {
         collectionUID,
         limit,
         offset,
-        filter
+        filter,
+        visibleCollections,
       );
     } catch (error) {
       this.logger.error(
@@ -31,9 +33,9 @@ export class SearchService {
     }
   }
 
-  async searchUid(uid: string) {
+  async searchUid(uid: string, visibleCollections?: number[]) {
     try {
-      return await this.archivistClient.searchUid(uid);
+      return await this.archivistClient.searchUid(uid, visibleCollections);
     } catch (error) {
       this.logger.error(`Failed to search for UID '${uid}':`, error);
       throw error;
