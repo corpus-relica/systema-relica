@@ -180,7 +180,14 @@ export class BatchService {
     const lhObjUidIdx = "2";
     const rhObjUidIdx = "15";
     const relTypeUidIdx = "60";
-    const uidIndices = [factUidIdx, lhObjUidIdx, rhObjUidIdx, relTypeUidIdx];
+    const collectionUidIdx = "50";
+    const uidIndices = [
+      factUidIdx,
+      lhObjUidIdx,
+      rhObjUidIdx,
+      relTypeUidIdx,
+      collectionUidIdx,
+    ];
 
     let currentRow = { ...rowObject };
     let currentMap = {

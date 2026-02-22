@@ -166,6 +166,26 @@ describe('UID Resolution Unit Tests', () => {
       expect(resultRow[60]).toBe('1000000000');
       expect(resultMap.nextFreeUid).toBe(1000000001);
     });
+
+    it('should handle collection_uid column (index 50)', () => {
+      const resolveTempUids = (service as any).resolveTempUids.bind(service);
+
+      const uidMap: UidMap = {
+        entityMappings: {},
+        factMappings: {},
+        nextFreeUid: 1000000000,
+        nextFreeFactUid: 2000000000,
+      };
+
+      const row = Array(51).fill('value');
+      row[50] = '500';
+
+      const [resultMap, resultRow] = resolveTempUids(uidMap, row);
+
+      expect(resultMap.entityMappings[500]).toBe(1000000000);
+      expect(resultRow[50]).toBe('1000000000');
+      expect(resultMap.nextFreeUid).toBe(1000000001);
+    });
   });
 
   describe('UID Mapping Reuse', () => {

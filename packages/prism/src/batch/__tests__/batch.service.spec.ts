@@ -178,6 +178,27 @@ describe('BatchService', () => {
       expect(Object.keys(updatedMap.entityMappings)).toHaveLength(0);
       expect(Object.keys(updatedMap.factMappings)).toHaveLength(0);
     });
+
+    it('should remap temporary collection_uid values using entity UID mapping', () => {
+      const uidMap: UidMap = {
+        entityMappings: {},
+        factMappings: {},
+        nextFreeUid: 1000000000,
+        nextFreeFactUid: 2000000000,
+      };
+
+      const row: Record<string, string> = {
+        '1': '123',   // temp fact_uid
+        '50': '500',  // temp collection_uid
+      };
+
+      const [updatedMap, resolvedRow] = service['resolveTempUids'](uidMap, row);
+
+      expect(updatedMap.factMappings[123]).toBe(2000000000);
+      expect(updatedMap.entityMappings[500]).toBe(1000000000);
+      expect(resolvedRow['1']).toBe('2000000000');
+      expect(resolvedRow['50']).toBe('1000000000');
+    });
   });
 
   describe('Value Normalization', () => {
