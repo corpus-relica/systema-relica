@@ -1,12 +1,17 @@
 import { Injectable } from "@nestjs/common";
+import { ScopedTokenService } from "../shared/services/scoped-token.service";
 import { ShutterRestClientService } from "../shared/services/shutter-rest-client.service";
 
 @Injectable()
 export class AuthService {
-  constructor(private readonly shutterClient: ShutterRestClientService) {}
+  constructor(
+    private readonly shutterClient: ShutterRestClientService,
+    private readonly scopedTokenService: ScopedTokenService,
+  ) {}
 
   async authenticate(username: string, password: string) {
-    return this.shutterClient.authenticate(username, password);
+    const result = await this.shutterClient.authenticate(username, password);
+    return this.scopedTokenService.enrichAuthResponse(result);
   }
 
   async getGuestToken() {
@@ -18,7 +23,8 @@ export class AuthService {
   }
 
   async refreshToken(refreshToken: string) {
-    return this.shutterClient.refreshToken(refreshToken);
+    const result = await this.shutterClient.refreshToken(refreshToken);
+    return this.scopedTokenService.enrichAuthResponse(result);
   }
 
   async logout(accessToken: string, refreshToken?: string) {
