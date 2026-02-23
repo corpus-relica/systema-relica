@@ -68,7 +68,11 @@ export class PullService {
       const rows = await this.graphService.execQuery(query, [rootUid]);
       const normalizedRows = (rows as FactRow[])
         .map((row) => normalizeFactRow(row))
-        .filter((row) => scopedCollections.includes(Number(row.collection_uid)));
+        .filter(
+          (row) =>
+            row.collection_uid == null ||
+            scopedCollections.includes(Number(row.collection_uid)),
+        );
       indexed = indexFacts(normalizedRows);
     }
 
@@ -152,7 +156,7 @@ export class PullService {
       FROM facts f
       WHERE f.lh_object_uid = $1
         AND f.rel_type_uid = ANY($2::bigint[])
-        AND f.collection_uid = ANY($3::bigint[])
+        AND (f.collection_uid = ANY($3::bigint[]) OR f.collection_uid IS NULL)
       ORDER BY CASE f.rel_type_uid
         ${ROOT_REL_TYPE_PRIORITIES.map(
           ({ relTypeUid, priority }) => `WHEN ${relTypeUid} THEN ${priority}`,
