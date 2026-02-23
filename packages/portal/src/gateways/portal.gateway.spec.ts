@@ -81,6 +81,7 @@ describe("PortalGateway", () => {
       searchText: jest.fn().mockResolvedValue({ rows: [] }),
       getEntityCollections: jest.fn().mockResolvedValue([]),
       createFact: jest.fn().mockResolvedValue({ success: true }),
+      updateFact: jest.fn().mockResolvedValue({ success: true }),
       submitFact: jest.fn().mockResolvedValue({ success: true }),
       submitFactBatch: jest.fn().mockResolvedValue({ success: true }),
     };
@@ -293,11 +294,15 @@ describe("PortalGateway", () => {
     );
 
     expect(response.success).toBe(true);
-    expect(archivistClient.executeQuery).toHaveBeenCalledWith("select Fact", {
-      page: 1,
-      pageSize: 50,
-      filterOptions: { collections: [101, 202] },
-    });
+    expect(archivistClient.executeQuery).toHaveBeenCalledWith(
+      "select Fact",
+      [101, 202],
+      {
+        page: 1,
+        pageSize: 50,
+        filterOptions: { collections: [101, 202] },
+      },
+    );
   });
 
   it("blocks execute-query when session has no visible collections", async () => {
@@ -418,6 +423,137 @@ describe("PortalGateway", () => {
       "Write access denied for collection_uid 12",
     );
     expect(archivistClient.submitFactBatch).not.toHaveBeenCalled();
+  });
+
+  // =====================================================
+  // Task 5: handleFactUpdate enforcement tests
+  // =====================================================
+
+  it("blocks guest sessions from updating facts", async () => {
+    const client = createClient("socket-update-guest");
+    setConnectedClient(client, {
+      isGuest: true,
+      visibleCollections: [500],
+      defaultCollectionId: null,
+    });
+
+    const response = await gateway.handleFactUpdate(
+      client as any,
+      createMessage(
+        { fact_uid: 1, collection_uid: 500 },
+        "fact-update-guest",
+        "fact/update",
+      ),
+    );
+
+    expect(response.success).toBe(false);
+    expect(response.error).toContain("Guest sessions cannot write facts");
+    expect(archivistClient.updateFact).not.toHaveBeenCalled();
+  });
+
+  it("blocks fact updates with out-of-scope collection_uid", async () => {
+    const client = createClient("socket-update-denied");
+    setConnectedClient(client, {
+      isGuest: false,
+      visibleCollections: [500],
+      defaultCollectionId: 500,
+    });
+
+    const response = await gateway.handleFactUpdate(
+      client as any,
+      createMessage(
+        { fact_uid: 1, collection_uid: 999 },
+        "fact-update-denied",
+        "fact/update",
+      ),
+    );
+
+    expect(response.success).toBe(false);
+    expect(response.error).toContain(
+      "Write access denied for collection_uid 999",
+    );
+    expect(archivistClient.updateFact).not.toHaveBeenCalled();
+  });
+
+  it("allows fact updates with in-scope collection_uid", async () => {
+    const client = createClient("socket-update-ok");
+    setConnectedClient(client, {
+      isGuest: false,
+      visibleCollections: [500, 600],
+      defaultCollectionId: 500,
+    });
+
+    const response = await gateway.handleFactUpdate(
+      client as any,
+      createMessage(
+        { fact_uid: 1, collection_uid: 600 },
+        "fact-update-ok",
+        "fact/update",
+      ),
+    );
+
+    expect(response.success).toBe(true);
+    expect(archivistClient.updateFact).toHaveBeenCalledWith(
+      expect.objectContaining({ fact_uid: 1, collection_uid: 600 }),
+    );
+  });
+
+  it("assigns defaultCollectionId for fact update when collection_uid omitted", async () => {
+    const client = createClient("socket-update-default");
+    setConnectedClient(client, {
+      isGuest: false,
+      visibleCollections: [500, 600],
+      defaultCollectionId: 500,
+    });
+
+    const payload: Record<string, any> = { fact_uid: 1 };
+
+    const response = await gateway.handleFactUpdate(
+      client as any,
+      createMessage(payload, "fact-update-default", "fact/update"),
+    );
+
+    expect(response.success).toBe(true);
+    expect(payload.collection_uid).toBe(500);
+    expect(archivistClient.updateFact).toHaveBeenCalledWith(
+      expect.objectContaining({ fact_uid: 1, collection_uid: 500 }),
+    );
+  });
+
+  // =====================================================
+  // Task 6: handleEntityCollectionsGet enforcement tests
+  // =====================================================
+
+  it("passes visibleCollections to getEntityCollections", async () => {
+    const client = createClient("socket-collections-ok");
+    setConnectedClient(client, { visibleCollections: [101, 202] });
+
+    const response = await gateway.handleEntityCollectionsGet(
+      client as any,
+      createMessage({}, "collections-1", "entity/collections-get"),
+    );
+
+    expect(response.success).toBe(true);
+    expect(archivistClient.getEntityCollections).toHaveBeenCalledWith(
+      true,
+      [101, 202],
+    );
+  });
+
+  it("blocks getEntityCollections when session has no visible collections", async () => {
+    const client = createClient("socket-collections-denied");
+    setConnectedClient(client, { visibleCollections: [] });
+
+    const response = await gateway.handleEntityCollectionsGet(
+      client as any,
+      createMessage({}, "collections-2", "entity/collections-get"),
+    );
+
+    expect(response.success).toBe(false);
+    expect(response.error).toContain(
+      "No visible collections resolved for this session",
+    );
+    expect(archivistClient.getEntityCollections).not.toHaveBeenCalled();
   });
 
   it("enforces collection visibility for clarity persist-facts payloads", async () => {

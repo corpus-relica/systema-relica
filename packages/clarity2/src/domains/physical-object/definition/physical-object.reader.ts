@@ -24,6 +24,7 @@ export class PhysicalObjectReader {
    */
   async retrieveKindOfPhysicalObjectModel(
     uid: number,
+    visibleCollections: number[] = [],
   ): Promise<KindOfPhysicalObject> {
     try {
       this.logger.debug(
@@ -32,7 +33,7 @@ export class PhysicalObjectReader {
 
       // Get base entity model
       const baseModel =
-        await this.entityModelService.retrieveKindOfEntityModel(uid);
+        await this.entityModelService.retrieveKindOfEntityModel(uid, visibleCollections);
 
       // Get definitive aspects using different relation types
       const definitiveQualAspects = await this.archivistService.getCoreSample(

@@ -49,14 +49,14 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     return this.sendRequestMessage(FactActions.CREATE, fact);
   }
 
-  async getFact(uid: number, visibleCollections?: number[]): Promise<any> {
+  async getFact(uid: number, visibleCollections: number[]): Promise<any> {
     const payload = { uid, visibleCollections };
     return this.sendRequestMessage(FactActions.GET, payload);
   }
 
-  async getFacts(factUIDs: number[]): Promise<any> {
+  async getFacts(factUIDs: number[], visibleCollections: number[]): Promise<any> {
     // For multiple facts, make multiple calls or use batch operation
-    const promises = factUIDs.map((uid) => this.getFact(uid));
+    const promises = factUIDs.map((uid) => this.getFact(uid, visibleCollections));
     return Promise.all(promises);
   }
 
@@ -69,22 +69,22 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     return this.sendRequestMessage(FactActions.DELETE, payload);
   }
 
-  async getSubtypes(uid: number, visibleCollections?: number[]): Promise<any> {
+  async getSubtypes(uid: number, visibleCollections: number[]): Promise<any> {
     const payload = { uid, visibleCollections };
     return this.sendRequestMessage(FactActions.GET_SUBTYPES, payload);
   }
 
-  async getSubtypesCone(uid: number, visibleCollections?: number[]): Promise<any> {
+  async getSubtypesCone(uid: number, visibleCollections: number[]): Promise<any> {
     const payload = { uid, includeSubtypes: true, visibleCollections };
     return this.sendRequestMessage(FactActions.GET_SUBTYPES_CONE, payload);
   }
 
-  async getSupertypes(uid: number, visibleCollections?: number[]): Promise<any> {
+  async getSupertypes(uid: number, visibleCollections: number[]): Promise<any> {
     const payload = { uid, visibleCollections };
     return this.sendRequestMessage(FactActions.GET_SUPERTYPES, payload);
   }
 
-  async getSpecializationHierarchy(uid: number, visibleCollections?: number[]): Promise<any> {
+  async getSpecializationHierarchy(uid: number, visibleCollections: number[]): Promise<any> {
     const payload = { uid, visibleCollections };
     return this.sendRequestMessage(
       SpecializationActions.SPECIALIZATION_HIERARCHY_GET,
@@ -92,7 +92,7 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     );
   }
 
-  async getSpecializationFact(userId: number, uid: number, visibleCollections?: number[]): Promise<any> {
+  async getSpecializationFact(userId: number, uid: number, visibleCollections: number[]): Promise<any> {
     const payload = { uid, userId, visibleCollections };
     return this.sendRequestMessage(
       SpecializationActions.SPECIALIZATION_FACT_GET,
@@ -100,27 +100,27 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     );
   }
 
-  async getQualificationFact(uid: number, visibleCollections?: number[]): Promise<any> {
+  async getQualificationFact(uid: number, visibleCollections: number[]): Promise<any> {
     const payload = { uid, visibleCollections };
     return this.sendRequestMessage(FactActions.GET_QUALIFICATION_FACT, payload);
   }
 
-  async getQualifications(uid: number, visibleCollections?: number[]): Promise<any> {
+  async getQualifications(uid: number, visibleCollections: number[]): Promise<any> {
     const payload = { uid, visibleCollections };
     return this.sendRequestMessage(FactActions.GET_QUALIFICATIONS, payload);
   }
 
-  async getClassified(uid: number, visibleCollections?: number[]): Promise<any> {
+  async getClassified(uid: number, visibleCollections: number[]): Promise<any> {
     const payload = { uid, visibleCollections };
     return this.sendRequestMessage(FactActions.GET_CLASSIFIED, payload);
   }
 
-  async getClassifiedRecursive(uid: number, visibleCollections?: number[]): Promise<any> {
+  async getClassifiedRecursive(uid: number, visibleCollections: number[]): Promise<any> {
     const payload = { uid, recursive: true, visibleCollections };
     return this.sendRequestMessage(FactActions.GET_CLASSIFIED, payload);
   }
 
-  async getClassificationFact(uid: number, visibleCollections?: number[]): Promise<any> {
+  async getClassificationFact(uid: number, visibleCollections: number[]): Promise<any> {
     const payload = { uid, visibleCollections };
     return this.sendRequestMessage(
       FactActions.GET_CLASSIFICATION_FACT,
@@ -128,22 +128,22 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     );
   }
 
-  async retrieveAllFacts(uid: number, visibleCollections?: number[]): Promise<any> {
+  async retrieveAllFacts(uid: number, visibleCollections: number[]): Promise<any> {
     const payload = { uid, visibleCollections };
     return this.sendRequestMessage(FactActions.GET_ALL_RELATED, payload);
   }
 
-  async getDefinitiveFacts(uid: number, visibleCollections?: number[]): Promise<any> {
+  async getDefinitiveFacts(uid: number, visibleCollections: number[]): Promise<any> {
     const payload = { uid, visibleCollections };
     return this.sendRequestMessage(FactActions.GET_DEFINITIVE, payload);
   }
 
-  async getDefinitiveFactsBatch(uids: number[], visibleCollections?: number[]): Promise<any> {
+  async getDefinitiveFactsBatch(uids: number[], visibleCollections: number[]): Promise<any> {
     const payload = { uids, visibleCollections };
     return this.sendRequestMessage(FactActions.GET_DEFINITIVE_BATCH, payload);
   }
 
-  async getFactsRelatingEntities(uid1: number, uid2: number, visibleCollections?: number[]): Promise<any> {
+  async getFactsRelatingEntities(uid1: number, uid2: number, visibleCollections: number[]): Promise<any> {
     const payload = {
       uid1,
       uid2,
@@ -192,7 +192,7 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
   // ENTITY OPERATIONS
   // =====================================================
 
-  async getEntity(uid: number, visibleCollections?: number[]): Promise<any> {
+  async getEntity(uid: number, visibleCollections: number[]): Promise<any> {
     const payload = { uid, visibleCollections };
     return this.sendRequestMessage(FactActions.GET_DEFINITIVE, payload);
   }
@@ -229,7 +229,7 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
 
   async getEntityCollections(
     includeCounts: boolean = true,
-    visibleCollections?: number[],
+    visibleCollections: number[],
   ): Promise<any> {
     const payload = { includeCounts, visibleCollections };
     return this.sendRequestMessage(EntityActions.COLLECTIONS_GET, payload);
@@ -316,11 +316,11 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
 
   async searchText(
     query: string,
+    visibleCollections: number[],
     collectionUID?: number,
     limit?: number,
     page?: number,
     searchFilter?: string,
-    visibleCollections?: number[],
   ): Promise<any> {
     const payload = {
       searchTerm: query,
@@ -335,8 +335,8 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
 
   async textSearch(
     searchTerm: string,
+    visibleCollections: number[],
     exactMatch?: boolean,
-    visibleCollections?: number[],
   ): Promise<any> {
     const payload = {
       searchTerm: searchTerm,
@@ -348,7 +348,7 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
 
   async textSearchExact(
     searchTerm: string,
-    visibleCollections?: number[],
+    visibleCollections: number[],
   ): Promise<any> {
     const payload = {
       searchTerm: searchTerm,
@@ -360,14 +360,14 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
 
   async searchUid(
     uid: string | number,
-    visibleCollections?: number[],
+    visibleCollections: number[],
   ): Promise<any> {
     const parsedUid = typeof uid === 'string' ? Number(uid) : uid;
     const payload = { uid: parsedUid, visibleCollections };
     return this.sendRequestMessage(SearchActions.UID, payload);
   }
 
-  async uidSearch(uid: number, visibleCollections?: number[]): Promise<any> {
+  async uidSearch(uid: number, visibleCollections: number[]): Promise<any> {
     return this.searchUid(uid, visibleCollections);
   }
 
@@ -438,7 +438,7 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
   // SPECIALIZED OPERATIONS (from Aperture implementation)
   // ======================================================
 
-  async getAllRelated(uid: number, visibleCollections?: number[]): Promise<any> {
+  async getAllRelated(uid: number, visibleCollections: number[]): Promise<any> {
     const payload = { uid, visibleCollections };
     return this.sendRequestMessage(FactActions.GET_ALL_RELATED, payload);
   }
@@ -446,7 +446,7 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
   async getRecursiveRelations(
     entityUid: number,
     relTypeUid: number,
-    visibleCollections?: number[],
+    visibleCollections: number[],
   ): Promise<any> {
     const scopedCollections = visibleCollections ?? [];
     const payload = {
@@ -460,7 +460,7 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
   async getRecursiveRelationsTo(
     entityUid: number,
     relTypeUid: number,
-    visibleCollections?: number[],
+    visibleCollections: number[],
   ): Promise<any> {
     const scopedCollections = visibleCollections ?? [];
     const payload = {
@@ -473,7 +473,7 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
 
   async getRequiredRoles(
     relTypeUid: number,
-    visibleCollections?: number[],
+    visibleCollections: number[],
   ): Promise<any> {
     const scopedCollections = visibleCollections ?? [];
     const payload = {
@@ -486,7 +486,7 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
 
   async getRolePlayers(
     relTypeUid: number,
-    visibleCollections?: number[],
+    visibleCollections: number[],
   ): Promise<any> {
     const scopedCollections = visibleCollections ?? [];
     const payload = {
@@ -499,19 +499,21 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
 
   async executeQuery(
     query: string,
+    visibleCollections: number[],
     options?: { page?: number; pageSize?: number; filterOptions?: any }
   ): Promise<any> {
     const payload = {
       query,
       page: options?.page || 1,
       pageSize: options?.pageSize || 50,
+      visibleCollections,
       filterOptions: options?.filterOptions,
     };
     return this.sendRequestMessage(QueryActions.EXECUTE, payload);
   }
 
-  async validateQuery(query: string): Promise<any> {
-    const payload = { query };
+  async validateQuery(query: string, visibleCollections: number[]): Promise<any> {
+    const payload = { query, visibleCollections };
     return this.sendRequestMessage(QueryActions.VALIDATE, payload);
   }
 
@@ -522,7 +524,7 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
   async getRelatedOnUIDSubtypeCone(
     lh_object_uid: number,
     rel_type_uid: number,
-    visibleCollections?: number[],
+    visibleCollections: number[],
   ): Promise<any> {
     const payload = {
       lh_object_uid,
@@ -572,8 +574,12 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
   // PULL API OPERATIONS
   // =====================================================
 
-  async fetchPull(rootUid: number, spec: any): Promise<any> {
-    const payload = { rootUid, spec };
+  async fetchPull(
+    rootUid: number,
+    spec: any,
+    visibleCollections: number[],
+  ): Promise<any> {
+    const payload = { rootUid, spec, visibleCollections };
     return this.sendRequestMessage(PullActions.FETCH, payload);
   }
 

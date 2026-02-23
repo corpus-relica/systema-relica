@@ -51,6 +51,7 @@ export class ModelReader {
    */
   async readModel(
     uid: number,
+    visibleCollections: number[] = [],
   ): Promise<SemanticModel | { valid: false; error: string; uid: number }> {
     try {
       this.logger.debug(`Reading semantic model for UID: ${uid}`);
@@ -63,9 +64,9 @@ export class ModelReader {
 
       // 2. Route based on entity type and category
       if (entityType === ENTITY_TYPES.KIND) {
-        return await this.routeKindModel(uid, category);
+        return await this.routeKindModel(uid, category, visibleCollections);
       } else if (entityType === ENTITY_TYPES.INDIVIDUAL) {
-        return await this.routeIndividualModel(uid, category);
+        return await this.routeIndividualModel(uid, category, visibleCollections);
       }
 
       this.logger.warn(`Unknown entity type: ${entityType} for UID: ${uid}`);
@@ -86,22 +87,39 @@ export class ModelReader {
   private async routeKindModel(
     uid: number,
     category: string,
+    visibleCollections: number[],
   ): Promise<SemanticModel | { valid: false; error: string; uid: number }> {
     switch (category) {
       case ENTITY_CATEGORIES.PHYSICAL_OBJECT:
         return await this.physicalObjectReader.retrieveKindOfPhysicalObjectModel(
           uid,
+          visibleCollections,
         );
       case ENTITY_CATEGORIES.ASPECT:
-        return await this.aspectReader.retrieveKindOfAspectModel(uid);
+        return await this.aspectReader.retrieveKindOfAspectModel(
+          uid,
+          visibleCollections,
+        );
       case ENTITY_CATEGORIES.ROLE:
-        return await this.roleReader.retrieveKindOfRoleModel(uid);
+        return await this.roleReader.retrieveKindOfRoleModel(
+          uid,
+          visibleCollections,
+        );
       case ENTITY_CATEGORIES.RELATION:
-        return await this.relationReader.retrieveKindOfRelationModel(uid);
+        return await this.relationReader.retrieveKindOfRelationModel(
+          uid,
+          visibleCollections,
+        );
       case ENTITY_CATEGORIES.OCCURRENCE:
-        return await this.occurrenceReader.retrieveKindOfOccurrenceModel(uid);
+        return await this.occurrenceReader.retrieveKindOfOccurrenceModel(
+          uid,
+          visibleCollections,
+        );
       case ENTITY_CATEGORIES.ANYTHING:
-        return await this.entityModelService.retrieveKindOfEntityModel(uid);
+        return await this.entityModelService.retrieveKindOfEntityModel(
+          uid,
+          visibleCollections,
+        );
       default:
         this.logger.warn(`Unknown kind category: ${category} for UID: ${uid}`);
         return {
@@ -118,24 +136,29 @@ export class ModelReader {
   private async routeIndividualModel(
     uid: number,
     category: string,
+    visibleCollections: number[],
   ): Promise<SemanticModel | { valid: false; error: string; uid: number }> {
     switch (category) {
       case ENTITY_CATEGORIES.PHYSICAL_OBJECT:
         return await this.physicalObjectIndividualReader.retrieveIndividualPhysicalObjectModel(
           uid,
+          visibleCollections,
         );
       case ENTITY_CATEGORIES.ASPECT:
         return await this.aspectIndividualReader.retrieveIndividualAspectModel(
           uid,
+          visibleCollections,
         );
       // NOTE: Individual roles are intentionally omitted (as in original Clojure)
       case ENTITY_CATEGORIES.RELATION:
         return await this.relationIndividualReader.retrieveIndividualRelationModel(
           uid,
+          visibleCollections,
         );
       case ENTITY_CATEGORIES.OCCURRENCE:
         return await this.occurrenceIndividualReader.retrieveIndividualOccurrenceModel(
           uid,
+          visibleCollections,
         );
       default:
         this.logger.warn(
@@ -152,10 +175,15 @@ export class ModelReader {
   /**
    * Batch retrieval for multiple UIDs
    */
-  async readModelBatch(uids: number[]): Promise<SemanticModel[]> {
+  async readModelBatch(
+    uids: number[],
+    visibleCollections: number[] = [],
+  ): Promise<SemanticModel[]> {
     this.logger.debug(`Reading semantic models for ${uids.length} UIDs`);
 
-    const models = await Promise.all(uids.map((uid) => this.readModel(uid)));
+    const models = await Promise.all(
+      uids.map((uid) => this.readModel(uid, visibleCollections)),
+    );
 
     // Filter out invalid models
     return models.filter(
@@ -169,6 +197,7 @@ export class ModelReader {
    */
   async readClassifiedModels(
     classificationUid: number,
+    visibleCollections: number[] = [],
     collectionUid?: number,
   ): Promise<SemanticModel[]> {
     try {
@@ -180,7 +209,10 @@ export class ModelReader {
 
       // Get all facts for instances classified by the given classification (recursively)
       const classifiedFacts =
-        await this.archivistService.getClassifiedRecursive(classificationUid);
+        await this.archivistService.getClassifiedRecursive(
+          classificationUid,
+          visibleCollections,
+        );
 
       if (!classifiedFacts || classifiedFacts.length === 0) {
         this.logger.debug(
@@ -221,7 +253,7 @@ export class ModelReader {
       }
 
       // Read all the models
-      const models = await this.readModelBatch(targetUids);
+      const models = await this.readModelBatch(targetUids, visibleCollections);
 
       return models;
     } catch (error) {

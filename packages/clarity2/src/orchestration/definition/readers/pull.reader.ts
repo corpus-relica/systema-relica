@@ -7,9 +7,13 @@ export class PullReader {
 
   constructor(private readonly archivistService: ArchivistService) {}
 
-  async fetchPull(rootUid: number, spec: any) {
+  async fetchPull(rootUid: number, spec: any, visibleCollections: number[]) {
     this.logger.debug(`Fetching pull result for UID: ${rootUid}`);
-    const response = await this.archivistService.executePull(rootUid, spec);
+    const response = await this.archivistService.executePull(
+      rootUid,
+      spec,
+      visibleCollections,
+    );
     return response?.result ?? response;
   }
 

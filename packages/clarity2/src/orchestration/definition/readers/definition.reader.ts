@@ -19,7 +19,7 @@ export class DefinitionReader {
   /**
    * Get definition for a single entity UID
    */
-  async getDefinition(uid: number): Promise<{ definition: DefinitionQuad }> {
+  async getDefinition(uid: number, visibleCollections: number[]): Promise<{ definition: DefinitionQuad }> {
     if (!uid || typeof uid !== "number") {
       throw new Error("Valid UID is required");
     }
@@ -27,7 +27,7 @@ export class DefinitionReader {
     this.logger.debug(`Getting definition for UID: ${uid}`);
 
     try {
-      const response = await this.archivistService.getDefinitiveFacts(uid);
+      const response = await this.archivistService.getDefinitiveFacts(uid, visibleCollections);
 
       if (!response || response.length === 0) {
         const fallbackQuad: DefinitionQuad = [
@@ -96,6 +96,7 @@ export class DefinitionReader {
    */
   async getDefinitionBatch(
     uids: number[],
+    visibleCollections: number[],
   ): Promise<{ definitions: DefinitionQuad[] }> {
     if (!Array.isArray(uids) || uids.length === 0) {
       throw new Error("Valid UIDs array is required");
@@ -114,7 +115,7 @@ export class DefinitionReader {
     try {
       // Use the batch endpoint from Archivist
       const response =
-        await this.archivistService.getDefinitiveFactsBatch(validUIDs);
+        await this.archivistService.getDefinitiveFactsBatch(validUIDs, visibleCollections);
 
       if (!response) {
         // Fallback to individual calls if batch fails
@@ -123,7 +124,7 @@ export class DefinitionReader {
         );
         const results = await Promise.all(
           validUIDs.map(async (uid) => {
-            const result = await this.getDefinition(uid);
+            const result = await this.getDefinition(uid, visibleCollections);
             return result.definition;
           }),
         );

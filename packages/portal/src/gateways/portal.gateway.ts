@@ -949,11 +949,15 @@ export class PortalGateway extends BaseGateway {
         };
 
         // Forward to Archivist for query execution
-        const result = await this.archivistClient.executeQuery(payload.query, {
-          page: payload.page,
-          pageSize: payload.pageSize,
-          filterOptions,
-        });
+        const result = await this.archivistClient.executeQuery(
+          payload.query,
+          visibleCollections,
+          {
+            page: payload.page,
+            pageSize: payload.pageSize,
+            filterOptions,
+          },
+        );
 
         return result;
       },
@@ -976,8 +980,14 @@ export class PortalGateway extends BaseGateway {
             `Invalid payload format: ${validation.error.issues.map((i) => i.message).join(", ")}`,
           );
         }
-        this.requireAuth(client); // Forward to Archivist for query validation (no execution)
-        const result = await this.archivistClient.validateQuery(payload.query);
+        const clientData = this.requireAuth(client); // Forward to Archivist for query validation (no execution)
+        const visibleCollections = (clientData.visibleCollections || [])
+          .map((uid) => Number(uid))
+          .filter((uid) => Number.isFinite(uid));
+        const result = await this.archivistClient.validateQuery(
+          payload.query,
+          visibleCollections,
+        );
         return result;
       },
       message,
@@ -1006,11 +1016,11 @@ export class PortalGateway extends BaseGateway {
         // Forward to Archivist for search execution with tenant isolation
         const result = await this.archivistClient.searchText(
           payload.searchTerm,
+          visibleCollections, // tenant isolation
           undefined, // collectionUID - single-collection filter
           payload.pageSize, // limit
           payload.page || 1, // page (not offset!)
           payload.filter,
-          visibleCollections, // tenant isolation
         );
 
         return result;
@@ -1510,7 +1520,9 @@ export class PortalGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        this.requireAuth(client);
+        const clientData = this.requireAuth(client);
+        this.enforceWriteCollectionAccess(payload, clientData);
+
         // Forward to Archivist for fact update
         const result = await this.archivistClient.updateFact(payload);
         return result;
@@ -1681,9 +1693,10 @@ export class PortalGateway extends BaseGateway {
           throw new Error("Valid UID is required");
         }
 
-        this.requireAuth(client);
+        const clientData = this.requireAuth(client);
+        const visibleCollections = this.requireVisibleCollections(clientData);
         // Forward to Clarity service
-        const clarityResponse = await this.clarityClient.getName(uid);
+        const clarityResponse = await this.clarityClient.getName(uid, visibleCollections);
 
         return clarityResponse;
       },
@@ -1720,10 +1733,11 @@ export class PortalGateway extends BaseGateway {
           `Portal routing batch name request for ${uids.length} UIDs`,
         );
 
-        this.requireAuth(client);
+        const clientData = this.requireAuth(client);
+        const visibleCollections = this.requireVisibleCollections(clientData);
         // Forward to Clarity service
         const clarityResponse =
-          await this.clarityClient.getNamesBatch(validUIDs);
+          await this.clarityClient.getNamesBatch(validUIDs, visibleCollections);
 
         return clarityResponse;
       },
@@ -1752,9 +1766,10 @@ export class PortalGateway extends BaseGateway {
           throw new Error("Valid UID is required");
         }
 
-        this.requireAuth(client);
+        const clientData = this.requireAuth(client);
+        const visibleCollections = this.requireVisibleCollections(clientData);
         // Forward to Clarity service
-        const clarityResponse = await this.clarityClient.getDefinition(uid);
+        const clarityResponse = await this.clarityClient.getDefinition(uid, visibleCollections);
 
         return clarityResponse;
       },
@@ -1793,10 +1808,11 @@ export class PortalGateway extends BaseGateway {
           `Portal routing batch definition request for ${uids.length} UIDs`,
         );
 
-        this.requireAuth(client);
+        const clientData = this.requireAuth(client);
+        const visibleCollections = this.requireVisibleCollections(clientData);
         // Forward to Clarity service
         const clarityResponse =
-          await this.clarityClient.getDefinitionsBatch(validUIDs);
+          await this.clarityClient.getDefinitionsBatch(validUIDs, visibleCollections);
 
         return clarityResponse;
       },
@@ -1936,14 +1952,15 @@ export class PortalGateway extends BaseGateway {
           throw new Error("Valid UID is required");
         }
 
-        this.requireAuth(client);
+        const clientData = this.requireAuth(client);
+        const visibleCollections = this.requireVisibleCollections(clientData);
         this.logger.debug(
           `Portal routing classified models request for kind UID: ${uid}`,
         );
 
         // Forward to Clarity service
         const clarityResponse =
-          await this.clarityClient.getClassifiedModels(uid);
+          await this.clarityClient.getClassifiedModels(uid, visibleCollections);
 
         this.logger.debug(
           `Portal received ${clarityResponse?.models?.length || 0} classified models from Clarity`,
@@ -1974,14 +1991,15 @@ export class PortalGateway extends BaseGateway {
           throw new Error("Valid UID is required");
         }
 
-        this.requireAuth(client);
+        const clientData = this.requireAuth(client);
+        const visibleCollections = this.requireVisibleCollections(clientData);
         this.logger.debug(
           `Portal routing location-in-time model request for individual UID: ${uid}`,
         );
 
         // Forward to Clarity service
         const clarityResponse =
-          await this.clarityClient.getLocationInTimeModel(uid);
+          await this.clarityClient.getLocationInTimeModel(uid, visibleCollections);
 
         this.logger.debug(
           `Portal received location-in-time model from Clarity for UID: ${uid}`,
@@ -2013,11 +2031,13 @@ export class PortalGateway extends BaseGateway {
           throw new Error("Spec object is required");
         }
 
-        this.requireAuth(client);
+        const clientData = this.requireAuth(client);
+        const visibleCollections = this.requireVisibleCollections(clientData);
 
         const clarityResponse = await this.clarityClient.fetchPull(
           rootUid,
           spec,
+          visibleCollections,
         );
 
         return clarityResponse;

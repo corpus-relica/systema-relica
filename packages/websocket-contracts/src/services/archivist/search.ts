@@ -14,7 +14,7 @@ export const SearchMessageSchema = z.object({
   page: z.number().optional(),
   pageSize: z.number().optional(),
   filter: z.any().optional(),
-  visibleCollections: z.array(z.number()).optional(),
+  visibleCollections: z.array(z.number()),
 });
 
 export type SearchMessage = z.infer<typeof SearchMessageSchema>;
@@ -24,7 +24,7 @@ export type SearchMessage = z.infer<typeof SearchMessageSchema>;
  */
 export const UidSearchMessageSchema = z.object({
   uid: z.number(),
-  visibleCollections: z.array(z.number()).optional(),
+  visibleCollections: z.array(z.number()),
 });
 
 export type UidSearchMessage = z.infer<typeof UidSearchMessageSchema>;

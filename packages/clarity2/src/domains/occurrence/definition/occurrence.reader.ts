@@ -22,23 +22,23 @@ export class OccurrenceReader {
   /**
    * Retrieve occurrence model (auto-detects kind vs individual)
    */
-  async retrieveOccurrenceModel(uid: number): Promise<OccurrenceModel> {
+  async retrieveOccurrenceModel(uid: number, visibleCollections: number[] = []): Promise<OccurrenceModel> {
     try {
       this.logger.debug(`Retrieving occurrence model for UID: ${uid}`);
 
       // Try to retrieve as individual first, if that fails, try as kind
       try {
         const individualModel =
-          await this.entityModelService.retrieveIndividualEntityModel(uid);
+          await this.entityModelService.retrieveIndividualEntityModel(uid, visibleCollections);
         if (individualModel) {
-          return this.retrieveIndividualOccurrenceModel(uid);
+          return this.retrieveIndividualOccurrenceModel(uid, visibleCollections);
         }
       } catch (error) {
         // Not an individual, try as kind
       }
 
       // Try as kind
-      return this.retrieveKindOfOccurrenceModel(uid);
+      return this.retrieveKindOfOccurrenceModel(uid, visibleCollections);
     } catch (error) {
       this.logger.error(
         `Failed to retrieve occurrence model for UID: ${uid}`,
@@ -51,13 +51,13 @@ export class OccurrenceReader {
   /**
    * Retrieve kind of occurrence model
    */
-  async retrieveKindOfOccurrenceModel(uid: number): Promise<KindOfOccurrence> {
+  async retrieveKindOfOccurrenceModel(uid: number, visibleCollections: number[] = []): Promise<KindOfOccurrence> {
     try {
       this.logger.debug(`Retrieving kind of occurrence model for UID: ${uid}`);
 
       // Get base entity model
       const baseModel =
-        await this.entityModelService.retrieveKindOfEntityModel(uid);
+        await this.entityModelService.retrieveKindOfEntityModel(uid, visibleCollections);
 
       // Ensure it conforms to KindOfOccurrence structure
       const occurrenceModel: KindOfOccurrence = {
@@ -84,6 +84,7 @@ export class OccurrenceReader {
    */
   async retrieveIndividualOccurrenceModel(
     uid: number,
+    visibleCollections: number[] = [],
   ): Promise<IndividualOccurrence> {
     try {
       this.logger.debug(
@@ -92,7 +93,7 @@ export class OccurrenceReader {
 
       // Get base entity model
       const baseModel =
-        await this.entityModelService.retrieveIndividualEntityModel(uid);
+        await this.entityModelService.retrieveIndividualEntityModel(uid, visibleCollections);
 
       // Ensure it conforms to IndividualOccurrence structure
       const occurrenceModel: IndividualOccurrence = {

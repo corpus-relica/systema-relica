@@ -32,6 +32,7 @@ export class OccurrenceIndividualReader {
    */
   async retrieveIndividualOccurrenceModel(
     uid: number,
+    visibleCollections: number[] = [],
   ): Promise<IndividualOccurrence> {
     try {
       this.logger.debug(
@@ -40,13 +41,14 @@ export class OccurrenceIndividualReader {
 
       // Get base individual entity model
       const baseModel =
-        await this.entityModelService.retrieveIndividualEntityModel(uid);
+        await this.entityModelService.retrieveIndividualEntityModel(uid, visibleCollections);
 
       // Get temporal location information
       const location_in_time_result =
         await this.archivistService.getRelatedFacts(
           uid,
           OCCURRENCE_RELATION_UIDS.LOCATION_IN_TIME_UID,
+          visibleCollections,
         );
 
       // Handle location_in_time according to quintessential schema
@@ -63,6 +65,7 @@ export class OccurrenceIndividualReader {
       const involved_result = await this.archivistService.getRelatedFacts(
         uid,
         OCCURRENCE_RELATION_UIDS.INVOLVEMENT_IN_OCCURRENCE_UID,
+        visibleCollections,
       );
 
       // Map to array of UIDs or IndividualPhysicalObject references
@@ -105,17 +108,21 @@ export class OccurrenceIndividualReader {
    */
   async listIndividualOccurrencesOfKind(
     kindUid: number,
+    visibleCollections: number[] = [],
   ): Promise<IndividualOccurrence[]> {
     try {
       this.logger.debug(`Listing individual occurrences of kind: ${kindUid}`);
 
       const individuals =
-        await this.individualBaseService.listIndividualsOfKind(kindUid);
+        await this.individualBaseService.listIndividualsOfKind(
+          kindUid,
+          visibleCollections,
+        );
 
       // Retrieve full models for each individual
       const occurrenceModels = await Promise.all(
         individuals.map((ind) =>
-          this.retrieveIndividualOccurrenceModel(ind.uid),
+          this.retrieveIndividualOccurrenceModel(ind.uid, visibleCollections),
         ),
       );
 
@@ -135,16 +142,25 @@ export class OccurrenceIndividualReader {
    * @param uid - The UID to check
    * @returns True if the entity is an individual occurrence
    */
-  async isIndividualOccurrence(uid: number): Promise<boolean> {
+  async isIndividualOccurrence(
+    uid: number,
+    visibleCollections: number[] = [],
+  ): Promise<boolean> {
     try {
       // First check if it's an individual
-      const isIndividual = await this.individualBaseService.isIndividual(uid);
+      const isIndividual = await this.individualBaseService.isIndividual(
+        uid,
+        visibleCollections,
+      );
       if (!isIndividual) {
         return false;
       }
 
       // Then check if its kind is an occurrence type
-      const kind = await this.individualBaseService.retrieveIndividualKind(uid);
+      const kind = await this.individualBaseService.retrieveIndividualKind(
+        uid,
+        visibleCollections,
+      );
       if (!kind) {
         return false;
       }
@@ -153,6 +169,7 @@ export class OccurrenceIndividualReader {
       // Note: Updated to use the standard occurrence UID
       const supertypes = await this.archivistService.getSupertypes(
         kind.kindUid,
+        visibleCollections,
       );
 
       // Check if any supertype is the occurrence entity (970002)
@@ -174,12 +191,16 @@ export class OccurrenceIndividualReader {
    */
   async retrieveIndividualOccurrenceModels(
     uids: number[],
+    visibleCollections: number[] = [],
   ): Promise<IndividualOccurrence[]> {
     const models: IndividualOccurrence[] = [];
 
     for (const uid of uids) {
       try {
-        const model = await this.retrieveIndividualOccurrenceModel(uid);
+        const model = await this.retrieveIndividualOccurrenceModel(
+          uid,
+          visibleCollections,
+        );
         models.push(model);
       } catch (error) {
         this.logger.warn(

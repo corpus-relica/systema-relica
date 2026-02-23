@@ -386,8 +386,8 @@ export class ApertureGateway extends BaseGateway {
         // Get text search results from Archivist
         const searchResult = await this.archivistClient.textSearch(
           term,
-          true,
           visibleCollections,
+          true,
         );
 
         // Get or create default environment

@@ -37,25 +37,26 @@ export class AspectIndividualReader {
    * @param uid - The UID of the individual aspect
    * @returns Individual aspect model with all properties
    */
-  async retrieveIndividualAspectModel(uid: number): Promise<IndividualAspect> {
+  async retrieveIndividualAspectModel(uid: number, visibleCollections: number[] = []): Promise<IndividualAspect> {
     try {
       this.logger.debug(`Retrieving individual aspect model for UID: ${uid}`);
 
       // Get base individual entity model
       const baseModel =
-        await this.entityModelService.retrieveIndividualEntityModel(uid);
+        await this.entityModelService.retrieveIndividualEntityModel(uid, visibleCollections);
 
       // Check if this is a temporal aspect
-      const classifierUid = await this.getAspectClassifier(uid);
+      const classifierUid = await this.getAspectClassifier(uid, visibleCollections);
 
       // Handle point-in-time aspects
       if (classifierUid === POINT_IN_TIME_UID) {
         this.logger.debug(`Detected point-in-time aspect: ${uid}`);
         // Get basic aspect properties first
-        const basicAspectModel = await this.getBasicAspectModel(uid, baseModel);
+        const basicAspectModel = await this.getBasicAspectModel(uid, baseModel, visibleCollections);
         // Enrich with temporal data
         return await this.pointInTimeReader.enrichPointInTimeAspect(
           basicAspectModel,
+          visibleCollections,
         );
       }
 
@@ -63,15 +64,16 @@ export class AspectIndividualReader {
       if (classifierUid === PERIOD_IN_TIME_UID) {
         this.logger.debug(`Detected period-in-time aspect: ${uid}`);
         // Get basic aspect properties first
-        const basicAspectModel = await this.getBasicAspectModel(uid, baseModel);
+        const basicAspectModel = await this.getBasicAspectModel(uid, baseModel, visibleCollections);
         // Enrich with temporal data
         return await this.periodInTimeReader.enrichPeriodInTimeAspect(
           basicAspectModel,
+          visibleCollections,
         );
       }
 
       // Default handling for non-temporal aspects
-      return await this.getBasicAspectModel(uid, baseModel);
+      return await this.getBasicAspectModel(uid, baseModel, visibleCollections);
     } catch (error) {
       this.logger.error(
         `Failed to retrieve individual aspect model for UID: ${uid}`,
@@ -91,11 +93,13 @@ export class AspectIndividualReader {
   private async getBasicAspectModel(
     uid: number,
     baseModel: any,
+    visibleCollections: number[],
   ): Promise<IndividualAspect> {
     // Get entities that possess this aspect
     const possessedByResult = await this.archivistService.getRelatedFacts(
       uid,
       1727, // is possessed by
+      visibleCollections,
     );
     const possessedBy = possessedByResult.map(
       (fact: any) => fact.lh_object_uid,
@@ -105,6 +109,7 @@ export class AspectIndividualReader {
     const qualificationResult = await this.archivistService.getRelatedFacts(
       uid,
       5025, // has as qualification
+      visibleCollections,
     );
     const qualificationValue =
       qualificationResult.length > 0
@@ -126,12 +131,13 @@ export class AspectIndividualReader {
    * @param uid - The UID of the aspect
    * @returns The classifier UID or null
    */
-  private async getAspectClassifier(uid: number): Promise<number | null> {
+  private async getAspectClassifier(uid: number, visibleCollections: number[]): Promise<number | null> {
     try {
       // Get the kind/classifier of this individual
       const classificationResult = await this.archivistService.getRelatedFacts(
         uid,
         IS_CLASSIFIED_AS,
+        visibleCollections,
       );
 
       if (classificationResult.length > 0) {
@@ -153,16 +159,22 @@ export class AspectIndividualReader {
    */
   async listIndividualAspectsOfKind(
     kindUid: number,
+    visibleCollections: number[] = [],
   ): Promise<IndividualAspect[]> {
     try {
       this.logger.debug(`Listing individual aspects of kind: ${kindUid}`);
 
       const individuals =
-        await this.individualBaseService.listIndividualsOfKind(kindUid);
+        await this.individualBaseService.listIndividualsOfKind(
+          kindUid,
+          visibleCollections,
+        );
 
       // Retrieve full models for each individual
       const aspectModels = await Promise.all(
-        individuals.map((ind) => this.retrieveIndividualAspectModel(ind.uid)),
+        individuals.map((ind) =>
+          this.retrieveIndividualAspectModel(ind.uid, visibleCollections),
+        ),
       );
 
       return aspectModels;
@@ -181,16 +193,25 @@ export class AspectIndividualReader {
    * @param uid - The UID to check
    * @returns True if the entity is an individual aspect
    */
-  async isIndividualAspect(uid: number): Promise<boolean> {
+  async isIndividualAspect(
+    uid: number,
+    visibleCollections: number[] = [],
+  ): Promise<boolean> {
     try {
       // First check if it's an individual
-      const isIndividual = await this.individualBaseService.isIndividual(uid);
+      const isIndividual = await this.individualBaseService.isIndividual(
+        uid,
+        visibleCollections,
+      );
       if (!isIndividual) {
         return false;
       }
 
       // Then check if its kind is an aspect type
-      const kind = await this.individualBaseService.retrieveIndividualKind(uid);
+      const kind = await this.individualBaseService.retrieveIndividualKind(
+        uid,
+        visibleCollections,
+      );
       if (!kind) {
         return false;
       }
@@ -198,6 +219,7 @@ export class AspectIndividualReader {
       // Check if the kind has aspect (790229) as a supertype
       const supertypes = await this.archivistService.getSupertypes(
         kind.kindUid,
+        visibleCollections,
       );
 
       // Check if any supertype is the aspect entity (790229)

@@ -177,7 +177,7 @@ export class OccurrenceIndividualWriter implements FactGenerator {
 
     try {
       this.logger.debug(`Resolving names for ${uids.length} UIDs`);
-      const response = await this.nameReader.getNameBatch(uids);
+      const response = await this.nameReader.getNameBatch(uids, []);
       const nameMap = new Map<number, string>();
 
       response.names.forEach((item) => {

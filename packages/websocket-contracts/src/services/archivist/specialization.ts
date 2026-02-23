@@ -10,13 +10,13 @@ export const SpecializationActions = {
 export const SpecializationFactGetRequestSchema = z.object({
   uid: z.number(),
   userId: z.number().optional(),
-  visibleCollections: z.array(z.number()).optional(),
+  visibleCollections: z.array(z.number()),
 });
 
 export const SpecializationHierarchyGetRequestSchema = z.object({
   uid: z.number(),
   userId: z.number().optional(),
-  visibleCollections: z.array(z.number()).optional(),
+  visibleCollections: z.array(z.number()),
 });
 
 // Response schemas

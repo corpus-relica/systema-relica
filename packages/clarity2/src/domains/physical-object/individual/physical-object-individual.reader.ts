@@ -33,6 +33,7 @@ export class PhysicalObjectIndividualReader {
    */
   async retrieveIndividualPhysicalObjectModel(
     uid: number,
+    visibleCollections: number[] = [],
   ): Promise<IndividualPhysicalObject> {
     try {
       this.logger.debug(
@@ -41,12 +42,13 @@ export class PhysicalObjectIndividualReader {
 
       // Get base individual entity model
       const baseModel =
-        await this.entityModelService.retrieveIndividualEntityModel(uid);
+        await this.entityModelService.retrieveIndividualEntityModel(uid, visibleCollections);
 
       // Get totalities (what this object is part of)
       const totalitiesResult = await this.archivistService.getRelatedFacts(
         uid,
         PHYSICAL_OBJECT_RELATION_UIDS.IS_PART_OF_UID,
+        visibleCollections,
       );
       const _totalities = totalitiesResult.map(
         (fact: any) => fact.rh_object_uid,
@@ -66,6 +68,7 @@ export class PhysicalObjectIndividualReader {
       const connectionsInResult = await this.archivistService.getRelatedFacts(
         uid,
         PHYSICAL_OBJECT_RELATION_UIDS.CONNECTION_UID,
+        visibleCollections,
       );
       const _connectionsIn = connectionsInResult.map(
         (fact: any) => fact.rh_object_uid,
@@ -105,6 +108,7 @@ export class PhysicalObjectIndividualReader {
   async listIndividualPhysicalObjectsOfKind(
     kindUid: number,
     recursive: boolean = false,
+    visibleCollections: number[] = [],
   ): Promise<IndividualPhysicalObject[]> {
     try {
       this.logger.debug(
@@ -113,14 +117,18 @@ export class PhysicalObjectIndividualReader {
 
       // Use archivistClient's getClassified method
       const individuals = recursive
-        ? await this.archivistClient.getClassifiedRecursive(kindUid)
-        : await this.archivistClient.getClassified(kindUid);
+        ? await this.archivistClient.getClassifiedRecursive(
+            kindUid,
+            visibleCollections,
+          )
+        : await this.archivistClient.getClassified(kindUid, visibleCollections);
 
       // Retrieve full models for each individual
       const physicalObjectModels = await Promise.all(
         individuals.map((ind: any) =>
           this.retrieveIndividualPhysicalObjectModel(
             ind.lh_object_uid || ind.uid,
+            visibleCollections,
           ),
         ),
       );
@@ -141,16 +149,25 @@ export class PhysicalObjectIndividualReader {
    * @param uid - The UID to check
    * @returns True if the entity is an individual physical object
    */
-  async isIndividualPhysicalObject(uid: number): Promise<boolean> {
+  async isIndividualPhysicalObject(
+    uid: number,
+    visibleCollections: number[] = [],
+  ): Promise<boolean> {
     try {
       // First check if it's an individual
-      const isIndividual = await this.individualBaseService.isIndividual(uid);
+      const isIndividual = await this.individualBaseService.isIndividual(
+        uid,
+        visibleCollections,
+      );
       if (!isIndividual) {
         return false;
       }
 
       // Then check if its kind is a physical object type
-      const kind = await this.individualBaseService.retrieveIndividualKind(uid);
+      const kind = await this.individualBaseService.retrieveIndividualKind(
+        uid,
+        visibleCollections,
+      );
       if (!kind) {
         return false;
       }
@@ -158,6 +175,7 @@ export class PhysicalObjectIndividualReader {
       // Check if the kind has physical object (730004) as a supertype
       const supertypes = await this.archivistService.getSupertypes(
         kind.kindUid,
+        visibleCollections,
       );
 
       // Check if any supertype is the physical object entity (730004)

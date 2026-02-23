@@ -20,13 +20,13 @@ export class RelationReader {
   /**
    * Retrieve kind of relation model
    */
-  async retrieveKindOfRelationModel(uid: number): Promise<KindOfRelation> {
+  async retrieveKindOfRelationModel(uid: number, visibleCollections: number[] = []): Promise<KindOfRelation> {
     try {
       this.logger.debug(`Retrieving kind of relation model for UID: ${uid}`);
 
       // Get base entity model
       const baseModel =
-        await this.entityModelService.retrieveKindOfEntityModel(uid);
+        await this.entityModelService.retrieveKindOfEntityModel(uid, visibleCollections);
 
       return {
         ...baseModel,

@@ -9,20 +9,20 @@ export class SearchService {
 
   async searchText(
     searchTerm: string,
+    visibleCollections: number[],
     collectionUID?: number,
     limit?: number,
     offset?: number,
     filter?: string,
-    visibleCollections?: number[],
   ) {
     try {
       return await this.archivistClient.searchText(
         searchTerm,
+        visibleCollections,
         collectionUID,
         limit,
         offset,
         filter,
-        visibleCollections,
       );
     } catch (error) {
       this.logger.error(
@@ -33,7 +33,7 @@ export class SearchService {
     }
   }
 
-  async searchUid(uid: string, visibleCollections?: number[]) {
+  async searchUid(uid: string, visibleCollections: number[]) {
     try {
       return await this.archivistClient.searchUid(uid, visibleCollections);
     } catch (error) {

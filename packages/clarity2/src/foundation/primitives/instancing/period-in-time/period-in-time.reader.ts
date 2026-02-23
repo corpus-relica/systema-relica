@@ -28,6 +28,7 @@ export class PeriodInTimeReader {
    */
   async enrichPeriodInTimeAspect(
     baseModel: any,
+    visibleCollections: number[] = [],
   ): Promise<PeriodInTimeIndividualAspect> {
     try {
       this.logger.debug(
@@ -35,10 +36,10 @@ export class PeriodInTimeReader {
       );
 
       // Get start point
-      const startPoint = await this.retrieveStartPoint(baseModel.uid);
+      const startPoint = await this.retrieveStartPoint(baseModel.uid, visibleCollections);
 
       // Get end point
-      const endPoint = await this.retrieveEndPoint(baseModel.uid);
+      const endPoint = await this.retrieveEndPoint(baseModel.uid, visibleCollections);
 
       // Calculate duration if both points exist
       let durationMs: number | undefined;
@@ -70,6 +71,7 @@ export class PeriodInTimeReader {
    */
   private async retrieveStartPoint(
     periodUid: number,
+    visibleCollections: number[],
   ): Promise<
     { uid: number; timestamp: string; unix_time_ms: number } | undefined
   > {
@@ -78,6 +80,7 @@ export class PeriodInTimeReader {
       const startResult = await this.archivistService.getRelatedFacts(
         periodUid,
         BEGINS_AT,
+        visibleCollections,
       );
 
       if (startResult.length === 0) {
@@ -86,7 +89,7 @@ export class PeriodInTimeReader {
       }
 
       const pointUid = startResult[0].rh_object_uid;
-      const timestampValue = await this.retrievePointUnixMillis(pointUid);
+      const timestampValue = await this.retrievePointUnixMillis(pointUid, visibleCollections);
 
       if (!timestampValue) {
         return undefined;
@@ -117,6 +120,7 @@ export class PeriodInTimeReader {
    */
   private async retrieveEndPoint(
     periodUid: number,
+    visibleCollections: number[],
   ): Promise<
     { uid: number; timestamp: string; unix_time_ms: number } | undefined
   > {
@@ -125,6 +129,7 @@ export class PeriodInTimeReader {
       const endResult = await this.archivistService.getRelatedFacts(
         periodUid,
         TERMINATES_AT,
+        visibleCollections,
       );
 
       if (endResult.length === 0) {
@@ -133,7 +138,7 @@ export class PeriodInTimeReader {
       }
 
       const pointUid = endResult[0].rh_object_uid;
-      const timestampValue = await this.retrievePointUnixMillis(pointUid);
+      const timestampValue = await this.retrievePointUnixMillis(pointUid, visibleCollections);
 
       if (!timestampValue) {
         return undefined;
@@ -164,12 +169,14 @@ export class PeriodInTimeReader {
    */
   private async retrievePointUnixMillis(
     pointUid: number,
+    visibleCollections: number[],
   ): Promise<number | undefined> {
     try {
       // Get timestamp value using "has on scale as value" relation
       const valueResult = await this.archivistService.getRelatedFacts(
         pointUid,
         HAS_ON_SCALE_AS_VALUE,
+        visibleCollections,
       );
 
       if (valueResult.length === 0) {

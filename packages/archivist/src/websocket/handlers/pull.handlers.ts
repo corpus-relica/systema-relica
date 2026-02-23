@@ -8,6 +8,7 @@ import { PullSpec } from '../../pull/pull.types';
 interface PullFetchPayload {
   rootUid: number;
   spec: Record<string, unknown>;
+  visibleCollections: number[];
 }
 
 interface PushScaffoldPayload {
@@ -26,7 +27,7 @@ export class PullHandlers {
   ) {}
 
   async handlePullFetch(payload: PullFetchPayload, _client: Socket) {
-    const { rootUid, spec } = payload ?? {};
+    const { rootUid, spec, visibleCollections } = payload ?? {};
 
     if (typeof rootUid !== 'number' || Number.isNaN(rootUid)) {
       throw new Error('Valid numeric rootUid is required');
@@ -36,8 +37,20 @@ export class PullHandlers {
       throw new Error('Spec object is required');
     }
 
+    if (!Array.isArray(visibleCollections)) {
+      throw new Error('visibleCollections array is required');
+    }
+
+    const scopedCollections = visibleCollections
+      .map((uid) => Number(uid))
+      .filter((uid) => Number.isFinite(uid));
+
     this.logger.debug(`Executing pull fetch for UID ${rootUid}`);
-    const result = await this.pullService.pull(rootUid, spec as PullSpec);
+    const result = await this.pullService.pull(
+      rootUid,
+      spec as PullSpec,
+      scopedCollections,
+    );
     return { result };
   }
 

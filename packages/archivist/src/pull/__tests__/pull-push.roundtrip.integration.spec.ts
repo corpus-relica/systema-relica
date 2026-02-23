@@ -356,7 +356,7 @@ describe('Pull/Push roundtrip (integration)', () => {
       return;
     }
 
-    const pullResult = await pullService.pull(rootUid, pullSpec);
+    const pullResult = await pullService.pull(rootUid, pullSpec, [collectionUid]);
 
     expect(pullResult._uid).toBe(rootUid);
     expect((pullResult.name as PullScalar).value).toBe(rootName);
@@ -396,7 +396,7 @@ describe('Pull/Push roundtrip (integration)', () => {
       return;
     }
 
-    const pullResult = await pullService.pull(rootUid, pullSpec);
+    const pullResult = await pullService.pull(rootUid, pullSpec, [collectionUid]);
     const originalParticipants = pullResult.participants as PullEntity[];
 
     const edited = JSON.parse(JSON.stringify(pullResult)) as PullResult;
@@ -525,7 +525,11 @@ describe('Pull/Push roundtrip (integration)', () => {
       await insertFactRow(draft);
     }
 
-    const persisted = await pullService.pull(persistedRootUid!, pullSpec);
+    const persisted = await pullService.pull(
+      persistedRootUid!,
+      pullSpec,
+      [collectionUid],
+    );
 
     expect((persisted.name as PullScalar).value).toBe(newMeetingName);
 
@@ -553,7 +557,7 @@ describe('Pull/Push roundtrip (integration)', () => {
     }
 
     // Step 1: Pull existing data (includes _factUid metadata)
-    const pullResult = await pullService.pull(rootUid, pullSpec);
+    const pullResult = await pullService.pull(rootUid, pullSpec, [collectionUid]);
 
     // Step 2: Deep clone and STRIP all _factUid to simulate client not preserving them
     const payloadWithoutFactUids = JSON.parse(JSON.stringify(pullResult));

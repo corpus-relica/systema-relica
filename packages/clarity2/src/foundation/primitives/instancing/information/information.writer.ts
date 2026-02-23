@@ -76,9 +76,10 @@ export class InformationWriter implements FactGenerator {
     const uidsToResolve = this.collectUidsForResolution(model);
 
     // Batch resolve all names upfront (if enabled in options)
+    const visibleCollections: number[] = model.visibleCollections || [];
     const nameMap =
       options.resolveNames !== false
-        ? await this.resolveNames(uidsToResolve)
+        ? await this.resolveNames(uidsToResolve, visibleCollections)
         : new Map<number, string>();
 
     const facts: Fact[] = [];
@@ -120,7 +121,7 @@ export class InformationWriter implements FactGenerator {
     return facts;
   }
 
-  async getName(uid: number): Promise<{ uid: number; name: string }> {
+  async getName(uid: number, visibleCollections: number[]): Promise<{ uid: number; name: string }> {
     if (!uid || typeof uid !== "number") {
       throw new Error("Valid UID is required");
     }
@@ -128,7 +129,7 @@ export class InformationWriter implements FactGenerator {
     this.logger.debug(`Getting name for UID: ${uid}`);
 
     try {
-      const response = await this.archivistService.getDefinitiveFacts(uid);
+      const response = await this.archivistService.getDefinitiveFacts(uid, visibleCollections);
 
       if (!response || response.length === 0) {
         return { uid, name: `Entity ${uid}` };
@@ -156,6 +157,7 @@ export class InformationWriter implements FactGenerator {
    */
   async getNameBatch(
     uids: number[],
+    visibleCollections: number[],
   ): Promise<{ names: { uid: number; name: string }[] }> {
     if (!Array.isArray(uids) || uids.length === 0) {
       throw new Error("Valid UIDs array is required");
@@ -174,7 +176,7 @@ export class InformationWriter implements FactGenerator {
     try {
       // Use the new batch endpoint from Archivist
       const response =
-        await this.archivistService.getDefinitiveFactsBatch(validUIDs);
+        await this.archivistService.getDefinitiveFactsBatch(validUIDs, visibleCollections);
 
       if (!response) {
         // Fallback to individual calls if batch fails
@@ -182,7 +184,7 @@ export class InformationWriter implements FactGenerator {
           "Batch request failed, falling back to individual calls",
         );
         const results = await Promise.all(
-          validUIDs.map(async (uid) => this.getName(uid)),
+          validUIDs.map(async (uid) => this.getName(uid, visibleCollections)),
         );
         return { names: results };
       }
@@ -250,14 +252,14 @@ export class InformationWriter implements FactGenerator {
   /**
    * Batch resolve entity names from UIDs
    */
-  private async resolveNames(uids: number[]): Promise<Map<number, string>> {
+  private async resolveNames(uids: number[], visibleCollections: number[]): Promise<Map<number, string>> {
     if (!uids || uids.length === 0) {
       return new Map();
     }
 
     try {
       this.logger.debug(`Resolving names for ${uids.length} UIDs`);
-      const response = await this.getNameBatch(uids);
+      const response = await this.getNameBatch(uids, visibleCollections);
       const nameMap = new Map<number, string>();
 
       response.names.forEach((item) => {

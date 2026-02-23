@@ -20,13 +20,13 @@ export class AspectReader {
   /**
    * Retrieve kind of aspect model
    */
-  async retrieveKindOfAspectModel(uid: number): Promise<KindOfAspect> {
+  async retrieveKindOfAspectModel(uid: number, visibleCollections: number[] = []): Promise<KindOfAspect> {
     try {
       this.logger.debug(`Retrieving kind of aspect model for UID: ${uid}`);
 
       // Get base entity model
       const baseModel =
-        await this.entityModelService.retrieveKindOfEntityModel(uid);
+        await this.entityModelService.retrieveKindOfEntityModel(uid, visibleCollections);
 
       return {
         ...baseModel,

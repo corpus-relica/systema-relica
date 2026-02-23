@@ -133,7 +133,7 @@ Useful for validating queries before execution or providing real-time syntax fee
     type: QueryValidateResponseDto,
   })
   async validateQuery(
-    @User() _user: any,
+    @User() user: AuthenticatedRequest['user'],
     @Body() body: ValidateQueryDto,
   ): Promise<QueryValidateResponseDto> {
     try {
@@ -141,7 +141,13 @@ Useful for validating queries before execution or providing real-time syntax fee
         throw new BadRequestException("query field is required");
       }
 
-      const result = await this.queryService.validateQuery(body.query);
+      const visibleCollections = (user?.visibleCollections || [])
+        .map((uid) => Number(uid))
+        .filter((uid) => Number.isFinite(uid));
+      const result = await this.queryService.validateQuery(
+        body.query,
+        visibleCollections,
+      );
 
       return {
         success: true,

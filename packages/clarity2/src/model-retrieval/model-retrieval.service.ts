@@ -36,6 +36,7 @@ export class ModelRetrievalService {
   // Port from retrieve-semantic-model (lines 90-135)
   async retrieveSemanticModel(
     uid: number,
+    visibleCollections: number[] = [],
   ): Promise<SemanticModel | { valid: false; error: string; uid: number }> {
     try {
       this.logger.debug(`Retrieving semantic model for UID: ${uid}`);
@@ -52,19 +53,33 @@ export class ModelRetrievalService {
           case ENTITY_CATEGORIES.PHYSICAL_OBJECT:
             return await this.physicalObjectReader.retrieveKindOfPhysicalObjectModel(
               uid,
+              visibleCollections,
             );
           case ENTITY_CATEGORIES.ASPECT:
-            return await this.aspectReader.retrieveKindOfAspectModel(uid);
+            return await this.aspectReader.retrieveKindOfAspectModel(
+              uid,
+              visibleCollections,
+            );
           case ENTITY_CATEGORIES.ROLE:
-            return await this.roleReader.retrieveKindOfRoleModel(uid);
+            return await this.roleReader.retrieveKindOfRoleModel(
+              uid,
+              visibleCollections,
+            );
           case ENTITY_CATEGORIES.RELATION:
-            return await this.relationReader.retrieveKindOfRelationModel(uid);
+            return await this.relationReader.retrieveKindOfRelationModel(
+              uid,
+              visibleCollections,
+            );
           case ENTITY_CATEGORIES.OCCURRENCE:
             return await this.occurrenceReader.retrieveKindOfOccurrenceModel(
               uid,
+              visibleCollections,
             );
           case ENTITY_CATEGORIES.ANYTHING:
-            return await this.entityModelService.retrieveKindOfEntityModel(uid);
+            return await this.entityModelService.retrieveKindOfEntityModel(
+              uid,
+              visibleCollections,
+            );
           default:
             this.logger.warn(
               `Unknown kind category: ${category} for UID: ${uid}`,
@@ -80,19 +95,23 @@ export class ModelRetrievalService {
           case ENTITY_CATEGORIES.PHYSICAL_OBJECT:
             return await this.physicalObjectIndividualReader.retrieveIndividualPhysicalObjectModel(
               uid,
+              visibleCollections,
             );
           case ENTITY_CATEGORIES.ASPECT:
             return await this.aspectIndividualReader.retrieveIndividualAspectModel(
               uid,
+              visibleCollections,
             );
           // NOTE: Individual roles are intentionally omitted (as in Clojure)
           case ENTITY_CATEGORIES.RELATION:
             return await this.relationIndividualReader.retrieveIndividualRelationModel(
               uid,
+              visibleCollections,
             );
           case ENTITY_CATEGORIES.OCCURRENCE:
             return await this.occurrenceIndividualReader.retrieveIndividualOccurrenceModel(
               uid,
+              visibleCollections,
             );
           default:
             this.logger.warn(
@@ -122,11 +141,14 @@ export class ModelRetrievalService {
   }
 
   // Batch retrieval for multiple UIDs
-  async retrieveSemanticModelBatch(uids: number[]): Promise<SemanticModel[]> {
+  async retrieveSemanticModelBatch(
+    uids: number[],
+    visibleCollections: number[] = [],
+  ): Promise<SemanticModel[]> {
     this.logger.debug(`Retrieving semantic models for ${uids.length} UIDs`);
 
     const models = await Promise.all(
-      uids.map((uid) => this.retrieveSemanticModel(uid)),
+      uids.map((uid) => this.retrieveSemanticModel(uid, visibleCollections)),
     );
 
     // Filter out invalid models

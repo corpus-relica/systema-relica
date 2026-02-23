@@ -13,28 +13,28 @@ export class ModelService {
     private readonly archivistClient: ArchivistSocketClient,
   ) {}
 
-  async getModel(uid: number) {
+  async getModel(uid: number, visibleCollections: number[]) {
     try {
-      return await this.clarityClient.getModel(uid);
+      return await this.clarityClient.getModel(uid, visibleCollections);
     } catch (error) {
       this.logger.error(`Failed to get model for uid ${uid}:`, error);
       throw error;
     }
   }
 
-  async getKindModel(uid: number) {
+  async getKindModel(uid: number, visibleCollections: number[]) {
     try {
-      return await this.clarityClient.getKindModel(uid);
+      return await this.clarityClient.getKindModel(uid, visibleCollections);
     } catch (error) {
       this.logger.error(`Failed to get kind model for uid ${uid}:`, error);
       throw error;
     }
   }
 
-  async getIndividualModel(uid: number) {
+  async getIndividualModel(uid: number, visibleCollections: number[]) {
     try {
       this.logger.debug(`Retrieving individual model for UID: ${uid}`);
-      return await this.clarityClient.getIndividualModel(uid.toString());
+      return await this.clarityClient.getIndividualModel(uid.toString(), visibleCollections);
     } catch (error) {
       this.logger.error(
         `Failed to get individual model for uid ${uid}:`,
@@ -44,11 +44,11 @@ export class ModelService {
     }
   }
 
-  async getClassifiedModels(uid: number) {
+  async getClassifiedModels(uid: number, visibleCollections: number[]) {
     try {
       this.logger.debug(`Retrieving classified models for kind UID: ${uid}`);
 
-      const result = await this.clarityClient.getClassifiedModels(uid);
+      const result = await this.clarityClient.getClassifiedModels(uid, visibleCollections);
 
       this.logger.debug(
         `Retrieved ${result?.models?.length || 0} classified models for kind ${uid}`,
@@ -64,13 +64,13 @@ export class ModelService {
     }
   }
 
-  async getLocationInTimeModel(uid: number) {
+  async getLocationInTimeModel(uid: number, visibleCollections: number[]) {
     try {
       this.logger.debug(
         `Retrieving location-in-time model for individual UID: ${uid}`,
       );
 
-      const result = await this.clarityClient.getLocationInTimeModel(uid);
+      const result = await this.clarityClient.getLocationInTimeModel(uid, visibleCollections);
 
       this.logger.debug(
         `Retrieved location-in-time model for individual ${uid}`,
@@ -103,12 +103,12 @@ export class ModelService {
     }
   }
 
-  async fetchPull(rootUid: number, spec: any, visibleCollections?: number[]) {
+  async fetchPull(rootUid: number, spec: any, visibleCollections: number[]) {
     try {
       this.logger.debug(`Fetching pull result for UID ${rootUid}`);
 
       // Get the pull result from Clarity
-      const result = await this.clarityClient.fetchPull(rootUid, spec);
+      const result = await this.clarityClient.fetchPull(rootUid, spec, visibleCollections);
 
       // Add _taxonomy to the result by default (using specialization hierarchy)
       try {

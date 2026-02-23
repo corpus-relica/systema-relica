@@ -16,7 +16,7 @@ export class NameReader {
   /**
    * Get name for a single entity UID
    */
-  async getName(uid: number): Promise<{ uid: number; name: string }> {
+  async getName(uid: number, visibleCollections: number[]): Promise<{ uid: number; name: string }> {
     if (!uid || typeof uid !== "number") {
       throw new Error("Valid UID is required");
     }
@@ -24,7 +24,7 @@ export class NameReader {
     this.logger.debug(`Getting name for UID: ${uid}`);
 
     try {
-      const response = await this.archivistService.getDefinitiveFacts(uid);
+      const response = await this.archivistService.getDefinitiveFacts(uid, visibleCollections);
 
       if (!response || response.length === 0) {
         return { uid, name: `Entity ${uid}` };
@@ -52,6 +52,7 @@ export class NameReader {
    */
   async getNameBatch(
     uids: number[],
+    visibleCollections: number[],
   ): Promise<{ names: { uid: number; name: string }[] }> {
     if (!Array.isArray(uids) || uids.length === 0) {
       throw new Error("Valid UIDs array is required");
@@ -70,7 +71,7 @@ export class NameReader {
     try {
       // Use the new batch endpoint from Archivist
       const response =
-        await this.archivistService.getDefinitiveFactsBatch(validUIDs);
+        await this.archivistService.getDefinitiveFactsBatch(validUIDs, visibleCollections);
 
       if (!response) {
         // Fallback to individual calls if batch fails
@@ -78,7 +79,7 @@ export class NameReader {
           "Batch request failed, falling back to individual calls",
         );
         const results = await Promise.all(
-          validUIDs.map(async (uid) => this.getName(uid)),
+          validUIDs.map(async (uid) => this.getName(uid, visibleCollections)),
         );
         return { names: results };
       }

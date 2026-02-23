@@ -23,7 +23,10 @@ export class GelQueryService {
       // TODO: Implement proper GEL parsing when parser is available
       const _basicValidation = this.validateBasicSyntax(query.trim());
 
-      const validationResult = await this.archivistClient.validateQuery(query);
+      const validationResult = await this.archivistClient.validateQuery(
+        query,
+        [],
+      );
 
       // if (!basicValidation.isValid) {
       //   return basicValidation;
@@ -89,7 +92,7 @@ export class GelQueryService {
         throw new Error(`Invalid GEL query: ${validation.errors?.join(", ")}`);
       }
 
-      await this.archivistClient.executeQuery(query);
+      await this.archivistClient.executeQuery(query, []);
 
       this.logger.warn(
         "GEL query execution not yet fully implemented - throwing to trigger fallback",

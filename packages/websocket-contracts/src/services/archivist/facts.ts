@@ -78,7 +78,7 @@ export const FactQueryMessageSchema = z.object({
   uid: z.number(),
   includeSubtypes: z.boolean().optional(),
   maxDepth: z.number().optional(),
-  visibleCollections: z.array(z.number()).optional(),
+  visibleCollections: z.array(z.number()),
 });
 
 export type FactQueryMessage = z.infer<typeof FactQueryMessageSchema>;
@@ -402,7 +402,7 @@ export type FactSubmitBatchResponse = z.infer<
  */
 export const FactGetDefinitiveBatchMessageSchema = z.object({
   uids: z.array(z.number()),
-  visibleCollections: z.array(z.number()).optional(),
+  visibleCollections: z.array(z.number()),
 });
 
 export type FactGetDefinitiveBatchMessage = z.infer<

@@ -88,11 +88,11 @@ export class SearchController {
 
       const results = await this.searchService.searchText(
         searchTerm,
+        visibleCollections,
         scopedCollectionUid,
         limitNum,
         safePageNum,
         searchFilter,
-        visibleCollections,
       );
       return results;
     } catch (error) {

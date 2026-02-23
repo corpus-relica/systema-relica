@@ -108,6 +108,10 @@ export class ExportService {
   private async fetchFactsForExport(
     criteria: ExportCriteria,
   ): Promise<FactExportData[]> {
+    const visibleCollections = Array.isArray(criteria.collections)
+      ? criteria.collections
+      : [];
+
     // Prepare filter options for the unified query approach
     const filterOptions = {
       collections: criteria.collections,
@@ -134,6 +138,7 @@ export class ExportService {
       try {
         const result = await this.archivistClient.executeQuery(
           criteria.customGelQuery,
+          visibleCollections,
           {
             filterOptions,
             pageSize: filterOptions.maxRecords || 10000,
@@ -178,10 +183,14 @@ export class ExportService {
 
     // Use the unified query approach with an empty GEL query
     // This will apply only the filter criteria
-    const result = await this.archivistClient.executeQuery("", {
-      filterOptions,
-      pageSize: filterOptions.maxRecords || 10000,
-    });
+    const result = await this.archivistClient.executeQuery(
+      "",
+      visibleCollections,
+      {
+        filterOptions,
+        pageSize: filterOptions.maxRecords || 10000,
+      },
+    );
 
     if (!result || !result.facts || !Array.isArray(result.facts)) {
       throw new Error("Failed to fetch facts from Archivist");

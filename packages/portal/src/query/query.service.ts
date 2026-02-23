@@ -46,17 +46,24 @@ export class QueryService {
         },
       };
 
-      return await this.archivistClient.executeQuery(query, scopedOptions);
+      return await this.archivistClient.executeQuery(
+        query,
+        scopedCollections,
+        scopedOptions,
+      );
     } catch (error) {
       this.logger.error(`Failed to execute GEL query:`, error);
       throw error;
     }
   }
 
-  async validateQuery(query: string) {
+  async validateQuery(query: string, visibleCollections?: number[]) {
     try {
       this.logger.debug(`Validating GEL query: ${query.substring(0, 100)}...`);
-      return await this.archivistClient.validateQuery(query);
+      const scopedCollections = (visibleCollections || []).filter((uid) =>
+        Number.isFinite(uid),
+      );
+      return await this.archivistClient.validateQuery(query, scopedCollections);
     } catch (error) {
       this.logger.error(`Failed to validate GEL query:`, error);
       throw error;

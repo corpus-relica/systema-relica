@@ -41,9 +41,20 @@ export class PullService {
     private readonly cacheService: CacheService,
   ) {}
 
-  async pull(rootUid: number, spec: PullSpec): Promise<PullResult> {
+  async pull(
+    rootUid: number,
+    spec: PullSpec,
+    visibleCollections: number[],
+  ): Promise<PullResult> {
     console.log(`[PULL] Starting pull for entity ${rootUid}`);
     const parsed = parsePullSpec(spec);
+    const scopedCollections = (visibleCollections || [])
+      .map((uid) => Number(uid))
+      .filter((uid) => Number.isFinite(uid));
+
+    if (scopedCollections.length === 0) {
+      return { _uid: rootUid };
+    }
 
     const hasTraversals = parsed.allowedEdges.length > 0;
     let indexed = indexFacts([]);
@@ -55,15 +66,15 @@ export class PullService {
       }
 
       const rows = await this.graphService.execQuery(query, [rootUid]);
-      const normalizedRows = (rows as FactRow[]).map((row) =>
-        normalizeFactRow(row),
-      );
+      const normalizedRows = (rows as FactRow[])
+        .map((row) => normalizeFactRow(row))
+        .filter((row) => scopedCollections.includes(Number(row.collection_uid)));
       indexed = indexFacts(normalizedRows);
     }
 
     let rootFact: FactRow | undefined;
     if (parsed.root.fields.length > 0) {
-      rootFact = await this.loadRootFact(rootUid);
+      rootFact = await this.loadRootFact(rootUid, scopedCollections);
     }
 
     const rootResult: PullResult = {
@@ -113,7 +124,10 @@ export class PullService {
     return rootResult;
   }
 
-  private async loadRootFact(rootUid: number): Promise<FactRow | undefined> {
+  private async loadRootFact(
+    rootUid: number,
+    visibleCollections: number[],
+  ): Promise<FactRow | undefined> {
     const rows = await this.graphService.execQuery(
       `SELECT
         f.fact_uid,
@@ -138,6 +152,7 @@ export class PullService {
       FROM facts f
       WHERE f.lh_object_uid = $1
         AND f.rel_type_uid = ANY($2::bigint[])
+        AND f.collection_uid = ANY($3::bigint[])
       ORDER BY CASE f.rel_type_uid
         ${ROOT_REL_TYPE_PRIORITIES.map(
           ({ relTypeUid, priority }) => `WHEN ${relTypeUid} THEN ${priority}`,
@@ -146,7 +161,7 @@ export class PullService {
       END,
       f.created_at DESC
       LIMIT 1`,
-      [rootUid, ROOT_REL_TYPE_UIDS],
+      [rootUid, ROOT_REL_TYPE_UIDS, visibleCollections],
     );
 
     if (!rows || rows.length === 0) {

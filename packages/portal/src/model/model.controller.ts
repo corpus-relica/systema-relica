@@ -70,7 +70,8 @@ export class ModelController {
         `Retrieving model for UID: ${uid}, user:`,
         user?.userId || "anonymous",
       );
-      const modelResponse = await this.modelService.getModel(uid);
+      const visibleCollections = user?.visibleCollections || [];
+      const modelResponse = await this.modelService.getModel(uid, visibleCollections);
 
       const model = modelResponse.model;
 
@@ -140,7 +141,8 @@ export class ModelController {
         `Retrieving kind model for UID: ${uid}, user:`,
         user?.userId || "anonymous",
       );
-      const kindModelResponse = await this.modelService.getKindModel(uid);
+      const visibleCollections = user?.visibleCollections || [];
+      const kindModelResponse = await this.modelService.getKindModel(uid, visibleCollections);
 
       const model = kindModelResponse.kind;
 
@@ -210,8 +212,9 @@ export class ModelController {
         `Retrieving individual model for UID: ${uid}, user:`,
         user?.userId || "anonymous",
       );
+      const visibleCollections = user?.visibleCollections || [];
       const individualModelResponse =
-        await this.modelService.getIndividualModel(uid);
+        await this.modelService.getIndividualModel(uid, visibleCollections);
 
       const model = individualModelResponse.individual;
 
@@ -284,7 +287,8 @@ export class ModelController {
         user?.userId || "anonymous",
       );
 
-      const result = await this.modelService.getClassifiedModels(uid);
+      const visibleCollections = user?.visibleCollections || [];
+      const result = await this.modelService.getClassifiedModels(uid, visibleCollections);
 
       return {
         success: true,
@@ -361,7 +365,8 @@ export class ModelController {
         user?.userId || "anonymous",
       );
 
-      const result = await this.modelService.getLocationInTimeModel(uid);
+      const visibleCollections = user?.visibleCollections || [];
+      const result = await this.modelService.getLocationInTimeModel(uid, visibleCollections);
 
       return {
         success: true,
