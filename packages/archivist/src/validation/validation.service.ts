@@ -24,11 +24,11 @@ export class ValidationService {
     let kind_uid;
     if (type === 'individual') {
       const classFact =
-        await this.gellishBaseService.getClassificationFact(entity_uid);
+        await this.gellishBaseService._getClassificationFactInternal(entity_uid);
       kind_uid = classFact[0].rh_object_uid;
     } else if (type === 'qualification') {
       const qualFact =
-        await this.gellishBaseService.getQualificationFact(entity_uid);
+        await this.gellishBaseService._getQualificationFactInternal(entity_uid);
       kind_uid = qualFact[0].rh_object_uid;
     } else {
       kind_uid = entity_uid;
@@ -51,7 +51,7 @@ export class ValidationService {
         return true;
       }
       const sh =
-        await this.gellishBaseService.getSpecializationHierarchy(kind_uid);
+        await this.gellishBaseService._getSpecializationHierarchyInternal(kind_uid);
       const isSubtypeOfRolePlayer = sh.facts.reduce((memo, fact) => {
         return memo || fact.rh_object_uid === rp_uid;
       }, false);
@@ -354,7 +354,7 @@ export class ValidationService {
     // Call the getClassificationFact function with indvUID as an argument.
     // This function is awaited, meaning execution will pause until the Promise it returns is resolved.
     const classificationFacts =
-      await this.gellishBaseService.getClassificationFact(indvUID);
+      await this.gellishBaseService._getClassificationFactInternal(indvUID);
 
     // Check if a classification fact was found (array with at least one element).
     if (classificationFacts && classificationFacts.length > 0) {
@@ -369,7 +369,7 @@ export class ValidationService {
       // Call the getSpecializationHierarchy function with rh_object_uid as an argument.
       // This function is awaited, meaning execution will pause until the Promise it returns is resolved.
       const specializationHierarchy =
-        await this.gellishBaseService.getSpecializationHierarchy(rh_object_uid);
+        await this.gellishBaseService._getSpecializationHierarchyInternal(rh_object_uid);
 
       // Check if a specialization hierarchy was found (i.e., if specializationHierarchy is truthy).
       if (specializationHierarchy) {

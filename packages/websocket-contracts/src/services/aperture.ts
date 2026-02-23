@@ -100,16 +100,19 @@ export const EnvironmentClearRequestSchema = BaseEnvironmentPayloadSchema;
 // Search Operations
 export const SearchLoadTextRequestSchema = BaseUserPayloadSchema.extend({
   term: z.string(),
+  visibleCollections: z.array(z.number()).optional(),
 });
 
 export const SearchLoadUidRequestSchema = BaseUserPayloadSchema.extend({
   uid: z.number(),
+  visibleCollections: z.array(z.number()).optional(),
 });
 
 // Specialization Operations
 export const SpecializationLoadFactRequestSchema =
   BaseEnvironmentPayloadSchema.extend({
     uid: z.number(),
+    visibleCollections: z.array(z.number()).optional(),
   });
 
 export const SpecializationLoadRequestSchema =
@@ -119,7 +122,9 @@ export const SpecializationLoadRequestSchema =
   });
 
 // Entity Operations
-export const EntityLoadRequestSchema = BaseEntityPayloadSchema;
+export const EntityLoadRequestSchema = BaseEntityPayloadSchema.extend({
+  visibleCollections: z.array(z.number()).optional(),
+});
 export const EntityUnloadRequestSchema = BaseEntityPayloadSchema;
 export const EntitySelectRequestSchema = BaseEntityPayloadSchema;
 export const EntityDeselectRequestSchema = BaseEnvironmentPayloadSchema;
@@ -127,6 +132,7 @@ export const EntityDeselectRequestSchema = BaseEnvironmentPayloadSchema;
 export const EntityLoadMultipleRequestSchema =
   BaseEnvironmentPayloadSchema.extend({
     entityUids: z.array(z.number()),
+    visibleCollections: z.array(z.number()).optional(),
   });
 
 export const EntityUnloadMultipleRequestSchema =
@@ -135,31 +141,52 @@ export const EntityUnloadMultipleRequestSchema =
   });
 
 // Subtype Operations
-export const SubtypeLoadRequestSchema = BaseEntityPayloadSchema;
-export const SubtypeLoadConeRequestSchema = BaseEntityPayloadSchema;
-export const SubtypeUnloadConeRequestSchema = BaseEntityPayloadSchema;
+export const SubtypeLoadRequestSchema = BaseEntityPayloadSchema.extend({
+  visibleCollections: z.array(z.number()).optional(),
+});
+export const SubtypeLoadConeRequestSchema = BaseEntityPayloadSchema.extend({
+  visibleCollections: z.array(z.number()).optional(),
+});
+export const SubtypeUnloadConeRequestSchema = BaseEntityPayloadSchema.extend({
+  visibleCollections: z.array(z.number()).optional(),
+});
 
 // Classification Operations
-export const ClassificationLoadRequestSchema = BaseEntityPayloadSchema;
-export const ClassificationLoadFactRequestSchema = BaseEntityPayloadSchema;
+export const ClassificationLoadRequestSchema = BaseEntityPayloadSchema.extend({
+  visibleCollections: z.array(z.number()).optional(),
+});
+export const ClassificationLoadFactRequestSchema =
+  BaseEntityPayloadSchema.extend({
+    visibleCollections: z.array(z.number()).optional(),
+  });
 
 // Composition Operations
-export const CompositionLoadRequestSchema = BaseEntityPayloadSchema;
-export const CompositionLoadInRequestSchema = BaseEntityPayloadSchema;
+export const CompositionLoadRequestSchema = BaseEntityPayloadSchema.extend({
+  visibleCollections: z.array(z.number()).optional(),
+});
+export const CompositionLoadInRequestSchema = BaseEntityPayloadSchema.extend({
+  visibleCollections: z.array(z.number()).optional(),
+});
 
 // Connection Operations
-export const ConnectionLoadRequestSchema = BaseEntityPayloadSchema;
-export const ConnectionLoadInRequestSchema = BaseEntityPayloadSchema;
+export const ConnectionLoadRequestSchema = BaseEntityPayloadSchema.extend({
+  visibleCollections: z.array(z.number()).optional(),
+});
+export const ConnectionLoadInRequestSchema = BaseEntityPayloadSchema.extend({
+  visibleCollections: z.array(z.number()).optional(),
+});
 
 // Relation Operations
 export const RelationRequiredRolesLoadRequestSchema =
   BaseEnvironmentPayloadSchema.extend({
     uid: z.number(),
+    visibleCollections: z.array(z.number()).optional(),
   });
 
 export const RelationRolePlayersLoadRequestSchema =
   BaseEnvironmentPayloadSchema.extend({
     uid: z.number(),
+    visibleCollections: z.array(z.number()).optional(),
   });
 
 // Response schemas

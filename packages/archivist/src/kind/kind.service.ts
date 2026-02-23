@@ -31,7 +31,7 @@ export class KindService {
   ) {
     // Get the supertype information
     const supertypeFacts =
-      await this.gellishBaseService.getSpecializationFact(newSupertypeUid);
+      await this.gellishBaseService._getSpecializationFactInternal(newSupertypeUid);
 
     if (!supertypeFacts || supertypeFacts.length === 0) {
       this.logger.warn(
@@ -102,7 +102,7 @@ export class KindService {
   async removeSupertype(uid: number, supertypeUid: number) {
     // Get the specialization facts for this entity
     const specializationFacts =
-      await this.gellishBaseService.getSpecializationFact(uid);
+      await this.gellishBaseService._getSpecializationFactInternal(uid);
     const supertype = specializationFacts.find(
       (s: Fact) => s.rh_object_uid === supertypeUid,
     );
@@ -211,7 +211,8 @@ export class KindService {
     fullDefinition: string,
   ) {
     // Get current specialization fact
-    const specFacts = await this.gellishBaseService.getSpecializationFact(uid);
+    const specFacts =
+      await this.gellishBaseService._getSpecializationFactInternal(uid);
 
     if (!specFacts || specFacts.length === 0) {
       this.logger.warn(`No specialization fact found for UID: ${uid}`);

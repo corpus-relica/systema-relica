@@ -244,11 +244,13 @@ export class ApertureWebSocketClientService implements OnModuleInit {
     userId: number,
     uid: number,
     environmentId?: number,
+    visibleCollections?: number[],
   ): Promise<any> {
     const result = await this.apertureClient.loadEntity(
       userId,
       uid,
       environmentId,
+      visibleCollections,
     );
     if (!result.success && result.error) {
       throw new Error(result.error.message || "Failed to load entity");
@@ -276,11 +278,13 @@ export class ApertureWebSocketClientService implements OnModuleInit {
     userId: number,
     uid: number,
     environmentId: string,
+    visibleCollections?: number[],
   ): Promise<any> {
     const result = await this.apertureClient.loadSubtypesCone(
       userId,
       uid,
       environmentId,
+      visibleCollections,
     );
     if (!result.success && result.error) {
       throw new Error(result.error.message || "Failed to load subtypes cone");
@@ -292,11 +296,13 @@ export class ApertureWebSocketClientService implements OnModuleInit {
     userId: number,
     uid: number,
     environmentId?: number,
+    visibleCollections?: number[],
   ): Promise<any> {
     const result = await this.apertureClient.unloadSubtypesCone(
       userId,
       uid,
       environmentId,
+      visibleCollections,
     );
     if (!result.success && result.error) {
       throw new Error(result.error.message || "Failed to unload subtypes cone");
@@ -308,11 +314,13 @@ export class ApertureWebSocketClientService implements OnModuleInit {
     userId: number,
     uids: number[],
     environmentId?: string,
+    visibleCollections?: number[],
   ): Promise<any> {
     const result = await this.apertureClient.loadMultipleEntities(
       userId,
       uids,
       environmentId,
+      visibleCollections,
     );
     if (!result.success && result.error) {
       throw new Error(

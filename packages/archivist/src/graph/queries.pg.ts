@@ -231,99 +231,131 @@ export const allSubtypePaths = `
 `;
 
 // Specialization fact for a specific entity
+// $2: visibleCollections (bigint[] | null) — null bypasses filter (internal use)
 export const specializationFact = `
   SELECT * FROM facts
   WHERE rel_type_uid = 1146 AND lh_object_uid = $1
+    AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
 `;
 
 // Qualification fact (aspect/property)
+// $2: visibleCollections (bigint[] | null)
 export const qualificationFact = `
   SELECT * FROM facts
   WHERE rel_type_uid = 1726 AND lh_object_uid = $1
+    AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
 `;
 
 // Qualifications of an entity (where entity is qualified by something)
+// $2: visibleCollections (bigint[] | null)
 export const qualificationsFact = `
   SELECT * FROM facts
   WHERE rel_type_uid = 1726 AND rh_object_uid = $1
+    AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
 `;
 
 // Get supertypes of an entity
+// $2: visibleCollections (bigint[] | null)
 export const supertypes = `
   SELECT * FROM facts
   WHERE lh_object_uid = $1 AND rel_type_uid = 1146
+    AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
 `;
 
 // Get subtypes of an entity (specializations or qualifications)
+// $2: visibleCollections (bigint[] | null)
 export const subtypes = `
   SELECT * FROM facts
   WHERE rh_object_uid = $1 AND (rel_type_uid = 1146 OR rel_type_uid = 1726)
+    AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
 `;
 
 // Get entities classified as the given type
+// $2: visibleCollections (bigint[] | null)
 export const classified = `
   SELECT * FROM facts
   WHERE rh_object_uid = $1 AND rel_type_uid = 1225
+    AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
 `;
 
 // Get entities classified as any of the given types (optimized for recursive case)
+// $2: visibleCollections (bigint[] | null)
 export const classifiedMultiple = `
   SELECT * FROM facts
   WHERE rh_object_uid = ANY($1::bigint[]) AND rel_type_uid = 1225
+    AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
 `;
 
 // Classification fact for an entity
+// $2: visibleCollections (bigint[] | null)
 export const classificationFact = `
   SELECT * FROM facts
   WHERE lh_object_uid = $1 AND rel_type_uid = 1225
+    AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
 `;
 
 // Required role 1
+// $2: visibleCollections (bigint[] | null)
 export const requiredRole1 = `
   SELECT * FROM facts
   WHERE lh_object_uid = $1 AND rel_type_uid = 4731
+    AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
 `;
 
 // Required role 2
+// $2: visibleCollections (bigint[] | null)
 export const requiredRole2 = `
   SELECT * FROM facts
   WHERE lh_object_uid = $1 AND rel_type_uid = 4733
+    AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
 `;
 
 // Relations requiring a specific role
+// $2: visibleCollections (bigint[] | null)
 export const requiringRelations = `
   SELECT * FROM facts
   WHERE (rel_type_uid = 4731 OR rel_type_uid = 4733) AND rh_object_uid = $1
+    AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
 `;
 
 // Get fact by fact_uid
+// $2: visibleCollections (bigint[] | null)
 export const factFromFactUID = `
   SELECT * FROM facts
   WHERE fact_uid = $1
+    AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
 `;
 
 // Possible role players
+// $2: visibleCollections (bigint[] | null)
 export const possibleRolePlayers = `
   SELECT * FROM facts
   WHERE rel_type_uid = 4714 AND rh_object_uid = $1
+    AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
 `;
 
 // Possible roles
+// $2: visibleCollections (bigint[] | null)
 export const possibleRoles = `
   SELECT * FROM facts
   WHERE rel_type_uid = 4714 AND lh_object_uid = $1
+    AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
 `;
 
 // Synonyms (self-referential)
+// $2: visibleCollections (bigint[] | null)
 export const synonyms = `
   SELECT * FROM facts
   WHERE lh_object_uid = $1 AND rh_object_uid = $1 AND rel_type_uid = 1981
+    AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
 `;
 
 // Inverses (self-referential)
+// $2: visibleCollections (bigint[] | null)
 export const inverses = `
   SELECT * FROM facts
   WHERE lh_object_uid = $1 AND rh_object_uid = $1 AND rel_type_uid = 1986
+    AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
 `;
 
 // Create fact - PostgreSQL INSERT
@@ -368,27 +400,35 @@ export const highestUID = `
 `;
 
 // Facts about an individual entity
+// $2: visibleCollections (bigint[] | null)
 export const factsAboutIndividual = `
   SELECT * FROM facts
-  WHERE lh_object_uid = $1 OR rh_object_uid = $1
+  WHERE (lh_object_uid = $1 OR rh_object_uid = $1)
+    AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
 `;
 
 // Intrinsic aspects definition
+// $2: visibleCollections (bigint[] | null)
 export const intrinsicAspectsDef = `
   SELECT * FROM facts
   WHERE lh_object_uid = $1 AND rel_type_uid = 5848
+    AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
 `;
 
 // Qualitative aspects definition
+// $2: visibleCollections (bigint[] | null)
 export const qualitativeAspectsDef = `
   SELECT * FROM facts
   WHERE lh_object_uid = $1 AND rel_type_uid = 5283
+    AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
 `;
 
 // Qualifications of an aspect
+// $2: visibleCollections (bigint[] | null)
 export const qualificationsOfAspect = `
   SELECT * FROM facts
   WHERE rh_object_uid = $1 AND rel_type_uid = 1726
+    AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
 `;
 
 // Intended functions definition
@@ -398,22 +438,28 @@ export const intendedFunctionsDef = `
 `;
 
 // Parts definition
+// $2: visibleCollections (bigint[] | null)
 export const partsDef = `
   SELECT * FROM facts
   WHERE (lh_object_uid = $1 OR rh_object_uid = $1) AND rel_type_uid = 5519
+    AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
 `;
 
 // Collections definition
+// $2: visibleCollections (bigint[] | null)
 export const collectionsDef = `
   SELECT * FROM facts
   WHERE (lh_object_uid = $1 OR rh_object_uid = $1)
     AND (rel_type_uid = 5713 OR rel_type_uid = 5013)
+    AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
 `;
 
 // All facts involving an entity
+// $2: visibleCollections (bigint[] | null)
 export const allFactsInvolvingEntity = `
   SELECT * FROM facts
-  WHERE lh_object_uid = $1 OR rh_object_uid = $1
+  WHERE (lh_object_uid = $1 OR rh_object_uid = $1)
+    AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
 `;
 
 /////////////////////////////////////////////////////////////
@@ -496,9 +542,11 @@ export const updateFactNamesQuery = `
 /////////////////////////////////////////////////////////////
 
 // Get list of kinds with sorting and pagination
+// $5: visibleCollections (bigint[] | null)
 export const getListOfKindsQuery = `
   SELECT * FROM facts
-  WHERE rel_type_uid = 1146 OR rel_type_uid = 1726
+  WHERE (rel_type_uid = 1146 OR rel_type_uid = 1726)
+    AND ($5::bigint[] IS NULL OR collection_uid = ANY($5::bigint[]) OR collection_uid IS NULL)
   ORDER BY
     CASE WHEN $1 = 'ASC' THEN
       CASE $2
@@ -520,9 +568,11 @@ export const getListOfKindsQuery = `
 `;
 
 // Count kinds
+// $1: visibleCollections (bigint[] | null)
 export const countKindsQuery = `
   SELECT COUNT(*) as total FROM facts
-  WHERE rel_type_uid = 1146 OR rel_type_uid = 1726
+  WHERE (rel_type_uid = 1146 OR rel_type_uid = 1726)
+    AND ($1::bigint[] IS NULL OR collection_uid = ANY($1::bigint[]) OR collection_uid IS NULL)
 `;
 
 // Reparent kind - complex update operation
@@ -552,43 +602,55 @@ export const removeSupertypeQuery = `
 `;
 
 // All related facts between two entities
+// $3: visibleCollections (bigint[] | null)
 export const allRelatedFactsQuery = `
   SELECT * FROM facts
   WHERE lh_object_uid = $1 AND rh_object_uid = $2
+    AND ($3::bigint[] IS NULL OR collection_uid = ANY($3::bigint[]) OR collection_uid IS NULL)
 `;
 
 // All related facts (reverse direction)
+// $3: visibleCollections (bigint[] | null)
 export const allRelatedFactsQueryb = `
   SELECT * FROM facts
   WHERE lh_object_uid = $2 AND rh_object_uid = $1
+    AND ($3::bigint[] IS NULL OR collection_uid = ANY($3::bigint[]) OR collection_uid IS NULL)
 `;
 
 // All related facts with specific relation types
+// $3: visibleCollections (bigint[] | null)
 export const allRelatedFactsQueryc = `
   SELECT * FROM facts
   WHERE lh_object_uid = $1 AND rel_type_uid = ANY($2::bigint[])
+    AND ($3::bigint[] IS NULL OR collection_uid = ANY($3::bigint[]) OR collection_uid IS NULL)
 `;
 
 // All related facts with specific relation types (reverse)
+// $3: visibleCollections (bigint[] | null)
 export const allRelatedFactsQueryd = `
   SELECT * FROM facts
   WHERE rh_object_uid = $1 AND rel_type_uid = ANY($2::bigint[])
+    AND ($3::bigint[] IS NULL OR collection_uid = ANY($3::bigint[]) OR collection_uid IS NULL)
 `;
 
 // Get subtypes cone - all subtypes of a given entity
+// $2: visibleCollections (bigint[] | null)
 export const subtypesCone = `
   SELECT DISTINCT lh_object_uid as uid
   FROM facts
   WHERE rh_object_uid = $1
   AND rel_type_uid = 1146
+    AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
 `;
 
 // Get supertypes - all supertypes of a given entity
+// $2: visibleCollections (bigint[] | null)
 export const supertypesQuery = `
   SELECT DISTINCT rh_object_uid as uid
   FROM facts
   WHERE lh_object_uid = $1
   AND rel_type_uid = 1146
+    AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
 `;
 
 // Specialization hierarchy for linearization (inline version)

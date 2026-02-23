@@ -103,7 +103,7 @@ export class LinearizationService {
 
       // Step 1: Get specialization hierarchy
       const specH =
-        await this.gellishBaseService.getSpecializationHierarchy(uid);
+        await this.gellishBaseService._getSpecializationHierarchyInternal(uid);
 
       // Step 2: Reverse facts to get subject-centric order
       const specFacts = [...specH.facts].reverse();

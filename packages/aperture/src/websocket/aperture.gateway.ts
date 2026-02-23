@@ -380,10 +380,14 @@ export class ApertureGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        const { userId, term } = payload;
+        const { userId, term, visibleCollections } = payload;
 
         // Get text search results from Archivist
-        const searchResult = await this.archivistClient.textSearch(term, true);
+        const searchResult = await this.archivistClient.textSearch(
+          term,
+          true,
+          visibleCollections,
+        );
 
         // Get or create default environment
         const environment = await this.environmentService.findDefaultForUser(
@@ -430,12 +434,13 @@ export class ApertureGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        const { userId, uid } = payload;
+        const { userId, uid, visibleCollections } = payload;
 
         // Get UID search results from Archivist
-        const searchResult = await this.archivistClient.uidSearch({
-          searchUID: uid,
-        });
+        const searchResult = await this.archivistClient.uidSearch(
+          uid,
+          visibleCollections,
+        );
 
         // Get or create default environment
         const environment = await this.environmentService.findDefaultForUser(
@@ -483,12 +488,14 @@ export class ApertureGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        const { userId, environmentId: envId, uid } = payload;
+        const { userId, environmentId: envId, uid, visibleCollections } =
+          payload;
 
         // Get specialization fact from Archivist
         const result = await this.archivistClient.getSpecializationFact(
           userId,
           uid,
+          visibleCollections,
         );
 
         // Get environment
@@ -578,9 +585,9 @@ export class ApertureGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        const { userId, environmentId, entityUid } = payload;
-
-        console.log("KINGS DOMINION", payload);
+        const { userId, environmentId, entityUid, visibleCollections } =
+          payload;
+        const vc = visibleCollections || [];
 
         // Get environment
         const environment = environmentId
@@ -590,13 +597,11 @@ export class ApertureGateway extends BaseGateway {
             )
           : await this.environmentService.findDefaultForUser(userId.toString());
 
-        console.log("PARAMOUNT");
-
         // Get definitive facts for the entity
-        const defResult =
-          await this.archivistClient.getDefinitiveFacts(entityUid);
-
-        console.log("QQQQQQQQQQQQQQQQQQQQQQ");
+        const defResult = await this.archivistClient.getDefinitiveFacts(
+          entityUid,
+          vc,
+        );
 
         // If there's a selected entity, get facts relating it to our entity
         let relatingFacts = [];
@@ -604,6 +609,7 @@ export class ApertureGateway extends BaseGateway {
           const relResult = await this.archivistClient.getFactsRelatingEntities(
             entityUid,
             parseInt(environment.selectedEntityId),
+            vc,
           );
           relatingFacts = relResult.facts || [];
         }
@@ -717,10 +723,12 @@ export class ApertureGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        const { userId, environmentId, uids } = payload;
+        const { userId, environmentId, visibleCollections } = payload;
+        const entityUids = payload.entityUids || payload.uids;
 
-        console.log("ENTITY LOAD MULTIPLE");
-        console.log(payload);
+        if (!Array.isArray(entityUids) || entityUids.length === 0) {
+          throw new Error("entityUids must be a non-empty array");
+        }
 
         // Get environment
         const environment = environmentId
@@ -730,16 +738,15 @@ export class ApertureGateway extends BaseGateway {
             )
           : await this.environmentService.findDefaultForUser(userId.toString());
 
-        console.log("FOOOOOOOOOOOOOOOOOOOOOO");
-
         // Load each entity and collect all facts
         const allNewFacts = [];
-        for (const entityUid of uids) {
+        for (const entityUid of entityUids) {
           const result = await this.entityLoad(client, {
             payload: {
               userId,
               environmentId,
               entityUid,
+              visibleCollections,
             },
             id: message.id,
           });
@@ -749,22 +756,16 @@ export class ApertureGateway extends BaseGateway {
           }
         }
 
-        console.log("BAAAAAAAAAAAAAAAAAAAAAAAAAAAAAR");
-
         // Deduplicate facts by fact_uid
         const uniqueFacts = Array.from(
           new Map(allNewFacts.map((fact) => [fact.fact_uid, fact])).values(),
         );
-
-        console.log("QUUUUUUUUUUUUUUUUUX");
 
         // Get updated environment
         const updatedEnvironment = await this.environmentService.findOne(
           environment.id,
           userId.toString(),
         );
-
-        console.log("SUNNUVABITCH");
 
         return {
           environment: updatedEnvironment,
@@ -885,10 +886,13 @@ export class ApertureGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        const { userId, environmentId, uid } = payload;
+        const { userId, environmentId, uid, visibleCollections } = payload;
 
         // Get subtypes from Archivist
-        const result = await this.archivistClient.getSubtypes(uid);
+        const result = await this.archivistClient.getSubtypes(
+          uid,
+          visibleCollections,
+        );
 
         // Get environment
         const environment = environmentId
@@ -929,10 +933,13 @@ export class ApertureGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        const { userId, environmentId, uid } = payload;
+        const { userId, environmentId, uid, visibleCollections } = payload;
 
         // Get subtypes cone from Archivist
-        const result = await this.archivistClient.getSubtypesCone(uid);
+        const result = await this.archivistClient.getSubtypesCone(
+          uid,
+          visibleCollections,
+        );
 
         // Get environment
         const environment = environmentId
@@ -973,10 +980,13 @@ export class ApertureGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        const { userId, environmentId, uid } = payload;
+        const { userId, environmentId, uid, visibleCollections } = payload;
 
         // Get subtypes cone from Archivist
-        const result = await this.archivistClient.getSubtypesCone(uid);
+        const result = await this.archivistClient.getSubtypesCone(
+          uid,
+          visibleCollections,
+        );
 
         // Get environment
         const environment = environmentId
@@ -1047,10 +1057,14 @@ export class ApertureGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        const { userId, environmentId: envId, entityUid } = payload;
+        const { userId, environmentId: envId, entityUid, visibleCollections } =
+          payload;
 
         // Get classified entities from Archivist
-        const result = await this.archivistClient.getClassified(entityUid);
+        const result = await this.archivistClient.getClassified(
+          entityUid,
+          visibleCollections,
+        );
 
         // Get environment
         const environment = envId
@@ -1091,11 +1105,14 @@ export class ApertureGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        const { userId, environmentId: envId, entityUid } = payload;
+        const { userId, environmentId: envId, entityUid, visibleCollections } =
+          payload;
 
         // Get classification fact from Archivist
-        const result =
-          await this.archivistClient.getClassificationFact(entityUid);
+        const result = await this.archivistClient.getClassificationFact(
+          entityUid,
+          visibleCollections,
+        );
 
         // Get environment
         const environment = envId
@@ -1137,12 +1154,13 @@ export class ApertureGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        const { userId, environmentId: envId, entityUid } = payload;
+        const { userId, environmentId: envId, entityUid, visibleCollections } = payload;
 
         // Get composition relationships from Archivist (1190 is composition relation type)
         const result = await this.archivistClient.getRecursiveRelations(
           entityUid,
           1190,
+          visibleCollections,
         );
 
         // Get environment
@@ -1184,12 +1202,13 @@ export class ApertureGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        const { userId, environmentId: envId, entityUid } = payload;
+        const { userId, environmentId: envId, entityUid, visibleCollections } = payload;
 
         // Get incoming composition relationships from Archivist (1190 is composition relation type)
         const result = await this.archivistClient.getRecursiveRelationsTo(
           entityUid,
           1190,
+          visibleCollections,
         );
 
         // Get environment
@@ -1232,12 +1251,13 @@ export class ApertureGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        const { userId, environmentId: envId, entityUid } = payload;
+        const { userId, environmentId: envId, entityUid, visibleCollections } = payload;
 
         // Get connection relationships from Archivist (1487 is connection relation type)
         const result = await this.archivistClient.getRecursiveRelations(
           entityUid,
           1487,
+          visibleCollections,
         );
 
         // Get environment
@@ -1279,12 +1299,13 @@ export class ApertureGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        const { userId, environmentId: envId, entityUid } = payload;
+        const { userId, environmentId: envId, entityUid, visibleCollections } = payload;
 
         // Get incoming connection relationships from Archivist (1487 is connection relation type)
         const result = await this.archivistClient.getRecursiveRelationsTo(
           entityUid,
           1487,
+          visibleCollections,
         );
 
         // Get environment
@@ -1327,10 +1348,10 @@ export class ApertureGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        const { userId, environmentId: envId, uid } = payload;
+        const { userId, environmentId: envId, uid, visibleCollections } = payload;
 
         // Get required roles from Archivist
-        const result = await this.archivistClient.getRequiredRoles(uid);
+        const result = await this.archivistClient.getRequiredRoles(uid, visibleCollections);
 
         // Get environment
         const environment = envId
@@ -1371,10 +1392,10 @@ export class ApertureGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        const { userId, environmentId: envId, uid } = payload;
+        const { userId, environmentId: envId, uid, visibleCollections } = payload;
 
         // Get role players from Archivist
-        const result = await this.archivistClient.getRolePlayers(uid);
+        const result = await this.archivistClient.getRolePlayers(uid, visibleCollections);
 
         // Get environment
         const environment = envId

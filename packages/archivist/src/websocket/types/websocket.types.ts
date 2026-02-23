@@ -65,6 +65,7 @@ export interface QueryMessage {
   parameters?: any;
   page?: number;
   pageSize?: number;
+  visibleCollections?: number[];
   filterOptions?: {
     collections?: number[];
     dateRange?: { start?: string; end?: string };

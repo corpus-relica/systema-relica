@@ -78,15 +78,15 @@ describe('FactService.getClassified optimization', () => {
       (graphService.execQuery as jest.Mock).mockResolvedValue(mockFacts);
 
       // Call getClassified in recursive mode
-      await factService.getClassified(parentTypeUid, true);
+      await factService.getClassified(parentTypeUid, true, [500001]);
 
       // Verify only ONE query was made (not N queries)
       expect(graphService.execQuery).toHaveBeenCalledTimes(1);
 
-      // Verify the query was called with an array of all type UIDs
+      // Verify the query was called with an array of all type UIDs + visibleCollections
       expect(graphService.execQuery).toHaveBeenCalledWith(
         expect.stringContaining('ANY($1::bigint[])'), // The optimized query uses ANY
-        [[parentTypeUid, ...subtypeUids]], // All UIDs in a single array
+        expect.arrayContaining([[parentTypeUid, ...subtypeUids]]),
       );
     });
 
@@ -99,7 +99,7 @@ describe('FactService.getClassified optimization', () => {
       );
       (graphService.execQuery as jest.Mock).mockResolvedValue([]);
 
-      const result = await factService.getClassified(parentTypeUid, true);
+      const result = await factService.getClassified(parentTypeUid, true, [500001]);
 
       expect(result).toEqual([]);
       expect(graphService.execQuery).toHaveBeenCalledTimes(1);
@@ -113,12 +113,12 @@ describe('FactService.getClassified optimization', () => {
 
       (graphService.execQuery as jest.Mock).mockResolvedValue(mockFacts);
 
-      await factService.getClassified(typeUid, false);
+      await factService.getClassified(typeUid, false, [500001]);
 
       // Should use the single UID query, not the array query
       expect(graphService.execQuery).toHaveBeenCalledWith(
-        expect.stringContaining('WHERE rh_object_uid = $1'), // Single UID query
-        [typeUid],
+        expect.stringContaining('rh_object_uid = $1'), // Single UID query
+        expect.arrayContaining([typeUid]),
       );
 
       // Cache service should NOT be called in non-recursive mode

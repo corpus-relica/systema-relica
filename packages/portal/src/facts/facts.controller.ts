@@ -7,6 +7,7 @@ import {
   Post,
   Query,
   BadRequestException,
+  UseInterceptors,
 } from "@nestjs/common";
 import {
   ApiTags,
@@ -20,6 +21,8 @@ import {
 import { ArchivistSocketClient } from "@relica/websocket-clients";
 import { FactsService } from "./facts.service";
 import { User } from "../shared/decorators/user.decorator";
+import { CollectionScopeInterceptor } from "../shared/interceptors/collection-scope.interceptor";
+import { AuthenticatedRequest } from "../shared/middleware/auth.middleware";
 
 @ApiTags("Facts")
 @Controller("fact")
@@ -43,8 +46,9 @@ export class FactsController {
     status: 200,
     description: "Classification facts retrieved successfully",
   })
+  @UseInterceptors(CollectionScopeInterceptor)
   async getClassifiedFacts(
-    @User() user: any,
+    @User() user: AuthenticatedRequest["user"],
     @Query("uid") uid: string,
     @Query("recursive") recursive?: string,
   ) {
@@ -60,10 +64,12 @@ export class FactsController {
 
       // Parse recursive as boolean (handles "true", "false", "1", "0", etc.)
       const isRecursive = recursive === "true" || recursive === "1";
+      const visibleCollections = user?.visibleCollections || [];
 
       const facts = await this.factsService.getClassified(
         uidNumber,
         isRecursive,
+        visibleCollections,
       );
 
       return {
@@ -86,7 +92,11 @@ export class FactsController {
     status: 200,
     description: "Subtype relationships retrieved successfully",
   })
-  async getSubtypes(@User() user: any, @Query("uid") uid: string) {
+  @UseInterceptors(CollectionScopeInterceptor)
+  async getSubtypes(
+    @User() user: AuthenticatedRequest["user"],
+    @Query("uid") uid: string,
+  ) {
     try {
       if (!uid) {
         throw new BadRequestException("uid parameter is required");
@@ -97,7 +107,11 @@ export class FactsController {
         throw new BadRequestException("uid must be a valid number");
       }
 
-      const subtypes = await this.factsService.getSubtypes(uidNumber);
+      const visibleCollections = user?.visibleCollections || [];
+      const subtypes = await this.factsService.getSubtypes(
+        uidNumber,
+        visibleCollections,
+      );
 
       return {
         success: true,
@@ -129,12 +143,17 @@ export class FactsController {
     status: 200,
     description: "Qualifications retrieved successfully",
   })
+  @UseInterceptors(CollectionScopeInterceptor)
   async getQualifications(
     @Param("uid", ParseIntPipe) uid: number,
-    @User() user: any,
+    @User() user: AuthenticatedRequest["user"],
   ) {
     try {
-      const qualifications = await this.factsService.getQualifications(uid);
+      const visibleCollections = user?.visibleCollections || [];
+      const qualifications = await this.factsService.getQualifications(
+        uid,
+        visibleCollections,
+      );
       return { qualifications };
     } catch (error) {
       return {
@@ -152,7 +171,11 @@ export class FactsController {
     status: 200,
     description: "Subtype cone retrieved successfully",
   })
-  async getSubtypesCone(@User() user: any, @Query("uid") uid: string) {
+  @UseInterceptors(CollectionScopeInterceptor)
+  async getSubtypesCone(
+    @User() user: AuthenticatedRequest["user"],
+    @Query("uid") uid: string,
+  ) {
     try {
       if (!uid) {
         throw new BadRequestException("uid parameter is required");
@@ -163,7 +186,11 @@ export class FactsController {
         throw new BadRequestException("uid must be a valid number");
       }
 
-      const cone = await this.factsService.getSubtypesCone(uidNumber);
+      const visibleCollections = user?.visibleCollections || [];
+      const cone = await this.factsService.getSubtypesCone(
+        uidNumber,
+        visibleCollections,
+      );
 
       return {
         success: true,
@@ -199,8 +226,9 @@ export class FactsController {
     status: 200,
     description: "Related facts retrieved successfully",
   })
+  @UseInterceptors(CollectionScopeInterceptor)
   async getRelatedOnUIDSubtypeCone(
-    @User() user: any,
+    @User() user: AuthenticatedRequest["user"],
     @Query("lh_object_uid") lh_object_uid: string,
     @Query("rel_type_uid") rel_type_uid: string,
   ) {
@@ -222,9 +250,11 @@ export class FactsController {
         throw new BadRequestException("rel_type_uid must be a valid number");
       }
 
+      const visibleCollections = user?.visibleCollections || [];
       const facts = await this.factsService.getRelatedOnUIDSubtypeCone(
         lhUid,
         relTypeUid,
+        visibleCollections,
       );
 
       return {

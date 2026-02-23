@@ -6,6 +6,7 @@ import {
   Post,
   Param,
   ParseIntPipe,
+  UseInterceptors,
 } from "@nestjs/common";
 import {
   ApiBearerAuth,
@@ -16,6 +17,8 @@ import {
   ApiBody,
 } from "@nestjs/swagger";
 import { User } from "../shared/decorators/user.decorator";
+import { CollectionScopeInterceptor } from "../shared/interceptors/collection-scope.interceptor";
+import { AuthenticatedRequest } from "../shared/middleware/auth.middleware";
 import { ModelService } from "./model.service";
 
 @ApiTags("Model")
@@ -564,7 +567,11 @@ export class ModelController {
     description: "Invalid payload - rootUid or spec missing/invalid",
   })
   @ApiResponse({ status: 500, description: "Failed to execute pull" })
-  async executePull(@Body() body: { rootUid?: number; spec?: any }) {
+  @UseInterceptors(CollectionScopeInterceptor)
+  async executePull(
+    @User() user: AuthenticatedRequest["user"],
+    @Body() body: { rootUid?: number; spec?: any },
+  ) {
     const rootUid = body?.rootUid;
     const spec = body?.spec;
 
@@ -576,7 +583,12 @@ export class ModelController {
       throw new BadRequestException("Spec object is required");
     }
 
-    const clarityResponse = await this.modelService.fetchPull(rootUid, spec);
+    const visibleCollections = user?.visibleCollections || [];
+    const clarityResponse = await this.modelService.fetchPull(
+      rootUid,
+      spec,
+      visibleCollections,
+    );
     const result =
       clarityResponse?.data?.result ??
       clarityResponse?.result ??

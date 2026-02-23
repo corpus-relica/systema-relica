@@ -7,6 +7,7 @@ import {
   Param,
   ParseIntPipe,
   BadRequestException,
+  UseInterceptors,
 } from "@nestjs/common";
 import {
   ApiTags,
@@ -18,6 +19,8 @@ import {
 } from "@nestjs/swagger";
 import { EntitiesService } from "./entities.service";
 import { User } from "../shared/decorators/user.decorator";
+import { CollectionScopeInterceptor } from "../shared/interceptors/collection-scope.interceptor";
+import { AuthenticatedRequest } from "../shared/middleware/auth.middleware";
 import {
   ENTITY_TYPE_ENDPOINT,
   ENTITY_CATEGORY_ENDPOINT,
@@ -195,9 +198,14 @@ export class EntitiesController {
     status: 200,
     description: "Entity collections retrieved successfully",
   })
-  async retrieveEntityCollections() {
+  @UseInterceptors(CollectionScopeInterceptor)
+  async retrieveEntityCollections(
+    @User() user: AuthenticatedRequest["user"],
+  ) {
     try {
-      const collections = await this.entitiesService.getEntityCollections();
+      const visibleCollections = user?.visibleCollections || [];
+      const collections =
+        await this.entitiesService.getEntityCollections(visibleCollections);
       return collections;
     } catch (error) {
       return {
@@ -310,8 +318,9 @@ export class EntitiesController {
     status: 500,
     description: "Internal server error",
   })
+  @UseInterceptors(CollectionScopeInterceptor)
   async getSpecializationHierarchy(
-    @User() user: any,
+    @User() user: AuthenticatedRequest["user"],
     @Param("uid", ParseIntPipe) uid: number,
   ) {
     try {
@@ -319,7 +328,12 @@ export class EntitiesController {
         throw new BadRequestException("Valid UID parameter is required");
       }
 
-      const result = await this.entitiesService.getSpecializationHierarchy(uid);
+      const visibleCollections = user?.visibleCollections || [];
+      const result =
+        await this.entitiesService.getSpecializationHierarchy(
+          uid,
+          visibleCollections,
+        );
 
       return {
         success: true,

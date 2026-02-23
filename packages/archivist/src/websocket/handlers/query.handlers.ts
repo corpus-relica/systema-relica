@@ -11,13 +11,39 @@ export class QueryHandlers {
 
   constructor(private readonly queryService: QueryService) {}
 
+  private buildScopedFilterOptions(data: QueryMessage) {
+    if (Array.isArray(data.visibleCollections)) {
+      return {
+        ...data.filterOptions,
+        collections: data.visibleCollections,
+      };
+    }
+
+    return data.filterOptions;
+  }
+
   async handleQueryExecute(data: QueryMessage, client: Socket) {
     try {
+      const filterOptions = this.buildScopedFilterOptions(data);
+
+      // Default-deny: explicit empty visibleCollections should never execute unscoped.
+      if (
+        Array.isArray(data.visibleCollections) &&
+        data.visibleCollections.length === 0
+      ) {
+        return {
+          facts: [],
+          groundingFacts: [],
+          vars: [],
+          totalCount: 0,
+        };
+      }
+
       // If query is empty, bypass parsing and use filters only
       if (!data.query || data.query.trim() === '') {
         // Direct execution with filters only - no GEL parsing needed
         return await this.queryService.executeWithFiltersOnly(
-          data.filterOptions,
+          filterOptions,
           data.page || 1,
           data.pageSize || 20,
         );
@@ -29,7 +55,7 @@ export class QueryHandlers {
         parserResult,
         data.page || 1,
         data.pageSize || 20,
-        data.filterOptions,
+        filterOptions,
       );
     } catch (error) {
       // Return parsing errors with helpful context

@@ -25,7 +25,11 @@ export class EntityRetrievalService {
 
     const result = [];
     for (const uid of foo) {
-      const individuals = await this.factService.getClassified(uid);
+      // Internal call: query classified instances unscoped to discover all collection entities.
+      // Application-level filtering by visibleCollections happens below.
+      const query = `SELECT * FROM facts WHERE rh_object_uid = $1 AND rel_type_uid = 1225`;
+      const rawResult = await this.graphService.execQuery(query, [uid]);
+      const individuals = rawResult;
       if (individuals.length > 0) {
         for (const f of individuals) {
           // If visibleCollections provided, filter to only visible ones

@@ -13,25 +13,21 @@ export class SpecializationHandlers {
   constructor(private readonly gellishBaseService: GellishBaseService) {}
 
   async handleSpecializationFactGet(
-    data: SpecializationFactGetRequest,
+    data: SpecializationFactGetRequest & { visibleCollections?: number[] },
     client: Socket,
   ) {
-    // this.logger.debug(`Getting specialization fact for UID: ${data.uid}`);
-
-    // Call the appropriate service method for specialization fact
-    return await this.gellishBaseService.getSpecializationFact(data.uid);
+    const vc = data.visibleCollections || [];
+    return await this.gellishBaseService.getSpecializationFact(data.uid, vc);
   }
 
   async handleSpecializationHierarchyGet(
     data: SpecializationHierarchyGetRequest,
     client: Socket,
   ) {
-    // this.logger.debug(`Getting specialization hierarchy for UID: ${data.uid}`);
-
-    // Call the appropriate service method for specialization hierarchy
+    const vc = data.visibleCollections || [];
     return await this.gellishBaseService.getSpecializationHierarchy(
       data.uid,
-      data.visibleCollections,
+      vc,
     );
   }
 }

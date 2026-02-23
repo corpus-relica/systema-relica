@@ -491,6 +491,7 @@ export class PortalGateway extends BaseGateway {
         }
 
         const clientData = this.requireAuth(client);
+        const visibleCollections = this.requireVisibleCollections(clientData);
         const uid = payload.uid;
 
         // Call Aperture service to load entity
@@ -498,6 +499,7 @@ export class PortalGateway extends BaseGateway {
           Number(clientData.userId),
           Number(uid),
           Number(clientData.environmentId),
+          visibleCollections,
         );
 
         if (!result) {
@@ -594,6 +596,7 @@ export class PortalGateway extends BaseGateway {
         }
 
         const clientData = this.requireAuth(client);
+        const visibleCollections = this.requireVisibleCollections(clientData);
         const uid = payload.uid;
 
         // Call Aperture service to load subtypes cone
@@ -601,6 +604,7 @@ export class PortalGateway extends BaseGateway {
           Number(clientData.userId),
           uid,
           clientData.environmentId,
+          visibleCollections,
         );
 
         if (!result) {
@@ -671,6 +675,7 @@ export class PortalGateway extends BaseGateway {
         }
 
         const clientData = this.requireAuth(client);
+        const visibleCollections = this.requireVisibleCollections(clientData);
         const uid = payload.uid;
 
         // Call Aperture service to unload subtypes cone
@@ -680,6 +685,7 @@ export class PortalGateway extends BaseGateway {
           clientData.environmentId
             ? Number(clientData.environmentId)
             : undefined,
+          visibleCollections,
         );
 
         if (!result) {
@@ -777,6 +783,7 @@ export class PortalGateway extends BaseGateway {
         }
 
         const clientData = this.requireAuth(client);
+        const visibleCollections = this.requireVisibleCollections(clientData);
         const uids = payload.uids;
 
         if (!Array.isArray(uids) || uids.length === 0) {
@@ -788,6 +795,7 @@ export class PortalGateway extends BaseGateway {
           Number(clientData.userId),
           uids,
           clientData.environmentId,
+          visibleCollections,
         );
 
         if (!result) {
@@ -1323,9 +1331,13 @@ export class PortalGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        this.requireAuth(client);
-        // Forward to Archivist for entity collections
-        const result = await this.archivistClient.getEntityCollections();
+        const clientData = this.requireAuth(client);
+        const visibleCollections =
+          this.requireVisibleCollections(clientData);
+        const result = await this.archivistClient.getEntityCollections(
+          true,
+          visibleCollections,
+        );
         return result;
       },
       message,
@@ -1446,14 +1458,16 @@ export class PortalGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        this.requireAuth(client);
+        const clientData = this.requireAuth(client);
+        const visibleCollections =
+          this.requireVisibleCollections(clientData);
         this.logger.log("[Portal] GET_DEFINITIVE request", {
           uid: payload.uid,
         });
 
-        // Forward to Archivist for definitive fact retrieval
         const result = await this.archivistClient.getDefinitiveFacts(
           payload.uid,
+          visibleCollections,
         );
 
         return result;
@@ -1470,14 +1484,16 @@ export class PortalGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        this.requireAuth(client);
+        const clientData = this.requireAuth(client);
+        const visibleCollections =
+          this.requireVisibleCollections(clientData);
         this.logger.log("[Portal] GET_QUALIFICATIONS request", {
           uid: payload.uid,
         });
 
-        // Forward to Archivist for qualifications retrieval
         const result = await this.archivistClient.getQualifications(
           payload.uid,
+          visibleCollections,
         );
 
         return result;
@@ -1511,9 +1527,13 @@ export class PortalGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        this.requireAuth(client);
-        // Forward to Archivist for fact retrieval (convert string to number)
-        const result = await this.archivistClient.getFact(Number(payload.uid));
+        const clientData = this.requireAuth(client);
+        const visibleCollections =
+          this.requireVisibleCollections(clientData);
+        const result = await this.archivistClient.getFact(
+          Number(payload.uid),
+          visibleCollections,
+        );
         return result;
       },
       message,

@@ -19,7 +19,7 @@ export class ConceptService {
     const factUIDs = await this.cacheService.allFactsInvolvingEntity(uid);
     const facts = await Promise.all(
       factUIDs.map(async (factUID) => {
-        return await this.gellishBaseService.getFact(factUID);
+        return await this.gellishBaseService._getFactInternal(factUID);
       }),
     );
     console.log('FACT UIDS', factUIDs);

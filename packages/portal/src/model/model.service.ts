@@ -103,7 +103,7 @@ export class ModelService {
     }
   }
 
-  async fetchPull(rootUid: number, spec: any) {
+  async fetchPull(rootUid: number, spec: any, visibleCollections?: number[]) {
     try {
       this.logger.debug(`Fetching pull result for UID ${rootUid}`);
 
@@ -113,7 +113,10 @@ export class ModelService {
       // Add _taxonomy to the result by default (using specialization hierarchy)
       try {
         const hierarchy =
-          await this.archivistClient.getSpecializationHierarchy(rootUid);
+          await this.archivistClient.getSpecializationHierarchy(
+            rootUid,
+            visibleCollections,
+          );
 
         // Extract UIDs from concepts array (already ordered specific → general)
         const taxonomy = hierarchy?.concepts?.map((c) => c.uid) || [];

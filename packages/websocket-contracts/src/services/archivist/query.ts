@@ -27,6 +27,7 @@ export const QueryMessageSchema = z.object({
   parameters: z.any().optional(),
   page: z.number().optional(),
   pageSize: z.number().optional(),
+  visibleCollections: z.array(z.number()).optional(),
   filterOptions: z.object({
     collections: z.array(z.number()).optional(),
     dateRange: z.object({
