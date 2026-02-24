@@ -1,5 +1,7 @@
 import {
   BadRequestException,
+  HttpException,
+  HttpStatus,
   Injectable,
   UnauthorizedException,
 } from "@nestjs/common";
@@ -83,7 +85,57 @@ export class AuthService {
     });
   }
 
-  async logout(accessToken: string, refreshToken?: string) {
+  async logout(accessToken: string, refreshToken?: string): Promise<any> {
+    this.assertAccessTokenShape(accessToken);
+
+    const validationResult = await this.shutterClient.validateToken(accessToken);
+    if (!validationResult.valid || !validationResult.user) {
+      throw new HttpException(
+        {
+          success: false,
+          code: "invalid_token",
+          message: "Invalid access token",
+        },
+        HttpStatus.UNAUTHORIZED,
+      );
+    }
+
     return this.shutterClient.logout(accessToken, refreshToken);
+  }
+
+  private assertAccessTokenShape(accessToken: string): void {
+    if (!accessToken?.trim()) {
+      throw new HttpException(
+        {
+          success: false,
+          code: "invalid_token",
+          message: "No token provided",
+        },
+        HttpStatus.UNAUTHORIZED,
+      );
+    }
+
+    if (accessToken.startsWith("srt_")) {
+      throw new HttpException(
+        {
+          success: false,
+          code: "invalid_token_type",
+          message: "Access token required in Authorization bearer",
+        },
+        HttpStatus.UNAUTHORIZED,
+      );
+    }
+
+    const tokenSegments = accessToken.split(".");
+    if (tokenSegments.length !== 3) {
+      throw new HttpException(
+        {
+          success: false,
+          code: "invalid_token_type",
+          message: "Access token required in Authorization bearer",
+        },
+        HttpStatus.UNAUTHORIZED,
+      );
+    }
   }
 }

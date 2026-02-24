@@ -183,29 +183,50 @@ export class AuthController {
   }
 
   @Post("logout")
-  @ApiOperation({ summary: "User logout — revoke refresh token(s)" })
+  @ApiOperation({
+    summary:
+      "User logout — access JWT required in bearer; revokes refresh token(s)",
+  })
   @ApiBearerAuth()
+  @ApiBody({
+    schema: {
+      type: "object",
+      properties: {
+        refresh_token: {
+          type: "string",
+          description:
+            "Optional refresh token to revoke a specific session. If omitted, all user refresh tokens are revoked.",
+        },
+      },
+    },
+  })
   @ApiResponse({ status: 200, description: "Logout successful" })
+  @ApiResponse({
+    status: 401,
+    description:
+      "Unauthorized: missing/invalid token or wrong token type in Authorization bearer",
+    schema: {
+      type: "object",
+      properties: {
+        success: { type: "boolean", example: false },
+        code: { type: "string", example: "invalid_token_type" },
+        message: {
+          type: "string",
+          example: "Access token required in Authorization bearer",
+        },
+      },
+    },
+  })
   async logout(
     @Headers("authorization") authHeader: string,
     @Body() body: { refresh_token?: string },
   ) {
-    try {
-      const accessToken = authHeader?.replace("Bearer ", "");
-      const result = await this.authService.logout(
-        accessToken,
-        body.refresh_token,
-      );
-      return {
-        success: true,
-        ...result,
-      };
-    } catch (error) {
-      return {
-        success: true,
-        message: "Logged out successfully",
-      };
-    }
+    const accessToken = authHeader?.replace("Bearer ", "");
+    const result = await this.authService.logout(accessToken, body.refresh_token);
+    return {
+      success: true,
+      ...result,
+    };
   }
 
   @Post("websocket")

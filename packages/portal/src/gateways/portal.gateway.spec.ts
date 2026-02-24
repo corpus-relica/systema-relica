@@ -136,6 +136,34 @@ describe("PortalGateway", () => {
     expect((gateway as any).connectedClients.has(client.id)).toBe(false);
   });
 
+  it("authenticates guest JWTs without user settings scope resolution", async () => {
+    const client = createClient("socket-auth-guest");
+    (shutterClient.validateToken as jest.Mock).mockResolvedValueOnce({
+      valid: true,
+      user: { userId: "guest", guest: true, username: "guest" },
+    });
+    (archivistClient.getPublicCollectionUids as jest.Mock).mockResolvedValueOnce(
+      [],
+    );
+
+    const response = await gateway.handleAuth(
+      client as any,
+      createMessage({ jwt: "guest-jwt-token" }, "auth-guest", "auth"),
+    );
+
+    expect(response.success).toBe(true);
+    expect(collectionScopeService.resolveForJwt as jest.Mock).not.toHaveBeenCalled();
+    expect(apertureClient.getEnvironment as jest.Mock).not.toHaveBeenCalled();
+    expect(
+      archivistClient.getPublicCollectionUids as jest.Mock,
+    ).not.toHaveBeenCalled();
+
+    const connectedClient = (gateway as any).connectedClients.get(client.id);
+    expect(connectedClient?.isGuest).toBe(true);
+    expect(connectedClient?.defaultCollectionId).toBeNull();
+    expect(connectedClient?.visibleCollections).toEqual([]);
+  });
+
   it("re-auth leaves old env room and joins new room", async () => {
     const client = createClient("socket-reauth-rooms");
 
