@@ -1,4 +1,12 @@
-import { Controller, Get, Put, Body, UseGuards, Request } from "@nestjs/common";
+import {
+  Controller,
+  Get,
+  Put,
+  Body,
+  UseGuards,
+  Request,
+  BadRequestException,
+} from "@nestjs/common";
 import { AuthGuard } from "../auth/auth.guard";
 import { UserSettingsService, UserSettingsData } from "./user-settings.service";
 
@@ -12,9 +20,22 @@ export interface UpdateUserSettingsDto {
 export class UserSettingsController {
   constructor(private userSettingsService: UserSettingsService) {}
 
+  private getNumericUserId(req: any): number | null {
+    const rawUserId = req?.user?.userId ?? req?.user?.sub;
+    const userId = Number(rawUserId);
+    return Number.isInteger(userId) ? userId : null;
+  }
+
   @Get()
   async getUserSettings(@Request() req) {
-    const userId = req.user.userId;
+    const userId = this.getNumericUserId(req);
+    if (userId === null) {
+      return {
+        default_collection_id: null,
+        active_environment_id: null,
+      };
+    }
+
     const settings = await this.userSettingsService.getUserSettings(userId);
 
     return {
@@ -28,7 +49,10 @@ export class UserSettingsController {
     @Request() req,
     @Body() updateDto: UpdateUserSettingsDto,
   ) {
-    const userId = req.user.userId;
+    const userId = this.getNumericUserId(req);
+    if (userId === null) {
+      throw new BadRequestException("Guest sessions cannot update user settings");
+    }
 
     const settings: UserSettingsData = {};
     if (updateDto.default_collection_id !== undefined) {

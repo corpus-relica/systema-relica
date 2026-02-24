@@ -228,52 +228,79 @@ export class PortalGateway extends BaseGateway {
           throw WebSocketErrors.unauthorized("Invalid JWT");
         }
 
+        const parsedUserId = Number(authResult.userId);
+        const isGuestSession =
+          authResult.user?.guest === true ||
+          authResult.userId === "guest" ||
+          !Number.isFinite(parsedUserId);
+
         // Resolve visible collections for this session
         let visibleCollections: number[] = [];
         let defaultCollectionId: number | null = null;
-        try {
-          ({ visibleCollections, defaultCollectionId } =
-            await this.collectionScopeService.resolveForJwt(jwt));
-        } catch (error) {
-          if (error instanceof ForbiddenException) {
-            throw WebSocketErrors.forbidden(error.message);
+        if (isGuestSession) {
+          try {
+            visibleCollections =
+              await this.archivistClient.getPublicCollectionUids();
+            visibleCollections = (visibleCollections || [])
+              .map((uid) => Number(uid))
+              .filter((uid) => Number.isFinite(uid));
+            defaultCollectionId = null;
+          } catch (error) {
+            this.logger.error(
+              "Failed to resolve public collections for guest session",
+              error,
+            );
+            throw WebSocketErrors.serviceUnavailable(
+              "Failed to resolve collection visibility for session",
+            );
           }
-          if (error instanceof ServiceUnavailableException) {
-            throw WebSocketErrors.serviceUnavailable(error.message);
+        } else {
+          try {
+            ({ visibleCollections, defaultCollectionId } =
+              await this.collectionScopeService.resolveForJwt(jwt));
+          } catch (error) {
+            if (error instanceof ForbiddenException) {
+              throw WebSocketErrors.forbidden(error.message);
+            }
+            if (error instanceof ServiceUnavailableException) {
+              throw WebSocketErrors.serviceUnavailable(error.message);
+            }
+            this.logger.error("Failed to resolve visible collections", error);
+            throw WebSocketErrors.serviceUnavailable(
+              "Failed to resolve collection visibility for session",
+            );
           }
-          this.logger.error("Failed to resolve visible collections", error);
-          throw WebSocketErrors.serviceUnavailable(
-            "Failed to resolve collection visibility for session",
-          );
         }
 
         // Resolve user's default environment and join Socket.IO room
         let environmentId: string | undefined;
-        try {
-          const env = await this.apertureClient.getEnvironment(
-            parseInt(authResult.userId),
-          );
-          environmentId = env?.id?.toString();
-          if (environmentId) {
-            client.join(`env:${environmentId}`);
+        if (!isGuestSession) {
+          try {
+            const env = await this.apertureClient.getEnvironment(parsedUserId);
+            environmentId = env?.id?.toString();
+            if (environmentId) {
+              client.join(`env:${environmentId}`);
+            }
+          } catch (error) {
+            this.logger.warn(
+              `Failed to resolve environment for user ${authResult.userId}:`,
+              error,
+            );
           }
-        } catch (error) {
-          this.logger.warn(
-            `Failed to resolve environment for user ${authResult.userId}:`,
-            error,
-          );
         }
 
         const socketToken = this.generateSocketToken();
         this.socketTokens.set(socketToken, {
           userId: authResult.userId,
           createdAt: Date.now(),
+          isGuest: isGuestSession,
         });
 
         this.connectedClients.set(client.id, {
           userId: authResult.userId,
           environmentId,
           socketToken,
+          isGuest: isGuestSession,
           socket: client,
           visibleCollections,
           defaultCollectionId,
