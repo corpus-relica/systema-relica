@@ -238,22 +238,9 @@ export class PortalGateway extends BaseGateway {
         let visibleCollections: number[] = [];
         let defaultCollectionId: number | null = null;
         if (isGuestSession) {
-          try {
-            visibleCollections =
-              await this.archivistClient.getPublicCollectionUids();
-            visibleCollections = (visibleCollections || [])
-              .map((uid) => Number(uid))
-              .filter((uid) => Number.isFinite(uid));
-            defaultCollectionId = null;
-          } catch (error) {
-            this.logger.error(
-              "Failed to resolve public collections for guest session",
-              error,
-            );
-            throw WebSocketErrors.serviceUnavailable(
-              "Failed to resolve collection visibility for session",
-            );
-          }
+          // Guest JWTs are setup-only. They should not receive general data access.
+          visibleCollections = [];
+          defaultCollectionId = null;
         } else {
           try {
             ({ visibleCollections, defaultCollectionId } =

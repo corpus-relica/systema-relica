@@ -154,6 +154,9 @@ describe("PortalGateway", () => {
     expect(response.success).toBe(true);
     expect(collectionScopeService.resolveForJwt as jest.Mock).not.toHaveBeenCalled();
     expect(apertureClient.getEnvironment as jest.Mock).not.toHaveBeenCalled();
+    expect(
+      archivistClient.getPublicCollectionUids as jest.Mock,
+    ).not.toHaveBeenCalled();
 
     const connectedClient = (gateway as any).connectedClients.get(client.id);
     expect(connectedClient?.isGuest).toBe(true);
