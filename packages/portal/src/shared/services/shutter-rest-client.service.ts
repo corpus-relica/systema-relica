@@ -230,6 +230,7 @@ export class ShutterRestClientService {
 
   async getUserSettings(token: string): Promise<{
     default_collection_id: number | null;
+    active_environment_id: string | null;
   }> {
     try {
       const config: AxiosRequestConfig = {
@@ -243,7 +244,46 @@ export class ShutterRestClientService {
       return response.data;
     } catch (error) {
       this.logger.error("Failed to get user settings", error);
-      return { default_collection_id: null };
+      return {
+        default_collection_id: null,
+        active_environment_id: null,
+      };
+    }
+  }
+
+  async updateUserSettings(
+    token: string,
+    settings: {
+      default_collection_id?: number | null;
+      active_environment_id?: string;
+    },
+  ): Promise<{
+    default_collection_id: number | null;
+    active_environment_id: string | null;
+  }> {
+    try {
+      const config: AxiosRequestConfig = {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      };
+      const response = await firstValueFrom(
+        this.httpService.put(
+          `${this.baseUrl}/api/user-settings`,
+          settings,
+          config,
+        ),
+      );
+
+      return (
+        response.data?.settings || {
+          default_collection_id: null,
+          active_environment_id: null,
+        }
+      );
+    } catch (error) {
+      this.logger.error("Failed to update user settings", error);
+      throw new Error("Failed to update user settings");
     }
   }
 

@@ -10,6 +10,7 @@ import { ShutterRestClientService } from './shutter-rest-client.service';
 export interface CollectionScopeResult {
   visibleCollections: number[];
   defaultCollectionId: number | null;
+  activeEnvironmentId?: string | null;
 }
 
 @Injectable()
@@ -22,7 +23,10 @@ export class CollectionScopeService {
   ) {}
 
   async resolveForJwt(jwt: string): Promise<CollectionScopeResult> {
-    let userSettings: { default_collection_id: number | null } | null = null;
+    let userSettings: {
+      default_collection_id: number | null;
+      active_environment_id: string | null;
+    } | null = null;
     let publicCollectionUids: number[] = [];
 
     try {
@@ -59,6 +63,10 @@ export class CollectionScopeService {
       throw new ForbiddenException('No visible collections available for this user');
     }
 
-    return { visibleCollections, defaultCollectionId };
+    return {
+      visibleCollections,
+      defaultCollectionId,
+      activeEnvironmentId: userSettings?.active_environment_id ?? null,
+    };
   }
 }

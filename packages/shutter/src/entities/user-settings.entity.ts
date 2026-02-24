@@ -24,6 +24,9 @@ export class UserSettings {
   @Column({ type: "integer", nullable: true })
   default_collection_id: number;
 
+  @Column({ type: "uuid", nullable: false })
+  active_environment_id: string;
+
   @CreateDateColumn({ type: "timestamp" })
   created_at: Date;
 

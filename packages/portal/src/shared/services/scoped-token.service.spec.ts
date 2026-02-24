@@ -3,12 +3,14 @@ import { JwtService } from "@nestjs/jwt";
 import { ScopedTokenService, ShutterAuthResponse } from "./scoped-token.service";
 import { CollectionScopeService } from "./collection-scope.service";
 import { ApertureWebSocketClientService } from "./aperture-websocket-client.service";
+import { ShutterRestClientService } from "./shutter-rest-client.service";
 
 describe("ScopedTokenService", () => {
   let service: ScopedTokenService;
   let jwtService: JwtService;
   let collectionScopeService: jest.Mocked<CollectionScopeService>;
   let apertureClient: jest.Mocked<ApertureWebSocketClientService>;
+  let shutterClient: jest.Mocked<ShutterRestClientService>;
 
   const mockShutterResponse: ShutterAuthResponse = {
     access_token: "shutter-jwt-token",
@@ -38,6 +40,7 @@ describe("ScopedTokenService", () => {
             resolveForJwt: jest.fn().mockResolvedValue({
               visibleCollections: [100, 101, 102],
               defaultCollectionId: 100,
+              activeEnvironmentId: "env-uuid-123",
             }),
           },
         },
@@ -49,6 +52,12 @@ describe("ScopedTokenService", () => {
               .mockResolvedValue({ uid: "env-uuid-123" }),
           },
         },
+        {
+          provide: ShutterRestClientService,
+          useValue: {
+            updateUserSettings: jest.fn().mockResolvedValue({}),
+          },
+        },
       ],
     }).compile();
 
@@ -56,6 +65,7 @@ describe("ScopedTokenService", () => {
     jwtService = module.get(JwtService);
     collectionScopeService = module.get(CollectionScopeService);
     apertureClient = module.get(ApertureWebSocketClientService);
+    shutterClient = module.get(ShutterRestClientService);
   });
 
   it("should be defined", () => {
@@ -100,7 +110,10 @@ describe("ScopedTokenService", () => {
     it("should resolve environment via ApertureWebSocketClientService", async () => {
       await service.enrichAuthResponse(mockShutterResponse);
 
-      expect(apertureClient.getEnvironment).toHaveBeenCalledWith(42);
+      expect(apertureClient.getEnvironment).toHaveBeenCalledWith(
+        42,
+        "env-uuid-123",
+      );
     });
 
     it("should have numeric defaultCollectionId and numeric array visibleCollections", async () => {
@@ -129,6 +142,7 @@ describe("ScopedTokenService", () => {
       collectionScopeService.resolveForJwt.mockResolvedValue({
         visibleCollections: [200, 201],
         defaultCollectionId: 999, // not in the list
+        activeEnvironmentId: "env-uuid-123",
       });
 
       await service.enrichAuthResponse(mockShutterResponse);
@@ -141,6 +155,11 @@ describe("ScopedTokenService", () => {
       apertureClient.getEnvironment.mockRejectedValue(
         new Error("Aperture unreachable"),
       );
+      collectionScopeService.resolveForJwt.mockResolvedValue({
+        visibleCollections: [100, 101, 102],
+        defaultCollectionId: 100,
+        activeEnvironmentId: null,
+      });
 
       await service.enrichAuthResponse(mockShutterResponse);
 
@@ -180,6 +199,28 @@ describe("ScopedTokenService", () => {
 
       const payload = (jwtService.signAsync as jest.Mock).mock.calls[0][0];
       expect(payload.admin).toBe(true);
+    });
+
+    it("should persist resolved active environment in user settings", async () => {
+      await service.enrichAuthResponse(mockShutterResponse);
+
+      expect(shutterClient.updateUserSettings).toHaveBeenCalledWith(
+        "shutter-jwt-token",
+        { active_environment_id: "env-uuid-123" },
+      );
+    });
+
+    it("should honor forcedEnvironmentId override during environment switch", async () => {
+      apertureClient.getEnvironment.mockResolvedValue({ id: "env-b" });
+
+      await service.enrichAuthResponse(mockShutterResponse, {
+        forcedEnvironmentId: "env-b",
+      });
+
+      expect(apertureClient.getEnvironment).toHaveBeenCalledWith(42, "env-b");
+
+      const payload = (jwtService.signAsync as jest.Mock).mock.calls[0][0];
+      expect(payload.environmentId).toBe("env-b");
     });
   });
 });

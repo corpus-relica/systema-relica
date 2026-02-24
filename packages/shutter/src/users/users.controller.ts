@@ -19,6 +19,7 @@ import { IsString, IsEmail, IsOptional, IsBoolean } from "class-validator";
 import { UsersService } from "./users.service";
 import { UserSettingsService } from "../user-settings/user-settings.service";
 import { ArchivistSocketClient } from "@relica/websocket-clients";
+import { ApertureSocketClient } from "@relica/websocket-clients";
 import { AdminGuard } from "../auth/admin.guard";
 
 export class CreateUserDto {
@@ -51,6 +52,7 @@ export class UsersController {
     private readonly usersService: UsersService,
     private readonly userSettingsService: UserSettingsService,
     private readonly archivistClient: ArchivistSocketClient,
+    private readonly apertureClient: ApertureSocketClient,
   ) {}
 
   @UseGuards(AdminGuard)
@@ -85,6 +87,7 @@ export class UsersController {
 
     // Step 2: Create personal fact collection via Archivist (required)
     let defaultCollectionId: number | null = null;
+    let activeEnvironmentId: string | null = null;
     try {
       if (!this.archivistClient.isConnected()) {
         throw new ServiceUnavailableException(
@@ -106,13 +109,37 @@ export class UsersController {
         `Created personal collection for ${createUserDto.username} (UID: ${defaultCollectionId})`,
       );
 
-      // Step 3: Create user settings with default collection
+      // Step 3: Provision default environment via Aperture (required)
+      if (!this.apertureClient.isConnected()) {
+        throw new ServiceUnavailableException(
+          "Aperture is unavailable; cannot provision default environment",
+        );
+      }
+
+      const environment = await this.apertureClient.getEnvironment(
+        user.id.toString(),
+      );
+      activeEnvironmentId = environment?.id ?? null;
+      if (!activeEnvironmentId) {
+        throw new Error("Aperture did not return a default environment ID");
+      }
+
+      this.logger.log(
+        `Provisioned default environment ${activeEnvironmentId} for ${createUserDto.username}`,
+      );
+
+      // Step 4: Create user settings with required scope defaults
       await this.userSettingsService.updateUserSettings(user.id, {
         default_collection_id: defaultCollectionId,
+        active_environment_id: activeEnvironmentId,
       });
 
       const { password_hash, ...result } = user;
-      return { ...result, default_collection_id: defaultCollectionId };
+      return {
+        ...result,
+        default_collection_id: defaultCollectionId,
+        active_environment_id: activeEnvironmentId,
+      };
     } catch (error) {
       this.logger.error(
         `Failed to fully provision user ${createUserDto.username}; rolling back user creation`,

@@ -4,6 +4,7 @@ import { UserSettingsService, UserSettingsData } from "./user-settings.service";
 
 export interface UpdateUserSettingsDto {
   default_collection_id?: number;
+  active_environment_id?: string;
 }
 
 @Controller("api/user-settings")
@@ -18,6 +19,7 @@ export class UserSettingsController {
 
     return {
       default_collection_id: settings?.default_collection_id || null,
+      active_environment_id: settings?.active_environment_id || null,
     };
   }
 
@@ -32,13 +34,20 @@ export class UserSettingsController {
     if (updateDto.default_collection_id !== undefined) {
       settings.default_collection_id = updateDto.default_collection_id;
     }
+    if (updateDto.active_environment_id !== undefined) {
+      settings.active_environment_id = updateDto.active_environment_id;
+    }
 
-    await this.userSettingsService.updateUserSettings(userId, settings);
+    const updatedSettings = await this.userSettingsService.updateUserSettings(
+      userId,
+      settings,
+    );
 
     return {
       message: "Settings updated successfully",
       settings: {
-        default_collection_id: settings.default_collection_id,
+        default_collection_id: updatedSettings.default_collection_id ?? null,
+        active_environment_id: updatedSettings.active_environment_id,
       },
     };
   }

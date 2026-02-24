@@ -63,11 +63,15 @@ export class UsersService {
     return bcrypt.compare(password, hash);
   }
 
-  async createUserSettings(userId: number): Promise<void> {
-    // Create empty user settings entry for the user
+  async createUserSettings(
+    userId: number,
+    activeEnvironmentId: string,
+  ): Promise<void> {
+    // Create user settings entry for the user with required active environment
     await this.usersRepository.query(
-      "INSERT INTO user_settings (user_id) VALUES ($1)",
-      [userId],
+      `INSERT INTO user_settings (user_id, active_environment_id)
+       VALUES ($1, $2)`,
+      [userId, activeEnvironmentId],
     );
   }
 

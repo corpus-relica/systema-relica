@@ -57,6 +57,11 @@ export class ApertureSocketClient extends BaseWebSocketClient {
     return this.sendRequestMessage(ApertureActions.ENVIRONMENT_CREATE, payload);
   }
 
+  async deleteEnvironment(userId: string, environmentId: string): Promise<any> {
+    const payload = { userId, environmentId };
+    return this.sendRequestMessage(ApertureActions.ENVIRONMENT_DELETE, payload);
+  }
+
   async clearEnvironment(userId: string, environmentId: string): Promise<any> {
     const payload = { userId, environmentId };
     return this.sendRequestMessage(ApertureActions.ENVIRONMENT_CLEAR, payload);

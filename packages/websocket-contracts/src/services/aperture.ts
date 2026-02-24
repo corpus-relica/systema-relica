@@ -6,6 +6,7 @@ export const ApertureActions = {
   ENVIRONMENT_GET: "aperture.environment/get",
   ENVIRONMENT_LIST: "aperture.environment/list",
   ENVIRONMENT_CREATE: "aperture.environment/create",
+  ENVIRONMENT_DELETE: "aperture.environment/delete",
   ENVIRONMENT_CLEAR: "aperture.environment/clear",
   ENVIRONMENT_CLEAR_ALL: "aperture.environment/clear-all",
 
@@ -94,6 +95,10 @@ export const EnvironmentGetRequestSchema = BaseEnvironmentPayloadSchema;
 export const EnvironmentListRequestSchema = BaseUserPayloadSchema;
 export const EnvironmentCreateRequestSchema = BaseUserPayloadSchema.extend({
   name: z.string(),
+});
+export const EnvironmentDeleteRequestSchema = z.object({
+  userId: z.string(),
+  environmentId: z.string(),
 });
 export const EnvironmentClearRequestSchema = BaseEnvironmentPayloadSchema;
 

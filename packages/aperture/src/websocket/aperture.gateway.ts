@@ -172,6 +172,22 @@ export class ApertureGateway extends BaseGateway {
     );
   }
 
+  @SubscribeMessage(ApertureActions.ENVIRONMENT_DELETE)
+  async deleteEnvironment(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const { userId, environmentId } = payload;
+        await this.environmentService.remove(environmentId, userId);
+        return { environmentId, deleted: true };
+      },
+      message,
+      client,
+    );
+  }
+
   // Entity Operations
   @SubscribeMessage(ApertureActions.SELECT_ENTITY)
   async selectEntity(

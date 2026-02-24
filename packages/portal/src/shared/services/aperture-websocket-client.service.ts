@@ -87,11 +87,11 @@ export class ApertureWebSocketClientService implements OnModuleInit {
   // Delegate all methods to the shared ApertureSocketClient
   async getEnvironment(
     userId: number,
-    environmentId: number = undefined,
+    environmentId?: string,
   ): Promise<any> {
     const result = await this.apertureClient.getEnvironment(
       userId.toString(),
-      environmentId?.toString(),
+      environmentId,
     );
     if (!result.success && result.error) {
       throw new Error(result.error.message || "Failed to get environment");

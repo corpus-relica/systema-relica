@@ -323,15 +323,20 @@ export class SetupService implements OnModuleInit {
         is_admin: true,
       });
 
-      // Create user settings entry for the admin user
-      await this.usersService.createUserSettings(user.id);
+      // Create user settings entry for the admin user with required active environment
+      const activeEnvironmentId = await this.ensureActiveEnvironmentForUser(
+        user.id,
+      );
+      await this.usersService.createUserSettings(user.id, activeEnvironmentId);
 
       console.log("Created admin user in PostgreSQL:", {
         id: user.id,
         username: user.username,
         email: user.email,
       });
-      console.log("Created user settings entry for admin user");
+      console.log(
+        `Created user settings entry for admin user with active environment ${activeEnvironmentId}`,
+      );
       this.sendEvent({ type: "USER_CREATION_SUCCESS" });
     } catch (error) {
       console.error("Error creating admin user:", error);
@@ -706,19 +711,23 @@ export class SetupService implements OnModuleInit {
 
   private async provisionExistingUsersCollections() {
     console.log(
-      "[Setup] Provisioning personal collections for existing users...",
+      "[Setup] Provisioning personal collections and active environments for existing users...",
     );
 
-    // Find users without a default_collection_id
+    // Find users missing default_collection_id and/or active_environment_id.
     const usersResult = await this.postgresService.query(
-      `SELECT u.id, u.username, us.default_collection_id
+      `SELECT u.id, u.username, us.default_collection_id, us.active_environment_id
        FROM users u
        LEFT JOIN user_settings us ON u.id = us.user_id
-       WHERE us.default_collection_id IS NULL OR us.user_id IS NULL`,
+       WHERE us.default_collection_id IS NULL
+          OR us.active_environment_id IS NULL
+          OR us.user_id IS NULL`,
     );
 
     if (usersResult.rows.length === 0) {
-      console.log("[Setup] All users already have personal collections");
+      console.log(
+        "[Setup] All users already have personal collections and active environments",
+      );
       return;
     }
 
@@ -770,23 +779,28 @@ export class SetupService implements OnModuleInit {
           throw new Error("No collection UID returned");
         }
 
-        // Upsert user settings with the collection UID.
+        const activeEnvironmentId =
+          row.active_environment_id ||
+          (await this.ensureActiveEnvironmentForUser(Number(row.id)));
+
+        // Upsert user settings with required collection + active environment scope.
         await this.postgresService.query(
-          `INSERT INTO user_settings (user_id, default_collection_id)
-           VALUES ($1, $2)
+          `INSERT INTO user_settings (user_id, default_collection_id, active_environment_id)
+           VALUES ($1, $2, $3)
            ON CONFLICT (user_id)
            DO UPDATE SET
              default_collection_id = EXCLUDED.default_collection_id,
+             active_environment_id = EXCLUDED.active_environment_id,
              updated_at = NOW()`,
-          [row.id, collectionUid],
+          [row.id, collectionUid, activeEnvironmentId],
         );
 
         console.log(
-          `[Setup] ✅ Provisioned personal collection for ${row.username} (UID: ${collectionUid})`,
+          `[Setup] ✅ Provisioned scope for ${row.username} (collection UID: ${collectionUid}, environment ID: ${activeEnvironmentId})`,
         );
       } catch (error) {
         console.error(
-          `[Setup] Failed to provision collection for user ${row.username}:`,
+          `[Setup] Failed to provision scope for user ${row.username}:`,
           error,
         );
         failedUsers.push(row.username);
@@ -795,9 +809,32 @@ export class SetupService implements OnModuleInit {
 
     if (failedUsers.length > 0) {
       throw new Error(
-        `Failed to provision personal collections for users: ${failedUsers.join(", ")}`,
+        `Failed to provision user scope defaults for users: ${failedUsers.join(", ")}`,
       );
     }
+  }
+
+  private async ensureActiveEnvironmentForUser(
+    userId: number,
+  ): Promise<string> {
+    if (!this.apertureClient.isConnected()) {
+      console.log(
+        "[Setup] Aperture client not connected; attempting connection...",
+      );
+      await this.apertureClient.connect();
+    }
+
+    const environment = await this.apertureClient.getEnvironment(
+      userId.toString(),
+    );
+    const activeEnvironmentId = environment?.id;
+    if (!activeEnvironmentId) {
+      throw new Error(
+        `Aperture did not return a default environment for user ${userId}`,
+      );
+    }
+
+    return activeEnvironmentId;
   }
 
   private async handleCacheBuildingActivity(cacheState: string) {

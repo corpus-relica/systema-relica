@@ -1,7 +1,7 @@
 import { Test, TestingModule } from "@nestjs/testing";
 import { AuthController } from "./auth.controller";
 import { AuthService } from "./auth.service";
-import { UnauthorizedException } from "@nestjs/common";
+import { BadRequestException, UnauthorizedException } from "@nestjs/common";
 
 describe("AuthController", () => {
   let controller: AuthController;
@@ -12,6 +12,9 @@ describe("AuthController", () => {
     refresh_token: "refresh-token",
     token_type: "Bearer",
     expires_in: 900,
+    environmentId: "env-uuid-123",
+    defaultCollectionId: 100,
+    visibleCollections: [100, 101],
     user: {
       id: 42,
       email: "user@example.com",
@@ -28,6 +31,7 @@ describe("AuthController", () => {
           useValue: {
             authenticate: jest.fn().mockResolvedValue(enrichedResponse),
             refreshToken: jest.fn().mockResolvedValue(enrichedResponse),
+            switchEnvironment: jest.fn().mockResolvedValue(enrichedResponse),
             getGuestToken: jest.fn().mockResolvedValue({ access_token: "guest" }),
             validateToken: jest.fn().mockResolvedValue({ valid: true, user: { userId: 42 } }),
             logout: jest.fn().mockResolvedValue({ message: "Logged out" }),
@@ -115,6 +119,38 @@ describe("AuthController", () => {
       expect(result.success).toBe(true);
       // The access_token is the enriched JWT (minted by ScopedTokenService)
       expect(result.access_token).toBe("enriched-jwt-token");
+    });
+  });
+
+  describe("switchEnvironment", () => {
+    it("should reissue token for requested environment", async () => {
+      const result = await controller.switchEnvironment(
+        "Bearer current-access-token",
+        { environmentId: "env-b" },
+      );
+
+      expect(result.success).toBe(true);
+      expect(authService.switchEnvironment).toHaveBeenCalledWith(
+        "current-access-token",
+        "env-b",
+        undefined,
+      );
+    });
+
+    it("should throw UnauthorizedException when authorization header is missing", async () => {
+      await expect(
+        controller.switchEnvironment(undefined as unknown as string, {
+          environmentId: "env-b",
+        }),
+      ).rejects.toThrow(UnauthorizedException);
+    });
+
+    it("should throw BadRequestException when environmentId is missing", async () => {
+      await expect(
+        controller.switchEnvironment("Bearer current-access-token", {
+          environmentId: "",
+        }),
+      ).rejects.toThrow(BadRequestException);
     });
   });
 });

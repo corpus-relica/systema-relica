@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Controller,
   Post,
   Body,
@@ -19,6 +20,11 @@ import { Public } from "../shared/decorators/public.decorator";
 class LoginDto {
   username: string;
   password: string;
+}
+
+class SwitchEnvironmentDto {
+  environmentId: string;
+  refresh_token?: string;
 }
 
 @ApiTags("Authentication")
@@ -128,6 +134,52 @@ export class AuthController {
     } catch (error) {
       throw new UnauthorizedException(error.message || "Token refresh failed");
     }
+  }
+
+  @Post("switch-environment")
+  @ApiOperation({
+    summary:
+      "Switch active environment and return a newly minted scoped access token",
+  })
+  @ApiBearerAuth()
+  @ApiResponse({
+    status: 200,
+    description: "Environment switched and new scoped token issued",
+  })
+  @ApiResponse({
+    status: 400,
+    description: "Invalid switch-environment payload",
+  })
+  @ApiResponse({
+    status: 401,
+    description: "Invalid or missing token",
+  })
+  @ApiResponse({
+    status: 403,
+    description: "Requested environment is not accessible",
+  })
+  async switchEnvironment(
+    @Headers("authorization") authHeader: string,
+    @Body() body: SwitchEnvironmentDto,
+  ) {
+    const accessToken = authHeader?.replace("Bearer ", "");
+    if (!accessToken) {
+      throw new UnauthorizedException("No token provided");
+    }
+
+    if (!body?.environmentId?.trim()) {
+      throw new BadRequestException("environmentId is required");
+    }
+
+    const result = await this.authService.switchEnvironment(
+      accessToken,
+      body.environmentId,
+      body.refresh_token,
+    );
+    return {
+      success: true,
+      ...result,
+    };
   }
 
   @Post("logout")

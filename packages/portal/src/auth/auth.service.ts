@@ -1,5 +1,12 @@
-import { Injectable } from "@nestjs/common";
-import { ScopedTokenService } from "../shared/services/scoped-token.service";
+import {
+  BadRequestException,
+  Injectable,
+  UnauthorizedException,
+} from "@nestjs/common";
+import {
+  ScopedTokenService,
+  ShutterAuthResponse,
+} from "../shared/services/scoped-token.service";
 import { ShutterRestClientService } from "../shared/services/shutter-rest-client.service";
 
 @Injectable()
@@ -25,6 +32,55 @@ export class AuthService {
   async refreshToken(refreshToken: string) {
     const result = await this.shutterClient.refreshToken(refreshToken);
     return this.scopedTokenService.enrichAuthResponse(result);
+  }
+
+  async switchEnvironment(
+    accessToken: string,
+    environmentId: string,
+    refreshToken?: string,
+  ) {
+    if (!environmentId?.trim()) {
+      throw new BadRequestException("environmentId is required");
+    }
+
+    if (refreshToken) {
+      const refreshed = await this.shutterClient.refreshToken(refreshToken);
+      return this.scopedTokenService.enrichAuthResponse(refreshed, {
+        forcedEnvironmentId: environmentId,
+      });
+    }
+
+    const validationResult = await this.shutterClient.validateToken(accessToken);
+    if (!validationResult.valid || !validationResult.user) {
+      throw new UnauthorizedException("Invalid token");
+    }
+
+    const userId = Number(validationResult.user.userId);
+    if (!Number.isFinite(userId)) {
+      throw new UnauthorizedException("Invalid token payload");
+    }
+
+    const exp = Number(validationResult.user.exp);
+    const nowSeconds = Math.floor(Date.now() / 1000);
+    const expiresIn = Number.isFinite(exp) ? Math.max(exp - nowSeconds, 0) : 0;
+
+    const syntheticResponse: ShutterAuthResponse = {
+      access_token: accessToken,
+      token_type: "Bearer",
+      expires_in: expiresIn,
+      user: {
+        id: userId,
+        username:
+          validationResult.user.username || validationResult.user.email || "",
+        email: validationResult.user.email || "",
+        is_admin:
+          validationResult.user.admin ?? validationResult.user.is_admin ?? false,
+      },
+    };
+
+    return this.scopedTokenService.enrichAuthResponse(syntheticResponse, {
+      forcedEnvironmentId: environmentId,
+    });
   }
 
   async logout(accessToken: string, refreshToken?: string) {
