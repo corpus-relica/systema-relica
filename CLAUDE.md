@@ -258,3 +258,7 @@ For detailed troubleshooting, see service-specific AODF documentation.
 - **Central Registry**: @SERVICE_DOCUMENTATION_INDEX.md - Complete service overview and quick lookup
 
 **When in doubt**: Follow existing patterns, use shared contracts, consult service-specific AODF documentation. This codebase rewards consistency over creativity in architecture.
+
+## Escapement Settings
+
+- **context-path**: ../systema-relica-ctx
