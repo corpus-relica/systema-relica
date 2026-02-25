@@ -146,6 +146,29 @@ export class ShutterRestClientService {
     }
   }
 
+  async mintScopedToken(payload: {
+    sub: string;
+    userId: number;
+    email: string;
+    admin: boolean;
+    defaultCollectionId: number;
+    visibleCollections: number[];
+    environmentId?: number;
+  }): Promise<{ access_token: string }> {
+    try {
+      const response = await firstValueFrom(
+        this.httpService.post(
+          `${this.baseUrl}/auth/mint-scoped-token`,
+          payload,
+        ),
+      );
+      return response.data;
+    } catch (error) {
+      this.logger.error("Failed to mint scoped token", error);
+      throw new Error("Failed to mint scoped token");
+    }
+  }
+
   async logout(accessToken: string, refreshToken?: string): Promise<any> {
     try {
       const config: AxiosRequestConfig = {

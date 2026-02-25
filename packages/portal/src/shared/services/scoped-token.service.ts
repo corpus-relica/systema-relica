@@ -1,5 +1,4 @@
 import { ForbiddenException, Injectable, Logger } from "@nestjs/common";
-import { JwtService } from "@nestjs/jwt";
 import { CollectionScopeService } from "./collection-scope.service";
 import { ApertureWebSocketClientService } from "./aperture-websocket-client.service";
 import { ShutterRestClientService } from "./shutter-rest-client.service";
@@ -18,7 +17,7 @@ export interface ShutterAuthResponse {
 }
 
 export interface EnrichedAuthResponse extends ShutterAuthResponse {
-  access_token: string; // replaced with Portal-minted enriched JWT
+  access_token: string; // replaced with Shutter-minted enriched JWT
   environmentId?: string;
   defaultCollectionId: number | null;
   visibleCollections: number[];
@@ -34,7 +33,6 @@ export class ScopedTokenService {
   private readonly logger = new Logger(ScopedTokenService.name);
 
   constructor(
-    private readonly jwtService: JwtService,
     private readonly collectionScopeService: CollectionScopeService,
     private readonly apertureClient: ApertureWebSocketClientService,
     private readonly shutterClient: ShutterRestClientService,
@@ -115,8 +113,16 @@ export class ScopedTokenService {
       defaultCollectionId = null;
     }
 
-    // 4. Mint enriched JWT with scope claims
-    const enrichedPayload: Record<string, unknown> = {
+    // 4. Delegate enriched JWT signing to Shutter (sole token authority)
+    const mintPayload: {
+      sub: string;
+      userId: number;
+      email: string;
+      admin: boolean;
+      defaultCollectionId: number;
+      visibleCollections: number[];
+      environmentId?: number;
+    } = {
       sub: user.id.toString(),
       userId: user.id,
       email: user.email,
@@ -126,10 +132,11 @@ export class ScopedTokenService {
     };
 
     if (environmentId != null) {
-      enrichedPayload.environmentId = environmentId;
+      mintPayload.environmentId = environmentId as unknown as number;
     }
 
-    const enrichedToken = await this.jwtService.signAsync(enrichedPayload);
+    const { access_token: enrichedToken } =
+      await this.shutterClient.mintScopedToken(mintPayload);
 
     if (environmentId && options.persistActiveEnvironment !== false) {
       try {

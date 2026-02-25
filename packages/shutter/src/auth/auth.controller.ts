@@ -9,7 +9,8 @@ import {
   UseGuards,
 } from "@nestjs/common";
 import { AuthGuard } from "./auth.guard";
-import { AuthService, LoginDto } from "./auth.service";
+import { InternalServiceGuard } from "./internal-service.guard";
+import { AuthService, LoginDto, MintScopedTokenDto } from "./auth.service";
 import { Public } from "./auth.decorator";
 import { ApiTags, ApiOperation, ApiBearerAuth } from "@nestjs/swagger";
 
@@ -73,6 +74,17 @@ export class AuthController {
       await this.authService.revokeAllUserTokens(req.user.userId);
     }
     return { success: true, message: "Logged out" };
+  }
+
+  @Public()
+  @UseGuards(InternalServiceGuard)
+  @HttpCode(HttpStatus.OK)
+  @Post("auth/mint-scoped-token")
+  @ApiOperation({
+    summary: "Mint enriched scoped JWT (internal service use only)",
+  })
+  mintScopedToken(@Body() payload: MintScopedTokenDto) {
+    return this.authService.mintScopedToken(payload);
   }
 
   @Public()

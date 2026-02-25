@@ -7,6 +7,7 @@ import { JwtModule } from "@nestjs/jwt";
 import { jwtConstants, tokenConfig } from "./constants";
 import { APP_GUARD } from "@nestjs/core";
 import { AuthGuard } from "./auth.guard";
+import { InternalServiceGuard } from "./internal-service.guard";
 import { ConfigModule } from "@nestjs/config";
 import { TypeOrmModule } from "@nestjs/typeorm";
 import { RefreshToken } from "../entities/refresh-token.entity";
@@ -26,6 +27,7 @@ import { RefreshToken } from "../entities/refresh-token.entity";
   controllers: [AuthController],
   providers: [
     AuthService,
+    InternalServiceGuard,
     {
       provide: APP_GUARD,
       useClass: AuthGuard,

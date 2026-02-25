@@ -1,5 +1,4 @@
 import { Test, TestingModule } from "@nestjs/testing";
-import { JwtService } from "@nestjs/jwt";
 import { ScopedTokenService, ShutterAuthResponse } from "./scoped-token.service";
 import { CollectionScopeService } from "./collection-scope.service";
 import { ApertureWebSocketClientService } from "./aperture-websocket-client.service";
@@ -7,7 +6,6 @@ import { ShutterRestClientService } from "./shutter-rest-client.service";
 
 describe("ScopedTokenService", () => {
   let service: ScopedTokenService;
-  let jwtService: JwtService;
   let collectionScopeService: jest.Mocked<CollectionScopeService>;
   let apertureClient: jest.Mocked<ApertureWebSocketClientService>;
   let shutterClient: jest.Mocked<ShutterRestClientService>;
@@ -29,12 +27,6 @@ describe("ScopedTokenService", () => {
       providers: [
         ScopedTokenService,
         {
-          provide: JwtService,
-          useValue: {
-            signAsync: jest.fn().mockResolvedValue("enriched-jwt-token"),
-          },
-        },
-        {
           provide: CollectionScopeService,
           useValue: {
             resolveForJwt: jest.fn().mockResolvedValue({
@@ -55,6 +47,9 @@ describe("ScopedTokenService", () => {
         {
           provide: ShutterRestClientService,
           useValue: {
+            mintScopedToken: jest
+              .fn()
+              .mockResolvedValue({ access_token: "enriched-jwt-token" }),
             updateUserSettings: jest.fn().mockResolvedValue({}),
           },
         },
@@ -62,7 +57,6 @@ describe("ScopedTokenService", () => {
     }).compile();
 
     service = module.get(ScopedTokenService);
-    jwtService = module.get(JwtService);
     collectionScopeService = module.get(CollectionScopeService);
     apertureClient = module.get(ApertureWebSocketClientService);
     shutterClient = module.get(ShutterRestClientService);
@@ -73,10 +67,10 @@ describe("ScopedTokenService", () => {
   });
 
   describe("enrichAuthResponse", () => {
-    it("should include required flat claims in the JWT payload", async () => {
+    it("should delegate signing to Shutter with required scope claims", async () => {
       await service.enrichAuthResponse(mockShutterResponse);
 
-      expect(jwtService.signAsync).toHaveBeenCalledWith(
+      expect(shutterClient.mintScopedToken).toHaveBeenCalledWith(
         expect.objectContaining({
           sub: "42",
           userId: 42,
@@ -116,10 +110,10 @@ describe("ScopedTokenService", () => {
       );
     });
 
-    it("should have numeric defaultCollectionId and numeric array visibleCollections", async () => {
+    it("should pass numeric defaultCollectionId and numeric array visibleCollections", async () => {
       await service.enrichAuthResponse(mockShutterResponse);
 
-      const payload = (jwtService.signAsync as jest.Mock).mock.calls[0][0];
+      const payload = shutterClient.mintScopedToken.mock.calls[0][0];
       expect(typeof payload.defaultCollectionId).toBe("number");
       expect(Array.isArray(payload.visibleCollections)).toBe(true);
       payload.visibleCollections.forEach((id: unknown) => {
@@ -130,7 +124,7 @@ describe("ScopedTokenService", () => {
     it("should ensure defaultCollectionId is contained in visibleCollections", async () => {
       await service.enrichAuthResponse(mockShutterResponse);
 
-      const payload = (jwtService.signAsync as jest.Mock).mock.calls[0][0];
+      const payload = shutterClient.mintScopedToken.mock.calls[0][0];
       if (payload.defaultCollectionId != null) {
         expect(payload.visibleCollections).toContain(
           payload.defaultCollectionId,
@@ -147,7 +141,7 @@ describe("ScopedTokenService", () => {
 
       await service.enrichAuthResponse(mockShutterResponse);
 
-      const payload = (jwtService.signAsync as jest.Mock).mock.calls[0][0];
+      const payload = shutterClient.mintScopedToken.mock.calls[0][0];
       expect(payload.defaultCollectionId).toBeNull();
     });
 
@@ -163,7 +157,7 @@ describe("ScopedTokenService", () => {
 
       await service.enrichAuthResponse(mockShutterResponse);
 
-      const payload = (jwtService.signAsync as jest.Mock).mock.calls[0][0];
+      const payload = shutterClient.mintScopedToken.mock.calls[0][0];
       expect(payload).not.toHaveProperty("environmentId");
     });
 
@@ -175,7 +169,7 @@ describe("ScopedTokenService", () => {
       const result = await service.enrichAuthResponse(mockShutterResponse);
 
       expect(result.access_token).toBe("enriched-jwt-token");
-      const payload = (jwtService.signAsync as jest.Mock).mock.calls[0][0];
+      const payload = shutterClient.mintScopedToken.mock.calls[0][0];
       expect(payload.visibleCollections).toEqual([]);
       expect(payload.defaultCollectionId).toBeNull();
     });
@@ -197,7 +191,7 @@ describe("ScopedTokenService", () => {
 
       await service.enrichAuthResponse(adminResponse);
 
-      const payload = (jwtService.signAsync as jest.Mock).mock.calls[0][0];
+      const payload = shutterClient.mintScopedToken.mock.calls[0][0];
       expect(payload.admin).toBe(true);
     });
 
@@ -219,7 +213,7 @@ describe("ScopedTokenService", () => {
 
       expect(apertureClient.getEnvironment).toHaveBeenCalledWith(42, "env-b");
 
-      const payload = (jwtService.signAsync as jest.Mock).mock.calls[0][0];
+      const payload = shutterClient.mintScopedToken.mock.calls[0][0];
       expect(payload.environmentId).toBe("env-b");
     });
   });

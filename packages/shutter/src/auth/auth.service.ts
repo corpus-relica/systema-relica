@@ -13,6 +13,16 @@ export interface LoginDto {
   password: string;
 }
 
+export interface MintScopedTokenDto {
+  sub: string;
+  userId: number;
+  email: string;
+  admin: boolean;
+  defaultCollectionId: number;
+  visibleCollections: number[];
+  environmentId?: number;
+}
+
 export interface AuthTokenResponse {
   access_token: string;
   refresh_token?: string;
@@ -182,6 +192,29 @@ export class AuthService {
         roles: ["setup"],
       },
     };
+  }
+
+  async mintScopedToken(
+    payload: MintScopedTokenDto,
+  ): Promise<{ access_token: string }> {
+    const claims: Record<string, unknown> = {
+      sub: payload.sub,
+      userId: payload.userId,
+      email: payload.email,
+      admin: payload.admin,
+      defaultCollectionId: payload.defaultCollectionId,
+      visibleCollections: payload.visibleCollections,
+    };
+
+    if (payload.environmentId != null) {
+      claims.environmentId = payload.environmentId;
+    }
+
+    const token = await this.jwtService.signAsync(claims, {
+      expiresIn: tokenConfig.accessTokenExpiresIn,
+    });
+
+    return { access_token: token };
   }
 
   // --- Private helpers ---

@@ -9,10 +9,11 @@
 
 ## INTEGRATION POINTS
 - **WebSocket Actions**: None (REST-only service)
-- **REST Endpoints**: 
+- **REST Endpoints**:
   - POST /api/login -> src/auth/auth.controller.ts:signIn (line 25)
   - POST /api/guest-auth -> src/auth/auth.controller.ts:guestAuth (line 33)
   - POST /auth/validate -> src/auth/auth.controller.ts:validateToken (line 41)
+  - POST /auth/mint-scoped-token -> src/auth/auth.controller.ts:mintScopedToken (internal-only, loopback guard)
   - POST /api/tokens/create -> src/tokens/tokens.controller.ts:createToken (line 32)
   - GET /api/tokens -> src/tokens/tokens.controller.ts:listTokens (line 48)
 - **Dependencies**: PostgreSQL (user data, API tokens)
@@ -59,8 +60,9 @@
 - **Port**: 3004 (configurable via SHUTTER_PORT)
 - **Endpoints**: 
   - Authentication: /api/login, /api/guest-auth, /auth/validate, /auth/profile
+  - Token Minting: /auth/mint-scoped-token (internal service use only — loopback IP guard)
   - API Tokens: /api/tokens (CRUD operations)
-- **Authentication**: JWT Bearer tokens; /api/login and /api/guest-auth are public
+- **Authentication**: JWT Bearer tokens; /api/login and /api/guest-auth are public; /auth/mint-scoped-token is loopback-only
 - **Documentation**: Swagger UI available at http://localhost:3004/api/docs
 
 ## ENVIRONMENT & DEPLOYMENT
@@ -68,8 +70,9 @@
 - **Environment Variables**: 
   - `SHUTTER_PORT`: Service port (default: 3004)
   - `DATABASE_URL`: PostgreSQL connection string
-  - `JWT_SECRET`: Secret key for JWT token signing/verification
-  - JWT configuration for token expiration and refresh policies
+  - `JWT_SECRET`: Secret key for JWT token signing/verification (Shutter is the sole JWT signing authority — no other service holds this secret)
+  - `ACCESS_TOKEN_TTL`: Access token lifetime (default: 15m)
+  - `REFRESH_TOKEN_TTL`: Refresh token lifetime (default: 1h)
 - **Database Requirements**: PostgreSQL for user accounts and API token storage
 - **Service Dependencies**: None (foundational authentication service)
 - **Docker Configuration**: Uses TypeORM with PostgreSQL connection and JWT configuration
@@ -83,6 +86,8 @@
 - **Contract Integration**: No WebSocket contracts (REST-only service)
 - **Architecture Notes**: 
   - Foundational security service - no dependencies on other business services
+  - **Sole JWT signing authority** — only Shutter holds JWT_SECRET and mints tokens (ADR-022)
+  - Portal delegates enriched JWT signing via POST /auth/mint-scoped-token
   - JWT-based authentication with Bearer token validation
   - API token system for programmatic access (recently added in RLC-78)
   - Guest authentication for setup/demo scenarios
