@@ -153,4 +153,44 @@ describe("AuthController", () => {
       ).rejects.toThrow(BadRequestException);
     });
   });
+
+  describe("logout", () => {
+    it("should logout successfully with access token bearer", async () => {
+      const result = await controller.logout("Bearer access.jwt.token", {
+        refresh_token: "refresh-token",
+      });
+
+      expect(result.success).toBe(true);
+      expect(authService.logout).toHaveBeenCalledWith(
+        "access.jwt.token",
+        "refresh-token",
+      );
+    });
+
+    it("should surface invalid token type errors from service", async () => {
+      authService.logout.mockRejectedValueOnce(
+        new UnauthorizedException({
+          success: false,
+          code: "invalid_token_type",
+          message: "Access token required in Authorization bearer",
+        }),
+      );
+
+      await expect(
+        controller.logout("Bearer refresh-token-value", {
+          refresh_token: "refresh-token-value",
+        }),
+      ).rejects.toThrow(UnauthorizedException);
+    });
+
+    it("should not return false-success when logout fails", async () => {
+      authService.logout.mockRejectedValueOnce(
+        new UnauthorizedException("Invalid access token"),
+      );
+
+      await expect(controller.logout(undefined as any, {})).rejects.toThrow(
+        UnauthorizedException,
+      );
+    });
+  });
 });

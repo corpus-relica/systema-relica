@@ -51,17 +51,33 @@ export const authProvider: AuthProvider = {
       // socket module may not be loaded
     }
 
-    // Attempt server-side logout to revoke refresh token
-    if (accessToken && refreshToken) {
+    // Attempt server-side logout when we have an access token.
+    // refresh_token is optional; backend will revoke all sessions when omitted.
+    if (accessToken) {
       try {
-        await fetch(`${PORTAL_URL}/auth/logout`, {
+        const response = await fetch(`${PORTAL_URL}/auth/logout`, {
           method: "POST",
           headers: {
             Authorization: `Bearer ${accessToken}`,
             "Content-Type": "application/json",
           },
-          body: JSON.stringify({ refresh_token: refreshToken }),
+          body: JSON.stringify(
+            refreshToken ? { refresh_token: refreshToken } : {},
+          ),
         });
+
+        if (!response.ok) {
+          let errorBody: unknown = null;
+          try {
+            errorBody = await response.json();
+          } catch {
+            // ignore parse failures; status is still useful
+          }
+          console.warn("Server-side logout failed", {
+            status: response.status,
+            error: errorBody,
+          });
+        }
       } catch {
         // Best-effort; continue with local cleanup regardless
       }
