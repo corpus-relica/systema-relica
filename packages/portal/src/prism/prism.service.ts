@@ -47,12 +47,4 @@ export class PrismService {
     }
   }
 
-  async resetSystem() {
-    try {
-      return await this.prismClient.resetSystem();
-    } catch (error) {
-      this.logger.error("Failed to reset system:", error);
-      throw error;
-    }
-  }
 }

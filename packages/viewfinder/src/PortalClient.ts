@@ -204,8 +204,11 @@ export const resetSystemState = async (): Promise<{
   message?: string;
 }> => {
   try {
+    const debugSecret = import.meta.env.VITE_DEBUG_SECRET;
     const response = await PortalAxiosInstance.post(
-      "/api/prism/debug/reset-system"
+      "/api/prism/debug/reset-system",
+      {},
+      debugSecret ? { headers: { "x-debug-secret": debugSecret } } : undefined,
     );
     return response.data;
   } catch (error) {
