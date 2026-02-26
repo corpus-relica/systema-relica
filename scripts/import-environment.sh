@@ -48,8 +48,9 @@ while [[ $# -gt 0 ]]; do
       echo "  --yes, -y       Skip confirmation prompt"
       echo "  --help          Show this help message"
       echo ""
+      SCRIPT_PROJECT_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
       echo "Available snapshots:"
-      ls -lht /opt/systema-relica/snapshots/systema-relica-snapshot_*.tar.gz 2>/dev/null || echo "  No snapshots found in /opt/systema-relica/snapshots/"
+      ls -lht "${SCRIPT_PROJECT_ROOT}/snapshots"/systema-relica-snapshot_*.tar.gz 2>/dev/null || echo "  No snapshots found in ${SCRIPT_PROJECT_ROOT}/snapshots/"
       exit 0
       ;;
     -*)
@@ -73,8 +74,9 @@ done
 if [ -z "$SNAPSHOT_FILE" ]; then
   echo "Usage: $0 <snapshot-tarball> [--skip-redis] [--yes]"
   echo ""
+  SCRIPT_PROJECT_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
   echo "Available snapshots:"
-  ls -lht /opt/systema-relica/snapshots/systema-relica-snapshot_*.tar.gz 2>/dev/null || echo "  No snapshots found in /opt/systema-relica/snapshots/"
+  ls -lht "${SCRIPT_PROJECT_ROOT}/snapshots"/systema-relica-snapshot_*.tar.gz 2>/dev/null || echo "  No snapshots found in ${SCRIPT_PROJECT_ROOT}/snapshots/"
   exit 1
 fi
 

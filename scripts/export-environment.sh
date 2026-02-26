@@ -29,7 +29,8 @@ set -e
 
 POSTGRES_CONTAINER="${POSTGRES_CONTAINER:-postgres}"
 REDIS_CONTAINER="${REDIS_CONTAINER:-redis}"
-EXPORT_DIR="${EXPORT_DIR:-/opt/systema-relica/snapshots}"
+PROJECT_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+EXPORT_DIR="${EXPORT_DIR:-${PROJECT_ROOT}/snapshots}"
 DB_USER="${POSTGRES_USER:-postgres}"
 DB_NAME="${POSTGRES_DB:-postgres}"
 REDIS_PASS="${REDIS_PASSWORD:-redis}"
@@ -44,7 +45,7 @@ while [[ $# -gt 0 ]]; do
       echo "Usage: $0 [OPTIONS]"
       echo ""
       echo "Options:"
-      echo "  --dir DIR       Output directory (default: /opt/systema-relica/snapshots)"
+      echo "  --dir DIR       Output directory (default: <project-root>/snapshots)"
       echo "  --skip-redis    Export PostgreSQL only (Redis cache can be rebuilt via Settings → Rebuild Cache)"
       echo "  --help          Show this help message"
       exit 0
