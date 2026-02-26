@@ -4,13 +4,41 @@ on:
   push:
     branches: [main]
 
+permissions:
+  contents: write
+
 concurrency:
   group: deploy-prod
   cancel-in-progress: false
 
 jobs:
+  version-gate:
+    name: Check version is not already tagged
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Extract version from package.json
+        id: version
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          echo "version=v${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "Version: v${VERSION}"
+
+      - name: Fail if tag already exists
+        run: |
+          if git ls-remote --tags origin "refs/tags/${{ steps.version.outputs.version }}" | grep -q "${{ steps.version.outputs.version }}"; then
+            echo "::error::Tag ${{ steps.version.outputs.version }} already exists. Bump the version on develop-ts before merging to main."
+            exit 1
+          fi
+          echo "Version ${{ steps.version.outputs.version }} is new. Proceeding with deploy."
+
   deploy:
     name: Deploy to Production Droplet
+    needs: version-gate
     runs-on: ubuntu-latest
     environment: production
     env:
@@ -55,3 +83,28 @@ jobs:
             cd /opt/systema-relica
             chmod +x scripts/deploy-cd.sh
             ./scripts/deploy-cd.sh
+
+  release:
+    name: Tag and create GitHub Release
+    needs: [version-gate, deploy]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Create and push tag
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git tag "${{ needs.version-gate.outputs.version }}"
+          git push origin "${{ needs.version-gate.outputs.version }}"
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ needs.version-gate.outputs.version }}" \
+            --title "Release ${{ needs.version-gate.outputs.version }}" \
+            --generate-notes
