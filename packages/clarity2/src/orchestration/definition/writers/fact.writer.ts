@@ -21,7 +21,6 @@ import {
   ModelPreview,
   ModelCreationResult,
   CreateOptions,
-  FactGenerationOptions,
   Fact,
 } from "../../../types/fact-generation.types";
 

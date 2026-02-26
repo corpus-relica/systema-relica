@@ -208,7 +208,7 @@ export class PhysicalObjectWriter implements FactGenerator {
 
     try {
       this.logger.debug(`Resolving names for ${uids.length} UIDs`);
-      const response = await this.nameReader.getNameBatch(uids);
+      const response = await this.nameReader.getNameBatch(uids, []);
       const nameMap = new Map<number, string>();
 
       response.names.forEach((item) => {
@@ -322,7 +322,6 @@ export class PhysicalObjectWriter implements FactGenerator {
     if (alt_names.synonyms?.length) {
       for (const synonym of alt_names.synonyms) {
         if (synonym.trim()) {
-          const synonymUid = model.uid; //this.tempUidCounter++;
           facts.push({
             lh_object_uid: model.uid, //synonymUid,
             lh_object_name: synonym,
@@ -342,7 +341,6 @@ export class PhysicalObjectWriter implements FactGenerator {
     if (alt_names.abbrevs?.length) {
       for (const abbreviation of alt_names.abbrevs) {
         if (abbreviation.trim()) {
-          const abbreviationUid = this.tempUidCounter++;
           facts.push({
             lh_object_uid: model.uid, //abbreviationUid,
             lh_object_name: abbreviation,
@@ -362,7 +360,6 @@ export class PhysicalObjectWriter implements FactGenerator {
     if (alt_names.codes?.length) {
       for (const code of alt_names.codes) {
         if (code.trim()) {
-          const codeUid = this.tempUidCounter++;
           facts.push({
             lh_object_uid: model.uid, //codeUid,
             lh_object_name: code,
@@ -382,7 +379,6 @@ export class PhysicalObjectWriter implements FactGenerator {
     if (alt_names.inverses?.length) {
       for (const inverse of alt_names.inverses) {
         if (inverse.trim()) {
-          const inverseUid = this.tempUidCounter++;
           facts.push({
             lh_object_uid: model.uid, //inverseUid,
             lh_object_name: inverse,
@@ -568,10 +564,6 @@ export class PhysicalObjectWriter implements FactGenerator {
             ? nameMap.get(compRef) || `component_${compRef}`
             : compRef.name;
 
-        const superName =
-          nameMap.get(kindModel.supertypes?.[0]) ||
-          `supertype_${kindModel.supertypes?.[0]}`;
-
         console.log("Generating component fact for foobarbaz:", compName);
 
         facts.push({
@@ -626,10 +618,6 @@ export class PhysicalObjectWriter implements FactGenerator {
           typeof roleRef === "number"
             ? nameMap.get(roleRef) || `role_${roleRef}`
             : roleRef.name;
-
-        const superName =
-          nameMap.get(kindModel.supertypes?.[0]) ||
-          `supertype_${kindModel.supertypes?.[0]}`;
 
         console.log("Generating role fact for foobarbaz:", roleName);
 

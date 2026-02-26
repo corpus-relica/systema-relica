@@ -6,12 +6,7 @@ import { CoreModule } from '../core/core.module';
 
 @Module({
   imports: [ConfigModule, CoreModule],
-  providers: [
-    GraphServicePg,
-    SearchService,
-  ],
-  exports: [
-    SearchService,
-  ],
+  providers: [GraphServicePg, SearchService],
+  exports: [SearchService],
 })
 export class SearchModule {}

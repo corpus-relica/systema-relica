@@ -4,8 +4,8 @@
  */
 
 // Import core types from @relica/types
-export { 
-  KindOfPhysicalObject, 
+export {
+  KindOfPhysicalObject,
   IndividualPhysicalObject,
   // Re-export as PhysicalObjectModel for backwards compatibility
   // @deprecated Use KindOfPhysicalObject or IndividualPhysicalObject directly
@@ -25,7 +25,7 @@ export { Fact, ValidationResult, FactGenerationOptions, ModelType };
  * @deprecated Use KindOfPhysicalObject or IndividualPhysicalObject from @relica/types instead
  * This legacy interface is maintained only for backwards compatibility with UI forms
  * and will be removed in a future version.
- * 
+ *
  * UI/Form helper interface - stays local as it's not a core semantic model
  * This interface handles complex aspect creation workflows in the UI
  */

@@ -1,12 +1,12 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { ArchivistService } from '../../../foundation/core/archivist/archivist.service';
+import { Injectable, Logger } from "@nestjs/common";
+import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
 
 // Definition quad format: [target-entity-uid, parent-entity-uid, name, definition]
 type DefinitionQuad = [number, number, string, string];
 
 /**
  * DefinitionReader - Orchestrates definition retrieval operations
- * 
+ *
  * This service handles the extraction of entity definitions from definitive facts.
  * It provides both single and batch definition retrieval capabilities.
  */
@@ -19,22 +19,22 @@ export class DefinitionReader {
   /**
    * Get definition for a single entity UID
    */
-  async getDefinition(uid: number): Promise<{ definition: DefinitionQuad }> {
-    if (!uid || typeof uid !== 'number') {
-      throw new Error('Valid UID is required');
+  async getDefinition(uid: number, visibleCollections: number[]): Promise<{ definition: DefinitionQuad }> {
+    if (!uid || typeof uid !== "number") {
+      throw new Error("Valid UID is required");
     }
 
     this.logger.debug(`Getting definition for UID: ${uid}`);
 
     try {
-      const response = await this.archivistService.getDefinitiveFacts(uid);
+      const response = await this.archivistService.getDefinitiveFacts(uid, visibleCollections);
 
       if (!response || response.length === 0) {
         const fallbackQuad: DefinitionQuad = [
           uid,
           0,
           `Entity ${uid}`,
-          'No definition available',
+          "No definition available",
         ];
         return { definition: fallbackQuad };
       }
@@ -43,14 +43,14 @@ export class DefinitionReader {
       const facts = Array.isArray(response) ? response : [response];
 
       let name = `Entity ${uid}`;
-      let definition = 'No definition available';
+      let definition = "No definition available";
       let parentUid = 0; // Default to 0 if no parent found
 
       for (const fact of facts) {
         // Extract parent UID from rel_type_uid or lh_object_uid
         if (
           fact.rh_object_uid &&
-          typeof fact.rh_object_uid === 'number' &&
+          typeof fact.rh_object_uid === "number" &&
           fact.rh_object_uid !== uid
         ) {
           parentUid = fact.rh_object_uid;
@@ -58,20 +58,20 @@ export class DefinitionReader {
 
         // Extract name - prioritize rh_object_name (what this entity is)
         if (!name || name === `Entity ${uid}`) {
-          if (fact.rh_object_name && fact.rh_object_name.trim() !== '') {
+          if (fact.rh_object_name && fact.rh_object_name.trim() !== "") {
             name = fact.rh_object_name;
-          } else if (fact.lh_object_name && fact.lh_object_name.trim() !== '') {
+          } else if (fact.lh_object_name && fact.lh_object_name.trim() !== "") {
             name = fact.lh_object_name;
           }
         }
 
         // Extract definition - prioritize full_definition, then partial_definition
-        if (fact.full_definition && fact.full_definition.trim() !== '') {
+        if (fact.full_definition && fact.full_definition.trim() !== "") {
           definition = fact.full_definition.trim();
           break; // Full definition takes priority
         } else if (
           fact.partial_definition &&
-          fact.partial_definition.trim() !== ''
+          fact.partial_definition.trim() !== ""
         ) {
           definition = fact.partial_definition.trim();
         }
@@ -85,7 +85,7 @@ export class DefinitionReader {
         uid,
         0,
         `Entity ${uid}`,
-        'Error retrieving definition',
+        "Error retrieving definition",
       ];
       return { definition: fallbackQuad };
     }
@@ -96,17 +96,18 @@ export class DefinitionReader {
    */
   async getDefinitionBatch(
     uids: number[],
+    visibleCollections: number[],
   ): Promise<{ definitions: DefinitionQuad[] }> {
     if (!Array.isArray(uids) || uids.length === 0) {
-      throw new Error('Valid UIDs array is required');
+      throw new Error("Valid UIDs array is required");
     }
 
     // Validate all UIDs are numbers
     const validUIDs = uids.filter(
-      (uid) => typeof uid === 'number' && !isNaN(uid),
+      (uid) => typeof uid === "number" && !isNaN(uid),
     );
     if (validUIDs.length !== uids.length) {
-      throw new Error('All UIDs must be valid numbers');
+      throw new Error("All UIDs must be valid numbers");
     }
 
     this.logger.debug(`Getting definitions for ${uids.length} UIDs`);
@@ -114,16 +115,16 @@ export class DefinitionReader {
     try {
       // Use the batch endpoint from Archivist
       const response =
-        await this.archivistService.getDefinitiveFactsBatch(validUIDs);
+        await this.archivistService.getDefinitiveFactsBatch(validUIDs, visibleCollections);
 
       if (!response) {
         // Fallback to individual calls if batch fails
         this.logger.warn(
-          'Batch request failed, falling back to individual calls',
+          "Batch request failed, falling back to individual calls",
         );
         const results = await Promise.all(
           validUIDs.map(async (uid) => {
-            const result = await this.getDefinition(uid);
+            const result = await this.getDefinition(uid, visibleCollections);
             return result.definition;
           }),
         );
@@ -142,7 +143,7 @@ export class DefinitionReader {
             uid,
             0,
             `Entity ${uid}`,
-            'No definition available',
+            "No definition available",
           ];
           definitionResults.push(fallbackQuad);
           continue;
@@ -150,14 +151,14 @@ export class DefinitionReader {
 
         // Extract definition from facts using same logic as getDefinition
         let name = `Entity ${uid}`;
-        let definition = 'No definition available';
+        let definition = "No definition available";
         let parentUid = 0;
 
         for (const fact of batchResult.facts) {
           // Extract parent UID
           if (
             fact.rh_object_uid &&
-            typeof fact.rh_object_uid === 'number' &&
+            typeof fact.rh_object_uid === "number" &&
             fact.rh_object_uid !== uid
           ) {
             parentUid = fact.rh_object_uid;
@@ -165,23 +166,23 @@ export class DefinitionReader {
 
           // Extract name
           if (!name || name === `Entity ${uid}`) {
-            if (fact.rh_object_name && fact.rh_object_name.trim() !== '') {
+            if (fact.rh_object_name && fact.rh_object_name.trim() !== "") {
               name = fact.rh_object_name;
             } else if (
               fact.lh_object_name &&
-              fact.lh_object_name.trim() !== ''
+              fact.lh_object_name.trim() !== ""
             ) {
               name = fact.lh_object_name;
             }
           }
 
           // Extract definition
-          if (fact.full_definition && fact.full_definition.trim() !== '') {
+          if (fact.full_definition && fact.full_definition.trim() !== "") {
             definition = fact.full_definition.trim();
             break;
           } else if (
             fact.partial_definition &&
-            fact.partial_definition.trim() !== ''
+            fact.partial_definition.trim() !== ""
           ) {
             definition = fact.partial_definition.trim();
           }
@@ -206,7 +207,7 @@ export class DefinitionReader {
           uid,
           0,
           `Entity ${uid}`,
-          'Error retrieving definition',
+          "Error retrieving definition",
         ],
       );
       return { definitions: fallbackDefinitions };

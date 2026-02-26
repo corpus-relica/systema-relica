@@ -18,7 +18,7 @@ const SERVICES = {
   shutter: 'http://localhost:3004',
   prism: 'http://localhost:3005',
   nous: 'http://localhost:3006',
-  knowledgeIntegrator: 'http://localhost:5173'
+  viewfinder: 'http://localhost:5173'
 };
 
 class EnvironmentChecker {
@@ -136,12 +136,12 @@ class EnvironmentChecker {
     console.log('\n🎨 Checking modelling interface accessibility...');
     
     try {
-      const response = await fetch(SERVICES.knowledgeIntegrator).catch(() => null);
+      const response = await fetch(SERVICES.viewfinder).catch(() => null);
       if (response) {
-        console.log('   ✅ Knowledge Integrator frontend accessible');
+        console.log('   ✅ Viewfinder frontend accessible');
         console.log('   🔗 Modelling interface: http://localhost:5173/modelling');
       } else {
-        console.log('   ❌ Knowledge Integrator frontend not accessible');
+        console.log('   ❌ Viewfinder frontend not accessible');
       }
     } catch (error) {
       console.log('   ❌ Could not check frontend accessibility');

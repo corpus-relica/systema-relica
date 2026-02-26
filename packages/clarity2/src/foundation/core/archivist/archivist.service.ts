@@ -88,7 +88,7 @@ export class ArchivistService {
   }
 
   // Port from archivist_api.clj:get-related-facts
-  async getRelatedFacts(uid: number, relTypeUid: number): Promise<any[]> {
+  async getRelatedFacts(uid: number, relTypeUid: number, visibleCollections: number[]): Promise<any[]> {
     this.logger.debug(
       `Getting related facts for UID: ${uid}, relTypeUid: ${relTypeUid}`,
     );
@@ -98,6 +98,7 @@ export class ArchivistService {
       const response = await this.archivistClient.getRelatedOnUIDSubtypeCone(
         uid,
         relTypeUid,
+        visibleCollections,
       );
 
       return response || [];
@@ -122,11 +123,11 @@ export class ArchivistService {
   }
 
   // Port from archivist_api.clj:get-entity-name
-  async getEntityName(uid: number): Promise<string> {
+  async getEntityName(uid: number, visibleCollections: number[]): Promise<string> {
     this.logger.debug(`Getting entity name for UID: ${uid}`);
 
     try {
-      const response = await this.archivistClient.getEntity(uid);
+      const response = await this.archivistClient.getEntity(uid, visibleCollections);
 
       if (response?.length > 0) {
         // If response is an array, return the first entity's name
@@ -146,11 +147,11 @@ export class ArchivistService {
   }
 
   // Port from archivist_api.clj:get-definitions
-  async getDefinitions(uid: number): Promise<string[]> {
+  async getDefinitions(uid: number, visibleCollections: number[]): Promise<string[]> {
     this.logger.debug(`Getting definitions for UID: ${uid}`);
 
     try {
-      const response = await this.archivistClient.getDefinitiveFacts(uid);
+      const response = await this.archivistClient.getDefinitiveFacts(uid, visibleCollections);
 
       if (!response || response?.length === 0) return [];
 
@@ -169,11 +170,11 @@ export class ArchivistService {
   }
 
   // Port from archivist_api.clj:get-supertypes
-  async getSupertypes(uid: number): Promise<number[]> {
+  async getSupertypes(uid: number, visibleCollections: number[]): Promise<number[]> {
     this.logger.debug(`Getting supertypes for UID: ${uid}`);
 
     try {
-      const response = await this.archivistClient.getSupertypes(uid);
+      const response = await this.archivistClient.getSupertypes(uid, visibleCollections);
 
       if (!response || response?.length === 0) return [];
 
@@ -210,11 +211,11 @@ export class ArchivistService {
   }
 
   // Port from archivist_api.clj:get-classifiers
-  async getClassifiers(uid: number): Promise<number[]> {
+  async getClassifiers(uid: number, visibleCollections: number[]): Promise<number[]> {
     this.logger.debug(`Getting classifiers for UID: ${uid}`);
 
     try {
-      const response = await this.archivistClient.getClassificationFact(uid);
+      const response = await this.archivistClient.getClassificationFact(uid, visibleCollections);
 
       if (response.length > 0) {
         return response.map((fact) => fact.rh_object_uid).filter((uid) => uid);
@@ -228,15 +229,15 @@ export class ArchivistService {
   }
 
   // Thin wrapper around archivistClient.getDefinitiveFacts
-  async getDefinitiveFacts(uid: number): Promise<any[]> {
+  async getDefinitiveFacts(uid: number, visibleCollections: number[]): Promise<any[]> {
     this.logger.debug(`Getting definitive facts for UID: ${uid}`);
-    return await this.archivistClient.getDefinitiveFacts(uid);
+    return await this.archivistClient.getDefinitiveFacts(uid, visibleCollections);
   }
 
   // Thin wrapper around archivistClient.getDefinitiveFactsBatch
-  async getDefinitiveFactsBatch(uids: number[]): Promise<any> {
+  async getDefinitiveFactsBatch(uids: number[], visibleCollections: number[]): Promise<any> {
     this.logger.debug(`Getting definitive facts batch for ${uids.length} UIDs`);
-    return await this.archivistClient.getDefinitiveFactsBatch(uids);
+    return await this.archivistClient.getDefinitiveFactsBatch(uids, visibleCollections);
   }
 
   /**
@@ -303,13 +304,13 @@ export class ArchivistService {
   }
 
   // Get classified instances recursively (for Sightcone integration)
-  async getClassifiedRecursive(uid: number): Promise<any[]> {
+  async getClassifiedRecursive(uid: number, visibleCollections: number[]): Promise<any[]> {
     this.logger.debug(
       `Getting classified instances recursively for UID: ${uid}`,
     );
 
     try {
-      const response = await this.archivistClient.getClassifiedRecursive(uid);
+      const response = await this.archivistClient.getClassifiedRecursive(uid, visibleCollections);
 
       if (Array.isArray(response)) {
         return response;
@@ -326,17 +327,22 @@ export class ArchivistService {
     }
   }
 
-  async executePull(rootUid: number, spec: any): Promise<any> {
+  async executePull(
+    rootUid: number,
+    spec: any,
+    visibleCollections: number[],
+  ): Promise<any> {
     this.logger.debug(`Executing pull for UID: ${rootUid}`);
 
     try {
-      const response = await this.archivistClient.fetchPull(rootUid, spec);
+      const response = await this.archivistClient.fetchPull(
+        rootUid,
+        spec,
+        visibleCollections,
+      );
       return response;
     } catch (error) {
-      this.logger.error(
-        `Failed to execute pull for UID: ${rootUid}`,
-        error,
-      );
+      this.logger.error(`Failed to execute pull for UID: ${rootUid}`, error);
       throw error;
     }
   }
@@ -345,13 +351,14 @@ export class ArchivistService {
     this.logger.debug(`Scaffolding facts from domain object`);
 
     try {
-      const response = await this.archivistClient.scaffoldFacts(spec, payload, options);
+      const response = await this.archivistClient.scaffoldFacts(
+        spec,
+        payload,
+        options,
+      );
       return response;
     } catch (error) {
-      this.logger.error(
-        `Failed to scaffold facts`,
-        error,
-      );
+      this.logger.error(`Failed to scaffold facts`, error);
       throw error;
     }
   }
@@ -363,10 +370,7 @@ export class ArchivistService {
       const response = await this.archivistClient.persistFacts(drafts);
       return response;
     } catch (error) {
-      this.logger.error(
-        `Failed to persist facts`,
-        error,
-      );
+      this.logger.error(`Failed to persist facts`, error);
       throw error;
     }
   }

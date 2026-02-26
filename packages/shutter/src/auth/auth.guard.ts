@@ -3,13 +3,13 @@ import {
   ExecutionContext,
   Injectable,
   UnauthorizedException,
-} from '@nestjs/common';
-import { JwtService } from '@nestjs/jwt';
-import { jwtConstants } from './constants';
-import { Request } from 'express';
-import { Reflector } from '@nestjs/core';
-import { IS_PUBLIC_KEY } from './auth.decorator';
-import { TokensService } from '../tokens/tokens.service';
+} from "@nestjs/common";
+import { JwtService } from "@nestjs/jwt";
+import { jwtConstants } from "./constants";
+import { Request } from "express";
+import { Reflector } from "@nestjs/core";
+import { IS_PUBLIC_KEY } from "./auth.decorator";
+import { TokensService } from "../tokens/tokens.service";
 
 @Injectable()
 export class AuthGuard implements CanActivate {
@@ -35,16 +35,17 @@ export class AuthGuard implements CanActivate {
     }
 
     // Check if it's an API token
-    if (token.startsWith('srt_')) {
+    if (token.startsWith("srt_")) {
       const validation = await this.tokensService.validateToken(token);
       if (!validation.valid) {
         throw new UnauthorizedException();
       }
-      // Set user info for API tokens
-      request['user'] = {
-        'user-id': validation.userId,
-        'token-id': validation.tokenId,
-        'token-type': 'api',
+      // Set user info for API tokens (userId is canonical, keep user-id for backward compat)
+      request["user"] = {
+        userId: validation.userId,
+        "user-id": validation.userId,
+        "token-id": validation.tokenId,
+        "token-type": "api",
       };
       return true;
     }
@@ -54,7 +55,7 @@ export class AuthGuard implements CanActivate {
       const payload = await this.jwtService.verifyAsync(token, {
         secret: jwtConstants.secret,
       });
-      request['user'] = payload;
+      request["user"] = payload;
     } catch {
       throw new UnauthorizedException();
     }
@@ -62,7 +63,7 @@ export class AuthGuard implements CanActivate {
   }
 
   private extractTokenFromHeader(request: Request): string | undefined {
-    const [type, token] = request.headers.authorization?.split(' ') ?? [];
-    return type === 'Bearer' ? token : undefined;
+    const [type, token] = request.headers.authorization?.split(" ") ?? [];
+    return type === "Bearer" ? token : undefined;
   }
 }

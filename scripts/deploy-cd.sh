@@ -91,9 +91,8 @@ yarn workspace @relica/types build 2>/dev/null || true
 yarn workspace @relica/constants build 2>/dev/null || true
 yarn workspace @relica/websocket-contracts build
 yarn workspace @relica/websocket-clients build
-yarn workspace @relica/hsm-manager build 2>/dev/null || true
 
-# Build UI component libraries (needed by knowledge-integrator)
+# Build UI component libraries (needed by viewfinder)
 echo "  Building UI libraries..."
 yarn workspace @relica/3d-graph-ui build 2>/dev/null || true
 yarn workspace @relica/fact-search-ui build 2>/dev/null || true
@@ -121,7 +120,7 @@ if [ -f "$NGINX_SITE_CONF" ]; then
     echo "  Frontend API URL: https://$SITE_DOMAIN"
   fi
 fi
-yarn workspace @relica/knowledge-integrator build
+yarn workspace @relica/viewfinder build
 
 echo "  All packages built"
 echo ""

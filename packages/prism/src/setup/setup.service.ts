@@ -4,7 +4,10 @@ import { PostgresService } from "../database/postgres.service";
 import { BatchService } from "../batch/batch.service";
 import { CacheService } from "../cache/cache.service";
 import { UsersService } from "../database/users/users.service";
-import { ApertureSocketClient } from "@relica/websocket-clients";
+import {
+  ApertureSocketClient,
+  ArchivistSocketClient,
+} from "@relica/websocket-clients";
 import { Actor } from "xstate";
 
 @Injectable()
@@ -18,6 +21,7 @@ export class SetupService implements OnModuleInit {
     @Inject(forwardRef(() => CacheService)) private cacheService: CacheService,
     private usersService: UsersService,
     private apertureClient: ApertureSocketClient,
+    private archivistClient: ArchivistSocketClient,
   ) {}
 
   onModuleInit() {
@@ -319,15 +323,20 @@ export class SetupService implements OnModuleInit {
         is_admin: true,
       });
 
-      // Create user settings entry for the admin user
-      await this.usersService.createUserSettings(user.id);
+      // Create user settings entry for the admin user with required active environment
+      const activeEnvironmentId = await this.ensureActiveEnvironmentForUser(
+        user.id,
+      );
+      await this.usersService.createUserSettings(user.id, activeEnvironmentId);
 
       console.log("Created admin user in PostgreSQL:", {
         id: user.id,
         username: user.username,
         email: user.email,
       });
-      console.log("Created user settings entry for admin user");
+      console.log(
+        `Created user settings entry for admin user with active environment ${activeEnvironmentId}`,
+      );
       this.sendEvent({ type: "USER_CREATION_SUCCESS" });
     } catch (error) {
       console.error("Error creating admin user:", error);
@@ -411,8 +420,7 @@ export class SetupService implements OnModuleInit {
           );
 
           // Check if we had significant data skipping
-          const totalSkipped =
-            stats.entities.skipped + stats.facts.skipped;
+          const totalSkipped = stats.entities.skipped + stats.facts.skipped;
           const totalLoaded = stats.entities.loaded + stats.facts.loaded;
 
           if (totalSkipped > 0 && totalLoaded > 0) {
@@ -421,6 +429,9 @@ export class SetupService implements OnModuleInit {
             );
           }
         }
+
+        // Create multi-tenancy foundation entities after seeding
+        await this.createFoundationEntities();
 
         this.sendEvent({ type: "SEEDING_COMPLETE" });
       } else {
@@ -432,15 +443,14 @@ export class SetupService implements OnModuleInit {
           result.statistics?.facts?.loaded > 0
         ) {
           console.log(
-            "[Setup] Some data was loaded despite errors. Continuing setup process...",
+            "[Setup] Some data was loaded despite errors. Running foundation provisioning before continuing...",
           );
+          await this.createFoundationEntities();
           this.sendEvent({ type: "SEEDING_COMPLETE" });
         } else {
-          // Complete failure - skip seeding stage
-          console.log(
-            "[Setup] No data was loaded. Skipping database seeding...",
+          throw new Error(
+            "No data was loaded during seed; cannot continue setup safely",
           );
-          this.sendEvent({ type: "SEEDING_SKIPPED" });
         }
       }
     } catch (error) {
@@ -450,6 +460,381 @@ export class SetupService implements OnModuleInit {
         errorMessage: `Database seeding failed: ${error.message}`,
       });
     }
+  }
+
+  /**
+   * Creates the multi-tenancy foundation entities after initial seeding:
+   * 1. "personal collection of facts" — specialization of "collection of facts" (970178)
+   * 2. "public fact collections" — collection-of-collections classified as "collection of individual things" (1330)
+   * 3. Element-of (1227) facts linking each seeded collection to "public fact collections"
+   * 4. Migrates collection_uid = 0 to NULL
+   *
+   * All operations are idempotent — safe to re-run.
+   */
+  private async createFoundationEntities() {
+    console.log("[Setup] Creating multi-tenancy foundation entities...");
+    // Ensure Archivist client is ready before provisioning.
+    if (!this.archivistClient.isConnected()) {
+      console.log(
+        "[Setup] Archivist client not connected; attempting connection...",
+      );
+      await this.archivistClient.connect();
+    }
+
+    // Step 0: Recalibrate Archivist's in-memory UID counters after seeding
+    // (Seeding writes directly to PostgreSQL, bypassing Archivist's UIDService)
+    console.log("[Setup] Calibrating Archivist UID counters after seeding...");
+    const uidResult = await this.archivistClient.calibrateTempUIDCounters();
+    console.log(
+      `[Setup] UID counters calibrated — fact: ${uidResult?.factUidHighest}, entity: ${uidResult?.entityUidHighest}`,
+    );
+
+    // Step 1: Migrate collection_uid = 0 to NULL
+    await this.migrateCollectionUidZeroToNull();
+
+    // Step 2: Create "personal collection of facts" specialization (if not exists)
+    const personalTypeUid = await this.ensurePersonalCollectionType();
+    if (!personalTypeUid) {
+      throw new Error('Failed to ensure "personal collection of facts" type');
+    }
+
+    // Step 3: Create "public fact collections" entity (if not exists)
+    const publicCollUid = await this.ensurePublicFactCollections();
+    if (!publicCollUid) {
+      throw new Error('Failed to ensure "public fact collections" entity');
+    }
+
+    // Step 4: Populate element-of relationships for seeded collections
+    await this.populatePublicCollectionElements(publicCollUid);
+
+    // Step 5: Provision personal collections for any existing users (e.g., admin created before seeding)
+    await this.provisionExistingUsersCollections();
+
+    console.log("[Setup] ✅ Foundation entities created successfully");
+  }
+
+  private async migrateCollectionUidZeroToNull() {
+    console.log("[Setup] Migrating collection_uid = 0 to NULL...");
+    const result = await this.postgresService.query(
+      `UPDATE facts SET collection_uid = NULL, collection_name = NULL WHERE collection_uid = 0`,
+    );
+    const count = result.rowCount || 0;
+    if (count > 0) {
+      console.log(
+        `[Setup] Migrated ${count} facts from collection_uid=0 to NULL`,
+      );
+    } else {
+      console.log(
+        "[Setup] No facts with collection_uid=0 found (already clean)",
+      );
+    }
+  }
+
+  private async ensurePersonalCollectionType(): Promise<number | null> {
+    // Check if it already exists
+    const existing = await this.postgresService.query(
+      `SELECT lh_object_uid FROM facts
+       WHERE lh_object_name = 'personal collection of facts'
+         AND rel_type_uid = 1146
+         AND rh_object_uid = 970178
+       LIMIT 1`,
+    );
+
+    if (existing.rows.length > 0) {
+      const uid = existing.rows[0].lh_object_uid;
+      console.log(
+        `[Setup] "personal collection of facts" already exists (UID: ${uid})`,
+      );
+      return typeof uid === "string" ? parseInt(uid, 10) : uid;
+    }
+
+    // Create via Archivist
+    console.log(
+      '[Setup] Creating "personal collection of facts" specialization...',
+    );
+    const result = await this.archivistClient.createKind(
+      970178,
+      "collection of facts",
+      "personal collection of facts",
+      "A specialization of collection of facts for personal user collections",
+    );
+
+    const uid = result?.lh_object_uid ?? result?.fact?.lh_object_uid;
+    if (uid) {
+      console.log(
+        `[Setup] ✅ Created "personal collection of facts" (UID: ${uid})`,
+      );
+      return typeof uid === "string" ? parseInt(uid, 10) : uid;
+    }
+
+    console.error("[Setup] Failed to create personal collection type:", result);
+    return null;
+  }
+
+  private async ensurePublicFactCollections(): Promise<number | null> {
+    // Check if it already exists
+    const existing = await this.postgresService.query(
+      `SELECT lh_object_uid FROM facts
+       WHERE lh_object_name = 'public fact collections'
+         AND rel_type_uid = 1225
+         AND rh_object_uid = 1330
+       LIMIT 1`,
+    );
+
+    if (existing.rows.length > 0) {
+      const uid = existing.rows[0].lh_object_uid;
+      console.log(
+        `[Setup] "public fact collections" already exists (UID: ${uid})`,
+      );
+      return typeof uid === "string" ? parseInt(uid, 10) : uid;
+    }
+
+    // Create via Archivist
+    console.log('[Setup] Creating "public fact collections" entity...');
+    const result = await this.archivistClient.createIndividual(
+      1330,
+      "collection of individual things",
+      "public fact collections",
+      "The collection-of-collections containing all publicly visible ontology fact collections",
+    );
+
+    const uid = result?.lh_object_uid ?? result?.fact?.lh_object_uid;
+    if (uid) {
+      console.log(`[Setup] ✅ Created "public fact collections" (UID: ${uid})`);
+      return typeof uid === "string" ? parseInt(uid, 10) : uid;
+    }
+
+    console.error(
+      "[Setup] Failed to create public fact collections entity:",
+      result,
+    );
+    return null;
+  }
+
+  private async populatePublicCollectionElements(publicCollUid: number) {
+    console.log(
+      "[Setup] Populating public collection element-of relationships...",
+    );
+
+    // Get all distinct collection_uid values for ontology/system fact collections.
+    // Restrict to collections classified directly as "collection of facts" (970178)
+    // to avoid accidentally marking personal collections as public on re-runs.
+    const collections = await this.postgresService.query(
+      `SELECT DISTINCT f.collection_uid
+       FROM facts f
+       JOIN facts c
+         ON c.lh_object_uid = f.collection_uid
+        AND c.rel_type_uid = 1225
+        AND c.rh_object_uid = 970178
+       WHERE f.collection_uid IS NOT NULL`,
+    );
+
+    if (collections.rows.length === 0) {
+      console.log("[Setup] No collections found to register as public");
+      return;
+    }
+
+    // Get existing element-of facts to avoid duplicates
+    const existingElements = await this.postgresService.query(
+      `SELECT lh_object_uid FROM facts
+       WHERE rel_type_uid = 1227
+         AND rh_object_uid = $1`,
+      [publicCollUid],
+    );
+    const existingUids = new Set(
+      existingElements.rows.map((r: any) => {
+        const uid = r.lh_object_uid;
+        return typeof uid === "string" ? parseInt(uid, 10) : uid;
+      }),
+    );
+
+    let created = 0;
+    let skipped = 0;
+    let failed = 0;
+
+    for (const row of collections.rows) {
+      const collUid =
+        typeof row.collection_uid === "string"
+          ? parseInt(row.collection_uid, 10)
+          : row.collection_uid;
+
+      if (existingUids.has(collUid)) {
+        skipped++;
+        continue;
+      }
+
+      try {
+        // Resolve collection name from its classification fact
+        const nameResult = await this.postgresService.query(
+          `SELECT lh_object_name FROM facts
+           WHERE lh_object_uid = $1 AND rel_type_uid = 1225
+           LIMIT 1`,
+          [collUid],
+        );
+        const collName =
+          nameResult.rows[0]?.lh_object_name || `collection ${collUid}`;
+
+        // Submit element-of fact: [collection] --(1227: is an element of)--> [public fact collections]
+        // Uses unvalidated create path during setup to avoid validation rejections on ontology bootstrap facts.
+        await this.archivistClient.createFact({
+          lh_object_uid: collUid,
+          lh_object_name: collName,
+          rel_type_uid: 1227,
+          rel_type_name: "is an element of",
+          rh_object_uid: publicCollUid,
+          rh_object_name: "public fact collections",
+          collection_uid: null,
+          collection_name: null,
+          partial_definition: `${collName} is a publicly visible fact collection`,
+          full_definition: `${collName} is a publicly visible fact collection`,
+        });
+        created++;
+      } catch (error) {
+        console.error(
+          `[Setup] Failed to register collection ${collUid} as public:`,
+          error,
+        );
+        failed++;
+      }
+    }
+
+    console.log(
+      `[Setup] Public collections: ${created} registered, ${skipped} already registered, ${failed} failed (${collections.rows.length} total)`,
+    );
+
+    if (failed > 0) {
+      throw new Error(
+        `Failed to register ${failed} public collection membership facts`,
+      );
+    }
+  }
+
+  private async provisionExistingUsersCollections() {
+    console.log(
+      "[Setup] Provisioning personal collections and active environments for existing users...",
+    );
+
+    // Find users missing default_collection_id and/or active_environment_id.
+    const usersResult = await this.postgresService.query(
+      `SELECT u.id, u.username, us.default_collection_id, us.active_environment_id
+       FROM users u
+       LEFT JOIN user_settings us ON u.id = us.user_id
+       WHERE us.default_collection_id IS NULL
+          OR us.active_environment_id IS NULL
+          OR us.user_id IS NULL`,
+    );
+
+    if (usersResult.rows.length === 0) {
+      console.log(
+        "[Setup] All users already have personal collections and active environments",
+      );
+      return;
+    }
+
+    const personalTypeResult = await this.postgresService.query(
+      `SELECT lh_object_uid FROM facts
+       WHERE lh_object_name = 'personal collection of facts'
+         AND rel_type_uid = 1146
+         AND rh_object_uid = 970178
+       LIMIT 1`,
+    );
+    const personalTypeUid =
+      personalTypeResult.rows.length > 0
+        ? Number(personalTypeResult.rows[0].lh_object_uid)
+        : null;
+    if (!personalTypeUid) {
+      throw new Error(
+        "Cannot provision user collections: personal collection type missing",
+      );
+    }
+
+    const failedUsers: string[] = [];
+
+    for (const row of usersResult.rows) {
+      try {
+        const existingCollection = await this.postgresService.query(
+          `SELECT lh_object_uid FROM facts
+           WHERE lh_object_name = $1
+             AND rel_type_uid = 1225
+             AND rh_object_uid = $2
+           LIMIT 1`,
+          [`${row.username}'s Facts`, personalTypeUid],
+        );
+
+        let collectionUid: number | null =
+          existingCollection.rows.length > 0
+            ? Number(existingCollection.rows[0].lh_object_uid)
+            : null;
+
+        if (!collectionUid) {
+          const collResult =
+            await this.archivistClient.createPersonalCollection({
+              name: `${row.username}'s Facts`,
+              description: `Personal fact collection for ${row.username}`,
+            });
+          collectionUid = collResult?.uid ? Number(collResult.uid) : null;
+        }
+
+        if (!collectionUid) {
+          throw new Error("No collection UID returned");
+        }
+
+        const activeEnvironmentId =
+          row.active_environment_id ||
+          (await this.ensureActiveEnvironmentForUser(Number(row.id)));
+
+        // Upsert user settings with required collection + active environment scope.
+        await this.postgresService.query(
+          `INSERT INTO user_settings (user_id, default_collection_id, active_environment_id)
+           VALUES ($1, $2, $3)
+           ON CONFLICT (user_id)
+           DO UPDATE SET
+             default_collection_id = EXCLUDED.default_collection_id,
+             active_environment_id = EXCLUDED.active_environment_id,
+             updated_at = NOW()`,
+          [row.id, collectionUid, activeEnvironmentId],
+        );
+
+        console.log(
+          `[Setup] ✅ Provisioned scope for ${row.username} (collection UID: ${collectionUid}, environment ID: ${activeEnvironmentId})`,
+        );
+      } catch (error) {
+        console.error(
+          `[Setup] Failed to provision scope for user ${row.username}:`,
+          error,
+        );
+        failedUsers.push(row.username);
+      }
+    }
+
+    if (failedUsers.length > 0) {
+      throw new Error(
+        `Failed to provision user scope defaults for users: ${failedUsers.join(", ")}`,
+      );
+    }
+  }
+
+  private async ensureActiveEnvironmentForUser(
+    userId: number,
+  ): Promise<string> {
+    if (!this.apertureClient.isConnected()) {
+      console.log(
+        "[Setup] Aperture client not connected; attempting connection...",
+      );
+      await this.apertureClient.connect();
+    }
+
+    const environment = await this.apertureClient.getEnvironment(
+      userId.toString(),
+    );
+    const activeEnvironmentId = environment?.id;
+    if (!activeEnvironmentId) {
+      throw new Error(
+        `Aperture did not return a default environment for user ${userId}`,
+      );
+    }
+
+    return activeEnvironmentId;
   }
 
   private async handleCacheBuildingActivity(cacheState: string) {

@@ -29,18 +29,25 @@ export class SubmissionService {
    */
   submitBinaryFact = async (fact: any) => {
     try {
-      const [lh_object_uid, rh_object_uid] = this.uidService.reserveEntityUID(2);
+      const [lh_object_uid, rh_object_uid] =
+        this.uidService.reserveEntityUID(2);
       const [fact_uid] = this.uidService.reserveFactUID(1);
 
       let finalFact = Object.assign({}, fact, { fact_uid });
 
       // Handle temp UID for left-hand object
-      if (parseInt(fact.lh_object_uid) >= 0 && parseInt(fact.lh_object_uid) <= 100) {
+      if (
+        parseInt(fact.lh_object_uid) >= 0 &&
+        parseInt(fact.lh_object_uid) <= 100
+      ) {
         finalFact = Object.assign({}, finalFact, { lh_object_uid });
       }
 
       // Handle temp UID for right-hand object
-      if (parseInt(fact.rh_object_uid) >= 0 && parseInt(fact.rh_object_uid) <= 100) {
+      if (
+        parseInt(fact.rh_object_uid) >= 0 &&
+        parseInt(fact.rh_object_uid) <= 100
+      ) {
         finalFact = Object.assign({}, finalFact, { rh_object_uid });
       }
 
@@ -66,8 +73,8 @@ export class SubmissionService {
         finalFact.rel_type_name || null,
         finalFact.partial_definition || null,
         finalFact.full_definition || null,
-        finalFact.collection_uid || 0,
-        finalFact.collection_name || 'None',
+        finalFact.collection_uid ?? null,
+        finalFact.collection_name || null,
       ];
 
       const result = await this.graphService.execWriteQuery(factQuery, params);
@@ -143,18 +150,20 @@ export class SubmissionService {
       const { lh_object_uid, rel_type_uid, rh_object_uid } = fact;
       const fact_uid = this.uidService.reserveFactUID(1)[0];
 
-      resolvedFacts.push(Object.assign({}, fact, {
-        fact_uid,
-        lh_object_uid: this.isTempUIDP(lh_object_uid)
-          ? newUIDMap[lh_object_uid]
-          : lh_object_uid,
-        rh_object_uid: this.isTempUIDP(rh_object_uid)
-          ? newUIDMap[rh_object_uid]
-          : rh_object_uid,
-        rel_type_uid: this.isTempUIDP(rel_type_uid)
-          ? newUIDMap[rel_type_uid]
-          : rel_type_uid,
-      }));
+      resolvedFacts.push(
+        Object.assign({}, fact, {
+          fact_uid,
+          lh_object_uid: this.isTempUIDP(lh_object_uid)
+            ? newUIDMap[lh_object_uid]
+            : lh_object_uid,
+          rh_object_uid: this.isTempUIDP(rh_object_uid)
+            ? newUIDMap[rh_object_uid]
+            : rh_object_uid,
+          rel_type_uid: this.isTempUIDP(rel_type_uid)
+            ? newUIDMap[rel_type_uid]
+            : rel_type_uid,
+        }),
+      );
     }
 
     console.log('resolvedFacts', resolvedFacts);
@@ -165,8 +174,9 @@ export class SubmissionService {
 
       try {
         // Batch insert facts directly (no separate entity creation needed)
-        const factValues = resolvedFacts.map(fact => {
-          return `(
+        const factValues = resolvedFacts
+          .map((fact) => {
+            return `(
             ${fact.fact_uid},
             ${fact.lh_object_uid},
             ${fact.lh_object_name ? `'${fact.lh_object_name.replace(/'/g, "''")}'` : 'NULL'},
@@ -176,11 +186,12 @@ export class SubmissionService {
             ${fact.rel_type_name ? `'${fact.rel_type_name.replace(/'/g, "''")}'` : 'NULL'},
             ${fact.partial_definition ? `'${fact.partial_definition.replace(/'/g, "''")}'` : 'NULL'},
             ${fact.full_definition ? `'${fact.full_definition.replace(/'/g, "''")}'` : 'NULL'},
-            ${fact.collection_uid || 0},
-            ${fact.collection_name ? `'${fact.collection_name.replace(/'/g, "''")}'` : `'None'`},
+            ${fact.collection_uid ?? 'NULL'},
+            ${fact.collection_name ? `'${fact.collection_name.replace(/'/g, "''")}'` : 'NULL'},
             NOW()
           )`;
-        }).join(',');
+          })
+          .join(',');
 
         const createFactsQuery = `
           INSERT INTO facts (
@@ -192,13 +203,16 @@ export class SubmissionService {
           RETURNING *
         `;
 
-        const result = await this.graphService.execWriteQuery(createFactsQuery, []);
+        const result = await this.graphService.execWriteQuery(
+          createFactsQuery,
+          [],
+        );
 
         // Commit transaction
         await this.graphService.execWriteQuery('COMMIT', []);
 
         // Transform results to standard format
-        const returnFacts = result.map(row => ({
+        const returnFacts = result.map((row) => ({
           fact_uid: row.fact_uid,
           lh_object_uid: row.lh_object_uid,
           lh_object_name: row.lh_object_name,
@@ -239,7 +253,7 @@ export class SubmissionService {
    */
   submitDate = async (fact: any) => {
     try {
-      const [lh_object_uid, rh_object_uid] = this.uidService.reserveEntityUID(2);
+      this.uidService.reserveEntityUID(2);
       const [fact_uid] = this.uidService.reserveFactUID(1);
 
       const finalFact = Object.assign({}, fact, { fact_uid });
@@ -266,8 +280,8 @@ export class SubmissionService {
         finalFact.rel_type_name || null,
         finalFact.partial_definition || null,
         finalFact.full_definition || null,
-        finalFact.collection_uid || 0,
-        finalFact.collection_name || 'None',
+        finalFact.collection_uid ?? null,
+        finalFact.collection_name || null,
       ];
 
       const result = await this.graphService.execWriteQuery(factQuery, params);
@@ -319,8 +333,8 @@ export class SubmissionService {
         rel_type_name: 'is classified as a',
         rh_object_uid: 970178, // "collection of facts"
         rh_object_name: 'collection of facts',
-        collection_uid: 0, // no collection assignment for collection creation itself
-        collection_name: 'None',
+        collection_uid: null, // no collection assignment for collection creation itself
+        collection_name: null,
         partial_definition: description || `A collection named "${name}"`,
         full_definition: description || `A collection named "${name}"`,
       };
@@ -329,7 +343,9 @@ export class SubmissionService {
       const result = await this.submitBinaryFact(collectionFact);
 
       if (result.success) {
-        this.logger.log(`✅ Successfully created collection: ${name} with UID ${result.fact.lh_object_uid}`);
+        this.logger.log(
+          `✅ Successfully created collection: ${name} with UID ${result.fact.lh_object_uid}`,
+        );
 
         return {
           success: true,
@@ -337,7 +353,7 @@ export class SubmissionService {
             uid: result.fact.lh_object_uid,
             name: name,
             description: description,
-          }
+          },
         };
       } else {
         throw new Error(result.message);
@@ -346,7 +362,83 @@ export class SubmissionService {
       this.logger.error(`Failed to create collection: ${name}`, error);
       return {
         success: false,
-        message: `Failed to create collection: ${error.message}`
+        message: `Failed to create collection: ${error.message}`,
+      };
+    }
+  }
+
+  /**
+   * Creates a personal fact collection classified under "personal collection of facts"
+   * (a specialization of "collection of facts").
+   * The "personal collection of facts" UID is resolved from the ontology at runtime.
+   */
+  async createPersonalCollection(name: string, description?: string) {
+    this.logger.log(`Creating personal collection: ${name}`);
+
+    try {
+      // Look up the UID of "personal collection of facts" type
+      const typeResult = await this.graphService.execQuery(
+        `SELECT lh_object_uid FROM facts
+         WHERE lh_object_name = 'personal collection of facts'
+           AND rel_type_uid = 1146
+           AND rh_object_uid = 970178
+         LIMIT 1`,
+        [],
+      );
+
+      if (!typeResult || typeResult.length === 0) {
+        throw new Error(
+          '"personal collection of facts" type not found — run Prism setup first',
+        );
+      }
+
+      const personalCollTypeUid =
+        typeof typeResult[0].lh_object_uid === 'string'
+          ? parseInt(typeResult[0].lh_object_uid, 10)
+          : typeResult[0].lh_object_uid;
+
+      // Create the collection classified as "personal collection of facts"
+      const collectionFact = {
+        lh_object_uid: 1, // temp UID that will be resolved
+        lh_object_name: name,
+        rel_type_uid: 1225,
+        rel_type_name: 'is classified as a',
+        rh_object_uid: personalCollTypeUid,
+        rh_object_name: 'personal collection of facts',
+        collection_uid: null,
+        collection_name: null,
+        partial_definition: description || `Personal fact collection: ${name}`,
+        full_definition: description || `Personal fact collection: ${name}`,
+      };
+
+      const result = await this.submitBinaryFact(collectionFact);
+
+      if (result.success) {
+        const uid = result.fact.lh_object_uid;
+        this.logger.log(
+          `✅ Created personal collection: ${name} (UID: ${uid})`,
+        );
+
+        // Self-referential scoping: the collection's own fact should belong to itself
+        // Update the fact's collection_uid to point to itself
+        await this.graphService.execWriteQuery(
+          `UPDATE facts SET collection_uid = $1, collection_name = $2
+           WHERE fact_uid = $3`,
+          [uid, name, result.fact.fact_uid],
+        );
+
+        return {
+          success: true,
+          collection: { uid, name, description },
+        };
+      } else {
+        throw new Error(result.message);
+      }
+    } catch (error) {
+      this.logger.error(`Failed to create personal collection: ${name}`, error);
+      return {
+        success: false,
+        message: `Failed to create personal collection: ${error.message}`,
       };
     }
   }

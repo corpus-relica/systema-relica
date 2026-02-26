@@ -46,10 +46,12 @@ export type ClarityActionType = typeof ClarityActions[keyof typeof ClarityAction
 // Request schemas matching Clojure handler expectations
 export interface ModelGetRequest {
   uid: number; // Clojure handler expects :uid
+  visibleCollections: number[];
 }
 
 export interface ModelBatchGetRequest {
   uids: number[]; // Clojure handler expects :uids array
+  visibleCollections: number[];
 }
 
 export interface KindGetRequest {
@@ -62,31 +64,38 @@ export interface IndividualGetRequest {
 
 export interface NameGetRequest {
   uid: number;
+  visibleCollections: number[];
 }
 
 export interface NameGetBatchRequest {
   uids: number[];
+  visibleCollections: number[];
 }
 
 export interface ClarityDefinitionGetRequest {
   uid: number;
+  visibleCollections: number[];
 }
 
 export interface ClarityDefinitionGetBatchRequest {
   uids: number[];
+  visibleCollections: number[];
 }
 
 export interface GetClassifiedModelsRequest {
   uid: number;
+  visibleCollections: number[];
 }
 
 export interface LocationInTimeGetRequest {
   uid: number;
+  visibleCollections: number[];
 }
 
 export interface ClarityPullFetchRequest {
   rootUid: number;
   spec: Record<string, any>;
+  visibleCollections: number[];
 }
 
 // Base response interface matching Clojure response pattern

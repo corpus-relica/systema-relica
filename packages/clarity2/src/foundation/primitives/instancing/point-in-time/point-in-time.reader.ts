@@ -1,9 +1,7 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { ArchivistService } from "../../../core/archivist/archivist.service";
 import { PointInTimeIndividualAspect } from "../../../../types/semantic-models";
-import {
-  HAS_ON_SCALE_AS_VALUE,
-} from "../../../../constants/temporal-entities.constants";
+import { HAS_ON_SCALE_AS_VALUE } from "../../../../constants/temporal-entities.constants";
 
 /**
  * Point-in-Time Reader Service
@@ -26,6 +24,7 @@ export class PointInTimeReader {
    */
   async enrichPointInTimeAspect(
     baseModel: any,
+    visibleCollections: number[] = [],
   ): Promise<PointInTimeIndividualAspect> {
     try {
       this.logger.debug(
@@ -33,7 +32,7 @@ export class PointInTimeReader {
       );
 
       // Get timestamp value
-      const timestampValue = await this.retrieveTimestampValue(baseModel.uid);
+      const timestampValue = await this.retrieveTimestampValue(baseModel.uid, visibleCollections);
 
       // Find periods where this point is the start
       // Note: We need to find facts where this point is the RH object
@@ -73,12 +72,13 @@ export class PointInTimeReader {
    * @param uid - The UID of the point-in-time
    * @returns The timestamp value
    */
-  private async retrieveTimestampValue(uid: number): Promise<number> {
+  private async retrieveTimestampValue(uid: number, visibleCollections: number[]): Promise<number> {
     try {
       // Get timestamp value using "has on scale as value" relation
       const valueResult = await this.archivistService.getRelatedFacts(
         uid,
         HAS_ON_SCALE_AS_VALUE,
+        visibleCollections,
       );
 
       if (valueResult.length === 0) {
@@ -89,10 +89,7 @@ export class PointInTimeReader {
       // The value is stored in rh_object_uid
       return valueResult[0].rh_object_uid;
     } catch (error) {
-      this.logger.error(
-        `Failed to retrieve timestamp value for ${uid}`,
-        error,
-      );
+      this.logger.error(`Failed to retrieve timestamp value for ${uid}`, error);
       throw error;
     }
   }

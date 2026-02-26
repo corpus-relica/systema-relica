@@ -3,7 +3,6 @@ import { NOUSSocketClient } from "@relica/websocket-clients";
 import {
   NOUSEvents,
   PortalSystemEvents,
-  type ChatResponse,
   type AIResponse,
   type PongResponse,
   type ChatReceiptAcknowledgment,
@@ -28,7 +27,7 @@ export class NousWebSocketClientService implements OnModuleInit {
       // Forward event directly to frontend clients
       this.portalGateway.server.emit(
         PortalSystemEvents.NOUS_CHAT_RESPONSE,
-        {payload: payload.data}// || decodedPayload
+        { payload: payload.data }, // || decodedPayload
       );
     });
 
@@ -42,7 +41,7 @@ export class NousWebSocketClientService implements OnModuleInit {
       // Forward event directly to frontend clients
       this.portalGateway.server.emit(
         PortalSystemEvents.NOUS_CHAT_ERROR,
-        {payload: payload.data}// || decodedPayload
+        { payload: payload.data }, // || decodedPayload
       );
     });
 
@@ -56,7 +55,7 @@ export class NousWebSocketClientService implements OnModuleInit {
       // Forward event directly to frontend clients
       this.portalGateway.server.emit(
         PortalSystemEvents.NOUS_AI_RESPONSE,
-        {payload: payload.data}// || decodedPayload
+        { payload: payload.data }, // || decodedPayload
       );
     });
 
@@ -70,7 +69,7 @@ export class NousWebSocketClientService implements OnModuleInit {
       // Forward event directly to frontend clients
       this.portalGateway.server.emit(
         PortalSystemEvents.NOUS_AI_ERROR,
-        {payload: payload.data}// || decodedPayload
+        { payload: payload.data }, // || decodedPayload
       );
     });
 
@@ -84,7 +83,7 @@ export class NousWebSocketClientService implements OnModuleInit {
       // Forward event directly to frontend clients
       this.portalGateway.server.emit(
         PortalSystemEvents.NOUS_CONNECTION_STATUS,
-        {payload: payload.data}// || decodedPayload
+        { payload: payload.data }, // || decodedPayload
       );
     });
   }
@@ -101,13 +100,13 @@ export class NousWebSocketClientService implements OnModuleInit {
       environmentId?: string;
       timestamp?: number;
       metadata?: Record<string, unknown>;
-    }
+    },
   ): Promise<ChatReceiptAcknowledgment> {
     try {
       const result = await this.nousClient.processChatInput(
         message,
         userId,
-        context
+        context,
       );
       // This returns only the receipt acknowledgment
       // The actual AI response will come via event forwarding (nous.chat/response)
@@ -115,7 +114,7 @@ export class NousWebSocketClientService implements OnModuleInit {
     } catch (error) {
       this.logger.error("Failed to process chat input:", error);
       throw new Error(
-        error instanceof Error ? error.message : "Failed to process chat input"
+        error instanceof Error ? error.message : "Failed to process chat input",
       );
     }
   }
@@ -126,7 +125,7 @@ export class NousWebSocketClientService implements OnModuleInit {
       environmentId?: string;
       userId?: string;
       metadata?: Record<string, unknown>;
-    }
+    },
   ): Promise<AIResponse> {
     try {
       const result = await this.nousClient.generateResponse(prompt, context);
@@ -134,7 +133,7 @@ export class NousWebSocketClientService implements OnModuleInit {
     } catch (error) {
       this.logger.error("Failed to generate response:", error);
       throw new Error(
-        error instanceof Error ? error.message : "Failed to generate response"
+        error instanceof Error ? error.message : "Failed to generate response",
       );
     }
   }
@@ -146,7 +145,7 @@ export class NousWebSocketClientService implements OnModuleInit {
     } catch (error) {
       this.logger.error("Failed to ping NOUS service:", error);
       throw new Error(
-        error instanceof Error ? error.message : "Failed to ping NOUS service"
+        error instanceof Error ? error.message : "Failed to ping NOUS service",
       );
     }
   }
@@ -158,19 +157,25 @@ export class NousWebSocketClientService implements OnModuleInit {
     } catch (error) {
       this.logger.error("Failed to clear chat history:", error);
       throw new Error(
-        error instanceof Error ? error.message : "Failed to clear chat history"
+        error instanceof Error ? error.message : "Failed to clear chat history",
       );
     }
   }
 
-  async conjureDefinition(supertypeUID: number, newKindName: string): Promise<any> {
+  async conjureDefinition(
+    supertypeUID: number,
+    newKindName: string,
+  ): Promise<any> {
     try {
-      const result = await this.nousClient.conjureDefinition(supertypeUID, newKindName);
+      const result = await this.nousClient.conjureDefinition(
+        supertypeUID,
+        newKindName,
+      );
       return result;
     } catch (error) {
       this.logger.error("Failed to conjure definition:", error);
       throw new Error(
-        error instanceof Error ? error.message : "Failed to conjure definition"
+        error instanceof Error ? error.message : "Failed to conjure definition",
       );
     }
   }

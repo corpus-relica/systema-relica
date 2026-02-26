@@ -1,4 +1,4 @@
-import { Fact, FactGenerationOptions } from '../fact-generation.types';
+import { Fact, FactGenerationOptions } from "../fact-generation.types";
 
 /**
  * Interface for fact generators following strategy pattern
@@ -17,7 +17,10 @@ export interface FactGenerator {
   /**
    * Validate model before fact generation
    */
-  validateModel?(model: any, options?: { allowPartial?: boolean }): {
+  validateModel?(
+    model: any,
+    options?: { allowPartial?: boolean },
+  ): {
     valid: boolean;
     errors: string[];
     warnings: string[];

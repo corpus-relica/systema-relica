@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { ConfigModule, ConfigService } from '@nestjs/config';
+import { ConfigModule } from '@nestjs/config';
 import { FactService } from './fact.service';
 import { EntityRetrievalService } from '../entity-retrieval/entity-retrieval.service';
 import { ValidationService } from '../validation/validation.service';

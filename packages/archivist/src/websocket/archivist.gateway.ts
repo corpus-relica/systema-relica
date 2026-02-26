@@ -18,6 +18,7 @@ import {
   ConceptActions,
   PullActions,
   PushActions,
+  UIDActions,
 } from '@relica/websocket-contracts';
 import { BaseGateway } from '@relica/websocket-contracts/server';
 import { FactHandlers } from './handlers/fact.handlers';
@@ -28,6 +29,7 @@ import { SearchHandlers } from './handlers/search.handlers';
 import { SpecializationHandlers } from './handlers/specialization.handlers';
 import { PullHandlers } from './handlers/pull.handlers';
 import { ConceptHandlers } from './handlers/concept.handlers';
+import { UIDHandlers } from './handlers/uid.handlers';
 
 @WebSocketGateway(BaseGateway.createGatewayConfig())
 export class ArchivistGateway extends BaseGateway {
@@ -44,6 +46,7 @@ export class ArchivistGateway extends BaseGateway {
     private readonly specializationHandlers: SpecializationHandlers,
     private readonly conceptHandlers: ConceptHandlers,
     private readonly pullHandlers: PullHandlers,
+    private readonly uidHandlers: UIDHandlers,
   ) {
     super('Archivist');
   }
@@ -156,6 +159,32 @@ export class ArchivistGateway extends BaseGateway {
     return this.handleMessage(
       (payload) =>
         this.entityHandlers.handleEntityCollectionDelete(payload, client),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(EntityActions.PUBLIC_COLLECTIONS_GET)
+  async handlePublicCollectionsGet(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) =>
+        this.entityHandlers.handlePublicCollectionsGet(payload, client),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(EntityActions.PERSONAL_COLLECTION_CREATE)
+  async handlePersonalCollectionCreate(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) =>
+        this.entityHandlers.handlePersonalCollectionCreate(payload, client),
       message,
       client,
     );
@@ -916,6 +945,19 @@ export class ArchivistGateway extends BaseGateway {
           payload,
           client,
         ),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(UIDActions.CALIBRATE_COUNTERS)
+  async handleCalibrateTempUIDCounters(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) =>
+        this.uidHandlers.handleCalibrateTempUIDCounters(payload, client),
       message,
       client,
     );

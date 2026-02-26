@@ -19,7 +19,7 @@ export class ConceptService {
     const factUIDs = await this.cacheService.allFactsInvolvingEntity(uid);
     const facts = await Promise.all(
       factUIDs.map(async (factUID) => {
-        return await this.gellishBaseService.getFact(factUID);
+        return await this.gellishBaseService._getFactInternal(factUID);
       }),
     );
     console.log('FACT UIDS', factUIDs);
@@ -34,7 +34,9 @@ export class ConceptService {
           fact.rh_object_uid,
           fact.fact_uid,
         );
-        await this.graphService.execWriteQuery(deleteFactQuery, [fact.fact_uid]);
+        await this.graphService.execWriteQuery(deleteFactQuery, [
+          fact.fact_uid,
+        ]);
       }),
     );
 

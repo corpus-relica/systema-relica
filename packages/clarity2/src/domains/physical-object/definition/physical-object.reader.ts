@@ -1,9 +1,7 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
 import { EntityBaseService } from "../../../foundation/core/entity/entity-base.service";
-import {
-  KindOfPhysicalObject,
-} from "../shared/physical-object.types";
+import { KindOfPhysicalObject } from "../shared/physical-object.types";
 import { PHYSICAL_OBJECT_RELATION_UIDS } from "../shared/physical-object.constants";
 
 /**
@@ -26,6 +24,7 @@ export class PhysicalObjectReader {
    */
   async retrieveKindOfPhysicalObjectModel(
     uid: number,
+    visibleCollections: number[] = [],
   ): Promise<KindOfPhysicalObject> {
     try {
       this.logger.debug(
@@ -34,7 +33,7 @@ export class PhysicalObjectReader {
 
       // Get base entity model
       const baseModel =
-        await this.entityModelService.retrieveKindOfEntityModel(uid);
+        await this.entityModelService.retrieveKindOfEntityModel(uid, visibleCollections);
 
       // Get definitive aspects using different relation types
       const definitiveQualAspects = await this.archivistService.getCoreSample(

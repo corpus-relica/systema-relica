@@ -1,16 +1,16 @@
-import { Module } from '@nestjs/common';
+import { Module } from "@nestjs/common";
 
 /**
  * Knowledge Order Orchestration Module
- * 
+ *
  * This module will orchestrate knowledge-based operations across domains.
- * 
+ *
  * TODO: Implement the following services:
  * - KnowledgeReader: Orchestrates reading knowledge from multiple domains
  * - KnowledgeWriter: Orchestrates knowledge creation across domains
  * - KnowledgeValidator: Validates knowledge consistency across domains
  * - KnowledgeRouter: Routes knowledge queries to appropriate domains
- * 
+ *
  * Planned operations:
  * - Cross-domain knowledge aggregation
  * - Knowledge consistency validation

@@ -6,7 +6,7 @@ import Body from "./Body";
 import RootStoreContext from "./context/RootStoreContext";
 import rootStore from "./stores/RootStore";
 import Box from "@mui/material/Box";
-import { updateAxiosInstance } from "./axiosInstance";
+
 
 const queryClient = new QueryClient();
 
@@ -55,10 +55,6 @@ const FactTable: React.FC<FactTableProps> = ({
   executeSearch,
   getCollections,
 }) => {
-  React.useEffect(() => {
-    updateAxiosInstance(token);
-  }, [token]);
-
   // Validate constrained mode setup
   React.useEffect(() => {
     if (mode === "constrained" && !constraintUID) {

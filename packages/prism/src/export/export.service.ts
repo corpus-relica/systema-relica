@@ -1,5 +1,4 @@
 import { Injectable, Logger } from "@nestjs/common";
-import { v4 as uuidv4 } from "uuid";
 import { ArchivistSocketClient } from "@relica/websocket-clients";
 import {
   ExportCriteria,
@@ -109,6 +108,10 @@ export class ExportService {
   private async fetchFactsForExport(
     criteria: ExportCriteria,
   ): Promise<FactExportData[]> {
+    const visibleCollections = Array.isArray(criteria.collections)
+      ? criteria.collections
+      : [];
+
     // Prepare filter options for the unified query approach
     const filterOptions = {
       collections: criteria.collections,
@@ -135,6 +138,7 @@ export class ExportService {
       try {
         const result = await this.archivistClient.executeQuery(
           criteria.customGelQuery,
+          visibleCollections,
           {
             filterOptions,
             pageSize: filterOptions.maxRecords || 10000,
@@ -179,10 +183,14 @@ export class ExportService {
 
     // Use the unified query approach with an empty GEL query
     // This will apply only the filter criteria
-    const result = await this.archivistClient.executeQuery("", {
-      filterOptions,
-      pageSize: filterOptions.maxRecords || 10000,
-    });
+    const result = await this.archivistClient.executeQuery(
+      "",
+      visibleCollections,
+      {
+        filterOptions,
+        pageSize: filterOptions.maxRecords || 10000,
+      },
+    );
 
     if (!result || !result.facts || !Array.isArray(result.facts)) {
       throw new Error("Failed to fetch facts from Archivist");
@@ -204,7 +212,9 @@ export class ExportService {
       collection_name: fact.collection_name || "Unknown",
     }));
 
-    this.logger.log(`Traditional export query returned ${transformedFacts.length} facts`);
+    this.logger.log(
+      `Traditional export query returned ${transformedFacts.length} facts`,
+    );
 
     return transformedFacts;
   }
@@ -273,14 +283,12 @@ export class ExportService {
     const result =
       await this.archivistClient.getFactMetadataUniqueValues("author");
 
-
     return result;
   }
 
   async getAvailableFactTypes(): Promise<{ uid: number; name: string }[]> {
     const result =
       await this.archivistClient.getFactMetadataUniqueValues("rel_type");
-
 
     return result;
   }

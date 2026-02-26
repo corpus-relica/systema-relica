@@ -6,7 +6,6 @@ import { RedisModule } from '@nestjs-modules/ioredis';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
 // Import all domain modules
-import { TransactionModule } from './transaction/transaction.module';
 // BasisModule temporarily disabled - requires Neo4j migration to PostgreSQL
 // TODO: Issue needed to migrate basis/ module Cypher queries to SQL
 // import { BasisModule } from './basis/basis.module';
@@ -27,7 +26,7 @@ import { PullModule } from './pull/pull.module';
       isGlobal: true,
       envFilePath: ['../../.env', '../../.env.local'],
     }),
-    
+
     // Database connections
     RedisModule.forRoot({
       type: 'single',
@@ -46,9 +45,8 @@ import { PullModule } from './pull/pull.module';
       entities: [__dirname + '/**/*.entity{.ts,.js}'],
       synchronize: true,
     }),
-    
+
     // Domain modules - services provided by modules, no duplicates
-    TransactionModule,
     // BasisModule, // Disabled - requires PostgreSQL migration
     UIDModule,
     GraphModule,
@@ -58,7 +56,7 @@ import { PullModule } from './pull/pull.module';
     KindModule,
     CoreModule,
     PullModule,
-    
+
     // WebSocket module imports all domain modules
     WebSocketModule,
   ],

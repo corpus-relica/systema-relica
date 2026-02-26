@@ -5,7 +5,7 @@ import {
   NatureCategoryType,
 } from "../../../types/fact-generation.types";
 import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
-import { ENTITY_TYPES, ENTITY_CATEGORIES } from "../../../constants";
+import { ENTITY_CATEGORIES } from "../../../constants";
 
 /**
  * TypeDetector - Detects and identifies model types

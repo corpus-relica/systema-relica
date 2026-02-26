@@ -16,7 +16,7 @@ export const setupCacheMockDefaults = () => {
   mockCacheService.rebuildAllCaches.mockResolvedValue(true);
   mockCacheService.clearCache.mockResolvedValue({ success: true });
   mockCacheService.getRebuildStatus.mockReturnValue({
-    status: 'idle',
+    status: "idle",
     progress: 0,
   });
   mockCacheService.resetRebuildStatus.mockReturnValue(undefined);
@@ -44,18 +44,20 @@ export const setupCacheForSubtypesBuildingError = () => {
   mockCacheService.buildSubtypesCache.mockResolvedValue(false);
 };
 
-export const setupCacheForBuildingException = (stage: 'facts' | 'lineage' | 'subtypes') => {
+export const setupCacheForBuildingException = (
+  stage: "facts" | "lineage" | "subtypes",
+) => {
   const error = new Error(`${stage} cache building failed`);
-  
+
   switch (stage) {
-    case 'facts':
+    case "facts":
       mockCacheService.buildEntityFactsCache.mockRejectedValue(error);
       break;
-    case 'lineage':
+    case "lineage":
       mockCacheService.buildEntityFactsCache.mockResolvedValue(true);
       mockCacheService.buildEntityLineageCache.mockRejectedValue(error);
       break;
-    case 'subtypes':
+    case "subtypes":
       mockCacheService.buildEntityFactsCache.mockResolvedValue(true);
       mockCacheService.buildEntityLineageCache.mockResolvedValue(true);
       mockCacheService.buildSubtypesCache.mockRejectedValue(error);
@@ -64,8 +66,8 @@ export const setupCacheForBuildingException = (stage: 'facts' | 'lineage' | 'sub
 };
 
 export const setupCacheForClearError = () => {
-  mockCacheService.clearCache.mockResolvedValue({ 
-    success: false, 
-    error: 'Failed to clear cache' 
+  mockCacheService.clearCache.mockResolvedValue({
+    success: false,
+    error: "Failed to clear cache",
   });
 };

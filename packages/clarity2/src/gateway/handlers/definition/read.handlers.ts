@@ -34,7 +34,8 @@ export class DefinitionReadHandlers {
         throw new Error("UID is required for MODEL_GET");
       }
 
-      const model = await this.modelReader.readModel(uid);
+      const visibleCollections = message?.payload?.visibleCollections || [];
+      const model = await this.modelReader.readModel(uid, visibleCollections);
       return this.createSuccessResponse(message.id, { model });
     } catch (error) {
       this.logger.error(
@@ -55,7 +56,11 @@ export class DefinitionReadHandlers {
         throw new Error("UIDs array is required for MODEL_GET_BATCH");
       }
 
-      const models = await this.modelReader.readModelBatch(uids);
+      const visibleCollections = message?.payload?.visibleCollections || [];
+      const models = await this.modelReader.readModelBatch(
+        uids,
+        visibleCollections,
+      );
       return this.createSuccessResponse(message.id, { models });
     } catch (error) {
       this.logger.error(
@@ -78,7 +83,8 @@ export class DefinitionReadHandlers {
       }
 
       // ModelReader handles kind models through its routing logic
-      const model = await this.modelReader.readModel(uid);
+      const visibleCollections = message?.payload?.visibleCollections || [];
+      const model = await this.modelReader.readModel(uid, visibleCollections);
       return this.createSuccessResponse(message.id, { kind: model });
     } catch (error) {
       this.logger.error(
@@ -101,7 +107,8 @@ export class DefinitionReadHandlers {
       }
 
       // ModelReader handles individual models through its routing logic
-      const model = await this.modelReader.readModel(uid);
+      const visibleCollections = message?.payload?.visibleCollections || [];
+      const model = await this.modelReader.readModel(uid, visibleCollections);
       return this.createSuccessResponse(message.id, { individual: model });
     } catch (error) {
       this.logger.error(
@@ -122,7 +129,8 @@ export class DefinitionReadHandlers {
         throw new Error("UID is required for NAME_GET");
       }
 
-      const result = await this.nameReader.getName(uid);
+      const visibleCollections = message?.payload?.visibleCollections || [];
+      const result = await this.nameReader.getName(uid, visibleCollections);
       return this.createSuccessResponse(message.id, result);
     } catch (error) {
       this.logger.error(
@@ -143,7 +151,8 @@ export class DefinitionReadHandlers {
         throw new Error("UIDs array is required for NAME_GET_BATCH");
       }
 
-      const result = await this.nameReader.getNameBatch(uids);
+      const visibleCollections = message?.payload?.visibleCollections || [];
+      const result = await this.nameReader.getNameBatch(uids, visibleCollections);
       return this.createSuccessResponse(message.id, result);
     } catch (error) {
       this.logger.error(
@@ -164,7 +173,8 @@ export class DefinitionReadHandlers {
         throw new Error("UID is required for DEFINITION_GET");
       }
 
-      const result = await this.definitionReader.getDefinition(uid);
+      const visibleCollections = message?.payload?.visibleCollections || [];
+      const result = await this.definitionReader.getDefinition(uid, visibleCollections);
       return this.createSuccessResponse(message.id, result);
     } catch (error) {
       this.logger.error(
@@ -185,7 +195,8 @@ export class DefinitionReadHandlers {
         throw new Error("UIDs array is required for DEFINITION_GET_BATCH");
       }
 
-      const result = await this.definitionReader.getDefinitionBatch(uids);
+      const visibleCollections = message?.payload?.visibleCollections || [];
+      const result = await this.definitionReader.getDefinitionBatch(uids, visibleCollections);
       return this.createSuccessResponse(message.id, result);
     } catch (error) {
       this.logger.error(
@@ -202,7 +213,11 @@ export class DefinitionReadHandlers {
    */
   async handleGetClassifiedModels(client: Socket, message: any) {
     try {
-      const { uid: classificationUid, collectionUid } =
+      const {
+        uid: classificationUid,
+        collectionUid,
+        visibleCollections = [],
+      } =
         message?.payload || message || {};
 
       if (!classificationUid) {
@@ -220,6 +235,7 @@ export class DefinitionReadHandlers {
       // Use ModelReader to get all models classified by the given UID
       const models = await this.modelReader.readClassifiedModels(
         classificationUid,
+        visibleCollections,
         collectionUid,
       );
 
@@ -246,7 +262,8 @@ export class DefinitionReadHandlers {
 
       // Temporal entities are now primitives - occurrence domain handles temporal data
       // Use ModelReader which will route to occurrence domain
-      const model = await this.modelReader.readModel(uid);
+      const visibleCollections = message?.payload?.visibleCollections || [];
+      const model = await this.modelReader.readModel(uid, visibleCollections);
       return this.createSuccessResponse(message.id, { locationInTime: model });
     } catch (error) {
       this.logger.error(
@@ -265,15 +282,20 @@ export class DefinitionReadHandlers {
       const rootUid = message?.payload?.rootUid ?? message?.rootUid;
       const spec = message?.payload?.spec ?? message?.spec;
 
-      if (typeof rootUid !== 'number' || Number.isNaN(rootUid)) {
-        throw new Error('Valid rootUid is required for PULL_FETCH');
+      if (typeof rootUid !== "number" || Number.isNaN(rootUid)) {
+        throw new Error("Valid rootUid is required for PULL_FETCH");
       }
 
-      if (!spec || typeof spec !== 'object') {
-        throw new Error('Spec object is required for PULL_FETCH');
+      if (!spec || typeof spec !== "object") {
+        throw new Error("Spec object is required for PULL_FETCH");
       }
 
-      const result = await this.pullReader.fetchPull(rootUid, spec);
+      const visibleCollections = message?.payload?.visibleCollections || [];
+      const result = await this.pullReader.fetchPull(
+        rootUid,
+        spec,
+        visibleCollections,
+      );
       return this.createSuccessResponse(message.id, { result });
     } catch (error) {
       this.logger.error(
@@ -293,15 +315,19 @@ export class DefinitionReadHandlers {
       const payload = message?.payload?.payload ?? message?.payload;
       const options = message?.payload?.options ?? message?.options;
 
-      if (!spec || typeof spec !== 'object') {
-        throw new Error('Spec object is required for SCAFFOLD_FACTS');
+      if (!spec || typeof spec !== "object") {
+        throw new Error("Spec object is required for SCAFFOLD_FACTS");
       }
 
-      if (!payload || typeof payload !== 'object') {
-        throw new Error('Payload object is required for SCAFFOLD_FACTS');
+      if (!payload || typeof payload !== "object") {
+        throw new Error("Payload object is required for SCAFFOLD_FACTS");
       }
 
-      const result = await this.pullReader.scaffoldFacts(spec, payload, options);
+      const result = await this.pullReader.scaffoldFacts(
+        spec,
+        payload,
+        options,
+      );
       return this.createSuccessResponse(message.id, result);
     } catch (error) {
       this.logger.error(
@@ -320,11 +346,11 @@ export class DefinitionReadHandlers {
       const drafts = message?.payload?.drafts ?? message?.drafts;
 
       if (!drafts || !Array.isArray(drafts)) {
-        throw new Error('Drafts array is required for PERSIST_DRAFTS');
+        throw new Error("Drafts array is required for PERSIST_DRAFTS");
       }
 
       if (drafts.length === 0) {
-        throw new Error('Drafts array cannot be empty');
+        throw new Error("Drafts array cannot be empty");
       }
 
       // Use the archivistService to persist the fact drafts

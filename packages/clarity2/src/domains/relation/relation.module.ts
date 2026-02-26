@@ -1,8 +1,8 @@
-import { Module } from '@nestjs/common';
-import { RelationDefinitionModule } from './definition/definition.module';
-import { RelationIndividualModule } from './individual/relation-individual.module';
-import { RelationKnowledgeModule } from './knowledge/knowledge.module';
-import { RelationRequirementsModule } from './requirements/requirements.module';
+import { Module } from "@nestjs/common";
+import { RelationDefinitionModule } from "./definition/definition.module";
+import { RelationIndividualModule } from "./individual/relation-individual.module";
+import { RelationKnowledgeModule } from "./knowledge/knowledge.module";
+import { RelationRequirementsModule } from "./requirements/requirements.module";
 
 /**
  * Relation Domain Module

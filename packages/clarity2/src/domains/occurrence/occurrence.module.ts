@@ -1,8 +1,8 @@
-import { Module } from '@nestjs/common';
-import { OccurrenceDefinitionModule } from './definition/definition.module';
-import { OccurrenceIndividualModule } from './individual/occurrence-individual.module';
-import { OccurrenceKnowledgeModule } from './knowledge/knowledge.module';
-import { OccurrenceRequirementsModule } from './requirements/requirements.module';
+import { Module } from "@nestjs/common";
+import { OccurrenceDefinitionModule } from "./definition/definition.module";
+import { OccurrenceIndividualModule } from "./individual/occurrence-individual.module";
+import { OccurrenceKnowledgeModule } from "./knowledge/knowledge.module";
+import { OccurrenceRequirementsModule } from "./requirements/requirements.module";
 
 /**
  * Occurrence Domain Module

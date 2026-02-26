@@ -1,5 +1,4 @@
 import { Test, TestingModule } from "@nestjs/testing";
-import { Logger } from "@nestjs/common";
 import { FactOrchestrationService } from "./fact-orchestration.service";
 import { ArchivistService } from "../foundation/core/archivist/archivist.service";
 import { ModelRetrievalService } from "../model-retrieval/model-retrieval.service";
@@ -9,11 +8,9 @@ import { TemporalGenerationService } from "../temporal/temporal-generation.servi
 
 describe("FactOrchestrationService", () => {
   let service: FactOrchestrationService;
-  let archivistService: jest.Mocked<ArchivistService>;
-  let modelRetrievalService: jest.Mocked<ModelRetrievalService>;
   let typeDetector: jest.Mocked<ModelTypeDetectorService>;
   let validator: jest.Mocked<ModelValidationService>;
-  // let temporalGenerator: jest.Mocked<TemporalGenerationService>;
+  let temporalGenerator: jest.Mocked<TemporalGenerationService>;
 
   beforeEach(async () => {
     const mockArchivistService = {
@@ -68,8 +65,6 @@ describe("FactOrchestrationService", () => {
     }).compile();
 
     service = module.get<FactOrchestrationService>(FactOrchestrationService);
-    archivistService = module.get(ArchivistService);
-    modelRetrievalService = module.get(ModelRetrievalService);
     typeDetector = module.get(ModelTypeDetectorService);
     validator = module.get(ModelValidationService);
     temporalGenerator = module.get(TemporalGenerationService);

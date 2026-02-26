@@ -1,5 +1,4 @@
-import { Injectable, Logger, Inject } from '@nestjs/common';
-import { Pool } from 'pg';
+import { Injectable, Logger } from '@nestjs/common';
 
 import { CacheService } from '../cache/cache.service';
 import { GraphServicePg } from '../graph/graph.service.pg';
@@ -15,7 +14,10 @@ export class EntityRetrievalService {
     private readonly factService: FactService,
   ) {}
 
-  async getCollections(includeCounts: boolean = false) {
+  async getCollections(
+    includeCounts: boolean = false,
+    visibleCollections?: number[],
+  ) {
     const foo = await this.cacheService.allDescendantsOf(970178); // 970187 : collection of facts
     foo.push(970178);
     this.logger.verbose('Getting collections');
@@ -23,9 +25,21 @@ export class EntityRetrievalService {
 
     const result = [];
     for (const uid of foo) {
-      const individuals = await this.factService.getClassified(uid);
+      // Internal call: query classified instances unscoped to discover all collection entities.
+      // Application-level filtering by visibleCollections happens below.
+      const query = `SELECT * FROM facts WHERE rh_object_uid = $1 AND rel_type_uid = 1225`;
+      const rawResult = await this.graphService.execQuery(query, [uid]);
+      const individuals = rawResult;
       if (individuals.length > 0) {
         for (const f of individuals) {
+          // If visibleCollections provided, filter to only visible ones
+          if (
+            visibleCollections?.length &&
+            !visibleCollections.includes(f.lh_object_uid)
+          ) {
+            continue;
+          }
+
           const collection: any = {
             name: f.lh_object_name,
             uid: f.lh_object_uid,
@@ -161,7 +175,7 @@ export class EntityRetrievalService {
 
   async deleteCollection(
     collectionUid: number,
-    factHandling: 'clear' | 'move_to_default' = 'clear',
+    factHandling: 'clear' | 'move_to_default' | 'delete_facts' = 'clear',
   ): Promise<{
     success: boolean;
     deletedCollection?: {
@@ -170,7 +184,7 @@ export class EntityRetrievalService {
     };
     affectedFacts?: {
       count: number;
-      action: 'cleared' | 'moved_to_default';
+      action: 'cleared' | 'moved_to_default' | 'deleted';
     };
     defaultCollectionCleared?: boolean;
     error?: string;
@@ -226,7 +240,7 @@ export class EntityRetrievalService {
           : 0;
 
       // Step 3: Handle fact references based on strategy
-      let factAction: 'cleared' | 'moved_to_default';
+      let factAction: 'cleared' | 'moved_to_default' | 'deleted';
 
       if (factHandling === 'move_to_default') {
         // Move facts to default collection (1049: "facts about concepts")
@@ -240,6 +254,29 @@ export class EntityRetrievalService {
         await client.query(moveFactsQuery, [collectionUid]);
         factAction = 'moved_to_default';
         this.logger.log(`Moved ${affectedCount} facts to default collection`);
+      } else if (factHandling === 'delete_facts') {
+        // Hard-delete all facts in this collection.
+        const deleteFactsQuery = `
+          DELETE FROM facts
+          WHERE collection_uid = $1
+        `;
+
+        await client.query(deleteFactsQuery, [collectionUid]);
+
+        // Also delete membership/registration facts referencing this collection entity.
+        const deleteMembershipFactsQuery = `
+          DELETE FROM facts
+          WHERE
+            (lh_object_uid = $1 AND rel_type_uid IN (1227, 4730))
+            OR
+            (rh_object_uid = $1 AND rel_type_uid IN (1227, 4730))
+        `;
+        await client.query(deleteMembershipFactsQuery, [collectionUid]);
+
+        factAction = 'deleted';
+        this.logger.log(
+          `Deleted ${affectedCount} facts from collection ${collectionUid}`,
+        );
       } else {
         // Clear collection references from facts
         const clearFactsQuery = `
@@ -299,6 +336,46 @@ export class EntityRetrievalService {
     }
   }
 
+  /**
+   * Returns the UIDs of all collections that are elements of the
+   * "public fact collections" collection-of-collections.
+   * Finds "public fact collections" by its classification (1225 → 1330)
+   * then retrieves all element-of (1227) relationships pointing to it.
+   */
+  async getPublicCollectionUids(): Promise<number[]> {
+    const query = `
+      WITH public_coll AS (
+        SELECT lh_object_uid
+        FROM facts
+        WHERE lh_object_name = 'public fact collections'
+          AND rel_type_uid = 1225
+          AND rh_object_uid = 1330
+        LIMIT 1
+      )
+      SELECT f.lh_object_uid
+      FROM facts f
+      JOIN public_coll pc ON f.rh_object_uid = pc.lh_object_uid
+      WHERE f.rel_type_uid = 1227
+    `;
+
+    try {
+      const result = await this.graphService.execQuery(query, []);
+      if (!result || result.length === 0) {
+        this.logger.warn(
+          'No public collections found — "public fact collections" entity may not exist yet',
+        );
+        return [];
+      }
+      return result.map((row: any) => {
+        const uid = row.lh_object_uid;
+        return typeof uid === 'string' ? parseInt(uid, 10) : uid;
+      });
+    } catch (error) {
+      this.logger.error('Error fetching public collection UIDs:', error);
+      return [];
+    }
+  }
+
   async getEntityType(uid: number) {
     if (uid === undefined) return undefined;
     if (uid === 730000) return 'anything';
@@ -326,7 +403,8 @@ export class EntityRetrievalService {
     }
 
     // Convert to number if it's a string
-    const relTypeId = typeof rel_type_uid === 'string' ? parseInt(rel_type_uid) : rel_type_uid;
+    const relTypeId =
+      typeof rel_type_uid === 'string' ? parseInt(rel_type_uid) : rel_type_uid;
 
     if (relTypeId === 1146) return 'kind';
     if (relTypeId === 1726) return 'qualification'; // which is a subtype of kind

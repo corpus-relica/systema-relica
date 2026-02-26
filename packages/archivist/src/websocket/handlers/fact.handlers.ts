@@ -5,14 +5,11 @@ import { GellishBaseService } from '../../gellish-base/gellish-base.service';
 import { CacheService } from '../../cache/cache.service';
 import {
   FactCreateMessage,
-  FactUpdateMessage,
   FactDeleteMessage,
   FactQueryMessage,
 } from '../types/websocket.types';
 import {
-  FactActions,
   FactEvents,
-  FactSubmitBatchMessage,
   FactUidQueryMessage,
   FactMultiUidQueryMessage,
   FactEntityRelationQueryMessage,
@@ -48,11 +45,11 @@ export class FactHandlers {
   }
 
   async handleFactCreate(data: FactCreateMessage, client: Socket) {
-    // Service now returns raw data and throws errors
+    // Service returns the raw fact row directly (throws on failure)
     const result = await this.factService.submitBinaryFact(data);
 
     // Update the lineage cache
-    await this.updateLineage(result.fact.lh_object_uid);
+    await this.updateLineage(result.lh_object_uid);
     this.cacheService.clearDescendants();
 
     return result;
@@ -147,19 +144,33 @@ export class FactHandlers {
     return { fact_uid: data.fact_uid, success: deleteResult };
   }
 
-  async handleFactGet(data: FactQueryMessage, client: Socket) {
-    const dbFact = await this.gellishBaseService.getFact(data.uid);
+  async handleFactGet(
+    data: FactQueryMessage & { visibleCollections?: number[] },
+    client: Socket,
+  ) {
+    const vc = data.visibleCollections || [];
+    const dbFact = await this.gellishBaseService.getFact(data.uid, vc);
     return dbFact;
   }
 
-  async handleFactGetDefinitive(data: FactQueryMessage, client: Socket) {
+  async handleFactGetDefinitive(
+    data: FactQueryMessage & { visibleCollections?: number[] },
+    client: Socket,
+  ) {
     this.logger.log('🔍 Getting entity definitive facts');
-    const facts = await this.gellishBaseService.getDefinitiveFacts(data.uid);
+    const vc = data.visibleCollections || [];
+    const facts = await this.gellishBaseService.getDefinitiveFacts(
+      data.uid,
+      vc,
+    );
     this.logger.log(`✅ Successfully retrieved ${facts?.length} facts`);
     return facts;
   }
 
-  async handleFactGetDefinitiveBatch(data: { uids: number[] }, client: Socket) {
+  async handleFactGetDefinitiveBatch(
+    data: { uids: number[]; visibleCollections?: number[] },
+    client: Socket,
+  ) {
     this.logger.log(
       `🔍 Getting batch definitive facts for ${data.uids?.length} UIDs`,
     );
@@ -176,8 +187,11 @@ export class FactHandlers {
       throw new Error('All UIDs must be valid numbers');
     }
 
-    const results =
-      await this.gellishBaseService.getDefinitiveFactsBatch(validUIDs);
+    const vc = data.visibleCollections || [];
+    const results = await this.gellishBaseService.getDefinitiveFactsBatch(
+      validUIDs,
+      vc,
+    );
     console.log(results[0]);
     this.logger.log(
       `✅ Successfully retrieved batch facts for ${results.length} entities`,
@@ -185,26 +199,47 @@ export class FactHandlers {
     return results;
   }
 
-  async handleGetAllRelated(data: FactQueryMessage, client: Socket) {
-    return await this.factService.getAllRelatedFacts(data.uid);
+  async handleGetAllRelated(
+    data: FactQueryMessage & { visibleCollections?: number[] },
+    client: Socket,
+  ) {
+    const vc = data.visibleCollections || [];
+    return await this.factService.getAllRelatedFacts(data.uid, vc);
   }
 
-  async handleFactGetSubtypes(data: FactQueryMessage, client: Socket) {
-    return await this.factService.getSubtypes(data.uid);
+  async handleFactGetSubtypes(
+    data: FactQueryMessage & { visibleCollections?: number[] },
+    client: Socket,
+  ) {
+    const vc = data.visibleCollections || [];
+    return await this.factService.getSubtypes(data.uid, vc);
   }
 
-  async handleFactGetSubtypesCone(data: FactQueryMessage, client: Socket) {
-    return await this.factService.getSubtypesCone(data.uid);
+  async handleFactGetSubtypesCone(
+    data: FactQueryMessage & { visibleCollections?: number[] },
+    client: Socket,
+  ) {
+    const vc = data.visibleCollections || [];
+    return await this.factService.getSubtypesCone(data.uid, vc);
   }
 
-  async handleFactGetSupertypes(data: FactQueryMessage, client: Socket) {
-    return await this.factService.getSupertypes(data.uid);
+  async handleFactGetSupertypes(
+    data: FactQueryMessage & { visibleCollections?: number[] },
+    client: Socket,
+  ) {
+    const vc = data.visibleCollections || [];
+    return await this.factService.getSupertypes(data.uid, vc);
   }
 
-  async handleFactGetClassified(data: FactUidQueryMessage, client: Socket) {
+  async handleFactGetClassified(
+    data: FactUidQueryMessage & { visibleCollections?: number[] },
+    client: Socket,
+  ) {
+    const vc = data.visibleCollections || [];
     return await this.factService.getClassified(
       data.uid,
       data.recursive || false,
+      vc,
     );
   }
 
@@ -336,77 +371,116 @@ export class FactHandlers {
   // NEW HANDLERS (from FactController migration)
   // =====================================================
 
-  async handleGetClassificationFact(data: FactUidQueryMessage, client: Socket) {
-    return await this.gellishBaseService.getClassificationFact(data.uid);
+  async handleGetClassificationFact(
+    data: FactUidQueryMessage & { visibleCollections?: number[] },
+    client: Socket,
+  ) {
+    const vc = data.visibleCollections || [];
+    return await this.gellishBaseService.getClassificationFact(data.uid, vc);
   }
 
   async handleGetClassificationFacts(
     data: FactUidQueryMessage,
     client: Socket,
   ) {
+    // getClassificationFacts uses _internal (multi-uid batch for internal resolution)
     return await this.gellishBaseService.getClassificationFacts([data.uid]);
   }
 
   async handleGetSpecializationHierarchy(
-    data: FactUidQueryMessage,
+    data: FactUidQueryMessage & { visibleCollections?: number[] },
     client: Socket,
   ) {
-    return await this.gellishBaseService.getSpecializationHierarchy(data.uid);
+    const vc = data.visibleCollections || [];
+    return await this.gellishBaseService.getSpecializationHierarchy(
+      data.uid,
+      vc,
+    );
   }
 
   async handleGetSH(data: FactUidQueryMessage, client: Socket) {
+    // getSH is internal-only (uses _getSpecializationHierarchyInternal)
     return await this.gellishBaseService.getSH(data.uid);
   }
 
-  async handleGetSpecializationFact(data: FactUidQueryMessage, client: Socket) {
-    return await this.gellishBaseService.getSpecializationFact(data.uid);
+  async handleGetSpecializationFact(
+    data: FactUidQueryMessage & { visibleCollections?: number[] },
+    client: Socket,
+  ) {
+    const vc = data.visibleCollections || [];
+    return await this.gellishBaseService.getSpecializationFact(data.uid, vc);
   }
 
   async handleGetSpecializationFacts(
     data: FactMultiUidQueryMessage,
     client: Socket,
   ) {
+    // getSpecializationFacts uses _internal (multi-uid batch for internal resolution)
     return await this.gellishBaseService.getSpecializationFacts(data.uids);
   }
 
-  async handleGetQualificationFact(data: FactUidQueryMessage, client: Socket) {
-    return await this.gellishBaseService.getQualificationFact(data.uid);
+  async handleGetQualificationFact(
+    data: FactUidQueryMessage & { visibleCollections?: number[] },
+    client: Socket,
+  ) {
+    const vc = data.visibleCollections || [];
+    return await this.gellishBaseService.getQualificationFact(data.uid, vc);
   }
 
-  async handleGetQualifications(data: FactUidQueryMessage, client: Socket) {
-    return await this.gellishBaseService.getQualifications(data.uid);
+  async handleGetQualifications(
+    data: FactUidQueryMessage & { visibleCollections?: number[] },
+    client: Socket,
+  ) {
+    const vc = data.visibleCollections || [];
+    return await this.gellishBaseService.getQualifications(data.uid, vc);
   }
 
-  async handleGetSynonyms(data: FactUidQueryMessage, client: Socket) {
-    return await this.gellishBaseService.getSynonyms(data.uid);
+  async handleGetSynonyms(
+    data: FactUidQueryMessage & { visibleCollections?: number[] },
+    client: Socket,
+  ) {
+    const vc = data.visibleCollections || [];
+    return await this.gellishBaseService.getSynonyms(data.uid, vc);
   }
 
-  async handleGetInverses(data: FactUidQueryMessage, client: Socket) {
-    return await this.gellishBaseService.getInverses(data.uid);
+  async handleGetInverses(
+    data: FactUidQueryMessage & { visibleCollections?: number[] },
+    client: Socket,
+  ) {
+    const vc = data.visibleCollections || [];
+    return await this.gellishBaseService.getInverses(data.uid, vc);
   }
 
-  async handleGetFactsAboutKind(data: FactUidQueryMessage, client: Socket) {
-    return await this.factService.getFactsAboutKind(data.uid);
+  async handleGetFactsAboutKind(
+    data: FactUidQueryMessage & { visibleCollections?: number[] },
+    client: Socket,
+  ) {
+    const vc = data.visibleCollections || [];
+    return await this.factService.getFactsAboutKind(data.uid, vc);
   }
 
   async handleGetFactsAboutIndividual(
-    data: FactUidQueryMessage,
+    data: FactUidQueryMessage & { visibleCollections?: number[] },
     client: Socket,
   ) {
-    return await this.factService.getFactsAboutIndividual(data.uid);
+    const vc = data.visibleCollections || [];
+    return await this.factService.getFactsAboutIndividual(data.uid, vc);
   }
 
   async handleGetFactsAboutRelation(data: FactUidQueryMessage, client: Socket) {
+    // getFactsAboutRelation only calls getRequiredRole which uses _internal
     return await this.factService.getFactsAboutRelation(data.uid);
   }
 
   async handleGetFactsRelatingEntities(
-    data: FactEntityRelationQueryMessage,
+    data: FactEntityRelationQueryMessage & { visibleCollections?: number[] },
     client: Socket,
   ) {
+    const vc = data.visibleCollections || [];
     return await this.factService.getFactsRelatingEntities(
       data.uid1,
       data.uid2,
+      vc,
     );
   }
 
@@ -428,12 +502,16 @@ export class FactHandlers {
   }
 
   async handleGetRelatedSubtypesCone(
-    data: FactRelatedSubtypesConeQueryMessage,
+    data: FactRelatedSubtypesConeQueryMessage & {
+      visibleCollections?: number[];
+    },
     client: Socket,
   ) {
+    const vc = data.visibleCollections || [];
     return await this.factService.getRelatedOnUIDSubtypeCone(
       data.lh_object_uid,
       data.rel_type_uid,
+      vc,
     );
   }
 

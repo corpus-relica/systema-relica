@@ -1,13 +1,12 @@
 import { Injectable, Inject } from '@nestjs/common';
 import { Socket } from 'socket.io';
 import { LinearizationService } from '../../linearization/linearization.service';
-import { LineageActions, LineageEvents } from '@relica/websocket-contracts';
 
 @Injectable()
 export class LineageHandlers {
   constructor(
     @Inject('LinearizationService')
-    private readonly linearizationService: LinearizationService
+    private readonly linearizationService: LinearizationService,
   ) {}
 
   // Lineage operation for cache building (ported from Clojure :archivist.lineage/get)

@@ -18,16 +18,16 @@ export const OCCURRENCE_RELATION_UIDS = {
 
 // Model type identifiers
 export const OCCURRENCE_MODEL_TYPES = {
-  KIND_OF_OCCURRENCE: 'kind-of-occurrence',
-  INDIVIDUAL_OCCURRENCE: 'individual-occurrence',
-  OCCURRENCE: 'occurrence',
+  KIND_OF_OCCURRENCE: "kind-of-occurrence",
+  INDIVIDUAL_OCCURRENCE: "individual-occurrence",
+  OCCURRENCE: "occurrence",
 } as const;
 
 // Default values
 export const OCCURRENCE_DEFAULTS = {
   COLLECTION_UID: 500001,
-  COLLECTION_NAME: 'Generated Occurrences',
-  LANGUAGE_UID: '910036', // English
-  APPROVAL_STATUS: 'proposed',
+  COLLECTION_NAME: "Generated Occurrences",
+  LANGUAGE_UID: "910036", // English
+  APPROVAL_STATUS: "proposed",
   START_UID: 9000000, // High number for new entities
 } as const;

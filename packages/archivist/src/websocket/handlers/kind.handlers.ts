@@ -22,7 +22,6 @@ export class KindHandlers {
     const filters = data.filters || {};
     const sort = filters.sort || ['lh_object_name', 'ASC'];
     const range = filters.range || [0, 10];
-    const filter = filters.filter || {};
 
     const [sortField, sortOrder] = sort;
     const [skip, pageSize] = range;

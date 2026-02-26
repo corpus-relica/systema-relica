@@ -180,13 +180,20 @@ export class BatchService {
     const lhObjUidIdx = "2";
     const rhObjUidIdx = "15";
     const relTypeUidIdx = "60";
-    const uidIndices = [factUidIdx, lhObjUidIdx, rhObjUidIdx, relTypeUidIdx];
+    const collectionUidIdx = "50";
+    const uidIndices = [
+      factUidIdx,
+      lhObjUidIdx,
+      rhObjUidIdx,
+      relTypeUidIdx,
+      collectionUidIdx,
+    ];
 
-    let currentRow = { ...rowObject };
-    let currentMap = {
+    const currentRow = { ...rowObject };
+    const currentMap = {
       ...uidMap,
       entityMappings: { ...uidMap.entityMappings },
-      factMappings: { ...uidMap.factMappings }
+      factMappings: { ...uidMap.factMappings },
     };
 
     for (const idx of uidIndices) {
@@ -196,7 +203,9 @@ export class BatchService {
 
         if (tempUid !== null && tempUid < maxTempUid) {
           const isFactUid = idx === factUidIdx;
-          const mappings = isFactUid ? currentMap.factMappings : currentMap.entityMappings;
+          const mappings = isFactUid
+            ? currentMap.factMappings
+            : currentMap.entityMappings;
 
           if (mappings[tempUid]) {
             // Temp UID already mapped
@@ -217,7 +226,7 @@ export class BatchService {
 
             currentRow[idx] = String(nextPermUid);
             console.log(
-              `Mapping temp UID ${tempUid} (col ${idx}, ${isFactUid ? 'fact' : 'entity'}) to permanent UID ${nextPermUid}`,
+              `Mapping temp UID ${tempUid} (col ${idx}, ${isFactUid ? "fact" : "entity"}) to permanent UID ${nextPermUid}`,
             );
           }
         }
@@ -680,8 +689,6 @@ export class BatchService {
       const idx19 = headers.indexOf("19"); // *
       const idx18 = headers.indexOf("18"); // *
       const idx62 = headers.indexOf("62"); // *
-      const idx63 = headers.indexOf("63"); // *
-      const idx64 = headers.indexOf("64"); // *
 
       if (
         idx0 === -1 ||
@@ -821,7 +828,9 @@ export class BatchService {
       // First check if PostgreSQL database is empty
       const isEmpty = await this.postgresService.isDatabaseEmpty();
       if (!isEmpty) {
-        console.log("PostgreSQL database already contains data. Skipping seeding.");
+        console.log(
+          "PostgreSQL database already contains data. Skipping seeding.",
+        );
         return { success: true };
       }
 
@@ -901,14 +910,10 @@ export class BatchService {
       }
       console.log(`\n--- PostgreSQL ---`);
       console.log(`Entities:`);
-      console.log(
-        `  - Successfully loaded: ${overallStats.entities.loaded}`,
-      );
+      console.log(`  - Successfully loaded: ${overallStats.entities.loaded}`);
       console.log(`  - Skipped: ${overallStats.entities.skipped}`);
       console.log(`Facts:`);
-      console.log(
-        `  - Successfully loaded: ${overallStats.facts.loaded}`,
-      );
+      console.log(`  - Successfully loaded: ${overallStats.facts.loaded}`);
       console.log(`  - Skipped: ${overallStats.facts.skipped}`);
 
       // Determine overall success
@@ -916,8 +921,7 @@ export class BatchService {
         overallStats.entities.loaded > 0 || overallStats.facts.loaded > 0;
       const partialSuccess =
         hasLoadedData &&
-        (overallStats.entities.skipped > 0 ||
-          overallStats.facts.skipped > 0);
+        (overallStats.entities.skipped > 0 || overallStats.facts.skipped > 0);
 
       if (!hasLoadedData) {
         return {

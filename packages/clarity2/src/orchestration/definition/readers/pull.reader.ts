@@ -1,5 +1,5 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { ArchivistService } from '../../../foundation/core/archivist/archivist.service';
+import { Injectable, Logger } from "@nestjs/common";
+import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
 
 @Injectable()
 export class PullReader {
@@ -7,15 +7,23 @@ export class PullReader {
 
   constructor(private readonly archivistService: ArchivistService) {}
 
-  async fetchPull(rootUid: number, spec: any) {
+  async fetchPull(rootUid: number, spec: any, visibleCollections: number[]) {
     this.logger.debug(`Fetching pull result for UID: ${rootUid}`);
-    const response = await this.archivistService.executePull(rootUid, spec);
+    const response = await this.archivistService.executePull(
+      rootUid,
+      spec,
+      visibleCollections,
+    );
     return response?.result ?? response;
   }
 
   async scaffoldFacts(spec: any, payload: any, options?: any) {
     this.logger.debug(`Scaffolding facts from domain object`);
-    const response = await this.archivistService.scaffoldFacts(spec, payload, options);
+    const response = await this.archivistService.scaffoldFacts(
+      spec,
+      payload,
+      options,
+    );
     return response;
   }
 }

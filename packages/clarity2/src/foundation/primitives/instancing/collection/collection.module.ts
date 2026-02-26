@@ -1,5 +1,5 @@
-import { Module } from '@nestjs/common';
-import { CollectionWriter } from './collection.writer';
+import { Module } from "@nestjs/common";
+import { CollectionWriter } from "./collection.writer";
 
 @Module({
   providers: [CollectionWriter],

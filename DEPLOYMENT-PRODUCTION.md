@@ -57,7 +57,7 @@ The production deployment consists of 11 containers:
 - **Redis** (6379): Caching and session storage
 
 #### Frontend (1)
-- **Knowledge Integrator** (5173): React-based user interface
+- **Viewfinder** (5173): React-based user interface
 
 ### Container Communication
 Services communicate via Docker container names:

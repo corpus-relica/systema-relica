@@ -63,3 +63,4 @@ packages_clj
 
 # Obsidian workspace files
 .obsidian/
+snapshots/

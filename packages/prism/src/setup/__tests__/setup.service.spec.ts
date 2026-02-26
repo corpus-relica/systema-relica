@@ -1,17 +1,17 @@
-import { Test, TestingModule } from '@nestjs/testing';
-import { SetupService } from '../setup.service';
-import { PostgresService } from '../../database/postgres.service';
-import { BatchService } from '../../batch/batch.service';
-import { CacheService } from '../../cache/cache.service';
-import { UsersService } from '../../database/users/users.service';
-import { ApertureSocketClient } from '@relica/websocket-clients';
+import { Test, TestingModule } from "@nestjs/testing";
+import { SetupService } from "../setup.service";
+import { PostgresService } from "../../database/postgres.service";
+import { BatchService } from "../../batch/batch.service";
+import { CacheService } from "../../cache/cache.service";
+import { UsersService } from "../../database/users/users.service";
+import { ApertureSocketClient } from "@relica/websocket-clients";
 import {
   mockBatchService,
   setupBatchMockDefaults,
   setupBatchForSuccessfulSeeding,
   setupBatchForSeedingError,
-  setupBatchForSeedingException
-} from '../../__tests__/mocks/batch.service.mock';
+  setupBatchForSeedingException,
+} from "../../__tests__/mocks/batch.service.mock";
 import {
   mockCacheService,
   setupCacheMockDefaults,
@@ -20,29 +20,28 @@ import {
   setupCacheForLineageBuildingError,
   setupCacheForSubtypesBuildingError,
   setupCacheForBuildingException,
-  setupCacheForClearError
-} from '../../__tests__/mocks/cache.service.mock';
+  setupCacheForClearError,
+} from "../../__tests__/mocks/cache.service.mock";
 import {
   mockUsersService,
-  setupUsersServiceMockDefaults
-} from '../../__tests__/mocks/users.service.mock';
+  setupUsersServiceMockDefaults,
+} from "../../__tests__/mocks/users.service.mock";
 import {
   mockWebSocketGateway,
   setupWebSocketMockDefaults,
   getLastBroadcastCall,
   getAllBroadcastCalls,
-  clearWebSocketMocks
-} from '../../__tests__/mocks/websocket.gateway.mock';
+  clearWebSocketMocks,
+} from "../../__tests__/mocks/websocket.gateway.mock";
 import {
   mockPostgresService,
   setupPostgresMockDefaults,
   setupPostgresForEmptyDatabase,
   setupPostgresForPopulatedDatabase,
-  setupPostgresForQueryError,
-  setupPostgresForConnectionError
-} from '../../__tests__/mocks/postgres.service.mock';
+  setupPostgresForConnectionError,
+} from "../../__tests__/mocks/postgres.service.mock";
 
-describe('SetupService', () => {
+describe("SetupService", () => {
   let service: SetupService;
   let module: TestingModule;
 
@@ -91,12 +90,12 @@ describe('SetupService', () => {
     }).compile();
 
     service = module.get<SetupService>(SetupService);
-    
+
     // Inject mock WebSocket gateway
     service.setWebSocketGateway(mockWebSocketGateway);
-    
+
     // Wait for initialization to complete
-    await new Promise(resolve => setTimeout(resolve, 0));
+    await new Promise((resolve) => setTimeout(resolve, 0));
   });
 
   afterEach(async () => {
@@ -106,52 +105,52 @@ describe('SetupService', () => {
     clearWebSocketMocks();
   });
 
-  describe('Initialization', () => {
-    it('should be defined', () => {
+  describe("Initialization", () => {
+    it("should be defined", () => {
       expect(service).toBeDefined();
     });
 
-    it('should start in idle state', () => {
+    it("should start in idle state", () => {
       const state = service.getSetupState();
-      expect(state.status).toBe('idle');
+      expect(state.status).toBe("idle");
       expect(state.progress).toBe(0);
-      expect(state.message).toBe('System is ready for setup');
+      expect(state.message).toBe("System is ready for setup");
     });
 
-    it('should set up WebSocket gateway correctly', () => {
-      expect(service['webSocketGateway']).toBe(mockWebSocketGateway);
+    it("should set up WebSocket gateway correctly", () => {
+      expect(service["webSocketGateway"]).toBe(mockWebSocketGateway);
     });
   });
 
-  describe('Setup Flow - Empty Database', () => {
+  describe("Setup Flow - Empty Database", () => {
     beforeEach(() => {
       setupPostgresForEmptyDatabase();
       setupBatchForSuccessfulSeeding();
       setupCacheForSuccessfulBuilding();
     });
 
-    it('should complete full setup flow successfully', async () => {
+    it("should complete full setup flow successfully", async () => {
       service.startSetup();
-      
+
       // Wait for async operations
-      await new Promise(resolve => setTimeout(resolve, 100));
-      
+      await new Promise((resolve) => setTimeout(resolve, 100));
+
       // Should progress through checking -> awaiting credentials
       let state = service.getSetupState();
-      expect(state.status).toBe('awaiting_user_credentials');
+      expect(state.status).toBe("awaiting_user_credentials");
       expect(state.progress).toBe(10);
 
       // Submit credentials
-      service.submitCredentials('admin', 'admin@test.com', 'password123');
-      
+      service.submitCredentials("admin", "admin@test.com", "password123");
+
       // Wait for user creation simulation
-      await new Promise(resolve => setTimeout(resolve, 1500));
-      
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+
       // Should progress through user creation -> seeding -> caching -> complete
       state = service.getSetupState();
-      expect(state.status).toBe('setup_complete');
+      expect(state.status).toBe("setup_complete");
       expect(state.progress).toBe(100);
-      
+
       // Verify all services were called
       expect(mockPostgresService.isDatabaseEmpty).toHaveBeenCalled();
       expect(mockBatchService.seedDatabase).toHaveBeenCalled();
@@ -160,259 +159,272 @@ describe('SetupService', () => {
       expect(mockCacheService.buildSubtypesCache).toHaveBeenCalled();
     });
 
-    it('should broadcast status updates throughout the flow', async () => {
+    it("should broadcast status updates throughout the flow", async () => {
       service.startSetup();
-      
-      await new Promise(resolve => setTimeout(resolve, 50));
-      
+
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
       const broadcasts = getAllBroadcastCalls();
       expect(broadcasts.length).toBeGreaterThan(0);
-      
+
       // Should have broadcasts for state transitions
-      const statuses = broadcasts.map(b => b.status);
-      expect(statuses).toContain('checking_db');
-      expect(statuses).toContain('awaiting_user_credentials');
+      const statuses = broadcasts.map((b) => b.status);
+      expect(statuses).toContain("checking_db");
+      expect(statuses).toContain("awaiting_user_credentials");
     });
   });
 
-  describe('Setup Flow - Non-Empty Database', () => {
+  describe("Setup Flow - Non-Empty Database", () => {
     beforeEach(() => {
       setupPostgresForPopulatedDatabase();
     });
 
-    it('should skip setup when database already contains data', async () => {
+    it("should skip setup when database already contains data", async () => {
       service.startSetup();
-      
-      await new Promise(resolve => setTimeout(resolve, 100));
-      
+
+      await new Promise((resolve) => setTimeout(resolve, 100));
+
       const state = service.getSetupState();
-      expect(state.status).toBe('setup_complete');
-      expect(state.message).toBe('Database already contains data');
-      
+      expect(state.status).toBe("setup_complete");
+      expect(state.message).toBe("Database already contains data");
+
       // Should not call seeding or caching services
       expect(mockBatchService.seedDatabase).not.toHaveBeenCalled();
       expect(mockCacheService.buildEntityFactsCache).not.toHaveBeenCalled();
     });
   });
 
-  describe('Error Handling', () => {
-    it('should handle database connection errors', async () => {
+  describe("Error Handling", () => {
+    it("should handle database connection errors", async () => {
       setupPostgresForConnectionError();
-      
+
       service.startSetup();
-      
-      await new Promise(resolve => setTimeout(resolve, 100));
-      
+
+      await new Promise((resolve) => setTimeout(resolve, 100));
+
       const state = service.getSetupState();
-      expect(state.status).toBe('error');
+      expect(state.status).toBe("error");
       expect(state.progress).toBe(-1);
-      expect(state.error).toContain('Connection failed');
+      expect(state.error).toContain("Connection failed");
     });
 
-    it('should handle seeding errors', async () => {
+    it("should handle seeding errors", async () => {
       setupPostgresForEmptyDatabase();
       setupBatchForSeedingError();
-      
+
       service.startSetup();
-      await new Promise(resolve => setTimeout(resolve, 50));
-      
-      service.submitCredentials('admin', 'admin@test.com', 'password123');
-      await new Promise(resolve => setTimeout(resolve, 1200));
-      
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
+      service.submitCredentials("admin", "admin@test.com", "password123");
+      await new Promise((resolve) => setTimeout(resolve, 1200));
+
       const state = service.getSetupState();
-      expect(state.status).toBe('error');
-      expect(state.error).toContain('No CSV files to process');
+      expect(state.status).toBe("error");
+      expect(state.error).toContain("No CSV files to process");
     });
 
-    it('should handle seeding exceptions', async () => {
+    it("should handle seeding exceptions", async () => {
       setupPostgresForEmptyDatabase();
       setupBatchForSeedingException();
-      
+
       service.startSetup();
-      await new Promise(resolve => setTimeout(resolve, 50));
-      
-      service.submitCredentials('admin', 'admin@test.com', 'password123');
-      await new Promise(resolve => setTimeout(resolve, 1200));
-      
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
+      service.submitCredentials("admin", "admin@test.com", "password123");
+      await new Promise((resolve) => setTimeout(resolve, 1200));
+
       const state = service.getSetupState();
-      expect(state.status).toBe('error');
-      expect(state.error).toContain('Seeding failed');
+      expect(state.status).toBe("error");
+      expect(state.error).toContain("Seeding failed");
     });
 
-    it('should handle facts cache building errors', async () => {
+    it("should handle facts cache building errors", async () => {
       setupPostgresForEmptyDatabase();
       setupBatchForSuccessfulSeeding();
       setupCacheForFactsBuildingError();
-      
+
       service.startSetup();
-      await new Promise(resolve => setTimeout(resolve, 50));
-      
-      service.submitCredentials('admin', 'admin@test.com', 'password123');
-      await new Promise(resolve => setTimeout(resolve, 1200));
-      
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
+      service.submitCredentials("admin", "admin@test.com", "password123");
+      await new Promise((resolve) => setTimeout(resolve, 1200));
+
       const state = service.getSetupState();
-      expect(state.status).toBe('error');
-      expect(state.error).toContain('Facts cache build failed');
+      expect(state.status).toBe("error");
+      expect(state.error).toContain("Facts cache build failed");
     });
 
-    it('should handle lineage cache building errors', async () => {
+    it("should handle lineage cache building errors", async () => {
       setupPostgresForEmptyDatabase();
       setupBatchForSuccessfulSeeding();
       setupCacheForLineageBuildingError();
-      
+
       service.startSetup();
-      await new Promise(resolve => setTimeout(resolve, 50));
-      
-      service.submitCredentials('admin', 'admin@test.com', 'password123');
-      await new Promise(resolve => setTimeout(resolve, 1200));
-      
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
+      service.submitCredentials("admin", "admin@test.com", "password123");
+      await new Promise((resolve) => setTimeout(resolve, 1200));
+
       const state = service.getSetupState();
-      expect(state.status).toBe('error');
-      expect(state.error).toContain('Lineage cache build failed');
+      expect(state.status).toBe("error");
+      expect(state.error).toContain("Lineage cache build failed");
     });
 
-    it('should handle subtypes cache building errors', async () => {
+    it("should handle subtypes cache building errors", async () => {
       setupPostgresForEmptyDatabase();
       setupBatchForSuccessfulSeeding();
       setupCacheForSubtypesBuildingError();
-      
+
       service.startSetup();
-      await new Promise(resolve => setTimeout(resolve, 50));
-      
-      service.submitCredentials('admin', 'admin@test.com', 'password123');
-      await new Promise(resolve => setTimeout(resolve, 1200));
-      
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
+      service.submitCredentials("admin", "admin@test.com", "password123");
+      await new Promise((resolve) => setTimeout(resolve, 1200));
+
       const state = service.getSetupState();
-      expect(state.status).toBe('error');
-      expect(state.error).toContain('Subtypes cache build failed');
+      expect(state.status).toBe("error");
+      expect(state.error).toContain("Subtypes cache build failed");
     });
 
-    it('should handle cache building exceptions', async () => {
+    it("should handle cache building exceptions", async () => {
       setupPostgresForEmptyDatabase();
       setupBatchForSuccessfulSeeding();
-      setupCacheForBuildingException('facts');
-      
+      setupCacheForBuildingException("facts");
+
       service.startSetup();
-      await new Promise(resolve => setTimeout(resolve, 50));
-      
-      service.submitCredentials('admin', 'admin@test.com', 'password123');
-      await new Promise(resolve => setTimeout(resolve, 1200));
-      
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
+      service.submitCredentials("admin", "admin@test.com", "password123");
+      await new Promise((resolve) => setTimeout(resolve, 1200));
+
       const state = service.getSetupState();
-      expect(state.status).toBe('error');
-      expect(state.error).toContain('facts cache building failed');
+      expect(state.status).toBe("error");
+      expect(state.error).toContain("facts cache building failed");
     });
   });
 
-  describe('System Reset', () => {
-    it('should reset system successfully', async () => {
+  describe("System Reset", () => {
+    it("should reset system successfully", async () => {
       const result = await service.resetSystem();
-      
+
       expect(result.success).toBe(true);
-      expect(result.message).toContain('System reset completed successfully');
+      expect(result.message).toContain("System reset completed successfully");
       expect(result.errors).toBeUndefined();
-      
+
       // Verify all clearing methods were called
       expect(mockPostgresService.clearDatabase).toHaveBeenCalled();
       expect(mockCacheService.clearCache).toHaveBeenCalled();
-      
+
       // Verify state machine was reset
       const state = service.getSetupState();
-      expect(state.status).toBe('idle');
+      expect(state.status).toBe("idle");
     });
 
-    it('should handle PostgreSQL clearing errors during reset', async () => {
+    it("should handle PostgreSQL clearing errors during reset", async () => {
       mockPostgresService.clearDatabase.mockResolvedValue({
         success: false,
-        error: 'Failed to clear PostgreSQL'
+        error: "Failed to clear PostgreSQL",
       });
 
       const result = await service.resetSystem();
 
       expect(result.success).toBe(false);
-      expect(result.message).toContain('System reset completed with 1 error(s)');
-      expect(result.errors).toContain('PostgreSQL: Failed to clear PostgreSQL');
+      expect(result.message).toContain(
+        "System reset completed with 1 error(s)",
+      );
+      expect(result.errors).toContain("PostgreSQL: Failed to clear PostgreSQL");
     });
 
-    it('should handle Redis clearing errors during reset', async () => {
+    it("should handle Redis clearing errors during reset", async () => {
       setupCacheForClearError();
-      
+
       const result = await service.resetSystem();
-      
+
       expect(result.success).toBe(false);
-      expect(result.message).toContain('System reset completed with 1 error(s)');
-      expect(result.errors).toContain('Redis: Failed to clear cache');
+      expect(result.message).toContain(
+        "System reset completed with 1 error(s)",
+      );
+      expect(result.errors).toContain("Redis: Failed to clear cache");
     });
 
-    it('should handle multiple clearing errors during reset', async () => {
+    it("should handle multiple clearing errors during reset", async () => {
       mockPostgresService.clearDatabase.mockResolvedValue({
         success: false,
-        error: 'PostgreSQL error'
+        error: "PostgreSQL error",
       });
       setupCacheForClearError();
-      
+
       const result = await service.resetSystem();
-      
+
       expect(result.success).toBe(false);
-      expect(result.message).toContain('System reset completed with 2 error(s)');
+      expect(result.message).toContain(
+        "System reset completed with 2 error(s)",
+      );
       expect(result.errors).toHaveLength(2);
     });
 
-    it('should handle reset exceptions', async () => {
-      mockPostgresService.clearDatabase.mockRejectedValue(new Error('Critical error'));
-      
+    it("should handle reset exceptions", async () => {
+      mockPostgresService.clearDatabase.mockRejectedValue(
+        new Error("Critical error"),
+      );
+
       const result = await service.resetSystem();
-      
+
       expect(result.success).toBe(false);
-      expect(result.message).toContain('System reset failed: Critical error');
-      expect(result.errors).toContain('Critical error');
+      expect(result.message).toContain("System reset failed: Critical error");
+      expect(result.errors).toContain("Critical error");
     });
   });
 
-  describe('State Formatting', () => {
-    it('should format simple states correctly', () => {
+  describe("State Formatting", () => {
+    it("should format simple states correctly", () => {
       service.startSetup();
-      
+
       const state = service.getSetupState();
-      expect(state).toHaveProperty('status');
-      expect(state).toHaveProperty('stage');
-      expect(state).toHaveProperty('message');
-      expect(state).toHaveProperty('progress');
-      expect(state).toHaveProperty('timestamp');
+      expect(state).toHaveProperty("status");
+      expect(state).toHaveProperty("stage");
+      expect(state).toHaveProperty("message");
+      expect(state).toHaveProperty("progress");
+      expect(state).toHaveProperty("timestamp");
     });
 
-    it('should format compound states with substates correctly', async () => {
+    it("should format compound states with substates correctly", async () => {
       setupPostgresForEmptyDatabase();
       setupBatchForSuccessfulSeeding();
       setupCacheForSuccessfulBuilding();
-      
+
       service.startSetup();
-      await new Promise(resolve => setTimeout(resolve, 50));
-      
-      service.submitCredentials('admin', 'admin@test.com', 'password123');
-      await new Promise(resolve => setTimeout(resolve, 1200));
-      
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
+      service.submitCredentials("admin", "admin@test.com", "password123");
+      await new Promise((resolve) => setTimeout(resolve, 1200));
+
       // Should be in cache building state
       const broadcasts = getAllBroadcastCalls();
-      const cachingBroadcast = broadcasts.find(b => b.status === 'building_caches');
-      
+      const cachingBroadcast = broadcasts.find(
+        (b) => b.status === "building_caches",
+      );
+
       if (cachingBroadcast) {
         expect(cachingBroadcast.stage).toBeTruthy();
-        expect(['building_facts_cache', 'building_lineage_cache', 'building_subtypes_cache'])
-          .toContain(cachingBroadcast.stage);
+        expect([
+          "building_facts_cache",
+          "building_lineage_cache",
+          "building_subtypes_cache",
+        ]).toContain(cachingBroadcast.stage);
       }
     });
 
-    it('should calculate progress correctly for different states', () => {
+    it("should calculate progress correctly for different states", () => {
       // Test different states and their expected progress values
       const testCases = [
-        { state: 'idle', expectedProgress: 0 },
-        { state: 'checking_db', expectedProgress: 5 },
-        { state: 'awaiting_user_credentials', expectedProgress: 10 },
-        { state: 'creating_admin_user', expectedProgress: 20 },
-        { state: 'seeding_db', expectedProgress: 30 },
-        { state: 'setup_complete', expectedProgress: 100 },
-        { state: 'error', expectedProgress: -1 },
+        { state: "idle", expectedProgress: 0 },
+        { state: "checking_db", expectedProgress: 5 },
+        { state: "awaiting_user_credentials", expectedProgress: 10 },
+        { state: "creating_admin_user", expectedProgress: 20 },
+        { state: "seeding_db", expectedProgress: 30 },
+        { state: "setup_complete", expectedProgress: 100 },
+        { state: "error", expectedProgress: -1 },
       ];
 
       testCases.forEach(({ state, expectedProgress }) => {
@@ -422,33 +434,33 @@ describe('SetupService', () => {
     });
   });
 
-  describe('WebSocket Integration', () => {
-    it('should broadcast state updates on every state change', async () => {
+  describe("WebSocket Integration", () => {
+    it("should broadcast state updates on every state change", async () => {
       setupPostgresForEmptyDatabase();
-      
+
       service.startSetup();
-      await new Promise(resolve => setTimeout(resolve, 100));
-      
+      await new Promise((resolve) => setTimeout(resolve, 100));
+
       const broadcasts = getAllBroadcastCalls();
       expect(broadcasts.length).toBeGreaterThan(1);
-      
+
       // Should broadcast initial idle state and subsequent states
-      const statuses = broadcasts.map(b => b.status);
-      expect(statuses).toContain('checking_db');
-      expect(statuses).toContain('awaiting_user_credentials');
+      const statuses = broadcasts.map((b) => b.status);
+      expect(statuses).toContain("checking_db");
+      expect(statuses).toContain("awaiting_user_credentials");
     });
 
-    it('should not crash if WebSocket gateway is not set', () => {
+    it("should not crash if WebSocket gateway is not set", () => {
       const serviceWithoutWS = module.get<SetupService>(SetupService);
-      serviceWithoutWS['webSocketGateway'] = null;
-      
+      serviceWithoutWS["webSocketGateway"] = null;
+
       expect(() => serviceWithoutWS.startSetup()).not.toThrow();
     });
 
-    it('should include all required fields in broadcast messages', async () => {
+    it("should include all required fields in broadcast messages", async () => {
       service.startSetup();
-      await new Promise(resolve => setTimeout(resolve, 50));
-      
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
       const lastBroadcast = getLastBroadcastCall();
       expect(lastBroadcast).toMatchObject({
         status: expect.any(String),
@@ -460,38 +472,45 @@ describe('SetupService', () => {
     });
   });
 
-  describe('Credential Submission', () => {
+  describe("Credential Submission", () => {
     beforeEach(() => {
       setupPostgresForEmptyDatabase();
     });
 
-    it('should handle credential submission correctly', async () => {
+    it("should handle credential submission correctly", async () => {
       service.startSetup();
-      await new Promise(resolve => setTimeout(resolve, 50));
-      
-      service.submitCredentials('testuser', 'testuser@test.com', 'testpass123');
-      
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
+      service.submitCredentials("testuser", "testuser@test.com", "testpass123");
+
       // Check that credentials are processed
       const broadcasts = getAllBroadcastCalls();
-      const creatingUserBroadcast = broadcasts.find(b => b.status === 'creating_admin_user');
+      const creatingUserBroadcast = broadcasts.find(
+        (b) => b.status === "creating_admin_user",
+      );
       expect(creatingUserBroadcast).toBeTruthy();
     });
 
-    it('should simulate user creation with timeout', async () => {
+    it("should simulate user creation with timeout", async () => {
       service.startSetup();
-      await new Promise(resolve => setTimeout(resolve, 50));
-      
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
       const startTime = Date.now();
-      service.submitCredentials('testuser', 'testuser@test.com', 'testpass123');
-      
+      service.submitCredentials("testuser", "testuser@test.com", "testpass123");
+
       // Wait for user creation to complete
-      await new Promise(resolve => setTimeout(resolve, 1200));
-      
+      await new Promise((resolve) => setTimeout(resolve, 1200));
+
       const endTime = Date.now();
       expect(endTime - startTime).toBeGreaterThanOrEqual(1000); // Should take at least 1 second
-      
+
       const state = service.getSetupState();
-      expect(['seeding_db', 'building_caches', 'setup_complete', 'error']).toContain(state.status);
+      expect([
+        "seeding_db",
+        "building_caches",
+        "setup_complete",
+        "error",
+      ]).toContain(state.status);
     });
   });
 });

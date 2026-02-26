@@ -5,19 +5,19 @@ import {
   SubscribeMessage,
   WebSocketGateway,
   WebSocketServer,
-} from '@nestjs/websockets';
-import { Server, Socket } from 'socket.io';
-import { Logger } from '@nestjs/common';
-import { ClarityActions } from '@relica/websocket-contracts';
+} from "@nestjs/websockets";
+import { Server, Socket } from "socket.io";
+import { Logger } from "@nestjs/common";
+import { ClarityActions } from "@relica/websocket-contracts";
 
 // Handler imports
-import { DefinitionReadHandlers } from './handlers/definition/read.handlers';
-import { DefinitionWriteHandlers } from './handlers/definition/write.handlers';
-import { UtilityHandlers } from './handlers/utility.handlers';
+import { DefinitionReadHandlers } from "./handlers/definition/read.handlers";
+import { DefinitionWriteHandlers } from "./handlers/definition/write.handlers";
+import { UtilityHandlers } from "./handlers/utility.handlers";
 
 /**
  * Main WebSocket Gateway for Clarity2
- * 
+ *
  * Delegates all operations to specialized handlers organized by:
  * - Operation type (read/write)
  * - Knowledge order (definition/knowledge/requirements)
@@ -25,8 +25,8 @@ import { UtilityHandlers } from './handlers/utility.handlers';
  */
 @WebSocketGateway({ cors: true })
 export class EventsGateway
-  implements OnGatewayInit, OnGatewayConnection, OnGatewayDisconnect {
-  
+  implements OnGatewayInit, OnGatewayConnection, OnGatewayDisconnect
+{
   @WebSocketServer() server: Server;
   private readonly logger = new Logger(EventsGateway.name);
 
@@ -37,7 +37,7 @@ export class EventsGateway
   ) {}
 
   afterInit(server: Server) {
-    this.logger.log('WebSocket Gateway initialized');
+    this.logger.log("WebSocket Gateway initialized");
   }
 
   handleConnection(client: Socket) {
@@ -134,22 +134,22 @@ export class EventsGateway
 
   // ==================== UTILITY OPERATIONS ====================
 
-  @SubscribeMessage('health:check')
+  @SubscribeMessage("health:check")
   async healthCheck(client: Socket, message: any) {
     return this.utilityHandlers.handleHealthCheck(client, message);
   }
 
-  @SubscribeMessage('ping')
+  @SubscribeMessage("ping")
   async ping(client: Socket, message: any) {
     return this.utilityHandlers.handlePing(client, message);
   }
 
-  @SubscribeMessage('version')
+  @SubscribeMessage("version")
   async version(client: Socket, message: any) {
     return this.utilityHandlers.handleVersion(client, message);
   }
 
-  @SubscribeMessage('metrics')
+  @SubscribeMessage("metrics")
   async metrics(client: Socket, message: any) {
     return this.utilityHandlers.handleMetrics(client, message);
   }

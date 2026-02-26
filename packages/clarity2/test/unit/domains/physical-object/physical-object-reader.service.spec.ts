@@ -1,8 +1,8 @@
-import { Test, TestingModule } from '@nestjs/testing';
-import { PhysicalObjectReader } from '../../../../src/domains/physical-object/definition/physical-object.reader';
-import { ArchivistService } from '../../../../src/foundation/core/archivist/archivist.service';
+import { Test, TestingModule } from "@nestjs/testing";
+import { PhysicalObjectReader } from "../../../../src/domains/physical-object/definition/physical-object.reader";
+import { ArchivistService } from "../../../../src/foundation/core/archivist/archivist.service";
 
-describe('PhysicalObjectReader', () => {
+describe("PhysicalObjectReader", () => {
   let service: PhysicalObjectReader;
   let archivistService: jest.Mocked<ArchivistService>;
 
@@ -23,28 +23,30 @@ describe('PhysicalObjectReader', () => {
       ],
     }).compile();
 
-    service = module.get<PhysicalObjectReaderService>(PhysicalObjectReaderService);
+    service = module.get<PhysicalObjectReaderService>(
+      PhysicalObjectReaderService,
+    );
     archivistService = module.get(ArchivistService);
   });
 
-  it('should be defined', () => {
+  it("should be defined", () => {
     expect(service).toBeDefined();
   });
 
-  describe('getPhysicalObject', () => {
-    it('should retrieve a physical object by UID', async () => {
+  describe("getPhysicalObject", () => {
+    it("should retrieve a physical object by UID", async () => {
       const mockFacts = [
         {
           lh_object_uid: 123456,
           rel_type_uid: 5025, // is classified as
           rh_object_uid: 730044, // physical object
-          partial_definition: 'Car is a physical object',
+          partial_definition: "Car is a physical object",
         },
         {
           lh_object_uid: 123456,
           rel_type_uid: 5520, // has as aspect
           rh_object_uid: 789012,
-          partial_definition: 'Car has color red',
+          partial_definition: "Car has color red",
         },
       ];
 
@@ -55,57 +57,57 @@ describe('PhysicalObjectReader', () => {
       expect(archivistService.getRelatedFacts).toHaveBeenCalledWith(123456);
       expect(result).toBeDefined();
       expect(result.uid).toBe(123456);
-      expect(result.type).toBe('physical-object');
+      expect(result.type).toBe("physical-object");
       expect(result.aspects).toHaveLength(1);
     });
 
-    it('should handle physical object not found', async () => {
+    it("should handle physical object not found", async () => {
       archivistService.getRelatedFacts.mockResolvedValue([]);
 
       await expect(service.getPhysicalObject(999999)).rejects.toThrow(
-        'Physical object with UID 999999 not found'
+        "Physical object with UID 999999 not found",
       );
     });
   });
 
-  describe('searchPhysicalObjects', () => {
-    it('should search for physical objects by criteria', async () => {
+  describe("searchPhysicalObjects", () => {
+    it("should search for physical objects by criteria", async () => {
       const mockSearchResults = [
         {
           lh_object_uid: 123456,
-          lh_object_name: 'Car',
+          lh_object_name: "Car",
           rel_type_uid: 5025,
           rh_object_uid: 730044,
-          partial_definition: 'Car is a physical object',
+          partial_definition: "Car is a physical object",
         },
         {
           lh_object_uid: 234567,
-          lh_object_name: 'Truck',
+          lh_object_name: "Truck",
           rel_type_uid: 5025,
           rh_object_uid: 730044,
-          partial_definition: 'Truck is a physical object',
+          partial_definition: "Truck is a physical object",
         },
       ];
 
       archivistService.searchFacts.mockResolvedValue(mockSearchResults);
 
       const result = await service.searchPhysicalObjects({
-        name: 'vehicle',
-        category: 'transport',
+        name: "vehicle",
+        category: "transport",
       });
 
       expect(archivistService.searchFacts).toHaveBeenCalledWith({
         rh_object_uid: 730044, // physical object
-        partial_definition_contains: 'vehicle',
+        partial_definition_contains: "vehicle",
       });
       expect(result).toHaveLength(2);
-      expect(result[0].name).toBe('Car');
-      expect(result[1].name).toBe('Truck');
+      expect(result[0].name).toBe("Car");
+      expect(result[1].name).toBe("Truck");
     });
   });
 
-  describe('getPhysicalObjectHierarchy', () => {
-    it('should retrieve object hierarchy', async () => {
+  describe("getPhysicalObjectHierarchy", () => {
+    it("should retrieve object hierarchy", async () => {
       const mockHierarchyFacts = [
         {
           lh_object_uid: 123456,
@@ -129,8 +131,8 @@ describe('PhysicalObjectReader', () => {
     });
   });
 
-  describe('validatePhysicalObjectRelations', () => {
-    it('should validate object relationships', async () => {
+  describe("validatePhysicalObjectRelations", () => {
+    it("should validate object relationships", async () => {
       const mockRelations = [
         {
           lh_object_uid: 123456,

@@ -210,7 +210,7 @@ module.exports = {
       }
     },
 
-    // Knowledge Integrator frontend is served directly by nginx from
-    // packages/knowledge-integrator/dist/ (no PM2 process needed).
+    // Viewfinder frontend is served directly by nginx from
+    // packages/viewfinder/dist/ (no PM2 process needed).
   ]
 };

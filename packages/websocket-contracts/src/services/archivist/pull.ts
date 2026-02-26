@@ -8,6 +8,7 @@ import { BaseRequestSchema, BaseResponseSchema } from '../../base';
 export const PullFetchMessageSchema = z.object({
   rootUid: z.number(),
   spec: z.any(),
+  visibleCollections: z.array(z.number()),
 });
 
 export type PullFetchMessage = z.infer<typeof PullFetchMessageSchema>;

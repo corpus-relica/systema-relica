@@ -1,9 +1,9 @@
-import { Module } from '@nestjs/common';
-import { CoreModule } from '../../../foundation/core/core.module';
+import { Module } from "@nestjs/common";
+import { CoreModule } from "../../../foundation/core/core.module";
 
 /**
  * Role Individual Module
- * 
+ *
  * Stub module for consistency with four knowledge orders architecture.
  * Note: Roles are typically kinds (types) rather than individuals,
  * so this module exists primarily for architectural consistency.

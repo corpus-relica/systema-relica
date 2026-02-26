@@ -364,7 +364,6 @@ export class PushService {
         pathSegments: [field.key],
         factRefs,
         facts,
-        allocator,
         entityNames,
         classificationDraft: rootClassificationDraft,
         factMetadata,
@@ -590,7 +589,6 @@ export class PushService {
       pathSegments,
       factRefs,
       facts,
-      allocator,
       classificationDraft,
       entityNames,
       factMetadata,
@@ -800,7 +798,7 @@ export class PushService {
 
     const providedFactUid =
       typeof source._factUid === 'number' ? source._factUid : undefined;
-    const { factUid, wasExisting } = await resolveFactUid({
+    const { factUid } = await resolveFactUid({
       providedFactUid,
       factRefs,
       pathSegments: entrySegments,
@@ -1245,12 +1243,10 @@ export class PushService {
       // Currently uses deprecated reserveUID() which defaults to entity UIDs
       // Making this properly async would require refactoring the entire scaffold pipeline
       // See: docs/dev/uid-service-ambiguous-cases-analysis.md
-      let counter = 0;
       return {
         next: () => {
           // Synchronous wrapper - uses deprecated reserveUID for now
           // This is a temporary solution until scaffold can be made fully async
-          counter++;
           // We'll need to batch-allocate or refactor this in the future
           throw new Error(
             'Synchronous UID allocation via useUidService is deprecated. Use placeholder mode instead.',
@@ -1295,7 +1291,6 @@ interface ProcessRootFieldParams {
   pathSegments: string[];
   factRefs: Map<string, number>;
   facts: PushFactDraft[];
-  allocator: IdAllocator;
   entityNames: Map<number, string>;
   classificationDraft?: PushFactDraft;
   factMetadata: Map<number, FactRow>;

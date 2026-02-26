@@ -1,8 +1,11 @@
-import { Injectable } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
-import { User } from '../entities/user.entity';
-import * as bcrypt from 'bcrypt';
+import { Injectable } from "@nestjs/common";
+import { InjectRepository } from "@nestjs/typeorm";
+import { Repository } from "typeorm";
+import { User } from "../entities/user.entity";
+import { AccessToken } from "../entities/access-token.entity";
+import { RefreshToken } from "../entities/refresh-token.entity";
+import { UserSettings } from "../entities/user-settings.entity";
+import * as bcrypt from "bcrypt";
 
 @Injectable()
 export class UsersService {
@@ -35,19 +38,19 @@ export class UsersService {
     });
   }
 
-  async findAll(): Promise<Omit<User, 'password_hash'>[]> {
+  async findAll(): Promise<Omit<User, "password_hash">[]> {
     const users = await this.usersRepository.find({
       select: [
-        'id',
-        'username',
-        'email',
-        'first_name',
-        'last_name',
-        'created_at',
-        'updated_at',
-        'last_login',
-        'is_active',
-        'is_admin',
+        "id",
+        "username",
+        "email",
+        "first_name",
+        "last_name",
+        "created_at",
+        "updated_at",
+        "last_login",
+        "is_active",
+        "is_admin",
       ],
     });
     return users;
@@ -63,12 +66,12 @@ export class UsersService {
   }): Promise<User> {
     const saltRounds = 12;
     const password_hash = await bcrypt.hash(userData.password, saltRounds);
-    
+
     const user = this.usersRepository.create({
       ...userData,
       password_hash,
     });
-    
+
     return this.usersRepository.save(user);
   }
 
@@ -84,7 +87,12 @@ export class UsersService {
   }
 
   async delete(id: number): Promise<void> {
-    await this.usersRepository.delete(id);
+    await this.usersRepository.manager.transaction(async (manager) => {
+      await manager.delete(UserSettings, { user_id: id });
+      await manager.delete(AccessToken, { userId: id });
+      await manager.delete(RefreshToken, { userId: id });
+      await manager.delete(User, { id });
+    });
   }
 
   async verifyPassword(password: string, hash: string): Promise<boolean> {

@@ -1,5 +1,8 @@
 import { Injectable, Logger } from "@nestjs/common";
-import { ClaritySocketClient, ArchivistSocketClient } from "@relica/websocket-clients";
+import {
+  ClaritySocketClient,
+  ArchivistSocketClient,
+} from "@relica/websocket-clients";
 
 @Injectable()
 export class ModelService {
@@ -10,62 +13,75 @@ export class ModelService {
     private readonly archivistClient: ArchivistSocketClient,
   ) {}
 
-  async getModel(uid: number) {
+  async getModel(uid: number, visibleCollections: number[]) {
     try {
-      return await this.clarityClient.getModel(uid);
+      return await this.clarityClient.getModel(uid, visibleCollections);
     } catch (error) {
       this.logger.error(`Failed to get model for uid ${uid}:`, error);
       throw error;
     }
   }
 
-  async getKindModel(uid: number) {
+  async getKindModel(uid: number, visibleCollections: number[]) {
     try {
-      return await this.clarityClient.getKindModel(uid);
+      return await this.clarityClient.getKindModel(uid, visibleCollections);
     } catch (error) {
       this.logger.error(`Failed to get kind model for uid ${uid}:`, error);
       throw error;
     }
   }
 
-  async getIndividualModel(uid: number) {
+  async getIndividualModel(uid: number, visibleCollections: number[]) {
     try {
       this.logger.debug(`Retrieving individual model for UID: ${uid}`);
-      return await this.clarityClient.getIndividualModel(uid.toString());
+      return await this.clarityClient.getIndividualModel(uid.toString(), visibleCollections);
     } catch (error) {
-      this.logger.error(`Failed to get individual model for uid ${uid}:`, error);
+      this.logger.error(
+        `Failed to get individual model for uid ${uid}:`,
+        error,
+      );
       throw error;
     }
   }
 
-  async getClassifiedModels(uid: number) {
+  async getClassifiedModels(uid: number, visibleCollections: number[]) {
     try {
       this.logger.debug(`Retrieving classified models for kind UID: ${uid}`);
-      
-      const result = await this.clarityClient.getClassifiedModels(uid);
-      
+
+      const result = await this.clarityClient.getClassifiedModels(uid, visibleCollections);
+
       this.logger.debug(
-        `Retrieved ${result?.models?.length || 0} classified models for kind ${uid}`
+        `Retrieved ${result?.models?.length || 0} classified models for kind ${uid}`,
       );
-      
+
       return result;
     } catch (error) {
-      this.logger.error(`Failed to get classified models for uid ${uid}:`, error);
+      this.logger.error(
+        `Failed to get classified models for uid ${uid}:`,
+        error,
+      );
       throw error;
     }
   }
 
-  async getLocationInTimeModel(uid: number) {
+  async getLocationInTimeModel(uid: number, visibleCollections: number[]) {
     try {
-      this.logger.debug(`Retrieving location-in-time model for individual UID: ${uid}`);
-      
-      const result = await this.clarityClient.getLocationInTimeModel(uid);
-      
-      this.logger.debug(`Retrieved location-in-time model for individual ${uid}`);
-      
+      this.logger.debug(
+        `Retrieving location-in-time model for individual UID: ${uid}`,
+      );
+
+      const result = await this.clarityClient.getLocationInTimeModel(uid, visibleCollections);
+
+      this.logger.debug(
+        `Retrieved location-in-time model for individual ${uid}`,
+      );
+
       return result;
     } catch (error) {
-      this.logger.error(`Failed to get location-in-time model for uid ${uid}:`, error);
+      this.logger.error(
+        `Failed to get location-in-time model for uid ${uid}:`,
+        error,
+      );
       throw error;
     }
   }
@@ -73,11 +89,13 @@ export class ModelService {
   async previewModel(model: any) {
     try {
       this.logger.debug(`Previewing semantic model`);
-      
+
       const result = await this.clarityClient.previewModel(model);
-      
-      this.logger.debug(`Preview generated with ${result?.facts?.length || 0} facts`);
-      
+
+      this.logger.debug(
+        `Preview generated with ${result?.facts?.length || 0} facts`,
+      );
+
       return result;
     } catch (error) {
       this.logger.error(`Failed to preview model:`, error);
@@ -85,19 +103,23 @@ export class ModelService {
     }
   }
 
-  async fetchPull(rootUid: number, spec: any) {
+  async fetchPull(rootUid: number, spec: any, visibleCollections: number[]) {
     try {
       this.logger.debug(`Fetching pull result for UID ${rootUid}`);
 
       // Get the pull result from Clarity
-      const result = await this.clarityClient.fetchPull(rootUid, spec);
+      const result = await this.clarityClient.fetchPull(rootUid, spec, visibleCollections);
 
       // Add _taxonomy to the result by default (using specialization hierarchy)
       try {
-        const hierarchy = await this.archivistClient.getSpecializationHierarchy(rootUid);
+        const hierarchy =
+          await this.archivistClient.getSpecializationHierarchy(
+            rootUid,
+            visibleCollections,
+          );
 
         // Extract UIDs from concepts array (already ordered specific → general)
-        const taxonomy = hierarchy?.concepts?.map(c => c.uid) || [];
+        const taxonomy = hierarchy?.concepts?.map((c) => c.uid) || [];
 
         if (taxonomy.length > 0) {
           // Add _taxonomy to the result
@@ -107,19 +129,24 @@ export class ModelService {
             result.result._taxonomy = taxonomy;
           }
 
-          this.logger.debug(`Added taxonomy to pull result: ${taxonomy.join(' → ')}`);
+          this.logger.debug(
+            `Added taxonomy to pull result: ${taxonomy.join(" → ")}`,
+          );
         }
       } catch (taxonomyError) {
         // If taxonomy fetch fails, log warning but don't fail the whole request
         this.logger.warn(
           `Failed to fetch taxonomy for pull result (uid: ${rootUid}):`,
-          taxonomyError
+          taxonomyError,
         );
       }
 
       return result;
     } catch (error) {
-      this.logger.error(`Failed to fetch pull result for uid ${rootUid}:`, error);
+      this.logger.error(
+        `Failed to fetch pull result for uid ${rootUid}:`,
+        error,
+      );
       throw error;
     }
   }

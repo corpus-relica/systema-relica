@@ -9,31 +9,33 @@ export class SearchService {
 
   async searchText(
     searchTerm: string,
+    visibleCollections: number[],
     collectionUID?: number,
     limit?: number,
     offset?: number,
-    filter?: string
+    filter?: string,
   ) {
     try {
       return await this.archivistClient.searchText(
         searchTerm,
+        visibleCollections,
         collectionUID,
         limit,
         offset,
-        filter
+        filter,
       );
     } catch (error) {
       this.logger.error(
         `Failed to search text for term '${searchTerm}':`,
-        error
+        error,
       );
       throw error;
     }
   }
 
-  async searchUid(uid: string) {
+  async searchUid(uid: string, visibleCollections: number[]) {
     try {
-      return await this.archivistClient.searchUid(uid);
+      return await this.archivistClient.searchUid(uid, visibleCollections);
     } catch (error) {
       this.logger.error(`Failed to search for UID '${uid}':`, error);
       throw error;

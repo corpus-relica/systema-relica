@@ -96,7 +96,11 @@ export interface IndividualOccurrence extends IndividualEntity {
   // Add individual occurrence properties here
   // location_in_time is a single UID or null for frontend compatibility
   // (internally may be stored as array but exposed as single value)
-  location_in_time?: number | IndividualPointInTime | IndividualPeriodOfTime | null;
+  location_in_time?:
+    | number
+    | IndividualPointInTime
+    | IndividualPeriodOfTime
+    | null;
   involved?: Array<number | IndividualPhysicalObject>;
 }
 

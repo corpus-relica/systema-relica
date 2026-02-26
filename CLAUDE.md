@@ -4,16 +4,25 @@ This document provides essential orientation for Claude development sessions. Fo
 
 ## Project Identity & Mission
 
-Relica is semantic modeling platform that enables applications to maintain persistent, relationship-aware representations of complex information. Built on Gellish Ontological Modelling Language, it provides an extensible framework of semantic primitives for meaning expression and interpretation.
+Relica is a semantic modeling platform that enables applications to maintain persistent, relationship-aware representations of complex information. Built on Gellish Ontological Modelling Language, it provides an extensible framework of semantic primitives for meaning expression and interpretation.
 
 ### Core Philosophy
+
 - **Distributed but Coherent**: Microservices that feel like a unified system
-- **Type-Safe by Default**: Contracts and schemas prevent runtime surprises  
+- **Type-Safe by Default**: Contracts and schemas prevent runtime surprises
 - **Real-time First**: Live updates and collaborative features are core, not afterthoughts
 - **AI-Augmented**: Intelligence woven throughout, not bolted on
 - **Developer Experience**: Tools and patterns that make complex things simple
 
+### Development Philosophy
+
+1. **Velocity with technical soundness** - Move fast without breaking architecture
+2. **Module boundaries matter** - Respect Archivist/Clarity2/Aperture separation
+3. **Semantic consistency** - Follow Gellish methodology and OSM patterns
+4. **Pre-release stance** - No backward compatibility concerns unless the operator explicitly indicates otherwise. Each PR should advance demonstrable capabilities.
+
 ### GitHub Repository Details
+
 - Organization/Repo Name: `corpus-relica/systema-relica`
 
 ## Architecture Overview
@@ -24,26 +33,47 @@ For comprehensive service architecture including dependency diagrams, data flow 
 
 ### Service Mental Models (Quick Reference)
 
-| Service | Port | Mental Model | Core Responsibility |
-|---------|------|--------------|-------------------|
-| **Portal** | 2204 | "The Gateway" | API gateway & auth orchestration |
-| **Archivist** | 3000 | "The Librarian" | Knowledge graph & data persistence |
-| **Clarity** | 3001 | "The Semantic Layer" | Object Semantic Mapper |
-| **Aperture** | 3003 | "The Working Memory" | Environment management |
-| **Shutter** | 3004 | "The Gatekeeper" | Authentication & authorization |
-| **Prism** | 3005 | "The System Initializer" | System setup & health monitoring |
-| **NOUS** | 3006 | "The Brain" | AI/ML inference & reasoning |
+| Service | Port | Emoji | Mental Model | Core Responsibility |
+|---------|------|-------|--------------|-------------------|
+| **Portal** | 2204 | :globe_with_meridians: | "The Gateway" | API gateway & auth orchestration |
+| **Archivist** | 3000 | :books: | "The Librarian" | Knowledge graph & data persistence (PostgreSQL + Redis) |
+| **Clarity2** | 3001 | :mag: | "The Domains-First Semantic Layer" | Object Semantic Mapper |
+| **Aperture** | 3003 | :telescope: | "The Working Memory" | Environment & working memory management |
+| **Shutter** | 3004 | :closed_lock_with_key: | "The Gatekeeper" | Authentication & authorization |
+| **Prism** | 3005 | :gem: | "The System Initializer" | System setup & health monitoring |
+| **NOUS** | 3006 | :brain: | "The Brain" | AI/ML inference & reasoning |
+| **Viewfinder** | - | :tv: | "The Admin UI" | Knowledge-integrator frontend |
+
+### Supporting Packages
+
+| Package | Description |
+|---------|-------------|
+| `websocket-contracts` | Shared WebSocket API contracts and types |
+| `websocket-clients` | Service WebSocket client wrappers |
+| `types` | Shared TypeScript types |
+| `constants` | Shared constants |
+| `dataplex` | Database initialization and seed scripts |
+| `binary-fact-ui` | UI components for binary fact display |
+| `fact-search-ui` | UI components for fact search |
+| `3d-graph-ui` | 3D graph visualization components |
 
 ### Technology Zones
 
 **TypeScript Zone** (Primary): `/packages` - NestJS services, React frontend, shared contracts
 **Python Zone** (AI Specialized): `/packages_py` - NOUS service with LangChain/LangGraph
 
+## Key Semantic Concepts
+
+- **Object Semantic Mapping (OSM)**: How we map domain objects to the semantic graph. Core pattern: Domain Object -> Semantic Graph Mapping (identify entity types, map to Gellish concepts, create fact triples, ensure bidirectional traversal).
+- **Gellish Methodology**: Our semantic foundation - a formal ontology approach providing the vocabulary and grammar for expressing meaning.
+- **Fact Triples**: Subject-Predicate-Object relationships stored in PostgreSQL. The fundamental unit of knowledge representation.
+- **Bidirectional Semantic Transformation**: Core Relica capability - converting between domain objects and semantic graph representations in both directions.
+
 ## Development Patterns & Conventions
 
 ### Core Patterns
 
-**🎯 Contract-First Communication**: All inter-service communication uses shared contracts from `@relica/websocket-contracts`. See @packages/websocket-contracts/README.md for API specifications.
+**Contract-First Communication**: All inter-service communication uses shared contracts from `@relica/websocket-contracts`. See @packages/websocket-contracts/README.md for API specifications.
 
 **Service Ownership**: Each service owns its domain data and exposes it via well-defined APIs. No shared mutable state between services.
 
@@ -51,10 +81,17 @@ For comprehensive service architecture including dependency diagrams, data flow 
 
 ### Key Architectural Decisions
 
-- **Data Flow**: `Frontend → Portal → [Service] → Database` with WebSocket updates to connected clients
-- **Authentication Flow**: `Client → Portal → Shutter (validate) → [Business Service]`  
+- **Data Flow**: `Frontend -> Portal -> [Service] -> Database` with WebSocket updates to connected clients
+- **Authentication Flow**: `Client -> Portal -> Shutter (validate) -> Portal mints enriched JWT with scope claims -> [Business Service]`
 - **Error Handling**: Standardized error responses with graceful degradation
 - **State Management**: Domain-specific state ownership with no cross-service state sharing
+
+**Module Integration Pattern:**
+```
+Portal (API) -> Clarity2 (OSM) -> Archivist (Storage)
+          |
+       NOUS (Intelligence)
+```
 
 For detailed patterns, service-specific implementation details, and integration examples, see individual service documentation:
 - @packages/[service]/AODF.md - Service-specific patterns and development guidance
@@ -64,7 +101,7 @@ For detailed patterns, service-specific implementation details, and integration 
 ### Package Structure Standards
 - **TypeScript Services**: `packages/[service]/` - Standard NestJS structure with domain-driven organization
 - **Shared Libraries**: `packages/websocket-contracts/` (API contracts), `packages/types/` (shared types), `packages/websocket-clients/` (service clients)
-- **Frontend**: `packages/knowledge-integrator/` - React/Vite application with component-based architecture
+- **Frontend**: `packages/viewfinder/` - React/Vite application with component-based architecture
 - **Python Services**: `packages_py/[service]/` - Python-specific structure for AI/ML services
 
 Each service follows consistent patterns for entry points (`src/main.ts`), domain organization, and WebSocket handlers. See @SERVICE_DOCUMENTATION_INDEX.md for service-specific file structure details.
@@ -72,7 +109,14 @@ Each service follows consistent patterns for entry points (`src/main.ts`), domai
 ## Development Workflow Patterns
 
 ### Standard Development Flow
-1. **Define Contracts** → 2. **Implement Service Logic** → 3. **Update Frontend** → 4. **Test Integration**
+1. **Define Contracts** -> 2. **Implement Service Logic** -> 3. **Update Frontend** -> 4. **Test Integration**
+
+### Workflow Conventions
+
+- **Issues**: Linear (issue numbers referenced as `#NUM`)
+- **Branches**: `{NUM}-{description}` from `develop-ts` (e.g., `517-enforce-collection-scoping-default-deny`)
+- **PRs**: Target `develop-ts` (main integration branch)
+- **Commits**: Conventional commits with module emoji + change type emoji (see Commit Message Format below)
 
 ### Common Tasks
 - **Adding Features**: Start with WebSocket contracts, implement in target service, update frontend
@@ -83,7 +127,47 @@ For detailed workflows, debugging guides, and service-specific development patte
 - @SERVICE_DEPENDENCY_DIAGRAMS.md - Service interaction patterns and debugging guidance
 - @packages/[service]/AODF.md - Service-specific development and troubleshooting patterns
 
-## 🛠️ Standard Development Commands
+## Commit Message Format
+
+```
+{module emoji}{change type emoji} {type}({scope}): {description}
+
+{optional body explaining what and why}
+```
+
+**Module Emojis:**
+- :books: archivist
+- :mag: clarity2
+- :telescope: aperture
+- :gem: prism
+- :closed_lock_with_key: shutter
+- :globe_with_meridians: portal
+- :brain: nous
+- :tv: viewfinder / knowledge-integrator
+
+**Change Type Emojis:**
+- :sparkles: feat (new feature)
+- :bug: fix (bug fix)
+- :memo: docs (documentation)
+- :lipstick: style (formatting)
+- :recycle: refactor (code refactoring)
+- :zap: perf (performance)
+- :white_check_mark: test (tests)
+- :wrench: chore (tooling, config)
+
+**Examples:**
+```
+:books::sparkles: feat(archivist): Add batch fact persistence
+
+Implements efficient batch processing for fact triples to reduce
+database round trips.
+```
+
+```
+:globe_with_meridians::bug: fix(portal): enforce REST collection scoping
+```
+
+## Standard Development Commands
 
 ### Essential Daily Commands
 ```bash
@@ -108,18 +192,18 @@ yarn workspace @relica/[service] test
 ```
 
 ### Development Workflows
-**Start Session**: `git pull` → `yarn build` → `yarn type-check` → `yarn start:dev`
-**Before Commit**: `yarn build` → `yarn type-check` → `yarn lint` → `yarn test`
+**Start Session**: `git pull` -> `yarn build` -> `yarn type-check` -> `yarn start:dev`
+**Before Commit**: `yarn build` -> `yarn type-check` -> `yarn lint` -> `yarn test`
 
 ## Configuration & Environment
 
 ### Key Patterns
 - **Environment Variables**: Central `.env` file, service-specific ports (`[SERVICE]_PORT`)
 - **Docker Networking**: Database containers (postgres, redis) on shared network; services run locally
-- **Database Access**: PostgreSQL (users/state), Neo4j (knowledge graph), Redis (caching)
+- **Database Access**: PostgreSQL (knowledge graph + users/state), Redis (caching)
 
 ### Security & Testing
-- **Authentication**: Portal → Shutter → JWT validation flow
+- **Authentication**: Portal -> Shutter -> JWT validation flow (Portal enriches tokens with scope claims)
 - **Testing Strategy**: Unit (isolated), Integration (service-to-service), Contract (schema validation), E2E (full workflows)
 
 ## Quick Decision Framework
@@ -129,11 +213,25 @@ yarn workspace @relica/[service] test
 | New API endpoint | Define WebSocket contract first |
 | Real-time updates | WebSocket event emission |
 | Relational data | PostgreSQL via Archivist |
-| Graph data | Neo4j via Archivist |
+| Graph/semantic data | PostgreSQL via Archivist |
 | Caching | Redis with expiration strategies |
-| Media/file processing | Route through Aperture |
+| Environment/working memory | Route through Aperture |
 | AI/ML inference | Route through NOUS |
-| Authentication | Portal → Shutter flow |
+| Authentication | Portal -> Shutter flow |
+
+## Quality Standards
+
+- **Semantic correctness** - Fact triples must be valid
+- **Module boundaries** - Don't cross concerns inappropriately
+- **API contracts** - Breaking changes need coordination
+- **Documentation** - Complex semantic patterns need explanation
+
+### Never
+
+- Don't mix module concerns in a single PR
+- Don't break semantic model consistency
+- Don't commit without testing core functionality
+- Don't push directly to `develop-ts` (always PR)
 
 ## Troubleshooting Quick Reference
 
@@ -149,14 +247,18 @@ For detailed troubleshooting, see service-specific AODF documentation.
 ## Future Claude: Start Here
 
 1. **Read this document** - Get the mental model and key patterns
-2. **Check `CLAUDE.local.md`** - Session-specific context  
+2. **Check `CLAUDE.local.md`** - Session-specific context
 3. **Consult documentation**: @SERVICE_DOCUMENTATION_INDEX.md for service details, @SERVICE_DEPENDENCY_DIAGRAMS.md for architecture
 4. **Review contracts**: @packages/websocket-contracts/README.md for current APIs
 5. **Check recent commits** - Understand recent changes
 
 ### Documentation Quick Access
 - **Service Details**: @packages/[service]/AODF.md - Implementation patterns, troubleshooting, development context
-- **Architecture**: @SERVICE_DEPENDENCY_DIAGRAMS.md - Service relationships, data flow, startup sequences  
+- **Architecture**: @SERVICE_DEPENDENCY_DIAGRAMS.md - Service relationships, data flow, startup sequences
 - **Central Registry**: @SERVICE_DOCUMENTATION_INDEX.md - Complete service overview and quick lookup
 
 **When in doubt**: Follow existing patterns, use shared contracts, consult service-specific AODF documentation. This codebase rewards consistency over creativity in architecture.
+
+## Escapement Settings
+
+- **context-path**: ../systema-relica-ctx

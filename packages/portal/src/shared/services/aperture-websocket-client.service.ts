@@ -16,79 +16,60 @@ export class ApertureWebSocketClientService implements OnModuleInit {
     // Set up event forwarding from Aperture to Portal
     this.apertureClient.on(ApertureEvents.LOADED_FACTS, (payload) => {
       this.logger.debug(`Received aperture.facts/loaded event`);
-      if (!this.portalGateway) {
-        this.logger.warn("PortalGateway not set, cannot forward event");
-        return;
-      }
-      // Forward event directly to frontend clients
-      this.portalGateway.server.emit(PortalSystemEvents.LOADED_FACTS, {
-        payload,
-      });
+      this.forwardToEnvironmentRoom(PortalSystemEvents.LOADED_FACTS, payload);
     });
 
     this.apertureClient.on(ApertureEvents.UNLOADED_FACTS, (payload) => {
       this.logger.debug(`Received aperture.facts/unloaded event`);
-      if (!this.portalGateway) {
-        this.logger.warn("PortalGateway not set, cannot forward event");
-        return;
-      }
-      // Forward event directly to frontend clients
-      this.portalGateway.server.emit(PortalSystemEvents.UNLOADED_FACTS, {
-        payload,
-      });
+      this.forwardToEnvironmentRoom(PortalSystemEvents.UNLOADED_FACTS, payload);
     });
 
     this.apertureClient.on(ApertureEvents.ENTITY_SELECTED, (payload) => {
       this.logger.debug(`Received entity selected event`, payload);
-      if (!this.portalGateway) {
-        this.logger.warn("PortalGateway not set, cannot forward event");
-        return;
-      }
-      // Forward event directly to frontend clients
-      this.portalGateway.server.emit(PortalSystemEvents.SELECTED_ENTITY, {
+      this.forwardToEnvironmentRoom(
+        PortalSystemEvents.SELECTED_ENTITY,
         payload,
-      });
+      );
     });
 
     this.apertureClient.on(ApertureEvents.ENTITY_DESELECTED, (payload) => {
       this.logger.debug(`Received entity deselected event`);
-      if (!this.portalGateway) {
-        this.logger.warn("PortalGateway not set, cannot forward event");
-        return;
-      }
-      // Forward event directly to frontend clients
-      this.portalGateway.server.emit(PortalSystemEvents.SELECTED_NONE, {
-        payload,
-      });
+      this.forwardToEnvironmentRoom(PortalSystemEvents.SELECTED_NONE, payload);
     });
 
     this.apertureClient.on(ApertureEvents.FACT_SELECTED, (payload) => {
       this.logger.debug(`Received fact selected event`, payload);
-      if (!this.portalGateway) {
-        this.logger.warn("PortalGateway not set, cannot forward event");
-        return;
-      }
-      // Forward event directly to frontend clients
-      this.portalGateway.server.emit(PortalSystemEvents.SELECTED_FACT, {
-        payload,
-      });
+      this.forwardToEnvironmentRoom(PortalSystemEvents.SELECTED_FACT, payload);
     });
 
     this.apertureClient.on(ApertureEvents.FACT_DESELECTED, (payload) => {
       this.logger.debug(`Received fact deselected event`);
-      if (!this.portalGateway) {
-        this.logger.warn("PortalGateway not set, cannot forward event");
-        return;
-      }
-      // Forward event directly to frontend clients
-      this.portalGateway.server.emit(PortalSystemEvents.DESELECTED_FACT, {
+      this.forwardToEnvironmentRoom(
+        PortalSystemEvents.DESELECTED_FACT,
         payload,
-      });
+      );
     });
   }
 
   setPortalGateway(gateway: any) {
     this.portalGateway = gateway;
+  }
+
+  private forwardToEnvironmentRoom(event: string, payload: any) {
+    if (!this.portalGateway) {
+      this.logger.warn("PortalGateway not set, cannot forward event");
+      return;
+    }
+    const environmentId = payload?.environmentId;
+    if (!environmentId) {
+      this.logger.warn(
+        `No environmentId in payload for ${event}, skipping forward`,
+      );
+      return;
+    }
+    this.portalGateway.server
+      .to(`env:${environmentId}`)
+      .emit(event, { payload });
   }
 
   // private setupBroadcastListener() {
@@ -106,11 +87,11 @@ export class ApertureWebSocketClientService implements OnModuleInit {
   // Delegate all methods to the shared ApertureSocketClient
   async getEnvironment(
     userId: number,
-    environmentId: number = undefined,
+    environmentId?: string,
   ): Promise<any> {
     const result = await this.apertureClient.getEnvironment(
       userId.toString(),
-      environmentId?.toString(),
+      environmentId,
     );
     if (!result.success && result.error) {
       throw new Error(result.error.message || "Failed to get environment");
@@ -146,7 +127,7 @@ export class ApertureWebSocketClientService implements OnModuleInit {
 
   async selectEntity(
     userId: number,
-    environmentId: string = "1",
+    environmentId: string,
     uid: number,
   ): Promise<any> {
     const result = await this.apertureClient.selectEntity(
@@ -162,7 +143,7 @@ export class ApertureWebSocketClientService implements OnModuleInit {
 
   async selectFact(
     userId: number,
-    environmentId: string = "1",
+    environmentId: string,
     uid: number,
   ): Promise<any> {
     const result = await this.apertureClient.selectFact(
@@ -176,7 +157,7 @@ export class ApertureWebSocketClientService implements OnModuleInit {
     return result.data || result;
   }
 
-  async selectNone(userId: number, environmentId: string = "1"): Promise<any> {
+  async selectNone(userId: number, environmentId: string): Promise<any> {
     const result = await this.apertureClient.deselectEntity(
       userId.toString(),
       environmentId,
@@ -206,10 +187,16 @@ export class ApertureWebSocketClientService implements OnModuleInit {
     return result.data || result;
   }
 
-  async loadSpecializationHierarchy(uid: string, userId: string): Promise<any> {
+  async loadSpecializationHierarchy(
+    uid: string,
+    userId: string,
+    visibleCollections?: number[],
+  ): Promise<any> {
     const result = await this.apertureClient.loadSpecializationHierarchy(
       Number(userId),
       Number(uid),
+      undefined,
+      visibleCollections,
     );
     if (!result.success && result.error) {
       throw new Error(
@@ -225,7 +212,7 @@ export class ApertureWebSocketClientService implements OnModuleInit {
   ): Promise<any> {
     const result = await this.apertureClient.clearEnvironment(
       userId,
-      environmentId || "1",
+      environmentId,
     );
     if (!result.success && result.error) {
       throw new Error(
@@ -239,11 +226,13 @@ export class ApertureWebSocketClientService implements OnModuleInit {
     userId: number,
     environmentId: string,
     uid: number,
+    visibleCollections?: number[],
   ): Promise<any> {
     const result = await this.apertureClient.loadAllRelatedFacts(
       Number(userId),
       environmentId,
       Number(uid),
+      visibleCollections,
     );
     if (!result.success && result.error) {
       throw new Error(result.error.message || "Failed to load related facts");
@@ -255,11 +244,13 @@ export class ApertureWebSocketClientService implements OnModuleInit {
     userId: number,
     uid: number,
     environmentId?: number,
+    visibleCollections?: number[],
   ): Promise<any> {
     const result = await this.apertureClient.loadEntity(
       userId,
       uid,
       environmentId,
+      visibleCollections,
     );
     if (!result.success && result.error) {
       throw new Error(result.error.message || "Failed to load entity");
@@ -287,11 +278,13 @@ export class ApertureWebSocketClientService implements OnModuleInit {
     userId: number,
     uid: number,
     environmentId: string,
+    visibleCollections?: number[],
   ): Promise<any> {
     const result = await this.apertureClient.loadSubtypesCone(
       userId,
       uid,
       environmentId,
+      visibleCollections,
     );
     if (!result.success && result.error) {
       throw new Error(result.error.message || "Failed to load subtypes cone");
@@ -303,11 +296,13 @@ export class ApertureWebSocketClientService implements OnModuleInit {
     userId: number,
     uid: number,
     environmentId?: number,
+    visibleCollections?: number[],
   ): Promise<any> {
     const result = await this.apertureClient.unloadSubtypesCone(
       userId,
       uid,
       environmentId,
+      visibleCollections,
     );
     if (!result.success && result.error) {
       throw new Error(result.error.message || "Failed to unload subtypes cone");
@@ -319,11 +314,13 @@ export class ApertureWebSocketClientService implements OnModuleInit {
     userId: number,
     uids: number[],
     environmentId?: string,
+    visibleCollections?: number[],
   ): Promise<any> {
     const result = await this.apertureClient.loadMultipleEntities(
       userId,
       uids,
       environmentId,
+      visibleCollections,
     );
     if (!result.success && result.error) {
       throw new Error(

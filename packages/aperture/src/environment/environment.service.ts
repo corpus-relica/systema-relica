@@ -171,6 +171,7 @@ export class EnvironmentService {
     userId: number,
     uid: number,
     environmentId?: number,
+    visibleCollections: number[] = [],
   ): Promise<{
     success: boolean;
     facts?: any[];
@@ -192,7 +193,7 @@ export class EnvironmentService {
       // Call Archivist to get specialization hierarchy facts
       // This would typically call a method like getSubtypesCone or similar
       // For now, we'll use a placeholder that matches the expected pattern
-      const facts = await this.archivistClient.getSubtypesCone(uid);
+      const facts = await this.archivistClient.getSubtypesCone(uid, visibleCollections);
 
       // Add the facts to the environment
       const updatedEnvironment = await this.addFacts(
@@ -218,6 +219,7 @@ export class EnvironmentService {
     userId: number,
     environmentId: string,
     uid: number,
+    visibleCollections?: number[],
   ): Promise<{
     success: boolean;
     facts?: any[];
@@ -226,7 +228,10 @@ export class EnvironmentService {
   }> {
     try {
       console.log("EnvironmentService.loadAllRelatedFacts", uid);
-      const result = await this.archivistClient.getAllRelated(uid);
+      const result = await this.archivistClient.getAllRelated(
+        uid,
+        visibleCollections,
+      );
       const environment = await this.findOne(environmentId, userId.toString());
       const oldFacts = environment.facts;
       const facts = result;

@@ -15,16 +15,16 @@ export const RELATION_RELATION_UIDS = {
 
 // Model type identifiers
 export const RELATION_MODEL_TYPES = {
-  KIND_OF_RELATION: 'kind-of-relation',
-  INDIVIDUAL_RELATION: 'individual-relation',
-  RELATION: 'relation',
+  KIND_OF_RELATION: "kind-of-relation",
+  INDIVIDUAL_RELATION: "individual-relation",
+  RELATION: "relation",
 } as const;
 
 // Default values
 export const RELATION_DEFAULTS = {
   COLLECTION_UID: 500001,
-  COLLECTION_NAME: 'Generated Relations',
-  LANGUAGE_UID: '910036', // English
-  APPROVAL_STATUS: 'proposed',
+  COLLECTION_NAME: "Generated Relations",
+  LANGUAGE_UID: "910036", // English
+  APPROVAL_STATUS: "proposed",
   START_UID: 9000000, // High number for new entities
 } as const;

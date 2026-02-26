@@ -1,9 +1,9 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { ArchivistService } from '../../../foundation/core/archivist/archivist.service';
+import { Injectable, Logger } from "@nestjs/common";
+import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
 
 /**
  * NameReader - Orchestrates name retrieval operations
- * 
+ *
  * This service handles the extraction of entity names from definitive facts.
  * It provides both single and batch name retrieval capabilities.
  */
@@ -16,26 +16,26 @@ export class NameReader {
   /**
    * Get name for a single entity UID
    */
-  async getName(uid: number): Promise<{ uid: number; name: string }> {
-    if (!uid || typeof uid !== 'number') {
-      throw new Error('Valid UID is required');
+  async getName(uid: number, visibleCollections: number[]): Promise<{ uid: number; name: string }> {
+    if (!uid || typeof uid !== "number") {
+      throw new Error("Valid UID is required");
     }
 
     this.logger.debug(`Getting name for UID: ${uid}`);
 
     try {
-      const response = await this.archivistService.getDefinitiveFacts(uid);
-      
+      const response = await this.archivistService.getDefinitiveFacts(uid, visibleCollections);
+
       if (!response || response.length === 0) {
         return { uid, name: `Entity ${uid}` };
       }
 
       // Extract name from the definitive facts
       const facts = Array.isArray(response) ? response : [response];
-      
+
       // Look for lh_object_name in any fact
       for (const fact of facts) {
-        if (fact.lh_object_name && fact.lh_object_name.trim() !== '') {
+        if (fact.lh_object_name && fact.lh_object_name.trim() !== "") {
           return { uid, name: fact.lh_object_name };
         }
       }
@@ -50,28 +50,36 @@ export class NameReader {
   /**
    * Get names for multiple entity UIDs
    */
-  async getNameBatch(uids: number[]): Promise<{ names: { uid: number; name: string }[] }> {
+  async getNameBatch(
+    uids: number[],
+    visibleCollections: number[],
+  ): Promise<{ names: { uid: number; name: string }[] }> {
     if (!Array.isArray(uids) || uids.length === 0) {
-      throw new Error('Valid UIDs array is required');
+      throw new Error("Valid UIDs array is required");
     }
 
     // Validate all UIDs are numbers
-    const validUIDs = uids.filter(uid => typeof uid === 'number' && !isNaN(uid));
+    const validUIDs = uids.filter(
+      (uid) => typeof uid === "number" && !isNaN(uid),
+    );
     if (validUIDs.length !== uids.length) {
-      throw new Error('All UIDs must be valid numbers');
+      throw new Error("All UIDs must be valid numbers");
     }
 
     this.logger.debug(`Getting names for ${uids.length} UIDs`);
 
     try {
       // Use the new batch endpoint from Archivist
-      const response = await this.archivistService.getDefinitiveFactsBatch(validUIDs);
-      
+      const response =
+        await this.archivistService.getDefinitiveFactsBatch(validUIDs, visibleCollections);
+
       if (!response) {
         // Fallback to individual calls if batch fails
-        this.logger.warn('Batch request failed, falling back to individual calls');
+        this.logger.warn(
+          "Batch request failed, falling back to individual calls",
+        );
         const results = await Promise.all(
-          validUIDs.map(async (uid) => this.getName(uid))
+          validUIDs.map(async (uid) => this.getName(uid, visibleCollections)),
         );
         return { names: results };
       }
@@ -81,32 +89,39 @@ export class NameReader {
       const nameResults: { uid: number; name: string }[] = [];
 
       for (const uid of validUIDs) {
-        const batchResult = batchResults.find(result => result.uid === uid);
-        
-        if (!batchResult || !batchResult.facts || batchResult.facts.length === 0) {
+        const batchResult = batchResults.find((result) => result.uid === uid);
+
+        if (
+          !batchResult ||
+          !batchResult.facts ||
+          batchResult.facts.length === 0
+        ) {
           nameResults.push({ uid, name: `Entity ${uid}` });
           continue;
         }
 
         // Extract lh_object_name from facts
         let extractedName = `Entity ${uid}`;
-        
+
         for (const fact of batchResult.facts) {
-          if (fact.lh_object_name && fact.lh_object_name.trim() !== '') {
+          if (fact.lh_object_name && fact.lh_object_name.trim() !== "") {
             extractedName = fact.lh_object_name;
             break;
           }
         }
-        
+
         nameResults.push({ uid, name: extractedName });
       }
 
       return { names: nameResults };
     } catch (error) {
       this.logger.error(`Failed to get names for UIDs: ${uids}`, error);
-      
+
       // Return fallback names
-      const fallbackNames = validUIDs.map(uid => ({ uid, name: `Entity ${uid}` }));
+      const fallbackNames = validUIDs.map((uid) => ({
+        uid,
+        name: `Entity ${uid}`,
+      }));
       return { names: fallbackNames };
     }
   }

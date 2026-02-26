@@ -24,11 +24,11 @@ export class ValidationService {
     let kind_uid;
     if (type === 'individual') {
       const classFact =
-        await this.gellishBaseService.getClassificationFact(entity_uid);
+        await this.gellishBaseService._getClassificationFactInternal(entity_uid);
       kind_uid = classFact[0].rh_object_uid;
     } else if (type === 'qualification') {
       const qualFact =
-        await this.gellishBaseService.getQualificationFact(entity_uid);
+        await this.gellishBaseService._getQualificationFactInternal(entity_uid);
       kind_uid = qualFact[0].rh_object_uid;
     } else {
       kind_uid = entity_uid;
@@ -45,13 +45,13 @@ export class ValidationService {
     );
     let idx = 0;
     while (idx < possibleRolePlayers.length) {
-      const rp_name = possibleRolePlayers[idx].lh_object_name;
+      const _rp_name = possibleRolePlayers[idx].lh_object_name;
       const rp_uid = possibleRolePlayers[idx].lh_object_uid;
       if (rp_uid === ANYTHING || rp_uid === kind_uid) {
         return true;
       }
       const sh =
-        await this.gellishBaseService.getSpecializationHierarchy(kind_uid);
+        await this.gellishBaseService._getSpecializationHierarchyInternal(kind_uid);
       const isSubtypeOfRolePlayer = sh.facts.reduce((memo, fact) => {
         return memo || fact.rh_object_uid === rp_uid;
       }, false);
@@ -138,7 +138,7 @@ export class ValidationService {
       rel_type_name,
       valid_ctx_uid,
       valid_ctx_name,
-      reference,
+      _reference,
     } = fact;
     console.log('simpleValidateBinaryFact:');
     console.log(fact);
@@ -312,7 +312,7 @@ export class ValidationService {
     console.log('parseInt(rel_type_uid):', parseInt(rel_type_uid) === 1225);
 
     // Special handling for date entities and unknown UIDs in role validation
-    let foo, bar;
+    let foo;
     if (isDateUID && parseInt(rel_type_uid) === 1225) {
       // For date entities being classified as dates, skip role validation
       // Date entities can play the role of "classified individual thing" by definition
@@ -333,7 +333,10 @@ export class ValidationService {
       : '';
 
     console.log('foo:', foo);
-    bar = await this.canPlayRoleP(parseInt(rh_object_uid), role2.rh_object_uid);
+    const bar = await this.canPlayRoleP(
+      parseInt(rh_object_uid),
+      role2.rh_object_uid,
+    );
     console.log('bar:', bar);
     message += !bar
       ? `(${rh_object_name}) can't play role2 (${role2.rh_object_name}) of relation (${rel_type_name}).`
@@ -351,7 +354,7 @@ export class ValidationService {
     // Call the getClassificationFact function with indvUID as an argument.
     // This function is awaited, meaning execution will pause until the Promise it returns is resolved.
     const classificationFacts =
-      await this.gellishBaseService.getClassificationFact(indvUID);
+      await this.gellishBaseService._getClassificationFactInternal(indvUID);
 
     // Check if a classification fact was found (array with at least one element).
     if (classificationFacts && classificationFacts.length > 0) {
@@ -366,7 +369,7 @@ export class ValidationService {
       // Call the getSpecializationHierarchy function with rh_object_uid as an argument.
       // This function is awaited, meaning execution will pause until the Promise it returns is resolved.
       const specializationHierarchy =
-        await this.gellishBaseService.getSpecializationHierarchy(rh_object_uid);
+        await this.gellishBaseService._getSpecializationHierarchyInternal(rh_object_uid);
 
       // Check if a specialization hierarchy was found (i.e., if specializationHierarchy is truthy).
       if (specializationHierarchy) {

@@ -1,15 +1,13 @@
-import { Injectable, Logger, Inject } from '@nestjs/common';
-import { EntityBaseService } from '../../../foundation/core/entity/entity-base.service';
-import { IndividualBaseService } from '../../../foundation/core/individual/individual-base.service';
-import { ArchivistService } from '../../../foundation/core/archivist/archivist.service';
-import {
-  IndividualPhysicalObject,
-} from '../shared/physical-object.types';
-import { PHYSICAL_OBJECT_RELATION_UIDS } from '../shared/physical-object.constants';
+import { Injectable, Logger, Inject } from "@nestjs/common";
+import { EntityBaseService } from "../../../foundation/core/entity/entity-base.service";
+import { IndividualBaseService } from "../../../foundation/core/individual/individual-base.service";
+import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
+import { IndividualPhysicalObject } from "../shared/physical-object.types";
+import { PHYSICAL_OBJECT_RELATION_UIDS } from "../shared/physical-object.constants";
 
 /**
  * Physical Object Individual Reader Service
- * 
+ *
  * Handles retrieval operations for individual physical objects.
  * Individual physical objects are specific instances (e.g., "John's red car")
  * as opposed to kinds of physical objects (e.g., "car" as a type).
@@ -22,19 +20,20 @@ export class PhysicalObjectIndividualReader {
     private readonly entityModelService: EntityBaseService,
     private readonly individualBaseService: IndividualBaseService,
     private readonly archivistService: ArchivistService,
-    @Inject('ARCHIVIST_CLIENT') 
+    @Inject("ARCHIVIST_CLIENT")
     private readonly archivistClient: any, // ArchivistSocketClient type
   ) {}
 
   /**
    * Retrieve individual physical object model
    * Migrated from PhysicalObjectReader
-   * 
+   *
    * @param uid - The UID of the individual physical object
    * @returns Individual physical object model with all properties
    */
   async retrieveIndividualPhysicalObjectModel(
     uid: number,
+    visibleCollections: number[] = [],
   ): Promise<IndividualPhysicalObject> {
     try {
       this.logger.debug(
@@ -43,14 +42,15 @@ export class PhysicalObjectIndividualReader {
 
       // Get base individual entity model
       const baseModel =
-        await this.entityModelService.retrieveIndividualEntityModel(uid);
+        await this.entityModelService.retrieveIndividualEntityModel(uid, visibleCollections);
 
       // Get totalities (what this object is part of)
       const totalitiesResult = await this.archivistService.getRelatedFacts(
         uid,
         PHYSICAL_OBJECT_RELATION_UIDS.IS_PART_OF_UID,
+        visibleCollections,
       );
-      const totalities = totalitiesResult.map(
+      const _totalities = totalitiesResult.map(
         (fact: any) => fact.rh_object_uid,
       );
 
@@ -61,15 +61,16 @@ export class PhysicalObjectIndividualReader {
 
       // Get connections
       const connectedToResult: any[] = []; // Placeholder for get-related-to
-      const connectedTo = connectedToResult.map(
+      const _connectedTo = connectedToResult.map(
         (fact: any) => fact.lh_object_uid,
       );
 
       const connectionsInResult = await this.archivistService.getRelatedFacts(
         uid,
         PHYSICAL_OBJECT_RELATION_UIDS.CONNECTION_UID,
+        visibleCollections,
       );
-      const connectionsIn = connectionsInResult.map(
+      const _connectionsIn = connectionsInResult.map(
         (fact: any) => fact.rh_object_uid,
       );
 
@@ -99,7 +100,7 @@ export class PhysicalObjectIndividualReader {
 
   /**
    * List all individual physical objects of a specific kind
-   * 
+   *
    * @param kindUid - The UID of the kind of physical object
    * @param recursive - Whether to include subtypes
    * @returns Array of individual physical object models
@@ -107,6 +108,7 @@ export class PhysicalObjectIndividualReader {
   async listIndividualPhysicalObjectsOfKind(
     kindUid: number,
     recursive: boolean = false,
+    visibleCollections: number[] = [],
   ): Promise<IndividualPhysicalObject[]> {
     try {
       this.logger.debug(
@@ -115,14 +117,20 @@ export class PhysicalObjectIndividualReader {
 
       // Use archivistClient's getClassified method
       const individuals = recursive
-        ? await this.archivistClient.getClassifiedRecursive(kindUid)
-        : await this.archivistClient.getClassified(kindUid);
-      
+        ? await this.archivistClient.getClassifiedRecursive(
+            kindUid,
+            visibleCollections,
+          )
+        : await this.archivistClient.getClassified(kindUid, visibleCollections);
+
       // Retrieve full models for each individual
       const physicalObjectModels = await Promise.all(
-        individuals.map((ind: any) => 
-          this.retrieveIndividualPhysicalObjectModel(ind.lh_object_uid || ind.uid)
-        )
+        individuals.map((ind: any) =>
+          this.retrieveIndividualPhysicalObjectModel(
+            ind.lh_object_uid || ind.uid,
+            visibleCollections,
+          ),
+        ),
       );
 
       return physicalObjectModels;
@@ -137,27 +145,39 @@ export class PhysicalObjectIndividualReader {
 
   /**
    * Check if an entity is an individual physical object
-   * 
+   *
    * @param uid - The UID to check
    * @returns True if the entity is an individual physical object
    */
-  async isIndividualPhysicalObject(uid: number): Promise<boolean> {
+  async isIndividualPhysicalObject(
+    uid: number,
+    visibleCollections: number[] = [],
+  ): Promise<boolean> {
     try {
       // First check if it's an individual
-      const isIndividual = await this.individualBaseService.isIndividual(uid);
+      const isIndividual = await this.individualBaseService.isIndividual(
+        uid,
+        visibleCollections,
+      );
       if (!isIndividual) {
         return false;
       }
 
       // Then check if its kind is a physical object type
-      const kind = await this.individualBaseService.retrieveIndividualKind(uid);
+      const kind = await this.individualBaseService.retrieveIndividualKind(
+        uid,
+        visibleCollections,
+      );
       if (!kind) {
         return false;
       }
 
       // Check if the kind has physical object (730004) as a supertype
-      const supertypes = await this.archivistService.getSupertypes(kind.kindUid);
-      
+      const supertypes = await this.archivistService.getSupertypes(
+        kind.kindUid,
+        visibleCollections,
+      );
+
       // Check if any supertype is the physical object entity (730004)
       return supertypes.some((st: any) => st.rh_object_uid === 730004);
     } catch (error) {
@@ -171,7 +191,7 @@ export class PhysicalObjectIndividualReader {
 
   /**
    * Create a new individual physical object
-   * 
+   *
    * @param name - Name of the individual physical object
    * @param kindUid - UID of the kind this individual belongs to
    * @param kindName - Name of the kind

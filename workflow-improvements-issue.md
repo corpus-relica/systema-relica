@@ -7,16 +7,17 @@ Following architectural analysis comparing Workflow Engine vs Hierarchical State
 ## Background
 
 The Systema Relica platform has two competing approaches for process orchestration:
-- **Workflow Engine** (`packages/knowledge-integrator/src/pages/Workflows/`) - Dynamic, stack-based execution with rich visualization
-- **HSM Manager** (`packages/hsm-manager/`) - XState-based formal state machines
+- **Workflow Engine** (`packages/viewfinder/src/pages/Workflows/`) - Dynamic, stack-based execution with rich visualization
+- **HSM Manager** (removed in #483, superseded by [Reflex](https://github.com/corpus-relica/reflex)) - XState-based formal state machines
 
 **Decision**: Continue with Workflow Engine approach enhanced with HSM-style validation patterns.
 
 ## Related Documentation
 
 - [ADR-009: Workflow Engine Over Hierarchical State Machines](docs/dev/ADR/009-workflow-engine-over-hierarchical-state-machines.md)
-- Current Implementation: `packages/knowledge-integrator/src/pages/Workflows/`
-- HSM Reference: `packages/hsm-manager/src/hsm-definitions/createPhysObjDefinitionSpec.ts`
+- Current Implementation: `packages/viewfinder/src/pages/Workflows/`
+- HSM Reference (archived): `docs/dev/ADR/supporting-docs/createPhysObjDefinitionSpec.ts`
+- Reflex Project: https://github.com/corpus-relica/reflex
 
 ## Current System Analysis
 

@@ -23,7 +23,7 @@ if ! command -v tmux &> /dev/null; then
   echo "   ./scripts/start-prism.sh"
   echo "   ./scripts/start-portal.sh"
   echo "   ./scripts/start-nous.sh"
-  echo "   ./scripts/start-knowledge-integrator.sh"
+  echo "   ./scripts/start-viewfinder.sh"
   exit 1
 fi
 
@@ -96,8 +96,8 @@ tmux send-keys -t $SESSION_NAME:1.0 './scripts/start-nous.sh' Enter
 
 sleep 2
 
-echo "🎨 Starting Knowledge Integrator..."
-tmux send-keys -t $SESSION_NAME:1.1 './scripts/start-knowledge-integrator.sh' Enter
+echo "📺 Starting Viewfinder..."
+tmux send-keys -t $SESSION_NAME:1.1 './scripts/start-viewfinder.sh' Enter
 
 # Switch back to the backend window
 tmux select-window -t $SESSION_NAME:0
@@ -113,7 +113,7 @@ echo "   🛡️  Shutter: http://localhost:3004"
 echo "   🔮 Prism: http://localhost:3005"
 echo "   🤖 NOUS: http://localhost:3006"
 echo "   🌐 Portal: http://localhost:2204"
-echo "   🎨 Knowledge Integrator: http://localhost:5173"
+echo "   📺 Viewfinder: http://localhost:5173"
 echo ""
 echo "📱 Database URLs:"
 echo "   🐘 PostgreSQL: localhost:5432"

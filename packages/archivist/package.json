@@ -31,7 +31,6 @@
     "@nestjs/typeorm": "^10.0.2",
     "@nestjs/websockets": "^11.0.0",
     "@relica/constants": "*",
-    "@relica/hsm-manager": "^0.0.0",
     "@relica/types": "*",
     "@relica/websocket-contracts": "*",
     "c3-linearization": "^0.3.0",
@@ -42,8 +41,7 @@
     "rxjs": "^7.8.1",
     "socket.io": "^4.8.1",
     "typeorm": "^0.3.20",
-    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.2/xlsx-0.20.2.tgz",
-    "xstate": "^5.13.0"
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.2/xlsx-0.20.2.tgz"
   },
   "devDependencies": {
     "@nestjs/cli": "^10.0.0",
@@ -83,6 +81,8 @@
       "**/*.(t|j)s"
     ],
     "coverageDirectory": "../coverage",
-    "testEnvironment": "node"
+    "testEnvironment": "node",
+    "maxWorkers": "50%",
+    "workerIdleMemoryLimit": "512MB"
   }
 }

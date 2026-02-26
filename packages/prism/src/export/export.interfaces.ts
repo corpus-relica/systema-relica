@@ -4,12 +4,12 @@ export interface ExportCriteria {
   collections: number[];
   dateRange?: {
     start?: string; // ISO date string
-    end?: string;   // ISO date string
+    end?: string; // ISO date string
   };
   creators?: string[]; // User IDs/names
   factTypes?: number[]; // Relationship type UIDs
   customGelQuery?: string; // Custom GEL query for advanced filtering
-  format: 'csv' | 'excel';
+  format: "csv" | "excel";
   includeMetadata: boolean;
   maxRecords: number;
   excelOptions?: {

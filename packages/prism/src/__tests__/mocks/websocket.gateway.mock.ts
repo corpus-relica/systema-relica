@@ -24,7 +24,9 @@ export const getLastBroadcastCall = () => {
 };
 
 export const getAllBroadcastCalls = () => {
-  return mockWebSocketGateway.broadcastSetupUpdate.mock.calls.map(call => call[0]);
+  return mockWebSocketGateway.broadcastSetupUpdate.mock.calls.map(
+    (call) => call[0],
+  );
 };
 
 export const clearWebSocketMocks = () => {

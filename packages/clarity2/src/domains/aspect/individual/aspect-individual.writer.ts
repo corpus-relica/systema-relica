@@ -1,10 +1,10 @@
-import { Injectable, Logger, Inject } from '@nestjs/common';
-import { IndividualBaseService } from '../../../foundation/core/individual/individual-base.service';
-import { ArchivistService } from '../../../foundation/core/archivist/archivist.service';
+import { Injectable, Logger, Inject } from "@nestjs/common";
+import { IndividualBaseService } from "../../../foundation/core/individual/individual-base.service";
+import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
 
 /**
  * Aspect Individual Writer Service
- * 
+ *
  * Handles creation and modification operations for individual aspects.
  * This includes creating aspect instances and managing their relationships
  * with the entities that possess them.
@@ -16,13 +16,13 @@ export class AspectIndividualWriter {
   constructor(
     private readonly individualBaseService: IndividualBaseService,
     private readonly archivistService: ArchivistService,
-    @Inject('ARCHIVIST_CLIENT') 
+    @Inject("ARCHIVIST_CLIENT")
     private readonly archivistClient: any, // ArchivistSocketClient type
   ) {}
 
   /**
    * Create a new individual aspect
-   * 
+   *
    * @param name - Name of the individual aspect
    * @param kindUid - UID of the kind this individual belongs to
    * @param kindName - Name of the kind
@@ -60,7 +60,7 @@ export class AspectIndividualWriter {
   /**
    * Assign an individual aspect to an entity
    * Creates a possession relationship between an entity and an aspect
-   * 
+   *
    * @param entityUid - UID of the entity that will possess the aspect
    * @param entityName - Name of the entity
    * @param aspectUid - UID of the individual aspect
@@ -80,7 +80,7 @@ export class AspectIndividualWriter {
         lh_object_uid: entityUid,
         lh_object_name: entityName,
         rel_type_uid: 1726, // has as aspect
-        rel_type_name: 'has as aspect',
+        rel_type_name: "has as aspect",
         rh_object_uid: aspectUid,
         rh_object_name: aspectName,
         partial_definition: `${entityName} has as aspect ${aspectName}`,
@@ -88,9 +88,9 @@ export class AspectIndividualWriter {
       };
 
       const result = await this.archivistClient.submitFact(fact);
-      
+
       this.logger.debug(`Assigned aspect ${aspectName} to ${entityName}`);
-      
+
       return result;
     } catch (error) {
       this.logger.error(
@@ -104,7 +104,7 @@ export class AspectIndividualWriter {
   /**
    * Create a qualification for an individual aspect
    * This is used for quantified aspects (e.g., "5 meters" as a length)
-   * 
+   *
    * @param aspectUid - UID of the aspect to qualify
    * @param aspectName - Name of the aspect
    * @param qualificationValue - The qualification value
@@ -124,7 +124,7 @@ export class AspectIndividualWriter {
         lh_object_uid: aspectUid,
         lh_object_name: aspectName,
         rel_type_uid: 5025, // has as qualification
-        rel_type_name: 'has as qualification',
+        rel_type_name: "has as qualification",
         rh_object_uid: qualificationValue,
         rh_object_name: `${qualificationValue} ${qualificationUnit}`,
         partial_definition: `${aspectName} has as qualification ${qualificationValue} ${qualificationUnit}`,
@@ -132,11 +132,11 @@ export class AspectIndividualWriter {
       };
 
       const result = await this.archivistClient.submitFact(fact);
-      
+
       this.logger.debug(
         `Created qualification ${qualificationValue} ${qualificationUnit} for ${aspectName}`,
       );
-      
+
       return result;
     } catch (error) {
       this.logger.error(

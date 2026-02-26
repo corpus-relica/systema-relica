@@ -229,7 +229,7 @@ export type EntityCollectionUpdateResponse = z.infer<
 
 export const EntityCollectionDeleteMessageSchema = z.object({
   uid: z.number(),
-  factHandling: z.enum(['clear', 'move_to_default']).default('clear'),
+  factHandling: z.enum(['clear', 'move_to_default', 'delete_facts']).default('clear'),
 });
 
 export type EntityCollectionDeleteMessage = z.infer<
@@ -254,7 +254,7 @@ export const EntityCollectionDeleteResponseSchema = BaseResponseSchema.extend({
     }),
     affectedFacts: z.object({
       count: z.number(),
-      action: z.enum(['cleared', 'moved_to_default']),
+      action: z.enum(['cleared', 'moved_to_default', 'deleted']),
     }),
     defaultCollectionCleared: z.boolean().optional(),
   }),
@@ -273,6 +273,8 @@ export const EntityActions = {
   CATEGORY_GET: "entity:category-get",
   TYPE_GET: "entity:type-get",
   COLLECTIONS_GET: "entity:collections-get",
+  PUBLIC_COLLECTIONS_GET: "entity:public-collections-get",
+  PERSONAL_COLLECTION_CREATE: "entity:personal-collection-create",
   COLLECTION_CREATE: "entity:collection-create",
   COLLECTION_UPDATE: "entity:collection-update",
   COLLECTION_DELETE: "entity:collection-delete",

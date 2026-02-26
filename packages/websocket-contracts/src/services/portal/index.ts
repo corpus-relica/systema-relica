@@ -5,10 +5,10 @@
  * client communication, user actions, and system event broadcasting.
  */
 
-// User actions (knowledge-integrator → portal)
+// User actions (viewfinder → portal)
 export * from './user-actions';
 
-// System events (portal → knowledge-integrator)  
+// System events (portal → viewfinder)  
 export * from './system-events';
 
 // Import action constants for combined export

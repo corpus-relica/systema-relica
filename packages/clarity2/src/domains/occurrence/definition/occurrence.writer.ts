@@ -370,7 +370,7 @@ export class OccurrenceWriter implements FactGenerator {
     }
 
     try {
-      const response = await this.nameReader.getNameBatch(uids);
+      const response = await this.nameReader.getNameBatch(uids, []);
       const nameMap = new Map<number, string>();
 
       response.names.forEach((item) => {

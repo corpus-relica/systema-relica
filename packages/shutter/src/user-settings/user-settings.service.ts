@@ -1,10 +1,11 @@
-import { Injectable } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
-import { UserSettings } from '../entities/user-settings.entity';
+import { BadRequestException, Injectable } from "@nestjs/common";
+import { InjectRepository } from "@nestjs/typeorm";
+import { Repository } from "typeorm";
+import { UserSettings } from "../entities/user-settings.entity";
 
 export interface UserSettingsData {
-  default_collection_id?: number;
+  default_collection_id?: number | null;
+  active_environment_id?: string;
 }
 
 @Injectable()
@@ -20,7 +21,10 @@ export class UserSettingsService {
     });
   }
 
-  async updateUserSettings(userId: number, settings: UserSettingsData): Promise<UserSettings> {
+  async updateUserSettings(
+    userId: number,
+    settings: UserSettingsData,
+  ): Promise<UserSettings> {
     // Try to find existing settings
     let userSettings = await this.userSettingsRepository.findOne({
       where: { user_id: userId },
@@ -31,6 +35,12 @@ export class UserSettingsService {
       Object.assign(userSettings, settings);
       return this.userSettingsRepository.save(userSettings);
     } else {
+      if (!settings.active_environment_id) {
+        throw new BadRequestException(
+          "active_environment_id is required to initialize user settings",
+        );
+      }
+
       // Create new settings
       userSettings = this.userSettingsRepository.create({
         user_id: userId,
@@ -45,9 +55,26 @@ export class UserSettingsService {
     return settings?.default_collection_id || null;
   }
 
-  async setDefaultCollectionId(userId: number, collectionId: number | null): Promise<void> {
+  async setDefaultCollectionId(
+    userId: number,
+    collectionId: number | null,
+  ): Promise<void> {
     await this.updateUserSettings(userId, {
       default_collection_id: collectionId,
+    });
+  }
+
+  async getActiveEnvironmentId(userId: number): Promise<string | null> {
+    const settings = await this.getUserSettings(userId);
+    return settings?.active_environment_id || null;
+  }
+
+  async setActiveEnvironmentId(
+    userId: number,
+    environmentId: string,
+  ): Promise<void> {
+    await this.updateUserSettings(userId, {
+      active_environment_id: environmentId,
     });
   }
 }

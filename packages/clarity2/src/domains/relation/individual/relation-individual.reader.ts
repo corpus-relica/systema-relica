@@ -31,20 +31,22 @@ export class RelationIndividualReader {
    */
   async retrieveIndividualRelationModel(
     uid: number,
+    visibleCollections: number[] = [],
   ): Promise<IndividualRelation> {
     try {
       this.logger.debug(`Retrieving individual relation model for UID: ${uid}`);
 
       // Get base individual entity model
       const baseModel =
-        await this.entityModelService.retrieveIndividualEntityModel(uid);
+        await this.entityModelService.retrieveIndividualEntityModel(uid, visibleCollections);
 
       // Get role players (entities playing roles in this relation instance)
       const rolePlayersResult = await this.archivistService.getRelatedFacts(
         uid,
         4714, // has as role player
+        visibleCollections,
       );
-      const rolePlayers = rolePlayersResult.map((fact: any) => ({
+      const _rolePlayers = rolePlayersResult.map((fact: any) => ({
         roleUid: fact.rh_object_uid,
         playerUid: fact.lh_object_uid,
         playerName: fact.lh_object_name,
@@ -54,8 +56,9 @@ export class RelationIndividualReader {
       const realizedFromResult = await this.archivistService.getRelatedFacts(
         uid,
         1775, // is realized from
+        visibleCollections,
       );
-      const realizedFrom =
+      const _realizedFrom =
         realizedFromResult.length > 0
           ? {
               uid: realizedFromResult[0].rh_object_uid,
@@ -64,12 +67,12 @@ export class RelationIndividualReader {
           : null;
 
       // Get temporal context of this relation instance
-      const temporalContext =
-        await this.individualBaseService.retrieveIndividualTemporalContext(uid);
+      const _temporalContext =
+        await this.individualBaseService.retrieveIndividualTemporalContext(uid, visibleCollections);
 
       // Get spatial context of this relation instance
-      const spatialContext =
-        await this.individualBaseService.retrieveIndividualSpatialContext(uid);
+      const _spatialContext =
+        await this.individualBaseService.retrieveIndividualSpatialContext(uid, visibleCollections);
 
       return {
         ...baseModel,
@@ -97,16 +100,22 @@ export class RelationIndividualReader {
    */
   async listIndividualRelationsOfKind(
     kindUid: number,
+    visibleCollections: number[] = [],
   ): Promise<IndividualRelation[]> {
     try {
       this.logger.debug(`Listing individual relations of kind: ${kindUid}`);
 
       const individuals =
-        await this.individualBaseService.listIndividualsOfKind(kindUid);
+        await this.individualBaseService.listIndividualsOfKind(
+          kindUid,
+          visibleCollections,
+        );
 
       // Retrieve full models for each individual
       const relationModels = await Promise.all(
-        individuals.map((ind) => this.retrieveIndividualRelationModel(ind.uid)),
+        individuals.map((ind) =>
+          this.retrieveIndividualRelationModel(ind.uid, visibleCollections),
+        ),
       );
 
       return relationModels;
@@ -125,16 +134,25 @@ export class RelationIndividualReader {
    * @param uid - The UID to check
    * @returns True if the entity is an individual relation
    */
-  async isIndividualRelation(uid: number): Promise<boolean> {
+  async isIndividualRelation(
+    uid: number,
+    visibleCollections: number[] = [],
+  ): Promise<boolean> {
     try {
       // First check if it's an individual
-      const isIndividual = await this.individualBaseService.isIndividual(uid);
+      const isIndividual = await this.individualBaseService.isIndividual(
+        uid,
+        visibleCollections,
+      );
       if (!isIndividual) {
         return false;
       }
 
       // Then check if its kind is a relation type
-      const kind = await this.individualBaseService.retrieveIndividualKind(uid);
+      const kind = await this.individualBaseService.retrieveIndividualKind(
+        uid,
+        visibleCollections,
+      );
       if (!kind) {
         return false;
       }
@@ -142,6 +160,7 @@ export class RelationIndividualReader {
       // Check if the kind has relation (2850) as a supertype
       const supertypes = await this.archivistService.getSupertypes(
         kind.kindUid,
+        visibleCollections,
       );
 
       // Check if any supertype is the relation entity (2850)
@@ -163,6 +182,7 @@ export class RelationIndividualReader {
    */
   async getRelationsInvolvingEntity(
     entityUid: number,
+    visibleCollections: number[] = [],
   ): Promise<IndividualRelation[]> {
     try {
       this.logger.debug(`Getting relations involving entity: ${entityUid}`);
@@ -171,12 +191,16 @@ export class RelationIndividualReader {
       const relationsAsPlayer = await this.archivistService.getRelatedFacts(
         entityUid,
         4723, // plays role in
+        visibleCollections,
       );
 
       // Retrieve full models for each relation
       const relationModels = await Promise.all(
         relationsAsPlayer.map((fact: any) =>
-          this.retrieveIndividualRelationModel(fact.rh_object_uid),
+          this.retrieveIndividualRelationModel(
+            fact.rh_object_uid,
+            visibleCollections,
+          ),
         ),
       );
 

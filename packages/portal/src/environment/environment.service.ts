@@ -15,4 +15,25 @@ export class EnvironmentService {
       throw error;
     }
   }
+
+  async createEnvironment(userId: string, name: string) {
+    try {
+      return await this.apertureClient.createEnvironment(userId, name);
+    } catch (error) {
+      this.logger.error(`Failed to create environment for user ${userId}:`, error);
+      throw error;
+    }
+  }
+
+  async deleteEnvironment(userId: string, environmentId: string) {
+    try {
+      return await this.apertureClient.deleteEnvironment(userId, environmentId);
+    } catch (error) {
+      this.logger.error(
+        `Failed to delete environment ${environmentId} for user ${userId}:`,
+        error,
+      );
+      throw error;
+    }
+  }
 }

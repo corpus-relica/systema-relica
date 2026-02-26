@@ -21,9 +21,12 @@ export class GelQueryService {
     try {
       // Basic syntax validation
       // TODO: Implement proper GEL parsing when parser is available
-      const basicValidation = this.validateBasicSyntax(query.trim());
+      const _basicValidation = this.validateBasicSyntax(query.trim());
 
-      const validationResult = await this.archivistClient.validateQuery(query);
+      const validationResult = await this.archivistClient.validateQuery(
+        query,
+        [],
+      );
 
       // if (!basicValidation.isValid) {
       //   return basicValidation;
@@ -55,7 +58,9 @@ export class GelQueryService {
       if (!validationResult.valid) {
         return {
           isValid: false,
-          errors: validationResult.error ? [validationResult.error] : ["Unknown validation error"],
+          errors: validationResult.error
+            ? [validationResult.error]
+            : ["Unknown validation error"],
         };
       }
 
@@ -83,12 +88,11 @@ export class GelQueryService {
       // Validate query first
       const validation = await this.validateGelQuery(query);
 
-
       if (!validation.isValid) {
         throw new Error(`Invalid GEL query: ${validation.errors?.join(", ")}`);
       }
 
-      const result = await this.archivistClient.executeQuery(query);
+      await this.archivistClient.executeQuery(query, []);
 
       this.logger.warn(
         "GEL query execution not yet fully implemented - throwing to trigger fallback",
@@ -113,10 +117,6 @@ export class GelQueryService {
 
   private estimateResultCount(query: string): number {
     // Analyze query structure for better estimation
-    const lines = query
-      .trim()
-      .split("\n")
-      .filter((line) => line.trim());
     const placeholderCount = (query.match(/\d+\.\?/g) || []).length;
     const specificEntityCount = (query.match(/\d+\.[^?]/g) || []).length;
 

@@ -1,7 +1,7 @@
 # ADR-001: Migrate from Neo4j to PostgreSQL for Primary Fact Storage
 
 **Date**: 2024-09-14
-**Status**: Accepted
+**Status**: Accepted — Migration Completed 2026-02-05
 **Context**: Performance issues and impedance mismatch discovered during Clarity2 bidirectional transformation implementation
 **Decision**: Replace Neo4j with PostgreSQL as the primary fact storage engine
 
@@ -207,18 +207,19 @@ const result = await factStore.pull(userId, pullSpec);
 
 ## Future Considerations
 
-1. **Phase 2 Implementation**: Design and implement the Datalog-style pull syntax layer on PostgreSQL
+1. ~~**Phase 2 Implementation**: Design and implement the Datalog-style pull syntax layer on PostgreSQL~~ → **Completed**: ADR-014 (Pull/Push API)
 2. **Performance Monitoring**: Track query patterns and optimize indexes/materialized views as needed
 3. **Graph Algorithm Needs**: If complex graph algorithms become necessary, consider:
    - PostgreSQL graph extensions (Apache AGE)
    - Selective use of specialized graph tools for specific analyses
    - Materialized graph projections for read-heavy patterns
-4. **Migration Completion**: Finish the remaining 10-20% of migration work and fully decommission Neo4j
+4. ~~**Migration Completion**: Finish the remaining 10-20% of migration work and fully decommission Neo4j~~ → **Completed**: PR #445 (2026-02-05)
 
 ## References
 
 - [PR #397: Migrate GellishBase service to PostgreSQL](https://github.com/corpus-relica/systema-relica/pull/397)
 - [PR #396: Complete FactService PostgreSQL migration](https://github.com/corpus-relica/systema-relica/pull/396)
+- [PR #445: Remove Neo4j and complete PostgreSQL migration](https://github.com/corpus-relica/systema-relica/pull/445)
 - [Linear Issue RLC-252: Epic - Migrate fact store from Neo4j to PostgreSQL](internal-link)
 - [Datomic Pull API Documentation](https://docs.datomic.com/on-prem/pull.html) - Inspiration for desired query patterns
 - [PostgreSQL Recursive CTE Documentation](https://www.postgresql.org/docs/current/queries-with.html)
@@ -226,3 +227,31 @@ const result = await factStore.pull(userId, pullSpec);
 ## Decision
 
 We will complete the migration from Neo4j to PostgreSQL for all fact storage operations, then design and implement a Datalog-style pull API layer that provides efficient, single-query object materialization while maintaining the conceptual graph model at the application level.
+
+---
+
+## Addendum: Migration Completed (2026-02-05)
+
+**PR #445** completed the Neo4j removal, marking this ADR as fully realized:
+
+### What Was Removed
+- Neo4jModule and `nest-neo4j` dependency from Archivist
+- 7 Neo4j service implementations (`*.neo4j.ts` files)
+- 14+ parity test files (migration validation tests, no longer needed)
+- `basis/` module (contained Cypher queries)
+- Neo4j graph service and related tests
+- Neo4j from `docker-compose.yml` and startup scripts
+- **8,791 lines deleted**, 85 lines added (cleanup references)
+
+### Future Considerations Resolved
+- ~~Phase 2 Pull API~~: Implemented as the Pull/Push mechanism (ADR-014, PRs #404, #405)
+- ~~Migration completion~~: Fully decommissioned. Zero Neo4j references remain in the codebase.
+- ~~GEL query migration~~: GEL-to-SQL compiler implemented (ADR-019, PR #436)
+
+### Downstream ADRs Enabled by This Migration
+- **ADR-014**: Pull/Push Archivist Layer — bidirectional semantic transformation on PostgreSQL
+- **ADR-018**: Declarative Scaffold — automatic UPDATE/CREATE detection using SQL triplet lookups
+- **ADR-019**: GEL-to-SQL Compiler — Gellish Expression Language compiled to PostgreSQL recursive CTEs
+- **ADR-021**: Type Discrimination — specialization hierarchy via PostgreSQL-backed cache
+
+The Neo4j-to-PostgreSQL migration is the single most consequential architectural decision in the project's history. Every major capability since — Pull/Push, GEL queries, declarative scaffold, type discrimination — was built on the foundation it established.

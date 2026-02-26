@@ -1,5 +1,5 @@
-import { Module } from '@nestjs/common';
-import { DateWriter } from './date.writer';
+import { Module } from "@nestjs/common";
+import { DateWriter } from "./date.writer";
 
 @Module({
   providers: [DateWriter],

@@ -1,8 +1,8 @@
-import { Module } from '@nestjs/common';
-import { AspectDefinitionModule } from './definition/definition.module';
-import { AspectIndividualModule } from './individual/aspect-individual.module';
-import { AspectKnowledgeModule } from './knowledge/knowledge.module';
-import { AspectRequirementsModule } from './requirements/requirements.module';
+import { Module } from "@nestjs/common";
+import { AspectDefinitionModule } from "./definition/definition.module";
+import { AspectIndividualModule } from "./individual/aspect-individual.module";
+import { AspectKnowledgeModule } from "./knowledge/knowledge.module";
+import { AspectRequirementsModule } from "./requirements/requirements.module";
 
 /**
  * Aspect Domain Module

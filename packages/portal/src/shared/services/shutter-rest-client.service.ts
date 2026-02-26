@@ -1,8 +1,8 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import { HttpService } from '@nestjs/axios';
-import { firstValueFrom } from 'rxjs';
-import { AxiosRequestConfig } from 'axios';
+import { Injectable, Logger } from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
+import { HttpService } from "@nestjs/axios";
+import { firstValueFrom } from "rxjs";
+import { AxiosRequestConfig } from "axios";
 
 @Injectable()
 export class ShutterRestClientService {
@@ -13,14 +13,19 @@ export class ShutterRestClientService {
     private readonly configService: ConfigService,
     private readonly httpService: HttpService,
   ) {
-    const host = this.configService.get<string>('SHUTTER_HOST', 'localhost');
-    const port = this.configService.get<number>('SHUTTER_PORT', 3004);
+    const host = this.configService.get<string>("SHUTTER_HOST", "localhost");
+    const port = this.configService.get<number>("SHUTTER_PORT", 3004);
     this.baseUrl = `http://${host}:${port}`;
   }
 
-  async authenticate(username: string, password: string): Promise<{
+  async authenticate(
+    username: string,
+    password: string,
+  ): Promise<{
     access_token: string;
-    refresh_token: string;
+    refresh_token?: string;
+    token_type: string;
+    expires_in: number;
     user: any;
   }> {
     try {
@@ -28,12 +33,12 @@ export class ShutterRestClientService {
         this.httpService.post(`${this.baseUrl}/api/login`, {
           username,
           password,
-        })
+        }),
       );
       return response.data;
     } catch (error) {
-      this.logger.error('Authentication failed', error);
-      throw new Error('Authentication failed');
+      this.logger.error("Authentication failed", error);
+      throw new Error("Authentication failed");
     }
   }
 
@@ -44,7 +49,7 @@ export class ShutterRestClientService {
   }> {
     try {
       // Check if it's an API token
-      if (token.startsWith('srt_')) {
+      if (token.startsWith("srt_")) {
         return await this.validateApiToken(token);
       }
 
@@ -55,15 +60,15 @@ export class ShutterRestClientService {
         },
       };
       const response = await firstValueFrom(
-        this.httpService.post(`${this.baseUrl}/auth/validate`, {}, config)
+        this.httpService.post(`${this.baseUrl}/auth/validate`, {}, config),
       );
       return response.data;
     } catch (error) {
       if (error.response?.status === 401) {
-        return { valid: false, error: 'Invalid token' };
+        return { valid: false, error: "Invalid token" };
       }
-      this.logger.error('Token validation failed', error);
-      throw new Error('Token validation failed');
+      this.logger.error("Token validation failed", error);
+      throw new Error("Token validation failed");
     }
   }
 
@@ -79,44 +84,31 @@ export class ShutterRestClientService {
         },
       };
       const response = await firstValueFrom(
-        this.httpService.post(`${this.baseUrl}/api/tokens/validate-token`, {}, config)
+        this.httpService.post(
+          `${this.baseUrl}/api/tokens/validate-token`,
+          {},
+          config,
+        ),
       );
-      
+
       if (response.data.valid) {
         return {
           valid: true,
           user: {
-            id: response.data.user_id,
-            tokenType: 'api',
+            userId: response.data.user_id,
+            tokenType: "api",
             tokenId: response.data.token_id,
           },
         };
       }
-      
-      return { valid: false, error: 'Invalid API token' };
+
+      return { valid: false, error: "Invalid API token" };
     } catch (error) {
       if (error.response?.status === 401) {
-        return { valid: false, error: 'Invalid API token' };
+        return { valid: false, error: "Invalid API token" };
       }
-      this.logger.error('API token validation failed', error);
-      throw new Error('API token validation failed');
-    }
-  }
-
-  async refreshToken(refreshToken: string): Promise<{
-    access_token: string;
-    refresh_token: string;
-  }> {
-    try {
-      const response = await firstValueFrom(
-        this.httpService.post(`${this.baseUrl}/auth/refresh`, {
-          refresh_token: refreshToken,
-        })
-      );
-      return response.data;
-    } catch (error) {
-      this.logger.error('Token refresh failed', error);
-      throw new Error('Token refresh failed');
+      this.logger.error("API token validation failed", error);
+      throw new Error("API token validation failed");
     }
   }
 
@@ -126,28 +118,75 @@ export class ShutterRestClientService {
   }> {
     try {
       const response = await firstValueFrom(
-        this.httpService.post(`${this.baseUrl}/api/guest-auth`, {})
+        this.httpService.post(`${this.baseUrl}/api/guest-auth`, {}),
       );
       return response.data;
     } catch (error) {
-      this.logger.error('Guest token request failed', error);
-      throw new Error('Guest token request failed');
+      this.logger.error("Guest token request failed", error);
+      throw new Error("Guest token request failed");
     }
   }
 
-  async logout(token: string): Promise<void> {
+  async refreshToken(refreshToken: string): Promise<any> {
+    try {
+      const response = await firstValueFrom(
+        this.httpService.post(`${this.baseUrl}/auth/refresh`, {
+          refresh_token: refreshToken,
+        }),
+      );
+      return response.data;
+    } catch (error) {
+      if (error.response?.status === 401) {
+        throw new Error(
+          error.response.data?.message || "Invalid refresh token",
+        );
+      }
+      this.logger.error("Token refresh failed", error);
+      throw new Error("Token refresh failed");
+    }
+  }
+
+  async mintScopedToken(payload: {
+    sub: string;
+    userId: number;
+    email: string;
+    admin: boolean;
+    defaultCollectionId: number;
+    visibleCollections: number[];
+    environmentId?: number;
+  }): Promise<{ access_token: string }> {
+    try {
+      const response = await firstValueFrom(
+        this.httpService.post(
+          `${this.baseUrl}/auth/mint-scoped-token`,
+          payload,
+        ),
+      );
+      return response.data;
+    } catch (error) {
+      this.logger.error("Failed to mint scoped token", error);
+      throw new Error("Failed to mint scoped token");
+    }
+  }
+
+  async logout(accessToken: string, refreshToken?: string): Promise<any> {
     try {
       const config: AxiosRequestConfig = {
         headers: {
-          Authorization: `Bearer ${token}`,
+          Authorization: `Bearer ${accessToken}`,
         },
       };
-      await firstValueFrom(
-        this.httpService.post(`${this.baseUrl}/auth/logout`, {}, config)
+      const response = await firstValueFrom(
+        this.httpService.post(
+          `${this.baseUrl}/auth/logout`,
+          { refresh_token: refreshToken },
+          config,
+        ),
       );
+      return response.data;
     } catch (error) {
-      this.logger.error('Logout failed', error);
-      throw new Error('Logout failed');
+      this.logger.error("Logout failed", error);
+      throw new Error("Logout failed");
     }
   }
 
@@ -159,23 +198,26 @@ export class ShutterRestClientService {
         },
       };
       const response = await firstValueFrom(
-        this.httpService.get(`${this.baseUrl}/auth/profile`, config)
+        this.httpService.get(`${this.baseUrl}/auth/profile`, config),
       );
       return response.data;
     } catch (error) {
-      this.logger.error('Failed to get current user', error);
-      throw new Error('Failed to get current user');
+      this.logger.error("Failed to get current user", error);
+      throw new Error("Failed to get current user");
     }
   }
 
-  async createUser(userData: {
-    email: string;
-    username: string;
-    password: string;
-    first_name: string;
-    last_name: string;
-    is_admin?: boolean;
-  }, adminToken: string): Promise<any> {
+  async createUser(
+    userData: {
+      email: string;
+      username: string;
+      password: string;
+      first_name: string;
+      last_name: string;
+      is_admin?: boolean;
+    },
+    adminToken: string,
+  ): Promise<any> {
     try {
       const config: AxiosRequestConfig = {
         headers: {
@@ -183,12 +225,12 @@ export class ShutterRestClientService {
         },
       };
       const response = await firstValueFrom(
-        this.httpService.post(`${this.baseUrl}/api/users`, userData, config)
+        this.httpService.post(`${this.baseUrl}/api/users`, userData, config),
       );
       return response.data;
     } catch (error) {
-      this.logger.error('Failed to create user', error);
-      throw new Error('Failed to create user');
+      this.logger.error("Failed to create user", error);
+      throw new Error("Failed to create user");
     }
   }
 
@@ -200,12 +242,71 @@ export class ShutterRestClientService {
         },
       };
       const response = await firstValueFrom(
-        this.httpService.delete(`${this.baseUrl}/api/users/${id}`, config)
+        this.httpService.delete(`${this.baseUrl}/api/users/${id}`, config),
       );
       return response.data;
     } catch (error) {
-      this.logger.error('Failed to delete user', error);
-      throw new Error('Failed to delete user');
+      this.logger.error("Failed to delete user", error);
+      throw new Error("Failed to delete user");
+    }
+  }
+
+  async getUserSettings(token: string): Promise<{
+    default_collection_id: number | null;
+    active_environment_id: string | null;
+  }> {
+    try {
+      const config: AxiosRequestConfig = {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      };
+      const response = await firstValueFrom(
+        this.httpService.get(`${this.baseUrl}/api/user-settings`, config),
+      );
+      return response.data;
+    } catch (error) {
+      this.logger.error("Failed to get user settings", error);
+      return {
+        default_collection_id: null,
+        active_environment_id: null,
+      };
+    }
+  }
+
+  async updateUserSettings(
+    token: string,
+    settings: {
+      default_collection_id?: number | null;
+      active_environment_id?: string;
+    },
+  ): Promise<{
+    default_collection_id: number | null;
+    active_environment_id: string | null;
+  }> {
+    try {
+      const config: AxiosRequestConfig = {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      };
+      const response = await firstValueFrom(
+        this.httpService.put(
+          `${this.baseUrl}/api/user-settings`,
+          settings,
+          config,
+        ),
+      );
+
+      return (
+        response.data?.settings || {
+          default_collection_id: null,
+          active_environment_id: null,
+        }
+      );
+    } catch (error) {
+      this.logger.error("Failed to update user settings", error);
+      throw new Error("Failed to update user settings");
     }
   }
 
@@ -217,12 +318,12 @@ export class ShutterRestClientService {
         },
       };
       const response = await firstValueFrom(
-        this.httpService.get(`${this.baseUrl}/api/users`, config)
+        this.httpService.get(`${this.baseUrl}/api/users`, config),
       );
       return response.data;
     } catch (error) {
-      this.logger.error('Failed to list users', error);
-      throw new Error('Failed to list users');
+      this.logger.error("Failed to list users", error);
+      throw new Error("Failed to list users");
     }
   }
 }

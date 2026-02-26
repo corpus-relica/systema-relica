@@ -173,7 +173,6 @@ pnpm-lock.yaml
 # (Individual service Dockerfiles will copy only needed packages)
 
 # Exclude frontend packages for backend builds (context-specific)
-# packages/knowledge-integrator/
 # packages/viewfinder/
 
 # Exclude development-only packages

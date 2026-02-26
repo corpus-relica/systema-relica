@@ -1,5 +1,5 @@
-import { Module } from '@nestjs/common';
-import { BinaryFactWriter } from './binary-fact.writer';
+import { Module } from "@nestjs/common";
+import { BinaryFactWriter } from "./binary-fact.writer";
 
 @Module({
   providers: [BinaryFactWriter],

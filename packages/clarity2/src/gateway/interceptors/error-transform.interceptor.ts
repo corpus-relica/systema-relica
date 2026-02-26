@@ -4,23 +4,23 @@ import {
   ExecutionContext,
   CallHandler,
   Logger,
-} from '@nestjs/common';
-import { Observable, throwError } from 'rxjs';
-import { catchError } from 'rxjs/operators';
+} from "@nestjs/common";
+import { Observable, throwError } from "rxjs";
+import { catchError } from "rxjs/operators";
 
 /**
  * Error Transform Interceptor
- * 
+ *
  * Transforms errors into consistent response format for WebSocket messages
  */
 @Injectable()
 export class ErrorTransformInterceptor implements NestInterceptor {
-  private readonly logger = new Logger('ErrorTransform');
+  private readonly logger = new Logger("ErrorTransform");
 
   intercept(context: ExecutionContext, next: CallHandler): Observable<any> {
     const wsContext = context.switchToWs();
     const data = wsContext.getData();
-    const requestId = data?.id || 'unknown';
+    const requestId = data?.id || "unknown";
 
     return next.handle().pipe(
       catchError((error) => {
@@ -33,19 +33,19 @@ export class ErrorTransformInterceptor implements NestInterceptor {
         // Transform error to consistent format
         const errorResponse = {
           id: requestId,
-          type: 'response',
+          type: "response",
           success: false,
           error: {
             message: this.sanitizeErrorMessage(error.message),
-            code: error.code || 'INTERNAL_ERROR',
+            code: error.code || "INTERNAL_ERROR",
             details: this.getErrorDetails(error),
             timestamp: new Date().toISOString(),
           },
         };
 
         // In development, include stack trace
-        if (process.env.NODE_ENV === 'development') {
-          errorResponse.error['stack'] = error.stack;
+        if (process.env.NODE_ENV === "development") {
+          errorResponse.error["stack"] = error.stack;
         }
 
         // Return the error response instead of throwing
@@ -59,11 +59,11 @@ export class ErrorTransformInterceptor implements NestInterceptor {
    */
   private sanitizeErrorMessage(message: string): string {
     // Remove sensitive information from error messages
-    if (message.includes('database')) {
-      return 'A database error occurred';
+    if (message.includes("database")) {
+      return "A database error occurred";
     }
-    if (message.includes('connection')) {
-      return 'A connection error occurred';
+    if (message.includes("connection")) {
+      return "A connection error occurred";
     }
     return message;
   }
@@ -74,21 +74,21 @@ export class ErrorTransformInterceptor implements NestInterceptor {
   private getErrorDetails(error: any): any {
     if (error.validationErrors) {
       return {
-        type: 'validation',
+        type: "validation",
         errors: error.validationErrors,
       };
     }
-    
-    if (error.code === 'ECONNREFUSED') {
+
+    if (error.code === "ECONNREFUSED") {
       return {
-        type: 'connection',
-        service: error.service || 'unknown',
+        type: "connection",
+        service: error.service || "unknown",
       };
     }
 
     if (error.response?.status) {
       return {
-        type: 'http',
+        type: "http",
         status: error.response.status,
       };
     }

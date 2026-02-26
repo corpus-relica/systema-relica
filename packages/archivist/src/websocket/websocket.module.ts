@@ -7,7 +7,6 @@ import { ValidationHandlers } from './handlers/validation.handlers';
 import { ConceptHandlers } from './handlers/concept.handlers';
 import { KindHandlers } from './handlers/kind.handlers';
 import { SubmissionHandlers } from './handlers/submission.handlers';
-import { TransactionHandlers } from './handlers/transaction.handlers';
 import { UIDHandlers } from './handlers/uid.handlers';
 import { LineageHandlers } from './handlers/lineage.handlers';
 import { EntityHandlers } from './handlers/entity.handlers';
@@ -22,7 +21,6 @@ import { SearchModule } from '../search/search.module';
 import { QueryModule } from '../query/query.module';
 import { KindModule } from '../kind/kind.module';
 import { CoreModule } from '../core/core.module';
-import { TransactionModule } from '../transaction/transaction.module';
 // BasisModule temporarily disabled - requires Neo4j migration to PostgreSQL
 // import { BasisModule } from '../basis/basis.module';
 import { PullModule } from '../pull/pull.module';
@@ -39,7 +37,6 @@ import { PullModule } from '../pull/pull.module';
     QueryModule,
     KindModule,
     CoreModule,
-    TransactionModule,
     // BasisModule, // Disabled - requires PostgreSQL migration
     PullModule,
   ],
@@ -55,7 +52,6 @@ import { PullModule } from '../pull/pull.module';
     ConceptHandlers,
     KindHandlers,
     SubmissionHandlers,
-    TransactionHandlers,
     UIDHandlers,
     LineageHandlers,
     EntityHandlers,

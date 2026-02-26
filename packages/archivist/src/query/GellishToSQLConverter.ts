@@ -4,7 +4,7 @@ import { CacheService } from '../cache/cache.service';
 import {
   isFactsResult,
   isOrStatementsResult,
-  isOrBlocksResult
+  isOrBlocksResult,
 } from './gel-parser-result-handler';
 import { ExportFilterOptions } from './query.service';
 
@@ -52,17 +52,16 @@ export class GellishToSQLConverter {
 
     // Add export filter clauses and parameters
     if (filterOptions) {
-      const { filterClauses, filterParams } = this.buildFilterClauses(filterOptions);
+      const { filterClauses, filterParams } =
+        this.buildFilterClauses(filterOptions);
       allWhereClauses.push(...filterClauses);
       Object.assign(params, filterParams);
     }
 
     // Process each statement to generate WHERE clauses and CTEs
     for (let i = 0; i < gellishStatements.length; i++) {
-      const { whereClause, stmtParams, cteQueries } = await this.generateSQLPattern(
-        gellishStatements[i],
-        i,
-      );
+      const { whereClause, stmtParams, cteQueries } =
+        await this.generateSQLPattern(gellishStatements[i], i);
 
       if (whereClause) {
         allWhereClauses.push(whereClause);
@@ -76,14 +75,14 @@ export class GellishToSQLConverter {
     }
 
     // Build the CTE part
-    const ctePart = ctes.length > 0
-      ? `WITH RECURSIVE\n  ${ctes.join(',\n  ')}\n`
-      : '';
+    const ctePart =
+      ctes.length > 0 ? `WITH RECURSIVE\n  ${ctes.join(',\n  ')}\n` : '';
 
     // Build the WHERE part
-    const whereClausePart = allWhereClauses.length > 0
-      ? `WHERE ${allWhereClauses.join(' AND ')}`
-      : '';
+    const whereClausePart =
+      allWhereClauses.length > 0
+        ? `WHERE ${allWhereClauses.join(' AND ')}`
+        : '';
 
     // Build variable columns for placeholder resolution
     const varColumns = this.buildVariableColumns();
@@ -127,12 +126,22 @@ export class GellishToSQLConverter {
 
     if (isFactsResult(parserResult)) {
       // Simple case: just facts, use existing logic
-      return this.processGellishQuery(parserResult.content, page, pageSize, filterOptions);
+      return this.processGellishQuery(
+        parserResult.content,
+        page,
+        pageSize,
+        filterOptions,
+      );
     }
 
     if (isOrStatementsResult(parserResult)) {
       // OR statements: generate single query with OR clauses
-      return this.processOrStatements(parserResult, page, pageSize, filterOptions);
+      return this.processOrStatements(
+        parserResult,
+        page,
+        pageSize,
+        filterOptions,
+      );
     }
 
     if (isOrBlocksResult(parserResult)) {
@@ -159,7 +168,10 @@ export class GellishToSQLConverter {
    *      OR ((alt2 conditions) AND (alt2 conditions))
    */
   private async processOrStatements(
-    parserResult: GELParserResult & { type: 'or_statements'; content: GELParserResult[] },
+    parserResult: GELParserResult & {
+      type: 'or_statements';
+      content: GELParserResult[];
+    },
     page: number,
     pageSize: number,
     filterOptions?: ExportFilterOptions,
@@ -173,7 +185,8 @@ export class GellishToSQLConverter {
     // Add export filter clauses
     const baseFilterClauses: string[] = [];
     if (filterOptions) {
-      const { filterClauses, filterParams } = this.buildFilterClauses(filterOptions);
+      const { filterClauses, filterParams } =
+        this.buildFilterClauses(filterOptions);
       baseFilterClauses.push(...filterClauses);
       Object.assign(params, filterParams);
     }
@@ -183,20 +196,24 @@ export class GellishToSQLConverter {
       const alternative = parserResult.content[altIndex];
 
       if (!isFactsResult(alternative)) {
-        throw new Error('OR statements can only contain direct facts, not nested OR structures');
+        throw new Error(
+          'OR statements can only contain direct facts, not nested OR structures',
+        );
       }
 
       const altWhereClauses: string[] = [];
 
       // Process each fact in this alternative
-      for (let factIndex = 0; factIndex < alternative.content.length; factIndex++) {
+      for (
+        let factIndex = 0;
+        factIndex < alternative.content.length;
+        factIndex++
+      ) {
         const fact = alternative.content[factIndex];
         const globalIndex = altIndex * 1000 + factIndex; // Unique indices across alternatives
 
-        const { stmtParams, whereClause, cteQueries } = await this.generateSQLPattern(
-          fact,
-          globalIndex,
-        );
+        const { stmtParams, whereClause, cteQueries } =
+          await this.generateSQLPattern(fact, globalIndex);
 
         Object.assign(params, stmtParams);
         if (cteQueries.length > 0) {
@@ -213,9 +230,8 @@ export class GellishToSQLConverter {
     }
 
     // Build CTE part
-    const ctePart = allCTEs.length > 0
-      ? `WITH RECURSIVE\n  ${allCTEs.join(',\n  ')}\n`
-      : '';
+    const ctePart =
+      allCTEs.length > 0 ? `WITH RECURSIVE\n  ${allCTEs.join(',\n  ')}\n` : '';
 
     // Combine OR clauses with filter clauses
     const allWhereClauses: string[] = [];
@@ -226,9 +242,10 @@ export class GellishToSQLConverter {
       allWhereClauses.push(...baseFilterClauses);
     }
 
-    const whereClausePart = allWhereClauses.length > 0
-      ? `WHERE ${allWhereClauses.join(' AND ')}`
-      : '';
+    const whereClausePart =
+      allWhereClauses.length > 0
+        ? `WHERE ${allWhereClauses.join(' AND ')}`
+        : '';
 
     // Build variable columns for placeholder resolution
     const varColumns = this.buildVariableColumns();
@@ -268,7 +285,10 @@ export class GellishToSQLConverter {
    *   LIMIT ... OFFSET ...
    */
   private async processOrBlocks(
-    parserResult: GELParserResult & { type: 'or_blocks'; content: GELParserResult[] },
+    parserResult: GELParserResult & {
+      type: 'or_blocks';
+      content: GELParserResult[];
+    },
     page: number,
     pageSize: number,
     filterOptions?: ExportFilterOptions,
@@ -277,16 +297,17 @@ export class GellishToSQLConverter {
     const allParams: any = {};
 
     // Process each block as an independent query
-    for (let blockIndex = 0; blockIndex < parserResult.content.length; blockIndex++) {
+    for (
+      let blockIndex = 0;
+      blockIndex < parserResult.content.length;
+      blockIndex++
+    ) {
       const block = parserResult.content[blockIndex];
       this.placeholderCTEs.clear(); // Reset placeholders for each block
 
       // Recursively process this block (could be facts, or_statements, or nested)
-      const { query: blockQuery, params: blockParams } = await this.processBlockContent(
-        block,
-        blockIndex,
-        filterOptions,
-      );
+      const { query: blockQuery, params: blockParams } =
+        await this.processBlockContent(block, blockIndex, filterOptions);
 
       // Merge params with block prefix to avoid collisions
       for (const [key, value] of Object.entries(blockParams)) {
@@ -370,23 +391,38 @@ export class GellishToSQLConverter {
 
     if (!lhIsPlaceholder) {
       const cteName = `lh${index}_descendants`;
-      const cte = this.generateDescendantsCTE(statement.lh_object_uid, `lh${index}`);
+      const cte = this.generateDescendantsCTE(
+        statement.lh_object_uid,
+        `lh${index}`,
+      );
       cteQueries.push(cte);
-      concreteConstraints.push(`f.lh_object_uid IN (SELECT uid FROM ${cteName})`);
+      concreteConstraints.push(
+        `f.lh_object_uid IN (SELECT uid FROM ${cteName})`,
+      );
     }
 
     if (!relIsPlaceholder) {
       const cteName = `rel${index}_descendants`;
-      const cte = this.generateDescendantsCTE(statement.rel_type_uid, `rel${index}`);
+      const cte = this.generateDescendantsCTE(
+        statement.rel_type_uid,
+        `rel${index}`,
+      );
       cteQueries.push(cte);
-      concreteConstraints.push(`f.rel_type_uid IN (SELECT uid FROM ${cteName})`);
+      concreteConstraints.push(
+        `f.rel_type_uid IN (SELECT uid FROM ${cteName})`,
+      );
     }
 
     if (!rhIsPlaceholder) {
       const cteName = `rh${index}_descendants`;
-      const cte = this.generateDescendantsCTE(statement.rh_object_uid, `rh${index}`);
+      const cte = this.generateDescendantsCTE(
+        statement.rh_object_uid,
+        `rh${index}`,
+      );
       cteQueries.push(cte);
-      concreteConstraints.push(`f.rh_object_uid IN (SELECT uid FROM ${cteName})`);
+      concreteConstraints.push(
+        `f.rh_object_uid IN (SELECT uid FROM ${cteName})`,
+      );
     }
 
     // PASS 2: Handle numbered placeholders
@@ -400,10 +436,16 @@ export class GellishToSQLConverter {
       if (this.placeholderCTEs.has(placeholderNum)) {
         // Reference existing placeholder
         const placeholderCTE = this.placeholderCTEs.get(placeholderNum)!;
-        whereClauses.push(`f.lh_object_uid IN (SELECT uid FROM ${placeholderCTE.varName})`);
+        whereClauses.push(
+          `f.lh_object_uid IN (SELECT uid FROM ${placeholderCTE.varName})`,
+        );
       } else {
         // First occurrence: create CTE to capture LH values
-        const cteStr = this.generatePlaceholderCTE(placeholderNum, 'lh', concreteConstraints);
+        const cteStr = this.generatePlaceholderCTE(
+          placeholderNum,
+          'lh',
+          concreteConstraints,
+        );
         cteQueries.push(cteStr);
         this.placeholderCTEs.set(placeholderNum, {
           varName: `placeholder_${placeholderNum}`,
@@ -420,10 +462,16 @@ export class GellishToSQLConverter {
       if (this.placeholderCTEs.has(placeholderNum)) {
         // Reference existing placeholder
         const placeholderCTE = this.placeholderCTEs.get(placeholderNum)!;
-        whereClauses.push(`f.rel_type_uid IN (SELECT uid FROM ${placeholderCTE.varName})`);
+        whereClauses.push(
+          `f.rel_type_uid IN (SELECT uid FROM ${placeholderCTE.varName})`,
+        );
       } else {
         // First occurrence: create CTE to capture REL values
-        const cteStr = this.generatePlaceholderCTE(placeholderNum, 'rel', concreteConstraints);
+        const cteStr = this.generatePlaceholderCTE(
+          placeholderNum,
+          'rel',
+          concreteConstraints,
+        );
         cteQueries.push(cteStr);
         this.placeholderCTEs.set(placeholderNum, {
           varName: `placeholder_${placeholderNum}`,
@@ -440,10 +488,16 @@ export class GellishToSQLConverter {
       if (this.placeholderCTEs.has(placeholderNum)) {
         // Reference existing placeholder
         const placeholderCTE = this.placeholderCTEs.get(placeholderNum)!;
-        whereClauses.push(`f.rh_object_uid IN (SELECT uid FROM ${placeholderCTE.varName})`);
+        whereClauses.push(
+          `f.rh_object_uid IN (SELECT uid FROM ${placeholderCTE.varName})`,
+        );
       } else {
         // First occurrence: create CTE to capture RH values
-        const cteStr = this.generatePlaceholderCTE(placeholderNum, 'rh', concreteConstraints);
+        const cteStr = this.generatePlaceholderCTE(
+          placeholderNum,
+          'rh',
+          concreteConstraints,
+        );
         cteQueries.push(cteStr);
         this.placeholderCTEs.set(placeholderNum, {
           varName: `placeholder_${placeholderNum}`,
@@ -455,9 +509,8 @@ export class GellishToSQLConverter {
 
     // Combine concrete constraints with placeholder references
     const finalConstraints = [...concreteConstraints, ...whereClauses];
-    const whereClause = finalConstraints.length > 0
-      ? `(${finalConstraints.join(' AND ')})`
-      : '';
+    const whereClause =
+      finalConstraints.length > 0 ? `(${finalConstraints.join(' AND ')})` : '';
 
     return { stmtParams, whereClause, cteQueries };
   }
@@ -473,9 +526,11 @@ export class GellishToSQLConverter {
     const filterClauses: string[] = [];
     const filterParams: any = {};
 
-    // Collection filtering
+    // Collection filtering — include NULL collection_uid (public/legacy data)
     if (filterOptions.collections && filterOptions.collections.length > 0) {
-      filterClauses.push('f.collection_uid = ANY($collections)');
+      filterClauses.push(
+        '(f.collection_uid = ANY($collections) OR f.collection_uid IS NULL)',
+      );
       filterParams.collections = filterOptions.collections;
     }
 
@@ -608,9 +663,8 @@ export class GellishToSQLConverter {
     const constraints = [...existingConstraints];
 
     // The CTE selects the UIDs that match from the specified field
-    const whereClause = constraints.length > 0
-      ? `WHERE ${constraints.join(' AND ')}`
-      : '';
+    const whereClause =
+      constraints.length > 0 ? `WHERE ${constraints.join(' AND ')}` : '';
 
     return `${varName} AS (
       SELECT DISTINCT f.${field} as uid
@@ -690,7 +744,7 @@ export class GellishToSQLConverter {
   private generateConeCTE(
     uid: number,
     varName: string,
-    levels?: { min?: number; max?: number }
+    levels?: { min?: number; max?: number },
   ): string {
     // TODO: Implement in Task 3.2 - Subtype cone queries
     const depthConstraint = levels
@@ -739,7 +793,8 @@ export class GellishToSQLConverter {
     // Build filter clauses if options provided
     let whereClause = '';
     if (filterOptions) {
-      const { filterClauses, filterParams } = this.buildFilterClauses(filterOptions);
+      const { filterClauses, filterParams } =
+        this.buildFilterClauses(filterOptions);
       if (filterClauses.length > 0) {
         whereClause = `WHERE ${filterClauses.join(' AND ')}`;
       }

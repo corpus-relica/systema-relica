@@ -7,6 +7,7 @@ import {
   Post,
   Query,
   BadRequestException,
+  UseInterceptors,
 } from "@nestjs/common";
 import {
   ApiTags,
@@ -17,12 +18,11 @@ import {
   ApiQuery,
   ApiBody,
 } from "@nestjs/swagger";
-import {
-  ArchivistSocketClient,
-  ClaritySocketClient,
-} from "@relica/websocket-clients";
+import { ArchivistSocketClient } from "@relica/websocket-clients";
 import { FactsService } from "./facts.service";
 import { User } from "../shared/decorators/user.decorator";
+import { CollectionScopeInterceptor } from "../shared/interceptors/collection-scope.interceptor";
+import { AuthenticatedRequest } from "../shared/middleware/auth.middleware";
 
 @ApiTags("Facts")
 @Controller("fact")
@@ -40,16 +40,17 @@ export class FactsController {
     name: "recursive",
     description: "Include all subtypes of the entity",
     required: false,
-    type: Boolean
+    type: Boolean,
   })
   @ApiResponse({
     status: 200,
     description: "Classification facts retrieved successfully",
   })
+  @UseInterceptors(CollectionScopeInterceptor)
   async getClassifiedFacts(
-    @User() user: any,
+    @User() user: AuthenticatedRequest["user"],
     @Query("uid") uid: string,
-    @Query("recursive") recursive?: string
+    @Query("recursive") recursive?: string,
   ) {
     try {
       if (!uid) {
@@ -63,8 +64,13 @@ export class FactsController {
 
       // Parse recursive as boolean (handles "true", "false", "1", "0", etc.)
       const isRecursive = recursive === "true" || recursive === "1";
+      const visibleCollections = user?.visibleCollections || [];
 
-      const facts = await this.factsService.getClassified(uidNumber, isRecursive);
+      const facts = await this.factsService.getClassified(
+        uidNumber,
+        isRecursive,
+        visibleCollections,
+      );
 
       return {
         success: true,
@@ -86,7 +92,11 @@ export class FactsController {
     status: 200,
     description: "Subtype relationships retrieved successfully",
   })
-  async getSubtypes(@User() user: any, @Query("uid") uid: string) {
+  @UseInterceptors(CollectionScopeInterceptor)
+  async getSubtypes(
+    @User() user: AuthenticatedRequest["user"],
+    @Query("uid") uid: string,
+  ) {
     try {
       if (!uid) {
         throw new BadRequestException("uid parameter is required");
@@ -97,7 +107,11 @@ export class FactsController {
         throw new BadRequestException("uid must be a valid number");
       }
 
-      const subtypes = await this.factsService.getSubtypes(uidNumber);
+      const visibleCollections = user?.visibleCollections || [];
+      const subtypes = await this.factsService.getSubtypes(
+        uidNumber,
+        visibleCollections,
+      );
 
       return {
         success: true,
@@ -129,12 +143,17 @@ export class FactsController {
     status: 200,
     description: "Qualifications retrieved successfully",
   })
+  @UseInterceptors(CollectionScopeInterceptor)
   async getQualifications(
     @Param("uid", ParseIntPipe) uid: number,
-    @User() user: any
+    @User() user: AuthenticatedRequest["user"],
   ) {
     try {
-      const qualifications = await this.factsService.getQualifications(uid);
+      const visibleCollections = user?.visibleCollections || [];
+      const qualifications = await this.factsService.getQualifications(
+        uid,
+        visibleCollections,
+      );
       return { qualifications };
     } catch (error) {
       return {
@@ -152,7 +171,11 @@ export class FactsController {
     status: 200,
     description: "Subtype cone retrieved successfully",
   })
-  async getSubtypesCone(@User() user: any, @Query("uid") uid: string) {
+  @UseInterceptors(CollectionScopeInterceptor)
+  async getSubtypesCone(
+    @User() user: AuthenticatedRequest["user"],
+    @Query("uid") uid: string,
+  ) {
     try {
       if (!uid) {
         throw new BadRequestException("uid parameter is required");
@@ -163,7 +186,11 @@ export class FactsController {
         throw new BadRequestException("uid must be a valid number");
       }
 
-      const cone = await this.factsService.getSubtypesCone(uidNumber);
+      const visibleCollections = user?.visibleCollections || [];
+      const cone = await this.factsService.getSubtypesCone(
+        uidNumber,
+        visibleCollections,
+      );
 
       return {
         success: true,
@@ -178,35 +205,39 @@ export class FactsController {
   }
 
   @Get("related-subtypes-cone")
-  @ApiOperation({ 
-    summary: "Get facts related to an entity within relation type subtypes cone" 
+  @ApiOperation({
+    summary:
+      "Get facts related to an entity within relation type subtypes cone",
   })
   @ApiBearerAuth()
-  @ApiQuery({ 
-    name: "lh_object_uid", 
-    description: "Left-hand object UID", 
+  @ApiQuery({
+    name: "lh_object_uid",
+    description: "Left-hand object UID",
     required: true,
-    type: Number 
+    type: Number,
   })
-  @ApiQuery({ 
-    name: "rel_type_uid", 
-    description: "Relation type UID", 
+  @ApiQuery({
+    name: "rel_type_uid",
+    description: "Relation type UID",
     required: true,
-    type: Number 
+    type: Number,
   })
   @ApiResponse({
     status: 200,
     description: "Related facts retrieved successfully",
   })
+  @UseInterceptors(CollectionScopeInterceptor)
   async getRelatedOnUIDSubtypeCone(
-    @User() user: any,
+    @User() user: AuthenticatedRequest["user"],
     @Query("lh_object_uid") lh_object_uid: string,
-    @Query("rel_type_uid") rel_type_uid: string
+    @Query("rel_type_uid") rel_type_uid: string,
   ) {
     try {
       // Validate parameters
       if (!lh_object_uid || !rel_type_uid) {
-        throw new BadRequestException("Both lh_object_uid and rel_type_uid parameters are required");
+        throw new BadRequestException(
+          "Both lh_object_uid and rel_type_uid parameters are required",
+        );
       }
 
       const lhUid = parseInt(lh_object_uid, 10);
@@ -219,7 +250,12 @@ export class FactsController {
         throw new BadRequestException("rel_type_uid must be a valid number");
       }
 
-      const facts = await this.factsService.getRelatedOnUIDSubtypeCone(lhUid, relTypeUid);
+      const visibleCollections = user?.visibleCollections || [];
+      const facts = await this.factsService.getRelatedOnUIDSubtypeCone(
+        lhUid,
+        relTypeUid,
+        visibleCollections,
+      );
 
       return {
         success: true,
@@ -231,7 +267,8 @@ export class FactsController {
       }
       return {
         success: false,
-        error: error.message || "Failed to retrieve related facts on subtypes cone",
+        error:
+          error.message || "Failed to retrieve related facts on subtypes cone",
       };
     }
   }
@@ -309,153 +346,244 @@ export class FactsController {
     }
   }
 
-  @Post('relate')
+  @Post("relate")
   @ApiOperation({
-    summary: 'Create a relationship fact between two entities',
+    summary: "Create a relationship fact between two entities",
     description:
-      'Establishes a semantic relationship by creating a fact with the specified triple. ' +
-      'Assumes all entities (lh_object_uid, rel_type_uid, rh_object_uid) are already grounded in the database.'
+      "Establishes a semantic relationship by creating a fact with the specified triple. " +
+      "Assumes all entities (lh_object_uid, rel_type_uid, rh_object_uid) are already grounded in the database.",
   })
   @ApiBearerAuth()
   @ApiBody({
-    description: 'Relationship triple with optional fields. Entity and relation names are auto-looked up from UIDs if not provided.',
+    description:
+      "Relationship triple with optional fields. Entity and relation names are auto-looked up from UIDs if not provided.",
     examples: {
       example1: {
-        summary: 'Simple classification (minimal)',
-        value: {
-          lh_object_uid: 1000000022,
-          rel_type_uid: 1225,
-          rh_object_uid: 730044
-        }
-      },
-      example2: {
-        summary: 'With definitions and collection',
+        summary: "Simple classification (minimal)",
         value: {
           lh_object_uid: 1000000022,
           rel_type_uid: 1225,
           rh_object_uid: 730044,
-          partial_definition: 'My custom meeting is a physical object',
-          collection_uid: 500001
-        }
+        },
+      },
+      example2: {
+        summary: "With definitions and collection",
+        value: {
+          lh_object_uid: 1000000022,
+          rel_type_uid: 1225,
+          rh_object_uid: 730044,
+          partial_definition: "My custom meeting is a physical object",
+          collection_uid: 500001,
+        },
       },
       example3: {
-        summary: 'Comprehensive with temporal and metadata fields',
+        summary: "Comprehensive with temporal and metadata fields",
         value: {
           lh_object_uid: 123456,
           rel_type_uid: 1146,
           rh_object_uid: 789012,
-          lh_object_name: 'Tesla Model 3',
-          rel_type_name: 'is a specialization of',
-          rh_object_name: 'electric vehicle',
-          partial_definition: 'Tesla Model 3 is an electric vehicle',
-          full_definition: 'The Tesla Model 3 is a battery electric mid-size sedan',
-          effective_from: '2024-01-01',
+          lh_object_name: "Tesla Model 3",
+          rel_type_name: "is a specialization of",
+          rh_object_name: "electric vehicle",
+          partial_definition: "Tesla Model 3 is an electric vehicle",
+          full_definition:
+            "The Tesla Model 3 is a battery electric mid-size sedan",
+          effective_from: "2024-01-01",
           collection_uid: 500001,
-          collection_name: 'Vehicles',
-          remarks: 'Production model introduced in 2017',
-          author: 'System',
-          approval_status: 'accepted'
-        }
-      }
+          collection_name: "Vehicles",
+          remarks: "Production model introduced in 2017",
+          author: "System",
+          approval_status: "accepted",
+        },
+      },
     },
     schema: {
-      type: 'object',
-      required: ['lh_object_uid', 'rel_type_uid', 'rh_object_uid'],
+      type: "object",
+      required: ["lh_object_uid", "rel_type_uid", "rh_object_uid"],
       properties: {
         // Required fields
-        lh_object_uid: { type: 'number', description: 'UID of left-hand entity' },
-        rel_type_uid: { type: 'number', description: 'UID of relation type' },
-        rh_object_uid: { type: 'number', description: 'UID of right-hand entity' },
+        lh_object_uid: {
+          type: "number",
+          description: "UID of left-hand entity",
+        },
+        rel_type_uid: { type: "number", description: "UID of relation type" },
+        rh_object_uid: {
+          type: "number",
+          description: "UID of right-hand entity",
+        },
 
         // Optional - entity/relation names (auto-looked up if not provided)
-        lh_object_name: { type: 'string', description: 'Name of left-hand entity (optional, auto-looked up)' },
-        rel_type_name: { type: 'string', description: 'Name of relation type (optional, auto-looked up)' },
-        rh_object_name: { type: 'string', description: 'Name of right-hand entity (optional, auto-looked up)' },
+        lh_object_name: {
+          type: "string",
+          description: "Name of left-hand entity (optional, auto-looked up)",
+        },
+        rel_type_name: {
+          type: "string",
+          description: "Name of relation type (optional, auto-looked up)",
+        },
+        rh_object_name: {
+          type: "string",
+          description: "Name of right-hand entity (optional, auto-looked up)",
+        },
 
         // Optional - definitions and collection
-        partial_definition: { type: 'string', description: 'Optional partial definition' },
-        full_definition: { type: 'string', description: 'Optional full definition' },
-        collection_uid: { type: 'number', description: 'Optional collection UID' },
-        collection_name: { type: 'string', description: 'Optional collection name' },
+        partial_definition: {
+          type: "string",
+          description: "Optional partial definition",
+        },
+        full_definition: {
+          type: "string",
+          description: "Optional full definition",
+        },
+        collection_uid: {
+          type: "number",
+          description: "Optional collection UID",
+        },
+        collection_name: {
+          type: "string",
+          description: "Optional collection name",
+        },
 
         // Optional - language
-        language_uid: { type: 'number', description: 'Optional language UID' },
-        language: { type: 'string', description: 'Optional language name' },
+        language_uid: { type: "number", description: "Optional language UID" },
+        language: { type: "string", description: "Optional language name" },
 
         // Optional - metadata
-        approval_status: { type: 'string', description: 'Optional approval status (default: accepted)' },
-        author: { type: 'string', description: 'Optional author' },
-        reference: { type: 'string', description: 'Optional reference' },
-        sequence: { type: 'number', description: 'Optional sequence number' },
+        approval_status: {
+          type: "string",
+          description: "Optional approval status (default: accepted)",
+        },
+        author: { type: "string", description: "Optional author" },
+        reference: { type: "string", description: "Optional reference" },
+        sequence: { type: "number", description: "Optional sequence number" },
 
         // Optional - context fields
-        lh_context_uid: { type: 'number', description: 'Optional left-hand context UID' },
-        lh_context_name: { type: 'string', description: 'Optional left-hand context name' },
-        validity_context_uid: { type: 'number', description: 'Optional validity context UID' },
-        validity_context_name: { type: 'string', description: 'Optional validity context name' },
+        lh_context_uid: {
+          type: "number",
+          description: "Optional left-hand context UID",
+        },
+        lh_context_name: {
+          type: "string",
+          description: "Optional left-hand context name",
+        },
+        validity_context_uid: {
+          type: "number",
+          description: "Optional validity context UID",
+        },
+        validity_context_name: {
+          type: "string",
+          description: "Optional validity context name",
+        },
 
         // Optional - role fields
-        lh_role_uid: { type: 'number', description: 'Optional left-hand role UID' },
-        lh_role_name: { type: 'string', description: 'Optional left-hand role name' },
-        rh_role_uid: { type: 'number', description: 'Optional right-hand role UID' },
-        rh_role_name: { type: 'string', description: 'Optional right-hand role name' },
+        lh_role_uid: {
+          type: "number",
+          description: "Optional left-hand role UID",
+        },
+        lh_role_name: {
+          type: "string",
+          description: "Optional left-hand role name",
+        },
+        rh_role_uid: {
+          type: "number",
+          description: "Optional right-hand role UID",
+        },
+        rh_role_name: {
+          type: "string",
+          description: "Optional right-hand role name",
+        },
 
         // Optional - cardinalities
-        lh_cardinalities: { type: 'string', description: 'Optional left-hand cardinalities' },
-        rh_cardinalities: { type: 'string', description: 'Optional right-hand cardinalities' },
+        lh_cardinalities: {
+          type: "string",
+          description: "Optional left-hand cardinalities",
+        },
+        rh_cardinalities: {
+          type: "string",
+          description: "Optional right-hand cardinalities",
+        },
 
         // Optional - unit of measure
-        uom_uid: { type: 'number', description: 'Optional unit of measure UID' },
-        uom_name: { type: 'string', description: 'Optional unit of measure name' },
+        uom_uid: {
+          type: "number",
+          description: "Optional unit of measure UID",
+        },
+        uom_name: {
+          type: "string",
+          description: "Optional unit of measure name",
+        },
 
         // Optional - additional fields
-        remarks: { type: 'string', description: 'Optional remarks' },
-        successor_uid: { type: 'number', description: 'Optional successor UID' },
-        intention: { type: 'string', description: 'Optional intention' },
+        remarks: { type: "string", description: "Optional remarks" },
+        successor_uid: {
+          type: "number",
+          description: "Optional successor UID",
+        },
+        intention: { type: "string", description: "Optional intention" },
 
         // Optional - temporal fields
-        effective_from: { type: 'string', description: 'Optional effective from date (ISO 8601)' },
-        latest_update: { type: 'string', description: 'Optional latest update timestamp (ISO 8601)' }
-      }
-    }
+        effective_from: {
+          type: "string",
+          description: "Optional effective from date (ISO 8601)",
+        },
+        latest_update: {
+          type: "string",
+          description: "Optional latest update timestamp (ISO 8601)",
+        },
+      },
+    },
   })
   @ApiResponse({
     status: 200,
-    description: 'Relationship fact created successfully',
+    description: "Relationship fact created successfully",
     schema: {
-      type: 'object',
+      type: "object",
       properties: {
-        success: { type: 'boolean', example: true },
+        success: { type: "boolean", example: true },
         fact: {
-          type: 'object',
-          description: 'Created fact object'
-        }
-      }
-    }
+          type: "object",
+          description: "Created fact object",
+        },
+      },
+    },
   })
-  @ApiResponse({ status: 400, description: 'Invalid triple or entities not grounded' })
-  @ApiResponse({ status: 500, description: 'Failed to create relationship fact' })
+  @ApiResponse({
+    status: 400,
+    description: "Invalid triple or entities not grounded",
+  })
+  @ApiResponse({
+    status: 500,
+    description: "Failed to create relationship fact",
+  })
   async relateFacts(
     @User() user: any,
-    @Body() body: {
+    @Body()
+    body: {
       lh_object_uid: number;
       rel_type_uid: number;
       rh_object_uid: number;
       [key: string]: any;
-    }
+    },
   ) {
     try {
-      const { lh_object_uid, rel_type_uid, rh_object_uid, ...additionalFields } = body;
+      const {
+        lh_object_uid,
+        rel_type_uid,
+        rh_object_uid,
+        ...additionalFields
+      } = body;
 
       if (!lh_object_uid || !rel_type_uid || !rh_object_uid) {
-        throw new BadRequestException('lh_object_uid, rel_type_uid, and rh_object_uid are required');
+        throw new BadRequestException(
+          "lh_object_uid, rel_type_uid, and rh_object_uid are required",
+        );
       }
 
       const result = await this.archivistClient.relateByTriple(
         lh_object_uid,
         rel_type_uid,
         rh_object_uid,
-        additionalFields
+        additionalFields,
       );
 
       // Extract the actual fact from Archivist's wrapped response
@@ -469,74 +597,89 @@ export class FactsController {
       }
       return {
         success: false,
-        error: error.message || 'Failed to create relationship fact',
+        error: error.message || "Failed to create relationship fact",
       };
     }
   }
 
-  @Post('unrelate')
+  @Post("unrelate")
   @ApiOperation({
-    summary: 'Delete a relationship fact between two entities',
+    summary: "Delete a relationship fact between two entities",
     description:
-      'Removes a semantic relationship by deleting the fact with the specified triple. ' +
-      'Internally looks up the fact_uid from the triple and deletes it.'
+      "Removes a semantic relationship by deleting the fact with the specified triple. " +
+      "Internally looks up the fact_uid from the triple and deletes it.",
   })
   @ApiBearerAuth()
   @ApiBody({
-    description: 'Relationship triple to delete',
+    description: "Relationship triple to delete",
     examples: {
       example1: {
-        summary: 'Remove classification',
+        summary: "Remove classification",
         value: {
           lh_object_uid: 1000000022,
           rel_type_uid: 1225,
-          rh_object_uid: 730044
-        }
-      }
+          rh_object_uid: 730044,
+        },
+      },
     },
     schema: {
-      type: 'object',
-      required: ['lh_object_uid', 'rel_type_uid', 'rh_object_uid'],
+      type: "object",
+      required: ["lh_object_uid", "rel_type_uid", "rh_object_uid"],
       properties: {
-        lh_object_uid: { type: 'number', description: 'UID of left-hand entity' },
-        rel_type_uid: { type: 'number', description: 'UID of relation type' },
-        rh_object_uid: { type: 'number', description: 'UID of right-hand entity' }
-      }
-    }
+        lh_object_uid: {
+          type: "number",
+          description: "UID of left-hand entity",
+        },
+        rel_type_uid: { type: "number", description: "UID of relation type" },
+        rh_object_uid: {
+          type: "number",
+          description: "UID of right-hand entity",
+        },
+      },
+    },
   })
   @ApiResponse({
     status: 200,
-    description: 'Relationship fact deleted successfully or not found',
+    description: "Relationship fact deleted successfully or not found",
     schema: {
-      type: 'object',
+      type: "object",
       properties: {
-        success: { type: 'boolean' },
-        fact_uid: { type: 'number', description: 'UID of deleted fact (if found)' },
-        message: { type: 'string' }
-      }
-    }
+        success: { type: "boolean" },
+        fact_uid: {
+          type: "number",
+          description: "UID of deleted fact (if found)",
+        },
+        message: { type: "string" },
+      },
+    },
   })
-  @ApiResponse({ status: 400, description: 'Invalid triple' })
-  @ApiResponse({ status: 500, description: 'Failed to delete relationship fact' })
+  @ApiResponse({ status: 400, description: "Invalid triple" })
+  @ApiResponse({
+    status: 500,
+    description: "Failed to delete relationship fact",
+  })
   async unrelateFacts(
     @User() user: any,
-    @Body() body: {
+    @Body()
+    body: {
       lh_object_uid: number;
       rel_type_uid: number;
       rh_object_uid: number;
-    }
+    },
   ) {
     try {
       const { lh_object_uid, rel_type_uid, rh_object_uid } = body;
 
       if (!lh_object_uid || !rel_type_uid || !rh_object_uid) {
-        throw new BadRequestException('lh_object_uid, rel_type_uid, and rh_object_uid are required');
+        throw new BadRequestException(
+          "lh_object_uid, rel_type_uid, and rh_object_uid are required",
+        );
       }
 
       const result = await this.archivistClient.unrelateByTriple(
         lh_object_uid,
         rel_type_uid,
-        rh_object_uid
+        rh_object_uid,
       );
 
       return result;
@@ -546,7 +689,7 @@ export class FactsController {
       }
       return {
         success: false,
-        error: error.message || 'Failed to delete relationship fact',
+        error: error.message || "Failed to delete relationship fact",
       };
     }
   }

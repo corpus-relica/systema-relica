@@ -44,7 +44,11 @@ export class QueryResultProcessor {
 
       // Extract variables (columns starting with var_)
       Object.keys(row).forEach((key) => {
-        if (key.startsWith('var_') && row[key] !== null && row[key] !== undefined) {
+        if (
+          key.startsWith('var_') &&
+          row[key] !== null &&
+          row[key] !== undefined
+        ) {
           const s: Set<number> = variables.get(key) || new Set<number>();
           s.add(Number(row[key]));
           variables.set(key, s);
@@ -64,10 +68,7 @@ export class QueryResultProcessor {
    * @param originalQuery - Original facts from the query
    * @returns Array of resolved variable objects
    */
-  resolveVariables(
-    variables: Map<string, any>,
-    originalQuery: Fact[]
-  ): any[] {
+  resolveVariables(variables: Map<string, any>, originalQuery: Fact[]): any[] {
     const result = {};
     originalQuery.forEach((queryFact) => {
       return ['lh_object_uid', 'rel_type_uid', 'rh_object_uid'].forEach(

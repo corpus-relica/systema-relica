@@ -1,27 +1,26 @@
-import { Test, TestingModule } from '@nestjs/testing';
-import { ConfigService } from '@nestjs/config';
-import { BatchService, UidConfig, UidMap, ProcessResult } from '../batch.service';
-import { PostgresService } from '../../database/postgres.service';
-import * as fs from 'fs';
-import * as path from 'path';
-import * as XLSX from 'xlsx';
+import { Test, TestingModule } from "@nestjs/testing";
+import { ConfigService } from "@nestjs/config";
+import { BatchService, UidMap } from "../batch.service";
+import { PostgresService } from "../../database/postgres.service";
+import * as fs from "fs";
+import * as XLSX from "xlsx";
 
 // Mock fs and XLSX modules
-jest.mock('fs');
-jest.mock('xlsx');
+jest.mock("fs");
+jest.mock("xlsx");
 
 const mockedFs = fs as jest.Mocked<typeof fs>;
 const mockedXLSX = {
   readFile: jest.fn(),
   utils: {
-    sheet_to_json: jest.fn()
-  }
+    sheet_to_json: jest.fn(),
+  },
 } as any;
 
 // Assign mocked functions to the module
 Object.assign(XLSX, mockedXLSX);
 
-describe('BatchService', () => {
+describe("BatchService", () => {
   let service: BatchService;
   let configService: ConfigService;
   let module: TestingModule;
@@ -30,15 +29,17 @@ describe('BatchService', () => {
     PRISM_MIN_FREE_UID: 1000000000,
     PRISM_MIN_FREE_FACT_UID: 2000000000,
     PRISM_MAX_TEMP_UID: 1000,
-    PRISM_SEED_XLS_DIR: '/test/seed_xls',
-    PRISM_CSV_OUTPUT_DIR: '/test/seed_csv',
+    PRISM_SEED_XLS_DIR: "/test/seed_xls",
+    PRISM_CSV_OUTPUT_DIR: "/test/seed_csv",
   };
 
   beforeEach(async () => {
     jest.clearAllMocks();
 
     const mockConfigService = {
-      get: jest.fn((key: string, defaultValue?: any) => mockConfig[key] || defaultValue),
+      get: jest.fn(
+        (key: string, defaultValue?: any) => mockConfig[key] || defaultValue,
+      ),
     };
 
     const mockPostgresService = {
@@ -75,20 +76,29 @@ describe('BatchService', () => {
     }
   });
 
-  describe('Initialization', () => {
-    it('should be defined', () => {
+  describe("Initialization", () => {
+    it("should be defined", () => {
       expect(service).toBeDefined();
     });
 
-    it('should load UID configuration from config service', () => {
-      expect(configService.get).toHaveBeenCalledWith('PRISM_MIN_FREE_UID', 1000000000);
-      expect(configService.get).toHaveBeenCalledWith('PRISM_MIN_FREE_FACT_UID', 2000000000);
-      expect(configService.get).toHaveBeenCalledWith('PRISM_MAX_TEMP_UID', 1000);
+    it("should load UID configuration from config service", () => {
+      expect(configService.get).toHaveBeenCalledWith(
+        "PRISM_MIN_FREE_UID",
+        1000000000,
+      );
+      expect(configService.get).toHaveBeenCalledWith(
+        "PRISM_MIN_FREE_FACT_UID",
+        2000000000,
+      );
+      expect(configService.get).toHaveBeenCalledWith(
+        "PRISM_MAX_TEMP_UID",
+        1000,
+      );
     });
   });
 
-  describe('UID Resolution', () => {
-    it('should resolve temporary UIDs correctly', () => {
+  describe("UID Resolution", () => {
+    it("should resolve temporary UIDs correctly", () => {
       const uidMap: UidMap = {
         entityMappings: {},
         factMappings: {},
@@ -98,26 +108,26 @@ describe('BatchService', () => {
 
       // Create a test row with temporary UIDs
       const row: Record<string, string> = {
-        '0': 'column0',     // regular column
-        '1': '500',         // fact UID (temporary)
-        '2': '250',         // left object UID (temporary)
-        '3': 'column3',     // regular column
-        '4': 'column4',     // regular column
-        '5': 'column5',     // regular column
-        '6': 'column6',     // regular column
-        '7': 'column7',     // regular column
-        '8': 'column8',     // regular column
-        '9': 'column9',     // regular column
-        '10': 'column10',   // regular column
-        '11': 'column11',   // regular column
-        '12': 'column12',   // regular column
-        '13': 'column13',   // regular column
-        '14': 'column14',   // regular column
-        '15': '300',        // right object UID (temporary)
-        '60': '150',        // relation type UID (temporary)
+        "0": "column0", // regular column
+        "1": "500", // fact UID (temporary)
+        "2": "250", // left object UID (temporary)
+        "3": "column3", // regular column
+        "4": "column4", // regular column
+        "5": "column5", // regular column
+        "6": "column6", // regular column
+        "7": "column7", // regular column
+        "8": "column8", // regular column
+        "9": "column9", // regular column
+        "10": "column10", // regular column
+        "11": "column11", // regular column
+        "12": "column12", // regular column
+        "13": "column13", // regular column
+        "14": "column14", // regular column
+        "15": "300", // right object UID (temporary)
+        "60": "150", // relation type UID (temporary)
       };
 
-      const [updatedMap, resolvedRow] = service['resolveTempUids'](uidMap, row);
+      const [updatedMap, resolvedRow] = service["resolveTempUids"](uidMap, row);
 
       // Check that temporary UIDs were mapped
       expect(updatedMap.factMappings[500]).toBe(2000000000); // fact UID
@@ -126,17 +136,17 @@ describe('BatchService', () => {
       expect(updatedMap.entityMappings[150]).toBe(1000000002); // relation type UID
 
       // Check that row was updated with permanent UIDs
-      expect(resolvedRow['1']).toBe('2000000000'); // fact UID
-      expect(resolvedRow['2']).toBe('1000000000'); // left object UID
-      expect(resolvedRow['15']).toBe('1000000001'); // right object UID
-      expect(resolvedRow['60']).toBe('1000000002'); // relation type UID
+      expect(resolvedRow["1"]).toBe("2000000000"); // fact UID
+      expect(resolvedRow["2"]).toBe("1000000000"); // left object UID
+      expect(resolvedRow["15"]).toBe("1000000001"); // right object UID
+      expect(resolvedRow["60"]).toBe("1000000002"); // relation type UID
 
       // Check that non-UID columns remain unchanged
-      expect(resolvedRow['0']).toBe('column0');
-      expect(resolvedRow['3']).toBe('column3');
+      expect(resolvedRow["0"]).toBe("column0");
+      expect(resolvedRow["3"]).toBe("column3");
     });
 
-    it('should reuse existing UID mappings', () => {
+    it("should reuse existing UID mappings", () => {
       const uidMap: UidMap = {
         entityMappings: { 500: 1000000500 },
         factMappings: {},
@@ -145,19 +155,19 @@ describe('BatchService', () => {
       };
 
       const row: Record<string, string> = {
-        '0': 'column0',
-        '1': '600',  // new temp UID
-        '2': '500'   // already mapped
+        "0": "column0",
+        "1": "600", // new temp UID
+        "2": "500", // already mapped
       };
 
-      const [updatedMap, resolvedRow] = service['resolveTempUids'](uidMap, row);
+      const [updatedMap, resolvedRow] = service["resolveTempUids"](uidMap, row);
 
-      expect(resolvedRow['2']).toBe('1000000500'); // reused mapping
+      expect(resolvedRow["2"]).toBe("1000000500"); // reused mapping
       expect(updatedMap.factMappings[600]).toBe(2000000000); // new fact UID mapping
-      expect(resolvedRow['1']).toBe('2000000000');
+      expect(resolvedRow["1"]).toBe("2000000000");
     });
 
-    it('should not modify non-temporary UIDs', () => {
+    it("should not modify non-temporary UIDs", () => {
       const uidMap: UidMap = {
         entityMappings: {},
         factMappings: {},
@@ -166,61 +176,20 @@ describe('BatchService', () => {
       };
 
       const row: Record<string, string> = {
-        '0': 'column0',
-        '1': '2000000001',  // permanent UID
-        '2': '1000000001'   // permanent UID
+        "0": "column0",
+        "1": "2000000001", // permanent UID
+        "2": "1000000001", // permanent UID
       };
 
-      const [updatedMap, resolvedRow] = service['resolveTempUids'](uidMap, row);
+      const [updatedMap, resolvedRow] = service["resolveTempUids"](uidMap, row);
 
-      expect(resolvedRow['1']).toBe('2000000001'); // unchanged
-      expect(resolvedRow['2']).toBe('1000000001'); // unchanged
+      expect(resolvedRow["1"]).toBe("2000000001"); // unchanged
+      expect(resolvedRow["2"]).toBe("1000000001"); // unchanged
       expect(Object.keys(updatedMap.entityMappings)).toHaveLength(0);
       expect(Object.keys(updatedMap.factMappings)).toHaveLength(0);
     });
-  });
 
-  describe('Value Normalization', () => {
-    it('should normalize string values by removing commas', () => {
-      const result = service['normalizeValue'](0, 'test,value,with,commas');
-      expect(result).toBe('testvaluewithcommas');
-    });
-
-    it('should format dates in columns 9 and 10', () => {
-      const testDate = new Date('2023-01-15T10:30:00Z');
-
-      const result9 = service['normalizeValue'](9, testDate);
-      const result10 = service['normalizeValue'](10, testDate);
-
-      expect(result9).toBe('2023-01-15');
-      expect(result10).toBe('2023-01-15');
-    });
-
-    it('should handle Excel numeric dates', () => {
-      // Excel date number for 2023-01-15
-      const excelDate = 44941; // Days since 1900-01-01
-
-      const result = service['normalizeValue'](9, excelDate);
-      expect(result).toMatch(/^\d{4}-\d{2}-\d{2}$/); // Should be YYYY-MM-DD format
-    });
-
-    it('should preserve commas in cardinality columns 44 and 45', () => {
-      // Cardinality values should keep their commas
-      expect(service['normalizeValue'](44, '1,1')).toBe('1,1');
-      expect(service['normalizeValue'](45, '0,n')).toBe('0,n');
-      expect(service['normalizeValue'](44, '1,n')).toBe('1,n');
-      expect(service['normalizeValue'](45, '0,1')).toBe('0,1');
-    });
-
-    it('should convert other values to strings', () => {
-      expect(service['normalizeValue'](0, 123)).toBe('123');
-      expect(service['normalizeValue'](0, null)).toBe('');
-      expect(service['normalizeValue'](0, undefined)).toBe('');
-    });
-  });
-
-  describe('Row Processing', () => {
-    it('should process valid rows correctly', () => {
+    it("should remap temporary collection_uid values using entity UID mapping", () => {
       const uidMap: UidMap = {
         entityMappings: {},
         factMappings: {},
@@ -228,18 +197,85 @@ describe('BatchService', () => {
         nextFreeFactUid: 2000000000,
       };
 
-      const rowData = ['col1', '500', '250', 'col4']; // Contains temp UIDs
-      const columnIds = ['0', '1', '2', '3'];
+      const row: Record<string, string> = {
+        "1": "123", // temp fact_uid
+        "50": "500", // temp collection_uid
+      };
 
-      const [updatedMap, processedRow] = service['processRow'](uidMap, rowData, 1, columnIds);
+      const [updatedMap, resolvedRow] = service["resolveTempUids"](uidMap, row);
 
-      expect(processedRow).not.toBeNull();
-      expect(processedRow[0]).toBe('col1');
-      expect(processedRow[1]).toBe('2000000000'); // fact UID resolved
-      expect(processedRow[2]).toBe('1000000000'); // object UID resolved
+      expect(updatedMap.factMappings[123]).toBe(2000000000);
+      expect(updatedMap.entityMappings[500]).toBe(1000000000);
+      expect(resolvedRow["1"]).toBe("2000000000");
+      expect(resolvedRow["50"]).toBe("1000000000");
+    });
+  });
+
+  describe("Value Normalization", () => {
+    it("should normalize string values by removing commas", () => {
+      const result = service["normalizeValue"](0, "test,value,with,commas");
+      expect(result).toBe("testvaluewithcommas");
     });
 
-    it('should skip empty rows', () => {
+    it("should format dates in columns 9 and 10", () => {
+      const testDate = new Date("2023-01-15T10:30:00Z");
+
+      const result9 = service["normalizeValue"](9, testDate);
+      const result10 = service["normalizeValue"](10, testDate);
+
+      expect(result9).toBe("2023-01-15");
+      expect(result10).toBe("2023-01-15");
+    });
+
+    it("should handle Excel numeric dates", () => {
+      // Excel date number for 2023-01-15
+      const excelDate = 44941; // Days since 1900-01-01
+
+      const result = service["normalizeValue"](9, excelDate);
+      expect(result).toMatch(/^\d{4}-\d{2}-\d{2}$/); // Should be YYYY-MM-DD format
+    });
+
+    it("should preserve commas in cardinality columns 44 and 45", () => {
+      // Cardinality values should keep their commas
+      expect(service["normalizeValue"](44, "1,1")).toBe("1,1");
+      expect(service["normalizeValue"](45, "0,n")).toBe("0,n");
+      expect(service["normalizeValue"](44, "1,n")).toBe("1,n");
+      expect(service["normalizeValue"](45, "0,1")).toBe("0,1");
+    });
+
+    it("should convert other values to strings", () => {
+      expect(service["normalizeValue"](0, 123)).toBe("123");
+      expect(service["normalizeValue"](0, null)).toBe("");
+      expect(service["normalizeValue"](0, undefined)).toBe("");
+    });
+  });
+
+  describe("Row Processing", () => {
+    it("should process valid rows correctly", () => {
+      const uidMap: UidMap = {
+        entityMappings: {},
+        factMappings: {},
+        nextFreeUid: 1000000000,
+        nextFreeFactUid: 2000000000,
+      };
+
+      const rowData = ["col1", "500", "250", "col4"]; // Contains temp UIDs
+      const columnIds = ["0", "1", "2", "3"];
+
+      const [_updatedMap, processedRow] = service["processRow"](
+        uidMap,
+        rowData,
+        1,
+        columnIds,
+      );
+
+      expect(processedRow).not.toBeNull();
+      expect(processedRow[0]).toBe("col1");
+      expect(processedRow[1]).toBe("2000000000"); // fact UID resolved
+      expect(processedRow[2]).toBe("1000000000"); // object UID resolved
+    });
+
+    it("should skip empty rows", () => {
       const uidMap: UidMap = {
         entityMappings: {},
         factMappings: {},
@@ -248,13 +284,18 @@ describe('BatchService', () => {
       };
 
       const columnIds: string[] = [];
-      const [updatedMap, processedRow] = service['processRow'](uidMap, [], 1, columnIds);
+      const [updatedMap, processedRow] = service["processRow"](
+        uidMap,
+        [],
+        1,
+        columnIds,
+      );
 
       expect(processedRow).toBeNull();
       expect(updatedMap).toEqual(uidMap); // unchanged
     });
 
-    it('should skip blank rows', () => {
+    it("should skip blank rows", () => {
       const uidMap: UidMap = {
         entityMappings: {},
         factMappings: {},
@@ -263,20 +304,25 @@ describe('BatchService', () => {
       };
 
       const blankRows = [
-        ['', '', ''],
+        ["", "", ""],
         [null, null, null],
         [undefined, undefined, undefined],
-        ['  ', '  ', '  '],
+        ["  ", "  ", "  "],
       ];
 
-      const columnIds = ['0', '1', '2'];
+      const columnIds = ["0", "1", "2"];
       blankRows.forEach((rowData, index) => {
-        const [, processedRow] = service['processRow'](uidMap, rowData, index, columnIds);
+        const [, processedRow] = service["processRow"](
+          uidMap,
+          rowData,
+          index,
+          columnIds,
+        );
         expect(processedRow).toBeNull();
       });
     });
 
-    it('should handle row processing errors gracefully', () => {
+    it("should handle row processing errors gracefully", () => {
       const uidMap: UidMap = {
         entityMappings: {},
         factMappings: {},
@@ -285,63 +331,80 @@ describe('BatchService', () => {
       };
 
       // Mock an error in normalization by providing problematic data
-      const problematicRow = [{ toString: () => { throw new Error('Cannot convert'); } }];
-      const columnIds = ['0'];
+      const problematicRow = [
+        {
+          toString: () => {
+            throw new Error("Cannot convert");
+          },
+        },
+      ];
+      const columnIds = ["0"];
 
-      const [updatedMap, processedRow] = service['processRow'](uidMap, problematicRow, 1, columnIds);
+      const [updatedMap, processedRow] = service["processRow"](
+        uidMap,
+        problematicRow,
+        1,
+        columnIds,
+      );
 
       // The error is handled gracefully, returning empty string for the problematic value
-      expect(processedRow).toEqual(['']);
+      expect(processedRow).toEqual([""]);
       expect(updatedMap).toEqual(uidMap); // unchanged
     });
   });
 
-  describe('Seed Directory Processing', () => {
+  describe("Seed Directory Processing", () => {
     beforeEach(() => {
       // Setup default fs mocks
       mockedFs.existsSync.mockReturnValue(true);
-      mockedFs.readdirSync.mockReturnValue(['test1.xls', 'test2.xlsx', 'ignore.txt'] as any);
+      mockedFs.readdirSync.mockReturnValue([
+        "test1.xls",
+        "test2.xlsx",
+        "ignore.txt",
+      ] as any);
       mockedFs.mkdirSync.mockReturnValue(undefined);
       mockedFs.writeFileSync.mockReturnValue(undefined);
 
       // Setup default XLSX mocks
       const mockWorkbook = {
-        SheetNames: ['Sheet1'],
+        SheetNames: ["Sheet1"],
         Sheets: {
           Sheet1: {},
         },
       };
       mockedXLSX.readFile.mockReturnValue(mockWorkbook);
       mockedXLSX.utils.sheet_to_json.mockReturnValue([
-        ['col1', 'col2', 'col3'], // header row 0
-        ['1', '2', '3'],          // column IDs row 1
-        ['data1', 'data2', 'data3'], // header row 2
-        ['value1', 'value2', 'value3'], // data row 0
-        ['value4', 'value5', 'value6'], // data row 1
+        ["col1", "col2", "col3"], // header row 0
+        ["1", "2", "3"], // column IDs row 1
+        ["data1", "data2", "data3"], // header row 2
+        ["value1", "value2", "value3"], // data row 0
+        ["value4", "value5", "value6"], // data row 1
       ]);
     });
 
-    it('should find and process XLS files', () => {
+    it("should find and process XLS files", () => {
       const result = service.processSeedDirectory();
 
-      expect(mockedFs.existsSync).toHaveBeenCalledWith('/test/seed_xls');
-      expect(mockedFs.readdirSync).toHaveBeenCalledWith('/test/seed_xls');
+      expect(mockedFs.existsSync).toHaveBeenCalledWith("/test/seed_xls");
+      expect(mockedFs.readdirSync).toHaveBeenCalledWith("/test/seed_xls");
       expect(result).toHaveLength(2); // Only .xls and .xlsx files
-      expect(result[0]).toContain('0.csv');
-      expect(result[1]).toContain('1.csv');
+      expect(result[0]).toContain("0.csv");
+      expect(result[1]).toContain("1.csv");
     });
 
-    it('should create CSV output directory if it does not exist', () => {
+    it("should create CSV output directory if it does not exist", () => {
       mockedFs.existsSync
-        .mockReturnValueOnce(true)  // seed dir exists
+        .mockReturnValueOnce(true) // seed dir exists
         .mockReturnValueOnce(false); // csv dir does not exist
 
       service.processSeedDirectory();
 
-      expect(mockedFs.mkdirSync).toHaveBeenCalledWith('/test/seed_csv', { recursive: true });
+      expect(mockedFs.mkdirSync).toHaveBeenCalledWith("/test/seed_csv", {
+        recursive: true,
+      });
     });
 
-    it('should return empty array if seed directory does not exist', () => {
+    it("should return empty array if seed directory does not exist", () => {
       mockedFs.existsSync.mockReturnValue(false);
 
       const result = service.processSeedDirectory();
@@ -350,17 +413,20 @@ describe('BatchService', () => {
       expect(mockedFs.readdirSync).not.toHaveBeenCalled();
     });
 
-    it('should return empty array if no XLS files found', () => {
-      mockedFs.readdirSync.mockReturnValue(['readme.txt', 'config.json'] as any);
+    it("should return empty array if no XLS files found", () => {
+      mockedFs.readdirSync.mockReturnValue([
+        "readme.txt",
+        "config.json",
+      ] as any);
 
       const result = service.processSeedDirectory();
 
       expect(result).toEqual([]);
     });
 
-    it('should handle XLS processing errors gracefully', () => {
+    it("should handle XLS processing errors gracefully", () => {
       mockedXLSX.readFile.mockImplementation(() => {
-        throw new Error('File read error');
+        throw new Error("File read error");
       });
 
       const result = service.processSeedDirectory();
@@ -368,10 +434,10 @@ describe('BatchService', () => {
       expect(result).toEqual([]); // Should return empty array on errors
     });
 
-    it('should skip files with insufficient data', () => {
+    it("should skip files with insufficient data", () => {
       mockedXLSX.utils.sheet_to_json.mockReturnValue([
-        ['col1', 'col2'], // Only header rows, no data
-        ['1', '2'],
+        ["col1", "col2"], // Only header rows, no data
+        ["1", "2"],
       ]);
 
       const result = service.processSeedDirectory();
@@ -380,47 +446,48 @@ describe('BatchService', () => {
     });
   });
 
-
-  describe('Helper Functions', () => {
-    describe('removeCommas', () => {
-      it('should remove commas from strings', () => {
-        expect(service['removeCommas']('test,value,here')).toBe('testvaluehere');
-        expect(service['removeCommas']('no-commas')).toBe('no-commas');
-        expect(service['removeCommas']('')).toBe('');
-        expect(service['removeCommas'](null)).toBe('');
+  describe("Helper Functions", () => {
+    describe("removeCommas", () => {
+      it("should remove commas from strings", () => {
+        expect(service["removeCommas"]("test,value,here")).toBe(
+          "testvaluehere",
+        );
+        expect(service["removeCommas"]("no-commas")).toBe("no-commas");
+        expect(service["removeCommas"]("")).toBe("");
+        expect(service["removeCommas"](null)).toBe("");
       });
     });
 
-    describe('formatDate', () => {
-      it('should format Date objects correctly', () => {
-        const date = new Date('2023-01-15T10:30:00Z');
-        expect(service['formatDate'](date)).toBe('2023-01-15');
+    describe("formatDate", () => {
+      it("should format Date objects correctly", () => {
+        const date = new Date("2023-01-15T10:30:00Z");
+        expect(service["formatDate"](date)).toBe("2023-01-15");
       });
 
-      it('should handle Excel numeric dates', () => {
+      it("should handle Excel numeric dates", () => {
         const excelDate = 44941; // Should convert to a valid date
-        const result = service['formatDate'](excelDate);
+        const result = service["formatDate"](excelDate);
         expect(result).toMatch(/^\d{4}-\d{2}-\d{2}$/);
       });
 
-      it('should handle invalid dates', () => {
-        expect(service['formatDate']('invalid')).toBe('invalid');
-        expect(service['formatDate'](null)).toBe('null');
-        expect(service['formatDate'](undefined)).toBe('undefined');
+      it("should handle invalid dates", () => {
+        expect(service["formatDate"]("invalid")).toBe("invalid");
+        expect(service["formatDate"](null)).toBe("null");
+        expect(service["formatDate"](undefined)).toBe("undefined");
       });
     });
 
-    describe('tryParseLong', () => {
-      it('should parse valid integers', () => {
-        expect(service['tryParseLong']('123')).toBe(123);
-        expect(service['tryParseLong']('1,000')).toBe(1000); // removes commas
-        expect(service['tryParseLong']('0')).toBe(0);
+    describe("tryParseLong", () => {
+      it("should parse valid integers", () => {
+        expect(service["tryParseLong"]("123")).toBe(123);
+        expect(service["tryParseLong"]("1,000")).toBe(1000); // removes commas
+        expect(service["tryParseLong"]("0")).toBe(0);
       });
 
-      it('should return null for invalid integers', () => {
-        expect(service['tryParseLong']('abc')).toBeNull();
-        expect(service['tryParseLong']('123.45')).toBe(123); // parseInt truncates
-        expect(service['tryParseLong']('')).toBeNull();
+      it("should return null for invalid integers", () => {
+        expect(service["tryParseLong"]("abc")).toBeNull();
+        expect(service["tryParseLong"]("123.45")).toBe(123); // parseInt truncates
+        expect(service["tryParseLong"]("")).toBeNull();
       });
     });
   });

@@ -1,16 +1,16 @@
 // Base entity types ported from Clojure specs
 // Source: packages_clj/clarity/src/io/relica/clarity/specs/base.clj
 
-export type EntityNature = 'kind' | 'individual' | 'qualification';
+export type EntityNature = "kind" | "individual" | "qualification";
 
-export type EntityCategory = 
-  | 'physical-object'
-  | 'aspect' 
-  | 'role'
-  | 'relation'
-  | 'state'
-  | 'occurrence'
-  | 'anything';
+export type EntityCategory =
+  | "physical-object"
+  | "aspect"
+  | "role"
+  | "relation"
+  | "state"
+  | "occurrence"
+  | "anything";
 
 export interface EntityBase {
   uid: number;
@@ -20,18 +20,18 @@ export interface EntityBase {
 }
 
 export interface KindOfEntity extends EntityBase {
-  nature: 'kind';
+  nature: "kind";
   definitions: string[];
   supertypes: number[];
 }
 
 export interface IndividualEntity extends EntityBase {
-  nature: 'individual';
+  nature: "individual";
   classifiers: number[];
 }
 
 export interface QualificationEntity extends EntityBase {
-  nature: 'qualification';
+  nature: "qualification";
   qualified_entity: number | KindOfEntity;
 }
 

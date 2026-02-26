@@ -14,13 +14,9 @@ import { ExportService } from "../export/export.service";
 import {
   PrismActions,
   PrismEvents,
-  SetupStatusBroadcastEvent,
   PortalUserActions,
 } from "@relica/websocket-contracts";
-import {
-  BaseGateway,
-  createBroadcast,
-} from "@relica/websocket-contracts/server";
+import { BaseGateway } from "@relica/websocket-contracts/server";
 
 @Injectable()
 @WebSocketGateway(BaseGateway.createGatewayConfig())
@@ -289,7 +285,7 @@ export class PrismWebSocketGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        const { userId, environmentId } = payload || {};
+        const { userId } = payload || {};
 
         if (!userId) {
           throw new Error("Missing required field: userId");
@@ -316,7 +312,7 @@ export class PrismWebSocketGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        const { userId, environmentId } = payload || {};
+        const { userId } = payload || {};
 
         if (!userId) {
           throw new Error("Missing required field: userId");
@@ -343,7 +339,7 @@ export class PrismWebSocketGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        const { userId, environmentId, criteria } = payload || {};
+        const { userId, criteria } = payload || {};
 
         if (!userId) {
           throw new Error("Missing required field: userId");

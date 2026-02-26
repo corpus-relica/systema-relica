@@ -65,6 +65,7 @@ export interface QueryMessage {
   parameters?: any;
   page?: number;
   pageSize?: number;
+  visibleCollections?: number[];
   filterOptions?: {
     collections?: number[];
     dateRange?: { start?: string; end?: string };
@@ -117,10 +118,4 @@ export interface AspectMessage {
 export interface UIDMessage {
   count?: number;
   type?: string;
-}
-
-// Transaction message types
-export interface TransactionMessage {
-  transaction_id?: string;
-  operations?: any[];
 }

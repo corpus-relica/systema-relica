@@ -1,6 +1,6 @@
 {
   "name": "systema-relica",
-  "version": "0.0.0",
+  "version": "0.10.0",
   "description": "Semantic Modelling for Next-Generation applications",
   "main": "index.js",
   "license": "GNU",
@@ -41,7 +41,10 @@
     "test:setup:unit": "yarn workspace @relica/prism test -- --testPathPattern='.*\\.spec\\.ts$'",
     "test:setup:integration": "yarn workspace @relica/prism test -- --testPathPattern='integration'",
     "test:all-packages": "yarn workspaces run test",
-    "test:all-coverage": "yarn workspaces run test:cov"
+    "test:all-coverage": "yarn workspaces run test:cov",
+    "version:bump": "node scripts/version-bump.js patch",
+    "version:bump:minor": "node scripts/version-bump.js minor",
+    "version:bump:major": "node scripts/version-bump.js major"
   },
   "dependencies": {
     "msgpackr": "^1.11.4"

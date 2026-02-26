@@ -79,15 +79,62 @@ export class EntityHandlers {
 
   @SubscribeMessage(EntityActions.COLLECTIONS_GET)
   async handleEntityCollectionsGet(
-    @MessageBody() data: { includeCounts?: boolean },
+    @MessageBody()
+    data: { includeCounts?: boolean; visibleCollections?: number[] },
     @ConnectedSocket() client: Socket,
   ) {
-    this.logger.log('🔍 Getting entity collections', { includeCounts: data?.includeCounts });
-    const collections = await this.entityRetrievalService.getCollections(data?.includeCounts);
+    this.logger.log('🔍 Getting entity collections', {
+      includeCounts: data?.includeCounts,
+    });
+    const collections = await this.entityRetrievalService.getCollections(
+      data?.includeCounts,
+      data?.visibleCollections,
+    );
     this.logger.log(
       `✅ Successfully retrieved ${collections.length} collections`,
     );
     return collections;
+  }
+
+  @SubscribeMessage(EntityActions.PUBLIC_COLLECTIONS_GET)
+  async handlePublicCollectionsGet(
+    @MessageBody() data: any,
+    @ConnectedSocket() client: Socket,
+  ) {
+    this.logger.log('🔍 Getting public collection UIDs');
+    const uids = await this.entityRetrievalService.getPublicCollectionUids();
+    this.logger.log(`✅ Found ${uids.length} public collections`);
+    return uids;
+  }
+
+  @SubscribeMessage(EntityActions.PERSONAL_COLLECTION_CREATE)
+  async handlePersonalCollectionCreate(
+    @MessageBody() data: { name: string; description?: string },
+    @ConnectedSocket() client: Socket,
+  ) {
+    this.logger.log(`🔍 Creating personal collection: ${data.name}`);
+
+    if (
+      !data.name ||
+      typeof data.name !== 'string' ||
+      data.name.trim().length === 0
+    ) {
+      throw new Error('Collection name is required');
+    }
+
+    const result = await this.submissionService.createPersonalCollection(
+      data.name.trim(),
+      data.description?.trim(),
+    );
+
+    if (!result.success) {
+      throw new Error(result.message || 'Failed to create personal collection');
+    }
+
+    this.logger.log(
+      `✅ Created personal collection: ${result.collection.name} (UID: ${result.collection.uid})`,
+    );
+    return result.collection;
   }
 
   @SubscribeMessage(EntityActions.COLLECTION_CREATE)
@@ -133,7 +180,9 @@ export class EntityHandlers {
     @MessageBody() data: EntityCollectionUpdateMessage,
     @ConnectedSocket() client: Socket,
   ) {
-    this.logger.log(`🔍 Updating collection ${data.uid} with name: ${data.name}`);
+    this.logger.log(
+      `🔍 Updating collection ${data.uid} with name: ${data.name}`,
+    );
 
     // Validate the request data
     if (!data.uid || typeof data.uid !== 'number') {
@@ -181,15 +230,22 @@ export class EntityHandlers {
     @MessageBody() data: EntityCollectionDeleteMessage,
     @ConnectedSocket() client: Socket,
   ) {
-    this.logger.log(`🔍 Deleting collection ${data.uid} with fact handling: ${data.factHandling}`);
+    this.logger.log(
+      `🔍 Deleting collection ${data.uid} with fact handling: ${data.factHandling}`,
+    );
 
     // Validate the request data
     if (!data.uid || typeof data.uid !== 'number') {
       throw new Error('Collection UID is required and must be a number');
     }
 
-    if (data.factHandling && !['clear', 'move_to_default'].includes(data.factHandling)) {
-      throw new Error('Fact handling must be either "clear" or "move_to_default"');
+    if (
+      data.factHandling &&
+      !['clear', 'move_to_default', 'delete_facts'].includes(data.factHandling)
+    ) {
+      throw new Error(
+        'Fact handling must be one of: "clear", "move_to_default", "delete_facts"',
+      );
     }
 
     const result = await this.entityRetrievalService.deleteCollection(
