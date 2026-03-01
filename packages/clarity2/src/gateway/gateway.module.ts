@@ -8,6 +8,7 @@ import { EventsGateway } from "./events.gateway";
 import { DefinitionReadHandlers } from "./handlers/definition/read.handlers";
 import { DefinitionWriteHandlers } from "./handlers/definition/write.handlers";
 import { UtilityHandlers } from "./handlers/utility.handlers";
+import { WorkflowHandlers } from "./handlers/workflow/workflow.handlers";
 
 // Interceptors
 import {
@@ -20,6 +21,7 @@ import {
 import { OrchestrationModule } from "../orchestration/orchestration.module";
 import { ModelRetrievalModule } from "../model-retrieval/model-retrieval.module";
 import { FoundationModule } from "../foundation/foundation.module";
+import { WorkflowModule } from "../workflow/workflow.module";
 
 /**
  * Gateway Module
@@ -34,7 +36,7 @@ import { FoundationModule } from "../foundation/foundation.module";
  * all business logic to domain and orchestration services.
  */
 @Module({
-  imports: [OrchestrationModule, ModelRetrievalModule, FoundationModule],
+  imports: [OrchestrationModule, ModelRetrievalModule, FoundationModule, WorkflowModule],
   providers: [
     // Gateway
     EventsGateway,
@@ -43,6 +45,7 @@ import { FoundationModule } from "../foundation/foundation.module";
     DefinitionReadHandlers,
     DefinitionWriteHandlers,
     UtilityHandlers,
+    WorkflowHandlers,
 
     // Global Interceptors (applied to all gateway handlers)
     {
