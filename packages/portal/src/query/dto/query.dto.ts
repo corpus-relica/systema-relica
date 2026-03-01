@@ -168,7 +168,7 @@ export class ExecuteQueryDto {
 export class ValidateQueryDto {
   @ApiProperty({
     description: "GEL (Gellish Expression Language) query string to validate",
-    example: "101 > 1190 > 1.?\n1.? > 5935 > 40043",
+    example: "101 > 1190 > ?1\n?1 > 5935 > 40043",
   })
   @IsString()
   query: string;

@@ -25,16 +25,15 @@ Gellish {
 
   MetadataLine = "@" key "=" value
 
-  Statement = (Entity | EntityCone) ">" (Entity | EntityCone) ">" (Entity | EntityCone)
-
-  EntityCone = "["Entity"]"
+  Statement = Entity ">" Entity ">" Entity
 
   Entity = PlaceholderEntity | RegularEntity | StringEntity
 
-  PlaceholderEntity = SimplePlaceholder | NumberedPlaceholder
-  
-  SimplePlaceholder = "?" ("." (identifier | stringLiteral))? Role?
-  NumberedPlaceholder = number "." "?" ("." (identifier | stringLiteral))? Role?
+  PlaceholderEntity = NamedPlaceholder | NumberedPlaceholder | AnonymousPlaceholder
+
+  NamedPlaceholder = "?" number "." (identifier | stringLiteral) Role?
+  NumberedPlaceholder = "?" number Role?
+  AnonymousPlaceholder = "?" Role?
 
   RegularEntity = number ("." (identifier | stringLiteral))? Role?
   
@@ -206,22 +205,28 @@ s.addOperation('interpret', {
     return e.interpret();
   },
 
-  SimplePlaceholder(_qmark, _dot, optName, _optRole) {
-    const interpretedName = optName.interpret();
-    return {
-      type: 'placeholder',
-      number: null,
-      uniqueId: placeholderContext.nextId(), // Assign unique ID for each ?
-      name: interpretedName.length > 0 ? interpretedName[0].trim() : null,
-    };
-  },
-
-  NumberedPlaceholder(num, _dot1, _qmark, _dot2, optName, _optRole) {
-    const interpretedName = optName.interpret();
+  NamedPlaceholder(_qmark, num, _dot, name, _optRole) {
     return {
       type: 'placeholder',
       number: parseInt(num.sourceString, 10),
-      name: interpretedName.length > 0 ? interpretedName[0].trim() : null,
+      name: name.interpret().trim(),
+    };
+  },
+
+  NumberedPlaceholder(_qmark, num, _optRole) {
+    return {
+      type: 'placeholder',
+      number: parseInt(num.sourceString, 10),
+      name: null,
+    };
+  },
+
+  AnonymousPlaceholder(_qmark, _optRole) {
+    return {
+      type: 'placeholder',
+      number: null,
+      uniqueId: placeholderContext.nextId() + 100, // Outside user range 1-99
+      name: null,
     };
   },
 
@@ -318,8 +323,8 @@ function itemUID(item) {
   if (item.type === 'regular') {
     return item.uid;
   } else if (item.type === 'placeholder') {
-    // For numbered placeholders (1.?), return the number
-    // For simple queries (?), use the assigned unique ID
+    // For numbered/named placeholders (?N, ?N.Label), return the number
+    // For anonymous placeholders (?), use the assigned unique ID (≥100)
     return item.number || item.uniqueId || 1;
   }
 }

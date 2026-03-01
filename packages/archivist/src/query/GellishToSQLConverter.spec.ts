@@ -255,7 +255,7 @@ describe('GellishToSQLConverter', () => {
   describe('Numbered Placeholder Support (Task 2.1)', () => {
     describe('First occurrence creates placeholder CTE', () => {
       it('should create placeholder CTE when numbered placeholder in RH position', async () => {
-        // Pattern: 101 > 1190 > 2.?
+        // Pattern: 101 > 1190 > ?2
         const statements = [
           {
             fact_uid: 999,
@@ -278,7 +278,7 @@ describe('GellishToSQLConverter', () => {
       });
 
       it('should create placeholder CTE when numbered placeholder in LH position', async () => {
-        // Pattern: 3.? > 1190 > 201
+        // Pattern: ?3 > 1190 > 201
         const statements = [
           {
             fact_uid: 999,
@@ -301,7 +301,7 @@ describe('GellishToSQLConverter', () => {
       });
 
       it('should create placeholder CTE when numbered placeholder in REL position', async () => {
-        // Pattern: 101 > 4.? > 201
+        // Pattern: 101 > ?4 > 201
         const statements = [
           {
             fact_uid: 999,
@@ -321,7 +321,7 @@ describe('GellishToSQLConverter', () => {
 
     describe('Subsequent reference uses existing CTE', () => {
       it('should reference placeholder CTE in second statement LH', async () => {
-        // Pattern: 101 > 1190 > 2.? AND 2.? > 5935 > 40043
+        // Pattern: 101 > 1190 > ?2 AND ?2 > 5935 > 40043
         const statements = [
           {
             fact_uid: 998,
@@ -350,7 +350,7 @@ describe('GellishToSQLConverter', () => {
       });
 
       it('should reference placeholder CTE in second statement RH', async () => {
-        // Pattern: 5.? > 1190 > 101 AND 201 > 5935 > 5.?
+        // Pattern: ?5 > 1190 > 101 AND 201 > 5935 > ?5
         const statements = [
           {
             fact_uid: 998,
@@ -379,7 +379,7 @@ describe('GellishToSQLConverter', () => {
 
     describe('Multiple different placeholders', () => {
       it('should handle multiple different numbered placeholders', async () => {
-        // Pattern: 101 > 1190 > 2.? AND 3.? > 5935 > 40043
+        // Pattern: 101 > 1190 > ?2 AND ?3 > 5935 > 40043
         const statements = [
           {
             fact_uid: 998,
@@ -404,8 +404,8 @@ describe('GellishToSQLConverter', () => {
     });
 
     describe('Placeholder UID behavior', () => {
-      it('should create placeholder CTE for UID 1 (could be ? or 1.?)', async () => {
-        // After parsing, both `?` and `1.?` can produce UID=1
+      it('should create placeholder CTE for UID 1 (could be ? or ?1)', async () => {
+        // After parsing, both `?` and `?1` can produce UID=1
         // We treat all placeholder UIDs (1-99) as trackable
         const statements = [
           {
@@ -665,7 +665,7 @@ describe('GellishToSQLConverter', () => {
       });
 
       it('should handle multiple facts per alternative with AND', async () => {
-        // GEL: (101 > 1190 > 1.? AND 1.? > 5935 > 40043) | (102 > 1191 > 201)
+        // GEL: (101 > 1190 > ?1 AND ?1 > 5935 > 40043) | (102 > 1191 > 201)
         const parserResult = {
           type: 'or_statements' as const,
           content: [
@@ -749,7 +749,7 @@ describe('GellishToSQLConverter', () => {
       });
 
       it('should handle blocks with multiple statements', async () => {
-        // GEL: (101 > 1190 > 1.? AND 1.? > 5935 > 40043) || (102 > 1191 > 201)
+        // GEL: (101 > 1190 > ?1 AND ?1 > 5935 > 40043) || (102 > 1191 > 201)
         const parserResult = {
           type: 'or_blocks' as const,
           content: [
