@@ -272,11 +272,11 @@ export class GellishToSQLConverter {
    * Generates UNION query combining multiple independent query blocks
    *
    * Example GEL:
-   *   101 > 1190 > 1.?
-   *   1.? > 5935 > 40043
+   *   101 > 1190 > ?1
+   *   ?1 > 5935 > 40043
    *   ||
-   *   101 > 1191 > 2.?
-   *   2.? > 5935 > 40043
+   *   101 > 1191 > ?2
+   *   ?2 > 5935 > 40043
    *
    * Generated SQL:
    *   (WITH RECURSIVE block0_ctes... SELECT f.* FROM facts f WHERE ...)
@@ -364,9 +364,9 @@ export class GellishToSQLConverter {
    * Handles basic fact patterns and placeholder detection
    *
    * Task 1.3: Now includes type expansion with recursive CTEs
-   * Task 2.1: Now handles numbered placeholders (1.?, 2.?)
+   * Task 2.1: Now handles numbered placeholders (?1, ?2)
    * Supports: LH>REL>RH, ?>REL>RH, LH>REL>?, LH>?>RH (with subtype matching)
-   * Supports: LH>REL>1.?, 1.?>REL>RH (numbered placeholders)
+   * Supports: LH>REL>?1, ?1>REL>RH (numbered placeholders)
    *
    * @param statement - GEL fact statement
    * @param index - Statement index for generating unique parameter names
@@ -589,10 +589,10 @@ export class GellishToSQLConverter {
   }
 
   /**
-   * Check if a UID represents a numbered placeholder (1.?, 2.?, etc.)
+   * Check if a UID represents a numbered placeholder (?1, ?2, etc.)
    * Numbered placeholders create CTEs for multi-statement queries
    *
-   * Note: After parsing, both `?` and `1.?` can produce UID=1, so we can't
+   * Note: After parsing, both `?` and `?1` can produce UID=1, so we can't
    * distinguish them. We treat all placeholder UIDs (1-99) as trackable.
    */
   private isNumberedPlaceholder(uid: number): boolean {
@@ -631,9 +631,9 @@ export class GellishToSQLConverter {
 
   /**
    * Generate a placeholder CTE that captures results from a statement
-   * Used for numbered placeholders like 1.?, 2.?
+   * Used for numbered placeholders like ?1, ?2
    *
-   * Example: For "101 > 1190 > 1.?", generates:
+   * Example: For "101 > 1190 > ?1", generates:
    * placeholder_1 AS (
    *   SELECT f.rh_object_uid as uid
    *   FROM facts f

@@ -51,7 +51,7 @@ const QueryMode: React.FC<QueryModeProps> = observer(
     const { pageSize } = rootStore;
     const [queryTerm, setQueryTerm] = useState(
       rootStore.initialQuery ||
-        '@intention="question"\n12.? > 1190 > 1000000235\n2.? > 1190 > 12.?'
+        '@intention="question"\n?12 > 1190 > 1000000235\n?2 > 1190 > ?12'
     );
     const debouncedQueryTerm = useDebounce(queryTerm, 250);
     const debouncedValidationTerm = useDebounce(queryTerm, 500); // Longer debounce for validation
@@ -244,7 +244,7 @@ const QueryMode: React.FC<QueryModeProps> = observer(
             value={queryTerm}
             onChange={handleQueryChange}
             onKeyDown={handleKeyDown}
-            placeholder="Enter your GEL query here... (e.g., 12.? > 1190 > 1000000235)"
+            placeholder="Enter your GEL query here... (e.g., ?12 > 1190 > 1000000235)"
             disabled={readonly}
             error={validationResult?.valid === false}
           />
