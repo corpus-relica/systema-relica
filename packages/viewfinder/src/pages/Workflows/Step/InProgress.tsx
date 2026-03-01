@@ -22,6 +22,8 @@ import Stack from "@mui/material/Stack";
 
 import XXX from "@relica/fact-search-ui";
 import { useStores } from "../../../context/RootStoreContext";
+import { portalSocket } from "../../../socket";
+import { useFactSearchUIFunctions } from "../../../hooks/useFactSearchUIFunctions";
 
 interface ContextItem {
   uid: number;
@@ -52,6 +54,8 @@ const InProgressStep = observer((props: any) => {
   const { workflow, context, isComplete } = state;
   const { authStore } = useStores();
   const token = authStore.token;
+  const { executeQuery, validateQuery, executeSearch, getCollections } =
+    useFactSearchUIFunctions(portalSocket);
   const { isFinalStep } = workflow;
 
   const [description, setDescription] = useState("");
@@ -234,6 +238,10 @@ const InProgressStep = observer((props: any) => {
             autoload={true}
             initialQuery={resolvePatternVars(pattern).join("\n")}
             height="80vh"
+            executeQuery={executeQuery}
+            validateQuery={validateQuery}
+            executeSearch={executeSearch}
+            getCollections={getCollections}
           />
           <Button
             onClick={() => {

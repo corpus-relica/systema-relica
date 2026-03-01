@@ -98,13 +98,20 @@ const Workflows = () => {
       onClick={() => {
         handleWorkflowClick(k);
       }}
+      sx={{
+        cursor: "pointer",
+        p: 1,
+        mb: 0.5,
+        borderRadius: 1,
+        "&:hover": { bgcolor: "action.hover" },
+      }}
     >
       {k}
     </Box>
   ));
 
   return (
-    <Grid container spacing={2}>
+    <Grid container spacing={2} sx={{ pt: 4, px: 2 }}>
       <Grid xs={1}>
         <Box>{workflowsList}</Box>
       </Grid>
