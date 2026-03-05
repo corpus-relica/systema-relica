@@ -186,19 +186,12 @@ const InProgressStep = observer((props: any) => {
     }
   });
 
-  const resolvePatternVars = (pattern: string[]) => {
+  const resolvePatternVars = (pattern: string[], skipKey?: string) => {
     return pattern.map((fact) => {
-      console.log("fact", fact);
-      console.log("context", context);
       return fact.replace(/\?(\d+)\.([^>]+?)(?:\s*>|$)/g, (match, p1, p2) => {
         const key = p2.trim();
+        if (key === skipKey) return match;
         const contextItem = context[key];
-        console.log("contextItem ", contextItem);
-        console.log("match", match);
-        console.log("p1", p1);
-        console.log("p2", p2);
-        console.log("context", context);
-        console.log("key", key);
         if (contextItem && contextItem.uid && contextItem.value) {
           return `${contextItem.uid}.${contextItem.value}${
             match.endsWith(">") ? " >" : ""
@@ -236,7 +229,7 @@ const InProgressStep = observer((props: any) => {
             }}
             readonly={true}
             autoload={true}
-            initialQuery={resolvePatternVars(pattern).join("\n")}
+            initialQuery={resolvePatternVars(pattern, openKey).join("\n")}
             height="80vh"
             executeQuery={executeQuery}
             validateQuery={validateQuery}

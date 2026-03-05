@@ -48,10 +48,6 @@ const Workflows = () => {
     const init = async () => {
       const workflows = await getWorkflows();
       setWorkflows(workflows);
-      const state = await getWorkflowState();
-      console.log("state");
-      console.log(state);
-      processState(state);
     };
     init();
   }, []);
