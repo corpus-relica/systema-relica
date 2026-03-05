@@ -48,7 +48,7 @@ Gellish {
   key = identifier
   value = stringLiteral
   number = digit+
-  identifier = alnum (alnum | "_" | space)*
+  identifier = alnum (alnum | "_" | " ")*
   stringLiteral = "\"" (~"\"" any)* "\""
 
   // Lexical rules
