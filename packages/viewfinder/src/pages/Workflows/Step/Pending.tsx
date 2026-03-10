@@ -1,21 +1,16 @@
-import React, { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import {
-  getWorkflows,
   getWorkflowState,
-  initWorkflow,
-  branchWorkflow,
-  incrementWorkflowStep,
   decrementWorkflowStep,
-  validateWorkflow,
   finalizeWorkflow,
   popWorkflow,
-  setWorkflowValue,
 } from "../../../CCClient";
 
 import Button from "@mui/material/Button";
 import Box from "@mui/material/Box";
 import Stack from "@mui/material/Stack";
 import Divider from "@mui/material/Divider";
+import Typography from "@mui/material/Typography";
 
 const PendingStep = (props: any) => {
   const { state, processState } = props;
@@ -27,6 +22,11 @@ const PendingStep = (props: any) => {
   const [pattern, setPattern] = useState([]);
   const [fieldSources, setFieldSources] = useState([]);
   const [workflowStatus, setWorkflowStatus] = useState("none");
+  const [finalizeResult, setFinalizeResult] = useState<{
+    persisted: boolean;
+    error?: string;
+  } | null>(null);
+  const [finalizing, setFinalizing] = useState(false);
 
   const processStepState = (res: any) => {
     setId(res.id);
@@ -89,7 +89,7 @@ const PendingStep = (props: any) => {
         {stack.length > 1 ? (
           <Button
             onClick={async () => {
-              const res = await popWorkflow();
+              await popWorkflow();
               const state = await getWorkflowState();
               processState(state);
             }}
@@ -98,16 +98,48 @@ const PendingStep = (props: any) => {
           </Button>
         ) : (
           <Button
+            disabled={finalizing || finalizeResult?.persisted === true}
             onClick={async () => {
-              const res = await finalizeWorkflow();
-              const state = await getWorkflowState();
-              processState(state);
+              setFinalizing(true);
+              setFinalizeResult(null);
+              try {
+                const res = await finalizeWorkflow();
+                if (res?.persisted) {
+                  const state = await getWorkflowState();
+                  processState({ ...state, finalizeResult: { persisted: true } });
+                } else {
+                  setFinalizeResult({
+                    persisted: false,
+                    error: res?.error || "Unknown error",
+                  });
+                }
+              } catch (err: any) {
+                setFinalizeResult({
+                  persisted: false,
+                  error: err.message || "Unknown error",
+                });
+              } finally {
+                setFinalizing(false);
+              }
             }}
           >
-            FINALIZE
+            {finalizing ? "FINALIZING..." : "FINALIZE"}
           </Button>
         )}
       </Box>
+      {finalizeResult && (
+        <Box>
+          {finalizeResult.persisted ? (
+            <Typography sx={{ color: "success.main" }}>
+              Facts persisted successfully.
+            </Typography>
+          ) : (
+            <Typography sx={{ color: "error.main" }}>
+              Failed to persist facts: {finalizeResult.error}
+            </Typography>
+          )}
+        </Box>
+      )}
     </Stack>
   );
 };

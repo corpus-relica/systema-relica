@@ -26,6 +26,7 @@ import Box from "@mui/material/Box";
 import Stack from "@mui/material/Stack";
 import Divider from "@mui/material/Divider";
 import Grid from "@mui/material/Grid";
+import Typography from "@mui/material/Typography";
 
 import WorkflowTreeVisualizer from "./WorkflowTreeVisualizer";
 import WorkflowStackVisualizer from "./WorkflowStackVisualizer";
@@ -43,6 +44,10 @@ const Workflows = () => {
   const [facts, setFacts] = useState([]);
 
   const [state, setState] = useState({});
+  const [finalizeResult, setFinalizeResult] = useState<{
+    persisted: boolean;
+    error?: string;
+  } | null>(null);
 
   useEffect(() => {
     const init = async () => {
@@ -80,6 +85,7 @@ const Workflows = () => {
     res.workflow?.id && setCurrentId(res.workflow.id);
     res.tree && setTree(res.tree);
     res.facts && setFacts(res.facts);
+    if (res.finalizeResult) setFinalizeResult(res.finalizeResult);
   };
 
   const handleWorkflowClick = async (workflowId: any) => {
@@ -114,7 +120,15 @@ const Workflows = () => {
       <Grid container spacing={2} xs={11}>
         {isComplete === true ? (
           <Grid xs={11}>
-            <Box>Finished!</Box>
+            <Box>
+              {finalizeResult?.persisted ? (
+                <Typography sx={{ color: "success.main", fontSize: "1.2rem" }}>
+                  Workflow complete — facts persisted successfully.
+                </Typography>
+              ) : (
+                <Typography>Finished!</Typography>
+              )}
+            </Box>
           </Grid>
         ) : (
           <>

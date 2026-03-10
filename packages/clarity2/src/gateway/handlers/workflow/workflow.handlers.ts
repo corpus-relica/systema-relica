@@ -98,7 +98,7 @@ export class WorkflowHandlers {
 
   async handleWorkflowFinalize(_client: Socket, _message: any): Promise<any> {
     try {
-      return this.workflowService.finalize();
+      return await this.workflowService.finalize();
     } catch (error) {
       this.logger.error('Failed to finalize workflow', error);
       return { success: false, error: { message: error.message } };

@@ -19,13 +19,56 @@ export type ContextLookup = (
 ) => { uid: number; value: string } | null;
 
 /**
+ * Resolve placeholder UIDs from a set of patterns.
+ *
+ * Scans patterns for ?N.Name references, looks up each Name in context,
+ * and records the first UID found for each ?N number. This establishes
+ * the ?N → UID binding (GEL semantics: same ?N = same entity).
+ */
+function resolvePatternUids(
+  patterns: string[],
+  lookup: ContextLookup,
+  resolvedUids: Map<string, number>,
+): void {
+  for (const expression of patterns) {
+    if (expression.startsWith('@')) continue;
+    const parts = expression
+      .split('>')
+      .map((e) => e.trim())
+      .map((e) => {
+        const dotIndex = e.indexOf('.');
+        if (dotIndex === -1) return [e, e];
+        return [e.substring(0, dotIndex), e.substring(dotIndex + 1)];
+      });
+    for (const [id, name] of parts) {
+      if (id.startsWith('?')) {
+        const num = id.substring(1);
+        if (!resolvedUids.has(num)) {
+          const obj = lookup(name);
+          if (obj?.uid != null) resolvedUids.set(num, obj.uid);
+        }
+      }
+    }
+  }
+}
+
+/**
  * Generate facts from a set of GNS create patterns.
+ *
+ * Placeholder ?N numbers are the primary entity identifiers (GEL semantics):
+ * same ?N across patterns = same entity UID. The resolvedUids map should be
+ * pre-seeded from match patterns so that ?N bindings are established before
+ * create patterns are processed.
  */
 export function generateFacts(
   patterns: string[],
   lookup: ContextLookup,
+  resolvedUids: Map<string, number> = new Map(),
 ): Fact[] {
   const facts: Fact[] = [];
+
+  // Resolve any remaining ?N UIDs from the create patterns themselves
+  resolvePatternUids(patterns, lookup, resolvedUids);
 
   for (const expression of patterns) {
     // Skip @-prefixed directives
@@ -54,15 +97,17 @@ export function generateFacts(
     let rh_object_name: any = parts[2][1];
 
     if (lh_object_uid.startsWith('?')) {
+      const num = lh_object_uid.substring(1);
       const lhObj = lookup(lh_object_name);
-      lh_object_uid = lhObj?.uid;
       lh_object_name = lhObj?.value;
+      lh_object_uid = resolvedUids.get(num) ?? lhObj?.uid;
     }
 
     if (rh_object_uid.startsWith('?')) {
+      const num = rh_object_uid.substring(1);
       const rhObj = lookup(rh_object_name);
-      rh_object_uid = rhObj?.uid;
       rh_object_name = rhObj?.value;
+      rh_object_uid = resolvedUids.get(num) ?? rhObj?.uid;
     }
 
     const fact: Fact = {
@@ -110,15 +155,31 @@ export function dedupFacts(facts: Fact[]): Fact[] {
  * - Required steps: include all facts
  * - Optional steps: include only complete facts (both names non-empty)
  * - Dedup by quintuple key
+ *
+ * Match patterns are resolved first to establish ?N → UID bindings
+ * before create patterns are processed (GEL semantics).
  */
 export function generateAllFacts(
-  steps: Array<{ stepId: string; required: boolean; createPatterns: string[] }>,
+  steps: Array<{
+    stepId: string;
+    required: boolean;
+    matchPatterns?: string[];
+    createPatterns: string[];
+  }>,
   lookup: ContextLookup,
 ): Fact[] {
   const allFacts: Fact[] = [];
 
   for (const step of steps) {
-    const facts = generateFacts(step.createPatterns, lookup);
+    // ?N bindings are scoped per step — each step has its own namespace
+    const resolvedUids = new Map<string, number>();
+
+    // Seed ?N bindings from match patterns first
+    if (step.matchPatterns) {
+      resolvePatternUids(step.matchPatterns, lookup, resolvedUids);
+    }
+
+    const facts = generateFacts(step.createPatterns, lookup, resolvedUids);
 
     if (step.required) {
       allFacts.push(...facts);

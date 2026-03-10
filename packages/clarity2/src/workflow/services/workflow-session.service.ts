@@ -2,7 +2,6 @@ import { Injectable, Logger } from '@nestjs/common';
 import {
   createEngine,
   ReflexEngine,
-  WorkflowRegistry,
 } from '@corpus-relica/reflex';
 import { Fact } from '@relica/types';
 import {
@@ -15,6 +14,7 @@ import { WorkflowRegistryProvider } from './workflow-registry.provider';
 import { WorkflowStateMapper } from './workflow-state-mapper';
 import { TempUIDManager } from '../facts/uid-manager';
 import { allStepSpecs } from '../definitions/step-specs';
+import { ArchivistService } from '../../foundation/core/archivist/archivist.service';
 
 /**
  * WorkflowSessionService — Central state manager for workflow sessions.
@@ -42,6 +42,7 @@ export class WorkflowSessionService {
   constructor(
     private readonly registryProvider: WorkflowRegistryProvider,
     private readonly stateMapper: WorkflowStateMapper,
+    private readonly archivistService: ArchivistService,
   ) {}
 
   // -------------------------------------------------------------------------
@@ -257,15 +258,38 @@ export class WorkflowSessionService {
 
   /**
    * GET /modelling/workflow/finalize
+   *
+   * Persists generated facts to Archivist via batch submit.
    */
-  finalize(): { state: ViewfinderWorkflowState; facts: Fact[] } {
+  async finalize(): Promise<{
+    state: ViewfinderWorkflowState;
+    facts: Fact[];
+    persisted: boolean;
+    error?: string;
+  }> {
     if (this.status !== WorkflowStatus.PENDING) {
       throw new Error("Workflow must be in 'pending' status to finalize");
     }
 
-    this.status = WorkflowStatus.COMPLETED;
     const state = this.getState();
-    return { state, facts: state.facts };
+    const facts = state.facts;
+
+    if (!facts || facts.length === 0) {
+      this.status = WorkflowStatus.COMPLETED;
+      return { state, facts: [], persisted: true };
+    }
+
+    try {
+      this.logger.log(`Persisting ${facts.length} facts to Archivist`);
+      await this.archivistService.createFactBatch(facts);
+      this.status = WorkflowStatus.COMPLETED;
+      this.logger.log(`Successfully persisted ${facts.length} facts`);
+      return { state: this.getState(), facts, persisted: true };
+    } catch (error) {
+      this.logger.error(`Failed to persist facts: ${error.message}`, error);
+      // Stay in PENDING so user can retry
+      return { state, facts, persisted: false, error: error.message };
+    }
   }
 
   /**
