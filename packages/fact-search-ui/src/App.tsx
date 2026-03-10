@@ -28,6 +28,13 @@ interface FactTableProps {
   executeQuery?: (query: string, options?: {
     page?: number;
     pageSize?: number;
+    filterOptions?: {
+      search?: {
+        field: 'lh_object_name' | 'rh_object_name' | 'rel_type_name';
+        term: string;
+        mode: 'contains' | 'prefix' | 'fuzzy';
+      };
+    };
   }) => Promise<any>;
   validateQuery?: (query: string) => Promise<any>;
   executeSearch?: (searchTerm: string, options?: {
