@@ -10,7 +10,8 @@ export const defineSupertypePhysicalObject: GellishStepSpec = {
   description:
     "Choose or define a new physical object as a supertype of the new concept, and define the new concept",
   match: [
-    "?1.Supertype Concept > 1146.is a specialization of > 730044.Physical Object",
+    // "?1.Supertype Concept > 1146.is a specialization of > 730044.Physical Object",
+    "?1.Supertype Concept > 1146.is a specialization of > 1394.whole individual thing",
   ],
   create: [
     "@full_definition:?definition",
