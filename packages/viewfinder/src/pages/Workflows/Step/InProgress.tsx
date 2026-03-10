@@ -30,6 +30,43 @@ interface ContextItem {
   value: string;
 }
 
+const FreeInput = (props: {
+  field: string;
+  value: string;
+  onCommit: (value: string) => void;
+}) => {
+  const { field, value, onCommit } = props;
+  const [localValue, setLocalValue] = useState(value);
+
+  useEffect(() => {
+    setLocalValue(value);
+  }, [value]);
+
+  return (
+    <Box>
+      {field}(FREE):
+      <input
+        type="text"
+        value={localValue}
+        placeholder={field}
+        onChange={(e) => setLocalValue(e.target.value)}
+        onBlur={() => {
+          const trimmed = localValue.trim();
+          if (trimmed !== localValue) setLocalValue(trimmed);
+          if (trimmed !== value) {
+            onCommit(trimmed);
+          }
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            (e.target as HTMLInputElement).blur();
+          }
+        }}
+      />
+    </Box>
+  );
+};
+
 const KGInput = (props: any) => {
   const { field, value, onChange, handleOpen } = props;
   return (
@@ -138,19 +175,16 @@ const InProgressStep = observer((props: any) => {
   const inputs = relevantFieldSources.map((fs: any) => {
     if (fs.source === "context") {
       return (
-        <Box key={fs.field}>
-          {fs.field}(FREE):
-          <input
-            type="text"
-            value={(context && context[fs.field].value) || ""}
-            placeholder={fs.field}
-            onChange={async (e: any) => {
-              await setWorkflowValue(fs.field, e.target.value);
-              const state = await getWorkflowState();
-              processState(state);
-            }}
-          />
-        </Box>
+        <FreeInput
+          key={fs.field}
+          field={fs.field}
+          value={(context && context[fs.field]?.value) || ""}
+          onCommit={async (val) => {
+            await setWorkflowValue(fs.field, val);
+            const state = await getWorkflowState();
+            processState(state);
+          }}
+        />
       );
     } else if (fs.source === "knowledge-graph") {
       return (

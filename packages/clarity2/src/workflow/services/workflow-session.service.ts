@@ -241,6 +241,9 @@ export class WorkflowSessionService {
     // Restore context
     this.context = savedContext;
 
+    // Reset status back to in-progress (may have been 'pending' from validate)
+    this.status = WorkflowStatus.IN_PROGRESS;
+
     return this.getState();
   }
 
