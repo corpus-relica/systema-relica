@@ -174,21 +174,20 @@ export class QueryService {
       const unanchoredUIDs = resolvedUIDs.filter((uid) => {
         return !facts.some((fact) => {
           return (
-            (fact.lh_object_uid === uid && fact.rel_type_uid === 1146) ||
-            fact.rel_type_uid === 1225 ||
-            fact.rel_type_uid === 1726
+            fact.lh_object_uid === uid &&
+            (fact.rel_type_uid === 1146 ||
+              fact.rel_type_uid === 1225 ||
+              fact.rel_type_uid === 1726)
           );
         });
       });
-      const specFacts: Fact[] =
-        await this.gellishBaseService.getSpecializationFacts(unanchoredUIDs);
-      const classFacts: Fact[] =
-        await this.gellishBaseService.getClassificationFacts(unanchoredUIDs);
+      const groundingFacts: Fact[] =
+        await this.gellishBaseService.getGroundingFacts(unanchoredUIDs);
       // Get total count
       const totalCount = await this.getTotalCount(parserResult, filterOptions);
       return {
         facts: facts,
-        groundingFacts: [...specFacts, ...classFacts],
+        groundingFacts: groundingFacts,
         vars: resolvedVars,
         totalCount,
       };

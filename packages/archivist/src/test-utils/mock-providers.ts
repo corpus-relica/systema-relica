@@ -18,6 +18,7 @@ export const mockGraphService = {
 export const mockGellishBaseService = {
   getSpecializationFacts: jest.fn().mockResolvedValue([]),
   getClassificationFacts: jest.fn().mockResolvedValue([]),
+  getGroundingFacts: jest.fn().mockResolvedValue([]),
   getFact: jest.fn(),
   getFacts: jest.fn(),
   updateFact: jest.fn(),

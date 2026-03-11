@@ -284,6 +284,24 @@ export class GellishBaseService {
   };
 
   /**
+   * Get all grounding facts (specialization, classification, qualification)
+   * for a set of UIDs in a single query. Used by the query engine to resolve
+   * variable display names efficiently.
+   */
+  getGroundingFacts = async (uids: number[]) => {
+    if (uids.length === 0) return [];
+
+    const query = `
+      SELECT * FROM facts
+      WHERE lh_object_uid = ANY($1::bigint[])
+        AND rel_type_uid IN (1146, 1225, 1726)
+    `;
+
+    const result = await this.graphService.execQuery(query, [uids]);
+    return result;
+  };
+
+  /**
    * Find an entity by its classification and name (case-insensitive).
    * Used for scalar value deduplication to avoid creating duplicate entities.
    *
