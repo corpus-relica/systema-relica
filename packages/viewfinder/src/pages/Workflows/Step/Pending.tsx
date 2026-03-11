@@ -19,8 +19,7 @@ const PendingStep = (props: any) => {
 
   const [description, setDescription] = useState("");
   const [id, setId] = useState("");
-  const [pattern, setPattern] = useState([]);
-  const [fieldSources, setFieldSources] = useState([]);
+  const [fieldSources, setFieldSources] = useState<any[]>([]);
   const [workflowStatus, setWorkflowStatus] = useState("none");
   const [finalizeResult, setFinalizeResult] = useState<{
     persisted: boolean;
@@ -31,7 +30,6 @@ const PendingStep = (props: any) => {
   const processStepState = (res: any) => {
     setId(res.id);
     setDescription(res.description);
-    setPattern(res.match); //pattern);
     setFieldSources(res.fieldSources);
   };
 
@@ -42,19 +40,11 @@ const PendingStep = (props: any) => {
 
   if (isComplete === true) return <Box>Finished!</Box>;
 
-  const relevantFieldSources = fieldSources.filter((fs: any) => {
-    return (
-      fs.source === "context" ||
-      fs.source === "knowledge-graph" ||
-      fs.source === "knowledge-graph | workflow"
-    );
-  });
-
-  const inputs = relevantFieldSources.map((fs: any) => {
+  const inputs = fieldSources.map((fs: any) => {
     return (
       <Box key={fs.field}>
-        {context && context[fs.field].uid}:{fs.field}:
-        {context && context[fs.field].value}
+        {context && context[fs.field]?.uid}:{fs.field}:
+        {context && context[fs.field]?.value}
       </Box>
     );
   });
@@ -70,11 +60,6 @@ const PendingStep = (props: any) => {
       </Box>
       <Box>{id}</Box>
       <Box>{description}</Box>
-      <Box>
-        {pattern.map((fact) => (
-          <Box key={fact}>{fact}</Box>
-        ))}
-      </Box>
       <Box>{inputs}</Box>
       <Box>
         <Button

@@ -1,22 +1,30 @@
 import { Fact } from '@relica/types';
 
 // ---------------------------------------------------------------------------
-// Field source types (ported from old clarity-core stepDefs.ts)
+// Field source types — discriminated union per source type
 // ---------------------------------------------------------------------------
 
-export type SourceType =
-  | 'context'
-  | 'knowledge-graph'
-  | 'workflow'
-  | 'context | workflow'
-  | 'knowledge-graph | workflow';
+export interface ContextSource {
+  type: 'context';
+}
+
+export interface KnowledgeGraphSource {
+  type: 'knowledge-graph';
+  match: string[];
+  matchVar: number;
+}
+
+export interface WorkflowSource {
+  type: 'workflow';
+  thatField: string;
+  workflowId: string;
+}
+
+export type FieldSourceDef = ContextSource | KnowledgeGraphSource | WorkflowSource;
 
 export interface FieldSource {
   field: string;
-  thatField?: string;
-  source: SourceType;
-  workflowId?: string;
-  query?: string;
+  sources: FieldSourceDef[];
 }
 
 // ---------------------------------------------------------------------------
@@ -26,7 +34,6 @@ export interface FieldSource {
 export interface GellishStepSpec {
   id: string;
   description: string;
-  match: string[];
   create: string[];
   fieldSources: FieldSource[];
   terminal?: boolean;
@@ -53,7 +60,6 @@ export interface ViewfinderWorkflowState {
     currentStep: {
       id: string;
       description: string;
-      match: string[];
       fieldSources: FieldSource[];
     } | null;
     status: string;

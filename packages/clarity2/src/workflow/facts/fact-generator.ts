@@ -156,14 +156,12 @@ export function dedupFacts(facts: Fact[]): Fact[] {
  * - Optional steps: include only complete facts (both names non-empty)
  * - Dedup by quintuple key
  *
- * Match patterns are resolved first to establish ?N → UID bindings
- * before create patterns are processed (GEL semantics).
+ * Create patterns self-resolve ?N → UID bindings from context lookup.
  */
 export function generateAllFacts(
   steps: Array<{
     stepId: string;
     required: boolean;
-    matchPatterns?: string[];
     createPatterns: string[];
   }>,
   lookup: ContextLookup,
@@ -171,15 +169,7 @@ export function generateAllFacts(
   const allFacts: Fact[] = [];
 
   for (const step of steps) {
-    // ?N bindings are scoped per step — each step has its own namespace
-    const resolvedUids = new Map<string, number>();
-
-    // Seed ?N bindings from match patterns first
-    if (step.matchPatterns) {
-      resolvePatternUids(step.matchPatterns, lookup, resolvedUids);
-    }
-
-    const facts = generateFacts(step.createPatterns, lookup, resolvedUids);
+    const facts = generateFacts(step.createPatterns, lookup);
 
     if (step.required) {
       allFacts.push(...facts);

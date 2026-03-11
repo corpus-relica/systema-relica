@@ -35,7 +35,6 @@ export class WorkflowStateMapper {
       ? {
           id: spec.id,
           description: spec.description,
-          match: spec.match,
           fieldSources: spec.fieldSources,
         }
       : null;
@@ -143,14 +142,12 @@ export class WorkflowStateMapper {
   ): Array<{
     stepId: string;
     required: boolean;
-    matchPatterns: string[];
     createPatterns: string[];
   }> | null {
     // Walk the workflow graph from entry to terminal
     const steps: Array<{
       stepId: string;
       required: boolean;
-      matchPatterns: string[];
       createPatterns: string[];
     }> = [];
 
@@ -170,7 +167,6 @@ export class WorkflowStateMapper {
         steps.push({
           stepId: spec.id,
           required: steps.length === 0, // First step is required, rest optional
-          matchPatterns: stepSpec.match,
           createPatterns: stepSpec.create,
         });
       }

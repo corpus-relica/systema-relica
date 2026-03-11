@@ -13,7 +13,6 @@ import { GellishWorkflowAgent } from '../agent/gellish-workflow-agent';
 import { WorkflowRegistryProvider } from './workflow-registry.provider';
 import { WorkflowStateMapper } from './workflow-state-mapper';
 import { TempUIDManager } from '../facts/uid-manager';
-import { allStepSpecs } from '../definitions/step-specs';
 import { ArchivistService } from '../../foundation/core/archivist/archivist.service';
 
 /**
@@ -90,15 +89,19 @@ export class WorkflowSessionService {
     this.inputHistory = new Map();
     this.context = {};
 
-    // Initialize context with temp UIDs for all fields
-    // (matches old WorkflowManager.start() behavior)
-    for (const stepSpec of allStepSpecs) {
-      for (const field of stepSpec.fieldSources) {
-        if (!this.context[field.field]) {
-          this.context[field.field] = {
-            uid: this.uidManager.getNextUID(),
-            value: '',
-          };
+    // Initialize context with temp UIDs for fields in this workflow's steps
+    const stepNodeIds = this.getStepNodeIds(workflow);
+    for (const nodeId of stepNodeIds) {
+      const node = workflow.nodes[nodeId];
+      const spec = node?.spec as unknown as GellishStepSpec;
+      if (spec?.fieldSources) {
+        for (const field of spec.fieldSources) {
+          if (!this.context[field.field]) {
+            this.context[field.field] = {
+              uid: this.uidManager.getNextUID(),
+              value: '',
+            };
+          }
         }
       }
     }
@@ -204,7 +207,8 @@ export class WorkflowSessionService {
       : stepOrder.length;
 
     if (currentIdx <= 0) {
-      // Already at first step, can't go back
+      // Already at first step — just reopen (reset status to in-progress)
+      this.status = WorkflowStatus.IN_PROGRESS;
       return this.getState();
     }
 
