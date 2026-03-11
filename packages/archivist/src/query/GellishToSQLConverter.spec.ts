@@ -319,9 +319,10 @@ describe('GellishToSQLConverter', () => {
       });
     });
 
-    describe('Subsequent reference uses existing CTE', () => {
-      it('should reference placeholder CTE in second statement LH', async () => {
+    describe('Multi-statement placeholder reference uses CTE chain', () => {
+      it('should use ph_N CTE when placeholder referenced in second statement LH', async () => {
         // Pattern: 101 > 1190 > ?2 AND ?2 > 5935 > 40043
+        // ?2 defined at RH of stmt 0, referenced at LH of stmt 1
         const statements = [
           {
             fact_uid: 998,
@@ -339,18 +340,28 @@ describe('GellishToSQLConverter', () => {
 
         const result = await converter.processGellishQuery(statements, 1, 10);
 
-        // Should have one placeholder_2 CTE (from first statement)
-        expect(result.query).toContain('placeholder_2 AS');
-        // Second statement should reference it
-        expect(result.query).toContain(
-          'f.lh_object_uid IN (SELECT uid FROM placeholder_2)',
-        );
-        // Should NOT have lh1_descendants (since LH is placeholder reference)
+        // ph_2 CTE captures ?2 values from defining statement
+        expect(result.query).toContain('ph_2 AS');
+        expect(result.query).toContain('SELECT DISTINCT f.rh_object_uid as uid');
+        // Result uses IN constraint for ?2
+        expect(result.query).toContain('f.lh_object_uid IN (SELECT uid FROM ph_2)');
+        // Statement 0 concrete constraints in ph_2 CTE
+        expect(result.query).toContain('lh0_descendants');
+        expect(result.query).toContain('rel0_descendants');
+        // Statement 1 (result) concrete constraints
+        expect(result.query).toContain('rel1_descendants');
+        expect(result.query).toContain('rh1_descendants');
+        // Should NOT have lh1_descendants (LH is placeholder)
         expect(result.query).not.toContain('lh1_descendants');
+        // SELECT from facts f (no aliases needed)
+        expect(result.query).toContain('SELECT f.*');
+        // Variable column for ?2
+        expect(result.query).toContain('f.lh_object_uid as var_2');
       });
 
-      it('should reference placeholder CTE in second statement RH', async () => {
+      it('should use ph_N CTE when placeholder referenced in second statement RH', async () => {
         // Pattern: ?5 > 1190 > 101 AND 201 > 5935 > ?5
+        // ?5 defined at LH of stmt 0, referenced at RH of stmt 1
         const statements = [
           {
             fact_uid: 998,
@@ -368,18 +379,28 @@ describe('GellishToSQLConverter', () => {
 
         const result = await converter.processGellishQuery(statements, 1, 10);
 
-        // Should have one placeholder_5 CTE (from first statement)
-        expect(result.query).toContain('placeholder_5 AS');
-        // Second statement should reference it in RH
-        expect(result.query).toContain(
-          'f.rh_object_uid IN (SELECT uid FROM placeholder_5)',
-        );
+        // ph_5 CTE captures ?5 values from defining statement
+        expect(result.query).toContain('ph_5 AS');
+        // Result uses IN constraint for ?5
+        expect(result.query).toContain('f.rh_object_uid IN (SELECT uid FROM ph_5)');
+        // Statement 0 concrete constraints
+        expect(result.query).toContain('rel0_descendants');
+        expect(result.query).toContain('rh0_descendants');
+        // Statement 1 concrete constraints
+        expect(result.query).toContain('lh1_descendants');
+        expect(result.query).toContain('rel1_descendants');
+        // Should NOT have rh1_descendants (RH is placeholder reference)
+        expect(result.query).not.toContain('rh1_descendants');
+        // Variable column for ?5
+        expect(result.query).toContain('f.rh_object_uid as var_5');
       });
     });
 
     describe('Multiple different placeholders', () => {
-      it('should handle multiple different numbered placeholders', async () => {
+      it('should handle independent numbered placeholders with CTE chain', async () => {
         // Pattern: 101 > 1190 > ?2 AND ?3 > 5935 > 40043
+        // ?2 defined at RH of stmt 0, ?3 defined at LH of stmt 1 (result)
+        // No shared placeholders — no cross join needed
         const statements = [
           {
             fact_uid: 998,
@@ -397,9 +418,19 @@ describe('GellishToSQLConverter', () => {
 
         const result = await converter.processGellishQuery(statements, 1, 10);
 
-        // Should have both placeholder CTEs
-        expect(result.query).toContain('placeholder_2 AS');
-        expect(result.query).toContain('placeholder_3 AS');
+        // No cross joins — uses CTE chain instead
+        expect(result.query).not.toContain('JOIN facts');
+        // ph_2 CTE captures ?2 values from stmt 0
+        expect(result.query).toContain('ph_2 AS');
+        // Both statements have concrete constraints
+        expect(result.query).toContain('lh0_descendants');
+        expect(result.query).toContain('rel0_descendants');
+        expect(result.query).toContain('rel1_descendants');
+        expect(result.query).toContain('rh1_descendants');
+        // ?3 defined in result statement → var column from f.*
+        expect(result.query).toContain('f.lh_object_uid as var_3');
+        // ?2 is not referenced by result statement, so no var_2 column
+        // (independent placeholder — result doesn't constrain on it)
       });
     });
 
@@ -424,6 +455,134 @@ describe('GellishToSQLConverter', () => {
         expect(result.query).toContain('lh0_descendants');
         expect(result.query).toContain('rel0_descendants');
       });
+    });
+  });
+
+  describe('Multi-statement CTE-chain architecture', () => {
+    it('should use CTE chain for 3-statement query with shared placeholders (result is linking)', async () => {
+      // Pattern:
+      //   ?1 > 1146 > 730000    (stmt 0: defines ?1 at LH)
+      //   ?2 > 1146 > 790229    (stmt 1: defines ?2 at LH)
+      //   ?1 > 5652 > ?2        (stmt 2: result, references ?1 and ?2)
+      const statements = [
+        {
+          fact_uid: 997,
+          lh_object_uid: 1, // ?1 placeholder
+          rel_type_uid: 1146,
+          rh_object_uid: 730000,
+        },
+        {
+          fact_uid: 998,
+          lh_object_uid: 2, // ?2 placeholder
+          rel_type_uid: 1146,
+          rh_object_uid: 790229,
+        },
+        {
+          fact_uid: 999,
+          lh_object_uid: 1, // ?1 reference
+          rel_type_uid: 5652,
+          rh_object_uid: 2, // ?2 reference
+        },
+      ];
+
+      const result = await converter.processGellishQuery(statements, 1, 10);
+
+      // No cross joins — uses CTE chain
+      expect(result.query).not.toContain('JOIN facts f1 ON TRUE');
+
+      // Placeholder value CTEs
+      expect(result.query).toContain('ph_1 AS');
+      expect(result.query).toContain('ph_2 AS');
+
+      // Result uses IN constraints for both placeholders
+      expect(result.query).toContain('f.lh_object_uid IN (SELECT uid FROM ph_1)');
+      expect(result.query).toContain('f.rh_object_uid IN (SELECT uid FROM ph_2)');
+
+      // Descendant CTEs for concrete positions
+      expect(result.query).toContain('rel0_descendants');
+      expect(result.query).toContain('rh0_descendants');
+      expect(result.query).toContain('rel1_descendants');
+      expect(result.query).toContain('rh1_descendants');
+      expect(result.query).toContain('rel2_descendants');
+
+      // Variable columns for both referenced placeholders
+      expect(result.query).toContain('f.lh_object_uid as var_1');
+      expect(result.query).toContain('f.rh_object_uid as var_2');
+    });
+
+    it('should use CTE chain for 2-statement placeholder query', async () => {
+      // Pattern: 101 > 1190 > ?2 AND ?2 > 5935 > 40043
+      // ?2 defined at RH of stmt 0, referenced at LH of stmt 1
+      const statements = [
+        {
+          fact_uid: 998,
+          lh_object_uid: 101,
+          rel_type_uid: 1190,
+          rh_object_uid: 2, // First occurrence - defines placeholder
+        },
+        {
+          fact_uid: 999,
+          lh_object_uid: 2, // Reference to placeholder
+          rel_type_uid: 5935,
+          rh_object_uid: 40043,
+        },
+      ];
+
+      const result = await converter.processGellishQuery(statements, 1, 10);
+
+      // ph_2 CTE captures ?2 values
+      expect(result.query).toContain('ph_2 AS');
+      // Result constrains ?2 via IN
+      expect(result.query).toContain('f.lh_object_uid IN (SELECT uid FROM ph_2)');
+
+      // No cross joins
+      expect(result.query).not.toContain('JOIN facts');
+
+      // Concrete constraints
+      expect(result.query).toContain('lh0_descendants');
+      expect(result.query).toContain('rel0_descendants');
+      expect(result.query).toContain('rel1_descendants');
+      expect(result.query).toContain('rh1_descendants');
+
+      // Variable column for ?2 from result's field
+      expect(result.query).toContain('f.lh_object_uid as var_2');
+    });
+
+    it('should handle 4-statement query with linking CTE and 3 placeholders', async () => {
+      // Pattern:
+      //   ?1 > 1146 > 730000    (stmt 0: defines ?1)
+      //   ?2 > 1146 > 790229    (stmt 1: defines ?2)
+      //   ?1 > 5652 > ?2        (stmt 2: links ?1 ↔ ?2 via linking CTE)
+      //   ?3 > 1726 > ?2        (stmt 3: result, defines ?3, references ?2)
+      const statements = [
+        { fact_uid: 996, lh_object_uid: 1, rel_type_uid: 1146, rh_object_uid: 730000 },
+        { fact_uid: 997, lh_object_uid: 2, rel_type_uid: 1146, rh_object_uid: 790229 },
+        { fact_uid: 998, lh_object_uid: 1, rel_type_uid: 5652, rh_object_uid: 2 },
+        { fact_uid: 999, lh_object_uid: 3, rel_type_uid: 1726, rh_object_uid: 2 },
+      ];
+
+      const result = await converter.processGellishQuery(statements, 1, 10);
+
+      // Placeholder value CTEs
+      expect(result.query).toContain('ph_1 AS');
+      expect(result.query).toContain('ph_2 AS');
+
+      // Linking CTE for stmt 2
+      expect(result.query).toContain('linked_2 AS');
+      expect(result.query).toContain('ph1_uid');
+      expect(result.query).toContain('ph2_uid');
+
+      // Result JOINs to linked CTE
+      expect(result.query).toContain('JOIN linked_2 l ON');
+      expect(result.query).toContain('f.rh_object_uid = l.ph2_uid');
+
+      // Result concrete constraint
+      expect(result.query).toContain('rel3_descendants');
+
+      // All 3 variable columns
+      expect(result.query).toContain('var_1');
+      expect(result.query).toContain('f.rh_object_uid as var_2');
+      expect(result.query).toContain('f.lh_object_uid as var_3');
     });
   });
 
@@ -748,8 +907,8 @@ describe('GellishToSQLConverter', () => {
         expect(result.query).toMatch(/\([\s\S]*SELECT f\.\*[\s\S]*\)/);
       });
 
-      it('should handle blocks with multiple statements', async () => {
-        // GEL: (101 > 1190 > ?1 AND ?1 > 5935 > 40043) || (102 > 1191 > 201)
+      it('should handle blocks with multiple statements using CTE chain', async () => {
+        // GEL: (101 > 1190 > ?2 AND ?2 > 5935 > 40043) || (102 > 1191 > 201)
         const parserResult = {
           type: 'or_blocks' as const,
           content: [
@@ -788,8 +947,9 @@ describe('GellishToSQLConverter', () => {
 
         // Should use UNION
         expect(result.query).toContain('UNION');
-        // First block should have placeholder CTE
-        expect(result.query).toContain('placeholder_2');
+        // First block should use CTE chain for multi-statement (ph_2 CTE)
+        expect(result.query).toContain('ph_2 AS');
+        expect(result.query).toContain('IN (SELECT uid FROM ph_2)');
       });
 
       it('should apply pagination to final UNION result', async () => {

@@ -46,6 +46,18 @@ export class GellishToSQLConverter {
   ): Promise<{ query: string; params: any }> {
     this.placeholderCTEs.clear();
     this.placeholderPositions = [];
+
+    // Multi-statement queries use per-statement JOIN architecture
+    if (gellishStatements.length > 1) {
+      return this.processMultiStatementQuery(
+        gellishStatements,
+        page,
+        pageSize,
+        filterOptions,
+      );
+    }
+
+    // Single statement or empty: existing single-table logic
     const params: any = {};
     const allWhereClauses: string[] = [];
     const ctes: string[] = [];
@@ -58,10 +70,10 @@ export class GellishToSQLConverter {
       Object.assign(params, filterParams);
     }
 
-    // Process each statement to generate WHERE clauses and CTEs
+    // Process single statement (multi-statement dispatched above)
     for (let i = 0; i < gellishStatements.length; i++) {
       const { whereClause, stmtParams, cteQueries } =
-        await this.generateSQLPattern(gellishStatements[i], i);
+        await this.generateSQLPattern(gellishStatements[i], i, false);
 
       if (whereClause) {
         allWhereClauses.push(whereClause);
@@ -87,8 +99,6 @@ export class GellishToSQLConverter {
     // Build variable columns for placeholder resolution
     const varColumns = this.buildVariableColumns();
 
-    // Task 1.3: Now includes recursive CTEs for type expansion
-    // Multiple statements create additional constraints (AND logic)
     const query = `
       ${ctePart}SELECT f.*${varColumns}
       FROM facts f
@@ -204,6 +214,7 @@ export class GellishToSQLConverter {
       const altWhereClauses: string[] = [];
 
       // Process each fact in this alternative
+      const isMultiStmt = alternative.content.length > 1;
       for (
         let factIndex = 0;
         factIndex < alternative.content.length;
@@ -213,7 +224,7 @@ export class GellishToSQLConverter {
         const globalIndex = altIndex * 1000 + factIndex; // Unique indices across alternatives
 
         const { stmtParams, whereClause, cteQueries } =
-          await this.generateSQLPattern(fact, globalIndex);
+          await this.generateSQLPattern(fact, globalIndex, isMultiStmt);
 
         Object.assign(params, stmtParams);
         if (cteQueries.length > 0) {
@@ -360,6 +371,304 @@ export class GellishToSQLConverter {
   }
 
   /**
+   * Analyze multi-statement query to classify each statement and build
+   * a placeholder dependency graph.
+   */
+  private analyzeStatements(
+    gellishStatements: Fact[],
+  ): {
+    index: number;
+    definesPlaceholders: Map<number, 'lh' | 'rel' | 'rh'>;
+    referencesPlaceholders: Map<number, 'lh' | 'rel' | 'rh'>;
+    concretePositions: Array<{ position: 'lh' | 'rel' | 'rh'; uid: number }>;
+  }[] {
+    // First pass: find where each placeholder is first defined
+    const firstOccurrence = new Map<number, number>(); // placeholder# → stmt index
+    for (let i = 0; i < gellishStatements.length; i++) {
+      const stmt = gellishStatements[i];
+      for (const { uid } of [
+        { uid: stmt.lh_object_uid },
+        { uid: stmt.rel_type_uid },
+        { uid: stmt.rh_object_uid },
+      ]) {
+        if (this.isNumberedPlaceholder(uid) && !firstOccurrence.has(uid)) {
+          firstOccurrence.set(uid, i);
+        }
+      }
+    }
+
+    // Second pass: classify each statement
+    return gellishStatements.map((stmt, i) => {
+      const definesPlaceholders = new Map<number, 'lh' | 'rel' | 'rh'>();
+      const referencesPlaceholders = new Map<number, 'lh' | 'rel' | 'rh'>();
+      const concretePositions: Array<{ position: 'lh' | 'rel' | 'rh'; uid: number }> = [];
+
+      for (const { key, uid } of [
+        { key: 'lh' as const, uid: stmt.lh_object_uid },
+        { key: 'rel' as const, uid: stmt.rel_type_uid },
+        { key: 'rh' as const, uid: stmt.rh_object_uid },
+      ]) {
+        if (this.isNumberedPlaceholder(uid)) {
+          if (firstOccurrence.get(uid) === i) {
+            definesPlaceholders.set(uid, key);
+          } else {
+            referencesPlaceholders.set(uid, key);
+          }
+        } else {
+          concretePositions.push({ position: key, uid });
+        }
+      }
+
+      return { index: i, definesPlaceholders, referencesPlaceholders, concretePositions };
+    });
+  }
+
+  /**
+   * Process multi-statement GEL queries using CTE-chain resolution.
+   *
+   * Instead of cross-joining fact table aliases, this approach:
+   * 1. Computes placeholder value sets via independent CTEs (small indexed scans)
+   * 2. Links related placeholders through linking CTEs
+   * 3. Final SELECT joins to linking/placeholder CTEs for variable columns
+   *
+   * No cross joins — scales linearly with statement count.
+   */
+  private async processMultiStatementQuery(
+    gellishStatements: Fact[],
+    page: number,
+    pageSize: number,
+    filterOptions?: ExportFilterOptions,
+  ): Promise<{ query: string; params: any }> {
+    const params: any = {};
+    const ctes: string[] = [];
+    const fieldMap: Record<string, string> = {
+      lh: 'lh_object_uid',
+      rel: 'rel_type_uid',
+      rh: 'rh_object_uid',
+    };
+
+    const analyses = this.analyzeStatements(gellishStatements);
+    const lastIdx = gellishStatements.length - 1;
+
+    // Track placeholder positions for resolveVariables compatibility
+    for (const analysis of analyses) {
+      for (const [num, pos] of analysis.definesPlaceholders) {
+        this.placeholderPositions.push({ placeholderNum: num, position: pos });
+      }
+      for (const [num, pos] of analysis.referencesPlaceholders) {
+        this.placeholderPositions.push({ placeholderNum: num, position: pos });
+      }
+    }
+
+    // Phase 0: Generate descendant CTEs for ALL concrete positions across all statements
+    // Map: "position_stmtIndex" → CTE name (e.g., "rel0_descendants")
+    for (let i = 0; i < gellishStatements.length; i++) {
+      const analysis = analyses[i];
+      for (const { position, uid } of analysis.concretePositions) {
+        const cteName = `${position}${i}`;
+        ctes.push(this.generateDescendantsCTE(uid, cteName));
+      }
+    }
+
+    // Phase 1: Generate placeholder value CTEs from defining statements
+    // ph_N AS (SELECT DISTINCT f.{field} as uid FROM facts f WHERE <concrete constraints>)
+    // Track: placeholder# → { cteName, definingPosition }
+    const placeholderCTENames = new Map<number, string>();
+    const placeholderDefPositions = new Map<number, 'lh' | 'rel' | 'rh'>();
+
+    for (const analysis of analyses) {
+      if (analysis.definesPlaceholders.size === 0) continue;
+      if (analysis.referencesPlaceholders.size > 0) continue; // linking/result, handled in phase 2
+
+      // Pure defining statement — generate ph_N CTEs
+      for (const [phNum, phPos] of analysis.definesPlaceholders) {
+        const constraints: string[] = [];
+        for (const { position } of analysis.concretePositions) {
+          const descCTE = `${position}${analysis.index}_descendants`;
+          constraints.push(`f.${fieldMap[position]} IN (SELECT uid FROM ${descCTE})`);
+        }
+
+        const phField = fieldMap[phPos];
+        const cteName = `ph_${phNum}`;
+        const whereClause = constraints.length > 0
+          ? `WHERE ${constraints.join(' AND ')}`
+          : '';
+
+        ctes.push(`${cteName} AS (
+      SELECT DISTINCT f.${phField} as uid
+      FROM facts f
+      ${whereClause}
+    )`);
+
+        placeholderCTENames.set(phNum, cteName);
+        placeholderDefPositions.set(phNum, phPos);
+      }
+    }
+
+    // Phase 2: Generate linking CTEs for statements that reference existing placeholders
+    // (excluding the result statement which is handled in phase 3)
+    // linked_N carries forward all placeholder UIDs it knows about
+    let lastLinkedCTE: string | null = null;
+    let lastLinkedColumns = new Map<number, string>(); // ph# → column alias in linked CTE
+
+    for (const analysis of analyses) {
+      if (analysis.index === lastIdx) continue; // result handled in phase 3
+      if (analysis.referencesPlaceholders.size === 0) continue; // pure defining, handled in phase 1
+
+      // This statement references at least one existing placeholder
+      // It may also define new ones
+      const cteName = `linked_${analysis.index}`;
+      const selectColumns: string[] = [];
+      const newLinkedColumns = new Map<number, string>();
+      const constraints: string[] = [];
+
+      // Add concrete constraints for this statement
+      for (const { position } of analysis.concretePositions) {
+        const descCTE = `${position}${analysis.index}_descendants`;
+        constraints.push(`f.${fieldMap[position]} IN (SELECT uid FROM ${descCTE})`);
+      }
+
+      // Referenced placeholders: constrain via ph_N or propagated from prior linked CTE
+      for (const [phNum, phPos] of analysis.referencesPlaceholders) {
+        const phField = fieldMap[phPos];
+        if (lastLinkedCTE && lastLinkedColumns.has(phNum)) {
+          // Already in the linked chain — JOIN condition handled below
+          constraints.push(`f.${phField} = prev.${lastLinkedColumns.get(phNum)}`);
+        } else if (placeholderCTENames.has(phNum)) {
+          constraints.push(`f.${phField} IN (SELECT uid FROM ${placeholderCTENames.get(phNum)})`);
+        }
+        // Propagate this placeholder
+        const colAlias = `ph${phNum}_uid`;
+        selectColumns.push(`f.${phField} as ${colAlias}`);
+        newLinkedColumns.set(phNum, colAlias);
+      }
+
+      // Defined placeholders in this statement (new ones)
+      for (const [phNum, phPos] of analysis.definesPlaceholders) {
+        const phField = fieldMap[phPos];
+        const colAlias = `ph${phNum}_uid`;
+        selectColumns.push(`f.${phField} as ${colAlias}`);
+        newLinkedColumns.set(phNum, colAlias);
+        placeholderDefPositions.set(phNum, phPos);
+      }
+
+      // Propagate columns from prior linked CTE that aren't already included
+      if (lastLinkedCTE) {
+        for (const [phNum, colAlias] of lastLinkedColumns) {
+          if (!newLinkedColumns.has(phNum)) {
+            selectColumns.push(`prev.${colAlias}`);
+            newLinkedColumns.set(phNum, colAlias);
+          }
+        }
+      }
+
+      const fromClause = lastLinkedCTE
+        ? `FROM facts f\n      JOIN ${lastLinkedCTE} prev ON TRUE`
+        : 'FROM facts f';
+      const whereClause = constraints.length > 0
+        ? `WHERE ${constraints.join('\n        AND ')}`
+        : '';
+
+      ctes.push(`${cteName} AS (
+      SELECT DISTINCT ${selectColumns.join(', ')}
+      ${fromClause}
+      ${whereClause}
+    )`);
+
+      lastLinkedCTE = cteName;
+      lastLinkedColumns = newLinkedColumns;
+      // Update placeholder CTE names to point to linked CTE columns
+      for (const [phNum] of newLinkedColumns) {
+        placeholderCTENames.set(phNum, cteName);
+      }
+    }
+
+    // Phase 3: Generate final SELECT for the result statement (last statement)
+    const resultAnalysis = analyses[lastIdx];
+    const resultWhere: string[] = [];
+    const varColumns: string[] = [];
+    let resultJoin = '';
+
+    // Apply filter options to result statement
+    if (filterOptions) {
+      const { filterClauses, filterParams } = this.buildFilterClauses(filterOptions);
+      resultWhere.push(...filterClauses);
+      Object.assign(params, filterParams);
+    }
+
+    // Concrete constraints on the result statement
+    for (const { position } of resultAnalysis.concretePositions) {
+      const descCTE = `${position}${lastIdx}_descendants`;
+      resultWhere.push(`f.${fieldMap[position]} IN (SELECT uid FROM ${descCTE})`);
+    }
+
+    // Referenced placeholders in result statement
+    // Track which placeholders get var columns from the result's own fields
+    const resultVarFromField = new Set<number>();
+
+    const resultJoinConditions: string[] = [];
+    for (const [phNum, phPos] of resultAnalysis.referencesPlaceholders) {
+      const phField = fieldMap[phPos];
+      if (lastLinkedCTE && lastLinkedColumns.has(phNum)) {
+        // Join to linked CTE on this placeholder
+        resultJoinConditions.push(`f.${phField} = l.${lastLinkedColumns.get(phNum)}`);
+        // Var column from f.field (equal to l.col due to JOIN)
+        varColumns.push(`f.${phField} as var_${phNum}`);
+        resultVarFromField.add(phNum);
+      } else if (placeholderCTENames.has(phNum)) {
+        resultWhere.push(`f.${phField} IN (SELECT uid FROM ${placeholderCTENames.get(phNum)})`);
+        // Var column from f.* since result fact field IS the placeholder value
+        varColumns.push(`f.${phField} as var_${phNum}`);
+        resultVarFromField.add(phNum);
+      }
+    }
+
+    if (resultJoinConditions.length > 0) {
+      resultJoin = `JOIN ${lastLinkedCTE} l ON ${resultJoinConditions.join(' AND ')}`;
+    }
+
+    // Defined placeholders in result statement → var columns from f.*
+    for (const [phNum, phPos] of resultAnalysis.definesPlaceholders) {
+      varColumns.push(`f.${fieldMap[phPos]} as var_${phNum}`);
+      placeholderDefPositions.set(phNum, phPos);
+    }
+
+    // Variable columns for placeholders from prior statements that aren't
+    // already covered by result's own fields — pull from linked CTE
+    if (lastLinkedCTE && resultJoinConditions.length > 0) {
+      for (const [phNum, colAlias] of lastLinkedColumns) {
+        if (!resultAnalysis.definesPlaceholders.has(phNum) &&
+            !resultVarFromField.has(phNum)) {
+          varColumns.push(`l.${colAlias} as var_${phNum}`);
+        }
+      }
+    }
+
+    const ctePart = ctes.length > 0 ? `WITH RECURSIVE\n  ${ctes.join(',\n  ')}\n` : '';
+    const whereClausePart = resultWhere.length > 0
+      ? `WHERE ${resultWhere.join(' AND ')}`
+      : '';
+    const varColumnsPart = varColumns.length > 0 ? ', ' + varColumns.join(', ') : '';
+
+    params.pageSize = pageSize;
+    params.offset = (page - 1) * pageSize;
+
+    const query = `
+      ${ctePart}SELECT f.*${varColumnsPart}
+      FROM facts f
+      ${resultJoin}
+      ${whereClausePart}
+      LIMIT $pageSize
+      OFFSET $offset
+    `;
+
+    this.logger.debug('Generated Multi-Statement SQL Query:\n' + query);
+    this.logger.debug('Query Params:', params);
+
+    return { query, params };
+  }
+
+  /**
    * Generate SQL pattern for a single GEL statement
    * Handles basic fact patterns and placeholder detection
    *
@@ -375,10 +684,12 @@ export class GellishToSQLConverter {
   private async generateSQLPattern(
     statement: Fact,
     index: number,
+    isMultiStatement: boolean = false,
   ): Promise<{ stmtParams: any; whereClause: string; cteQueries: string[] }> {
     const stmtParams: any = {};
     const whereClauses: string[] = [];
     const cteQueries: string[] = [];
+    let createdNewPlaceholder = false;
 
     // Check which positions have placeholders (UIDs 1-99)
     const lhIsPlaceholder = this.isPlaceholderUID(statement.lh_object_uid);
@@ -452,6 +763,7 @@ export class GellishToSQLConverter {
           query: cteStr,
           dependencies: [index],
         });
+        createdNewPlaceholder = true;
       }
     }
 
@@ -478,6 +790,7 @@ export class GellishToSQLConverter {
           query: cteStr,
           dependencies: [index],
         });
+        createdNewPlaceholder = true;
       }
     }
 
@@ -504,11 +817,20 @@ export class GellishToSQLConverter {
           query: cteStr,
           dependencies: [index],
         });
+        createdNewPlaceholder = true;
       }
     }
 
-    // Combine concrete constraints with placeholder references
-    const finalConstraints = [...concreteConstraints, ...whereClauses];
+    // In multi-statement queries, a "binding-only" statement (creates new
+    // placeholders but doesn't reference existing ones) should NOT add its
+    // concrete constraints to the main WHERE — they're already captured
+    // inside the placeholder CTE.  Only the placeholder reference clauses
+    // from "result" statements belong in the main WHERE.
+    const isBindingOnly =
+      isMultiStatement && createdNewPlaceholder && whereClauses.length === 0;
+    const finalConstraints = isBindingOnly
+      ? [] // concrete constraints consumed by placeholder CTE
+      : [...concreteConstraints, ...whereClauses];
     const whereClause =
       finalConstraints.length > 0 ? `(${finalConstraints.join(' AND ')})` : '';
 
@@ -519,7 +841,7 @@ export class GellishToSQLConverter {
    * Build export filter clauses for SQL WHERE conditions
    * Converts filter options to SQL predicates and parameters
    */
-  private buildFilterClauses(filterOptions: ExportFilterOptions): {
+  private buildFilterClauses(filterOptions: ExportFilterOptions, alias: string = 'f'): {
     filterClauses: string[];
     filterParams: any;
   } {
@@ -529,7 +851,7 @@ export class GellishToSQLConverter {
     // Collection filtering — include NULL collection_uid (public/legacy data)
     if (filterOptions.collections && filterOptions.collections.length > 0) {
       filterClauses.push(
-        '(f.collection_uid = ANY($collections) OR f.collection_uid IS NULL)',
+        `(${alias}.collection_uid = ANY($collections) OR ${alias}.collection_uid IS NULL)`,
       );
       filterParams.collections = filterOptions.collections;
     }
@@ -537,7 +859,7 @@ export class GellishToSQLConverter {
     // Date range filtering (effective_from, fallback to created_at)
     if (filterOptions.dateRange?.start) {
       filterClauses.push(
-        '(f.effective_from >= $startDate::date OR (f.effective_from IS NULL AND f.created_at >= $startDate::timestamp))',
+        `(${alias}.effective_from >= $startDate::date OR (${alias}.effective_from IS NULL AND ${alias}.created_at >= $startDate::timestamp))`,
       );
       // PostgreSQL accepts ISO date strings directly
       filterParams.startDate = filterOptions.dateRange.start.split('T')[0];
@@ -545,7 +867,7 @@ export class GellishToSQLConverter {
 
     if (filterOptions.dateRange?.end) {
       filterClauses.push(
-        '(f.effective_from <= $endDate::date OR (f.effective_from IS NULL AND f.created_at <= $endDate::timestamp))',
+        `(${alias}.effective_from <= $endDate::date OR (${alias}.effective_from IS NULL AND ${alias}.created_at <= $endDate::timestamp))`,
       );
       filterParams.endDate = filterOptions.dateRange.end.split('T')[0];
     }
@@ -573,7 +895,7 @@ export class GellishToSQLConverter {
           break;
       }
 
-      filterClauses.push(`f.${field} ILIKE $searchTerm`);
+      filterClauses.push(`${alias}.${field} ILIKE $searchTerm`);
       filterParams.searchTerm = pattern;
     }
 
@@ -614,18 +936,20 @@ export class GellishToSQLConverter {
       rh: 'rh_object_uid',
     };
 
-    // Deduplicate by placeholder number (use first occurrence position)
-    const seenPlaceholders = new Set<number>();
-    const columns: string[] = [];
+    // Use last occurrence position for each placeholder.
+    // In multi-statement queries, result facts come from the last statement
+    // referencing each placeholder, so its position reflects the actual column.
+    const placeholderMap = new Map<number, string>();
 
     for (const pos of this.placeholderPositions) {
-      if (!seenPlaceholders.has(pos.placeholderNum)) {
-        seenPlaceholders.add(pos.placeholderNum);
-        const field = fieldMap[pos.position];
-        columns.push(`f.${field} as var_${pos.placeholderNum}`);
-      }
+      const field = fieldMap[pos.position];
+      placeholderMap.set(
+        pos.placeholderNum,
+        `f.${field} as var_${pos.placeholderNum}`,
+      );
     }
 
+    const columns = Array.from(placeholderMap.values());
     return columns.length > 0 ? ', ' + columns.join(', ') : '';
   }
 
