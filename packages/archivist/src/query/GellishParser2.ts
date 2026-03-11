@@ -1,19 +1,13 @@
-// import ohm from 'ohm-js';
-import { Fact } from '@relica/types';
 import * as ohm from 'ohm-js';
-
-// New QueryResult interface for supporting OR operations
-export interface QueryResult {
-  type: 'facts' | 'or_blocks' | 'or_statements';
-  content: Fact[] | QueryResult[];
-}
-
-interface RegularEntity {
-  type: 'regular';
-  uid: number;
-  name?: string;
-  role?: string;
-}
+import {
+  GELAtom,
+  GELIRResult,
+  Position,
+  EntityRef,
+  VariableRef,
+  Literal,
+  isVariableRef,
+} from './gel-ir';
 
 const myGrammar = ohm.grammar(String.raw`
 Gellish {
@@ -36,11 +30,11 @@ Gellish {
   AnonymousPlaceholder = "?" Role?
 
   RegularEntity = number ("." (identifier | stringLiteral))? Role?
-  
+
   StringEntity = stringLiteral
 
   Role = ":" RoleSpec
-  
+
   RoleSpec = ComplexRole | SimpleRole
   ComplexRole = number "." identifier
   SimpleRole = identifier
@@ -58,10 +52,10 @@ Gellish {
 }
 `);
 
-// Global context for tracking placeholders during parsing
+// Global context for tracking anonymous placeholders during parsing
 const placeholderContext = {
   counter: 0,
-  nextId: () => ++placeholderContext.counter,
+  nextAnonymousId: () => -(++placeholderContext.counter),
 };
 
 const s = myGrammar.createSemantics();
@@ -71,10 +65,8 @@ s.addOperation('interpret', {
     const blocks = [firstBlock.interpret(), ...restBlocks.interpret()];
 
     if (blocks.length === 1) {
-      // Single block - return its content directly
       return blocks[0];
     } else {
-      // Multiple blocks - return OR_BLOCKS structure
       return {
         type: 'or_blocks',
         content: blocks,
@@ -86,10 +78,8 @@ s.addOperation('interpret', {
     const groups = [firstGroup.interpret(), ...restGroups.interpret()];
 
     if (groups.length === 1) {
-      // Single group - return its content directly
       return groups[0];
     } else {
-      // Multiple groups - return OR_STATEMENTS structure
       return {
         type: 'or_statements',
         content: groups,
@@ -99,103 +89,50 @@ s.addOperation('interpret', {
 
   StatementGroup(items) {
     const processedItems = items.interpret();
-    const facts = [];
-    const metadataState = {};
+    const atoms: GELAtom[] = [];
+    const metadataState: Record<string, unknown> = {};
 
-    // Process items sequentially to handle metadata accumulation
     for (const item of processedItems) {
-      if (item.type === 'metadata') {
+      if (item._meta === 'metadata') {
         metadataState[item.key.toLowerCase()] = item.value;
       } else {
-        // This is a fact (Statement no longer has type field)
-        // Apply accumulated metadata to the fact
-        const fact = { ...item, ...metadataState };
-        facts.push(fact);
+        // Apply accumulated metadata to the atom
+        const atom: GELAtom = { ...item, ...metadataState };
+        atoms.push(atom);
       }
     }
 
     return {
       type: 'facts',
-      content: facts,
+      content: atoms,
     };
   },
 
   MetadataLine(_at, key, _eq, value) {
     return {
-      type: 'metadata',
+      _meta: 'metadata',
       key: key.interpret(),
       value: value.interpret(),
     };
   },
 
   Statement(left, _gt1, relation, _gt2, right) {
-    const leftEntity = left.interpret();
-    const relationEntity = relation.interpret();
-    const rightEntity = right.interpret();
+    const lh: Position = left.interpret();
+    const rel: Position = relation.interpret();
+    const rh: Position = right.interpret();
 
-    // Build fact directly in statement
-    const fact: Fact = {
-      lh_object_uid: itemUID(leftEntity) || 0,
-      rel_type_uid: itemUID(relationEntity) || 0,
-      rh_object_uid: itemUID(rightEntity) || 0,
-      fact_uid: Date.now() + Math.random(), // Temporary UID generation
-      intention: 'assertion',
+    const hasVariable =
+      isVariableRef(lh) || isVariableRef(rel) || isVariableRef(rh);
+
+    const atom: GELAtom = {
+      lh,
+      rel,
+      rh,
+      intention: hasVariable ? 'question' : 'assertion',
     };
 
-    // Add names only if they exist
-    const lhName = itemString(leftEntity);
-    if (lhName && lhName.trim()) {
-      fact.lh_object_name = lhName.trim();
-    }
-
-    const relName = itemString(relationEntity);
-    if (relName && relName.trim()) {
-      fact.rel_type_name = relName.trim();
-    }
-
-    const rhName = itemString(rightEntity);
-    if (rhName && rhName.trim()) {
-      fact.rh_object_name = rhName.trim();
-    }
-
-    // Add roles only if they exist
-    const lhRole = itemRole(leftEntity);
-    if (lhRole) {
-      if (lhRole.name && lhRole.name.trim()) {
-        fact.lh_role_name = lhRole.name.trim();
-      }
-      if (lhRole.uid !== null) {
-        fact.lh_role_uid = lhRole.uid;
-      }
-    }
-
-    const rhRole = itemRole(rightEntity);
-    if (rhRole) {
-      if (rhRole.name && rhRole.name.trim()) {
-        fact.rh_role_name = rhRole.name.trim();
-      }
-      if (rhRole.uid !== null) {
-        fact.rh_role_uid = rhRole.uid;
-      }
-    }
-
-    // Check for query intention
-    if (
-      isQueryItem(leftEntity) ||
-      isQueryItem(relationEntity) ||
-      isQueryItem(rightEntity)
-    ) {
-      fact.intention = 'question';
-    }
-
-    return {
-      ...fact, // Just return the fact without type: 'statement'
-    };
+    return atom;
   },
-
-  // Query(_) {
-  //   return true;
-  // },
 
   Entity(e) {
     return e.interpret();
@@ -205,34 +142,36 @@ s.addOperation('interpret', {
     return e.interpret();
   },
 
-  NamedPlaceholder(_qmark, num, _dot, name, _optRole) {
+  NamedPlaceholder(_qmark, num, _dot, name, _optRole): VariableRef {
     return {
-      type: 'placeholder',
-      number: parseInt(num.sourceString, 10),
-      name: name.interpret().trim(),
+      kind: 'variable',
+      id: parseInt(num.sourceString, 10),
+      anonymous: false,
+      label: name.interpret().trim(),
     };
   },
 
-  NumberedPlaceholder(_qmark, num, _optRole) {
+  NumberedPlaceholder(_qmark, num, _optRole): VariableRef {
     return {
-      type: 'placeholder',
-      number: parseInt(num.sourceString, 10),
-      name: null,
+      kind: 'variable',
+      id: parseInt(num.sourceString, 10),
+      anonymous: false,
     };
   },
 
-  AnonymousPlaceholder(_qmark, _optRole) {
+  AnonymousPlaceholder(_qmark, _optRole): VariableRef {
     return {
-      type: 'placeholder',
-      number: null,
-      uniqueId: placeholderContext.nextId() + 100, // Outside user range 1-99
-      name: null,
+      kind: 'variable',
+      // Anonymous placeholders are existential-only and must stay outside the
+      // numbered placeholder space accepted by `?N`.
+      id: placeholderContext.nextAnonymousId(),
+      anonymous: true,
     };
   },
 
-  RegularEntity(num, _dot, optName, optRole): RegularEntity {
-    const entity: RegularEntity = {
-      type: 'regular',
+  RegularEntity(num, _dot, optName, optRole): EntityRef {
+    const entity: EntityRef = {
+      kind: 'entity',
       uid: parseInt(num.sourceString, 10),
     };
 
@@ -241,17 +180,18 @@ s.addOperation('interpret', {
     }
 
     if (optRole.children.length > 0) {
-      entity.role = optRole.interpret()[0];
+      const roleData = optRole.interpret()[0];
+      entity.role = roleData;
     }
 
     return entity;
   },
 
-  StringEntity(strLit) {
+  StringEntity(strLit): Literal {
     return {
-      type: 'regular',
-      uid: 1, // String entities get UID 1 (like placeholders)
-      name: strLit.interpret(),
+      kind: 'literal',
+      value: strLit.interpret(),
+      type: 'string',
     };
   },
 
@@ -266,14 +206,14 @@ s.addOperation('interpret', {
   ComplexRole(num, _dot, ident) {
     return {
       uid: parseInt(num.sourceString, 10),
-      name: ident.sourceString,
+      name: ident.sourceString.trim(),
     };
   },
 
   SimpleRole(ident) {
     return {
       uid: null,
-      name: ident.sourceString,
+      name: ident.sourceString.trim(),
     };
   },
 
@@ -307,7 +247,7 @@ s.addOperation('interpret', {
 });
 
 // Helper function to parse and interpret Gellish input
-function parseGellish(input) {
+function parseGellish(input: string): GELIRResult {
   // Reset placeholder counter for each parse
   placeholderContext.counter = 0;
 
@@ -319,70 +259,10 @@ function parseGellish(input) {
   }
 }
 
-function itemUID(item) {
-  if (item.type === 'regular') {
-    return item.uid;
-  } else if (item.type === 'placeholder') {
-    // For numbered/named placeholders (?N, ?N.Label), return the number
-    // For anonymous placeholders (?), use the assigned unique ID (≥100)
-    return item.number || item.uniqueId || 1;
-  }
-}
-
-function itemRole(item) {
-  if (item.type === 'regular') {
-    return item.role;
-  } else {
-    return null;
-  }
-}
-
-function itemString(item) {
-  if (item.type === 'regular') {
-    return item.name;
-  } else if (item.type === 'placeholder') {
-    return item.name;
-  }
-}
-
-function isQueryItem(item: any): boolean {
-  return item.type === 'placeholder';
-}
-
 export class GellishParser {
-  private factCounter = 0;
-
   constructor() {}
 
-  parse(queryString: string): QueryResult {
-    const result = parseGellish(queryString);
-    return this.processWithFactUIDs(result);
-  }
-
-  private processWithFactUIDs(result: QueryResult): QueryResult {
-    if (result.type === 'facts') {
-      // Process facts to add proper UIDs
-      const facts = (result.content as Fact[]).map((fact) => ({
-        ...fact,
-        fact_uid: this.generateFactUID(),
-      }));
-      return {
-        type: 'facts',
-        content: facts,
-      };
-    } else {
-      // Recursively process nested QueryResults
-      const processedContent = (result.content as QueryResult[]).map((item) =>
-        this.processWithFactUIDs(item),
-      );
-      return {
-        type: result.type,
-        content: processedContent,
-      };
-    }
-  }
-
-  private generateFactUID(): number {
-    return Date.now() + this.factCounter++;
+  parse(queryString: string): GELIRResult {
+    return parseGellish(queryString);
   }
 }

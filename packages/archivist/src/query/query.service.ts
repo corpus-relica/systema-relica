@@ -1,10 +1,11 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { GraphServicePg } from '../graph/graph.service.pg';
 import { GellishBaseService } from '../gellish-base/gellish-base.service';
-import { Fact, GELParserResult } from '@relica/types';
+import { Fact } from '@relica/types';
+import { GELIRResult } from './gel-ir';
 import { GellishToSQLConverter } from './GellishToSQLConverter';
 import { QueryResultProcessor } from './query-result-processor.service';
-import { flattenToFacts } from './gel-parser-result-handler';
+import { flattenToAtoms } from './gel-parser-result-handler';
 import { GellishParser } from './GellishParser2';
 
 // Filter options for export queries
@@ -126,7 +127,7 @@ export class QueryService {
   }
 
   async interpretQuery(
-    parserResult: GELParserResult,
+    parserResult: GELIRResult,
     page: number,
     pageSize: number,
     filterOptions?: ExportFilterOptions,
@@ -161,11 +162,11 @@ export class QueryService {
       const facts = processed.facts;
       const variables = processed.variables;
 
-      // Flatten parser result to get original facts for variable resolution
-      const flattenedFacts = flattenToFacts(parserResult);
+      // Flatten parser result to get original atoms for variable resolution
+      const flattenedAtoms = flattenToAtoms(parserResult);
       const resolvedVars = this.queryResultProcessor.resolveVariables(
         variables,
-        flattenedFacts,
+        flattenedAtoms,
       );
       const resolvedUIDs: number[] = resolvedVars.reduce((acc, curr) => {
         acc.push(...curr.possibleValues);
@@ -198,7 +199,7 @@ export class QueryService {
   }
 
   private async getTotalCount(
-    parserResult: GELParserResult,
+    parserResult: GELIRResult,
     filterOptions?: ExportFilterOptions,
   ): Promise<number> {
     const { query, params } =

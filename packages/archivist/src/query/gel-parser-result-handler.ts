@@ -1,87 +1,59 @@
-import { GELParserResult, Fact } from '@relica/types';
+import {
+  GELIRResult,
+  GELAtom,
+  isFactsIRResult,
+  isOrBlocksIRResult,
+  isOrStatementsIRResult,
+} from './gel-ir';
+
+// Re-export type guards from gel-ir for convenience
+export { isFactsIRResult, isOrBlocksIRResult, isOrStatementsIRResult };
 
 /**
- * Utility functions for handling GELParserResult structures
+ * Flatten a GELIRResult to a simple array of GELAtoms
+ * Used for variable resolution after SQL execution
  */
-
-/**
- * Check if the GELParserResult contains direct facts
- */
-export function isFactsResult(
-  result: GELParserResult,
-): result is GELParserResult & { type: 'facts'; content: Fact[] } {
-  return result.type === 'facts';
-}
-
-/**
- * Check if the GELParserResult contains OR blocks (||)
- */
-export function isOrBlocksResult(
-  result: GELParserResult,
-): result is GELParserResult & {
-  type: 'or_blocks';
-  content: GELParserResult[];
-} {
-  return result.type === 'or_blocks';
-}
-
-/**
- * Check if the GELParserResult contains OR statements (|)
- */
-export function isOrStatementsResult(
-  result: GELParserResult,
-): result is GELParserResult & {
-  type: 'or_statements';
-  content: GELParserResult[];
-} {
-  return result.type === 'or_statements';
-}
-
-/**
- * Flatten a GELParserResult to a simple array of Facts
- * Used for backward compatibility with existing code
- */
-export function flattenToFacts(result: GELParserResult): Fact[] {
-  if (isFactsResult(result)) {
+export function flattenToAtoms(result: GELIRResult): GELAtom[] {
+  if (isFactsIRResult(result)) {
     return result.content;
   }
 
-  // For OR structures, collect all facts from all branches
-  const facts: Fact[] = [];
-  for (const subResult of result.content as GELParserResult[]) {
-    facts.push(...flattenToFacts(subResult));
+  // For OR structures, collect all atoms from all branches
+  const atoms: GELAtom[] = [];
+  for (const subResult of result.content as GELIRResult[]) {
+    atoms.push(...flattenToAtoms(subResult));
   }
 
-  return facts;
+  return atoms;
 }
 
 /**
- * Recursively extract all Facts from a GELParserResult structure
+ * Recursively extract all GELAtoms from a GELIRResult structure
  * Preserves duplicates that may exist across OR branches
  */
-export function extractAllFacts(result: GELParserResult): Fact[] {
-  if (isFactsResult(result)) {
+export function extractAllAtoms(result: GELIRResult): GELAtom[] {
+  if (isFactsIRResult(result)) {
     return [...result.content];
   }
 
-  const allFacts: Fact[] = [];
-  for (const subResult of result.content as GELParserResult[]) {
-    allFacts.push(...extractAllFacts(subResult));
+  const allAtoms: GELAtom[] = [];
+  for (const subResult of result.content as GELIRResult[]) {
+    allAtoms.push(...extractAllAtoms(subResult));
   }
 
-  return allFacts;
+  return allAtoms;
 }
 
 /**
- * Get the depth of the GELParserResult structure
+ * Get the depth of the GELIRResult structure
  */
-export function getParserResultDepth(result: GELParserResult): number {
-  if (isFactsResult(result)) {
+export function getParserResultDepth(result: GELIRResult): number {
+  if (isFactsIRResult(result)) {
     return 1;
   }
 
   let maxDepth = 0;
-  for (const subResult of result.content as GELParserResult[]) {
+  for (const subResult of result.content as GELIRResult[]) {
     maxDepth = Math.max(maxDepth, getParserResultDepth(subResult));
   }
 
@@ -89,45 +61,29 @@ export function getParserResultDepth(result: GELParserResult): number {
 }
 
 /**
- * Count the total number of fact nodes in the GELParserResult tree
+ * Count the total number of atom nodes in the GELIRResult tree
  */
-export function countFactNodes(result: GELParserResult): number {
-  if (isFactsResult(result)) {
+export function countAtomNodes(result: GELIRResult): number {
+  if (isFactsIRResult(result)) {
     return result.content.length;
   }
 
   let total = 0;
-  for (const subResult of result.content as GELParserResult[]) {
-    total += countFactNodes(subResult);
+  for (const subResult of result.content as GELIRResult[]) {
+    total += countAtomNodes(subResult);
   }
 
   return total;
 }
 
 /**
- * Get unique facts from a GELParserResult based on fact_uid
- */
-export function getUniqueFacts(result: GELParserResult): Fact[] {
-  const allFacts = extractAllFacts(result);
-  const uniqueMap = new Map<number, Fact>();
-
-  for (const fact of allFacts) {
-    if (!uniqueMap.has(fact.fact_uid)) {
-      uniqueMap.set(fact.fact_uid, fact);
-    }
-  }
-
-  return Array.from(uniqueMap.values());
-}
-
-/**
- * Transform a GELParserResult structure using a visitor function
+ * Transform a GELIRResult structure using a visitor function
  */
 export function transformParserResult(
-  result: GELParserResult,
-  visitor: (facts: Fact[]) => Fact[],
-): GELParserResult {
-  if (isFactsResult(result)) {
+  result: GELIRResult,
+  visitor: (atoms: GELAtom[]) => GELAtom[],
+): GELIRResult {
+  if (isFactsIRResult(result)) {
     return {
       type: 'facts',
       content: visitor(result.content),
@@ -136,7 +92,7 @@ export function transformParserResult(
 
   return {
     type: result.type,
-    content: (result.content as GELParserResult[]).map((subResult) =>
+    content: (result.content as GELIRResult[]).map((subResult) =>
       transformParserResult(subResult, visitor),
     ),
   };

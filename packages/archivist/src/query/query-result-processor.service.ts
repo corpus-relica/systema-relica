@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Fact } from '@relica/types';
+import { GELAtom, Position, isVariableRef } from './gel-ir';
 
 /**
  * Service responsible for processing SQL query results and resolving variables.
@@ -63,45 +64,56 @@ export class QueryResultProcessor {
   }
 
   /**
-   * Resolve variables based on SQL results and original query facts
-   * @param variables - Variables extracted from SQL results
-   * @param originalQuery - Original facts from the query
+   * Resolve variables based on SQL results and original GEL atoms.
+   * Keys by VariableRef.id (not display label) to avoid lossy collapsing.
+   *
+   * @param variables - Variables extracted from SQL results (var_N → Set<uid>)
+   * @param originalAtoms - Original GELAtom[] from the parsed query
    * @returns Array of resolved variable objects
    */
-  resolveVariables(variables: Map<string, any>, originalQuery: Fact[]): any[] {
-    const result = {};
-    originalQuery.forEach((queryFact) => {
-      return ['lh_object_uid', 'rel_type_uid', 'rh_object_uid'].forEach(
-        (key, position) => {
-          const uid = queryFact[key];
-          if (this.isTempUID(uid)) {
-            const varName = `var_${uid}`;
-            const name =
-              queryFact[
-                ['lh_object_name', 'rel_type_name', 'rh_object_name'][position]
-              ];
-            const matchingVar: Set<number> = variables.get(varName);
-            if (!result[name]) {
-              result[name] = {
-                uid,
-                name,
-                possibleValues: matchingVar ? Array.from(matchingVar) : [],
-                isResolved: !!matchingVar,
-              };
+  resolveVariables(
+    variables: Map<string, any>,
+    originalAtoms: GELAtom[],
+  ): any[] {
+    const result: Record<
+      number,
+      { uid: number; name: string; possibleValues: number[]; isResolved: boolean }
+    > = {};
+
+    for (const atom of originalAtoms) {
+      const positions: Array<{ key: 'lh' | 'rel' | 'rh' }> = [
+        { key: 'lh' },
+        { key: 'rel' },
+        { key: 'rh' },
+      ];
+
+      for (const { key } of positions) {
+        const pos: Position = atom[key];
+        if (isVariableRef(pos) && !pos.anonymous) {
+          const varName = `var_${pos.id}`;
+          const matchingVar: Set<number> | undefined = variables.get(varName);
+          const resolvedValues = matchingVar ? Array.from(matchingVar) : [];
+
+          if (!result[pos.id]) {
+            result[pos.id] = {
+              uid: pos.id,
+              name: pos.label || `?${pos.id}`,
+              possibleValues: resolvedValues,
+              isResolved: !!matchingVar,
+            };
+          } else {
+            if (pos.label) {
+              result[pos.id].name = pos.label;
+            }
+            if (resolvedValues.length > 0) {
+              result[pos.id].possibleValues = resolvedValues;
+              result[pos.id].isResolved = true;
             }
           }
-        },
-      );
-    });
-    return Object.values(result);
-  }
+        }
+      }
+    }
 
-  /**
-   * Check if a UID is a temporary variable UID
-   * @param uid - UID to check
-   * @returns true if UID is in temporary range (1-99)
-   */
-  private isTempUID(uid: number): boolean {
-    return uid >= 1 && uid <= 99;
+    return Object.values(result);
   }
 }
