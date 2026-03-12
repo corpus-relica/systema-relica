@@ -86,7 +86,9 @@ export const specifyDistinguishingQualitativeAspect: GellishStepSpec = {
   id: "specify-distinguishing-qualitative-aspects",
   description:
     "Specify the distinguishing qualitative aspects of the new concept",
-  create: ["?4.New Concept > 5283.is by definition > ?3.qualitative aspect"],
+  create: [
+    "?4.New Concept > 5283.is by definition qualified as > ?3.qualitative aspect",
+  ],
   fieldSources: [
     { field: "New Concept", sources: [{ type: "context" }] },
     {

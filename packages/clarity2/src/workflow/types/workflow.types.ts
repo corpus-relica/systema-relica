@@ -73,6 +73,21 @@ export interface ViewfinderWorkflowState {
 }
 
 // ---------------------------------------------------------------------------
+// Workflow stack frame — saved parent state during sub-workflow execution
+// ---------------------------------------------------------------------------
+
+export interface WorkflowStackFrame {
+  workflowId: string;
+  engine: any; // ReflexEngine (avoid circular import)
+  agent: any;  // GellishWorkflowAgent (avoid circular import)
+  context: Record<string, { uid: number; value: string }>;
+  inputHistory: Map<string, Map<string, { uid: number; value: string }>>;
+  status: WorkflowStatus;
+  returnFieldId: string;    // parent field to receive sub-workflow result
+  returnThatField: string;  // key in sub-workflow context to read result from
+}
+
+// ---------------------------------------------------------------------------
 // Internal session type
 // ---------------------------------------------------------------------------
 

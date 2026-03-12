@@ -3,11 +3,12 @@ import { ReflexEngine, Workflow } from '@corpus-relica/reflex';
 import { Fact } from '@relica/types';
 import {
   ViewfinderWorkflowState,
+  WorkflowStackFrame,
   GellishStepSpec,
   WorkflowStatus,
 } from '../types/workflow.types';
 import { GellishWorkflowAgent } from '../agent/gellish-workflow-agent';
-import { generateAllFacts } from '../facts/fact-generator';
+import { generateAllFacts, dedupFacts } from '../facts/fact-generator';
 import { stepSpecsById } from '../definitions/step-specs';
 
 /**
@@ -21,6 +22,8 @@ export class WorkflowStateMapper {
     workflowId: string | null,
     status: WorkflowStatus,
     context: Record<string, { uid: number; value: string }>,
+    workflowStack: WorkflowStackFrame[] = [],
+    accumulatedFacts: Fact[] = [],
   ): ViewfinderWorkflowState {
     if (!engine || !workflowId) {
       return this.emptyState();
@@ -45,14 +48,20 @@ export class WorkflowStateMapper {
     // Check if current node is the final step (edge leads to DONE terminal)
     const isFinalStep = this.checkIsFinalStep(engine, workflow);
 
-    // Build facts from all visited steps
-    const facts = this.buildFacts(workflow, context);
+    // Build facts: current workflow facts + accumulated sub-workflow facts
+    const currentFacts = this.buildFacts(workflow, context);
+    const facts = accumulatedFacts.length > 0
+      ? dedupFacts([...accumulatedFacts, ...currentFacts])
+      : currentFacts;
 
-    // Build tree (just [workflowId] for Phase 1 — no sub-workflows)
+    // Build tree (placeholder for future visualization)
     const tree: Array<[string, string | null]> = [];
 
-    // Stack (just [workflowId] for Phase 1)
-    const stack = workflowId ? [workflowId] : [];
+    // Stack: parent workflow IDs + current workflow ID
+    const stack = [
+      ...workflowStack.map((f) => f.workflowId),
+      workflowId,
+    ];
 
     return {
       workflow: {

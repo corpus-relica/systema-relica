@@ -7,12 +7,15 @@ import { Fact } from '@relica/types';
 import {
   ViewfinderWorkflowState,
   WorkflowStatus,
+  WorkflowStackFrame,
   GellishStepSpec,
+  WorkflowSource,
 } from '../types/workflow.types';
 import { GellishWorkflowAgent } from '../agent/gellish-workflow-agent';
 import { WorkflowRegistryProvider } from './workflow-registry.provider';
 import { WorkflowStateMapper } from './workflow-state-mapper';
 import { TempUIDManager } from '../facts/uid-manager';
+import { isCompleteFact } from '../facts/fact-generator';
 import { ArchivistService } from '../../foundation/core/archivist/archivist.service';
 
 /**
@@ -37,6 +40,8 @@ export class WorkflowSessionService {
     Map<string, { uid: number; value: string }>
   > = new Map();
   private uidManager = new TempUIDManager();
+  private stack: WorkflowStackFrame[] = [];
+  private accumulatedFacts: Fact[] = [];
 
   constructor(
     private readonly registryProvider: WorkflowRegistryProvider,
@@ -65,6 +70,8 @@ export class WorkflowSessionService {
       this.workflowId,
       this.status,
       this.context,
+      this.stack,
+      this.accumulatedFacts,
     );
   }
 
@@ -88,6 +95,8 @@ export class WorkflowSessionService {
     this.status = WorkflowStatus.IN_PROGRESS;
     this.inputHistory = new Map();
     this.context = {};
+    this.stack = [];
+    this.accumulatedFacts = [];
 
     // Initialize context with temp UIDs for fields in this workflow's steps
     const stepNodeIds = this.getStepNodeIds(workflow);
@@ -207,7 +216,11 @@ export class WorkflowSessionService {
       : stepOrder.length;
 
     if (currentIdx <= 0) {
-      // Already at first step — just reopen (reset status to in-progress)
+      if (this.stack.length > 0) {
+        // At first step of sub-workflow — pop back to parent
+        return this.pop();
+      }
+      // At first step of root workflow — just reopen
       this.status = WorkflowStatus.IN_PROGRESS;
       return this.getState();
     }
@@ -271,6 +284,12 @@ export class WorkflowSessionService {
     persisted: boolean;
     error?: string;
   }> {
+    if (this.stack.length > 0) {
+      throw new Error(
+        'Cannot finalize: pop all sub-workflows first',
+      );
+    }
+
     if (this.status !== WorkflowStatus.PENDING) {
       throw new Error("Workflow must be in 'pending' status to finalize");
     }
@@ -287,6 +306,7 @@ export class WorkflowSessionService {
       this.logger.log(`Persisting ${facts.length} facts to Archivist`);
       await this.archivistService.createFactBatch(facts);
       this.status = WorkflowStatus.COMPLETED;
+      this.accumulatedFacts = [];
       this.logger.log(`Successfully persisted ${facts.length} facts`);
       return { state: this.getState(), facts, persisted: true };
     } catch (error) {
@@ -298,18 +318,147 @@ export class WorkflowSessionService {
 
   /**
    * GET /modelling/workflow/branch/:fieldId/:workflowId
-   * Deferred for Phase 1.
+   *
+   * Push current workflow onto stack, init sub-workflow.
    */
-  branch(_fieldId: string, _workflowId: string): never {
-    throw new Error('Workflow branching is not yet implemented (deferred)');
+  async branch(
+    fieldId: string,
+    workflowId: string,
+  ): Promise<ViewfinderWorkflowState> {
+    if (!this.engine || !this.agent || !this.workflowId) {
+      throw new Error('No active workflow session');
+    }
+
+    // Find the WorkflowSource to get thatField (return mapping)
+    const node = this.engine.currentNode();
+    const spec = node?.spec as unknown as GellishStepSpec;
+    const fieldSource = spec?.fieldSources?.find(
+      (fs) => fs.field === fieldId,
+    );
+    const wfSource = fieldSource?.sources.find(
+      (s): s is WorkflowSource =>
+        s.type === 'workflow' && s.workflowId === workflowId,
+    );
+    if (!wfSource) {
+      throw new Error(
+        `No workflow source for field "${fieldId}" with workflowId "${workflowId}"`,
+      );
+    }
+
+    // Snapshot current state into stack frame
+    const frame: WorkflowStackFrame = {
+      workflowId: this.workflowId,
+      engine: this.engine,
+      agent: this.agent,
+      context: { ...this.context },
+      inputHistory: this.inputHistory,
+      status: this.status,
+      returnFieldId: fieldId,
+      returnThatField: wfSource.thatField,
+    };
+    this.stack.push(frame);
+
+    // Init sub-workflow (do NOT reset uidManager — UIDs keep incrementing)
+    const registry = this.registryProvider.getRegistry();
+    const workflow = registry.get(workflowId);
+    if (!workflow) {
+      this.stack.pop(); // rollback
+      throw new Error(`Unknown workflow: ${workflowId}`);
+    }
+
+    this.agent = new GellishWorkflowAgent();
+    this.engine = createEngine(registry, this.agent);
+    this.workflowId = workflowId;
+    this.status = WorkflowStatus.IN_PROGRESS;
+    this.inputHistory = new Map();
+    this.context = {};
+
+    // Initialize context with temp UIDs for sub-workflow fields
+    const stepNodeIds = this.getStepNodeIds(workflow);
+    for (const nodeId of stepNodeIds) {
+      const n = workflow.nodes[nodeId];
+      const s = n?.spec as unknown as GellishStepSpec;
+      if (s?.fieldSources) {
+        for (const field of s.fieldSources) {
+          if (!this.context[field.field]) {
+            this.context[field.field] = {
+              uid: this.uidManager.getNextUID(),
+              value: '',
+            };
+          }
+        }
+      }
+    }
+
+    // Seed sub-workflow context from parent context (stretch goal:
+    // overlapping field names get parent's value for KG query scoping)
+    for (const [key, entry] of Object.entries(frame.context)) {
+      if (this.context[key] && !this.context[key].value && entry.value) {
+        this.context[key] = { ...entry };
+      }
+    }
+
+    this.logger.log(
+      `Branching: ${frame.workflowId} → ${workflowId} (field: ${fieldId})`,
+    );
+
+    await this.engine.init(workflowId);
+    await this.engine.step(); // suspend at first node
+
+    return this.getState();
   }
 
   /**
    * GET /modelling/workflow/pop
-   * Deferred for Phase 1.
+   *
+   * Pop sub-workflow, restore parent, inject return value.
    */
-  pop(): never {
-    throw new Error('Workflow pop is not yet implemented (deferred)');
+  async pop(): Promise<ViewfinderWorkflowState> {
+    if (this.stack.length === 0) {
+      throw new Error('Cannot pop: workflow stack is empty');
+    }
+
+    // Collect only complete sub-workflow facts before restoring parent
+    const subState = this.getState();
+    const completeFacts = subState.facts.filter(isCompleteFact);
+    if (completeFacts.length > 0) {
+      this.accumulatedFacts.push(...completeFacts);
+    }
+
+    // Extract return value from sub-workflow context
+    const frame = this.stack.pop()!;
+    const returnValue = this.context[frame.returnThatField];
+
+    this.logger.log(
+      `Popping: ${this.workflowId} → ${frame.workflowId} (returning ${frame.returnThatField} → ${frame.returnFieldId})`,
+    );
+
+    // Restore parent state
+    this.engine = frame.engine;
+    this.agent = frame.agent;
+    this.workflowId = frame.workflowId;
+    this.status = frame.status;
+    this.context = frame.context;
+    this.inputHistory = frame.inputHistory;
+
+    // Inject return value into parent's context field
+    if (returnValue && returnValue.value) {
+      this.context[frame.returnFieldId] = {
+        uid: returnValue.uid,
+        value: returnValue.value,
+      };
+      // Buffer in agent so parent step sees the value
+      this.agent.setInput(frame.returnFieldId, {
+        ...this.context[frame.returnFieldId],
+      });
+      // Track in input history for current parent step
+      this.trackInput(
+        frame.returnFieldId,
+        this.context[frame.returnFieldId],
+      );
+    }
+
+    return this.getState();
   }
 
   // -------------------------------------------------------------------------
