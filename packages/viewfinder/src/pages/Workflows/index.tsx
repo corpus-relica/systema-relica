@@ -26,6 +26,7 @@ import Box from "@mui/material/Box";
 import Stack from "@mui/material/Stack";
 import Divider from "@mui/material/Divider";
 import Grid from "@mui/material/Grid";
+import Typography from "@mui/material/Typography";
 
 import WorkflowTreeVisualizer from "./WorkflowTreeVisualizer";
 import WorkflowStackVisualizer from "./WorkflowStackVisualizer";
@@ -43,15 +44,15 @@ const Workflows = () => {
   const [facts, setFacts] = useState([]);
 
   const [state, setState] = useState({});
+  const [finalizeResult, setFinalizeResult] = useState<{
+    persisted: boolean;
+    error?: string;
+  } | null>(null);
 
   useEffect(() => {
     const init = async () => {
       const workflows = await getWorkflows();
       setWorkflows(workflows);
-      const state = await getWorkflowState();
-      console.log("state");
-      console.log(state);
-      processState(state);
     };
     init();
   }, []);
@@ -84,6 +85,7 @@ const Workflows = () => {
     res.workflow?.id && setCurrentId(res.workflow.id);
     res.tree && setTree(res.tree);
     res.facts && setFacts(res.facts);
+    if (res.finalizeResult) setFinalizeResult(res.finalizeResult);
   };
 
   const handleWorkflowClick = async (workflowId: any) => {
@@ -98,20 +100,35 @@ const Workflows = () => {
       onClick={() => {
         handleWorkflowClick(k);
       }}
+      sx={{
+        cursor: "pointer",
+        p: 1,
+        mb: 0.5,
+        borderRadius: 1,
+        "&:hover": { bgcolor: "action.hover" },
+      }}
     >
       {k}
     </Box>
   ));
 
   return (
-    <Grid container spacing={2}>
+    <Grid container spacing={2} sx={{ pt: 4, px: 2 }}>
       <Grid xs={1}>
         <Box>{workflowsList}</Box>
       </Grid>
       <Grid container spacing={2} xs={11}>
         {isComplete === true ? (
           <Grid xs={11}>
-            <Box>Finished!</Box>
+            <Box>
+              {finalizeResult?.persisted ? (
+                <Typography sx={{ color: "success.main", fontSize: "1.2rem" }}>
+                  Workflow complete — facts persisted successfully.
+                </Typography>
+              ) : (
+                <Typography>Finished!</Typography>
+              )}
+            </Box>
           </Grid>
         ) : (
           <>

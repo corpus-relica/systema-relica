@@ -47,7 +47,7 @@ const ContextVisualizer = (props: any) => {
                   {key}:
                 </Grid>
                 <Grid xs={5} spacing={0}>
-                  {context[key].uid}: {context[key].value}
+                  {context[key].value}
                 </Grid>
               </Grid>
             );

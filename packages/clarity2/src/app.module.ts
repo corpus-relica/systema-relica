@@ -6,6 +6,7 @@ import { ValidationModule } from "./validation/validation.module";
 import { ModelRetrievalModule } from "./model-retrieval/model-retrieval.module";
 import { DomainsModule } from "./domains/domains.module";
 import { FoundationModule } from "./foundation/foundation.module";
+import { WorkflowModule } from "./workflow/workflow.module";
 
 @Module({
   imports: [
@@ -23,6 +24,7 @@ import { FoundationModule } from "./foundation/foundation.module";
     ModelRetrievalModule, // TODO: Remove after full migration to orchestration readers
     OrchestrationModule,
     ValidationModule, // TODO: Remove after migration to orchestration/definition/validation
+    WorkflowModule,
   ],
   controllers: [],
   providers: [],

@@ -14,6 +14,7 @@ import { ClarityActions } from "@relica/websocket-contracts";
 import { DefinitionReadHandlers } from "./handlers/definition/read.handlers";
 import { DefinitionWriteHandlers } from "./handlers/definition/write.handlers";
 import { UtilityHandlers } from "./handlers/utility.handlers";
+import { WorkflowHandlers } from "./handlers/workflow/workflow.handlers";
 
 /**
  * Main WebSocket Gateway for Clarity2
@@ -34,6 +35,7 @@ export class EventsGateway
     private readonly readHandlers: DefinitionReadHandlers,
     private readonly writeHandlers: DefinitionWriteHandlers,
     private readonly utilityHandlers: UtilityHandlers,
+    private readonly workflowHandlers: WorkflowHandlers,
   ) {}
 
   afterInit(server: Server) {
@@ -152,5 +154,62 @@ export class EventsGateway
   @SubscribeMessage("metrics")
   async metrics(client: Socket, message: any) {
     return this.utilityHandlers.handleMetrics(client, message);
+  }
+
+  // ==================== WORKFLOW OPERATIONS ====================
+
+  @SubscribeMessage(ClarityActions.WORKFLOW_LIST)
+  async workflowList(client: Socket, message: any) {
+    return this.workflowHandlers.handleWorkflowList(client, message);
+  }
+
+  @SubscribeMessage(ClarityActions.WORKFLOW_STATE)
+  async workflowState(client: Socket, message: any) {
+    return this.workflowHandlers.handleWorkflowState(client, message);
+  }
+
+  @SubscribeMessage(ClarityActions.WORKFLOW_INIT)
+  async workflowInit(client: Socket, message: any) {
+    return this.workflowHandlers.handleWorkflowInit(client, message);
+  }
+
+  @SubscribeMessage(ClarityActions.WORKFLOW_INCREMENT)
+  async workflowIncrement(client: Socket, message: any) {
+    return this.workflowHandlers.handleWorkflowIncrement(client, message);
+  }
+
+  @SubscribeMessage(ClarityActions.WORKFLOW_DECREMENT)
+  async workflowDecrement(client: Socket, message: any) {
+    return this.workflowHandlers.handleWorkflowDecrement(client, message);
+  }
+
+  @SubscribeMessage(ClarityActions.WORKFLOW_SET_VALUE)
+  async workflowSetValue(client: Socket, message: any) {
+    return this.workflowHandlers.handleWorkflowSetValue(client, message);
+  }
+
+  @SubscribeMessage(ClarityActions.WORKFLOW_SET_KG_VALUE)
+  async workflowSetKGValue(client: Socket, message: any) {
+    return this.workflowHandlers.handleWorkflowSetKGValue(client, message);
+  }
+
+  @SubscribeMessage(ClarityActions.WORKFLOW_VALIDATE)
+  async workflowValidate(client: Socket, message: any) {
+    return this.workflowHandlers.handleWorkflowValidate(client, message);
+  }
+
+  @SubscribeMessage(ClarityActions.WORKFLOW_FINALIZE)
+  async workflowFinalize(client: Socket, message: any) {
+    return this.workflowHandlers.handleWorkflowFinalize(client, message);
+  }
+
+  @SubscribeMessage(ClarityActions.WORKFLOW_POP)
+  async workflowPop(client: Socket, message: any) {
+    return this.workflowHandlers.handleWorkflowPop(client, message);
+  }
+
+  @SubscribeMessage(ClarityActions.WORKFLOW_BRANCH)
+  async workflowBranch(client: Socket, message: any) {
+    return this.workflowHandlers.handleWorkflowBranch(client, message);
   }
 }

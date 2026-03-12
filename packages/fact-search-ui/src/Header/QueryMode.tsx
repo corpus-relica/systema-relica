@@ -273,7 +273,7 @@ const QueryMode: React.FC<QueryModeProps> = observer(
             expanded={isSearchExpanded}
             onChange={(_, expanded) => setIsSearchExpanded(expanded)}
             sx={{ mt: 1 }}
-            disabled={readonly || queryTerm.trim() === ''}
+            disabled={queryTerm.trim() === ''}
           >
             <AccordionSummary
               expandIcon={<ExpandMoreIcon />}
@@ -306,7 +306,6 @@ const QueryMode: React.FC<QueryModeProps> = observer(
                       setSearchField(e.target.value as SearchField);
                       setPage(1);
                     }}
-                    disabled={readonly}
                   >
                     <MenuItem value="lh_object_name">{FIELD_LABELS.lh_object_name}</MenuItem>
                     <MenuItem value="rh_object_name">{FIELD_LABELS.rh_object_name}</MenuItem>
@@ -326,7 +325,6 @@ const QueryMode: React.FC<QueryModeProps> = observer(
                       setPage(1);
                     }}
                     placeholder="Filter results by name..."
-                    disabled={readonly}
                     InputProps={{
                       endAdornment: searchTerm && (
                         <IconButton
@@ -354,7 +352,6 @@ const QueryMode: React.FC<QueryModeProps> = observer(
                       setSearchMode(e.target.value as SearchMode);
                       setPage(1);
                     }}
-                    disabled={readonly}
                   >
                     <MenuItem value="contains">{MODE_LABELS.contains}</MenuItem>
                     <MenuItem value="prefix">{MODE_LABELS.prefix}</MenuItem>

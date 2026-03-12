@@ -26,6 +26,17 @@ set -e
 # Configuration (overridable via arguments or environment)
 # =============================================================================
 
+PROJECT_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+
+# Source environment file if present (provides POSTGRES_PASSWORD, REDIS_PASSWORD, etc.)
+for envfile in "${PROJECT_ROOT}/.env.stage" "${PROJECT_ROOT}/.env.local" "${PROJECT_ROOT}/.env"; do
+  if [ -f "$envfile" ]; then
+    # shellcheck disable=SC1090
+    source "$envfile"
+    break
+  fi
+done
+
 POSTGRES_CONTAINER="${POSTGRES_CONTAINER:-postgres}"
 REDIS_CONTAINER="${REDIS_CONTAINER:-redis}"
 DB_USER="${POSTGRES_USER:-postgres}"

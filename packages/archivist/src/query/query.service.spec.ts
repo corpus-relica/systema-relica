@@ -24,8 +24,7 @@ describe('QueryService', () => {
           {
             provide: GellishBaseService,
             useValue: {
-              getSpecializationFacts: jest.fn().mockResolvedValue([]),
-              getClassificationFacts: jest.fn().mockResolvedValue([]),
+              getGroundingFacts: jest.fn().mockResolvedValue([]),
             },
           },
           {

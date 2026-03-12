@@ -50,6 +50,8 @@ Each ADR follows this structure:
 | [019](019-gel-to-sql-compiler.md) | GEL-to-SQL Compiler on PostgreSQL | Accepted | 2026-01-15 |
 | [020](020-deployment-architecture-pm2-rsync-cd.md) | Deployment Architecture: DB Docker, PM2, rsync CD | Accepted | 2026-02-05 |
 | [021](021-type-discrimination-specialization-hierarchy.md) | Type Discrimination via Specialization Hierarchy | Accepted | 2025-11-06 |
+| [022](022-jwt-signing-authority-portal-delegates-to-shutter.md) | JWT Signing Authority: Portal Delegates to Shutter | Accepted | — |
+| [023](023-gel-placeholder-syntax-unification.md) | Unify GEL Placeholder Syntax on `?`-Prefix Convention | Accepted | 2026-02-28 |
 
 ## Creating a New ADR
 

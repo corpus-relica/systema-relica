@@ -47,7 +47,7 @@ const QueryResultsDisplay: React.FC = observer(() => {
       : `Unknown (${uid})`;
   };
 
-  const findGroundingFact = (uid: number): Fact => {
+  const findGroundingFact = (uid: number): Fact | undefined => {
     const allFacts = [...queryResults.groundingFacts, ...queryResults.facts];
     const fact = toJS(allFacts).find(
       (f) =>
@@ -79,7 +79,7 @@ const QueryResultsDisplay: React.FC = observer(() => {
           <List dense disablePadding>
             {variable.possibleValues.map((value, index) => {
               const groundingFact = findGroundingFact(value);
-              const name = groundingFact.lh_object_name;
+              const name = groundingFact?.lh_object_name ?? `UID ${value}`;
               return (
                 <React.Fragment key={value}>
                   {index > 0 && <Divider />}
@@ -91,18 +91,20 @@ const QueryResultsDisplay: React.FC = observer(() => {
                           <Typography variant="caption" color="textSecondary">
                             UID: {value}
                           </Typography>
-                          <Typography
-                            variant="caption"
-                            color="textSecondary"
-                            component={"div"}
-                          >
-                            <Typography variant="caption" color="textSecondary">
-                              {groundingFact.rel_type_name}
-                            </Typography>{" "}
-                            <Typography variant="caption" color="textSecondary">
-                              {groundingFact.rh_object_name}
+                          {groundingFact && (
+                            <Typography
+                              variant="caption"
+                              color="textSecondary"
+                              component={"div"}
+                            >
+                              <Typography variant="caption" color="textSecondary">
+                                {groundingFact.rel_type_name}
+                              </Typography>{" "}
+                              <Typography variant="caption" color="textSecondary">
+                                {groundingFact.rh_object_name}
+                              </Typography>
                             </Typography>
-                          </Typography>
+                          )}
                         </React.Fragment>
                       }
                       primaryTypographyProps={{ variant: "body2" }}
