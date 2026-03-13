@@ -51,7 +51,10 @@ export const StepView: React.FC<StepViewProps> = ({
     (v) => v.severity === "error",
   );
 
-  const handleSetField = (fieldId: string, value: EntityRef | string) => {
+  const handleSetField = (
+    fieldId: string,
+    value: EntityRef | string | null,
+  ) => {
     onSendEvent({ type: "SET_FIELD", fieldId, value });
   };
 
@@ -88,7 +91,7 @@ export const StepView: React.FC<StepViewProps> = ({
       <Box sx={{ my: 2 }}>
         {resolvedFields.map((field) => (
           <FieldRenderer
-            key={field.spec.id}
+            key={`${currentStep.id}:${field.spec.id}`}
             field={field}
             onSetField={handleSetField}
             onPushChild={handlePushChild}

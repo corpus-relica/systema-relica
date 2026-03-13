@@ -44,8 +44,8 @@ describe('DNKPO procedure specs', () => {
     expect(ids).toEqual([
       'dnkpo-base-definition',
       'dnkpo-synonyms',
-      'dnkpo-discriminating-aspect',
       'dnkpo-qualitative-aspect',
+      'dnkpo-discriminating-aspect',
       'dnkpo-intended-function',
       'dnkpo-components',
     ]);
@@ -159,7 +159,8 @@ describe('DNKPO procedure specs', () => {
 
     it('has 5283 createPattern', () => {
       const step = DNKPO_STEPS.find((s) => s.id === 'dnkpo-qualitative-aspect')!;
-      expect(step.createPatterns).toContain('?subject 5283 ?qualitative-aspect');
+      expect(step.createPatterns).toContain('?subject 5317 ?possessed-aspect');
+      expect(step.createPatterns).toContain('?possessed-aspect 5283 ?qualitative-aspect');
     });
   });
 
@@ -179,7 +180,7 @@ describe('DNKPO procedure specs', () => {
 
     it('has 1190 createPattern', () => {
       const step = DNKPO_STEPS.find((s) => s.id === 'dnkpo-components')!;
-      expect(step.createPatterns).toContain('?part-object 1190 ?subject');
+      expect(step.createPatterns).toContain('?subject 5519 ?part-object');
     });
   });
 });
@@ -209,12 +210,12 @@ describe('DNQualAsp procedure specs', () => {
     expect(ca.sources[1].kind).toBe('child-procedure');
   });
 
-  it('child-procedure source references DNConcAsp', () => {
+  it('child-procedure source references EstDiscAsp', () => {
     const ca = DNQUALASP_STEPS[0].fields.find((f) => f.id === 'conceptual-aspect')!;
     const cpSource = ca.sources.find((s) => s.kind === 'child-procedure');
     expect(cpSource).toBeDefined();
     if (cpSource?.kind === 'child-procedure') {
-      expect(cpSource.procedureId).toBe('DNConcAsp');
+      expect(cpSource.procedureId).toBe('EstDiscAsp');
       expect(cpSource.returnField).toBe('conceptual-aspect');
     }
   });
@@ -285,7 +286,7 @@ describe('registerGellishProcedures', () => {
     expect(ids).toContain('DNKPO');
     expect(ids).toContain('DNQualAsp');
     expect(ids).toContain('DNConcAsp');
-    expect(ids).toHaveLength(3);
+    expect(ids).toHaveLength(4);
   });
 
   it('registered steps are retrievable and match exported arrays', () => {

@@ -10,9 +10,11 @@ import type {
 import type {
   ProcedureFrame,
   DraftModelSession,
+  QueryScope,
   StepContextResolver as IStepContextResolver,
   SemanticQueryService,
 } from '../types/session-model.types';
+import { getFieldValue } from './frame-state';
 
 /**
  * Resolves the current procedure state into a render-ready StepViewModel.
@@ -41,7 +43,7 @@ export class StepContextResolverImpl implements IStepContextResolver {
     // Resolve each field in the current step
     const resolvedFields = await Promise.all(
       step.fields.map((field) =>
-        this.resolveField(field, activeFrame, session, queryService),
+        this.resolveField(step, field, activeFrame, session, queryService),
       ),
     );
 
@@ -75,12 +77,13 @@ export class StepContextResolverImpl implements IStepContextResolver {
   // -------------------------------------------------------------------------
 
   private async resolveField(
+    step: StepSpec,
     field: FieldSpec,
     frame: ProcedureFrame,
     session: DraftModelSession,
     queryService: SemanticQueryService,
   ): Promise<ResolvedField> {
-    const fieldValue = frame.fieldValues[field.id];
+    const fieldValue = getFieldValue(frame, field.id, step.id);
     const currentValue = fieldValue?.value ?? null;
 
     // Collect candidates from all applicable sources
@@ -88,7 +91,10 @@ export class StepContextResolverImpl implements IStepContextResolver {
 
     for (const source of field.sources) {
       const sourceCandidates = await this.resolveCandidatesFromSource(
+        step,
         source,
+        field,
+        frame,
         session,
         queryService,
       );
@@ -110,20 +116,47 @@ export class StepContextResolverImpl implements IStepContextResolver {
   }
 
   private async resolveCandidatesFromSource(
+    step: StepSpec,
     source: FieldSourceSpec,
+    field: FieldSpec,
+    frame: ProcedureFrame,
     session: DraftModelSession,
-    _queryService: SemanticQueryService,
+    queryService: SemanticQueryService,
   ): Promise<OptionRef[]> {
+    const scope: QueryScope = { frame, draft: session };
+
     switch (source.kind) {
       case 'context':
         // Context values are set via initialContext or RETURN — no candidates
         return [];
 
       case 'knowledge-graph':
-        // KG candidates are fetched on-demand by the frontend via search.
-        // Initial resolve returns empty — the frontend reads the gelQuery
-        // from spec.sources and queries Archivist directly with filtering.
-        return [];
+        if (
+          step.id === 'dnkpo-qualitative-aspect' &&
+          frame.subject &&
+          field.id === 'qualitative-aspect'
+        ) {
+          return queryService.qualifyingAspectsForSupertypeAxes(
+            frame.subject,
+            scope,
+          );
+        }
+
+        if (
+          step.id === 'dnqualasp-define' &&
+          field.id === 'conceptual-aspect'
+        ) {
+          return queryService.candidateConceptualAspectsForNewQualification(
+            frame,
+            scope,
+          );
+        }
+
+        return queryService.queryCandidates(
+          source.gelQuery,
+          source.matchVar,
+          session,
+        );
 
       case 'draft':
         // All draft entities as candidates

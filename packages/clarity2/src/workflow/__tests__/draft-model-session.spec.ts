@@ -220,46 +220,161 @@ describe('DraftModelSession', () => {
   // Frame invalidation
   // -------------------------------------------------------------------------
 
-  describe('invalidateFrame', () => {
+  describe('invalidateFrames', () => {
     beforeEach(() => {
       session.addEntity(makeEntity({ uid: -1, createdByFrameId: 'frame-A' }));
       session.addEntity(makeEntity({ uid: -2, createdByFrameId: 'frame-B' }));
       session.addFacts([
-        makeFact({ draftId: 'fA1', createdByFrameId: 'frame-A' }),
-        makeFact({ draftId: 'fA2', createdByFrameId: 'frame-A' }),
-        makeFact({ draftId: 'fB1', createdByFrameId: 'frame-B' }),
+        makeFact({
+          draftId: 'fA1',
+          createdByFrameId: 'frame-A',
+          lh_object_uid: -1,
+        }),
+        makeFact({
+          draftId: 'fA2',
+          createdByFrameId: 'frame-A',
+          lh_object_uid: -1,
+        }),
+        makeFact({
+          draftId: 'fB1',
+          createdByFrameId: 'frame-B',
+          lh_object_uid: -2,
+        }),
       ]);
     });
 
     it('should remove entities created by the given frame', () => {
-      session.invalidateFrame('frame-A');
+      const removed = session.invalidateFrames(['frame-A']);
       expect(session.draftEntities).toHaveLength(1);
       expect(session.draftEntities[0].createdByFrameId).toBe('frame-B');
+      expect(removed).toEqual(new Set([-1]));
     });
 
     it('should remove facts created by the given frame', () => {
-      session.invalidateFrame('frame-A');
+      session.invalidateFrames(['frame-A']);
       expect(session.draftFacts).toHaveLength(1);
       expect(session.draftFacts[0].draftId).toBe('fB1');
     });
 
     it('should not affect entities and facts from other frames', () => {
-      session.invalidateFrame('frame-A');
+      session.invalidateFrames(['frame-A']);
       expect(session.draftEntities).toHaveLength(1);
       expect(session.draftFacts).toHaveLength(1);
     });
 
     it('should be a no-op for unknown frameId', () => {
-      session.invalidateFrame('frame-unknown');
+      session.invalidateFrames(['frame-unknown']);
       expect(session.draftEntities).toHaveLength(2);
       expect(session.draftFacts).toHaveLength(3);
     });
 
     it('should remove all entities and facts when frame owns everything', () => {
-      session.invalidateFrame('frame-A');
-      session.invalidateFrame('frame-B');
+      session.invalidateFrames(['frame-A']);
+      session.invalidateFrames(['frame-B']);
       expect(session.draftEntities).toEqual([]);
       expect(session.draftFacts).toEqual([]);
+    });
+
+    it('should preserve only the connected component rooted in a live draft ref', () => {
+      session = new DraftModelSession('test-session');
+      session.addEntity(makeEntity({ uid: -1, name: 'Kept', createdByFrameId: 'frame-A' }));
+      session.addEntity(makeEntity({ uid: -2, name: 'Dropped', createdByFrameId: 'frame-A' }));
+      session.addFacts([
+        makeFact({
+          draftId: 'f-kept',
+          createdByFrameId: 'frame-A',
+          lh_object_uid: -1,
+          lh_object_name: 'Kept',
+        }),
+        makeFact({
+          draftId: 'f-dropped',
+          createdByFrameId: 'frame-A',
+          lh_object_uid: -2,
+          lh_object_name: 'Dropped',
+        }),
+      ]);
+
+      const removed = session.invalidateFrames(['frame-A'], new Set([-1]));
+
+      expect(removed).toEqual(new Set([-2]));
+      expect(session.draftEntities.map((entity) => entity.uid)).toEqual([-1]);
+      expect(session.draftFacts.map((fact) => fact.draftId)).toEqual(['f-kept']);
+    });
+
+    it('should preserve the connected draft closure of a kept entity', () => {
+      session = new DraftModelSession('test-session');
+      session.addEntity(makeEntity({ uid: -1, name: 'Parent', createdByFrameId: 'frame-A' }));
+      session.addEntity(makeEntity({ uid: -2, name: 'Child', createdByFrameId: 'frame-A' }));
+      session.addFacts([
+        makeFact({
+          draftId: 'f-parent',
+          createdByFrameId: 'frame-A',
+          lh_object_uid: -1,
+          lh_object_name: 'Parent',
+        }),
+        makeFact({
+          draftId: 'f-link',
+          createdByFrameId: 'frame-A',
+          lh_object_uid: -1,
+          lh_object_name: 'Parent',
+          rel_type_uid: 5652,
+          rel_type_name: 'has subtypes that have as discriminating aspect a',
+          rh_object_uid: -2,
+          rh_object_name: 'Child',
+        }),
+      ]);
+
+      const removed = session.invalidateFrames(['frame-A'], new Set([-2]));
+
+      expect(removed).toEqual(new Set());
+      expect(
+        session.draftEntities
+          .map((entity) => entity.uid)
+          .sort((a, b) => a - b),
+      ).toEqual([-2, -1]);
+      expect(session.draftFacts.map((fact) => fact.draftId).sort()).toEqual([
+        'f-link',
+        'f-parent',
+      ]);
+    });
+
+    it('should preserve a targeted entity that is still referenced by another frame fact', () => {
+      session = new DraftModelSession('test-session');
+      session.addEntity(makeEntity({ uid: -1, name: 'Adopted', createdByFrameId: 'frame-A' }));
+      session.addEntity(makeEntity({ uid: -2, name: 'Unrelated', createdByFrameId: 'frame-A' }));
+      session.addFacts([
+        makeFact({
+          draftId: 'f-a',
+          createdByFrameId: 'frame-A',
+          lh_object_uid: -1,
+          lh_object_name: 'Adopted',
+        }),
+        makeFact({
+          draftId: 'f-unrelated',
+          createdByFrameId: 'frame-A',
+          lh_object_uid: -2,
+          lh_object_name: 'Unrelated',
+        }),
+        makeFact({
+          draftId: 'f-b',
+          createdByFrameId: 'frame-B',
+          lh_object_uid: 200,
+          lh_object_name: 'Pump',
+          rel_type_uid: 5652,
+          rel_type_name: 'has subtypes that have as discriminating aspect a',
+          rh_object_uid: -1,
+          rh_object_name: 'Adopted',
+        }),
+      ]);
+
+      const removed = session.invalidateFrames(['frame-A']);
+
+      expect(removed).toEqual(new Set([-2]));
+      expect(session.draftEntities.map((entity) => entity.uid)).toEqual([-1]);
+      expect(session.draftFacts.map((fact) => fact.draftId).sort()).toEqual([
+        'f-a',
+        'f-b',
+      ]);
     });
   });
 

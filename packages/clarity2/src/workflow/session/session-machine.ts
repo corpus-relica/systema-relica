@@ -1,7 +1,18 @@
+import { randomUUID } from 'crypto';
 import type { ValidationIssue } from '@relica/types';
 import type { ProcedureFrame, DraftModelSession } from '../types/session-model.types';
 import type { ProcedureRegistry } from './procedure-registry';
 import { evaluateCreatePatterns } from './create-pattern-evaluator';
+import {
+  collectPreservedDraftUids,
+  collectProducedFrameIdsFromFrame,
+  deleteStepValues,
+  deleteFieldValue,
+  findLatestFieldValue,
+  getFieldValue,
+  scrubInvalidatedDraftRefs,
+  setFieldValue,
+} from './frame-state';
 
 // ---------------------------------------------------------------------------
 // Session context — closed-over mutable state for the SCION machine
@@ -50,12 +61,13 @@ export function createSessionMachineFactory(ctx: SessionContext) {
               onTransition: function (e: any) {
                 const { fieldId, value } = e.data;
                 const frame = activeFrame(ctx);
-                const existing = frame.fieldValues[fieldId];
+                const existing = getFieldValue(frame, fieldId);
+                const producedByFrameIds = existing?.producedByFrameIds ?? [];
+                setFieldValue(frame, fieldId, { value });
                 // If overwriting a child-produced value, invalidate that child's drafts
-                if (existing?.producedByFrameId) {
-                  ctx.draftModel.invalidateFrame(existing.producedByFrameId);
+                if (producedByFrameIds.length) {
+                  invalidateFrames(ctx, producedByFrameIds);
                 }
-                frame.fieldValues[fieldId] = { value };
                 // Clear validation so errors don't persist after fixing a field
                 clearValidation(ctx);
               },
@@ -165,10 +177,10 @@ export function createSessionMachineFactory(ctx: SessionContext) {
                     parentFrameId: parentFrame.frameId,
                     returnTargetFieldId: fieldId,
                   },
-                  // Propagate subject: seedContext overrides, else inherit parent
-                  subject: (seedContext?.subject as
+                  // Child procedures define their own subject unless explicitly seeded
+                  subject: seedContext?.subject as
                     | import('@relica/types').EntityRef
-                    | undefined) ?? parentFrame.subject,
+                    | undefined,
                   // Record invocation context for scoped semantic queries
                   invocation: {
                     invokedFromFieldId: fieldId,
@@ -179,9 +191,9 @@ export function createSessionMachineFactory(ctx: SessionContext) {
                 if (seedContext) {
                   for (const [k, v] of Object.entries(seedContext)) {
                     if (k === 'subject') continue; // handled above
-                    childFrame.fieldValues[k] = {
+                    setFieldValue(childFrame, k, {
                       value: v as any,
-                    };
+                    });
                   }
                 }
                 // Resolve seedFields from child-procedure source spec
@@ -205,12 +217,18 @@ export function createSessionMachineFactory(ctx: SessionContext) {
                     if (spec.source === 'ancestor') {
                       // Walk frame stack bottom-up to find ancestor with this field
                       for (let i = ctx.frameStack.length - 1; i >= 0; i--) {
-                        const ancestorFv =
-                          ctx.frameStack[i].fieldValues[spec.fieldId];
+                        const ancestorSteps = ctx.procedureRegistry
+                          .getSteps(ctx.frameStack[i].procedureId)!
+                          .map((step) => step.id);
+                        const ancestorFv = findLatestFieldValue(
+                          ctx.frameStack[i],
+                          spec.fieldId,
+                          ancestorSteps,
+                        );
                         if (ancestorFv?.value != null) {
-                          childFrame.fieldValues[targetFieldId] = {
+                          setFieldValue(childFrame, targetFieldId, {
                             value: ancestorFv.value,
-                          };
+                          });
                           break;
                         }
                       }
@@ -231,15 +249,18 @@ export function createSessionMachineFactory(ctx: SessionContext) {
               onTransition: function () {
                 clearValidation(ctx);
                 const childFrame = ctx.frameStack.pop()!;
-                ctx.draftModel.invalidateFrame(childFrame.frameId);
+                invalidateFrames(ctx, [
+                  childFrame.frameId,
+                  ...collectProducedFrameIdsFromFrame(childFrame),
+                ]);
                 // Clear the parent's field if it was produced by this child
                 const parentFrame = activeFrame(ctx);
                 if (childFrame.parentReturn) {
                   const fieldId =
                     childFrame.parentReturn.returnTargetFieldId;
-                  const fv = parentFrame.fieldValues[fieldId];
-                  if (fv?.producedByFrameId === childFrame.frameId) {
-                    delete parentFrame.fieldValues[fieldId];
+                  const fv = getFieldValue(parentFrame, fieldId);
+                  if (fv?.producedByFrameIds?.includes(childFrame.frameId)) {
+                    deleteFieldValue(parentFrame, fieldId);
                   }
                 }
               },
@@ -288,7 +309,8 @@ export function createSessionMachineFactory(ctx: SessionContext) {
               event: 'BACK',
               target: 'running',
               onTransition: function () {
-                // Return to the last step — frameStack is untouched
+                clearValidation(ctx);
+                invalidateCurrentStepFacts(ctx);
               },
             },
             { event: 'ABORT', target: 'aborted' },
@@ -348,6 +370,15 @@ function advanceStep(ctx: SessionContext): void {
   }
 }
 
+function invalidateCurrentStepFacts(ctx: SessionContext): void {
+  const frame = activeFrame(ctx);
+  ctx.draftModel.invalidateSteps(
+    frame.frameId,
+    [frame.currentStepId],
+    collectPreservedDraftUids(ctx.frameStack),
+  );
+}
+
 function retreatStep(ctx: SessionContext): void {
   const frame = activeFrame(ctx);
   const steps = ctx.procedureRegistry.getSteps(frame.procedureId)!;
@@ -359,7 +390,15 @@ function retreatStep(ctx: SessionContext): void {
     // The target step (idx-1) is included because its facts were created on the
     // previous NEXT and will be re-evaluated when NEXT is pressed again.
     const stepsToInvalidate = steps.slice(idx - 1).map((s) => s.id);
-    ctx.draftModel.invalidateSteps(frame.frameId, stepsToInvalidate);
+    deleteStepValues(
+      frame,
+      steps.slice(idx).map((step) => step.id),
+    );
+    ctx.draftModel.invalidateSteps(
+      frame.frameId,
+      stepsToInvalidate,
+      collectPreservedDraftUids(ctx.frameStack),
+    );
     frame.currentStepId = steps[idx - 1].id;
   }
 }
@@ -372,10 +411,10 @@ function invalidateChildProducedFields(
   const steps = ctx.procedureRegistry.getSteps(frame.procedureId)!;
   for (let i = fromStepIdx; i < steps.length; i++) {
     for (const field of steps[i].fields) {
-      const fv = frame.fieldValues[field.id];
-      if (fv?.producedByFrameId) {
-        ctx.draftModel.invalidateFrame(fv.producedByFrameId);
-        delete frame.fieldValues[field.id];
+      const fv = getFieldValue(frame, field.id, steps[i].id);
+      if (fv?.producedByFrameIds?.length) {
+        deleteFieldValue(frame, field.id, steps[i].id);
+        invalidateFrames(ctx, fv.producedByFrameIds);
       }
     }
   }
@@ -402,17 +441,38 @@ function executeReturn(ctx: SessionContext): void {
 
   let returnValue: import('@relica/types').EntityRef | string | null = null;
   if (childSource && 'returnField' in childSource) {
-    const childFieldValue =
-      childFrame.fieldValues[childSource.returnField];
+    const childStepIds = ctx.procedureRegistry
+      .getSteps(childFrame.procedureId)!
+      .map((step) => step.id);
+    const childFieldValue = findLatestFieldValue(
+      childFrame,
+      childSource.returnField,
+      childStepIds,
+    );
     if (childFieldValue) {
       returnValue = childFieldValue.value;
     }
   }
 
-  parentFrame.fieldValues[returnTargetFieldId] = {
+  if (
+    typeof returnValue === 'string' &&
+    childFrame.subject?.isDraft &&
+    childFrame.subject.name === returnValue
+  ) {
+    returnValue = childFrame.subject;
+  }
+
+  if (returnValue == null || returnValue === '') {
+    return;
+  }
+
+  setFieldValue(parentFrame, returnTargetFieldId, {
     value: returnValue,
-    producedByFrameId: childFrame.frameId,
-  };
+    producedByFrameIds: [
+      childFrame.frameId,
+      ...collectProducedFrameIdsFromFrame(childFrame),
+    ],
+  });
 }
 
 function validateRequiredFields(
@@ -422,8 +482,13 @@ function validateRequiredFields(
   const issues: ValidationIssue[] = [];
   for (const field of step.fields) {
     if (!field.required) continue;
-    const fv = frame.fieldValues[field.id];
-    if (!fv || fv.value === null || fv.value === undefined) {
+    const fv = getFieldValue(frame, field.id);
+    const isMissing =
+      !fv ||
+      fv.value === null ||
+      fv.value === undefined ||
+      (typeof fv.value === 'string' && fv.value.trim() === '');
+    if (isMissing) {
       issues.push({
         severity: 'error',
         fieldId: field.id,
@@ -442,10 +507,23 @@ function clearValidation(ctx: SessionContext): void {
 }
 
 function randomId(): string {
-  // Use crypto.randomUUID if available, else fallback
   try {
-    return require('crypto').randomUUID();
+    return randomUUID();
   } catch {
     return `frame-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  }
+}
+
+function invalidateFrames(
+  ctx: SessionContext,
+  frameIds: string[],
+): void {
+  const invalidatedDraftUids = ctx.draftModel.invalidateFrames(
+    Array.from(new Set(frameIds)),
+    collectPreservedDraftUids(ctx.frameStack),
+  );
+
+  if (invalidatedDraftUids.size > 0) {
+    scrubInvalidatedDraftRefs(ctx.frameStack, invalidatedDraftUids);
   }
 }

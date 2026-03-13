@@ -329,6 +329,86 @@ describe('StepContextResolverImpl', () => {
     });
   });
 
+  describe('purpose-specific semantic queries', () => {
+    it('should use qualifyingAspectsForSupertypeAxes for DNKPO qualitative aspect', async () => {
+      const session = new DraftModelSession();
+      const frame = makeFrame({
+        currentStepId: 'dnkpo-qualitative-aspect',
+        subject: entity(-1, 'Centrifugal Pump', true),
+      });
+      const step = makeStep({
+        id: 'dnkpo-qualitative-aspect',
+        fields: [
+          makeField({
+            id: 'qualitative-aspect',
+            sources: [
+              {
+                kind: 'knowledge-graph',
+                gelQuery: '?1 > 1726 > ?2',
+                matchVar: 1,
+              },
+            ],
+          }),
+        ],
+      });
+
+      const queryService = {
+        queryCandidates: async () => [optionRef(1, 'Generic', 'kg')],
+        directSupertypes: async () => [],
+        discriminatingConceptualAspects: async () => [],
+        qualifyingAspectsForSupertypeAxes: async () => [
+          optionRef(-2, 'Magnetic Drive', 'draft'),
+        ],
+        candidateConceptualAspectsForNewQualification: async () => [],
+      } satisfies SemanticQueryService;
+
+      const vm = await resolver.resolve([frame], step, session, queryService);
+      expect(vm.resolvedFields[0].candidates).toEqual([
+        optionRef(-2, 'Magnetic Drive', 'draft'),
+      ]);
+    });
+
+    it('should use candidateConceptualAspectsForNewQualification for DNQualAsp', async () => {
+      const session = new DraftModelSession();
+      const frame = makeFrame({
+        currentStepId: 'dnqualasp-define',
+        invocation: {
+          parentSubject: entity(-1, 'Centrifugal Pump', true),
+        },
+      });
+      const step = makeStep({
+        id: 'dnqualasp-define',
+        fields: [
+          makeField({
+            id: 'conceptual-aspect',
+            sources: [
+              {
+                kind: 'knowledge-graph',
+                gelQuery: '?1 > 5652 > ?2',
+                matchVar: 2,
+              },
+            ],
+          }),
+        ],
+      });
+
+      const queryService = {
+        queryCandidates: async () => [optionRef(1, 'Generic', 'kg')],
+        directSupertypes: async () => [],
+        discriminatingConceptualAspects: async () => [],
+        qualifyingAspectsForSupertypeAxes: async () => [],
+        candidateConceptualAspectsForNewQualification: async () => [
+          optionRef(200, 'Drive Type', 'kg'),
+        ],
+      } satisfies SemanticQueryService;
+
+      const vm = await resolver.resolve([frame], step, session, queryService);
+      expect(vm.resolvedFields[0].candidates).toEqual([
+        optionRef(200, 'Drive Type', 'kg'),
+      ]);
+    });
+  });
+
   // -------------------------------------------------------------------------
   // Value reconstruction on re-entry (BACK navigation)
   // -------------------------------------------------------------------------

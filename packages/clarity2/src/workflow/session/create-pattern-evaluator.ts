@@ -26,6 +26,7 @@ import type {
   ProcedureFrame,
   DraftModelSession,
 } from '../types/session-model.types';
+import { getFieldValue, setFieldValue } from './frame-state';
 
 // ---------------------------------------------------------------------------
 // Static relation name map
@@ -91,10 +92,11 @@ function resolveVariable(
   // ── ?subject → frame.subject ──
   if (varName === 'subject') {
     if (frame.subject) {
+      syncSubjectName(frame, session, relTypeUid);
       return { uid: frame.subject.uid, name: frame.subject.name };
     }
     // Allocate from the 'name' field
-    const nameValue = frame.fieldValues['name']?.value;
+    const nameValue = getFieldValue(frame, 'name')?.value;
     if (!nameValue || typeof nameValue !== 'string') return null;
     const uid = session.allocateUid();
     session.addEntity({
@@ -109,7 +111,7 @@ function resolveVariable(
   }
 
   // ── Regular variable → fieldValues ──
-  const fv = frame.fieldValues[varName]?.value;
+  const fv = getFieldValue(frame, varName)?.value;
   if (fv == null || fv === '') return null;
 
   if (typeof fv === 'string') {
@@ -123,10 +125,10 @@ function resolveVariable(
       createdByFrameId: frame.frameId,
     });
     // Promote field from string to EntityRef (needed for child-return)
-    frame.fieldValues[varName] = {
+    setFieldValue(frame, varName, {
       value: { uid, name: fv, isDraft: true },
-      producedByFrameId: frame.fieldValues[varName]?.producedByFrameId,
-    };
+      producedByFrameIds: getFieldValue(frame, varName)?.producedByFrameIds,
+    });
     return { uid, name: fv };
   }
 
@@ -134,6 +136,33 @@ function resolveVariable(
   const entityRef = fv as EntityRef;
   if (!entityRef.name || entityRef.uid === 0) return null;
   return { uid: entityRef.uid, name: entityRef.name };
+}
+
+function syncSubjectName(
+  frame: ProcedureFrame,
+  session: DraftModelSession,
+  relTypeUid: number,
+): void {
+  const currentName = getFieldValue(frame, 'name')?.value;
+  if (!frame.subject || typeof currentName !== 'string' || !currentName) {
+    return;
+  }
+
+  if (frame.subject.name === currentName) {
+    return;
+  }
+
+  frame.subject = {
+    ...frame.subject,
+    name: currentName,
+  };
+  session.addEntity({
+    uid: frame.subject.uid,
+    name: currentName,
+    classificationRelUid: relTypeUid,
+    supertypeUid: 0,
+    createdByFrameId: frame.frameId,
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -165,7 +194,7 @@ export function evaluateCreatePatterns(
             if (!n) allResolved = false;
             return n;
           }
-          const fv = frame.fieldValues[varName]?.value;
+          const fv = getFieldValue(frame, varName)?.value;
           if (typeof fv === 'string') return fv || (allResolved = false, '');
           if (fv && typeof fv === 'object') {
             const n = (fv as EntityRef).name ?? '';
@@ -177,7 +206,7 @@ export function evaluateCreatePatterns(
         },
       );
       if (allResolved && computedName) {
-        frame.fieldValues[fieldId] = { value: computedName };
+        setFieldValue(frame, fieldId, { value: computedName });
       }
     }
   }

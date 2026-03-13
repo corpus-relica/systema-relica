@@ -48,19 +48,26 @@ import type { Fact } from '@relica/types';
  * A field value with optional provenance tracking.
  *
  * When a child procedure returns a value into a parent field (PUSH_CHILD
- * → RETURN), `producedByFrameId` records which child frame produced it.
+ * → RETURN), `producedByFrameIds` records the direct child frame plus any
+ * descendant child frames that contributed to the returned value.
  * This is essential for frame invalidation: if the user navigates BACK
- * past this field or overwrites it, the runtime calls
- * `invalidateFrame(producedByFrameId)` to discard the child's draft
- * entities and facts.
+ * past this field or overwrites it, the runtime invalidates that entire
+ * descendant subtree.
  *
- * For values set directly by the user (SET_FIELD), `producedByFrameId`
+ * For values set directly by the user (SET_FIELD), `producedByFrameIds`
  * is undefined.
  */
 export interface FieldValue {
   value: EntityRef | string | null;
-  /** Frame ID of the child procedure that produced this value, if any */
-  producedByFrameId?: string;
+  /**
+   * Frame IDs whose draft output must be invalidated if this value is
+   * overwritten or backed past.
+   *
+   * Includes the direct child frame that produced the value plus any
+   * descendant child frames that returned into it before it was injected
+   * into the parent.
+   */
+  producedByFrameIds?: string[];
 }
 
 export interface ProcedureFrame {
@@ -128,11 +135,22 @@ export interface DraftModelSession {
   /** Add draft facts */
   addFacts(facts: DraftFact[]): void;
 
-  /** Remove all draft entities and facts created by the given frame */
-  invalidateFrame(frameId: string): void;
+  /**
+   * Remove draft entities and facts created by the given frames, preserving
+   * any connected draft subgraph still referenced elsewhere in the live
+   * session state or by facts outside the invalidated frames.
+   */
+  invalidateFrames(
+    frameIds: string[],
+    preservedDraftUids?: Set<number>,
+  ): Set<number>;
 
   /** Remove draft facts/entities for specific steps within a frame */
-  invalidateSteps(frameId: string, stepIds: string[]): void;
+  invalidateSteps(
+    frameId: string,
+    stepIds: string[],
+    preservedDraftUids?: Set<number>,
+  ): void;
 
   /** Read all draft facts where lh_object_uid or rh_object_uid matches */
   getFactsBySubject(uid: number): DraftFact[];
@@ -283,6 +301,12 @@ export interface ModellingRuntime {
    * for the current state.
    */
   apply(sessionId: string, event: SessionEvent): Promise<StepViewModel>;
+
+  /**
+   * Return the current draft facts without mutating session state.
+   * Used by the gateway adapter to persist facts before finalizing commit.
+   */
+  getDraftFacts(sessionId: string): Promise<Fact[]>;
 
   /**
    * Commit the draft subgraph to the knowledge graph.
