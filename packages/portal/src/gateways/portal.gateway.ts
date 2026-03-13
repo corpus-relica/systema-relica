@@ -2060,4 +2060,83 @@ export class PortalGateway extends BaseGateway {
       client,
     );
   }
+
+  // =====================================================
+  // SESSION OPERATIONS (SCION.core + DraftModel)
+  // =====================================================
+
+  @SubscribeMessage(ClarityActions.SESSION_INIT)
+  async sessionInit(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        this.requireAuth(client);
+        this.logger.debug("Portal routing SESSION_INIT to Clarity service");
+        return this.clarityClient.sessionInit(
+          payload.procedureId,
+          payload.initialContext,
+          payload.visibleCollections,
+        );
+      },
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(ClarityActions.SESSION_EVENT)
+  async sessionEvent(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        this.requireAuth(client);
+        this.logger.debug("Portal routing SESSION_EVENT to Clarity service");
+        return this.clarityClient.sessionEvent(
+          payload.sessionId,
+          payload.event,
+        );
+      },
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(ClarityActions.SESSION_COMMIT)
+  async sessionCommit(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        this.requireAuth(client);
+        this.logger.debug("Portal routing SESSION_COMMIT to Clarity service");
+        return this.clarityClient.sessionCommit(
+          payload.sessionId,
+          payload.collectionUid,
+          payload.collectionName,
+        );
+      },
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(ClarityActions.SESSION_ABORT)
+  async sessionAbort(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        this.requireAuth(client);
+        this.logger.debug("Portal routing SESSION_ABORT to Clarity service");
+        return this.clarityClient.sessionAbort(payload.sessionId);
+      },
+      message,
+      client,
+    );
+  }
 }

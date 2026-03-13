@@ -1,0 +1,215 @@
+import React from "react";
+import {
+  Alert,
+  Box,
+  Button,
+  Card,
+  CardActionArea,
+  CardContent,
+  CircularProgress,
+  Stack,
+  Typography,
+} from "@mui/material";
+import PlayArrowIcon from "@mui/icons-material/PlayArrow";
+import CheckCircleIcon from "@mui/icons-material/CheckCircle";
+import type { ClientSessionEvent } from "@relica/websocket-contracts";
+import { useModellingSession } from "../../../hooks/useModellingSession";
+import { StepView } from "./StepView";
+import { PendingCommitReview } from "./PendingCommitReview";
+
+/**
+ * Known procedure definitions for MVP.
+ * A dynamic SESSION_LIST_PROCEDURES action can replace this later.
+ */
+const PROCEDURES = [
+  {
+    id: "define-new-kind-of-physical-object",
+    label: "Define New Kind of Physical Object",
+    description:
+      "Create a new kind of physical object with qualitative and conceptual aspects.",
+  },
+  {
+    id: "define-new-qualitative-aspect",
+    label: "Define New Qualitative Aspect",
+    description: "Define a new qualitative aspect (property) for a kind.",
+  },
+  {
+    id: "define-new-conceptual-aspect",
+    label: "Define New Conceptual Aspect",
+    description: "Define a new conceptual (quantitative) aspect for a kind.",
+  },
+];
+
+/**
+ * Top-level page for SCION.core modelling sessions.
+ *
+ * States:
+ *  - No session   → procedure picker
+ *  - in-progress  → StepView
+ *  - pending-commit → PendingCommitReview
+ *  - committed    → success + "Start New"
+ *  - error        → error display + abort
+ */
+export const ModellingSessionPage: React.FC = () => {
+  const session = useModellingSession();
+  const {
+    viewModel,
+    sessionId,
+    isLoading,
+    error,
+    initSession,
+    sendEvent,
+    commitSession,
+    abortSession,
+    clearError,
+  } = session;
+
+  const handleSendEvent = (event: ClientSessionEvent) => {
+    sendEvent(event);
+  };
+
+  // ── No active session: procedure picker ──
+  if (!sessionId && !viewModel) {
+    return (
+      <Box sx={{ p: 3, maxWidth: 800, mx: "auto" }}>
+        <Typography variant="h5" gutterBottom>
+          Modelling Session
+        </Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
+          Select a procedure to begin a new modelling session.
+        </Typography>
+
+        {error && (
+          <Alert severity="error" onClose={clearError} sx={{ mb: 2 }}>
+            {error}
+          </Alert>
+        )}
+
+        <Stack spacing={2}>
+          {PROCEDURES.map((proc) => (
+            <Card key={proc.id} variant="outlined">
+              <CardActionArea
+                onClick={() => initSession(proc.id)}
+                disabled={isLoading}
+              >
+                <CardContent>
+                  <Stack
+                    direction="row"
+                    alignItems="center"
+                    justifyContent="space-between"
+                  >
+                    <Box>
+                      <Typography variant="subtitle1">
+                        {proc.label}
+                      </Typography>
+                      <Typography variant="body2" color="text.secondary">
+                        {proc.description}
+                      </Typography>
+                    </Box>
+                    {isLoading ? (
+                      <CircularProgress size={24} />
+                    ) : (
+                      <PlayArrowIcon color="action" />
+                    )}
+                  </Stack>
+                </CardContent>
+              </CardActionArea>
+            </Card>
+          ))}
+        </Stack>
+      </Box>
+    );
+  }
+
+  // ── Error state ──
+  if (error && viewModel?.status === "error") {
+    return (
+      <Box sx={{ p: 3, maxWidth: 800, mx: "auto" }}>
+        <Alert severity="error" sx={{ mb: 2 }}>
+          {error}
+        </Alert>
+        <Button variant="outlined" color="error" onClick={abortSession}>
+          Abort Session
+        </Button>
+      </Box>
+    );
+  }
+
+  // ── Committed: success ──
+  if (viewModel?.status === "committed") {
+    return (
+      <Box sx={{ p: 3, maxWidth: 800, mx: "auto", textAlign: "center" }}>
+        <CheckCircleIcon color="success" sx={{ fontSize: 64, mb: 2 }} />
+        <Typography variant="h5" gutterBottom>
+          Session Committed
+        </Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
+          Facts have been persisted to the knowledge graph.
+        </Typography>
+        <Button
+          variant="contained"
+          startIcon={<PlayArrowIcon />}
+          onClick={() => {
+            // Reset to show procedure picker
+            clearError();
+          }}
+        >
+          Start New Session
+        </Button>
+      </Box>
+    );
+  }
+
+  // ── Pending commit: review ──
+  if (viewModel?.status === "pending-commit") {
+    return (
+      <Box sx={{ p: 3, maxWidth: 800, mx: "auto" }}>
+        {error && (
+          <Alert severity="error" onClose={clearError} sx={{ mb: 2 }}>
+            {error}
+          </Alert>
+        )}
+        <PendingCommitReview
+          viewModel={viewModel}
+          isLoading={isLoading}
+          onBack={() => handleSendEvent({ type: "BACK" })}
+          onCommit={commitSession}
+          onAbort={abortSession}
+        />
+      </Box>
+    );
+  }
+
+  // ── In-progress: step view ──
+  if (viewModel) {
+    return (
+      <Box sx={{ p: 3, maxWidth: 800, mx: "auto" }}>
+        {error && (
+          <Alert severity="error" onClose={clearError} sx={{ mb: 2 }}>
+            {error}
+          </Alert>
+        )}
+        <StepView
+          viewModel={viewModel}
+          isLoading={isLoading}
+          onSendEvent={handleSendEvent}
+        />
+      </Box>
+    );
+  }
+
+  // Fallback loading
+  return (
+    <Box
+      sx={{
+        p: 3,
+        display: "flex",
+        justifyContent: "center",
+        alignItems: "center",
+        minHeight: 200,
+      }}
+    >
+      <CircularProgress />
+    </Box>
+  );
+};
