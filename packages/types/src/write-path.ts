@@ -96,7 +96,13 @@ export type FieldSourceSpec =
   | { kind: 'context' }
   | { kind: 'knowledge-graph'; gelQuery: string; matchVar: number }
   | { kind: 'draft' }
-  | { kind: 'child-procedure'; procedureId: string; returnField: string };
+  | {
+      kind: 'child-procedure';
+      procedureId: string;
+      returnField: string;
+      /** Pre-seed child frame fields from ancestor frame values */
+      seedFields?: Record<string, { source: 'ancestor'; fieldId: string }>;
+    };
 
 /**
  * Static definition of a single input field within a step.

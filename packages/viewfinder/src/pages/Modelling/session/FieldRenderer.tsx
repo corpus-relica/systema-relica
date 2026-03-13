@@ -4,6 +4,7 @@ import {
   Button,
   Chip,
   CircularProgress,
+  Divider,
   FormControl,
   FormHelperText,
   List,
@@ -130,6 +131,9 @@ export const FieldRenderer: React.FC<FieldRendererProps> = ({
         <KGSearchField
           gelQuery={kgSource.gelQuery}
           matchVar={kgSource.matchVar}
+          draftCandidates={field.candidates.filter(
+            (c) => c.source === "draft",
+          )}
           onSelect={(entity) =>
             onSetField(spec.id, {
               uid: entity.uid,
@@ -206,10 +210,11 @@ const ContextField: React.FC<{
 const KGSearchField: React.FC<{
   gelQuery: string;
   matchVar: number;
+  draftCandidates?: Array<{ uid: number; name: string }>;
   onSelect: (entity: KGCandidate & { isDraft?: boolean }) => void;
   childProcSource?: ReturnType<typeof getChildProcedureSource>;
   onPushChild?: () => void;
-}> = ({ gelQuery, matchVar, onSelect, onPushChild }) => {
+}> = ({ gelQuery, matchVar, draftCandidates, onSelect, onPushChild }) => {
   const { executeQuery } = useFactSearchUIFunctions(portalSocket);
   const executeQueryRef = useRef(executeQuery);
   executeQueryRef.current = executeQuery;
@@ -328,7 +333,7 @@ const KGSearchField: React.FC<{
         )}
       </Box>
 
-      {/* KG Results */}
+      {/* Results container */}
       <Box
         sx={{
           border: "1px solid",
@@ -338,6 +343,50 @@ const KGSearchField: React.FC<{
           overflow: "auto",
         }}
       >
+        {/* Draft entities from this session */}
+        {draftCandidates && draftCandidates.length > 0 && (
+          <>
+            <Typography
+              variant="caption"
+              color="text.secondary"
+              sx={{ px: 1.5, pt: 1, pb: 0, display: "block" }}
+            >
+              Draft (this session)
+            </Typography>
+            <List dense disablePadding>
+              {draftCandidates.map((c) => (
+                <ListItemButton
+                  key={c.uid}
+                  onClick={() => onSelect({ ...c, isDraft: true })}
+                  sx={{ bgcolor: "action.hover" }}
+                >
+                  <ListItemText
+                    primary={c.name}
+                    secondary={`Draft UID: ${c.uid}`}
+                    secondaryTypographyProps={{
+                      variant: "caption",
+                      color: "text.secondary",
+                    }}
+                  />
+                  <Chip
+                    label="Draft"
+                    size="small"
+                    sx={{
+                      bgcolor: "warning.light",
+                      color: "warning.contrastText",
+                      height: 20,
+                      fontSize: "0.7rem",
+                      ml: 1,
+                    }}
+                  />
+                </ListItemButton>
+              ))}
+            </List>
+            <Divider />
+          </>
+        )}
+
+        {/* KG Results */}
         {loading && (
           <Box sx={{ display: "flex", alignItems: "center", gap: 1, p: 1.5 }}>
             <CircularProgress size={16} />

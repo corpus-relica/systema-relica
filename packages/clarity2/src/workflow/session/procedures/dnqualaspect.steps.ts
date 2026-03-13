@@ -47,8 +47,11 @@ export const DNQUALASP_STEPS: StepSpec[] = [
           },
           {
             kind: 'child-procedure',
-            procedureId: 'DNConcAsp',
+            procedureId: 'EstDiscAsp',
             returnField: 'conceptual-aspect',
+            seedFields: {
+              supertype: { source: 'ancestor', fieldId: 'supertype' },
+            },
           },
         ],
       },

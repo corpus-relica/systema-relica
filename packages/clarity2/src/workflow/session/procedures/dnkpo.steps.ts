@@ -7,8 +7,8 @@
  * Steps:
  *   1. Base definition (name + supertype)
  *   2. Synonyms, abbreviations, codes (skippable)
- *   3. Discriminating conceptual aspect — 5652 (skippable)
- *   4. Distinguishing qualitative aspect — 5283 (skippable, child-procedure)
+ *   3. Distinguishing qualitative aspect — 5283 (skippable, child-procedure)
+ *   4. Discriminating conceptual aspect — 5652 (skippable)
  *   5. Intended function (skippable)
  *   6. Defining components (skippable, terminal, recursive child-procedure)
  */
@@ -92,39 +92,7 @@ export const DNKPO_STEPS: StepSpec[] = [
   },
 
   // -----------------------------------------------------------------------
-  // Step 3: Discriminating Conceptual Aspect (5652)
-  // -----------------------------------------------------------------------
-  {
-    id: 'dnkpo-discriminating-aspect',
-    label: 'Discriminating Aspect',
-    description:
-      'Specify which conceptual aspect discriminates subtypes of the supertype',
-    skippable: true,
-    fields: [
-      {
-        id: 'conceptual-aspect',
-        label: 'Conceptual Aspect',
-        required: false,
-        sources: [
-          {
-            kind: 'knowledge-graph',
-            gelQuery:
-              '?1.Conceptual Aspect > 1146.is a specialization of > 790229.aspect',
-            matchVar: 1,
-          },
-          {
-            kind: 'child-procedure',
-            procedureId: 'DNConcAsp',
-            returnField: 'conceptual-aspect',
-          },
-        ],
-      },
-    ],
-    createPatterns: ['?subject 5652 ?conceptual-aspect'],
-  },
-
-  // -----------------------------------------------------------------------
-  // Step 4: Distinguishing Qualitative Aspect (5283)
+  // Step 3: Distinguishing Qualitative Aspect (5283)
   // -----------------------------------------------------------------------
   {
     id: 'dnkpo-qualitative-aspect',
@@ -157,6 +125,38 @@ export const DNKPO_STEPS: StepSpec[] = [
       },
     ],
     createPatterns: ['?subject 5283 ?qualitative-aspect'],
+  },
+
+  // -----------------------------------------------------------------------
+  // Step 4: Discriminating Conceptual Aspect (5652)
+  // -----------------------------------------------------------------------
+  {
+    id: 'dnkpo-discriminating-aspect',
+    label: 'Discriminating Aspect',
+    description:
+      'Specify which conceptual aspect discriminates subtypes of the supertype',
+    skippable: true,
+    fields: [
+      {
+        id: 'conceptual-aspect',
+        label: 'Conceptual Aspect',
+        required: false,
+        sources: [
+          {
+            kind: 'knowledge-graph',
+            gelQuery:
+              '?1.Conceptual Aspect > 1146.is a specialization of > 790229.aspect',
+            matchVar: 1,
+          },
+          {
+            kind: 'child-procedure',
+            procedureId: 'DNConcAsp',
+            returnField: 'conceptual-aspect',
+          },
+        ],
+      },
+    ],
+    createPatterns: ['?subject 5652 ?conceptual-aspect'],
   },
 
   // -----------------------------------------------------------------------
@@ -219,6 +219,6 @@ export const DNKPO_STEPS: StepSpec[] = [
         ],
       },
     ],
-    createPatterns: ['?part-object 1190 ?subject'],
+    createPatterns: ['?subject 5519 ?part-object'],
   },
 ];

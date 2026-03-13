@@ -102,7 +102,7 @@ export const StepView: React.FC<StepViewProps> = ({
           <Typography variant="caption" color="text.secondary" gutterBottom>
             Session Facts ({draftFacts.length})
           </Typography>
-          <WorkflowFactsVisualizer facts={draftFacts as any} sparse />
+          <WorkflowFactsVisualizer facts={draftFacts as any} sparse={false} />
         </Box>
       )}
 

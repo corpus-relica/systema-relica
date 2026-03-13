@@ -184,6 +184,39 @@ export function createSessionMachineFactory(ctx: SessionContext) {
                     };
                   }
                 }
+                // Resolve seedFields from child-procedure source spec
+                const parentStep = currentStep(ctx, parentFrame);
+                const parentFieldSpec = parentStep.fields.find(
+                  (f) => f.id === fieldId,
+                );
+                const childProcSource = parentFieldSpec?.sources.find(
+                  (s) =>
+                    s.kind === 'child-procedure' &&
+                    s.procedureId === procedureId,
+                );
+                if (
+                  childProcSource &&
+                  'seedFields' in childProcSource &&
+                  childProcSource.seedFields
+                ) {
+                  for (const [targetFieldId, spec] of Object.entries(
+                    childProcSource.seedFields,
+                  )) {
+                    if (spec.source === 'ancestor') {
+                      // Walk frame stack bottom-up to find ancestor with this field
+                      for (let i = ctx.frameStack.length - 1; i >= 0; i--) {
+                        const ancestorFv =
+                          ctx.frameStack[i].fieldValues[spec.fieldId];
+                        if (ancestorFv?.value != null) {
+                          childFrame.fieldValues[targetFieldId] = {
+                            value: ancestorFv.value,
+                          };
+                          break;
+                        }
+                      }
+                    }
+                  }
+                }
                 ctx.frameStack.push(childFrame);
               },
             },

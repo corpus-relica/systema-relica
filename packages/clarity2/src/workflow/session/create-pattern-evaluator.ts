@@ -39,8 +39,9 @@ const RELATION_NAMES: Record<number, string> = {
   1982: 'has as abbreviation',
   1983: 'has as code',
   5283: 'is a distinguishing qualitative aspect of',
+  5519: 'has by definition as part a',
   5536: 'has as intended function',
-  5652: 'is a discriminating conceptual aspect of',
+  5652: 'has subtypes that have as discriminating aspect a',
 };
 
 // ---------------------------------------------------------------------------
