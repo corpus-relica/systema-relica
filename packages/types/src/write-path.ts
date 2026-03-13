@@ -128,6 +128,27 @@ export interface StepSpec {
 }
 
 // ---------------------------------------------------------------------------
+// Candidate with provenance
+// ---------------------------------------------------------------------------
+
+/**
+ * An entity candidate with provenance tracking.
+ *
+ * Extends EntityRef with information about where this candidate came from
+ * (knowledge graph vs current draft session) and optional explanatory context.
+ * The frontend uses `source` to visually distinguish established knowledge
+ * from entities authored in the current session.
+ */
+export interface OptionRef extends EntityRef {
+  /** Whether this candidate comes from the knowledge graph or the current draft */
+  source: 'kg' | 'draft';
+  /** Human-readable explanation for why this option appeared */
+  rationale?: string;
+  /** Entities this option was derived from (e.g. which supertype axis) */
+  derivedFrom?: EntityRef[];
+}
+
+// ---------------------------------------------------------------------------
 // Wire-safe view model (sent to frontend)
 // ---------------------------------------------------------------------------
 
@@ -151,7 +172,7 @@ export interface FrameSummary {
 export interface ResolvedField {
   spec: FieldSpec;
   currentValue: EntityRef | string | null;
-  candidates: EntityRef[];
+  candidates: OptionRef[];
   validationIssues: ValidationIssue[];
   isLoading: boolean;
 }
