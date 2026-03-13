@@ -501,8 +501,10 @@
   resolved "https://registry.npmjs.org/@colors/colors/-/colors-1.5.0.tgz"
   integrity sha512-ooWCrlZP11i8GImSjTHYHLkvFDP48nS4+204nGb1RiX/WXYHmJA2III9/e2DWVabCESdW7hBAEzHRqUn9OUVvQ==
 
-"@corpus-relica/reflex@file:../reflex/typescript":
+"@corpus-relica/reflex@^1.4.0":
   version "1.4.0"
+  resolved "https://registry.yarnpkg.com/@corpus-relica/reflex/-/reflex-1.4.0.tgz#27ffca0e0961e9d18b3d90dec874a8e1236dc375"
+  integrity sha512-buOd8gOHqIjXppW7IGJLuj1iGBM9Y5PgtG2+Q+TXsgLyY7NkNa0v6lV/Xv6YMyzE7iy5KGjJAOhLO+S635n6+A==
   dependencies:
     ajv "^8.18.0"
 
