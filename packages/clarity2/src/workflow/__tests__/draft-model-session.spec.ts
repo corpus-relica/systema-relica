@@ -379,6 +379,81 @@ describe('DraftModelSession', () => {
   });
 
   // -------------------------------------------------------------------------
+  // Validation
+  // -------------------------------------------------------------------------
+
+  describe('validate', () => {
+    it('should report EMPTY_SESSION when no facts exist', () => {
+      const issues = session.validate();
+      expect(issues).toHaveLength(1);
+      expect(issues[0].code).toBe('EMPTY_SESSION');
+      expect(issues[0].severity).toBe('error');
+    });
+
+    it('should return no issues for a valid session', () => {
+      session.addEntity(makeEntity({ uid: -1 }));
+      session.addFacts([
+        makeFact({ draftId: 'f1', lh_object_uid: -1, rh_object_uid: 730044 }),
+      ]);
+      expect(session.validate()).toEqual([]);
+    });
+
+    it('should report ORPHANED_ENTITY_REF for unknown draft lh_object_uid', () => {
+      // Fact references draft entity -1 but no entity with uid -1 was added
+      session.addFacts([
+        makeFact({ draftId: 'f1', lh_object_uid: -1, rh_object_uid: 730044 }),
+      ]);
+      const issues = session.validate();
+      expect(issues).toHaveLength(1);
+      expect(issues[0].code).toBe('ORPHANED_ENTITY_REF');
+      expect(issues[0].message).toContain('-1');
+      expect(issues[0].message).toContain('lh');
+    });
+
+    it('should report ORPHANED_ENTITY_REF for unknown draft rh_object_uid', () => {
+      session.addEntity(makeEntity({ uid: -1 }));
+      session.addFacts([
+        makeFact({ draftId: 'f1', lh_object_uid: -1, rh_object_uid: -2 }),
+      ]);
+      const issues = session.validate();
+      expect(issues).toHaveLength(1);
+      expect(issues[0].code).toBe('ORPHANED_ENTITY_REF');
+      expect(issues[0].message).toContain('-2');
+      expect(issues[0].message).toContain('rh');
+    });
+
+    it('should NOT report orphaned ref for positive (KG) UIDs', () => {
+      session.addEntity(makeEntity({ uid: -1 }));
+      session.addFacts([
+        makeFact({ draftId: 'f1', lh_object_uid: -1, rh_object_uid: 730044 }),
+      ]);
+      expect(session.validate()).toEqual([]);
+    });
+
+    it('should report SELF_REFERENCING_FACT when lh === rh', () => {
+      session.addEntity(makeEntity({ uid: -1 }));
+      session.addFacts([
+        makeFact({ draftId: 'f1', lh_object_uid: -1, rh_object_uid: -1 }),
+      ]);
+      const issues = session.validate();
+      expect(issues).toHaveLength(1);
+      expect(issues[0].code).toBe('SELF_REFERENCING_FACT');
+    });
+
+    it('should accumulate multiple issues', () => {
+      session.addFacts([
+        makeFact({ draftId: 'f1', lh_object_uid: -1, rh_object_uid: -1 }),
+      ]);
+      const issues = session.validate();
+      // orphaned lh (-1), self-ref
+      expect(issues.length).toBeGreaterThanOrEqual(2);
+      const codes = issues.map((i) => i.code);
+      expect(codes).toContain('ORPHANED_ENTITY_REF');
+      expect(codes).toContain('SELF_REFERENCING_FACT');
+    });
+  });
+
+  // -------------------------------------------------------------------------
   // Reset
   // -------------------------------------------------------------------------
 

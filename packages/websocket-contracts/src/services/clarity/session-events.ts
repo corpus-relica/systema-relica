@@ -184,6 +184,8 @@ export interface SessionCommitRequest {
 export interface SessionCommitResponse {
   sessionId: string;
   persistedFacts: Fact[];
+  /** Maps draft (negative) UIDs to real (positive) UIDs allocated at persist time */
+  uidMap?: Record<number, number>;
   error?: string;
 }
 

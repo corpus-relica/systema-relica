@@ -1,5 +1,5 @@
 import { randomUUID } from 'crypto';
-import type { Fact } from '@relica/types';
+import type { Fact, ValidationIssue } from '@relica/types';
 import type { SessionEvent } from '@relica/websocket-contracts';
 import type { StepSpec, StepViewModel } from '@relica/types';
 import { Statechart } from '@scion-scxml/core';
@@ -129,6 +129,15 @@ export class ModellingRuntime implements IModellingRuntime {
   async getDraftFacts(sessionId: string): Promise<Fact[]> {
     const session = this.getSession(sessionId);
     return session.ctx.draftModel.draftFacts as unknown as Fact[];
+  }
+
+  // -------------------------------------------------------------------------
+  // validateSession
+  // -------------------------------------------------------------------------
+
+  validateSession(sessionId: string): ValidationIssue[] {
+    const session = this.getSession(sessionId);
+    return session.ctx.draftModel.validate();
   }
 
   // -------------------------------------------------------------------------

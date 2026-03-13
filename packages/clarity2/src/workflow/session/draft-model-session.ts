@@ -1,5 +1,5 @@
 import { randomUUID } from 'crypto';
-import type { DraftEntity, DraftFact } from '@relica/types';
+import type { DraftEntity, DraftFact, ValidationIssue } from '@relica/types';
 import type { DraftModelSession as IDraftModelSession } from '../types/session-model.types';
 
 /**
@@ -215,6 +215,60 @@ export class DraftModelSession implements IDraftModelSession {
         this._entities.delete(uid);
       }
     }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Validation
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Validate the draft subgraph for structural integrity.
+   *
+   * Checks:
+   *   - At least one draft fact exists (non-empty session)
+   *   - All negative UIDs in facts reference known draft entities
+   *   - No self-referencing facts (lh_object_uid === rh_object_uid)
+   *
+   * Collection assignment is NOT checked here — it is injected at the
+   * handler level during persist and validated there.
+   */
+  validate(): ValidationIssue[] {
+    const issues: ValidationIssue[] = [];
+
+    if (this._facts.size === 0) {
+      issues.push({
+        severity: 'error',
+        code: 'EMPTY_SESSION',
+        message: 'Session has no draft facts to persist',
+      });
+      return issues;
+    }
+
+    for (const fact of this._facts.values()) {
+      if (fact.lh_object_uid < 0 && !this._entities.has(fact.lh_object_uid)) {
+        issues.push({
+          severity: 'error',
+          code: 'ORPHANED_ENTITY_REF',
+          message: `Draft fact "${fact.draftId}" references unknown draft entity ${fact.lh_object_uid} (lh)`,
+        });
+      }
+      if (fact.rh_object_uid < 0 && !this._entities.has(fact.rh_object_uid)) {
+        issues.push({
+          severity: 'error',
+          code: 'ORPHANED_ENTITY_REF',
+          message: `Draft fact "${fact.draftId}" references unknown draft entity ${fact.rh_object_uid} (rh)`,
+        });
+      }
+      if (fact.lh_object_uid === fact.rh_object_uid) {
+        issues.push({
+          severity: 'error',
+          code: 'SELF_REFERENCING_FACT',
+          message: `Draft fact "${fact.draftId}" has lh === rh (${fact.lh_object_uid})`,
+        });
+      }
+    }
+
+    return issues;
   }
 
   // ---------------------------------------------------------------------------
