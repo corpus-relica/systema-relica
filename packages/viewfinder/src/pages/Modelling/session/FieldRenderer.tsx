@@ -16,7 +16,6 @@ import AddIcon from "@mui/icons-material/Add";
 import type {
   ResolvedField,
   EntityRef,
-  DraftEntity,
   FieldSourceSpec,
 } from "@relica/types";
 import { useFactSearchUIFunctions } from "../../../hooks/useFactSearchUIFunctions";
@@ -27,7 +26,6 @@ const SEARCH_DEBOUNCE_MS = 400;
 
 interface FieldRendererProps {
   field: ResolvedField;
-  draftEntities: DraftEntity[];
   onSetField: (fieldId: string, value: EntityRef | string) => void;
   onPushChild: (fieldId: string, procedureId: string) => void;
 }
@@ -62,7 +60,6 @@ interface KGCandidate {
  */
 export const FieldRenderer: React.FC<FieldRendererProps> = ({
   field,
-  draftEntities,
   onSetField,
   onPushChild,
 }) => {
@@ -131,7 +128,6 @@ export const FieldRenderer: React.FC<FieldRendererProps> = ({
         <KGSearchField
           gelQuery={kgSource.gelQuery}
           matchVar={kgSource.matchVar}
-          draftEntities={draftEntities}
           onSelect={(entity) =>
             onSetField(spec.id, {
               uid: entity.uid,
@@ -208,11 +204,10 @@ const ContextField: React.FC<{
 const KGSearchField: React.FC<{
   gelQuery: string;
   matchVar: number;
-  draftEntities: DraftEntity[];
   onSelect: (entity: KGCandidate & { isDraft?: boolean }) => void;
   childProcSource?: ReturnType<typeof getChildProcedureSource>;
   onPushChild?: () => void;
-}> = ({ gelQuery, matchVar, draftEntities, onSelect, onPushChild }) => {
+}> = ({ gelQuery, matchVar, onSelect, onPushChild }) => {
   const { executeQuery } = useFactSearchUIFunctions(portalSocket);
   const executeQueryRef = useRef(executeQuery);
   executeQueryRef.current = executeQuery;
@@ -413,36 +408,7 @@ const KGSearchField: React.FC<{
         </Box>
       )}
 
-      {/* Draft entities section */}
-      {draftEntities.length > 0 && (
-        <Box sx={{ mt: 1 }}>
-          <Typography
-            variant="caption"
-            color="text.secondary"
-            sx={{ mb: 0.5, display: "block" }}
-          >
-            Draft entities (current session)
-          </Typography>
-          <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}>
-            {draftEntities.map((de) => (
-              <Chip
-                key={de.uid}
-                label={de.name}
-                size="small"
-                onClick={() =>
-                  onSelect({ uid: de.uid, name: de.name, isDraft: true })
-                }
-                sx={{
-                  bgcolor: "warning.light",
-                  color: "warning.contrastText",
-                  cursor: "pointer",
-                  "&:hover": { bgcolor: "warning.main" },
-                }}
-              />
-            ))}
-          </Box>
-        </Box>
-      )}
+      {/* Draft entities removed — the Session Facts table conveys this now */}
     </Box>
   );
 };

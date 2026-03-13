@@ -41,7 +41,6 @@ export const StepView: React.FC<StepViewProps> = ({
     resolvedFields,
     isTerminalStep,
     validationIssues,
-    draftEntities,
     draftFacts,
     isFirstStepOfRoot,
   } = viewModel;
@@ -91,7 +90,6 @@ export const StepView: React.FC<StepViewProps> = ({
           <FieldRenderer
             key={field.spec.id}
             field={field}
-            draftEntities={draftEntities}
             onSetField={handleSetField}
             onPushChild={handlePushChild}
           />
