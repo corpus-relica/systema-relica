@@ -1,6 +1,9 @@
 // Clarity WebSocket Service Contracts
 // Semantic modeling operations - matches Clojure implementation
 
+// Re-export session event contracts (clarity/ subdirectory)
+export * from './clarity/session-events';
+
 export const ClarityActions = {
   // Core model operations (from Clojure handlers)
   MODEL_GET: 'clarity/model-get',
@@ -52,6 +55,14 @@ export const ClarityActions = {
   WORKFLOW_FINALIZE: 'modelling/workflow-finalize',
   WORKFLOW_POP: 'modelling/workflow-pop',
   WORKFLOW_BRANCH: 'modelling/workflow-branch',
+
+  // Session-based write-path (SCION.core + DraftModel architecture)
+  // These coexist with WORKFLOW_* above until the new runtime replaces the old one.
+  SESSION_INIT: 'modelling/session-init',
+  SESSION_EVENT: 'modelling/session-event',
+  SESSION_STATE: 'modelling/session-state',
+  SESSION_COMMIT: 'modelling/session-commit',
+  SESSION_ABORT: 'modelling/session-abort',
 } as const;
 
 export type ClarityActionType = typeof ClarityActions[keyof typeof ClarityActions];

@@ -272,6 +272,26 @@ export {
   type ClarityPullFetchResponse,
   type ClarityModelEvent,
   type ClarityIndividualEvent,
+
+  // Session-based write-path contracts
+  SessionActions,
+  type SessionActionType,
+  type ClientSessionEvent,
+  type SessionEvent,
+  type SetFieldEvent,
+  type NextEvent,
+  type SkipEvent,
+  type PushChildEvent,
+  type ReturnEvent,
+  type BackEvent,
+  type SessionInitRequest,
+  type SessionInitResponse,
+  type SessionEventRequest,
+  type SessionEventResponse,
+  type SessionCommitRequest,
+  type SessionCommitResponse,
+  type SessionAbortRequest,
+  type SessionAbortResponse,
 } from './services/clarity';
 
 export {

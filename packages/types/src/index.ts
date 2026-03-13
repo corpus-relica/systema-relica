@@ -218,6 +218,9 @@ export interface SubsetBusiness extends SubsetProduct {
 // Export API Token types
 export * from './api-tokens';
 
+// Export write-path contracts (SCION.core + DraftModel architecture)
+export * from './write-path';
+
 // Export Quintessential Semantic Model Schemas and Types
 // This is part of Phase 1 - adding Zod schemas alongside existing interfaces
 export * from './schemas/quintessential';
