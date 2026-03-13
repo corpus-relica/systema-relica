@@ -35,12 +35,13 @@ const RELATION_NAMES: Record<number, string> = {
   1146: 'is a specialization of',
   1190: 'is a part of',
   1726: 'is a qualification of',
-  1981: 'has as synonym',
-  1982: 'has as abbreviation',
-  1983: 'has as code',
-  5283: 'is a distinguishing qualitative aspect of',
-  5519: 'has by definition as part a',
-  5536: 'has as intended function',
+  1981: 'is a synonym of',
+  1982: 'is an abbreviation of',
+  1983: 'is a code for',
+  5283: 'is by definition qualified as',
+  5317: 'can by definition have as intrinsic aspect a',
+  5519: 'is by definition a possible part of a',
+  5536: 'has by definition as intended function',
   5652: 'has subtypes that have as discriminating aspect a',
 };
 
@@ -152,6 +153,35 @@ export function evaluateCreatePatterns(
   frame: ProcedureFrame,
   session: DraftModelSession,
 ): void {
+  // Compute derived fields before evaluating patterns
+  if (step.derivedFields) {
+    for (const [fieldId, spec] of Object.entries(step.derivedFields)) {
+      let allResolved = true;
+      const computedName = spec.template.replace(
+        /\{(\w[\w-]*)\}/g,
+        (_, varName) => {
+          if (varName === 'subject') {
+            const n = frame.subject?.name ?? '';
+            if (!n) allResolved = false;
+            return n;
+          }
+          const fv = frame.fieldValues[varName]?.value;
+          if (typeof fv === 'string') return fv || (allResolved = false, '');
+          if (fv && typeof fv === 'object') {
+            const n = (fv as EntityRef).name ?? '';
+            if (!n) allResolved = false;
+            return n;
+          }
+          allResolved = false;
+          return '';
+        },
+      );
+      if (allResolved && computedName) {
+        frame.fieldValues[fieldId] = { value: computedName };
+      }
+    }
+  }
+
   if (!step.createPatterns?.length) return;
 
   const facts: DraftFact[] = [];

@@ -165,10 +165,10 @@ export function createSessionMachineFactory(ctx: SessionContext) {
                     parentFrameId: parentFrame.frameId,
                     returnTargetFieldId: fieldId,
                   },
-                  // Propagate subject from seed context if provided
-                  subject: seedContext?.subject as
+                  // Propagate subject: seedContext overrides, else inherit parent
+                  subject: (seedContext?.subject as
                     | import('@relica/types').EntityRef
-                    | undefined,
+                    | undefined) ?? parentFrame.subject,
                   // Record invocation context for scoped semantic queries
                   invocation: {
                     invokedFromFieldId: fieldId,

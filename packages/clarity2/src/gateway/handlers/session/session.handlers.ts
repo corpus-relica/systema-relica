@@ -84,13 +84,30 @@ export class SessionHandlers {
         collectionName,
       );
 
+      // Remap negative draft UIDs to 1-99 range (Archivist placeholder range)
+      const uidMap = new Map<number, number>();
+      let nextPlaceholder = 1;
+      for (const f of draftFacts) {
+        for (const uid of [f.lh_object_uid, f.rh_object_uid]) {
+          if (uid < 0 && !uidMap.has(uid)) {
+            if (nextPlaceholder > 99) {
+              throw new Error(
+                `Too many draft entities (${nextPlaceholder}) — placeholder UID range 1-99 exceeded`,
+              );
+            }
+            uidMap.set(uid, nextPlaceholder++);
+          }
+        }
+      }
+      const remapUid = (uid: number) => uidMap.get(uid) ?? uid;
+
       // Map DraftFact[] → fact batch for Archivist
       const factsToCreate = draftFacts.map((f: any) => ({
-        lh_object_uid: f.lh_object_uid,
+        lh_object_uid: remapUid(f.lh_object_uid),
         lh_object_name: f.lh_object_name,
         rel_type_uid: f.rel_type_uid,
         rel_type_name: f.rel_type_name,
-        rh_object_uid: f.rh_object_uid,
+        rh_object_uid: remapUid(f.rh_object_uid),
         rh_object_name: f.rh_object_name,
         partial_definition: f.partial_definition,
         full_definition: f.full_definition,

@@ -48,6 +48,8 @@ const getChildProcedureSource = (sources: FieldSourceSpec[]) =>
 interface KGCandidate {
   uid: number;
   name: string;
+  /** The fact row that produced this candidate — used for captureFields */
+  _fact?: any;
 }
 
 /**
@@ -131,16 +133,34 @@ export const FieldRenderer: React.FC<FieldRendererProps> = ({
         <KGSearchField
           gelQuery={kgSource.gelQuery}
           matchVar={kgSource.matchVar}
+          captureFields={kgSource.captureFields}
           draftCandidates={field.candidates.filter(
             (c) => c.source === "draft",
           )}
-          onSelect={(entity) =>
+          onSelect={(entity) => {
             onSetField(spec.id, {
               uid: entity.uid,
               name: entity.name,
               isDraft: entity.isDraft ?? false,
-            })
-          }
+            });
+            // Auto-populate companion fields from the matched fact
+            if (kgSource.captureFields && entity._fact) {
+              for (const [targetFieldId, factPart] of Object.entries(
+                kgSource.captureFields,
+              )) {
+                const fact = entity._fact;
+                const uid = fact[`${factPart}_uid`];
+                const name = fact[`${factPart}_name`];
+                if (uid != null && name) {
+                  onSetField(targetFieldId, {
+                    uid,
+                    name,
+                    isDraft: false,
+                  });
+                }
+              }
+            }
+          }}
           childProcSource={childProcSource}
           onPushChild={
             childProcSource
@@ -210,11 +230,12 @@ const ContextField: React.FC<{
 const KGSearchField: React.FC<{
   gelQuery: string;
   matchVar: number;
+  captureFields?: Record<string, "lh_object" | "rh_object">;
   draftCandidates?: Array<{ uid: number; name: string }>;
   onSelect: (entity: KGCandidate & { isDraft?: boolean }) => void;
   childProcSource?: ReturnType<typeof getChildProcedureSource>;
   onPushChild?: () => void;
-}> = ({ gelQuery, matchVar, draftCandidates, onSelect, onPushChild }) => {
+}> = ({ gelQuery, matchVar, captureFields, draftCandidates, onSelect, onPushChild }) => {
   const { executeQuery } = useFactSearchUIFunctions(portalSocket);
   const executeQueryRef = useRef(executeQuery);
   executeQueryRef.current = executeQuery;
@@ -253,18 +274,34 @@ const KGSearchField: React.FC<{
           (v: { uid: number }) => v.uid === matchVar,
         );
         const nameMap = new Map<number, string>();
-        for (const f of result?.facts ?? []) {
+        const facts = result?.facts ?? [];
+        for (const f of facts) {
           nameMap.set(f.lh_object_uid, f.lh_object_name);
           nameMap.set(f.rh_object_uid, f.rh_object_name);
+        }
+
+        // Build a map from candidate UID → originating fact (for captureFields)
+        const factByCandidate = new Map<number, any>();
+        for (const f of facts) {
+          // matchVar corresponds to lh_object or rh_object depending on query
+          // Check both sides; first match wins
+          if (!factByCandidate.has(f.lh_object_uid)) {
+            factByCandidate.set(f.lh_object_uid, f);
+          }
+          if (!factByCandidate.has(f.rh_object_uid)) {
+            factByCandidate.set(f.rh_object_uid, f);
+          }
         }
 
         if (resolvedVar?.possibleValues) {
           const mapped = resolvedVar.possibleValues.map(
             (pv: number | { uid: number; name: string }) => {
-              if (typeof pv === "number") {
-                return { uid: pv, name: nameMap.get(pv) ?? `entity-${pv}` };
-              }
-              return { uid: pv.uid, name: pv.name };
+              const uid = typeof pv === "number" ? pv : pv.uid;
+              const name =
+                typeof pv === "number"
+                  ? nameMap.get(pv) ?? `entity-${pv}`
+                  : pv.name;
+              return { uid, name, _fact: factByCandidate.get(uid) };
             },
           );
           setCandidates(mapped);

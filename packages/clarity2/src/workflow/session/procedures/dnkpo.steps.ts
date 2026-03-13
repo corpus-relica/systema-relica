@@ -115,6 +115,7 @@ export const DNKPO_STEPS: StepSpec[] = [
               '?3.qualitative aspect > 1726.is a qualitative subtype of > ?2.Conceptual Aspect',
             ].join('\n'),
             matchVar: 3,
+            captureFields: { 'conceptual-aspect': 'rh_object' },
           },
           {
             kind: 'child-procedure',
@@ -123,8 +124,20 @@ export const DNKPO_STEPS: StepSpec[] = [
           },
         ],
       },
+      {
+        id: 'conceptual-aspect',
+        label: 'Conceptual Aspect',
+        required: false,
+        sources: [{ kind: 'context' }],
+      },
     ],
-    createPatterns: ['?subject 5283 ?qualitative-aspect'],
+    derivedFields: {
+      'possessed-aspect': { template: '{conceptual-aspect} of {subject}' },
+    },
+    createPatterns: [
+      '?subject 5317 ?possessed-aspect',
+      '?possessed-aspect 5283 ?qualitative-aspect',
+    ],
   },
 
   // -----------------------------------------------------------------------

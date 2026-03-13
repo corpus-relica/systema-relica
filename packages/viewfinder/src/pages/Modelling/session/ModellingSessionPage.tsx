@@ -12,6 +12,7 @@ import {
 } from "@mui/material";
 import PlayArrowIcon from "@mui/icons-material/PlayArrow";
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
+import ErrorOutlineIcon from "@mui/icons-material/ErrorOutline";
 import { useLocation } from "react-router-dom";
 import type { ClientSessionEvent } from "@relica/websocket-contracts";
 import { useModellingSession } from "../../../hooks/useModellingSession";
@@ -59,11 +60,13 @@ export const ModellingSessionPage: React.FC = () => {
     sessionId,
     isLoading,
     error,
+    commitResult,
     initSession,
     sendEvent,
     commitSession,
     abortSession,
     clearError,
+    clearCommitResult,
   } = session;
 
   // When the user re-clicks "Sessions" in sidebar (same route, new location key),
@@ -89,6 +92,60 @@ export const ModellingSessionPage: React.FC = () => {
     }
     sendEvent(event);
   };
+
+  // ── Commit result: success/fail feedback (must be checked FIRST) ──
+  if (commitResult) {
+    return (
+      <Box sx={{ p: 3, maxWidth: 800, mx: "auto", textAlign: "center" }}>
+        {commitResult.success ? (
+          <>
+            <CheckCircleIcon color="success" sx={{ fontSize: 64, mb: 2 }} />
+            <Typography variant="h5" gutterBottom>
+              Session Committed
+            </Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
+              {commitResult.factCount} fact{commitResult.factCount !== 1 ? "s" : ""} persisted to the knowledge graph.
+            </Typography>
+            <Button
+              variant="contained"
+              startIcon={<PlayArrowIcon />}
+              onClick={() => clearError()}
+            >
+              OK
+            </Button>
+          </>
+        ) : (
+          <>
+            <ErrorOutlineIcon color="error" sx={{ fontSize: 64, mb: 2 }} />
+            <Typography variant="h5" gutterBottom>
+              Commit Failed
+            </Typography>
+            <Alert severity="error" sx={{ mb: 3, textAlign: "left" }}>
+              {commitResult.error ?? "Unknown error during fact persistence."}
+            </Alert>
+            <Stack direction="row" spacing={1} justifyContent="center">
+              <Button
+                variant="outlined"
+                onClick={() => clearCommitResult()}
+              >
+                Back
+              </Button>
+              <Button
+                variant="outlined"
+                color="error"
+                onClick={() => {
+                  clearCommitResult();
+                  abortSession();
+                }}
+              >
+                Abort
+              </Button>
+            </Stack>
+          </>
+        )}
+      </Box>
+    );
+  }
 
   // ── No active session: procedure picker ──
   if (!sessionId && !viewModel) {
@@ -152,31 +209,6 @@ export const ModellingSessionPage: React.FC = () => {
         </Alert>
         <Button variant="outlined" color="error" onClick={abortSession}>
           Abort Session
-        </Button>
-      </Box>
-    );
-  }
-
-  // ── Committed: success ──
-  if (viewModel?.status === "committed") {
-    return (
-      <Box sx={{ p: 3, maxWidth: 800, mx: "auto", textAlign: "center" }}>
-        <CheckCircleIcon color="success" sx={{ fontSize: 64, mb: 2 }} />
-        <Typography variant="h5" gutterBottom>
-          Session Committed
-        </Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
-          Facts have been persisted to the knowledge graph.
-        </Typography>
-        <Button
-          variant="contained"
-          startIcon={<PlayArrowIcon />}
-          onClick={() => {
-            // Reset to show procedure picker
-            clearError();
-          }}
-        >
-          Start New Session
         </Button>
       </Box>
     );

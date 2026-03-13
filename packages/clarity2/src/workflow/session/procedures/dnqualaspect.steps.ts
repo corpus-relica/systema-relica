@@ -56,6 +56,13 @@ export const DNQUALASP_STEPS: StepSpec[] = [
         ],
       },
     ],
-    createPatterns: ['?qualitative-aspect 1726 ?conceptual-aspect'],
+    derivedFields: {
+      'possessed-aspect': { template: '{conceptual-aspect} of {subject}' },
+    },
+    createPatterns: [
+      '?qualitative-aspect 1726 ?conceptual-aspect',
+      '?subject 5317 ?possessed-aspect',
+      '?possessed-aspect 5283 ?qualitative-aspect',
+    ],
   },
 ];

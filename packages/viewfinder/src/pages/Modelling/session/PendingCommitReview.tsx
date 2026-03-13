@@ -108,16 +108,22 @@ export const PendingCommitReview: React.FC<PendingCommitReviewProps> = ({
             <Table size="small">
               <TableHead>
                 <TableRow>
+                  <TableCell>LH UID</TableCell>
                   <TableCell>Subject</TableCell>
+                  <TableCell>Rel UID</TableCell>
                   <TableCell>Relation</TableCell>
+                  <TableCell>RH UID</TableCell>
                   <TableCell>Object</TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
                 {draftFacts.map((fact) => (
                   <TableRow key={fact.draftId}>
+                    <TableCell sx={{ color: "text.secondary", fontFamily: "monospace", fontSize: "0.75rem" }}>{fact.lh_object_uid}</TableCell>
                     <TableCell>{fact.lh_object_name}</TableCell>
+                    <TableCell sx={{ color: "text.secondary", fontFamily: "monospace", fontSize: "0.75rem" }}>{fact.rel_type_uid}</TableCell>
                     <TableCell>{fact.rel_type_name}</TableCell>
+                    <TableCell sx={{ color: "text.secondary", fontFamily: "monospace", fontSize: "0.75rem" }}>{fact.rh_object_uid}</TableCell>
                     <TableCell>{fact.rh_object_name}</TableCell>
                   </TableRow>
                 ))}
