@@ -214,6 +214,8 @@ const KGSearchField: React.FC<{
   onPushChild?: () => void;
 }> = ({ gelQuery, matchVar, draftEntities, onSelect, onPushChild }) => {
   const { executeQuery } = useFactSearchUIFunctions(portalSocket);
+  const executeQueryRef = useRef(executeQuery);
+  executeQueryRef.current = executeQuery;
 
   const [searchTerm, setSearchTerm] = useState("");
   const [candidates, setCandidates] = useState<KGCandidate[]>([]);
@@ -238,7 +240,7 @@ const KGSearchField: React.FC<{
             }
           : undefined;
 
-        const result = await executeQuery(gelQuery, {
+        const result = await executeQueryRef.current(gelQuery, {
           page: pg,
           pageSize: PAGE_SIZE,
           filterOptions,
@@ -275,10 +277,10 @@ const KGSearchField: React.FC<{
         setLoading(false);
       }
     },
-    [executeQuery, gelQuery, matchVar],
+    [gelQuery, matchVar],
   );
 
-  // Initial load
+  // Initial load — run once per gelQuery/matchVar
   useEffect(() => {
     runQuery("", 1);
   }, [runQuery]);
