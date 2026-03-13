@@ -159,10 +159,20 @@ export function createSessionMachineFactory(ctx: SessionContext) {
                     parentFrameId: parentFrame.frameId,
                     returnTargetFieldId: fieldId,
                   },
+                  // Propagate subject from seed context if provided
+                  subject: seedContext?.subject as
+                    | import('@relica/types').EntityRef
+                    | undefined,
+                  // Record invocation context for scoped semantic queries
+                  invocation: {
+                    invokedFromFieldId: fieldId,
+                    parentSubject: parentFrame.subject,
+                  },
                 };
                 // Seed context if provided
                 if (seedContext) {
                   for (const [k, v] of Object.entries(seedContext)) {
+                    if (k === 'subject') continue; // handled above
                     childFrame.fieldValues[k] = {
                       value: v as any,
                     };
