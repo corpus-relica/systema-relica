@@ -99,12 +99,12 @@ export const useModellingSession = () => {
     setError(null);
     try {
       await portalWs.sendRequest(ClarityActions.SESSION_ABORT, { sessionId });
+    } catch (err) {
+      // Best-effort server abort — still clear local state
+      console.warn("Session abort server call failed:", err);
+    } finally {
       setViewModel(null);
       setSessionId(null);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : "Session abort failed";
-      setError(msg);
-    } finally {
       setIsLoading(false);
     }
   }, [sessionId]);

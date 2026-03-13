@@ -21,7 +21,6 @@ interface StepViewProps {
   viewModel: StepViewModel;
   isLoading: boolean;
   onSendEvent: (event: ClientSessionEvent) => void;
-  onAbort: () => void;
 }
 
 /**
@@ -34,7 +33,6 @@ export const StepView: React.FC<StepViewProps> = ({
   viewModel,
   isLoading,
   onSendEvent,
-  onAbort,
 }) => {
   const {
     stack,
@@ -105,11 +103,7 @@ export const StepView: React.FC<StepViewProps> = ({
         <Button
           variant="outlined"
           startIcon={<ArrowBackIcon />}
-          onClick={() =>
-            isFirstStepOfRoot
-              ? onAbort()
-              : onSendEvent({ type: "BACK" })
-          }
+          onClick={() => onSendEvent({ type: "BACK" })}
           disabled={isLoading}
         >
           {isFirstStepOfRoot ? "Exit" : "Back"}

@@ -79,6 +79,14 @@ export const ModellingSessionPage: React.FC = () => {
   }, [location.key, sessionId, abortSession]);
 
   const handleSendEvent = (event: ClientSessionEvent) => {
+    // Intercept BACK on first step of root frame → abort session
+    if (
+      event.type === "BACK" &&
+      viewModel?.isFirstStepOfRoot
+    ) {
+      abortSession();
+      return;
+    }
     sendEvent(event);
   };
 
@@ -207,7 +215,6 @@ export const ModellingSessionPage: React.FC = () => {
           viewModel={viewModel}
           isLoading={isLoading}
           onSendEvent={handleSendEvent}
-          onAbort={abortSession}
         />
       </Box>
     );
