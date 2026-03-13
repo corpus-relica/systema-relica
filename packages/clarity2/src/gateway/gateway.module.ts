@@ -9,6 +9,7 @@ import { DefinitionReadHandlers } from "./handlers/definition/read.handlers";
 import { DefinitionWriteHandlers } from "./handlers/definition/write.handlers";
 import { UtilityHandlers } from "./handlers/utility.handlers";
 import { WorkflowHandlers } from "./handlers/workflow/workflow.handlers";
+import { SessionHandlers } from "./handlers/session/session.handlers";
 
 // Interceptors
 import {
@@ -46,6 +47,7 @@ import { WorkflowModule } from "../workflow/workflow.module";
     DefinitionWriteHandlers,
     UtilityHandlers,
     WorkflowHandlers,
+    SessionHandlers,
 
     // Global Interceptors (applied to all gateway handlers)
     {
