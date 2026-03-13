@@ -22,26 +22,35 @@ export class ArchivistKGDelegate implements KGQueryDelegate {
     visibleCollections: number[] = [],
   ): Promise<EntityRef[]> {
     const query = patterns.join('\n');
+    // Pass undefined instead of [] to avoid default-deny collection scoping
+    const collections = visibleCollections.length > 0 ? visibleCollections : undefined;
     const result = await this.archivistClient.executeQuery(
       query,
-      visibleCollections,
+      collections as any,
     );
 
     // Find the resolved variable matching matchVar
     const resolvedVar = result?.vars?.find(
-      (v: { varUid: number }) => v.varUid === matchVar,
+      (v: { uid: number }) => v.uid === matchVar,
     );
 
     if (!resolvedVar?.possibleValues) {
       return [];
     }
 
-    return resolvedVar.possibleValues.map(
-      (pv: { uid: number; name: string }) => ({
-        uid: pv.uid,
-        name: pv.name,
-        isDraft: false,
-      }),
-    );
+    // possibleValues may be raw UIDs or {uid,name} objects — build a
+    // uid→name lookup from returned facts to cover the raw-UID case.
+    const nameMap = new Map<number, string>();
+    for (const f of result.facts ?? []) {
+      nameMap.set(f.lh_object_uid, f.lh_object_name);
+      nameMap.set(f.rh_object_uid, f.rh_object_name);
+    }
+
+    return resolvedVar.possibleValues.map((pv: number | { uid: number; name: string }) => {
+      if (typeof pv === 'number') {
+        return { uid: pv, name: nameMap.get(pv) ?? `entity-${pv}`, isDraft: false };
+      }
+      return { uid: pv.uid, name: pv.name, isDraft: false };
+    });
   }
 }

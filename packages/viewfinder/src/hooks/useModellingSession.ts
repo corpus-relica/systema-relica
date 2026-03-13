@@ -20,6 +20,11 @@ export const useModellingSession = () => {
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [commitResult, setCommitResult] = useState<{
+    success: boolean;
+    factCount: number;
+    error?: string;
+  } | null>(null);
 
   const initSession = useCallback(
     async (
@@ -29,6 +34,7 @@ export const useModellingSession = () => {
     ) => {
       setIsLoading(true);
       setError(null);
+      setCommitResult(null);
       try {
         const result: SessionInitResponse = await portalWs.sendRequest(
           ClarityActions.SESSION_INIT,
@@ -74,18 +80,31 @@ export const useModellingSession = () => {
       setIsLoading(true);
       setError(null);
       try {
-        const result: SessionCommitResponse = await portalWs.sendRequest(
+        const result = await portalWs.sendRequest(
           ClarityActions.SESSION_COMMIT,
           { sessionId, collectionUid, collectionName },
         );
-        // After commit, clear session — facts are persisted
-        setViewModel(null);
-        setSessionId(null);
-        return result.persistedFacts;
+        // Defensively check for error in response data
+        if (result?.error) {
+          throw new Error(result.error);
+        }
+        const persisted = (result as SessionCommitResponse).persistedFacts ?? [];
+        setCommitResult({
+          success: true,
+          factCount: persisted.length,
+        });
+        // Don't clear viewModel/sessionId yet — let the commitResult screen show first.
+        // User clicks "Start New Session" which calls clearError → clears commitResult,
+        // then the no-session check falls through to procedure picker.
+        return persisted;
       } catch (err) {
         const msg =
           err instanceof Error ? err.message : "Session commit failed";
-        setError(msg);
+        setCommitResult({
+          success: false,
+          factCount: 0,
+          error: msg,
+        });
       } finally {
         setIsLoading(false);
       }
@@ -99,27 +118,41 @@ export const useModellingSession = () => {
     setError(null);
     try {
       await portalWs.sendRequest(ClarityActions.SESSION_ABORT, { sessionId });
+    } catch (err) {
+      // Best-effort server abort — still clear local state
+      console.warn("Session abort server call failed:", err);
+    } finally {
       setViewModel(null);
       setSessionId(null);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : "Session abort failed";
-      setError(msg);
-    } finally {
       setIsLoading(false);
     }
   }, [sessionId]);
 
-  const clearError = useCallback(() => setError(null), []);
+  const clearCommitResult = useCallback(() => {
+    setCommitResult(null);
+  }, []);
+
+  const clearError = useCallback(() => {
+    setError(null);
+    // If commitResult was showing, also clear session state to return to picker
+    if (commitResult) {
+      setViewModel(null);
+      setSessionId(null);
+    }
+    setCommitResult(null);
+  }, [commitResult]);
 
   return {
     viewModel,
     sessionId,
     isLoading,
     error,
+    commitResult,
     initSession,
     sendEvent,
     commitSession,
     abortSession,
     clearError,
+    clearCommitResult,
   };
 };

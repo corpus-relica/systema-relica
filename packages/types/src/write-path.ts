@@ -94,9 +94,25 @@ export interface ValidationIssue {
  */
 export type FieldSourceSpec =
   | { kind: 'context' }
-  | { kind: 'knowledge-graph'; gelQuery: string; matchVar: number }
+  | {
+      kind: 'knowledge-graph';
+      gelQuery: string;
+      matchVar: number;
+      /**
+       * Auto-populate companion fields from the matched fact when the user
+       * selects a candidate. Maps target fieldId → which part of the fact to
+       * extract ('lh_object' or 'rh_object').
+       */
+      captureFields?: Record<string, 'lh_object' | 'rh_object'>;
+    }
   | { kind: 'draft' }
-  | { kind: 'child-procedure'; procedureId: string; returnField: string };
+  | {
+      kind: 'child-procedure';
+      procedureId: string;
+      returnField: string;
+      /** Pre-seed child frame fields from ancestor frame values */
+      seedFields?: Record<string, { source: 'ancestor'; fieldId: string }>;
+    };
 
 /**
  * Static definition of a single input field within a step.
@@ -123,6 +139,12 @@ export interface StepSpec {
   fields: FieldSpec[];
   /** GEL `create` patterns to emit as DraftFacts when the step is committed */
   createPatterns: string[];
+  /**
+   * Fields whose values are computed from other fields/subject before
+   * pattern evaluation. Template syntax: `{fieldId}` or `{subject}`.
+   * E.g. `{ 'possessed-aspect': { template: '{conceptual-aspect} of {subject}' } }`
+   */
+  derivedFields?: Record<string, { template: string }>;
   terminal?: boolean;
   skippable?: boolean;
 }
@@ -189,6 +211,8 @@ export interface StepViewModel {
   currentStep: StepSpec;
   resolvedFields: ResolvedField[];
   isTerminalStep: boolean;
+  /** True when active frame is on its first step AND is the root frame */
+  isFirstStepOfRoot: boolean;
   draftFacts: DraftFact[];
   draftEntities: DraftEntity[];
   validationIssues: ValidationIssue[];

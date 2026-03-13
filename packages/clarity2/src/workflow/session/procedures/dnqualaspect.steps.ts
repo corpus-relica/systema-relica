@@ -47,12 +47,22 @@ export const DNQUALASP_STEPS: StepSpec[] = [
           },
           {
             kind: 'child-procedure',
-            procedureId: 'DNConcAsp',
+            procedureId: 'EstDiscAsp',
             returnField: 'conceptual-aspect',
+            seedFields: {
+              supertype: { source: 'ancestor', fieldId: 'supertype' },
+            },
           },
         ],
       },
     ],
-    createPatterns: ['?qualitative-aspect 1726 ?conceptual-aspect'],
+    derivedFields: {
+      'possessed-aspect': { template: '{conceptual-aspect} of {subject}' },
+    },
+    createPatterns: [
+      '?qualitative-aspect 1726 ?conceptual-aspect',
+      '?subject 5317 ?possessed-aspect',
+      '?possessed-aspect 5283 ?qualitative-aspect',
+    ],
   },
 ];

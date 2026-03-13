@@ -7,8 +7,8 @@
  * Steps:
  *   1. Base definition (name + supertype)
  *   2. Synonyms, abbreviations, codes (skippable)
- *   3. Discriminating conceptual aspect — 5652 (skippable)
- *   4. Distinguishing qualitative aspect — 5283 (skippable, child-procedure)
+ *   3. Distinguishing qualitative aspect — 5283 (skippable, child-procedure)
+ *   4. Discriminating conceptual aspect — 5652 (skippable)
  *   5. Intended function (skippable)
  *   6. Defining components (skippable, terminal, recursive child-procedure)
  */
@@ -92,7 +92,56 @@ export const DNKPO_STEPS: StepSpec[] = [
   },
 
   // -----------------------------------------------------------------------
-  // Step 3: Discriminating Conceptual Aspect (5652)
+  // Step 3: Distinguishing Qualitative Aspect (5283)
+  // -----------------------------------------------------------------------
+  {
+    id: 'dnkpo-qualitative-aspect',
+    label: 'Qualitative Aspect',
+    description:
+      'Specify the distinguishing qualitative aspect of the new concept',
+    skippable: true,
+    fields: [
+      {
+        id: 'qualitative-aspect',
+        label: 'Qualitative Aspect',
+        required: false,
+        sources: [
+          {
+            kind: 'knowledge-graph',
+            gelQuery: [
+              '?1.Supertype Concept > 1146.is a specialization of > 730000.anything',
+              '?2.Conceptual Aspect > 1146.is a specialization of > 790229.aspect',
+              '?1.Supertype Concept > 5652.has subtypes that have as discriminating aspect a > ?2.Conceptual Aspect',
+              '?3.qualitative aspect > 1726.is a qualitative subtype of > ?2.Conceptual Aspect',
+            ].join('\n'),
+            matchVar: 3,
+            captureFields: { 'conceptual-aspect': 'rh_object' },
+          },
+          {
+            kind: 'child-procedure',
+            procedureId: 'DNQualAsp',
+            returnField: 'qualitative-aspect',
+          },
+        ],
+      },
+      {
+        id: 'conceptual-aspect',
+        label: 'Conceptual Aspect',
+        required: false,
+        sources: [{ kind: 'context' }],
+      },
+    ],
+    derivedFields: {
+      'possessed-aspect': { template: '{conceptual-aspect} of {subject}' },
+    },
+    createPatterns: [
+      '?subject 5317 ?possessed-aspect',
+      '?possessed-aspect 5283 ?qualitative-aspect',
+    ],
+  },
+
+  // -----------------------------------------------------------------------
+  // Step 4: Discriminating Conceptual Aspect (5652)
   // -----------------------------------------------------------------------
   {
     id: 'dnkpo-discriminating-aspect',
@@ -121,42 +170,6 @@ export const DNKPO_STEPS: StepSpec[] = [
       },
     ],
     createPatterns: ['?subject 5652 ?conceptual-aspect'],
-  },
-
-  // -----------------------------------------------------------------------
-  // Step 4: Distinguishing Qualitative Aspect (5283)
-  // -----------------------------------------------------------------------
-  {
-    id: 'dnkpo-qualitative-aspect',
-    label: 'Qualitative Aspect',
-    description:
-      'Specify the distinguishing qualitative aspect of the new concept',
-    skippable: true,
-    fields: [
-      {
-        id: 'qualitative-aspect',
-        label: 'Qualitative Aspect',
-        required: false,
-        sources: [
-          {
-            kind: 'knowledge-graph',
-            gelQuery: [
-              '?1.Supertype Concept > 1146.is a specialization of > 730000.anything',
-              '?2.Conceptual Aspect > 1146.is a specialization of > 790229.aspect',
-              '?1.Supertype Concept > 5652.has subtypes that have as discriminating aspect a > ?2.Conceptual Aspect',
-              '?3.qualitative aspect > 1726.is a qualitative subtype of > ?2.Conceptual Aspect',
-            ].join('\n'),
-            matchVar: 3,
-          },
-          {
-            kind: 'child-procedure',
-            procedureId: 'DNQualAsp',
-            returnField: 'qualitative-aspect',
-          },
-        ],
-      },
-    ],
-    createPatterns: ['?subject 5283 ?qualitative-aspect'],
   },
 
   // -----------------------------------------------------------------------
@@ -219,6 +232,6 @@ export const DNKPO_STEPS: StepSpec[] = [
         ],
       },
     ],
-    createPatterns: ['?part-object 1190 ?subject'],
+    createPatterns: ['?subject 5519 ?part-object'],
   },
 ];

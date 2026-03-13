@@ -23,9 +23,9 @@ import type {
  *   3. Collects validation issues from the active frame
  *   4. Produces a ResolvedField
  *
- * The StepContextResolver always uses `queryService.queryCandidates()` for
- * knowledge-graph sources. Purpose-specific methods on SemanticQueryService
- * are for external callers (adapter #555, tests).
+ * The StepContextResolver uses `queryService.queryCandidates()` for
+ * knowledge-graph sources. Draft candidates are resolved separately
+ * and the frontend handles search/pagination against the KG directly.
  *
  * Plain class — not @Injectable.
  */
@@ -62,6 +62,7 @@ export class StepContextResolverImpl implements IStepContextResolver {
       currentStep: step,
       resolvedFields,
       isTerminalStep: step.terminal ?? false,
+      isFirstStepOfRoot: false, // overridden by runtime (has procedure registry)
       draftFacts: session.draftFacts,
       draftEntities: session.draftEntities,
       validationIssues: activeFrame.validationIssues,
@@ -111,7 +112,7 @@ export class StepContextResolverImpl implements IStepContextResolver {
   private async resolveCandidatesFromSource(
     source: FieldSourceSpec,
     session: DraftModelSession,
-    queryService: SemanticQueryService,
+    _queryService: SemanticQueryService,
   ): Promise<OptionRef[]> {
     switch (source.kind) {
       case 'context':
@@ -119,12 +120,10 @@ export class StepContextResolverImpl implements IStepContextResolver {
         return [];
 
       case 'knowledge-graph':
-        // Delegate to the generic queryCandidates which merges KG + draft
-        return queryService.queryCandidates(
-          source.gelQuery,
-          source.matchVar,
-          session,
-        );
+        // KG candidates are fetched on-demand by the frontend via search.
+        // Initial resolve returns empty — the frontend reads the gelQuery
+        // from spec.sources and queries Archivist directly with filtering.
+        return [];
 
       case 'draft':
         // All draft entities as candidates

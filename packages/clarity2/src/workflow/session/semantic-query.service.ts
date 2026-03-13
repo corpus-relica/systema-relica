@@ -274,6 +274,11 @@ export class SemanticQueryServiceImpl implements ISemanticQueryService {
     _matchVar: number,
     session: DraftModelSession,
   ): OptionRef[] {
+    // Multi-line GEL queries are multi-hop joins — too complex for simple
+    // draft overlay parsing. Return empty; purpose-specific methods
+    // (e.g. qualifyingAspectsForSupertypeAxes) handle draft merging for those.
+    if (gelQuery.includes('\n')) return [];
+
     // Parse pattern: "{lh} > {rel} > {rh}" or similar
     const parts = gelQuery.split('>').map((s) => s.trim());
     if (parts.length < 3) return [];

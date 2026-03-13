@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useRef } from "react";
 import {
   Alert,
   Box,
@@ -12,6 +12,8 @@ import {
 } from "@mui/material";
 import PlayArrowIcon from "@mui/icons-material/PlayArrow";
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
+import ErrorOutlineIcon from "@mui/icons-material/ErrorOutline";
+import { useLocation } from "react-router-dom";
 import type { ClientSessionEvent } from "@relica/websocket-contracts";
 import { useModellingSession } from "../../../hooks/useModellingSession";
 import { StepView } from "./StepView";
@@ -23,18 +25,18 @@ import { PendingCommitReview } from "./PendingCommitReview";
  */
 const PROCEDURES = [
   {
-    id: "define-new-kind-of-physical-object",
+    id: "DNKPO",
     label: "Define New Kind of Physical Object",
     description:
       "Create a new kind of physical object with qualitative and conceptual aspects.",
   },
   {
-    id: "define-new-qualitative-aspect",
+    id: "DNQualAsp",
     label: "Define New Qualitative Aspect",
     description: "Define a new qualitative aspect (property) for a kind.",
   },
   {
-    id: "define-new-conceptual-aspect",
+    id: "DNConcAsp",
     label: "Define New Conceptual Aspect",
     description: "Define a new conceptual (quantitative) aspect for a kind.",
   },
@@ -51,22 +53,99 @@ const PROCEDURES = [
  *  - error        → error display + abort
  */
 export const ModellingSessionPage: React.FC = () => {
+  const location = useLocation();
   const session = useModellingSession();
   const {
     viewModel,
     sessionId,
     isLoading,
     error,
+    commitResult,
     initSession,
     sendEvent,
     commitSession,
     abortSession,
     clearError,
+    clearCommitResult,
   } = session;
 
+  // When the user re-clicks "Sessions" in sidebar (same route, new location key),
+  // abort any active session to return to the procedure picker.
+  const prevKeyRef = useRef(location.key);
+  useEffect(() => {
+    if (location.key !== prevKeyRef.current) {
+      prevKeyRef.current = location.key;
+      if (sessionId) {
+        abortSession();
+      }
+    }
+  }, [location.key, sessionId, abortSession]);
+
   const handleSendEvent = (event: ClientSessionEvent) => {
+    // Intercept BACK on first step of root frame → abort session
+    if (
+      event.type === "BACK" &&
+      viewModel?.isFirstStepOfRoot
+    ) {
+      abortSession();
+      return;
+    }
     sendEvent(event);
   };
+
+  // ── Commit result: success/fail feedback (must be checked FIRST) ──
+  if (commitResult) {
+    return (
+      <Box sx={{ p: 3, maxWidth: 800, mx: "auto", textAlign: "center" }}>
+        {commitResult.success ? (
+          <>
+            <CheckCircleIcon color="success" sx={{ fontSize: 64, mb: 2 }} />
+            <Typography variant="h5" gutterBottom>
+              Session Committed
+            </Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
+              {commitResult.factCount} fact{commitResult.factCount !== 1 ? "s" : ""} persisted to the knowledge graph.
+            </Typography>
+            <Button
+              variant="contained"
+              startIcon={<PlayArrowIcon />}
+              onClick={() => clearError()}
+            >
+              OK
+            </Button>
+          </>
+        ) : (
+          <>
+            <ErrorOutlineIcon color="error" sx={{ fontSize: 64, mb: 2 }} />
+            <Typography variant="h5" gutterBottom>
+              Commit Failed
+            </Typography>
+            <Alert severity="error" sx={{ mb: 3, textAlign: "left" }}>
+              {commitResult.error ?? "Unknown error during fact persistence."}
+            </Alert>
+            <Stack direction="row" spacing={1} justifyContent="center">
+              <Button
+                variant="outlined"
+                onClick={() => clearCommitResult()}
+              >
+                Back
+              </Button>
+              <Button
+                variant="outlined"
+                color="error"
+                onClick={() => {
+                  clearCommitResult();
+                  abortSession();
+                }}
+              >
+                Abort
+              </Button>
+            </Stack>
+          </>
+        )}
+      </Box>
+    );
+  }
 
   // ── No active session: procedure picker ──
   if (!sessionId && !viewModel) {
@@ -130,31 +209,6 @@ export const ModellingSessionPage: React.FC = () => {
         </Alert>
         <Button variant="outlined" color="error" onClick={abortSession}>
           Abort Session
-        </Button>
-      </Box>
-    );
-  }
-
-  // ── Committed: success ──
-  if (viewModel?.status === "committed") {
-    return (
-      <Box sx={{ p: 3, maxWidth: 800, mx: "auto", textAlign: "center" }}>
-        <CheckCircleIcon color="success" sx={{ fontSize: 64, mb: 2 }} />
-        <Typography variant="h5" gutterBottom>
-          Session Committed
-        </Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
-          Facts have been persisted to the knowledge graph.
-        </Typography>
-        <Button
-          variant="contained"
-          startIcon={<PlayArrowIcon />}
-          onClick={() => {
-            // Reset to show procedure picker
-            clearError();
-          }}
-        >
-          Start New Session
         </Button>
       </Box>
     );

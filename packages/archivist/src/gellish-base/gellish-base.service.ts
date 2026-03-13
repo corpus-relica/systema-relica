@@ -540,7 +540,14 @@ export class GellishBaseService {
     const classFactNames = classFact.map((x) => x.lh_object_name);
     const synonyms = await this._getSynonymsInternal(uid);
     const synonymsNames = synonyms.map((x) => x.lh_object_name);
-    const names = [...specFactNames, ...classFactNames, ...synonymsNames];
+    // Also check qualification facts (1726) — entities like qualitative aspects
+    // are only named via 1726 relations, not 1146/1225/1981
+    const qualFacts = await this.graphService.execQuery(
+      `SELECT * FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = 1726`,
+      [uid],
+    );
+    const qualFactNames = (qualFacts ?? []).map((x) => x.lh_object_name);
+    const names = [...specFactNames, ...classFactNames, ...synonymsNames, ...qualFactNames];
     return names;
   };
 

@@ -1,6 +1,7 @@
 import type { ValidationIssue } from '@relica/types';
 import type { ProcedureFrame, DraftModelSession } from '../types/session-model.types';
 import type { ProcedureRegistry } from './procedure-registry';
+import { evaluateCreatePatterns } from './create-pattern-evaluator';
 
 // ---------------------------------------------------------------------------
 // Session context — closed-over mutable state for the SCION machine
@@ -55,6 +56,8 @@ export function createSessionMachineFactory(ctx: SessionContext) {
                   ctx.draftModel.invalidateFrame(existing.producedByFrameId);
                 }
                 frame.fieldValues[fieldId] = { value };
+                // Clear validation so errors don't persist after fixing a field
+                clearValidation(ctx);
               },
             },
 
@@ -89,6 +92,7 @@ export function createSessionMachineFactory(ctx: SessionContext) {
               },
               onTransition: function () {
                 clearValidation(ctx);
+                evaluateCurrentStepPatterns(ctx);
               },
             },
 
@@ -103,6 +107,7 @@ export function createSessionMachineFactory(ctx: SessionContext) {
               },
               onTransition: function () {
                 clearValidation(ctx);
+                evaluateCurrentStepPatterns(ctx);
                 executeReturn(ctx);
               },
             },
@@ -118,6 +123,7 @@ export function createSessionMachineFactory(ctx: SessionContext) {
               },
               onTransition: function () {
                 clearValidation(ctx);
+                evaluateCurrentStepPatterns(ctx);
                 advanceStep(ctx);
               },
             },
@@ -159,10 +165,10 @@ export function createSessionMachineFactory(ctx: SessionContext) {
                     parentFrameId: parentFrame.frameId,
                     returnTargetFieldId: fieldId,
                   },
-                  // Propagate subject from seed context if provided
-                  subject: seedContext?.subject as
+                  // Propagate subject: seedContext overrides, else inherit parent
+                  subject: (seedContext?.subject as
                     | import('@relica/types').EntityRef
-                    | undefined,
+                    | undefined) ?? parentFrame.subject,
                   // Record invocation context for scoped semantic queries
                   invocation: {
                     invokedFromFieldId: fieldId,
@@ -176,6 +182,39 @@ export function createSessionMachineFactory(ctx: SessionContext) {
                     childFrame.fieldValues[k] = {
                       value: v as any,
                     };
+                  }
+                }
+                // Resolve seedFields from child-procedure source spec
+                const parentStep = currentStep(ctx, parentFrame);
+                const parentFieldSpec = parentStep.fields.find(
+                  (f) => f.id === fieldId,
+                );
+                const childProcSource = parentFieldSpec?.sources.find(
+                  (s) =>
+                    s.kind === 'child-procedure' &&
+                    s.procedureId === procedureId,
+                );
+                if (
+                  childProcSource &&
+                  'seedFields' in childProcSource &&
+                  childProcSource.seedFields
+                ) {
+                  for (const [targetFieldId, spec] of Object.entries(
+                    childProcSource.seedFields,
+                  )) {
+                    if (spec.source === 'ancestor') {
+                      // Walk frame stack bottom-up to find ancestor with this field
+                      for (let i = ctx.frameStack.length - 1; i >= 0; i--) {
+                        const ancestorFv =
+                          ctx.frameStack[i].fieldValues[spec.fieldId];
+                        if (ancestorFv?.value != null) {
+                          childFrame.fieldValues[targetFieldId] = {
+                            value: ancestorFv.value,
+                          };
+                          break;
+                        }
+                      }
+                    }
                   }
                 }
                 ctx.frameStack.push(childFrame);
@@ -294,6 +333,12 @@ function isFirstStep(ctx: SessionContext, frame: ProcedureFrame): boolean {
   return stepIndex(ctx, frame) === 0;
 }
 
+function evaluateCurrentStepPatterns(ctx: SessionContext): void {
+  const frame = activeFrame(ctx);
+  const step = currentStep(ctx, frame);
+  evaluateCreatePatterns(step, frame, ctx.draftModel);
+}
+
 function advanceStep(ctx: SessionContext): void {
   const frame = activeFrame(ctx);
   const steps = ctx.procedureRegistry.getSteps(frame.procedureId)!;
@@ -310,6 +355,11 @@ function retreatStep(ctx: SessionContext): void {
   if (idx > 0) {
     // Invalidate child-produced field values from the current step onward
     invalidateChildProducedFields(ctx, frame, idx);
+    // Remove draft facts/entities produced by the target step and all later steps.
+    // The target step (idx-1) is included because its facts were created on the
+    // previous NEXT and will be re-evaluated when NEXT is pressed again.
+    const stepsToInvalidate = steps.slice(idx - 1).map((s) => s.id);
+    ctx.draftModel.invalidateSteps(frame.frameId, stepsToInvalidate);
     frame.currentStepId = steps[idx - 1].id;
   }
 }

@@ -16,6 +16,7 @@ import type { StepViewModel, EntityRef } from "@relica/types";
 import type { ClientSessionEvent } from "@relica/websocket-contracts";
 import { FieldRenderer } from "./FieldRenderer";
 import { StackBreadcrumb } from "./StackBreadcrumb";
+import WorkflowFactsVisualizer from "../../Workflows/WorkflowFactsVisualizer";
 
 interface StepViewProps {
   viewModel: StepViewModel;
@@ -40,6 +41,8 @@ export const StepView: React.FC<StepViewProps> = ({
     resolvedFields,
     isTerminalStep,
     validationIssues,
+    draftFacts,
+    isFirstStepOfRoot,
   } = viewModel;
 
   // Frame-level validation issues (no fieldId)
@@ -93,6 +96,16 @@ export const StepView: React.FC<StepViewProps> = ({
         ))}
       </Box>
 
+      {/* Draft facts accumulated so far */}
+      {draftFacts.length > 0 && (
+        <Box sx={{ mt: 2 }}>
+          <Typography variant="caption" color="text.secondary" gutterBottom>
+            Session Facts ({draftFacts.length})
+          </Typography>
+          <WorkflowFactsVisualizer facts={draftFacts as any} sparse={false} />
+        </Box>
+      )}
+
       <Divider sx={{ my: 2 }} />
 
       {/* Navigation footer */}
@@ -103,7 +116,7 @@ export const StepView: React.FC<StepViewProps> = ({
           onClick={() => onSendEvent({ type: "BACK" })}
           disabled={isLoading}
         >
-          Back
+          {isFirstStepOfRoot ? "Exit" : "Back"}
         </Button>
 
         {currentStep.skippable && (

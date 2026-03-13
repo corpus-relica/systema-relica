@@ -141,6 +141,31 @@ describe('SemanticQueryServiceImpl', () => {
       });
     });
 
+    it('should return empty draft overlay for multi-line GEL queries', async () => {
+      const delegate = createMockDelegate(() => [
+        entity(600, 'Centrifugal'),
+      ]);
+      const svc = new SemanticQueryServiceImpl(delegate);
+      const session = createSession();
+
+      // Draft fact that would match if parsed line-by-line
+      session.addFacts([
+        draftFact(-1, 'Magnetic Drive', REL_QUALIFICATION_OF, 'qualification', 500, 'Operating Principle'),
+      ]);
+
+      // Multi-line GEL = multi-hop join — draft overlay should skip it
+      const multiLineQuery = '730044 > 1146 > ?1\n?1 > 5652 > ?2\n?3 > 1726 > ?2';
+      const results = await svc.queryCandidates(
+        multiLineQuery,
+        3,
+        session,
+      );
+
+      // Only KG results, no draft overlay (multi-line guard returns [])
+      expect(results).toHaveLength(1);
+      expect(results[0]).toMatchObject({ uid: 600, source: 'kg' });
+    });
+
     it('should return empty for unparseable patterns', async () => {
       const delegate = createMockDelegate(() => []);
       const svc = new SemanticQueryServiceImpl(delegate);
