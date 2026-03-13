@@ -189,6 +189,8 @@ export interface StepViewModel {
   currentStep: StepSpec;
   resolvedFields: ResolvedField[];
   isTerminalStep: boolean;
+  /** True when active frame is on its first step AND is the root frame */
+  isFirstStepOfRoot: boolean;
   draftFacts: DraftFact[];
   draftEntities: DraftEntity[];
   validationIssues: ValidationIssue[];

@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useRef } from "react";
 import {
   Alert,
   Box,
@@ -12,6 +12,7 @@ import {
 } from "@mui/material";
 import PlayArrowIcon from "@mui/icons-material/PlayArrow";
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
+import { useLocation } from "react-router-dom";
 import type { ClientSessionEvent } from "@relica/websocket-contracts";
 import { useModellingSession } from "../../../hooks/useModellingSession";
 import { StepView } from "./StepView";
@@ -51,6 +52,7 @@ const PROCEDURES = [
  *  - error        → error display + abort
  */
 export const ModellingSessionPage: React.FC = () => {
+  const location = useLocation();
   const session = useModellingSession();
   const {
     viewModel,
@@ -63,6 +65,18 @@ export const ModellingSessionPage: React.FC = () => {
     abortSession,
     clearError,
   } = session;
+
+  // When the user re-clicks "Sessions" in sidebar (same route, new location key),
+  // abort any active session to return to the procedure picker.
+  const prevKeyRef = useRef(location.key);
+  useEffect(() => {
+    if (location.key !== prevKeyRef.current) {
+      prevKeyRef.current = location.key;
+      if (sessionId) {
+        abortSession();
+      }
+    }
+  }, [location.key, sessionId, abortSession]);
 
   const handleSendEvent = (event: ClientSessionEvent) => {
     sendEvent(event);
@@ -193,6 +207,7 @@ export const ModellingSessionPage: React.FC = () => {
           viewModel={viewModel}
           isLoading={isLoading}
           onSendEvent={handleSendEvent}
+          onAbort={abortSession}
         />
       </Box>
     );

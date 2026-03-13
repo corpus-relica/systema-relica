@@ -21,6 +21,7 @@ interface StepViewProps {
   viewModel: StepViewModel;
   isLoading: boolean;
   onSendEvent: (event: ClientSessionEvent) => void;
+  onAbort: () => void;
 }
 
 /**
@@ -33,6 +34,7 @@ export const StepView: React.FC<StepViewProps> = ({
   viewModel,
   isLoading,
   onSendEvent,
+  onAbort,
 }) => {
   const {
     stack,
@@ -41,6 +43,7 @@ export const StepView: React.FC<StepViewProps> = ({
     isTerminalStep,
     validationIssues,
     draftEntities,
+    isFirstStepOfRoot,
   } = viewModel;
 
   // Frame-level validation issues (no fieldId)
@@ -102,10 +105,14 @@ export const StepView: React.FC<StepViewProps> = ({
         <Button
           variant="outlined"
           startIcon={<ArrowBackIcon />}
-          onClick={() => onSendEvent({ type: "BACK" })}
+          onClick={() =>
+            isFirstStepOfRoot
+              ? onAbort()
+              : onSendEvent({ type: "BACK" })
+          }
           disabled={isLoading}
         >
-          Back
+          {isFirstStepOfRoot ? "Exit" : "Back"}
         </Button>
 
         {currentStep.skippable && (

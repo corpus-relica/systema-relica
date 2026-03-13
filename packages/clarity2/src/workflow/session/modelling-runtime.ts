@@ -183,6 +183,12 @@ export class ModellingRuntime implements IModellingRuntime {
       this.queryService,
     );
 
+    // Determine isFirstStepOfRoot (resolver can't — it lacks procedure registry)
+    const frame = ctx.frameStack[ctx.frameStack.length - 1];
+    const allSteps = this.procedureRegistry.getSteps(frame.procedureId)!;
+    const stepIdx = allSteps.findIndex((s) => s.id === frame.currentStepId);
+    viewModel.isFirstStepOfRoot = ctx.frameStack.length === 1 && stepIdx === 0;
+
     // Override status based on SCION state
     const config = sc.getConfiguration() as string[];
     if (config.includes('pending_commit')) {

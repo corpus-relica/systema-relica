@@ -62,6 +62,7 @@ export class StepContextResolverImpl implements IStepContextResolver {
       currentStep: step,
       resolvedFields,
       isTerminalStep: step.terminal ?? false,
+      isFirstStepOfRoot: false, // overridden by runtime (has procedure registry)
       draftFacts: session.draftFacts,
       draftEntities: session.draftEntities,
       validationIssues: activeFrame.validationIssues,
