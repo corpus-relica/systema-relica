@@ -131,6 +131,9 @@ export interface DraftModelSession {
   /** Remove all draft entities and facts created by the given frame */
   invalidateFrame(frameId: string): void;
 
+  /** Remove draft facts/entities for specific steps within a frame */
+  invalidateSteps(frameId: string, stepIds: string[]): void;
+
   /** Read all draft facts where lh_object_uid or rh_object_uid matches */
   getFactsBySubject(uid: number): DraftFact[];
 

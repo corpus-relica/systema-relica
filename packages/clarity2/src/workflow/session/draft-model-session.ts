@@ -109,6 +109,40 @@ export class DraftModelSession implements IDraftModelSession {
   }
 
   // ---------------------------------------------------------------------------
+  // Step invalidation
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Remove draft facts whose draftId starts with `frameId:stepId:` for
+   * each given stepId, and remove any draft entities referenced only by
+   * those facts.
+   */
+  invalidateSteps(frameId: string, stepIds: string[]): void {
+    const prefixes = stepIds.map((sid) => `${frameId}:${sid}:`);
+    const removedEntityUids = new Set<number>();
+
+    // Remove matching facts and track entity UIDs they reference
+    for (const [draftId, fact] of this._facts) {
+      if (prefixes.some((p) => draftId.startsWith(p))) {
+        removedEntityUids.add(fact.lh_object_uid);
+        removedEntityUids.add(fact.rh_object_uid);
+        this._facts.delete(draftId);
+      }
+    }
+
+    // Only remove entities that are no longer referenced by any remaining fact
+    for (const uid of removedEntityUids) {
+      if (uid >= 0) continue; // only draft UIDs (negative)
+      const stillReferenced = Array.from(this._facts.values()).some(
+        (f) => f.lh_object_uid === uid || f.rh_object_uid === uid,
+      );
+      if (!stillReferenced) {
+        this._entities.delete(uid);
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------------------
   // Session lifecycle
   // ---------------------------------------------------------------------------
 

@@ -73,7 +73,9 @@ export const FieldRenderer: React.FC<FieldRendererProps> = ({
   const childProcSource = getChildProcedureSource(sources);
 
   const currentEntityRef =
-    currentValue && typeof currentValue === "object" ? currentValue : null;
+    currentValue && typeof currentValue === "object" && (currentValue as EntityRef).name
+      ? (currentValue as EntityRef)
+      : null;
 
   const errorIssues = validationIssues.filter((v) => v.severity === "error");
   const warnIssues = validationIssues.filter((v) => v.severity === "warning");
@@ -97,7 +99,7 @@ export const FieldRenderer: React.FC<FieldRendererProps> = ({
             label={currentEntityRef.name}
             variant="outlined"
             size="small"
-            onDelete={() => onSetField(spec.id, { uid: 0, name: "", isDraft: false })}
+            onDelete={() => onSetField(spec.id, "")}
           />
           {currentEntityRef.isDraft && (
             <Chip
