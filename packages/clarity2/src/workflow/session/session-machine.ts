@@ -322,8 +322,10 @@ function retreatStep(ctx: SessionContext): void {
   if (idx > 0) {
     // Invalidate child-produced field values from the current step onward
     invalidateChildProducedFields(ctx, frame, idx);
-    // Remove draft facts/entities produced by the current step and all later steps
-    const stepsToInvalidate = steps.slice(idx).map((s) => s.id);
+    // Remove draft facts/entities produced by the target step and all later steps.
+    // The target step (idx-1) is included because its facts were created on the
+    // previous NEXT and will be re-evaluated when NEXT is pressed again.
+    const stepsToInvalidate = steps.slice(idx - 1).map((s) => s.id);
     ctx.draftModel.invalidateSteps(frame.frameId, stepsToInvalidate);
     frame.currentStepId = steps[idx - 1].id;
   }
