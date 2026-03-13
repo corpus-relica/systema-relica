@@ -66,11 +66,13 @@ export class SemanticQueryServiceImpl implements ISemanticQueryService {
     session: DraftModelSession,
   ): Promise<OptionRef[]> {
     // Query the KG
-    const kgResults = await this.kgDelegate.executeGEL(
-      [gelQuery],
-      matchVar,
-      this.visibleCollections,
-    );
+    const kgResults = shouldQueryKGForPattern(gelQuery)
+      ? await this.kgDelegate.executeGEL(
+          [gelQuery],
+          matchVar,
+          this.visibleCollections,
+        )
+      : [];
     const kgOptions = toOptionRefs(kgResults, 'kg');
 
     // Overlay draft facts that match the same relation pattern
@@ -80,7 +82,7 @@ export class SemanticQueryServiceImpl implements ISemanticQueryService {
       session,
     );
 
-    return [...kgOptions, ...draftOptions];
+    return dedupeOptionRefs([...kgOptions, ...draftOptions]);
   }
 
   // -------------------------------------------------------------------------
@@ -92,7 +94,13 @@ export class SemanticQueryServiceImpl implements ISemanticQueryService {
     scope: QueryScope,
   ): Promise<OptionRef[]> {
     const pattern = `${subject.uid} > ${REL_SPECIALIZATION} > ?1`;
-    const kgResults = await this.kgDelegate.executeGEL([pattern], 1, this.visibleCollections);
+    const kgResults = shouldQueryKGForEntity(subject)
+      ? await this.kgDelegate.executeGEL(
+          [pattern],
+          1,
+          this.visibleCollections,
+        )
+      : [];
     const kgOptions = toOptionRefs(kgResults, 'kg');
 
     // Draft overlay: find 1146 facts where lh_object_uid matches subject
@@ -103,7 +111,7 @@ export class SemanticQueryServiceImpl implements ISemanticQueryService {
       'rh',
     );
 
-    return [...kgOptions, ...draftOptions];
+    return dedupeOptionRefs([...kgOptions, ...draftOptions]);
   }
 
   // -------------------------------------------------------------------------
@@ -115,7 +123,13 @@ export class SemanticQueryServiceImpl implements ISemanticQueryService {
     scope: QueryScope,
   ): Promise<OptionRef[]> {
     const pattern = `${subject.uid} > ${REL_DISCRIMINATING_ASPECT} > ?1`;
-    const kgResults = await this.kgDelegate.executeGEL([pattern], 1, this.visibleCollections);
+    const kgResults = shouldQueryKGForEntity(subject)
+      ? await this.kgDelegate.executeGEL(
+          [pattern],
+          1,
+          this.visibleCollections,
+        )
+      : [];
     const kgOptions = toOptionRefs(kgResults, 'kg');
 
     // Draft overlay: 5652 facts where lh_object_uid is the subject
@@ -126,7 +140,7 @@ export class SemanticQueryServiceImpl implements ISemanticQueryService {
       'rh',
     );
 
-    return [...kgOptions, ...draftOptions];
+    return dedupeOptionRefs([...kgOptions, ...draftOptions]);
   }
 
   // -------------------------------------------------------------------------
@@ -160,7 +174,13 @@ export class SemanticQueryServiceImpl implements ISemanticQueryService {
     const results: OptionRef[] = [];
     for (const conceptualAspect of allConceptualAspects) {
       const pattern = `?1 > ${REL_QUALIFICATION_OF} > ${conceptualAspect.uid}`;
-      const kgResults = await this.kgDelegate.executeGEL([pattern], 1, this.visibleCollections);
+      const kgResults = shouldQueryKGForEntity(conceptualAspect)
+        ? await this.kgDelegate.executeGEL(
+            [pattern],
+            1,
+            this.visibleCollections,
+          )
+        : [];
       const kgOptions = toOptionRefs(kgResults, 'kg').map((opt) => ({
         ...opt,
         derivedFrom: [
@@ -186,7 +206,7 @@ export class SemanticQueryServiceImpl implements ISemanticQueryService {
       results.push(...kgOptions, ...draftOptions);
     }
 
-    return results;
+    return dedupeOptionRefs(results);
   }
 
   // -------------------------------------------------------------------------
@@ -219,7 +239,7 @@ export class SemanticQueryServiceImpl implements ISemanticQueryService {
       }
     }
 
-    return results;
+    return dedupeOptionRefs(results);
   }
 
   // -------------------------------------------------------------------------
@@ -319,4 +339,47 @@ function toOptionRefs(
   source: 'kg' | 'draft',
 ): OptionRef[] {
   return entities.map((e) => ({ ...e, source }));
+}
+
+function shouldQueryKGForEntity(entity: EntityRef): boolean {
+  return !entity.isDraft && entity.uid >= 0;
+}
+
+function shouldQueryKGForPattern(gelQuery: string): boolean {
+  if (gelQuery.includes('\n')) {
+    return true;
+  }
+
+  const parts = gelQuery.split('>').map((s) => s.trim());
+  if (parts.length < 3) {
+    return true;
+  }
+
+  const [lh, , rh] = parts;
+  return !isNegativeAnchoredUid(lh) && !isNegativeAnchoredUid(rh);
+}
+
+function isNegativeAnchoredUid(part: string): boolean {
+  if (part.startsWith('?')) {
+    return false;
+  }
+
+  const parsed = parseInt(part, 10);
+  return !Number.isNaN(parsed) && parsed < 0;
+}
+
+function dedupeOptionRefs(options: OptionRef[]): OptionRef[] {
+  const seen = new Set<string>();
+  const deduped: OptionRef[] = [];
+
+  for (const option of options) {
+    const key = `${option.source}:${option.uid}`;
+    if (seen.has(key)) {
+      continue;
+    }
+    seen.add(key);
+    deduped.push(option);
+  }
+
+  return deduped;
 }

@@ -141,6 +141,24 @@ describe('SemanticQueryServiceImpl', () => {
       });
     });
 
+    it('should dedupe repeated candidates from the same source', async () => {
+      const delegate = createMockDelegate(() => [
+        entity(300, 'Centrifugal'),
+        entity(300, 'Centrifugal'),
+      ]);
+      const svc = new SemanticQueryServiceImpl(delegate);
+      const session = createSession();
+
+      const results = await svc.queryCandidates(
+        '?1 > 1726 > 500',
+        1,
+        session,
+      );
+
+      expect(results).toHaveLength(1);
+      expect(results[0]).toMatchObject({ uid: 300, source: 'kg' });
+    });
+
     it('should return empty draft overlay for multi-line GEL queries', async () => {
       const delegate = createMockDelegate(() => [
         entity(600, 'Centrifugal'),
@@ -178,6 +196,32 @@ describe('SemanticQueryServiceImpl', () => {
       );
 
       expect(results).toHaveLength(0);
+    });
+
+    it('should skip KG execution for anchored draft UIDs', async () => {
+      const executeGEL = jest.fn(async () => []);
+      const svc = new SemanticQueryServiceImpl({ executeGEL });
+      const session = createSession();
+      session.addFacts([
+        draftFact(
+          -1,
+          'Draft Pump',
+          REL_SPECIALIZATION,
+          'specialization',
+          100,
+          'Physical Object',
+        ),
+      ]);
+
+      const results = await svc.queryCandidates('-1 > 1146 > ?1', 1, session);
+
+      expect(executeGEL).not.toHaveBeenCalled();
+      expect(results).toHaveLength(1);
+      expect(results[0]).toMatchObject({
+        uid: 100,
+        name: 'Physical Object',
+        source: 'draft',
+      });
     });
   });
 
@@ -231,6 +275,35 @@ describe('SemanticQueryServiceImpl', () => {
         isDraft: true,
       });
     });
+
+    it('should not query KG for draft subjects', async () => {
+      const executeGEL = jest.fn(async () => []);
+      const svc = new SemanticQueryServiceImpl({ executeGEL });
+      const session = createSession();
+      session.addFacts([
+        draftFact(
+          -10,
+          'Draft Concept',
+          REL_SPECIALIZATION,
+          'specialization',
+          100,
+          'Pump',
+        ),
+      ]);
+
+      const results = await svc.directSupertypes(entity(-10, 'Draft Concept', true), {
+        frame: {} as ProcedureFrame,
+        draft: session,
+      });
+
+      expect(executeGEL).not.toHaveBeenCalled();
+      expect(results).toHaveLength(1);
+      expect(results[0]).toMatchObject({
+        uid: 100,
+        name: 'Pump',
+        source: 'draft',
+      });
+    });
   });
 
   // -------------------------------------------------------------------------
@@ -281,6 +354,38 @@ describe('SemanticQueryServiceImpl', () => {
         name: 'Drive Type',
         source: 'draft',
         isDraft: true,
+      });
+    });
+
+    it('should not query KG for draft conceptual subjects', async () => {
+      const executeGEL = jest.fn(async () => []);
+      const svc = new SemanticQueryServiceImpl({ executeGEL });
+      const session = createSession();
+      session.addFacts([
+        draftFact(
+          -20,
+          'Draft Pump',
+          REL_DISCRIMINATING_ASPECT,
+          'discriminating aspect',
+          -2,
+          'Drive Type',
+        ),
+      ]);
+
+      const results = await svc.discriminatingConceptualAspects(
+        entity(-20, 'Draft Pump', true),
+        {
+          frame: {} as ProcedureFrame,
+          draft: session,
+        },
+      );
+
+      expect(executeGEL).not.toHaveBeenCalled();
+      expect(results).toHaveLength(1);
+      expect(results[0]).toMatchObject({
+        uid: -2,
+        name: 'Drive Type',
+        source: 'draft',
       });
     });
   });

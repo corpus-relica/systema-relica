@@ -89,6 +89,225 @@ const STEP_C2: StepSpec = {
   fields: [],
 };
 
+const STEP_D1: StepSpec = {
+  id: 'd1',
+  label: 'Step D1',
+  description: 'First duplicate field step',
+  createPatterns: [],
+  fields: [
+    {
+      id: 'shared',
+      label: 'Shared',
+      required: true,
+      sources: [{ kind: 'context' }],
+    },
+  ],
+};
+
+const STEP_D2: StepSpec = {
+  id: 'd2',
+  label: 'Step D2',
+  description: 'Second duplicate field step',
+  createPatterns: [],
+  terminal: true,
+  fields: [
+    {
+      id: 'shared',
+      label: 'Shared Again',
+      required: true,
+      sources: [{ kind: 'context' }],
+    },
+  ],
+};
+
+const STEP_E1: StepSpec = {
+  id: 'e1',
+  label: 'Entity Step',
+  description: 'Creates the subject entity',
+  createPatterns: ['?subject 1146 ?supertype'],
+  fields: [
+    {
+      id: 'name',
+      label: 'Name',
+      required: true,
+      sources: [{ kind: 'context' }],
+    },
+    {
+      id: 'supertype',
+      label: 'Supertype',
+      required: true,
+      sources: [{ kind: 'context' }],
+    },
+  ],
+};
+
+const STEP_E2: StepSpec = {
+  id: 'e2',
+  label: 'Review',
+  description: 'Terminal review step',
+  createPatterns: [],
+  terminal: true,
+  fields: [],
+};
+
+const STEP_PARENT: StepSpec = {
+  id: 'p1',
+  label: 'Parent',
+  description: 'Push child',
+  terminal: true,
+  createPatterns: [],
+  fields: [
+    {
+      id: 'child',
+      label: 'Child',
+      required: false,
+      sources: [
+        {
+          kind: 'child-procedure',
+          procedureId: 'PROC_CHILD',
+          returnField: 'grandchild',
+        },
+      ],
+    },
+  ],
+};
+
+const STEP_CHILD: StepSpec = {
+  id: 'c1',
+  label: 'Child',
+  description: 'Push grandchild',
+  terminal: true,
+  createPatterns: [],
+  fields: [
+    {
+      id: 'grandchild',
+      label: 'Grandchild',
+      required: false,
+      sources: [
+        {
+          kind: 'child-procedure',
+          procedureId: 'PROC_GRANDCHILD',
+          returnField: 'name',
+        },
+      ],
+    },
+  ],
+};
+
+const STEP_GRANDCHILD: StepSpec = {
+  id: 'g1',
+  label: 'Grandchild',
+  description: 'Creates draft output',
+  terminal: true,
+  createPatterns: ['?subject 1146 ?supertype'],
+  fields: [
+    {
+      id: 'name',
+      label: 'Name',
+      required: true,
+      sources: [{ kind: 'context' }],
+    },
+    {
+      id: 'supertype',
+      label: 'Supertype',
+      required: true,
+      sources: [{ kind: 'context' }],
+    },
+  ],
+};
+
+const STEP_RETURN_PARENT: StepSpec = {
+  id: 'rp1',
+  label: 'Return Parent',
+  description: 'Invokes a multi-step child',
+  terminal: true,
+  createPatterns: [],
+  fields: [
+    {
+      id: 'result',
+      label: 'Result',
+      required: false,
+      sources: [
+        {
+          kind: 'child-procedure',
+          procedureId: 'PROC_MULTI_CHILD',
+          returnField: 'name',
+        },
+      ],
+    },
+  ],
+};
+
+const STEP_MULTI_CHILD_1: StepSpec = {
+  id: 'mc1',
+  label: 'Name',
+  description: 'Captures the child return value',
+  createPatterns: [],
+  fields: [
+    {
+      id: 'name',
+      label: 'Name',
+      required: true,
+      sources: [{ kind: 'context' }],
+    },
+  ],
+};
+
+const STEP_MULTI_CHILD_2: StepSpec = {
+  id: 'mc2',
+  label: 'Review',
+  description: 'Terminal child review',
+  terminal: true,
+  createPatterns: [],
+  fields: [],
+};
+
+const STEP_F1: StepSpec = {
+  id: 'f1',
+  label: 'Step F1',
+  description: 'First step',
+  createPatterns: [],
+  fields: [
+    {
+      id: 'first',
+      label: 'First',
+      required: true,
+      sources: [{ kind: 'context' }],
+    },
+  ],
+};
+
+const STEP_F2: StepSpec = {
+  id: 'f2',
+  label: 'Step F2',
+  description: 'Second step',
+  createPatterns: [],
+  fields: [
+    {
+      id: 'second',
+      label: 'Second',
+      required: true,
+      sources: [{ kind: 'context' }],
+    },
+  ],
+};
+
+const STEP_F3: StepSpec = {
+  id: 'f3',
+  label: 'Step F3',
+  description: 'Third step',
+  terminal: true,
+  createPatterns: [],
+  fields: [
+    {
+      id: 'third',
+      label: 'Third',
+      required: true,
+      sources: [{ kind: 'context' }],
+    },
+  ],
+};
+
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
@@ -111,7 +330,15 @@ function createRuntime(registry?: ProcedureRegistry): ModellingRuntime {
     new ProcedureRegistry()
       .register('PROC_A', [STEP_A1, STEP_A2])
       .register('PROC_B', [STEP_B1])
-      .register('PROC_C', [STEP_C1, STEP_C2]);
+      .register('PROC_C', [STEP_C1, STEP_C2])
+      .register('PROC_D', [STEP_D1, STEP_D2])
+      .register('PROC_E', [STEP_E1, STEP_E2])
+      .register('PROC_PARENT', [STEP_PARENT])
+      .register('PROC_CHILD', [STEP_CHILD])
+      .register('PROC_GRANDCHILD', [STEP_GRANDCHILD])
+      .register('PROC_RETURN_PARENT', [STEP_RETURN_PARENT])
+      .register('PROC_MULTI_CHILD', [STEP_MULTI_CHILD_1, STEP_MULTI_CHILD_2])
+      .register('PROC_F', [STEP_F1, STEP_F2, STEP_F3]);
   return new ModellingRuntime(
     reg,
     new NullStepContextResolver(),
@@ -240,6 +467,20 @@ describe('ModellingRuntime', () => {
       const vm = await runtime.apply(sessionId, { type: 'NEXT' });
       expect(vm.status).toBe('pending-commit');
     });
+
+    it('should not leak same-id field values into later steps', async () => {
+      const { sessionId } = await runtime.init('PROC_D');
+      await runtime.apply(sessionId, {
+        type: 'SET_FIELD',
+        fieldId: 'shared',
+        value: 'Step 1 value',
+      });
+      await runtime.apply(sessionId, { type: 'NEXT' });
+
+      const vm = await runtime.apply(sessionId, { type: 'NEXT' });
+      expect(vm.activeFrame.currentStepId).toBe('d2');
+      expect(vm.validationIssues[0].code).toBe('REQUIRED_FIELD_MISSING');
+    });
   });
 
   // -------------------------------------------------------------------------
@@ -358,6 +599,33 @@ describe('ModellingRuntime', () => {
       const vmCommit = await runtime.apply(sessionId, { type: 'NEXT' });
       expect(vmCommit.status).toBe('pending-commit');
     });
+
+    it('should return values authored on an earlier child step', async () => {
+      const { sessionId: multiSessionId } =
+        await runtime.init('PROC_RETURN_PARENT');
+
+      await runtime.apply(multiSessionId, {
+        type: 'PUSH_CHILD',
+        fieldId: 'result',
+        procedureId: 'PROC_MULTI_CHILD',
+      });
+      await runtime.apply(multiSessionId, {
+        type: 'SET_FIELD',
+        fieldId: 'name',
+        value: 'Returned Name',
+      });
+      await runtime.apply(multiSessionId, { type: 'NEXT' });
+
+      const vmAfterReturn = await runtime.apply(multiSessionId, {
+        type: 'NEXT',
+      });
+      expect(vmAfterReturn.stack).toHaveLength(1);
+
+      const vmPendingCommit = await runtime.apply(multiSessionId, {
+        type: 'NEXT',
+      });
+      expect(vmPendingCommit.status).toBe('pending-commit');
+    });
   });
 
   // -------------------------------------------------------------------------
@@ -403,6 +671,94 @@ describe('ModellingRuntime', () => {
       const vm = await runtime.apply(sessionId, { type: 'BACK' });
       expect(vm.stack).toHaveLength(1);
       expect(vm.activeFrame.procedureId).toBe('PROC_A');
+    });
+
+    it('should preserve draft entities still referenced by step state on BACK', async () => {
+      const { sessionId } = await runtime.init('PROC_E');
+      await runtime.apply(sessionId, {
+        type: 'SET_FIELD',
+        fieldId: 'name',
+        value: 'Centrifugal Pump',
+      });
+      await runtime.apply(sessionId, {
+        type: 'SET_FIELD',
+        fieldId: 'supertype',
+        value: makeEntityRef(730044, 'Physical Object'),
+      });
+
+      const vmAfterNext = await runtime.apply(sessionId, { type: 'NEXT' });
+      expect(vmAfterNext.draftEntities).toHaveLength(1);
+      expect(vmAfterNext.draftFacts).toHaveLength(1);
+
+      const vmAfterBack = await runtime.apply(sessionId, { type: 'BACK' });
+      expect(vmAfterBack.activeFrame.currentStepId).toBe('e1');
+      expect(vmAfterBack.draftFacts).toHaveLength(0);
+      expect(vmAfterBack.draftEntities).toHaveLength(1);
+    });
+
+    it('should invalidate grandchild draft output when discarding a child frame', async () => {
+      const { sessionId } = await runtime.init('PROC_PARENT');
+      await runtime.apply(sessionId, {
+        type: 'PUSH_CHILD',
+        fieldId: 'child',
+        procedureId: 'PROC_CHILD',
+      });
+      await runtime.apply(sessionId, {
+        type: 'PUSH_CHILD',
+        fieldId: 'grandchild',
+        procedureId: 'PROC_GRANDCHILD',
+        seedContext: {
+          supertype: makeEntityRef(790229, 'aspect'),
+        },
+      });
+      await runtime.apply(sessionId, {
+        type: 'SET_FIELD',
+        fieldId: 'name',
+        value: 'Drive Type',
+      });
+      const vmAfterGrandchild = await runtime.apply(sessionId, {
+        type: 'NEXT',
+      });
+      expect(vmAfterGrandchild.draftEntities).toHaveLength(1);
+      expect(vmAfterGrandchild.stack).toHaveLength(2);
+
+      const vmAfterDiscardChild = await runtime.apply(sessionId, {
+        type: 'BACK',
+      });
+      expect(vmAfterDiscardChild.stack).toHaveLength(1);
+      expect(vmAfterDiscardChild.draftEntities).toHaveLength(0);
+      expect(vmAfterDiscardChild.draftFacts).toHaveLength(0);
+    });
+
+    it('should clear later-step plain values when backing up', async () => {
+      const { sessionId } = await runtime.init('PROC_F');
+      await runtime.apply(sessionId, {
+        type: 'SET_FIELD',
+        fieldId: 'first',
+        value: 'one',
+      });
+      await runtime.apply(sessionId, { type: 'NEXT' });
+      await runtime.apply(sessionId, {
+        type: 'SET_FIELD',
+        fieldId: 'second',
+        value: 'two',
+      });
+      await runtime.apply(sessionId, { type: 'NEXT' });
+      await runtime.apply(sessionId, {
+        type: 'SET_FIELD',
+        fieldId: 'third',
+        value: 'three',
+      });
+
+      const vmAfterBack = await runtime.apply(sessionId, { type: 'BACK' });
+      expect(vmAfterBack.activeFrame.currentStepId).toBe('f2');
+
+      await runtime.apply(sessionId, { type: 'NEXT' });
+      const vmAtStepThree = await runtime.apply(sessionId, { type: 'NEXT' });
+      expect(vmAtStepThree.activeFrame.currentStepId).toBe('f3');
+      expect(vmAtStepThree.validationIssues[0].code).toBe(
+        'REQUIRED_FIELD_MISSING',
+      );
     });
   });
 

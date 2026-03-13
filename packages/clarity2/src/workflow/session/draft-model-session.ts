@@ -117,7 +117,11 @@ export class DraftModelSession implements IDraftModelSession {
    * each given stepId, and remove any draft entities referenced only by
    * those facts.
    */
-  invalidateSteps(frameId: string, stepIds: string[]): void {
+  invalidateSteps(
+    frameId: string,
+    stepIds: string[],
+    preservedDraftUids: Set<number> = new Set(),
+  ): void {
     const prefixes = stepIds.map((sid) => `${frameId}:${sid}:`);
     const removedEntityUids = new Set<number>();
 
@@ -133,6 +137,7 @@ export class DraftModelSession implements IDraftModelSession {
     // Only remove entities that are no longer referenced by any remaining fact
     for (const uid of removedEntityUids) {
       if (uid >= 0) continue; // only draft UIDs (negative)
+      if (preservedDraftUids.has(uid)) continue;
       const stillReferenced = Array.from(this._facts.values()).some(
         (f) => f.lh_object_uid === uid || f.rh_object_uid === uid,
       );

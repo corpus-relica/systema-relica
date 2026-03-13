@@ -1,4 +1,5 @@
 import { evaluateCreatePatterns } from '../session/create-pattern-evaluator';
+import { getFieldValue, setFieldValue } from '../session/frame-state';
 import type { StepSpec, EntityRef, DraftFact } from '@relica/types';
 import type {
   ProcedureFrame,
@@ -56,6 +57,9 @@ function makeDraftModelSession(): DraftModelSession & {
       for (const [k, f] of facts) {
         if (f.createdByFrameId === frameId) facts.delete(k);
       }
+    },
+    invalidateSteps(_frameId, _stepIds, _preservedDraftUids) {
+      // Not needed for create-pattern evaluation unit tests
     },
     getFactsBySubject(uid) {
       return Array.from(facts.values()).filter(
@@ -199,7 +203,7 @@ describe('evaluateCreatePatterns', () => {
       evaluateCreatePatterns(step, frame, session);
 
       // Field should be promoted to EntityRef
-      const promoted = frame.fieldValues['qualitative-aspect'].value;
+      const promoted = getFieldValue(frame, 'qualitative-aspect')!.value;
       expect(typeof promoted).toBe('object');
       expect((promoted as EntityRef).uid).toBeLessThan(0);
       expect((promoted as EntityRef).name).toBe('Magnetic Drive');
@@ -326,9 +330,9 @@ describe('evaluateCreatePatterns', () => {
       expect(session.draftFacts[0].draftId).toBe('frame-abc:step-3:0');
 
       // Re-evaluate with different RH value (user changed selection)
-      frame.fieldValues['conceptual-aspect'] = {
+      setFieldValue(frame, 'conceptual-aspect', {
         value: { uid: 200, name: 'Aspect B', isDraft: false },
-      };
+      });
       evaluateCreatePatterns(step, frame, session);
 
       // Should still be 1 fact (upserted, not duplicated)
@@ -355,7 +359,7 @@ describe('evaluateCreatePatterns', () => {
       evaluateCreatePatterns(step, frame, session);
 
       // Text field promoted
-      const promoted = frame.fieldValues['conceptual-aspect']
+      const promoted = getFieldValue(frame, 'conceptual-aspect')!
         .value as EntityRef;
       expect(promoted.uid).toBeLessThan(0);
       expect(promoted.isDraft).toBe(true);

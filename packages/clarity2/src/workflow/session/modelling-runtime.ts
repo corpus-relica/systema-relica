@@ -1,6 +1,8 @@
+import { randomUUID } from 'crypto';
 import type { Fact } from '@relica/types';
 import type { SessionEvent } from '@relica/websocket-contracts';
 import type { StepSpec, StepViewModel } from '@relica/types';
+import { Statechart } from '@scion-scxml/core';
 import type {
   ModellingRuntime as IModellingRuntime,
   StepContextResolver,
@@ -14,16 +16,14 @@ import {
   createSessionMachineFactory,
   SessionContext,
 } from './session-machine';
-
-// eslint-disable-next-line @typescript-eslint/no-var-requires
-const scion = require('@scion-scxml/core');
+import { setFieldValue } from './frame-state';
 
 // ---------------------------------------------------------------------------
 // Active session record
 // ---------------------------------------------------------------------------
 
 interface ActiveSession {
-  sc: any; // SCION Statechart instance
+  sc: Statechart; // SCION Statechart instance
   ctx: SessionContext;
 }
 
@@ -64,7 +64,7 @@ export class ModellingRuntime implements IModellingRuntime {
 
     const draftModel = new DraftModelSession();
     const rootFrame: ProcedureFrame = {
-      frameId: require('crypto').randomUUID(),
+      frameId: randomUUID(),
       procedureId,
       currentStepId: steps[0].id,
       fieldValues: {},
@@ -80,7 +80,7 @@ export class ModellingRuntime implements IModellingRuntime {
     if (initialContext) {
       for (const [fieldId, value] of Object.entries(initialContext)) {
         if (fieldId === 'subject') continue; // handled above as frame.subject
-        rootFrame.fieldValues[fieldId] = { value };
+        setFieldValue(rootFrame, fieldId, { value }, steps[0].id);
       }
     }
 
@@ -93,7 +93,7 @@ export class ModellingRuntime implements IModellingRuntime {
     };
 
     const modelFactory = createSessionMachineFactory(ctx);
-    const sc = new scion.Statechart(modelFactory);
+    const sc = new Statechart(modelFactory);
     sc.start();
 
     const sessionId = draftModel.sessionId;
@@ -123,6 +123,15 @@ export class ModellingRuntime implements IModellingRuntime {
   }
 
   // -------------------------------------------------------------------------
+  // getDraftFacts
+  // -------------------------------------------------------------------------
+
+  async getDraftFacts(sessionId: string): Promise<Fact[]> {
+    const session = this.getSession(sessionId);
+    return session.ctx.draftModel.draftFacts as unknown as Fact[];
+  }
+
+  // -------------------------------------------------------------------------
   // commit
   // -------------------------------------------------------------------------
 
@@ -135,7 +144,7 @@ export class ModellingRuntime implements IModellingRuntime {
     const { sc, ctx } = session;
 
     // Transition to committed state
-    sc.gen({ name: 'COMMIT' });
+    sc.gen('COMMIT');
 
     // The draft facts are the source of truth for what to persist
     const draftFacts = ctx.draftModel.draftFacts;
@@ -155,7 +164,7 @@ export class ModellingRuntime implements IModellingRuntime {
 
   abort(sessionId: string): void {
     const session = this.getSession(sessionId);
-    session.sc.gen({ name: 'ABORT' });
+    session.sc.gen('ABORT');
     this.sessions.delete(sessionId);
   }
 

@@ -77,12 +77,9 @@ export class SessionHandlers {
         message,
       ) as SessionCommitRequest;
 
-      // Get draft facts from the runtime (cleans up session internally)
-      const draftFacts = await this.runtime.commit(
-        sessionId,
-        collectionUid,
-        collectionName,
-      );
+      // Snapshot draft facts first. The runtime session stays alive until
+      // persistence succeeds so the user can recover from commit failures.
+      const draftFacts = await this.runtime.getDraftFacts(sessionId);
 
       // Remap negative draft UIDs to 1-99 range (Archivist placeholder range)
       const uidMap = new Map<number, number>();
@@ -116,6 +113,12 @@ export class SessionHandlers {
       }));
 
       const result = await this.archivistService.createFactBatch(factsToCreate);
+
+      await this.runtime.commit(
+        sessionId,
+        collectionUid,
+        collectionName,
+      );
 
       return {
         sessionId,

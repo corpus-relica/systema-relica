@@ -18,6 +18,7 @@ import type {
   ResolvedField,
   EntityRef,
   FieldSourceSpec,
+  OptionRef,
 } from "@relica/types";
 import { useFactSearchUIFunctions } from "../../../hooks/useFactSearchUIFunctions";
 import { portalSocket } from "../../../socket";
@@ -27,7 +28,7 @@ const SEARCH_DEBOUNCE_MS = 400;
 
 interface FieldRendererProps {
   field: ResolvedField;
-  onSetField: (fieldId: string, value: EntityRef | string) => void;
+  onSetField: (fieldId: string, value: EntityRef | string | null) => void;
   onPushChild: (fieldId: string, procedureId: string) => void;
 }
 
@@ -48,6 +49,8 @@ const getChildProcedureSource = (sources: FieldSourceSpec[]) =>
 interface KGCandidate {
   uid: number;
   name: string;
+  isDraft?: boolean;
+  derivedFrom?: EntityRef[];
   /** The fact row that produced this candidate — used for captureFields */
   _fact?: any;
 }
@@ -102,7 +105,7 @@ export const FieldRenderer: React.FC<FieldRendererProps> = ({
             label={currentEntityRef.name}
             variant="outlined"
             size="small"
-            onDelete={() => onSetField(spec.id, "")}
+            onDelete={() => onSetField(spec.id, null)}
           />
           {currentEntityRef.isDraft && (
             <Chip
@@ -134,9 +137,7 @@ export const FieldRenderer: React.FC<FieldRendererProps> = ({
           gelQuery={kgSource.gelQuery}
           matchVar={kgSource.matchVar}
           captureFields={kgSource.captureFields}
-          draftCandidates={field.candidates.filter(
-            (c) => c.source === "draft",
-          )}
+          sessionCandidates={field.candidates}
           onSelect={(entity) => {
             onSetField(spec.id, {
               uid: entity.uid,
@@ -144,18 +145,30 @@ export const FieldRenderer: React.FC<FieldRendererProps> = ({
               isDraft: entity.isDraft ?? false,
             });
             // Auto-populate companion fields from the matched fact
-            if (kgSource.captureFields && entity._fact) {
+            if (kgSource.captureFields) {
+              const derivedSource =
+                !entity._fact && entity.derivedFrom && entity.derivedFrom.length > 0
+                  ? entity.derivedFrom[entity.derivedFrom.length - 1]
+                  : null;
               for (const [targetFieldId, factPart] of Object.entries(
                 kgSource.captureFields,
               )) {
-                const fact = entity._fact;
-                const uid = fact[`${factPart}_uid`];
-                const name = fact[`${factPart}_name`];
-                if (uid != null && name) {
+                if (entity._fact) {
+                  const fact = entity._fact;
+                  const uid = fact[`${factPart}_uid`];
+                  const name = fact[`${factPart}_name`];
+                  if (uid != null && name) {
+                    onSetField(targetFieldId, {
+                      uid,
+                      name,
+                      isDraft: false,
+                    });
+                  }
+                } else if (derivedSource) {
                   onSetField(targetFieldId, {
-                    uid,
-                    name,
-                    isDraft: false,
+                    uid: derivedSource.uid,
+                    name: derivedSource.name,
+                    isDraft: derivedSource.isDraft,
                   });
                 }
               }
@@ -204,9 +217,13 @@ export const FieldRenderer: React.FC<FieldRendererProps> = ({
 const ContextField: React.FC<{
   fieldId: string;
   currentValue: string;
-  onSetField: (fieldId: string, value: string) => void;
+  onSetField: (fieldId: string, value: string | null) => void;
 }> = ({ fieldId, currentValue, onSetField }) => {
   const [localValue, setLocalValue] = useState(currentValue);
+
+  useEffect(() => {
+    setLocalValue(currentValue);
+  }, [currentValue]);
 
   return (
     <TextField
@@ -215,7 +232,10 @@ const ContextField: React.FC<{
       onChange={(e) => setLocalValue(e.target.value)}
       onBlur={() => {
         if (localValue !== currentValue) {
-          onSetField(fieldId, localValue);
+          onSetField(
+            fieldId,
+            localValue.trim() === "" ? null : localValue,
+          );
         }
       }}
       fullWidth
@@ -231,11 +251,11 @@ const KGSearchField: React.FC<{
   gelQuery: string;
   matchVar: number;
   captureFields?: Record<string, "lh_object" | "rh_object">;
-  draftCandidates?: Array<{ uid: number; name: string }>;
-  onSelect: (entity: KGCandidate & { isDraft?: boolean }) => void;
+  sessionCandidates?: OptionRef[];
+  onSelect: (entity: KGCandidate) => void;
   childProcSource?: ReturnType<typeof getChildProcedureSource>;
   onPushChild?: () => void;
-}> = ({ gelQuery, matchVar, captureFields, draftCandidates, onSelect, onPushChild }) => {
+}> = ({ gelQuery, matchVar, captureFields: _captureFields, sessionCandidates, onSelect, onPushChild }) => {
   const { executeQuery } = useFactSearchUIFunctions(portalSocket);
   const executeQueryRef = useRef(executeQuery);
   executeQueryRef.current = executeQuery;
@@ -380,37 +400,52 @@ const KGSearchField: React.FC<{
           overflow: "auto",
         }}
       >
-        {/* Draft entities from this session */}
-        {draftCandidates && draftCandidates.length > 0 && (
+        {/* Session-context candidates from backend resolver */}
+        {sessionCandidates && sessionCandidates.length > 0 && (
           <>
             <Typography
               variant="caption"
               color="text.secondary"
               sx={{ px: 1.5, pt: 1, pb: 0, display: "block" }}
             >
-              Draft (this session)
+              In Session Context
             </Typography>
             <List dense disablePadding>
-              {draftCandidates.map((c) => (
+              {sessionCandidates.map((c) => (
                 <ListItemButton
-                  key={c.uid}
-                  onClick={() => onSelect({ ...c, isDraft: true })}
-                  sx={{ bgcolor: "action.hover" }}
+                  key={`${c.source}:${c.uid}`}
+                  onClick={() =>
+                    onSelect({
+                      uid: c.uid,
+                      name: c.name,
+                      isDraft: c.isDraft,
+                      derivedFrom: c.derivedFrom,
+                    })
+                  }
+                  sx={c.source === "draft" ? { bgcolor: "action.hover" } : undefined}
                 >
                   <ListItemText
                     primary={c.name}
-                    secondary={`Draft UID: ${c.uid}`}
+                    secondary={
+                      c.source === "draft"
+                        ? `Draft UID: ${c.uid}`
+                        : `UID: ${c.uid}`
+                    }
                     secondaryTypographyProps={{
                       variant: "caption",
                       color: "text.secondary",
                     }}
                   />
                   <Chip
-                    label="Draft"
+                    label={c.source === "draft" ? "Draft" : "KG"}
                     size="small"
                     sx={{
-                      bgcolor: "warning.light",
-                      color: "warning.contrastText",
+                      bgcolor:
+                        c.source === "draft" ? "warning.light" : "info.light",
+                      color:
+                        c.source === "draft"
+                          ? "warning.contrastText"
+                          : "info.contrastText",
                       height: 20,
                       fontSize: "0.7rem",
                       ml: 1,

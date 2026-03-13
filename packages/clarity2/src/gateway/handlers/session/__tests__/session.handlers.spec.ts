@@ -270,6 +270,53 @@ describe('SessionHandlers', () => {
       // createFactBatch was called (may have 0 facts if createPatterns are empty in test fixtures)
       expect(archivistService.createFactBatch).toHaveBeenCalled();
     });
+
+    it('keeps the session alive when persistence fails', async () => {
+      archivistService.createFactBatch.mockRejectedValueOnce(
+        new Error('persist failed'),
+      );
+
+      const init = (await handlers.handleSessionInit(fakeClient, {
+        procedureId: 'define-kind',
+      })) as { sessionId: string; viewModel: StepViewModel };
+
+      await handlers.handleSessionEvent(fakeClient, {
+        sessionId: init.sessionId,
+        event: { type: 'SET_FIELD', fieldId: 'name', value: 'TestWidget' },
+      });
+      await handlers.handleSessionEvent(fakeClient, {
+        sessionId: init.sessionId,
+        event: { type: 'NEXT' },
+      });
+      await handlers.handleSessionEvent(fakeClient, {
+        sessionId: init.sessionId,
+        event: {
+          type: 'SET_FIELD',
+          fieldId: 'supertype',
+          value: { uid: 730044, name: 'Physical Object', isDraft: false },
+        },
+      });
+      await handlers.handleSessionEvent(fakeClient, {
+        sessionId: init.sessionId,
+        event: { type: 'NEXT' },
+      });
+
+      const failedCommit = await handlers.handleSessionCommit(fakeClient, {
+        sessionId: init.sessionId,
+        collectionUid: 500001,
+        collectionName: 'Test Collection',
+      });
+      expect(failedCommit).toHaveProperty('error');
+
+      const followUp = await handlers.handleSessionEvent(fakeClient, {
+        sessionId: init.sessionId,
+        event: { type: 'BACK' },
+      });
+      expect(followUp).not.toHaveProperty('error');
+      expect(
+        (followUp as { viewModel: StepViewModel }).viewModel.currentStep.id,
+      ).toBe('step-2');
+    });
   });
 
   // -------------------------------------------------------------------------
