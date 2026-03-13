@@ -38,6 +38,7 @@ export class NullStepContextResolver implements StepContextResolver {
       currentStep: step,
       resolvedFields: [],
       isTerminalStep: step.terminal ?? false,
+      isFirstStepOfRoot: false,
       draftFacts: session.draftFacts,
       draftEntities: session.draftEntities,
       validationIssues:
