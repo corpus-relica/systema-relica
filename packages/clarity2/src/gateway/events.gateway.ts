@@ -15,6 +15,7 @@ import { DefinitionReadHandlers } from "./handlers/definition/read.handlers";
 import { DefinitionWriteHandlers } from "./handlers/definition/write.handlers";
 import { UtilityHandlers } from "./handlers/utility.handlers";
 import { WorkflowHandlers } from "./handlers/workflow/workflow.handlers";
+import { SessionHandlers } from "./handlers/session/session.handlers";
 
 /**
  * Main WebSocket Gateway for Clarity2
@@ -36,6 +37,7 @@ export class EventsGateway
     private readonly writeHandlers: DefinitionWriteHandlers,
     private readonly utilityHandlers: UtilityHandlers,
     private readonly workflowHandlers: WorkflowHandlers,
+    private readonly sessionHandlers: SessionHandlers,
   ) {}
 
   afterInit(server: Server) {
@@ -211,5 +213,27 @@ export class EventsGateway
   @SubscribeMessage(ClarityActions.WORKFLOW_BRANCH)
   async workflowBranch(client: Socket, message: any) {
     return this.workflowHandlers.handleWorkflowBranch(client, message);
+  }
+
+  // ==================== SESSION OPERATIONS (SCION.core) ====================
+
+  @SubscribeMessage(ClarityActions.SESSION_INIT)
+  async sessionInit(client: Socket, message: any) {
+    return this.sessionHandlers.handleSessionInit(client, message);
+  }
+
+  @SubscribeMessage(ClarityActions.SESSION_EVENT)
+  async sessionEvent(client: Socket, message: any) {
+    return this.sessionHandlers.handleSessionEvent(client, message);
+  }
+
+  @SubscribeMessage(ClarityActions.SESSION_COMMIT)
+  async sessionCommit(client: Socket, message: any) {
+    return this.sessionHandlers.handleSessionCommit(client, message);
+  }
+
+  @SubscribeMessage(ClarityActions.SESSION_ABORT)
+  async sessionAbort(client: Socket, message: any) {
+    return this.sessionHandlers.handleSessionAbort(client, message);
   }
 }

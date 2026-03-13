@@ -156,6 +156,8 @@ export interface SessionInitRequest {
   procedureId: string;
   /** Optional seed context — pre-fills fields before first step renders */
   initialContext?: Record<string, EntityRef | string>;
+  /** Collection scope for KG queries — filters results to user-visible collections */
+  visibleCollections?: number[];
 }
 
 export interface SessionInitResponse {

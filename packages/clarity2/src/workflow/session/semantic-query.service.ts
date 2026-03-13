@@ -24,6 +24,7 @@ export interface KGQueryDelegate {
   executeGEL(
     patterns: string[],
     matchVar: number,
+    visibleCollections?: number[],
   ): Promise<EntityRef[]>;
 }
 
@@ -50,7 +51,10 @@ const REL_QUALIFICATION_OF = 1726;
  * singleton with the KGQueryDelegate injected by the gateway adapter.
  */
 export class SemanticQueryServiceImpl implements ISemanticQueryService {
-  constructor(private readonly kgDelegate: KGQueryDelegate) {}
+  constructor(
+    private readonly kgDelegate: KGQueryDelegate,
+    private readonly visibleCollections: number[] = [],
+  ) {}
 
   // -------------------------------------------------------------------------
   // Generic fallback (used by StepContextResolver for `knowledge-graph` sources)
@@ -65,6 +69,7 @@ export class SemanticQueryServiceImpl implements ISemanticQueryService {
     const kgResults = await this.kgDelegate.executeGEL(
       [gelQuery],
       matchVar,
+      this.visibleCollections,
     );
     const kgOptions = toOptionRefs(kgResults, 'kg');
 
@@ -87,7 +92,7 @@ export class SemanticQueryServiceImpl implements ISemanticQueryService {
     scope: QueryScope,
   ): Promise<OptionRef[]> {
     const pattern = `${subject.uid} > ${REL_SPECIALIZATION} > ?1`;
-    const kgResults = await this.kgDelegate.executeGEL([pattern], 1);
+    const kgResults = await this.kgDelegate.executeGEL([pattern], 1, this.visibleCollections);
     const kgOptions = toOptionRefs(kgResults, 'kg');
 
     // Draft overlay: find 1146 facts where lh_object_uid matches subject
@@ -110,7 +115,7 @@ export class SemanticQueryServiceImpl implements ISemanticQueryService {
     scope: QueryScope,
   ): Promise<OptionRef[]> {
     const pattern = `${subject.uid} > ${REL_DISCRIMINATING_ASPECT} > ?1`;
-    const kgResults = await this.kgDelegate.executeGEL([pattern], 1);
+    const kgResults = await this.kgDelegate.executeGEL([pattern], 1, this.visibleCollections);
     const kgOptions = toOptionRefs(kgResults, 'kg');
 
     // Draft overlay: 5652 facts where lh_object_uid is the subject
@@ -155,7 +160,7 @@ export class SemanticQueryServiceImpl implements ISemanticQueryService {
     const results: OptionRef[] = [];
     for (const conceptualAspect of allConceptualAspects) {
       const pattern = `?1 > ${REL_QUALIFICATION_OF} > ${conceptualAspect.uid}`;
-      const kgResults = await this.kgDelegate.executeGEL([pattern], 1);
+      const kgResults = await this.kgDelegate.executeGEL([pattern], 1, this.visibleCollections);
       const kgOptions = toOptionRefs(kgResults, 'kg').map((opt) => ({
         ...opt,
         derivedFrom: [
