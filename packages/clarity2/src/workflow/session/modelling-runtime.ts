@@ -71,9 +71,15 @@ export class ModellingRuntime implements IModellingRuntime {
       validationIssues: [],
     };
 
-    // Pre-populate from initial context
+    // Extract subject from initial context if provided
+    if (initialContext?.['subject']) {
+      rootFrame.subject = initialContext['subject'] as EntityRef;
+    }
+
+    // Pre-populate field values from initial context
     if (initialContext) {
       for (const [fieldId, value] of Object.entries(initialContext)) {
+        if (fieldId === 'subject') continue; // handled above as frame.subject
         rootFrame.fieldValues[fieldId] = { value };
       }
     }

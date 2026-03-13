@@ -78,19 +78,26 @@ export interface ProcedureFrame {
     parentFrameId: string;
     returnTargetFieldId: string;
   };
-
-  /** The entity this frame is defining/editing */
-  subject?: EntityRef;
-
   /**
-   * Context passed from parent when this frame was invoked as a child.
-   * The resolver uses parentSubject to scope semantic queries
-   * (e.g. find discriminating conceptual aspects for the parent entity's supertype).
+   * The entity this frame is defining or editing.
+   *
+   * Set on root frames by `ModellingRuntime.init()` from initialContext,
+   * and on child frames by the PUSH_CHILD handler from seedContext.
+   * Used by StepContextResolver to scope semantic queries (e.g. "find
+   * supertypes of *this* entity").
+   */
+  subject?: EntityRef;
+  /**
+   * Context passed from the parent when this frame was invoked as a child.
+   *
+   * `parentSubject` is the parent frame's subject — needed for scoped
+   * semantic queries in child procedures (e.g. finding discriminating
+   * conceptual aspects for the parent's supertype axes).
    */
   invocation?: {
     /** Which parent field triggered this child procedure */
     invokedFromFieldId?: string;
-    /** The parent frame's subject — needed for scoped semantic queries */
+    /** The parent frame's subject entity */
     parentSubject?: EntityRef;
   };
 }
