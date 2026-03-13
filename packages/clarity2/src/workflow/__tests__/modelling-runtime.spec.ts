@@ -99,6 +99,10 @@ function makeEntityRef(uid: number, name: string): EntityRef {
 
 const nullQueryService: SemanticQueryService = {
   queryCandidates: async () => [],
+  directSupertypes: async () => [],
+  discriminatingConceptualAspects: async () => [],
+  qualifyingAspectsForSupertypeAxes: async () => [],
+  candidateConceptualAspectsForNewQualification: async () => [],
 };
 
 function createRuntime(registry?: ProcedureRegistry): ModellingRuntime {

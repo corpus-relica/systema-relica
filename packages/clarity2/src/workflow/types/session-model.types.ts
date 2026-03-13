@@ -13,6 +13,7 @@ import type {
   EntityRef,
   DraftEntity,
   DraftFact,
+  OptionRef,
   ValidationIssue,
   StepSpec,
   StepViewModel,
@@ -77,6 +78,21 @@ export interface ProcedureFrame {
     parentFrameId: string;
     returnTargetFieldId: string;
   };
+
+  /** The entity this frame is defining/editing */
+  subject?: EntityRef;
+
+  /**
+   * Context passed from parent when this frame was invoked as a child.
+   * The resolver uses parentSubject to scope semantic queries
+   * (e.g. find discriminating conceptual aspects for the parent entity's supertype).
+   */
+  invocation?: {
+    /** Which parent field triggered this child procedure */
+    invokedFromFieldId?: string;
+    /** The parent frame's subject — needed for scoped semantic queries */
+    parentSubject?: EntityRef;
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -116,6 +132,18 @@ export interface DraftModelSession {
 }
 
 // ---------------------------------------------------------------------------
+// QueryScope
+// ---------------------------------------------------------------------------
+
+/**
+ * Bundles the frame and draft context needed by semantic query methods.
+ */
+export interface QueryScope {
+  frame: ProcedureFrame;
+  draft: DraftModelSession;
+}
+
+// ---------------------------------------------------------------------------
 // SemanticQueryService
 // ---------------------------------------------------------------------------
 
@@ -124,20 +152,66 @@ export interface DraftModelSession {
  *
  * When resolving candidates for a field, the query service:
  *   1. Runs the GEL query against the knowledge graph
- *   2. Queries the DraftModelSession for matching draft entities
- *   3. Merges both result sets, with draft entities marked via isDraft
+ *   2. Queries the DraftModelSession for matching draft entities/facts
+ *   3. Merges both result sets with provenance (source: 'kg' | 'draft')
  *
- * This ensures that entities defined in a parent or sibling frame are
- * available as candidates in child frames.
+ * Draft entities use negative temp UIDs (from DraftModelSession.allocateUid)
+ * so they never collide with positive KG UIDs — no dedup logic needed.
  *
- * Implemented by #554.
+ * The generic `queryCandidates` is the fallback used by StepContextResolver
+ * for standard `knowledge-graph` field sources. The purpose-specific methods
+ * encode semantic intent for multi-hop queries used by the DNKPO flow and
+ * external callers (adapter #555, tests).
  */
 export interface SemanticQueryService {
+  /**
+   * Generic fallback: run a GEL query against KG, merge with draft
+   * entities matching the same semantic type.
+   */
   queryCandidates(
     gelQuery: string,
     matchVar: number,
     session: DraftModelSession,
-  ): Promise<EntityRef[]>;
+  ): Promise<OptionRef[]>;
+
+  /**
+   * Find direct supertypes of a subject (1146 facts).
+   * Merges draft + KG.
+   */
+  directSupertypes(
+    subject: EntityRef,
+    scope: QueryScope,
+  ): Promise<OptionRef[]>;
+
+  /**
+   * Find discriminating conceptual aspects for a subject (5652 facts).
+   * Checks draft first, then KG.
+   */
+  discriminatingConceptualAspects(
+    subject: EntityRef,
+    scope: QueryScope,
+  ): Promise<OptionRef[]>;
+
+  /**
+   * Find qualitative aspects that qualify any of the subject's supertype's
+   * discriminating conceptual aspects. Multi-hop query:
+   *   subject → 1146 → supertype → 5652 → conceptual aspects → 1726 → qualitative aspects
+   * All hops merge draft + KG.
+   */
+  qualifyingAspectsForSupertypeAxes(
+    subject: EntityRef,
+    scope: QueryScope,
+  ): Promise<OptionRef[]>;
+
+  /**
+   * Find conceptual aspects eligible for 1726 qualification by a new
+   * qualitative aspect being defined in a child procedure.
+   * Uses frame.invocation.parentSubject to find the parent's supertype axes.
+   */
+  candidateConceptualAspectsForNewQualification(
+    frame: ProcedureFrame,
+    scope: QueryScope,
+  ): Promise<OptionRef[]>;
 }
 
 // ---------------------------------------------------------------------------
