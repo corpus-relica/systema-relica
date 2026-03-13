@@ -108,7 +108,7 @@ function resolveVariable(
 
   // ── Regular variable → fieldValues ──
   const fv = frame.fieldValues[varName]?.value;
-  if (fv == null) return null;
+  if (fv == null || fv === '') return null;
 
   if (typeof fv === 'string') {
     // Text value → allocate draft UID, create DraftEntity
@@ -128,8 +128,9 @@ function resolveVariable(
     return { uid, name: fv };
   }
 
-  // EntityRef
+  // EntityRef — reject empty/zero refs (from cleared fields)
   const entityRef = fv as EntityRef;
+  if (!entityRef.name || entityRef.uid === 0) return null;
   return { uid: entityRef.uid, name: entityRef.name };
 }
 
