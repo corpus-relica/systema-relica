@@ -56,6 +56,8 @@ export function createSessionMachineFactory(ctx: SessionContext) {
                   ctx.draftModel.invalidateFrame(existing.producedByFrameId);
                 }
                 frame.fieldValues[fieldId] = { value };
+                // Clear validation so errors don't persist after fixing a field
+                clearValidation(ctx);
               },
             },
 
