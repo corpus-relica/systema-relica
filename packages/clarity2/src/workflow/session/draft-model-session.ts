@@ -95,9 +95,12 @@ export class DraftModelSession implements IDraftModelSession {
    * is handled at the runtime level (#552), not here. This method performs
    * direct filtering on createdByFrameId only.
    */
-  invalidateFrame(frameId: string): void {
+  invalidateFrame(frameId: string): Set<number> {
+    const removedEntityUids = new Set<number>();
+
     for (const [uid, entity] of this._entities) {
       if (entity.createdByFrameId === frameId) {
+        removedEntityUids.add(uid);
         this._entities.delete(uid);
       }
     }
@@ -106,6 +109,8 @@ export class DraftModelSession implements IDraftModelSession {
         this._facts.delete(draftId);
       }
     }
+
+    return removedEntityUids;
   }
 
   // ---------------------------------------------------------------------------

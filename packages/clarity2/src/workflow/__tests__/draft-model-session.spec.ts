@@ -232,9 +232,10 @@ describe('DraftModelSession', () => {
     });
 
     it('should remove entities created by the given frame', () => {
-      session.invalidateFrame('frame-A');
+      const removed = session.invalidateFrame('frame-A');
       expect(session.draftEntities).toHaveLength(1);
       expect(session.draftEntities[0].createdByFrameId).toBe('frame-B');
+      expect(removed).toEqual(new Set([-1]));
     });
 
     it('should remove facts created by the given frame', () => {

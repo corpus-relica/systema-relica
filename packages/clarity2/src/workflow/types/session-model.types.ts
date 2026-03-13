@@ -136,7 +136,7 @@ export interface DraftModelSession {
   addFacts(facts: DraftFact[]): void;
 
   /** Remove all draft entities and facts created by the given frame */
-  invalidateFrame(frameId: string): void;
+  invalidateFrame(frameId: string): Set<number>;
 
   /** Remove draft facts/entities for specific steps within a frame */
   invalidateSteps(

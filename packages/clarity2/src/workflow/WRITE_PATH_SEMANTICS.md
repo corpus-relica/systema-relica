@@ -124,6 +124,8 @@ Frame invalidation ensures draft consistency when the user's navigation would cr
 
 3. **Cascading invalidation**: If child A's contributions included an entity that child B (a sibling or nested child) referenced, invalidating A's frame also invalidates B's references. The runtime must check for and handle cascading invalidation.
 
+4. **Adopted draft work is preserved**: if a draft entity produced by a child subtree is still referenced elsewhere in the live frame stack when the original parent field is overwritten or backed past, that subtree is preserved rather than invalidated. This treats the remaining reference as an intentional adoption of the child-authored draft work instead of a dangling pointer to discard.
+
 **Invalidation is eager:** It happens immediately when the triggering event is processed, not lazily when the session commits.
 
 ## Merged KG + Draft Query Semantics

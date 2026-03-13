@@ -92,6 +92,27 @@ export function collectPreservedDraftUids(
   return uids;
 }
 
+export function scrubInvalidatedDraftRefs(
+  frames: ProcedureFrame[],
+  invalidatedDraftUids: Set<number>,
+): void {
+  if (invalidatedDraftUids.size === 0) {
+    return;
+  }
+
+  for (const frame of frames) {
+    if (isInvalidatedDraftRef(frame.subject, invalidatedDraftUids)) {
+      frame.subject = undefined;
+    }
+
+    for (const [key, fieldValue] of Object.entries(frame.fieldValues)) {
+      if (isInvalidatedDraftRef(fieldValue.value, invalidatedDraftUids)) {
+        delete frame.fieldValues[key];
+      }
+    }
+  }
+}
+
 function maybeAddDraftUid(
   uids: Set<number>,
   value: EntityRef | string | null | undefined,
@@ -102,4 +123,14 @@ function maybeAddDraftUid(
   if (value.isDraft) {
     uids.add(value.uid);
   }
+}
+
+function isInvalidatedDraftRef(
+  value: EntityRef | string | null | undefined,
+  invalidatedDraftUids: Set<number>,
+): boolean {
+  return !!value &&
+    typeof value !== 'string' &&
+    value.isDraft &&
+    invalidatedDraftUids.has(value.uid);
 }

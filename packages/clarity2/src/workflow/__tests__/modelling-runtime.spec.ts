@@ -308,6 +308,78 @@ const STEP_F3: StepSpec = {
   ],
 };
 
+const STEP_OVERWRITE_PARENT: StepSpec = {
+  id: 'op1',
+  label: 'Overwrite Parent',
+  description: 'Receives a child-produced value',
+  terminal: true,
+  createPatterns: [],
+  fields: [
+    {
+      id: 'child-entity',
+      label: 'Child Entity',
+      required: false,
+      sources: [
+        {
+          kind: 'child-procedure',
+          procedureId: 'PROC_CHILD_ENTITY',
+          returnField: 'name',
+        },
+      ],
+    },
+  ],
+};
+
+const STEP_CHILD_ENTITY: StepSpec = {
+  id: 'ce1',
+  label: 'Create Entity',
+  description: 'Creates a draft entity and returns it',
+  terminal: true,
+  createPatterns: ['?subject 1146 ?supertype'],
+  fields: [
+    {
+      id: 'name',
+      label: 'Name',
+      required: true,
+      sources: [{ kind: 'context' }],
+    },
+    {
+      id: 'supertype',
+      label: 'Supertype',
+      required: true,
+      sources: [{ kind: 'context' }],
+    },
+  ],
+};
+
+const STEP_PROPAGATION_PARENT: StepSpec = {
+  id: 'pp1',
+  label: 'Propagation Parent',
+  description: 'Copies a child-created draft entity into another field',
+  terminal: true,
+  createPatterns: [],
+  fields: [
+    {
+      id: 'child-entity',
+      label: 'Child Entity',
+      required: false,
+      sources: [
+        {
+          kind: 'child-procedure',
+          procedureId: 'PROC_CHILD_ENTITY',
+          returnField: 'name',
+        },
+      ],
+    },
+    {
+      id: 'mirrored-entity',
+      label: 'Mirrored Entity',
+      required: true,
+      sources: [{ kind: 'context' }],
+    },
+  ],
+};
+
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
@@ -338,7 +410,10 @@ function createRuntime(registry?: ProcedureRegistry): ModellingRuntime {
       .register('PROC_GRANDCHILD', [STEP_GRANDCHILD])
       .register('PROC_RETURN_PARENT', [STEP_RETURN_PARENT])
       .register('PROC_MULTI_CHILD', [STEP_MULTI_CHILD_1, STEP_MULTI_CHILD_2])
-      .register('PROC_F', [STEP_F1, STEP_F2, STEP_F3]);
+      .register('PROC_F', [STEP_F1, STEP_F2, STEP_F3])
+      .register('PROC_OVERWRITE_PARENT', [STEP_OVERWRITE_PARENT])
+      .register('PROC_CHILD_ENTITY', [STEP_CHILD_ENTITY])
+      .register('PROC_PROPAGATION_PARENT', [STEP_PROPAGATION_PARENT]);
   return new ModellingRuntime(
     reg,
     new NullStepContextResolver(),
@@ -759,6 +834,70 @@ describe('ModellingRuntime', () => {
       expect(vmAtStepThree.validationIssues[0].code).toBe(
         'REQUIRED_FIELD_MISSING',
       );
+    });
+
+    it('should invalidate child draft output when overwriting a returned value', async () => {
+      const { sessionId } = await runtime.init('PROC_OVERWRITE_PARENT');
+      await runtime.apply(sessionId, {
+        type: 'PUSH_CHILD',
+        fieldId: 'child-entity',
+        procedureId: 'PROC_CHILD_ENTITY',
+        seedContext: {
+          supertype: makeEntityRef(790229, 'aspect'),
+        },
+      });
+      await runtime.apply(sessionId, {
+        type: 'SET_FIELD',
+        fieldId: 'name',
+        value: 'Drive Type',
+      });
+
+      const vmAfterReturn = await runtime.apply(sessionId, { type: 'NEXT' });
+      expect(vmAfterReturn.stack).toHaveLength(1);
+      expect(vmAfterReturn.draftEntities).toHaveLength(1);
+      expect(vmAfterReturn.draftFacts).toHaveLength(1);
+
+      const vmAfterOverwrite = await runtime.apply(sessionId, {
+        type: 'SET_FIELD',
+        fieldId: 'child-entity',
+        value: makeEntityRef(100, 'Operating Principle'),
+      });
+      expect(vmAfterOverwrite.draftEntities).toHaveLength(0);
+      expect(vmAfterOverwrite.draftFacts).toHaveLength(0);
+    });
+
+    it('should preserve a child subtree that is still referenced elsewhere', async () => {
+      const { sessionId } = await runtime.init('PROC_PROPAGATION_PARENT');
+      await runtime.apply(sessionId, {
+        type: 'PUSH_CHILD',
+        fieldId: 'child-entity',
+        procedureId: 'PROC_CHILD_ENTITY',
+        seedContext: {
+          supertype: makeEntityRef(790229, 'aspect'),
+        },
+      });
+      await runtime.apply(sessionId, {
+        type: 'SET_FIELD',
+        fieldId: 'name',
+        value: 'Drive Type',
+      });
+      await runtime.apply(sessionId, { type: 'NEXT' });
+
+      await runtime.apply(sessionId, {
+        type: 'SET_FIELD',
+        fieldId: 'mirrored-entity',
+        value: makeEntityRef(-1, 'Drive Type'),
+      });
+      await runtime.apply(sessionId, {
+        type: 'SET_FIELD',
+        fieldId: 'child-entity',
+        value: makeEntityRef(100, 'Operating Principle'),
+      });
+
+      const vmAfterOverwrite = await runtime.apply(sessionId, { type: 'NEXT' });
+      expect(vmAfterOverwrite.status).toBe('pending-commit');
+      expect(vmAfterOverwrite.draftEntities).toHaveLength(1);
+      expect(vmAfterOverwrite.draftFacts).toHaveLength(1);
     });
   });
 

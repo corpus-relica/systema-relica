@@ -51,12 +51,17 @@ function makeDraftModelSession(): DraftModelSession & {
       }
     },
     invalidateFrame(frameId) {
+      const removed = new Set<number>();
       for (const [k, e] of entities) {
-        if (e.createdByFrameId === frameId) entities.delete(k);
+        if (e.createdByFrameId === frameId) {
+          removed.add(k);
+          entities.delete(k);
+        }
       }
       for (const [k, f] of facts) {
         if (f.createdByFrameId === frameId) facts.delete(k);
       }
+      return removed;
     },
     invalidateSteps(_frameId, _stepIds, _preservedDraftUids) {
       // Not needed for create-pattern evaluation unit tests
@@ -182,6 +187,46 @@ describe('evaluateCreatePatterns', () => {
       // Should create a fact using existing subject UID
       expect(session.draftFacts).toHaveLength(1);
       expect(session.draftFacts[0].lh_object_uid).toBe(-1);
+    });
+
+    it('should resync an existing subject name from the current name field', () => {
+      const session = makeDraftModelSession();
+      session.addEntity({
+        uid: -1,
+        name: 'Old Name',
+        classificationRelUid: 1146,
+        supertypeUid: 0,
+        createdByFrameId: 'frame-1',
+      });
+      const frame = makeFrame({
+        subject: {
+          uid: -1,
+          name: 'Old Name',
+          isDraft: true,
+        },
+        fieldValues: {
+          name: { value: 'Updated Name' },
+          supertype: {
+            value: { uid: 730044, name: 'physical object', isDraft: false },
+          },
+        },
+      });
+      const step = makeStep({
+        createPatterns: ['?subject 1146 ?supertype'],
+      });
+
+      evaluateCreatePatterns(step, frame, session);
+
+      expect(frame.subject).toEqual({
+        uid: -1,
+        name: 'Updated Name',
+        isDraft: true,
+      });
+      expect(session.draftEntities).toHaveLength(1);
+      expect(session.draftEntities[0].name).toBe('Updated Name');
+      expect(session.draftFacts).toHaveLength(1);
+      expect(session.draftFacts[0].lh_object_uid).toBe(-1);
+      expect(session.draftFacts[0].lh_object_name).toBe('Updated Name');
     });
   });
 

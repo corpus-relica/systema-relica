@@ -10,6 +10,7 @@ import {
   deleteFieldValue,
   findLatestFieldValue,
   getFieldValue,
+  scrubInvalidatedDraftRefs,
   setFieldValue,
 } from './frame-state';
 
@@ -61,11 +62,12 @@ export function createSessionMachineFactory(ctx: SessionContext) {
                 const { fieldId, value } = e.data;
                 const frame = activeFrame(ctx);
                 const existing = getFieldValue(frame, fieldId);
-                // If overwriting a child-produced value, invalidate that child's drafts
-                if (existing?.producedByFrameIds?.length) {
-                  invalidateFrames(ctx, existing.producedByFrameIds);
-                }
+                const producedByFrameIds = existing?.producedByFrameIds ?? [];
                 setFieldValue(frame, fieldId, { value });
+                // If overwriting a child-produced value, invalidate that child's drafts
+                if (producedByFrameIds.length) {
+                  invalidateFrames(ctx, producedByFrameIds);
+                }
                 // Clear validation so errors don't persist after fixing a field
                 clearValidation(ctx);
               },
@@ -401,8 +403,8 @@ function invalidateChildProducedFields(
     for (const field of steps[i].fields) {
       const fv = getFieldValue(frame, field.id, steps[i].id);
       if (fv?.producedByFrameIds?.length) {
-        invalidateFrames(ctx, fv.producedByFrameIds);
         deleteFieldValue(frame, field.id, steps[i].id);
+        invalidateFrames(ctx, fv.producedByFrameIds);
       }
     }
   }
@@ -498,7 +500,57 @@ function invalidateFrames(
   ctx: SessionContext,
   frameIds: string[],
 ): void {
-  for (const frameId of new Set(frameIds)) {
-    ctx.draftModel.invalidateFrame(frameId);
+  const frameIdSet = new Set(frameIds);
+  if (isAnyFrameStillReferenced(ctx, frameIdSet)) {
+    return;
   }
+
+  const invalidatedDraftUids = new Set<number>();
+
+  for (const frameId of frameIdSet) {
+    const removedUids = ctx.draftModel.invalidateFrame(frameId);
+    for (const uid of removedUids) {
+      invalidatedDraftUids.add(uid);
+    }
+  }
+
+  if (invalidatedDraftUids.size > 0) {
+    scrubInvalidatedDraftRefs(ctx.frameStack, invalidatedDraftUids);
+  }
+}
+
+function isAnyFrameStillReferenced(
+  ctx: SessionContext,
+  frameIds: Set<string>,
+): boolean {
+  const ownersByUid = new Map(
+    ctx.draftModel.draftEntities.map((entity) => [entity.uid, entity.createdByFrameId]),
+  );
+
+  for (const frame of ctx.frameStack) {
+    if (isReferencedFrame(frame.subject, ownersByUid, frameIds)) {
+      return true;
+    }
+
+    for (const fieldValue of Object.values(frame.fieldValues)) {
+      if (isReferencedFrame(fieldValue.value, ownersByUid, frameIds)) {
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
+
+function isReferencedFrame(
+  value: import('@relica/types').EntityRef | string | null | undefined,
+  ownersByUid: Map<number, string>,
+  frameIds: Set<string>,
+): boolean {
+  if (!value || typeof value === 'string' || !value.isDraft) {
+    return false;
+  }
+
+  const ownerFrameId = ownersByUid.get(value.uid);
+  return ownerFrameId != null && frameIds.has(ownerFrameId);
 }

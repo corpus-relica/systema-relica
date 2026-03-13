@@ -92,6 +92,7 @@ function resolveVariable(
   // ── ?subject → frame.subject ──
   if (varName === 'subject') {
     if (frame.subject) {
+      syncSubjectName(frame, session, relTypeUid);
       return { uid: frame.subject.uid, name: frame.subject.name };
     }
     // Allocate from the 'name' field
@@ -135,6 +136,33 @@ function resolveVariable(
   const entityRef = fv as EntityRef;
   if (!entityRef.name || entityRef.uid === 0) return null;
   return { uid: entityRef.uid, name: entityRef.name };
+}
+
+function syncSubjectName(
+  frame: ProcedureFrame,
+  session: DraftModelSession,
+  relTypeUid: number,
+): void {
+  const currentName = getFieldValue(frame, 'name')?.value;
+  if (!frame.subject || typeof currentName !== 'string' || !currentName) {
+    return;
+  }
+
+  if (frame.subject.name === currentName) {
+    return;
+  }
+
+  frame.subject = {
+    ...frame.subject,
+    name: currentName,
+  };
+  session.addEntity({
+    uid: frame.subject.uid,
+    name: currentName,
+    classificationRelUid: relTypeUid,
+    supertypeUid: 0,
+    createdByFrameId: frame.frameId,
+  });
 }
 
 // ---------------------------------------------------------------------------
