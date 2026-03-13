@@ -59,15 +59,20 @@ export const FieldRenderer: React.FC<FieldRendererProps> = ({
     sources.length === 1 && sources[0].kind === "context";
 
   const hasSelectableSource =
-    hasSource(sources, "knowledge-graph") || hasSource(sources, "draft");
+    hasSource(sources, "knowledge-graph") ||
+    hasSource(sources, "semantic") ||
+    hasSource(sources, "draft");
 
   const childProcSource = getChildProcedureSource(sources);
 
   // Resolve the currently-selected option from candidates (for Autocomplete)
-  const selectedOption: OptionRef | null =
-    currentValue && typeof currentValue === "object"
-      ? candidates.find((c) => c.uid === currentValue.uid) ?? null
-      : null;
+  const currentEntityRef =
+    currentValue && typeof currentValue === "object" ? currentValue : null;
+  const selectedOption: OptionRef | null = currentEntityRef
+    ? candidates.find((c) => c.uid === currentEntityRef.uid) ?? null
+    : null;
+  // Child-returned value not in candidates list
+  const isUnlistedValue = currentEntityRef != null && selectedOption == null;
 
   const errorIssues = validationIssues.filter((v) => v.severity === "error");
   const warnIssues = validationIssues.filter((v) => v.severity === "warning");
@@ -101,6 +106,29 @@ export const FieldRenderer: React.FC<FieldRendererProps> = ({
             <Typography variant="body2" color="text.secondary">
               Not set
             </Typography>
+          )}
+        </Box>
+      )}
+
+      {/* Child-returned value not in candidates */}
+      {hasSelectableSource && isUnlistedValue && (
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1 }}>
+          <Chip
+            label={currentEntityRef!.name}
+            variant="outlined"
+            size="small"
+          />
+          {currentEntityRef!.isDraft && (
+            <Chip
+              label="Draft"
+              size="small"
+              sx={{
+                bgcolor: "warning.light",
+                color: "warning.contrastText",
+                height: 20,
+                fontSize: "0.7rem",
+              }}
+            />
           )}
         </Box>
       )}

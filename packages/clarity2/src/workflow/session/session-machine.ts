@@ -1,6 +1,7 @@
 import type { ValidationIssue } from '@relica/types';
 import type { ProcedureFrame, DraftModelSession } from '../types/session-model.types';
 import type { ProcedureRegistry } from './procedure-registry';
+import { evaluateCreatePatterns } from './create-pattern-evaluator';
 
 // ---------------------------------------------------------------------------
 // Session context — closed-over mutable state for the SCION machine
@@ -89,6 +90,7 @@ export function createSessionMachineFactory(ctx: SessionContext) {
               },
               onTransition: function () {
                 clearValidation(ctx);
+                evaluateCurrentStepPatterns(ctx);
               },
             },
 
@@ -103,6 +105,7 @@ export function createSessionMachineFactory(ctx: SessionContext) {
               },
               onTransition: function () {
                 clearValidation(ctx);
+                evaluateCurrentStepPatterns(ctx);
                 executeReturn(ctx);
               },
             },
@@ -118,6 +121,7 @@ export function createSessionMachineFactory(ctx: SessionContext) {
               },
               onTransition: function () {
                 clearValidation(ctx);
+                evaluateCurrentStepPatterns(ctx);
                 advanceStep(ctx);
               },
             },
@@ -292,6 +296,12 @@ function isTerminalStep(ctx: SessionContext, frame: ProcedureFrame): boolean {
 
 function isFirstStep(ctx: SessionContext, frame: ProcedureFrame): boolean {
   return stepIndex(ctx, frame) === 0;
+}
+
+function evaluateCurrentStepPatterns(ctx: SessionContext): void {
+  const frame = activeFrame(ctx);
+  const step = currentStep(ctx, frame);
+  evaluateCreatePatterns(step, frame, ctx.draftModel);
 }
 
 function advanceStep(ctx: SessionContext): void {

@@ -23,9 +23,9 @@ import type {
  *   3. Collects validation issues from the active frame
  *   4. Produces a ResolvedField
  *
- * The StepContextResolver always uses `queryService.queryCandidates()` for
- * knowledge-graph sources. Purpose-specific methods on SemanticQueryService
- * are for external callers (adapter #555, tests).
+ * The StepContextResolver uses `queryService.queryCandidates()` for
+ * `knowledge-graph` sources, and dispatches to purpose-specific methods
+ * for `semantic` sources (e.g. qualifyingAspectsForSupertypeAxes).
  *
  * Plain class — not @Injectable.
  */
@@ -88,6 +88,7 @@ export class StepContextResolverImpl implements IStepContextResolver {
     for (const source of field.sources) {
       const sourceCandidates = await this.resolveCandidatesFromSource(
         source,
+        frame,
         session,
         queryService,
       );
@@ -110,6 +111,7 @@ export class StepContextResolverImpl implements IStepContextResolver {
 
   private async resolveCandidatesFromSource(
     source: FieldSourceSpec,
+    frame: ProcedureFrame,
     session: DraftModelSession,
     queryService: SemanticQueryService,
   ): Promise<OptionRef[]> {
@@ -126,6 +128,9 @@ export class StepContextResolverImpl implements IStepContextResolver {
           session,
         );
 
+      case 'semantic':
+        return this.resolveSemanticSource(source.method, frame, session, queryService);
+
       case 'draft':
         // All draft entities as candidates
         return session.draftEntities.map((entity) => ({
@@ -138,6 +143,27 @@ export class StepContextResolverImpl implements IStepContextResolver {
       case 'child-procedure':
         // No candidates — this source enables "Define New" in the UI
         return [];
+
+      default:
+        return [];
+    }
+  }
+
+  private async resolveSemanticSource(
+    method: string,
+    frame: ProcedureFrame,
+    session: DraftModelSession,
+    queryService: SemanticQueryService,
+  ): Promise<OptionRef[]> {
+    const scope = { frame, draft: session };
+
+    switch (method) {
+      case 'qualifyingAspectsForSupertypeAxes':
+        if (!frame.subject) return [];
+        return queryService.qualifyingAspectsForSupertypeAxes(frame.subject, scope);
+
+      case 'candidateConceptualAspectsForNewQualification':
+        return queryService.candidateConceptualAspectsForNewQualification(frame, scope);
 
       default:
         return [];

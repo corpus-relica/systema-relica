@@ -23,18 +23,18 @@ import { PendingCommitReview } from "./PendingCommitReview";
  */
 const PROCEDURES = [
   {
-    id: "define-new-kind-of-physical-object",
+    id: "DNKPO",
     label: "Define New Kind of Physical Object",
     description:
       "Create a new kind of physical object with qualitative and conceptual aspects.",
   },
   {
-    id: "define-new-qualitative-aspect",
+    id: "DNQualAsp",
     label: "Define New Qualitative Aspect",
     description: "Define a new qualitative aspect (property) for a kind.",
   },
   {
-    id: "define-new-conceptual-aspect",
+    id: "DNConcAsp",
     label: "Define New Conceptual Aspect",
     description: "Define a new conceptual (quantitative) aspect for a kind.",
   },

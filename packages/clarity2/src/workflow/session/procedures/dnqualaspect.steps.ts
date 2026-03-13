@@ -37,13 +37,8 @@ export const DNQUALASP_STEPS: StepSpec[] = [
         required: true,
         sources: [
           {
-            kind: 'knowledge-graph',
-            gelQuery: [
-              '?1.Supertype Concept > 1146.is a specialization of > 730000.anything',
-              '?2.Conceptual Aspect > 1146.is a specialization of > 790229.aspect',
-              '?1.Supertype Concept > 5652.has subtypes that have as discriminating aspect a > ?2.Conceptual Aspect',
-            ].join('\n'),
-            matchVar: 2,
+            kind: 'semantic',
+            method: 'candidateConceptualAspectsForNewQualification',
           },
           {
             kind: 'child-procedure',

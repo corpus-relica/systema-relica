@@ -385,6 +385,125 @@ describe('StepContextResolverImpl', () => {
   });
 
   // -------------------------------------------------------------------------
+  // Semantic source
+  // -------------------------------------------------------------------------
+
+  describe('semantic source', () => {
+    it('should dispatch qualifyingAspectsForSupertypeAxes when frame has subject', async () => {
+      const subject = entity(730044, 'Centrifugal Pump');
+      const frame = makeFrame({ subject });
+      const step = makeStep({
+        fields: [
+          makeField({
+            id: 'qualitative-aspect',
+            sources: [
+              { kind: 'semantic' as any, method: 'qualifyingAspectsForSupertypeAxes' },
+            ],
+          }),
+        ],
+      });
+
+      const capturedCalls: { subject: EntityRef; scope: any }[] = [];
+      const queryService: SemanticQueryService = {
+        queryCandidates: async () => [],
+        directSupertypes: async () => [],
+        discriminatingConceptualAspects: async () => [],
+        qualifyingAspectsForSupertypeAxes: async (subj, scope) => {
+          capturedCalls.push({ subject: subj, scope });
+          return [optionRef(600, 'Centrifugal', 'kg')];
+        },
+        candidateConceptualAspectsForNewQualification: async () => [],
+      };
+
+      const vm = await resolver.resolve(
+        [frame],
+        step,
+        new DraftModelSession(),
+        queryService,
+      );
+
+      expect(capturedCalls).toHaveLength(1);
+      expect(capturedCalls[0].subject.uid).toBe(730044);
+      expect(vm.resolvedFields[0].candidates).toHaveLength(1);
+      expect(vm.resolvedFields[0].candidates[0]).toMatchObject({
+        uid: 600,
+        source: 'kg',
+      });
+    });
+
+    it('should return empty for qualifyingAspectsForSupertypeAxes when frame has no subject', async () => {
+      const frame = makeFrame(); // no subject
+      const step = makeStep({
+        fields: [
+          makeField({
+            id: 'qualitative-aspect',
+            sources: [
+              { kind: 'semantic' as any, method: 'qualifyingAspectsForSupertypeAxes' },
+            ],
+          }),
+        ],
+      });
+
+      const vm = await resolver.resolve(
+        [frame],
+        step,
+        new DraftModelSession(),
+        mockQueryService(),
+      );
+
+      expect(vm.resolvedFields[0].candidates).toHaveLength(0);
+    });
+
+    it('should dispatch candidateConceptualAspectsForNewQualification with frame', async () => {
+      const parentSubject = entity(730044, 'Centrifugal Pump');
+      const frame = makeFrame({
+        procedureId: 'DNQualAsp',
+        invocation: {
+          invokedFromFieldId: 'qualitative-aspect',
+          parentSubject,
+        },
+      });
+      const step = makeStep({
+        fields: [
+          makeField({
+            id: 'conceptual-aspect',
+            sources: [
+              { kind: 'semantic' as any, method: 'candidateConceptualAspectsForNewQualification' },
+            ],
+          }),
+        ],
+      });
+
+      const capturedFrames: ProcedureFrame[] = [];
+      const queryService: SemanticQueryService = {
+        queryCandidates: async () => [],
+        directSupertypes: async () => [],
+        discriminatingConceptualAspects: async () => [],
+        qualifyingAspectsForSupertypeAxes: async () => [],
+        candidateConceptualAspectsForNewQualification: async (f, _scope) => {
+          capturedFrames.push(f);
+          return [optionRef(500, 'Operating Principle', 'kg')];
+        },
+      };
+
+      const vm = await resolver.resolve(
+        [frame],
+        step,
+        new DraftModelSession(),
+        queryService,
+      );
+
+      expect(capturedFrames).toHaveLength(1);
+      expect(capturedFrames[0].invocation?.parentSubject?.uid).toBe(730044);
+      expect(vm.resolvedFields[0].candidates).toHaveLength(1);
+      expect(vm.resolvedFields[0].candidates[0]).toMatchObject({
+        uid: 500,
+        source: 'kg',
+      });
+    });
+  });
+
+  // -------------------------------------------------------------------------
   // Value reconstruction on re-entry (BACK navigation)
   // -------------------------------------------------------------------------
 

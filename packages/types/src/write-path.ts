@@ -96,7 +96,8 @@ export type FieldSourceSpec =
   | { kind: 'context' }
   | { kind: 'knowledge-graph'; gelQuery: string; matchVar: number }
   | { kind: 'draft' }
-  | { kind: 'child-procedure'; procedureId: string; returnField: string };
+  | { kind: 'child-procedure'; procedureId: string; returnField: string }
+  | { kind: 'semantic'; method: string };
 
 /**
  * Static definition of a single input field within a step.
