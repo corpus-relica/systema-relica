@@ -5,6 +5,7 @@ import {
   Folder as FolderIcon,
   Foundation as FoundationIcon,
   People as PeopleIcon,
+  AccountTree as AccountTreeIcon,
 } from "@mui/icons-material";
 import { observer } from "mobx-react-lite";
 import { useStores } from "./context/RootStoreContext";
@@ -35,6 +36,11 @@ export const MyMenu = observer(() => {
         to="/workflows"
         primaryText="Workflows"
         leftIcon={<FoundationIcon />}
+      />
+      <Menu.Item
+        to="/modelling-session"
+        primaryText="Sessions"
+        leftIcon={<AccountTreeIcon />}
       />
       {authStore.isAdmin && (
         <Menu.Item

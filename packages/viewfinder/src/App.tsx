@@ -44,6 +44,7 @@ import Users from "./pages/Users";
 import Modelling from "./pages/Modelling/";
 import Collections from "./pages/Collections";
 import Workflows from "./pages/Workflows";
+import { ModellingSessionPage } from "./pages/Modelling/session";
 import Dashboard from "./Dashboard";
 import KindsListPage from "./components/KindsListPage";
 
@@ -259,6 +260,7 @@ export const App = () => {
           <Route path="/modelling" element={<Modelling />} />
           <Route path="/collections" element={<Collections />} />
           <Route path="/workflows" element={<Workflows />} />
+          <Route path="/modelling-session" element={<ModellingSessionPage />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="/users" element={<Users />} />
         </CustomRoutes>
