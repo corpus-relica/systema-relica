@@ -177,10 +177,10 @@ export function createSessionMachineFactory(ctx: SessionContext) {
                     parentFrameId: parentFrame.frameId,
                     returnTargetFieldId: fieldId,
                   },
-                  // Propagate subject: seedContext overrides, else inherit parent
-                  subject: (seedContext?.subject as
+                  // Child procedures define their own subject unless explicitly seeded
+                  subject: seedContext?.subject as
                     | import('@relica/types').EntityRef
-                    | undefined) ?? parentFrame.subject,
+                    | undefined,
                   // Record invocation context for scoped semantic queries
                   invocation: {
                     invokedFromFieldId: fieldId,
@@ -309,7 +309,8 @@ export function createSessionMachineFactory(ctx: SessionContext) {
               event: 'BACK',
               target: 'running',
               onTransition: function () {
-                // Return to the last step — frameStack is untouched
+                clearValidation(ctx);
+                invalidateCurrentStepFacts(ctx);
               },
             },
             { event: 'ABORT', target: 'aborted' },
@@ -367,6 +368,15 @@ function advanceStep(ctx: SessionContext): void {
   if (idx < steps.length - 1) {
     frame.currentStepId = steps[idx + 1].id;
   }
+}
+
+function invalidateCurrentStepFacts(ctx: SessionContext): void {
+  const frame = activeFrame(ctx);
+  ctx.draftModel.invalidateSteps(
+    frame.frameId,
+    [frame.currentStepId],
+    collectPreservedDraftUids(ctx.frameStack),
+  );
 }
 
 function retreatStep(ctx: SessionContext): void {
@@ -444,6 +454,14 @@ function executeReturn(ctx: SessionContext): void {
     }
   }
 
+  if (
+    typeof returnValue === 'string' &&
+    childFrame.subject?.isDraft &&
+    childFrame.subject.name === returnValue
+  ) {
+    returnValue = childFrame.subject;
+  }
+
   if (returnValue == null || returnValue === '') {
     return;
   }
@@ -500,57 +518,12 @@ function invalidateFrames(
   ctx: SessionContext,
   frameIds: string[],
 ): void {
-  const frameIdSet = new Set(frameIds);
-  if (isAnyFrameStillReferenced(ctx, frameIdSet)) {
-    return;
-  }
-
-  const invalidatedDraftUids = new Set<number>();
-
-  for (const frameId of frameIdSet) {
-    const removedUids = ctx.draftModel.invalidateFrame(frameId);
-    for (const uid of removedUids) {
-      invalidatedDraftUids.add(uid);
-    }
-  }
+  const invalidatedDraftUids = ctx.draftModel.invalidateFrames(
+    Array.from(new Set(frameIds)),
+    collectPreservedDraftUids(ctx.frameStack),
+  );
 
   if (invalidatedDraftUids.size > 0) {
     scrubInvalidatedDraftRefs(ctx.frameStack, invalidatedDraftUids);
   }
-}
-
-function isAnyFrameStillReferenced(
-  ctx: SessionContext,
-  frameIds: Set<string>,
-): boolean {
-  const ownersByUid = new Map(
-    ctx.draftModel.draftEntities.map((entity) => [entity.uid, entity.createdByFrameId]),
-  );
-
-  for (const frame of ctx.frameStack) {
-    if (isReferencedFrame(frame.subject, ownersByUid, frameIds)) {
-      return true;
-    }
-
-    for (const fieldValue of Object.values(frame.fieldValues)) {
-      if (isReferencedFrame(fieldValue.value, ownersByUid, frameIds)) {
-        return true;
-      }
-    }
-  }
-
-  return false;
-}
-
-function isReferencedFrame(
-  value: import('@relica/types').EntityRef | string | null | undefined,
-  ownersByUid: Map<number, string>,
-  frameIds: Set<string>,
-): boolean {
-  if (!value || typeof value === 'string' || !value.isDraft) {
-    return false;
-  }
-
-  const ownerFrameId = ownersByUid.get(value.uid);
-  return ownerFrameId != null && frameIds.has(ownerFrameId);
 }

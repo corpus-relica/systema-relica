@@ -89,23 +89,88 @@ export class DraftModelSession implements IDraftModelSession {
   // ---------------------------------------------------------------------------
 
   /**
-   * Remove all draft entities and facts created by the given frame.
+   * Remove draft entities and facts created by the given frames.
    *
-   * Cascading invalidation (where child A's entity is referenced by child B)
-   * is handled at the runtime level (#552), not here. This method performs
-   * direct filtering on createdByFrameId only.
+   * Preservation is selective: if some draft entity from the targeted frames
+   * is still referenced elsewhere in the live frame stack, or by a fact
+   * outside the targeted frames, the connected draft component needed to keep
+   * that entity valid is retained while unrelated sibling output is removed.
    */
-  invalidateFrame(frameId: string): Set<number> {
+  invalidateFrames(
+    frameIds: string[],
+    preservedDraftUids: Set<number> = new Set(),
+  ): Set<number> {
+    const frameIdSet = new Set(frameIds);
     const removedEntityUids = new Set<number>();
+    const targetedEntityUids = new Set<number>();
+    const targetFacts: DraftFact[] = [];
+    const keepEntityUids = new Set<number>();
+
+    for (const entity of this._entities.values()) {
+      if (frameIdSet.has(entity.createdByFrameId)) {
+        targetedEntityUids.add(entity.uid);
+      }
+    }
+
+    for (const fact of this._facts.values()) {
+      if (frameIdSet.has(fact.createdByFrameId)) {
+        targetFacts.push(fact);
+      }
+    }
+
+    for (const uid of preservedDraftUids) {
+      if (targetedEntityUids.has(uid)) {
+        keepEntityUids.add(uid);
+      }
+    }
+
+    for (const fact of this._facts.values()) {
+      if (frameIdSet.has(fact.createdByFrameId)) {
+        continue;
+      }
+      if (targetedEntityUids.has(fact.lh_object_uid)) {
+        keepEntityUids.add(fact.lh_object_uid);
+      }
+      if (targetedEntityUids.has(fact.rh_object_uid)) {
+        keepEntityUids.add(fact.rh_object_uid);
+      }
+    }
+
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const fact of targetFacts) {
+        const lhsKept = keepEntityUids.has(fact.lh_object_uid);
+        const rhsKept = keepEntityUids.has(fact.rh_object_uid);
+        if (!lhsKept && !rhsKept) {
+          continue;
+        }
+        if (targetedEntityUids.has(fact.lh_object_uid) && !lhsKept) {
+          keepEntityUids.add(fact.lh_object_uid);
+          changed = true;
+        }
+        if (targetedEntityUids.has(fact.rh_object_uid) && !rhsKept) {
+          keepEntityUids.add(fact.rh_object_uid);
+          changed = true;
+        }
+      }
+    }
 
     for (const [uid, entity] of this._entities) {
-      if (entity.createdByFrameId === frameId) {
+      if (frameIdSet.has(entity.createdByFrameId) && !keepEntityUids.has(uid)) {
         removedEntityUids.add(uid);
         this._entities.delete(uid);
       }
     }
+
     for (const [draftId, fact] of this._facts) {
-      if (fact.createdByFrameId === frameId) {
+      if (!frameIdSet.has(fact.createdByFrameId)) {
+        continue;
+      }
+      const preserveFact =
+        keepEntityUids.has(fact.lh_object_uid) ||
+        keepEntityUids.has(fact.rh_object_uid);
+      if (!preserveFact) {
         this._facts.delete(draftId);
       }
     }

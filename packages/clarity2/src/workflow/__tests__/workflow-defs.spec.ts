@@ -19,7 +19,7 @@ describe('Workflow Definitions', () => {
 
   it('should register 3 workflows', () => {
     registerGellishWorkflows(registry);
-    expect(registry.list()).toHaveLength(3);
+    expect(registry.list()).toHaveLength(4);
     expect(registry.list()).toContain('new-physical-object');
     expect(registry.list()).toContain('new-qualitative-aspect');
     expect(registry.list()).toContain('new-conceptual-aspect');

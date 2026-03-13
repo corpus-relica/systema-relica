@@ -135,8 +135,15 @@ export interface DraftModelSession {
   /** Add draft facts */
   addFacts(facts: DraftFact[]): void;
 
-  /** Remove all draft entities and facts created by the given frame */
-  invalidateFrame(frameId: string): Set<number>;
+  /**
+   * Remove draft entities and facts created by the given frames, preserving
+   * any connected draft subgraph still referenced elsewhere in the live
+   * session state or by facts outside the invalidated frames.
+   */
+  invalidateFrames(
+    frameIds: string[],
+    preservedDraftUids?: Set<number>,
+  ): Set<number>;
 
   /** Remove draft facts/entities for specific steps within a frame */
   invalidateSteps(

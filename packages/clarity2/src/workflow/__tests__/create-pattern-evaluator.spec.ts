@@ -50,16 +50,17 @@ function makeDraftModelSession(): DraftModelSession & {
         facts.set(f.draftId, f);
       }
     },
-    invalidateFrame(frameId) {
+    invalidateFrames(frameIds) {
       const removed = new Set<number>();
+      const frameIdSet = new Set(frameIds);
       for (const [k, e] of entities) {
-        if (e.createdByFrameId === frameId) {
+        if (frameIdSet.has(e.createdByFrameId)) {
           removed.add(k);
           entities.delete(k);
         }
       }
       for (const [k, f] of facts) {
-        if (f.createdByFrameId === frameId) facts.delete(k);
+        if (frameIdSet.has(f.createdByFrameId)) facts.delete(k);
       }
       return removed;
     },

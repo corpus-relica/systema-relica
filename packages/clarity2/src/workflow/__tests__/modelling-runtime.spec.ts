@@ -352,6 +352,40 @@ const STEP_CHILD_ENTITY: StepSpec = {
   ],
 };
 
+const STEP_MULTI_BUNDLE_CHILD: StepSpec = {
+  id: 'mb1',
+  label: 'Create Two Bundles',
+  description: 'Creates one returned entity and one unrelated draft entity',
+  terminal: true,
+  createPatterns: ['?subject 1146 ?supertype', '?extra 1146 ?extra-supertype'],
+  fields: [
+    {
+      id: 'name',
+      label: 'Name',
+      required: true,
+      sources: [{ kind: 'context' }],
+    },
+    {
+      id: 'supertype',
+      label: 'Supertype',
+      required: true,
+      sources: [{ kind: 'context' }],
+    },
+    {
+      id: 'extra',
+      label: 'Extra',
+      required: true,
+      sources: [{ kind: 'context' }],
+    },
+    {
+      id: 'extra-supertype',
+      label: 'Extra Supertype',
+      required: true,
+      sources: [{ kind: 'context' }],
+    },
+  ],
+};
+
 const STEP_PROPAGATION_PARENT: StepSpec = {
   id: 'pp1',
   label: 'Propagation Parent',
@@ -376,6 +410,56 @@ const STEP_PROPAGATION_PARENT: StepSpec = {
       label: 'Mirrored Entity',
       required: true,
       sources: [{ kind: 'context' }],
+    },
+  ],
+};
+
+const STEP_MULTI_BUNDLE_PARENT: StepSpec = {
+  id: 'mbp1',
+  label: 'Multi Bundle Parent',
+  description: 'Adopts only part of a child frame output',
+  terminal: true,
+  createPatterns: [],
+  fields: [
+    {
+      id: 'child-entity',
+      label: 'Child Entity',
+      required: false,
+      sources: [
+        {
+          kind: 'child-procedure',
+          procedureId: 'PROC_MULTI_BUNDLE_CHILD',
+          returnField: 'name',
+        },
+      ],
+    },
+    {
+      id: 'mirrored-entity',
+      label: 'Mirrored Entity',
+      required: false,
+      sources: [{ kind: 'context' }],
+    },
+  ],
+};
+
+const STEP_COMMIT_REVISE_PARENT: StepSpec = {
+  id: 'cr1',
+  label: 'Commit Revise Parent',
+  description: 'Produces a fact from a returned child value',
+  terminal: true,
+  createPatterns: ['?subject 5652 ?child-entity'],
+  fields: [
+    {
+      id: 'child-entity',
+      label: 'Child Entity',
+      required: true,
+      sources: [
+        {
+          kind: 'child-procedure',
+          procedureId: 'PROC_CHILD_ENTITY',
+          returnField: 'name',
+        },
+      ],
     },
   ],
 };
@@ -413,7 +497,10 @@ function createRuntime(registry?: ProcedureRegistry): ModellingRuntime {
       .register('PROC_F', [STEP_F1, STEP_F2, STEP_F3])
       .register('PROC_OVERWRITE_PARENT', [STEP_OVERWRITE_PARENT])
       .register('PROC_CHILD_ENTITY', [STEP_CHILD_ENTITY])
-      .register('PROC_PROPAGATION_PARENT', [STEP_PROPAGATION_PARENT]);
+      .register('PROC_MULTI_BUNDLE_CHILD', [STEP_MULTI_BUNDLE_CHILD])
+      .register('PROC_PROPAGATION_PARENT', [STEP_PROPAGATION_PARENT])
+      .register('PROC_MULTI_BUNDLE_PARENT', [STEP_MULTI_BUNDLE_PARENT])
+      .register('PROC_COMMIT_REVISE_PARENT', [STEP_COMMIT_REVISE_PARENT]);
   return new ModellingRuntime(
     reg,
     new NullStepContextResolver(),
@@ -620,6 +707,22 @@ describe('ModellingRuntime', () => {
       expect(vm.stack[1].procedureId).toBe('PROC_B');
       expect(vm.stack[0].procedureId).toBe('PROC_A');
     });
+
+    it('should not inherit the parent subject unless explicitly seeded', async () => {
+      const { sessionId } = await runtime.init('PROC_OVERWRITE_PARENT', {
+        subject: makeEntityRef(200, 'Pump'),
+      });
+
+      const vm = await runtime.apply(sessionId, {
+        type: 'PUSH_CHILD',
+        fieldId: 'child-entity',
+        procedureId: 'PROC_CHILD_ENTITY',
+      });
+
+      expect(vm.stack).toHaveLength(2);
+      expect(vm.activeFrame.procedureId).toBe('PROC_CHILD_ENTITY');
+      expect(vm.draftEntities).toHaveLength(0);
+    });
   });
 
   // -------------------------------------------------------------------------
@@ -673,6 +776,28 @@ describe('ModellingRuntime', () => {
       // After return, parent can proceed to commit (a2 is terminal, field2 now has value)
       const vmCommit = await runtime.apply(sessionId, { type: 'NEXT' });
       expect(vmCommit.status).toBe('pending-commit');
+    });
+
+    it('should return the child subject entity rather than a duplicate string identity', async () => {
+      const { sessionId } = await runtime.init('PROC_OVERWRITE_PARENT');
+      await runtime.apply(sessionId, {
+        type: 'PUSH_CHILD',
+        fieldId: 'child-entity',
+        procedureId: 'PROC_CHILD_ENTITY',
+        seedContext: {
+          supertype: makeEntityRef(790229, 'aspect'),
+        },
+      });
+      await runtime.apply(sessionId, {
+        type: 'SET_FIELD',
+        fieldId: 'name',
+        value: 'Drive Type',
+      });
+
+      const vmAfterReturn = await runtime.apply(sessionId, { type: 'NEXT' });
+      expect(vmAfterReturn.draftEntities).toHaveLength(1);
+      expect(vmAfterReturn.draftEntities[0].uid).toBeLessThan(0);
+      expect(vmAfterReturn.draftEntities[0].name).toBe('Drive Type');
     });
 
     it('should return values authored on an earlier child step', async () => {
@@ -899,6 +1024,46 @@ describe('ModellingRuntime', () => {
       expect(vmAfterOverwrite.draftEntities).toHaveLength(1);
       expect(vmAfterOverwrite.draftFacts).toHaveLength(1);
     });
+
+    it('should preserve only the adopted portion of a child frame output', async () => {
+      const { sessionId } = await runtime.init('PROC_MULTI_BUNDLE_PARENT');
+      await runtime.apply(sessionId, {
+        type: 'PUSH_CHILD',
+        fieldId: 'child-entity',
+        procedureId: 'PROC_MULTI_BUNDLE_CHILD',
+        seedContext: {
+          supertype: makeEntityRef(790229, 'aspect'),
+          extra: 'Auxiliary Aspect',
+          'extra-supertype': makeEntityRef(790229, 'aspect'),
+        },
+      });
+      await runtime.apply(sessionId, {
+        type: 'SET_FIELD',
+        fieldId: 'name',
+        value: 'Drive Type',
+      });
+
+      const vmAfterReturn = await runtime.apply(sessionId, { type: 'NEXT' });
+      expect(vmAfterReturn.draftEntities).toHaveLength(2);
+      expect(vmAfterReturn.draftFacts).toHaveLength(2);
+
+      await runtime.apply(sessionId, {
+        type: 'SET_FIELD',
+        fieldId: 'mirrored-entity',
+        value: makeEntityRef(-1, 'Drive Type'),
+      });
+
+      const vmAfterOverwrite = await runtime.apply(sessionId, {
+        type: 'SET_FIELD',
+        fieldId: 'child-entity',
+        value: makeEntityRef(100, 'Operating Principle'),
+      });
+
+      expect(vmAfterOverwrite.draftEntities).toHaveLength(1);
+      expect(vmAfterOverwrite.draftEntities[0].name).toBe('Drive Type');
+      expect(vmAfterOverwrite.draftFacts).toHaveLength(1);
+      expect(vmAfterOverwrite.draftFacts[0].lh_object_name).toBe('Drive Type');
+    });
   });
 
   // -------------------------------------------------------------------------
@@ -936,6 +1101,36 @@ describe('ModellingRuntime', () => {
       const vm = await runtime.apply(sessionId, { type: 'BACK' });
       expect(vm.status).toBe('in-progress');
       expect(vm.activeFrame.currentStepId).toBe('a2');
+    });
+
+    it('should invalidate terminal-step facts when leaving pending-commit for revision', async () => {
+      const { sessionId } = await runtime.init('PROC_COMMIT_REVISE_PARENT', {
+        subject: makeEntityRef(200, 'Pump'),
+      });
+      await runtime.apply(sessionId, {
+        type: 'PUSH_CHILD',
+        fieldId: 'child-entity',
+        procedureId: 'PROC_CHILD_ENTITY',
+        seedContext: {
+          supertype: makeEntityRef(790229, 'aspect'),
+        },
+      });
+      await runtime.apply(sessionId, {
+        type: 'SET_FIELD',
+        fieldId: 'name',
+        value: 'Drive Type',
+      });
+      await runtime.apply(sessionId, { type: 'NEXT' });
+
+      const vmPendingCommit = await runtime.apply(sessionId, { type: 'NEXT' });
+      expect(vmPendingCommit.status).toBe('pending-commit');
+      expect(vmPendingCommit.draftFacts).toHaveLength(2);
+
+      const vmAfterBack = await runtime.apply(sessionId, { type: 'BACK' });
+      expect(vmAfterBack.status).toBe('in-progress');
+      expect(vmAfterBack.activeFrame.currentStepId).toBe('cr1');
+      expect(vmAfterBack.draftFacts).toHaveLength(1);
+      expect(vmAfterBack.draftEntities).toHaveLength(1);
     });
 
     it('should allow ABORT from pending-commit', async () => {
