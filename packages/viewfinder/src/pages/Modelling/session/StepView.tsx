@@ -40,6 +40,7 @@ export const StepView: React.FC<StepViewProps> = ({
     resolvedFields,
     isTerminalStep,
     validationIssues,
+    draftEntities,
   } = viewModel;
 
   // Frame-level validation issues (no fieldId)
@@ -87,6 +88,7 @@ export const StepView: React.FC<StepViewProps> = ({
           <FieldRenderer
             key={field.spec.id}
             field={field}
+            draftEntities={draftEntities}
             onSetField={handleSetField}
             onPushChild={handlePushChild}
           />

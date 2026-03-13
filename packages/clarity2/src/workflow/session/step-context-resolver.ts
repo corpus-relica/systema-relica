@@ -24,8 +24,8 @@ import type {
  *   4. Produces a ResolvedField
  *
  * The StepContextResolver uses `queryService.queryCandidates()` for
- * `knowledge-graph` sources, and dispatches to purpose-specific methods
- * for `semantic` sources (e.g. qualifyingAspectsForSupertypeAxes).
+ * knowledge-graph sources. Draft candidates are resolved separately
+ * and the frontend handles search/pagination against the KG directly.
  *
  * Plain class — not @Injectable.
  */
@@ -88,7 +88,6 @@ export class StepContextResolverImpl implements IStepContextResolver {
     for (const source of field.sources) {
       const sourceCandidates = await this.resolveCandidatesFromSource(
         source,
-        frame,
         session,
         queryService,
       );
@@ -111,9 +110,8 @@ export class StepContextResolverImpl implements IStepContextResolver {
 
   private async resolveCandidatesFromSource(
     source: FieldSourceSpec,
-    frame: ProcedureFrame,
     session: DraftModelSession,
-    queryService: SemanticQueryService,
+    _queryService: SemanticQueryService,
   ): Promise<OptionRef[]> {
     switch (source.kind) {
       case 'context':
@@ -121,15 +119,10 @@ export class StepContextResolverImpl implements IStepContextResolver {
         return [];
 
       case 'knowledge-graph':
-        // Delegate to the generic queryCandidates which merges KG + draft
-        return queryService.queryCandidates(
-          source.gelQuery,
-          source.matchVar,
-          session,
-        );
-
-      case 'semantic':
-        return this.resolveSemanticSource(source.method, frame, session, queryService);
+        // KG candidates are fetched on-demand by the frontend via search.
+        // Initial resolve returns empty — the frontend reads the gelQuery
+        // from spec.sources and queries Archivist directly with filtering.
+        return [];
 
       case 'draft':
         // All draft entities as candidates
@@ -143,27 +136,6 @@ export class StepContextResolverImpl implements IStepContextResolver {
       case 'child-procedure':
         // No candidates — this source enables "Define New" in the UI
         return [];
-
-      default:
-        return [];
-    }
-  }
-
-  private async resolveSemanticSource(
-    method: string,
-    frame: ProcedureFrame,
-    session: DraftModelSession,
-    queryService: SemanticQueryService,
-  ): Promise<OptionRef[]> {
-    const scope = { frame, draft: session };
-
-    switch (method) {
-      case 'qualifyingAspectsForSupertypeAxes':
-        if (!frame.subject) return [];
-        return queryService.qualifyingAspectsForSupertypeAxes(frame.subject, scope);
-
-      case 'candidateConceptualAspectsForNewQualification':
-        return queryService.candidateConceptualAspectsForNewQualification(frame, scope);
 
       default:
         return [];

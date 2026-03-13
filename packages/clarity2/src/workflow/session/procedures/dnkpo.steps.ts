@@ -139,8 +139,14 @@ export const DNKPO_STEPS: StepSpec[] = [
         required: false,
         sources: [
           {
-            kind: 'semantic',
-            method: 'qualifyingAspectsForSupertypeAxes',
+            kind: 'knowledge-graph',
+            gelQuery: [
+              '?1.Supertype Concept > 1146.is a specialization of > 730000.anything',
+              '?2.Conceptual Aspect > 1146.is a specialization of > 790229.aspect',
+              '?1.Supertype Concept > 5652.has subtypes that have as discriminating aspect a > ?2.Conceptual Aspect',
+              '?3.qualitative aspect > 1726.is a qualitative subtype of > ?2.Conceptual Aspect',
+            ].join('\n'),
+            matchVar: 3,
           },
           {
             kind: 'child-procedure',

@@ -1,33 +1,43 @@
-import React from "react";
+import React, { useState, useRef, useEffect, useCallback } from "react";
 import {
-  Autocomplete,
   Box,
   Button,
   Chip,
+  CircularProgress,
   FormControl,
   FormHelperText,
+  List,
+  ListItemButton,
+  ListItemText,
   TextField,
   Typography,
 } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
 import type {
   ResolvedField,
-  OptionRef,
   EntityRef,
+  DraftEntity,
   FieldSourceSpec,
 } from "@relica/types";
+import { useFactSearchUIFunctions } from "../../../hooks/useFactSearchUIFunctions";
+import { portalSocket } from "../../../socket";
+
+const PAGE_SIZE = 20;
+const SEARCH_DEBOUNCE_MS = 400;
 
 interface FieldRendererProps {
   field: ResolvedField;
+  draftEntities: DraftEntity[];
   onSetField: (fieldId: string, value: EntityRef | string) => void;
   onPushChild: (fieldId: string, procedureId: string) => void;
 }
 
-/** Check if any source in the field matches a given kind */
-const hasSource = (
-  sources: FieldSourceSpec[],
-  kind: FieldSourceSpec["kind"],
-): boolean => sources.some((s) => s.kind === kind);
+/** Extract knowledge-graph source from field sources */
+const getKGSource = (sources: FieldSourceSpec[]) =>
+  sources.find(
+    (s): s is Extract<FieldSourceSpec, { kind: "knowledge-graph" }> =>
+      s.kind === "knowledge-graph",
+  );
 
 /** Find the child-procedure source (if any) */
 const getChildProcedureSource = (sources: FieldSourceSpec[]) =>
@@ -36,43 +46,37 @@ const getChildProcedureSource = (sources: FieldSourceSpec[]) =>
       s.kind === "child-procedure",
   );
 
+interface KGCandidate {
+  uid: number;
+  name: string;
+}
+
 /**
  * Renders a single ResolvedField based on its FieldSpec.sources.
  *
  * Source mapping:
- *  - context        → read-only text
- *  - knowledge-graph → searchable Autocomplete from pre-resolved candidates
- *  - draft          → same Autocomplete, candidates with amber "Draft" badge
+ *  - context         → read-only text / editable TextField
+ *  - knowledge-graph → searchable list with server-side filtering + pagination
+ *  - draft           → separate section showing matching draft entities
  *  - child-procedure → "Define New" button that dispatches PUSH_CHILD
- *
- * Multiple sources render side-by-side (e.g. select + "Define New").
  */
 export const FieldRenderer: React.FC<FieldRendererProps> = ({
   field,
+  draftEntities,
   onSetField,
   onPushChild,
 }) => {
-  const { spec, currentValue, candidates, validationIssues, isLoading } = field;
+  const { spec, currentValue, validationIssues } = field;
   const sources = spec.sources;
 
   const isContextOnly =
     sources.length === 1 && sources[0].kind === "context";
 
-  const hasSelectableSource =
-    hasSource(sources, "knowledge-graph") ||
-    hasSource(sources, "semantic") ||
-    hasSource(sources, "draft");
-
+  const kgSource = getKGSource(sources);
   const childProcSource = getChildProcedureSource(sources);
 
-  // Resolve the currently-selected option from candidates (for Autocomplete)
   const currentEntityRef =
     currentValue && typeof currentValue === "object" ? currentValue : null;
-  const selectedOption: OptionRef | null = currentEntityRef
-    ? candidates.find((c) => c.uid === currentEntityRef.uid) ?? null
-    : null;
-  // Child-returned value not in candidates list
-  const isUnlistedValue = currentEntityRef != null && selectedOption == null;
 
   const errorIssues = validationIssues.filter((v) => v.severity === "error");
   const warnIssues = validationIssues.filter((v) => v.severity === "warning");
@@ -89,36 +93,16 @@ export const FieldRenderer: React.FC<FieldRendererProps> = ({
         )}
       </Typography>
 
-      {/* Context-only: read-only display */}
-      {isContextOnly && (
-        <Box sx={{ py: 1 }}>
-          {currentValue ? (
-            <Chip
-              label={
-                typeof currentValue === "string"
-                  ? currentValue
-                  : currentValue.name
-              }
-              variant="outlined"
-              size="small"
-            />
-          ) : (
-            <Typography variant="body2" color="text.secondary">
-              Not set
-            </Typography>
-          )}
-        </Box>
-      )}
-
-      {/* Child-returned value not in candidates */}
-      {hasSelectableSource && isUnlistedValue && (
+      {/* Current value display */}
+      {currentEntityRef && (
         <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1 }}>
           <Chip
-            label={currentEntityRef!.name}
+            label={currentEntityRef.name}
             variant="outlined"
             size="small"
+            onDelete={() => onSetField(spec.id, { uid: 0, name: "", isDraft: false })}
           />
-          {currentEntityRef!.isDraft && (
+          {currentEntityRef.isDraft && (
             <Chip
               label="Draft"
               size="small"
@@ -133,82 +117,39 @@ export const FieldRenderer: React.FC<FieldRendererProps> = ({
         </Box>
       )}
 
-      {/* Selectable candidates (knowledge-graph / draft) */}
-      {hasSelectableSource && (
-        <Box sx={{ display: "flex", gap: 1, alignItems: "flex-start" }}>
-          <Autocomplete
-            sx={{ flex: 1 }}
-            size="small"
-            loading={isLoading}
-            options={candidates}
-            value={selectedOption}
-            getOptionLabel={(opt) => opt.name}
-            isOptionEqualToValue={(opt, val) => opt.uid === val.uid}
-            onChange={(_e, newValue) => {
-              if (newValue) {
-                onSetField(spec.id, {
-                  uid: newValue.uid,
-                  name: newValue.name,
-                  isDraft: newValue.source === "draft",
-                });
-              }
-            }}
-            renderOption={(props, option) => (
-              <li {...props} key={option.uid}>
-                <Box
-                  sx={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 1,
-                    width: "100%",
-                  }}
-                >
-                  <Typography variant="body2" sx={{ flex: 1 }}>
-                    {option.name}
-                  </Typography>
-                  {option.source === "draft" && (
-                    <Chip
-                      label="Draft"
-                      size="small"
-                      sx={{
-                        bgcolor: "warning.light",
-                        color: "warning.contrastText",
-                        height: 20,
-                        fontSize: "0.7rem",
-                      }}
-                    />
-                  )}
-                </Box>
-              </li>
-            )}
-            renderInput={(params) => (
-              <TextField
-                {...params}
-                placeholder={`Select ${spec.label.toLowerCase()}...`}
-                error={hasError}
-              />
-            )}
-          />
-
-          {/* "Define New" button when child-procedure source also present */}
-          {childProcSource && (
-            <Button
-              variant="outlined"
-              size="small"
-              startIcon={<AddIcon />}
-              onClick={() =>
-                onPushChild(spec.id, childProcSource.procedureId)
-              }
-              sx={{ whiteSpace: "nowrap", mt: 0.25 }}
-            >
-              Define New
-            </Button>
-          )}
-        </Box>
+      {/* Context-only: editable text or read-only display */}
+      {isContextOnly && !currentEntityRef && (
+        <ContextField
+          fieldId={spec.id}
+          currentValue={typeof currentValue === "string" ? currentValue : ""}
+          onSetField={onSetField}
+        />
       )}
 
-      {/* Standalone child-procedure button (no selectable source) */}
-      {!hasSelectableSource && childProcSource && (
+      {/* KG search + draft section */}
+      {kgSource && (
+        <KGSearchField
+          gelQuery={kgSource.gelQuery}
+          matchVar={kgSource.matchVar}
+          draftEntities={draftEntities}
+          onSelect={(entity) =>
+            onSetField(spec.id, {
+              uid: entity.uid,
+              name: entity.name,
+              isDraft: entity.isDraft ?? false,
+            })
+          }
+          childProcSource={childProcSource}
+          onPushChild={
+            childProcSource
+              ? () => onPushChild(spec.id, childProcSource.procedureId)
+              : undefined
+          }
+        />
+      )}
+
+      {/* Standalone child-procedure button (no KG source) */}
+      {!kgSource && childProcSource && (
         <Button
           variant="outlined"
           size="small"
@@ -231,5 +172,275 @@ export const FieldRenderer: React.FC<FieldRendererProps> = ({
         </FormHelperText>
       ))}
     </FormControl>
+  );
+};
+
+// ---------------------------------------------------------------------------
+// Context field (text input)
+// ---------------------------------------------------------------------------
+
+const ContextField: React.FC<{
+  fieldId: string;
+  currentValue: string;
+  onSetField: (fieldId: string, value: string) => void;
+}> = ({ fieldId, currentValue, onSetField }) => {
+  const [localValue, setLocalValue] = useState(currentValue);
+
+  return (
+    <TextField
+      size="small"
+      value={localValue}
+      onChange={(e) => setLocalValue(e.target.value)}
+      onBlur={() => {
+        if (localValue !== currentValue) {
+          onSetField(fieldId, localValue);
+        }
+      }}
+      fullWidth
+    />
+  );
+};
+
+// ---------------------------------------------------------------------------
+// KG search field with pagination + draft section
+// ---------------------------------------------------------------------------
+
+const KGSearchField: React.FC<{
+  gelQuery: string;
+  matchVar: number;
+  draftEntities: DraftEntity[];
+  onSelect: (entity: KGCandidate & { isDraft?: boolean }) => void;
+  childProcSource?: ReturnType<typeof getChildProcedureSource>;
+  onPushChild?: () => void;
+}> = ({ gelQuery, matchVar, draftEntities, onSelect, onPushChild }) => {
+  const { executeQuery } = useFactSearchUIFunctions(portalSocket);
+
+  const [searchTerm, setSearchTerm] = useState("");
+  const [candidates, setCandidates] = useState<KGCandidate[]>([]);
+  const [totalCount, setTotalCount] = useState(0);
+  const [page, setPage] = useState(1);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const runQuery = useCallback(
+    async (term: string, pg: number) => {
+      setLoading(true);
+      setError(null);
+      try {
+        const filterOptions = term
+          ? {
+              search: {
+                field: "lh_object_name",
+                term,
+                mode: "contains" as const,
+              },
+            }
+          : undefined;
+
+        const result = await executeQuery(gelQuery, {
+          page: pg,
+          pageSize: PAGE_SIZE,
+          filterOptions,
+        });
+
+        // Map vars → candidates (same logic as ArchivistKGDelegate)
+        const resolvedVar = result?.vars?.find(
+          (v: { uid: number }) => v.uid === matchVar,
+        );
+        const nameMap = new Map<number, string>();
+        for (const f of result?.facts ?? []) {
+          nameMap.set(f.lh_object_uid, f.lh_object_name);
+          nameMap.set(f.rh_object_uid, f.rh_object_name);
+        }
+
+        if (resolvedVar?.possibleValues) {
+          const mapped = resolvedVar.possibleValues.map(
+            (pv: number | { uid: number; name: string }) => {
+              if (typeof pv === "number") {
+                return { uid: pv, name: nameMap.get(pv) ?? `entity-${pv}` };
+              }
+              return { uid: pv.uid, name: pv.name };
+            },
+          );
+          setCandidates(mapped);
+        } else {
+          setCandidates([]);
+        }
+        setTotalCount(result?.totalCount ?? 0);
+      } catch (err: any) {
+        setError(err?.message ?? "Query failed");
+        setCandidates([]);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [executeQuery, gelQuery, matchVar],
+  );
+
+  // Initial load
+  useEffect(() => {
+    runQuery("", 1);
+  }, [runQuery]);
+
+  const handleSearchChange = (value: string) => {
+    setSearchTerm(value);
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    debounceRef.current = setTimeout(() => {
+      setPage(1);
+      runQuery(value.trim(), 1);
+    }, SEARCH_DEBOUNCE_MS);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (debounceRef.current) clearTimeout(debounceRef.current);
+    };
+  }, []);
+
+  const handlePageChange = (newPage: number) => {
+    setPage(newPage);
+    runQuery(searchTerm.trim(), newPage);
+  };
+
+  const pageCount = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
+
+  return (
+    <Box>
+      {/* Search input + Define New button */}
+      <Box sx={{ display: "flex", gap: 1, alignItems: "flex-start", mb: 1 }}>
+        <TextField
+          size="small"
+          placeholder="Search by name..."
+          value={searchTerm}
+          onChange={(e) => handleSearchChange(e.target.value)}
+          fullWidth
+        />
+        {onPushChild && (
+          <Button
+            variant="outlined"
+            size="small"
+            startIcon={<AddIcon />}
+            onClick={onPushChild}
+            sx={{ whiteSpace: "nowrap", mt: 0.25 }}
+          >
+            Define New
+          </Button>
+        )}
+      </Box>
+
+      {/* KG Results */}
+      <Box
+        sx={{
+          border: "1px solid",
+          borderColor: "divider",
+          borderRadius: 1,
+          maxHeight: 280,
+          overflow: "auto",
+        }}
+      >
+        {loading && (
+          <Box sx={{ display: "flex", alignItems: "center", gap: 1, p: 1.5 }}>
+            <CircularProgress size={16} />
+            <Typography variant="body2" color="text.secondary">
+              Searching...
+            </Typography>
+          </Box>
+        )}
+        {error && (
+          <Typography variant="body2" color="error" sx={{ p: 1.5 }}>
+            {error}
+          </Typography>
+        )}
+        {!loading && !error && candidates.length === 0 && (
+          <Typography variant="body2" color="text.secondary" sx={{ p: 1.5 }}>
+            No matching entities found.
+          </Typography>
+        )}
+        {!loading && candidates.length > 0 && (
+          <List dense disablePadding>
+            {candidates.map((c) => (
+              <ListItemButton key={c.uid} onClick={() => onSelect(c)}>
+                <ListItemText
+                  primary={c.name}
+                  secondary={`UID: ${c.uid}`}
+                  secondaryTypographyProps={{
+                    variant: "caption",
+                    color: "text.secondary",
+                  }}
+                />
+              </ListItemButton>
+            ))}
+          </List>
+        )}
+      </Box>
+
+      {/* Pagination */}
+      {!loading && totalCount > PAGE_SIZE && (
+        <Box
+          sx={{
+            display: "flex",
+            justifyContent: "center",
+            alignItems: "center",
+            gap: 1,
+            mt: 0.5,
+          }}
+        >
+          <Button
+            size="small"
+            disabled={page <= 1}
+            onClick={() => handlePageChange(page - 1)}
+            sx={{ minWidth: 32 }}
+          >
+            &lt;
+          </Button>
+          <Typography variant="caption" color="text.secondary">
+            {page} / {pageCount}
+          </Typography>
+          <Button
+            size="small"
+            disabled={page >= pageCount}
+            onClick={() => handlePageChange(page + 1)}
+            sx={{ minWidth: 32 }}
+          >
+            &gt;
+          </Button>
+          <Typography variant="caption" color="text.secondary" sx={{ ml: 1 }}>
+            ({totalCount} total)
+          </Typography>
+        </Box>
+      )}
+
+      {/* Draft entities section */}
+      {draftEntities.length > 0 && (
+        <Box sx={{ mt: 1 }}>
+          <Typography
+            variant="caption"
+            color="text.secondary"
+            sx={{ mb: 0.5, display: "block" }}
+          >
+            Draft entities (current session)
+          </Typography>
+          <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}>
+            {draftEntities.map((de) => (
+              <Chip
+                key={de.uid}
+                label={de.name}
+                size="small"
+                onClick={() =>
+                  onSelect({ uid: de.uid, name: de.name, isDraft: true })
+                }
+                sx={{
+                  bgcolor: "warning.light",
+                  color: "warning.contrastText",
+                  cursor: "pointer",
+                  "&:hover": { bgcolor: "warning.main" },
+                }}
+              />
+            ))}
+          </Box>
+        </Box>
+      )}
+    </Box>
   );
 };

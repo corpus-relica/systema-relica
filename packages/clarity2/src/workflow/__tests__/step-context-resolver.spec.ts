@@ -194,7 +194,7 @@ describe('StepContextResolverImpl', () => {
   });
 
   describe('knowledge-graph source', () => {
-    it('should call queryCandidates and populate candidates', async () => {
+    it('should return empty candidates (frontend handles KG search)', async () => {
       const step = makeStep({
         fields: [
           makeField({
@@ -210,66 +210,16 @@ describe('StepContextResolverImpl', () => {
         ],
       });
 
-      const queryService = mockQueryService({
-        '?1 > 1146 > ?2': [
-          optionRef(100, 'Pump', 'kg'),
-          optionRef(200, 'Valve', 'kg'),
-        ],
-      });
-
       const vm = await resolver.resolve(
         [makeFrame()],
         step,
         new DraftModelSession(),
-        queryService,
+        mockQueryService(),
       );
 
       expect(vm.resolvedFields).toHaveLength(1);
-      expect(vm.resolvedFields[0].candidates).toHaveLength(2);
-      expect(vm.resolvedFields[0].candidates[0]).toMatchObject({
-        uid: 100,
-        source: 'kg',
-      });
-    });
-
-    it('should call queryCandidates with correct gelQuery and matchVar', async () => {
-      const capturedCalls: { query: string; matchVar: number }[] = [];
-      const queryService: SemanticQueryService = {
-        queryCandidates: async (gelQuery, matchVar) => {
-          capturedCalls.push({ query: gelQuery, matchVar });
-          return [];
-        },
-        directSupertypes: async () => [],
-        discriminatingConceptualAspects: async () => [],
-        qualifyingAspectsForSupertypeAxes: async () => [],
-        candidateConceptualAspectsForNewQualification: async () => [],
-      };
-
-      const step = makeStep({
-        fields: [
-          makeField({
-            id: 'supertype',
-            sources: [
-              {
-                kind: 'knowledge-graph',
-                gelQuery: '730044 > 1146 > ?1',
-                matchVar: 1,
-              },
-            ],
-          }),
-        ],
-      });
-
-      await resolver.resolve(
-        [makeFrame()],
-        step,
-        new DraftModelSession(),
-        queryService,
-      );
-
-      expect(capturedCalls).toHaveLength(1);
-      expect(capturedCalls[0].query).toBe('730044 > 1146 > ?1');
-      expect(capturedCalls[0].matchVar).toBe(1);
+      // KG candidates are deferred to frontend search — resolver returns empty
+      expect(vm.resolvedFields[0].candidates).toHaveLength(0);
     });
   });
 
@@ -346,7 +296,7 @@ describe('StepContextResolverImpl', () => {
   });
 
   describe('mixed sources', () => {
-    it('should merge candidates from kg and child-procedure sources', async () => {
+    it('should return empty for kg + child-procedure (frontend handles KG)', async () => {
       const step = makeStep({
         fields: [
           makeField({
@@ -367,139 +317,15 @@ describe('StepContextResolverImpl', () => {
         ],
       });
 
-      const queryService = mockQueryService({
-        '?1 > 1726 > 500': [optionRef(600, 'Centrifugal', 'kg')],
-      });
-
       const vm = await resolver.resolve(
         [makeFrame()],
-        step,
-        new DraftModelSession(),
-        queryService,
-      );
-
-      // KG candidates present, child-procedure adds none
-      expect(vm.resolvedFields[0].candidates).toHaveLength(1);
-      expect(vm.resolvedFields[0].candidates[0].source).toBe('kg');
-    });
-  });
-
-  // -------------------------------------------------------------------------
-  // Semantic source
-  // -------------------------------------------------------------------------
-
-  describe('semantic source', () => {
-    it('should dispatch qualifyingAspectsForSupertypeAxes when frame has subject', async () => {
-      const subject = entity(730044, 'Centrifugal Pump');
-      const frame = makeFrame({ subject });
-      const step = makeStep({
-        fields: [
-          makeField({
-            id: 'qualitative-aspect',
-            sources: [
-              { kind: 'semantic' as any, method: 'qualifyingAspectsForSupertypeAxes' },
-            ],
-          }),
-        ],
-      });
-
-      const capturedCalls: { subject: EntityRef; scope: any }[] = [];
-      const queryService: SemanticQueryService = {
-        queryCandidates: async () => [],
-        directSupertypes: async () => [],
-        discriminatingConceptualAspects: async () => [],
-        qualifyingAspectsForSupertypeAxes: async (subj, scope) => {
-          capturedCalls.push({ subject: subj, scope });
-          return [optionRef(600, 'Centrifugal', 'kg')];
-        },
-        candidateConceptualAspectsForNewQualification: async () => [],
-      };
-
-      const vm = await resolver.resolve(
-        [frame],
-        step,
-        new DraftModelSession(),
-        queryService,
-      );
-
-      expect(capturedCalls).toHaveLength(1);
-      expect(capturedCalls[0].subject.uid).toBe(730044);
-      expect(vm.resolvedFields[0].candidates).toHaveLength(1);
-      expect(vm.resolvedFields[0].candidates[0]).toMatchObject({
-        uid: 600,
-        source: 'kg',
-      });
-    });
-
-    it('should return empty for qualifyingAspectsForSupertypeAxes when frame has no subject', async () => {
-      const frame = makeFrame(); // no subject
-      const step = makeStep({
-        fields: [
-          makeField({
-            id: 'qualitative-aspect',
-            sources: [
-              { kind: 'semantic' as any, method: 'qualifyingAspectsForSupertypeAxes' },
-            ],
-          }),
-        ],
-      });
-
-      const vm = await resolver.resolve(
-        [frame],
         step,
         new DraftModelSession(),
         mockQueryService(),
       );
 
+      // Both KG (deferred) and child-procedure (no candidates) return empty
       expect(vm.resolvedFields[0].candidates).toHaveLength(0);
-    });
-
-    it('should dispatch candidateConceptualAspectsForNewQualification with frame', async () => {
-      const parentSubject = entity(730044, 'Centrifugal Pump');
-      const frame = makeFrame({
-        procedureId: 'DNQualAsp',
-        invocation: {
-          invokedFromFieldId: 'qualitative-aspect',
-          parentSubject,
-        },
-      });
-      const step = makeStep({
-        fields: [
-          makeField({
-            id: 'conceptual-aspect',
-            sources: [
-              { kind: 'semantic' as any, method: 'candidateConceptualAspectsForNewQualification' },
-            ],
-          }),
-        ],
-      });
-
-      const capturedFrames: ProcedureFrame[] = [];
-      const queryService: SemanticQueryService = {
-        queryCandidates: async () => [],
-        directSupertypes: async () => [],
-        discriminatingConceptualAspects: async () => [],
-        qualifyingAspectsForSupertypeAxes: async () => [],
-        candidateConceptualAspectsForNewQualification: async (f, _scope) => {
-          capturedFrames.push(f);
-          return [optionRef(500, 'Operating Principle', 'kg')];
-        },
-      };
-
-      const vm = await resolver.resolve(
-        [frame],
-        step,
-        new DraftModelSession(),
-        queryService,
-      );
-
-      expect(capturedFrames).toHaveLength(1);
-      expect(capturedFrames[0].invocation?.parentSubject?.uid).toBe(730044);
-      expect(vm.resolvedFields[0].candidates).toHaveLength(1);
-      expect(vm.resolvedFields[0].candidates[0]).toMatchObject({
-        uid: 500,
-        source: 'kg',
-      });
     });
   });
 
