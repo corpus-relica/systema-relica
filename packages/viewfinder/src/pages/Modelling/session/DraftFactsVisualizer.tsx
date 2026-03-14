@@ -1,130 +1,77 @@
-import React, { useEffect, useState } from "react";
+import React from "react";
 import Box from "@mui/material/Box";
-import Stack from "@mui/material/Stack";
-import { ThemeProvider, createTheme } from "@mui/system";
-import { styled } from "@mui/system";
-import Typography from "@mui/material/Typography";
 import Grid from "@mui/material/Grid";
-import { Fact } from "../../../types";
+import Stack from "@mui/material/Stack";
+import Typography from "@mui/material/Typography";
 
-// Import the font file directly
-// const CustomFontUrl = "./fonts/BMSPA___.TTF";
-const CustomFontUrl = "./fonts/TTF/dogicapixel.ttf";
+interface Fact {
+  fact_uid?: number;
+  lh_object_uid?: number;
+  lh_object_name?: string;
+  rel_type_uid?: number;
+  rel_type_name?: string;
+  rh_object_uid?: number;
+  rh_object_name?: string;
+}
 
-// Create a style tag to define the font
-const FontStyle = styled("style")({
-  "@font-face": {
-    fontFamily: "dogicapixel",
-    src: `url(${CustomFontUrl}) format('truetype')`,
-    // fontWeight: "normal",
-    // fontStyle: "normal",
-  },
-});
-
-const theme = createTheme({
-  typography: {
-    fontFamily: "dogicapixel, Arial, sans-serif",
-  },
-  palette: {
-    background: {
-      paper: "#333",
-    },
-    text: {
-      primary: "#173A5E",
-      secondary: "#46505A",
-    },
-    action: {
-      active: "#001E3C",
-    },
-    success: {
-      dark: "#009688",
-    },
-  },
-});
-
-const PixelText = styled(Box)({
-  fontFamily: "dogicapixel",
-  fontSize: "8px",
-  // whiteSpace: "pre-wrap",
-  // wordBreak: "break-word",
-});
+const CellText: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <Typography
+    variant="caption"
+    sx={{ fontFamily: "monospace", fontSize: "0.7rem", lineHeight: 1.4 }}
+  >
+    {children}
+  </Typography>
+);
 
 const WorkflowFactsVisualizer = (props: {
-  facts: string[];
+  facts: (Fact | string)[];
   sparse: boolean;
 }) => {
   const { facts, sparse } = props;
 
-  const renderSparse = sparse || false;
+  if (!facts || facts.length === 0) return null;
 
   return (
-    <>
-      <FontStyle />
-      <Stack spacing={1}>
-        <Box
-          sx={{
-            bgcolor: "background.paper",
-            boxShadow: 1,
-            borderRadius: 2,
-            overflow: "hidden",
-            padding: 1,
-          }}
-        >
-          <Grid container spacing={0.15}>
-            {facts &&
-              facts.map((item: Fact, index) => (
-                <Grid
-                  key={index}
-                  container
-                  xs={12}
-                  style={{
-                    backgroundColor: index % 2 === 0 ? "#000C1A" : "#05183C",
-                    color: "#cce",
-                  }}
-                >
-                  {renderSparse ? (
-                    <>
-                      <Grid xs={4}>
-                        <PixelText key={index}>{item.lh_object_name}</PixelText>
-                      </Grid>
-                      <Grid xs={4}>
-                        <PixelText key={index}>{item.rel_type_name}</PixelText>
-                      </Grid>
-                      <Grid xs={4}>
-                        <PixelText key={index}>{item.rh_object_name}</PixelText>
-                      </Grid>
-                    </>
-                  ) : (
-                    <>
-                      <Grid xs={0.5}>
-                        <PixelText key={index}>{item.fact_uid}</PixelText>
-                      </Grid>
-                      <Grid xs={0.5}>
-                        <PixelText key={index}>{item.lh_object_uid}</PixelText>
-                      </Grid>
-                      <Grid xs={3}>
-                        <PixelText key={index}>{item.lh_object_name}</PixelText>
-                      </Grid>
-                      <Grid xs={1}>
-                        <PixelText key={index}>{item.rel_type_uid}</PixelText>
-                      </Grid>
-                      <Grid xs={3}>
-                        <PixelText key={index}>{item.rel_type_name}</PixelText>
-                      </Grid>
-                      <Grid xs={1}>
-                        <PixelText key={index}>{item.rh_object_uid}</PixelText>
-                      </Grid>
-                      <Grid xs={3}>
-                        <PixelText key={index}>{item.rh_object_name}</PixelText>
-                      </Grid>
-                    </>
-                  )}
-                </Grid>
-              ))}
+    <Stack spacing={0.5}>
+      <Box
+        sx={{
+          bgcolor: "background.paper",
+          borderRadius: 1,
+          overflow: "hidden",
+          border: 1,
+          borderColor: "divider",
+        }}
+      >
+        {facts.map((item: any, index: number) => (
+          <Grid
+            key={index}
+            container
+            sx={{
+              bgcolor: index % 2 === 0 ? "action.hover" : "transparent",
+              px: 0.5,
+              py: 0.25,
+            }}
+          >
+            {sparse ? (
+              <>
+                <Grid item xs={4}><CellText>{item.lh_object_name}</CellText></Grid>
+                <Grid item xs={4}><CellText>{item.rel_type_name}</CellText></Grid>
+                <Grid item xs={4}><CellText>{item.rh_object_name}</CellText></Grid>
+              </>
+            ) : (
+              <>
+                <Grid item xs={1}><CellText>{item.lh_object_uid}</CellText></Grid>
+                <Grid item xs={3}><CellText>{item.lh_object_name}</CellText></Grid>
+                <Grid item xs={1}><CellText>{item.rel_type_uid}</CellText></Grid>
+                <Grid item xs={3}><CellText>{item.rel_type_name}</CellText></Grid>
+                <Grid item xs={1}><CellText>{item.rh_object_uid}</CellText></Grid>
+                <Grid item xs={3}><CellText>{item.rh_object_name}</CellText></Grid>
+              </>
+            )}
           </Grid>
-        </Box>
-      </Stack>
-    </>
+        ))}
+      </Box>
+    </Stack>
   );
 };
 
