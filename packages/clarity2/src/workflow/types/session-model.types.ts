@@ -155,6 +155,12 @@ export interface DraftModelSession {
   /** Read all draft facts where lh_object_uid or rh_object_uid matches */
   getFactsBySubject(uid: number): DraftFact[];
 
+  /**
+   * Validate the draft subgraph for structural integrity before persist.
+   * Returns an empty array if no issues are found.
+   */
+  validate(): ValidationIssue[];
+
   /** Reset the entire session (clear all drafts) */
   reset(): void;
 }
@@ -307,6 +313,12 @@ export interface ModellingRuntime {
    * Used by the gateway adapter to persist facts before finalizing commit.
    */
   getDraftFacts(sessionId: string): Promise<Fact[]>;
+
+  /**
+   * Validate the session's draft subgraph for structural integrity.
+   * Returns an empty array if no issues are found.
+   */
+  validateSession(sessionId: string): ValidationIssue[];
 
   /**
    * Commit the draft subgraph to the knowledge graph.

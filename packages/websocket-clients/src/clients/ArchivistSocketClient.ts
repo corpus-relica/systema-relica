@@ -259,6 +259,11 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     );
   }
 
+  async allocateUIDs(count: number): Promise<number[]> {
+    const result = await this.sendRequestMessage(UIDActions.BATCH, { count });
+    return result as number[];
+  }
+
   async calibrateTempUIDCounters(): Promise<any> {
     return this.sendRequestMessage(UIDActions.CALIBRATE_COUNTERS, {});
   }
