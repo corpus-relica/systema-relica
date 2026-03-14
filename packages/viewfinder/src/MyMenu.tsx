@@ -33,11 +33,6 @@ export const MyMenu = observer(() => {
         leftIcon={<FolderIcon />}
       />
       <Menu.Item
-        to="/workflows"
-        primaryText="Workflows"
-        leftIcon={<FoundationIcon />}
-      />
-      <Menu.Item
         to="/modelling-session"
         primaryText="Sessions"
         leftIcon={<AccountTreeIcon />}

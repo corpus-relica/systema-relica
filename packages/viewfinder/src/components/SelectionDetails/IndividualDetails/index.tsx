@@ -33,7 +33,7 @@ import {
 import Classification from "../display/Classification";
 // import Value from "../display/Value";
 // import Definition from "../display/Definition";
-import WorkflowFactsVisualizer from "../../../pages/Workflows/WorkflowFactsVisualizer";
+import WorkflowFactsVisualizer from "../../../pages/Modelling/session/DraftFactsVisualizer";
 // import Synonyms from "../display/Synonyms";
 
 import { retrieveIndividualModel } from "../../../CCClient.js";

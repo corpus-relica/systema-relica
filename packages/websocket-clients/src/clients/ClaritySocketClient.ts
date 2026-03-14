@@ -144,54 +144,6 @@ export class ClaritySocketClient extends BaseWebSocketClient {
   }
 
   // =====================================================
-  // WORKFLOW OPERATIONS (Reflex integration)
-  // =====================================================
-
-  async listWorkflows(): Promise<any> {
-    return this.sendRequestMessage(ClarityActions.WORKFLOW_LIST, {});
-  }
-
-  async getWorkflowState(): Promise<any> {
-    return this.sendRequestMessage(ClarityActions.WORKFLOW_STATE, {});
-  }
-
-  async initWorkflow(workflowId: string): Promise<any> {
-    return this.sendRequestMessage(ClarityActions.WORKFLOW_INIT, { workflowId });
-  }
-
-  async incrementWorkflowStep(workflowId: string): Promise<any> {
-    return this.sendRequestMessage(ClarityActions.WORKFLOW_INCREMENT, { workflowId });
-  }
-
-  async decrementWorkflowStep(workflowId: string): Promise<any> {
-    return this.sendRequestMessage(ClarityActions.WORKFLOW_DECREMENT, { workflowId });
-  }
-
-  async setWorkflowValue(key: string, value: string): Promise<any> {
-    return this.sendRequestMessage(ClarityActions.WORKFLOW_SET_VALUE, { key, value });
-  }
-
-  async setWorkflowKGValue(key: string, uid: number, value: string): Promise<any> {
-    return this.sendRequestMessage(ClarityActions.WORKFLOW_SET_KG_VALUE, { key, uid, value });
-  }
-
-  async validateWorkflow(): Promise<any> {
-    return this.sendRequestMessage(ClarityActions.WORKFLOW_VALIDATE, {});
-  }
-
-  async finalizeWorkflow(): Promise<any> {
-    return this.sendRequestMessage(ClarityActions.WORKFLOW_FINALIZE, {});
-  }
-
-  async popWorkflow(): Promise<any> {
-    return this.sendRequestMessage(ClarityActions.WORKFLOW_POP, {});
-  }
-
-  async branchWorkflow(fieldId: string, workflowId: string): Promise<any> {
-    return this.sendRequestMessage(ClarityActions.WORKFLOW_BRANCH, { fieldId, workflowId });
-  }
-
-  // =====================================================
   // SESSION OPERATIONS (SCION.core + DraftModel)
   // =====================================================
 

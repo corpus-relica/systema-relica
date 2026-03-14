@@ -16,7 +16,7 @@ import type { StepViewModel, EntityRef } from "@relica/types";
 import type { ClientSessionEvent } from "@relica/websocket-contracts";
 import { FieldRenderer } from "./FieldRenderer";
 import { StackBreadcrumb } from "./StackBreadcrumb";
-import WorkflowFactsVisualizer from "../../Workflows/WorkflowFactsVisualizer";
+import WorkflowFactsVisualizer from "./DraftFactsVisualizer";
 
 interface StepViewProps {
   viewModel: StepViewModel;

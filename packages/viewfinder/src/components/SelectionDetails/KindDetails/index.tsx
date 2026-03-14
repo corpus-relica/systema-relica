@@ -33,7 +33,7 @@ import { useEntityDefinitiveFactCollection } from "../hooks/useCollections";
 import Specialization from "../display/Specialization.js";
 import Definition from "../display/Definition.js";
 import PossibleRole from "../display/PossibleRole.js";
-import WorkflowFactsVisualizer from "../../../pages/Workflows/WorkflowFactsVisualizer.js";
+import WorkflowFactsVisualizer from "../../../pages/Modelling/session/DraftFactsVisualizer";
 import Synonyms from "../display/Synonyms.js";
 
 import PhysicalObjectKindDetails from "./PhysicalObject.js";
