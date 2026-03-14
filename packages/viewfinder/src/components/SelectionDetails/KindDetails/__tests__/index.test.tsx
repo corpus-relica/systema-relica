@@ -146,7 +146,7 @@ jest.mock('../../display/Synonyms.js', () => {
   };
 });
 
-jest.mock('../../../pages/Workflows/WorkflowFactsVisualizer', () => {
+jest.mock('../../../pages/Modelling/session/DraftFactsVisualizer', () => {
   return function MockWorkflowFactsVisualizer(props: any) {
     return <div data-testid="workflow-facts-visualizer">Workflow Facts Visualizer</div>;
   };
