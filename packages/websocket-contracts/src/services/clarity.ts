@@ -43,21 +43,7 @@ export const ClarityActions = {
   CREATE_MODEL: 'modelling/create', // @deprecated Use PERSIST_FACTS instead - will be removed in future version
   PERSIST_FACTS: 'modelling/persist-facts', // Direct persistence of pre-generated facts from preview
 
-  // Workflow operations (Reflex integration)
-  WORKFLOW_LIST: 'modelling/workflows',
-  WORKFLOW_STATE: 'modelling/state',
-  WORKFLOW_INIT: 'modelling/workflow-init',
-  WORKFLOW_INCREMENT: 'modelling/workflow-increment',
-  WORKFLOW_DECREMENT: 'modelling/workflow-decrement',
-  WORKFLOW_SET_VALUE: 'modelling/workflow-set-value',
-  WORKFLOW_SET_KG_VALUE: 'modelling/workflow-set-kg-value',
-  WORKFLOW_VALIDATE: 'modelling/workflow-validate',
-  WORKFLOW_FINALIZE: 'modelling/workflow-finalize',
-  WORKFLOW_POP: 'modelling/workflow-pop',
-  WORKFLOW_BRANCH: 'modelling/workflow-branch',
-
   // Session-based write-path (SCION.core + DraftModel architecture)
-  // These coexist with WORKFLOW_* above until the new runtime replaces the old one.
   SESSION_INIT: 'modelling/session-init',
   SESSION_EVENT: 'modelling/session-event',
   SESSION_STATE: 'modelling/session-state',
