@@ -40,6 +40,23 @@ const PROCEDURES = [
     label: "Define New Conceptual Aspect",
     description: "Define a new conceptual (quantitative) aspect for a kind.",
   },
+  {
+    id: "DNKO",
+    label: "Define New Kind of Occurrence",
+    description:
+      "Define a new kind of occurrence (activity, process, event, or function).",
+  },
+  {
+    id: "DNKR",
+    label: "Define New Kind of Role",
+    description:
+      "Define a new kind of role that a physical object can play in a context.",
+  },
+  {
+    id: "DNKRel",
+    label: "Define New Kind of Relation",
+    description: "Define a new kind of binary relation between two things.",
+  },
 ];
 
 /**
