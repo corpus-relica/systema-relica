@@ -30,8 +30,7 @@ export const retrieveKindModel = async (uid: number) => {
 export const retrieveIndividualModel = async (uid: number) => {
   if (!uid) return;
   const response = await CCAxiosInstance.get(`/model/individual/${uid}`);
-  console.log("RETRIEVED INDIVIDUAL MODEL", response.data.individual);
-  return response.data.individual;
+  return response.data.model;
 };
 
 export const retrieveModels = async (uids: number[]) => {

@@ -125,6 +125,19 @@ const IndividualDetails: React.FC = () => {
     );
   }
 
+  if (!data) {
+    return (
+      <PanelChrome title="Individual Details" onClose={handleClose}>
+        <Box sx={{ display: "flex", justifyContent: "center", p: 2 }}>
+          <ValidationIndicator
+            status="warning"
+            message="No data returned for this entity"
+          />
+        </Box>
+      </PanelChrome>
+    );
+  }
+
   const { uid, name, nature, category, classifiers, facts } = data;
 
   const classComp = <Classification uids={classifiers} individualUID={uid} />;
