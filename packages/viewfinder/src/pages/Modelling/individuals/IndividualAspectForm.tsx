@@ -171,7 +171,7 @@ const IndividualAspectForm: React.FC<IndividualAspectFormProps> = ({
                           value={values.qualification_unit}
                           onChange={(e) => {
                             setFieldValue("qualification_unit", e.target.value);
-                            handlePreviewUpdate(values);
+                            handlePreviewUpdate({ ...values, qualification_unit: e.target.value });
                           }}
                           fullWidth
                           helperText="e.g., 'kg', '°C', 'meters'"
@@ -190,7 +190,11 @@ const IndividualAspectForm: React.FC<IndividualAspectFormProps> = ({
                             if (result) {
                               setFieldValue("classifiers", [result.uid]);
                               setFieldValue("classifierNames", [result.name]);
-                              handlePreviewUpdate(values);
+                              handlePreviewUpdate({
+                                ...values,
+                                classifiers: [result.uid],
+                                classifierNames: [result.name],
+                              });
                             }
                           }, 790229)}
                           required
@@ -204,8 +208,9 @@ const IndividualAspectForm: React.FC<IndividualAspectFormProps> = ({
                           type="number"
                           value={values.qualification_value || ""}
                           onChange={(e) => {
-                            setFieldValue("qualification_value", e.target.value ? parseFloat(e.target.value) : null);
-                            handlePreviewUpdate(values);
+                            const newVal = e.target.value ? parseFloat(e.target.value) : null;
+                            setFieldValue("qualification_value", newVal);
+                            handlePreviewUpdate({ ...values, qualification_value: newVal });
                           }}
                           fullWidth
                           helperText="For quantitative aspects, enter the numeric value"
@@ -238,7 +243,11 @@ const IndividualAspectForm: React.FC<IndividualAspectFormProps> = ({
                           newNames[index] = result.name;
                           setFieldValue("possessed_by", newPossessors);
                           setFieldValue("possessed_by_names", newNames);
-                          handlePreviewUpdate(values);
+                          handlePreviewUpdate({
+                            ...values,
+                            possessed_by: newPossessors,
+                            possessed_by_names: newNames,
+                          });
                         }
                       }, 730044)}
                       onAdd={() => {
@@ -250,7 +259,11 @@ const IndividualAspectForm: React.FC<IndividualAspectFormProps> = ({
                         const newNames = values.possessed_by_names.filter((_: any, i: number) => i !== index);
                         setFieldValue("possessed_by", newPossessors);
                         setFieldValue("possessed_by_names", newNames);
-                        handlePreviewUpdate(values);
+                        handlePreviewUpdate({
+                          ...values,
+                          possessed_by: newPossessors,
+                          possessed_by_names: newNames,
+                        });
                       }}
                       itemLabel={(item, index) => item.name || `Possessor ${index + 1}`}
                     />
@@ -260,7 +273,7 @@ const IndividualAspectForm: React.FC<IndividualAspectFormProps> = ({
                   <AlternativeNamesSection
                     values={values}
                     setFieldValue={setFieldValue}
-                    onUpdate={() => handlePreviewUpdate(values)}
+                    onUpdate={(updatedValues) => handlePreviewUpdate(updatedValues)}
                   />
 
                   {/* Submit Section */}

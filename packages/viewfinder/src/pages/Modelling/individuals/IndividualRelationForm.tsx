@@ -210,7 +210,11 @@ const IndividualRelationForm: React.FC<IndividualRelationFormProps> = ({
                             if (result) {
                               setFieldValue("classifiers", [result.uid]);
                               setFieldValue("classifierNames", [result.name]);
-                              handlePreviewUpdate(values);
+                              handlePreviewUpdate({
+                                ...values,
+                                classifiers: [result.uid],
+                                classifierNames: [result.name],
+                              });
                             }
                           }, 790256)}
                           required
@@ -252,7 +256,7 @@ const IndividualRelationForm: React.FC<IndividualRelationFormProps> = ({
                                         role_name: result.name,
                                       };
                                       setFieldValue("role_players", newRolePlayers);
-                                      handlePreviewUpdate(values);
+                                      handlePreviewUpdate({ ...values, role_players: newRolePlayers });
                                     }
                                   }, 160170)}
                                   helperText="e.g., 'owner', 'parent', 'supplier'"
@@ -272,7 +276,7 @@ const IndividualRelationForm: React.FC<IndividualRelationFormProps> = ({
                                         player_name: result.name,
                                       };
                                       setFieldValue("role_players", newRolePlayers);
-                                      handlePreviewUpdate(values);
+                                      handlePreviewUpdate({ ...values, role_players: newRolePlayers });
                                     }
                                   }, 730044)}
                                   helperText="The entity playing this role"
@@ -332,7 +336,11 @@ const IndividualRelationForm: React.FC<IndividualRelationFormProps> = ({
                               if (result) {
                                 setFieldValue("temporal_context", result.uid);
                                 setFieldValue("temporal_context_name", result.name);
-                                handlePreviewUpdate(values);
+                                handlePreviewUpdate({
+                                  ...values,
+                                  temporal_context: result.uid,
+                                  temporal_context_name: result.name,
+                                });
                               }
                             })}
                             helperText="When this relation exists/existed (e.g., time period, date)"
@@ -348,7 +356,11 @@ const IndividualRelationForm: React.FC<IndividualRelationFormProps> = ({
                               if (result) {
                                 setFieldValue("spatial_context", result.uid);
                                 setFieldValue("spatial_context_name", result.name);
-                                handlePreviewUpdate(values);
+                                handlePreviewUpdate({
+                                  ...values,
+                                  spatial_context: result.uid,
+                                  spatial_context_name: result.name,
+                                });
                               }
                             })}
                             helperText="Where this relation exists/existed (e.g., location, region)"
@@ -364,7 +376,11 @@ const IndividualRelationForm: React.FC<IndividualRelationFormProps> = ({
                               if (result) {
                                 setFieldValue("realized_from", result.uid);
                                 setFieldValue("realized_from_name", result.name);
-                                handlePreviewUpdate(values);
+                                handlePreviewUpdate({
+                                  ...values,
+                                  realized_from: result.uid,
+                                  realized_from_name: result.name,
+                                });
                               }
                             })}
                             helperText="Optional: The occurrence this relation is realized from"
@@ -378,7 +394,7 @@ const IndividualRelationForm: React.FC<IndividualRelationFormProps> = ({
                   <AlternativeNamesSection
                     values={values}
                     setFieldValue={setFieldValue}
-                    onUpdate={() => handlePreviewUpdate(values)}
+                    onUpdate={(updatedValues) => handlePreviewUpdate(updatedValues)}
                   />
 
                   {/* Submit Section */}

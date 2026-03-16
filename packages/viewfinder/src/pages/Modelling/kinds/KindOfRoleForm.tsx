@@ -100,7 +100,11 @@ const CharacteristicSection = ({
                 newNames[index] = result.lh_object_name;
                 setFieldValue(fieldName, newItems);
                 setFieldValue(fieldNameForNames, newNames);
-                handlePreviewUpdate(values);
+                handlePreviewUpdate({
+                  ...values,
+                  [fieldName]: newItems,
+                  [fieldNameForNames]: newNames,
+                });
               }
             },
             filterUid
@@ -111,9 +115,15 @@ const CharacteristicSection = ({
           setFieldValue(fieldNameForNames, [...names, ""]);
         }}
         onRemove={(index) => {
-          setFieldValue(fieldName, items.filter((_: any, i: number) => i !== index));
-          setFieldValue(fieldNameForNames, names.filter((_: any, i: number) => i !== index));
-          handlePreviewUpdate(values);
+          const newItems = items.filter((_: any, i: number) => i !== index);
+          const newNames = names.filter((_: any, i: number) => i !== index);
+          setFieldValue(fieldName, newItems);
+          setFieldValue(fieldNameForNames, newNames);
+          handlePreviewUpdate({
+            ...values,
+            [fieldName]: newItems,
+            [fieldNameForNames]: newNames,
+          });
         }}
         compact={compact}
       />
@@ -315,7 +325,11 @@ const KindOfRoleForm: React.FC<KindOfRoleFormProps> = ({
                                     if (result && result.lh_object_uid && result.lh_object_name) {
                                       setFieldValue("supertypes", [result.lh_object_uid]);
                                       setFieldValue("supertypeNames", [result.lh_object_name]);
-                                      handlePreviewUpdate(values);
+                                      handlePreviewUpdate({
+                                        ...values,
+                                        supertypes: [result.lh_object_uid],
+                                        supertypeNames: [result.lh_object_name],
+                                      });
                                     }
                                   },
                                   160170
@@ -340,7 +354,7 @@ const KindOfRoleForm: React.FC<KindOfRoleFormProps> = ({
                                   helperText={(meta.touched && meta.error) || "Precise definition of this role"}
                                   onChange={(e) => {
                                     field.onChange(e);
-                                    setTimeout(() => handlePreviewUpdate(values), 300);
+                                    setTimeout(() => handlePreviewUpdate({ ...values, definitions: [e.target.value] }), 300);
                                   }}
                                 />
                               )}
@@ -374,7 +388,7 @@ const KindOfRoleForm: React.FC<KindOfRoleFormProps> = ({
                         <AlternativeNamesSection
                           values={values}
                           setFieldValue={setFieldValue}
-                          onUpdate={() => handlePreviewUpdate(values)}
+                          onUpdate={(updatedValues) => handlePreviewUpdate(updatedValues)}
                         />
                       </AccordionDetails>
                     </Accordion>

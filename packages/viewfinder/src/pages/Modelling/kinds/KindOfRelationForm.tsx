@@ -212,7 +212,11 @@ const KindOfRelationForm: React.FC<KindOfRelationFormProps> = ({
                             if (result && result.lh_object_uid && result.lh_object_name) {
                               setFieldValue("supertypes", [result.lh_object_uid]);
                               setFieldValue("supertypeNames", [result.lh_object_name]);
-                              handlePreviewUpdate(values);
+                              handlePreviewUpdate({
+                                ...values,
+                                supertypes: [result.lh_object_uid],
+                                supertypeNames: [result.lh_object_name],
+                              });
                             }
                           }, 790256)}
                           required
@@ -235,7 +239,7 @@ const KindOfRelationForm: React.FC<KindOfRelationFormProps> = ({
                               helperText={meta.touched && meta.error || "Define what this relation represents"}
                               onChange={(e) => {
                                 field.onChange(e);
-                                setTimeout(() => handlePreviewUpdate(values), 300);
+                                setTimeout(() => handlePreviewUpdate({ ...values, definitions: [e.target.value] }), 300);
                               }}
                             />
                           )}
@@ -270,7 +274,7 @@ const KindOfRelationForm: React.FC<KindOfRelationFormProps> = ({
                       <AlternativeNamesSection
                         values={values}
                         setFieldValue={setFieldValue}
-                        onUpdate={() => handlePreviewUpdate(values)}
+                        onUpdate={(updatedValues) => handlePreviewUpdate(updatedValues)}
                       />
                     </AccordionDetails>
                   </Accordion>
@@ -306,7 +310,11 @@ const KindOfRelationForm: React.FC<KindOfRelationFormProps> = ({
                               if (result && result.lh_object_uid && result.lh_object_name) {
                                 setFieldValue("required_role1", result.lh_object_uid);
                                 setFieldValue("required_role1_name", result.lh_object_name);
-                                handlePreviewUpdate(values);
+                                handlePreviewUpdate({
+                                  ...values,
+                                  required_role1: result.lh_object_uid,
+                                  required_role1_name: result.lh_object_name,
+                                });
                               }
                             }, 160170)}
                             helperText="e.g., 'owner', 'parent', 'source'"
@@ -322,7 +330,11 @@ const KindOfRelationForm: React.FC<KindOfRelationFormProps> = ({
                               if (result && result.lh_object_uid && result.lh_object_name) {
                                 setFieldValue("required_role2", result.lh_object_uid);
                                 setFieldValue("required_role2_name", result.lh_object_name);
-                                handlePreviewUpdate(values);
+                                handlePreviewUpdate({
+                                  ...values,
+                                  required_role2: result.lh_object_uid,
+                                  required_role2_name: result.lh_object_name,
+                                });
                               }
                             }, 160170)}
                             helperText="e.g., 'owned', 'child', 'target'"

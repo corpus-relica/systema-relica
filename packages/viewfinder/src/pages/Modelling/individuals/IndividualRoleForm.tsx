@@ -180,7 +180,11 @@ const IndividualRoleForm: React.FC<IndividualRoleFormProps> = ({
                             if (result) {
                               setFieldValue("classifiers", [result.uid]);
                               setFieldValue("classifierNames", [result.name]);
-                              handlePreviewUpdate(values);
+                              handlePreviewUpdate({
+                                ...values,
+                                classifiers: [result.uid],
+                                classifierNames: [result.name],
+                              });
                             }
                           }, 160170)}
                           required
@@ -205,7 +209,11 @@ const IndividualRoleForm: React.FC<IndividualRoleFormProps> = ({
                             if (result) {
                               setFieldValue("held_by", result.uid);
                               setFieldValue("held_by_name", result.name);
-                              handlePreviewUpdate(values);
+                              handlePreviewUpdate({
+                                ...values,
+                                held_by: result.uid,
+                                held_by_name: result.name,
+                              });
                             }
                           }, 730044)}
                           helperText="Optional: Who currently holds this role/position"
@@ -219,7 +227,7 @@ const IndividualRoleForm: React.FC<IndividualRoleFormProps> = ({
                           value={values.valid_from}
                           onChange={(e) => {
                             setFieldValue("valid_from", e.target.value);
-                            handlePreviewUpdate(values);
+                            handlePreviewUpdate({ ...values, valid_from: e.target.value });
                           }}
                           fullWidth
                           InputLabelProps={{ shrink: true }}
@@ -234,7 +242,7 @@ const IndividualRoleForm: React.FC<IndividualRoleFormProps> = ({
                           value={values.valid_until}
                           onChange={(e) => {
                             setFieldValue("valid_until", e.target.value);
-                            handlePreviewUpdate(values);
+                            handlePreviewUpdate({ ...values, valid_until: e.target.value });
                           }}
                           fullWidth
                           InputLabelProps={{ shrink: true }}
@@ -261,7 +269,7 @@ const IndividualRoleForm: React.FC<IndividualRoleFormProps> = ({
                   <AlternativeNamesSection
                     values={values}
                     setFieldValue={setFieldValue}
-                    onUpdate={() => handlePreviewUpdate(values)}
+                    onUpdate={(updatedValues) => handlePreviewUpdate(updatedValues)}
                   />
 
                   {/* Submit Section */}

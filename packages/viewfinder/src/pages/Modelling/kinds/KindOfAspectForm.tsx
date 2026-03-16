@@ -204,7 +204,11 @@ const KindOfAspectForm: React.FC<KindOfAspectFormProps> = ({
                             if (result && result.lh_object_uid && result.lh_object_name) {
                               setFieldValue("supertypes", [result.lh_object_uid]);
                               setFieldValue("supertypeNames", [result.lh_object_name]);
-                              handlePreviewUpdate(values);
+                              handlePreviewUpdate({
+                                ...values,
+                                supertypes: [result.lh_object_uid],
+                                supertypeNames: [result.lh_object_name],
+                              });
                             }
                           }, 790229)}
                           required
@@ -227,7 +231,7 @@ const KindOfAspectForm: React.FC<KindOfAspectFormProps> = ({
                               helperText={meta.touched && meta.error || "Define what this aspect represents"}
                               onChange={(e) => {
                                 field.onChange(e);
-                                setTimeout(() => handlePreviewUpdate(values), 300);
+                                setTimeout(() => handlePreviewUpdate({ ...values, definitions: [e.target.value] }), 300);
                               }}
                             />
                           )}
@@ -261,7 +265,7 @@ const KindOfAspectForm: React.FC<KindOfAspectFormProps> = ({
                       <AlternativeNamesSection
                         values={values}
                         setFieldValue={setFieldValue}
-                        onUpdate={() => handlePreviewUpdate(values)}
+                        onUpdate={(updatedValues) => handlePreviewUpdate(updatedValues)}
                       />
                     </AccordionDetails>
                   </Accordion>

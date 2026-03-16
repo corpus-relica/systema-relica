@@ -107,7 +107,11 @@ const CharacteristicSection = ({
                 newNames[index] = result.lh_object_name;
                 setFieldValue(fieldName, newItems);
                 setFieldValue(fieldNameForNames, newNames);
-                handlePreviewUpdate(values);
+                handlePreviewUpdate({
+                  ...values,
+                  [fieldName]: newItems,
+                  [fieldNameForNames]: newNames,
+                });
               }
             },
             filterUid
@@ -118,9 +122,15 @@ const CharacteristicSection = ({
           setFieldValue(fieldNameForNames, [...names, ""]);
         }}
         onRemove={(index) => {
-          setFieldValue(fieldName, items.filter((_: any, i: number) => i !== index));
-          setFieldValue(fieldNameForNames, names.filter((_: any, i: number) => i !== index));
-          handlePreviewUpdate(values);
+          const newItems = items.filter((_: any, i: number) => i !== index);
+          const newNames = names.filter((_: any, i: number) => i !== index);
+          setFieldValue(fieldName, newItems);
+          setFieldValue(fieldNameForNames, newNames);
+          handlePreviewUpdate({
+            ...values,
+            [fieldName]: newItems,
+            [fieldNameForNames]: newNames,
+          });
         }}
         compact={compact}
       />
@@ -354,7 +364,11 @@ const KindOfOccurrenceForm: React.FC<KindOfOccurrenceFormProps> = ({
                                     if (result && result.lh_object_uid && result.lh_object_name) {
                                       setFieldValue("supertypes", [result.lh_object_uid]);
                                       setFieldValue("supertypeNames", [result.lh_object_name]);
-                                      handlePreviewUpdate(values);
+                                      handlePreviewUpdate({
+                                        ...values,
+                                        supertypes: [result.lh_object_uid],
+                                        supertypeNames: [result.lh_object_name],
+                                      });
                                     }
                                   },
                                   970002
@@ -379,7 +393,7 @@ const KindOfOccurrenceForm: React.FC<KindOfOccurrenceFormProps> = ({
                                   helperText={(meta.touched && meta.error) || "Precise definition of this occurrence"}
                                   onChange={(e) => {
                                     field.onChange(e);
-                                    setTimeout(() => handlePreviewUpdate(values), 300);
+                                    setTimeout(() => handlePreviewUpdate({ ...values, definitions: [e.target.value] }), 300);
                                   }}
                                 />
                               )}
@@ -413,7 +427,7 @@ const KindOfOccurrenceForm: React.FC<KindOfOccurrenceFormProps> = ({
                         <AlternativeNamesSection
                           values={values}
                           setFieldValue={setFieldValue}
-                          onUpdate={() => handlePreviewUpdate(values)}
+                          onUpdate={(updatedValues) => handlePreviewUpdate(updatedValues)}
                         />
                       </AccordionDetails>
                     </Accordion>
@@ -487,8 +501,9 @@ const KindOfOccurrenceForm: React.FC<KindOfOccurrenceFormProps> = ({
                               <TupleSelector
                                 groups={convertStorageToGroups(values.defining_involvements)}
                                 onUpdate={(groups) => {
-                                  setFieldValue("defining_involvements", convertGroupsToStorage(groups));
-                                  handlePreviewUpdate(values);
+                                  const newStorage = convertGroupsToStorage(groups);
+                                  setFieldValue("defining_involvements", newStorage);
+                                  handlePreviewUpdate({ ...values, defining_involvements: newStorage });
                                 }}
                                 onEntitySearch={(groupIndex, pairIndex) => {
                                   handleOpen(
@@ -500,8 +515,9 @@ const KindOfOccurrenceForm: React.FC<KindOfOccurrenceFormProps> = ({
                                           uid: result.lh_object_uid,
                                           name: result.lh_object_name
                                         };
-                                        setFieldValue("defining_involvements", convertGroupsToStorage(groups));
-                                        handlePreviewUpdate(values);
+                                        const newStorage = convertGroupsToStorage(groups);
+                                        setFieldValue("defining_involvements", newStorage);
+                                        handlePreviewUpdate({ ...values, defining_involvements: newStorage });
                                       }
                                     },
                                     730000 // Any entity
@@ -517,8 +533,9 @@ const KindOfOccurrenceForm: React.FC<KindOfOccurrenceFormProps> = ({
                                           uid: result.lh_object_uid,
                                           name: result.lh_object_name
                                         };
-                                        setFieldValue("defining_involvements", convertGroupsToStorage(groups));
-                                        handlePreviewUpdate(values);
+                                        const newStorage = convertGroupsToStorage(groups);
+                                        setFieldValue("defining_involvements", newStorage);
+                                        handlePreviewUpdate({ ...values, defining_involvements: newStorage });
                                       }
                                     },
                                     790256 // Relation
@@ -548,8 +565,9 @@ const KindOfOccurrenceForm: React.FC<KindOfOccurrenceFormProps> = ({
                             <TupleSelector
                               groups={convertStorageToGroups(values.possible_involvements)}
                               onUpdate={(groups) => {
-                                setFieldValue("possible_involvements", convertGroupsToStorage(groups));
-                                handlePreviewUpdate(values);
+                                const newStorage = convertGroupsToStorage(groups);
+                                setFieldValue("possible_involvements", newStorage);
+                                handlePreviewUpdate({ ...values, possible_involvements: newStorage });
                               }}
                               onEntitySearch={(groupIndex, pairIndex) => {
                                 handleOpen(
@@ -561,8 +579,9 @@ const KindOfOccurrenceForm: React.FC<KindOfOccurrenceFormProps> = ({
                                         uid: result.lh_object_uid,
                                         name: result.lh_object_name
                                       };
-                                      setFieldValue("possible_involvements", convertGroupsToStorage(groups));
-                                      handlePreviewUpdate(values);
+                                      const newStorage = convertGroupsToStorage(groups);
+                                      setFieldValue("possible_involvements", newStorage);
+                                      handlePreviewUpdate({ ...values, possible_involvements: newStorage });
                                     }
                                   },
                                   730000
@@ -578,8 +597,9 @@ const KindOfOccurrenceForm: React.FC<KindOfOccurrenceFormProps> = ({
                                         uid: result.lh_object_uid,
                                         name: result.lh_object_name
                                       };
-                                      setFieldValue("possible_involvements", convertGroupsToStorage(groups));
-                                      handlePreviewUpdate(values);
+                                      const newStorage = convertGroupsToStorage(groups);
+                                      setFieldValue("possible_involvements", newStorage);
+                                      handlePreviewUpdate({ ...values, possible_involvements: newStorage });
                                     }
                                   },
                                   790256
@@ -619,7 +639,11 @@ const KindOfOccurrenceForm: React.FC<KindOfOccurrenceFormProps> = ({
                                           if (result && result.lh_object_uid && result.lh_object_name) {
                                             setFieldValue("possible_period_of_occurrence", result.lh_object_uid);
                                             setFieldValue("possible_period_of_occurrence_name", result.lh_object_name);
-                                            handlePreviewUpdate(values);
+                                            handlePreviewUpdate({
+                                              ...values,
+                                              possible_period_of_occurrence: result.lh_object_uid,
+                                              possible_period_of_occurrence_name: result.lh_object_name,
+                                            });
                                           }
                                         },
                                         790229 // Aspect
@@ -654,7 +678,11 @@ const KindOfOccurrenceForm: React.FC<KindOfOccurrenceFormProps> = ({
                                           if (result && result.lh_object_uid && result.lh_object_name) {
                                             setFieldValue("possible_place_of_occurrence", result.lh_object_uid);
                                             setFieldValue("possible_place_of_occurrence_name", result.lh_object_name);
-                                            handlePreviewUpdate(values);
+                                            handlePreviewUpdate({
+                                              ...values,
+                                              possible_place_of_occurrence: result.lh_object_uid,
+                                              possible_place_of_occurrence_name: result.lh_object_name,
+                                            });
                                           }
                                         },
                                         730044 // Physical object

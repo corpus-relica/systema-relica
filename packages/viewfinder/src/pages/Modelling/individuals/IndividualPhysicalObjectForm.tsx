@@ -198,7 +198,11 @@ const IndividualPhysicalObjectForm: React.FC<IndividualPhysicalObjectFormProps> 
                               newNames[index] = result.name;
                               setFieldValue("classifiers", newClassifiers);
                               setFieldValue("classifierNames", newNames);
-                              handlePreviewUpdate(values);
+                              handlePreviewUpdate({
+                                ...values,
+                                classifiers: newClassifiers,
+                                classifierNames: newNames,
+                              });
                             }
                           }, 730044)}
                           onAdd={() => {
@@ -210,7 +214,11 @@ const IndividualPhysicalObjectForm: React.FC<IndividualPhysicalObjectFormProps> 
                             const newNames = values.classifierNames.filter((_: any, i: number) => i !== index);
                             setFieldValue("classifiers", newClassifiers);
                             setFieldValue("classifierNames", newNames);
-                            handlePreviewUpdate(values);
+                            handlePreviewUpdate({
+                              ...values,
+                              classifiers: newClassifiers,
+                              classifierNames: newNames,
+                            });
                           }}
                           itemLabel={(item, index) => `Classification ${index + 1}`}
                         />
@@ -225,7 +233,7 @@ const IndividualPhysicalObjectForm: React.FC<IndividualPhysicalObjectFormProps> 
                   <AlternativeNamesSection
                     values={values}
                     setFieldValue={setFieldValue}
-                    onUpdate={() => handlePreviewUpdate(values)}
+                    onUpdate={(updatedValues) => handlePreviewUpdate(updatedValues)}
                   />
 
                   {/* Aspects (Properties) */}
@@ -253,7 +261,11 @@ const IndividualPhysicalObjectForm: React.FC<IndividualPhysicalObjectFormProps> 
                             newNames[index] = result.name;
                             setFieldValue("aspects", newAspects);
                             setFieldValue("aspectNames", newNames);
-                            handlePreviewUpdate(values);
+                            handlePreviewUpdate({
+                              ...values,
+                              aspects: newAspects,
+                              aspectNames: newNames,
+                            });
                           }
                         }, 790229)}
                         onAdd={() => {
@@ -265,7 +277,11 @@ const IndividualPhysicalObjectForm: React.FC<IndividualPhysicalObjectFormProps> 
                           const newNames = (values.aspectNames || []).filter((_: any, i: number) => i !== index);
                           setFieldValue("aspects", newAspects);
                           setFieldValue("aspectNames", newNames);
-                          handlePreviewUpdate(values);
+                          handlePreviewUpdate({
+                            ...values,
+                            aspects: newAspects,
+                            aspectNames: newNames,
+                          });
                         }}
                         itemLabel={(item, index) => {
                           if (item.name) return item.name;
@@ -303,7 +319,11 @@ const IndividualPhysicalObjectForm: React.FC<IndividualPhysicalObjectFormProps> 
                             newNames[index] = result.name;
                             setFieldValue("involvements", newInvolvements);
                             setFieldValue("involvementNames", newNames);
-                            handlePreviewUpdate(values);
+                            handlePreviewUpdate({
+                              ...values,
+                              involvements: newInvolvements,
+                              involvementNames: newNames,
+                            });
                           }
                         }, 970002)}
                         onAdd={() => {
@@ -315,7 +335,11 @@ const IndividualPhysicalObjectForm: React.FC<IndividualPhysicalObjectFormProps> 
                           const newNames = (values.involvementNames || []).filter((_: any, i: number) => i !== index);
                           setFieldValue("involvements", newInvolvements);
                           setFieldValue("involvementNames", newNames);
-                          handlePreviewUpdate(values);
+                          handlePreviewUpdate({
+                            ...values,
+                            involvements: newInvolvements,
+                            involvementNames: newNames,
+                          });
                         }}
                         itemLabel={(item, index) => {
                           if (item.name) return item.name;
@@ -353,7 +377,11 @@ const IndividualPhysicalObjectForm: React.FC<IndividualPhysicalObjectFormProps> 
                             newNames[index] = result.name;
                             setFieldValue("roles", newRoles);
                             setFieldValue("roleNames", newNames);
-                            handlePreviewUpdate(values);
+                            handlePreviewUpdate({
+                              ...values,
+                              roles: newRoles,
+                              roleNames: newNames,
+                            });
                           }
                         }, 160170)}
                         onAdd={() => {
@@ -365,7 +393,11 @@ const IndividualPhysicalObjectForm: React.FC<IndividualPhysicalObjectFormProps> 
                           const newNames = (values.roleNames || []).filter((_: any, i: number) => i !== index);
                           setFieldValue("roles", newRoles);
                           setFieldValue("roleNames", newNames);
-                          handlePreviewUpdate(values);
+                          handlePreviewUpdate({
+                            ...values,
+                            roles: newRoles,
+                            roleNames: newNames,
+                          });
                         }}
                         itemLabel={(item, index) => {
                           if (item.name) return item.name;
