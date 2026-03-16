@@ -288,19 +288,27 @@ export const mapFormToModel = (values: any, type: string) => {
         category: "physical-object" as const,
         definitions: values.definitions || [],
         supertypes: values.supertypes || [],
+        supertypeNames: values.supertypeNames || [],
 
         // DEFINING characteristics (essential to this kind)
         defining_qualitative_aspects: values.defining_qualitative_aspects || [],
+        defining_qualitative_aspect_names: values.defining_qualitative_aspect_names || [],
         defining_components: values.defining_components || [],
+        defining_component_names: values.defining_component_names || [],
         defining_involvements: values.defining_involvements || [],
         defining_roles: values.defining_roles || [],
+        defining_role_names: values.defining_role_names || [],
 
         // POSSIBLE characteristics (can be associated)
         possible_aspects: values.possible_aspects || [],
+        possible_aspect_names: values.possible_aspect_names || [],
         possible_components: values.possible_components || [],
+        possible_component_names: values.possible_component_names || [],
         possible_connections: values.possible_connections || [],
+        possible_connection_names: values.possible_connection_names || [],
         possible_involvements: values.possible_involvements || [],
         possible_roles: values.possible_roles || [],
+        possible_role_names: values.possible_role_names || [],
 
         // Note: possible_compositions and possible_connected are in schema
         // but not included in form (object-centric focus)

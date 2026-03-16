@@ -247,9 +247,11 @@ export class PhysicalObjectWriter implements FactGenerator {
       }
 
       // Generate facts for each supertype
-      for (const supertypeUid of kindModel.supertypes) {
+      const supertypeNames = (model as any).supertypeNames || [];
+      for (let i = 0; i < kindModel.supertypes.length; i++) {
+        const supertypeUid = kindModel.supertypes[i];
         const supertypeName =
-          nameMap.get(supertypeUid) || `entity_${supertypeUid}`;
+          supertypeNames[i] || nameMap.get(supertypeUid) || `Entity ${supertypeUid}`;
 
         // For each definition, create a specialization fact
         for (const definition of kindModel.definitions) {
@@ -281,9 +283,11 @@ export class PhysicalObjectWriter implements FactGenerator {
       }
 
       // Generate classification facts
-      for (const classifierUid of individualModel.classifiers) {
+      const classifierNames = (model as any).classifierNames || [];
+      for (let i = 0; i < individualModel.classifiers.length; i++) {
+        const classifierUid = individualModel.classifiers[i];
         const classifierName =
-          nameMap.get(classifierUid) || `entity_${classifierUid}`;
+          classifierNames[i] || nameMap.get(classifierUid) || `Entity ${classifierUid}`;
 
         facts.push({
           lh_object_uid: individualModel.uid,
@@ -415,50 +419,57 @@ export class PhysicalObjectWriter implements FactGenerator {
 
       // Generate facts for definitive kinds of aspects
       if (kindModel.defining_qualitative_aspects?.length) {
-        for (const aspectRef of kindModel.defining_qualitative_aspects) {
+        const aspectNames = (model as any).defining_qualitative_aspect_names || [];
+        const supertypeNames = (model as any).supertypeNames || [];
+
+        for (let i = 0; i < kindModel.defining_qualitative_aspects.length; i++) {
+          const aspectRef = kindModel.defining_qualitative_aspects[i];
           const aspectUid =
             typeof aspectRef === "number" ? aspectRef : aspectRef.uid;
           const aspectName =
-            typeof aspectRef === "number"
-              ? nameMap.get(aspectRef) || `aspect_${aspectRef}`
-              : aspectRef.name;
+            aspectNames[i] ||
+            (typeof aspectRef === "number"
+              ? nameMap.get(aspectRef) || `Entity ${aspectRef}`
+              : aspectRef.name);
 
           const superName =
+            supertypeNames[0] ||
             nameMap.get(kindModel.supertypes?.[0]) ||
-            `supertype_${kindModel.supertypes?.[0]}`;
-
-          console.log(
-            "Generating intrinsic aspect fact for foobarbaz:",
-            aspectName,
-          );
+            `Entity ${kindModel.supertypes?.[0]}`;
 
           facts.push({
             lh_object_uid: kindModel.uid,
             lh_object_name: kindModel.name,
             rel_type_uid: PHYSICAL_OBJECT_RELATION_UIDS.IS_BY_DEFINITION_UID,
-            rel_type_name: "is by definition",
+            rel_type_name: "is by definition qualified as",
             rh_object_uid: aspectUid,
             rh_object_name: aspectName,
-            partial_definition: `${kindModel.name} is by definition ${aspectName}`,
+            partial_definition: `${kindModel.name} is by definition qualified as ${aspectName}`,
             collection_uid: options.collection?.uid,
             collection_name: options.collection?.name,
           });
 
-          const qualifierResult =
-            await this.archivistService.getQualificationFact(aspectUid);
-          const qualifier = qualifierResult[0] as any;
-
-          facts.push({
-            lh_object_uid: kindModel.supertypes?.[0] || null,
-            lh_object_name: superName,
-            rel_type_uid: 5652,
-            rel_type_name: "has subtypes that have as distinguishing aspect a",
-            rh_object_uid: qualifier.rh_object_uid || 0,
-            rh_object_name: qualifier.rh_object_name || "unknown",
-            partial_definition: `${kindModel.name} is by definition ${aspectName}`,
-            collection_uid: options.collection?.uid,
-            collection_name: options.collection?.name,
-          });
+          // Try to look up the conceptual aspect this qualifies — skip if not found
+          try {
+            const qualifierResult =
+              await this.archivistService.getQualificationFact(aspectUid);
+            if (qualifierResult?.[0]) {
+              const qualifier = qualifierResult[0] as any;
+              facts.push({
+                lh_object_uid: kindModel.supertypes?.[0] || null,
+                lh_object_name: superName,
+                rel_type_uid: 5652,
+                rel_type_name: "has subtypes that have as discriminating aspect a",
+                rh_object_uid: qualifier.rh_object_uid || 0,
+                rh_object_name: qualifier.rh_object_name || "unknown",
+                partial_definition: `${superName} has subtypes discriminated by ${qualifier.rh_object_name || "unknown"}`,
+                collection_uid: options.collection?.uid,
+                collection_name: options.collection?.name,
+              });
+            }
+          } catch (err) {
+            this.logger.warn(`Could not resolve qualification for aspect ${aspectUid}: ${err.message}`);
+          }
         }
       }
 
