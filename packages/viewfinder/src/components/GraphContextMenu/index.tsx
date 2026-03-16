@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import KindContextMenu from "./KindContextMenu";
 import IndividualContextMenu from "./IndividualContextMenu";
+import QualificationContextMenu from "./QualificationContextMenu";
 import StageContextMenu from "./StageContextMenu";
 import FactContextMenu from "./FactContextMenu";
 import ClassifiedDialogue from "./ClassifiedDialogue";
@@ -97,7 +98,17 @@ const GraphContextMenu: React.FC<GraphContextMenuProps> = (props) => {
               />
             );
           } else if (kind === "qualification") {
-            // menu = <div>Qualification</div>;
+            setMenu(
+              <QualificationContextMenu
+                uid={uid}
+                open={open}
+                handleClose={handleClose}
+                x={x}
+                y={y}
+                setUidToDelete={setUidToDelete}
+                setWarnIsOpen={setWarnIsOpen}
+              />
+            );
           } else {
             console.log("unknown model type: ", kind);
           }
