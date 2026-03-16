@@ -137,24 +137,25 @@ const SearchMode: React.FC = observer(() => {
   };
 
   return (
-    <>
-      <Grid item xs={12} sm={2}>
-        {totalCount > 0 && (
-          <Box display="flex" alignItems="center">
-            <IconButton onClick={decPage} disabled={page === 1}>
-              <ArrowBackIcon />
+    <Grid container spacing={1} alignItems="center">
+      <Grid item xs="auto">
+        {totalCount > 0 ? (
+          <Box display="flex" alignItems="center" sx={{ whiteSpace: "nowrap" }}>
+            <IconButton size="small" onClick={decPage} disabled={page === 1}>
+              <ArrowBackIcon fontSize="small" />
             </IconButton>
-            <Typography variant="body2" sx={{ mx: 1 }}>
-              {page * pageSize - (pageSize - 1)} -{" "}
-              {Math.min(page * pageSize, totalCount)} of {totalCount}
+            <Typography variant="body2" sx={{ mx: 0.5 }}>
+              {page * pageSize - (pageSize - 1)}-{Math.min(page * pageSize, totalCount)}/{totalCount}
             </Typography>
-            <IconButton onClick={incPage} disabled={page * pageSize >= totalCount}>
-              <ArrowForwardIcon />
+            <IconButton size="small" onClick={incPage} disabled={page * pageSize >= totalCount}>
+              <ArrowForwardIcon fontSize="small" />
             </IconButton>
           </Box>
+        ) : (
+          <Box sx={{ width: 100 }} />
         )}
       </Grid>
-      <Grid item xs={4} sm={1}>
+      <Grid item xs={2} sm={1}>
         <TextField
           fullWidth
           size="small"
@@ -164,13 +165,13 @@ const SearchMode: React.FC = observer(() => {
           InputProps={{
             startAdornment: (
               <InputAdornment position="start">
-                <TagIcon fontSize="small" />
+                <TagIcon sx={{ fontSize: 16 }} />
               </InputAdornment>
             ),
           }}
         />
       </Grid>
-      <Grid item xs={8} sm={3}>
+      <Grid item xs sm>
         <TextField
           fullWidth
           size="small"
@@ -180,29 +181,28 @@ const SearchMode: React.FC = observer(() => {
           InputProps={{
             endAdornment: (
               <IconButton size="small">
-                <SearchIcon />
+                <SearchIcon fontSize="small" />
               </IconButton>
             ),
           }}
         />
       </Grid>
-      <Grid item xs={12} sm={2}>
-        <Typography variant="caption">Entity Type</Typography>
-        <Select fullWidth size="small" value={selectedType.name} onChange={handleTypeChange}>
+      <Grid item xs="auto">
+        <Select size="small" value={selectedType.name} onChange={handleTypeChange} sx={{ minWidth: 90 }}>
           <MenuItem value="all">All</MenuItem>
           <MenuItem value="kind">Kind</MenuItem>
-          <MenuItem value="individual">Individual</MenuItem>
+          <MenuItem value="individual">Indiv.</MenuItem>
         </Select>
       </Grid>
-      <Grid item xs={12} sm={2}>
-        <Typography variant="caption">Collection</Typography>
+      <Grid item xs="auto">
         <Select
-          fullWidth
           size="small"
           value={selectedColl.uid}
           onChange={handleCollectionChange}
+          displayEmpty
+          sx={{ minWidth: 100 }}
         >
-          <MenuItem value="">All</MenuItem>
+          <MenuItem value="">All collections</MenuItem>
           {collections.map((item) => (
             <MenuItem key={item.uid} value={item.uid}>
               {item.name}
@@ -210,13 +210,12 @@ const SearchMode: React.FC = observer(() => {
           ))}
         </Select>
       </Grid>
-      <Grid item xs={12} sm={2}>
-        <Typography variant="caption">Per page</Typography>
+      <Grid item xs="auto">
         <Select
-          fullWidth
           size="small"
           value={pageSize.toString()}
           onChange={handlePageSizeChange}
+          sx={{ minWidth: 60 }}
         >
           <MenuItem value="10">10</MenuItem>
           <MenuItem value="20">20</MenuItem>
@@ -224,7 +223,7 @@ const SearchMode: React.FC = observer(() => {
           <MenuItem value="100">100</MenuItem>
         </Select>
       </Grid>
-    </>
+    </Grid>
   );
 });
 
