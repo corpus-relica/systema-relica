@@ -369,7 +369,7 @@ export default function BasicSelect() {
   }, [form]);
 
   // All fact-search-ui WebSocket functions with consolidated validation logic
-  const { executeSearch, getCollections } = useFactSearchUIFunctions(portalWs);
+  const { executeSearch, executeUidSearch, getCollections } = useFactSearchUIFunctions(portalWs);
 
   return (
     <>
@@ -400,6 +400,7 @@ export default function BasicSelect() {
             }}
             token={authToken}
             executeSearch={executeSearch}
+            executeUidSearch={executeUidSearch}
             getCollections={getCollections}
           />
           <Button
