@@ -78,7 +78,7 @@ const IndividualRelationForm: React.FC<IndividualRelationFormProps> = ({
   } = useClarity2Modelling("individual-relation");
 
   const initialValues = {
-    uid: Math.floor(Math.random() * 1000000) + 9000000,
+    uid: 1,
     name: "",
     nature: "individual" as const,
     category: "relation" as const,

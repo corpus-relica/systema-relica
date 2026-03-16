@@ -61,7 +61,7 @@ export class AspectWriter implements FactGenerator {
     model: KindOfAspect | IndividualAspect,
     options?: FactGenerationOptions,
   ): Promise<Fact[]> {
-    this.logger.debug("Generating aspect facts", { model, options });
+    this.logger.debug("Generating aspect facts", { modelName: model.name, nature: model.nature });
 
     // Collect all UIDs that need name resolution
     const uidsToResolve = this.collectUidsForResolution(model);
@@ -74,20 +74,27 @@ export class AspectWriter implements FactGenerator {
 
     const facts: Fact[] = [];
 
+    // Extract collection from model.meta (form sends { uid, name } object)
+    const metaCollection = (model as any).meta?.collection;
+    const collectionUid: number =
+      typeof metaCollection === 'object' ? metaCollection?.uid :
+      typeof metaCollection === 'number' ? metaCollection :
+      options?.collection?.uid || ASPECT_DEFAULTS.COLLECTION_UID;
+    const collectionName: string =
+      typeof metaCollection === 'object' ? metaCollection?.name :
+      options?.collection?.name || ASPECT_DEFAULTS.COLLECTION_NAME;
+
     // Handle KindOfAspect
     if (model.nature === "kind") {
       const kindModel = model as KindOfAspect;
+      const supertypeNames = (model as any).supertypeNames || [];
 
       // Generate specialization facts for each supertype
       if (kindModel.supertypes?.length) {
-        for (const supertypeUid of kindModel.supertypes) {
+        for (let i = 0; i < kindModel.supertypes.length; i++) {
+          const supertypeUid = kindModel.supertypes[i];
           const supertypeName =
-            nameMap.get(supertypeUid) || `entity_${supertypeUid}`;
-          const collectionUid: number =
-            (kindModel.meta?.collection as number) ||
-            ASPECT_DEFAULTS.COLLECTION_UID;
-          const collectionName =
-            nameMap.get(collectionUid) || `collection_${collectionUid}`;
+            supertypeNames[i] || nameMap.get(supertypeUid) || `Entity ${supertypeUid}`;
 
           for (const definition of kindModel.definitions || []) {
             //@ts-ignore
@@ -125,6 +132,9 @@ export class AspectWriter implements FactGenerator {
           }
         }
       }
+
+      // Generate alternative name facts
+      facts.push(...this.generateAlternativeNameFacts(kindModel, collectionUid, collectionName));
     }
     // Handle IndividualAspect
     else if (model.nature === "individual") {
@@ -132,12 +142,14 @@ export class AspectWriter implements FactGenerator {
       const individualModel = model as IndividualAspect & {
         qualification_value?: number | string;
       };
+      const classifierNames = (model as any).classifierNames || [];
 
       // Generate classification facts
       if (individualModel.classifiers?.length) {
-        for (const classifierUid of individualModel.classifiers) {
+        for (let i = 0; i < individualModel.classifiers.length; i++) {
+          const classifierUid = individualModel.classifiers[i];
           const classifierName =
-            nameMap.get(classifierUid) || `entity_${classifierUid}`;
+            classifierNames[i] || nameMap.get(classifierUid) || `Entity ${classifierUid}`;
 
           facts.push({
             lh_object_uid: individualModel.uid,
@@ -147,10 +159,8 @@ export class AspectWriter implements FactGenerator {
             rh_object_uid: classifierUid,
             rh_object_name: classifierName,
             partial_definition: `${individualModel.name} is classified as a ${classifierName}`,
-            collection_uid:
-              options?.collection?.uid || ASPECT_DEFAULTS.COLLECTION_UID,
-            collection_name:
-              options?.collection?.name || ASPECT_DEFAULTS.COLLECTION_NAME,
+            collection_uid: collectionUid,
+            collection_name: collectionName,
             language_uid: ASPECT_DEFAULTS.LANGUAGE_UID,
             approval_status: ASPECT_DEFAULTS.APPROVAL_STATUS,
           });
@@ -159,14 +169,17 @@ export class AspectWriter implements FactGenerator {
 
       // Generate possession facts
       if (individualModel.possessed_by?.length) {
-        for (const possessor of individualModel.possessed_by) {
+        const possessedByNames = (model as any).possessed_by_names || [];
+        for (let i = 0; i < individualModel.possessed_by.length; i++) {
+          const possessor = individualModel.possessed_by[i];
           // Handle both number and object formats
           const possessorUid =
             typeof possessor === "number" ? possessor : possessor.uid;
           const possessorName =
-            typeof possessor === "number"
-              ? nameMap.get(possessorUid) || `entity_${possessorUid}`
-              : possessor.name;
+            possessedByNames[i] ||
+            (typeof possessor === "number"
+              ? nameMap.get(possessorUid) || `Entity ${possessorUid}`
+              : possessor.name);
 
           facts.push({
             lh_object_uid: possessorUid,
@@ -176,10 +189,8 @@ export class AspectWriter implements FactGenerator {
             rh_object_uid: individualModel.uid,
             rh_object_name: individualModel.name,
             partial_definition: `${possessorName} has as aspect ${individualModel.name}`,
-            collection_uid:
-              options?.collection?.uid || ASPECT_DEFAULTS.COLLECTION_UID,
-            collection_name:
-              options?.collection?.name || ASPECT_DEFAULTS.COLLECTION_NAME,
+            collection_uid: collectionUid,
+            collection_name: collectionName,
             language_uid: ASPECT_DEFAULTS.LANGUAGE_UID,
             approval_status: ASPECT_DEFAULTS.APPROVAL_STATUS,
           });
@@ -199,19 +210,110 @@ export class AspectWriter implements FactGenerator {
           rh_object_uid: null,
           rh_object_name: individualModel.qualification_value.toString(),
           partial_definition: `${individualModel.name} is quantified as ${individualModel.qualification_value}`,
-          collection_uid:
-            options?.collection?.uid || ASPECT_DEFAULTS.COLLECTION_UID,
-          collection_name:
-            options?.collection?.name || ASPECT_DEFAULTS.COLLECTION_NAME,
+          collection_uid: collectionUid,
+          collection_name: collectionName,
           language_uid: ASPECT_DEFAULTS.LANGUAGE_UID,
           approval_status: ASPECT_DEFAULTS.APPROVAL_STATUS,
         });
       }
+
+      // Generate alternative name facts
+      facts.push(...this.generateAlternativeNameFacts(individualModel, collectionUid, collectionName));
     }
 
     this.logger.debug(
       `Generated ${facts.length} facts for aspect: ${model.name}`,
     );
+    return facts;
+  }
+
+  /**
+   * Generate facts for alternative names (synonyms, abbreviations, codes, inverses)
+   */
+  private generateAlternativeNameFacts(
+    model: KindOfAspect | IndividualAspect,
+    collectionUid: number,
+    collectionName: string,
+  ): Fact[] {
+    const facts: Fact[] = [];
+    const alt_names = model.alt_names;
+
+    if (!model.uid || !model.name || !alt_names) {
+      return facts;
+    }
+
+    if (alt_names.synonyms?.length) {
+      for (const synonym of alt_names.synonyms) {
+        if (synonym.trim()) {
+          facts.push({
+            lh_object_uid: model.uid,
+            lh_object_name: synonym,
+            rel_type_uid: 1981,
+            rel_type_name: "is a synonym of",
+            rh_object_uid: model.uid,
+            rh_object_name: model.name,
+            partial_definition: `'${synonym}' is a synonym of '${model.name}'`,
+            collection_uid: collectionUid,
+            collection_name: collectionName,
+          });
+        }
+      }
+    }
+
+    if (alt_names.abbrevs?.length) {
+      for (const abbreviation of alt_names.abbrevs) {
+        if (abbreviation.trim()) {
+          facts.push({
+            lh_object_uid: model.uid,
+            lh_object_name: abbreviation,
+            rel_type_uid: 1982,
+            rel_type_name: "is an abbreviation for",
+            rh_object_uid: model.uid,
+            rh_object_name: model.name,
+            partial_definition: `'${abbreviation}' is an abbreviation for '${model.name}'`,
+            collection_uid: collectionUid,
+            collection_name: collectionName,
+          });
+        }
+      }
+    }
+
+    if (alt_names.codes?.length) {
+      for (const code of alt_names.codes) {
+        if (code.trim()) {
+          facts.push({
+            lh_object_uid: model.uid,
+            lh_object_name: code,
+            rel_type_uid: 1983,
+            rel_type_name: "is a code for",
+            rh_object_uid: model.uid,
+            rh_object_name: model.name,
+            partial_definition: `'${code}' is a code for '${model.name}'`,
+            collection_uid: collectionUid,
+            collection_name: collectionName,
+          });
+        }
+      }
+    }
+
+    if (alt_names.inverses?.length) {
+      for (const inverse of alt_names.inverses) {
+        if (inverse.trim()) {
+          facts.push({
+            lh_object_uid: model.uid,
+            lh_object_name: inverse,
+            rel_type_uid: 1986,
+            rel_type_name: "is an inverse for a term for an object",
+            rh_object_uid: model.uid,
+            rh_object_name: model.name,
+            partial_definition: `'${inverse}' is an inverse for a term for '${model.name}'`,
+            collection_uid: collectionUid,
+            collection_name: collectionName,
+          });
+        }
+      }
+    }
+
     return facts;
   }
 

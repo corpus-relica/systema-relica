@@ -174,7 +174,7 @@ const KindOfRoleForm: React.FC<KindOfRoleFormProps> = ({
 
   const initialValues = {
     // Core entity fields
-    uid: Math.floor(Math.random() * 1000000) + 6000000,
+    uid: 1,
     name: "",
     nature: "kind" as const,
     category: "role" as const,

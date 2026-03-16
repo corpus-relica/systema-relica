@@ -48,22 +48,6 @@ export const useClarity2Modelling = (modelType: string) => {
         setPreview(preview);
         setPreviewFacts(facts);
         return facts;
-
-        // // Handle both wrapped and unwrapped response formats
-        // if (result.success && result.data) {
-        //   // Standard wrapped format
-        //   setPreview(result.data.preview);
-        //   return result.data.preview.facts || [];
-        // } else if (result.modelType && result.facts) {
-        //   // Direct format from Clarity service
-        //   setPreview(result);
-        //   return result.facts || [];
-        // } else {
-        //   const error = result.error || "Failed to generate preview";
-        //   setPreviewError(error);
-        //   console.error("Preview generation failed:", error);
-        //   return [];
-        // }
       } catch (error) {
         const errorMessage =
           error instanceof Error ? error.message : "Preview generation failed";
@@ -83,8 +67,6 @@ export const useClarity2Modelling = (modelType: string) => {
    */
   const submitModel = useCallback(
     async (formValues: any) => {
-      console.log("Submitting facts:", previewFacts);
-
       // Validate we have facts to persist
       if (!previewFacts || previewFacts.length === 0) {
         setSubmitError("No facts to persist. Please generate preview first.");
@@ -109,13 +91,11 @@ export const useClarity2Modelling = (modelType: string) => {
         // Handle response from PERSIST_FACTS action
         if (result.success && result.data) {
           // Standard wrapped format with facts
-          console.log("Facts persisted successfully:", result.data);
           // Clear preview after successful persistence
           setPreviewFacts([]);
           return result.data;
         } else if (result.facts && result.factIds) {
           // Direct format from Clarity service (unwrapped)
-          console.log("Facts persisted successfully:", result);
           setPreviewFacts([]);
           return result;
         } else {

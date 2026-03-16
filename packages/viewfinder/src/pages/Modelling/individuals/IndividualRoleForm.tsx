@@ -59,7 +59,7 @@ const IndividualRoleForm: React.FC<IndividualRoleFormProps> = ({
   } = useClarity2Modelling("individual-role");
 
   const initialValues = {
-    uid: Math.floor(Math.random() * 1000000) + 10000000,
+    uid: 1,
     name: "",
     nature: "individual" as const,
     category: "role" as const,

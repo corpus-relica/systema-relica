@@ -75,7 +75,7 @@ const KindOfAspectForm: React.FC<KindOfAspectFormProps> = ({
   } = useClarity2Modelling("kind-of-aspect");
 
   const initialValues = {
-    uid: Math.floor(Math.random() * 1000000) + 3000000,
+    uid: 1,
     name: "",
     nature: "kind" as const,
     category: "aspect" as const,

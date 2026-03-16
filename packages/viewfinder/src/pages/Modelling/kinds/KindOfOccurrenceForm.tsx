@@ -181,7 +181,7 @@ const KindOfOccurrenceForm: React.FC<KindOfOccurrenceFormProps> = ({
 
   const initialValues = {
     // Core entity fields
-    uid: Math.floor(Math.random() * 1000000) + 7000000,
+    uid: 1,
     name: "",
     nature: "kind" as const,
     category: "occurrence" as const,

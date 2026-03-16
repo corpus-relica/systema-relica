@@ -66,7 +66,7 @@ const IndividualAspectForm: React.FC<IndividualAspectFormProps> = ({
   } = useClarity2Modelling("individual-aspect");
 
   const initialValues = {
-    uid: Math.floor(Math.random() * 1000000) + 4000000,
+    uid: 1,
     name: "",
     nature: "individual" as const,
     category: "aspect" as const,

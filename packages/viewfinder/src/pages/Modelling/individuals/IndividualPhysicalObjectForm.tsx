@@ -72,7 +72,7 @@ const IndividualPhysicalObjectForm: React.FC<IndividualPhysicalObjectFormProps> 
 
   const initialValues = {
     // Core entity fields
-    uid: Math.floor(Math.random() * 1000000) + 2000000, // Temporary UID (different range)
+    uid: 1,
     name: "",
     nature: "individual" as const,
     category: "physical-object" as const,

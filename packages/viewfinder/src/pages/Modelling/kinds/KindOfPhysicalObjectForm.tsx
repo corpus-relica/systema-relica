@@ -429,7 +429,11 @@ const KindOfPhysicalObjectForm: React.FC<KindOfPhysicalObjectFormProps> = ({
                                   onChange={(e) => {
                                     field.onChange(e);
                                     setTimeout(
-                                      () => handlePreviewUpdate(values),
+                                      () =>
+                                        handlePreviewUpdate({
+                                          ...values,
+                                          definitions: [e.target.value],
+                                        }),
                                       300
                                     );
                                   }}

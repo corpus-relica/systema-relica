@@ -112,8 +112,13 @@ export class PhysicalObjectWriter implements FactGenerator {
       ...(await this.generateInvolvementFacts(model, options, nameMap)),
     );
 
-    // Generate involvement facts
+    // Generate role facts
     facts.push(...(await this.generateRolesFacts(model, options, nameMap)));
+
+    // Generate intended function facts
+    facts.push(
+      ...(await this.generateIntendedFunctionFacts(model, options, nameMap)),
+    );
 
     this.logger.debug(
       `Generated ${facts.length} facts for physical object: ${model.name}`,
@@ -413,7 +418,6 @@ export class PhysicalObjectWriter implements FactGenerator {
     const facts: Fact[] = [];
 
     // Handle KindOfPhysicalObject aspects
-    console.log("Generating intrinsic aspect facts for model:", model.name);
     if (model.nature === "kind") {
       const kindModel = model as KindOfPhysicalObject;
 
@@ -440,7 +444,7 @@ export class PhysicalObjectWriter implements FactGenerator {
           facts.push({
             lh_object_uid: kindModel.uid,
             lh_object_name: kindModel.name,
-            rel_type_uid: PHYSICAL_OBJECT_RELATION_UIDS.IS_BY_DEFINITION_UID,
+            rel_type_uid: PHYSICAL_OBJECT_RELATION_UIDS.QUALIFIED_AS_UID,
             rel_type_name: "is by definition qualified as",
             rh_object_uid: aspectUid,
             rh_object_name: aspectName,
@@ -562,8 +566,6 @@ export class PhysicalObjectWriter implements FactGenerator {
   ): Promise<Fact[]> {
     const facts: Fact[] = [];
 
-    // Handle KindOfPhysicalObject composition
-    console.log("Generating composition facts for model:", model.name);
     const kindModel = model as KindOfPhysicalObject;
 
     if (kindModel.defining_components?.length) {
@@ -595,19 +597,14 @@ export class PhysicalObjectWriter implements FactGenerator {
 
   /**
    * Generate involvement facts (participation in occurrences)
+   * TODO: Wire up when defining_involvements UI fields are enabled
    */
   private async generateInvolvementFacts(
-    model: KindOfPhysicalObject | IndividualPhysicalObject,
-    options: FactGenerationOptions,
-    nameMap: Map<number, string>,
+    _model: KindOfPhysicalObject | IndividualPhysicalObject,
+    _options: FactGenerationOptions,
+    _nameMap: Map<number, string>,
   ): Promise<Fact[]> {
-    const facts: Fact[] = [];
-
-    // Note: The quintessential schema doesn't include explicit part-whole relationships
-    // These would need to be handled through relations or extended properties
-    // TODO: Consider how to model composition in the quintessential schema
-
-    return facts;
+    return [];
   }
 
   private async generateRolesFacts(
@@ -617,8 +614,6 @@ export class PhysicalObjectWriter implements FactGenerator {
   ): Promise<Fact[]> {
     const facts: Fact[] = [];
 
-    // Handle KindOfPhysicalObject composition
-    console.log("Generating roles facts for model:", model.name);
     const kindModel = model as KindOfPhysicalObject;
 
     if (kindModel.defining_roles?.length) {
@@ -639,7 +634,7 @@ export class PhysicalObjectWriter implements FactGenerator {
           rel_type_name: "can by definition have a role as a",
           rh_object_uid: roleUid,
           rh_object_name: roleName,
-          partial_definition: `${kindModel.name} can by definition hav a role as a ${roleName}`,
+          partial_definition: `${kindModel.name} can by definition have a role as a ${roleName}`,
           collection_uid: options.collection?.uid,
           collection_name: options.collection?.name,
         });
