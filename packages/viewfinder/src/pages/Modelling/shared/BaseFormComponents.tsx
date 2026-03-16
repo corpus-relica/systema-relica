@@ -82,7 +82,7 @@ export const EntitySelector: React.FC<EntitySelectorProps> = ({
 interface AlternativeNamesProps {
   values: any;
   setFieldValue: (field: string, value: any) => void;
-  onUpdate?: () => void;
+  onUpdate?: (updatedValues: any) => void;
 }
 
 export const AlternativeNamesSection: React.FC<AlternativeNamesProps> = ({
@@ -113,7 +113,7 @@ export const AlternativeNamesSection: React.FC<AlternativeNamesProps> = ({
                         const newSynonyms = [...(values.synonyms || [])];
                         newSynonyms[index] = e.target.value;
                         setFieldValue("synonyms", newSynonyms);
-                        onUpdate?.();
+                        onUpdate?.({ ...values, synonyms: newSynonyms });
                       }}
                       placeholder="Enter synonym"
                       fullWidth
@@ -155,7 +155,7 @@ export const AlternativeNamesSection: React.FC<AlternativeNamesProps> = ({
                         const newAbbrevs = [...(values.abbreviations || [])];
                         newAbbrevs[index] = e.target.value;
                         setFieldValue("abbreviations", newAbbrevs);
-                        onUpdate?.();
+                        onUpdate?.({ ...values, abbreviations: newAbbrevs });
                       }}
                       placeholder="Enter abbreviation"
                       fullWidth
@@ -197,7 +197,7 @@ export const AlternativeNamesSection: React.FC<AlternativeNamesProps> = ({
                         const newCodes = [...(values.codes || [])];
                         newCodes[index] = e.target.value;
                         setFieldValue("codes", newCodes);
-                        onUpdate?.();
+                        onUpdate?.({ ...values, codes: newCodes });
                       }}
                       placeholder="Enter code"
                       fullWidth
@@ -239,7 +239,7 @@ export const AlternativeNamesSection: React.FC<AlternativeNamesProps> = ({
                         const newInverses = [...(values.inverses || [])];
                         newInverses[index] = e.target.value;
                         setFieldValue("inverses", newInverses);
-                        onUpdate?.();
+                        onUpdate?.({ ...values, inverses: newInverses });
                       }}
                       placeholder="Enter inverse"
                       fullWidth

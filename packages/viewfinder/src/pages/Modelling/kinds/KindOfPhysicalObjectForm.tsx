@@ -480,7 +480,7 @@ const KindOfPhysicalObjectForm: React.FC<KindOfPhysicalObjectFormProps> = ({
                         <AlternativeNamesSection
                           values={values}
                           setFieldValue={setFieldValue}
-                          onUpdate={() => handlePreviewUpdate(values)}
+                          onUpdate={(updatedValues) => handlePreviewUpdate(updatedValues)}
                         />
                       </AccordionDetails>
                     </Accordion>
