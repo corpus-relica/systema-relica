@@ -236,10 +236,6 @@ export const getCollections = async () => {
   }
 };
 
-function isIntegerString(str: string) {
-  return Number.isInteger(Number(str));
-}
-
 // Create a variable to store the current cancel token
 let cancelToken: any;
 
@@ -247,59 +243,44 @@ export const performSearch = async (
   searchTerm: string,
   page: number,
   pageSize: number,
-  // config: any
-  filter: { type: string; uid: number } | undefined
+  filter: { type: string; uid: number } | undefined,
 ) => {
-  const searchType: string = ""; //KIND;
-  const selectedCollName = ALL;
-  const selectedCollUID = "";
-
-  // Check if there are any previous pending requests
   if (typeof cancelToken != typeof undefined) {
     cancelToken.cancel("Operation canceled due to new request.");
   }
-
-  // Save the new request for cancellation
   cancelToken = axios.CancelToken.source();
 
   try {
-    const isUID = isIntegerString(searchTerm);
-    let targetEndpoint;
+    if (!searchTerm) return { facts: [], totalCount: 0 };
 
-    if (searchType === KIND) {
-      targetEndpoint = isUID
-        ? UID_SEARCH_KIND_ENDPOINT
-        : TEXT_SEARCH_KIND_ENDPOINT;
-    } else if (searchType === INDIVIDUAL) {
-      targetEndpoint = isUID
-        ? UID_SEARCH_INDIVIDUAL_ENDPOINT
-        : TEXT_SEARCH_INDIVIDUAL_ENDPOINT;
-    } else if (selectedCollName === ALL) {
-      targetEndpoint = isUID ? UID_SEARCH_ENDPOINT : TEXT_SEARCH_ENDPOINT;
-    }
-
-    if (targetEndpoint && searchTerm !== "") {
-      const response = await axiosInstance.get(targetEndpoint, {
-        params: {
-          searchTerm,
-          collectionUID: selectedCollUID,
-          page,
-          pageSize,
-          filter,
-        },
-        cancelToken: cancelToken.token, // Assign the cancel token to this request
-      });
-
-      console.log("response.data", response.data);
-      return {
-        facts: response.data.facts,
-        totalCount: response.data.totalCount,
-      };
-    }
+    const response = await axiosInstance.get(TEXT_SEARCH_ENDPOINT, {
+      params: { searchTerm, page, pageSize, filter },
+      cancelToken: cancelToken.token,
+    });
 
     return {
-      facts: [],
-      totalCount: 0,
+      facts: response.data.facts,
+      totalCount: response.data.totalCount,
+    };
+  } catch (error) {
+    console.error("Error:", error);
+    throw error;
+  }
+};
+
+export const performUidSearch = async (
+  uid: number,
+  page: number,
+  pageSize: number,
+) => {
+  try {
+    const response = await axiosInstance.get(UID_SEARCH_ENDPOINT, {
+      params: { searchTerm: uid, page, pageSize },
+    });
+
+    return {
+      facts: response.data.facts ?? [],
+      totalCount: response.data.totalCount ?? 0,
     };
   } catch (error) {
     console.error("Error:", error);

@@ -42,6 +42,10 @@ interface FactTableProps {
     pageSize?: number;
     filter?: any;
   }) => Promise<any>;
+  executeUidSearch?: (uid: number, options?: {
+    page?: number;
+    pageSize?: number;
+  }) => Promise<any>;
   getCollections?: () => Promise<any>;
 }
 
@@ -60,6 +64,7 @@ const FactTable: React.FC<FactTableProps> = ({
   executeQuery,
   validateQuery,
   executeSearch,
+  executeUidSearch,
   getCollections,
 }) => {
   // Validate constrained mode setup
@@ -78,6 +83,7 @@ const FactTable: React.FC<FactTableProps> = ({
   rootStore.executeQuery = executeQuery;
   rootStore.validateQuery = validateQuery;
   rootStore.executeSearch = executeSearch;
+  rootStore.executeUidSearch = executeUidSearch;
   rootStore.getCollections = getCollections;
 
   return (

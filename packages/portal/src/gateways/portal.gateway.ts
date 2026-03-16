@@ -22,6 +22,7 @@ import {
   EntityActions,
   ExecuteQueryRequestSchema,
   ExecuteSearchRequestSchema,
+  ExecuteUidSearchRequestSchema,
   FactActions,
   GetCollectionsRequestSchema,
   GetSpecializationHierarchyRequestSchema,
@@ -1035,6 +1036,35 @@ export class PortalGateway extends BaseGateway {
           payload.pageSize, // limit
           payload.page || 1, // page (not offset!)
           payload.filter,
+        );
+
+        return result;
+      },
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(PortalUserActions.EXECUTE_UID_SEARCH)
+  async handleExecuteUidSearch(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const validation = ExecuteUidSearchRequestSchema.safeParse(payload);
+        if (!validation.success) {
+          throw WebSocketErrors.validation(
+            `Invalid payload format: ${validation.error.issues.map((i) => i.message).join(", ")}`,
+          );
+        }
+
+        const clientData = this.requireAuth(client);
+        const visibleCollections = this.requireVisibleCollections(clientData);
+
+        const result = await this.archivistClient.searchUid(
+          payload.uid,
+          visibleCollections,
         );
 
         return result;

@@ -51,7 +51,7 @@ const Graph = observer(() => {
   const token = authStore.token;
 
   // All fact-search-ui WebSocket functions with consolidated validation logic
-  const { executeQuery, validateQuery, executeSearch, getCollections } =
+  const { executeQuery, validateQuery, executeSearch, executeUidSearch, getCollections } =
     useFactSearchUIFunctions(portalSocket);
 
   // START MENU
@@ -242,6 +242,7 @@ const Graph = observer(() => {
             executeQuery={executeQuery}
             validateQuery={validateQuery}
             executeSearch={executeSearch}
+            executeUidSearch={executeUidSearch}
             getCollections={getCollections}
           />
           <Button

@@ -83,8 +83,25 @@ export const useFactSearchUIFunctions = (portalSocket: WebSocketClient) => {
     });
   };
 
+  const executeUidSearch = async (uid: number, options: any = {}) => {
+    if (!portalSocket.isConnected()) {
+      throw new Error("Not connected to server");
+    }
+    if (!portalSocket.getAuthenticationStatus()) {
+      throw new Error("Authentication required");
+    }
+
+    return await portalSocket.sendRequest(PortalUserActions.EXECUTE_UID_SEARCH, {
+      uid,
+      userId: rootStore.authStore.userId,
+      environmentId: rootStore.environmentId,
+      ...options,
+    });
+  };
+
   return {
     executeSearch,
+    executeUidSearch,
     getCollections,
     executeQuery,
     validateQuery,
