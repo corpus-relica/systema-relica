@@ -566,16 +566,16 @@ export class PhysicalObjectWriter implements FactGenerator {
     console.log("Generating composition facts for model:", model.name);
     const kindModel = model as KindOfPhysicalObject;
 
-    // Generate facts for definitive kinds of aspects
     if (kindModel.defining_components?.length) {
-      for (const compRef of kindModel.defining_components) {
+      const compNames = (model as any).defining_components_names || [];
+      for (let i = 0; i < kindModel.defining_components.length; i++) {
+        const compRef = kindModel.defining_components[i];
         const compUid = typeof compRef === "number" ? compRef : compRef.uid;
         const compName =
-          typeof compRef === "number"
-            ? nameMap.get(compRef) || `component_${compRef}`
-            : compRef.name;
-
-        console.log("Generating component fact for foobarbaz:", compName);
+          compNames[i] ||
+          (typeof compRef === "number"
+            ? nameMap.get(compRef) || `Entity ${compRef}`
+            : compRef.name);
 
         facts.push({
           lh_object_uid: compUid,
@@ -621,16 +621,16 @@ export class PhysicalObjectWriter implements FactGenerator {
     console.log("Generating roles facts for model:", model.name);
     const kindModel = model as KindOfPhysicalObject;
 
-    // Generate facts for definitive kinds of aspects
     if (kindModel.defining_roles?.length) {
-      for (const roleRef of kindModel.defining_roles) {
+      const roleNames = (model as any).defining_roles_names || [];
+      for (let i = 0; i < kindModel.defining_roles.length; i++) {
+        const roleRef = kindModel.defining_roles[i];
         const roleUid = typeof roleRef === "number" ? roleRef : roleRef.uid;
         const roleName =
-          typeof roleRef === "number"
-            ? nameMap.get(roleRef) || `role_${roleRef}`
-            : roleRef.name;
-
-        console.log("Generating role fact for foobarbaz:", roleName);
+          roleNames[i] ||
+          (typeof roleRef === "number"
+            ? nameMap.get(roleRef) || `Entity ${roleRef}`
+            : roleRef.name);
 
         facts.push({
           lh_object_uid: kindModel.uid,
