@@ -189,7 +189,7 @@ const IndividualOccurrenceForm: React.FC<IndividualOccurrenceFormProps> = ({
 
   const initialValues = {
     // Core entity fields
-    uid: 1, //Math.floor(Math.random() * 1000000) + 8000000,
+    uid: Math.floor(Math.random() * 1000000) + 8000000,
     name: "",
     nature: "individual" as const,
     category: "occurrence" as const,

@@ -206,7 +206,7 @@ const IndividualRelationForm: React.FC<IndividualRelationFormProps> = ({
                           uid={values.classifiers[0]}
                           name={values.classifierNames[0] || ""}
                           label="Kind of Relation"
-                          onSearch={() => handleOpen("classifier", (result: any) => {
+                          onSearch={() => handleOpen("classifier", (key: string, result: any) => {
                             if (result) {
                               setFieldValue("classifiers", [result.uid]);
                               setFieldValue("classifierNames", [result.name]);
@@ -328,7 +328,7 @@ const IndividualRelationForm: React.FC<IndividualRelationFormProps> = ({
                             uid={values.temporal_context}
                             name={values.temporal_context_name}
                             label="Temporal Context"
-                            onSearch={() => handleOpen("temporal", (result: any) => {
+                            onSearch={() => handleOpen("temporal", (key: string, result: any) => {
                               if (result) {
                                 setFieldValue("temporal_context", result.uid);
                                 setFieldValue("temporal_context_name", result.name);
@@ -344,7 +344,7 @@ const IndividualRelationForm: React.FC<IndividualRelationFormProps> = ({
                             uid={values.spatial_context}
                             name={values.spatial_context_name}
                             label="Spatial Context"
-                            onSearch={() => handleOpen("spatial", (result: any) => {
+                            onSearch={() => handleOpen("spatial", (key: string, result: any) => {
                               if (result) {
                                 setFieldValue("spatial_context", result.uid);
                                 setFieldValue("spatial_context_name", result.name);
@@ -360,7 +360,7 @@ const IndividualRelationForm: React.FC<IndividualRelationFormProps> = ({
                             uid={values.realized_from}
                             name={values.realized_from_name}
                             label="Realized From"
-                            onSearch={() => handleOpen("realized", (result: any) => {
+                            onSearch={() => handleOpen("realized", (key: string, result: any) => {
                               if (result) {
                                 setFieldValue("realized_from", result.uid);
                                 setFieldValue("realized_from_name", result.name);

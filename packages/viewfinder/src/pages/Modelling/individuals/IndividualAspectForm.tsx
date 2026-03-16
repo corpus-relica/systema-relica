@@ -186,7 +186,7 @@ const IndividualAspectForm: React.FC<IndividualAspectFormProps> = ({
                           uid={values.classifiers[0]}
                           name={values.classifierNames[0] || ""}
                           label="Kind of Aspect"
-                          onSearch={() => handleOpen("classifier", (result: any) => {
+                          onSearch={() => handleOpen("classifier", (key: string, result: any) => {
                             if (result) {
                               setFieldValue("classifiers", [result.uid]);
                               setFieldValue("classifierNames", [result.name]);
@@ -230,7 +230,7 @@ const IndividualAspectForm: React.FC<IndividualAspectFormProps> = ({
                       fieldName="possessed_by"
                       label="Possessor"
                       setFieldValue={setFieldValue}
-                      onSearch={(index) => handleOpen("possessor", (result: any) => {
+                      onSearch={(index) => handleOpen("possessor", (key: string, result: any) => {
                         if (result) {
                           const newPossessors = [...values.possessed_by];
                           const newNames = [...values.possessed_by_names];

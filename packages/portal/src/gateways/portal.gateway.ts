@@ -195,6 +195,13 @@ export class PortalGateway extends BaseGateway {
     }
 
     const collectionUid = Number(fact?.collection_uid);
+
+    // collection_uid 0 or absent means globally visible — no collection scoping
+    if (!collectionUid || collectionUid === 0) {
+      fact.collection_uid = 0;
+      return;
+    }
+
     if (!Number.isFinite(collectionUid)) {
       throw WebSocketErrors.badRequest(
         "collection_uid is required for fact writes",

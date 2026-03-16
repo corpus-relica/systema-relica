@@ -176,7 +176,7 @@ const IndividualRoleForm: React.FC<IndividualRoleFormProps> = ({
                           uid={values.classifiers[0]}
                           name={values.classifierNames[0] || ""}
                           label="Kind of Role"
-                          onSearch={() => handleOpen("classifier", (result: any) => {
+                          onSearch={() => handleOpen("classifier", (key: string, result: any) => {
                             if (result) {
                               setFieldValue("classifiers", [result.uid]);
                               setFieldValue("classifierNames", [result.name]);
@@ -201,7 +201,7 @@ const IndividualRoleForm: React.FC<IndividualRoleFormProps> = ({
                           uid={values.held_by}
                           name={values.held_by_name}
                           label="Currently Held By"
-                          onSearch={() => handleOpen("holder", (result: any) => {
+                          onSearch={() => handleOpen("holder", (key: string, result: any) => {
                             if (result) {
                               setFieldValue("held_by", result.uid);
                               setFieldValue("held_by_name", result.name);

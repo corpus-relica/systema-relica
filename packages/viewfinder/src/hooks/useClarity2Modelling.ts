@@ -42,10 +42,11 @@ export const useClarity2Modelling = (modelType: string) => {
           }
         );
 
-        const facts = result.preview?.facts || [];
-        setPreview(result.preview || null);
-        console.log("Preview generation result:", facts);
-        setPreviewFacts(facts); // Store facts for later persistence
+        // Handle both wrapped (result.data.preview) and direct (result.preview) formats
+        const preview = result.data?.preview || result.preview || null;
+        const facts = preview?.facts || [];
+        setPreview(preview);
+        setPreviewFacts(facts);
         return facts;
 
         // // Handle both wrapped and unwrapped response formats

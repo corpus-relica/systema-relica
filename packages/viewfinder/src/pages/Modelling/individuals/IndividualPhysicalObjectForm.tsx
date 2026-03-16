@@ -190,7 +190,7 @@ const IndividualPhysicalObjectForm: React.FC<IndividualPhysicalObjectFormProps> 
                           fieldName="classifiers"
                           label="Kind"
                           setFieldValue={setFieldValue}
-                          onSearch={(index) => handleOpen("classifier", (result: any) => {
+                          onSearch={(index) => handleOpen("classifier", (key: string, result: any) => {
                             if (result) {
                               const newClassifiers = [...values.classifiers];
                               const newNames = [...values.classifierNames];
