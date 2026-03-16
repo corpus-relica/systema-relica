@@ -118,7 +118,11 @@ export const AlternativeNamesSection: React.FC<AlternativeNamesProps> = ({
                       placeholder="Enter synonym"
                       fullWidth
                     />
-                    <IconButton size="small" onClick={() => remove(index)}>
+                    <IconButton size="small" onClick={() => {
+                      const updated = (values.synonyms || []).filter((_: any, i: number) => i !== index);
+                      remove(index);
+                      onUpdate?.({ ...values, synonyms: updated });
+                    }}>
                       <DeleteIcon fontSize="small" />
                     </IconButton>
                   </Box>
@@ -160,7 +164,11 @@ export const AlternativeNamesSection: React.FC<AlternativeNamesProps> = ({
                       placeholder="Enter abbreviation"
                       fullWidth
                     />
-                    <IconButton size="small" onClick={() => remove(index)}>
+                    <IconButton size="small" onClick={() => {
+                      const updated = (values.abbreviations || []).filter((_: any, i: number) => i !== index);
+                      remove(index);
+                      onUpdate?.({ ...values, abbreviations: updated });
+                    }}>
                       <DeleteIcon fontSize="small" />
                     </IconButton>
                   </Box>
@@ -202,7 +210,11 @@ export const AlternativeNamesSection: React.FC<AlternativeNamesProps> = ({
                       placeholder="Enter code"
                       fullWidth
                     />
-                    <IconButton size="small" onClick={() => remove(index)}>
+                    <IconButton size="small" onClick={() => {
+                      const updated = (values.codes || []).filter((_: any, i: number) => i !== index);
+                      remove(index);
+                      onUpdate?.({ ...values, codes: updated });
+                    }}>
                       <DeleteIcon fontSize="small" />
                     </IconButton>
                   </Box>
@@ -244,7 +256,11 @@ export const AlternativeNamesSection: React.FC<AlternativeNamesProps> = ({
                       placeholder="Enter inverse"
                       fullWidth
                     />
-                    <IconButton size="small" onClick={() => remove(index)}>
+                    <IconButton size="small" onClick={() => {
+                      const updated = (values.inverses || []).filter((_: any, i: number) => i !== index);
+                      remove(index);
+                      onUpdate?.({ ...values, inverses: updated });
+                    }}>
                       <DeleteIcon fontSize="small" />
                     </IconButton>
                   </Box>
