@@ -190,7 +190,7 @@ const KindOfPhysicalObjectForm: React.FC<KindOfPhysicalObjectFormProps> = ({
 
   const initialValues = {
     // Core entity fields
-    uid: Math.floor(Math.random() * 1000000) + 1000000,
+    uid: 1,
     name: "",
     nature: "kind" as const,
     category: "physical-object" as const,
