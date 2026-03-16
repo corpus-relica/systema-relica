@@ -419,7 +419,7 @@ export class PhysicalObjectWriter implements FactGenerator {
 
       // Generate facts for definitive kinds of aspects
       if (kindModel.defining_qualitative_aspects?.length) {
-        const aspectNames = (model as any).defining_qualitative_aspect_names || [];
+        const aspectNames = (model as any).defining_qualitative_aspects_names || [];
         const supertypeNames = (model as any).supertypeNames || [];
 
         for (let i = 0; i < kindModel.defining_qualitative_aspects.length; i++) {
