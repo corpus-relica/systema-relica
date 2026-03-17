@@ -227,6 +227,8 @@ export class RoleWriter implements FactGenerator {
             partial_definition: `'${synonym}' is a synonym of '${model.name}'`,
             collection_uid: collectionUid,
             collection_name: collectionName,
+            language_uid: ROLE_DEFAULTS.LANGUAGE_UID,
+            approval_status: ROLE_DEFAULTS.APPROVAL_STATUS,
           });
         }
       }
@@ -239,12 +241,14 @@ export class RoleWriter implements FactGenerator {
             lh_object_uid: model.uid,
             lh_object_name: abbreviation,
             rel_type_uid: 1982,
-            rel_type_name: "is an abbreviation for",
+            rel_type_name: "is an abbreviation of",
             rh_object_uid: model.uid,
             rh_object_name: model.name,
-            partial_definition: `'${abbreviation}' is an abbreviation for '${model.name}'`,
+            partial_definition: `'${abbreviation}' is an abbreviation of '${model.name}'`,
             collection_uid: collectionUid,
             collection_name: collectionName,
+            language_uid: ROLE_DEFAULTS.LANGUAGE_UID,
+            approval_status: ROLE_DEFAULTS.APPROVAL_STATUS,
           });
         }
       }
@@ -263,6 +267,8 @@ export class RoleWriter implements FactGenerator {
             partial_definition: `'${code}' is a code for '${model.name}'`,
             collection_uid: collectionUid,
             collection_name: collectionName,
+            language_uid: ROLE_DEFAULTS.LANGUAGE_UID,
+            approval_status: ROLE_DEFAULTS.APPROVAL_STATUS,
           });
         }
       }
@@ -275,12 +281,14 @@ export class RoleWriter implements FactGenerator {
             lh_object_uid: model.uid,
             lh_object_name: inverse,
             rel_type_uid: 1986,
-            rel_type_name: "is an inverse for a term for an object",
+            rel_type_name: "is an inverse of",
             rh_object_uid: model.uid,
             rh_object_name: model.name,
-            partial_definition: `'${inverse}' is an inverse for a term for '${model.name}'`,
+            partial_definition: `'${inverse}' is an inverse of '${model.name}'`,
             collection_uid: collectionUid,
             collection_name: collectionName,
+            language_uid: ROLE_DEFAULTS.LANGUAGE_UID,
+            approval_status: ROLE_DEFAULTS.APPROVAL_STATUS,
           });
         }
       }

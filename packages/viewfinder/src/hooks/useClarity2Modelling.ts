@@ -422,6 +422,7 @@ export const mapFormToModel = (values: any, type: string) => {
           codes: values.codes || [],
           inverses: values.inverses || [],
         },
+        collection: values.collection,
         meta: { collection: values.collection },
       };
 
