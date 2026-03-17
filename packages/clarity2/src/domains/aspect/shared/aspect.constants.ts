@@ -21,6 +21,9 @@ export const ASPECT_MODEL_TYPES = {
   ASPECT: "aspect",
 } as const;
 
+// Temporary UID range for generated entities
+export const TEMP_UID_START = 9000000;
+
 // Default values
 export const ASPECT_DEFAULTS = {
   COLLECTION_UID: 500001,

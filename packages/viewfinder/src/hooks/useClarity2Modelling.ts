@@ -370,12 +370,14 @@ export const mapFormToModel = (values: any, type: string) => {
         definitions: values.definitions || [],
         supertypes: values.supertypes || [],
         supertypeNames: values.supertypeNames || [],
+        type: values.type || "standard",
         alt_names: {
           synonyms: values.synonyms || [],
           abbrevs: values.abbreviations || [],
           codes: values.codes || [],
           inverses: values.inverses || [],
         },
+        collection: values.collection,
         meta: { collection: values.collection },
       };
 
