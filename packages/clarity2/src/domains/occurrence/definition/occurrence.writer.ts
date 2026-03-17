@@ -38,11 +38,17 @@ export class OccurrenceWriter implements FactGenerator {
   ) {}
 
   canHandle(modelType: string): boolean {
-    return modelType === OCCURRENCE_MODEL_TYPES.KIND_OF_OCCURRENCE;
+    return (
+      modelType === OCCURRENCE_MODEL_TYPES.KIND_OF_OCCURRENCE ||
+      modelType === OCCURRENCE_MODEL_TYPES.INDIVIDUAL_OCCURRENCE
+    );
   }
 
   getSupportedTypes(): string[] {
-    return [OCCURRENCE_MODEL_TYPES.KIND_OF_OCCURRENCE];
+    return [
+      OCCURRENCE_MODEL_TYPES.KIND_OF_OCCURRENCE,
+      OCCURRENCE_MODEL_TYPES.INDIVIDUAL_OCCURRENCE,
+    ];
   }
 
   validateModel(model: unknown): ValidationResult {
@@ -53,12 +59,12 @@ export class OccurrenceWriter implements FactGenerator {
     model: OccurrenceModel,
     options?: FactGenerationOptions,
   ): Promise<Fact[]> {
-    // Validate the model first
+    // Validate but don't block — form models carry extra fields (modelType, supertypeNames, meta, alt_names)
+    // that the strict Zod schema doesn't know about. Log warnings instead of throwing.
     const validation = this.validateModel(model);
-
     if (!validation.valid) {
-      throw new Error(
-        `Invalid occurrence model: ${validation.errors.join(", ")}`,
+      this.logger.warn(
+        `Occurrence model validation warnings: ${validation.errors.join(", ")}`,
       );
     }
 
@@ -117,70 +123,91 @@ export class OccurrenceWriter implements FactGenerator {
     const facts: Fact[] = [];
     const occurrenceUid = model.uid || OCCURRENCE_DEFAULTS.START_UID;
 
+    // Extract collection from model.meta (form sends { uid, name } object)
+    const metaCollection = (model as any).meta?.collection;
+    const collectionUid: number =
+      typeof metaCollection === 'object' ? metaCollection?.uid :
+      typeof metaCollection === 'number' ? metaCollection :
+      options?.collection?.uid || OCCURRENCE_DEFAULTS.COLLECTION_UID;
+    const collectionName: string =
+      typeof metaCollection === 'object' ? metaCollection?.name :
+      options?.collection?.name || OCCURRENCE_DEFAULTS.COLLECTION_NAME;
+
+    // Use passed-in names from form
+    const supertypeNames = (model as any).supertypeNames || [];
+
     // Generate specialization facts for each supertype
     if (model.supertypes && model.supertypes.length > 0) {
-      for (const supertypeUid of model.supertypes) {
+      for (let i = 0; i < model.supertypes.length; i++) {
+        const supertypeUid = model.supertypes[i];
+        const supertypeName =
+          supertypeNames[i] || nameMap.get(supertypeUid) || `Entity ${supertypeUid}`;
+
         facts.push({
           lh_object_uid: occurrenceUid,
           lh_object_name: model.name,
           rel_type_uid: OCCURRENCE_RELATION_UIDS.SPECIALIZATION_UID,
           rel_type_name: "is a specialization of",
           rh_object_uid: supertypeUid,
-          rh_object_name:
-            nameMap.get(supertypeUid) || `occurrence-${supertypeUid}`,
-          collection_uid:
-            options?.collection?.uid || OCCURRENCE_DEFAULTS.COLLECTION_UID,
-          collection_name:
-            options?.collection?.name || OCCURRENCE_DEFAULTS.COLLECTION_NAME,
+          rh_object_name: supertypeName,
+          collection_uid: collectionUid,
+          collection_name: collectionName,
           partial_definition: model.definitions?.[0] || "",
-          full_definition:
-            model.definitions?.[0] || `${model.name} is a kind of occurrence`,
+          full_definition: model.definitions?.[0] || "",
           language_uid: OCCURRENCE_DEFAULTS.LANGUAGE_UID,
           approval_status: OCCURRENCE_DEFAULTS.APPROVAL_STATUS,
         });
       }
-    } else {
-      // If no supertypes, create a top-level occurrence
+    }
+
+    // Generate defining qualitative aspect facts
+    const defAspects = (model as any).defining_qualitative_aspects || [];
+    const defAspectNames = (model as any).defining_qualitative_aspects_names || [];
+    for (let i = 0; i < defAspects.length; i++) {
+      const aspectUid = defAspects[i];
+      if (!aspectUid) continue;
+      const aspectName = defAspectNames[i] || nameMap.get(aspectUid) || `Entity ${aspectUid}`;
+
       facts.push({
         lh_object_uid: occurrenceUid,
         lh_object_name: model.name,
-        rel_type_uid: OCCURRENCE_RELATION_UIDS.SPECIALIZATION_UID,
-        rel_type_name: "is a specialization of",
-        rh_object_uid: 970002, // Default occurrence UID
-        rh_object_name: "occurrence",
-        collection_uid:
-          options?.collection?.uid || OCCURRENCE_DEFAULTS.COLLECTION_UID,
-        collection_name:
-          options?.collection?.name || OCCURRENCE_DEFAULTS.COLLECTION_NAME,
-        partial_definition: model.definitions?.[0] || "",
-        full_definition:
-          model.definitions?.[0] || `${model.name} is a kind of occurrence`,
+        rel_type_uid: 5283, // is by definition qualified as
+        rel_type_name: "is by definition qualified as",
+        rh_object_uid: aspectUid,
+        rh_object_name: aspectName,
+        partial_definition: `${model.name} is by definition qualified as ${aspectName}`,
+        collection_uid: collectionUid,
+        collection_name: collectionName,
         language_uid: OCCURRENCE_DEFAULTS.LANGUAGE_UID,
         approval_status: OCCURRENCE_DEFAULTS.APPROVAL_STATUS,
       });
     }
 
-    // If there are multiple definitions, create definition facts for each
-    if (model.definitions && model.definitions.length > 1) {
-      for (let i = 1; i < model.definitions.length; i++) {
-        facts.push({
-          lh_object_uid: occurrenceUid,
-          lh_object_name: model.name,
-          rel_type_uid: 1981, // has definition
-          rel_type_name: "has definition",
-          rh_object_uid: occurrenceUid + 1000000 + i, // Generate unique UIDs for definitions
-          rh_object_name: `definition-${i}`,
-          collection_uid:
-            options?.collection?.uid || OCCURRENCE_DEFAULTS.COLLECTION_UID,
-          collection_name:
-            options?.collection?.name || OCCURRENCE_DEFAULTS.COLLECTION_NAME,
-          partial_definition: model.definitions[i],
-          full_definition: model.definitions[i],
-          language_uid: OCCURRENCE_DEFAULTS.LANGUAGE_UID,
-          approval_status: OCCURRENCE_DEFAULTS.APPROVAL_STATUS,
-        });
-      }
+    // Generate defining component facts (sub-occurrences)
+    const defComps = (model as any).defining_components || [];
+    const defCompNames = (model as any).defining_components_names || [];
+    for (let i = 0; i < defComps.length; i++) {
+      const compUid = defComps[i];
+      if (!compUid) continue;
+      const compName = defCompNames[i] || nameMap.get(compUid) || `Entity ${compUid}`;
+
+      facts.push({
+        lh_object_uid: compUid,
+        lh_object_name: compName,
+        rel_type_uid: 5519, // is by definition a possible part of a
+        rel_type_name: "is by definition a possible part of a",
+        rh_object_uid: occurrenceUid,
+        rh_object_name: model.name,
+        partial_definition: `${compName} is by definition a possible part of a ${model.name}`,
+        collection_uid: collectionUid,
+        collection_name: collectionName,
+        language_uid: OCCURRENCE_DEFAULTS.LANGUAGE_UID,
+        approval_status: OCCURRENCE_DEFAULTS.APPROVAL_STATUS,
+      });
     }
+
+    // Generate alternative name facts
+    facts.push(...this.generateAlternativeNameFacts(model, collectionUid, collectionName));
 
     return facts;
   }
@@ -196,110 +223,167 @@ export class OccurrenceWriter implements FactGenerator {
     const facts: Fact[] = [];
     const occurrenceUid = model.uid || OCCURRENCE_DEFAULTS.START_UID;
 
+    // Extract collection from model.meta (form sends { uid, name } or number)
+    const metaCollection = (model as any).meta?.collection;
+    const collectionUid: number =
+      typeof metaCollection === 'object' ? metaCollection?.uid :
+      typeof metaCollection === 'number' ? metaCollection :
+      options?.collection?.uid || OCCURRENCE_DEFAULTS.COLLECTION_UID;
+    const collectionName: string =
+      typeof metaCollection === 'object' ? metaCollection?.name :
+      options?.collection?.name || OCCURRENCE_DEFAULTS.COLLECTION_NAME;
+
+    const classifierNames = (model as any).classifierNames || [];
+
     // Generate classification facts for each classifier
     if (model.classifiers && model.classifiers.length > 0) {
-      for (const classifierUid of model.classifiers) {
+      for (let i = 0; i < model.classifiers.length; i++) {
+        const classifierUid = model.classifiers[i];
+        const classifierName =
+          classifierNames[i] || nameMap.get(classifierUid) || `Entity ${classifierUid}`;
+
         facts.push({
           lh_object_uid: occurrenceUid,
           lh_object_name: model.name,
           rel_type_uid: 1225, // is classified as a
           rel_type_name: "is classified as a",
           rh_object_uid: classifierUid,
-          rh_object_name:
-            nameMap.get(classifierUid) || `occurrence-type-${classifierUid}`,
-          collection_uid:
-            options?.collection?.uid || OCCURRENCE_DEFAULTS.COLLECTION_UID,
-          collection_name:
-            options?.collection?.name || OCCURRENCE_DEFAULTS.COLLECTION_NAME,
-          partial_definition: "",
-          full_definition: `${model.name} is an individual occurrence`,
+          rh_object_name: classifierName,
+          collection_uid: collectionUid,
+          collection_name: collectionName,
+          partial_definition: `${model.name} is classified as a ${classifierName}`,
           language_uid: OCCURRENCE_DEFAULTS.LANGUAGE_UID,
           approval_status: OCCURRENCE_DEFAULTS.APPROVAL_STATUS,
         });
       }
     }
 
-    // Handle temporal context (location_in_time)
-    if (model.location_in_time) {
-      let temporalUid: number;
-
-      if (typeof model.location_in_time === "number") {
-        temporalUid = model.location_in_time;
-      } else if (
-        model.location_in_time &&
-        typeof model.location_in_time === "object"
-      ) {
-        // It's a temporal object with a UID
-        temporalUid = (model.location_in_time as any).uid;
-      }
-
-      if (temporalUid) {
-        facts.push({
-          lh_object_uid: occurrenceUid,
-          lh_object_name: model.name,
-          rel_type_uid: OCCURRENCE_RELATION_UIDS.OCCURS_DURING_UID,
-          rel_type_name: "occurs during",
-          rh_object_uid: temporalUid,
-          rh_object_name: `temporal-entity-${temporalUid}`,
-          collection_uid:
-            options?.collection?.uid || OCCURRENCE_DEFAULTS.COLLECTION_UID,
-          collection_name:
-            options?.collection?.name || OCCURRENCE_DEFAULTS.COLLECTION_NAME,
-          partial_definition: "",
-          language_uid: OCCURRENCE_DEFAULTS.LANGUAGE_UID,
-          approval_status: OCCURRENCE_DEFAULTS.APPROVAL_STATUS,
-        });
-      }
+    // Handle temporal context
+    const periodUid = (model as any).period_of_occurrence;
+    const periodName = (model as any).period_of_occurrence_name;
+    if (periodUid) {
+      facts.push({
+        lh_object_uid: occurrenceUid,
+        lh_object_name: model.name,
+        rel_type_uid: OCCURRENCE_RELATION_UIDS.OCCURS_DURING_UID,
+        rel_type_name: "occurs during",
+        rh_object_uid: periodUid,
+        rh_object_name: periodName || nameMap.get(periodUid) || `Entity ${periodUid}`,
+        collection_uid: collectionUid,
+        collection_name: collectionName,
+        partial_definition: `${model.name} occurs during ${periodName || ''}`,
+        language_uid: OCCURRENCE_DEFAULTS.LANGUAGE_UID,
+        approval_status: OCCURRENCE_DEFAULTS.APPROVAL_STATUS,
+      });
     }
 
-    // Handle involvements - array of tuples [entity, relation]
-    if (model.involvements && model.involvements.length > 0) {
-      for (const involvement of model.involvements) {
-        // involvement is a tuple [entity, relation]
-        const [entity, relation] = involvement;
+    // Handle spatial context
+    const placeUid = (model as any).place_of_occurrence;
+    const placeName = (model as any).place_of_occurrence_name;
+    if (placeUid) {
+      facts.push({
+        lh_object_uid: occurrenceUid,
+        lh_object_name: model.name,
+        rel_type_uid: OCCURRENCE_RELATION_UIDS.TAKES_PLACE_IN_UID,
+        rel_type_name: "takes place in",
+        rh_object_uid: placeUid,
+        rh_object_name: placeName || nameMap.get(placeUid) || `Entity ${placeUid}`,
+        collection_uid: collectionUid,
+        collection_name: collectionName,
+        partial_definition: `${model.name} takes place in ${placeName || ''}`,
+        language_uid: OCCURRENCE_DEFAULTS.LANGUAGE_UID,
+        approval_status: OCCURRENCE_DEFAULTS.APPROVAL_STATUS,
+      });
+    }
 
-        let entityUid: number;
-        let entityName: string;
-        let relationUid: number = 4714; // default to "involves"
-        let relationName: string = "involves";
+    // Generate alternative name facts
+    facts.push(...this.generateAlternativeNameFacts(model, collectionUid, collectionName));
 
-        // Handle entity
-        if (typeof entity === "number") {
-          entityUid = entity;
-          entityName = nameMap.get(entityUid) || `entity-${entity}`;
-        } else if (entity && typeof entity === "object") {
-          entityUid = (entity as any).uid;
-          entityName =
-            (entity as any).name ||
-            nameMap.get(entityUid) ||
-            `entity-${entityUid}`;
-        }
+    return facts;
+  }
 
-        // Handle relation
-        if (typeof relation === "number") {
-          relationUid = relation;
-          relationName = nameMap.get(relationUid) || `relation-${relation}`;
-        } else if (relation && typeof relation === "object") {
-          relationUid = (relation as any).uid || 4714;
-          relationName = (relation as any).name || "involves";
-        }
+  /**
+   * Generate facts for alternative names (synonyms, abbreviations, codes, inverses)
+   */
+  private generateAlternativeNameFacts(
+    model: KindOfOccurrence | IndividualOccurrence,
+    collectionUid: number,
+    collectionName: string,
+  ): Fact[] {
+    const facts: Fact[] = [];
+    const alt_names = (model as any).alt_names;
 
-        if (entityUid) {
+    if (!model.uid || !model.name || !alt_names) {
+      return facts;
+    }
+
+    if (alt_names.synonyms?.length) {
+      for (const synonym of alt_names.synonyms) {
+        if (synonym.trim()) {
           facts.push({
-            lh_object_uid: occurrenceUid,
-            lh_object_name: model.name,
-            rel_type_uid: relationUid,
-            rel_type_name: relationName,
-            rh_object_uid: entityUid,
-            rh_object_name: entityName,
-            collection_uid:
-              options?.collection?.uid || OCCURRENCE_DEFAULTS.COLLECTION_UID,
-            collection_name:
-              options?.collection?.name || OCCURRENCE_DEFAULTS.COLLECTION_NAME,
-            partial_definition: `${model.name} ${relationName} ${entityName}`,
-            full_definition: `${model.name} ${relationName} ${entityName}`,
-            language_uid: OCCURRENCE_DEFAULTS.LANGUAGE_UID,
-            approval_status: OCCURRENCE_DEFAULTS.APPROVAL_STATUS,
+            lh_object_uid: model.uid,
+            lh_object_name: synonym,
+            rel_type_uid: 1981,
+            rel_type_name: "is a synonym of",
+            rh_object_uid: model.uid,
+            rh_object_name: model.name,
+            partial_definition: `'${synonym}' is a synonym of '${model.name}'`,
+            collection_uid: collectionUid,
+            collection_name: collectionName,
+          });
+        }
+      }
+    }
+
+    if (alt_names.abbrevs?.length) {
+      for (const abbreviation of alt_names.abbrevs) {
+        if (abbreviation.trim()) {
+          facts.push({
+            lh_object_uid: model.uid,
+            lh_object_name: abbreviation,
+            rel_type_uid: 1982,
+            rel_type_name: "is an abbreviation for",
+            rh_object_uid: model.uid,
+            rh_object_name: model.name,
+            partial_definition: `'${abbreviation}' is an abbreviation for '${model.name}'`,
+            collection_uid: collectionUid,
+            collection_name: collectionName,
+          });
+        }
+      }
+    }
+
+    if (alt_names.codes?.length) {
+      for (const code of alt_names.codes) {
+        if (code.trim()) {
+          facts.push({
+            lh_object_uid: model.uid,
+            lh_object_name: code,
+            rel_type_uid: 1983,
+            rel_type_name: "is a code for",
+            rh_object_uid: model.uid,
+            rh_object_name: model.name,
+            partial_definition: `'${code}' is a code for '${model.name}'`,
+            collection_uid: collectionUid,
+            collection_name: collectionName,
+          });
+        }
+      }
+    }
+
+    if (alt_names.inverses?.length) {
+      for (const inverse of alt_names.inverses) {
+        if (inverse.trim()) {
+          facts.push({
+            lh_object_uid: model.uid,
+            lh_object_name: inverse,
+            rel_type_uid: 1986,
+            rel_type_name: "is an inverse for a term for an object",
+            rh_object_uid: model.uid,
+            rh_object_name: model.name,
+            partial_definition: `'${inverse}' is an inverse for a term for '${model.name}'`,
+            collection_uid: collectionUid,
+            collection_name: collectionName,
           });
         }
       }
@@ -307,13 +391,6 @@ export class OccurrenceWriter implements FactGenerator {
 
     return facts;
   }
-
-  /**
-   * NOTE: Previous methods for involvements, temporal context, and location context
-   * have been removed as they don't fit the new quintessential schema structure.
-   * The temporal aspects are now handled via location_in_time in IndividualOccurrence.
-   * The involvements concept needs to be reimplemented at a higher level if needed.
-   */
 
   /**
    * Collect all UIDs that need name resolution from the model

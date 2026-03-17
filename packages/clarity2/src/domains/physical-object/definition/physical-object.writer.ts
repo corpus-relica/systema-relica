@@ -112,8 +112,13 @@ export class PhysicalObjectWriter implements FactGenerator {
       ...(await this.generateInvolvementFacts(model, options, nameMap)),
     );
 
-    // Generate involvement facts
+    // Generate role facts
     facts.push(...(await this.generateRolesFacts(model, options, nameMap)));
+
+    // Generate intended function facts
+    facts.push(
+      ...(await this.generateIntendedFunctionFacts(model, options, nameMap)),
+    );
 
     this.logger.debug(
       `Generated ${facts.length} facts for physical object: ${model.name}`,
@@ -247,9 +252,11 @@ export class PhysicalObjectWriter implements FactGenerator {
       }
 
       // Generate facts for each supertype
-      for (const supertypeUid of kindModel.supertypes) {
+      const supertypeNames = (model as any).supertypeNames || [];
+      for (let i = 0; i < kindModel.supertypes.length; i++) {
+        const supertypeUid = kindModel.supertypes[i];
         const supertypeName =
-          nameMap.get(supertypeUid) || `entity_${supertypeUid}`;
+          supertypeNames[i] || nameMap.get(supertypeUid) || `Entity ${supertypeUid}`;
 
         // For each definition, create a specialization fact
         for (const definition of kindModel.definitions) {
@@ -281,9 +288,11 @@ export class PhysicalObjectWriter implements FactGenerator {
       }
 
       // Generate classification facts
-      for (const classifierUid of individualModel.classifiers) {
+      const classifierNames = (model as any).classifierNames || [];
+      for (let i = 0; i < individualModel.classifiers.length; i++) {
+        const classifierUid = individualModel.classifiers[i];
         const classifierName =
-          nameMap.get(classifierUid) || `entity_${classifierUid}`;
+          classifierNames[i] || nameMap.get(classifierUid) || `Entity ${classifierUid}`;
 
         facts.push({
           lh_object_uid: individualModel.uid,
@@ -409,56 +418,62 @@ export class PhysicalObjectWriter implements FactGenerator {
     const facts: Fact[] = [];
 
     // Handle KindOfPhysicalObject aspects
-    console.log("Generating intrinsic aspect facts for model:", model.name);
     if (model.nature === "kind") {
       const kindModel = model as KindOfPhysicalObject;
 
       // Generate facts for definitive kinds of aspects
       if (kindModel.defining_qualitative_aspects?.length) {
-        for (const aspectRef of kindModel.defining_qualitative_aspects) {
+        const aspectNames = (model as any).defining_qualitative_aspects_names || [];
+        const supertypeNames = (model as any).supertypeNames || [];
+
+        for (let i = 0; i < kindModel.defining_qualitative_aspects.length; i++) {
+          const aspectRef = kindModel.defining_qualitative_aspects[i];
           const aspectUid =
             typeof aspectRef === "number" ? aspectRef : aspectRef.uid;
           const aspectName =
-            typeof aspectRef === "number"
-              ? nameMap.get(aspectRef) || `aspect_${aspectRef}`
-              : aspectRef.name;
+            aspectNames[i] ||
+            (typeof aspectRef === "number"
+              ? nameMap.get(aspectRef) || `Entity ${aspectRef}`
+              : aspectRef.name);
 
           const superName =
+            supertypeNames[0] ||
             nameMap.get(kindModel.supertypes?.[0]) ||
-            `supertype_${kindModel.supertypes?.[0]}`;
-
-          console.log(
-            "Generating intrinsic aspect fact for foobarbaz:",
-            aspectName,
-          );
+            `Entity ${kindModel.supertypes?.[0]}`;
 
           facts.push({
             lh_object_uid: kindModel.uid,
             lh_object_name: kindModel.name,
-            rel_type_uid: PHYSICAL_OBJECT_RELATION_UIDS.IS_BY_DEFINITION_UID,
-            rel_type_name: "is by definition",
+            rel_type_uid: PHYSICAL_OBJECT_RELATION_UIDS.QUALIFIED_AS_UID,
+            rel_type_name: "is by definition qualified as",
             rh_object_uid: aspectUid,
             rh_object_name: aspectName,
-            partial_definition: `${kindModel.name} is by definition ${aspectName}`,
+            partial_definition: `${kindModel.name} is by definition qualified as ${aspectName}`,
             collection_uid: options.collection?.uid,
             collection_name: options.collection?.name,
           });
 
-          const qualifierResult =
-            await this.archivistService.getQualificationFact(aspectUid);
-          const qualifier = qualifierResult[0] as any;
-
-          facts.push({
-            lh_object_uid: kindModel.supertypes?.[0] || null,
-            lh_object_name: superName,
-            rel_type_uid: 5652,
-            rel_type_name: "has subtypes that have as distinguishing aspect a",
-            rh_object_uid: qualifier.rh_object_uid || 0,
-            rh_object_name: qualifier.rh_object_name || "unknown",
-            partial_definition: `${kindModel.name} is by definition ${aspectName}`,
-            collection_uid: options.collection?.uid,
-            collection_name: options.collection?.name,
-          });
+          // Try to look up the conceptual aspect this qualifies — skip if not found
+          try {
+            const qualifierResult =
+              await this.archivistService.getQualificationFact(aspectUid);
+            if (qualifierResult?.[0]) {
+              const qualifier = qualifierResult[0] as any;
+              facts.push({
+                lh_object_uid: kindModel.supertypes?.[0] || null,
+                lh_object_name: superName,
+                rel_type_uid: 5652,
+                rel_type_name: "has subtypes that have as discriminating aspect a",
+                rh_object_uid: qualifier.rh_object_uid || 0,
+                rh_object_name: qualifier.rh_object_name || "unknown",
+                partial_definition: `${superName} has subtypes discriminated by ${qualifier.rh_object_name || "unknown"}`,
+                collection_uid: options.collection?.uid,
+                collection_name: options.collection?.name,
+              });
+            }
+          } catch (err) {
+            this.logger.warn(`Could not resolve qualification for aspect ${aspectUid}: ${err.message}`);
+          }
         }
       }
 
@@ -551,20 +566,18 @@ export class PhysicalObjectWriter implements FactGenerator {
   ): Promise<Fact[]> {
     const facts: Fact[] = [];
 
-    // Handle KindOfPhysicalObject composition
-    console.log("Generating composition facts for model:", model.name);
     const kindModel = model as KindOfPhysicalObject;
 
-    // Generate facts for definitive kinds of aspects
     if (kindModel.defining_components?.length) {
-      for (const compRef of kindModel.defining_components) {
+      const compNames = (model as any).defining_components_names || [];
+      for (let i = 0; i < kindModel.defining_components.length; i++) {
+        const compRef = kindModel.defining_components[i];
         const compUid = typeof compRef === "number" ? compRef : compRef.uid;
         const compName =
-          typeof compRef === "number"
-            ? nameMap.get(compRef) || `component_${compRef}`
-            : compRef.name;
-
-        console.log("Generating component fact for foobarbaz:", compName);
+          compNames[i] ||
+          (typeof compRef === "number"
+            ? nameMap.get(compRef) || `Entity ${compRef}`
+            : compRef.name);
 
         facts.push({
           lh_object_uid: compUid,
@@ -584,19 +597,14 @@ export class PhysicalObjectWriter implements FactGenerator {
 
   /**
    * Generate involvement facts (participation in occurrences)
+   * TODO: Wire up when defining_involvements UI fields are enabled
    */
   private async generateInvolvementFacts(
-    model: KindOfPhysicalObject | IndividualPhysicalObject,
-    options: FactGenerationOptions,
-    nameMap: Map<number, string>,
+    _model: KindOfPhysicalObject | IndividualPhysicalObject,
+    _options: FactGenerationOptions,
+    _nameMap: Map<number, string>,
   ): Promise<Fact[]> {
-    const facts: Fact[] = [];
-
-    // Note: The quintessential schema doesn't include explicit part-whole relationships
-    // These would need to be handled through relations or extended properties
-    // TODO: Consider how to model composition in the quintessential schema
-
-    return facts;
+    return [];
   }
 
   private async generateRolesFacts(
@@ -606,20 +614,18 @@ export class PhysicalObjectWriter implements FactGenerator {
   ): Promise<Fact[]> {
     const facts: Fact[] = [];
 
-    // Handle KindOfPhysicalObject composition
-    console.log("Generating roles facts for model:", model.name);
     const kindModel = model as KindOfPhysicalObject;
 
-    // Generate facts for definitive kinds of aspects
     if (kindModel.defining_roles?.length) {
-      for (const roleRef of kindModel.defining_roles) {
+      const roleNames = (model as any).defining_roles_names || [];
+      for (let i = 0; i < kindModel.defining_roles.length; i++) {
+        const roleRef = kindModel.defining_roles[i];
         const roleUid = typeof roleRef === "number" ? roleRef : roleRef.uid;
         const roleName =
-          typeof roleRef === "number"
-            ? nameMap.get(roleRef) || `role_${roleRef}`
-            : roleRef.name;
-
-        console.log("Generating role fact for foobarbaz:", roleName);
+          roleNames[i] ||
+          (typeof roleRef === "number"
+            ? nameMap.get(roleRef) || `Entity ${roleRef}`
+            : roleRef.name);
 
         facts.push({
           lh_object_uid: kindModel.uid,
@@ -628,7 +634,7 @@ export class PhysicalObjectWriter implements FactGenerator {
           rel_type_name: "can by definition have a role as a",
           rh_object_uid: roleUid,
           rh_object_name: roleName,
-          partial_definition: `${kindModel.name} can by definition hav a role as a ${roleName}`,
+          partial_definition: `${kindModel.name} can by definition have a role as a ${roleName}`,
           collection_uid: options.collection?.uid,
           collection_name: options.collection?.name,
         });

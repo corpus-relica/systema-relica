@@ -66,7 +66,7 @@ const IndividualAspectForm: React.FC<IndividualAspectFormProps> = ({
   } = useClarity2Modelling("individual-aspect");
 
   const initialValues = {
-    uid: Math.floor(Math.random() * 1000000) + 4000000,
+    uid: 1,
     name: "",
     nature: "individual" as const,
     category: "aspect" as const,
@@ -171,7 +171,7 @@ const IndividualAspectForm: React.FC<IndividualAspectFormProps> = ({
                           value={values.qualification_unit}
                           onChange={(e) => {
                             setFieldValue("qualification_unit", e.target.value);
-                            handlePreviewUpdate(values);
+                            handlePreviewUpdate({ ...values, qualification_unit: e.target.value });
                           }}
                           fullWidth
                           helperText="e.g., 'kg', '°C', 'meters'"
@@ -186,11 +186,15 @@ const IndividualAspectForm: React.FC<IndividualAspectFormProps> = ({
                           uid={values.classifiers[0]}
                           name={values.classifierNames[0] || ""}
                           label="Kind of Aspect"
-                          onSearch={() => handleOpen("classifier", (result: any) => {
-                            if (result) {
-                              setFieldValue("classifiers", [result.uid]);
-                              setFieldValue("classifierNames", [result.name]);
-                              handlePreviewUpdate(values);
+                          onSearch={() => handleOpen("classifier", (key: string, result: any) => {
+                            if (result && result.lh_object_uid && result.lh_object_name) {
+                              setFieldValue("classifiers", [result.lh_object_uid]);
+                              setFieldValue("classifierNames", [result.lh_object_name]);
+                              handlePreviewUpdate({
+                                ...values,
+                                classifiers: [result.lh_object_uid],
+                                classifierNames: [result.lh_object_name],
+                              });
                             }
                           }, 790229)}
                           required
@@ -204,8 +208,9 @@ const IndividualAspectForm: React.FC<IndividualAspectFormProps> = ({
                           type="number"
                           value={values.qualification_value || ""}
                           onChange={(e) => {
-                            setFieldValue("qualification_value", e.target.value ? parseFloat(e.target.value) : null);
-                            handlePreviewUpdate(values);
+                            const newVal = e.target.value ? parseFloat(e.target.value) : null;
+                            setFieldValue("qualification_value", newVal);
+                            handlePreviewUpdate({ ...values, qualification_value: newVal });
                           }}
                           fullWidth
                           helperText="For quantitative aspects, enter the numeric value"
@@ -230,15 +235,19 @@ const IndividualAspectForm: React.FC<IndividualAspectFormProps> = ({
                       fieldName="possessed_by"
                       label="Possessor"
                       setFieldValue={setFieldValue}
-                      onSearch={(index) => handleOpen("possessor", (result: any) => {
-                        if (result) {
+                      onSearch={(index) => handleOpen("possessor", (key: string, result: any) => {
+                        if (result && result.lh_object_uid && result.lh_object_name) {
                           const newPossessors = [...values.possessed_by];
                           const newNames = [...values.possessed_by_names];
-                          newPossessors[index] = result.uid;
-                          newNames[index] = result.name;
+                          newPossessors[index] = result.lh_object_uid;
+                          newNames[index] = result.lh_object_name;
                           setFieldValue("possessed_by", newPossessors);
                           setFieldValue("possessed_by_names", newNames);
-                          handlePreviewUpdate(values);
+                          handlePreviewUpdate({
+                            ...values,
+                            possessed_by: newPossessors,
+                            possessed_by_names: newNames,
+                          });
                         }
                       }, 730044)}
                       onAdd={() => {
@@ -250,7 +259,11 @@ const IndividualAspectForm: React.FC<IndividualAspectFormProps> = ({
                         const newNames = values.possessed_by_names.filter((_: any, i: number) => i !== index);
                         setFieldValue("possessed_by", newPossessors);
                         setFieldValue("possessed_by_names", newNames);
-                        handlePreviewUpdate(values);
+                        handlePreviewUpdate({
+                          ...values,
+                          possessed_by: newPossessors,
+                          possessed_by_names: newNames,
+                        });
                       }}
                       itemLabel={(item, index) => item.name || `Possessor ${index + 1}`}
                     />
@@ -260,7 +273,7 @@ const IndividualAspectForm: React.FC<IndividualAspectFormProps> = ({
                   <AlternativeNamesSection
                     values={values}
                     setFieldValue={setFieldValue}
-                    onUpdate={() => handlePreviewUpdate(values)}
+                    onUpdate={(updatedValues) => handlePreviewUpdate(updatedValues)}
                   />
 
                   {/* Submit Section */}

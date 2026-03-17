@@ -42,27 +42,12 @@ export const useClarity2Modelling = (modelType: string) => {
           }
         );
 
-        const facts = result.preview?.facts || [];
-        setPreview(result.preview || null);
-        console.log("Preview generation result:", facts);
-        setPreviewFacts(facts); // Store facts for later persistence
+        // Handle both wrapped (result.data.preview) and direct (result.preview) formats
+        const preview = result.data?.preview || result.preview || null;
+        const facts = preview?.facts || [];
+        setPreview(preview);
+        setPreviewFacts(facts);
         return facts;
-
-        // // Handle both wrapped and unwrapped response formats
-        // if (result.success && result.data) {
-        //   // Standard wrapped format
-        //   setPreview(result.data.preview);
-        //   return result.data.preview.facts || [];
-        // } else if (result.modelType && result.facts) {
-        //   // Direct format from Clarity service
-        //   setPreview(result);
-        //   return result.facts || [];
-        // } else {
-        //   const error = result.error || "Failed to generate preview";
-        //   setPreviewError(error);
-        //   console.error("Preview generation failed:", error);
-        //   return [];
-        // }
       } catch (error) {
         const errorMessage =
           error instanceof Error ? error.message : "Preview generation failed";
@@ -82,8 +67,6 @@ export const useClarity2Modelling = (modelType: string) => {
    */
   const submitModel = useCallback(
     async (formValues: any) => {
-      console.log("Submitting facts:", previewFacts);
-
       // Validate we have facts to persist
       if (!previewFacts || previewFacts.length === 0) {
         setSubmitError("No facts to persist. Please generate preview first.");
@@ -108,13 +91,11 @@ export const useClarity2Modelling = (modelType: string) => {
         // Handle response from PERSIST_FACTS action
         if (result.success && result.data) {
           // Standard wrapped format with facts
-          console.log("Facts persisted successfully:", result.data);
           // Clear preview after successful persistence
           setPreviewFacts([]);
           return result.data;
         } else if (result.facts && result.factIds) {
           // Direct format from Clarity service (unwrapped)
-          console.log("Facts persisted successfully:", result);
           setPreviewFacts([]);
           return result;
         } else {
@@ -287,19 +268,27 @@ export const mapFormToModel = (values: any, type: string) => {
         category: "physical-object" as const,
         definitions: values.definitions || [],
         supertypes: values.supertypes || [],
+        supertypeNames: values.supertypeNames || [],
 
         // DEFINING characteristics (essential to this kind)
         defining_qualitative_aspects: values.defining_qualitative_aspects || [],
+        defining_qualitative_aspects_names: values.defining_qualitative_aspects_names || [],
         defining_components: values.defining_components || [],
+        defining_components_names: values.defining_components_names || [],
         defining_involvements: values.defining_involvements || [],
         defining_roles: values.defining_roles || [],
+        defining_roles_names: values.defining_roles_names || [],
 
         // POSSIBLE characteristics (can be associated)
         possible_aspects: values.possible_aspects || [],
+        possible_aspects_names: values.possible_aspects_names || [],
         possible_components: values.possible_components || [],
+        possible_components_names: values.possible_components_names || [],
         possible_connections: values.possible_connections || [],
+        possible_connections_names: values.possible_connections_names || [],
         possible_involvements: values.possible_involvements || [],
         possible_roles: values.possible_roles || [],
+        possible_roles_names: values.possible_roles_names || [],
 
         // Note: possible_compositions and possible_connected are in schema
         // but not included in form (object-centric focus)
@@ -368,7 +357,6 @@ export const mapFormToModel = (values: any, type: string) => {
       };
 
     case "kind-of-aspect":
-      // Kind of Aspect mapping
       return {
         modelType: type,
         uid: values.uid,
@@ -377,18 +365,17 @@ export const mapFormToModel = (values: any, type: string) => {
         category: "aspect" as const,
         definitions: values.definitions || [],
         supertypes: values.supertypes || [],
-
-        // Alternative names
-        synonyms: values.synonyms || [],
-        abbreviations: values.abbreviations || [],
-        codes: values.codes || [],
-        inverses: values.inverses || [],
-
-        collection: values.collection,
+        supertypeNames: values.supertypeNames || [],
+        alt_names: {
+          synonyms: values.synonyms || [],
+          abbrevs: values.abbreviations || [],
+          codes: values.codes || [],
+          inverses: values.inverses || [],
+        },
+        meta: { collection: values.collection },
       };
 
     case "individual-aspect":
-      // Individual Aspect mapping
       return {
         modelType: type,
         uid: values.uid,
@@ -396,20 +383,20 @@ export const mapFormToModel = (values: any, type: string) => {
         nature: "individual" as const,
         category: "aspect" as const,
         classifiers: values.classifiers || [],
+        classifierNames: values.classifierNames || [],
         possessed_by: values.possessed_by || [],
+        possessed_by_names: values.possessed_by_names || [],
         qualification_value: values.qualification_value || null,
-
-        // Alternative names
-        synonyms: values.synonyms || [],
-        abbreviations: values.abbreviations || [],
-        codes: values.codes || [],
-        inverses: values.inverses || [],
-
-        collection: values.collection,
+        alt_names: {
+          synonyms: values.synonyms || [],
+          abbrevs: values.abbreviations || [],
+          codes: values.codes || [],
+          inverses: values.inverses || [],
+        },
+        meta: { collection: values.collection },
       };
 
     case "kind-of-role":
-      // Kind of Role mapping with new schema fields
       return {
         modelType: type,
         uid: values.uid,
@@ -418,27 +405,23 @@ export const mapFormToModel = (values: any, type: string) => {
         category: "role" as const,
         definitions: values.definitions || [],
         supertypes: values.supertypes || [],
-
-        // Role-specific fields from new schema
+        supertypeNames: values.supertypeNames || [],
         requiring_relations: values.requiring_relations || [],
+        requiring_relations_names: values.requiring_relations_names || [],
         defined_role_players: values.defined_role_players || [],
+        defined_role_players_names: values.defined_role_players_names || [],
         possible_role_players: values.possible_role_players || [],
-
-        // Alternative names
+        possible_role_players_names: values.possible_role_players_names || [],
         alt_names: {
           synonyms: values.synonyms || [],
           abbrevs: values.abbreviations || [],
           codes: values.codes || [],
           inverses: values.inverses || [],
         },
-
-        meta: {
-          collection: values.collection,
-        },
+        meta: { collection: values.collection },
       };
 
     case "kind-of-occurrence":
-      // Kind of Occurrence mapping with new schema fields
       return {
         modelType: type,
         uid: values.uid,
@@ -447,34 +430,25 @@ export const mapFormToModel = (values: any, type: string) => {
         category: "occurrence" as const,
         definitions: values.definitions || [],
         supertypes: values.supertypes || [],
-
-        // DEFINING characteristics
+        supertypeNames: values.supertypeNames || [],
         defining_qualitative_aspects: values.defining_qualitative_aspects || [],
+        defining_qualitative_aspects_names: values.defining_qualitative_aspects_names || [],
         defining_components: values.defining_components || [],
-        defining_involvements: values.defining_involvements || [], // Nested array of tuples
-
-        // POSSIBLE characteristics
-        possible_involvements: values.possible_involvements || [], // Nested array of tuples
-        possible_period_of_occurrence:
-          values.possible_period_of_occurrence || null,
-        possible_place_of_occurrence:
-          values.possible_place_of_occurrence || null,
-
-        // Alternative names
+        defining_components_names: values.defining_components_names || [],
+        defining_involvements: values.defining_involvements || [],
+        possible_involvements: values.possible_involvements || [],
+        possible_period_of_occurrence: values.possible_period_of_occurrence || null,
+        possible_place_of_occurrence: values.possible_place_of_occurrence || null,
         alt_names: {
           synonyms: values.synonyms || [],
           abbrevs: values.abbreviations || [],
           codes: values.codes || [],
           inverses: values.inverses || [],
         },
-
-        meta: {
-          collection: values.collection,
-        },
+        meta: { collection: values.collection },
       };
 
     case "individual-occurrence":
-      // Individual Occurrence mapping with new schema fields
       return {
         modelType: type,
         uid: values.uid,
@@ -482,37 +456,26 @@ export const mapFormToModel = (values: any, type: string) => {
         nature: "individual" as const,
         category: "occurrence" as const,
         classifiers: values.classifiers || [],
-
-        // Composition fields
+        classifierNames: values.classifierNames || [],
         components: values.components || [],
         composed: values.composed || [],
-
-        // Temporal chain fields
         previous_occurrences: values.previous_occurrences || [],
         next_occurrences: values.next_occurrences || [],
-
-        // Involvements (nested array of tuples)
         involved: values.involved || [],
-
-        // Temporal and spatial context
         period_of_occurrence: values.period_of_occurrence || null,
+        period_of_occurrence_name: values.period_of_occurrence_name || null,
         place_of_occurrence: values.place_of_occurrence || null,
-
-        // Alternative names
+        place_of_occurrence_name: values.place_of_occurrence_name || null,
         alt_names: {
           synonyms: values.synonyms || [],
           abbrevs: values.abbreviations || [],
           codes: values.codes || [],
           inverses: values.inverses || [],
         },
-
-        meta: {
-          collection: values.collection.uid,
-        },
+        meta: { collection: values.collection?.uid || values.collection },
       };
 
     case "individual-role":
-      // Individual Role mapping (rarely used)
       return {
         modelType: type,
         uid: values.uid,
@@ -520,18 +483,17 @@ export const mapFormToModel = (values: any, type: string) => {
         nature: "individual" as const,
         category: "role" as const,
         classifiers: values.classifiers || [],
-
-        // Alternative names
-        synonyms: values.synonyms || [],
-        abbreviations: values.abbreviations || [],
-        codes: values.codes || [],
-        inverses: values.inverses || [],
-
-        collection: values.collection,
+        classifierNames: values.classifierNames || [],
+        alt_names: {
+          synonyms: values.synonyms || [],
+          abbrevs: values.abbreviations || [],
+          codes: values.codes || [],
+          inverses: values.inverses || [],
+        },
+        meta: { collection: values.collection },
       };
 
     case "individual-relation":
-      // Individual Relation mapping with new schema fields
       return {
         modelType: type,
         uid: values.uid,
@@ -539,8 +501,7 @@ export const mapFormToModel = (values: any, type: string) => {
         nature: "individual" as const,
         category: "relation" as const,
         classifiers: values.classifiers || [],
-
-        // Relation participants from new schema
+        classifierNames: values.classifierNames || [],
         lh_object: values.lh_object || null,
         role1: values.role1 || null,
         rel_type: values.rel_type || null,
@@ -598,12 +559,11 @@ export const mapFormToModel = (values: any, type: string) => {
         category: "relation" as const,
         definitions: values.definitions || [],
         supertypes: values.supertypes || [],
-
-        // Required roles from new schema
+        supertypeNames: values.supertypeNames || [],
         required_role1: values.required_role1 || null,
+        required_role1_name: values.required_role1_name || null,
         required_role2: values.required_role2 || null,
-
-        // Alternative names
+        required_role2_name: values.required_role2_name || null,
         alt_names: {
           synonyms: values.synonyms || [],
           abbrevs: values.abbreviations || [],
