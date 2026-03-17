@@ -207,13 +207,13 @@ const IndividualRelationForm: React.FC<IndividualRelationFormProps> = ({
                           name={values.classifierNames[0] || ""}
                           label="Kind of Relation"
                           onSearch={() => handleOpen("classifier", (key: string, result: any) => {
-                            if (result) {
-                              setFieldValue("classifiers", [result.uid]);
-                              setFieldValue("classifierNames", [result.name]);
+                            if (result && result.lh_object_uid && result.lh_object_name) {
+                              setFieldValue("classifiers", [result.lh_object_uid]);
+                              setFieldValue("classifierNames", [result.lh_object_name]);
                               handlePreviewUpdate({
                                 ...values,
-                                classifiers: [result.uid],
-                                classifierNames: [result.name],
+                                classifiers: [result.lh_object_uid],
+                                classifierNames: [result.lh_object_name],
                               });
                             }
                           }, 790256)}
@@ -247,13 +247,13 @@ const IndividualRelationForm: React.FC<IndividualRelationFormProps> = ({
                                   uid={rolePlayer.role_uid}
                                   name={rolePlayer.role_name}
                                   label="Role"
-                                  onSearch={() => handleOpen(`role_${index}`, (result: any) => {
-                                    if (result) {
+                                  onSearch={() => handleOpen(`role_${index}`, (key: string, result: any) => {
+                                    if (result && result.lh_object_uid && result.lh_object_name) {
                                       const newRolePlayers = [...values.role_players];
                                       newRolePlayers[index] = {
                                         ...newRolePlayers[index],
-                                        role_uid: result.uid,
-                                        role_name: result.name,
+                                        role_uid: result.lh_object_uid,
+                                        role_name: result.lh_object_name,
                                       };
                                       setFieldValue("role_players", newRolePlayers);
                                       handlePreviewUpdate({ ...values, role_players: newRolePlayers });
@@ -267,13 +267,13 @@ const IndividualRelationForm: React.FC<IndividualRelationFormProps> = ({
                                   uid={rolePlayer.player_uid}
                                   name={rolePlayer.player_name}
                                   label="Player"
-                                  onSearch={() => handleOpen(`player_${index}`, (result: any) => {
-                                    if (result) {
+                                  onSearch={() => handleOpen(`player_${index}`, (key: string, result: any) => {
+                                    if (result && result.lh_object_uid && result.lh_object_name) {
                                       const newRolePlayers = [...values.role_players];
                                       newRolePlayers[index] = {
                                         ...newRolePlayers[index],
-                                        player_uid: result.uid,
-                                        player_name: result.name,
+                                        player_uid: result.lh_object_uid,
+                                        player_name: result.lh_object_name,
                                       };
                                       setFieldValue("role_players", newRolePlayers);
                                       handlePreviewUpdate({ ...values, role_players: newRolePlayers });
@@ -333,13 +333,13 @@ const IndividualRelationForm: React.FC<IndividualRelationFormProps> = ({
                             name={values.temporal_context_name}
                             label="Temporal Context"
                             onSearch={() => handleOpen("temporal", (key: string, result: any) => {
-                              if (result) {
-                                setFieldValue("temporal_context", result.uid);
-                                setFieldValue("temporal_context_name", result.name);
+                              if (result && result.lh_object_uid && result.lh_object_name) {
+                                setFieldValue("temporal_context", result.lh_object_uid);
+                                setFieldValue("temporal_context_name", result.lh_object_name);
                                 handlePreviewUpdate({
                                   ...values,
-                                  temporal_context: result.uid,
-                                  temporal_context_name: result.name,
+                                  temporal_context: result.lh_object_uid,
+                                  temporal_context_name: result.lh_object_name,
                                 });
                               }
                             })}
@@ -353,13 +353,13 @@ const IndividualRelationForm: React.FC<IndividualRelationFormProps> = ({
                             name={values.spatial_context_name}
                             label="Spatial Context"
                             onSearch={() => handleOpen("spatial", (key: string, result: any) => {
-                              if (result) {
-                                setFieldValue("spatial_context", result.uid);
-                                setFieldValue("spatial_context_name", result.name);
+                              if (result && result.lh_object_uid && result.lh_object_name) {
+                                setFieldValue("spatial_context", result.lh_object_uid);
+                                setFieldValue("spatial_context_name", result.lh_object_name);
                                 handlePreviewUpdate({
                                   ...values,
-                                  spatial_context: result.uid,
-                                  spatial_context_name: result.name,
+                                  spatial_context: result.lh_object_uid,
+                                  spatial_context_name: result.lh_object_name,
                                 });
                               }
                             })}
@@ -373,13 +373,13 @@ const IndividualRelationForm: React.FC<IndividualRelationFormProps> = ({
                             name={values.realized_from_name}
                             label="Realized From"
                             onSearch={() => handleOpen("realized", (key: string, result: any) => {
-                              if (result) {
-                                setFieldValue("realized_from", result.uid);
-                                setFieldValue("realized_from_name", result.name);
+                              if (result && result.lh_object_uid && result.lh_object_name) {
+                                setFieldValue("realized_from", result.lh_object_uid);
+                                setFieldValue("realized_from_name", result.lh_object_name);
                                 handlePreviewUpdate({
                                   ...values,
-                                  realized_from: result.uid,
-                                  realized_from_name: result.name,
+                                  realized_from: result.lh_object_uid,
+                                  realized_from_name: result.lh_object_name,
                                 });
                               }
                             })}

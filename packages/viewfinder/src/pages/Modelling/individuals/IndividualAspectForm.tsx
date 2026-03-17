@@ -187,13 +187,13 @@ const IndividualAspectForm: React.FC<IndividualAspectFormProps> = ({
                           name={values.classifierNames[0] || ""}
                           label="Kind of Aspect"
                           onSearch={() => handleOpen("classifier", (key: string, result: any) => {
-                            if (result) {
-                              setFieldValue("classifiers", [result.uid]);
-                              setFieldValue("classifierNames", [result.name]);
+                            if (result && result.lh_object_uid && result.lh_object_name) {
+                              setFieldValue("classifiers", [result.lh_object_uid]);
+                              setFieldValue("classifierNames", [result.lh_object_name]);
                               handlePreviewUpdate({
                                 ...values,
-                                classifiers: [result.uid],
-                                classifierNames: [result.name],
+                                classifiers: [result.lh_object_uid],
+                                classifierNames: [result.lh_object_name],
                               });
                             }
                           }, 790229)}
@@ -236,11 +236,11 @@ const IndividualAspectForm: React.FC<IndividualAspectFormProps> = ({
                       label="Possessor"
                       setFieldValue={setFieldValue}
                       onSearch={(index) => handleOpen("possessor", (key: string, result: any) => {
-                        if (result) {
+                        if (result && result.lh_object_uid && result.lh_object_name) {
                           const newPossessors = [...values.possessed_by];
                           const newNames = [...values.possessed_by_names];
-                          newPossessors[index] = result.uid;
-                          newNames[index] = result.name;
+                          newPossessors[index] = result.lh_object_uid;
+                          newNames[index] = result.lh_object_name;
                           setFieldValue("possessed_by", newPossessors);
                           setFieldValue("possessed_by_names", newNames);
                           handlePreviewUpdate({

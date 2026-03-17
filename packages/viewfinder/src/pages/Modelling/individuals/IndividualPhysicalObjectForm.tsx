@@ -191,11 +191,11 @@ const IndividualPhysicalObjectForm: React.FC<IndividualPhysicalObjectFormProps> 
                           label="Kind"
                           setFieldValue={setFieldValue}
                           onSearch={(index) => handleOpen("classifier", (key: string, result: any) => {
-                            if (result) {
+                            if (result && result.lh_object_uid && result.lh_object_name) {
                               const newClassifiers = [...values.classifiers];
                               const newNames = [...values.classifierNames];
-                              newClassifiers[index] = result.uid;
-                              newNames[index] = result.name;
+                              newClassifiers[index] = result.lh_object_uid;
+                              newNames[index] = result.lh_object_name;
                               setFieldValue("classifiers", newClassifiers);
                               setFieldValue("classifierNames", newNames);
                               handlePreviewUpdate({
@@ -253,12 +253,12 @@ const IndividualPhysicalObjectForm: React.FC<IndividualPhysicalObjectFormProps> 
                         fieldName="aspects"
                         label="Aspect"
                         setFieldValue={setFieldValue}
-                        onSearch={(index) => handleOpen(`aspect_${index}`, (result: any) => {
-                          if (result) {
+                        onSearch={(index) => handleOpen(`aspect_${index}`, (key: string, result: any) => {
+                          if (result && result.lh_object_uid && result.lh_object_name) {
                             const newAspects = [...values.aspects];
                             const newNames = [...(values.aspectNames || [])];
-                            newAspects[index] = result.uid;
-                            newNames[index] = result.name;
+                            newAspects[index] = result.lh_object_uid;
+                            newNames[index] = result.lh_object_name;
                             setFieldValue("aspects", newAspects);
                             setFieldValue("aspectNames", newNames);
                             handlePreviewUpdate({
@@ -311,12 +311,12 @@ const IndividualPhysicalObjectForm: React.FC<IndividualPhysicalObjectFormProps> 
                         fieldName="involvements"
                         label="Involvement"
                         setFieldValue={setFieldValue}
-                        onSearch={(index) => handleOpen(`involvement_${index}`, (result: any) => {
-                          if (result) {
+                        onSearch={(index) => handleOpen(`involvement_${index}`, (key: string, result: any) => {
+                          if (result && result.lh_object_uid && result.lh_object_name) {
                             const newInvolvements = [...values.involvements];
                             const newNames = [...(values.involvementNames || [])];
-                            newInvolvements[index] = result.uid;
-                            newNames[index] = result.name;
+                            newInvolvements[index] = result.lh_object_uid;
+                            newNames[index] = result.lh_object_name;
                             setFieldValue("involvements", newInvolvements);
                             setFieldValue("involvementNames", newNames);
                             handlePreviewUpdate({
@@ -369,12 +369,12 @@ const IndividualPhysicalObjectForm: React.FC<IndividualPhysicalObjectFormProps> 
                         fieldName="roles"
                         label="Role"
                         setFieldValue={setFieldValue}
-                        onSearch={(index) => handleOpen(`role_${index}`, (result: any) => {
-                          if (result) {
+                        onSearch={(index) => handleOpen(`role_${index}`, (key: string, result: any) => {
+                          if (result && result.lh_object_uid && result.lh_object_name) {
                             const newRoles = [...values.roles];
                             const newNames = [...(values.roleNames || [])];
-                            newRoles[index] = result.uid;
-                            newNames[index] = result.name;
+                            newRoles[index] = result.lh_object_uid;
+                            newNames[index] = result.lh_object_name;
                             setFieldValue("roles", newRoles);
                             setFieldValue("roleNames", newNames);
                             handlePreviewUpdate({
