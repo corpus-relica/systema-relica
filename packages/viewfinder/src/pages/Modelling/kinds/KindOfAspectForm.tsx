@@ -13,6 +13,11 @@ import {
   Accordion,
   AccordionSummary,
   AccordionDetails,
+  FormControl,
+  FormLabel,
+  RadioGroup,
+  FormControlLabel,
+  Radio,
   useTheme,
 } from "@mui/material";
 import {
@@ -79,6 +84,7 @@ const KindOfAspectForm: React.FC<KindOfAspectFormProps> = ({
     name: "",
     nature: "kind" as const,
     category: "aspect" as const,
+    type: "standard" as "standard" | "qualitative",
     definitions: [""],
     supertypes: [790229], // Default to "aspect"
     supertypeNames: ["aspect"],
@@ -196,10 +202,27 @@ const KindOfAspectForm: React.FC<KindOfAspectFormProps> = ({
                       </Grid>
                       
                       <Grid item xs={12}>
+                        <FormControl component="fieldset" size="small">
+                          <FormLabel component="legend" sx={{ fontSize: '0.875rem' }}>Aspect Type</FormLabel>
+                          <RadioGroup
+                            row
+                            value={values.type}
+                            onChange={(e) => {
+                              setFieldValue("type", e.target.value);
+                              handlePreviewUpdate({ ...values, type: e.target.value });
+                            }}
+                          >
+                            <FormControlLabel value="standard" control={<Radio size="small" />} label="Standard Kind" />
+                            <FormControlLabel value="qualitative" control={<Radio size="small" />} label="Qualitative Aspect" />
+                          </RadioGroup>
+                        </FormControl>
+                      </Grid>
+
+                      <Grid item xs={12}>
                         <EntitySelector
                           uid={values.supertypes[0]}
                           name={values.supertypeNames[0]}
-                          label="Supertype"
+                          label={values.type === "qualitative" ? "Conceptual Aspect" : "Supertype"}
                           onSearch={() => handleOpen("supertype", (key: string, result: any) => {
                             if (result && result.lh_object_uid && result.lh_object_name) {
                               setFieldValue("supertypes", [result.lh_object_uid]);
@@ -212,7 +235,9 @@ const KindOfAspectForm: React.FC<KindOfAspectFormProps> = ({
                             }
                           }, 790229)}
                           required
-                          helperText="The kind of aspect this specializes (e.g., 'aspect', 'physical property', 'quality')"
+                          helperText={values.type === "qualitative"
+                            ? "The conceptual aspect this qualifies (e.g., 'colour', 'temperature')"
+                            : "The kind of aspect this specializes (e.g., 'aspect', 'physical property', 'quality')"}
                         />
                       </Grid>
                       
