@@ -11,7 +11,6 @@ import {
   ASPECT_RELATION_UIDS,
   ASPECT_MODEL_TYPES,
   ASPECT_DEFAULTS,
-  TEMP_UID_START,
 } from "../shared/aspect.constants";
 import { AspectValidator } from "../shared/aspect.validator";
 import { NameReader } from "../../../orchestration/definition/readers/name.reader";
@@ -74,11 +73,6 @@ export class AspectWriter implements FactGenerator {
         : new Map<number, string>();
 
     const facts: Fact[] = [];
-
-    // Assign temp UID if model has placeholder uid (form sends uid=1)
-    if (model.uid <= 1) {
-      (model as any).uid = TEMP_UID_START + this.tempUidCounter++;
-    }
 
     // Extract collection from model.meta (form sends { uid, name } object)
     const metaCollection = (model as any).meta?.collection;
