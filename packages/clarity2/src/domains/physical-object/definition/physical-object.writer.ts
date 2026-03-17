@@ -120,6 +120,11 @@ export class PhysicalObjectWriter implements FactGenerator {
       ...(await this.generateIntendedFunctionFacts(model, options, nameMap)),
     );
 
+    // Generate possible characteristic facts
+    facts.push(
+      ...(await this.generatePossibleFacts(model, options, nameMap)),
+    );
+
     this.logger.debug(
       `Generated ${facts.length} facts for physical object: ${model.name}`,
     );
@@ -165,15 +170,20 @@ export class PhysicalObjectWriter implements FactGenerator {
         else if (ref?.uid) uids.push(ref.uid);
       });
 
-      // kindModel.possible_kinds_of_aspects?.forEach((ref) => {
-      //   if (typeof ref === "number") uids.push(ref);
-      //   else if (ref?.uid) uids.push(ref.uid);
-      // });
-
-      // kindModel.required_kinds_of_aspects?.forEach((ref) => {
-      //   if (typeof ref === "number") uids.push(ref);
-      //   else if (ref?.uid) uids.push(ref.uid);
-      // });
+      // Collect from possible characteristics
+      const possibleArrays = [
+        (kindModel as any).possible_aspects,
+        (kindModel as any).possible_components,
+        (kindModel as any).possible_connections,
+        (kindModel as any).possible_involvements,
+        (kindModel as any).possible_roles,
+      ];
+      for (const arr of possibleArrays) {
+        arr?.forEach((ref: any) => {
+          if (typeof ref === "number") uids.push(ref);
+          else if (ref?.uid) uids.push(ref.uid);
+        });
+      }
 
       // Collect from involvements
       //   kindModel.definitive_kinds_of_involvements?.forEach((ref) => {
@@ -354,7 +364,7 @@ export class PhysicalObjectWriter implements FactGenerator {
             lh_object_uid: model.uid, //abbreviationUid,
             lh_object_name: abbreviation,
             rel_type_uid: PHYSICAL_OBJECT_RELATION_UIDS.ABBREVIATION_UID,
-            rel_type_name: "is an abbreviation for",
+            rel_type_name: "is an abbreviation of",
             rh_object_uid: model.uid,
             rh_object_name: model.name,
             partial_definition: `'${abbreviation}' is an abbreviation for '${model.name}'`,
@@ -657,17 +667,20 @@ export class PhysicalObjectWriter implements FactGenerator {
     if (model.nature === "kind") {
       const kindModel = model as KindOfPhysicalObject;
 
-      // Generate facts for definitive kinds of involvements (could represent functions)
-      if (kindModel.definitive_kinds_of_involvements?.length) {
-        for (const involvementRef of kindModel.definitive_kinds_of_involvements) {
+      // Generate facts for defining involvements (intended functions)
+      if (kindModel.defining_involvements?.length) {
+        const involvementNames = (model as any).defining_involvements_names || [];
+        for (let i = 0; i < kindModel.defining_involvements.length; i++) {
+          const involvementRef = kindModel.defining_involvements[i];
           const involvementUid =
             typeof involvementRef === "number"
               ? involvementRef
               : involvementRef.uid;
           const involvementName =
-            typeof involvementRef === "number"
-              ? nameMap.get(involvementRef) || `occurrence_${involvementRef}`
-              : involvementRef.name;
+            involvementNames[i] ||
+            (typeof involvementRef === "number"
+              ? nameMap.get(involvementRef) || `Entity ${involvementRef}`
+              : involvementRef.name);
 
           facts.push({
             lh_object_uid: kindModel.uid,
@@ -711,6 +724,96 @@ export class PhysicalObjectWriter implements FactGenerator {
             collection_name: options.collection?.name,
           });
         }
+      }
+    }
+
+    return facts;
+  }
+
+  /**
+   * Generate facts for "possible" characteristics (non-defining associations)
+   * These express what CAN be true of members of this kind, not what IS true by definition.
+   */
+  private async generatePossibleFacts(
+    model: KindOfPhysicalObject | IndividualPhysicalObject,
+    options: FactGenerationOptions,
+    nameMap: Map<number, string>,
+  ): Promise<Fact[]> {
+    if (model.nature !== "kind") return [];
+
+    const facts: Fact[] = [];
+    const kindModel = model as any; // possible_* fields are not on the strict type
+
+    const possibleCategories: Array<{
+      field: string;
+      namesField: string;
+      relTypeUid: number;
+      relTypeName: string;
+      lhIsKind: boolean; // true = kind is LH, false = item is LH
+    }> = [
+      {
+        field: "possible_aspects",
+        namesField: "possible_aspects_names",
+        relTypeUid: 1727,
+        relTypeName: "can have as aspect a",
+        lhIsKind: true,
+      },
+      {
+        field: "possible_components",
+        namesField: "possible_components_names",
+        relTypeUid: 1261,
+        relTypeName: "can have as part a",
+        lhIsKind: true,
+      },
+      {
+        field: "possible_connections",
+        namesField: "possible_connections_names",
+        relTypeUid: 1487,
+        relTypeName: "can be connected to a",
+        lhIsKind: true,
+      },
+      {
+        field: "possible_involvements",
+        namesField: "possible_involvements_names",
+        relTypeUid: 4648,
+        relTypeName: "can be involved in a",
+        lhIsKind: true,
+      },
+      {
+        field: "possible_roles",
+        namesField: "possible_roles_names",
+        relTypeUid: 4714,
+        relTypeName: "can have a role as a",
+        lhIsKind: true,
+      },
+    ];
+
+    for (const cat of possibleCategories) {
+      const items = kindModel[cat.field] as number[] | undefined;
+      const names = kindModel[cat.namesField] as string[] | undefined;
+
+      if (!items?.length) continue;
+
+      for (let i = 0; i < items.length; i++) {
+        const itemRef = items[i];
+        const itemUid = typeof itemRef === "number" ? itemRef : (itemRef as any).uid;
+        const itemName =
+          names?.[i] ||
+          (typeof itemRef === "number"
+            ? nameMap.get(itemRef) || `Entity ${itemRef}`
+            : (itemRef as any).name);
+
+        facts.push({
+          lh_object_uid: kindModel.uid,
+          lh_object_name: kindModel.name,
+          rel_type_uid: cat.relTypeUid,
+          rel_type_name: cat.relTypeName,
+          rh_object_uid: itemUid,
+          rh_object_name: itemName,
+          partial_definition: `${kindModel.name} ${cat.relTypeName} ${itemName}`,
+          collection_uid: options.collection?.uid,
+          collection_name: options.collection?.name,
+        });
       }
     }
 

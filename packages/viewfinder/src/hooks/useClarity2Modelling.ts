@@ -276,6 +276,7 @@ export const mapFormToModel = (values: any, type: string) => {
         defining_components: values.defining_components || [],
         defining_components_names: values.defining_components_names || [],
         defining_involvements: values.defining_involvements || [],
+        defining_involvements_names: values.defining_involvements_names || [],
         defining_roles: values.defining_roles || [],
         defining_roles_names: values.defining_roles_names || [],
 
@@ -287,6 +288,7 @@ export const mapFormToModel = (values: any, type: string) => {
         possible_connections: values.possible_connections || [],
         possible_connections_names: values.possible_connections_names || [],
         possible_involvements: values.possible_involvements || [],
+        possible_involvements_names: values.possible_involvements_names || [],
         possible_roles: values.possible_roles || [],
         possible_roles_names: values.possible_roles_names || [],
 
@@ -301,8 +303,10 @@ export const mapFormToModel = (values: any, type: string) => {
           inverses: values.inverses || [],
         },
 
+        // Collection for fact scoping
+        collection: values.collection,
+
         meta: {
-          // Additional metadata for processing
           collection: values.collection,
         },
       };
