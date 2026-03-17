@@ -402,7 +402,7 @@ export class PhysicalObjectWriter implements FactGenerator {
             lh_object_uid: model.uid, //inverseUid,
             lh_object_name: inverse,
             rel_type_uid: PHYSICAL_OBJECT_RELATION_UIDS.INVERSE_UID,
-            rel_type_name: "is an inverse for a term for an object",
+            rel_type_name: "is an inverse of",
             rh_object_uid: model.uid,
             rh_object_name: model.name,
             partial_definition: `'${inverse}' is an inverse for a term for '${model.name}'`,
