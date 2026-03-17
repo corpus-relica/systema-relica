@@ -42,7 +42,7 @@ export const mockUIDService = {
 
 export const mockValidationService = {
   validateFact: jest.fn().mockResolvedValue({ isValid: true }),
-  validateFacts: jest.fn().mockResolvedValue({ isValid: true }),
+  validateFacts: jest.fn().mockResolvedValue({ valid: true }),
 };
 
 export const mockLogger = {

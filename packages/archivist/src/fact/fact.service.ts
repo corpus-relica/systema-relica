@@ -961,25 +961,51 @@ export class FactService {
 
   validateFacts = async (
     facts: any[],
-  ): Promise<{ valid: boolean; message?: string }> => {
+  ): Promise<{
+    valid: boolean;
+    message?: string;
+    errors?: Array<{
+      index: number;
+      lh_object_uid?: number;
+      lh_object_name?: string;
+      rel_type_uid?: number;
+      rel_type_name?: string;
+      rh_object_uid?: number;
+      rh_object_name?: string;
+      field?: string;
+      expected?: string;
+      actual?: string;
+      message: string;
+    }>;
+  }> => {
     try {
-      // Validate each fact individually
       const validationResults = await Promise.all(
-        facts.map(async (fact) => {
+        facts.map(async (fact, index) => {
           const result =
             await this.validationService.simpleValidateBinaryFact(fact);
-          return { fact, ...result };
+          return { fact, index, ...result };
         }),
       );
 
-      // Check if all facts are valid
       const invalidFacts = validationResults.filter((r) => !r.isValid);
       if (invalidFacts.length > 0) {
+        const errors = invalidFacts.map((r) => ({
+          index: r.index,
+          lh_object_uid: r.fact.lh_object_uid,
+          lh_object_name: r.fact.lh_object_name,
+          rel_type_uid: r.fact.rel_type_uid,
+          rel_type_name: r.fact.rel_type_name,
+          rh_object_uid: r.fact.rh_object_uid,
+          rh_object_name: r.fact.rh_object_name,
+          field: r.field,
+          expected: r.expected,
+          actual: r.actual,
+          message: r.message,
+        }));
         return {
           valid: false,
-          message: `${invalidFacts.length} facts failed validation: ${invalidFacts
-            .map((f) => f.message)
-            .join('; ')}`,
+          message: `${invalidFacts.length} of ${facts.length} facts failed validation`,
+          errors,
         };
       }
 

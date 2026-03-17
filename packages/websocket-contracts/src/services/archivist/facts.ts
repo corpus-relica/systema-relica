@@ -359,6 +359,32 @@ export type FactSubmitFactResponse = z.infer<
 >;
 
 // =====================================================
+// FACT VALIDATION ERROR (per-fact error reporting)
+// =====================================================
+
+/**
+ * Structured per-fact validation error for batch submissions.
+ * Identifies which fact failed, which field mismatched, and what was expected vs actual.
+ */
+export const FactValidationErrorSchema = z.object({
+  index: z.number(),
+  lh_object_uid: z.number().optional(),
+  lh_object_name: z.string().optional(),
+  rel_type_uid: z.number().optional(),
+  rel_type_name: z.string().optional(),
+  rh_object_uid: z.number().optional(),
+  rh_object_name: z.string().optional(),
+  field: z
+    .enum(["lh", "rel", "rh", "valid_ctx", "role1", "role2", "general"])
+    .optional(),
+  expected: z.string().optional(),
+  actual: z.string().optional(),
+  message: z.string(),
+});
+
+export type FactValidationError = z.infer<typeof FactValidationErrorSchema>;
+
+// =====================================================
 // FACT SUBMIT BATCH CONTRACT
 // =====================================================
 
@@ -384,9 +410,12 @@ export type FactSubmitBatchRequest = z.infer<
 >;
 
 export const FactSubmitBatchResponseSchema = BaseResponseSchema.extend({
-  data: z.object({
-    facts: z.array(FactSchema), // Array of created fact objects conforming to FactSchema
-  }),
+  data: z
+    .object({
+      facts: z.array(FactSchema), // Array of created fact objects conforming to FactSchema
+    })
+    .optional(),
+  validationErrors: z.array(FactValidationErrorSchema).optional(),
 });
 
 export type FactSubmitBatchResponse = z.infer<
