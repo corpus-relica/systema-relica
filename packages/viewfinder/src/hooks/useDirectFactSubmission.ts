@@ -1,6 +1,6 @@
 import { useState, useCallback } from "react";
 import { portalWs } from "../socket";
-import { FactActions } from "@relica/websocket-contracts";
+import { FactActions, type FactValidationError } from "@relica/websocket-contracts";
 
 /**
  * Hook for direct fact submission to Archivist
@@ -12,6 +12,7 @@ import { FactActions } from "@relica/websocket-contracts";
 export const useDirectFactSubmission = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [validationErrors, setValidationErrors] = useState<FactValidationError[]>([]);
 
   /**
    * Submit a single fact directly to Archivist
@@ -55,17 +56,28 @@ export const useDirectFactSubmission = () => {
   const submitFactBatch = useCallback(async (facts: any[]) => {
     setIsSubmitting(true);
     setSubmitError(null);
+    setValidationErrors([]);
 
     try {
-      console.log("Submitting fact batch directly to Archivist:", facts);
-      
       const result = await portalWs.sendRequest(
         FactActions.SUBMIT_BATCH,
         { facts }
       );
 
-      console.log("Direct batch submission result:", result);
-      
+      // Check for structured validation errors (returned as data, not thrown)
+      const data = result.data ?? result;
+      if (data.success === false && data.validationErrors?.length > 0) {
+        setValidationErrors(data.validationErrors);
+        const summary = data.validationErrors
+          .map((e: FactValidationError) =>
+            `[${e.index}] ${e.message}`
+          )
+          .join('; ');
+        const error = `${data.message}: ${summary}`;
+        setSubmitError(error);
+        throw new Error(error);
+      }
+
       if (result.success === false) {
         const error = result.error || "Failed to submit facts";
         setSubmitError(error);
@@ -77,7 +89,6 @@ export const useDirectFactSubmission = () => {
       const errorMessage =
         error instanceof Error ? error.message : "Batch submission failed";
       setSubmitError(errorMessage);
-      console.error("Direct batch submission error:", error);
       throw error;
     } finally {
       setIsSubmitting(false);
@@ -89,11 +100,13 @@ export const useDirectFactSubmission = () => {
    */
   const clearErrors = useCallback(() => {
     setSubmitError(null);
+    setValidationErrors([]);
   }, []);
 
   return {
     isSubmitting,
     submitError,
+    validationErrors,
     submitFact,
     submitFactBatch,
     clearErrors,

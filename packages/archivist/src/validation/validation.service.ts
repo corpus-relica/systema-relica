@@ -62,13 +62,15 @@ export class ValidationService {
     return false;
   }
 
-  async validateUIDNamePair(uid, name) {
-    console.log('validateUIDNamePair:', uid, name);
-    // realistically we need to check if uid is a Kind or an Individual first
-    // for now we assume it's a Kind
-    const names = await this.gellishBaseService.getNames(parseInt(uid));
-    console.log('names:', names);
-    return names.includes(name);
+  async validateUIDNamePair(
+    uid: number | string,
+    name: string,
+  ): Promise<{ valid: boolean; expected?: string; allNames?: string[] }> {
+    const names = await this.gellishBaseService.getNames(parseInt(String(uid)));
+    if (names.includes(name)) {
+      return { valid: true };
+    }
+    return { valid: false, expected: names[0] || undefined, allNames: names };
   }
 
   async validateValidityContext(valid_ctx_uid, valid_ctx_name) {
@@ -90,14 +92,17 @@ export class ValidationService {
       valid_ctx_name !== ''
     ) {
       // -- if ctx name and uid are defined they must match
-      const ctxNameAndUIDAlign = await this.validateUIDNamePair(
+      const ctxResult = await this.validateUIDNamePair(
         valid_ctx_uid,
         valid_ctx_name,
       );
-      if (!ctxNameAndUIDAlign) {
+      if (!ctxResult.valid) {
         return {
           isValid: false,
-          message: 'valid_ctx_uid and valid_ctx_name do not align',
+          message: `valid_ctx_uid ${valid_ctx_uid}: got "${valid_ctx_name}", accepted names: [${(ctxResult.allNames ?? []).map(n => `"${n}"`).join(', ')}]`,
+          field: 'valid_ctx' as const,
+          expected: ctxResult.expected,
+          actual: valid_ctx_name,
         };
       }
       // -- if ctx name and uid are defined they must be a valid context
@@ -138,27 +143,7 @@ export class ValidationService {
       rel_type_name,
       valid_ctx_uid,
       valid_ctx_name,
-      _reference,
     } = fact;
-    console.log('simpleValidateBinaryFact:');
-    console.log(fact);
-    console.log(
-      lh_object_uid,
-      ', ',
-      lh_object_name,
-      ', ',
-      rel_type_uid,
-      ', ',
-      rel_type_name,
-      ', ',
-      rh_object_uid,
-      ', ',
-      rh_object_name,
-      ', ',
-      valid_ctx_uid,
-      ', ',
-      valid_ctx_name,
-    );
 
     // Determine if UIDs are unknown
     const LHUnknownUID = this.isTempUID(lh_object_uid);
@@ -186,15 +171,11 @@ export class ValidationService {
     const isDateUID = lhUidInt >= 15000000 && lhUidInt <= 30000000;
 
     // Special handling for date entities
-    let validLHUIDNamePair;
+    let lhResult: { valid: boolean; expected?: string; allNames?: string[] };
     if (isDateUID) {
-      // For date UIDs, we accept either format:
-      // 1. UID as string (e.g., "20250728") - legacy format
-      // 2. Readable MM/DD/YYYY format (e.g., "07/28/2025") - new format
       const uidAsString = lh_object_uid.toString();
       const isLegacyFormat = lh_object_name === uidAsString;
 
-      // Check if it's readable format by trying to parse MM/DD/YYYY
       let isReadableFormat = false;
       if (!isLegacyFormat && lh_object_name.includes('/')) {
         const dateParts = lh_object_name.split('/');
@@ -207,50 +188,53 @@ export class ValidationService {
         }
       }
 
-      validLHUIDNamePair = isLegacyFormat || isReadableFormat;
+      lhResult = { valid: isLegacyFormat || isReadableFormat };
 
-      // Also verify we're classifying it as a date or subtype of date
       if (parseInt(rel_type_uid) === 1225) {
-        // "is classified as"
-        // Check if rh_object_uid is date (550571) or a subtype of date
-        // For now, we'll accept 550571 (date) directly
         if (parseInt(rh_object_uid) !== 550571) {
-          // TODO: Check if rh_object_uid is a subtype of date
           console.log('Warning: Date UID being classified as non-date type');
         }
       }
     } else {
-      // Regular validation for non-date UIDs
-      validLHUIDNamePair = LHUnknownUID
-        ? true
+      lhResult = LHUnknownUID
+        ? { valid: true }
         : await this.validateUIDNamePair(lh_object_uid, lh_object_name);
     }
 
-    const validRelUIDNamePair = await this.validateUIDNamePair(
+    const relResult = await this.validateUIDNamePair(
       rel_type_uid,
       rel_type_name,
     );
 
-    const validRHUIDNamePair = RHUnknownUID
-      ? true
+    const rhResult = RHUnknownUID
+      ? { valid: true }
       : await this.validateUIDNamePair(rh_object_uid, rh_object_name);
 
-    if (!validLHUIDNamePair && !(rel_type_uid === 1981)) {
+    if (!lhResult.valid && !(rel_type_uid === 1981)) {
       return {
         isValid: false,
-        message: 'lh_object_uid and lh_object_name do not match',
+        message: `lh_object_uid ${lh_object_uid}: got "${lh_object_name}", accepted names: [${(lhResult.allNames ?? []).map(n => `"${n}"`).join(', ')}]`,
+        field: 'lh' as const,
+        expected: lhResult.expected,
+        actual: lh_object_name,
       };
     }
-    if (!validRelUIDNamePair) {
+    if (!relResult.valid) {
       return {
         isValid: false,
-        message: 'rel_type_uid and rel_type_name do not match',
+        message: `rel_type_uid ${rel_type_uid}: got "${rel_type_name}", accepted names: [${(relResult.allNames ?? []).map(n => `"${n}"`).join(', ')}]`,
+        field: 'rel' as const,
+        expected: relResult.expected,
+        actual: rel_type_name,
       };
     }
-    if (!validRHUIDNamePair) {
+    if (!rhResult.valid) {
       return {
         isValid: false,
-        message: 'rh_object_uid and rh_object_name do not match',
+        message: `rh_object_uid ${rh_object_uid}: got "${rh_object_name}", accepted names: [${(rhResult.allNames ?? []).map(n => `"${n}"`).join(', ')}]`,
+        field: 'rh' as const,
+        expected: rhResult.expected,
+        actual: rh_object_name,
       };
     }
 
@@ -295,7 +279,6 @@ export class ValidationService {
     //   };
     // }
 
-    let message = '';
     // use rel_type_uid to find required roles 1 & 2
     const role1 = await this.gellishBaseService.getRequiredRole1(
       parseInt(rel_type_uid),
@@ -304,46 +287,43 @@ export class ValidationService {
       parseInt(rel_type_uid),
     );
 
-    console.log('!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!');
-    console.log('role1:', role1.rh_object_name);
-    console.log('role2:', role2.rh_object_name);
-    console.log('isDateUID:', isDateUID);
-    console.log('LHUnknownUID:', LHUnknownUID);
-    console.log('parseInt(rel_type_uid):', parseInt(rel_type_uid) === 1225);
-
     // Special handling for date entities and unknown UIDs in role validation
-    let foo;
+    let lhCanPlayRole: boolean;
     if (isDateUID && parseInt(rel_type_uid) === 1225) {
-      // For date entities being classified as dates, skip role validation
-      // Date entities can play the role of "classified individual thing" by definition
-      foo = true;
+      lhCanPlayRole = true;
     } else if (LHUnknownUID && parseInt(rel_type_uid) === 1225) {
-      // For unknown UIDs (1-99) being established with "is classified as" relation,
-      // skip role validation as we're creating new entities
-      foo = true;
+      lhCanPlayRole = true;
     } else {
-      foo = await this.canPlayRoleP(
+      lhCanPlayRole = await this.canPlayRoleP(
         parseInt(lh_object_uid),
         role1.rh_object_uid,
       );
     }
 
-    message += !foo
-      ? `(${lh_object_name}) can't play role1 (${role1.rh_object_name}) of relation (${rel_type_name}).  `
-      : '';
+    if (!lhCanPlayRole) {
+      return {
+        isValid: false,
+        message: `(${lh_object_name}) can't play role1 (${role1.rh_object_name}) of relation (${rel_type_name})`,
+        field: 'role1' as const,
+      };
+    }
 
-    console.log('foo:', foo);
-    const bar = await this.canPlayRoleP(
+    const rhCanPlayRole = await this.canPlayRoleP(
       parseInt(rh_object_uid),
       role2.rh_object_uid,
     );
-    console.log('bar:', bar);
-    message += !bar
-      ? `(${rh_object_name}) can't play role2 (${role2.rh_object_name}) of relation (${rel_type_name}).`
-      : '';
+
+    if (!rhCanPlayRole) {
+      return {
+        isValid: false,
+        message: `(${rh_object_name}) can't play role2 (${role2.rh_object_name}) of relation (${rel_type_name})`,
+        field: 'role2' as const,
+      };
+    }
+
     return {
-      isValid: foo && bar,
-      message,
+      isValid: true,
+      message: '',
     };
   }
 
