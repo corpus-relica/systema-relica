@@ -412,6 +412,7 @@ export const mapFormToModel = (values: any, type: string) => {
         supertypeNames: values.supertypeNames || [],
         requiring_relations: values.requiring_relations || [],
         requiring_relations_names: values.requiring_relations_names || [],
+        requiring_relations_positions: values.requiring_relations_positions || [],
         defined_role_players: values.defined_role_players || [],
         defined_role_players_names: values.defined_role_players_names || [],
         possible_role_players: values.possible_role_players || [],
@@ -422,6 +423,7 @@ export const mapFormToModel = (values: any, type: string) => {
           codes: values.codes || [],
           inverses: values.inverses || [],
         },
+        collection: values.collection,
         meta: { collection: values.collection },
       };
 
