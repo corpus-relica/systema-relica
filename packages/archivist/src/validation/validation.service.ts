@@ -65,12 +65,12 @@ export class ValidationService {
   async validateUIDNamePair(
     uid: number | string,
     name: string,
-  ): Promise<{ valid: boolean; expected?: string }> {
+  ): Promise<{ valid: boolean; expected?: string; allNames?: string[] }> {
     const names = await this.gellishBaseService.getNames(parseInt(String(uid)));
     if (names.includes(name)) {
       return { valid: true };
     }
-    return { valid: false, expected: names[0] || undefined };
+    return { valid: false, expected: names[0] || undefined, allNames: names };
   }
 
   async validateValidityContext(valid_ctx_uid, valid_ctx_name) {
@@ -99,7 +99,7 @@ export class ValidationService {
       if (!ctxResult.valid) {
         return {
           isValid: false,
-          message: `valid_ctx_uid ${valid_ctx_uid} expected name "${ctxResult.expected}", got "${valid_ctx_name}"`,
+          message: `valid_ctx_uid ${valid_ctx_uid}: got "${valid_ctx_name}", accepted names: [${(ctxResult.allNames ?? []).map(n => `"${n}"`).join(', ')}]`,
           field: 'valid_ctx' as const,
           expected: ctxResult.expected,
           actual: valid_ctx_name,
@@ -171,7 +171,7 @@ export class ValidationService {
     const isDateUID = lhUidInt >= 15000000 && lhUidInt <= 30000000;
 
     // Special handling for date entities
-    let lhResult: { valid: boolean; expected?: string };
+    let lhResult: { valid: boolean; expected?: string; allNames?: string[] };
     if (isDateUID) {
       const uidAsString = lh_object_uid.toString();
       const isLegacyFormat = lh_object_name === uidAsString;
@@ -213,7 +213,7 @@ export class ValidationService {
     if (!lhResult.valid && !(rel_type_uid === 1981)) {
       return {
         isValid: false,
-        message: `lh_object_uid ${lh_object_uid} expected name "${lhResult.expected}", got "${lh_object_name}"`,
+        message: `lh_object_uid ${lh_object_uid}: got "${lh_object_name}", accepted names: [${(lhResult.allNames ?? []).map(n => `"${n}"`).join(', ')}]`,
         field: 'lh' as const,
         expected: lhResult.expected,
         actual: lh_object_name,
@@ -222,7 +222,7 @@ export class ValidationService {
     if (!relResult.valid) {
       return {
         isValid: false,
-        message: `rel_type_uid ${rel_type_uid} expected name "${relResult.expected}", got "${rel_type_name}"`,
+        message: `rel_type_uid ${rel_type_uid}: got "${rel_type_name}", accepted names: [${(relResult.allNames ?? []).map(n => `"${n}"`).join(', ')}]`,
         field: 'rel' as const,
         expected: relResult.expected,
         actual: rel_type_name,
@@ -231,7 +231,7 @@ export class ValidationService {
     if (!rhResult.valid) {
       return {
         isValid: false,
-        message: `rh_object_uid ${rh_object_uid} expected name "${rhResult.expected}", got "${rh_object_name}"`,
+        message: `rh_object_uid ${rh_object_uid}: got "${rh_object_name}", accepted names: [${(rhResult.allNames ?? []).map(n => `"${n}"`).join(', ')}]`,
         field: 'rh' as const,
         expected: rhResult.expected,
         actual: rh_object_name,
