@@ -188,7 +188,7 @@ const KindOfOccurrenceForm: React.FC<KindOfOccurrenceFormProps> = ({
 
     // Definitions and supertypes
     definitions: [""],
-    supertypes: [970002], // Default to "occurrence"
+    supertypes: [193671], // Default to "occurrence"
     supertypeNames: ["occurrence"],
 
     // Alternative names
@@ -371,7 +371,7 @@ const KindOfOccurrenceForm: React.FC<KindOfOccurrenceFormProps> = ({
                                       });
                                     }
                                   },
-                                  970002
+                                  193671
                                 )
                               }
                               required
@@ -490,7 +490,7 @@ const KindOfOccurrenceForm: React.FC<KindOfOccurrenceFormProps> = ({
                                   setFieldValue={setFieldValue}
                                   handleOpen={handleOpen}
                                   handlePreviewUpdate={handlePreviewUpdate}
-                                  filterUid={970002}
+                                  filterUid={193671}
                                   compact
                                 />
                               </Grid>
