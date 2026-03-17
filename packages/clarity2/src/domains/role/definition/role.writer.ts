@@ -165,24 +165,31 @@ export class RoleWriter implements FactGenerator {
       });
     }
 
-    // Generate requiring relation facts (4731: requires a role-1 as a)
-    // Note: We use role-1 (4731) as default; role-2 (4733) would need additional context
+    // Generate requiring relation facts (4731: requires a role-1 as a / 4733: requires a role-2 as a)
     const requiringRelations = (model as any).requiring_relations || [];
     const requiringRelationsNames = (model as any).requiring_relations_names || [];
+    const requiringRelationsPositions = (model as any).requiring_relations_positions || [];
     for (let i = 0; i < requiringRelations.length; i++) {
       const relationUid = requiringRelations[i];
       if (!relationUid) continue;
       const relationName =
         requiringRelationsNames[i] || nameMap.get(relationUid) || `Entity ${relationUid}`;
+      const isRole2 = requiringRelationsPositions[i] === "role-2";
+      const relTypeUid = isRole2
+        ? ROLE_RELATION_UIDS.REQUIRES_ROLE_2_AS_A_UID
+        : ROLE_RELATION_UIDS.REQUIRES_ROLE_1_AS_A_UID;
+      const relTypeName = isRole2
+        ? "requires a role-2 as a"
+        : "requires a role-1 as a";
 
       facts.push({
         lh_object_uid: relationUid,
         lh_object_name: relationName,
-        rel_type_uid: ROLE_RELATION_UIDS.REQUIRES_ROLE_1_AS_A_UID,
-        rel_type_name: "requires a role-1 as a",
+        rel_type_uid: relTypeUid,
+        rel_type_name: relTypeName,
         rh_object_uid: model.uid,
         rh_object_name: model.name,
-        partial_definition: `${relationName} requires a role as a ${model.name}`,
+        partial_definition: `${relationName} ${relTypeName} ${model.name}`,
         collection_uid: collectionUid,
         collection_name: collectionName,
         language_uid: ROLE_DEFAULTS.LANGUAGE_UID,
