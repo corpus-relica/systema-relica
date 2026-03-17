@@ -538,7 +538,7 @@ const KindOfOccurrenceForm: React.FC<KindOfOccurrenceFormProps> = ({
                                         handlePreviewUpdate({ ...values, defining_involvements: newStorage });
                                       }
                                     },
-                                    790256 // Relation
+                                    2850 // relation
                                   );
                                 }}
                                 entityLabel="What"
@@ -602,7 +602,7 @@ const KindOfOccurrenceForm: React.FC<KindOfOccurrenceFormProps> = ({
                                       handlePreviewUpdate({ ...values, possible_involvements: newStorage });
                                     }
                                   },
-                                  790256
+                                  2850 // relation
                                 );
                               }}
                               entityLabel="What"

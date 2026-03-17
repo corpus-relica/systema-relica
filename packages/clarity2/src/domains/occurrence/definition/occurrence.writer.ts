@@ -206,6 +206,86 @@ export class OccurrenceWriter implements FactGenerator {
       });
     }
 
+    // Generate defining involvement facts (requires a role)
+    const defInvolvements = (model as any).defining_involvements || [];
+    for (const tuple of defInvolvements) {
+      if (!Array.isArray(tuple) || !tuple[0]) continue;
+      const entityUid = tuple[0];
+      const entityName = nameMap.get(entityUid) || `Entity ${entityUid}`;
+      facts.push({
+        lh_object_uid: occurrenceUid,
+        lh_object_name: model.name,
+        rel_type_uid: OCCURRENCE_RELATION_UIDS.REQUIRES_ROLE_1_AS_A_UID,
+        rel_type_name: "requires a role-1 as a",
+        rh_object_uid: entityUid,
+        rh_object_name: entityName,
+        partial_definition: `${model.name} requires a role-1 as a ${entityName}`,
+        collection_uid: collectionUid,
+        collection_name: collectionName,
+        language_uid: OCCURRENCE_DEFAULTS.LANGUAGE_UID,
+        approval_status: OCCURRENCE_DEFAULTS.APPROVAL_STATUS,
+      });
+    }
+
+    // Generate possible involvement facts (can by definition have a role)
+    const posInvolvements = (model as any).possible_involvements || [];
+    for (const tuple of posInvolvements) {
+      if (!Array.isArray(tuple) || !tuple[0]) continue;
+      const entityUid = tuple[0];
+      const entityName = nameMap.get(entityUid) || `Entity ${entityUid}`;
+      facts.push({
+        lh_object_uid: occurrenceUid,
+        lh_object_name: model.name,
+        rel_type_uid: OCCURRENCE_RELATION_UIDS.CAN_BY_DEFINITION_HAVE_ROLE_AS_A_UID,
+        rel_type_name: "can by definition have a role as a",
+        rh_object_uid: entityUid,
+        rh_object_name: entityName,
+        partial_definition: `${model.name} can by definition have a role as a ${entityName}`,
+        collection_uid: collectionUid,
+        collection_name: collectionName,
+        language_uid: OCCURRENCE_DEFAULTS.LANGUAGE_UID,
+        approval_status: OCCURRENCE_DEFAULTS.APPROVAL_STATUS,
+      });
+    }
+
+    // Generate possible period of occurrence fact
+    const possiblePeriodUid = (model as any).possible_period_of_occurrence;
+    const possiblePeriodName = (model as any).possible_period_of_occurrence_name;
+    if (possiblePeriodUid) {
+      facts.push({
+        lh_object_uid: occurrenceUid,
+        lh_object_name: model.name,
+        rel_type_uid: OCCURRENCE_RELATION_UIDS.OCCURS_DURING_UID,
+        rel_type_name: "occurs during",
+        rh_object_uid: possiblePeriodUid,
+        rh_object_name: possiblePeriodName || nameMap.get(possiblePeriodUid) || `Entity ${possiblePeriodUid}`,
+        partial_definition: `${model.name} can occur during ${possiblePeriodName || ''}`,
+        collection_uid: collectionUid,
+        collection_name: collectionName,
+        language_uid: OCCURRENCE_DEFAULTS.LANGUAGE_UID,
+        approval_status: OCCURRENCE_DEFAULTS.APPROVAL_STATUS,
+      });
+    }
+
+    // Generate possible place of occurrence fact
+    const possiblePlaceUid = (model as any).possible_place_of_occurrence;
+    const possiblePlaceName = (model as any).possible_place_of_occurrence_name;
+    if (possiblePlaceUid) {
+      facts.push({
+        lh_object_uid: occurrenceUid,
+        lh_object_name: model.name,
+        rel_type_uid: OCCURRENCE_RELATION_UIDS.TAKES_PLACE_IN_UID,
+        rel_type_name: "takes place in",
+        rh_object_uid: possiblePlaceUid,
+        rh_object_name: possiblePlaceName || nameMap.get(possiblePlaceUid) || `Entity ${possiblePlaceUid}`,
+        partial_definition: `${model.name} can take place in ${possiblePlaceName || ''}`,
+        collection_uid: collectionUid,
+        collection_name: collectionName,
+        language_uid: OCCURRENCE_DEFAULTS.LANGUAGE_UID,
+        approval_status: OCCURRENCE_DEFAULTS.APPROVAL_STATUS,
+      });
+    }
+
     // Generate alternative name facts
     facts.push(...this.generateAlternativeNameFacts(model, collectionUid, collectionName));
 
@@ -330,6 +410,8 @@ export class OccurrenceWriter implements FactGenerator {
             partial_definition: `'${synonym}' is a synonym of '${model.name}'`,
             collection_uid: collectionUid,
             collection_name: collectionName,
+            language_uid: OCCURRENCE_DEFAULTS.LANGUAGE_UID,
+            approval_status: OCCURRENCE_DEFAULTS.APPROVAL_STATUS,
           });
         }
       }
@@ -342,12 +424,14 @@ export class OccurrenceWriter implements FactGenerator {
             lh_object_uid: model.uid,
             lh_object_name: abbreviation,
             rel_type_uid: 1982,
-            rel_type_name: "is an abbreviation for",
+            rel_type_name: "is an abbreviation of",
             rh_object_uid: model.uid,
             rh_object_name: model.name,
-            partial_definition: `'${abbreviation}' is an abbreviation for '${model.name}'`,
+            partial_definition: `'${abbreviation}' is an abbreviation of '${model.name}'`,
             collection_uid: collectionUid,
             collection_name: collectionName,
+            language_uid: OCCURRENCE_DEFAULTS.LANGUAGE_UID,
+            approval_status: OCCURRENCE_DEFAULTS.APPROVAL_STATUS,
           });
         }
       }
@@ -366,6 +450,8 @@ export class OccurrenceWriter implements FactGenerator {
             partial_definition: `'${code}' is a code for '${model.name}'`,
             collection_uid: collectionUid,
             collection_name: collectionName,
+            language_uid: OCCURRENCE_DEFAULTS.LANGUAGE_UID,
+            approval_status: OCCURRENCE_DEFAULTS.APPROVAL_STATUS,
           });
         }
       }
@@ -378,12 +464,14 @@ export class OccurrenceWriter implements FactGenerator {
             lh_object_uid: model.uid,
             lh_object_name: inverse,
             rel_type_uid: 1986,
-            rel_type_name: "is an inverse for a term for an object",
+            rel_type_name: "is an inverse of",
             rh_object_uid: model.uid,
             rh_object_name: model.name,
-            partial_definition: `'${inverse}' is an inverse for a term for '${model.name}'`,
+            partial_definition: `'${inverse}' is an inverse of '${model.name}'`,
             collection_uid: collectionUid,
             collection_name: collectionName,
+            language_uid: OCCURRENCE_DEFAULTS.LANGUAGE_UID,
+            approval_status: OCCURRENCE_DEFAULTS.APPROVAL_STATUS,
           });
         }
       }
@@ -404,6 +492,25 @@ export class OccurrenceWriter implements FactGenerator {
       if (kindModel.supertypes) {
         uids.push(...kindModel.supertypes);
       }
+      // Collect from defining involvements
+      const defInv = (kindModel as any).defining_involvements || [];
+      for (const tuple of defInv) {
+        if (Array.isArray(tuple) && typeof tuple[0] === "number") {
+          uids.push(tuple[0]);
+        }
+      }
+      // Collect from possible involvements
+      const posInv = (kindModel as any).possible_involvements || [];
+      for (const tuple of posInv) {
+        if (Array.isArray(tuple) && typeof tuple[0] === "number") {
+          uids.push(tuple[0]);
+        }
+      }
+      // Collect from period/place
+      const periodUid = (kindModel as any).possible_period_of_occurrence;
+      if (typeof periodUid === "number") uids.push(periodUid);
+      const placeUid = (kindModel as any).possible_place_of_occurrence;
+      if (typeof placeUid === "number") uids.push(placeUid);
     } else if (model.nature === "individual") {
       const individualModel = model as IndividualOccurrence;
       // Collect from classifiers
