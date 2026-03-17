@@ -80,7 +80,7 @@ const KindOfRelationForm: React.FC<KindOfRelationFormProps> = ({
     nature: "kind" as const,
     category: "relation" as const,
     definitions: [""],
-    supertypes: [790256], // Default to "relation"
+    supertypes: [2850], // Default to "relation"
     supertypeNames: ["relation"],
     synonyms: [],
     abbreviations: [],
@@ -218,7 +218,7 @@ const KindOfRelationForm: React.FC<KindOfRelationFormProps> = ({
                                   supertypeNames: [result.lh_object_name],
                                 });
                               }
-                            }, 790256)}
+                            }, 2850)}
                             required
                             helperText="The kind of relation this specializes"
                           />
