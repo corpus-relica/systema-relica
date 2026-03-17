@@ -754,7 +754,7 @@ export class PhysicalObjectWriter implements FactGenerator {
       {
         field: "possible_aspects",
         namesField: "possible_aspects_names",
-        relTypeUid: 1727,
+        relTypeUid: 2069,
         relTypeName: "can have as aspect a",
         lhIsKind: true,
       },
@@ -762,13 +762,13 @@ export class PhysicalObjectWriter implements FactGenerator {
         field: "possible_components",
         namesField: "possible_components_names",
         relTypeUid: 1261,
-        relTypeName: "can have as part a",
-        lhIsKind: true,
+        relTypeName: "can be a component of a",
+        lhIsKind: false, // component is LH, kind is RH
       },
       {
         field: "possible_connections",
         namesField: "possible_connections_names",
-        relTypeUid: 1487,
+        relTypeUid: 1407,
         relTypeName: "can be connected to a",
         lhIsKind: true,
       },
@@ -776,8 +776,8 @@ export class PhysicalObjectWriter implements FactGenerator {
         field: "possible_involvements",
         namesField: "possible_involvements_names",
         relTypeUid: 4648,
-        relTypeName: "can be involved in a",
-        lhIsKind: true,
+        relTypeName: "can involve a",
+        lhIsKind: false, // occurrence is LH, kind is RH
       },
       {
         field: "possible_roles",
@@ -803,14 +803,19 @@ export class PhysicalObjectWriter implements FactGenerator {
             ? nameMap.get(itemRef) || `Entity ${itemRef}`
             : (itemRef as any).name);
 
+        const lhUid = cat.lhIsKind ? kindModel.uid : itemUid;
+        const lhName = cat.lhIsKind ? kindModel.name : itemName;
+        const rhUid = cat.lhIsKind ? itemUid : kindModel.uid;
+        const rhName = cat.lhIsKind ? itemName : kindModel.name;
+
         facts.push({
-          lh_object_uid: kindModel.uid,
-          lh_object_name: kindModel.name,
+          lh_object_uid: lhUid,
+          lh_object_name: lhName,
           rel_type_uid: cat.relTypeUid,
           rel_type_name: cat.relTypeName,
-          rh_object_uid: itemUid,
-          rh_object_name: itemName,
-          partial_definition: `${kindModel.name} ${cat.relTypeName} ${itemName}`,
+          rh_object_uid: rhUid,
+          rh_object_name: rhName,
+          partial_definition: `${lhName} ${cat.relTypeName} ${rhName}`,
           collection_uid: options.collection?.uid,
           collection_name: options.collection?.name,
         });

@@ -6,10 +6,12 @@
 // Core relation UIDs for physical objects
 export const PHYSICAL_OBJECT_RELATION_UIDS = {
   // Base relations
-  ASPECT_UID: 1727, // "has as aspect" / "can have as aspect a"
-  INVOLVEMENT_UID: 4648, // "can be involved in a"
+  ASPECT_UID: 1727, // "has as aspect" (individual)
+  CAN_HAVE_ASPECT_UID: 2069, // "can have as aspect a" (kind)
+  INVOLVEMENT_UID: 4648, // "can involve a"
   IS_PART_OF_UID: 1190, // "is part of"
-  CONNECTION_UID: 1487, // "can be connected to a"
+  CONNECTION_UID: 1487, // "connection relation" (individual)
+  CAN_BE_CONNECTED_UID: 1407, // "can be connected to a" (kind)
 
   // Kind-specific relation UIDs (used by reader for querying)
   QUAL_ASP_REL_TYPE_UID: 2070, // "by definition being a possessor of a qualitative aspect"

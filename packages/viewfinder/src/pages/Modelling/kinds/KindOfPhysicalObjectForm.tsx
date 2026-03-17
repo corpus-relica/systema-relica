@@ -663,7 +663,7 @@ const KindOfPhysicalObjectForm: React.FC<KindOfPhysicalObjectFormProps> = ({
                                 setFieldValue={setFieldValue}
                                 handleOpen={handleOpen}
                                 handlePreviewUpdate={handlePreviewUpdate}
-                                filterUid={790256}
+                                filterUid={730044}
                                 compact
                               />
                             </Grid>
@@ -678,7 +678,7 @@ const KindOfPhysicalObjectForm: React.FC<KindOfPhysicalObjectFormProps> = ({
                                 setFieldValue={setFieldValue}
                                 handleOpen={handleOpen}
                                 handlePreviewUpdate={handlePreviewUpdate}
-                                filterUid={790256}
+                                filterUid={730044}
                                 compact
                               />
                             </Grid>
