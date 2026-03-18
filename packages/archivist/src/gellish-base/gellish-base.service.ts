@@ -533,7 +533,19 @@ export class GellishBaseService {
     return result;
   };
 
-  getNames = async (uid: number) => {
+  getNames = async (uid: number): Promise<string[]> => {
+    const result = await this.getNamesWithInverses(uid);
+    return result.allNames;
+  };
+
+  /**
+   * Get all names for a UID, including inverse names.
+   * Returns both the flat list and a set of inverse names for direction detection.
+   */
+  getNamesWithInverses = async (uid: number): Promise<{
+    allNames: string[];
+    inverseNames: Set<string>;
+  }> => {
     const specFact = await this._getSpecializationFactInternal(uid);
     const specFactNames = specFact.map((x) => x.lh_object_name);
     const classFact = await this._getClassificationFactInternal(uid);
@@ -547,8 +559,27 @@ export class GellishBaseService {
       [uid],
     );
     const qualFactNames = (qualFacts ?? []).map((x) => x.lh_object_name);
-    const names = [...specFactNames, ...classFactNames, ...synonymsNames, ...qualFactNames];
-    return names;
+
+    // Get inverse names (1986) — the inverse phrase for relations
+    const inverseFacts = await this._getInversesInternal(uid);
+    const inverseNamesList: string[] = [];
+    for (const fact of inverseFacts) {
+      // In a 1986 fact, the entity with uid matching our target is one side,
+      // and the inverse name is on the other side
+      if (fact.lh_object_uid === uid) {
+        // lh is the forward name, rh is the inverse name
+        if (fact.rh_object_name) inverseNamesList.push(fact.rh_object_name);
+      } else if (fact.rh_object_uid === uid) {
+        // rh is the forward name, lh is the inverse name
+        if (fact.lh_object_name) inverseNamesList.push(fact.lh_object_name);
+      }
+    }
+
+    const forwardNames = [...specFactNames, ...classFactNames, ...synonymsNames, ...qualFactNames];
+    const inverseNames = new Set(inverseNamesList);
+    const allNames = [...forwardNames, ...inverseNamesList];
+
+    return { allNames, inverseNames };
   };
 
   getRequiredRole = async (relationUID: number, roleIndex: number) => {
