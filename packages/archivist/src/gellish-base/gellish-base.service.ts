@@ -561,17 +561,14 @@ export class GellishBaseService {
     const qualFactNames = (qualFacts ?? []).map((x) => x.lh_object_name);
 
     // Get inverse names (1986) — the inverse phrase for relations
+    // A 1986 fact is structured as: lh_name "is an inverse of" rh_name
+    // Both lh_object_uid and rh_object_uid typically equal the relation UID.
+    // The lh_object_name is the inverse phrase, rh_object_name is the forward phrase.
     const inverseFacts = await this._getInversesInternal(uid);
     const inverseNamesList: string[] = [];
     for (const fact of inverseFacts) {
-      // In a 1986 fact, the entity with uid matching our target is one side,
-      // and the inverse name is on the other side
-      if (fact.lh_object_uid === uid) {
-        // lh is the forward name, rh is the inverse name
-        if (fact.rh_object_name) inverseNamesList.push(fact.rh_object_name);
-      } else if (fact.rh_object_uid === uid) {
-        // rh is the forward name, lh is the inverse name
-        if (fact.lh_object_name) inverseNamesList.push(fact.lh_object_name);
+      if (fact.lh_object_name && fact.lh_object_name !== fact.rh_object_name) {
+        inverseNamesList.push(fact.lh_object_name);
       }
     }
 
