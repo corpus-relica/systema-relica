@@ -445,14 +445,13 @@ export const mapFormToModel = (values: any, type: string) => {
         defining_components_names: values.defining_components_names || [],
         defining_involvements: values.defining_involvements || [],
         possible_involvements: values.possible_involvements || [],
-        possible_period_of_occurrence: values.possible_period_of_occurrence || null,
-        possible_place_of_occurrence: values.possible_place_of_occurrence || null,
         alt_names: {
           synonyms: values.synonyms || [],
           abbrevs: values.abbreviations || [],
           codes: values.codes || [],
           inverses: values.inverses || [],
         },
+        collection: values.collection,
         meta: { collection: values.collection },
       };
 

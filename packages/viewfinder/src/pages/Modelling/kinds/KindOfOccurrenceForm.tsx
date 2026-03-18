@@ -139,7 +139,7 @@ const CharacteristicSection = ({
 };
 
 interface KindOfOccurrenceFormProps {
-  handleOpen: (key: string, setFieldValue: any, filter?: number) => void;
+  handleOpen: (key: string, setFieldValue: any, filter?: number, textFilter?: string) => void;
   handleClose: (res: any) => void;
   collection: { uid: number; name: string };
 }
@@ -188,7 +188,7 @@ const KindOfOccurrenceForm: React.FC<KindOfOccurrenceFormProps> = ({
 
     // Definitions and supertypes
     definitions: [""],
-    supertypes: [970002], // Default to "occurrence"
+    supertypes: [193671], // Default to "occurrence"
     supertypeNames: ["occurrence"],
 
     // Alternative names
@@ -208,10 +208,6 @@ const KindOfOccurrenceForm: React.FC<KindOfOccurrenceFormProps> = ({
     
     // POSSIBLE characteristics  
     possible_involvements: [] as any[], // Will store nested arrays of tuples
-    possible_period_of_occurrence: null as number | null,
-    possible_period_of_occurrence_name: "",
-    possible_place_of_occurrence: null as number | null,
-    possible_place_of_occurrence_name: "",
     
     // Metadata
     collection: collection,
@@ -246,8 +242,11 @@ const KindOfOccurrenceForm: React.FC<KindOfOccurrenceFormProps> = ({
 
   // Convert tuple groups to/from storage format
   const convertGroupsToStorage = (groups: any[]) => {
-    return groups.map(group => 
-      group.pairs.map((pair: any) => [pair.entity.uid, pair.relation.uid])
+    return groups.map(group =>
+      group.pairs.map((pair: any) => [
+        pair.entity.uid, pair.relation.uid,
+        pair.entity.name || "", pair.relation.name || ""
+      ])
     );
   };
 
@@ -255,8 +254,8 @@ const KindOfOccurrenceForm: React.FC<KindOfOccurrenceFormProps> = ({
     if (!storage || storage.length === 0) return [];
     return storage.map((group: any) => ({
       pairs: (group || []).map((tuple: any) => ({
-        entity: { uid: tuple[0] || 0, name: "" },
-        relation: { uid: tuple[1] || 0, name: "" }
+        entity: { uid: tuple[0] || 0, name: tuple[2] || "" },
+        relation: { uid: tuple[1] || 0, name: tuple[3] || "" }
       }))
     }));
   };
@@ -267,8 +266,8 @@ const KindOfOccurrenceForm: React.FC<KindOfOccurrenceFormProps> = ({
     const hasDefiningComponents = values.defining_components.length > 0;
     const hasDefiningInvolvements = values.defining_involvements.length > 0;
     const hasPossibleInvolvements = values.possible_involvements.length > 0;
-    const hasTemporalInfo = values.possible_period_of_occurrence !== null;
-    const hasSpatialInfo = values.possible_place_of_occurrence !== null;
+    const hasTemporalInfo = false;
+    const hasSpatialInfo = false;
     const hasAltNames = values.synonyms.length > 0 ||
       values.abbreviations.length > 0 ||
       values.codes.length > 0;
@@ -371,7 +370,7 @@ const KindOfOccurrenceForm: React.FC<KindOfOccurrenceFormProps> = ({
                                       });
                                     }
                                   },
-                                  970002
+                                  193671
                                 )
                               }
                               required
@@ -490,7 +489,7 @@ const KindOfOccurrenceForm: React.FC<KindOfOccurrenceFormProps> = ({
                                   setFieldValue={setFieldValue}
                                   handleOpen={handleOpen}
                                   handlePreviewUpdate={handlePreviewUpdate}
-                                  filterUid={970002}
+                                  filterUid={193671}
                                   compact
                                 />
                               </Grid>
@@ -538,7 +537,8 @@ const KindOfOccurrenceForm: React.FC<KindOfOccurrenceFormProps> = ({
                                         handlePreviewUpdate({ ...values, defining_involvements: newStorage });
                                       }
                                     },
-                                    790256 // Relation
+                                    4648, // conceptual involvement in an occurrence
+                                    "by definition"
                                   );
                                 }}
                                 entityLabel="What"
@@ -602,7 +602,8 @@ const KindOfOccurrenceForm: React.FC<KindOfOccurrenceFormProps> = ({
                                       handlePreviewUpdate({ ...values, possible_involvements: newStorage });
                                     }
                                   },
-                                  790256
+                                  4648, // conceptual involvement in an occurrence
+                                  "conceptual involvement"
                                 );
                               }}
                               entityLabel="What"
@@ -613,85 +614,8 @@ const KindOfOccurrenceForm: React.FC<KindOfOccurrenceFormProps> = ({
                               description="Optional participants and their relations"
                             />
 
-                            <Grid container spacing={2}>
-                              <Grid item xs={12} md={6}>
-                                <Box sx={{ 
-                                  p: 1.5,
-                                  borderRadius: 1,
-                                  bgcolor: 'background.paper',
-                                  border: '1px solid',
-                                  borderColor: 'divider',
-                                }}>
-                                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                                    <ScheduleIcon fontSize="small" color="primary" />
-                                    <Typography variant="subtitle2" fontWeight="medium">
-                                      Period of Occurrence
-                                    </Typography>
-                                  </Box>
-                                  <EntitySelector
-                                    uid={values.possible_period_of_occurrence}
-                                    name={values.possible_period_of_occurrence_name}
-                                    label=""
-                                    onSearch={() =>
-                                      handleOpen(
-                                        "possible_period",
-                                        (key: string, result: any) => {
-                                          if (result && result.lh_object_uid && result.lh_object_name) {
-                                            setFieldValue("possible_period_of_occurrence", result.lh_object_uid);
-                                            setFieldValue("possible_period_of_occurrence_name", result.lh_object_name);
-                                            handlePreviewUpdate({
-                                              ...values,
-                                              possible_period_of_occurrence: result.lh_object_uid,
-                                              possible_period_of_occurrence_name: result.lh_object_name,
-                                            });
-                                          }
-                                        },
-                                        790229 // Aspect
-                                      )
-                                    }
-                                  />
-                                </Box>
-                              </Grid>
-                              
-                              <Grid item xs={12} md={6}>
-                                <Box sx={{ 
-                                  p: 1.5,
-                                  borderRadius: 1,
-                                  bgcolor: 'background.paper',
-                                  border: '1px solid',
-                                  borderColor: 'divider',
-                                }}>
-                                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                                    <PlaceIcon fontSize="small" color="primary" />
-                                    <Typography variant="subtitle2" fontWeight="medium">
-                                      Place of Occurrence
-                                    </Typography>
-                                  </Box>
-                                  <EntitySelector
-                                    uid={values.possible_place_of_occurrence}
-                                    name={values.possible_place_of_occurrence_name}
-                                    label=""
-                                    onSearch={() =>
-                                      handleOpen(
-                                        "possible_place",
-                                        (key: string, result: any) => {
-                                          if (result && result.lh_object_uid && result.lh_object_name) {
-                                            setFieldValue("possible_place_of_occurrence", result.lh_object_uid);
-                                            setFieldValue("possible_place_of_occurrence_name", result.lh_object_name);
-                                            handlePreviewUpdate({
-                                              ...values,
-                                              possible_place_of_occurrence: result.lh_object_uid,
-                                              possible_place_of_occurrence_name: result.lh_object_name,
-                                            });
-                                          }
-                                        },
-                                        730044 // Physical object
-                                      )
-                                    }
-                                  />
-                                </Box>
-                              </Grid>
-                            </Grid>
+                            {/* Note: Period/Place of Occurrence are instance-level relations (4872/5082),
+                                not applicable to kind-of-occurrence. See individual occurrence form. */}
                           </Stack>
                         </Box>
                       )}
