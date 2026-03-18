@@ -325,7 +325,7 @@ const IndividualPhysicalObjectForm: React.FC<IndividualPhysicalObjectFormProps> 
                               involvementNames: newNames,
                             });
                           }
-                        }, 4767)}
+                        }, 193671)}
                         onAdd={() => {
                           setFieldValue("involvements", [...values.involvements, null]);
                           setFieldValue("involvementNames", [...(values.involvementNames || []), ""]);
