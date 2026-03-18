@@ -65,12 +65,12 @@ export class ValidationService {
   async validateUIDNamePair(
     uid: number | string,
     name: string,
-  ): Promise<{ valid: boolean; expected?: string; allNames?: string[] }> {
-    const names = await this.gellishBaseService.getNames(parseInt(String(uid)));
-    if (names.includes(name)) {
-      return { valid: true };
+  ): Promise<{ valid: boolean; isInverse?: boolean; expected?: string; allNames?: string[] }> {
+    const { allNames, inverseNames } = await this.gellishBaseService.getNamesWithInverses(parseInt(String(uid)));
+    if (allNames.includes(name)) {
+      return { valid: true, isInverse: inverseNames.has(name) };
     }
-    return { valid: false, expected: names[0] || undefined, allNames: names };
+    return { valid: false, expected: allNames[0] || undefined, allNames };
   }
 
   async validateValidityContext(valid_ctx_uid, valid_ctx_name) {
@@ -205,6 +205,7 @@ export class ValidationService {
       rel_type_uid,
       rel_type_name,
     );
+    const isInverseRelation = relResult.isInverse === true;
 
     const rhResult = RHUnknownUID
       ? { valid: true }
@@ -287,6 +288,11 @@ export class ValidationService {
       parseInt(rel_type_uid),
     );
 
+    // When the relation is expressed using its inverse name, the lh/rh positions
+    // are semantically swapped: lh plays role2 and rh plays role1.
+    const lhRole = isInverseRelation ? role2 : role1;
+    const rhRole = isInverseRelation ? role1 : role2;
+
     // Special handling for date entities and unknown UIDs in role validation
     let lhCanPlayRole: boolean;
     if (isDateUID && parseInt(rel_type_uid) === 1225) {
@@ -296,28 +302,28 @@ export class ValidationService {
     } else {
       lhCanPlayRole = await this.canPlayRoleP(
         parseInt(lh_object_uid),
-        role1.rh_object_uid,
+        lhRole.rh_object_uid,
       );
     }
 
     if (!lhCanPlayRole) {
       return {
         isValid: false,
-        message: `(${lh_object_name}) can't play role1 (${role1.rh_object_name}) of relation (${rel_type_name})`,
-        field: 'role1' as const,
+        message: `(${lh_object_name}) can't play ${isInverseRelation ? 'role2' : 'role1'} (${lhRole.rh_object_name}) of relation (${rel_type_name})`,
+        field: isInverseRelation ? 'role2' : 'role1',
       };
     }
 
     const rhCanPlayRole = await this.canPlayRoleP(
       parseInt(rh_object_uid),
-      role2.rh_object_uid,
+      rhRole.rh_object_uid,
     );
 
     if (!rhCanPlayRole) {
       return {
         isValid: false,
-        message: `(${rh_object_name}) can't play role2 (${role2.rh_object_name}) of relation (${rel_type_name})`,
-        field: 'role2' as const,
+        message: `(${rh_object_name}) can't play ${isInverseRelation ? 'role1' : 'role2'} (${rhRole.rh_object_name}) of relation (${rel_type_name})`,
+        field: isInverseRelation ? 'role1' : 'role2',
       };
     }
 

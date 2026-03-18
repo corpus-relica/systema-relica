@@ -11,6 +11,7 @@ import { KindOfPhysicalObject, IndividualPhysicalObject } from "@relica/types";
 import {
   PHYSICAL_OBJECT_RELATION_UIDS,
   PHYSICAL_OBJECT_MODEL_TYPES,
+  PHYSICAL_OBJECT_DEFAULTS,
   TEMP_UID_START,
 } from "../shared/physical-object.constants";
 import { PhysicalObjectValidator } from "../shared/physical-object.validator";
@@ -185,28 +186,29 @@ export class PhysicalObjectWriter implements FactGenerator {
         });
       }
 
+    } else if (model.nature === "individual") {
+      const individualModel = model as IndividualPhysicalObject;
+
+      // Collect from classifiers
+      uids.push(...(individualModel.classifiers || []));
+
+      // Collect from aspects
+      individualModel.aspects?.forEach((ref) => {
+        if (typeof ref === "number") uids.push(ref);
+        else if (ref?.uid) uids.push(ref.uid);
+      });
+
       // Collect from involvements
-      //   kindModel.definitive_kinds_of_involvements?.forEach((ref) => {
-      //     if (typeof ref === "number") uids.push(ref);
-      //     else if (ref?.uid) uids.push(ref.uid);
-      //   });
-      // } else if (model.nature === "individual") {
-      //   const individualModel = model as IndividualPhysicalObject;
+      individualModel.involvements?.forEach((ref) => {
+        if (typeof ref === "number") uids.push(ref);
+        else if (ref?.uid) uids.push(ref.uid);
+      });
 
-      //   // Collect from classifiers
-      //   uids.push(...(individualModel.classifiers || []));
-
-      //   // Collect from aspects
-      //   individualModel.aspects?.forEach((ref) => {
-      //     if (typeof ref === "number") uids.push(ref);
-      //     else if (ref?.uid) uids.push(ref.uid);
-      //   });
-
-      //   // Collect from involvements
-      //   individualModel.involvements?.forEach((ref) => {
-      //     if (typeof ref === "number") uids.push(ref);
-      //     else if (ref?.uid) uids.push(ref.uid);
-      //   });
+      // Collect from roles
+      individualModel.roles?.forEach((ref) => {
+        if (typeof ref === "number") uids.push(ref);
+        else if (ref?.uid) uids.push(ref.uid);
+      });
     }
 
     // Return deduplicated array
@@ -342,7 +344,7 @@ export class PhysicalObjectWriter implements FactGenerator {
       for (const synonym of alt_names.synonyms) {
         if (synonym.trim()) {
           facts.push({
-            lh_object_uid: model.uid, //synonymUid,
+            lh_object_uid: model.uid,
             lh_object_name: synonym,
             rel_type_uid: PHYSICAL_OBJECT_RELATION_UIDS.SYNONYM_UID,
             rel_type_name: "is a synonym of",
@@ -351,6 +353,8 @@ export class PhysicalObjectWriter implements FactGenerator {
             partial_definition: `'${synonym}' is a synonym of '${model.name}'`,
             collection_uid: options.collection?.uid,
             collection_name: options.collection?.name,
+            language_uid: PHYSICAL_OBJECT_DEFAULTS.LANGUAGE_UID,
+            approval_status: PHYSICAL_OBJECT_DEFAULTS.APPROVAL_STATUS,
           });
         }
       }
@@ -361,15 +365,17 @@ export class PhysicalObjectWriter implements FactGenerator {
       for (const abbreviation of alt_names.abbrevs) {
         if (abbreviation.trim()) {
           facts.push({
-            lh_object_uid: model.uid, //abbreviationUid,
+            lh_object_uid: model.uid,
             lh_object_name: abbreviation,
             rel_type_uid: PHYSICAL_OBJECT_RELATION_UIDS.ABBREVIATION_UID,
             rel_type_name: "is an abbreviation of",
             rh_object_uid: model.uid,
             rh_object_name: model.name,
-            partial_definition: `'${abbreviation}' is an abbreviation for '${model.name}'`,
+            partial_definition: `'${abbreviation}' is an abbreviation of '${model.name}'`,
             collection_uid: options.collection?.uid,
             collection_name: options.collection?.name,
+            language_uid: PHYSICAL_OBJECT_DEFAULTS.LANGUAGE_UID,
+            approval_status: PHYSICAL_OBJECT_DEFAULTS.APPROVAL_STATUS,
           });
         }
       }
@@ -380,7 +386,7 @@ export class PhysicalObjectWriter implements FactGenerator {
       for (const code of alt_names.codes) {
         if (code.trim()) {
           facts.push({
-            lh_object_uid: model.uid, //codeUid,
+            lh_object_uid: model.uid,
             lh_object_name: code,
             rel_type_uid: PHYSICAL_OBJECT_RELATION_UIDS.CODE_UID,
             rel_type_name: "is a code for",
@@ -389,6 +395,8 @@ export class PhysicalObjectWriter implements FactGenerator {
             partial_definition: `'${code}' is a code for '${model.name}'`,
             collection_uid: options.collection?.uid,
             collection_name: options.collection?.name,
+            language_uid: PHYSICAL_OBJECT_DEFAULTS.LANGUAGE_UID,
+            approval_status: PHYSICAL_OBJECT_DEFAULTS.APPROVAL_STATUS,
           });
         }
       }
@@ -399,15 +407,17 @@ export class PhysicalObjectWriter implements FactGenerator {
       for (const inverse of alt_names.inverses) {
         if (inverse.trim()) {
           facts.push({
-            lh_object_uid: model.uid, //inverseUid,
+            lh_object_uid: model.uid,
             lh_object_name: inverse,
             rel_type_uid: PHYSICAL_OBJECT_RELATION_UIDS.INVERSE_UID,
             rel_type_name: "is an inverse of",
             rh_object_uid: model.uid,
             rh_object_name: model.name,
-            partial_definition: `'${inverse}' is an inverse for a term for '${model.name}'`,
+            partial_definition: `'${inverse}' is an inverse of '${model.name}'`,
             collection_uid: options.collection?.uid,
             collection_name: options.collection?.name,
+            language_uid: PHYSICAL_OBJECT_DEFAULTS.LANGUAGE_UID,
+            approval_status: PHYSICAL_OBJECT_DEFAULTS.APPROVAL_STATUS,
           });
         }
       }
@@ -539,28 +549,36 @@ export class PhysicalObjectWriter implements FactGenerator {
     }
     // Handle IndividualPhysicalObject aspects
     else if (model.nature === "individual") {
-      // const individualModel = model as IndividualPhysicalObject;
-      // if (individualModel.aspects?.length) {
-      //   for (const aspectRef of individualModel.aspects) {
-      //     const aspectUid =
-      //       typeof aspectRef === "number" ? aspectRef : aspectRef.uid;
-      //     const aspectName =
-      //       typeof aspectRef === "number"
-      //         ? nameMap.get(aspectRef) || `aspect_${aspectRef}`
-      //         : aspectRef.name;
-      //     facts.push({
-      //       lh_object_uid: individualModel.uid,
-      //       lh_object_name: individualModel.name,
-      //       rel_type_uid: PHYSICAL_OBJECT_RELATION_UIDS.HAS_ASPECT_UID || 1727,
-      //       rel_type_name: "has as aspect",
-      //       rh_object_uid: aspectUid,
-      //       rh_object_name: aspectName,
-      //       partial_definition: `${individualModel.name} has as aspect ${aspectName}`,
-      //       collection_uid: options.collection?.uid,
-      //       collection_name: options.collection?.name,
-      //     });
-      //   }
-      // }
+      const individualModel = model as IndividualPhysicalObject;
+      const aspectNames = (model as any).aspectNames || [];
+
+      if (individualModel.aspects?.length) {
+        for (let i = 0; i < individualModel.aspects.length; i++) {
+          const aspectRef = individualModel.aspects[i];
+          const aspectUid =
+            typeof aspectRef === "number" ? aspectRef : (aspectRef as any)?.uid;
+          if (!aspectUid) continue;
+          const aspectName =
+            aspectNames[i] ||
+            (typeof aspectRef === "number"
+              ? nameMap.get(aspectRef) || `aspect-${aspectRef}`
+              : (aspectRef as any).name);
+
+          facts.push({
+            lh_object_uid: individualModel.uid,
+            lh_object_name: individualModel.name,
+            rel_type_uid: PHYSICAL_OBJECT_RELATION_UIDS.HAS_ASPECT_UID,
+            rel_type_name: "has as aspect",
+            rh_object_uid: aspectUid,
+            rh_object_name: aspectName,
+            partial_definition: `${individualModel.name} has as aspect ${aspectName}`,
+            collection_uid: options.collection?.uid,
+            collection_name: options.collection?.name,
+            language_uid: PHYSICAL_OBJECT_DEFAULTS.LANGUAGE_UID,
+            approval_status: PHYSICAL_OBJECT_DEFAULTS.APPROVAL_STATUS,
+          });
+        }
+      }
     }
 
     return facts;
@@ -607,14 +625,48 @@ export class PhysicalObjectWriter implements FactGenerator {
 
   /**
    * Generate involvement facts (participation in occurrences)
-   * TODO: Wire up when defining_involvements UI fields are enabled
    */
   private async generateInvolvementFacts(
-    _model: KindOfPhysicalObject | IndividualPhysicalObject,
-    _options: FactGenerationOptions,
-    _nameMap: Map<number, string>,
+    model: KindOfPhysicalObject | IndividualPhysicalObject,
+    options: FactGenerationOptions,
+    nameMap: Map<number, string>,
   ): Promise<Fact[]> {
-    return [];
+    const facts: Fact[] = [];
+
+    if (model.nature === "individual") {
+      const individualModel = model as IndividualPhysicalObject;
+      const involvementNames = (model as any).involvementNames || [];
+
+      if (individualModel.involvements?.length) {
+        for (let i = 0; i < individualModel.involvements.length; i++) {
+          const invRef = individualModel.involvements[i];
+          const invUid =
+            typeof invRef === "number" ? invRef : (invRef as any)?.uid;
+          if (!invUid) continue;
+          const invName =
+            involvementNames[i] ||
+            (typeof invRef === "number"
+              ? nameMap.get(invRef) || `occurrence-${invRef}`
+              : (invRef as any).name);
+
+          facts.push({
+            lh_object_uid: individualModel.uid,
+            lh_object_name: individualModel.name,
+            rel_type_uid: PHYSICAL_OBJECT_RELATION_UIDS.IS_INVOLVED_IN_UID,
+            rel_type_name: "is involved in",
+            rh_object_uid: invUid,
+            rh_object_name: invName,
+            partial_definition: `${individualModel.name} is involved in ${invName}`,
+            collection_uid: options.collection?.uid,
+            collection_name: options.collection?.name,
+            language_uid: PHYSICAL_OBJECT_DEFAULTS.LANGUAGE_UID,
+            approval_status: PHYSICAL_OBJECT_DEFAULTS.APPROVAL_STATUS,
+          });
+        }
+      }
+    }
+
+    return facts;
   }
 
   private async generateRolesFacts(
@@ -624,32 +676,66 @@ export class PhysicalObjectWriter implements FactGenerator {
   ): Promise<Fact[]> {
     const facts: Fact[] = [];
 
-    const kindModel = model as KindOfPhysicalObject;
+    if (model.nature === "kind") {
+      const kindModel = model as KindOfPhysicalObject;
 
-    if (kindModel.defining_roles?.length) {
-      const roleNames = (model as any).defining_roles_names || [];
-      for (let i = 0; i < kindModel.defining_roles.length; i++) {
-        const roleRef = kindModel.defining_roles[i];
-        const roleUid = typeof roleRef === "number" ? roleRef : roleRef.uid;
-        const roleName =
-          roleNames[i] ||
-          (typeof roleRef === "number"
-            ? nameMap.get(roleRef) || `Entity ${roleRef}`
-            : roleRef.name);
+      if (kindModel.defining_roles?.length) {
+        const roleNames = (model as any).defining_roles_names || [];
+        for (let i = 0; i < kindModel.defining_roles.length; i++) {
+          const roleRef = kindModel.defining_roles[i];
+          const roleUid = typeof roleRef === "number" ? roleRef : roleRef.uid;
+          const roleName =
+            roleNames[i] ||
+            (typeof roleRef === "number"
+              ? nameMap.get(roleRef) || `Entity ${roleRef}`
+              : roleRef.name);
 
-        facts.push({
-          lh_object_uid: kindModel.uid,
-          lh_object_name: kindModel.name,
-          rel_type_uid: 5343, //PHYSICAL_OBJECT_RELATION_UIDS.IS_BY_DEFINITION_UID,
-          rel_type_name: "can by definition have a role as a",
-          rh_object_uid: roleUid,
-          rh_object_name: roleName,
-          partial_definition: `${kindModel.name} can by definition have a role as a ${roleName}`,
-          collection_uid: options.collection?.uid,
-          collection_name: options.collection?.name,
-        });
+          facts.push({
+            lh_object_uid: kindModel.uid,
+            lh_object_name: kindModel.name,
+            rel_type_uid: 5343,
+            rel_type_name: "can by definition have a role as a",
+            rh_object_uid: roleUid,
+            rh_object_name: roleName,
+            partial_definition: `${kindModel.name} can by definition have a role as a ${roleName}`,
+            collection_uid: options.collection?.uid,
+            collection_name: options.collection?.name,
+          });
+        }
+      }
+    } else if (model.nature === "individual") {
+      const individualModel = model as IndividualPhysicalObject;
+      const roleNames = (model as any).roleNames || [];
+
+      if (individualModel.roles?.length) {
+        for (let i = 0; i < individualModel.roles.length; i++) {
+          const roleRef = individualModel.roles[i];
+          const roleUid =
+            typeof roleRef === "number" ? roleRef : (roleRef as any)?.uid;
+          if (!roleUid) continue;
+          const roleName =
+            roleNames[i] ||
+            (typeof roleRef === "number"
+              ? nameMap.get(roleRef) || `role-${roleRef}`
+              : (roleRef as any).name);
+
+          facts.push({
+            lh_object_uid: individualModel.uid,
+            lh_object_name: individualModel.name,
+            rel_type_uid: PHYSICAL_OBJECT_RELATION_UIDS.CAN_HAVE_ROLE_REL_TYPE_UID,
+            rel_type_name: "can have a role as a",
+            rh_object_uid: roleUid,
+            rh_object_name: roleName,
+            partial_definition: `${individualModel.name} can have a role as a ${roleName}`,
+            collection_uid: options.collection?.uid,
+            collection_name: options.collection?.name,
+            language_uid: PHYSICAL_OBJECT_DEFAULTS.LANGUAGE_UID,
+            approval_status: PHYSICAL_OBJECT_DEFAULTS.APPROVAL_STATUS,
+          });
+        }
       }
     }
+
     return facts;
   }
 
@@ -696,36 +782,7 @@ export class PhysicalObjectWriter implements FactGenerator {
         }
       }
     }
-    // Handle involvements for IndividualPhysicalObject
-    else if (model.nature === "individual") {
-      const individualModel = model as IndividualPhysicalObject;
-
-      if (individualModel.involvements?.length) {
-        for (const involvementRef of individualModel.involvements) {
-          const involvementUid =
-            typeof involvementRef === "number"
-              ? involvementRef
-              : involvementRef.uid;
-          const involvementName =
-            typeof involvementRef === "number"
-              ? nameMap.get(involvementRef) || `occurrence_${involvementRef}`
-              : involvementRef.name;
-
-          facts.push({
-            lh_object_uid: individualModel.uid,
-            lh_object_name: individualModel.name,
-            rel_type_uid:
-              PHYSICAL_OBJECT_RELATION_UIDS.HAS_FUNCTION_UID || 5526,
-            rel_type_name: "has as function",
-            rh_object_uid: involvementUid,
-            rh_object_name: involvementName,
-            partial_definition: `${individualModel.name} has as function ${involvementName}`,
-            collection_uid: options.collection?.uid,
-            collection_name: options.collection?.name,
-          });
-        }
-      }
-    }
+    // Individual involvements are handled by generateInvolvementFacts()
 
     return facts;
   }
