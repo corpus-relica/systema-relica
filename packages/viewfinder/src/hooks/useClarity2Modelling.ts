@@ -337,11 +337,15 @@ export const mapFormToModel = (values: any, type: string) => {
         nature: "individual" as const,
         category: "physical-object" as const,
         classifiers: values.classifiers || [],
+        classifierNames: values.classifierNames || [],
 
         // Individual-specific properties
         aspects: values.aspects || [],
+        aspectNames: values.aspectNames || [],
         involvements: values.involvements || [],
+        involvementNames: values.involvementNames || [],
         roles: values.roles || [],
+        roleNames: values.roleNames || [],
 
         // composition
 
@@ -355,6 +359,7 @@ export const mapFormToModel = (values: any, type: string) => {
           inverses: values.inverses || [],
         },
 
+        collection: values.collection,
         meta: {
           collection: values.collection,
         },

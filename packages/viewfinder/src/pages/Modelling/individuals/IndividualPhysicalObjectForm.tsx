@@ -269,7 +269,7 @@ const IndividualPhysicalObjectForm: React.FC<IndividualPhysicalObjectFormProps> 
                           }
                         }, 790229)}
                         onAdd={() => {
-                          setFieldValue("aspects", [...values.aspects]);
+                          setFieldValue("aspects", [...values.aspects, null]);
                           setFieldValue("aspectNames", [...(values.aspectNames || []), ""]);
                         }}
                         onRemove={(index) => {
@@ -327,7 +327,7 @@ const IndividualPhysicalObjectForm: React.FC<IndividualPhysicalObjectFormProps> 
                           }
                         }, 970002)}
                         onAdd={() => {
-                          setFieldValue("involvements", [...values.involvements]);
+                          setFieldValue("involvements", [...values.involvements, null]);
                           setFieldValue("involvementNames", [...(values.involvementNames || []), ""]);
                         }}
                         onRemove={(index) => {
@@ -385,7 +385,7 @@ const IndividualPhysicalObjectForm: React.FC<IndividualPhysicalObjectFormProps> 
                           }
                         }, 160170)}
                         onAdd={() => {
-                          setFieldValue("roles", [...values.roles]);
+                          setFieldValue("roles", [...values.roles, null]);
                           setFieldValue("roleNames", [...(values.roleNames || []), ""]);
                         }}
                         onRemove={(index) => {

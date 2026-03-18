@@ -24,7 +24,7 @@ export const PHYSICAL_OBJECT_RELATION_UIDS = {
   SYNONYM_UID: 1981, // "is a synonym of"
   CODE_UID: 1983, // "is a code for"
   ABBREVIATION_UID: 1982, // "is an abbreviation of"
-  INVERSE_UID: 1986, // "is an inverse for a term for an object"
+  INVERSE_UID: 1986, // "is an inverse of"
 
   // Composition relations
   POSSIBLE_PART_UID: 5519, // "is by definition a possible part of a"
@@ -47,6 +47,12 @@ export const PHYSICAL_OBJECT_RELATION_UIDS = {
   REQUIRED_ASPECT_UID: 4931, // "shall have as aspect a"
   HAS_ASPECT_UID: 1727, // "has as aspect"
   HAS_FUNCTION_UID: 5526, // "has as function a"
+} as const;
+
+// Default metadata values for generated facts
+export const PHYSICAL_OBJECT_DEFAULTS = {
+  LANGUAGE_UID: "910036",
+  APPROVAL_STATUS: "proposed",
 } as const;
 
 // Model type identifiers
