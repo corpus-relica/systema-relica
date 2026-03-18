@@ -246,8 +246,11 @@ const KindOfOccurrenceForm: React.FC<KindOfOccurrenceFormProps> = ({
 
   // Convert tuple groups to/from storage format
   const convertGroupsToStorage = (groups: any[]) => {
-    return groups.map(group => 
-      group.pairs.map((pair: any) => [pair.entity.uid, pair.relation.uid])
+    return groups.map(group =>
+      group.pairs.map((pair: any) => [
+        pair.entity.uid, pair.relation.uid,
+        pair.entity.name || "", pair.relation.name || ""
+      ])
     );
   };
 
@@ -255,8 +258,8 @@ const KindOfOccurrenceForm: React.FC<KindOfOccurrenceFormProps> = ({
     if (!storage || storage.length === 0) return [];
     return storage.map((group: any) => ({
       pairs: (group || []).map((tuple: any) => ({
-        entity: { uid: tuple[0] || 0, name: "" },
-        relation: { uid: tuple[1] || 0, name: "" }
+        entity: { uid: tuple[0] || 0, name: tuple[2] || "" },
+        relation: { uid: tuple[1] || 0, name: tuple[3] || "" }
       }))
     }));
   };

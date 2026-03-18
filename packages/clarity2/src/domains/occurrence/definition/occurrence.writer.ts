@@ -207,7 +207,7 @@ export class OccurrenceWriter implements FactGenerator {
     }
 
     // Generate defining involvement facts
-    // Storage format: [[[entityUid, relationUid], ...], ...] (groups of pairs)
+    // Storage format: [[[entityUid, relationUid, entityName, relationName], ...], ...] (groups of pairs)
     const defInvolvements = (model as any).defining_involvements || [];
     for (const group of defInvolvements) {
       if (!Array.isArray(group)) continue;
@@ -215,8 +215,8 @@ export class OccurrenceWriter implements FactGenerator {
         if (!Array.isArray(tuple) || !tuple[0] || !tuple[1]) continue;
         const entityUid = tuple[0];
         const relationUid = tuple[1];
-        const entityName = nameMap.get(entityUid) || `Entity ${entityUid}`;
-        const relationName = nameMap.get(relationUid) || `relation ${relationUid}`;
+        const entityName = tuple[2] || nameMap.get(entityUid) || `Entity ${entityUid}`;
+        const relationName = tuple[3] || nameMap.get(relationUid) || `relation ${relationUid}`;
         facts.push({
           lh_object_uid: occurrenceUid,
           lh_object_name: model.name,
@@ -241,8 +241,8 @@ export class OccurrenceWriter implements FactGenerator {
         if (!Array.isArray(tuple) || !tuple[0] || !tuple[1]) continue;
         const entityUid = tuple[0];
         const relationUid = tuple[1];
-        const entityName = nameMap.get(entityUid) || `Entity ${entityUid}`;
-        const relationName = nameMap.get(relationUid) || `relation ${relationUid}`;
+        const entityName = tuple[2] || nameMap.get(entityUid) || `Entity ${entityUid}`;
+        const relationName = tuple[3] || nameMap.get(relationUid) || `relation ${relationUid}`;
         facts.push({
           lh_object_uid: occurrenceUid,
           lh_object_name: model.name,
