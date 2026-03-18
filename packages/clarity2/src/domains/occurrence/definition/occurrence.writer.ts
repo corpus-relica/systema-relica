@@ -260,43 +260,8 @@ export class OccurrenceWriter implements FactGenerator {
       }
     }
 
-    // Generate possible period of occurrence fact
-    const possiblePeriodUid = (model as any).possible_period_of_occurrence;
-    const possiblePeriodName = (model as any).possible_period_of_occurrence_name;
-    if (possiblePeriodUid) {
-      facts.push({
-        lh_object_uid: occurrenceUid,
-        lh_object_name: model.name,
-        rel_type_uid: OCCURRENCE_RELATION_UIDS.OCCURS_DURING_UID,
-        rel_type_name: "occurs during",
-        rh_object_uid: possiblePeriodUid,
-        rh_object_name: possiblePeriodName || nameMap.get(possiblePeriodUid) || `Entity ${possiblePeriodUid}`,
-        partial_definition: `${model.name} can occur during ${possiblePeriodName || ''}`,
-        collection_uid: collectionUid,
-        collection_name: collectionName,
-        language_uid: OCCURRENCE_DEFAULTS.LANGUAGE_UID,
-        approval_status: OCCURRENCE_DEFAULTS.APPROVAL_STATUS,
-      });
-    }
-
-    // Generate possible place of occurrence fact
-    const possiblePlaceUid = (model as any).possible_place_of_occurrence;
-    const possiblePlaceName = (model as any).possible_place_of_occurrence_name;
-    if (possiblePlaceUid) {
-      facts.push({
-        lh_object_uid: occurrenceUid,
-        lh_object_name: model.name,
-        rel_type_uid: OCCURRENCE_RELATION_UIDS.TAKES_PLACE_IN_UID,
-        rel_type_name: "takes place in",
-        rh_object_uid: possiblePlaceUid,
-        rh_object_name: possiblePlaceName || nameMap.get(possiblePlaceUid) || `Entity ${possiblePlaceUid}`,
-        partial_definition: `${model.name} can take place in ${possiblePlaceName || ''}`,
-        collection_uid: collectionUid,
-        collection_name: collectionName,
-        language_uid: OCCURRENCE_DEFAULTS.LANGUAGE_UID,
-        approval_status: OCCURRENCE_DEFAULTS.APPROVAL_STATUS,
-      });
-    }
+    // Note: period/place of occurrence are instance-level relations (4872/5082),
+    // not applicable to kind-of-occurrence. See individual-occurrence path.
 
     // Generate alternative name facts
     facts.push(...this.generateAlternativeNameFacts(model, collectionUid, collectionName));
@@ -526,11 +491,6 @@ export class OccurrenceWriter implements FactGenerator {
           }
         }
       }
-      // Collect from period/place
-      const periodUid = (kindModel as any).possible_period_of_occurrence;
-      if (typeof periodUid === "number") uids.push(periodUid);
-      const placeUid = (kindModel as any).possible_place_of_occurrence;
-      if (typeof placeUid === "number") uids.push(placeUid);
     } else if (model.nature === "individual") {
       const individualModel = model as IndividualOccurrence;
       // Collect from classifiers
