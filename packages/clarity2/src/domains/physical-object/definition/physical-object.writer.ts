@@ -652,7 +652,7 @@ export class PhysicalObjectWriter implements FactGenerator {
           facts.push({
             lh_object_uid: individualModel.uid,
             lh_object_name: individualModel.name,
-            rel_type_uid: PHYSICAL_OBJECT_RELATION_UIDS.INVOLVEMENT_UID,
+            rel_type_uid: PHYSICAL_OBJECT_RELATION_UIDS.IS_INVOLVED_IN_UID,
             rel_type_name: "is involved in",
             rh_object_uid: invUid,
             rh_object_name: invName,
