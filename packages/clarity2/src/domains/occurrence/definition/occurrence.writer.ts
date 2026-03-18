@@ -208,6 +208,7 @@ export class OccurrenceWriter implements FactGenerator {
 
     // Generate defining involvement facts
     // Storage format: [[[entityUid, relationUid, entityName, relationName], ...], ...] (groups of pairs)
+    // Entity is lh_object (the involved thing), occurrence is rh_object (what it's involved in)
     const defInvolvements = (model as any).defining_involvements || [];
     for (const group of defInvolvements) {
       if (!Array.isArray(group)) continue;
@@ -218,13 +219,13 @@ export class OccurrenceWriter implements FactGenerator {
         const entityName = tuple[2] || nameMap.get(entityUid) || `Entity ${entityUid}`;
         const relationName = tuple[3] || nameMap.get(relationUid) || `relation ${relationUid}`;
         facts.push({
-          lh_object_uid: occurrenceUid,
-          lh_object_name: model.name,
+          lh_object_uid: entityUid,
+          lh_object_name: entityName,
           rel_type_uid: relationUid,
           rel_type_name: relationName,
-          rh_object_uid: entityUid,
-          rh_object_name: entityName,
-          partial_definition: `${model.name} ${relationName} ${entityName}`,
+          rh_object_uid: occurrenceUid,
+          rh_object_name: model.name,
+          partial_definition: `${entityName} ${relationName} ${model.name}`,
           collection_uid: collectionUid,
           collection_name: collectionName,
           language_uid: OCCURRENCE_DEFAULTS.LANGUAGE_UID,
@@ -244,13 +245,13 @@ export class OccurrenceWriter implements FactGenerator {
         const entityName = tuple[2] || nameMap.get(entityUid) || `Entity ${entityUid}`;
         const relationName = tuple[3] || nameMap.get(relationUid) || `relation ${relationUid}`;
         facts.push({
-          lh_object_uid: occurrenceUid,
-          lh_object_name: model.name,
+          lh_object_uid: entityUid,
+          lh_object_name: entityName,
           rel_type_uid: relationUid,
           rel_type_name: relationName,
-          rh_object_uid: entityUid,
-          rh_object_name: entityName,
-          partial_definition: `${model.name} ${relationName} ${entityName}`,
+          rh_object_uid: occurrenceUid,
+          rh_object_name: model.name,
+          partial_definition: `${entityName} ${relationName} ${model.name}`,
           collection_uid: collectionUid,
           collection_name: collectionName,
           language_uid: OCCURRENCE_DEFAULTS.LANGUAGE_UID,
