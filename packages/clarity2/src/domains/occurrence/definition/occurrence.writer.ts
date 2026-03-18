@@ -207,49 +207,56 @@ export class OccurrenceWriter implements FactGenerator {
     }
 
     // Generate defining involvement facts
+    // Storage format: [[[entityUid, relationUid], ...], ...] (groups of pairs)
     const defInvolvements = (model as any).defining_involvements || [];
-    for (const tuple of defInvolvements) {
-      if (!Array.isArray(tuple) || !tuple[0] || !tuple[1]) continue;
-      const entityUid = tuple[0];
-      const relationUid = tuple[1];
-      const entityName = nameMap.get(entityUid) || `Entity ${entityUid}`;
-      const relationName = nameMap.get(relationUid) || `relation ${relationUid}`;
-      facts.push({
-        lh_object_uid: occurrenceUid,
-        lh_object_name: model.name,
-        rel_type_uid: relationUid,
-        rel_type_name: relationName,
-        rh_object_uid: entityUid,
-        rh_object_name: entityName,
-        partial_definition: `${model.name} ${relationName} ${entityName}`,
-        collection_uid: collectionUid,
-        collection_name: collectionName,
-        language_uid: OCCURRENCE_DEFAULTS.LANGUAGE_UID,
-        approval_status: OCCURRENCE_DEFAULTS.APPROVAL_STATUS,
-      });
+    for (const group of defInvolvements) {
+      if (!Array.isArray(group)) continue;
+      for (const tuple of group) {
+        if (!Array.isArray(tuple) || !tuple[0] || !tuple[1]) continue;
+        const entityUid = tuple[0];
+        const relationUid = tuple[1];
+        const entityName = nameMap.get(entityUid) || `Entity ${entityUid}`;
+        const relationName = nameMap.get(relationUid) || `relation ${relationUid}`;
+        facts.push({
+          lh_object_uid: occurrenceUid,
+          lh_object_name: model.name,
+          rel_type_uid: relationUid,
+          rel_type_name: relationName,
+          rh_object_uid: entityUid,
+          rh_object_name: entityName,
+          partial_definition: `${model.name} ${relationName} ${entityName}`,
+          collection_uid: collectionUid,
+          collection_name: collectionName,
+          language_uid: OCCURRENCE_DEFAULTS.LANGUAGE_UID,
+          approval_status: OCCURRENCE_DEFAULTS.APPROVAL_STATUS,
+        });
+      }
     }
 
     // Generate possible involvement facts
     const posInvolvements = (model as any).possible_involvements || [];
-    for (const tuple of posInvolvements) {
-      if (!Array.isArray(tuple) || !tuple[0] || !tuple[1]) continue;
-      const entityUid = tuple[0];
-      const relationUid = tuple[1];
-      const entityName = nameMap.get(entityUid) || `Entity ${entityUid}`;
-      const relationName = nameMap.get(relationUid) || `relation ${relationUid}`;
-      facts.push({
-        lh_object_uid: occurrenceUid,
-        lh_object_name: model.name,
-        rel_type_uid: relationUid,
-        rel_type_name: relationName,
-        rh_object_uid: entityUid,
-        rh_object_name: entityName,
-        partial_definition: `${model.name} ${relationName} ${entityName}`,
-        collection_uid: collectionUid,
-        collection_name: collectionName,
-        language_uid: OCCURRENCE_DEFAULTS.LANGUAGE_UID,
-        approval_status: OCCURRENCE_DEFAULTS.APPROVAL_STATUS,
-      });
+    for (const group of posInvolvements) {
+      if (!Array.isArray(group)) continue;
+      for (const tuple of group) {
+        if (!Array.isArray(tuple) || !tuple[0] || !tuple[1]) continue;
+        const entityUid = tuple[0];
+        const relationUid = tuple[1];
+        const entityName = nameMap.get(entityUid) || `Entity ${entityUid}`;
+        const relationName = nameMap.get(relationUid) || `relation ${relationUid}`;
+        facts.push({
+          lh_object_uid: occurrenceUid,
+          lh_object_name: model.name,
+          rel_type_uid: relationUid,
+          rel_type_name: relationName,
+          rh_object_uid: entityUid,
+          rh_object_name: entityName,
+          partial_definition: `${model.name} ${relationName} ${entityName}`,
+          collection_uid: collectionUid,
+          collection_name: collectionName,
+          language_uid: OCCURRENCE_DEFAULTS.LANGUAGE_UID,
+          approval_status: OCCURRENCE_DEFAULTS.APPROVAL_STATUS,
+        });
+      }
     }
 
     // Generate possible period of occurrence fact
@@ -498,18 +505,24 @@ export class OccurrenceWriter implements FactGenerator {
       }
       // Collect from defining involvements
       const defInv = (kindModel as any).defining_involvements || [];
-      for (const tuple of defInv) {
-        if (Array.isArray(tuple)) {
-          if (typeof tuple[0] === "number") uids.push(tuple[0]);
-          if (typeof tuple[1] === "number") uids.push(tuple[1]);
+      for (const group of defInv) {
+        if (!Array.isArray(group)) continue;
+        for (const tuple of group) {
+          if (Array.isArray(tuple)) {
+            if (typeof tuple[0] === "number") uids.push(tuple[0]);
+            if (typeof tuple[1] === "number") uids.push(tuple[1]);
+          }
         }
       }
       // Collect from possible involvements
       const posInv = (kindModel as any).possible_involvements || [];
-      for (const tuple of posInv) {
-        if (Array.isArray(tuple)) {
-          if (typeof tuple[0] === "number") uids.push(tuple[0]);
-          if (typeof tuple[1] === "number") uids.push(tuple[1]);
+      for (const group of posInv) {
+        if (!Array.isArray(group)) continue;
+        for (const tuple of group) {
+          if (Array.isArray(tuple)) {
+            if (typeof tuple[0] === "number") uids.push(tuple[0]);
+            if (typeof tuple[1] === "number") uids.push(tuple[1]);
+          }
         }
       }
       // Collect from period/place
