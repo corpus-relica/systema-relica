@@ -206,20 +206,22 @@ export class OccurrenceWriter implements FactGenerator {
       });
     }
 
-    // Generate defining involvement facts (requires a role)
+    // Generate defining involvement facts
     const defInvolvements = (model as any).defining_involvements || [];
     for (const tuple of defInvolvements) {
-      if (!Array.isArray(tuple) || !tuple[0]) continue;
+      if (!Array.isArray(tuple) || !tuple[0] || !tuple[1]) continue;
       const entityUid = tuple[0];
+      const relationUid = tuple[1];
       const entityName = nameMap.get(entityUid) || `Entity ${entityUid}`;
+      const relationName = nameMap.get(relationUid) || `relation ${relationUid}`;
       facts.push({
         lh_object_uid: occurrenceUid,
         lh_object_name: model.name,
-        rel_type_uid: OCCURRENCE_RELATION_UIDS.REQUIRES_ROLE_1_AS_A_UID,
-        rel_type_name: "requires a role-1 as a",
+        rel_type_uid: relationUid,
+        rel_type_name: relationName,
         rh_object_uid: entityUid,
         rh_object_name: entityName,
-        partial_definition: `${model.name} requires a role-1 as a ${entityName}`,
+        partial_definition: `${model.name} ${relationName} ${entityName}`,
         collection_uid: collectionUid,
         collection_name: collectionName,
         language_uid: OCCURRENCE_DEFAULTS.LANGUAGE_UID,
@@ -227,20 +229,22 @@ export class OccurrenceWriter implements FactGenerator {
       });
     }
 
-    // Generate possible involvement facts (can by definition have a role)
+    // Generate possible involvement facts
     const posInvolvements = (model as any).possible_involvements || [];
     for (const tuple of posInvolvements) {
-      if (!Array.isArray(tuple) || !tuple[0]) continue;
+      if (!Array.isArray(tuple) || !tuple[0] || !tuple[1]) continue;
       const entityUid = tuple[0];
+      const relationUid = tuple[1];
       const entityName = nameMap.get(entityUid) || `Entity ${entityUid}`;
+      const relationName = nameMap.get(relationUid) || `relation ${relationUid}`;
       facts.push({
         lh_object_uid: occurrenceUid,
         lh_object_name: model.name,
-        rel_type_uid: OCCURRENCE_RELATION_UIDS.CAN_BY_DEFINITION_HAVE_ROLE_AS_A_UID,
-        rel_type_name: "can by definition have a role as a",
+        rel_type_uid: relationUid,
+        rel_type_name: relationName,
         rh_object_uid: entityUid,
         rh_object_name: entityName,
-        partial_definition: `${model.name} can by definition have a role as a ${entityName}`,
+        partial_definition: `${model.name} ${relationName} ${entityName}`,
         collection_uid: collectionUid,
         collection_name: collectionName,
         language_uid: OCCURRENCE_DEFAULTS.LANGUAGE_UID,
@@ -495,15 +499,17 @@ export class OccurrenceWriter implements FactGenerator {
       // Collect from defining involvements
       const defInv = (kindModel as any).defining_involvements || [];
       for (const tuple of defInv) {
-        if (Array.isArray(tuple) && typeof tuple[0] === "number") {
-          uids.push(tuple[0]);
+        if (Array.isArray(tuple)) {
+          if (typeof tuple[0] === "number") uids.push(tuple[0]);
+          if (typeof tuple[1] === "number") uids.push(tuple[1]);
         }
       }
       // Collect from possible involvements
       const posInv = (kindModel as any).possible_involvements || [];
       for (const tuple of posInv) {
-        if (Array.isArray(tuple) && typeof tuple[0] === "number") {
-          uids.push(tuple[0]);
+        if (Array.isArray(tuple)) {
+          if (typeof tuple[0] === "number") uids.push(tuple[0]);
+          if (typeof tuple[1] === "number") uids.push(tuple[1]);
         }
       }
       // Collect from period/place

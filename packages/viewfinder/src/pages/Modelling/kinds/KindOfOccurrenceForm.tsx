@@ -139,7 +139,7 @@ const CharacteristicSection = ({
 };
 
 interface KindOfOccurrenceFormProps {
-  handleOpen: (key: string, setFieldValue: any, filter?: number) => void;
+  handleOpen: (key: string, setFieldValue: any, filter?: number, textFilter?: string) => void;
   handleClose: (res: any) => void;
   collection: { uid: number; name: string };
 }
@@ -538,7 +538,8 @@ const KindOfOccurrenceForm: React.FC<KindOfOccurrenceFormProps> = ({
                                         handlePreviewUpdate({ ...values, defining_involvements: newStorage });
                                       }
                                     },
-                                    2850 // relation
+                                    4648, // conceptual involvement in an occurrence
+                                    "by definition"
                                   );
                                 }}
                                 entityLabel="What"
@@ -602,7 +603,8 @@ const KindOfOccurrenceForm: React.FC<KindOfOccurrenceFormProps> = ({
                                       handlePreviewUpdate({ ...values, possible_involvements: newStorage });
                                     }
                                   },
-                                  2850 // relation
+                                  4648, // conceptual involvement in an occurrence
+                                  "conceptual involvement"
                                 );
                               }}
                               entityLabel="What"
