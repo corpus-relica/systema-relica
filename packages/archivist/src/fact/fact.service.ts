@@ -721,6 +721,22 @@ export class FactService {
       }
     }
 
+    // Handle rel_type_name resolution
+    if (finalFact.rel_type_uid && finalFact.rel_type_uid > 99 && !finalFact.rel_type_name) {
+      try {
+        const names = await this.gellishBaseService.getNames(
+          finalFact.rel_type_uid,
+        );
+        if (names && names.length > 0) {
+          finalFact.rel_type_name = names[0];
+        }
+      } catch (error) {
+        this.logger.warn(
+          `Failed to resolve rel_type_name for rel_type_uid ${finalFact.rel_type_uid}: ${error.message}`,
+        );
+      }
+    }
+
     // Handle temp UIDs (0-100)
     if (
       parseInt(fact.lh_object_uid) >= 0 &&
