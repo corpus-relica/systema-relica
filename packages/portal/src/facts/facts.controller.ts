@@ -319,10 +319,17 @@ export class FactsController {
         throw new BadRequestException("Valid model data is required");
       }
 
-      console.log(`Previewing model for user:`, user?.userId || "anonymous");
-      console.log(`Facts to submit:`, JSON.stringify(facts, null, 2));
+      console.log(`Submitting batch for user:`, user?.userId || "anonymous");
 
-      const result = await this.archivistClient.submitFactBatch(facts);
+      // Inject author from authenticated user into each fact if not explicitly set
+      const enrichedFacts = Array.isArray(facts)
+        ? facts.map((fact: any) => ({
+            ...fact,
+            author: fact.author || user?.email || null,
+          }))
+        : facts;
+
+      const result = await this.archivistClient.submitFactBatch(enrichedFacts);
 
       // return {
       //   success: true,
@@ -577,6 +584,11 @@ export class FactsController {
         throw new BadRequestException(
           "lh_object_uid, rel_type_uid, and rh_object_uid are required",
         );
+      }
+
+      // Inject author from authenticated user if not explicitly provided
+      if (!additionalFields.author && user?.email) {
+        additionalFields.author = user.email;
       }
 
       const result = await this.archivistClient.relateByTriple(
