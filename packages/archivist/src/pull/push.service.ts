@@ -442,6 +442,29 @@ export class PushService {
       }
     }
 
+    // Batch resolve rel_type_name for all facts with missing relation type names
+    const relTypeUidsToResolve = new Set<number>();
+    for (const fact of facts) {
+      if (fact.rel_type_uid >= 100 && !fact.rel_type_name) {
+        relTypeUidsToResolve.add(fact.rel_type_uid);
+      }
+    }
+
+    if (relTypeUidsToResolve.size > 0) {
+      const resolvedRelTypeNames = await this.batchResolveEntityNames(
+        Array.from(relTypeUidsToResolve),
+      );
+
+      for (const fact of facts) {
+        if (fact.rel_type_uid >= 100 && !fact.rel_type_name) {
+          const name = resolvedRelTypeNames.get(fact.rel_type_uid);
+          if (name) {
+            fact.rel_type_name = name;
+          }
+        }
+      }
+    }
+
     // Collapse drafts with same fact_uid
     const collapsedFacts = this.collapseDrafts(facts);
 
