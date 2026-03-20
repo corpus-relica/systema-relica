@@ -793,8 +793,8 @@ export class FactService {
       finalFact.uom_name || '',
       finalFact.remarks || '',
       finalFact.successor_uid || null,
-      finalFact.effective_from || '',
-      finalFact.latest_update || '',
+      finalFact.effective_from || new Date().toISOString(),
+      finalFact.latest_update || new Date().toISOString(),
       finalFact.validity_context_uid || null,
       finalFact.validity_context_name || '',
       finalFact.intention || '',
@@ -902,17 +902,19 @@ export class FactService {
           collection_uid, collection_name,
           language_uid, language,
           approval_status, author, reference,
+          effective_from, latest_update,
           created_at, updated_at
         ) VALUES ${factsWithCollectionNames
           .map((_, index) => {
-            const base = index * 18;
-            return `($${base + 1}, $${base + 2}, $${base + 3}, $${base + 4}, $${base + 5}, $${base + 6}, $${base + 7}, $${base + 8}, $${base + 9}, $${base + 10}, $${base + 11}, $${base + 12}, $${base + 13}, $${base + 14}, $${base + 15}, $${base + 16}, $${base + 17}, $${base + 18})`;
+            const base = index * 20;
+            return `($${base + 1}, $${base + 2}, $${base + 3}, $${base + 4}, $${base + 5}, $${base + 6}, $${base + 7}, $${base + 8}, $${base + 9}, $${base + 10}, $${base + 11}, $${base + 12}, $${base + 13}, $${base + 14}, $${base + 15}, $${base + 16}, $${base + 17}, $${base + 18}, $${base + 19}, $${base + 20})`;
           })
           .join(', ')}
         RETURNING *
       `;
 
       // Flatten all parameters into a single array
+      const now = new Date().toISOString();
       const params = factsWithCollectionNames.flatMap((fact) => [
         fact.fact_uid,
         fact.lh_object_uid,
@@ -930,8 +932,10 @@ export class FactService {
         fact.approval_status,
         fact.author,
         fact.reference,
-        new Date().toISOString(),
-        new Date().toISOString(),
+        fact.effective_from || now,
+        fact.latest_update || now,
+        now,
+        now,
       ]);
 
       const result = await client.query(insertQuery, params);
@@ -1431,6 +1435,14 @@ export class FactService {
       intention: '',
       ...additionalFields, // Client-provided values override defaults
     };
+
+    // Ensure timestamps default to current ISO date when not provided or empty
+    if (!finalFact.effective_from) {
+      finalFact.effective_from = new Date().toISOString();
+    }
+    if (!finalFact.latest_update) {
+      finalFact.latest_update = new Date().toISOString();
+    }
 
     // Create the fact with PostgreSQL
     const params = [
