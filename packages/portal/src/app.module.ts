@@ -14,6 +14,7 @@ import { PrismModule } from "./prism/prism.module";
 import { QueryModule } from "./query/query.module";
 import { SearchModule } from "./search/search.module";
 import { SystemModule } from "./system/system.module";
+import { MethodModule } from "./method/method.module";
 import { AuthGuard } from "./shared/guards/auth.guard";
 
 @Module({
@@ -29,6 +30,7 @@ import { AuthGuard } from "./shared/guards/auth.guard";
     EnvironmentModule,
     FactsModule,
     KindsModule,
+    MethodModule,
     ModelModule,
     PrismModule,
     QueryModule,
