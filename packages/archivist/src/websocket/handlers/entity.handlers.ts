@@ -8,6 +8,7 @@ import { Socket } from 'socket.io';
 import {
   EntityActions,
   EntityBatchResolveMessage,
+  EntityCategoryMessage,
   EntityCollectionCreateMessage,
   EntityCollectionUpdateMessage,
   EntityCollectionDeleteMessage,
@@ -44,22 +45,32 @@ export class EntityHandlers {
       throw new Error('All UIDs must be valid numbers');
     }
 
-    const result = await this.gellishBaseService.getEntities(data.uids);
-    this.logger.log(`✅ Successfully resolved ${result.length} entities`);
+    const visibleCollections = data.visibleCollections || [];
+    const result = await this.gellishBaseService.getEntities(
+      data.uids,
+      visibleCollections,
+    );
+    this.logger.log(
+      `✅ Successfully resolved ${result ? result.length : 0} entities`,
+    );
 
     return result;
   }
 
   @SubscribeMessage(EntityActions.CATEGORY_GET)
   async handleEntityCategoryGet(
-    @MessageBody() data: { uid: number },
+    @MessageBody() data: EntityCategoryMessage,
     @ConnectedSocket() client: Socket,
   ) {
     if (!data.uid || typeof data.uid !== 'number') {
       throw new Error('Valid UID is required');
     }
 
-    return await this.gellishBaseService.getCategory(data.uid);
+    const visibleCollections = data.visibleCollections || [];
+    return await this.gellishBaseService.getCategory(
+      data.uid,
+      visibleCollections,
+    );
   }
 
   @SubscribeMessage(EntityActions.TYPE_GET)

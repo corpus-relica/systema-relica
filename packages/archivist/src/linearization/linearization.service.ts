@@ -26,11 +26,14 @@ export class LinearizationService {
    * Calculate specialization hierarchy using PostgreSQL
    * Returns facts that form the specialization path from an entity to 730000
    */
-  async calculateSpecializationHierarchy(uid: number) {
+  async calculateSpecializationHierarchy(
+    uid: number,
+    visibleCollections: number[] | null = null,
+  ) {
     try {
       const result = await this.graphService.execQuery(
         specializationHierarchyInline,
-        [uid, [1146, 1726]], // PostgreSQL uses positional params
+        [uid, [1146, 1726], visibleCollections], // PostgreSQL uses positional params
       );
 
       // Return the facts directly - no path object processing needed
@@ -45,8 +48,17 @@ export class LinearizationService {
    * Calculate lineage using C3 linearization algorithm
    * Much simpler without Neo4j path processing
    */
-  async calculateLineage(uid: number) {
-    const result = await this.calculateSpecializationHierarchy(uid);
+  async calculateLineage(
+    uid: number,
+    visibleCollections: number[] | null = null,
+  ) {
+    if (visibleCollections !== null && visibleCollections.length === 0)
+      return [];
+
+    const result = await this.calculateSpecializationHierarchy(
+      uid,
+      visibleCollections,
+    );
 
     if (result.length === 0) {
       return [];

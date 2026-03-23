@@ -198,8 +198,11 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     return this.sendRequestMessage(FactActions.GET_DEFINITIVE, payload);
   }
 
-  async getCategory(uid: number): Promise<any> {
-    const payload = { uid };
+  async getCategory(
+    uid: number,
+    visibleCollections?: number[],
+  ): Promise<any> {
+    const payload = { uid, visibleCollections };
     return this.sendRequestMessage(EntityActions.CATEGORY_GET, payload);
   }
 

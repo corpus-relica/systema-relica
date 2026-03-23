@@ -255,7 +255,10 @@ export class FactService {
   getFactsAboutKind = async (uid: number, visibleCollections: number[]) => {
     if (uid === 730000) return {};
 
-    const category = await this.gellishBaseService.getCategory(uid);
+    const category = await this.gellishBaseService.getCategory(
+      uid,
+      visibleCollections,
+    );
     const specH = await this.gellishBaseService.getSpecializationHierarchy(
       uid,
       visibleCollections,

@@ -16,7 +16,11 @@ export class KindsService {
     sortOrder: string,
     skip: number,
     pageSize: number,
+    visibleCollections: number[] | null = null,
   ) {
+    if (visibleCollections !== null && visibleCollections.length === 0)
+      return { data: [], total: 0 };
+
     // Build dynamic ORDER BY clause based on sortField and sortOrder
     const orderByClause = this.buildOrderByClause(sortField, sortOrder);
 
@@ -39,19 +43,27 @@ export class KindsService {
         uom_name
       FROM facts
       WHERE rel_type_uid IN (1146, 1726)
+      AND ($3::bigint[] IS NULL OR collection_uid = ANY($3::bigint[]) OR collection_uid IS NULL)
       ${orderByClause}
       LIMIT $1 OFFSET $2
     `;
 
-    const result = await this.graphService.execQuery(query, [pageSize, skip]);
+    const result = await this.graphService.execQuery(query, [
+      pageSize,
+      skip,
+      visibleCollections,
+    ]);
 
     // Count total kinds
     const countQuery = `
       SELECT COUNT(*) as total FROM facts
       WHERE rel_type_uid IN (1146, 1726)
+      AND ($1::bigint[] IS NULL OR collection_uid = ANY($1::bigint[]) OR collection_uid IS NULL)
     `;
 
-    const totalResult = await this.graphService.execQuery(countQuery, []);
+    const totalResult = await this.graphService.execQuery(countQuery, [
+      visibleCollections,
+    ]);
     const total = totalResult[0]?.total || 0;
 
     // Transform results to standard format
