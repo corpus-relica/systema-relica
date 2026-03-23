@@ -22,6 +22,7 @@ import { ArchivistSocketClient } from "@relica/websocket-clients";
 import { FactsService } from "./facts.service";
 import { User } from "../shared/decorators/user.decorator";
 import { CollectionScopeInterceptor } from "../shared/interceptors/collection-scope.interceptor";
+import { CollectionScopeService } from "../shared/services/collection-scope.service";
 import { AuthenticatedRequest } from "../shared/middleware/auth.middleware";
 
 @ApiTags("Facts")
@@ -30,6 +31,7 @@ export class FactsController {
   constructor(
     private readonly factsService: FactsService,
     private readonly archivistClient: ArchivistSocketClient,
+    private readonly collectionScopeService: CollectionScopeService,
   ) {}
 
   @Get("classified")
@@ -311,15 +313,29 @@ export class FactsController {
     status: 500,
     description: "Internal server error",
   })
-  async submitBatch(@User() user: any, @Body() body: { facts: any }) {
+  @UseInterceptors(CollectionScopeInterceptor)
+  async submitBatch(
+    @User() user: AuthenticatedRequest["user"],
+    @Body() body: { facts: any },
+  ) {
     try {
-      console.log("SUBMIT FACT BATCH:", body);
       const facts = body?.facts;
       if (!facts || typeof facts !== "object") {
         throw new BadRequestException("Valid model data is required");
       }
 
-      console.log(`Submitting batch for user:`, user?.userId || "anonymous");
+      // Enforce collection access on each fact in the batch
+      const visibleCollections = user?.visibleCollections || [];
+      const defaultCollectionId = user?.defaultCollectionId ?? null;
+      if (Array.isArray(facts)) {
+        for (const fact of facts) {
+          this.collectionScopeService.enforceWriteAccess(
+            fact,
+            visibleCollections,
+            defaultCollectionId,
+          );
+        }
+      }
 
       // Inject author from authenticated user into each fact if not explicitly set
       const enrichedFacts = Array.isArray(facts)
@@ -562,8 +578,9 @@ export class FactsController {
     status: 500,
     description: "Failed to create relationship fact",
   })
+  @UseInterceptors(CollectionScopeInterceptor)
   async relateFacts(
-    @User() user: any,
+    @User() user: AuthenticatedRequest["user"],
     @Body()
     body: {
       lh_object_uid: number;
@@ -585,6 +602,15 @@ export class FactsController {
           "lh_object_uid, rel_type_uid, and rh_object_uid are required",
         );
       }
+
+      // Enforce collection access on the relation fact
+      const visibleCollections = user?.visibleCollections || [];
+      const defaultCollectionId = user?.defaultCollectionId ?? null;
+      this.collectionScopeService.enforceWriteAccess(
+        body,
+        visibleCollections,
+        defaultCollectionId,
+      );
 
       // Inject author from authenticated user if not explicitly provided
       if (!additionalFields.author && user?.email) {
@@ -670,8 +696,9 @@ export class FactsController {
     status: 500,
     description: "Failed to delete relationship fact",
   })
+  @UseInterceptors(CollectionScopeInterceptor)
   async unrelateFacts(
-    @User() user: any,
+    @User() user: AuthenticatedRequest["user"],
     @Body()
     body: {
       lh_object_uid: number;

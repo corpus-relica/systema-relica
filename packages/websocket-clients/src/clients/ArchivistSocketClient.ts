@@ -648,8 +648,9 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     methodName: string,
     params: Record<string, unknown>,
     visibleCollections: number[],
+    defaultCollectionId?: number | null,
   ): Promise<any> {
-    const payload = { entityUid, methodName, params, visibleCollections };
+    const payload = { entityUid, methodName, params, visibleCollections, defaultCollectionId };
     return this.sendRequestMessage(MethodActions.INVOKE, payload);
   }
 
