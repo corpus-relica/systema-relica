@@ -15,6 +15,7 @@ import {
   LineageActions,
   PullActions,
   PushActions,
+  MethodActions,
 } from "@relica/websocket-contracts";
 
 @Injectable()
@@ -636,5 +637,36 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
       rh_object_uid
     };
     return this.sendRequestMessage(FactActions.UNRELATE_BY_TRIPLE, payload);
+  }
+
+  // =====================================================
+  // METHOD RUNTIME OPERATIONS
+  // =====================================================
+
+  async invokeMethod(
+    entityUid: number,
+    methodName: string,
+    params: Record<string, unknown>,
+    visibleCollections: number[],
+  ): Promise<any> {
+    const payload = { entityUid, methodName, params, visibleCollections };
+    return this.sendRequestMessage(MethodActions.INVOKE, payload);
+  }
+
+  async listMethods(
+    entityUid: number,
+    visibleCollections: number[],
+  ): Promise<any> {
+    const payload = { entityUid, visibleCollections };
+    return this.sendRequestMessage(MethodActions.LIST, payload);
+  }
+
+  async resolveMethod(
+    entityUid: number,
+    methodName: string,
+    visibleCollections: number[],
+  ): Promise<any> {
+    const payload = { entityUid, methodName, visibleCollections };
+    return this.sendRequestMessage(MethodActions.RESOLVE, payload);
   }
 }
