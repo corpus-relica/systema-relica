@@ -590,20 +590,14 @@ export class FactsController {
     },
   ) {
     try {
-      const {
-        lh_object_uid,
-        rel_type_uid,
-        rh_object_uid,
-        ...additionalFields
-      } = body;
-
-      if (!lh_object_uid || !rel_type_uid || !rh_object_uid) {
+      if (!body.lh_object_uid || !body.rel_type_uid || !body.rh_object_uid) {
         throw new BadRequestException(
           "lh_object_uid, rel_type_uid, and rh_object_uid are required",
         );
       }
 
-      // Enforce collection access on the relation fact
+      // Enforce collection access BEFORE destructuring so collection_uid
+      // stamped by enforceWriteAccess is included in additionalFields.
       const visibleCollections = user?.visibleCollections || [];
       const defaultCollectionId = user?.defaultCollectionId ?? null;
       this.collectionScopeService.enforceWriteAccess(
@@ -611,6 +605,13 @@ export class FactsController {
         visibleCollections,
         defaultCollectionId,
       );
+
+      const {
+        lh_object_uid,
+        rel_type_uid,
+        rh_object_uid,
+        ...additionalFields
+      } = body;
 
       // Inject author from authenticated user if not explicitly provided
       if (!additionalFields.author && user?.email) {
