@@ -1460,6 +1460,16 @@ export class FactService {
       ...additionalFields, // Client-provided values override defaults
     };
 
+    // Resolve collection_name from collection_uid when missing
+    if (finalFact.collection_uid && !finalFact.collection_name) {
+      const collNames = await this.gellishBaseService.getNames(
+        Number(finalFact.collection_uid),
+      );
+      if (collNames.length > 0) {
+        finalFact.collection_name = collNames[0];
+      }
+    }
+
     // Ensure timestamps default to current ISO date when not provided or empty
     if (!finalFact.effective_from) {
       finalFact.effective_from = new Date().toISOString();
