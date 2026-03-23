@@ -12,6 +12,7 @@ import {
   FactActions,
   KindActions,
   LineageActions,
+  MethodActions,
   QueryActions,
   SearchActions,
   SpecializationActions,
@@ -30,6 +31,7 @@ import { SpecializationHandlers } from './handlers/specialization.handlers';
 import { PullHandlers } from './handlers/pull.handlers';
 import { ConceptHandlers } from './handlers/concept.handlers';
 import { UIDHandlers } from './handlers/uid.handlers';
+import { MethodHandlers } from './handlers/method.handlers';
 
 @WebSocketGateway(BaseGateway.createGatewayConfig())
 export class ArchivistGateway extends BaseGateway {
@@ -47,6 +49,7 @@ export class ArchivistGateway extends BaseGateway {
     private readonly conceptHandlers: ConceptHandlers,
     private readonly pullHandlers: PullHandlers,
     private readonly uidHandlers: UIDHandlers,
+    private readonly methodHandlers: MethodHandlers,
   ) {
     super('Archivist');
   }
@@ -958,6 +961,46 @@ export class ArchivistGateway extends BaseGateway {
     return this.handleMessage(
       (payload) =>
         this.uidHandlers.handleCalibrateTempUIDCounters(payload, client),
+      message,
+      client,
+    );
+  }
+
+  // =====================================================
+  // METHOD RUNTIME
+  // =====================================================
+
+  @SubscribeMessage(MethodActions.INVOKE)
+  async handleMethodInvoke(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) => this.methodHandlers.handleMethodInvoke(payload, client),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(MethodActions.LIST)
+  async handleMethodList(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) => this.methodHandlers.handleMethodList(payload, client),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(MethodActions.RESOLVE)
+  async handleMethodResolve(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) => this.methodHandlers.handleMethodResolve(payload, client),
       message,
       client,
     );

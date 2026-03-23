@@ -12,6 +12,7 @@ import { LineageHandlers } from './handlers/lineage.handlers';
 import { EntityHandlers } from './handlers/entity.handlers';
 import { SpecializationHandlers } from './handlers/specialization.handlers';
 import { PullHandlers } from './handlers/pull.handlers';
+import { MethodHandlers } from './handlers/method.handlers';
 
 // Import domain modules
 import { UIDModule } from '../uid/uid.module';
@@ -24,6 +25,7 @@ import { CoreModule } from '../core/core.module';
 // BasisModule temporarily disabled - requires Neo4j migration to PostgreSQL
 // import { BasisModule } from '../basis/basis.module';
 import { PullModule } from '../pull/pull.module';
+import { MethodRuntimeModule } from '../method-runtime/method-runtime.module';
 
 @Module({
   imports: [
@@ -39,6 +41,7 @@ import { PullModule } from '../pull/pull.module';
     CoreModule,
     // BasisModule, // Disabled - requires PostgreSQL migration
     PullModule,
+    MethodRuntimeModule,
   ],
   providers: [
     // Main gateway
@@ -57,6 +60,7 @@ import { PullModule } from '../pull/pull.module';
     EntityHandlers,
     SpecializationHandlers,
     PullHandlers,
+    MethodHandlers,
   ],
   exports: [ArchivistGateway],
 })

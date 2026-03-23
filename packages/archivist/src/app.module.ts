@@ -18,6 +18,7 @@ import { QueryModule } from './query/query.module';
 import { KindModule } from './kind/kind.module';
 import { CoreModule } from './core/core.module';
 import { PullModule } from './pull/pull.module';
+import { MethodRuntimeModule } from './method-runtime/method-runtime.module';
 
 @Module({
   imports: [
@@ -56,6 +57,7 @@ import { PullModule } from './pull/pull.module';
     KindModule,
     CoreModule,
     PullModule,
+    MethodRuntimeModule,
 
     // WebSocket module imports all domain modules
     WebSocketModule,
