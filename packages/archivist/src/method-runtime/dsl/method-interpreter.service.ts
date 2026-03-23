@@ -3,7 +3,6 @@ import {
   MethodContext,
   MethodResult,
   DSLBinding,
-  DSLStep,
 } from '../method-runtime.types';
 import { parseMethodDSL } from './method-dsl-parser';
 
@@ -136,6 +135,13 @@ export class MethodInterpreterService {
     for (const binding of bindings) {
       if (binding.type === 'ref') {
         const uid = this.resolveVar(binding.uidVar, params, ctx);
+
+        // Optional binding: skip if param is absent
+        if (uid === undefined && binding.optional) {
+          // Don't add to refs — absence signals "skipped"
+          continue;
+        }
+
         if (typeof uid !== 'number') {
           throw new Error(
             `Expected numeric UID for ${binding.uidVar}, got ${typeof uid}: ${uid}`,

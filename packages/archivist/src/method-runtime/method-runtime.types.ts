@@ -44,7 +44,7 @@ export interface MethodDefinition {
 
 /** A let binding: reference to existing entity, new entity, or find-or-create. */
 export type DSLBinding =
-  | { type: 'ref'; name: string; uidVar: string; nameVar: string }
+  | { type: 'ref'; name: string; uidVar: string; nameVar: string; optional?: boolean }
   | { type: 'new'; name: string; nameExpr: string; tempUid: number }
   | { type: 'findOrNew'; name: string; nameExpr: string; classifyRelUid: number; classifyVar: string; tempUid: number };
 

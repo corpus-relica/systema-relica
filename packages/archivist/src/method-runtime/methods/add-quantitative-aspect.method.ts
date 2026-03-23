@@ -34,7 +34,7 @@ let $value = findOrNew($valueStr, 1726, $scalarKind)
 let $entityRef = $entityUid.$entityName
 let $aspectKindRef = $aspectKindUid.$aspectKindName
 let $scalarKindRef = $scalarKind.$scalarKindName
-let $uomRef = $unit.$unitName
+let $uomRef = $unit.$unitName?
 $aspect > 1225 > $aspectKindRef
 $value > 1726 > $scalarKindRef
 $aspect > 5025 > $value [uom=$uomRef]
