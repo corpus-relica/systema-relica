@@ -13,6 +13,8 @@ export class MethodHandlers {
   async handleMethodInvoke(data: any, client: Socket) {
     const { entityUid, methodName, params } = data;
     const visibleCollections = data.visibleCollections || [];
+    const defaultCollectionId = data.defaultCollectionId ?? null;
+    const collectionUid = data.collectionUid ?? undefined;
 
     if (!entityUid) {
       throw new Error('entityUid is required for method:invoke');
@@ -26,6 +28,8 @@ export class MethodHandlers {
       methodName,
       params || {},
       visibleCollections,
+      defaultCollectionId,
+      collectionUid,
     );
   }
 

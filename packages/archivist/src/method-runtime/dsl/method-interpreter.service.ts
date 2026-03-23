@@ -48,7 +48,7 @@ export class MethodInterpreterService {
     const refs = await this.resolveBindings(parsed.bindings, ctx);
 
     // Phase 2: Assemble all facts with temp UIDs (batch resolves them consistently)
-    const collectionUid = ctx.visibleCollections[0] ?? null;
+    const collectionUid = this.resolveCollectionUid(ctx);
 
     // Resolve all relation names in parallel
     const uniqueRelUids = [...new Set(parsed.steps.map((s) => s.relUid))];
@@ -116,6 +116,28 @@ export class MethodInterpreterService {
       createdFacts,
       entityUid: firstNewEntityUid,
     };
+  }
+
+  /**
+   * Resolve which collection_uid to stamp on created facts.
+   * Priority: explicit caller override → user's default → first visible → null.
+   * Validates the chosen collection is in the user's visible set.
+   */
+  private resolveCollectionUid(ctx: MethodContext): number | null {
+    const { collectionUid, defaultCollectionId, visibleCollections } = ctx;
+
+    const chosen: number | null | undefined =
+      collectionUid ?? defaultCollectionId ?? visibleCollections[0] ?? null;
+
+    if (chosen != null && chosen !== 0 && visibleCollections.length > 0) {
+      if (!visibleCollections.includes(chosen)) {
+        throw new Error(
+          `Collection ${chosen} is not in the set of visible collections [${visibleCollections.join(', ')}]`,
+        );
+      }
+    }
+
+    return chosen ?? null;
   }
 
   /**
