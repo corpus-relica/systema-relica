@@ -894,6 +894,8 @@ export class FactService {
       await client.query('BEGIN');
 
       // Batch insert facts using VALUES with multiple rows
+      // Matches full column set from createFact query (queries.pg.ts)
+      const COLS_PER_FACT = 34;
       const insertQuery = `
         INSERT INTO facts (
           fact_uid, lh_object_uid, rh_object_uid, rel_type_uid,
@@ -902,12 +904,20 @@ export class FactService {
           collection_uid, collection_name,
           language_uid, language,
           approval_status, author, reference,
+          sequence,
+          lh_context_uid, lh_context_name, lh_role_uid, lh_role_name, lh_cardinalities,
+          rh_role_uid, rh_role_name, rh_cardinalities,
+          uom_uid, uom_name,
+          remarks, successor_uid,
           effective_from, latest_update,
+          validity_context_uid, validity_context_name,
+          intention,
           created_at, updated_at
         ) VALUES ${factsWithCollectionNames
           .map((_, index) => {
-            const base = index * 20;
-            return `($${base + 1}, $${base + 2}, $${base + 3}, $${base + 4}, $${base + 5}, $${base + 6}, $${base + 7}, $${base + 8}, $${base + 9}, $${base + 10}, $${base + 11}, $${base + 12}, $${base + 13}, $${base + 14}, $${base + 15}, $${base + 16}, $${base + 17}, $${base + 18}, $${base + 19}, $${base + 20})`;
+            const base = index * COLS_PER_FACT;
+            const placeholders = Array.from({ length: COLS_PER_FACT }, (__, i) => `$${base + i + 1}`).join(', ');
+            return `(${placeholders}, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`;
           })
           .join(', ')}
         RETURNING *
@@ -920,22 +930,36 @@ export class FactService {
         fact.lh_object_uid,
         fact.rh_object_uid,
         fact.rel_type_uid,
-        fact.lh_object_name,
-        fact.rh_object_name,
-        fact.rel_type_name,
-        fact.partial_definition,
-        fact.full_definition,
-        fact.collection_uid,
-        fact.collection_name,
-        fact.language_uid,
-        fact.language,
-        fact.approval_status,
-        fact.author,
-        fact.reference,
+        fact.lh_object_name || '',
+        fact.rh_object_name || '',
+        fact.rel_type_name || '',
+        fact.partial_definition || '',
+        fact.full_definition || '',
+        fact.collection_uid || null,
+        fact.collection_name || '',
+        fact.language_uid || null,
+        fact.language || '',
+        fact.approval_status || 'accepted',
+        fact.author || null,
+        fact.reference || null,
+        fact.sequence || null,
+        fact.lh_context_uid || null,
+        fact.lh_context_name || '',
+        fact.lh_role_uid || null,
+        fact.lh_role_name || '',
+        fact.lh_cardinalities || '',
+        fact.rh_role_uid || null,
+        fact.rh_role_name || '',
+        fact.rh_cardinalities || '',
+        fact.uom_uid || null,
+        fact.uom_name || '',
+        fact.remarks || '',
+        fact.successor_uid || null,
         fact.effective_from || now,
         fact.latest_update || now,
-        now,
-        now,
+        fact.validity_context_uid || null,
+        fact.validity_context_name || '',
+        fact.intention || '',
       ]);
 
       const result = await client.query(insertQuery, params);

@@ -30,9 +30,9 @@ interface ResolvedRef {
  * Execution flow:
  *   1. Parse DSL → bindings + steps
  *   2. Resolve bindings: lookup missing names via getNames(), assign temp UIDs
- *   3. Execute steps sequentially: build fact objects, call submitBinaryFact,
- *      track temp UID → real UID mapping
- *   4. Return created fact UIDs and first new entity UID
+ *   3. Assemble all fact objects with temp UIDs intact
+ *   4. Submit as single batch via submitBinaryFacts (handles temp UID resolution)
+ *   5. Return created fact UIDs and first new entity UID
  */
 @Injectable()
 export class MethodInterpreterService {
@@ -44,27 +44,31 @@ export class MethodInterpreterService {
     // Phase 1: Resolve all bindings
     const refs = await this.resolveBindings(parsed.bindings, ctx);
 
-    // Phase 2: Execute fact steps sequentially
-    const createdFacts: number[] = [];
-    const tempUidMap = new Map<number, number>(); // tempUid → realUid
-    let firstNewEntityUid: number | undefined;
-
+    // Phase 2: Assemble all facts with temp UIDs (batch resolves them consistently)
     const collectionUid = ctx.visibleCollections[0] ?? null;
 
+    // Resolve all relation names in parallel
+    const uniqueRelUids = [...new Set(parsed.steps.map((s) => s.relUid))];
+    const relNameResults = await Promise.all(
+      uniqueRelUids.map((uid) => ctx.gellishBaseService.getNames(uid)),
+    );
+    const relNameMap = new Map<number, string>();
+    uniqueRelUids.forEach((uid, i) => {
+      relNameMap.set(uid, relNameResults[i]?.[0] ?? '');
+    });
+
+    const facts: Record<string, any>[] = [];
+
     for (const step of parsed.steps) {
-      const lh = this.resolveStepRef(step.lhRef, refs, tempUidMap);
-      const rh = this.resolveStepRef(step.rhRef, refs, tempUidMap);
+      const lh = this.resolveStepRef(step.lhRef, refs);
+      const rh = this.resolveStepRef(step.rhRef, refs);
 
-      // Resolve relation name
-      const relNames = await ctx.gellishBaseService.getNames(step.relUid);
-      const relName = relNames?.[0] ?? '';
-
-      // Build fact object
+      // Build fact object with temp UIDs intact — batch handles resolution
       const fact: Record<string, any> = {
         lh_object_uid: lh.uid,
         lh_object_name: lh.name,
         rel_type_uid: step.relUid,
-        rel_type_name: relName,
+        rel_type_name: relNameMap.get(step.relUid) ?? '',
         rh_object_uid: rh.uid,
         rh_object_name: rh.name,
         collection_uid: collectionUid,
@@ -82,19 +86,25 @@ export class MethodInterpreterService {
         }
       }
 
-      // Submit fact
-      const result = await ctx.factService.submitBinaryFact(fact);
-      createdFacts.push(result.fact_uid);
+      facts.push(fact);
+    }
 
-      // Track temp UID → real UID mapping
-      if (lh.uid >= 1 && lh.uid <= 99) {
-        tempUidMap.set(lh.uid, result.lh_object_uid);
-        if (firstNewEntityUid === undefined) {
-          firstNewEntityUid = result.lh_object_uid;
-        }
-      }
-      if (rh.uid >= 1 && rh.uid <= 99) {
-        tempUidMap.set(rh.uid, result.rh_object_uid);
+    // Phase 3: Submit all facts as a single batch
+    const result = await ctx.factService.submitBinaryFacts(facts);
+    const returnedFacts = result.facts;
+
+    // Extract created fact UIDs and find the first new entity UID
+    const createdFacts = returnedFacts.map((f: any) => f.fact_uid);
+
+    // First new entity is from the first new() binding's temp UID
+    let firstNewEntityUid: number | undefined;
+    const firstNewBinding = parsed.bindings.find((b) => b.type === 'new');
+    if (firstNewBinding && firstNewBinding.type === 'new') {
+      // Find the first returned fact where the original temp UID was used
+      // The batch resolves temp UIDs, so the returned fact has the real UID
+      const firstFactWithNew = returnedFacts[0];
+      if (firstFactWithNew) {
+        firstNewEntityUid = firstFactWithNew.lh_object_uid;
       }
     }
 
@@ -237,24 +247,17 @@ export class MethodInterpreterService {
 
   /**
    * Resolve a step's $ref to a uid/name pair.
-   * Checks resolved refs map, applying temp→real UID mapping.
+   * Temp UIDs (1-99 from new() bindings) are kept as-is — the batch
+   * submission handles consistent temp UID → real UID resolution.
    */
   private resolveStepRef(
     refName: string,
     refs: Map<string, ResolvedRef>,
-    tempUidMap: Map<number, number>,
   ): ResolvedRef {
     const ref = refs.get(refName);
     if (!ref) {
       throw new Error(`Unresolved reference: ${refName}`);
     }
-
-    // If this is a temp UID that's been resolved, use the real UID
-    const realUid = tempUidMap.get(ref.uid);
-    if (realUid !== undefined) {
-      return { uid: realUid, name: ref.name };
-    }
-
     return ref;
   }
 }

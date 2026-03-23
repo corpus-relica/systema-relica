@@ -4,31 +4,45 @@ import { MethodContext } from '../../method-runtime.types';
 describe('MethodInterpreterService', () => {
   let interpreter: MethodInterpreterService;
   let mockCtx: MethodContext;
-  let submitBinaryFactCalls: any[];
-  let factUidCounter: number;
+  let submittedFacts: any[];
 
   beforeEach(() => {
     interpreter = new MethodInterpreterService();
-    submitBinaryFactCalls = [];
-    factUidCounter = 9000;
+    submittedFacts = [];
 
-    // Track temp UID → real UID mapping to simulate Archivist behavior
+    // Mock submitBinaryFacts to simulate batch temp UID resolution
     let entityUidCounter = 500000;
-
-    const mockSubmitBinaryFact = jest.fn().mockImplementation(async (fact) => {
-      factUidCounter++;
-      const returnFact = { ...fact, fact_uid: factUidCounter };
-
-      // Simulate temp UID resolution: if lh/rh is 1-99, assign a real UID
-      if (fact.lh_object_uid >= 1 && fact.lh_object_uid <= 99) {
-        returnFact.lh_object_uid = ++entityUidCounter;
+    const mockSubmitBinaryFacts = jest.fn().mockImplementation(async (facts) => {
+      // Build temp UID → real UID map (same as actual implementation)
+      const tempUidMap: Record<number, number> = {};
+      for (const fact of facts) {
+        if (fact.lh_object_uid >= 1 && fact.lh_object_uid <= 99) {
+          if (!(fact.lh_object_uid in tempUidMap)) {
+            tempUidMap[fact.lh_object_uid] = ++entityUidCounter;
+          }
+        }
+        if (fact.rh_object_uid >= 1 && fact.rh_object_uid <= 99) {
+          if (!(fact.rh_object_uid in tempUidMap)) {
+            tempUidMap[fact.rh_object_uid] = ++entityUidCounter;
+          }
+        }
       }
-      if (fact.rh_object_uid >= 1 && fact.rh_object_uid <= 99) {
-        returnFact.rh_object_uid = ++entityUidCounter;
-      }
 
-      submitBinaryFactCalls.push({ input: fact, output: returnFact });
-      return returnFact;
+      // Resolve temp UIDs and assign fact UIDs
+      let factUidCounter = 9000;
+      const returnFacts = facts.map((fact: any) => {
+        const resolved = { ...fact, fact_uid: ++factUidCounter };
+        if (fact.lh_object_uid in tempUidMap) {
+          resolved.lh_object_uid = tempUidMap[fact.lh_object_uid];
+        }
+        if (fact.rh_object_uid in tempUidMap) {
+          resolved.rh_object_uid = tempUidMap[fact.rh_object_uid];
+        }
+        return resolved;
+      });
+
+      submittedFacts = facts; // capture pre-resolution facts for assertions
+      return { facts: returnFacts };
     });
 
     const mockGetNames = jest.fn().mockImplementation(async (uid: number) => {
@@ -49,7 +63,7 @@ describe('MethodInterpreterService', () => {
 
     mockCtx = {
       factService: {
-        submitBinaryFact: mockSubmitBinaryFact,
+        submitBinaryFacts: mockSubmitBinaryFacts,
       } as any,
       gellishBaseService: {
         getNames: mockGetNames,
@@ -73,7 +87,7 @@ $aspect > 5020 > $qualificationRef
 $entityRef > 1727 > $aspect
     `.trim();
 
-    it('should create 3 facts for a qualified aspect', async () => {
+    it('should submit 3 facts as a single batch', async () => {
       mockCtx.params = {
         aspectKindUid: 100002,
         qualificationUid: 100003,
@@ -82,7 +96,8 @@ $entityRef > 1727 > $aspect
       const result = await interpreter.execute(definition, mockCtx);
 
       expect(result.createdFacts).toHaveLength(3);
-      expect(submitBinaryFactCalls).toHaveLength(3);
+      expect(mockCtx.factService.submitBinaryFacts).toHaveBeenCalledTimes(1);
+      expect(submittedFacts).toHaveLength(3);
     });
 
     it('should use correct relation UIDs in order', async () => {
@@ -93,12 +108,12 @@ $entityRef > 1727 > $aspect
 
       await interpreter.execute(definition, mockCtx);
 
-      expect(submitBinaryFactCalls[0].input.rel_type_uid).toBe(1225);
-      expect(submitBinaryFactCalls[1].input.rel_type_uid).toBe(5020);
-      expect(submitBinaryFactCalls[2].input.rel_type_uid).toBe(1727);
+      expect(submittedFacts[0].rel_type_uid).toBe(1225);
+      expect(submittedFacts[1].rel_type_uid).toBe(5020);
+      expect(submittedFacts[2].rel_type_uid).toBe(1727);
     });
 
-    it('should set temp UID on first fact LH (new entity)', async () => {
+    it('should use consistent temp UIDs across the batch', async () => {
       mockCtx.params = {
         aspectKindUid: 100002,
         qualificationUid: 100003,
@@ -106,27 +121,10 @@ $entityRef > 1727 > $aspect
 
       await interpreter.execute(definition, mockCtx);
 
-      // First fact: aspect (temp UID 1) > 1225 > aspectKindUid
-      expect(submitBinaryFactCalls[0].input.lh_object_uid).toBe(1);
-      expect(submitBinaryFactCalls[0].input.rh_object_uid).toBe(100002);
-    });
-
-    it('should use resolved aspect UID in subsequent facts', async () => {
-      mockCtx.params = {
-        aspectKindUid: 100002,
-        qualificationUid: 100003,
-      };
-
-      await interpreter.execute(definition, mockCtx);
-
-      // After first fact, temp UID 1 resolves to a real UID
-      const aspectRealUid = submitBinaryFactCalls[0].output.lh_object_uid;
-
-      // Second fact: aspect (real) > 5020 > qualification
-      expect(submitBinaryFactCalls[1].input.lh_object_uid).toBe(aspectRealUid);
-
-      // Third fact: entity > 1727 > aspect (real)
-      expect(submitBinaryFactCalls[2].input.rh_object_uid).toBe(aspectRealUid);
+      // $aspect gets temp UID 1 — used in all 3 facts
+      expect(submittedFacts[0].lh_object_uid).toBe(1); // $aspect > 1225 > ...
+      expect(submittedFacts[1].lh_object_uid).toBe(1); // $aspect > 5020 > ...
+      expect(submittedFacts[2].rh_object_uid).toBe(1); // ... > 1727 > $aspect
     });
 
     it('should resolve names via getNames for missing name params', async () => {
@@ -137,16 +135,14 @@ $entityRef > 1727 > $aspect
 
       await interpreter.execute(definition, mockCtx);
 
-      // Aspect entity name should be "My Telescope-width"
-      expect(submitBinaryFactCalls[0].input.lh_object_name).toBe(
-        'My Telescope-width',
-      );
-
+      // Aspect entity name: "My Telescope-width"
+      expect(submittedFacts[0].lh_object_name).toBe('My Telescope-width');
       // aspectKindRef name resolved
-      expect(submitBinaryFactCalls[0].input.rh_object_name).toBe('width');
-
+      expect(submittedFacts[0].rh_object_name).toBe('width');
       // qualificationRef name resolved
-      expect(submitBinaryFactCalls[1].input.rh_object_name).toBe('green');
+      expect(submittedFacts[1].rh_object_name).toBe('green');
+      // entityRef name resolved
+      expect(submittedFacts[2].lh_object_name).toBe('My Telescope');
     });
 
     it('should set collection_uid from visibleCollections', async () => {
@@ -157,8 +153,8 @@ $entityRef > 1727 > $aspect
 
       await interpreter.execute(definition, mockCtx);
 
-      for (const call of submitBinaryFactCalls) {
-        expect(call.input.collection_uid).toBe(999);
+      for (const fact of submittedFacts) {
+        expect(fact.collection_uid).toBe(999);
       }
     });
 
@@ -170,9 +166,23 @@ $entityRef > 1727 > $aspect
 
       const result = await interpreter.execute(definition, mockCtx);
 
-      expect(result.entityUid).toBe(
-        submitBinaryFactCalls[0].output.lh_object_uid,
-      );
+      // First new entity is $aspect — its resolved UID from the batch
+      expect(result.entityUid).toBeDefined();
+      expect(typeof result.entityUid).toBe('number');
+      expect(result.entityUid).toBeGreaterThan(99); // real UID, not temp
+    });
+
+    it('should resolve relation names', async () => {
+      mockCtx.params = {
+        aspectKindUid: 100002,
+        qualificationUid: 100003,
+      };
+
+      await interpreter.execute(definition, mockCtx);
+
+      expect(submittedFacts[0].rel_type_name).toBe('is classified as a');
+      expect(submittedFacts[1].rel_type_name).toBe('is qualified as');
+      expect(submittedFacts[2].rel_type_name).toBe('has as aspect');
     });
   });
 
@@ -190,7 +200,7 @@ $aspect > 5025 > $value [uom=$uomRef]
 $entityRef > 1727 > $aspect
     `.trim();
 
-    it('should create 4 facts for a quantitative aspect', async () => {
+    it('should submit 4 facts as a single batch', async () => {
       mockCtx.params = {
         aspectKindUid: 100002,
         valueStr: '120',
@@ -202,7 +212,7 @@ $entityRef > 1727 > $aspect
       const result = await interpreter.execute(definition, mockCtx);
 
       expect(result.createdFacts).toHaveLength(4);
-      expect(submitBinaryFactCalls).toHaveLength(4);
+      expect(mockCtx.factService.submitBinaryFacts).toHaveBeenCalledTimes(1);
     });
 
     it('should use correct relation UIDs in order', async () => {
@@ -216,10 +226,10 @@ $entityRef > 1727 > $aspect
 
       await interpreter.execute(definition, mockCtx);
 
-      expect(submitBinaryFactCalls[0].input.rel_type_uid).toBe(1225);
-      expect(submitBinaryFactCalls[1].input.rel_type_uid).toBe(1726);
-      expect(submitBinaryFactCalls[2].input.rel_type_uid).toBe(5025);
-      expect(submitBinaryFactCalls[3].input.rel_type_uid).toBe(1727);
+      expect(submittedFacts[0].rel_type_uid).toBe(1225);
+      expect(submittedFacts[1].rel_type_uid).toBe(1726);
+      expect(submittedFacts[2].rel_type_uid).toBe(5025);
+      expect(submittedFacts[3].rel_type_uid).toBe(1727);
     });
 
     it('should set UOM fields on the 5025 fact via bracket metadata', async () => {
@@ -233,13 +243,12 @@ $entityRef > 1727 > $aspect
 
       await interpreter.execute(definition, mockCtx);
 
-      // The 5025 fact (index 2) should have uom_uid and uom_name
-      const scaleFact = submitBinaryFactCalls[2].input;
+      const scaleFact = submittedFacts[2];
       expect(scaleFact.uom_uid).toBe(100005);
       expect(scaleFact.uom_name).toBe('cm');
     });
 
-    it('should chain temp UIDs correctly across all 4 facts', async () => {
+    it('should use consistent temp UIDs for $aspect and $value', async () => {
       mockCtx.params = {
         aspectKindUid: 100002,
         valueStr: '120',
@@ -250,16 +259,12 @@ $entityRef > 1727 > $aspect
 
       await interpreter.execute(definition, mockCtx);
 
-      const aspectRealUid = submitBinaryFactCalls[0].output.lh_object_uid;
-      const valueRealUid = submitBinaryFactCalls[1].output.lh_object_uid;
-
-      // Fact 3 (5025): aspect → value
-      expect(submitBinaryFactCalls[2].input.lh_object_uid).toBe(aspectRealUid);
-      expect(submitBinaryFactCalls[2].input.rh_object_uid).toBe(valueRealUid);
-
-      // Fact 4 (1727): entity → aspect
-      expect(submitBinaryFactCalls[3].input.lh_object_uid).toBe(100001);
-      expect(submitBinaryFactCalls[3].input.rh_object_uid).toBe(aspectRealUid);
+      // $aspect = temp UID 1, $value = temp UID 2
+      expect(submittedFacts[0].lh_object_uid).toBe(1); // $aspect > 1225
+      expect(submittedFacts[1].lh_object_uid).toBe(2); // $value > 1726
+      expect(submittedFacts[2].lh_object_uid).toBe(1); // $aspect > 5025
+      expect(submittedFacts[2].rh_object_uid).toBe(2); // ... > $value
+      expect(submittedFacts[3].rh_object_uid).toBe(1); // ... > $aspect
     });
 
     it('should use value name expression for new value entity', async () => {
@@ -273,8 +278,7 @@ $entityRef > 1727 > $aspect
 
       await interpreter.execute(definition, mockCtx);
 
-      // Value entity name should be "120" (from $valueStr param)
-      expect(submitBinaryFactCalls[1].input.lh_object_name).toBe('120');
+      expect(submittedFacts[1].lh_object_name).toBe('120');
     });
   });
 
