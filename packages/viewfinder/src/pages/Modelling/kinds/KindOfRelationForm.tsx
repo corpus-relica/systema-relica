@@ -75,24 +75,24 @@ const KindOfRelationForm: React.FC<KindOfRelationFormProps> = ({
   } = useClarity2Modelling("kind-of-relation");
 
   const initialValues = {
-    uid: Math.floor(Math.random() * 1000000) + 5000000,
+    uid: 1,
     name: "",
     nature: "kind" as const,
     category: "relation" as const,
     definitions: [""],
-    supertypes: [790256], // Default to "relation"
+    supertypes: [2850], // Default to "relation"
     supertypeNames: ["relation"],
     synonyms: [],
     abbreviations: [],
     codes: [],
     inverses: [],
-    
+
     // Relation-specific fields (matching schema)
     required_role1: null as number | null,
     required_role1_name: "",
     required_role2: null as number | null,
     required_role2_name: "",
-    
+
     collection: collection,
   };
 
@@ -143,293 +143,305 @@ const KindOfRelationForm: React.FC<KindOfRelationFormProps> = ({
         </Typography>
       </Box>
 
-      <Grid container spacing={3}>
-        <Grid item xs={12} lg={6}>
-          <Formik
-            initialValues={initialValues}
-            onSubmit={handleSubmit}
-            validate={async (values) => {
-              await validateForm(values);
-              return getFormikErrors();
-            }}
-          >
-            {({ values, setFieldValue, errors, touched }) => {
-              const { hasRoles, hasAltNames } = getCompletionStatus(values);
+      <Formik
+        initialValues={initialValues}
+        onSubmit={handleSubmit}
+        validate={async (values) => {
+          await validateForm(values);
+          return getFormikErrors();
+        }}
+      >
+        {({ values, setFieldValue, errors, touched }) => {
+          const { hasRoles, hasAltNames } = getCompletionStatus(values);
 
-              return (
-              <Form>
-                <Stack spacing={2}>
-                  {/* Core Definition */}
-                  <Accordion 
-                    expanded={expandedAccordion === 'core'} 
-                    onChange={handleAccordionChange('core')}
-                    elevation={0}
-                    sx={{ 
-                      border: '1px solid',
-                      borderColor: 'divider',
-                      '&:before': { display: 'none' }
-                    }}
-                  >
-                    <AccordionSummary expandIcon={<ExpandMoreIcon />}>
-                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, width: '100%' }}>
-                        <Typography variant="h6">Core Definition</Typography>
-                        {values.name && values.definitions[0] && (
-                          <CheckCircleIcon color="success" fontSize="small" />
-                        )}
-                      </Box>
-                    </AccordionSummary>
-                    <AccordionDetails>
-                    <Grid container spacing={2}>
-                      <Grid item xs={12}>
-                        <Field name="name">
-                          {({ field, meta }: any) => (
-                            <TextField
-                              {...field}
-                              label="Name"
-                              fullWidth
-                              required
-                              size="small"
-                              error={meta.touched && !!meta.error}
-                              helperText={meta.touched && meta.error || "e.g., 'ownership', 'composition', 'connection', 'marriage'"}
-                              onChange={(e) => {
-                                field.onChange(e);
-                                setTimeout(() => handlePreviewUpdate({
-                                  ...values,
-                                  name: e.target.value,
-                                }), 300);
-                              }}
-                            />
+          return (
+            <Form>
+              <Grid container spacing={3}>
+                <Grid item xs={12} lg={6}>
+                  <Stack spacing={2}>
+                    {/* Core Definition */}
+                    <Accordion
+                      expanded={expandedAccordion === 'core'}
+                      onChange={handleAccordionChange('core')}
+                      elevation={0}
+                      sx={{
+                        border: '1px solid',
+                        borderColor: 'divider',
+                        '&:before': { display: 'none' }
+                      }}
+                    >
+                      <AccordionSummary expandIcon={<ExpandMoreIcon />}>
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, width: '100%' }}>
+                          <Typography variant="h6">Core Definition</Typography>
+                          {values.name && values.definitions[0] && (
+                            <CheckCircleIcon color="success" fontSize="small" />
                           )}
-                        </Field>
-                      </Grid>
-                      
-                      <Grid item xs={12}>
-                        <EntitySelector
-                          uid={values.supertypes[0]}
-                          name={values.supertypeNames[0]}
-                          label="Supertype"
-                          onSearch={() => handleOpen("supertype", (key: string, result: any) => {
-                            if (result && result.lh_object_uid && result.lh_object_name) {
-                              setFieldValue("supertypes", [result.lh_object_uid]);
-                              setFieldValue("supertypeNames", [result.lh_object_name]);
-                              handlePreviewUpdate(values);
-                            }
-                          }, 790256)}
-                          required
-                          helperText="The kind of relation this specializes"
-                        />
-                      </Grid>
-                      
-                      <Grid item xs={12}>
-                        <Field name="definitions[0]">
-                          {({ field, meta }: any) => (
-                            <TextField
-                              {...field}
-                              label="Definition"
-                              fullWidth
-                              required
-                              multiline
-                              rows={2}
-                              size="small"
-                              error={meta.touched && !!meta.error}
-                              helperText={meta.touched && meta.error || "Define what this relation represents"}
-                              onChange={(e) => {
-                                field.onChange(e);
-                                setTimeout(() => handlePreviewUpdate(values), 300);
-                              }}
-                            />
-                          )}
-                        </Field>
-                      </Grid>
-                      
-                    </Grid>
-                    </AccordionDetails>
-                  </Accordion>
-
-                  {/* Alternative Names */}
-                  <Accordion 
-                    expanded={expandedAccordion === 'altnames'} 
-                    onChange={handleAccordionChange('altnames')}
-                    elevation={0}
-                    sx={{ 
-                      border: '1px solid',
-                      borderColor: 'divider',
-                      '&:before': { display: 'none' }
-                    }}
-                  >
-                    <AccordionSummary expandIcon={<ExpandMoreIcon />}>
-                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, width: '100%' }}>
-                        <Typography variant="h6">Alternative Names</Typography>
-                        {hasAltNames && <CheckCircleIcon color="success" fontSize="small" />}
-                        <Typography variant="caption" color="text.secondary" sx={{ ml: 'auto', mr: 2 }}>
-                          Optional
-                        </Typography>
-                      </Box>
-                    </AccordionSummary>
-                    <AccordionDetails>
-                      <AlternativeNamesSection
-                        values={values}
-                        setFieldValue={setFieldValue}
-                        onUpdate={() => handlePreviewUpdate(values)}
-                      />
-                    </AccordionDetails>
-                  </Accordion>
-
-                  {/* Required Roles */}
-                  <Accordion 
-                    expanded={expandedAccordion === 'roles'} 
-                    onChange={handleAccordionChange('roles')}
-                    elevation={0}
-                    sx={{ 
-                      border: '1px solid',
-                      borderColor: 'divider',
-                      '&:before': { display: 'none' }
-                    }}
-                  >
-                    <AccordionSummary expandIcon={<ExpandMoreIcon />}>
-                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, width: '100%' }}>
-                        <Typography variant="h6">Required Roles</Typography>
-                        {hasRoles && <CheckCircleIcon color="success" fontSize="small" />}
-                        <Typography variant="caption" color="text.secondary" sx={{ ml: 'auto', mr: 2 }}>
-                          Roles that must be filled in this relation
-                        </Typography>
-                      </Box>
-                    </AccordionSummary>
-                    <AccordionDetails>
+                        </Box>
+                      </AccordionSummary>
+                      <AccordionDetails>
                       <Grid container spacing={2}>
-                        <Grid item xs={12} md={6}>
+                        <Grid item xs={12}>
+                          <Field name="name">
+                            {({ field, meta }: any) => (
+                              <TextField
+                                {...field}
+                                label="Name"
+                                fullWidth
+                                required
+                                size="small"
+                                error={meta.touched && !!meta.error}
+                                helperText={meta.touched && meta.error || "e.g., 'ownership', 'composition', 'connection', 'marriage'"}
+                                onChange={(e) => {
+                                  field.onChange(e);
+                                  setTimeout(() => handlePreviewUpdate({
+                                    ...values,
+                                    name: e.target.value,
+                                  }), 300);
+                                }}
+                              />
+                            )}
+                          </Field>
+                        </Grid>
+
+                        <Grid item xs={12}>
                           <EntitySelector
-                            uid={values.required_role1}
-                            name={values.required_role1_name}
-                            label="First Required Role"
-                            onSearch={() => handleOpen("role1", (key: string, result: any) => {
+                            uid={values.supertypes[0]}
+                            name={values.supertypeNames[0]}
+                            label="Supertype"
+                            onSearch={() => handleOpen("supertype", (key: string, result: any) => {
                               if (result && result.lh_object_uid && result.lh_object_name) {
-                                setFieldValue("required_role1", result.lh_object_uid);
-                                setFieldValue("required_role1_name", result.lh_object_name);
-                                handlePreviewUpdate(values);
+                                setFieldValue("supertypes", [result.lh_object_uid]);
+                                setFieldValue("supertypeNames", [result.lh_object_name]);
+                                handlePreviewUpdate({
+                                  ...values,
+                                  supertypes: [result.lh_object_uid],
+                                  supertypeNames: [result.lh_object_name],
+                                });
                               }
-                            }, 160170)}
-                            helperText="e.g., 'owner', 'parent', 'source'"
+                            }, 2850)}
+                            required
+                            helperText="The kind of relation this specializes"
                           />
                         </Grid>
-                        
-                        <Grid item xs={12} md={6}>
-                          <EntitySelector
-                            uid={values.required_role2}
-                            name={values.required_role2_name}
-                            label="Second Required Role"
-                            onSearch={() => handleOpen("role2", (key: string, result: any) => {
-                              if (result && result.lh_object_uid && result.lh_object_name) {
-                                setFieldValue("required_role2", result.lh_object_uid);
-                                setFieldValue("required_role2_name", result.lh_object_name);
-                                handlePreviewUpdate(values);
-                              }
-                            }, 160170)}
-                            helperText="e.g., 'owned', 'child', 'target'"
-                          />
+
+                        <Grid item xs={12}>
+                          <Field name="definitions[0]">
+                            {({ field, meta }: any) => (
+                              <TextField
+                                {...field}
+                                label="Definition"
+                                fullWidth
+                                required
+                                multiline
+                                rows={2}
+                                size="small"
+                                error={meta.touched && !!meta.error}
+                                helperText={meta.touched && meta.error || "Define what this relation represents"}
+                                onChange={(e) => {
+                                  field.onChange(e);
+                                  setTimeout(() => handlePreviewUpdate({ ...values, definitions: [e.target.value] }), 300);
+                                }}
+                              />
+                            )}
+                          </Field>
                         </Grid>
+
                       </Grid>
-                      
-                      <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 2 }}>
-                        Example: In an "ownership" relation, the required roles might be "owner" and "owned item"
+                      </AccordionDetails>
+                    </Accordion>
+
+                    {/* Alternative Names */}
+                    <Accordion
+                      expanded={expandedAccordion === 'altnames'}
+                      onChange={handleAccordionChange('altnames')}
+                      elevation={0}
+                      sx={{
+                        border: '1px solid',
+                        borderColor: 'divider',
+                        '&:before': { display: 'none' }
+                      }}
+                    >
+                      <AccordionSummary expandIcon={<ExpandMoreIcon />}>
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, width: '100%' }}>
+                          <Typography variant="h6">Alternative Names</Typography>
+                          {hasAltNames && <CheckCircleIcon color="success" fontSize="small" />}
+                          <Typography variant="caption" color="text.secondary" sx={{ ml: 'auto', mr: 2 }}>
+                            Optional
+                          </Typography>
+                        </Box>
+                      </AccordionSummary>
+                      <AccordionDetails>
+                        <AlternativeNamesSection
+                          values={values}
+                          setFieldValue={setFieldValue}
+                          onUpdate={(updatedValues) => handlePreviewUpdate(updatedValues)}
+                        />
+                      </AccordionDetails>
+                    </Accordion>
+
+                    {/* Required Roles */}
+                    <Accordion
+                      expanded={expandedAccordion === 'roles'}
+                      onChange={handleAccordionChange('roles')}
+                      elevation={0}
+                      sx={{
+                        border: '1px solid',
+                        borderColor: 'divider',
+                        '&:before': { display: 'none' }
+                      }}
+                    >
+                      <AccordionSummary expandIcon={<ExpandMoreIcon />}>
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, width: '100%' }}>
+                          <Typography variant="h6">Required Roles</Typography>
+                          {hasRoles && <CheckCircleIcon color="success" fontSize="small" />}
+                          <Typography variant="caption" color="text.secondary" sx={{ ml: 'auto', mr: 2 }}>
+                            Roles that must be filled in this relation
+                          </Typography>
+                        </Box>
+                      </AccordionSummary>
+                      <AccordionDetails>
+                        <Grid container spacing={2}>
+                          <Grid item xs={12} md={6}>
+                            <EntitySelector
+                              uid={values.required_role1}
+                              name={values.required_role1_name}
+                              label="First Required Role"
+                              onSearch={() => handleOpen("role1", (key: string, result: any) => {
+                                if (result && result.lh_object_uid && result.lh_object_name) {
+                                  setFieldValue("required_role1", result.lh_object_uid);
+                                  setFieldValue("required_role1_name", result.lh_object_name);
+                                  handlePreviewUpdate({
+                                    ...values,
+                                    required_role1: result.lh_object_uid,
+                                    required_role1_name: result.lh_object_name,
+                                  });
+                                }
+                              }, 160170)}
+                              helperText="e.g., 'owner', 'parent', 'source'"
+                            />
+                          </Grid>
+
+                          <Grid item xs={12} md={6}>
+                            <EntitySelector
+                              uid={values.required_role2}
+                              name={values.required_role2_name}
+                              label="Second Required Role"
+                              onSearch={() => handleOpen("role2", (key: string, result: any) => {
+                                if (result && result.lh_object_uid && result.lh_object_name) {
+                                  setFieldValue("required_role2", result.lh_object_uid);
+                                  setFieldValue("required_role2_name", result.lh_object_name);
+                                  handlePreviewUpdate({
+                                    ...values,
+                                    required_role2: result.lh_object_uid,
+                                    required_role2_name: result.lh_object_name,
+                                  });
+                                }
+                              }, 160170)}
+                              helperText="e.g., 'owned', 'child', 'target'"
+                            />
+                          </Grid>
+                        </Grid>
+
+                        <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 2 }}>
+                          Example: In an "ownership" relation, the required roles might be "owner" and "owned item"
+                        </Typography>
+                      </AccordionDetails>
+                    </Accordion>
+                  </Stack>
+                </Grid>
+
+                {/* Right Column - Preview & Submit */}
+                <Grid item xs={12} lg={6}>
+                  <Stack spacing={2} sx={{ position: 'sticky', top: 20 }}>
+                    {/* Status Overview */}
+                    <Paper sx={{ p: 2 }}>
+                      <Typography variant="subtitle2" gutterBottom>
+                        Form Status
                       </Typography>
-                    </AccordionDetails>
-                  </Accordion>
-                </Stack>
-              </Form>
-              );
-            }}
-          </Formik>
-        </Grid>
+                      <Stack spacing={1}>
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                          {values.name && values.definitions[0] ? (
+                            <CheckCircleIcon color="success" fontSize="small" />
+                          ) : (
+                            <InfoIcon color="disabled" fontSize="small" />
+                          )}
+                          <Typography variant="body2">Core Definition</Typography>
+                        </Box>
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                          {hasRoles ? (
+                            <CheckCircleIcon color="success" fontSize="small" />
+                          ) : (
+                            <InfoIcon color="disabled" fontSize="small" />
+                          )}
+                          <Typography variant="body2">Required Roles</Typography>
+                        </Box>
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                          {hasAltNames ? (
+                            <CheckCircleIcon color="success" fontSize="small" />
+                          ) : (
+                            <InfoIcon color="disabled" fontSize="small" />
+                          )}
+                          <Typography variant="body2">Alternative Names</Typography>
+                        </Box>
+                      </Stack>
+                    </Paper>
 
-        {/* Right Column - Preview & Submit */}
-        <Grid item xs={12} lg={6}>
-          <Stack spacing={2} sx={{ position: 'sticky', top: 20 }}>
-            {/* Status Overview */}
-            <Paper sx={{ p: 2 }}>
-              <Typography variant="subtitle2" gutterBottom>
-                Form Status
-              </Typography>
-              <Stack spacing={1}>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                  {values.name && values.definitions[0] ? (
-                    <CheckCircleIcon color="success" fontSize="small" />
-                  ) : (
-                    <InfoIcon color="disabled" fontSize="small" />
-                  )}
-                  <Typography variant="body2">Core Definition</Typography>
-                </Box>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                  {hasRoles ? (
-                    <CheckCircleIcon color="success" fontSize="small" />
-                  ) : (
-                    <InfoIcon color="disabled" fontSize="small" />
-                  )}
-                  <Typography variant="body2">Required Roles</Typography>
-                </Box>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                  {hasAltNames ? (
-                    <CheckCircleIcon color="success" fontSize="small" />
-                  ) : (
-                    <InfoIcon color="disabled" fontSize="small" />
-                  )}
-                  <Typography variant="body2">Alternative Names</Typography>
-                </Box>
-              </Stack>
-            </Paper>
+                    {/* Fact Preview */}
+                    <Paper sx={{ p: 2 }}>
+                      <Typography variant="subtitle2" gutterBottom>
+                        Fact Preview
+                      </Typography>
+                      <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 1 }}>
+                        {isPreviewLoading ? "Generating preview..." : `${previewFacts.length} facts will be generated`}
+                      </Typography>
+                      {isPreviewLoading ? (
+                        <Box sx={{ display: "flex", justifyContent: "center", p: 2 }}>
+                          <CircularProgress size={24} />
+                        </Box>
+                      ) : (
+                        <Box sx={{ maxHeight: "300px", overflow: "auto" }}>
+                          <Table rows={previewFacts} height={280} />
+                        </Box>
+                      )}
+                    </Paper>
 
-            {/* Fact Preview */}
-            <Paper sx={{ p: 2 }}>
-              <Typography variant="subtitle2" gutterBottom>
-                Fact Preview
-              </Typography>
-              <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 1 }}>
-                {isPreviewLoading ? "Generating preview..." : `${previewFacts.length} facts will be generated`}
-              </Typography>
-              {isPreviewLoading ? (
-                <Box sx={{ display: "flex", justifyContent: "center", p: 2 }}>
-                  <CircularProgress size={24} />
-                </Box>
-              ) : (
-                <Box sx={{ maxHeight: "300px", overflow: "auto" }}>
-                  <Table rows={previewFacts} height={280} />
-                </Box>
-              )}
-            </Paper>
+                    {/* Submit Button */}
+                    <Button
+                      type="submit"
+                      variant="contained"
+                      size="large"
+                      fullWidth
+                      disabled={isSubmitting || !values.name || !values.definitions[0]}
+                      startIcon={
+                        isSubmitting ? (
+                          <CircularProgress size={20} color="inherit" />
+                        ) : (
+                          <AutoAwesomeIcon />
+                        )
+                      }
+                    >
+                      {isSubmitting ? "Creating..." : "Create Kind of Relation"}
+                    </Button>
 
-            {/* Submit Button */}
-            <Button
-              type="submit"
-              variant="contained"
-              size="large"
-              fullWidth
-              disabled={isSubmitting || !values.name || !values.definitions[0]}
-              startIcon={
-                isSubmitting ? (
-                  <CircularProgress size={20} color="inherit" />
-                ) : (
-                  <AutoAwesomeIcon />
-                )
-              }
-            >
-              {isSubmitting ? "Creating..." : "Create Kind of Relation"}
-            </Button>
-
-            {/* Status Messages */}
-            {submissionStatus === "success" && (
-              <Alert severity="success">Created successfully!</Alert>
-            )}
-            {(submissionStatus === "error" || submitError) && (
-              <Alert severity="error">
-                {submitError || "Failed to create. Please try again."}
-              </Alert>
-            )}
-            {previewError && (
-              <Alert severity="warning">Preview failed: {previewError}</Alert>
-            )}
-          </Stack>
-        </Grid>
-      </Grid>
+                    {/* Status Messages */}
+                    {submissionStatus === "success" && (
+                      <Alert severity="success">Created successfully!</Alert>
+                    )}
+                    {(submissionStatus === "error" || submitError) && (
+                      <Alert severity="error">
+                        {submitError || "Failed to create. Please try again."}
+                      </Alert>
+                    )}
+                    {previewError && (
+                      <Alert severity="warning">Preview failed: {previewError}</Alert>
+                    )}
+                  </Stack>
+                </Grid>
+              </Grid>
+            </Form>
+          );
+        }}
+      </Formik>
     </Box>
   );
 };

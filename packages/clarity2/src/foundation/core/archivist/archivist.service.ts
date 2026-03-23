@@ -303,6 +303,20 @@ export class ArchivistService {
     }
   }
 
+  /**
+   * Allocate real entity UIDs from Archivist's UID service.
+   * @param count Number of UIDs to allocate
+   * @returns Array of allocated positive entity UIDs
+   */
+  async allocateUIDs(count: number): Promise<number[]> {
+    try {
+      return await this.archivistClient.allocateUIDs(count);
+    } catch (error) {
+      this.logger.error(`Failed to allocate ${count} UIDs: ${error.message}`, error);
+      throw error;
+    }
+  }
+
   // Get classified instances recursively (for Sightcone integration)
   async getClassifiedRecursive(uid: number, visibleCollections: number[]): Promise<any[]> {
     this.logger.debug(

@@ -71,16 +71,28 @@ export class RelationWriter implements FactGenerator {
 
     const facts: Fact[] = [];
 
+    // Extract collection from model.meta (form sends { uid, name } object)
+    const metaCollection = (model as any).meta?.collection;
+    const collectionUid: number =
+      typeof metaCollection === 'object' ? metaCollection?.uid :
+      typeof metaCollection === 'number' ? metaCollection :
+      options?.collection?.uid || RELATION_DEFAULTS.COLLECTION_UID;
+    const collectionName: string =
+      typeof metaCollection === 'object' ? metaCollection?.name :
+      options?.collection?.name || RELATION_DEFAULTS.COLLECTION_NAME;
+
     try {
       // Handle KindOfRelation
       if (model.nature === "kind") {
         const kindModel = model as KindOfRelation;
+        const supertypeNames = (model as any).supertypeNames || [];
 
         // Generate specialization facts for each supertype
         if (kindModel.supertypes?.length) {
-          for (const supertypeUid of kindModel.supertypes) {
+          for (let i = 0; i < kindModel.supertypes.length; i++) {
+            const supertypeUid = kindModel.supertypes[i];
             const supertypeName =
-              nameMap.get(supertypeUid) || `entity_${supertypeUid}`;
+              supertypeNames[i] || nameMap.get(supertypeUid) || `Entity ${supertypeUid}`;
 
             for (const definition of kindModel.definitions || []) {
               facts.push({
@@ -90,11 +102,8 @@ export class RelationWriter implements FactGenerator {
                 rel_type_name: "is a specialization of",
                 rh_object_uid: supertypeUid,
                 rh_object_name: supertypeName,
-                collection_uid:
-                  options?.collection?.uid || RELATION_DEFAULTS.COLLECTION_UID,
-                collection_name:
-                  options?.collection?.name ||
-                  RELATION_DEFAULTS.COLLECTION_NAME,
+                collection_uid: collectionUid,
+                collection_name: collectionName,
                 partial_definition: definition,
                 full_definition: definition,
                 language_uid: RELATION_DEFAULTS.LANGUAGE_UID,
@@ -103,16 +112,61 @@ export class RelationWriter implements FactGenerator {
             }
           }
         }
+
+        // Generate required role-1 fact (4731)
+        const role1Uid = (model as any).required_role1;
+        const role1Name = (model as any).required_role1_name;
+        if (role1Uid) {
+          const resolvedRole1Name = role1Name || nameMap.get(role1Uid) || `Entity ${role1Uid}`;
+          facts.push({
+            lh_object_uid: kindModel.uid,
+            lh_object_name: kindModel.name,
+            rel_type_uid: RELATION_RELATION_UIDS.REQUIRES_ROLE_1_AS_A_UID,
+            rel_type_name: "requires a role-1 as a",
+            rh_object_uid: role1Uid,
+            rh_object_name: resolvedRole1Name,
+            partial_definition: `${kindModel.name} requires a role-1 as a ${resolvedRole1Name}`,
+            collection_uid: collectionUid,
+            collection_name: collectionName,
+            language_uid: RELATION_DEFAULTS.LANGUAGE_UID,
+            approval_status: RELATION_DEFAULTS.APPROVAL_STATUS,
+          });
+        }
+
+        // Generate required role-2 fact (4733)
+        const role2Uid = (model as any).required_role2;
+        const role2Name = (model as any).required_role2_name;
+        if (role2Uid) {
+          const resolvedRole2Name = role2Name || nameMap.get(role2Uid) || `Entity ${role2Uid}`;
+          facts.push({
+            lh_object_uid: kindModel.uid,
+            lh_object_name: kindModel.name,
+            rel_type_uid: RELATION_RELATION_UIDS.REQUIRES_ROLE_2_AS_A_UID,
+            rel_type_name: "requires a role-2 as a",
+            rh_object_uid: role2Uid,
+            rh_object_name: resolvedRole2Name,
+            partial_definition: `${kindModel.name} requires a role-2 as a ${resolvedRole2Name}`,
+            collection_uid: collectionUid,
+            collection_name: collectionName,
+            language_uid: RELATION_DEFAULTS.LANGUAGE_UID,
+            approval_status: RELATION_DEFAULTS.APPROVAL_STATUS,
+          });
+        }
+
+        // Generate alternative name facts
+        facts.push(...this.generateAlternativeNameFacts(kindModel, collectionUid, collectionName));
       }
       // Handle IndividualRelation
       else if (model.nature === "individual") {
         const individualModel = model as IndividualRelation;
+        const classifierNames = (model as any).classifierNames || [];
 
         // Generate classification facts
         if (individualModel.classifiers?.length) {
-          for (const classifierUid of individualModel.classifiers) {
+          for (let i = 0; i < individualModel.classifiers.length; i++) {
+            const classifierUid = individualModel.classifiers[i];
             const classifierName =
-              nameMap.get(classifierUid) || `entity_${classifierUid}`;
+              classifierNames[i] || nameMap.get(classifierUid) || `Entity ${classifierUid}`;
 
             facts.push({
               lh_object_uid: individualModel.uid,
@@ -122,53 +176,16 @@ export class RelationWriter implements FactGenerator {
               rh_object_uid: classifierUid,
               rh_object_name: classifierName,
               partial_definition: `${individualModel.name} is classified as a ${classifierName}`,
-              collection_uid:
-                options?.collection?.uid || RELATION_DEFAULTS.COLLECTION_UID,
-              collection_name:
-                options?.collection?.name || RELATION_DEFAULTS.COLLECTION_NAME,
+              collection_uid: collectionUid,
+              collection_name: collectionName,
               language_uid: RELATION_DEFAULTS.LANGUAGE_UID,
               approval_status: RELATION_DEFAULTS.APPROVAL_STATUS,
             });
           }
         }
 
-        // Generate role player facts if present
-        // if (individualModel.role_players?.length) {
-        //   for (const rolePlayer of individualModel.role_players) {
-        //     const roleName = nameMap.get(rolePlayer.roleUid) || `role_${rolePlayer.roleUid}`;
-
-        //     facts.push({
-        //       lh_object_uid: rolePlayer.playerUid,
-        //       lh_object_name: rolePlayer.playerName,
-        //       rel_type_uid: 4714, // can have a role as a
-        //       rel_type_name: "can have a role as a",
-        //       rh_object_uid: rolePlayer.roleUid,
-        //       rh_object_name: roleName,
-        //       partial_definition: `${rolePlayer.playerName} can have a role as a ${roleName}`,
-        //       collection_uid: options?.collection?.uid || RELATION_DEFAULTS.COLLECTION_UID,
-        //       collection_name: options?.collection?.name || RELATION_DEFAULTS.COLLECTION_NAME,
-        //       language_uid: RELATION_DEFAULTS.LANGUAGE_UID,
-        //       approval_status: RELATION_DEFAULTS.APPROVAL_STATUS,
-        //     });
-        //   }
-        // }
-
-        // Generate realization fact if present
-        //   if (individualModel.realized_from) {
-        //     facts.push({
-        //       lh_object_uid: individualModel.uid,
-        //       lh_object_name: individualModel.name,
-        //       rel_type_uid: 5091, // can be a realization of a
-        //       rel_type_name: "can be a realization of a",
-        //       rh_object_uid: individualModel.realized_from.uid,
-        //       rh_object_name: individualModel.realized_from.name,
-        //       partial_definition: `${individualModel.name} can be a realization of a ${individualModel.realized_from.name}`,
-        //       collection_uid: options?.collection?.uid || RELATION_DEFAULTS.COLLECTION_UID,
-        //       collection_name: options?.collection?.name || RELATION_DEFAULTS.COLLECTION_NAME,
-        //       language_uid: RELATION_DEFAULTS.LANGUAGE_UID,
-        //       approval_status: RELATION_DEFAULTS.APPROVAL_STATUS,
-        //     });
-        //   }
+        // Generate alternative name facts
+        facts.push(...this.generateAlternativeNameFacts(individualModel, collectionUid, collectionName));
       }
 
       this.logger.debug(
@@ -182,6 +199,104 @@ export class RelationWriter implements FactGenerator {
       );
       throw new Error(`Relation fact generation failed: ${error.message}`);
     }
+  }
+
+  /**
+   * Generate facts for alternative names (synonyms, abbreviations, codes, inverses)
+   */
+  private generateAlternativeNameFacts(
+    model: KindOfRelation | IndividualRelation,
+    collectionUid: number,
+    collectionName: string,
+  ): Fact[] {
+    const facts: Fact[] = [];
+    const alt_names = model.alt_names;
+
+    if (!model.uid || !model.name || !alt_names) {
+      return facts;
+    }
+
+    if (alt_names.synonyms?.length) {
+      for (const synonym of alt_names.synonyms) {
+        if (synonym.trim()) {
+          facts.push({
+            lh_object_uid: model.uid,
+            lh_object_name: synonym,
+            rel_type_uid: 1981,
+            rel_type_name: "is a synonym of",
+            rh_object_uid: model.uid,
+            rh_object_name: model.name,
+            partial_definition: `'${synonym}' is a synonym of '${model.name}'`,
+            collection_uid: collectionUid,
+            collection_name: collectionName,
+            language_uid: RELATION_DEFAULTS.LANGUAGE_UID,
+            approval_status: RELATION_DEFAULTS.APPROVAL_STATUS,
+          });
+        }
+      }
+    }
+
+    if (alt_names.abbrevs?.length) {
+      for (const abbreviation of alt_names.abbrevs) {
+        if (abbreviation.trim()) {
+          facts.push({
+            lh_object_uid: model.uid,
+            lh_object_name: abbreviation,
+            rel_type_uid: 1982,
+            rel_type_name: "is an abbreviation of",
+            rh_object_uid: model.uid,
+            rh_object_name: model.name,
+            partial_definition: `'${abbreviation}' is an abbreviation of '${model.name}'`,
+            collection_uid: collectionUid,
+            collection_name: collectionName,
+            language_uid: RELATION_DEFAULTS.LANGUAGE_UID,
+            approval_status: RELATION_DEFAULTS.APPROVAL_STATUS,
+          });
+        }
+      }
+    }
+
+    if (alt_names.codes?.length) {
+      for (const code of alt_names.codes) {
+        if (code.trim()) {
+          facts.push({
+            lh_object_uid: model.uid,
+            lh_object_name: code,
+            rel_type_uid: 1983,
+            rel_type_name: "is a code for",
+            rh_object_uid: model.uid,
+            rh_object_name: model.name,
+            partial_definition: `'${code}' is a code for '${model.name}'`,
+            collection_uid: collectionUid,
+            collection_name: collectionName,
+            language_uid: RELATION_DEFAULTS.LANGUAGE_UID,
+            approval_status: RELATION_DEFAULTS.APPROVAL_STATUS,
+          });
+        }
+      }
+    }
+
+    if (alt_names.inverses?.length) {
+      for (const inverse of alt_names.inverses) {
+        if (inverse.trim()) {
+          facts.push({
+            lh_object_uid: model.uid,
+            lh_object_name: inverse,
+            rel_type_uid: 1986,
+            rel_type_name: "is an inverse of",
+            rh_object_uid: model.uid,
+            rh_object_name: model.name,
+            partial_definition: `'${inverse}' is an inverse of '${model.name}'`,
+            collection_uid: collectionUid,
+            collection_name: collectionName,
+            language_uid: RELATION_DEFAULTS.LANGUAGE_UID,
+            approval_status: RELATION_DEFAULTS.APPROVAL_STATUS,
+          });
+        }
+      }
+    }
+
+    return facts;
   }
 
   /**
@@ -663,6 +778,10 @@ export class RelationWriter implements FactGenerator {
       const kindModel = model as KindOfRelation;
       // Collect from supertypes
       uids.push(...(kindModel.supertypes || []));
+      // Collect from required roles
+      const extended = model as any;
+      if (extended.required_role1) uids.push(extended.required_role1);
+      if (extended.required_role2) uids.push(extended.required_role2);
     } else if (model.nature === "individual") {
       const individualModel = model as IndividualRelation;
       // Collect from classifiers

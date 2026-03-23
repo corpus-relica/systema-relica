@@ -1,0 +1,163 @@
+import {
+  DSLBinding,
+  DSLStep,
+  ParsedMethodDSL,
+} from '../method-runtime.types';
+
+/**
+ * Parse a method DSL definition into structured bindings and steps.
+ *
+ * DSL syntax:
+ *   let $ref = $uid.$name                          — reference binding (param/context pair)
+ *   let $ref = $uid.$name?                         — optional reference (skipped if param absent)
+ *   let $ref = new($nameExpr)                      — new entity binding (allocates temp UID)
+ *   let $ref = findOrNew($nameExpr, relUid, $var)  — find existing or create new entity
+ *   $lh > relUid > $rh                             — fact step (GEL-style triple)
+ *   $lh > relUid > $rh [k=$ref]                    — fact step with bracket metadata
+ *
+ * Example:
+ *   let $aspect = new($entityName-$aspectKindName)
+ *   let $entityRef = $entityUid.$entityName
+ *   let $aspectKindRef = $aspectKindUid.$aspectKindName
+ *   $aspect > 1225 > $aspectKindRef
+ *   $entityRef > 1727 > $aspect
+ */
+export function parseMethodDSL(definition: string): ParsedMethodDSL {
+  const bindings: DSLBinding[] = [];
+  const steps: DSLStep[] = [];
+  let nextTempUid = 1;
+
+  const lines = definition
+    .split('\n')
+    .map((l) => l.trim())
+    .filter((l) => l.length > 0 && !l.startsWith('#'));
+
+  for (const line of lines) {
+    if (line.startsWith('let ')) {
+      bindings.push(parseLetBinding(line, nextTempUid));
+      if (line.includes('new(') || line.includes('findOrNew(')) {
+        nextTempUid++;
+      }
+    } else {
+      steps.push(parseFactStep(line));
+    }
+  }
+
+  if (steps.length === 0) {
+    throw new Error('Method DSL must contain at least one fact step');
+  }
+
+  return { bindings, steps };
+}
+
+/**
+ * Parse a let binding line.
+ *
+ * Forms:
+ *   let $ref = $uid.$name       → { type: 'ref', name: '$ref', uidVar: '$uid', nameVar: '$name' }
+ *   let $ref = new($nameExpr)   → { type: 'new', name: '$ref', nameExpr: '...', tempUid: N }
+ */
+function parseLetBinding(line: string, tempUid: number): DSLBinding {
+  // Strip "let " prefix
+  const body = line.slice(4).trim();
+
+  // Split on " = "
+  const eqIdx = body.indexOf('=');
+  if (eqIdx === -1) {
+    throw new Error(`Invalid let binding (missing =): ${line}`);
+  }
+
+  const name = body.slice(0, eqIdx).trim();
+  const expr = body.slice(eqIdx + 1).trim();
+
+  if (!name.startsWith('$')) {
+    throw new Error(`Binding name must start with $: ${line}`);
+  }
+
+  // findOrNew($nameExpr, relUid, $classifyVar) form
+  const findOrNewMatch = expr.match(/^findOrNew\((.+?),\s*(\d+),\s*(\$\w+)\)$/);
+  if (findOrNewMatch) {
+    return {
+      type: 'findOrNew',
+      name,
+      nameExpr: findOrNewMatch[1],
+      classifyRelUid: parseInt(findOrNewMatch[2], 10),
+      classifyVar: findOrNewMatch[3],
+      tempUid,
+    };
+  }
+
+  // new(...) form
+  const newMatch = expr.match(/^new\((.+)\)$/);
+  if (newMatch) {
+    return {
+      type: 'new',
+      name,
+      nameExpr: newMatch[1],
+      tempUid,
+    };
+  }
+
+  // $uid.$name form (optional trailing ?)
+  const refMatch = expr.match(/^(\$\w+)\.(\$\w+(?:-\$\w+)*)(\?)?$/);
+  if (refMatch) {
+    return {
+      type: 'ref',
+      name,
+      uidVar: refMatch[1],
+      nameVar: refMatch[2],
+      ...(refMatch[3] ? { optional: true } : {}),
+    };
+  }
+
+  throw new Error(`Invalid let expression: ${line}`);
+}
+
+/**
+ * Parse a fact step line.
+ *
+ * Form: $lh > relUid > $rh [key=$ref, key2=$ref2]
+ */
+function parseFactStep(line: string): DSLStep {
+  // Split off bracket metadata if present
+  let factPart = line;
+  const metadata: Record<string, string> = {};
+
+  const bracketMatch = line.match(/^(.+?)\s*\[(.+)\]\s*$/);
+  if (bracketMatch) {
+    factPart = bracketMatch[1].trim();
+    const metaStr = bracketMatch[2];
+
+    // Parse comma-separated key=$ref pairs
+    for (const pair of metaStr.split(',')) {
+      const [key, value] = pair.split('=').map((s) => s.trim());
+      if (!key || !value) {
+        throw new Error(`Invalid bracket metadata: ${pair} in ${line}`);
+      }
+      metadata[key] = value;
+    }
+  }
+
+  // Split on " > "
+  const parts = factPart.split('>').map((s) => s.trim());
+  if (parts.length !== 3) {
+    throw new Error(
+      `Fact step must have exactly 3 parts (LH > REL > RH): ${line}`,
+    );
+  }
+
+  const [lhRef, relStr, rhRef] = parts;
+
+  const relUid = parseInt(relStr, 10);
+  if (isNaN(relUid)) {
+    throw new Error(`Relation must be a numeric UID: ${relStr} in ${line}`);
+  }
+
+  if (!lhRef.startsWith('$') || !rhRef.startsWith('$')) {
+    throw new Error(
+      `LH and RH must be $references: ${line}`,
+    );
+  }
+
+  return { lhRef, relUid, rhRef, metadata };
+}

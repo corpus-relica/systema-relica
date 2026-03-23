@@ -284,6 +284,24 @@ export class GellishBaseService {
   };
 
   /**
+   * Get all grounding facts (specialization, classification, qualification)
+   * for a set of UIDs in a single query. Used by the query engine to resolve
+   * variable display names efficiently.
+   */
+  getGroundingFacts = async (uids: number[]) => {
+    if (uids.length === 0) return [];
+
+    const query = `
+      SELECT * FROM facts
+      WHERE lh_object_uid = ANY($1::bigint[])
+        AND rel_type_uid IN (1146, 1225, 1726)
+    `;
+
+    const result = await this.graphService.execQuery(query, [uids]);
+    return result;
+  };
+
+  /**
    * Find an entity by its classification and name (case-insensitive).
    * Used for scalar value deduplication to avoid creating duplicate entities.
    *
@@ -515,15 +533,50 @@ export class GellishBaseService {
     return result;
   };
 
-  getNames = async (uid: number) => {
+  getNames = async (uid: number): Promise<string[]> => {
+    const result = await this.getNamesWithInverses(uid);
+    return result.allNames;
+  };
+
+  /**
+   * Get all names for a UID, including inverse names.
+   * Returns both the flat list and a set of inverse names for direction detection.
+   */
+  getNamesWithInverses = async (uid: number): Promise<{
+    allNames: string[];
+    inverseNames: Set<string>;
+  }> => {
     const specFact = await this._getSpecializationFactInternal(uid);
     const specFactNames = specFact.map((x) => x.lh_object_name);
     const classFact = await this._getClassificationFactInternal(uid);
     const classFactNames = classFact.map((x) => x.lh_object_name);
     const synonyms = await this._getSynonymsInternal(uid);
     const synonymsNames = synonyms.map((x) => x.lh_object_name);
-    const names = [...specFactNames, ...classFactNames, ...synonymsNames];
-    return names;
+    // Also check qualification facts (1726) — entities like qualitative aspects
+    // are only named via 1726 relations, not 1146/1225/1981
+    const qualFacts = await this.graphService.execQuery(
+      `SELECT * FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = 1726`,
+      [uid],
+    );
+    const qualFactNames = (qualFacts ?? []).map((x) => x.lh_object_name);
+
+    // Get inverse names (1986) — the inverse phrase for relations
+    // A 1986 fact is structured as: lh_name "is an inverse of" rh_name
+    // Both lh_object_uid and rh_object_uid typically equal the relation UID.
+    // The lh_object_name is the inverse phrase, rh_object_name is the forward phrase.
+    const inverseFacts = await this._getInversesInternal(uid);
+    const inverseNamesList: string[] = [];
+    for (const fact of inverseFacts) {
+      if (fact.lh_object_name && fact.lh_object_name !== fact.rh_object_name) {
+        inverseNamesList.push(fact.lh_object_name);
+      }
+    }
+
+    const forwardNames = [...specFactNames, ...classFactNames, ...synonymsNames, ...qualFactNames];
+    const inverseNames = new Set(inverseNamesList);
+    const allNames = [...forwardNames, ...inverseNamesList];
+
+    return { allNames, inverseNames };
   };
 
   getRequiredRole = async (relationUID: number, roleIndex: number) => {

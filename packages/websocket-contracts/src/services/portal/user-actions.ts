@@ -22,6 +22,7 @@ export const PortalUserActions = {
   EXECUTE_QUERY: "user:executeQuery",
   VALIDATE_QUERY: "user:validateQuery",
   EXECUTE_SEARCH: "user:executeSearch",
+  EXECUTE_UID_SEARCH: "user:executeUidSearch",
   GET_COLLECTIONS: "user:getCollections",
   START_BULK_EXPORT: "user:startBulkExport",
   GET_EXPORT_CREATORS: "user:getExportCreators",
@@ -136,6 +137,14 @@ export const ExecuteSearchRequestSchema = z.object({
   page: z.number().optional().default(1),
   pageSize: z.number().optional().default(50),
   filter: z.any().optional(),
+});
+
+export const ExecuteUidSearchRequestSchema = z.object({
+  userId: z.number(),
+  environmentId: z.string().optional(),
+  uid: z.number(),
+  page: z.number().optional().default(1),
+  pageSize: z.number().optional().default(50),
 });
 
 export const GetCollectionsRequestSchema = z.object({
@@ -336,6 +345,7 @@ export type ValidateQueryRequest = z.infer<typeof ValidateQueryRequestSchema>;
 export type ValidateQueryResponse = z.infer<typeof ValidateQueryResponseSchema>;
 export type ExecuteSearchRequest = z.infer<typeof ExecuteSearchRequestSchema>;
 export type ExecuteSearchResponse = z.infer<typeof ExecuteSearchResponseSchema>;
+export type ExecuteUidSearchRequest = z.infer<typeof ExecuteUidSearchRequestSchema>;
 export type GetCollectionsRequest = z.infer<typeof GetCollectionsRequestSchema>;
 export type GetCollectionsResponse = z.infer<
   typeof GetCollectionsResponseSchema

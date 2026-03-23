@@ -332,10 +332,25 @@ export class FactHandlers {
     // Validate the facts before submission
     const validation = await this.factService.validateFacts(facts);
     this.logger.log(
-      `🔍 Validating batch of ${JSON.stringify(facts, null, 2)} facts before submission`,
+      `🔍 Validating batch of ${facts.length} facts before submission`,
     );
     if (!validation.valid) {
-      throw new Error(`Batch validation failed: ${validation.message}`);
+      if (validation.errors) {
+        this.logger.warn(
+          `Batch validation failed: ${validation.errors.length} errors:\n` +
+            validation.errors
+              .map(
+                (e) =>
+                  `  [${e.index}] lh: "${e.lh_object_name}" (${e.lh_object_uid}) → rel: ${e.rel_type_uid} "${e.rel_type_name}" → rh: "${e.rh_object_name}" (${e.rh_object_uid})\n      Error: ${e.message}`,
+              )
+              .join('\n'),
+        );
+      }
+      return {
+        success: false,
+        message: `Batch validation failed: ${validation.message}`,
+        validationErrors: validation.errors ?? [],
+      };
     }
 
     const result = await this.factService.submitBinaryFacts(facts);

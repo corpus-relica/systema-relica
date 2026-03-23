@@ -28,12 +28,23 @@ interface FactTableProps {
   executeQuery?: (query: string, options?: {
     page?: number;
     pageSize?: number;
+    filterOptions?: {
+      search?: {
+        field: 'lh_object_name' | 'rh_object_name' | 'rel_type_name';
+        term: string;
+        mode: 'contains' | 'prefix' | 'fuzzy';
+      };
+    };
   }) => Promise<any>;
   validateQuery?: (query: string) => Promise<any>;
   executeSearch?: (searchTerm: string, options?: {
     page?: number;
     pageSize?: number;
     filter?: any;
+  }) => Promise<any>;
+  executeUidSearch?: (uid: number, options?: {
+    page?: number;
+    pageSize?: number;
   }) => Promise<any>;
   getCollections?: () => Promise<any>;
 }
@@ -53,6 +64,7 @@ const FactTable: React.FC<FactTableProps> = ({
   executeQuery,
   validateQuery,
   executeSearch,
+  executeUidSearch,
   getCollections,
 }) => {
   // Validate constrained mode setup
@@ -71,6 +83,7 @@ const FactTable: React.FC<FactTableProps> = ({
   rootStore.executeQuery = executeQuery;
   rootStore.validateQuery = validateQuery;
   rootStore.executeSearch = executeSearch;
+  rootStore.executeUidSearch = executeUidSearch;
   rootStore.getCollections = getCollections;
 
   return (

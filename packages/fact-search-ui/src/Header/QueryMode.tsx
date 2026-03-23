@@ -51,7 +51,7 @@ const QueryMode: React.FC<QueryModeProps> = observer(
     const { pageSize } = rootStore;
     const [queryTerm, setQueryTerm] = useState(
       rootStore.initialQuery ||
-        '@intention="question"\n12.? > 1190 > 1000000235\n2.? > 1190 > 12.?'
+        '@intention="question"\n?12 > 1190 > 1000000235\n?2 > 1190 > ?12'
     );
     const debouncedQueryTerm = useDebounce(queryTerm, 250);
     const debouncedValidationTerm = useDebounce(queryTerm, 500); // Longer debounce for validation
@@ -244,7 +244,7 @@ const QueryMode: React.FC<QueryModeProps> = observer(
             value={queryTerm}
             onChange={handleQueryChange}
             onKeyDown={handleKeyDown}
-            placeholder="Enter your GEL query here... (e.g., 12.? > 1190 > 1000000235)"
+            placeholder="Enter your GEL query here... (e.g., ?12 > 1190 > 1000000235)"
             disabled={readonly}
             error={validationResult?.valid === false}
           />
@@ -273,7 +273,7 @@ const QueryMode: React.FC<QueryModeProps> = observer(
             expanded={isSearchExpanded}
             onChange={(_, expanded) => setIsSearchExpanded(expanded)}
             sx={{ mt: 1 }}
-            disabled={readonly || queryTerm.trim() === ''}
+            disabled={queryTerm.trim() === ''}
           >
             <AccordionSummary
               expandIcon={<ExpandMoreIcon />}
@@ -306,7 +306,6 @@ const QueryMode: React.FC<QueryModeProps> = observer(
                       setSearchField(e.target.value as SearchField);
                       setPage(1);
                     }}
-                    disabled={readonly}
                   >
                     <MenuItem value="lh_object_name">{FIELD_LABELS.lh_object_name}</MenuItem>
                     <MenuItem value="rh_object_name">{FIELD_LABELS.rh_object_name}</MenuItem>
@@ -326,7 +325,6 @@ const QueryMode: React.FC<QueryModeProps> = observer(
                       setPage(1);
                     }}
                     placeholder="Filter results by name..."
-                    disabled={readonly}
                     InputProps={{
                       endAdornment: searchTerm && (
                         <IconButton
@@ -354,7 +352,6 @@ const QueryMode: React.FC<QueryModeProps> = observer(
                       setSearchMode(e.target.value as SearchMode);
                       setPage(1);
                     }}
-                    disabled={readonly}
                   >
                     <MenuItem value="contains">{MODE_LABELS.contains}</MenuItem>
                     <MenuItem value="prefix">{MODE_LABELS.prefix}</MenuItem>

@@ -1,0 +1,577 @@
+import { MethodInterpreterService } from '../method-interpreter.service';
+import { MethodContext } from '../../method-runtime.types';
+
+describe('MethodInterpreterService', () => {
+  let interpreter: MethodInterpreterService;
+  let mockCtx: MethodContext;
+  let submittedFacts: any[];
+
+  beforeEach(() => {
+    interpreter = new MethodInterpreterService();
+    submittedFacts = [];
+
+    // Mock submitBinaryFacts to simulate batch temp UID resolution
+    let entityUidCounter = 500000;
+    const mockSubmitBinaryFacts = jest.fn().mockImplementation(async (facts) => {
+      // Build temp UID → real UID map (same as actual implementation)
+      const tempUidMap: Record<number, number> = {};
+      for (const fact of facts) {
+        if (fact.lh_object_uid >= 1 && fact.lh_object_uid <= 99) {
+          if (!(fact.lh_object_uid in tempUidMap)) {
+            tempUidMap[fact.lh_object_uid] = ++entityUidCounter;
+          }
+        }
+        if (fact.rh_object_uid >= 1 && fact.rh_object_uid <= 99) {
+          if (!(fact.rh_object_uid in tempUidMap)) {
+            tempUidMap[fact.rh_object_uid] = ++entityUidCounter;
+          }
+        }
+      }
+
+      // Resolve temp UIDs and assign fact UIDs
+      let factUidCounter = 9000;
+      const returnFacts = facts.map((fact: any) => {
+        const resolved = { ...fact, fact_uid: ++factUidCounter };
+        if (fact.lh_object_uid in tempUidMap) {
+          resolved.lh_object_uid = tempUidMap[fact.lh_object_uid];
+        }
+        if (fact.rh_object_uid in tempUidMap) {
+          resolved.rh_object_uid = tempUidMap[fact.rh_object_uid];
+        }
+        return resolved;
+      });
+
+      submittedFacts = facts; // capture pre-resolution facts for assertions
+      return { facts: returnFacts };
+    });
+
+    const mockGetNames = jest.fn().mockImplementation(async (uid: number) => {
+      const nameMap: Record<number, string[]> = {
+        100001: ['My Telescope'],
+        100002: ['width'],
+        100003: ['green'],
+        100004: ['rational number'],
+        100005: ['centimetre'],
+        1225: ['is classified as a'],
+        1726: ['is a qualification of'],
+        1727: ['has as aspect'],
+        5020: ['is qualified as'],
+        5025: ['has on scale as value'],
+      };
+      return nameMap[uid] ?? [String(uid)];
+    });
+
+    const mockFindEntityByClassificationAndName = jest.fn().mockResolvedValue(undefined);
+
+    mockCtx = {
+      factService: {
+        submitBinaryFacts: mockSubmitBinaryFacts,
+      } as any,
+      gellishBaseService: {
+        getNames: mockGetNames,
+        findEntityByClassificationAndName: mockFindEntityByClassificationAndName,
+      } as any,
+      cacheService: {} as any,
+      entityUid: 100001,
+      kindUid: 730044,
+      visibleCollections: [999],
+      params: {},
+    };
+  });
+
+  describe('addQualifiedAspect', () => {
+    const definition = `
+let $aspect = new($entityName-$aspectKindName)
+let $entityRef = $entityUid.$entityName
+let $aspectKindRef = $aspectKindUid.$aspectKindName
+let $qualificationRef = $qualificationUid.$qualificationName
+$aspect > 1225 > $aspectKindRef
+$aspect > 5020 > $qualificationRef
+$entityRef > 1727 > $aspect
+    `.trim();
+
+    it('should submit 3 facts as a single batch', async () => {
+      mockCtx.params = {
+        aspectKindUid: 100002,
+        qualificationUid: 100003,
+      };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(result.createdFacts).toHaveLength(3);
+      expect(mockCtx.factService.submitBinaryFacts).toHaveBeenCalledTimes(1);
+      expect(submittedFacts).toHaveLength(3);
+    });
+
+    it('should use correct relation UIDs in order', async () => {
+      mockCtx.params = {
+        aspectKindUid: 100002,
+        qualificationUid: 100003,
+      };
+
+      await interpreter.execute(definition, mockCtx);
+
+      expect(submittedFacts[0].rel_type_uid).toBe(1225);
+      expect(submittedFacts[1].rel_type_uid).toBe(5020);
+      expect(submittedFacts[2].rel_type_uid).toBe(1727);
+    });
+
+    it('should use consistent temp UIDs across the batch', async () => {
+      mockCtx.params = {
+        aspectKindUid: 100002,
+        qualificationUid: 100003,
+      };
+
+      await interpreter.execute(definition, mockCtx);
+
+      // $aspect gets temp UID 1 — used in all 3 facts
+      expect(submittedFacts[0].lh_object_uid).toBe(1); // $aspect > 1225 > ...
+      expect(submittedFacts[1].lh_object_uid).toBe(1); // $aspect > 5020 > ...
+      expect(submittedFacts[2].rh_object_uid).toBe(1); // ... > 1727 > $aspect
+    });
+
+    it('should resolve names via getNames for missing name params', async () => {
+      mockCtx.params = {
+        aspectKindUid: 100002,
+        qualificationUid: 100003,
+      };
+
+      await interpreter.execute(definition, mockCtx);
+
+      // Aspect entity name: "My Telescope-width"
+      expect(submittedFacts[0].lh_object_name).toBe('My Telescope-width');
+      // aspectKindRef name resolved
+      expect(submittedFacts[0].rh_object_name).toBe('width');
+      // qualificationRef name resolved
+      expect(submittedFacts[1].rh_object_name).toBe('green');
+      // entityRef name resolved
+      expect(submittedFacts[2].lh_object_name).toBe('My Telescope');
+    });
+
+    it('should set collection_uid from visibleCollections', async () => {
+      mockCtx.params = {
+        aspectKindUid: 100002,
+        qualificationUid: 100003,
+      };
+
+      await interpreter.execute(definition, mockCtx);
+
+      for (const fact of submittedFacts) {
+        expect(fact.collection_uid).toBe(999);
+      }
+    });
+
+    it('should return first new entity UID as entityUid', async () => {
+      mockCtx.params = {
+        aspectKindUid: 100002,
+        qualificationUid: 100003,
+      };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      // First new entity is $aspect — its resolved UID from the batch
+      expect(result.entityUid).toBeDefined();
+      expect(typeof result.entityUid).toBe('number');
+      expect(result.entityUid).toBeGreaterThan(99); // real UID, not temp
+    });
+
+    it('should resolve relation names', async () => {
+      mockCtx.params = {
+        aspectKindUid: 100002,
+        qualificationUid: 100003,
+      };
+
+      await interpreter.execute(definition, mockCtx);
+
+      expect(submittedFacts[0].rel_type_name).toBe('is classified as a');
+      expect(submittedFacts[1].rel_type_name).toBe('is qualified as');
+      expect(submittedFacts[2].rel_type_name).toBe('has as aspect');
+    });
+  });
+
+  describe('addQuantitativeAspect', () => {
+    const definition = `
+let $aspect = new($entityName-$aspectKindName)
+let $value = findOrNew($valueStr, 1726, $scalarKind)
+let $entityRef = $entityUid.$entityName
+let $aspectKindRef = $aspectKindUid.$aspectKindName
+let $scalarKindRef = $scalarKind.$scalarKindName
+let $uomRef = $unit.$unitName
+$aspect > 1225 > $aspectKindRef
+$value > 1726 > $scalarKindRef
+$aspect > 5025 > $value [uom=$uomRef]
+$entityRef > 1727 > $aspect
+    `.trim();
+
+    it('should submit 4 facts as a single batch', async () => {
+      mockCtx.params = {
+        aspectKindUid: 100002,
+        valueStr: '120',
+        scalarKind: 100004,
+        unit: 100005,
+        unitName: 'cm',
+      };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(result.createdFacts).toHaveLength(4);
+      expect(mockCtx.factService.submitBinaryFacts).toHaveBeenCalledTimes(1);
+    });
+
+    it('should use correct relation UIDs in order', async () => {
+      mockCtx.params = {
+        aspectKindUid: 100002,
+        valueStr: '120',
+        scalarKind: 100004,
+        unit: 100005,
+        unitName: 'cm',
+      };
+
+      await interpreter.execute(definition, mockCtx);
+
+      expect(submittedFacts[0].rel_type_uid).toBe(1225);
+      expect(submittedFacts[1].rel_type_uid).toBe(1726);
+      expect(submittedFacts[2].rel_type_uid).toBe(5025);
+      expect(submittedFacts[3].rel_type_uid).toBe(1727);
+    });
+
+    it('should set UOM fields on the 5025 fact via bracket metadata', async () => {
+      mockCtx.params = {
+        aspectKindUid: 100002,
+        valueStr: '120',
+        scalarKind: 100004,
+        unit: 100005,
+        unitName: 'cm',
+      };
+
+      await interpreter.execute(definition, mockCtx);
+
+      const scaleFact = submittedFacts[2];
+      expect(scaleFact.uom_uid).toBe(100005);
+      expect(scaleFact.uom_name).toBe('cm');
+    });
+
+    it('should use consistent temp UIDs for $aspect and $value', async () => {
+      mockCtx.params = {
+        aspectKindUid: 100002,
+        valueStr: '120',
+        scalarKind: 100004,
+        unit: 100005,
+        unitName: 'cm',
+      };
+
+      await interpreter.execute(definition, mockCtx);
+
+      // $aspect = temp UID 1, $value = temp UID 2
+      expect(submittedFacts[0].lh_object_uid).toBe(1); // $aspect > 1225
+      expect(submittedFacts[1].lh_object_uid).toBe(2); // $value > 1726
+      expect(submittedFacts[2].lh_object_uid).toBe(1); // $aspect > 5025
+      expect(submittedFacts[2].rh_object_uid).toBe(2); // ... > $value
+      expect(submittedFacts[3].rh_object_uid).toBe(1); // ... > $aspect
+    });
+
+    it('should use value name expression for new value entity', async () => {
+      mockCtx.params = {
+        aspectKindUid: 100002,
+        valueStr: '120',
+        scalarKind: 100004,
+        unit: 100005,
+        unitName: 'cm',
+      };
+
+      await interpreter.execute(definition, mockCtx);
+
+      expect(submittedFacts[1].lh_object_name).toBe('120');
+    });
+  });
+
+  describe('findOrNew entity reuse', () => {
+    const definition = `
+let $aspect = new($entityName-$aspectKindName)
+let $value = findOrNew($valueStr, 1726, $scalarKind)
+let $entityRef = $entityUid.$entityName
+let $aspectKindRef = $aspectKindUid.$aspectKindName
+let $scalarKindRef = $scalarKind.$scalarKindName
+let $uomRef = $unit.$unitName
+$aspect > 1225 > $aspectKindRef
+$value > 1726 > $scalarKindRef
+$aspect > 5025 > $value [uom=$uomRef]
+$entityRef > 1727 > $aspect
+    `.trim();
+
+    it('should reuse existing entity when findOrNew finds a match', async () => {
+      // Mock: entity 777777 already exists with name "120" classified under scalarKind 100004
+      (mockCtx.gellishBaseService.findEntityByClassificationAndName as jest.Mock)
+        .mockResolvedValueOnce(777777);
+
+      mockCtx.params = {
+        aspectKindUid: 100002,
+        valueStr: '120',
+        scalarKind: 100004,
+        unit: 100005,
+        unitName: 'cm',
+      };
+
+      await interpreter.execute(definition, mockCtx);
+
+      // $value should use the existing UID 777777 instead of temp UID 2
+      expect(submittedFacts[1].lh_object_uid).toBe(777777); // $value > 1726
+      expect(submittedFacts[2].rh_object_uid).toBe(777777); // $aspect > 5025 > $value
+    });
+
+    it('should create new entity when findOrNew finds no match', async () => {
+      // Mock: no existing entity found
+      (mockCtx.gellishBaseService.findEntityByClassificationAndName as jest.Mock)
+        .mockResolvedValueOnce(undefined);
+
+      mockCtx.params = {
+        aspectKindUid: 100002,
+        valueStr: '120',
+        scalarKind: 100004,
+        unit: 100005,
+        unitName: 'cm',
+      };
+
+      await interpreter.execute(definition, mockCtx);
+
+      // $value should use temp UID 2 (will be resolved by batch)
+      expect(submittedFacts[1].lh_object_uid).toBe(2);
+      expect(submittedFacts[2].rh_object_uid).toBe(2);
+    });
+
+    it('should call findEntityByClassificationAndName with correct args', async () => {
+      (mockCtx.gellishBaseService.findEntityByClassificationAndName as jest.Mock)
+        .mockResolvedValueOnce(undefined);
+
+      mockCtx.params = {
+        aspectKindUid: 100002,
+        valueStr: '120',
+        scalarKind: 100004,
+        unit: 100005,
+        unitName: 'cm',
+      };
+
+      await interpreter.execute(definition, mockCtx);
+
+      expect(mockCtx.gellishBaseService.findEntityByClassificationAndName)
+        .toHaveBeenCalledWith(1726, 100004, '120');
+    });
+  });
+
+  describe('UID coercion', () => {
+    const definition = `
+let $aspect = new($entityName-$aspectKindName)
+let $entityRef = $entityUid.$entityName
+let $aspectKindRef = $aspectKindUid.$aspectKindName
+$aspect > 1225 > $aspectKindRef
+$entityRef > 1727 > $aspect
+    `.trim();
+
+    it('should return createdFacts as numbers even when pg returns strings', async () => {
+      // Override mock to return string UIDs (simulating pg bigint behavior)
+      (mockCtx.factService.submitBinaryFacts as jest.Mock).mockResolvedValueOnce({
+        facts: [
+          { fact_uid: '9001', lh_object_uid: '500001', rh_object_uid: 100002 },
+          { fact_uid: '9002', lh_object_uid: 100001, rh_object_uid: '500001' },
+        ],
+      });
+
+      mockCtx.params = { aspectKindUid: 100002 };
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(result.createdFacts).toEqual([9001, 9002]);
+      expect(typeof result.createdFacts[0]).toBe('number');
+      expect(typeof result.createdFacts[1]).toBe('number');
+    });
+
+    it('should return entityUid as a number even when pg returns strings', async () => {
+      (mockCtx.factService.submitBinaryFacts as jest.Mock).mockResolvedValueOnce({
+        facts: [
+          { fact_uid: '9001', lh_object_uid: '500001', rh_object_uid: 100002 },
+          { fact_uid: '9002', lh_object_uid: 100001, rh_object_uid: '500001' },
+        ],
+      });
+
+      mockCtx.params = { aspectKindUid: 100002 };
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(result.entityUid).toBe(500001);
+      expect(typeof result.entityUid).toBe('number');
+    });
+  });
+
+  describe('scalar value formatting', () => {
+    const definition = `
+let $aspect = new($entityName-$aspectKindName)
+let $value = findOrNew($valueStr, 1726, $scalarKind)
+let $entityRef = $entityUid.$entityName
+let $aspectKindRef = $aspectKindUid.$aspectKindName
+let $scalarKindRef = $scalarKind.$scalarKindName
+let $uomRef = $unit.$unitName
+$aspect > 1225 > $aspectKindRef
+$value > 1726 > $scalarKindRef
+$aspect > 5025 > $value [uom=$uomRef]
+$entityRef > 1727 > $aspect
+    `.trim();
+
+    it('should format value to 2 decimal places for rational scalar kind (928234)', async () => {
+      mockCtx.params = {
+        aspectKindUid: 100002,
+        valueStr: '120',
+        scalarKind: 928234,
+        unit: 100005,
+        unitName: 'cm',
+      };
+
+      await interpreter.execute(definition, mockCtx);
+
+      expect(submittedFacts[1].lh_object_name).toBe('120.00');
+    });
+
+    it('should round to 2 decimal places for rational scalar kind', async () => {
+      mockCtx.params = {
+        aspectKindUid: 100002,
+        valueStr: '3.145',
+        scalarKind: 928234,
+        unit: 100005,
+        unitName: 'cm',
+      };
+
+      await interpreter.execute(definition, mockCtx);
+
+      expect(submittedFacts[1].lh_object_name).toBe('3.15');
+    });
+
+    it('should accept whole numbers for integer scalar kind (920005)', async () => {
+      mockCtx.params = {
+        aspectKindUid: 100002,
+        valueStr: '42',
+        scalarKind: 920005,
+        unit: 100005,
+        unitName: 'pcs',
+      };
+
+      await interpreter.execute(definition, mockCtx);
+
+      expect(submittedFacts[1].lh_object_name).toBe('42');
+    });
+
+    it('should reject decimal values for integer scalar kind (920005)', async () => {
+      mockCtx.params = {
+        aspectKindUid: 100002,
+        valueStr: '42.5',
+        scalarKind: 920005,
+        unit: 100005,
+        unitName: 'pcs',
+      };
+
+      await expect(
+        interpreter.execute(definition, mockCtx),
+      ).rejects.toThrow('requires a whole number');
+    });
+
+    it('should pass through value unchanged for unknown scalar kinds', async () => {
+      mockCtx.params = {
+        aspectKindUid: 100002,
+        valueStr: '120',
+        scalarKind: 100004, // not a known scalar kind
+        unit: 100005,
+        unitName: 'cm',
+      };
+
+      await interpreter.execute(definition, mockCtx);
+
+      expect(submittedFacts[1].lh_object_name).toBe('120');
+    });
+
+    it('should reject non-numeric value strings', async () => {
+      mockCtx.params = {
+        aspectKindUid: 100002,
+        valueStr: 'abc',
+        scalarKind: 928234,
+        unit: 100005,
+        unitName: 'cm',
+      };
+
+      await expect(
+        interpreter.execute(definition, mockCtx),
+      ).rejects.toThrow('Invalid numeric value');
+    });
+  });
+
+  describe('optional bindings', () => {
+    const definition = `
+let $aspect = new($entityName-$aspectKindName)
+let $value = findOrNew($valueStr, 1726, $scalarKind)
+let $entityRef = $entityUid.$entityName
+let $aspectKindRef = $aspectKindUid.$aspectKindName
+let $scalarKindRef = $scalarKind.$scalarKindName
+let $uomRef = $unit.$unitName?
+$aspect > 1225 > $aspectKindRef
+$value > 1726 > $scalarKindRef
+$aspect > 5025 > $value [uom=$uomRef]
+$entityRef > 1727 > $aspect
+    `.trim();
+
+    it('should work when optional params are provided', async () => {
+      mockCtx.params = {
+        aspectKindUid: 100002,
+        valueStr: '120',
+        scalarKind: 100004,
+        unit: 100005,
+        unitName: 'cm',
+      };
+
+      await interpreter.execute(definition, mockCtx);
+
+      const scaleFact = submittedFacts[2]; // $aspect > 5025 > $value
+      expect(scaleFact.uom_uid).toBe(100005);
+      expect(scaleFact.uom_name).toBe('cm');
+    });
+
+    it('should omit metadata when optional params are absent', async () => {
+      mockCtx.params = {
+        aspectKindUid: 100002,
+        valueStr: '120',
+        scalarKind: 100004,
+        // unit and unitName omitted
+      };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      // Should still create 4 facts
+      expect(result.createdFacts).toHaveLength(4);
+
+      const scaleFact = submittedFacts[2]; // $aspect > 5025 > $value
+      expect(scaleFact.uom_uid).toBeUndefined();
+      expect(scaleFact.uom_name).toBeUndefined();
+    });
+
+    it('should not throw when optional binding param is missing', async () => {
+      mockCtx.params = {
+        aspectKindUid: 100002,
+        valueStr: '120',
+        scalarKind: 100004,
+      };
+
+      await expect(
+        interpreter.execute(definition, mockCtx),
+      ).resolves.toBeDefined();
+    });
+  });
+
+  describe('error handling', () => {
+    it('should throw on unresolved reference in fact step', async () => {
+      const definition = `
+let $ref = $uid.$name
+$ref > 1225 > $missing
+      `.trim();
+
+      mockCtx.params = { uid: 123 };
+
+      await expect(
+        interpreter.execute(definition, mockCtx),
+      ).rejects.toThrow('Unresolved reference');
+    });
+  });
+});

@@ -116,7 +116,11 @@ const CharacteristicSection = ({
                 newNames[index] = result.lh_object_name;
                 setFieldValue(fieldName, newItems);
                 setFieldValue(fieldNameForNames, newNames);
-                handlePreviewUpdate(values);
+                handlePreviewUpdate({
+                  ...values,
+                  [fieldName]: newItems,
+                  [fieldNameForNames]: newNames,
+                });
               }
             },
             filterUid
@@ -127,15 +131,15 @@ const CharacteristicSection = ({
           setFieldValue(fieldNameForNames, [...names, ""]);
         }}
         onRemove={(index) => {
-          setFieldValue(
-            fieldName,
-            items.filter((_: any, i: number) => i !== index)
-          );
-          setFieldValue(
-            fieldNameForNames,
-            names.filter((_: any, i: number) => i !== index)
-          );
-          handlePreviewUpdate(values);
+          const newItems = items.filter((_: any, i: number) => i !== index);
+          const newNames = names.filter((_: any, i: number) => i !== index);
+          setFieldValue(fieldName, newItems);
+          setFieldValue(fieldNameForNames, newNames);
+          handlePreviewUpdate({
+            ...values,
+            [fieldName]: newItems,
+            [fieldNameForNames]: newNames,
+          });
         }}
         compact={compact}
       />
@@ -189,7 +193,7 @@ const IndividualOccurrenceForm: React.FC<IndividualOccurrenceFormProps> = ({
 
   const initialValues = {
     // Core entity fields
-    uid: 1, //Math.floor(Math.random() * 1000000) + 8000000,
+    uid: 1,
     name: "",
     nature: "individual" as const,
     category: "occurrence" as const,
@@ -406,7 +410,11 @@ const IndividualOccurrenceForm: React.FC<IndividualOccurrenceFormProps> = ({
                                       setFieldValue("classifierNames", [
                                         result.lh_object_name,
                                       ]);
-                                      handlePreviewUpdate(values);
+                                      handlePreviewUpdate({
+                                        ...values,
+                                        classifiers: [result.lh_object_uid],
+                                        classifierNames: [result.lh_object_name],
+                                      });
                                     }
                                   },
                                   193671
@@ -459,7 +467,7 @@ const IndividualOccurrenceForm: React.FC<IndividualOccurrenceFormProps> = ({
                         <AlternativeNamesSection
                           values={values}
                           setFieldValue={setFieldValue}
-                          onUpdate={() => handlePreviewUpdate(values)}
+                          onUpdate={(updatedValues) => handlePreviewUpdate(updatedValues)}
                         />
                       </AccordionDetails>
                     </Accordion>
@@ -657,11 +665,9 @@ const IndividualOccurrenceForm: React.FC<IndividualOccurrenceFormProps> = ({
                           <TupleSelector
                             groups={convertStorageToGroups(values.involved)}
                             onUpdate={(groups) => {
-                              setFieldValue(
-                                "involved",
-                                convertGroupsToStorage(groups)
-                              );
-                              handlePreviewUpdate(values);
+                              const newStorage = convertGroupsToStorage(groups);
+                              setFieldValue("involved", newStorage);
+                              handlePreviewUpdate({ ...values, involved: newStorage });
                             }}
                             onEntitySearch={(groupIndex, pairIndex) => {
                               handleOpen(
@@ -680,11 +686,9 @@ const IndividualOccurrenceForm: React.FC<IndividualOccurrenceFormProps> = ({
                                         uid: result.lh_object_uid,
                                         name: result.lh_object_name,
                                       };
-                                    setFieldValue(
-                                      "involved",
-                                      convertGroupsToStorage(groups)
-                                    );
-                                    handlePreviewUpdate(values);
+                                    const newStorage = convertGroupsToStorage(groups);
+                                    setFieldValue("involved", newStorage);
+                                    handlePreviewUpdate({ ...values, involved: newStorage });
                                   }
                                 },
                                 730000 // Physical object
@@ -708,11 +712,9 @@ const IndividualOccurrenceForm: React.FC<IndividualOccurrenceFormProps> = ({
                                       uid: result.lh_object_uid,
                                       name: result.lh_object_name,
                                     };
-                                    setFieldValue(
-                                      "involved",
-                                      convertGroupsToStorage(groups)
-                                    );
-                                    handlePreviewUpdate(values);
+                                    const newStorage = convertGroupsToStorage(groups);
+                                    setFieldValue("involved", newStorage);
+                                    handlePreviewUpdate({ ...values, involved: newStorage });
                                   }
                                 },
                                 4767 // Involvement in an occurrence
@@ -790,7 +792,11 @@ const IndividualOccurrenceForm: React.FC<IndividualOccurrenceFormProps> = ({
                                             "period_of_occurrence_name",
                                             result.lh_object_name
                                           );
-                                          handlePreviewUpdate(values);
+                                          handlePreviewUpdate({
+                                            ...values,
+                                            period_of_occurrence: result.lh_object_uid,
+                                            period_of_occurrence_name: result.lh_object_name,
+                                          });
                                         }
                                       },
                                       730000 // 790229 // Aspect
@@ -847,7 +853,11 @@ const IndividualOccurrenceForm: React.FC<IndividualOccurrenceFormProps> = ({
                                             "place_of_occurrence_name",
                                             result.lh_object_name
                                           );
-                                          handlePreviewUpdate(values);
+                                          handlePreviewUpdate({
+                                            ...values,
+                                            place_of_occurrence: result.lh_object_uid,
+                                            place_of_occurrence_name: result.lh_object_name,
+                                          });
                                         }
                                       },
                                       730000

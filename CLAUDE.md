@@ -191,6 +191,23 @@ yarn workspace @relica/[service] build
 yarn workspace @relica/[service] test
 ```
 
+### Resource Constraints (CRITICAL)
+
+**NEVER run Node.js/Jest processes without memory limits.** This machine has limited resources and unconstrained processes will freeze the system.
+
+```bash
+# ALWAYS prefix test/node commands with:
+NODE_OPTIONS='--max-old-space-size=512'
+
+# Example — running a single test file:
+NODE_OPTIONS='--max-old-space-size=512' yarn workspace @relica/clarity2 test --forceExit
+
+# Example — running tests from package dir:
+cd packages/clarity2 && NODE_OPTIONS='--max-old-space-size=512' npx jest src/path/to/test.spec.ts --forceExit --no-coverage
+```
+
+**NEVER run multiple test suites in parallel.** Always run tests sequentially (one at a time). Do not launch concurrent test processes — wait for one to finish before starting the next.
+
 ### Development Workflows
 **Start Session**: `git pull` -> `yarn build` -> `yarn type-check` -> `yarn start:dev`
 **Before Commit**: `yarn build` -> `yarn type-check` -> `yarn lint` -> `yarn test`

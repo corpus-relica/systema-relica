@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Socket } from 'socket.io';
 import { QueryService } from '../../query/query.service';
 import { QueryMessage } from '../types/websocket.types';
-import { GELParserResult } from '@relica/types';
+import { GELIRResult } from '../../query/gel-ir';
 import { GellishParser } from '../../query/GellishParser2';
 
 @Injectable()
@@ -50,7 +50,7 @@ export class QueryHandlers {
       }
 
       // Parse the query string using GellishParser2
-      const parserResult: GELParserResult = this.parser.parse(data.query);
+      const parserResult: GELIRResult = this.parser.parse(data.query);
       return await this.queryService.interpretQuery(
         parserResult,
         data.page || 1,

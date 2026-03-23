@@ -28,6 +28,10 @@ export class RootStore {
     pageSize?: number;
     filter?: any;
   }) => Promise<any>;
+  executeUidSearch?: (uid: number, options?: {
+    page?: number;
+    pageSize?: number;
+  }) => Promise<any>;
   getCollections?: () => Promise<any>;
   
   constructor() {

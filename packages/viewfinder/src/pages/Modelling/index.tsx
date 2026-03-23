@@ -51,6 +51,7 @@ export default function BasicSelect() {
   const [open, setOpen] = useState(false);
   const [sfv, setSfv] = useState<(key: string, res: any) => void>(() => {});
   const [filter, setFilter] = useState<number>(0);
+  const [filterText, setFilterText] = useState<string>("");
   const [openKey, setOpenKey] = useState("");
 
   // Get authentication token from store
@@ -132,8 +133,9 @@ export default function BasicSelect() {
     setCollection({ uid: event.target.value, name: name });
   };
 
-  const handleOpen = (key: string, setFieldValue: any, filter: number = 0) => {
+  const handleOpen = (key: string, setFieldValue: any, filter: number = 0, textFilter: string = "") => {
     filter !== 730000 ? setFilter(filter) : setFilter(0);
+    setFilterText(textFilter);
     setSfv(() => (key, res) => {
       setFieldValue(key, res);
     });
@@ -145,6 +147,7 @@ export default function BasicSelect() {
     console.log(res);
 
     setFilter(0);
+    setFilterText("");
     if (
       res &&
       res.lh_object_uid &&
@@ -369,7 +372,7 @@ export default function BasicSelect() {
   }, [form]);
 
   // All fact-search-ui WebSocket functions with consolidated validation logic
-  const { executeSearch, getCollections } = useFactSearchUIFunctions(portalWs);
+  const { executeSearch, executeUidSearch, getCollections } = useFactSearchUIFunctions(portalWs);
 
   return (
     <>
@@ -394,12 +397,14 @@ export default function BasicSelect() {
             constraintLabel={
               filter ? `Constrained to UID: ${filter}` : undefined
             }
+            initialQuery={filterText}
             showModeToggle={!filter}
             callback={(res: any) => {
               handleClose(res);
             }}
             token={authToken}
             executeSearch={executeSearch}
+            executeUidSearch={executeUidSearch}
             getCollections={getCollections}
           />
           <Button

@@ -9,6 +9,7 @@ import { ShutterRestClientService } from "../services/shutter-rest-client.servic
 export interface AuthenticatedRequest extends Request {
   user?: {
     userId: string;
+    email: string;
     jwt: string;
     isAdmin?: boolean;
     visibleCollections?: number[];
@@ -42,6 +43,7 @@ export class AuthMiddleware implements NestMiddleware {
       // Attach user info to request
       req.user = {
         userId: validationResult.user.userId,
+        email: validationResult.user.email || '',
         jwt: jwt,
         isAdmin: validationResult.user.admin || false,
       };

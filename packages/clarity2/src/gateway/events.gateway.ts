@@ -14,6 +14,7 @@ import { ClarityActions } from "@relica/websocket-contracts";
 import { DefinitionReadHandlers } from "./handlers/definition/read.handlers";
 import { DefinitionWriteHandlers } from "./handlers/definition/write.handlers";
 import { UtilityHandlers } from "./handlers/utility.handlers";
+import { SessionHandlers } from "./handlers/session/session.handlers";
 
 /**
  * Main WebSocket Gateway for Clarity2
@@ -34,6 +35,7 @@ export class EventsGateway
     private readonly readHandlers: DefinitionReadHandlers,
     private readonly writeHandlers: DefinitionWriteHandlers,
     private readonly utilityHandlers: UtilityHandlers,
+    private readonly sessionHandlers: SessionHandlers,
   ) {}
 
   afterInit(server: Server) {
@@ -152,5 +154,27 @@ export class EventsGateway
   @SubscribeMessage("metrics")
   async metrics(client: Socket, message: any) {
     return this.utilityHandlers.handleMetrics(client, message);
+  }
+
+  // ==================== SESSION OPERATIONS (SCION.core) ====================
+
+  @SubscribeMessage(ClarityActions.SESSION_INIT)
+  async sessionInit(client: Socket, message: any) {
+    return this.sessionHandlers.handleSessionInit(client, message);
+  }
+
+  @SubscribeMessage(ClarityActions.SESSION_EVENT)
+  async sessionEvent(client: Socket, message: any) {
+    return this.sessionHandlers.handleSessionEvent(client, message);
+  }
+
+  @SubscribeMessage(ClarityActions.SESSION_COMMIT)
+  async sessionCommit(client: Socket, message: any) {
+    return this.sessionHandlers.handleSessionCommit(client, message);
+  }
+
+  @SubscribeMessage(ClarityActions.SESSION_ABORT)
+  async sessionAbort(client: Socket, message: any) {
+    return this.sessionHandlers.handleSessionAbort(client, message);
   }
 }

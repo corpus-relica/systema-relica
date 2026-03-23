@@ -1,6 +1,9 @@
 // Clarity WebSocket Service Contracts
 // Semantic modeling operations - matches Clojure implementation
 
+// Re-export session event contracts (clarity/ subdirectory)
+export * from './clarity/session-events';
+
 export const ClarityActions = {
   // Core model operations (from Clojure handlers)
   MODEL_GET: 'clarity/model-get',
@@ -39,6 +42,13 @@ export const ClarityActions = {
   PREVIEW_MODEL: 'modelling/preview',
   CREATE_MODEL: 'modelling/create', // @deprecated Use PERSIST_FACTS instead - will be removed in future version
   PERSIST_FACTS: 'modelling/persist-facts', // Direct persistence of pre-generated facts from preview
+
+  // Session-based write-path (SCION.core + DraftModel architecture)
+  SESSION_INIT: 'modelling/session-init',
+  SESSION_EVENT: 'modelling/session-event',
+  SESSION_STATE: 'modelling/session-state',
+  SESSION_COMMIT: 'modelling/session-commit',
+  SESSION_ABORT: 'modelling/session-abort',
 } as const;
 
 export type ClarityActionType = typeof ClarityActions[keyof typeof ClarityActions];

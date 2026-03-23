@@ -33,7 +33,7 @@ import {
 import Classification from "../display/Classification";
 // import Value from "../display/Value";
 // import Definition from "../display/Definition";
-import WorkflowFactsVisualizer from "../../../pages/Workflows/WorkflowFactsVisualizer";
+import WorkflowFactsVisualizer from "../../../pages/Modelling/session/DraftFactsVisualizer";
 // import Synonyms from "../display/Synonyms";
 
 import { retrieveIndividualModel } from "../../../CCClient.js";
@@ -119,6 +119,19 @@ const IndividualDetails: React.FC = () => {
             status="error"
             message={`Error: ${error.message}`}
             tooltip="Failed to load entity data. Try refreshing or selecting a different entity."
+          />
+        </Box>
+      </PanelChrome>
+    );
+  }
+
+  if (!data) {
+    return (
+      <PanelChrome title="Individual Details" onClose={handleClose}>
+        <Box sx={{ display: "flex", justifyContent: "center", p: 2 }}>
+          <ValidationIndicator
+            status="warning"
+            message="No data returned for this entity"
           />
         </Box>
       </PanelChrome>

@@ -30,8 +30,7 @@ export const retrieveKindModel = async (uid: number) => {
 export const retrieveIndividualModel = async (uid: number) => {
   if (!uid) return;
   const response = await CCAxiosInstance.get(`/model/individual/${uid}`);
-  console.log("RETRIEVED INDIVIDUAL MODEL", response.data.individual);
-  return response.data.individual;
+  return response.data.model;
 };
 
 export const retrieveModels = async (uids: number[]) => {
@@ -105,75 +104,3 @@ export const conjureDefinitionViaWebSocket = async (
   }
 };
 
-/////////////////////////////////////////////// MODELLING /////////////////
-
-export const getWorkflows = async () => {
-  const response = await CCAxiosInstance.get("/modelling/workflows");
-  return response.data;
-};
-
-export const getWorkflowState = async () => {
-  const response = await CCAxiosInstance.get("/modelling/state");
-  return response.data;
-};
-
-export const initWorkflow = async (workflowId: string) => {
-  const response = await CCAxiosInstance.get(
-    "/modelling/workflow/init/" + workflowId
-  );
-  return response.data;
-};
-
-export const branchWorkflow = async (fieldId: string, workflowId: string) => {
-  const response = await CCAxiosInstance.get(
-    "/modelling/workflow/branch/" + fieldId + "/" + workflowId
-  );
-  return response.data;
-};
-
-export const incrementWorkflowStep = async (workflowId: string) => {
-  const response = await CCAxiosInstance.get(
-    "/modelling/workflow/increment/" + workflowId
-  );
-  return response.data;
-};
-
-export const decrementWorkflowStep = async (workflowId: string) => {
-  const response = await CCAxiosInstance.get(
-    "/modelling/workflow/decrement/" + workflowId
-  );
-  return response.data;
-};
-
-export const validateWorkflow = async () => {
-  const response = await CCAxiosInstance.get("/modelling/workflow/validate");
-  return response.data;
-};
-
-export const finalizeWorkflow = async () => {
-  const response = await CCAxiosInstance.get("/modelling/workflow/finalize");
-  return response.data;
-};
-
-export const popWorkflow = async () => {
-  const response = await CCAxiosInstance.get("/modelling/workflow/pop");
-  return response.data;
-};
-
-export const setWorkflowValue = async (key: string, value: any) => {
-  const response = await CCAxiosInstance.get(
-    `/modelling/workflow/setValue/${key}/${value}`
-  );
-  return response.data;
-};
-
-export const setWorkflowKGValue = async (
-  key: string,
-  uid: number,
-  value: any
-) => {
-  const response = await CCAxiosInstance.get(
-    `/modelling/workflow/setKGValue/${key}/${uid}/${value}`
-  );
-  return response.data;
-};

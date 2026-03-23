@@ -43,9 +43,10 @@ import Settings from "./pages/Settings";
 import Users from "./pages/Users";
 import Modelling from "./pages/Modelling/";
 import Collections from "./pages/Collections";
-import Workflows from "./pages/Workflows";
+import { ModellingSessionPage } from "./pages/Modelling/session";
 import Dashboard from "./Dashboard";
 import KindsListPage from "./components/KindsListPage";
+import Playground from "./pages/Playground";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
@@ -258,9 +259,10 @@ export const App = () => {
           <Route path="env/graph" element={<Graph />} />
           <Route path="/modelling" element={<Modelling />} />
           <Route path="/collections" element={<Collections />} />
-          <Route path="/workflows" element={<Workflows />} />
+          <Route path="/modelling-session" element={<ModellingSessionPage />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="/users" element={<Users />} />
+          <Route path="/playground" element={<Playground />} />
         </CustomRoutes>
       </Admin>
 

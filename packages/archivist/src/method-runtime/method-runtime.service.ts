@@ -1,0 +1,155 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { type MethodInfo } from '@relica/websocket-contracts';
+import { MethodRegistry } from './method-registry';
+import { MethodContext, MethodResult } from './method-runtime.types';
+import { MethodInterpreterService } from './dsl';
+import { FactService } from '../fact/fact.service';
+import { GellishBaseService } from '../gellish-base/gellish-base.service';
+import { CacheService } from '../cache/cache.service';
+
+export interface ResolveResult {
+  entityUid: number;
+  methodName: string;
+  resolvedFrom: number;
+  chain: number[];
+  params: { name: string; type: string; required: boolean; description?: string }[];
+}
+
+@Injectable()
+export class MethodRuntimeService {
+  private readonly logger = new Logger(MethodRuntimeService.name);
+
+  constructor(
+    private readonly registry: MethodRegistry,
+    private readonly interpreter: MethodInterpreterService,
+    private readonly factService: FactService,
+    private readonly gellishBaseService: GellishBaseService,
+    private readonly cacheService: CacheService,
+  ) {}
+
+  /**
+   * Invoke a method on an entity.
+   *
+   * 1. Resolve entity's kind via classification fact
+   * 2. Walk the supertype chain (most-specific first)
+   * 3. First registry match wins
+   * 4. Execute with MethodContext
+   */
+  async invoke(
+    entityUid: number,
+    methodName: string,
+    params: Record<string, unknown>,
+    visibleCollections: number[],
+  ): Promise<MethodResult> {
+    const kindUid = await this.resolveKindUid(entityUid);
+    const chain = await this.cacheService.lineageOf(kindUid);
+
+    for (const ancestorUid of chain) {
+      const method = this.registry.lookup(ancestorUid, methodName);
+      if (method) {
+        this.logger.log(
+          `Dispatching "${methodName}" on entity ${entityUid} (resolved from kind ${ancestorUid})`,
+        );
+
+        const ctx: MethodContext = {
+          factService: this.factService,
+          gellishBaseService: this.gellishBaseService,
+          cacheService: this.cacheService,
+          entityUid,
+          kindUid,
+          visibleCollections,
+          params,
+        };
+
+        return this.interpreter.execute(method.definition, ctx);
+      }
+    }
+
+    throw new Error(
+      `No method "${methodName}" found in supertype chain for entity ${entityUid} (kind ${kindUid}, chain: [${chain.join(', ')}])`,
+    );
+  }
+
+  /**
+   * List all methods available for an entity by walking its supertype chain.
+   * Methods on more-specific kinds appear first. The `inherited` flag indicates
+   * whether the method is defined directly on the entity's kind or inherited.
+   */
+  async listMethods(
+    entityUid: number,
+    visibleCollections: number[],
+  ): Promise<MethodInfo[]> {
+    const kindUid = await this.resolveKindUid(entityUid);
+    const chain = await this.cacheService.lineageOf(kindUid);
+
+    const methods: MethodInfo[] = [];
+    const seen = new Set<string>();
+
+    for (const ancestorUid of chain) {
+      const kindMethods = this.registry.listForKind(ancestorUid);
+      for (const method of kindMethods) {
+        if (!seen.has(method.name)) {
+          seen.add(method.name);
+          methods.push({
+            name: method.name,
+            definedOn: ancestorUid,
+            params: method.params,
+            inherited: ancestorUid !== kindUid,
+            description: method.description,
+          });
+        }
+      }
+    }
+
+    return methods;
+  }
+
+  /**
+   * Dry-run dispatch: resolve which method would fire for a given entity
+   * and method name, without executing it. Returns the resolution chain
+   * and parameter definitions.
+   */
+  async resolve(
+    entityUid: number,
+    methodName: string,
+    visibleCollections: number[],
+  ): Promise<ResolveResult> {
+    const kindUid = await this.resolveKindUid(entityUid);
+    const chain = await this.cacheService.lineageOf(kindUid);
+
+    for (const ancestorUid of chain) {
+      const method = this.registry.lookup(ancestorUid, methodName);
+      if (method) {
+        return {
+          entityUid,
+          methodName,
+          resolvedFrom: ancestorUid,
+          chain,
+          params: method.params,
+        };
+      }
+    }
+
+    throw new Error(
+      `No method "${methodName}" found in supertype chain for entity ${entityUid} (kind ${kindUid}, chain: [${chain.join(', ')}])`,
+    );
+  }
+
+  /**
+   * Resolve an entity's kind UID via its classification fact (rel_type_uid 1225).
+   * Uses the unscoped internal lookup — method availability should not depend
+   * on which collections are visible.
+   */
+  private async resolveKindUid(entityUid: number): Promise<number> {
+    const classificationFacts =
+      await this.gellishBaseService._getClassificationFactInternal(entityUid);
+
+    if (!classificationFacts || classificationFacts.length === 0) {
+      throw new Error(
+        `Entity ${entityUid} has no classification fact — cannot determine kind for method dispatch`,
+      );
+    }
+
+    return classificationFacts[0].rh_object_uid;
+  }
+}

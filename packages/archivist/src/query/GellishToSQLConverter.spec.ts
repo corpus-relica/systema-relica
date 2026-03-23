@@ -1,6 +1,44 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { GellishToSQLConverter } from './GellishToSQLConverter';
 import { CacheService } from '../cache/cache.service';
+import {
+  GELAtom,
+  GELIRResult,
+  EntityRef,
+  VariableRef,
+} from './gel-ir';
+
+// ---------------------------------------------------------------------------
+// Test helpers — build GELAtom inputs concisely
+// ---------------------------------------------------------------------------
+
+function entity(uid: number): EntityRef {
+  return { kind: 'entity', uid };
+}
+
+function variable(id: number, anonymous = false): VariableRef {
+  return { kind: 'variable', id, anonymous };
+}
+
+/** Build a GELAtom from shorthand. Numbers → EntityRef, negative/small → see callers. */
+function atom(
+  lh: EntityRef | VariableRef,
+  rel: EntityRef | VariableRef,
+  rh: EntityRef | VariableRef,
+): GELAtom {
+  const hasVar =
+    lh.kind === 'variable' || rel.kind === 'variable' || rh.kind === 'variable';
+  return {
+    lh,
+    rel,
+    rh,
+    intention: hasVar ? 'question' : 'assertion',
+  };
+}
+
+function factsIR(atoms: GELAtom[]): GELIRResult {
+  return { type: 'facts', content: atoms };
+}
 
 describe('GellishToSQLConverter', () => {
   let converter: GellishToSQLConverter;
@@ -50,8 +88,8 @@ describe('GellishToSQLConverter', () => {
 
   describe('Parser Result Dispatch', () => {
     it('should process or_statements type', async () => {
-      const parserResult = {
-        type: 'or_statements' as const,
+      const parserResult: GELIRResult = {
+        type: 'or_statements',
         content: [],
       };
 
@@ -62,8 +100,8 @@ describe('GellishToSQLConverter', () => {
     });
 
     it('should process or_blocks type', async () => {
-      const parserResult = {
-        type: 'or_blocks' as const,
+      const parserResult: GELIRResult = {
+        type: 'or_blocks',
         content: [],
       };
 
@@ -74,8 +112,8 @@ describe('GellishToSQLConverter', () => {
     });
 
     it('should process facts type without error', async () => {
-      const parserResult = {
-        type: 'facts' as const,
+      const parserResult: GELIRResult = {
+        type: 'facts',
         content: [],
       };
 
@@ -89,13 +127,8 @@ describe('GellishToSQLConverter', () => {
   describe('Basic Pattern Translation with Type Expansion (Task 1.3)', () => {
     describe('Concrete triple pattern: LH > REL > RH', () => {
       it('should generate SQL with CTEs and IN clauses', async () => {
-        const statements = [
-          {
-            fact_uid: 999,
-            lh_object_uid: 101,
-            rel_type_uid: 1190,
-            rh_object_uid: 201,
-          },
+        const statements: GELAtom[] = [
+          atom(entity(101), entity(1190), entity(201)),
         ];
 
         const result = await converter.processGellishQuery(statements, 1, 10);
@@ -126,13 +159,8 @@ describe('GellishToSQLConverter', () => {
 
     describe('Unknown RH pattern: LH > REL > ?', () => {
       it('should NOT create CTE or constrain rh_object_uid', async () => {
-        const statements = [
-          {
-            fact_uid: 999,
-            lh_object_uid: 101,
-            rel_type_uid: 1190,
-            rh_object_uid: 1, // Placeholder
-          },
+        const statements: GELAtom[] = [
+          atom(entity(101), entity(1190), variable(1)),
         ];
 
         const result = await converter.processGellishQuery(statements, 1, 10);
@@ -150,13 +178,8 @@ describe('GellishToSQLConverter', () => {
 
     describe('Unknown LH pattern: ? > REL > RH', () => {
       it('should NOT create CTE or constrain lh_object_uid', async () => {
-        const statements = [
-          {
-            fact_uid: 999,
-            lh_object_uid: 1, // Placeholder
-            rel_type_uid: 1190,
-            rh_object_uid: 201,
-          },
+        const statements: GELAtom[] = [
+          atom(variable(1), entity(1190), entity(201)),
         ];
 
         const result = await converter.processGellishQuery(statements, 1, 10);
@@ -174,13 +197,8 @@ describe('GellishToSQLConverter', () => {
 
     describe('Unknown REL pattern: LH > ? > RH', () => {
       it('should NOT create CTE or constrain rel_type_uid', async () => {
-        const statements = [
-          {
-            fact_uid: 999,
-            lh_object_uid: 101,
-            rel_type_uid: 1, // Placeholder
-            rh_object_uid: 201,
-          },
+        const statements: GELAtom[] = [
+          atom(entity(101), variable(1), entity(201)),
         ];
 
         const result = await converter.processGellishQuery(statements, 1, 10);
@@ -198,19 +216,9 @@ describe('GellishToSQLConverter', () => {
 
     describe('Multiple statements (AND logic)', () => {
       it('should combine constraints with AND and multiple CTEs', async () => {
-        const statements = [
-          {
-            fact_uid: 998,
-            lh_object_uid: 101,
-            rel_type_uid: 1190,
-            rh_object_uid: 201,
-          },
-          {
-            fact_uid: 999,
-            lh_object_uid: 102,
-            rel_type_uid: 1191,
-            rh_object_uid: 202,
-          },
+        const statements: GELAtom[] = [
+          atom(entity(101), entity(1190), entity(201)),
+          atom(entity(102), entity(1191), entity(202)),
         ];
 
         const result = await converter.processGellishQuery(statements, 1, 10);
@@ -255,14 +263,9 @@ describe('GellishToSQLConverter', () => {
   describe('Numbered Placeholder Support (Task 2.1)', () => {
     describe('First occurrence creates placeholder CTE', () => {
       it('should create placeholder CTE when numbered placeholder in RH position', async () => {
-        // Pattern: 101 > 1190 > 2.?
-        const statements = [
-          {
-            fact_uid: 999,
-            lh_object_uid: 101,
-            rel_type_uid: 1190,
-            rh_object_uid: 2, // Numbered placeholder
-          },
+        // Pattern: 101 > 1190 > ?2
+        const statements: GELAtom[] = [
+          atom(entity(101), entity(1190), variable(2)),
         ];
 
         const result = await converter.processGellishQuery(statements, 1, 10);
@@ -278,14 +281,9 @@ describe('GellishToSQLConverter', () => {
       });
 
       it('should create placeholder CTE when numbered placeholder in LH position', async () => {
-        // Pattern: 3.? > 1190 > 201
-        const statements = [
-          {
-            fact_uid: 999,
-            lh_object_uid: 3, // Numbered placeholder
-            rel_type_uid: 1190,
-            rh_object_uid: 201,
-          },
+        // Pattern: ?3 > 1190 > 201
+        const statements: GELAtom[] = [
+          atom(variable(3), entity(1190), entity(201)),
         ];
 
         const result = await converter.processGellishQuery(statements, 1, 10);
@@ -301,14 +299,9 @@ describe('GellishToSQLConverter', () => {
       });
 
       it('should create placeholder CTE when numbered placeholder in REL position', async () => {
-        // Pattern: 101 > 4.? > 201
-        const statements = [
-          {
-            fact_uid: 999,
-            lh_object_uid: 101,
-            rel_type_uid: 4, // Numbered placeholder
-            rh_object_uid: 201,
-          },
+        // Pattern: 101 > ?4 > 201
+        const statements: GELAtom[] = [
+          atom(entity(101), variable(4), entity(201)),
         ];
 
         const result = await converter.processGellishQuery(statements, 1, 10);
@@ -319,111 +312,219 @@ describe('GellishToSQLConverter', () => {
       });
     });
 
-    describe('Subsequent reference uses existing CTE', () => {
-      it('should reference placeholder CTE in second statement LH', async () => {
-        // Pattern: 101 > 1190 > 2.? AND 2.? > 5935 > 40043
-        const statements = [
-          {
-            fact_uid: 998,
-            lh_object_uid: 101,
-            rel_type_uid: 1190,
-            rh_object_uid: 2, // First occurrence - defines placeholder
-          },
-          {
-            fact_uid: 999,
-            lh_object_uid: 2, // Reference to placeholder
-            rel_type_uid: 5935,
-            rh_object_uid: 40043,
-          },
+    describe('Multi-statement placeholder reference uses CTE chain', () => {
+      it('should use ph_N CTE when placeholder referenced in second statement LH', async () => {
+        // Pattern: 101 > 1190 > ?2 AND ?2 > 5935 > 40043
+        // ?2 defined at RH of stmt 0, referenced at LH of stmt 1
+        const statements: GELAtom[] = [
+          atom(entity(101), entity(1190), variable(2)),
+          atom(variable(2), entity(5935), entity(40043)),
         ];
 
         const result = await converter.processGellishQuery(statements, 1, 10);
 
-        // Should have one placeholder_2 CTE (from first statement)
-        expect(result.query).toContain('placeholder_2 AS');
-        // Second statement should reference it
-        expect(result.query).toContain(
-          'f.lh_object_uid IN (SELECT uid FROM placeholder_2)',
-        );
-        // Should NOT have lh1_descendants (since LH is placeholder reference)
+        // ph_2 CTE captures ?2 values from defining statement
+        expect(result.query).toContain('ph_2 AS');
+        expect(result.query).toContain('SELECT DISTINCT f.rh_object_uid as uid');
+        // Result uses IN constraint for ?2
+        expect(result.query).toContain('f.lh_object_uid IN (SELECT uid FROM ph_2)');
+        // Statement 0 concrete constraints in ph_2 CTE
+        expect(result.query).toContain('lh0_descendants');
+        expect(result.query).toContain('rel0_descendants');
+        // Statement 1 (result) concrete constraints
+        expect(result.query).toContain('rel1_descendants');
+        expect(result.query).toContain('rh1_descendants');
+        // Should NOT have lh1_descendants (LH is placeholder)
         expect(result.query).not.toContain('lh1_descendants');
+        // SELECT from facts f (no aliases needed)
+        expect(result.query).toContain('SELECT f.*');
+        // Variable column for ?2
+        expect(result.query).toContain('f.lh_object_uid as var_2');
       });
 
-      it('should reference placeholder CTE in second statement RH', async () => {
-        // Pattern: 5.? > 1190 > 101 AND 201 > 5935 > 5.?
-        const statements = [
-          {
-            fact_uid: 998,
-            lh_object_uid: 5, // First occurrence - defines placeholder
-            rel_type_uid: 1190,
-            rh_object_uid: 101,
-          },
-          {
-            fact_uid: 999,
-            lh_object_uid: 201,
-            rel_type_uid: 5935,
-            rh_object_uid: 5, // Reference to placeholder
-          },
+      it('should use ph_N CTE when placeholder referenced in second statement RH', async () => {
+        // Pattern: ?5 > 1190 > 101 AND 201 > 5935 > ?5
+        // ?5 defined at LH of stmt 0, referenced at RH of stmt 1
+        const statements: GELAtom[] = [
+          atom(variable(5), entity(1190), entity(101)),
+          atom(entity(201), entity(5935), variable(5)),
         ];
 
         const result = await converter.processGellishQuery(statements, 1, 10);
 
-        // Should have one placeholder_5 CTE (from first statement)
-        expect(result.query).toContain('placeholder_5 AS');
-        // Second statement should reference it in RH
-        expect(result.query).toContain(
-          'f.rh_object_uid IN (SELECT uid FROM placeholder_5)',
-        );
+        // ph_5 CTE captures ?5 values from defining statement
+        expect(result.query).toContain('ph_5 AS');
+        // Result uses IN constraint for ?5
+        expect(result.query).toContain('f.rh_object_uid IN (SELECT uid FROM ph_5)');
+        // Statement 0 concrete constraints
+        expect(result.query).toContain('rel0_descendants');
+        expect(result.query).toContain('rh0_descendants');
+        // Statement 1 concrete constraints
+        expect(result.query).toContain('lh1_descendants');
+        expect(result.query).toContain('rel1_descendants');
+        // Should NOT have rh1_descendants (RH is placeholder reference)
+        expect(result.query).not.toContain('rh1_descendants');
+        // Variable column for ?5
+        expect(result.query).toContain('f.rh_object_uid as var_5');
       });
     });
 
     describe('Multiple different placeholders', () => {
-      it('should handle multiple different numbered placeholders', async () => {
-        // Pattern: 101 > 1190 > 2.? AND 3.? > 5935 > 40043
-        const statements = [
-          {
-            fact_uid: 998,
-            lh_object_uid: 101,
-            rel_type_uid: 1190,
-            rh_object_uid: 2, // Placeholder 2
-          },
-          {
-            fact_uid: 999,
-            lh_object_uid: 3, // Placeholder 3
-            rel_type_uid: 5935,
-            rh_object_uid: 40043,
-          },
+      it('should handle independent numbered placeholders with CTE chain', async () => {
+        // Pattern: 101 > 1190 > ?2 AND ?3 > 5935 > 40043
+        // ?2 defined at RH of stmt 0, ?3 defined at LH of stmt 1 (result)
+        // No shared placeholders — no cross join needed
+        const statements: GELAtom[] = [
+          atom(entity(101), entity(1190), variable(2)),
+          atom(variable(3), entity(5935), entity(40043)),
         ];
 
         const result = await converter.processGellishQuery(statements, 1, 10);
 
-        // Should have both placeholder CTEs
-        expect(result.query).toContain('placeholder_2 AS');
-        expect(result.query).toContain('placeholder_3 AS');
+        // No cross joins — uses CTE chain instead
+        expect(result.query).not.toContain('JOIN facts');
+        // ph_2 CTE captures ?2 values from stmt 0
+        expect(result.query).toContain('ph_2 AS');
+        // Both statements have concrete constraints
+        expect(result.query).toContain('lh0_descendants');
+        expect(result.query).toContain('rel0_descendants');
+        expect(result.query).toContain('rel1_descendants');
+        expect(result.query).toContain('rh1_descendants');
+        // ?3 defined in result statement → var column from f.*
+        expect(result.query).toContain('f.lh_object_uid as var_3');
+        // ?2 is not referenced by result statement, so no var_2 column
+        // (independent placeholder — result doesn't constrain on it)
       });
     });
 
     describe('Placeholder UID behavior', () => {
-      it('should create placeholder CTE for UID 1 (could be ? or 1.?)', async () => {
-        // After parsing, both `?` and `1.?` can produce UID=1
-        // We treat all placeholder UIDs (1-99) as trackable
-        const statements = [
-          {
-            fact_uid: 999,
-            lh_object_uid: 101,
-            rel_type_uid: 1190,
-            rh_object_uid: 1, // Placeholder UID 1
-          },
+      it('should create placeholder CTE for numbered placeholders, including triple-digit ids', async () => {
+        const statements: GELAtom[] = [
+          atom(entity(101), entity(1190), variable(101)),
         ];
 
         const result = await converter.processGellishQuery(statements, 1, 10);
 
-        // Should have placeholder_1 CTE since we track all placeholder UIDs
-        expect(result.query).toContain('placeholder_1 AS');
-        // Should still have LH and REL CTEs
+        expect(result.query).toContain('placeholder_101 AS');
+        expect(result.query).toContain('f.rh_object_uid as var_101');
         expect(result.query).toContain('lh0_descendants');
         expect(result.query).toContain('rel0_descendants');
       });
+
+      it('should not emit result variables for anonymous wildcards', async () => {
+        const statements: GELAtom[] = [
+          atom(entity(101), entity(1190), variable(-1, true)),
+        ];
+
+        const result = await converter.processGellishQuery(statements, 1, 10);
+
+        expect(result.query).not.toContain('placeholder_-1');
+        expect(result.query).not.toContain('var_-1');
+        expect(result.query).not.toContain(' as var_');
+      });
+    });
+  });
+
+  describe('Multi-statement CTE-chain architecture', () => {
+    it('should use CTE chain for 3-statement query with shared placeholders (result is linking)', async () => {
+      // Pattern:
+      //   ?1 > 1146 > 730000    (stmt 0: defines ?1 at LH)
+      //   ?2 > 1146 > 790229    (stmt 1: defines ?2 at LH)
+      //   ?1 > 5652 > ?2        (stmt 2: result, references ?1 and ?2)
+      const statements: GELAtom[] = [
+        atom(variable(1), entity(1146), entity(730000)),
+        atom(variable(2), entity(1146), entity(790229)),
+        atom(variable(1), entity(5652), variable(2)),
+      ];
+
+      const result = await converter.processGellishQuery(statements, 1, 10);
+
+      // No cross joins — uses CTE chain
+      expect(result.query).not.toContain('JOIN facts f1 ON TRUE');
+
+      // Placeholder value CTEs
+      expect(result.query).toContain('ph_1 AS');
+      expect(result.query).toContain('ph_2 AS');
+
+      // Result uses IN constraints for both placeholders
+      expect(result.query).toContain('f.lh_object_uid IN (SELECT uid FROM ph_1)');
+      expect(result.query).toContain('f.rh_object_uid IN (SELECT uid FROM ph_2)');
+
+      // Descendant CTEs for concrete positions
+      expect(result.query).toContain('rel0_descendants');
+      expect(result.query).toContain('rh0_descendants');
+      expect(result.query).toContain('rel1_descendants');
+      expect(result.query).toContain('rh1_descendants');
+      expect(result.query).toContain('rel2_descendants');
+
+      // Variable columns for both referenced placeholders
+      expect(result.query).toContain('f.lh_object_uid as var_1');
+      expect(result.query).toContain('f.rh_object_uid as var_2');
+    });
+
+    it('should use CTE chain for 2-statement placeholder query', async () => {
+      // Pattern: 101 > 1190 > ?2 AND ?2 > 5935 > 40043
+      // ?2 defined at RH of stmt 0, referenced at LH of stmt 1
+      const statements: GELAtom[] = [
+        atom(entity(101), entity(1190), variable(2)),
+        atom(variable(2), entity(5935), entity(40043)),
+      ];
+
+      const result = await converter.processGellishQuery(statements, 1, 10);
+
+      // ph_2 CTE captures ?2 values
+      expect(result.query).toContain('ph_2 AS');
+      // Result constrains ?2 via IN
+      expect(result.query).toContain('f.lh_object_uid IN (SELECT uid FROM ph_2)');
+
+      // No cross joins
+      expect(result.query).not.toContain('JOIN facts');
+
+      // Concrete constraints
+      expect(result.query).toContain('lh0_descendants');
+      expect(result.query).toContain('rel0_descendants');
+      expect(result.query).toContain('rel1_descendants');
+      expect(result.query).toContain('rh1_descendants');
+
+      // Variable column for ?2 from result's field
+      expect(result.query).toContain('f.lh_object_uid as var_2');
+    });
+
+    it('should handle 4-statement query with linking CTE and 3 placeholders', async () => {
+      // Pattern:
+      //   ?1 > 1146 > 730000    (stmt 0: defines ?1)
+      //   ?2 > 1146 > 790229    (stmt 1: defines ?2)
+      //   ?1 > 5652 > ?2        (stmt 2: links ?1 ↔ ?2 via linking CTE)
+      //   ?3 > 1726 > ?2        (stmt 3: result, defines ?3, references ?2)
+      const statements: GELAtom[] = [
+        atom(variable(1), entity(1146), entity(730000)),
+        atom(variable(2), entity(1146), entity(790229)),
+        atom(variable(1), entity(5652), variable(2)),
+        atom(variable(3), entity(1726), variable(2)),
+      ];
+
+      const result = await converter.processGellishQuery(statements, 1, 10);
+
+      // Placeholder value CTEs
+      expect(result.query).toContain('ph_1 AS');
+      expect(result.query).toContain('ph_2 AS');
+
+      // Linking CTE for stmt 2
+      expect(result.query).toContain('linked_2 AS');
+      expect(result.query).toContain('ph1_uid');
+      expect(result.query).toContain('ph2_uid');
+
+      // Result JOINs to linked CTE
+      expect(result.query).toContain('JOIN linked_2 l ON');
+      expect(result.query).toContain('f.rh_object_uid = l.ph2_uid');
+
+      // Result concrete constraint
+      expect(result.query).toContain('rel3_descendants');
+
+      // All 3 variable columns
+      expect(result.query).toContain('var_1');
+      expect(result.query).toContain('f.rh_object_uid as var_2');
+      expect(result.query).toContain('f.lh_object_uid as var_3');
     });
   });
 
@@ -567,13 +668,8 @@ describe('GellishToSQLConverter', () => {
       });
 
       it('should combine text search with GEL query constraints', async () => {
-        const statements = [
-          {
-            fact_uid: 999,
-            lh_object_uid: 101,
-            rel_type_uid: 1190,
-            rh_object_uid: 1, // Placeholder
-          },
+        const statements: GELAtom[] = [
+          atom(entity(101), entity(1190), variable(1)),
         ];
         const filterOptions = {
           search: {
@@ -627,31 +723,11 @@ describe('GellishToSQLConverter', () => {
     describe('OR Statements (| operator)', () => {
       it('should generate OR clause for two statement alternatives', async () => {
         // GEL: 101 > 1190 > 201 | 102 > 1191 > 202
-        const parserResult = {
-          type: 'or_statements' as const,
+        const parserResult: GELIRResult = {
+          type: 'or_statements',
           content: [
-            {
-              type: 'facts' as const,
-              content: [
-                {
-                  fact_uid: 998,
-                  lh_object_uid: 101,
-                  rel_type_uid: 1190,
-                  rh_object_uid: 201,
-                },
-              ],
-            },
-            {
-              type: 'facts' as const,
-              content: [
-                {
-                  fact_uid: 999,
-                  lh_object_uid: 102,
-                  rel_type_uid: 1191,
-                  rh_object_uid: 202,
-                },
-              ],
-            },
+            factsIR([atom(entity(101), entity(1190), entity(201))]),
+            factsIR([atom(entity(102), entity(1191), entity(202))]),
           ],
         };
 
@@ -665,38 +741,15 @@ describe('GellishToSQLConverter', () => {
       });
 
       it('should handle multiple facts per alternative with AND', async () => {
-        // GEL: (101 > 1190 > 1.? AND 1.? > 5935 > 40043) | (102 > 1191 > 201)
-        const parserResult = {
-          type: 'or_statements' as const,
+        // GEL: (101 > 1190 > ?2 AND ?2 > 5935 > 40043) | (102 > 1191 > 201)
+        const parserResult: GELIRResult = {
+          type: 'or_statements',
           content: [
-            {
-              type: 'facts' as const,
-              content: [
-                {
-                  fact_uid: 997,
-                  lh_object_uid: 101,
-                  rel_type_uid: 1190,
-                  rh_object_uid: 2, // Placeholder
-                },
-                {
-                  fact_uid: 998,
-                  lh_object_uid: 2, // Reference placeholder
-                  rel_type_uid: 5935,
-                  rh_object_uid: 40043,
-                },
-              ],
-            },
-            {
-              type: 'facts' as const,
-              content: [
-                {
-                  fact_uid: 999,
-                  lh_object_uid: 102,
-                  rel_type_uid: 1191,
-                  rh_object_uid: 201,
-                },
-              ],
-            },
+            factsIR([
+              atom(entity(101), entity(1190), variable(2)),
+              atom(variable(2), entity(5935), entity(40043)),
+            ]),
+            factsIR([atom(entity(102), entity(1191), entity(201))]),
           ],
         };
 
@@ -712,31 +765,11 @@ describe('GellishToSQLConverter', () => {
     describe('OR Blocks (|| operator)', () => {
       it('should generate UNION for two blocks', async () => {
         // GEL: 101 > 1190 > 201 || 102 > 1191 > 202
-        const parserResult = {
-          type: 'or_blocks' as const,
+        const parserResult: GELIRResult = {
+          type: 'or_blocks',
           content: [
-            {
-              type: 'facts' as const,
-              content: [
-                {
-                  fact_uid: 998,
-                  lh_object_uid: 101,
-                  rel_type_uid: 1190,
-                  rh_object_uid: 201,
-                },
-              ],
-            },
-            {
-              type: 'facts' as const,
-              content: [
-                {
-                  fact_uid: 999,
-                  lh_object_uid: 102,
-                  rel_type_uid: 1191,
-                  rh_object_uid: 202,
-                },
-              ],
-            },
+            factsIR([atom(entity(101), entity(1190), entity(201))]),
+            factsIR([atom(entity(102), entity(1191), entity(202))]),
           ],
         };
 
@@ -748,39 +781,16 @@ describe('GellishToSQLConverter', () => {
         expect(result.query).toMatch(/\([\s\S]*SELECT f\.\*[\s\S]*\)/);
       });
 
-      it('should handle blocks with multiple statements', async () => {
-        // GEL: (101 > 1190 > 1.? AND 1.? > 5935 > 40043) || (102 > 1191 > 201)
-        const parserResult = {
-          type: 'or_blocks' as const,
+      it('should handle blocks with multiple statements using CTE chain', async () => {
+        // GEL: (101 > 1190 > ?2 AND ?2 > 5935 > 40043) || (102 > 1191 > 201)
+        const parserResult: GELIRResult = {
+          type: 'or_blocks',
           content: [
-            {
-              type: 'facts' as const,
-              content: [
-                {
-                  fact_uid: 997,
-                  lh_object_uid: 101,
-                  rel_type_uid: 1190,
-                  rh_object_uid: 2,
-                },
-                {
-                  fact_uid: 998,
-                  lh_object_uid: 2,
-                  rel_type_uid: 5935,
-                  rh_object_uid: 40043,
-                },
-              ],
-            },
-            {
-              type: 'facts' as const,
-              content: [
-                {
-                  fact_uid: 999,
-                  lh_object_uid: 102,
-                  rel_type_uid: 1191,
-                  rh_object_uid: 201,
-                },
-              ],
-            },
+            factsIR([
+              atom(entity(101), entity(1190), variable(2)),
+              atom(variable(2), entity(5935), entity(40043)),
+            ]),
+            factsIR([atom(entity(102), entity(1191), entity(201))]),
           ],
         };
 
@@ -788,36 +798,17 @@ describe('GellishToSQLConverter', () => {
 
         // Should use UNION
         expect(result.query).toContain('UNION');
-        // First block should have placeholder CTE
-        expect(result.query).toContain('placeholder_2');
+        // First block should use CTE chain for multi-statement (ph_2 CTE)
+        expect(result.query).toContain('ph_2 AS');
+        expect(result.query).toContain('IN (SELECT uid FROM ph_2)');
       });
 
       it('should apply pagination to final UNION result', async () => {
-        const parserResult = {
-          type: 'or_blocks' as const,
+        const parserResult: GELIRResult = {
+          type: 'or_blocks',
           content: [
-            {
-              type: 'facts' as const,
-              content: [
-                {
-                  fact_uid: 998,
-                  lh_object_uid: 101,
-                  rel_type_uid: 1190,
-                  rh_object_uid: 201,
-                },
-              ],
-            },
-            {
-              type: 'facts' as const,
-              content: [
-                {
-                  fact_uid: 999,
-                  lh_object_uid: 102,
-                  rel_type_uid: 1191,
-                  rh_object_uid: 202,
-                },
-              ],
-            },
+            factsIR([atom(entity(101), entity(1190), entity(201))]),
+            factsIR([atom(entity(102), entity(1191), entity(202))]),
           ],
         };
 

@@ -22,6 +22,7 @@ import {
   EntityActions,
   ExecuteQueryRequestSchema,
   ExecuteSearchRequestSchema,
+  ExecuteUidSearchRequestSchema,
   FactActions,
   GetCollectionsRequestSchema,
   GetSpecializationHierarchyRequestSchema,
@@ -38,6 +39,7 @@ import {
   UnloadEntityRequestSchema,
   UnloadSubtypesConeRequestSchema,
   ValidateQueryRequestSchema,
+  MethodActions,
 } from "@relica/websocket-contracts";
 import {
   BaseGateway,
@@ -194,6 +196,13 @@ export class PortalGateway extends BaseGateway {
     }
 
     const collectionUid = Number(fact?.collection_uid);
+
+    // collection_uid 0 or absent means globally visible — no collection scoping
+    if (!collectionUid || collectionUid === 0) {
+      fact.collection_uid = 0;
+      return;
+    }
+
     if (!Number.isFinite(collectionUid)) {
       throw WebSocketErrors.badRequest(
         "collection_uid is required for fact writes",
@@ -1035,6 +1044,35 @@ export class PortalGateway extends BaseGateway {
           payload.pageSize, // limit
           payload.page || 1, // page (not offset!)
           payload.filter,
+        );
+
+        return result;
+      },
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(PortalUserActions.EXECUTE_UID_SEARCH)
+  async handleExecuteUidSearch(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const validation = ExecuteUidSearchRequestSchema.safeParse(payload);
+        if (!validation.success) {
+          throw WebSocketErrors.validation(
+            `Invalid payload format: ${validation.error.issues.map((i) => i.message).join(", ")}`,
+          );
+        }
+
+        const clientData = this.requireAuth(client);
+        const visibleCollections = this.requireVisibleCollections(clientData);
+
+        const result = await this.archivistClient.searchUid(
+          payload.uid,
+          visibleCollections,
         );
 
         return result;
@@ -2055,6 +2093,164 @@ export class PortalGateway extends BaseGateway {
         );
 
         return clarityResponse;
+      },
+      message,
+      client,
+    );
+  }
+
+  // =====================================================
+  // SESSION OPERATIONS (SCION.core + DraftModel)
+  // =====================================================
+
+  @SubscribeMessage(ClarityActions.SESSION_INIT)
+  async sessionInit(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        this.requireAuth(client);
+        this.logger.debug("Portal routing SESSION_INIT to Clarity service");
+        return this.clarityClient.sessionInit(
+          payload.procedureId,
+          payload.initialContext,
+          payload.visibleCollections,
+        );
+      },
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(ClarityActions.SESSION_EVENT)
+  async sessionEvent(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        this.requireAuth(client);
+        this.logger.debug("Portal routing SESSION_EVENT to Clarity service");
+        return this.clarityClient.sessionEvent(
+          payload.sessionId,
+          payload.event,
+        );
+      },
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(ClarityActions.SESSION_COMMIT)
+  async sessionCommit(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        this.requireAuth(client);
+        this.logger.debug("Portal routing SESSION_COMMIT to Clarity service");
+        return this.clarityClient.sessionCommit(
+          payload.sessionId,
+          payload.collectionUid,
+          payload.collectionName,
+        );
+      },
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(ClarityActions.SESSION_ABORT)
+  async sessionAbort(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        this.requireAuth(client);
+        this.logger.debug("Portal routing SESSION_ABORT to Clarity service");
+        return this.clarityClient.sessionAbort(payload.sessionId);
+      },
+      message,
+      client,
+    );
+  }
+
+  // =====================================================
+  // METHOD RUNTIME
+  // =====================================================
+
+  @SubscribeMessage(MethodActions.INVOKE)
+  async handleMethodInvoke(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const clientData = this.requireAuth(client);
+        if (clientData.isGuest) {
+          throw WebSocketErrors.forbidden(
+            "Guest sessions cannot invoke methods",
+          );
+        }
+        const visibleCollections =
+          this.requireVisibleCollections(clientData);
+        this.logger.debug(
+          `Portal routing METHOD_INVOKE to Archivist: ${payload.methodName}`,
+        );
+        return this.archivistClient.invokeMethod(
+          payload.entityUid,
+          payload.methodName,
+          payload.params || {},
+          visibleCollections,
+        );
+      },
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(MethodActions.LIST)
+  async handleMethodList(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const clientData = this.requireAuth(client);
+        const visibleCollections =
+          this.requireVisibleCollections(clientData);
+        this.logger.debug("Portal routing METHOD_LIST to Archivist");
+        return this.archivistClient.listMethods(
+          payload.entityUid,
+          visibleCollections,
+        );
+      },
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(MethodActions.RESOLVE)
+  async handleMethodResolve(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const clientData = this.requireAuth(client);
+        const visibleCollections =
+          this.requireVisibleCollections(clientData);
+        this.logger.debug(
+          `Portal routing METHOD_RESOLVE to Archivist: ${payload.methodName}`,
+        );
+        return this.archivistClient.resolveMethod(
+          payload.entityUid,
+          payload.methodName,
+          visibleCollections,
+        );
       },
       message,
       client,

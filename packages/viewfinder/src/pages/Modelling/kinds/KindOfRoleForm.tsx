@@ -16,6 +16,8 @@ import {
   AccordionSummary,
   AccordionDetails,
   Chip,
+  ToggleButtonGroup,
+  ToggleButton,
   useTheme,
 } from "@mui/material";
 import {
@@ -100,7 +102,11 @@ const CharacteristicSection = ({
                 newNames[index] = result.lh_object_name;
                 setFieldValue(fieldName, newItems);
                 setFieldValue(fieldNameForNames, newNames);
-                handlePreviewUpdate(values);
+                handlePreviewUpdate({
+                  ...values,
+                  [fieldName]: newItems,
+                  [fieldNameForNames]: newNames,
+                });
               }
             },
             filterUid
@@ -111,9 +117,15 @@ const CharacteristicSection = ({
           setFieldValue(fieldNameForNames, [...names, ""]);
         }}
         onRemove={(index) => {
-          setFieldValue(fieldName, items.filter((_: any, i: number) => i !== index));
-          setFieldValue(fieldNameForNames, names.filter((_: any, i: number) => i !== index));
-          handlePreviewUpdate(values);
+          const newItems = items.filter((_: any, i: number) => i !== index);
+          const newNames = names.filter((_: any, i: number) => i !== index);
+          setFieldValue(fieldName, newItems);
+          setFieldValue(fieldNameForNames, newNames);
+          handlePreviewUpdate({
+            ...values,
+            [fieldName]: newItems,
+            [fieldNameForNames]: newNames,
+          });
         }}
         compact={compact}
       />
@@ -164,7 +176,7 @@ const KindOfRoleForm: React.FC<KindOfRoleFormProps> = ({
 
   const initialValues = {
     // Core entity fields
-    uid: Math.floor(Math.random() * 1000000) + 6000000,
+    uid: 1,
     name: "",
     nature: "kind" as const,
     category: "role" as const,
@@ -183,6 +195,7 @@ const KindOfRoleForm: React.FC<KindOfRoleFormProps> = ({
     // Relations that require this role
     requiring_relations: [] as number[],
     requiring_relations_names: [] as string[],
+    requiring_relations_positions: [] as ("role-1" | "role-2")[],
 
     // DEFINING role players (must be able to play this role)
     defined_role_players: [] as number[],
@@ -315,7 +328,11 @@ const KindOfRoleForm: React.FC<KindOfRoleFormProps> = ({
                                     if (result && result.lh_object_uid && result.lh_object_name) {
                                       setFieldValue("supertypes", [result.lh_object_uid]);
                                       setFieldValue("supertypeNames", [result.lh_object_name]);
-                                      handlePreviewUpdate(values);
+                                      handlePreviewUpdate({
+                                        ...values,
+                                        supertypes: [result.lh_object_uid],
+                                        supertypeNames: [result.lh_object_name],
+                                      });
                                     }
                                   },
                                   160170
@@ -340,7 +357,7 @@ const KindOfRoleForm: React.FC<KindOfRoleFormProps> = ({
                                   helperText={(meta.touched && meta.error) || "Precise definition of this role"}
                                   onChange={(e) => {
                                     field.onChange(e);
-                                    setTimeout(() => handlePreviewUpdate(values), 300);
+                                    setTimeout(() => handlePreviewUpdate({ ...values, definitions: [e.target.value] }), 300);
                                   }}
                                 />
                               )}
@@ -374,7 +391,7 @@ const KindOfRoleForm: React.FC<KindOfRoleFormProps> = ({
                         <AlternativeNamesSection
                           values={values}
                           setFieldValue={setFieldValue}
-                          onUpdate={() => handlePreviewUpdate(values)}
+                          onUpdate={(updatedValues) => handlePreviewUpdate(updatedValues)}
                         />
                       </AccordionDetails>
                     </Accordion>
@@ -406,19 +423,109 @@ const KindOfRoleForm: React.FC<KindOfRoleFormProps> = ({
                           <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
                             Relations that require or use this role
                           </Typography>
-                          <CharacteristicSection
-                            icon={LinkIcon}
-                            title="Requiring Relations"
-                            description="Relations that require this role"
-                            fieldName="requiring_relations"
-                            fieldNameForNames="requiring_relations_names"
-                            values={values}
-                            setFieldValue={setFieldValue}
-                            handleOpen={handleOpen}
-                            handlePreviewUpdate={handlePreviewUpdate}
-                            filterUid={790256} // Relation
-                            compact
-                          />
+                          <Box sx={{ p: 1.5, borderRadius: 1, bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider' }}>
+                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+                              <LinkIcon fontSize="small" color="primary" />
+                              <Typography variant="subtitle2" fontWeight="medium">Requiring Relations</Typography>
+                              {values.requiring_relations.length > 0 && (
+                                <Chip label={values.requiring_relations.length} size="small" color="primary" variant="outlined" sx={{ ml: 'auto', height: 20, fontSize: '0.75rem' }} />
+                              )}
+                            </Box>
+                            <Stack spacing={1}>
+                              {values.requiring_relations.map((uid: number, index: number) => (
+                                <Box key={index} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                                  <Box sx={{ flex: 1, display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
+                                    <Typography variant="body2" sx={{ fontFamily: 'monospace', fontSize: '0.75rem', color: 'text.secondary', minWidth: 50 }}>
+                                      {uid || '—'}
+                                    </Typography>
+                                    <Typography variant="body2" noWrap sx={{ flex: 1 }}>
+                                      {values.requiring_relations_names[index] || '(select)'}
+                                    </Typography>
+                                  </Box>
+                                  <ToggleButtonGroup
+                                    size="small"
+                                    exclusive
+                                    value={values.requiring_relations_positions[index] || "role-1"}
+                                    onChange={(_, val) => {
+                                      if (!val) return;
+                                      const newPositions = [...values.requiring_relations_positions];
+                                      newPositions[index] = val;
+                                      setFieldValue("requiring_relations_positions", newPositions);
+                                      handlePreviewUpdate({
+                                        ...values,
+                                        requiring_relations_positions: newPositions,
+                                      });
+                                    }}
+                                    sx={{ height: 28 }}
+                                  >
+                                    <ToggleButton value="role-1" sx={{ px: 1, py: 0, fontSize: '0.7rem' }}>R1</ToggleButton>
+                                    <ToggleButton value="role-2" sx={{ px: 1, py: 0, fontSize: '0.7rem' }}>R2</ToggleButton>
+                                  </ToggleButtonGroup>
+                                  <Button
+                                    size="small"
+                                    onClick={() => handleOpen(
+                                      `requiring_relations_${index}`,
+                                      (key: string, result: any) => {
+                                        if (result && result.lh_object_uid && result.lh_object_name) {
+                                          const newItems = [...values.requiring_relations];
+                                          const newNames = [...values.requiring_relations_names];
+                                          const newPositions = [...values.requiring_relations_positions];
+                                          newItems[index] = result.lh_object_uid;
+                                          newNames[index] = result.lh_object_name;
+                                          if (!newPositions[index]) newPositions[index] = "role-1";
+                                          setFieldValue("requiring_relations", newItems);
+                                          setFieldValue("requiring_relations_names", newNames);
+                                          setFieldValue("requiring_relations_positions", newPositions);
+                                          handlePreviewUpdate({
+                                            ...values,
+                                            requiring_relations: newItems,
+                                            requiring_relations_names: newNames,
+                                            requiring_relations_positions: newPositions,
+                                          });
+                                        }
+                                      },
+                                      2850
+                                    )}
+                                    sx={{ minWidth: 0, p: 0.5 }}
+                                  >
+                                    🔍
+                                  </Button>
+                                  <Button
+                                    size="small"
+                                    color="error"
+                                    onClick={() => {
+                                      const newItems = values.requiring_relations.filter((_: any, i: number) => i !== index);
+                                      const newNames = values.requiring_relations_names.filter((_: any, i: number) => i !== index);
+                                      const newPositions = values.requiring_relations_positions.filter((_: any, i: number) => i !== index);
+                                      setFieldValue("requiring_relations", newItems);
+                                      setFieldValue("requiring_relations_names", newNames);
+                                      setFieldValue("requiring_relations_positions", newPositions);
+                                      handlePreviewUpdate({
+                                        ...values,
+                                        requiring_relations: newItems,
+                                        requiring_relations_names: newNames,
+                                        requiring_relations_positions: newPositions,
+                                      });
+                                    }}
+                                    sx={{ minWidth: 0, p: 0.5 }}
+                                  >
+                                    🗑
+                                  </Button>
+                                </Box>
+                              ))}
+                              <Button
+                                size="small"
+                                startIcon={<span>+</span>}
+                                onClick={() => {
+                                  setFieldValue("requiring_relations", [...values.requiring_relations, 0]);
+                                  setFieldValue("requiring_relations_names", [...values.requiring_relations_names, ""]);
+                                  setFieldValue("requiring_relations_positions", [...values.requiring_relations_positions, "role-1"]);
+                                }}
+                              >
+                                Add
+                              </Button>
+                            </Stack>
+                          </Box>
                         </Box>
                       )}
 

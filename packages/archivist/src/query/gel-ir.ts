@@ -1,0 +1,102 @@
+/**
+ * GEL Intermediate Representation (IR) types.
+ *
+ * These types represent the output of the GEL parser before SQL planning.
+ * They preserve the semantic identity of each position (entity, variable,
+ * or literal) so the planner can dispatch on kind rather than fragile
+ * UID-range hacks.
+ *
+ * Local to archivist — not exported via @relica/types until semantics stabilize.
+ */
+
+// ---------------------------------------------------------------------------
+// Position types — what can appear in lh / rel / rh of a GEL statement
+// ---------------------------------------------------------------------------
+
+export interface EntityRef {
+  kind: 'entity';
+  uid: number;
+  name?: string;
+  /**
+   * Reserved for future use. When bracket syntax `[101]` is added to the
+   * grammar, it will set matchMode to 'descendants'. Currently the grammar
+   * does not produce this — all entities get descendant CTE expansion by
+   * default in the SQL planner.
+   */
+  matchMode?: 'exact' | 'descendants' | 'ancestors';
+  role?: { uid: number | null; name: string };
+}
+
+export interface VariableRef {
+  kind: 'variable';
+  /** Numeric ID: the explicit N from `?N`, or an internal negative ID for anonymous `?`. */
+  id: number;
+  /** True for anonymous `?` placeholders (no explicit number). */
+  anonymous: boolean;
+  /** Optional display label from `?N.label` syntax. */
+  label?: string;
+}
+
+export interface Literal {
+  kind: 'literal';
+  value: string;
+  type?: 'string' | 'number' | 'date';
+}
+
+export type Position = EntityRef | VariableRef | Literal;
+
+// ---------------------------------------------------------------------------
+// GELAtom — a single parsed GEL statement (triple)
+// ---------------------------------------------------------------------------
+
+export interface GELAtom {
+  lh: Position;
+  rel: Position;
+  rh: Position;
+  intention: 'assertion' | 'question';
+  /** Metadata from @key=value lines preceding this statement. */
+  [key: string]: unknown;
+}
+
+// ---------------------------------------------------------------------------
+// GELIRResult — tree wrapper mirroring the parser's OR/block structure
+// ---------------------------------------------------------------------------
+
+export interface GELIRResult {
+  type: 'facts' | 'or_blocks' | 'or_statements';
+  content: GELAtom[] | GELIRResult[];
+}
+
+// ---------------------------------------------------------------------------
+// Type guards
+// ---------------------------------------------------------------------------
+
+export function isEntityRef(pos: Position): pos is EntityRef {
+  return pos.kind === 'entity';
+}
+
+export function isVariableRef(pos: Position): pos is VariableRef {
+  return pos.kind === 'variable';
+}
+
+export function isLiteral(pos: Position): pos is Literal {
+  return pos.kind === 'literal';
+}
+
+export function isFactsIRResult(
+  result: GELIRResult,
+): result is GELIRResult & { type: 'facts'; content: GELAtom[] } {
+  return result.type === 'facts';
+}
+
+export function isOrBlocksIRResult(
+  result: GELIRResult,
+): result is GELIRResult & { type: 'or_blocks'; content: GELIRResult[] } {
+  return result.type === 'or_blocks';
+}
+
+export function isOrStatementsIRResult(
+  result: GELIRResult,
+): result is GELIRResult & { type: 'or_statements'; content: GELIRResult[] } {
+  return result.type === 'or_statements';
+}

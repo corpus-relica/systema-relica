@@ -114,7 +114,11 @@ const CharacteristicSection = ({
                 newNames[index] = result.lh_object_name;
                 setFieldValue(fieldName, newItems);
                 setFieldValue(fieldNameForNames, newNames);
-                handlePreviewUpdate(values);
+                handlePreviewUpdate({
+                  ...values,
+                  [fieldName]: newItems,
+                  [fieldNameForNames]: newNames,
+                });
               }
             },
             filterUid
@@ -125,15 +129,15 @@ const CharacteristicSection = ({
           setFieldValue(fieldNameForNames, [...names, ""]);
         }}
         onRemove={(index) => {
-          setFieldValue(
-            fieldName,
-            items.filter((_: any, i: number) => i !== index)
-          );
-          setFieldValue(
-            fieldNameForNames,
-            names.filter((_: any, i: number) => i !== index)
-          );
-          handlePreviewUpdate(values);
+          const newItems = items.filter((_: any, i: number) => i !== index);
+          const newNames = names.filter((_: any, i: number) => i !== index);
+          setFieldValue(fieldName, newItems);
+          setFieldValue(fieldNameForNames, newNames);
+          handlePreviewUpdate({
+            ...values,
+            [fieldName]: newItems,
+            [fieldNameForNames]: newNames,
+          });
         }}
         compact={compact}
       />
@@ -190,7 +194,7 @@ const KindOfPhysicalObjectForm: React.FC<KindOfPhysicalObjectFormProps> = ({
 
   const initialValues = {
     // Core entity fields
-    uid: 1, //Math.floor(Math.random() * 1000000) + 1000000,
+    uid: 1,
     name: "",
     nature: "kind" as const,
     category: "physical-object" as const,
@@ -392,7 +396,11 @@ const KindOfPhysicalObjectForm: React.FC<KindOfPhysicalObjectFormProps> = ({
                                       setFieldValue("supertypeNames", [
                                         result.lh_object_name,
                                       ]);
-                                      handlePreviewUpdate(values);
+                                      handlePreviewUpdate({
+                                        ...values,
+                                        supertypes: [result.lh_object_uid],
+                                        supertypeNames: [result.lh_object_name],
+                                      });
                                     }
                                   },
                                   730044
@@ -421,7 +429,11 @@ const KindOfPhysicalObjectForm: React.FC<KindOfPhysicalObjectFormProps> = ({
                                   onChange={(e) => {
                                     field.onChange(e);
                                     setTimeout(
-                                      () => handlePreviewUpdate(values),
+                                      () =>
+                                        handlePreviewUpdate({
+                                          ...values,
+                                          definitions: [e.target.value],
+                                        }),
                                       300
                                     );
                                   }}
@@ -472,7 +484,7 @@ const KindOfPhysicalObjectForm: React.FC<KindOfPhysicalObjectFormProps> = ({
                         <AlternativeNamesSection
                           values={values}
                           setFieldValue={setFieldValue}
-                          onUpdate={() => handlePreviewUpdate(values)}
+                          onUpdate={(updatedValues) => handlePreviewUpdate(updatedValues)}
                         />
                       </AccordionDetails>
                     </Accordion>
@@ -651,7 +663,7 @@ const KindOfPhysicalObjectForm: React.FC<KindOfPhysicalObjectFormProps> = ({
                                 setFieldValue={setFieldValue}
                                 handleOpen={handleOpen}
                                 handlePreviewUpdate={handlePreviewUpdate}
-                                filterUid={790256}
+                                filterUid={730044}
                                 compact
                               />
                             </Grid>
@@ -666,7 +678,7 @@ const KindOfPhysicalObjectForm: React.FC<KindOfPhysicalObjectFormProps> = ({
                                 setFieldValue={setFieldValue}
                                 handleOpen={handleOpen}
                                 handlePreviewUpdate={handlePreviewUpdate}
-                                filterUid={790256}
+                                filterUid={730044}
                                 compact
                               />
                             </Grid>

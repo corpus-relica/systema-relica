@@ -142,4 +142,45 @@ export class ClaritySocketClient extends BaseWebSocketClient {
       drafts,
     });
   }
+
+  // =====================================================
+  // SESSION OPERATIONS (SCION.core + DraftModel)
+  // =====================================================
+
+  async sessionInit(
+    procedureId: string,
+    initialContext?: Record<string, any>,
+    visibleCollections?: number[],
+  ): Promise<any> {
+    return this.sendRequestMessage(ClarityActions.SESSION_INIT, {
+      procedureId,
+      initialContext,
+      visibleCollections,
+    });
+  }
+
+  async sessionEvent(sessionId: string, event: any): Promise<any> {
+    return this.sendRequestMessage(ClarityActions.SESSION_EVENT, {
+      sessionId,
+      event,
+    });
+  }
+
+  async sessionCommit(
+    sessionId: string,
+    collectionUid: number,
+    collectionName: string,
+  ): Promise<any> {
+    return this.sendRequestMessage(ClarityActions.SESSION_COMMIT, {
+      sessionId,
+      collectionUid,
+      collectionName,
+    });
+  }
+
+  async sessionAbort(sessionId: string): Promise<any> {
+    return this.sendRequestMessage(ClarityActions.SESSION_ABORT, {
+      sessionId,
+    });
+  }
 }

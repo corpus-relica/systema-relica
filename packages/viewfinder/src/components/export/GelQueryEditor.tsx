@@ -54,8 +54,8 @@ const QUERY_TEMPLATES: QueryTemplate[] = [
     name: "Facts by Entity Type",
     description: "Find all facts involving entities of a specific type",
     category: "Basic Queries",
-    query: `101.Pump A > 1190.has as part > 1.?
-1.? > 5935.is classified as > 40043.bearing`
+    query: `101.Pump A > 1190.has as part > ?1
+?1 > 5935.is classified as > 40043.bearing`
   },
   {
     name: "Recent Facts",
@@ -69,30 +69,30 @@ const QUERY_TEMPLATES: QueryTemplate[] = [
     name: "Classification Hierarchy",
     description: "All classification relationships",
     category: "Taxonomic Queries",
-    query: `1.? > 5935.is classified as > 2.?
-2.? > 1146.is a specialization of > 40043.machine`
+    query: `?1 > 5935.is classified as > ?2
+?2 > 1146.is a specialization of > 40043.machine`
   },
   {
     name: "Property Queries",
     description: "Entities with specific property values",
     category: "Property Queries",
-    query: `1.? > 1726.rotation speed > 2.?
-2.? > 5024.equals > "3000 rpm"`
+    query: `?1 > 1726.rotation speed > ?2
+?2 > 5024.equals > "3000 rpm"`
   },
   {
     name: "Complex Relationships",
     description: "Multi-step relationship patterns",
     category: "Advanced Queries",
-    query: `101.Pump A > 1190.has as part > 1.?
-1.? > 1190.has as part > 2.?
-2.? > 5935.is classified as > 40043.seal`
+    query: `101.Pump A > 1190.has as part > ?1
+?1 > 1190.has as part > ?2
+?2 > 5935.is classified as > 40043.seal`
   },
   {
     name: "Subtype Exploration",
     description: "Find all subtypes of a given entity type",
     category: "Taxonomic Queries",
-    query: `v40043.pump > 1190.has as part > 1.?
-1.? > 5935.is classified as > 40043.bearing`
+    query: `v40043.pump > 1190.has as part > ?1
+?1 > 5935.is classified as > 40043.bearing`
   }
 ];
 
@@ -198,7 +198,7 @@ export const GelQueryEditor: React.FC<GelQueryEditorProps> = ({
         rows={6}
         value={query}
         onChange={(e) => onQueryChange(e.target.value)}
-        placeholder="Write your GEL query here...&#10;&#10;Example:&#10;101.Pump A > 1190.has as part > 1.?&#10;1.? > 5935.is classified as > 40043.bearing"
+        placeholder="Write your GEL query here...&#10;&#10;Example:&#10;101.Pump A > 1190.has as part > ?1&#10;?1 > 5935.is classified as > 40043.bearing"
         variant="outlined"
         sx={{ 
           mb: 2, 
@@ -438,11 +438,11 @@ export const GelQueryEditor: React.FC<GelQueryEditorProps> = ({
             <Box>
               <Typography variant="subtitle2" color="primary">Query Placeholders</Typography>
               <Typography variant="body2" sx={{ fontFamily: 'monospace', backgroundColor: 'grey.100', p: 1, borderRadius: 0.5, whiteSpace: 'pre-line' }}>
-                {`101.Pump A > 1190.has as part > 1.?
-1.? > 5935.is classified as > 40043.bearing`}
+                {`101.Pump A > 1190.has as part > ?1
+?1 > 5935.is classified as > 40043.bearing`}
               </Typography>
               <Typography variant="caption">
-                Use numbered placeholders (1.?, 2.?, etc.) to reference unknown entities across statements
+                Use numbered placeholders (?1, ?2, etc.) to reference unknown entities across statements
               </Typography>
             </Box>
 

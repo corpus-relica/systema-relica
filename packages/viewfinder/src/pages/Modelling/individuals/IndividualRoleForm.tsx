@@ -59,7 +59,7 @@ const IndividualRoleForm: React.FC<IndividualRoleFormProps> = ({
   } = useClarity2Modelling("individual-role");
 
   const initialValues = {
-    uid: Math.floor(Math.random() * 1000000) + 10000000,
+    uid: 1,
     name: "",
     nature: "individual" as const,
     category: "role" as const,
@@ -176,11 +176,15 @@ const IndividualRoleForm: React.FC<IndividualRoleFormProps> = ({
                           uid={values.classifiers[0]}
                           name={values.classifierNames[0] || ""}
                           label="Kind of Role"
-                          onSearch={() => handleOpen("classifier", (result: any) => {
+                          onSearch={() => handleOpen("classifier", (key: string, result: any) => {
                             if (result) {
                               setFieldValue("classifiers", [result.uid]);
                               setFieldValue("classifierNames", [result.name]);
-                              handlePreviewUpdate(values);
+                              handlePreviewUpdate({
+                                ...values,
+                                classifiers: [result.uid],
+                                classifierNames: [result.name],
+                              });
                             }
                           }, 160170)}
                           required
@@ -201,11 +205,15 @@ const IndividualRoleForm: React.FC<IndividualRoleFormProps> = ({
                           uid={values.held_by}
                           name={values.held_by_name}
                           label="Currently Held By"
-                          onSearch={() => handleOpen("holder", (result: any) => {
+                          onSearch={() => handleOpen("holder", (key: string, result: any) => {
                             if (result) {
                               setFieldValue("held_by", result.uid);
                               setFieldValue("held_by_name", result.name);
-                              handlePreviewUpdate(values);
+                              handlePreviewUpdate({
+                                ...values,
+                                held_by: result.uid,
+                                held_by_name: result.name,
+                              });
                             }
                           }, 730044)}
                           helperText="Optional: Who currently holds this role/position"
@@ -219,7 +227,7 @@ const IndividualRoleForm: React.FC<IndividualRoleFormProps> = ({
                           value={values.valid_from}
                           onChange={(e) => {
                             setFieldValue("valid_from", e.target.value);
-                            handlePreviewUpdate(values);
+                            handlePreviewUpdate({ ...values, valid_from: e.target.value });
                           }}
                           fullWidth
                           InputLabelProps={{ shrink: true }}
@@ -234,7 +242,7 @@ const IndividualRoleForm: React.FC<IndividualRoleFormProps> = ({
                           value={values.valid_until}
                           onChange={(e) => {
                             setFieldValue("valid_until", e.target.value);
-                            handlePreviewUpdate(values);
+                            handlePreviewUpdate({ ...values, valid_until: e.target.value });
                           }}
                           fullWidth
                           InputLabelProps={{ shrink: true }}
@@ -261,7 +269,7 @@ const IndividualRoleForm: React.FC<IndividualRoleFormProps> = ({
                   <AlternativeNamesSection
                     values={values}
                     setFieldValue={setFieldValue}
-                    onUpdate={() => handlePreviewUpdate(values)}
+                    onUpdate={(updatedValues) => handlePreviewUpdate(updatedValues)}
                   />
 
                   {/* Submit Section */}

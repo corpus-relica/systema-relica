@@ -721,6 +721,22 @@ export class FactService {
       }
     }
 
+    // Handle rel_type_name resolution
+    if (finalFact.rel_type_uid && finalFact.rel_type_uid > 99 && !finalFact.rel_type_name) {
+      try {
+        const names = await this.gellishBaseService.getNames(
+          finalFact.rel_type_uid,
+        );
+        if (names && names.length > 0) {
+          finalFact.rel_type_name = names[0];
+        }
+      } catch (error) {
+        this.logger.warn(
+          `Failed to resolve rel_type_name for rel_type_uid ${finalFact.rel_type_uid}: ${error.message}`,
+        );
+      }
+    }
+
     // Handle temp UIDs (0-100)
     if (
       parseInt(fact.lh_object_uid) >= 0 &&
@@ -777,8 +793,8 @@ export class FactService {
       finalFact.uom_name || '',
       finalFact.remarks || '',
       finalFact.successor_uid || null,
-      finalFact.effective_from || '',
-      finalFact.latest_update || '',
+      finalFact.effective_from || new Date().toISOString(),
+      finalFact.latest_update || new Date().toISOString(),
       finalFact.validity_context_uid || null,
       finalFact.validity_context_name || '',
       finalFact.intention || '',
@@ -878,6 +894,8 @@ export class FactService {
       await client.query('BEGIN');
 
       // Batch insert facts using VALUES with multiple rows
+      // Matches full column set from createFact query (queries.pg.ts)
+      const COLS_PER_FACT = 34;
       const insertQuery = `
         INSERT INTO facts (
           fact_uid, lh_object_uid, rh_object_uid, rel_type_uid,
@@ -886,36 +904,62 @@ export class FactService {
           collection_uid, collection_name,
           language_uid, language,
           approval_status, author, reference,
+          sequence,
+          lh_context_uid, lh_context_name, lh_role_uid, lh_role_name, lh_cardinalities,
+          rh_role_uid, rh_role_name, rh_cardinalities,
+          uom_uid, uom_name,
+          remarks, successor_uid,
+          effective_from, latest_update,
+          validity_context_uid, validity_context_name,
+          intention,
           created_at, updated_at
         ) VALUES ${factsWithCollectionNames
           .map((_, index) => {
-            const base = index * 18;
-            return `($${base + 1}, $${base + 2}, $${base + 3}, $${base + 4}, $${base + 5}, $${base + 6}, $${base + 7}, $${base + 8}, $${base + 9}, $${base + 10}, $${base + 11}, $${base + 12}, $${base + 13}, $${base + 14}, $${base + 15}, $${base + 16}, $${base + 17}, $${base + 18})`;
+            const base = index * COLS_PER_FACT;
+            const placeholders = Array.from({ length: COLS_PER_FACT }, (__, i) => `$${base + i + 1}`).join(', ');
+            return `(${placeholders}, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`;
           })
           .join(', ')}
         RETURNING *
       `;
 
       // Flatten all parameters into a single array
+      const now = new Date().toISOString();
       const params = factsWithCollectionNames.flatMap((fact) => [
         fact.fact_uid,
         fact.lh_object_uid,
         fact.rh_object_uid,
         fact.rel_type_uid,
-        fact.lh_object_name,
-        fact.rh_object_name,
-        fact.rel_type_name,
-        fact.partial_definition,
-        fact.full_definition,
-        fact.collection_uid,
-        fact.collection_name,
-        fact.language_uid,
-        fact.language,
-        fact.approval_status,
-        fact.author,
-        fact.reference,
-        new Date().toISOString(),
-        new Date().toISOString(),
+        fact.lh_object_name || '',
+        fact.rh_object_name || '',
+        fact.rel_type_name || '',
+        fact.partial_definition || '',
+        fact.full_definition || '',
+        fact.collection_uid || null,
+        fact.collection_name || '',
+        fact.language_uid || null,
+        fact.language || '',
+        fact.approval_status || 'accepted',
+        fact.author || null,
+        fact.reference || null,
+        fact.sequence || null,
+        fact.lh_context_uid || null,
+        fact.lh_context_name || '',
+        fact.lh_role_uid || null,
+        fact.lh_role_name || '',
+        fact.lh_cardinalities || '',
+        fact.rh_role_uid || null,
+        fact.rh_role_name || '',
+        fact.rh_cardinalities || '',
+        fact.uom_uid || null,
+        fact.uom_name || '',
+        fact.remarks || '',
+        fact.successor_uid || null,
+        fact.effective_from || now,
+        fact.latest_update || now,
+        fact.validity_context_uid || null,
+        fact.validity_context_name || '',
+        fact.intention || '',
       ]);
 
       const result = await client.query(insertQuery, params);
@@ -961,25 +1005,51 @@ export class FactService {
 
   validateFacts = async (
     facts: any[],
-  ): Promise<{ valid: boolean; message?: string }> => {
+  ): Promise<{
+    valid: boolean;
+    message?: string;
+    errors?: Array<{
+      index: number;
+      lh_object_uid?: number;
+      lh_object_name?: string;
+      rel_type_uid?: number;
+      rel_type_name?: string;
+      rh_object_uid?: number;
+      rh_object_name?: string;
+      field?: string;
+      expected?: string;
+      actual?: string;
+      message: string;
+    }>;
+  }> => {
     try {
-      // Validate each fact individually
       const validationResults = await Promise.all(
-        facts.map(async (fact) => {
+        facts.map(async (fact, index) => {
           const result =
             await this.validationService.simpleValidateBinaryFact(fact);
-          return { fact, ...result };
+          return { fact, index, ...result };
         }),
       );
 
-      // Check if all facts are valid
       const invalidFacts = validationResults.filter((r) => !r.isValid);
       if (invalidFacts.length > 0) {
+        const errors = invalidFacts.map((r) => ({
+          index: r.index,
+          lh_object_uid: r.fact.lh_object_uid,
+          lh_object_name: r.fact.lh_object_name,
+          rel_type_uid: r.fact.rel_type_uid,
+          rel_type_name: r.fact.rel_type_name,
+          rh_object_uid: r.fact.rh_object_uid,
+          rh_object_name: r.fact.rh_object_name,
+          field: r.field,
+          expected: r.expected,
+          actual: r.actual,
+          message: r.message,
+        }));
         return {
           valid: false,
-          message: `${invalidFacts.length} facts failed validation: ${invalidFacts
-            .map((f) => f.message)
-            .join('; ')}`,
+          message: `${invalidFacts.length} of ${facts.length} facts failed validation`,
+          errors,
         };
       }
 
@@ -1389,6 +1459,14 @@ export class FactService {
       intention: '',
       ...additionalFields, // Client-provided values override defaults
     };
+
+    // Ensure timestamps default to current ISO date when not provided or empty
+    if (!finalFact.effective_from) {
+      finalFact.effective_from = new Date().toISOString();
+    }
+    if (!finalFact.latest_update) {
+      finalFact.latest_update = new Date().toISOString();
+    }
 
     // Create the fact with PostgreSQL
     const params = [

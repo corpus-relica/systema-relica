@@ -31,7 +31,7 @@ Executes a GEL query against the knowledge graph and returns matching facts.
 
 **GEL Query Examples:**
 - Basic pattern: \`101 > 1190 > ?\` (find all objects related to 101 via relation 1190)
-- Placeholder: \`101 > 1190 > 1.?\` then \`1.? > 5935 > 40043\` (multi-hop queries)
+- Placeholder: \`101 > 1190 > ?1\` then \`?1 > 5935 > 40043\` (multi-hop queries)
 - Unknown position: \`? > 1190 > 201\`, \`101 > ? > 201\`
 
 **Text Search Filtering:**
@@ -40,7 +40,7 @@ Optionally filter results by text search on name fields:
 
 \`\`\`json
 {
-  "query": "1.? > 1726 > 1733",
+  "query": "?1 > 1726 > 1733",
   "filterOptions": {
     "search": {
       "field": "lh_object_name",
@@ -120,7 +120,7 @@ Useful for validating queries before execution or providing real-time syntax fee
 
 **Example queries to try:**
 - Valid: \`101 > 1190 > ?\`
-- Valid: \`101 > 1190 > 1.?\` (newline) \`1.? > 5935 > 40043\`
+- Valid: \`101 > 1190 > ?1\` (newline) \`?1 > 5935 > 40043\`
 - Invalid: \`101 > > ?\` (missing relation)
 - Invalid: \`101 > 1190\` (incomplete triple)
     `,
