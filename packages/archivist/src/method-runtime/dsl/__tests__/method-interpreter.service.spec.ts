@@ -499,6 +499,67 @@ $entityRef > 1727 > $aspect
     });
   });
 
+  describe('optional bindings', () => {
+    const definition = `
+let $aspect = new($entityName-$aspectKindName)
+let $value = findOrNew($valueStr, 1726, $scalarKind)
+let $entityRef = $entityUid.$entityName
+let $aspectKindRef = $aspectKindUid.$aspectKindName
+let $scalarKindRef = $scalarKind.$scalarKindName
+let $uomRef = $unit.$unitName?
+$aspect > 1225 > $aspectKindRef
+$value > 1726 > $scalarKindRef
+$aspect > 5025 > $value [uom=$uomRef]
+$entityRef > 1727 > $aspect
+    `.trim();
+
+    it('should work when optional params are provided', async () => {
+      mockCtx.params = {
+        aspectKindUid: 100002,
+        valueStr: '120',
+        scalarKind: 100004,
+        unit: 100005,
+        unitName: 'cm',
+      };
+
+      await interpreter.execute(definition, mockCtx);
+
+      const scaleFact = submittedFacts[2]; // $aspect > 5025 > $value
+      expect(scaleFact.uom_uid).toBe(100005);
+      expect(scaleFact.uom_name).toBe('cm');
+    });
+
+    it('should omit metadata when optional params are absent', async () => {
+      mockCtx.params = {
+        aspectKindUid: 100002,
+        valueStr: '120',
+        scalarKind: 100004,
+        // unit and unitName omitted
+      };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      // Should still create 4 facts
+      expect(result.createdFacts).toHaveLength(4);
+
+      const scaleFact = submittedFacts[2]; // $aspect > 5025 > $value
+      expect(scaleFact.uom_uid).toBeUndefined();
+      expect(scaleFact.uom_name).toBeUndefined();
+    });
+
+    it('should not throw when optional binding param is missing', async () => {
+      mockCtx.params = {
+        aspectKindUid: 100002,
+        valueStr: '120',
+        scalarKind: 100004,
+      };
+
+      await expect(
+        interpreter.execute(definition, mockCtx),
+      ).resolves.toBeDefined();
+    });
+  });
+
   describe('error handling', () => {
     it('should throw on unresolved reference in fact step', async () => {
       const definition = `

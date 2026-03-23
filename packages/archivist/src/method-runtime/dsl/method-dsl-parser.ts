@@ -9,6 +9,7 @@ import {
  *
  * DSL syntax:
  *   let $ref = $uid.$name                          — reference binding (param/context pair)
+ *   let $ref = $uid.$name?                         — optional reference (skipped if param absent)
  *   let $ref = new($nameExpr)                      — new entity binding (allocates temp UID)
  *   let $ref = findOrNew($nameExpr, relUid, $var)  — find existing or create new entity
  *   $lh > relUid > $rh                             — fact step (GEL-style triple)
@@ -97,14 +98,15 @@ function parseLetBinding(line: string, tempUid: number): DSLBinding {
     };
   }
 
-  // $uid.$name form
-  const refMatch = expr.match(/^(\$\w+)\.(\$\w+(?:-\$\w+)*)$/);
+  // $uid.$name form (optional trailing ?)
+  const refMatch = expr.match(/^(\$\w+)\.(\$\w+(?:-\$\w+)*)(\?)?$/);
   if (refMatch) {
     return {
       type: 'ref',
       name,
       uidVar: refMatch[1],
       nameVar: refMatch[2],
+      ...(refMatch[3] ? { optional: true } : {}),
     };
   }
 
