@@ -173,6 +173,20 @@ export {
   type PullActionType,
   type PullFetchRequest,
   type PullFetchResponse,
+
+  // Method runtime operations
+  MethodActions,
+  MethodEvents,
+  type MethodActionType,
+  type MethodEventType,
+  type ParamDef,
+  type MethodInfo,
+  type MethodInvokeRequest,
+  type MethodInvokeResponse,
+  type MethodListRequest,
+  type MethodListResponse,
+  type MethodResolveRequest,
+  type MethodResolveResponse,
 } from './services/archivist';
 
 export {
