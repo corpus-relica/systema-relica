@@ -152,8 +152,8 @@ export class MethodInterpreterService {
           // Store uid temporarily so we can fill in name later
           refs.set(binding.name, { uid, name: '' });
         }
-      } else if (binding.type === 'new') {
-        // New entity — temp UID assigned at parse time
+      } else if (binding.type === 'new' || binding.type === 'findOrNew') {
+        // New or find-or-create entity — temp UID assigned at parse time
         refs.set(binding.name, { uid: binding.tempUid, name: '' });
       }
     }
@@ -173,15 +173,38 @@ export class MethodInterpreterService {
       }
     }
 
-    // Resolve name expressions for new() bindings
+    // Resolve name expressions for new() and findOrNew() bindings
     for (const binding of bindings) {
-      if (binding.type === 'new') {
+      if (binding.type === 'new' || binding.type === 'findOrNew') {
         const ref = refs.get(binding.name)!;
         ref.name = this.interpolateNameExpr(binding.nameExpr, params, ctx, refs);
 
         // Apply scalar-kind formatting/validation for value entities
         if (binding.nameExpr.includes('$valueStr') && params.scalarKind != null) {
           ref.name = this.formatScalarValue(ref.name, Number(params.scalarKind));
+        }
+
+        // findOrNew: look up existing entity by name + classification
+        if (binding.type === 'findOrNew') {
+          const classifyUid = this.resolveVar(binding.classifyVar, params, ctx);
+          if (typeof classifyUid !== 'number') {
+            throw new Error(
+              `Expected numeric UID for ${binding.classifyVar}, got ${typeof classifyUid}: ${classifyUid}`,
+            );
+          }
+
+          const existingUid = await ctx.gellishBaseService.findEntityByClassificationAndName(
+            binding.classifyRelUid,
+            classifyUid,
+            ref.name,
+          );
+
+          if (existingUid != null) {
+            ref.uid = Number(existingUid);
+            this.logger.debug(
+              `findOrNew: reusing existing entity ${ref.uid} (name="${ref.name}", classified by ${classifyUid})`,
+            );
+          }
         }
       }
     }

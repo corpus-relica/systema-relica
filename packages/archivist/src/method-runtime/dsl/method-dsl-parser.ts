@@ -8,10 +8,11 @@ import {
  * Parse a method DSL definition into structured bindings and steps.
  *
  * DSL syntax:
- *   let $ref = $uid.$name        — reference binding (param/context pair)
- *   let $ref = new($nameExpr)    — new entity binding (allocates temp UID)
- *   $lh > relUid > $rh           — fact step (GEL-style triple)
- *   $lh > relUid > $rh [k=$ref]  — fact step with bracket metadata
+ *   let $ref = $uid.$name                          — reference binding (param/context pair)
+ *   let $ref = new($nameExpr)                      — new entity binding (allocates temp UID)
+ *   let $ref = findOrNew($nameExpr, relUid, $var)  — find existing or create new entity
+ *   $lh > relUid > $rh                             — fact step (GEL-style triple)
+ *   $lh > relUid > $rh [k=$ref]                    — fact step with bracket metadata
  *
  * Example:
  *   let $aspect = new($entityName-$aspectKindName)
@@ -33,7 +34,7 @@ export function parseMethodDSL(definition: string): ParsedMethodDSL {
   for (const line of lines) {
     if (line.startsWith('let ')) {
       bindings.push(parseLetBinding(line, nextTempUid));
-      if (line.includes('new(')) {
+      if (line.includes('new(') || line.includes('findOrNew(')) {
         nextTempUid++;
       }
     } else {
@@ -70,6 +71,19 @@ function parseLetBinding(line: string, tempUid: number): DSLBinding {
 
   if (!name.startsWith('$')) {
     throw new Error(`Binding name must start with $: ${line}`);
+  }
+
+  // findOrNew($nameExpr, relUid, $classifyVar) form
+  const findOrNewMatch = expr.match(/^findOrNew\((.+?),\s*(\d+),\s*(\$\w+)\)$/);
+  if (findOrNewMatch) {
+    return {
+      type: 'findOrNew',
+      name,
+      nameExpr: findOrNewMatch[1],
+      classifyRelUid: parseInt(findOrNewMatch[2], 10),
+      classifyVar: findOrNewMatch[3],
+      tempUid,
+    };
   }
 
   // new(...) form

@@ -61,12 +61,15 @@ describe('MethodInterpreterService', () => {
       return nameMap[uid] ?? [String(uid)];
     });
 
+    const mockFindEntityByClassificationAndName = jest.fn().mockResolvedValue(undefined);
+
     mockCtx = {
       factService: {
         submitBinaryFacts: mockSubmitBinaryFacts,
       } as any,
       gellishBaseService: {
         getNames: mockGetNames,
+        findEntityByClassificationAndName: mockFindEntityByClassificationAndName,
       } as any,
       cacheService: {} as any,
       entityUid: 100001,
@@ -189,7 +192,7 @@ $entityRef > 1727 > $aspect
   describe('addQuantitativeAspect', () => {
     const definition = `
 let $aspect = new($entityName-$aspectKindName)
-let $value = new($valueStr)
+let $value = findOrNew($valueStr, 1726, $scalarKind)
 let $entityRef = $entityUid.$entityName
 let $aspectKindRef = $aspectKindUid.$aspectKindName
 let $scalarKindRef = $scalarKind.$scalarKindName
@@ -282,6 +285,79 @@ $entityRef > 1727 > $aspect
     });
   });
 
+  describe('findOrNew entity reuse', () => {
+    const definition = `
+let $aspect = new($entityName-$aspectKindName)
+let $value = findOrNew($valueStr, 1726, $scalarKind)
+let $entityRef = $entityUid.$entityName
+let $aspectKindRef = $aspectKindUid.$aspectKindName
+let $scalarKindRef = $scalarKind.$scalarKindName
+let $uomRef = $unit.$unitName
+$aspect > 1225 > $aspectKindRef
+$value > 1726 > $scalarKindRef
+$aspect > 5025 > $value [uom=$uomRef]
+$entityRef > 1727 > $aspect
+    `.trim();
+
+    it('should reuse existing entity when findOrNew finds a match', async () => {
+      // Mock: entity 777777 already exists with name "120" classified under scalarKind 100004
+      (mockCtx.gellishBaseService.findEntityByClassificationAndName as jest.Mock)
+        .mockResolvedValueOnce(777777);
+
+      mockCtx.params = {
+        aspectKindUid: 100002,
+        valueStr: '120',
+        scalarKind: 100004,
+        unit: 100005,
+        unitName: 'cm',
+      };
+
+      await interpreter.execute(definition, mockCtx);
+
+      // $value should use the existing UID 777777 instead of temp UID 2
+      expect(submittedFacts[1].lh_object_uid).toBe(777777); // $value > 1726
+      expect(submittedFacts[2].rh_object_uid).toBe(777777); // $aspect > 5025 > $value
+    });
+
+    it('should create new entity when findOrNew finds no match', async () => {
+      // Mock: no existing entity found
+      (mockCtx.gellishBaseService.findEntityByClassificationAndName as jest.Mock)
+        .mockResolvedValueOnce(undefined);
+
+      mockCtx.params = {
+        aspectKindUid: 100002,
+        valueStr: '120',
+        scalarKind: 100004,
+        unit: 100005,
+        unitName: 'cm',
+      };
+
+      await interpreter.execute(definition, mockCtx);
+
+      // $value should use temp UID 2 (will be resolved by batch)
+      expect(submittedFacts[1].lh_object_uid).toBe(2);
+      expect(submittedFacts[2].rh_object_uid).toBe(2);
+    });
+
+    it('should call findEntityByClassificationAndName with correct args', async () => {
+      (mockCtx.gellishBaseService.findEntityByClassificationAndName as jest.Mock)
+        .mockResolvedValueOnce(undefined);
+
+      mockCtx.params = {
+        aspectKindUid: 100002,
+        valueStr: '120',
+        scalarKind: 100004,
+        unit: 100005,
+        unitName: 'cm',
+      };
+
+      await interpreter.execute(definition, mockCtx);
+
+      expect(mockCtx.gellishBaseService.findEntityByClassificationAndName)
+        .toHaveBeenCalledWith(1726, 100004, '120');
+    });
+  });
+
   describe('UID coercion', () => {
     const definition = `
 let $aspect = new($entityName-$aspectKindName)
@@ -327,7 +403,7 @@ $entityRef > 1727 > $aspect
   describe('scalar value formatting', () => {
     const definition = `
 let $aspect = new($entityName-$aspectKindName)
-let $value = new($valueStr)
+let $value = findOrNew($valueStr, 1726, $scalarKind)
 let $entityRef = $entityUid.$entityName
 let $aspectKindRef = $aspectKindUid.$aspectKindName
 let $scalarKindRef = $scalarKind.$scalarKindName

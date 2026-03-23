@@ -42,10 +42,11 @@ export interface MethodDefinition {
 
 // --- DSL Intermediate Representation ---
 
-/** A let binding: either a reference to an existing entity or a new entity allocation. */
+/** A let binding: reference to existing entity, new entity, or find-or-create. */
 export type DSLBinding =
   | { type: 'ref'; name: string; uidVar: string; nameVar: string }
-  | { type: 'new'; name: string; nameExpr: string; tempUid: number };
+  | { type: 'new'; name: string; nameExpr: string; tempUid: number }
+  | { type: 'findOrNew'; name: string; nameExpr: string; classifyRelUid: number; classifyVar: string; tempUid: number };
 
 /** A fact step: LH > REL > RH with optional bracket metadata. */
 export interface DSLStep {
