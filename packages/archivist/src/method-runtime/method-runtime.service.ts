@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { type MethodInfo } from '@relica/websocket-contracts';
 import { MethodRegistry } from './method-registry';
 import { MethodContext, MethodResult } from './method-runtime.types';
+import { MethodInterpreterService } from './dsl';
 import { FactService } from '../fact/fact.service';
 import { GellishBaseService } from '../gellish-base/gellish-base.service';
 import { CacheService } from '../cache/cache.service';
@@ -20,6 +21,7 @@ export class MethodRuntimeService {
 
   constructor(
     private readonly registry: MethodRegistry,
+    private readonly interpreter: MethodInterpreterService,
     private readonly factService: FactService,
     private readonly gellishBaseService: GellishBaseService,
     private readonly cacheService: CacheService,
@@ -59,7 +61,7 @@ export class MethodRuntimeService {
           params,
         };
 
-        return method.execute(ctx);
+        return this.interpreter.execute(method.definition, ctx);
       }
     }
 

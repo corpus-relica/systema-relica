@@ -30,11 +30,33 @@ export interface MethodResult {
 
 /**
  * A method definition registered in the runtime.
+ * The `definition` field contains a DSL string that the interpreter executes.
  */
 export interface MethodDefinition {
   name: string;
   kindUid: number;
   params: ParamDef[];
   description?: string;
-  execute: (ctx: MethodContext) => Promise<MethodResult>;
+  definition: string;
+}
+
+// --- DSL Intermediate Representation ---
+
+/** A let binding: either a reference to an existing entity or a new entity allocation. */
+export type DSLBinding =
+  | { type: 'ref'; name: string; uidVar: string; nameVar: string }
+  | { type: 'new'; name: string; nameExpr: string; tempUid: number };
+
+/** A fact step: LH > REL > RH with optional bracket metadata. */
+export interface DSLStep {
+  lhRef: string;
+  relUid: number;
+  rhRef: string;
+  metadata: Record<string, string>; // e.g., { uom: '$uomRef' }
+}
+
+/** Parsed DSL output. */
+export interface ParsedMethodDSL {
+  bindings: DSLBinding[];
+  steps: DSLStep[];
 }
