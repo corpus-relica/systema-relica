@@ -239,7 +239,11 @@ export class EntitiesController {
     status: 400,
     description: "Invalid request parameters",
   })
-  async deleteEntities(@User() user: any, @Body() body: { uids: number[] }) {
+  @UseInterceptors(CollectionScopeInterceptor)
+  async deleteEntities(
+    @User() user: AuthenticatedRequest["user"],
+    @Body() body: { uids: number[] },
+  ) {
     try {
       if (!body.uids || !Array.isArray(body.uids)) {
         throw new BadRequestException("uids array is required in request body");

@@ -2205,6 +2205,7 @@ export class PortalGateway extends BaseGateway {
           payload.methodName,
           payload.params || {},
           visibleCollections,
+          clientData.defaultCollectionId,
         );
       },
       message,

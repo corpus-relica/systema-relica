@@ -34,11 +34,13 @@ export class MethodController {
     @Body() body: InvokeMethodDto,
   ) {
     const visibleCollections = user?.visibleCollections || [];
+    const defaultCollectionId = user?.defaultCollectionId ?? null;
     return this.methodService.invokeMethod(
       body.entityUid,
       body.methodName,
       body.params ?? {},
       visibleCollections,
+      defaultCollectionId,
     );
   }
 }
