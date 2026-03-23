@@ -30,7 +30,7 @@ export const addQuantitativeAspectMethod: MethodDefinition = {
   description: 'Attach a quantitative aspect (e.g., width=120cm) to a physical object',
   definition: `
 let $aspect = new($entityName-$aspectKindName)
-let $value = new($valueStr)
+let $value = findOrNew($valueStr, 1726, $scalarKind)
 let $entityRef = $entityUid.$entityName
 let $aspectKindRef = $aspectKindUid.$aspectKindName
 let $scalarKindRef = $scalarKind.$scalarKindName
