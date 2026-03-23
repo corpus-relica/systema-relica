@@ -282,6 +282,147 @@ $entityRef > 1727 > $aspect
     });
   });
 
+  describe('UID coercion', () => {
+    const definition = `
+let $aspect = new($entityName-$aspectKindName)
+let $entityRef = $entityUid.$entityName
+let $aspectKindRef = $aspectKindUid.$aspectKindName
+$aspect > 1225 > $aspectKindRef
+$entityRef > 1727 > $aspect
+    `.trim();
+
+    it('should return createdFacts as numbers even when pg returns strings', async () => {
+      // Override mock to return string UIDs (simulating pg bigint behavior)
+      (mockCtx.factService.submitBinaryFacts as jest.Mock).mockResolvedValueOnce({
+        facts: [
+          { fact_uid: '9001', lh_object_uid: '500001', rh_object_uid: 100002 },
+          { fact_uid: '9002', lh_object_uid: 100001, rh_object_uid: '500001' },
+        ],
+      });
+
+      mockCtx.params = { aspectKindUid: 100002 };
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(result.createdFacts).toEqual([9001, 9002]);
+      expect(typeof result.createdFacts[0]).toBe('number');
+      expect(typeof result.createdFacts[1]).toBe('number');
+    });
+
+    it('should return entityUid as a number even when pg returns strings', async () => {
+      (mockCtx.factService.submitBinaryFacts as jest.Mock).mockResolvedValueOnce({
+        facts: [
+          { fact_uid: '9001', lh_object_uid: '500001', rh_object_uid: 100002 },
+          { fact_uid: '9002', lh_object_uid: 100001, rh_object_uid: '500001' },
+        ],
+      });
+
+      mockCtx.params = { aspectKindUid: 100002 };
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(result.entityUid).toBe(500001);
+      expect(typeof result.entityUid).toBe('number');
+    });
+  });
+
+  describe('scalar value formatting', () => {
+    const definition = `
+let $aspect = new($entityName-$aspectKindName)
+let $value = new($valueStr)
+let $entityRef = $entityUid.$entityName
+let $aspectKindRef = $aspectKindUid.$aspectKindName
+let $scalarKindRef = $scalarKind.$scalarKindName
+let $uomRef = $unit.$unitName
+$aspect > 1225 > $aspectKindRef
+$value > 1726 > $scalarKindRef
+$aspect > 5025 > $value [uom=$uomRef]
+$entityRef > 1727 > $aspect
+    `.trim();
+
+    it('should format value to 2 decimal places for rational scalar kind (928234)', async () => {
+      mockCtx.params = {
+        aspectKindUid: 100002,
+        valueStr: '120',
+        scalarKind: 928234,
+        unit: 100005,
+        unitName: 'cm',
+      };
+
+      await interpreter.execute(definition, mockCtx);
+
+      expect(submittedFacts[1].lh_object_name).toBe('120.00');
+    });
+
+    it('should round to 2 decimal places for rational scalar kind', async () => {
+      mockCtx.params = {
+        aspectKindUid: 100002,
+        valueStr: '3.145',
+        scalarKind: 928234,
+        unit: 100005,
+        unitName: 'cm',
+      };
+
+      await interpreter.execute(definition, mockCtx);
+
+      expect(submittedFacts[1].lh_object_name).toBe('3.15');
+    });
+
+    it('should accept whole numbers for integer scalar kind (920005)', async () => {
+      mockCtx.params = {
+        aspectKindUid: 100002,
+        valueStr: '42',
+        scalarKind: 920005,
+        unit: 100005,
+        unitName: 'pcs',
+      };
+
+      await interpreter.execute(definition, mockCtx);
+
+      expect(submittedFacts[1].lh_object_name).toBe('42');
+    });
+
+    it('should reject decimal values for integer scalar kind (920005)', async () => {
+      mockCtx.params = {
+        aspectKindUid: 100002,
+        valueStr: '42.5',
+        scalarKind: 920005,
+        unit: 100005,
+        unitName: 'pcs',
+      };
+
+      await expect(
+        interpreter.execute(definition, mockCtx),
+      ).rejects.toThrow('requires a whole number');
+    });
+
+    it('should pass through value unchanged for unknown scalar kinds', async () => {
+      mockCtx.params = {
+        aspectKindUid: 100002,
+        valueStr: '120',
+        scalarKind: 100004, // not a known scalar kind
+        unit: 100005,
+        unitName: 'cm',
+      };
+
+      await interpreter.execute(definition, mockCtx);
+
+      expect(submittedFacts[1].lh_object_name).toBe('120');
+    });
+
+    it('should reject non-numeric value strings', async () => {
+      mockCtx.params = {
+        aspectKindUid: 100002,
+        valueStr: 'abc',
+        scalarKind: 928234,
+        unit: 100005,
+        unitName: 'cm',
+      };
+
+      await expect(
+        interpreter.execute(definition, mockCtx),
+      ).rejects.toThrow('Invalid numeric value');
+    });
+  });
+
   describe('error handling', () => {
     it('should throw on unresolved reference in fact step', async () => {
       const definition = `

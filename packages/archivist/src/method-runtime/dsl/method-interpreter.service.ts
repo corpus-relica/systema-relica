@@ -7,6 +7,10 @@ import {
 } from '../method-runtime.types';
 import { parseMethodDSL } from './method-dsl-parser';
 
+/** Well-known scalar kind UIDs for value formatting. */
+const SCALAR_KIND_RATIONAL_2DEC = 928234;
+const SCALAR_KIND_INTEGER = 920005;
+
 /**
  * Known bracket metadata keys that expand to uid/name pairs on the fact.
  * The interpreter splits a resolved ref (uid + name) into two fields.
@@ -94,7 +98,8 @@ export class MethodInterpreterService {
     const returnedFacts = result.facts;
 
     // Extract created fact UIDs and find the first new entity UID
-    const createdFacts = returnedFacts.map((f: any) => f.fact_uid);
+    // Note: pg returns bigint columns as strings — coerce to numbers
+    const createdFacts = returnedFacts.map((f: any) => Number(f.fact_uid));
 
     // First new entity is from the first new() binding's temp UID
     let firstNewEntityUid: number | undefined;
@@ -104,7 +109,7 @@ export class MethodInterpreterService {
       // The batch resolves temp UIDs, so the returned fact has the real UID
       const firstFactWithNew = returnedFacts[0];
       if (firstFactWithNew) {
-        firstNewEntityUid = firstFactWithNew.lh_object_uid;
+        firstNewEntityUid = Number(firstFactWithNew.lh_object_uid);
       }
     }
 
@@ -173,6 +178,11 @@ export class MethodInterpreterService {
       if (binding.type === 'new') {
         const ref = refs.get(binding.name)!;
         ref.name = this.interpolateNameExpr(binding.nameExpr, params, ctx, refs);
+
+        // Apply scalar-kind formatting/validation for value entities
+        if (binding.nameExpr.includes('$valueStr') && params.scalarKind != null) {
+          ref.name = this.formatScalarValue(ref.name, Number(params.scalarKind));
+        }
       }
     }
 
@@ -243,6 +253,35 @@ export class MethodInterpreterService {
 
       return varName; // fallback: use the var name as-is
     });
+  }
+
+  /**
+   * Format a value string according to its scalar kind.
+   * - 928234 (rational, 2 decimals): format to 2 decimal places
+   * - 920005 (integer): validate whole number, reject decimals
+   * - Other kinds: pass through unchanged
+   */
+  private formatScalarValue(value: string, scalarKindUid: number): string {
+    const num = Number(value);
+    if (isNaN(num)) {
+      throw new Error(`Invalid numeric value: "${value}"`);
+    }
+
+    switch (scalarKindUid) {
+      case SCALAR_KIND_RATIONAL_2DEC:
+        return num.toFixed(2);
+
+      case SCALAR_KIND_INTEGER:
+        if (!Number.isInteger(num)) {
+          throw new Error(
+            `Integer scalar kind (${SCALAR_KIND_INTEGER}) requires a whole number, got "${value}"`,
+          );
+        }
+        return String(num);
+
+      default:
+        return value;
+    }
   }
 
   /**
