@@ -42,6 +42,9 @@ export * from './entities';
 export * from './specialization';
 export * from './pull';
 
+// Method runtime operations
+export * from './method';
+
 // Import actions to create combined object
 import {
   FactActions,
@@ -134,6 +137,13 @@ import {
   type PullFetchRequest,
   type PullFetchResponse,
 } from './pull';
+
+import {
+  MethodActions,
+  MethodEvents,
+  type MethodActionType,
+  type MethodEventType,
+} from './method';
 
 // Re-export commonly used action constants
 export {
@@ -228,6 +238,13 @@ export {
   type PullFetchResponse,
 };
 
+export {
+  MethodActions,
+  MethodEvents,
+  type MethodActionType,
+  type MethodEventType,
+};
+
 // All Archivist actions combined
 export const ArchivistActions = {
   // Facts
@@ -256,4 +273,6 @@ export const ArchivistActions = {
   ...SpecializationActions,
   // Pull API
   ...PullActions,
+  // Method runtime
+  ...MethodActions,
 } as const;
