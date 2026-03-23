@@ -41,6 +41,7 @@ export class MethodController {
       body.params ?? {},
       visibleCollections,
       defaultCollectionId,
+      body.collectionUid,
     );
   }
 }

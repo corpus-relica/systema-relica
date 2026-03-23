@@ -31,4 +31,14 @@ export class InvokeMethodDto {
   @IsOptional()
   @IsObject()
   params?: Record<string, unknown>;
+
+  @ApiPropertyOptional({
+    description:
+      "Explicit collection UID for created facts. " +
+      "If omitted, falls back to user's default collection.",
+    example: 500001,
+  })
+  @IsOptional()
+  @IsNumber()
+  collectionUid?: number;
 }

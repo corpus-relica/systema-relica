@@ -41,6 +41,9 @@ export const MethodInvokeRequestSchema = BaseRequestSchema.extend({
     entityUid: z.number(),
     methodName: z.string(),
     params: z.record(z.string(), z.unknown()).optional(),
+    visibleCollections: z.array(z.number()).optional(),
+    defaultCollectionId: z.number().nullable().optional(),
+    collectionUid: z.number().nullable().optional(),
   }),
 });
 

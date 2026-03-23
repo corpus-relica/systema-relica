@@ -13,6 +13,7 @@ export class MethodService {
     params: Record<string, unknown>,
     visibleCollections: number[],
     defaultCollectionId?: number | null,
+    collectionUid?: number,
   ) {
     try {
       this.logger.debug(
@@ -24,6 +25,7 @@ export class MethodService {
         params,
         visibleCollections,
         defaultCollectionId,
+        collectionUid,
       );
     } catch (error) {
       this.logger.error(

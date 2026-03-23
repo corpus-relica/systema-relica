@@ -75,6 +75,8 @@ describe('MethodInterpreterService', () => {
       entityUid: 100001,
       kindUid: 730044,
       visibleCollections: [999],
+      defaultCollectionId: undefined,
+      collectionUid: undefined,
       params: {},
     };
   });
@@ -557,6 +559,105 @@ $entityRef > 1727 > $aspect
       await expect(
         interpreter.execute(definition, mockCtx),
       ).resolves.toBeDefined();
+    });
+  });
+
+  describe('collection resolution', () => {
+    const definition = `
+let $aspect = new($entityName-$aspectKindName)
+let $entityRef = $entityUid.$entityName
+let $aspectKindRef = $aspectKindUid.$aspectKindName
+$aspect > 1225 > $aspectKindRef
+$entityRef > 1727 > $aspect
+    `.trim();
+
+    const baseParams = { aspectKindUid: 100002 };
+
+    it('should use explicit collectionUid over defaultCollectionId and visibleCollections', async () => {
+      mockCtx.visibleCollections = [500001, 500002];
+      mockCtx.defaultCollectionId = 500001;
+      mockCtx.collectionUid = 500002;
+      mockCtx.params = baseParams;
+
+      await interpreter.execute(definition, mockCtx);
+
+      for (const fact of submittedFacts) {
+        expect(fact.collection_uid).toBe(500002);
+      }
+    });
+
+    it('should fall back to defaultCollectionId when no explicit collectionUid', async () => {
+      mockCtx.visibleCollections = [500001, 500002];
+      mockCtx.defaultCollectionId = 500002;
+      mockCtx.collectionUid = undefined;
+      mockCtx.params = baseParams;
+
+      await interpreter.execute(definition, mockCtx);
+
+      for (const fact of submittedFacts) {
+        expect(fact.collection_uid).toBe(500002);
+      }
+    });
+
+    it('should fall back to visibleCollections[0] when neither explicit nor default', async () => {
+      mockCtx.visibleCollections = [999];
+      mockCtx.defaultCollectionId = undefined;
+      mockCtx.collectionUid = undefined;
+      mockCtx.params = baseParams;
+
+      await interpreter.execute(definition, mockCtx);
+
+      for (const fact of submittedFacts) {
+        expect(fact.collection_uid).toBe(999);
+      }
+    });
+
+    it('should return null when visibleCollections is empty and no default or explicit', async () => {
+      mockCtx.visibleCollections = [];
+      mockCtx.defaultCollectionId = undefined;
+      mockCtx.collectionUid = undefined;
+      mockCtx.params = baseParams;
+
+      await interpreter.execute(definition, mockCtx);
+
+      for (const fact of submittedFacts) {
+        expect(fact.collection_uid).toBeNull();
+      }
+    });
+
+    it('should throw when chosen collection is not in visibleCollections', async () => {
+      mockCtx.visibleCollections = [500001, 500002];
+      mockCtx.defaultCollectionId = undefined;
+      mockCtx.collectionUid = 999999;
+      mockCtx.params = baseParams;
+
+      await expect(
+        interpreter.execute(definition, mockCtx),
+      ).rejects.toThrow('Collection 999999 is not in the set of visible collections');
+    });
+
+    it('should throw when defaultCollectionId is not in visibleCollections', async () => {
+      mockCtx.visibleCollections = [500001, 500002];
+      mockCtx.defaultCollectionId = 888888;
+      mockCtx.collectionUid = undefined;
+      mockCtx.params = baseParams;
+
+      await expect(
+        interpreter.execute(definition, mockCtx),
+      ).rejects.toThrow('Collection 888888 is not in the set of visible collections');
+    });
+
+    it('should allow collection_uid 0 (globally visible) without validation', async () => {
+      mockCtx.visibleCollections = [500001];
+      mockCtx.defaultCollectionId = 0;
+      mockCtx.collectionUid = undefined;
+      mockCtx.params = baseParams;
+
+      await interpreter.execute(definition, mockCtx);
+
+      for (const fact of submittedFacts) {
+        expect(fact.collection_uid).toBe(0);
+      }
     });
   });
 
