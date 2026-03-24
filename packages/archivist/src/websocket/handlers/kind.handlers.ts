@@ -16,7 +16,10 @@ export class KindHandlers {
     return null;
   }
 
-  async handleKindsList(data: KindMessage, client: Socket) {
+  async handleKindsList(
+    data: KindMessage & { visibleCollections?: number[] },
+    client: Socket,
+  ) {
     // Parse parameters from WebSocket message (following Clojure pattern)
     // Expected format: data.filters = {sort: [field, order], range: [skip, pageSize], filter: {}}
     const filters = data.filters || {};
@@ -38,11 +41,13 @@ export class KindHandlers {
       `Getting kinds list: field=${sortField}, order=${validSortOrder}, skip=${validSkip}, pageSize=${validPageSize}`,
     );
 
+    const visibleCollections = data.visibleCollections || [];
     const result = await this.kindsService.getList(
       sortField || 'lh_object_name',
       validSortOrder,
       validSkip,
       validPageSize,
+      visibleCollections,
     );
 
     // Transform response to match contract expectations

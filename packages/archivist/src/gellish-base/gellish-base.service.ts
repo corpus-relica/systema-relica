@@ -95,7 +95,13 @@ export class GellishBaseService {
     });
   };
 
-  getEntities = async (uids: number[]) => {
+  getEntities = async (
+    uids: number[],
+    visibleCollections: number[] | null = null,
+  ) => {
+    if (visibleCollections !== null && visibleCollections.length === 0)
+      return [];
+
     // PostgreSQL query to get entities
     const query = `
       SELECT DISTINCT
@@ -105,15 +111,20 @@ export class GellishBaseService {
         SELECT DISTINCT lh_object_uid as uid, lh_object_name as name
         FROM facts
         WHERE lh_object_uid = ANY($1::bigint[])
+        AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
         UNION
         SELECT DISTINCT rh_object_uid as uid, rh_object_name as name
         FROM facts
         WHERE rh_object_uid = ANY($1::bigint[])
+        AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
       ) as entities
       ORDER BY uid
     `;
 
-    const result = await this.graphService.execQuery(query, [uids]);
+    const result = await this.graphService.execQuery(query, [
+      uids,
+      visibleCollections,
+    ]);
 
     if (result.length === 0) {
       return null;
@@ -168,7 +179,13 @@ export class GellishBaseService {
     return result;
   };
 
-  getSpecializationFacts = async (uids: number | number[]) => {
+  getSpecializationFacts = async (
+    uids: number | number[],
+    visibleCollections: number[] | null = null,
+  ) => {
+    if (visibleCollections !== null && visibleCollections.length === 0)
+      return [];
+
     if (Array.isArray(uids) && uids.length === 0) {
       return [];
     } else if (!Array.isArray(uids) && uids === undefined) {
@@ -180,7 +197,10 @@ export class GellishBaseService {
     const result = (
       await Promise.all(
         uids.map(async (uid) => {
-          const result = await this._getSpecializationFactInternal(parseInt(uid as any));
+          const result = await this._getSpecializationFactImpl(
+            parseInt(uid as any),
+            visibleCollections,
+          );
           return result;
         }),
       )
@@ -336,9 +356,24 @@ export class GellishBaseService {
     return result[0].lh_object_uid;
   };
 
-  getCategory = async (uid: number) => {
+  getCategory = async (uid: number, visibleCollections: number[]) => {
+    if (visibleCollections.length === 0) return 'anything';
+    return this._getCategoryImpl(uid, visibleCollections);
+  };
+
+  _getCategoryInternal = async (uid: number) => {
+    return this._getCategoryImpl(uid, null);
+  };
+
+  private _getCategoryImpl = async (
+    uid: number,
+    visibleCollections: number[] | null,
+  ) => {
     // Is this an individual or a kind?
-    const classificationFact = await this._getClassificationFactInternal(uid);
+    const classificationFact = await this._getClassificationFactImpl(
+      uid,
+      visibleCollections,
+    );
     if (classificationFact.length > 0) {
       uid = classificationFact[0].rh_object_uid;
     }
