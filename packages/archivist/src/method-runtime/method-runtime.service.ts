@@ -40,6 +40,8 @@ export class MethodRuntimeService {
     methodName: string,
     params: Record<string, unknown>,
     visibleCollections: number[],
+    defaultCollectionId?: number | null,
+    collectionUid?: number,
   ): Promise<MethodResult> {
     const kindUid = await this.resolveKindUid(entityUid);
     const chain = await this.cacheService.lineageOf(kindUid);
@@ -58,6 +60,8 @@ export class MethodRuntimeService {
           entityUid,
           kindUid,
           visibleCollections,
+          defaultCollectionId: defaultCollectionId ?? null,
+          collectionUid,
           params,
         };
 

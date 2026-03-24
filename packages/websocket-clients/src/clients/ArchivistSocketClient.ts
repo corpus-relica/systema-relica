@@ -198,8 +198,11 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     return this.sendRequestMessage(FactActions.GET_DEFINITIVE, payload);
   }
 
-  async getCategory(uid: number): Promise<any> {
-    const payload = { uid };
+  async getCategory(
+    uid: number,
+    visibleCollections?: number[],
+  ): Promise<any> {
+    const payload = { uid, visibleCollections };
     return this.sendRequestMessage(EntityActions.CATEGORY_GET, payload);
   }
 
@@ -648,8 +651,10 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     methodName: string,
     params: Record<string, unknown>,
     visibleCollections: number[],
+    defaultCollectionId?: number | null,
+    collectionUid?: number,
   ): Promise<any> {
-    const payload = { entityUid, methodName, params, visibleCollections };
+    const payload = { entityUid, methodName, params, visibleCollections, defaultCollectionId, collectionUid };
     return this.sendRequestMessage(MethodActions.INVOKE, payload);
   }
 

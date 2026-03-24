@@ -662,6 +662,7 @@ export const specializationHierarchyInline = `
     FROM facts f
     WHERE f.lh_object_uid = $1
     AND f.rel_type_uid = ANY($2::bigint[])
+    AND ($3::bigint[] IS NULL OR f.collection_uid = ANY($3::bigint[]) OR f.collection_uid IS NULL)
 
     UNION ALL
 
@@ -670,6 +671,7 @@ export const specializationHierarchyInline = `
     FROM facts f2
     JOIN hierarchy h ON f2.lh_object_uid = h.rh_object_uid
     WHERE f2.rel_type_uid = ANY($2::bigint[])
+    AND ($3::bigint[] IS NULL OR f2.collection_uid = ANY($3::bigint[]) OR f2.collection_uid IS NULL)
     AND h.level < 100
     AND NOT (f2.fact_uid = ANY(h.path_facts))  -- Prevent cycles
   )

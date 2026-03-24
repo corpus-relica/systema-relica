@@ -69,4 +69,52 @@ export class CollectionScopeService {
       activeEnvironmentId: userSettings?.active_environment_id ?? null,
     };
   }
+
+  /**
+   * Validate and enforce collection access for a write operation.
+   * Mirrors the WebSocket gateway's enforceWriteCollectionAccess() logic.
+   *
+   * - Auto-fills fact.collection_uid from defaultCollectionId when absent
+   * - Allows collection_uid === 0 (globally visible, no scoping)
+   * - Throws ForbiddenException if collection_uid is not in visibleCollections
+   *
+   * Mutates the fact object in-place (same as the WS implementation).
+   */
+  enforceWriteAccess(
+    fact: Record<string, any>,
+    visibleCollections: number[],
+    defaultCollectionId: number | null,
+  ): void {
+    // Auto-fill from default when absent/null/empty
+    if (
+      (fact.collection_uid === undefined ||
+        fact.collection_uid === null ||
+        fact.collection_uid === '') &&
+      defaultCollectionId != null
+    ) {
+      fact.collection_uid = defaultCollectionId;
+    }
+
+    const collectionUid = Number(fact.collection_uid);
+
+    // collection_uid 0 or absent means globally visible — no collection scoping
+    if (!collectionUid || collectionUid === 0) {
+      fact.collection_uid = 0;
+      return;
+    }
+
+    if (!Number.isFinite(collectionUid)) {
+      throw new ForbiddenException(
+        'collection_uid is required for fact writes',
+      );
+    }
+
+    if (!visibleCollections.includes(collectionUid)) {
+      throw new ForbiddenException(
+        `Write access denied for collection_uid ${collectionUid}`,
+      );
+    }
+
+    fact.collection_uid = collectionUid;
+  }
 }

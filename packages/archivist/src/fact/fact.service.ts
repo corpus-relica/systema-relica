@@ -255,7 +255,10 @@ export class FactService {
   getFactsAboutKind = async (uid: number, visibleCollections: number[]) => {
     if (uid === 730000) return {};
 
-    const category = await this.gellishBaseService.getCategory(uid);
+    const category = await this.gellishBaseService.getCategory(
+      uid,
+      visibleCollections,
+    );
     const specH = await this.gellishBaseService.getSpecializationHierarchy(
       uid,
       visibleCollections,
@@ -1459,6 +1462,16 @@ export class FactService {
       intention: '',
       ...additionalFields, // Client-provided values override defaults
     };
+
+    // Resolve collection_name from collection_uid when missing
+    if (finalFact.collection_uid && !finalFact.collection_name) {
+      const collNames = await this.gellishBaseService.getNames(
+        Number(finalFact.collection_uid),
+      );
+      if (collNames.length > 0) {
+        finalFact.collection_name = collNames[0];
+      }
+    }
 
     // Ensure timestamps default to current ISO date when not provided or empty
     if (!finalFact.effective_from) {

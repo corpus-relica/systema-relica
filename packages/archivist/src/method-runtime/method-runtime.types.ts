@@ -14,6 +14,8 @@ export interface MethodContext {
   entityUid: number;
   kindUid: number;
   visibleCollections: number[];
+  defaultCollectionId?: number | null;
+  collectionUid?: number | null;
   params: Record<string, unknown>;
 }
 

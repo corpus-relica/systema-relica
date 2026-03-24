@@ -17,8 +17,11 @@ export class LineageHandlers {
       throw new Error('UID is required');
     }
 
-    // Use existing LinearizationService.calculateLineage() method
-    return await this.linearizationService.calculateLineage(uid);
+    const visibleCollections = data.visibleCollections || [];
+    return await this.linearizationService.calculateLineage(
+      uid,
+      visibleCollections,
+    );
   }
 
   async handleLineageGetCoreSample(data: any, client: Socket) {

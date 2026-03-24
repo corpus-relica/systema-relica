@@ -25,6 +25,7 @@ export type ResolvedEntity = z.infer<typeof ResolvedEntitySchema>;
  */
 export const EntityBatchResolveMessageSchema = z.object({
   uids: z.array(z.number()),
+  visibleCollections: z.array(z.number()).optional(),
 });
 
 export type EntityBatchResolveMessage = z.infer<
@@ -36,6 +37,7 @@ export type EntityBatchResolveMessage = z.infer<
  */
 export const EntityCategoryMessageSchema = z.object({
   uid: z.number(),
+  visibleCollections: z.array(z.number()).optional(),
 });
 
 export type EntityCategoryMessage = z.infer<typeof EntityCategoryMessageSchema>;

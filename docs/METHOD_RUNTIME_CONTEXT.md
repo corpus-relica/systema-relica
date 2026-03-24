@@ -78,6 +78,26 @@ Client → Portal → Archivist method:invoke handler
 - **REST**: `POST /method/invoke` on Portal (used by SDK)
 - Both enforce auth via JWT; guest sessions blocked from invoke (write operation)
 
+### Collection Handling (#623)
+
+Facts created by the method runtime need a `collection_uid`. The interpreter resolves this using a three-tier priority:
+
+```
+1. Explicit collectionUid from caller (MethodInvokeRequest.payload.collectionUid)
+2. defaultCollectionId from user context (resolved by CollectionScopeInterceptor)
+3. visibleCollections[0] as last resort
+4. null if nothing available (no visible collections, no defaults)
+```
+
+**Validation**: If the chosen collection is not in `visibleCollections` (and is not 0/null), the interpreter throws an error. Collection 0 is allowed without validation (globally visible).
+
+**Threading path**: Caller → Portal (REST controller or WS gateway) → ArchivistSocketClient → Archivist method handler → MethodRuntimeService → MethodContext → MethodInterpreterService.resolveCollectionUid().
+
+**MethodContext fields**:
+- `visibleCollections: number[]` — user's authorized collections
+- `defaultCollectionId?: number | null` — user's preferred collection
+- `collectionUid?: number | null` — explicit override from caller
+
 ### The DSL
 
 Method bodies are written in a declarative DSL (GEL-inspired syntax) that the interpreter executes deterministically. This is **not** natural language — it is a proper DSL over a known action space.
@@ -137,7 +157,7 @@ The `PortalAPIClient` interface gained `invokeMethod()`, implemented in `PortalC
 ### Test Coverage
 
 - 15 DSL parser unit tests
-- 27 interpreter unit tests (including scalar formatting, UID coercion, findOrNew, optional bindings)
+- 34 interpreter unit tests (including scalar formatting, UID coercion, findOrNew, optional bindings, collection resolution)
 - 105 SDK tests (all passing, including rewired addAspect path)
 
 ---
@@ -387,5 +407,5 @@ The system's capabilities become **emergent from the data**. You don't ship code
 ---
 
 *Created: 2026-03-22 (design phase)*
-*Updated: 2026-03-23 (implementation complete, forward design documented)*
+*Updated: 2026-03-23 (collection handling #623, forward design documented)*
 *Source: Architectural discussions during Sightcone v0.2.0 development and method runtime implementation session*

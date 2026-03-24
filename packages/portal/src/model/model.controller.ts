@@ -18,13 +18,17 @@ import {
 } from "@nestjs/swagger";
 import { User } from "../shared/decorators/user.decorator";
 import { CollectionScopeInterceptor } from "../shared/interceptors/collection-scope.interceptor";
+import { CollectionScopeService } from "../shared/services/collection-scope.service";
 import { AuthenticatedRequest } from "../shared/middleware/auth.middleware";
 import { ModelService } from "./model.service";
 
 @ApiTags("Model")
 @Controller("model")
 export class ModelController {
-  constructor(private readonly modelService: ModelService) {}
+  constructor(
+    private readonly modelService: ModelService,
+    private readonly collectionScopeService: CollectionScopeService,
+  ) {}
 
   @Get(":uid")
   @ApiOperation({
@@ -60,7 +64,11 @@ export class ModelController {
     status: 404,
     description: "Entity not found",
   })
-  async getModel(@User() user: any, @Param("uid", ParseIntPipe) uid: number) {
+  @UseInterceptors(CollectionScopeInterceptor)
+  async getModel(
+    @User() user: AuthenticatedRequest["user"],
+    @Param("uid", ParseIntPipe) uid: number,
+  ) {
     try {
       if (!uid || uid <= 0) {
         throw new BadRequestException("Valid UID parameter is required");
@@ -128,8 +136,9 @@ export class ModelController {
     status: 404,
     description: "Kind not found",
   })
+  @UseInterceptors(CollectionScopeInterceptor)
   async getKindModel(
-    @User() user: any,
+    @User() user: AuthenticatedRequest["user"],
     @Param("uid", ParseIntPipe) uid: number,
   ) {
     try {
@@ -199,8 +208,9 @@ export class ModelController {
     status: 404,
     description: "Individual not found",
   })
+  @UseInterceptors(CollectionScopeInterceptor)
   async getIndividualModel(
-    @User() user: any,
+    @User() user: AuthenticatedRequest["user"],
     @Param("uid", ParseIntPipe) uid: number,
   ) {
     try {
@@ -273,8 +283,9 @@ export class ModelController {
     status: 500,
     description: "Internal server error",
   })
+  @UseInterceptors(CollectionScopeInterceptor)
   async getClassifiedModels(
-    @User() user: any,
+    @User() user: AuthenticatedRequest["user"],
     @Param("uid", ParseIntPipe) uid: number,
   ) {
     try {
@@ -351,8 +362,9 @@ export class ModelController {
     status: 500,
     description: "Internal server error",
   })
+  @UseInterceptors(CollectionScopeInterceptor)
   async getLocationInTimeModel(
-    @User() user: any,
+    @User() user: AuthenticatedRequest["user"],
     @Param("uid", ParseIntPipe) uid: number,
   ) {
     try {
@@ -788,7 +800,11 @@ export class ModelController {
   @ApiResponse({ status: 200, description: "Facts persisted successfully" })
   @ApiResponse({ status: 400, description: "Invalid payload" })
   @ApiResponse({ status: 500, description: "Failed to persist facts" })
-  async persistFacts(@Body() body: { drafts: any[] }) {
+  @UseInterceptors(CollectionScopeInterceptor)
+  async persistFacts(
+    @User() user: AuthenticatedRequest["user"],
+    @Body() body: { drafts: any[] },
+  ) {
     const drafts = body?.drafts;
 
     if (!drafts || !Array.isArray(drafts)) {
@@ -797,6 +813,17 @@ export class ModelController {
 
     if (drafts.length === 0) {
       throw new BadRequestException("Drafts array cannot be empty");
+    }
+
+    // Enforce collection access on each draft fact
+    const visibleCollections = user?.visibleCollections || [];
+    const defaultCollectionId = user?.defaultCollectionId ?? null;
+    for (const draft of drafts) {
+      this.collectionScopeService.enforceWriteAccess(
+        draft,
+        visibleCollections,
+        defaultCollectionId,
+      );
     }
 
     const clarityResponse = await this.modelService.persistDrafts(drafts);

@@ -427,11 +427,11 @@ export class FactHandlers {
   }
 
   async handleGetSpecializationFacts(
-    data: FactMultiUidQueryMessage,
+    data: FactMultiUidQueryMessage & { visibleCollections?: number[] },
     client: Socket,
   ) {
-    // getSpecializationFacts uses _internal (multi-uid batch for internal resolution)
-    return await this.gellishBaseService.getSpecializationFacts(data.uids);
+    const vc = data.visibleCollections || [];
+    return await this.gellishBaseService.getSpecializationFacts(data.uids, vc);
   }
 
   async handleGetQualificationFact(
