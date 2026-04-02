@@ -336,13 +336,84 @@ These are the current SDK operations that should be expressible as methods. **Ch
 | STATE | 790123 | States of being |
 | OCCURRENCE | 193671 | Events/processes |
 
+## Method Returns as Quintessential Models
+
+### The Problem
+
+Currently, method execution returns a raw `MethodResult` containing `createdFacts`, `deletedFacts`, and `entityUid`. This is fine for fire-and-forget writes where the SDK doesn't need to inspect the result, but it breaks down when:
+
+- A client wants to use the result immediately (e.g., display the aspect just created)
+- Read operations are expressed as methods (not just writes)
+- Methods compose — one method's output feeds another's input
+
+Raw triples are too low-level for client ergonomics. But forcing results through a full quintessential model of the parent entity is overkill — the client has to dig through it to find the thing it asked about.
+
+### The Insight
+
+The quintessential types (Physical Object, Aspect, Role, Relation, Occurrence) already cover every entity in the graph. Any method result — whether from a write or read operation — involves entities that are one of these types. The quintessential model schemas already know how to represent them. There's no need for a new intermediate format.
+
+### Return Type Specification
+
+Methods declare what they return using quintessential types. The runtime constructs the appropriate model(s) from the result entities by piping them through Clarity2's existing model readers.
+
+**Single return:**
+```typescript
+returns: 'IndividualAspect'
+```
+Client gets back one `IndividualAspect` model — e.g., from `addQuantitativeAspect`.
+
+**Homogeneous collection:**
+```typescript
+returns: 'IndividualAspect[]'
+```
+Client gets back an array of the same quintessential type — e.g., from "get all aspects of this entity".
+
+**Heterogeneous structured return:**
+```typescript
+returns: {
+  entity: 'IndividualPhysicalObject',
+  aspects: 'IndividualAspect[]',
+  roles: 'KindOfRole[]',
+}
+```
+Client gets back a named object where each field is a quintessential model or array of them. The method author decides how to structure the result for the use case. E.g., "get the full profile of this entity" returns `{ entity, aspects, components, roles }`.
+
+### Execution Flow (Proposed)
+
+```
+Method execution (Archivist)
+  → produces facts + entity UIDs
+  → MethodResult includes result entity UIDs keyed by return spec fields
+  → post-execution step: for each return field, call Clarity2 model reader
+      with the entity UID and expected quintessential type
+  → assembled quintessential models returned to client
+```
+
+### Implications
+
+1. **Read methods become viable.** A read method is just a method whose DSL queries facts (via `query()` binding) and returns quintessential models without creating/modifying anything. The return type makes the result ergonomic.
+
+2. **SDK ergonomics preserved.** The SDK already understands quintessential types. Method results arrive in the same shapes the SDK uses everywhere else. No new client-side abstractions needed.
+
+3. **Clarity2 as return assembler.** Clarity2's model readers already transform triples into quintessential models. The method runtime just needs to call them as a post-processing step — no new transformation logic.
+
+4. **Composability.** When methods call other methods (Tier 4: message passing), the return value is a typed quintessential model that the caller can destructure and use in subsequent steps.
+
+### Open Questions
+
+- Should the return assembly happen at Archivist (calling into Clarity2) or at Portal (orchestrating both)?
+- How does the DSL declare which entity UIDs map to which return fields? Probably the `$variables` from the DSL body.
+- Should methods that don't need a model result (pure side-effect writes) still return one, or keep the current raw `MethodResult`?
+
+---
+
 ## Key Architectural Constraints
 
 1. **The LLM does NOT interpret method bodies.** The LLM's role is natural language → intent classification, entity resolution, parameter extraction. Method execution is deterministic — a parser/interpreter over a known action space.
 
 2. **The runtime lives inside Archivist.** Decided by implementation — the runtime depends on Archivist-internal services (`cacheService.lineageOf()`, `gellishBaseService.getNames()`, `gellishBaseService.findEntityByClassificationAndName()`, `submissionService.submitBatch()`).
 
-3. **The SDK is a convenience layer.** Its public API doesn't change. Internally, write operations delegate to `portal.invokeMethod()`. Read operations (queries) remain direct — they're not "methods" in this sense.
+3. **The SDK is a convenience layer.** Its public API doesn't change. Internally, write operations delegate to `portal.invokeMethod()`. Read operations may also be expressed as methods when they need structured quintessential model returns (see "Method Returns as Quintessential Models" above).
 
 4. **Consumer apps see no change.** Sightcone's dialogue layer continues calling `sdk.physicalObjectOps.addAspect()` — the runtime swap is invisible.
 
