@@ -235,6 +235,69 @@ describe('parseMethodDSL', () => {
     });
   });
 
+  describe('delete steps', () => {
+    it('should parse a delete step', () => {
+      const result = parseMethodDSL(`
+        delete: $entityUid
+      `);
+
+      expect(result.steps).toHaveLength(1);
+      expect(result.steps[0]).toEqual({
+        type: 'delete',
+        entityRef: '$entityUid',
+      });
+    });
+
+    it('should parse multiple delete steps', () => {
+      const result = parseMethodDSL(`
+        delete: $entity1
+        delete: $entity2
+      `);
+
+      expect(result.steps).toHaveLength(2);
+      expect(result.steps[0]).toEqual({ type: 'delete', entityRef: '$entity1' });
+      expect(result.steps[1]).toEqual({ type: 'delete', entityRef: '$entity2' });
+    });
+
+    it('should parse mixed fact, deprecate, and delete steps in definition order', () => {
+      const result = parseMethodDSL(`
+        let $ref = $uid.$name
+        $ref > 1225 > $ref
+        deprecate: $oldFact
+        delete: $obsoleteEntity
+        $ref > 1727 > $ref
+      `);
+
+      expect(result.steps).toHaveLength(4);
+      expect(result.steps[0].type).toBe('fact');
+      expect(result.steps[1].type).toBe('deprecate');
+      expect(result.steps[2].type).toBe('delete');
+      expect(result.steps[3].type).toBe('fact');
+    });
+
+    it('should parse delete-only method (no other steps)', () => {
+      const result = parseMethodDSL(`
+        delete: $entityUid
+      `);
+
+      expect(result.bindings).toHaveLength(0);
+      expect(result.steps).toHaveLength(1);
+      expect(result.steps[0].type).toBe('delete');
+    });
+
+    it('should throw on delete without $ref', () => {
+      expect(() =>
+        parseMethodDSL('delete:'),
+      ).toThrow('requires a $reference');
+    });
+
+    it('should throw on delete with non-$ref', () => {
+      expect(() =>
+        parseMethodDSL('delete: 12345'),
+      ).toThrow('must start with $');
+    });
+  });
+
   describe('error handling', () => {
     it('should throw on empty definition (no steps)', () => {
       expect(() => parseMethodDSL('let $x = $y.$z')).toThrow(

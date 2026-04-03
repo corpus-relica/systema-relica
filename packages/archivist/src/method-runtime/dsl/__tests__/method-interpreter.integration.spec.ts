@@ -86,6 +86,9 @@ describe('MethodInterpreterService — deprecate integration', () => {
         getNames: jest.fn().mockResolvedValue(['test']),
         findEntityByClassificationAndName: jest.fn().mockResolvedValue(undefined),
       } as any,
+      conceptService: {
+        deleteEntity: jest.fn().mockResolvedValue({ result: 'success', deletedFacts: [] }),
+      } as any,
       cacheService: {} as any,
       entityUid: testEntityUid,
       kindUid: testKindUid,

@@ -2,6 +2,7 @@ import { type ParamDef } from '@relica/websocket-contracts';
 import { FactService } from '../fact/fact.service';
 import { GellishBaseService } from '../gellish-base/gellish-base.service';
 import { CacheService } from '../cache/cache.service';
+import { ConceptService } from '../concept/concept.service';
 
 /**
  * Execution context provided to every method implementation.
@@ -11,6 +12,7 @@ export interface MethodContext {
   factService: FactService;
   gellishBaseService: GellishBaseService;
   cacheService: CacheService;
+  conceptService: ConceptService;
   entityUid: number;
   kindUid: number;
   visibleCollections: number[];
@@ -65,8 +67,14 @@ export interface DSLDeprecateStep {
   factRef: string; // e.g., '$factUid'
 }
 
+/** A delete step: delete an entity and all its facts by UID reference. */
+export interface DSLDeleteStep {
+  type: 'delete';
+  entityRef: string; // e.g., '$entityUid'
+}
+
 /** Union of all executable DSL step types, ordered by definition line. */
-export type DSLExecutableStep = DSLFactStep | DSLDeprecateStep;
+export type DSLExecutableStep = DSLFactStep | DSLDeprecateStep | DSLDeleteStep;
 
 /**
  * @deprecated Use DSLFactStep instead. Kept for backward compatibility.

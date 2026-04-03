@@ -1,5 +1,6 @@
 import {
   DSLBinding,
+  DSLDeleteStep,
   DSLDeprecateStep,
   DSLExecutableStep,
   DSLFactStep,
@@ -17,6 +18,7 @@ import {
  *   $lh > relUid > $rh                             — fact step (GEL-style triple)
  *   $lh > relUid > $rh [k=$ref]                    — fact step with bracket metadata
  *   deprecate: $ref                                — deprecate (delete) a fact by UID
+ *   delete: $ref                                   — delete an entity and all its facts by UID
  *
  * Example:
  *   let $aspect = new($entityName-$aspectKindName)
@@ -43,6 +45,8 @@ export function parseMethodDSL(definition: string): ParsedMethodDSL {
       }
     } else if (line.startsWith('deprecate:')) {
       steps.push(parseDeprecateStep(line));
+    } else if (line.startsWith('delete:')) {
+      steps.push(parseDeleteStep(line));
     } else {
       steps.push(parseFactStep(line));
     }
@@ -138,6 +142,28 @@ function parseDeprecateStep(line: string): DSLDeprecateStep {
   }
 
   return { type: 'deprecate', factRef: ref };
+}
+
+/**
+ * Parse a delete step line.
+ *
+ * Form: delete: $ref
+ */
+function parseDeleteStep(line: string): DSLDeleteStep {
+  // Strip "delete:" prefix
+  const ref = line.slice('delete:'.length).trim();
+
+  if (!ref) {
+    throw new Error(`Delete step requires a $reference: ${line}`);
+  }
+
+  if (!ref.startsWith('$')) {
+    throw new Error(
+      `Delete reference must start with $: ${line}`,
+    );
+  }
+
+  return { type: 'delete', entityRef: ref };
 }
 
 /**

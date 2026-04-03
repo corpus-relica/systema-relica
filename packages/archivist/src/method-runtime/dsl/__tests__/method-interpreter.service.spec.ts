@@ -67,6 +67,17 @@ describe('MethodInterpreterService', () => {
       return { result: 'success', uid, deletedFact: { fact_uid: uid } };
     });
 
+    const mockDeleteEntity = jest.fn().mockImplementation(async (uid: number) => {
+      return {
+        result: 'success',
+        uid,
+        deletedFacts: [
+          { fact_uid: 5001, lh_object_uid: uid, rh_object_uid: 200 },
+          { fact_uid: 5002, lh_object_uid: 300, rh_object_uid: uid },
+        ],
+      };
+    });
+
     mockCtx = {
       factService: {
         submitBinaryFacts: mockSubmitBinaryFacts,
@@ -75,6 +86,9 @@ describe('MethodInterpreterService', () => {
       gellishBaseService: {
         getNames: mockGetNames,
         findEntityByClassificationAndName: mockFindEntityByClassificationAndName,
+      } as any,
+      conceptService: {
+        deleteEntity: mockDeleteEntity,
       } as any,
       cacheService: {} as any,
       entityUid: 100001,
@@ -794,6 +808,180 @@ $ref > 1727 > $kindRef
       // Deprecate happened between the two batches
       expect(result.createdFacts).toHaveLength(2);
       expect(result.deletedFacts).toEqual([8888]);
+    });
+  });
+
+  describe('delete steps', () => {
+    it('should call conceptService.deleteEntity and populate deletedFacts', async () => {
+      const definition = `
+delete: $targetEntity
+      `.trim();
+
+      mockCtx.params = { targetEntity: 100099 };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(mockCtx.conceptService.deleteEntity).toHaveBeenCalledWith(100099);
+      expect(result.deletedFacts).toEqual([5001, 5002]);
+      expect(result.createdFacts).toEqual([]);
+    });
+
+    it('should throw when deleteEntity returns falsy result', async () => {
+      const definition = `
+delete: $targetEntity
+      `.trim();
+
+      (mockCtx.conceptService.deleteEntity as jest.Mock).mockResolvedValueOnce(null);
+      mockCtx.params = { targetEntity: 99999 };
+
+      await expect(
+        interpreter.execute(definition, mockCtx),
+      ).rejects.toThrow('Entity 99999 could not be deleted');
+    });
+
+    it('should throw when deleteEntity returns non-success result', async () => {
+      const definition = `
+delete: $targetEntity
+      `.trim();
+
+      (mockCtx.conceptService.deleteEntity as jest.Mock).mockResolvedValueOnce({ result: 'error' });
+      mockCtx.params = { targetEntity: 99999 };
+
+      await expect(
+        interpreter.execute(definition, mockCtx),
+      ).rejects.toThrow('Entity 99999 could not be deleted');
+    });
+
+    it('should resolve $entityRef from params', async () => {
+      const definition = `
+delete: $myEntity
+      `.trim();
+
+      mockCtx.params = { myEntity: 42 };
+
+      await interpreter.execute(definition, mockCtx);
+
+      expect(mockCtx.conceptService.deleteEntity).toHaveBeenCalledWith(42);
+    });
+
+    it('should throw when entityRef param is not a number', async () => {
+      const definition = `
+delete: $targetEntity
+      `.trim();
+
+      mockCtx.params = { targetEntity: 'not-a-number' };
+
+      await expect(
+        interpreter.execute(definition, mockCtx),
+      ).rejects.toThrow('Expected numeric entity UID');
+    });
+
+    it('should throw when entityRef param is missing', async () => {
+      const definition = `
+delete: $targetEntity
+      `.trim();
+
+      mockCtx.params = {};
+
+      await expect(
+        interpreter.execute(definition, mockCtx),
+      ).rejects.toThrow('Expected numeric entity UID');
+    });
+
+    it('should handle multiple delete steps', async () => {
+      const definition = `
+delete: $entity1
+delete: $entity2
+      `.trim();
+
+      mockCtx.params = { entity1: 100, entity2: 200 };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(mockCtx.conceptService.deleteEntity).toHaveBeenCalledTimes(2);
+      expect(mockCtx.conceptService.deleteEntity).toHaveBeenCalledWith(100);
+      expect(mockCtx.conceptService.deleteEntity).toHaveBeenCalledWith(200);
+      // Each delete returns 2 facts (from mock), so 4 total
+      expect(result.deletedFacts).toHaveLength(4);
+    });
+
+    it('should handle mixed create and delete — both populated', async () => {
+      const definition = `
+let $ref = $entityUid.$entityName
+let $kindRef = $kindUid.$kindName
+$ref > 1225 > $kindRef
+delete: $obsoleteEntity
+      `.trim();
+
+      mockCtx.params = {
+        kindUid: 100002,
+        obsoleteEntity: 8888,
+      };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(result.createdFacts).toHaveLength(1);
+      expect(result.deletedFacts).toEqual([5001, 5002]);
+    });
+
+    it('should flush pending fact batch before delete step', async () => {
+      const definition = `
+let $ref = $entityUid.$entityName
+let $kindRef = $kindUid.$kindName
+$ref > 1225 > $kindRef
+delete: $obsoleteEntity
+$ref > 1727 > $kindRef
+      `.trim();
+
+      mockCtx.params = {
+        kindUid: 100002,
+        obsoleteEntity: 8888,
+      };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      // Two batches of fact creation (split by delete step)
+      expect(mockCtx.factService.submitBinaryFacts).toHaveBeenCalledTimes(2);
+      const firstBatch = (mockCtx.factService.submitBinaryFacts as jest.Mock).mock.calls[0][0];
+      const secondBatch = (mockCtx.factService.submitBinaryFacts as jest.Mock).mock.calls[1][0];
+      expect(firstBatch).toHaveLength(1);
+      expect(secondBatch).toHaveLength(1);
+      expect(firstBatch[0].rel_type_uid).toBe(1225);
+      expect(secondBatch[0].rel_type_uid).toBe(1727);
+
+      // Delete happened between the two batches
+      expect(result.createdFacts).toHaveLength(2);
+      expect(result.deletedFacts).toEqual([5001, 5002]);
+    });
+
+    it('should resolve $entityUid from context for delete', async () => {
+      const definition = `
+delete: $entityUid
+      `.trim();
+
+      mockCtx.params = {};
+      mockCtx.entityUid = 100001;
+
+      await interpreter.execute(definition, mockCtx);
+
+      expect(mockCtx.conceptService.deleteEntity).toHaveBeenCalledWith(100001);
+    });
+
+    it('should handle deleteEntity returning empty deletedFacts array', async () => {
+      const definition = `
+delete: $targetEntity
+      `.trim();
+
+      (mockCtx.conceptService.deleteEntity as jest.Mock).mockResolvedValueOnce({
+        result: 'success',
+        uid: 100099,
+        deletedFacts: [],
+      });
+      mockCtx.params = { targetEntity: 100099 };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(result.deletedFacts).toEqual([]);
     });
   });
 

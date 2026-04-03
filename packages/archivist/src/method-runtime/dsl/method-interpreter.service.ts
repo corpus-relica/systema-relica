@@ -37,6 +37,7 @@ interface ResolvedRef {
  *   3. Walk steps in definition order:
  *      - Fact steps: batch consecutive facts, submit together
  *      - Deprecate steps: flush pending batch, then delete the fact
+ *      - Delete steps: flush pending batch, then delete entity and all its facts
  *   4. Return created and deleted fact UIDs
  */
 @Injectable()
@@ -141,6 +142,31 @@ export class MethodInterpreterService {
         }
 
         deletedFacts.push(factUid);
+      } else if (step.type === 'delete') {
+        // Flush any pending fact batch before deleting entity
+        await flushFactBatch();
+
+        // Resolve the entity UID from params
+        const entityUid = this.resolveVar(step.entityRef, ctx.params, ctx);
+        if (typeof entityUid !== 'number') {
+          throw new Error(
+            `Expected numeric entity UID for ${step.entityRef}, got ${typeof entityUid}: ${entityUid}`,
+          );
+        }
+
+        const deleteResult = await ctx.conceptService.deleteEntity(entityUid);
+        if (!deleteResult || deleteResult.result !== 'success') {
+          throw new Error(
+            `Entity ${entityUid} could not be deleted (ref: ${step.entityRef})`,
+          );
+        }
+
+        // Collect all deleted fact UIDs from the entity deletion
+        if (deleteResult.deletedFacts && Array.isArray(deleteResult.deletedFacts)) {
+          for (const fact of deleteResult.deletedFacts) {
+            deletedFacts.push(Number(fact.fact_uid));
+          }
+        }
       }
     }
 

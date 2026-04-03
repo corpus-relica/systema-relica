@@ -6,6 +6,7 @@ import { MethodInterpreterService } from './dsl';
 import { FactService } from '../fact/fact.service';
 import { GellishBaseService } from '../gellish-base/gellish-base.service';
 import { CacheService } from '../cache/cache.service';
+import { ConceptService } from '../concept/concept.service';
 
 export interface ResolveResult {
   entityUid: number;
@@ -25,6 +26,7 @@ export class MethodRuntimeService {
     private readonly factService: FactService,
     private readonly gellishBaseService: GellishBaseService,
     private readonly cacheService: CacheService,
+    private readonly conceptService: ConceptService,
   ) {}
 
   /**
@@ -57,6 +59,7 @@ export class MethodRuntimeService {
           factService: this.factService,
           gellishBaseService: this.gellishBaseService,
           cacheService: this.cacheService,
+          conceptService: this.conceptService,
           entityUid,
           kindUid,
           visibleCollections,
