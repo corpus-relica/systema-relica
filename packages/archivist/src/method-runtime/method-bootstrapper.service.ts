@@ -3,6 +3,11 @@ import { MethodRegistry } from './method-registry';
 import {
   addQualifiedAspectMethod,
   addQuantitativeAspectMethod,
+  connectMethod,
+  makePartOfMethod,
+  putInMethod,
+  locateMethod,
+  addParticipantMethod,
 } from './methods';
 
 /**
@@ -20,6 +25,11 @@ export class MethodBootstrapper implements OnModuleInit {
 
     this.registry.register(addQualifiedAspectMethod);
     this.registry.register(addQuantitativeAspectMethod);
+    this.registry.register(connectMethod);
+    this.registry.register(makePartOfMethod);
+    this.registry.register(putInMethod);
+    this.registry.register(locateMethod);
+    this.registry.register(addParticipantMethod);
 
     this.logger.log('Method registration complete');
   }
