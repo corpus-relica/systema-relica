@@ -1392,6 +1392,51 @@ $ref > 1225 > $missing
       expect(mockCtx.factService.deleteFact).toHaveBeenCalledWith(7003);
       expect(result.deletedFacts).toEqual([7001, 7002, 7003]);
     });
+
+    it('should pass guard when param exists and has a value', async () => {
+      const definition = [
+        'let $entityRef = $entityUid.$entityName',
+        'let $kindRef = $kindUid.$kindName',
+        'guard: $startTime exists',
+        '$entityRef > 1225 > $kindRef',
+      ].join('\n');
+      mockCtx.params = { startTime: '1756680000000' };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(result.createdFacts).toHaveLength(1);
+      expect(result.guardSkipped).toBeUndefined();
+    });
+
+    it('should fail guard when param is undefined', async () => {
+      const definition = [
+        'let $entityRef = $entityUid.$entityName',
+        'let $kindRef = $kindUid.$kindName',
+        'guard: $startTime exists',
+        '$entityRef > 1225 > $kindRef',
+      ].join('\n');
+      mockCtx.params = {};
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(result.createdFacts).toHaveLength(0);
+      expect(result.guardSkipped).toBe(true);
+    });
+
+    it('should fail guard when param is empty string', async () => {
+      const definition = [
+        'let $entityRef = $entityUid.$entityName',
+        'let $kindRef = $kindUid.$kindName',
+        'guard: $startTime exists',
+        '$entityRef > 1225 > $kindRef',
+      ].join('\n');
+      mockCtx.params = { startTime: '' };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(result.createdFacts).toHaveLength(0);
+      expect(result.guardSkipped).toBe(true);
+    });
   });
 
   describe('for_each steps', () => {
@@ -1626,6 +1671,71 @@ $ref > 1225 > $missing
       expect(mockCtx.factService.deleteFact).toHaveBeenCalledWith(7001);
       expect(mockCtx.factService.deleteFact).toHaveBeenCalledWith(7002);
       expect(result.deletedFacts).toEqual([7001, 7002]);
+    });
+
+    it('should resolve for_each collection from params when not a query result', async () => {
+      // $participants comes from ctx.params, not a query binding
+      const definition = [
+        'let $eventRef = $entityUid.$entityName',
+        'for_each $p in $participants:',
+        '  $eventRef > 5644 > $p',
+      ].join('\n');
+      mockCtx.params = { participants: [200001, 200002, 200003] };
+
+      // Mock name resolution (getNames receives a single uid, returns array of names)
+      (mockCtx.gellishBaseService.getNames as jest.Mock).mockImplementation(
+        async (uid: number) => [`Entity-${uid}`],
+      );
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(mockCtx.factService.submitBinaryFacts).toHaveBeenCalledTimes(3);
+      expect(result.createdFacts).toHaveLength(3);
+
+      const calls = (mockCtx.factService.submitBinaryFacts as jest.Mock).mock.calls;
+      expect(Number(calls[0][0][0].rh_object_uid)).toBe(200001);
+      expect(Number(calls[1][0][0].rh_object_uid)).toBe(200002);
+      expect(Number(calls[2][0][0].rh_object_uid)).toBe(200003);
+    });
+
+    it('should handle empty param array — zero iterations', async () => {
+      const definition = [
+        'let $eventRef = $entityUid.$entityName',
+        'for_each $p in $participants:',
+        '  $eventRef > 5644 > $p',
+      ].join('\n');
+      mockCtx.params = { participants: [] };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(mockCtx.factService.submitBinaryFacts).not.toHaveBeenCalled();
+      expect(result.createdFacts).toEqual([]);
+    });
+
+    it('should handle undefined param — zero iterations', async () => {
+      const definition = [
+        'let $eventRef = $entityUid.$entityName',
+        'for_each $p in $participants:',
+        '  $eventRef > 5644 > $p',
+      ].join('\n');
+      mockCtx.params = { participants: undefined };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(mockCtx.factService.submitBinaryFacts).not.toHaveBeenCalled();
+      expect(result.createdFacts).toEqual([]);
+    });
+
+    it('should still throw when collection not in query results or params', async () => {
+      const definition = [
+        'for_each $f in $nonExistentCollection:',
+        '  deprecate: $f',
+      ].join('\n');
+      mockCtx.params = {};
+
+      await expect(
+        interpreter.execute(definition, mockCtx),
+      ).rejects.toThrow('for_each collection not found: $nonExistentCollection');
     });
   });
 });

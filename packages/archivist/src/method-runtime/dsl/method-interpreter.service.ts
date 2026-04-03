@@ -89,12 +89,42 @@ export class MethodInterpreterService {
     const flushFactBatch = async () => {
       if (pendingFacts.length === 0) return;
 
+      // Snapshot pending facts before clearing (needed for temp→real UID mapping)
+      const submittedFacts = [...pendingFacts];
       const result = await ctx.factService.submitBinaryFacts(pendingFacts);
       const returnedFacts = result.facts;
 
       // Note: pg returns bigint columns as strings — coerce to numbers
       for (const f of returnedFacts) {
         createdFacts.push(Number(f.fact_uid));
+      }
+
+      // Build temp→real UID map from submitted vs returned facts
+      // submitBinaryFacts replaces temp UIDs (1-100) with real UIDs
+      const tempToReal = new Map<number, number>();
+      for (let i = 0; i < submittedFacts.length && i < returnedFacts.length; i++) {
+        const submitted = submittedFacts[i];
+        const returned = returnedFacts[i];
+        const submittedLh = Number(submitted.lh_object_uid);
+        const returnedLh = Number(returned.lh_object_uid);
+        if (submittedLh !== returnedLh && submittedLh >= 1 && submittedLh <= 100) {
+          tempToReal.set(submittedLh, returnedLh);
+        }
+        const submittedRh = Number(submitted.rh_object_uid);
+        const returnedRh = Number(returned.rh_object_uid);
+        if (submittedRh !== returnedRh && submittedRh >= 1 && submittedRh <= 100) {
+          tempToReal.set(submittedRh, returnedRh);
+        }
+      }
+
+      // Update refs with real UIDs so subsequent batches use them
+      if (tempToReal.size > 0) {
+        for (const [, ref] of refs) {
+          const realUid = tempToReal.get(ref.uid);
+          if (realUid !== undefined) {
+            ref.uid = realUid;
+          }
+        }
       }
 
       // Capture first new entity UID from the first batch that contains one
@@ -174,7 +204,7 @@ export class MethodInterpreterService {
         // Flush any pending fact batch before evaluating guard
         await flushFactBatch();
 
-        const passed = this.evaluateGuard(step, refs, queryResults);
+        const passed = this.evaluateGuard(step, refs, queryResults, ctx);
         if (!passed) {
           return 'guard_skipped';
         }
@@ -293,7 +323,14 @@ export class MethodInterpreterService {
 
     for (const binding of bindings) {
       if (binding.type === 'ref') {
-        const uid = this.resolveVar(binding.uidVar, params, ctx);
+        // Resolve UID: either a $var or a numeric literal
+        let uid: unknown;
+        if (!binding.uidVar.startsWith('$')) {
+          // Numeric literal UID (e.g., "2064")
+          uid = parseInt(binding.uidVar, 10);
+        } else {
+          uid = this.resolveVar(binding.uidVar, params, ctx);
+        }
 
         // Optional binding: skip if param is absent
         if (uid === undefined && binding.optional) {
@@ -307,15 +344,21 @@ export class MethodInterpreterService {
           );
         }
 
-        // Check if name var is in params
-        const nameValue = this.resolveVar(binding.nameVar, params, ctx);
-        if (nameValue !== undefined && typeof nameValue === 'string') {
-          refs.set(binding.name, { uid, name: nameValue });
-        } else {
-          // Need to look up the name
+        // Check if name needs auto-resolution (numeric literal binding)
+        if (binding.nameVar === '__auto_resolve__') {
           nameLookups.set(binding.name, uid);
-          // Store uid temporarily so we can fill in name later
           refs.set(binding.name, { uid, name: '' });
+        } else {
+          // Check if name var is in params
+          const nameValue = this.resolveVar(binding.nameVar, params, ctx);
+          if (nameValue !== undefined && typeof nameValue === 'string') {
+            refs.set(binding.name, { uid, name: nameValue });
+          } else {
+            // Need to look up the name
+            nameLookups.set(binding.name, uid);
+            // Store uid temporarily so we can fill in name later
+            refs.set(binding.name, { uid, name: '' });
+          }
         }
       } else if (binding.type === 'new' || binding.type === 'findOrNew') {
         // New or find-or-create entity — temp UID assigned at parse time
@@ -468,6 +511,7 @@ export class MethodInterpreterService {
     step: DSLGuardStep,
     refs: Map<string, ResolvedRef>,
     queryResults: Map<string, QueryResultItem[]>,
+    ctx?: MethodContext,
   ): boolean {
     const { condition } = step;
 
@@ -480,7 +524,18 @@ export class MethodInterpreterService {
 
       // Check scalar refs
       const ref = refs.get(condition.ref);
-      return ref !== undefined;
+      if (ref !== undefined) return true;
+
+      // Check params (for guards on method params like $startTime)
+      if (ctx) {
+        const paramName = condition.ref.startsWith('$')
+          ? condition.ref.slice(1)
+          : condition.ref;
+        const paramVal = ctx.params[paramName];
+        return paramVal != null && paramVal !== '';
+      }
+
+      return false;
     }
 
     throw new Error(`Unknown guard condition kind: ${(condition as any).kind}`);
@@ -636,10 +691,44 @@ export class MethodInterpreterService {
     executeStep: (step: DSLExecutableStep) => Promise<'ok' | 'guard_skipped'>,
     flushFactBatch: () => Promise<void>,
   ): Promise<void> {
-    // Look up all collections
+    // Look up all collections (query results first, then fall back to params)
     const resolvedCollections: (number | ResolvedRef)[][] = [];
     for (const colName of step.collections) {
-      const col = collections.get(colName);
+      let col = collections.get(colName);
+      if (!col) {
+        // Fall back to ctx.params — allows for_each over array params
+        const paramName = colName.startsWith('$') ? colName.slice(1) : colName;
+        const paramVal = ctx.params[paramName];
+        if (paramName in ctx.params && !Array.isArray(paramVal)) {
+          // Param declared but not an array (undefined/null/scalar) — treat as empty collection
+          col = [];
+        } else if (Array.isArray(paramVal)) {
+          // Batch-resolve names for numeric UIDs so fact steps get proper entity names
+          const numericUids = paramVal
+            .filter((item) => typeof item === 'number')
+            .map(Number);
+          const nameMap = new Map<number, string>();
+          if (numericUids.length > 0 && ctx.gellishBaseService) {
+            const nameResults = await Promise.all(
+              numericUids.map((uid) => ctx.gellishBaseService.getNames(uid)),
+            );
+            for (let i = 0; i < numericUids.length; i++) {
+              const names = nameResults[i];
+              nameMap.set(numericUids[i], names?.[0] ?? String(numericUids[i]));
+            }
+          }
+          col = paramVal.map((item) => {
+            if (typeof item === 'number') {
+              return { uid: item, name: nameMap.get(item) ?? String(item) } as ResolvedRef;
+            }
+            if (typeof item === 'object' && item !== null && 'uid' in item) {
+              return item as ResolvedRef;
+            }
+            const num = Number(item);
+            return { uid: num, name: nameMap.get(num) ?? String(num) } as ResolvedRef;
+          });
+        }
+      }
       if (!col) {
         throw new Error(`for_each collection not found: ${colName}`);
       }

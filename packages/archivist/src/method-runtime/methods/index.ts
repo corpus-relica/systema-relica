@@ -12,3 +12,4 @@ export { removePartMethod } from './remove-part.method';
 export { takeOutMethod } from './take-out.method';
 export { removeParticipantMethod } from './remove-participant.method';
 export { removeAspectMethod } from './remove-aspect.method';
+export { createEventMethod } from './create-event.method';

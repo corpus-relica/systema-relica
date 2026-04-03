@@ -166,6 +166,17 @@ function parseLetBinding(line: string, tempUid: number): DSLBinding {
     };
   }
 
+  // Bare numeric UID literal — auto-resolve name at runtime
+  const numericMatch = expr.match(/^(\d+)$/);
+  if (numericMatch) {
+    return {
+      type: 'ref',
+      name,
+      uidVar: numericMatch[1],   // literal numeric string (not a $var)
+      nameVar: '__auto_resolve__', // sentinel: interpreter will resolve via getNames()
+    };
+  }
+
   throw new Error(`Invalid let expression: ${line}`);
 }
 
