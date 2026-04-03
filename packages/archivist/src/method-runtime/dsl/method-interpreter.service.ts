@@ -3,7 +3,9 @@ import {
   MethodContext,
   MethodResult,
   DSLBinding,
+  DSLExecutableStep,
   DSLFactStep,
+  DSLForEachStep,
   DSLGuardStep,
   QueryResultItem,
 } from '../method-runtime.types';
@@ -40,6 +42,7 @@ interface ResolvedRef {
  *      - Fact steps: batch consecutive facts, submit together
  *      - Deprecate steps: flush pending batch, then delete the fact
  *      - Delete steps: flush pending batch, then delete entity and all its facts
+ *      - For_each steps: flush, zip collections, iterate body per item
  *   4. Return created and deleted fact UIDs
  */
 @Injectable()
@@ -51,14 +54,15 @@ export class MethodInterpreterService {
 
     // Phase 1: Resolve all bindings (scalar refs and query arrays)
     const queryResults = new Map<string, QueryResultItem[]>();
-    const refs = await this.resolveBindings(parsed.bindings, ctx, queryResults);
+    const collections = new Map<string, (number | ResolvedRef)[]>();
+    const refs = await this.resolveBindings(parsed.bindings, ctx, queryResults, collections);
 
     // Phase 2: Prepare context for fact assembly
     const collectionUid = this.resolveCollectionUid(ctx);
 
-    // Resolve all relation names in parallel (only for fact steps)
-    const factSteps = parsed.steps.filter((s): s is DSLFactStep => s.type === 'fact');
-    const uniqueRelUids = [...new Set(factSteps.map((s) => s.relUid))];
+    // Resolve all relation names in parallel (including fact steps inside for_each bodies)
+    const allFactSteps = this.collectFactSteps(parsed.steps);
+    const uniqueRelUids = [...new Set(allFactSteps.map((s) => s.relUid))];
     const relNameResults = await Promise.all(
       uniqueRelUids.map((uid) => ctx.gellishBaseService.getNames(uid)),
     );
@@ -96,7 +100,8 @@ export class MethodInterpreterService {
       pendingFacts = [];
     };
 
-    for (const step of parsed.steps) {
+    /** Execute a single step, mutating pendingFacts/createdFacts/deletedFacts. Returns 'guard_skipped' if a guard fails at top level. */
+    const executeStep = async (step: DSLExecutableStep): Promise<'ok' | 'guard_skipped'> => {
       if (step.type === 'fact') {
         // Assemble fact object with temp UIDs intact — batch handles resolution
         const lh = this.resolveStepRef(step.lhRef, refs);
@@ -129,8 +134,8 @@ export class MethodInterpreterService {
         // Flush any pending fact batch before deprecating
         await flushFactBatch();
 
-        // Resolve the fact UID from params
-        const factUid = this.resolveVar(step.factRef, ctx.params, ctx);
+        // Resolve the fact UID from params or refs
+        const factUid = this.resolveVarOrRef(step.factRef, ctx.params, ctx, refs);
         if (typeof factUid !== 'number') {
           throw new Error(
             `Expected numeric fact UID for ${step.factRef}, got ${typeof factUid}: ${factUid}`,
@@ -151,19 +156,7 @@ export class MethodInterpreterService {
 
         const passed = this.evaluateGuard(step, refs, queryResults);
         if (!passed) {
-          this.logger.debug(`Guard failed: ${JSON.stringify(step.condition)} — skipping remaining steps`);
-          // Convert queryResults and return early
-          const queryResultsObj: Record<string, QueryResultItem[]> = {};
-          for (const [key, items] of queryResults) {
-            queryResultsObj[key] = items;
-          }
-          return {
-            createdFacts,
-            deletedFacts,
-            entityUid: firstNewEntityUid,
-            guardSkipped: true,
-            ...(queryResults.size > 0 ? { queryResults: queryResultsObj } : {}),
-          };
+          return 'guard_skipped';
         }
       } else if (step.type === 'delete') {
         // Flush any pending fact batch before deleting entity
@@ -190,6 +183,36 @@ export class MethodInterpreterService {
             deletedFacts.push(Number(fact.fact_uid));
           }
         }
+      } else if (step.type === 'for_each') {
+        // Flush pending batch before loop
+        await flushFactBatch();
+
+        await this.executeForEach(
+          step, collections, refs, ctx,
+          async (bodyStep) => executeStep(bodyStep),
+          async () => flushFactBatch(),
+        );
+      }
+
+      return 'ok';
+    };
+
+    for (const step of parsed.steps) {
+      const result = await executeStep(step);
+      if (result === 'guard_skipped') {
+        this.logger.debug(`Guard failed — skipping remaining steps`);
+        // Convert queryResults and return early
+        const queryResultsObj: Record<string, QueryResultItem[]> = {};
+        for (const [key, items] of queryResults) {
+          queryResultsObj[key] = items;
+        }
+        return {
+          createdFacts,
+          deletedFacts,
+          entityUid: firstNewEntityUid,
+          guardSkipped: true,
+          ...(queryResults.size > 0 ? { queryResults: queryResultsObj } : {}),
+        };
       }
     }
 
@@ -240,6 +263,7 @@ export class MethodInterpreterService {
     bindings: DSLBinding[],
     ctx: MethodContext,
     queryResults: Map<string, QueryResultItem[]>,
+    collections?: Map<string, (number | ResolvedRef)[]>,
   ): Promise<Map<string, ResolvedRef>> {
     const refs = new Map<string, ResolvedRef>();
     const params = ctx.params;
@@ -337,6 +361,15 @@ export class MethodInterpreterService {
       if (binding.type === 'query') {
         const items = await this.executeQueryBinding(binding, ctx, refs, params);
         queryResults.set(binding.name, items);
+
+        // Destructured query: split results into parallel typed arrays
+        if (binding.destructuredNames && collections) {
+          const [factUidVar, entityVar] = binding.destructuredNames;
+          const factUids: number[] = items.map((item) => item.factUid);
+          const entities: ResolvedRef[] = items.map((item) => ({ uid: item.uid, name: item.name }));
+          collections.set(factUidVar, factUids);
+          collections.set(entityVar, entities);
+        }
       }
     }
 
@@ -542,5 +575,120 @@ export class MethodInterpreterService {
       throw new Error(`Unresolved reference: ${refName}`);
     }
     return ref;
+  }
+
+  /**
+   * Resolve a $variable from params, context, or refs (for scalars bound by for_each).
+   * Used by deprecate steps that may reference loop-bound scalar variables.
+   */
+  private resolveVarOrRef(
+    varName: string,
+    params: Record<string, unknown>,
+    ctx: MethodContext,
+    refs: Map<string, ResolvedRef>,
+  ): unknown {
+    // Try params/context first
+    const fromVar = this.resolveVar(varName, params, ctx);
+    if (fromVar !== undefined) return fromVar;
+
+    // Try refs (for_each may bind scalars as refs with uid = the scalar value)
+    const ref = refs.get(varName);
+    if (ref) return ref.uid;
+
+    return undefined;
+  }
+
+  /**
+   * Execute a for_each step: zip-iterate over parallel collections.
+   *
+   * For each iteration:
+   *   - Bind loop vars: scalars (number) go into refs as { uid: N, name: '' },
+   *     ResolvedRefs go into refs directly
+   *   - Execute body steps
+   *   - Guard failure skips remaining body for that item, not the whole loop
+   *   - Clean up loop var bindings after each iteration
+   */
+  private async executeForEach(
+    step: DSLForEachStep,
+    collections: Map<string, (number | ResolvedRef)[]>,
+    refs: Map<string, ResolvedRef>,
+    ctx: MethodContext,
+    executeStep: (step: DSLExecutableStep) => Promise<'ok' | 'guard_skipped'>,
+    flushFactBatch: () => Promise<void>,
+  ): Promise<void> {
+    // Look up all collections
+    const resolvedCollections: (number | ResolvedRef)[][] = [];
+    for (const colName of step.collections) {
+      const col = collections.get(colName);
+      if (!col) {
+        throw new Error(`for_each collection not found: ${colName}`);
+      }
+      resolvedCollections.push(col);
+    }
+
+    // Determine iteration count (shortest collection)
+    const iterCount = Math.min(...resolvedCollections.map((c) => c.length));
+
+    // Save any existing bindings that loop vars would shadow
+    const savedRefs = new Map<string, ResolvedRef | undefined>();
+    for (const loopVar of step.loopVars) {
+      savedRefs.set(loopVar, refs.get(loopVar));
+    }
+
+    try {
+      for (let i = 0; i < iterCount; i++) {
+        // Bind loop variables for this iteration
+        for (let v = 0; v < step.loopVars.length; v++) {
+          const loopVar = step.loopVars[v];
+          const value = resolvedCollections[v][i];
+
+          if (typeof value === 'number') {
+            // Scalar (e.g., factUid) — bind as a ref with uid = value
+            refs.set(loopVar, { uid: value, name: String(value) });
+          } else {
+            // ResolvedRef (e.g., entity)
+            refs.set(loopVar, value);
+          }
+        }
+
+        // Execute body steps
+        for (const bodyStep of step.body) {
+          const result = await executeStep(bodyStep);
+          if (result === 'guard_skipped') {
+            // Guard inside for_each: skip remaining body for this item only
+            this.logger.debug(`Guard failed inside for_each iteration ${i} — skipping to next item`);
+            break;
+          }
+        }
+
+        // Flush any pending facts from this iteration
+        await flushFactBatch();
+      }
+    } finally {
+      // Restore original bindings
+      for (const [loopVar, saved] of savedRefs) {
+        if (saved === undefined) {
+          refs.delete(loopVar);
+        } else {
+          refs.set(loopVar, saved);
+        }
+      }
+    }
+  }
+
+  /**
+   * Recursively collect all DSLFactStep nodes from a step tree,
+   * including those inside for_each bodies.
+   */
+  private collectFactSteps(steps: DSLExecutableStep[]): DSLFactStep[] {
+    const result: DSLFactStep[] = [];
+    for (const step of steps) {
+      if (step.type === 'fact') {
+        result.push(step);
+      } else if (step.type === 'for_each') {
+        result.push(...this.collectFactSteps(step.body));
+      }
+    }
+    return result;
   }
 }

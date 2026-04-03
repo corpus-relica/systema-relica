@@ -4,6 +4,7 @@ import {
   DSLDeprecateStep,
   DSLExecutableStep,
   DSLFactStep,
+  DSLForEachStep,
   DSLGuardStep,
   DSLQueryBinding,
   ParsedMethodDSL,
@@ -18,6 +19,9 @@ import {
  *   let $ref = new($nameExpr)                      — new entity binding (allocates temp UID)
  *   let $ref = findOrNew($nameExpr, relUid, $var)  — find existing or create new entity
  *   let $ref = query: $lh > relUid > *             — query binding (graph pattern match)
+ *   let [$f, $e] = query: $lh > relUid > *          — destructured query (factUid + entity arrays)
+ *   for_each $v1, $v2 in $c1, $c2:                  — zip-iterate over parallel collections
+ *     body steps (indented 2+ spaces)               — executed per iteration
  *   $lh > relUid > $rh                             — fact step (GEL-style triple)
  *   $lh > relUid > $rh [k=$ref]                    — fact step with bracket metadata
  *   deprecate: $ref                                — deprecate (delete) a fact by UID
@@ -35,25 +39,43 @@ export function parseMethodDSL(definition: string): ParsedMethodDSL {
   const steps: DSLExecutableStep[] = [];
   let nextTempUid = 1;
 
-  const lines = definition
-    .split('\n')
-    .map((l) => l.trim())
-    .filter((l) => l.length > 0 && !l.startsWith('#'));
+  // Keep raw lines for indentation detection (for_each bodies)
+  const rawLines = definition.split('\n');
+  // Build a filtered list of { trimmed, rawIndex } for non-empty, non-comment lines
+  const lines: { trimmed: string; rawIndex: number }[] = [];
+  for (let i = 0; i < rawLines.length; i++) {
+    const trimmed = rawLines[i].trim();
+    if (trimmed.length > 0 && !trimmed.startsWith('#')) {
+      lines.push({ trimmed, rawIndex: i });
+    }
+  }
 
-  for (const line of lines) {
+  let i = 0;
+  while (i < lines.length) {
+    const { trimmed: line } = lines[i];
+
     if (line.startsWith('let ')) {
       bindings.push(parseLetBinding(line, nextTempUid));
       if (line.includes('new(') || line.includes('findOrNew(')) {
         nextTempUid++;
       }
+      i++;
+    } else if (line.startsWith('for_each ')) {
+      const { step, linesConsumed } = parseForEachBlock(lines, i, rawLines);
+      steps.push(step);
+      i += linesConsumed;
     } else if (line.startsWith('deprecate:')) {
       steps.push(parseDeprecateStep(line));
+      i++;
     } else if (line.startsWith('delete:')) {
       steps.push(parseDeleteStep(line));
+      i++;
     } else if (line.startsWith('guard:')) {
       steps.push(parseGuardStep(line));
+      i++;
     } else {
       steps.push(parseFactStep(line));
+      i++;
     }
   }
 
@@ -83,6 +105,21 @@ function parseLetBinding(line: string, tempUid: number): DSLBinding {
 
   const name = body.slice(0, eqIdx).trim();
   const expr = body.slice(eqIdx + 1).trim();
+
+  // Destructured query form: let [$factVar, $entityVar] = query: ...
+  const destructuredMatch = name.match(/^\[\s*(\$\w+)\s*,\s*(\$\w+)\s*\]$/);
+  if (destructuredMatch) {
+    if (!expr.startsWith('query:')) {
+      throw new Error(
+        `Destructured let binding only supports query expressions: ${line}`,
+      );
+    }
+    // Use a synthetic name for the underlying query binding
+    const syntheticName = `__destructured_${destructuredMatch[1]}_${destructuredMatch[2]}`;
+    const binding = parseQueryBinding(syntheticName, expr, line);
+    binding.destructuredNames = [destructuredMatch[1], destructuredMatch[2]];
+    return binding;
+  }
 
   if (!name.startsWith('$')) {
     throw new Error(`Binding name must start with $: ${line}`);
@@ -180,6 +217,103 @@ function parseQueryBinding(name: string, expr: string, line: string): DSLQueryBi
     type: 'query',
     name,
     pattern: { lh, relUid, rh },
+  };
+}
+
+/**
+ * Parse a for_each block: header line + indented body.
+ *
+ * Form:
+ *   for_each $v1, $v2 in $c1, $c2:
+ *     deprecate: $v1
+ *     $v2 > 1225 > $kindRef
+ *
+ * Returns the parsed step and how many lines were consumed.
+ */
+function parseForEachBlock(
+  lines: { trimmed: string; rawIndex: number }[],
+  startIdx: number,
+  rawLines: string[],
+): { step: DSLForEachStep; linesConsumed: number } {
+  const headerLine = lines[startIdx].trimmed;
+
+  // Parse header: for_each $v1, $v2 in $c1, $c2:
+  const headerMatch = headerLine.match(/^for_each\s+(.+?)\s+in\s+(.+):$/);
+  if (!headerMatch) {
+    throw new Error(
+      `Invalid for_each syntax (expected "for_each $v1, $v2 in $c1, $c2:"): ${headerLine}`,
+    );
+  }
+
+  const loopVars = headerMatch[1].split(',').map((s) => s.trim());
+  const collections = headerMatch[2].split(',').map((s) => s.trim());
+
+  // Validate all loop vars start with $
+  for (const v of loopVars) {
+    if (!v.startsWith('$')) {
+      throw new Error(`for_each loop variable must start with $: ${v} in ${headerLine}`);
+    }
+  }
+
+  // Validate all collection refs start with $
+  for (const c of collections) {
+    if (!c.startsWith('$')) {
+      throw new Error(`for_each collection reference must start with $: ${c} in ${headerLine}`);
+    }
+  }
+
+  // Validate counts match
+  if (loopVars.length !== collections.length) {
+    throw new Error(
+      `for_each loop variable count (${loopVars.length}) must match collection count (${collections.length}): ${headerLine}`,
+    );
+  }
+
+  // Collect indented body lines
+  // Body lines are identified by having indentation in the raw source
+  // relative to subsequent lines in our filtered list
+  const bodySteps: DSLExecutableStep[] = [];
+  let consumed = 1; // header line
+
+  for (let j = startIdx + 1; j < lines.length; j++) {
+    const rawLine = rawLines[lines[j].rawIndex];
+    // Body lines must be indented (start with whitespace)
+    if (rawLine.length > 0 && rawLine[0] !== ' ' && rawLine[0] !== '\t') {
+      break; // no longer indented — end of body
+    }
+    // Also check: if the trimmed line is non-empty (filtered lines are always non-empty)
+    const bodyLine = lines[j].trimmed;
+
+    // Reject nested for_each
+    if (bodyLine.startsWith('for_each ')) {
+      throw new Error(`Nested for_each is not supported: ${bodyLine}`);
+    }
+
+    // Parse as an executable step
+    if (bodyLine.startsWith('deprecate:')) {
+      bodySteps.push(parseDeprecateStep(bodyLine));
+    } else if (bodyLine.startsWith('delete:')) {
+      bodySteps.push(parseDeleteStep(bodyLine));
+    } else if (bodyLine.startsWith('guard:')) {
+      bodySteps.push(parseGuardStep(bodyLine));
+    } else {
+      bodySteps.push(parseFactStep(bodyLine));
+    }
+    consumed++;
+  }
+
+  if (bodySteps.length === 0) {
+    throw new Error(`for_each body must contain at least one step: ${headerLine}`);
+  }
+
+  return {
+    step: {
+      type: 'for_each',
+      loopVars,
+      collections,
+      body: bodySteps,
+    },
+    linesConsumed: consumed,
   };
 }
 

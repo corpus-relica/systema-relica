@@ -94,6 +94,15 @@ export interface DSLQueryBinding {
     relUid: number;
     rh: string;   // '$varName' or '*' (wildcard)
   };
+  /**
+   * When present, the query result is destructured into parallel arrays:
+   *   - [0]: factUid variable name (scalar number[])
+   *   - [1]: entity variable name (ResolvedRef[] — uid + name from wildcard side)
+   *
+   * Syntax: `let [$factVar, $entityVar] = query: $lh > relUid > *`
+   * When absent, the query uses the legacy opaque form (`let $name = query: ...`).
+   */
+  destructuredNames?: [string, string];
 }
 
 /** A single result item from a query binding. */
@@ -103,8 +112,25 @@ export interface QueryResultItem {
   factUid: number;
 }
 
+/**
+ * A for_each step: zip-iterate over parallel collections, executing body steps per item.
+ *
+ * Syntax: `for_each $v1, $v2 in $col1, $col2:`
+ *   - loopVars: per-iteration binding names ([$v1, $v2])
+ *   - collections: source collection names to zip ([$col1, $col2])
+ *   - body: executable steps to run per iteration
+ *
+ * Supports arbitrary N collections. Iterates to shortest collection length.
+ */
+export interface DSLForEachStep {
+  type: 'for_each';
+  loopVars: string[];
+  collections: string[];
+  body: DSLExecutableStep[];
+}
+
 /** Union of all executable DSL step types, ordered by definition line. */
-export type DSLExecutableStep = DSLFactStep | DSLDeprecateStep | DSLDeleteStep | DSLGuardStep;
+export type DSLExecutableStep = DSLFactStep | DSLDeprecateStep | DSLDeleteStep | DSLGuardStep | DSLForEachStep;
 
 /**
  * @deprecated Use DSLFactStep instead. Kept for backward compatibility.

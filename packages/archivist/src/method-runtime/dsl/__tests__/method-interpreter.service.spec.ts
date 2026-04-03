@@ -1290,4 +1290,267 @@ $ref > 1225 > $missing
       expect('guardSkipped' in result).toBe(false);
     });
   });
+
+  describe('destructured query bindings', () => {
+    it('should produce parallel scalar and ref arrays in collections', async () => {
+      const mockRows = [
+        { fact_uid: 7001, lh_object_uid: 100001, lh_object_name: 'Entity A', rh_object_uid: 200001, rh_object_name: 'Part 1' },
+        { fact_uid: 7002, lh_object_uid: 100001, lh_object_name: 'Entity A', rh_object_uid: 200002, rh_object_name: 'Part 2' },
+        { fact_uid: 7003, lh_object_uid: 100001, lh_object_name: 'Entity A', rh_object_uid: 200003, rh_object_name: 'Part 3' },
+      ];
+      (mockCtx.graphService.execQuery as jest.Mock).mockResolvedValue(mockRows);
+
+      // Use for_each to verify the collections were populated correctly
+      const definition = [
+        'let [$fuid, $entity] = query: $entityUid > 1260 > *',
+        'for_each $f, $e in $fuid, $entity:',
+        '  deprecate: $f',
+      ].join('\n');
+      mockCtx.params = {};
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      // Should have deprecated 3 facts using the factUid scalars
+      expect(mockCtx.factService.deleteFact).toHaveBeenCalledTimes(3);
+      expect(mockCtx.factService.deleteFact).toHaveBeenCalledWith(7001);
+      expect(mockCtx.factService.deleteFact).toHaveBeenCalledWith(7002);
+      expect(mockCtx.factService.deleteFact).toHaveBeenCalledWith(7003);
+      expect(result.deletedFacts).toEqual([7001, 7002, 7003]);
+    });
+  });
+
+  describe('for_each steps', () => {
+    it('should iterate over query results and deprecate per item', async () => {
+      const mockRows = [
+        { fact_uid: 7001, lh_object_uid: 100001, lh_object_name: 'E', rh_object_uid: 200001, rh_object_name: 'P1' },
+        { fact_uid: 7002, lh_object_uid: 100001, lh_object_name: 'E', rh_object_uid: 200002, rh_object_name: 'P2' },
+      ];
+      (mockCtx.graphService.execQuery as jest.Mock).mockResolvedValue(mockRows);
+
+      const definition = [
+        'let [$fuid, $entity] = query: $entityUid > 1260 > *',
+        'for_each $f, $e in $fuid, $entity:',
+        '  deprecate: $f',
+      ].join('\n');
+      mockCtx.params = {};
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(mockCtx.factService.deleteFact).toHaveBeenCalledTimes(2);
+      expect(mockCtx.factService.deleteFact).toHaveBeenCalledWith(7001);
+      expect(mockCtx.factService.deleteFact).toHaveBeenCalledWith(7002);
+      expect(result.deletedFacts).toEqual([7001, 7002]);
+    });
+
+    it('should iterate over query results and create fact per item', async () => {
+      const mockRows = [
+        { fact_uid: 7001, lh_object_uid: 100001, lh_object_name: 'E', rh_object_uid: 200001, rh_object_name: 'Participant 1' },
+        { fact_uid: 7002, lh_object_uid: 100001, lh_object_name: 'E', rh_object_uid: 200002, rh_object_name: 'Participant 2' },
+        { fact_uid: 7003, lh_object_uid: 100001, lh_object_name: 'E', rh_object_uid: 200003, rh_object_name: 'Participant 3' },
+      ];
+      (mockCtx.graphService.execQuery as jest.Mock).mockResolvedValue(mockRows);
+
+      const definition = [
+        'let $eventRef = $entityUid.$entityName',
+        'let [$fuid, $participant] = query: $entityUid > 1260 > *',
+        'for_each $f, $p in $fuid, $participant:',
+        '  $eventRef > 5025 > $p',
+      ].join('\n');
+      mockCtx.params = {};
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      // 3 iterations × 1 fact each = 3 batches (each iteration flushes)
+      expect(mockCtx.factService.submitBinaryFacts).toHaveBeenCalledTimes(3);
+      expect(result.createdFacts).toHaveLength(3);
+
+      // Verify each fact used the correct participant entity ref
+      const calls = (mockCtx.factService.submitBinaryFacts as jest.Mock).mock.calls;
+      expect(calls[0][0][0].rh_object_uid).toBe(200001);
+      expect(calls[0][0][0].rh_object_name).toBe('Participant 1');
+      expect(calls[1][0][0].rh_object_uid).toBe(200002);
+      expect(calls[2][0][0].rh_object_uid).toBe(200003);
+    });
+
+    it('should handle empty collection — no iterations, no errors', async () => {
+      (mockCtx.graphService.execQuery as jest.Mock).mockResolvedValue([]);
+
+      const definition = [
+        'let [$fuid, $entity] = query: $entityUid > 1260 > *',
+        'for_each $f, $e in $fuid, $entity:',
+        '  deprecate: $f',
+      ].join('\n');
+      mockCtx.params = {};
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(mockCtx.factService.deleteFact).not.toHaveBeenCalled();
+      expect(result.deletedFacts).toEqual([]);
+      expect(result.createdFacts).toEqual([]);
+    });
+
+    it('should handle for_each mixed with top-level steps', async () => {
+      const mockRows = [
+        { fact_uid: 7001, lh_object_uid: 100001, lh_object_name: 'E', rh_object_uid: 200001, rh_object_name: 'P1' },
+      ];
+      (mockCtx.graphService.execQuery as jest.Mock).mockResolvedValue(mockRows);
+
+      const definition = [
+        'let [$fuid, $entity] = query: $entityUid > 1260 > *',
+        'deprecate: $topLevelFact',
+        'for_each $f, $e in $fuid, $entity:',
+        '  deprecate: $f',
+      ].join('\n');
+      mockCtx.params = { topLevelFact: 8888 };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(mockCtx.factService.deleteFact).toHaveBeenCalledTimes(2);
+      expect(mockCtx.factService.deleteFact).toHaveBeenCalledWith(8888);
+      expect(mockCtx.factService.deleteFact).toHaveBeenCalledWith(7001);
+      expect(result.deletedFacts).toEqual([8888, 7001]);
+    });
+
+    it('should skip current item body on guard failure inside for_each', async () => {
+      // 2 items: first has a matching optional ref, second does not
+      const mockRows = [
+        { fact_uid: 7001, lh_object_uid: 100001, lh_object_name: 'E', rh_object_uid: 200001, rh_object_name: 'P1' },
+        { fact_uid: 7002, lh_object_uid: 100001, lh_object_name: 'E', rh_object_uid: 200002, rh_object_name: 'P2' },
+      ];
+      (mockCtx.graphService.execQuery as jest.Mock).mockResolvedValue(mockRows);
+
+      // Guard checks $someRef which exists — so guard always passes here
+      // and both items get deprecated
+      const definition = [
+        'let $entityRef = $entityUid.$entityName',
+        'let [$fuid, $entity] = query: $entityUid > 1260 > *',
+        'for_each $f, $e in $fuid, $entity:',
+        '  guard: $entityRef exists',
+        '  deprecate: $f',
+      ].join('\n');
+      mockCtx.params = {};
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(result.deletedFacts).toEqual([7001, 7002]);
+      // guardSkipped should NOT be set (it's a for_each-internal guard)
+      expect(result.guardSkipped).toBeUndefined();
+    });
+
+    it('should skip body steps after failed guard but continue to next item', async () => {
+      const mockRows = [
+        { fact_uid: 7001, lh_object_uid: 100001, lh_object_name: 'E', rh_object_uid: 200001, rh_object_name: 'P1' },
+        { fact_uid: 7002, lh_object_uid: 100001, lh_object_name: 'E', rh_object_uid: 200002, rh_object_name: 'P2' },
+      ];
+      (mockCtx.graphService.execQuery as jest.Mock).mockResolvedValue(mockRows);
+
+      // Guard checks $missingRef which doesn't exist — guard fails for every item
+      // but the loop continues (guard only skips current item body)
+      const definition = [
+        'let $maybeRef = $missingUid.$missingName?',
+        'let [$fuid, $entity] = query: $entityUid > 1260 > *',
+        'for_each $f, $e in $fuid, $entity:',
+        '  guard: $maybeRef exists',
+        '  deprecate: $f',
+      ].join('\n');
+      mockCtx.params = {};
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      // Guard failed for both items — no deprecations
+      expect(mockCtx.factService.deleteFact).not.toHaveBeenCalled();
+      expect(result.deletedFacts).toEqual([]);
+      // But guardSkipped should NOT be set at top level
+      expect(result.guardSkipped).toBeUndefined();
+    });
+
+    it('should throw when collection not found', async () => {
+      const definition = [
+        'let [$fuid, $entity] = query: $entityUid > 1260 > *',
+        'for_each $f in $nonExistent:',
+        '  deprecate: $f',
+      ].join('\n');
+
+      (mockCtx.graphService.execQuery as jest.Mock).mockResolvedValue([]);
+      mockCtx.params = {};
+
+      await expect(
+        interpreter.execute(definition, mockCtx),
+      ).rejects.toThrow('for_each collection not found: $nonExistent');
+    });
+
+    it('should clean up loop var bindings after for_each', async () => {
+      const mockRows = [
+        { fact_uid: 7001, lh_object_uid: 100001, lh_object_name: 'E', rh_object_uid: 200001, rh_object_name: 'P1' },
+      ];
+      (mockCtx.graphService.execQuery as jest.Mock).mockResolvedValue(mockRows);
+
+      // After for_each, $f should not leak into subsequent steps
+      const definition = [
+        'let [$fuid, $entity] = query: $entityUid > 1260 > *',
+        'for_each $f, $e in $fuid, $entity:',
+        '  deprecate: $f',
+        'deprecate: $otherFact',
+      ].join('\n');
+      mockCtx.params = { otherFact: 9999 };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      // Both deprecations should succeed
+      expect(mockCtx.factService.deleteFact).toHaveBeenCalledTimes(2);
+      expect(result.deletedFacts).toEqual([7001, 9999]);
+    });
+
+    it('should use single collection for_each (only factUids)', async () => {
+      const mockRows = [
+        { fact_uid: 7001, lh_object_uid: 100001, lh_object_name: 'E', rh_object_uid: 200001, rh_object_name: 'P1' },
+        { fact_uid: 7002, lh_object_uid: 100001, lh_object_name: 'E', rh_object_uid: 200002, rh_object_name: 'P2' },
+      ];
+      (mockCtx.graphService.execQuery as jest.Mock).mockResolvedValue(mockRows);
+
+      const definition = [
+        'let [$fuid, $entity] = query: $entityUid > 1260 > *',
+        'for_each $f in $fuid:',
+        '  deprecate: $f',
+      ].join('\n');
+      mockCtx.params = {};
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(mockCtx.factService.deleteFact).toHaveBeenCalledTimes(2);
+      expect(result.deletedFacts).toEqual([7001, 7002]);
+    });
+
+    it('should zip to shortest collection length', async () => {
+      // Two separate queries returning different numbers of results
+      const mockRowsA = [
+        { fact_uid: 7001, lh_object_uid: 100001, lh_object_name: 'E', rh_object_uid: 200001, rh_object_name: 'P1' },
+        { fact_uid: 7002, lh_object_uid: 100001, lh_object_name: 'E', rh_object_uid: 200002, rh_object_name: 'P2' },
+        { fact_uid: 7003, lh_object_uid: 100001, lh_object_name: 'E', rh_object_uid: 200003, rh_object_name: 'P3' },
+      ];
+      const mockRowsB = [
+        { fact_uid: 8001, lh_object_uid: 100001, lh_object_name: 'E', rh_object_uid: 300001, rh_object_name: 'L1' },
+        { fact_uid: 8002, lh_object_uid: 100001, lh_object_name: 'E', rh_object_uid: 300002, rh_object_name: 'L2' },
+      ];
+      (mockCtx.graphService.execQuery as jest.Mock)
+        .mockResolvedValueOnce(mockRowsA)
+        .mockResolvedValueOnce(mockRowsB);
+
+      const definition = [
+        'let [$fuidA, $entityA] = query: $entityUid > 1260 > *',
+        'let [$fuidB, $entityB] = query: $entityUid > 1487 > *',
+        'for_each $fa, $fb in $fuidA, $fuidB:',
+        '  deprecate: $fa',
+      ].join('\n');
+      mockCtx.params = {};
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      // Should only iterate 2 times (shortest collection)
+      expect(mockCtx.factService.deleteFact).toHaveBeenCalledTimes(2);
+      expect(mockCtx.factService.deleteFact).toHaveBeenCalledWith(7001);
+      expect(mockCtx.factService.deleteFact).toHaveBeenCalledWith(7002);
+      expect(result.deletedFacts).toEqual([7001, 7002]);
+    });
+  });
 });

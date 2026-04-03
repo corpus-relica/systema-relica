@@ -1,5 +1,5 @@
 import { parseMethodDSL } from '../method-dsl-parser';
-import { DSLFactStep, DSLGuardStep, DSLQueryBinding } from '../../method-runtime.types';
+import { DSLFactStep, DSLForEachStep, DSLGuardStep, DSLQueryBinding } from '../../method-runtime.types';
 
 describe('parseMethodDSL', () => {
   describe('let bindings', () => {
@@ -497,6 +497,253 @@ describe('parseMethodDSL', () => {
       const result = parseMethodDSL('guard: $ref exists');
       expect(result.steps).toHaveLength(1);
       expect(result.steps[0].type).toBe('guard');
+    });
+  });
+
+  describe('destructured query bindings', () => {
+    it('should parse let [$f, $e] = query: ... form', () => {
+      const result = parseMethodDSL([
+        'let [$fuid, $entity] = query: $entityUid > 1260 > *',
+        'deprecate: $dummy',
+      ].join('\n'));
+
+      expect(result.bindings).toHaveLength(1);
+      const binding = result.bindings[0] as DSLQueryBinding;
+      expect(binding.type).toBe('query');
+      expect(binding.destructuredNames).toEqual(['$fuid', '$entity']);
+      expect(binding.pattern.lh).toBe('$entityUid');
+      expect(binding.pattern.relUid).toBe(1260);
+      expect(binding.pattern.rh).toBe('*');
+    });
+
+    it('should parse destructured query with lh wildcard', () => {
+      const result = parseMethodDSL([
+        'let [$fuid, $entity] = query: * > 1225 > $kindUid',
+        'deprecate: $dummy',
+      ].join('\n'));
+
+      const binding = result.bindings[0] as DSLQueryBinding;
+      expect(binding.destructuredNames).toEqual(['$fuid', '$entity']);
+      expect(binding.pattern.lh).toBe('*');
+      expect(binding.pattern.rh).toBe('$kindUid');
+    });
+
+    it('should preserve non-destructured query form (backward compat)', () => {
+      const result = parseMethodDSL([
+        'let $connections = query: $entityUid > 1487 > *',
+        'deprecate: $dummy',
+      ].join('\n'));
+
+      const binding = result.bindings[0] as DSLQueryBinding;
+      expect(binding.type).toBe('query');
+      expect(binding.name).toBe('$connections');
+      expect(binding.destructuredNames).toBeUndefined();
+    });
+
+    it('should error on destructured let with non-query expression', () => {
+      expect(() =>
+        parseMethodDSL([
+          'let [$a, $b] = $uid.$name',
+          'deprecate: $dummy',
+        ].join('\n')),
+      ).toThrow('only supports query');
+    });
+
+    it('should coexist with non-destructured bindings', () => {
+      const result = parseMethodDSL([
+        'let $entityRef = $entityUid.$entityName',
+        'let [$fuid, $entity] = query: $entityRef > 1260 > *',
+        'deprecate: $dummy',
+      ].join('\n'));
+
+      expect(result.bindings).toHaveLength(2);
+      expect(result.bindings[0].type).toBe('ref');
+      expect(result.bindings[1].type).toBe('query');
+      expect((result.bindings[1] as DSLQueryBinding).destructuredNames).toEqual(['$fuid', '$entity']);
+    });
+  });
+
+  describe('for_each steps', () => {
+    it('should parse basic for_each with two collections', () => {
+      const result = parseMethodDSL([
+        'let [$fuid, $entity] = query: $entityUid > 1260 > *',
+        'for_each $f, $e in $fuid, $entity:',
+        '  deprecate: $f',
+      ].join('\n'));
+
+      expect(result.steps).toHaveLength(1);
+      const step = result.steps[0] as DSLForEachStep;
+      expect(step.type).toBe('for_each');
+      expect(step.loopVars).toEqual(['$f', '$e']);
+      expect(step.collections).toEqual(['$fuid', '$entity']);
+      expect(step.body).toHaveLength(1);
+      expect(step.body[0].type).toBe('deprecate');
+    });
+
+    it('should parse for_each with single collection', () => {
+      const result = parseMethodDSL([
+        'let [$fuid, $entity] = query: $entityUid > 1260 > *',
+        'for_each $f in $fuid:',
+        '  deprecate: $f',
+      ].join('\n'));
+
+      const step = result.steps[0] as DSLForEachStep;
+      expect(step.loopVars).toEqual(['$f']);
+      expect(step.collections).toEqual(['$fuid']);
+    });
+
+    it('should parse for_each with three collections', () => {
+      const result = parseMethodDSL([
+        'let [$fuidA, $entityA] = query: $entityUid > 1260 > *',
+        'let [$fuidB, $entityB] = query: $entityUid > 1487 > *',
+        'for_each $fa, $ea, $fb in $fuidA, $entityA, $fuidB:',
+        '  deprecate: $fa',
+        '  deprecate: $fb',
+      ].join('\n'));
+
+      const step = result.steps[0] as DSLForEachStep;
+      expect(step.loopVars).toEqual(['$fa', '$ea', '$fb']);
+      expect(step.collections).toEqual(['$fuidA', '$entityA', '$fuidB']);
+      expect(step.body).toHaveLength(2);
+    });
+
+    it('should parse for_each with multiple body steps', () => {
+      const result = parseMethodDSL([
+        'let [$fuid, $entity] = query: $entityUid > 1260 > *',
+        'let $kindRef = $kindUid.$kindName',
+        'for_each $f, $e in $fuid, $entity:',
+        '  deprecate: $f',
+        '  $e > 1225 > $kindRef',
+      ].join('\n'));
+
+      const step = result.steps[0] as DSLForEachStep;
+      expect(step.body).toHaveLength(2);
+      expect(step.body[0].type).toBe('deprecate');
+      expect(step.body[1].type).toBe('fact');
+    });
+
+    it('should parse for_each with guard in body', () => {
+      const result = parseMethodDSL([
+        'let [$fuid, $entity] = query: $entityUid > 1260 > *',
+        'for_each $f, $e in $fuid, $entity:',
+        '  guard: $e exists',
+        '  deprecate: $f',
+      ].join('\n'));
+
+      const step = result.steps[0] as DSLForEachStep;
+      expect(step.body).toHaveLength(2);
+      expect(step.body[0].type).toBe('guard');
+      expect(step.body[1].type).toBe('deprecate');
+    });
+
+    it('should parse for_each mixed with other top-level steps', () => {
+      const result = parseMethodDSL([
+        'let $ref = $uid.$name',
+        'let [$fuid, $entity] = query: $ref > 1260 > *',
+        '$ref > 1225 > $ref',
+        'for_each $f, $e in $fuid, $entity:',
+        '  deprecate: $f',
+        'deprecate: $otherFact',
+      ].join('\n'));
+
+      expect(result.steps).toHaveLength(3);
+      expect(result.steps[0].type).toBe('fact');
+      expect(result.steps[1].type).toBe('for_each');
+      expect(result.steps[2].type).toBe('deprecate');
+    });
+
+    it('should error when loop var count does not match collection count', () => {
+      expect(() =>
+        parseMethodDSL([
+          'let [$fuid, $entity] = query: $entityUid > 1260 > *',
+          'for_each $f in $fuid, $entity:',
+          '  deprecate: $f',
+        ].join('\n')),
+      ).toThrow('loop variable count (1) must match collection count (2)');
+    });
+
+    it('should error on missing in keyword', () => {
+      expect(() =>
+        parseMethodDSL([
+          'let [$fuid, $entity] = query: $entityUid > 1260 > *',
+          'for_each $f, $e $fuid, $entity:',
+          '  deprecate: $f',
+        ].join('\n')),
+      ).toThrow('Invalid for_each syntax');
+    });
+
+    it('should error on missing colon', () => {
+      expect(() =>
+        parseMethodDSL([
+          'let [$fuid, $entity] = query: $entityUid > 1260 > *',
+          'for_each $f, $e in $fuid, $entity',
+          '  deprecate: $f',
+        ].join('\n')),
+      ).toThrow('Invalid for_each syntax');
+    });
+
+    it('should error on empty body', () => {
+      expect(() =>
+        parseMethodDSL([
+          'let [$fuid, $entity] = query: $entityUid > 1260 > *',
+          'for_each $f, $e in $fuid, $entity:',
+          'deprecate: $otherFact',
+        ].join('\n')),
+      ).toThrow('body must contain at least one step');
+    });
+
+    it('should error on non-$ loop variable', () => {
+      expect(() =>
+        parseMethodDSL([
+          'let [$fuid, $entity] = query: $entityUid > 1260 > *',
+          'for_each f, $e in $fuid, $entity:',
+          '  deprecate: $f',
+        ].join('\n')),
+      ).toThrow('loop variable must start with $');
+    });
+
+    it('should error on non-$ collection reference', () => {
+      expect(() =>
+        parseMethodDSL([
+          'let [$fuid, $entity] = query: $entityUid > 1260 > *',
+          'for_each $f, $e in fuid, $entity:',
+          '  deprecate: $f',
+        ].join('\n')),
+      ).toThrow('collection reference must start with $');
+    });
+
+    it('should error on nested for_each', () => {
+      expect(() =>
+        parseMethodDSL([
+          'let [$fuid, $entity] = query: $entityUid > 1260 > *',
+          'for_each $f, $e in $fuid, $entity:',
+          '  for_each $x in $fuid:',
+          '    deprecate: $x',
+        ].join('\n')),
+      ).toThrow('Nested for_each is not supported');
+    });
+
+    it('should parse for_each with tab-indented body', () => {
+      const result = parseMethodDSL([
+        'let [$fuid, $entity] = query: $entityUid > 1260 > *',
+        'for_each $f, $e in $fuid, $entity:',
+        '\tdeprecate: $f',
+      ].join('\n'));
+
+      const step = result.steps[0] as DSLForEachStep;
+      expect(step.body).toHaveLength(1);
+    });
+
+    it('should parse for_each with delete step in body', () => {
+      const result = parseMethodDSL([
+        'let [$fuid, $entity] = query: $entityUid > 1260 > *',
+        'for_each $f, $e in $fuid, $entity:',
+        '  delete: $e',
+      ].join('\n'));
+
+      const step = result.steps[0] as DSLForEachStep;
+      expect(step.body).toHaveLength(1);
+      expect(step.body[0].type).toBe('delete');
     });
   });
 });

@@ -565,4 +565,136 @@ describe('MethodInterpreterService — live integration', () => {
       expect(await factExists(anotherFact)).toBe(true);
     });
   });
+
+  // =====================================================================
+  // for_each integration — live PostgreSQL
+  // =====================================================================
+
+  describe('for_each integration', () => {
+    it('should deprecate all queried facts via for_each + deprecate', async () => {
+      if (!environmentReady) return;
+
+      // Seed 3 facts: Entity A --7700--> Entity B, C, and Kind
+      const factUids: number[] = [];
+      const targets = [
+        { uid: TEST_ENTITY_B, name: 'Test Entity B' },
+        { uid: TEST_ENTITY_C, name: 'Test Entity C' },
+        { uid: TEST_KIND, name: 'Test Kind' },
+      ];
+      for (const target of targets) {
+        const fuid = nextFactUid();
+        factUids.push(fuid);
+        await seedFact({
+          factUid: fuid,
+          lhUid: TEST_ENTITY_A, lhName: 'Test Entity A',
+          relTypeUid: 7700, relTypeName: 'for_each test rel',
+          rhUid: target.uid, rhName: target.name,
+          collectionUid: TEST_COLLECTION,
+        });
+      }
+
+      // Verify all 3 facts exist
+      for (const fuid of factUids) {
+        expect(await factExists(fuid)).toBe(true);
+      }
+
+      // DSL: query the 3 facts, then for_each deprecate
+      const definition = [
+        'let [$fuid, $entity] = query: $entityUid > 7700 > *',
+        'for_each $f, $e in $fuid, $entity:',
+        '  deprecate: $f',
+      ].join('\n');
+
+      const ctx = buildContext({ entityUid: TEST_ENTITY_A });
+      const result = await interpreter.execute(definition, ctx);
+
+      // Verify all 3 facts were deprecated
+      expect(result.deletedFacts).toHaveLength(3);
+      for (const fuid of factUids) {
+        expect(result.deletedFacts).toContain(fuid);
+        expect(await factExists(fuid)).toBe(false);
+      }
+    });
+
+    it('should create a fact per item via for_each + fact step', async () => {
+      if (!environmentReady) return;
+
+      // Seed 3 "participant" facts: Entity A --7701--> B, C, Kind
+      const participantFacts: number[] = [];
+      const participants = [
+        { uid: TEST_ENTITY_B, name: 'Test Entity B' },
+        { uid: TEST_ENTITY_C, name: 'Test Entity C' },
+        { uid: TEST_KIND, name: 'Test Kind' },
+      ];
+      for (const p of participants) {
+        const fuid = nextFactUid();
+        participantFacts.push(fuid);
+        await seedFact({
+          factUid: fuid,
+          lhUid: TEST_ENTITY_A, lhName: 'Test Entity A',
+          relTypeUid: 7701, relTypeName: 'for_each participant rel',
+          rhUid: p.uid, rhName: p.name,
+          collectionUid: TEST_COLLECTION,
+        });
+      }
+
+      // DSL: query participants, for_each create a rel-7702 fact from participant to Entity A
+      const definition = [
+        'let $eventRef = $entityUid.$entityName',
+        'let [$fuid, $participant] = query: $entityUid > 7701 > *',
+        'for_each $f, $p in $fuid, $participant:',
+        '  $p > 7702 > $eventRef',
+      ].join('\n');
+
+      const ctx = buildContext({ entityUid: TEST_ENTITY_A });
+
+      // Mock submitBinaryFacts for fact creation (integration test for query + iteration,
+      // not for submitBinaryFacts itself)
+      let createdFactCount = 0;
+      let factCounter = 1999900000 + testSuffix;
+      (ctx.factService.submitBinaryFacts as jest.Mock).mockImplementation(async (facts: any[]) => {
+        createdFactCount += facts.length;
+        return {
+          facts: facts.map((f: any) => ({
+            ...f,
+            fact_uid: ++factCounter,
+          })),
+        };
+      });
+
+      const result = await interpreter.execute(definition, ctx);
+
+      // Verify exactly 3 facts were created (one per participant)
+      expect(result.createdFacts).toHaveLength(3);
+      expect(createdFactCount).toBe(3);
+
+      // Verify each submitBinaryFacts call used a participant's uid
+      const calls = (ctx.factService.submitBinaryFacts as jest.Mock).mock.calls;
+      const lhUids = calls.map((c: any) => c[0][0].lh_object_uid).sort();
+      expect(lhUids).toEqual([TEST_ENTITY_B, TEST_ENTITY_C, TEST_KIND].sort());
+
+      // Clean up the participant seed facts
+      for (const fuid of participantFacts) {
+        await graphService.execQuery('DELETE FROM facts WHERE fact_uid = $1', [fuid]);
+      }
+    });
+
+    it('should do nothing on empty query result (no error)', async () => {
+      if (!environmentReady) return;
+
+      // Query for a relation type that has no matching facts
+      const definition = [
+        'let [$fuid, $entity] = query: $entityUid > 99998 > *',
+        'for_each $f, $e in $fuid, $entity:',
+        '  deprecate: $f',
+      ].join('\n');
+
+      const ctx = buildContext({ entityUid: TEST_ENTITY_A });
+      const result = await interpreter.execute(definition, ctx);
+
+      expect(result.deletedFacts).toEqual([]);
+      expect(result.createdFacts).toEqual([]);
+      // No errors thrown
+    });
+  });
 });
