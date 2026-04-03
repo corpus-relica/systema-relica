@@ -5,3 +5,5 @@ export { makePartOfMethod } from './make-part-of.method';
 export { putInMethod } from './put-in.method';
 export { locateMethod } from './locate.method';
 export { addParticipantMethod } from './add-participant.method';
+export { createKindMethods } from './create-kind.method';
+export { createMethod } from './create.method';

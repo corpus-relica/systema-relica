@@ -8,6 +8,8 @@ import {
   putInMethod,
   locateMethod,
   addParticipantMethod,
+  createKindMethods,
+  createMethod,
 } from './methods';
 
 /**
@@ -30,6 +32,10 @@ export class MethodBootstrapper implements OnModuleInit {
     this.registry.register(putInMethod);
     this.registry.register(locateMethod);
     this.registry.register(addParticipantMethod);
+    for (const method of createKindMethods) {
+      this.registry.register(method);
+    }
+    this.registry.register(createMethod);
 
     this.logger.log('Method registration complete');
   }

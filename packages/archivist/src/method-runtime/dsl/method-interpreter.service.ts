@@ -26,6 +26,14 @@ const PAIR_METADATA_KEYS: Record<string, { uidField: string; nameField: string }
   collection: { uidField: 'collection_uid', nameField: 'collection_name' },
 };
 
+/**
+ * Known bracket metadata keys that expand to string values on the fact.
+ * Each key maps to one or more fact columns that receive the resolved string.
+ */
+const STRING_METADATA_KEYS: Record<string, string[]> = {
+  definition: ['partial_definition', 'full_definition'],
+};
+
 /** Resolved reference: a uid + name pair. */
 interface ResolvedRef {
   uid: number;
@@ -125,6 +133,18 @@ export class MethodInterpreterService {
             if (metaRef) {
               fact[pairDef.uidField] = metaRef.uid;
               fact[pairDef.nameField] = metaRef.name;
+            }
+            continue;
+          }
+
+          const stringColumns = STRING_METADATA_KEYS[key];
+          if (stringColumns) {
+            // Resolve the $var from params (string value)
+            const value = this.resolveVar(refName, ctx.params, ctx);
+            if (value != null && value !== '') {
+              for (const col of stringColumns) {
+                fact[col] = String(value);
+              }
             }
           }
         }

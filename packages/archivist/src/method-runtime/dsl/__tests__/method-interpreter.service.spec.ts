@@ -584,6 +584,81 @@ $entityRef > 1727 > $aspect
     });
   });
 
+  describe('string bracket metadata', () => {
+    const definition = `
+let $newKind = new($name)
+let $supertypeRef = $supertypeUid.$supertypeName
+$newKind > 1146 > $supertypeRef [definition=$description]
+    `.trim();
+
+    it('should set partial_definition and full_definition from [definition=$description]', async () => {
+      mockCtx.params = {
+        name: 'My New Kind',
+        supertypeUid: 100002,
+        description: 'A test kind for validation purposes',
+      };
+
+      await interpreter.execute(definition, mockCtx);
+
+      expect(submittedFacts).toHaveLength(1);
+      expect(submittedFacts[0].partial_definition).toBe('A test kind for validation purposes');
+      expect(submittedFacts[0].full_definition).toBe('A test kind for validation purposes');
+    });
+
+    it('should omit definition fields when $description is undefined', async () => {
+      mockCtx.params = {
+        name: 'My New Kind',
+        supertypeUid: 100002,
+        // description omitted
+      };
+
+      await interpreter.execute(definition, mockCtx);
+
+      expect(submittedFacts).toHaveLength(1);
+      expect(submittedFacts[0].partial_definition).toBeUndefined();
+      expect(submittedFacts[0].full_definition).toBeUndefined();
+    });
+
+    it('should omit definition fields when $description is empty string', async () => {
+      mockCtx.params = {
+        name: 'My New Kind',
+        supertypeUid: 100002,
+        description: '',
+      };
+
+      await interpreter.execute(definition, mockCtx);
+
+      expect(submittedFacts).toHaveLength(1);
+      expect(submittedFacts[0].partial_definition).toBeUndefined();
+      expect(submittedFacts[0].full_definition).toBeUndefined();
+    });
+
+    it('should coexist with pair metadata on the same fact', async () => {
+      const defWithBoth = `
+let $entity = new($name)
+let $kindRef = $kindUid.$kindName
+let $uomRef = $unit.$unitName
+$entity > 5025 > $kindRef [uom=$uomRef, definition=$description]
+      `.trim();
+
+      mockCtx.params = {
+        name: 'Test Value',
+        kindUid: 100002,
+        unit: 100005,
+        unitName: 'cm',
+        description: 'A measured value',
+      };
+
+      await interpreter.execute(defWithBoth, mockCtx);
+
+      expect(submittedFacts).toHaveLength(1);
+      expect(submittedFacts[0].uom_uid).toBe(100005);
+      expect(submittedFacts[0].uom_name).toBe('cm');
+      expect(submittedFacts[0].partial_definition).toBe('A measured value');
+      expect(submittedFacts[0].full_definition).toBe('A measured value');
+    });
+  });
+
   describe('collection resolution', () => {
     const definition = `
 let $aspect = new($entityName-$aspectKindName)
