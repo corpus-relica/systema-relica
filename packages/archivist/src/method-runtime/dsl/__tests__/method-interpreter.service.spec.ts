@@ -91,6 +91,9 @@ describe('MethodInterpreterService', () => {
         deleteEntity: mockDeleteEntity,
       } as any,
       cacheService: {} as any,
+      graphService: {
+        execQuery: jest.fn().mockResolvedValue([]),
+      } as any,
       entityUid: 100001,
       kindUid: 730044,
       visibleCollections: [999],
@@ -997,6 +1000,162 @@ $ref > 1225 > $missing
       await expect(
         interpreter.execute(definition, mockCtx),
       ).rejects.toThrow('Unresolved reference');
+    });
+  });
+
+  describe('query bindings', () => {
+    it('should execute a query with rh wildcard and bind results', async () => {
+      const mockRows = [
+        { fact_uid: 7001, lh_object_uid: 100001, lh_object_name: 'Entity A', rh_object_uid: 200001, rh_object_name: 'Part 1' },
+        { fact_uid: 7002, lh_object_uid: 100001, lh_object_name: 'Entity A', rh_object_uid: 200002, rh_object_name: 'Part 2' },
+      ];
+      (mockCtx.graphService.execQuery as jest.Mock).mockResolvedValue(mockRows);
+
+      // query needs at least one step to be valid DSL
+      const definition = `let $parts = query: $entityUid > 1260 > *\ndeprecate: $dummyFact`;
+      mockCtx.params = { dummyFact: 99999 };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(result.queryResults).toBeDefined();
+      const qr = (result.queryResults as any)['$parts'];
+      expect(qr).toHaveLength(2);
+      expect(qr[0]).toEqual({ uid: 200001, name: 'Part 1', factUid: 7001 });
+      expect(qr[1]).toEqual({ uid: 200002, name: 'Part 2', factUid: 7002 });
+
+      // Verify the SQL was called with correct params
+      const execCall = (mockCtx.graphService.execQuery as jest.Mock).mock.calls[0];
+      expect(execCall[0]).toContain('lh_object_uid = $1');
+      expect(execCall[1][0]).toBe(100001); // entityUid from context
+      expect(execCall[1][1]).toBe(1260);   // relUid
+    });
+
+    it('should execute a query with lh wildcard and bind results', async () => {
+      const mockRows = [
+        { fact_uid: 8001, lh_object_uid: 300001, lh_object_name: 'Child A', rh_object_uid: 100002, rh_object_name: 'Kind X' },
+      ];
+      (mockCtx.graphService.execQuery as jest.Mock).mockResolvedValue(mockRows);
+
+      const definition = `let $classified = query: * > 1225 > $kindUid\ndeprecate: $dummyFact`;
+      mockCtx.params = { dummyFact: 99999 };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      const qr = (result.queryResults as any)['$classified'];
+      expect(qr).toHaveLength(1);
+      expect(qr[0]).toEqual({ uid: 300001, name: 'Child A', factUid: 8001 });
+
+      // Verify the SQL uses rh_object_uid for lh-wildcard queries
+      const execCall = (mockCtx.graphService.execQuery as jest.Mock).mock.calls[0];
+      expect(execCall[0]).toContain('rh_object_uid = $1');
+    });
+
+    it('should bind empty array when query returns no rows', async () => {
+      (mockCtx.graphService.execQuery as jest.Mock).mockResolvedValue([]);
+
+      const definition = `let $parts = query: $entityUid > 1260 > *\ndeprecate: $dummyFact`;
+      mockCtx.params = { dummyFact: 99999 };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      const qr = (result.queryResults as any)['$parts'];
+      expect(qr).toEqual([]);
+    });
+
+    it('should resolve query ref from earlier let binding', async () => {
+      const mockRows = [
+        { fact_uid: 9001, lh_object_uid: 400001, lh_object_name: 'Located Thing', rh_object_uid: 100001, rh_object_name: 'My Telescope' },
+      ];
+      (mockCtx.graphService.execQuery as jest.Mock).mockResolvedValue(mockRows);
+
+      const definition = [
+        'let $entityRef = $entityUid.$entityName',
+        'let $locations = query: $entityRef > 1487 > *',
+        'deprecate: $dummyFact',
+      ].join('\n');
+      mockCtx.params = { entityUid: 100001, entityName: 'My Telescope', dummyFact: 99999 };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      const qr = (result.queryResults as any)['$locations'];
+      expect(qr).toHaveLength(1);
+
+      // Verify the fixed UID came from the resolved ref (100001)
+      const execCall = (mockCtx.graphService.execQuery as jest.Mock).mock.calls[0];
+      expect(execCall[1][0]).toBe(100001);
+    });
+
+    it('should apply collection scoping in query SQL', async () => {
+      (mockCtx.graphService.execQuery as jest.Mock).mockResolvedValue([]);
+      mockCtx.visibleCollections = [999, 888];
+
+      const definition = `let $parts = query: $entityUid > 1260 > *\ndeprecate: $dummyFact`;
+      mockCtx.params = { dummyFact: 99999 };
+
+      await interpreter.execute(definition, mockCtx);
+
+      const execCall = (mockCtx.graphService.execQuery as jest.Mock).mock.calls[0];
+      expect(execCall[0]).toContain('collection_uid');
+      expect(execCall[1][2]).toEqual([999, 888]);
+    });
+
+    it('should omit collection scoping when visibleCollections is empty', async () => {
+      (mockCtx.graphService.execQuery as jest.Mock).mockResolvedValue([]);
+      mockCtx.visibleCollections = [];
+
+      const definition = `let $parts = query: $entityUid > 1260 > *\ndeprecate: $dummyFact`;
+      mockCtx.params = { dummyFact: 99999 };
+
+      await interpreter.execute(definition, mockCtx);
+
+      const execCall = (mockCtx.graphService.execQuery as jest.Mock).mock.calls[0];
+      expect(execCall[0]).not.toContain('collection_uid');
+      expect(execCall[1]).toHaveLength(2); // only fixedUid and relUid
+    });
+
+    it('should throw when query ref resolves to non-number', async () => {
+      const definition = `let $parts = query: $badRef > 1260 > *\ndeprecate: $dummyFact`;
+      mockCtx.params = { badRef: 'not-a-number', dummyFact: 99999 };
+
+      await expect(
+        interpreter.execute(definition, mockCtx),
+      ).rejects.toThrow('Expected numeric UID for query pattern ref');
+    });
+
+    it('should not include queryResults in result when no query bindings', async () => {
+      const definition = 'deprecate: $factUid';
+      mockCtx.params = { factUid: 12345 };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(result.queryResults).toBeUndefined();
+    });
+
+    it('should support multiple query bindings', async () => {
+      const mockRowsA = [
+        { fact_uid: 6001, lh_object_uid: 100001, lh_object_name: 'E', rh_object_uid: 201, rh_object_name: 'Aspect 1' },
+      ];
+      const mockRowsB = [
+        { fact_uid: 6002, lh_object_uid: 100001, lh_object_name: 'E', rh_object_uid: 301, rh_object_name: 'Location 1' },
+        { fact_uid: 6003, lh_object_uid: 100001, lh_object_name: 'E', rh_object_uid: 302, rh_object_name: 'Location 2' },
+      ];
+      (mockCtx.graphService.execQuery as jest.Mock)
+        .mockResolvedValueOnce(mockRowsA)
+        .mockResolvedValueOnce(mockRowsB);
+
+      const definition = [
+        'let $aspects = query: $entityUid > 1727 > *',
+        'let $locations = query: $entityUid > 1487 > *',
+        'deprecate: $dummyFact',
+      ].join('\n');
+      mockCtx.params = { dummyFact: 99999 };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      const aspects = (result.queryResults as any)['$aspects'];
+      const locations = (result.queryResults as any)['$locations'];
+      expect(aspects).toHaveLength(1);
+      expect(locations).toHaveLength(2);
     });
   });
 });

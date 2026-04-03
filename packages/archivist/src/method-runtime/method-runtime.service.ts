@@ -7,6 +7,7 @@ import { FactService } from '../fact/fact.service';
 import { GellishBaseService } from '../gellish-base/gellish-base.service';
 import { CacheService } from '../cache/cache.service';
 import { ConceptService } from '../concept/concept.service';
+import { GraphServicePg } from '../graph/graph.service.pg';
 
 export interface ResolveResult {
   entityUid: number;
@@ -27,6 +28,7 @@ export class MethodRuntimeService {
     private readonly gellishBaseService: GellishBaseService,
     private readonly cacheService: CacheService,
     private readonly conceptService: ConceptService,
+    private readonly graphService: GraphServicePg,
   ) {}
 
   /**
@@ -60,6 +62,7 @@ export class MethodRuntimeService {
           gellishBaseService: this.gellishBaseService,
           cacheService: this.cacheService,
           conceptService: this.conceptService,
+          graphService: this.graphService,
           entityUid,
           kindUid,
           visibleCollections,

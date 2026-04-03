@@ -1,5 +1,5 @@
 import { parseMethodDSL } from '../method-dsl-parser';
-import { DSLFactStep } from '../../method-runtime.types';
+import { DSLFactStep, DSLQueryBinding } from '../../method-runtime.types';
 
 describe('parseMethodDSL', () => {
   describe('let bindings', () => {
@@ -339,6 +339,97 @@ describe('parseMethodDSL', () => {
 
       expect(result.bindings).toHaveLength(1);
       expect(result.steps).toHaveLength(1);
+    });
+  });
+
+  describe('query bindings', () => {
+    it('should parse a query binding with wildcard on rh', () => {
+      const result = parseMethodDSL(`
+        let $connections = query: $entity > 1487 > *
+        deprecate: $connections
+      `);
+
+      expect(result.bindings).toHaveLength(1);
+      const binding = result.bindings[0] as DSLQueryBinding;
+      expect(binding.type).toBe('query');
+      expect(binding.name).toBe('$connections');
+      expect(binding.pattern.lh).toBe('$entity');
+      expect(binding.pattern.relUid).toBe(1487);
+      expect(binding.pattern.rh).toBe('*');
+    });
+
+    it('should parse a query binding with wildcard on lh', () => {
+      const result = parseMethodDSL(`
+        let $classifiedEntities = query: * > 1225 > $kind
+        deprecate: $classifiedEntities
+      `);
+
+      expect(result.bindings).toHaveLength(1);
+      const binding = result.bindings[0] as DSLQueryBinding;
+      expect(binding.type).toBe('query');
+      expect(binding.name).toBe('$classifiedEntities');
+      expect(binding.pattern.lh).toBe('*');
+      expect(binding.pattern.relUid).toBe(1225);
+      expect(binding.pattern.rh).toBe('$kind');
+    });
+
+    it('should parse query binding mixed with ref bindings and fact steps', () => {
+      const result = parseMethodDSL(`
+        let $entityRef = $entityUid.$entityName
+        let $parts = query: $entityRef > 1260 > *
+        $entityRef > 1225 > $entityRef
+      `);
+
+      expect(result.bindings).toHaveLength(2);
+      expect(result.bindings[0].type).toBe('ref');
+      expect(result.bindings[1].type).toBe('query');
+      expect(result.steps).toHaveLength(1);
+    });
+
+    it('should error when both sides are wildcards', () => {
+      expect(() =>
+        parseMethodDSL(`
+          let $x = query: * > 1225 > *
+          deprecate: $x
+        `),
+      ).toThrow('wildcards on both sides');
+    });
+
+    it('should error when neither side is a wildcard', () => {
+      expect(() =>
+        parseMethodDSL(`
+          let $x = query: $a > 1225 > $b
+          deprecate: $x
+        `),
+      ).toThrow('wildcard (*) on exactly one side');
+    });
+
+    it('should error when rel_type is not numeric', () => {
+      expect(() =>
+        parseMethodDSL(`
+          let $x = query: $a > foo > *
+          deprecate: $x
+        `),
+      ).toThrow('numeric UID');
+    });
+
+    it('should error when non-wildcard side is not a $ref', () => {
+      expect(() =>
+        parseMethodDSL(`
+          let $x = query: 12345 > 1225 > *
+          deprecate: $x
+        `),
+      ).toThrow('$reference');
+    });
+
+    it('should parse query with context variable ($entityUid)', () => {
+      const result = parseMethodDSL(`
+        let $aspects = query: $entityUid > 1727 > *
+        deprecate: $aspects
+      `);
+
+      const binding = result.bindings[0] as DSLQueryBinding;
+      expect(binding.pattern.lh).toBe('$entityUid');
     });
   });
 });

@@ -4,6 +4,7 @@ import {
   MethodResult,
   DSLBinding,
   DSLFactStep,
+  QueryResultItem,
 } from '../method-runtime.types';
 import { parseMethodDSL } from './method-dsl-parser';
 
@@ -47,8 +48,9 @@ export class MethodInterpreterService {
   async execute(definition: string, ctx: MethodContext): Promise<MethodResult> {
     const parsed = parseMethodDSL(definition);
 
-    // Phase 1: Resolve all bindings
-    const refs = await this.resolveBindings(parsed.bindings, ctx);
+    // Phase 1: Resolve all bindings (scalar refs and query arrays)
+    const queryResults = new Map<string, QueryResultItem[]>();
+    const refs = await this.resolveBindings(parsed.bindings, ctx, queryResults);
 
     // Phase 2: Prepare context for fact assembly
     const collectionUid = this.resolveCollectionUid(ctx);
@@ -173,10 +175,17 @@ export class MethodInterpreterService {
     // Flush any remaining fact batch
     await flushFactBatch();
 
+    // Convert queryResults to plain object for result
+    const queryResultsObj: Record<string, QueryResultItem[]> = {};
+    for (const [key, items] of queryResults) {
+      queryResultsObj[key] = items;
+    }
+
     return {
       createdFacts,
       deletedFacts,
       entityUid: firstNewEntityUid,
+      ...(queryResults.size > 0 ? { queryResults: queryResultsObj } : {}),
     };
   }
 
@@ -209,6 +218,7 @@ export class MethodInterpreterService {
   private async resolveBindings(
     bindings: DSLBinding[],
     ctx: MethodContext,
+    queryResults: Map<string, QueryResultItem[]>,
   ): Promise<Map<string, ResolvedRef>> {
     const refs = new Map<string, ResolvedRef>();
     const params = ctx.params;
@@ -245,6 +255,8 @@ export class MethodInterpreterService {
       } else if (binding.type === 'new' || binding.type === 'findOrNew') {
         // New or find-or-create entity — temp UID assigned at parse time
         refs.set(binding.name, { uid: binding.tempUid, name: '' });
+      } else if (binding.type === 'query') {
+        // Deferred — resolved after scalar bindings are ready
       }
     }
 
@@ -299,7 +311,76 @@ export class MethodInterpreterService {
       }
     }
 
+    // Resolve query bindings (must run after scalar refs are resolved)
+    for (const binding of bindings) {
+      if (binding.type === 'query') {
+        const items = await this.executeQueryBinding(binding, ctx, refs, params);
+        queryResults.set(binding.name, items);
+      }
+    }
+
     return refs;
+  }
+
+  /**
+   * Execute a query binding against the facts table.
+   * One side of the pattern is a wildcard (*), the other is a resolved $ref or param.
+   *
+   * Returns an array of QueryResultItems — one per matching fact.
+   * The `uid` is the entity on the wildcard side; `factUid` is the fact UID.
+   */
+  private async executeQueryBinding(
+    binding: { type: 'query'; name: string; pattern: { lh: string; relUid: number; rh: string } },
+    ctx: MethodContext,
+    refs: Map<string, ResolvedRef>,
+    params: Record<string, unknown>,
+  ): Promise<QueryResultItem[]> {
+    const { lh, relUid, rh } = binding.pattern;
+    const lhIsWild = lh === '*';
+
+    // Resolve the non-wildcard side
+    const fixedRef = lhIsWild ? rh : lh;
+    let fixedUid: number;
+
+    // Try resolved refs first (from earlier let bindings), then params/context
+    const refEntry = refs.get(fixedRef);
+    if (refEntry) {
+      fixedUid = refEntry.uid;
+    } else {
+      const resolved = this.resolveVar(fixedRef, params, ctx);
+      if (typeof resolved !== 'number') {
+        throw new Error(
+          `Expected numeric UID for query pattern ref ${fixedRef}, got ${typeof resolved}: ${resolved}`,
+        );
+      }
+      fixedUid = resolved;
+    }
+
+    // Build collection scoping clause
+    const collectionClause = ctx.visibleCollections.length > 0
+      ? 'AND (collection_uid = ANY($3::bigint[]) OR collection_uid IS NULL)'
+      : '';
+    const queryParams: any[] = lhIsWild
+      ? [fixedUid, relUid] // rh is fixed
+      : [fixedUid, relUid]; // lh is fixed
+
+    if (ctx.visibleCollections.length > 0) {
+      queryParams.push(ctx.visibleCollections);
+    }
+
+    const whereField = lhIsWild ? 'rh_object_uid' : 'lh_object_uid';
+    const sql = `SELECT fact_uid, lh_object_uid, lh_object_name, rh_object_uid, rh_object_name
+      FROM facts
+      WHERE ${whereField} = $1 AND rel_type_uid = $2 ${collectionClause}`;
+
+    const rows = await ctx.graphService.execQuery(sql, queryParams);
+
+    // Map results: uid is the entity on the wildcard side
+    return rows.map((row: any) => ({
+      uid: Number(lhIsWild ? row.lh_object_uid : row.rh_object_uid),
+      name: String(lhIsWild ? row.lh_object_name : row.rh_object_name) || '',
+      factUid: Number(row.fact_uid),
+    }));
   }
 
   /**

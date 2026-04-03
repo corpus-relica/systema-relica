@@ -4,6 +4,7 @@ import {
   DSLDeprecateStep,
   DSLExecutableStep,
   DSLFactStep,
+  DSLQueryBinding,
   ParsedMethodDSL,
 } from '../method-runtime.types';
 
@@ -15,6 +16,7 @@ import {
  *   let $ref = $uid.$name?                         — optional reference (skipped if param absent)
  *   let $ref = new($nameExpr)                      — new entity binding (allocates temp UID)
  *   let $ref = findOrNew($nameExpr, relUid, $var)  — find existing or create new entity
+ *   let $ref = query: $lh > relUid > *             — query binding (graph pattern match)
  *   $lh > relUid > $rh                             — fact step (GEL-style triple)
  *   $lh > relUid > $rh [k=$ref]                    — fact step with bracket metadata
  *   deprecate: $ref                                — deprecate (delete) a fact by UID
@@ -107,6 +109,11 @@ function parseLetBinding(line: string, tempUid: number): DSLBinding {
     };
   }
 
+  // query: $lh > relUid > * form
+  if (expr.startsWith('query:')) {
+    return parseQueryBinding(name, expr, line);
+  }
+
   // $uid.$name form (optional trailing ?)
   const refMatch = expr.match(/^(\$\w+)\.(\$\w+(?:-\$\w+)*)(\?)?$/);
   if (refMatch) {
@@ -120,6 +127,57 @@ function parseLetBinding(line: string, tempUid: number): DSLBinding {
   }
 
   throw new Error(`Invalid let expression: ${line}`);
+}
+
+/**
+ * Parse a query binding expression.
+ *
+ * Form: query: $lh > relUid > *   (or query: * > relUid > $rh)
+ * Exactly one side must be a wildcard (*).
+ */
+function parseQueryBinding(name: string, expr: string, line: string): DSLQueryBinding {
+  const body = expr.slice('query:'.length).trim();
+
+  const parts = body.split('>').map((s) => s.trim());
+  if (parts.length !== 3) {
+    throw new Error(
+      `Query pattern must have exactly 3 parts (LH > REL > RH): ${line}`,
+    );
+  }
+
+  const [lh, relStr, rh] = parts;
+
+  const relUid = parseInt(relStr, 10);
+  if (isNaN(relUid)) {
+    throw new Error(`Query relation must be a numeric UID: ${relStr} in ${line}`);
+  }
+
+  const lhIsWild = lh === '*';
+  const rhIsWild = rh === '*';
+
+  if (lhIsWild && rhIsWild) {
+    throw new Error(`Query pattern cannot have wildcards on both sides: ${line}`);
+  }
+
+  if (!lhIsWild && !rhIsWild) {
+    throw new Error(
+      `Query pattern must have a wildcard (*) on exactly one side: ${line}`,
+    );
+  }
+
+  // Validate non-wildcard side is a $ref
+  const nonWild = lhIsWild ? rh : lh;
+  if (!nonWild.startsWith('$')) {
+    throw new Error(
+      `Query pattern non-wildcard side must be a $reference: ${line}`,
+    );
+  }
+
+  return {
+    type: 'query',
+    name,
+    pattern: { lh, relUid, rh },
+  };
 }
 
 /**

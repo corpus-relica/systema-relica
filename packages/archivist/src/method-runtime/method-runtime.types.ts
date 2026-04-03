@@ -3,6 +3,7 @@ import { FactService } from '../fact/fact.service';
 import { GellishBaseService } from '../gellish-base/gellish-base.service';
 import { CacheService } from '../cache/cache.service';
 import { ConceptService } from '../concept/concept.service';
+import { GraphServicePg } from '../graph/graph.service.pg';
 
 /**
  * Execution context provided to every method implementation.
@@ -13,6 +14,7 @@ export interface MethodContext {
   gellishBaseService: GellishBaseService;
   cacheService: CacheService;
   conceptService: ConceptService;
+  graphService: GraphServicePg;
   entityUid: number;
   kindUid: number;
   visibleCollections: number[];
@@ -46,11 +48,12 @@ export interface MethodDefinition {
 
 // --- DSL Intermediate Representation ---
 
-/** A let binding: reference to existing entity, new entity, or find-or-create. */
+/** A let binding: reference to existing entity, new entity, find-or-create, or query. */
 export type DSLBinding =
   | { type: 'ref'; name: string; uidVar: string; nameVar: string; optional?: boolean }
   | { type: 'new'; name: string; nameExpr: string; tempUid: number }
-  | { type: 'findOrNew'; name: string; nameExpr: string; classifyRelUid: number; classifyVar: string; tempUid: number };
+  | { type: 'findOrNew'; name: string; nameExpr: string; classifyRelUid: number; classifyVar: string; tempUid: number }
+  | DSLQueryBinding;
 
 /** A fact step: LH > REL > RH with optional bracket metadata. */
 export interface DSLFactStep {
@@ -71,6 +74,24 @@ export interface DSLDeprecateStep {
 export interface DSLDeleteStep {
   type: 'delete';
   entityRef: string; // e.g., '$entityUid'
+}
+
+/** A query binding: graph pattern match that binds an array of results. */
+export interface DSLQueryBinding {
+  type: 'query';
+  name: string;
+  pattern: {
+    lh: string;   // '$varName' or '*' (wildcard)
+    relUid: number;
+    rh: string;   // '$varName' or '*' (wildcard)
+  };
+}
+
+/** A single result item from a query binding. */
+export interface QueryResultItem {
+  uid: number;
+  name: string;
+  factUid: number;
 }
 
 /** Union of all executable DSL step types, ordered by definition line. */

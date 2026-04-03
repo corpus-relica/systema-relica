@@ -5,29 +5,53 @@ import { MethodInterpreterService } from '../method-interpreter.service';
 import { MethodContext } from '../../method-runtime.types';
 
 /**
- * Integration test for the deprecate: DSL construct.
+ * Integration tests for the method interpreter against a live PostgreSQL instance.
  *
- * Requires a running PostgreSQL instance with the `facts` table.
- * Skips gracefully if the database is unavailable.
+ * Requires running services (via scripts/start-all-services.sh):
+ *   - PostgreSQL on localhost:5432 (postgres/password)
  *
- * Tests:
- *  1. Seed a fact → invoke deprecate: $factUid → verify fact is gone via SQL
- *  2. Invoke deprecate: with non-existent fact UID → verify error thrown
+ * Uses GraphServicePg for raw SQL (seeding, querying, cleanup).
+ * Builds a MethodContext that uses the real graphService for query execution
+ * and real deleteFact via direct SQL, while using lightweight stubs for
+ * services not exercised by the tested constructs.
+ *
+ * Tests seed temporary data with high UIDs (19xx range) and clean up after.
  */
-describe('MethodInterpreterService — deprecate integration', () => {
+describe('MethodInterpreterService — live integration', () => {
   let testingModule: TestingModule;
   let graphService: GraphServicePg;
   let interpreter: MethodInterpreterService;
   let environmentReady = true;
 
+  // Use high UIDs to avoid collisions with real data
   const testSuffix = Date.now() % 1000000;
-  const testFactUid = 1980000000 + testSuffix;
-  const testEntityUid = 960000000 + testSuffix;
-  const testKindUid = 960000001 + testSuffix;
-  const testCollectionUid = 870000000 + testSuffix;
+  const TEST_ENTITY_A = 1900000001 + testSuffix;
+  const TEST_ENTITY_B = 1900000002 + testSuffix;
+  const TEST_ENTITY_C = 1900000003 + testSuffix;
+  const TEST_KIND = 1900000010 + testSuffix;
+  const TEST_COLLECTION = 1900000020 + testSuffix;
+  const TEST_COLLECTION_2 = 1900000021 + testSuffix;
+
+  // Track all seeded facts and entities for cleanup
+  const seededFactUids: number[] = [];
+  const seededEntityUids: number[] = [
+    TEST_ENTITY_A, TEST_ENTITY_B, TEST_ENTITY_C, TEST_KIND,
+  ];
+
+  let factUidCounter = 1990000000 + testSuffix;
+  const nextFactUid = () => ++factUidCounter;
 
   /** Insert a minimal fact row for testing. */
-  const seedFact = async (factUid: number) => {
+  const seedFact = async (opts: {
+    factUid: number;
+    lhUid: number;
+    lhName: string;
+    relTypeUid: number;
+    relTypeName: string;
+    rhUid: number;
+    rhName: string;
+    collectionUid: number;
+  }) => {
     await graphService.execQuery(
       `INSERT INTO facts (
         fact_uid, lh_object_uid, lh_object_name,
@@ -41,14 +65,15 @@ describe('MethodInterpreterService — deprecate integration', () => {
       )
       ON CONFLICT (fact_uid) DO NOTHING`,
       [
-        factUid,
-        testEntityUid, 'Integration Test Entity',
-        1225, 'is classified as a',
-        testKindUid, 'Integration Test Kind',
-        testCollectionUid, 'Integration Test Collection',
+        opts.factUid,
+        opts.lhUid, opts.lhName,
+        opts.relTypeUid, opts.relTypeName,
+        opts.rhUid, opts.rhName,
+        opts.collectionUid, 'Test Collection',
         910066, 'English',
       ],
     );
+    seededFactUids.push(opts.factUid);
   };
 
   /** Check if a fact exists by UID. */
@@ -61,10 +86,13 @@ describe('MethodInterpreterService — deprecate integration', () => {
   };
 
   /**
-   * Build a MethodContext with a real deleteFact that hits PostgreSQL,
-   * but mock everything else the interpreter needs.
+   * Build a MethodContext with a real graphService (for query execution)
+   * and a real deleteFact (via SQL). Other services are stubbed.
    */
-  const buildContext = (params: Record<string, unknown>): MethodContext => {
+  const buildContext = (
+    params: Record<string, unknown>,
+    visibleCollections: number[] = [TEST_COLLECTION],
+  ): MethodContext => {
     // Real deleteFact: executes actual SQL DELETE
     const realDeleteFact = async (uid: number) => {
       const exists = await factExists(uid);
@@ -90,9 +118,10 @@ describe('MethodInterpreterService — deprecate integration', () => {
         deleteEntity: jest.fn().mockResolvedValue({ result: 'success', deletedFacts: [] }),
       } as any,
       cacheService: {} as any,
-      entityUid: testEntityUid,
-      kindUid: testKindUid,
-      visibleCollections: [testCollectionUid],
+      graphService: graphService as any,
+      entityUid: TEST_ENTITY_A,
+      kindUid: TEST_KIND,
+      visibleCollections,
       defaultCollectionId: undefined,
       collectionUid: undefined,
       params,
@@ -113,63 +142,288 @@ describe('MethodInterpreterService — deprecate integration', () => {
     } catch (error) {
       environmentReady = false;
       console.warn(
-        'Skipping deprecate integration test: PostgreSQL unavailable.',
+        'Skipping integration tests: PostgreSQL unavailable.',
         error.message,
       );
     }
-  });
+  }, 15000);
 
   afterAll(async () => {
-    // Clean up any leftover test facts
     if (environmentReady) {
-      try {
-        await graphService.execQuery(
-          'DELETE FROM facts WHERE fact_uid = $1',
-          [testFactUid],
-        );
-      } catch {
-        // Ignore cleanup errors
+      // Clean up all seeded facts
+      for (const uid of seededFactUids) {
+        try {
+          await graphService.execQuery('DELETE FROM facts WHERE fact_uid = $1', [uid]);
+        } catch { /* ignore */ }
+      }
+      // Clean up any facts involving test entities
+      for (const uid of seededEntityUids) {
+        try {
+          await graphService.execQuery(
+            'DELETE FROM facts WHERE lh_object_uid = $1 OR rh_object_uid = $1',
+            [uid],
+          );
+        } catch { /* ignore */ }
       }
     }
     if (testingModule) {
       await testingModule.close();
     }
+  }, 15000);
+
+  // =====================================================================
+  // Deprecate integration
+  // =====================================================================
+
+  describe('deprecate integration', () => {
+    it('should deprecate (delete) a seeded fact via the DSL', async () => {
+      if (!environmentReady) return;
+
+      const testFactUid = nextFactUid();
+      await seedFact({
+        factUid: testFactUid,
+        lhUid: TEST_ENTITY_A, lhName: 'Test Entity A',
+        relTypeUid: 1225, relTypeName: 'is classified as a',
+        rhUid: TEST_KIND, rhName: 'Test Kind',
+        collectionUid: TEST_COLLECTION,
+      });
+      expect(await factExists(testFactUid)).toBe(true);
+
+      const definition = 'deprecate: $factUid';
+      const ctx = buildContext({ factUid: testFactUid });
+
+      const result = await interpreter.execute(definition, ctx);
+
+      expect(result.deletedFacts).toEqual([testFactUid]);
+      expect(result.createdFacts).toEqual([]);
+      expect(await factExists(testFactUid)).toBe(false);
+    });
+
+    it('should throw when deprecating a non-existent fact UID', async () => {
+      if (!environmentReady) return;
+
+      const nonExistentUid = 1999999999;
+      expect(await factExists(nonExistentUid)).toBe(false);
+
+      const definition = 'deprecate: $factUid';
+      const ctx = buildContext({ factUid: nonExistentUid });
+
+      await expect(
+        interpreter.execute(definition, ctx),
+      ).rejects.toThrow(/not found for deprecation/);
+    });
   });
 
-  it('should deprecate (delete) a seeded fact via the DSL', async () => {
-    if (!environmentReady) return;
+  // =====================================================================
+  // Query integration — live PostgreSQL
+  // =====================================================================
 
-    // Seed a fact
-    await seedFact(testFactUid);
-    expect(await factExists(testFactUid)).toBe(true);
+  describe('query integration', () => {
+    let queryFactA: number;
+    let queryFactB: number;
+    let queryFactC: number;
 
-    // Execute a deprecate-only method
-    const definition = 'deprecate: $factUid';
-    const ctx = buildContext({ factUid: testFactUid });
+    beforeAll(async () => {
+      if (!environmentReady) return;
 
-    const result = await interpreter.execute(definition, ctx);
+      // Seed:
+      //   Entity A --1260 (has as part)--> Entity B   (in TEST_COLLECTION)
+      //   Entity A --1260 (has as part)--> Entity C   (in TEST_COLLECTION)
+      //   Entity A --1225 (classified as)--> Test Kind (in TEST_COLLECTION_2)
+      queryFactA = nextFactUid();
+      queryFactB = nextFactUid();
+      queryFactC = nextFactUid();
 
-    // Verify: deletedFacts populated
-    expect(result.deletedFacts).toEqual([testFactUid]);
-    expect(result.createdFacts).toEqual([]);
+      await seedFact({
+        factUid: queryFactA,
+        lhUid: TEST_ENTITY_A, lhName: 'Test Entity A',
+        relTypeUid: 1260, relTypeName: 'has as part',
+        rhUid: TEST_ENTITY_B, rhName: 'Test Entity B',
+        collectionUid: TEST_COLLECTION,
+      });
+      await seedFact({
+        factUid: queryFactB,
+        lhUid: TEST_ENTITY_A, lhName: 'Test Entity A',
+        relTypeUid: 1260, relTypeName: 'has as part',
+        rhUid: TEST_ENTITY_C, rhName: 'Test Entity C',
+        collectionUid: TEST_COLLECTION,
+      });
+      await seedFact({
+        factUid: queryFactC,
+        lhUid: TEST_ENTITY_A, lhName: 'Test Entity A',
+        relTypeUid: 1225, relTypeName: 'is classified as a',
+        rhUid: TEST_KIND, rhName: 'Test Kind',
+        collectionUid: TEST_COLLECTION_2,
+      });
+    });
 
-    // Verify: fact is actually gone from PostgreSQL
-    expect(await factExists(testFactUid)).toBe(false);
-  });
+    it('should query facts with rh wildcard and bind matching entity UIDs', async () => {
+      if (!environmentReady) return;
 
-  it('should throw when deprecating a non-existent fact UID', async () => {
-    if (!environmentReady) return;
+      // "Find all parts of Entity A": Entity A > 1260 > *
+      const definition = [
+        'let $entityRef = $entityUid.$entityName',
+        'let $parts = query: $entityRef > 1260 > *',
+        'deprecate: $dummyFact',
+      ].join('\n');
 
-    const nonExistentUid = testFactUid + 999;
+      const sacrificialFact = nextFactUid();
+      await seedFact({
+        factUid: sacrificialFact,
+        lhUid: TEST_ENTITY_A, lhName: 'Test Entity A',
+        relTypeUid: 5000, relTypeName: 'test relation',
+        rhUid: TEST_ENTITY_B, rhName: 'Test Entity B',
+        collectionUid: TEST_COLLECTION,
+      });
 
-    // Ensure fact does NOT exist
-    expect(await factExists(nonExistentUid)).toBe(false);
+      const ctx = buildContext({
+        entityUid: TEST_ENTITY_A,
+        entityName: 'Test Entity A',
+        dummyFact: sacrificialFact,
+      });
 
-    const definition = 'deprecate: $factUid';
-    const ctx = buildContext({ factUid: nonExistentUid });
+      const result = await interpreter.execute(definition, ctx);
 
-    await expect(
-      interpreter.execute(definition, ctx),
-    ).rejects.toThrow(`Fact ${nonExistentUid} not found for deprecation`);
+      // Verify query results contain Entity B and Entity C
+      expect(result.queryResults).toBeDefined();
+      const parts = (result.queryResults as any)['$parts'];
+      expect(parts).toHaveLength(2);
+
+      const partUids = parts.map((p: any) => p.uid).sort();
+      expect(partUids).toEqual([TEST_ENTITY_B, TEST_ENTITY_C].sort());
+
+      // Each item should have a factUid
+      const factUids = parts.map((p: any) => p.factUid).sort();
+      expect(factUids).toEqual([queryFactA, queryFactB].sort());
+
+      // Each item should have a name
+      for (const part of parts) {
+        expect(part.name).toBeTruthy();
+      }
+    });
+
+    it('should query facts with lh wildcard and bind matching entity UIDs', async () => {
+      if (!environmentReady) return;
+
+      // "Find all entities that have Entity B as a part": * > 1260 > Entity B
+      const sacrificialFact = nextFactUid();
+      await seedFact({
+        factUid: sacrificialFact,
+        lhUid: TEST_ENTITY_A, lhName: 'Test Entity A',
+        relTypeUid: 5001, relTypeName: 'test relation 2',
+        rhUid: TEST_ENTITY_B, rhName: 'Test Entity B',
+        collectionUid: TEST_COLLECTION,
+      });
+
+      const definition = [
+        'let $parents = query: * > 1260 > $targetUid',
+        'deprecate: $dummyFact',
+      ].join('\n');
+
+      const ctx = buildContext({
+        targetUid: TEST_ENTITY_B,
+        dummyFact: sacrificialFact,
+      });
+
+      const result = await interpreter.execute(definition, ctx);
+
+      const parents = (result.queryResults as any)['$parents'];
+      expect(parents.length).toBeGreaterThanOrEqual(1);
+
+      // Entity A should appear (it has Entity B as part)
+      const parentUids = parents.map((p: any) => p.uid);
+      expect(parentUids).toContain(TEST_ENTITY_A);
+    });
+
+    it('should return empty array when query matches no facts', async () => {
+      if (!environmentReady) return;
+
+      const sacrificialFact = nextFactUid();
+      await seedFact({
+        factUid: sacrificialFact,
+        lhUid: TEST_ENTITY_A, lhName: 'Test Entity A',
+        relTypeUid: 5002, relTypeName: 'test relation 3',
+        rhUid: TEST_ENTITY_B, rhName: 'Test Entity B',
+        collectionUid: TEST_COLLECTION,
+      });
+
+      // Query with a relation type that has no matching facts
+      const definition = [
+        'let $results = query: $entityUid > 99999 > *',
+        'deprecate: $dummyFact',
+      ].join('\n');
+
+      const ctx = buildContext({
+        entityUid: TEST_ENTITY_A,
+        dummyFact: sacrificialFact,
+      });
+
+      const result = await interpreter.execute(definition, ctx);
+
+      const results = (result.queryResults as any)['$results'];
+      expect(results).toEqual([]);
+    });
+
+    it('should respect collection scoping — exclude facts in non-visible collections', async () => {
+      if (!environmentReady) return;
+
+      // queryFactC: Entity A --1225--> Test Kind is in TEST_COLLECTION_2
+      // With only TEST_COLLECTION visible, the 1225 fact should be excluded
+      const sacrificialFact = nextFactUid();
+      await seedFact({
+        factUid: sacrificialFact,
+        lhUid: TEST_ENTITY_A, lhName: 'Test Entity A',
+        relTypeUid: 5003, relTypeName: 'test relation 4',
+        rhUid: TEST_ENTITY_B, rhName: 'Test Entity B',
+        collectionUid: TEST_COLLECTION,
+      });
+
+      const definition = [
+        'let $kinds = query: $entityUid > 1225 > *',
+        'deprecate: $dummyFact',
+      ].join('\n');
+
+      // Only TEST_COLLECTION visible — 1225 fact in TEST_COLLECTION_2 excluded
+      const ctx = buildContext(
+        { entityUid: TEST_ENTITY_A, dummyFact: sacrificialFact },
+        [TEST_COLLECTION],
+      );
+
+      const result = await interpreter.execute(definition, ctx);
+      const kinds = (result.queryResults as any)['$kinds'];
+
+      const kindUids = kinds.map((k: any) => k.uid);
+      expect(kindUids).not.toContain(TEST_KIND);
+    });
+
+    it('should include facts when their collection is in visibleCollections', async () => {
+      if (!environmentReady) return;
+
+      const sacrificialFact = nextFactUid();
+      await seedFact({
+        factUid: sacrificialFact,
+        lhUid: TEST_ENTITY_A, lhName: 'Test Entity A',
+        relTypeUid: 5004, relTypeName: 'test relation 5',
+        rhUid: TEST_ENTITY_B, rhName: 'Test Entity B',
+        collectionUid: TEST_COLLECTION,
+      });
+
+      const definition = [
+        'let $kinds = query: $entityUid > 1225 > *',
+        'deprecate: $dummyFact',
+      ].join('\n');
+
+      // Both collections visible — 1225 fact should appear
+      const ctx = buildContext(
+        { entityUid: TEST_ENTITY_A, dummyFact: sacrificialFact },
+        [TEST_COLLECTION, TEST_COLLECTION_2],
+      );
+
+      const result = await interpreter.execute(definition, ctx);
+      const kinds = (result.queryResults as any)['$kinds'];
+
+      const kindUids = kinds.map((k: any) => k.uid);
+      expect(kindUids).toContain(TEST_KIND);
+    });
   });
 });
