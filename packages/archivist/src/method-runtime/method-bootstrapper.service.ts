@@ -10,6 +10,10 @@ import {
   addParticipantMethod,
   createKindMethods,
   createMethod,
+  disconnectMethod,
+  removePartMethod,
+  takeOutMethod,
+  removeParticipantMethod,
 } from './methods';
 
 /**
@@ -36,6 +40,10 @@ export class MethodBootstrapper implements OnModuleInit {
       this.registry.register(method);
     }
     this.registry.register(createMethod);
+    this.registry.register(disconnectMethod);
+    this.registry.register(removePartMethod);
+    this.registry.register(takeOutMethod);
+    this.registry.register(removeParticipantMethod);
 
     this.logger.log('Method registration complete');
   }

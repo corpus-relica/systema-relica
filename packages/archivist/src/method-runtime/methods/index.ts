@@ -7,3 +7,7 @@ export { locateMethod } from './locate.method';
 export { addParticipantMethod } from './add-participant.method';
 export { createKindMethods } from './create-kind.method';
 export { createMethod } from './create.method';
+export { disconnectMethod } from './disconnect.method';
+export { removePartMethod } from './remove-part.method';
+export { takeOutMethod } from './take-out.method';
+export { removeParticipantMethod } from './remove-participant.method';
