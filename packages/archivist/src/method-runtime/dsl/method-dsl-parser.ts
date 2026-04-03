@@ -1,6 +1,8 @@
 import {
   DSLBinding,
-  DSLStep,
+  DSLDeprecateStep,
+  DSLExecutableStep,
+  DSLFactStep,
   ParsedMethodDSL,
 } from '../method-runtime.types';
 
@@ -14,6 +16,7 @@ import {
  *   let $ref = findOrNew($nameExpr, relUid, $var)  — find existing or create new entity
  *   $lh > relUid > $rh                             — fact step (GEL-style triple)
  *   $lh > relUid > $rh [k=$ref]                    — fact step with bracket metadata
+ *   deprecate: $ref                                — deprecate (delete) a fact by UID
  *
  * Example:
  *   let $aspect = new($entityName-$aspectKindName)
@@ -24,7 +27,7 @@ import {
  */
 export function parseMethodDSL(definition: string): ParsedMethodDSL {
   const bindings: DSLBinding[] = [];
-  const steps: DSLStep[] = [];
+  const steps: DSLExecutableStep[] = [];
   let nextTempUid = 1;
 
   const lines = definition
@@ -38,13 +41,15 @@ export function parseMethodDSL(definition: string): ParsedMethodDSL {
       if (line.includes('new(') || line.includes('findOrNew(')) {
         nextTempUid++;
       }
+    } else if (line.startsWith('deprecate:')) {
+      steps.push(parseDeprecateStep(line));
     } else {
       steps.push(parseFactStep(line));
     }
   }
 
   if (steps.length === 0) {
-    throw new Error('Method DSL must contain at least one fact step');
+    throw new Error('Method DSL must contain at least one step');
   }
 
   return { bindings, steps };
@@ -114,11 +119,33 @@ function parseLetBinding(line: string, tempUid: number): DSLBinding {
 }
 
 /**
+ * Parse a deprecate step line.
+ *
+ * Form: deprecate: $ref
+ */
+function parseDeprecateStep(line: string): DSLDeprecateStep {
+  // Strip "deprecate:" prefix
+  const ref = line.slice('deprecate:'.length).trim();
+
+  if (!ref) {
+    throw new Error(`Deprecate step requires a $reference: ${line}`);
+  }
+
+  if (!ref.startsWith('$')) {
+    throw new Error(
+      `Deprecate reference must start with $: ${line}`,
+    );
+  }
+
+  return { type: 'deprecate', factRef: ref };
+}
+
+/**
  * Parse a fact step line.
  *
  * Form: $lh > relUid > $rh [key=$ref, key2=$ref2]
  */
-function parseFactStep(line: string): DSLStep {
+function parseFactStep(line: string): DSLFactStep {
   // Split off bracket metadata if present
   let factPart = line;
   const metadata: Record<string, string> = {};
@@ -159,5 +186,5 @@ function parseFactStep(line: string): DSLStep {
     );
   }
 
-  return { lhRef, relUid, rhRef, metadata };
+  return { type: 'fact', lhRef, relUid, rhRef, metadata };
 }

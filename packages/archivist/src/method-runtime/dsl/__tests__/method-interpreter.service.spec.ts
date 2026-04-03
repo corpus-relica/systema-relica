@@ -63,9 +63,14 @@ describe('MethodInterpreterService', () => {
 
     const mockFindEntityByClassificationAndName = jest.fn().mockResolvedValue(undefined);
 
+    const mockDeleteFact = jest.fn().mockImplementation(async (uid: number) => {
+      return { result: 'success', uid, deletedFact: { fact_uid: uid } };
+    });
+
     mockCtx = {
       factService: {
         submitBinaryFacts: mockSubmitBinaryFacts,
+        deleteFact: mockDeleteFact,
       } as any,
       gellishBaseService: {
         getNames: mockGetNames,
@@ -658,6 +663,137 @@ $entityRef > 1727 > $aspect
       for (const fact of submittedFacts) {
         expect(fact.collection_uid).toBe(0);
       }
+    });
+  });
+
+  describe('deprecate steps', () => {
+    it('should call deleteFact and populate deletedFacts', async () => {
+      const definition = `
+deprecate: $factUid
+      `.trim();
+
+      mockCtx.params = { factUid: 9001 };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(mockCtx.factService.deleteFact).toHaveBeenCalledWith(9001);
+      expect(result.deletedFacts).toEqual([9001]);
+      expect(result.createdFacts).toEqual([]);
+    });
+
+    it('should throw when fact not found (deleteFact returns false)', async () => {
+      const definition = `
+deprecate: $factUid
+      `.trim();
+
+      (mockCtx.factService.deleteFact as jest.Mock).mockResolvedValueOnce(false);
+      mockCtx.params = { factUid: 99999 };
+
+      await expect(
+        interpreter.execute(definition, mockCtx),
+      ).rejects.toThrow('Fact 99999 not found for deprecation');
+    });
+
+    it('should resolve $factRef from params', async () => {
+      const definition = `
+deprecate: $myFactId
+      `.trim();
+
+      mockCtx.params = { myFactId: 42 };
+
+      await interpreter.execute(definition, mockCtx);
+
+      expect(mockCtx.factService.deleteFact).toHaveBeenCalledWith(42);
+    });
+
+    it('should throw when factRef param is not a number', async () => {
+      const definition = `
+deprecate: $factUid
+      `.trim();
+
+      mockCtx.params = { factUid: 'not-a-number' };
+
+      await expect(
+        interpreter.execute(definition, mockCtx),
+      ).rejects.toThrow('Expected numeric fact UID');
+    });
+
+    it('should throw when factRef param is missing', async () => {
+      const definition = `
+deprecate: $factUid
+      `.trim();
+
+      mockCtx.params = {};
+
+      await expect(
+        interpreter.execute(definition, mockCtx),
+      ).rejects.toThrow('Expected numeric fact UID');
+    });
+
+    it('should handle multiple deprecate steps', async () => {
+      const definition = `
+deprecate: $fact1
+deprecate: $fact2
+      `.trim();
+
+      mockCtx.params = { fact1: 9001, fact2: 9002 };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(mockCtx.factService.deleteFact).toHaveBeenCalledTimes(2);
+      expect(mockCtx.factService.deleteFact).toHaveBeenCalledWith(9001);
+      expect(mockCtx.factService.deleteFact).toHaveBeenCalledWith(9002);
+      expect(result.deletedFacts).toEqual([9001, 9002]);
+    });
+
+    it('should handle mixed create and deprecate — both populated', async () => {
+      const definition = `
+let $ref = $entityUid.$entityName
+let $kindRef = $kindUid.$kindName
+$ref > 1225 > $kindRef
+deprecate: $oldFact
+      `.trim();
+
+      mockCtx.params = {
+        kindUid: 100002,
+        oldFact: 8888,
+      };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(result.createdFacts).toHaveLength(1);
+      expect(result.deletedFacts).toEqual([8888]);
+    });
+
+    it('should execute steps in definition order (create, deprecate, create)', async () => {
+      const definition = `
+let $ref = $entityUid.$entityName
+let $kindRef = $kindUid.$kindName
+$ref > 1225 > $kindRef
+deprecate: $oldFact
+$ref > 1727 > $kindRef
+      `.trim();
+
+      mockCtx.params = {
+        kindUid: 100002,
+        oldFact: 8888,
+      };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      // Two batches of fact creation (split by deprecate step)
+      expect(mockCtx.factService.submitBinaryFacts).toHaveBeenCalledTimes(2);
+      // First batch: 1 fact, second batch: 1 fact
+      const firstBatch = (mockCtx.factService.submitBinaryFacts as jest.Mock).mock.calls[0][0];
+      const secondBatch = (mockCtx.factService.submitBinaryFacts as jest.Mock).mock.calls[1][0];
+      expect(firstBatch).toHaveLength(1);
+      expect(secondBatch).toHaveLength(1);
+      expect(firstBatch[0].rel_type_uid).toBe(1225);
+      expect(secondBatch[0].rel_type_uid).toBe(1727);
+
+      // Deprecate happened between the two batches
+      expect(result.createdFacts).toHaveLength(2);
+      expect(result.deletedFacts).toEqual([8888]);
     });
   });
 

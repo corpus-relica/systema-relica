@@ -3,6 +3,7 @@ import {
   MethodContext,
   MethodResult,
   DSLBinding,
+  DSLFactStep,
 } from '../method-runtime.types';
 import { parseMethodDSL } from './method-dsl-parser';
 
@@ -31,11 +32,12 @@ interface ResolvedRef {
  * Generic interpreter for method DSL definitions.
  *
  * Execution flow:
- *   1. Parse DSL → bindings + steps
+ *   1. Parse DSL → bindings + steps (unified, definition-ordered)
  *   2. Resolve bindings: lookup missing names via getNames(), assign temp UIDs
- *   3. Assemble all fact objects with temp UIDs intact
- *   4. Submit as single batch via submitBinaryFacts (handles temp UID resolution)
- *   5. Return created fact UIDs and first new entity UID
+ *   3. Walk steps in definition order:
+ *      - Fact steps: batch consecutive facts, submit together
+ *      - Deprecate steps: flush pending batch, then delete the fact
+ *   4. Return created and deleted fact UIDs
  */
 @Injectable()
 export class MethodInterpreterService {
@@ -47,11 +49,12 @@ export class MethodInterpreterService {
     // Phase 1: Resolve all bindings
     const refs = await this.resolveBindings(parsed.bindings, ctx);
 
-    // Phase 2: Assemble all facts with temp UIDs (batch resolves them consistently)
+    // Phase 2: Prepare context for fact assembly
     const collectionUid = this.resolveCollectionUid(ctx);
 
-    // Resolve all relation names in parallel
-    const uniqueRelUids = [...new Set(parsed.steps.map((s) => s.relUid))];
+    // Resolve all relation names in parallel (only for fact steps)
+    const factSteps = parsed.steps.filter((s): s is DSLFactStep => s.type === 'fact');
+    const uniqueRelUids = [...new Set(factSteps.map((s) => s.relUid))];
     const relNameResults = await Promise.all(
       uniqueRelUids.map((uid) => ctx.gellishBaseService.getNames(uid)),
     );
@@ -60,60 +63,93 @@ export class MethodInterpreterService {
       relNameMap.set(uid, relNameResults[i]?.[0] ?? '');
     });
 
-    const facts: Record<string, any>[] = [];
+    // Phase 3: Walk steps in definition order
+    const createdFacts: number[] = [];
+    const deletedFacts: number[] = [];
+    let firstNewEntityUid: number | undefined;
+    let pendingFacts: Record<string, any>[] = [];
 
-    for (const step of parsed.steps) {
-      const lh = this.resolveStepRef(step.lhRef, refs);
-      const rh = this.resolveStepRef(step.rhRef, refs);
+    /** Flush pending fact batch via submitBinaryFacts. */
+    const flushFactBatch = async () => {
+      if (pendingFacts.length === 0) return;
 
-      // Build fact object with temp UIDs intact — batch handles resolution
-      const fact: Record<string, any> = {
-        lh_object_uid: lh.uid,
-        lh_object_name: lh.name,
-        rel_type_uid: step.relUid,
-        rel_type_name: relNameMap.get(step.relUid) ?? '',
-        rh_object_uid: rh.uid,
-        rh_object_name: rh.name,
-        collection_uid: collectionUid,
-      };
+      const result = await ctx.factService.submitBinaryFacts(pendingFacts);
+      const returnedFacts = result.facts;
 
-      // Expand bracket metadata
-      for (const [key, refName] of Object.entries(step.metadata)) {
-        const pairDef = PAIR_METADATA_KEYS[key];
-        if (pairDef) {
-          const metaRef = refs.get(refName);
-          if (metaRef) {
-            fact[pairDef.uidField] = metaRef.uid;
-            fact[pairDef.nameField] = metaRef.name;
-          }
+      // Note: pg returns bigint columns as strings — coerce to numbers
+      for (const f of returnedFacts) {
+        createdFacts.push(Number(f.fact_uid));
+      }
+
+      // Capture first new entity UID from the first batch that contains one
+      if (firstNewEntityUid === undefined) {
+        const firstNewBinding = parsed.bindings.find((b) => b.type === 'new');
+        if (firstNewBinding && firstNewBinding.type === 'new' && returnedFacts[0]) {
+          firstNewEntityUid = Number(returnedFacts[0].lh_object_uid);
         }
       }
 
-      facts.push(fact);
-    }
+      pendingFacts = [];
+    };
 
-    // Phase 3: Submit all facts as a single batch
-    const result = await ctx.factService.submitBinaryFacts(facts);
-    const returnedFacts = result.facts;
+    for (const step of parsed.steps) {
+      if (step.type === 'fact') {
+        // Assemble fact object with temp UIDs intact — batch handles resolution
+        const lh = this.resolveStepRef(step.lhRef, refs);
+        const rh = this.resolveStepRef(step.rhRef, refs);
 
-    // Extract created fact UIDs and find the first new entity UID
-    // Note: pg returns bigint columns as strings — coerce to numbers
-    const createdFacts = returnedFacts.map((f: any) => Number(f.fact_uid));
+        const fact: Record<string, any> = {
+          lh_object_uid: lh.uid,
+          lh_object_name: lh.name,
+          rel_type_uid: step.relUid,
+          rel_type_name: relNameMap.get(step.relUid) ?? '',
+          rh_object_uid: rh.uid,
+          rh_object_name: rh.name,
+          collection_uid: collectionUid,
+        };
 
-    // First new entity is from the first new() binding's temp UID
-    let firstNewEntityUid: number | undefined;
-    const firstNewBinding = parsed.bindings.find((b) => b.type === 'new');
-    if (firstNewBinding && firstNewBinding.type === 'new') {
-      // Find the first returned fact where the original temp UID was used
-      // The batch resolves temp UIDs, so the returned fact has the real UID
-      const firstFactWithNew = returnedFacts[0];
-      if (firstFactWithNew) {
-        firstNewEntityUid = Number(firstFactWithNew.lh_object_uid);
+        // Expand bracket metadata
+        for (const [key, refName] of Object.entries(step.metadata)) {
+          const pairDef = PAIR_METADATA_KEYS[key];
+          if (pairDef) {
+            const metaRef = refs.get(refName);
+            if (metaRef) {
+              fact[pairDef.uidField] = metaRef.uid;
+              fact[pairDef.nameField] = metaRef.name;
+            }
+          }
+        }
+
+        pendingFacts.push(fact);
+      } else if (step.type === 'deprecate') {
+        // Flush any pending fact batch before deprecating
+        await flushFactBatch();
+
+        // Resolve the fact UID from params
+        const factUid = this.resolveVar(step.factRef, ctx.params, ctx);
+        if (typeof factUid !== 'number') {
+          throw new Error(
+            `Expected numeric fact UID for ${step.factRef}, got ${typeof factUid}: ${factUid}`,
+          );
+        }
+
+        const deleteResult = await ctx.factService.deleteFact(factUid);
+        if (deleteResult === false) {
+          throw new Error(
+            `Fact ${factUid} not found for deprecation (ref: ${step.factRef})`,
+          );
+        }
+
+        deletedFacts.push(factUid);
       }
     }
 
+    // Flush any remaining fact batch
+    await flushFactBatch();
+
     return {
       createdFacts,
+      deletedFacts,
       entityUid: firstNewEntityUid,
     };
   }

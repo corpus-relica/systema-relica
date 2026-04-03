@@ -1,4 +1,5 @@
 import { parseMethodDSL } from '../method-dsl-parser';
+import { DSLFactStep } from '../../method-runtime.types';
 
 describe('parseMethodDSL', () => {
   describe('let bindings', () => {
@@ -62,7 +63,7 @@ describe('parseMethodDSL', () => {
   });
 
   describe('fact steps', () => {
-    it('should parse a basic fact step', () => {
+    it('should parse a basic fact step with type "fact"', () => {
       const result = parseMethodDSL(`
         let $lh = $lhUid.$lhName
         $lh > 1225 > $lh
@@ -70,6 +71,7 @@ describe('parseMethodDSL', () => {
 
       expect(result.steps).toHaveLength(1);
       expect(result.steps[0]).toEqual({
+        type: 'fact',
         lhRef: '$lh',
         relUid: 1225,
         rhRef: '$lh',
@@ -84,7 +86,11 @@ describe('parseMethodDSL', () => {
         $lh > 5025 > $rh [uom=$uomRef]
       `);
 
-      expect(result.steps[0].metadata).toEqual({ uom: '$uomRef' });
+      const step = result.steps[0];
+      expect(step.type).toBe('fact');
+      if (step.type === 'fact') {
+        expect(step.metadata).toEqual({ uom: '$uomRef' });
+      }
     });
 
     it('should parse multiple bracket metadata keys', () => {
@@ -94,10 +100,14 @@ describe('parseMethodDSL', () => {
         $lh > 5025 > $rh [uom=$uomRef, lhRole=$roleRef]
       `);
 
-      expect(result.steps[0].metadata).toEqual({
-        uom: '$uomRef',
-        lhRole: '$roleRef',
-      });
+      const step = result.steps[0];
+      expect(step.type).toBe('fact');
+      if (step.type === 'fact') {
+        expect(step.metadata).toEqual({
+          uom: '$uomRef',
+          lhRole: '$roleRef',
+        });
+      }
     });
   });
 
@@ -115,9 +125,11 @@ describe('parseMethodDSL', () => {
 
       expect(result.bindings).toHaveLength(4);
       expect(result.steps).toHaveLength(3);
-      expect(result.steps[0].relUid).toBe(1225);
-      expect(result.steps[1].relUid).toBe(5020);
-      expect(result.steps[2].relUid).toBe(1727);
+      expect(result.steps.every((s) => s.type === 'fact')).toBe(true);
+      const factSteps = result.steps.filter((s): s is DSLFactStep => s.type === 'fact');
+      expect(factSteps[0].relUid).toBe(1225);
+      expect(factSteps[1].relUid).toBe(5020);
+      expect(factSteps[2].relUid).toBe(1727);
     });
 
     it('should parse addQuantitativeAspect definition', () => {
@@ -136,14 +148,97 @@ describe('parseMethodDSL', () => {
 
       expect(result.bindings).toHaveLength(6);
       expect(result.steps).toHaveLength(4);
-      expect(result.steps[2].metadata).toEqual({ uom: '$uomRef' });
+      const factSteps = result.steps.filter((s): s is DSLFactStep => s.type === 'fact');
+      expect(factSteps[2].metadata).toEqual({ uom: '$uomRef' });
+    });
+  });
+
+  describe('deprecate steps', () => {
+    it('should parse a deprecate step', () => {
+      const result = parseMethodDSL(`
+        deprecate: $factUid
+      `);
+
+      expect(result.steps).toHaveLength(1);
+      expect(result.steps[0]).toEqual({
+        type: 'deprecate',
+        factRef: '$factUid',
+      });
+    });
+
+    it('should parse multiple deprecate steps', () => {
+      const result = parseMethodDSL(`
+        deprecate: $fact1
+        deprecate: $fact2
+      `);
+
+      expect(result.steps).toHaveLength(2);
+      expect(result.steps[0]).toEqual({ type: 'deprecate', factRef: '$fact1' });
+      expect(result.steps[1]).toEqual({ type: 'deprecate', factRef: '$fact2' });
+    });
+
+    it('should parse mixed fact and deprecate steps in definition order', () => {
+      const result = parseMethodDSL(`
+        let $ref = $uid.$name
+        $ref > 1225 > $ref
+        deprecate: $oldFact
+        $ref > 1727 > $ref
+      `);
+
+      expect(result.steps).toHaveLength(3);
+      expect(result.steps[0].type).toBe('fact');
+      expect(result.steps[1].type).toBe('deprecate');
+      expect(result.steps[2].type).toBe('fact');
+    });
+
+    it('should preserve definition order: fact, deprecate, fact', () => {
+      const result = parseMethodDSL(`
+        let $ref = $uid.$name
+        $ref > 1225 > $ref
+        deprecate: $oldFact
+        $ref > 5020 > $ref
+      `);
+
+      expect(result.steps).toHaveLength(3);
+      // Verify exact order and types
+      const step0 = result.steps[0];
+      expect(step0.type).toBe('fact');
+      if (step0.type === 'fact') expect(step0.relUid).toBe(1225);
+
+      expect(result.steps[1]).toEqual({ type: 'deprecate', factRef: '$oldFact' });
+
+      const step2 = result.steps[2];
+      expect(step2.type).toBe('fact');
+      if (step2.type === 'fact') expect(step2.relUid).toBe(5020);
+    });
+
+    it('should parse deprecate-only method (no fact steps)', () => {
+      const result = parseMethodDSL(`
+        deprecate: $factUid
+      `);
+
+      expect(result.bindings).toHaveLength(0);
+      expect(result.steps).toHaveLength(1);
+      expect(result.steps[0].type).toBe('deprecate');
+    });
+
+    it('should throw on deprecate without $ref', () => {
+      expect(() =>
+        parseMethodDSL('deprecate:'),
+      ).toThrow('requires a $reference');
+    });
+
+    it('should throw on deprecate with non-$ref', () => {
+      expect(() =>
+        parseMethodDSL('deprecate: 12345'),
+      ).toThrow('must start with $');
     });
   });
 
   describe('error handling', () => {
     it('should throw on empty definition (no steps)', () => {
       expect(() => parseMethodDSL('let $x = $y.$z')).toThrow(
-        'at least one fact step',
+        'at least one step',
       );
     });
 

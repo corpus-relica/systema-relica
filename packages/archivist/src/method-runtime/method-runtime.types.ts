@@ -51,15 +51,30 @@ export type DSLBinding =
   | { type: 'findOrNew'; name: string; nameExpr: string; classifyRelUid: number; classifyVar: string; tempUid: number };
 
 /** A fact step: LH > REL > RH with optional bracket metadata. */
-export interface DSLStep {
+export interface DSLFactStep {
+  type: 'fact';
   lhRef: string;
   relUid: number;
   rhRef: string;
   metadata: Record<string, string>; // e.g., { uom: '$uomRef' }
 }
 
+/** A deprecate step: delete a fact by its UID reference. */
+export interface DSLDeprecateStep {
+  type: 'deprecate';
+  factRef: string; // e.g., '$factUid'
+}
+
+/** Union of all executable DSL step types, ordered by definition line. */
+export type DSLExecutableStep = DSLFactStep | DSLDeprecateStep;
+
+/**
+ * @deprecated Use DSLFactStep instead. Kept for backward compatibility.
+ */
+export type DSLStep = Omit<DSLFactStep, 'type'>;
+
 /** Parsed DSL output. */
 export interface ParsedMethodDSL {
   bindings: DSLBinding[];
-  steps: DSLStep[];
+  steps: DSLExecutableStep[];
 }
