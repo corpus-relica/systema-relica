@@ -1158,4 +1158,136 @@ $ref > 1225 > $missing
       expect(locations).toHaveLength(2);
     });
   });
+
+  describe('guard steps', () => {
+    it('should pass guard when scalar ref exists and execute subsequent steps', async () => {
+      const definition = [
+        'let $entityRef = $entityUid.$entityName',
+        'guard: $entityRef exists',
+        'deprecate: $factUid',
+      ].join('\n');
+      mockCtx.params = { factUid: 99999 };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(result.guardSkipped).toBeUndefined();
+      expect(result.deletedFacts).toEqual([99999]);
+    });
+
+    it('should fail guard when scalar ref is absent and skip subsequent steps', async () => {
+      // Use an optional ref that won't resolve
+      const definition = [
+        'let $maybeRef = $missingUid.$missingName?',
+        'guard: $maybeRef exists',
+        'deprecate: $factUid',
+      ].join('\n');
+      mockCtx.params = { factUid: 99999 };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(result.guardSkipped).toBe(true);
+      expect(result.deletedFacts).toEqual([]);
+      // deleteFact should NOT have been called
+      expect(mockCtx.factService.deleteFact).not.toHaveBeenCalled();
+    });
+
+    it('should pass guard when query result array has items', async () => {
+      const mockRows = [
+        { fact_uid: 7001, lh_object_uid: 100001, lh_object_name: 'E', rh_object_uid: 200001, rh_object_name: 'Part' },
+      ];
+      (mockCtx.graphService.execQuery as jest.Mock).mockResolvedValue(mockRows);
+
+      const definition = [
+        'let $parts = query: $entityUid > 1260 > *',
+        'guard: $parts exists',
+        'deprecate: $factUid',
+      ].join('\n');
+      mockCtx.params = { factUid: 99999 };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(result.guardSkipped).toBeUndefined();
+      expect(result.deletedFacts).toEqual([99999]);
+    });
+
+    it('should fail guard when query result array is empty', async () => {
+      (mockCtx.graphService.execQuery as jest.Mock).mockResolvedValue([]);
+
+      const definition = [
+        'let $parts = query: $entityUid > 1260 > *',
+        'guard: $parts exists',
+        'deprecate: $factUid',
+      ].join('\n');
+      mockCtx.params = { factUid: 99999 };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(result.guardSkipped).toBe(true);
+      expect(result.deletedFacts).toEqual([]);
+    });
+
+    it('should skip all steps when guard is at the beginning', async () => {
+      const definition = [
+        'let $maybeRef = $missingUid.$missingName?',
+        'guard: $maybeRef exists',
+        'deprecate: $factUid',
+        '$entityRef > 1260 > $partRef',
+      ].join('\n');
+      mockCtx.params = { factUid: 99999 };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(result.guardSkipped).toBe(true);
+      expect(result.deletedFacts).toEqual([]);
+      expect(result.createdFacts).toEqual([]);
+    });
+
+    it('should execute steps before guard but skip steps after failed guard', async () => {
+      const definition = [
+        'let $maybeRef = $missingUid.$missingName?',
+        'deprecate: $factUid',
+        'guard: $maybeRef exists',
+        'deprecate: $factUid2',
+      ].join('\n');
+      mockCtx.params = { factUid: 88888, factUid2: 77777 };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(result.guardSkipped).toBe(true);
+      // First deprecate should have run
+      expect(result.deletedFacts).toEqual([88888]);
+      // Second deprecate should NOT have run
+      expect(mockCtx.factService.deleteFact).toHaveBeenCalledTimes(1);
+    });
+
+    it('should fail on second guard when first passes', async () => {
+      const definition = [
+        'let $entityRef = $entityUid.$entityName',
+        'let $maybeRef = $missingUid.$missingName?',
+        'guard: $entityRef exists',
+        'guard: $maybeRef exists',
+        'deprecate: $factUid',
+      ].join('\n');
+      mockCtx.params = { factUid: 99999 };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(result.guardSkipped).toBe(true);
+      expect(result.deletedFacts).toEqual([]);
+    });
+
+    it('should not set guardSkipped when guard passes', async () => {
+      const definition = [
+        'let $entityRef = $entityUid.$entityName',
+        'guard: $entityRef exists',
+        'deprecate: $factUid',
+      ].join('\n');
+      mockCtx.params = { factUid: 99999 };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(result.guardSkipped).toBeUndefined();
+      expect('guardSkipped' in result).toBe(false);
+    });
+  });
 });

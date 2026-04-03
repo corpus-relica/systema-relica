@@ -1,5 +1,5 @@
 import { parseMethodDSL } from '../method-dsl-parser';
-import { DSLFactStep, DSLQueryBinding } from '../../method-runtime.types';
+import { DSLFactStep, DSLGuardStep, DSLQueryBinding } from '../../method-runtime.types';
 
 describe('parseMethodDSL', () => {
   describe('let bindings', () => {
@@ -430,6 +430,73 @@ describe('parseMethodDSL', () => {
 
       const binding = result.bindings[0] as DSLQueryBinding;
       expect(binding.pattern.lh).toBe('$entityUid');
+    });
+  });
+
+  describe('guard steps', () => {
+    it('should parse guard: $ref exists', () => {
+      const result = parseMethodDSL(
+        'guard: $oldState exists\ndeprecate: $factUid',
+      );
+      expect(result.steps).toHaveLength(2);
+      const guard = result.steps[0] as DSLGuardStep;
+      expect(guard.type).toBe('guard');
+      expect(guard.condition.kind).toBe('exists');
+      expect(guard.condition.ref).toBe('$oldState');
+    });
+
+    it('should parse guard with query result ref', () => {
+      const result = parseMethodDSL(
+        'let $connections = query: $entity > 1487 > *\nguard: $connections exists\ndeprecate: $factUid',
+      );
+      const guard = result.steps[0] as DSLGuardStep;
+      expect(guard.type).toBe('guard');
+      expect(guard.condition.ref).toBe('$connections');
+    });
+
+    it('should throw on empty guard condition', () => {
+      expect(() => parseMethodDSL('guard:\n$a > 1 > $b')).toThrow(
+        'Guard step requires a condition',
+      );
+    });
+
+    it('should throw on missing exists keyword', () => {
+      expect(() => parseMethodDSL('guard: $ref\n$a > 1 > $b')).toThrow(
+        "missing 'exists' keyword",
+      );
+    });
+
+    it('should throw on missing $reference before exists', () => {
+      expect(() => parseMethodDSL('guard: exists\n$a > 1 > $b')).toThrow(
+        "missing $reference before 'exists'",
+      );
+    });
+
+    it('should throw when ref does not start with $', () => {
+      expect(() =>
+        parseMethodDSL('guard: badRef exists\n$a > 1 > $b'),
+      ).toThrow('Guard reference must start with $');
+    });
+
+    it('should parse guard among mixed bindings and steps', () => {
+      const result = parseMethodDSL([
+        'let $entityRef = $entityUid.$entityName',
+        'let $old = query: $entityRef > 1487 > *',
+        'guard: $old exists',
+        'deprecate: $factUid',
+        '$entityRef > 1260 > $partRef',
+      ].join('\n'));
+      expect(result.bindings).toHaveLength(2);
+      expect(result.steps).toHaveLength(3);
+      expect(result.steps[0].type).toBe('guard');
+      expect(result.steps[1].type).toBe('deprecate');
+      expect(result.steps[2].type).toBe('fact');
+    });
+
+    it('should allow guard as the only step', () => {
+      const result = parseMethodDSL('guard: $ref exists');
+      expect(result.steps).toHaveLength(1);
+      expect(result.steps[0].type).toBe('guard');
     });
   });
 });

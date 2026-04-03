@@ -76,6 +76,15 @@ export interface DSLDeleteStep {
   entityRef: string; // e.g., '$entityUid'
 }
 
+/** A guard step: conditional gate that skips remaining steps when condition is false. */
+export interface DSLGuardStep {
+  type: 'guard';
+  condition: GuardCondition;
+}
+
+/** Guard condition: currently only 'exists' (ref is defined and truthy). */
+export type GuardCondition = { kind: 'exists'; ref: string };
+
 /** A query binding: graph pattern match that binds an array of results. */
 export interface DSLQueryBinding {
   type: 'query';
@@ -95,7 +104,7 @@ export interface QueryResultItem {
 }
 
 /** Union of all executable DSL step types, ordered by definition line. */
-export type DSLExecutableStep = DSLFactStep | DSLDeprecateStep | DSLDeleteStep;
+export type DSLExecutableStep = DSLFactStep | DSLDeprecateStep | DSLDeleteStep | DSLGuardStep;
 
 /**
  * @deprecated Use DSLFactStep instead. Kept for backward compatibility.

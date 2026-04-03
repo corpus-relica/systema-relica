@@ -4,6 +4,7 @@ import {
   MethodResult,
   DSLBinding,
   DSLFactStep,
+  DSLGuardStep,
   QueryResultItem,
 } from '../method-runtime.types';
 import { parseMethodDSL } from './method-dsl-parser';
@@ -144,6 +145,26 @@ export class MethodInterpreterService {
         }
 
         deletedFacts.push(factUid);
+      } else if (step.type === 'guard') {
+        // Flush any pending fact batch before evaluating guard
+        await flushFactBatch();
+
+        const passed = this.evaluateGuard(step, refs, queryResults);
+        if (!passed) {
+          this.logger.debug(`Guard failed: ${JSON.stringify(step.condition)} — skipping remaining steps`);
+          // Convert queryResults and return early
+          const queryResultsObj: Record<string, QueryResultItem[]> = {};
+          for (const [key, items] of queryResults) {
+            queryResultsObj[key] = items;
+          }
+          return {
+            createdFacts,
+            deletedFacts,
+            entityUid: firstNewEntityUid,
+            guardSkipped: true,
+            ...(queryResults.size > 0 ? { queryResults: queryResultsObj } : {}),
+          };
+        }
       } else if (step.type === 'delete') {
         // Flush any pending fact batch before deleting entity
         await flushFactBatch();
@@ -381,6 +402,35 @@ export class MethodInterpreterService {
       name: String(lhIsWild ? row.lh_object_name : row.rh_object_name) || '',
       factUid: Number(row.fact_uid),
     }));
+  }
+
+  /**
+   * Evaluate a guard condition. Returns true if the guard passes.
+   *
+   * For 'exists' conditions:
+   *   - Checks scalar refs map: passes if ref exists
+   *   - Checks queryResults map: passes if ref exists and array.length > 0
+   */
+  private evaluateGuard(
+    step: DSLGuardStep,
+    refs: Map<string, ResolvedRef>,
+    queryResults: Map<string, QueryResultItem[]>,
+  ): boolean {
+    const { condition } = step;
+
+    if (condition.kind === 'exists') {
+      // Check queryResults first (query bindings produce arrays)
+      const qr = queryResults.get(condition.ref);
+      if (qr !== undefined) {
+        return qr.length > 0;
+      }
+
+      // Check scalar refs
+      const ref = refs.get(condition.ref);
+      return ref !== undefined;
+    }
+
+    throw new Error(`Unknown guard condition kind: ${(condition as any).kind}`);
   }
 
   /**

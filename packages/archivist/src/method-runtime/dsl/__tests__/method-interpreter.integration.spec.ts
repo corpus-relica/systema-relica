@@ -426,4 +426,143 @@ describe('MethodInterpreterService — live integration', () => {
       expect(kindUids).toContain(TEST_KIND);
     });
   });
+
+  // =====================================================================
+  // Guard integration — live PostgreSQL
+  // =====================================================================
+
+  describe('guard integration', () => {
+    let guardFact: number;
+
+    beforeAll(async () => {
+      if (!environmentReady) return;
+
+      // Seed: Entity A --1487 (is located at)--> Entity B (in TEST_COLLECTION)
+      guardFact = nextFactUid();
+      await seedFact({
+        factUid: guardFact,
+        lhUid: TEST_ENTITY_A, lhName: 'Test Entity A',
+        relTypeUid: 1487, relTypeName: 'is located at',
+        rhUid: TEST_ENTITY_B, rhName: 'Test Entity B',
+        collectionUid: TEST_COLLECTION,
+      });
+    });
+
+    it('should execute steps when guard passes (query has results)', async () => {
+      if (!environmentReady) return;
+
+      // Query finds the 1487 fact → guard passes → deprecate runs
+      const sacrificialFact = nextFactUid();
+      await seedFact({
+        factUid: sacrificialFact,
+        lhUid: TEST_ENTITY_A, lhName: 'Test Entity A',
+        relTypeUid: 5010, relTypeName: 'guard test rel',
+        rhUid: TEST_ENTITY_B, rhName: 'Test Entity B',
+        collectionUid: TEST_COLLECTION,
+      });
+
+      const definition = [
+        'let $locations = query: $entityUid > 1487 > *',
+        'guard: $locations exists',
+        'deprecate: $dummyFact',
+      ].join('\n');
+
+      const ctx = buildContext({
+        entityUid: TEST_ENTITY_A,
+        dummyFact: sacrificialFact,
+      });
+
+      const result = await interpreter.execute(definition, ctx);
+
+      expect(result.guardSkipped).toBeUndefined();
+      expect(result.deletedFacts).toEqual([sacrificialFact]);
+      expect(await factExists(sacrificialFact)).toBe(false);
+    });
+
+    it('should skip steps when guard fails (query has no results)', async () => {
+      if (!environmentReady) return;
+
+      // Query for rel 99999 finds nothing → guard fails → deprecate skipped
+      const sacrificialFact = nextFactUid();
+      await seedFact({
+        factUid: sacrificialFact,
+        lhUid: TEST_ENTITY_A, lhName: 'Test Entity A',
+        relTypeUid: 5011, relTypeName: 'guard test rel 2',
+        rhUid: TEST_ENTITY_B, rhName: 'Test Entity B',
+        collectionUid: TEST_COLLECTION,
+      });
+
+      const definition = [
+        'let $missing = query: $entityUid > 99999 > *',
+        'guard: $missing exists',
+        'deprecate: $dummyFact',
+      ].join('\n');
+
+      const ctx = buildContext({
+        entityUid: TEST_ENTITY_A,
+        dummyFact: sacrificialFact,
+      });
+
+      const result = await interpreter.execute(definition, ctx);
+
+      expect(result.guardSkipped).toBe(true);
+      expect(result.deletedFacts).toEqual([]);
+      // The sacrificial fact should still exist (deprecate was skipped)
+      expect(await factExists(sacrificialFact)).toBe(true);
+    });
+
+    it('should deprecate old fact only when guard passes (guard + deprecate combo)', async () => {
+      if (!environmentReady) return;
+
+      // Seed a "state" fact that we want to conditionally deprecate
+      const stateFact = nextFactUid();
+      await seedFact({
+        factUid: stateFact,
+        lhUid: TEST_ENTITY_A, lhName: 'Test Entity A',
+        relTypeUid: 6100, relTypeName: 'has as state',
+        rhUid: TEST_ENTITY_C, rhName: 'Old State',
+        collectionUid: TEST_COLLECTION,
+      });
+      expect(await factExists(stateFact)).toBe(true);
+
+      // Pattern: query for state → guard → deprecate the state fact
+      const definition = [
+        'let $oldStates = query: $entityUid > 6100 > *',
+        'guard: $oldStates exists',
+        'deprecate: $stateFactUid',
+      ].join('\n');
+
+      // Case 1: Guard passes — state exists, deprecate runs
+      const ctx1 = buildContext({
+        entityUid: TEST_ENTITY_A,
+        stateFactUid: stateFact,
+      });
+
+      const result1 = await interpreter.execute(definition, ctx1);
+      expect(result1.guardSkipped).toBeUndefined();
+      expect(result1.deletedFacts).toEqual([stateFact]);
+      expect(await factExists(stateFact)).toBe(false);
+
+      // Case 2: Guard fails — state was already deleted, query returns empty
+      const anotherFact = nextFactUid();
+      await seedFact({
+        factUid: anotherFact,
+        lhUid: TEST_ENTITY_A, lhName: 'Test Entity A',
+        relTypeUid: 5012, relTypeName: 'guard test rel 3',
+        rhUid: TEST_ENTITY_B, rhName: 'Test Entity B',
+        collectionUid: TEST_COLLECTION,
+      });
+
+      const ctx2 = buildContext({
+        entityUid: TEST_ENTITY_A,
+        stateFactUid: anotherFact, // This fact exists but guard checks rel 6100
+      });
+
+      const result2 = await interpreter.execute(definition, ctx2);
+      expect(result2.guardSkipped).toBe(true);
+      expect(result2.deletedFacts).toEqual([]);
+      // anotherFact should still exist (deprecate was skipped)
+      expect(await factExists(anotherFact)).toBe(true);
+    });
+  });
 });

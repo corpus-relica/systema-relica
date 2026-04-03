@@ -4,6 +4,7 @@ import {
   DSLDeprecateStep,
   DSLExecutableStep,
   DSLFactStep,
+  DSLGuardStep,
   DSLQueryBinding,
   ParsedMethodDSL,
 } from '../method-runtime.types';
@@ -49,6 +50,8 @@ export function parseMethodDSL(definition: string): ParsedMethodDSL {
       steps.push(parseDeprecateStep(line));
     } else if (line.startsWith('delete:')) {
       steps.push(parseDeleteStep(line));
+    } else if (line.startsWith('guard:')) {
+      steps.push(parseGuardStep(line));
     } else {
       steps.push(parseFactStep(line));
     }
@@ -222,6 +225,43 @@ function parseDeleteStep(line: string): DSLDeleteStep {
   }
 
   return { type: 'delete', entityRef: ref };
+}
+
+/**
+ * Parse a guard step line.
+ *
+ * Form: guard: $ref exists
+ */
+function parseGuardStep(line: string): DSLGuardStep {
+  const body = line.slice('guard:'.length).trim();
+
+  if (!body) {
+    throw new Error(`Guard step requires a condition: ${line}`);
+  }
+
+  // Currently only supports: $ref exists
+  const existsMatch = body.match(/^(\$\w+)\s+exists$/);
+  if (existsMatch) {
+    return {
+      type: 'guard',
+      condition: { kind: 'exists', ref: existsMatch[1] },
+    };
+  }
+
+  // Check for common errors to give better messages
+  if (body === 'exists') {
+    throw new Error(`Guard condition missing $reference before 'exists': ${line}`);
+  }
+
+  if (body.startsWith('$') && !body.includes(' ')) {
+    throw new Error(`Guard condition missing 'exists' keyword: ${line}`);
+  }
+
+  if (!body.startsWith('$')) {
+    throw new Error(`Guard reference must start with $: ${line}`);
+  }
+
+  throw new Error(`Invalid guard condition: ${line}`);
 }
 
 /**
