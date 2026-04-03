@@ -14,6 +14,7 @@ import {
   removePartMethod,
   takeOutMethod,
   removeParticipantMethod,
+  removeAspectMethod,
 } from './methods';
 
 /**
@@ -44,6 +45,7 @@ export class MethodBootstrapper implements OnModuleInit {
     this.registry.register(removePartMethod);
     this.registry.register(takeOutMethod);
     this.registry.register(removeParticipantMethod);
+    this.registry.register(removeAspectMethod);
 
     this.logger.log('Method registration complete');
   }

@@ -11,3 +11,4 @@ export { disconnectMethod } from './disconnect.method';
 export { removePartMethod } from './remove-part.method';
 export { takeOutMethod } from './take-out.method';
 export { removeParticipantMethod } from './remove-participant.method';
+export { removeAspectMethod } from './remove-aspect.method';

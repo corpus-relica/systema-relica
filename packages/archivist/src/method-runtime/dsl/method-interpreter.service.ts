@@ -182,8 +182,8 @@ export class MethodInterpreterService {
         // Flush any pending fact batch before deleting entity
         await flushFactBatch();
 
-        // Resolve the entity UID from params
-        const entityUid = this.resolveVar(step.entityRef, ctx.params, ctx);
+        // Resolve the entity UID from params or refs (refs needed for for_each loop vars)
+        const entityUid = this.resolveVarOrRef(step.entityRef, ctx.params, ctx, refs);
         if (typeof entityUid !== 'number') {
           throw new Error(
             `Expected numeric entity UID for ${step.entityRef}, got ${typeof entityUid}: ${entityUid}`,
