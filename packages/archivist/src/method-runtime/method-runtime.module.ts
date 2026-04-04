@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { CoreModule } from '../core/core.module';
 import { FactModule } from '../fact/fact.module';
+import { GraphModule } from '../graph/graph.module';
 import { PullModule } from '../pull/pull.module';
 import { MethodRegistry } from './method-registry';
 import { MethodRuntimeService } from './method-runtime.service';
@@ -10,7 +11,7 @@ import { MethodResolutionService } from './resolution';
 import { TypeDetectorService } from './resolution';
 
 @Module({
-  imports: [CoreModule, FactModule, PullModule],
+  imports: [CoreModule, FactModule, GraphModule, PullModule],
   providers: [
     MethodRegistry,
     MethodRuntimeService,
