@@ -41,14 +41,22 @@ describe('Simple relation method definitions', () => {
     it('should parse without errors', () => {
       const parsed = parseMethodDSL(method.definition);
       expect(parsed.bindings.length).toBeGreaterThanOrEqual(2);
-      expect(parsed.steps.length).toBe(1);
+      expect(parsed.steps.length).toBe(2); // factCapture + return
     });
 
-    it(`should produce a single fact step with rel_type ${relUid}`, () => {
+    it(`should produce a fact-capture step with rel_type ${relUid}`, () => {
       const parsed = parseMethodDSL(method.definition);
-      const step = parsed.steps[0] as DSLFactStep;
-      expect(step.type).toBe('fact');
-      expect(step.relUid).toBe(relUid);
+      const step = parsed.steps[0];
+      expect(step.type).toBe('factCapture');
+      expect((step as any).relUid).toBe(relUid);
+      expect((step as any).varName).toBe('$f');
+    });
+
+    it('should have a return step referencing $f', () => {
+      const parsed = parseMethodDSL(method.definition);
+      const returnStep = parsed.steps[1];
+      expect(returnStep.type).toBe('return');
+      expect((returnStep as any).refs).toEqual(['$f']);
     });
 
     it('should have no bracket metadata', () => {

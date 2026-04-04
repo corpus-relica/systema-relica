@@ -3,6 +3,7 @@ import {
   DSLDeleteStep,
   DSLDeprecateStep,
   DSLExecutableStep,
+  DSLFactCaptureStep,
   DSLFactStep,
   DSLForEachStep,
   DSLGuardStep,
@@ -56,6 +57,13 @@ export function parseMethodDSL(definition: string): ParsedMethodDSL {
     const { trimmed: line } = lines[i];
 
     if (line.startsWith('let ')) {
+      // Check if this is a fact-capture step: let $f = $a > relUid > $b
+      const factCapture = tryParseFactCaptureStep(line);
+      if (factCapture) {
+        steps.push(factCapture);
+        i++;
+        continue;
+      }
       bindings.push(parseLetBinding(line, nextTempUid));
       if (line.includes('new(') || line.includes('findOrNew(')) {
         nextTempUid++;
@@ -460,6 +468,73 @@ function parseFactStep(line: string): DSLFactStep {
   }
 
   return { type: 'fact', lhRef, relUid, rhRef, metadata };
+}
+
+/**
+ * Try to parse a let line as a fact-capture step.
+ *
+ * Form: let $f = $lh > relUid > $rh
+ * Form: let $f = $lh > relUid > $rh [key=$ref]
+ *
+ * Returns null if the line is not a fact-capture step (falls through to binding parsing).
+ */
+function tryParseFactCaptureStep(line: string): DSLFactCaptureStep | null {
+  // Strip "let " prefix
+  const body = line.slice(4).trim();
+
+  const eqIdx = body.indexOf('=');
+  if (eqIdx === -1) return null;
+
+  const varName = body.slice(0, eqIdx).trim();
+  const expr = body.slice(eqIdx + 1).trim();
+
+  // Must start with $ and contain ' > ' (fact triple pattern)
+  if (!varName.startsWith('$')) return null;
+  if (!expr.includes('>')) return null;
+
+  // Exclude known non-fact patterns: new(), findOrNew(), query:, $uid.$name
+  if (expr.startsWith('new(') || expr.startsWith('findOrNew(') || expr.startsWith('query:')) return null;
+  if (expr.match(/^\$\w+\.\$\w+/)) return null;
+  if (expr.match(/^\d+$/)) return null;
+  // Destructured query: [$a, $b] = ...
+  if (varName.startsWith('[')) return null;
+
+  // Split off bracket metadata if present
+  let factPart = expr;
+  const metadata: Record<string, string> = {};
+
+  const bracketMatch = expr.match(/^(.+?)\s*\[(.+)\]\s*$/);
+  if (bracketMatch) {
+    factPart = bracketMatch[1].trim();
+    const metaStr = bracketMatch[2];
+    for (const pair of metaStr.split(',')) {
+      const [key, value] = pair.split('=').map((s) => s.trim());
+      if (!key || !value) {
+        throw new Error(`Invalid bracket metadata: ${pair} in ${line}`);
+      }
+      metadata[key] = value;
+    }
+  }
+
+  // Parse as triple: $lh > relUid > $rh
+  const parts = factPart.split('>').map((s) => s.trim());
+  if (parts.length !== 3) return null;
+
+  const [lhRef, relStr, rhRef] = parts;
+
+  const relUid = parseInt(relStr, 10);
+  if (isNaN(relUid)) return null;
+
+  if (!lhRef.startsWith('$') || !rhRef.startsWith('$')) return null;
+
+  return {
+    type: 'factCapture',
+    varName,
+    lhRef,
+    relUid,
+    rhRef,
+    metadata,
+  };
 }
 
 /**

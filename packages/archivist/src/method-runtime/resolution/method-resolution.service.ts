@@ -3,7 +3,7 @@ import { PullService } from '../../pull/pull.service';
 import { MethodResult } from '../method-runtime.types';
 import { TypeDetectorService } from './type-detector';
 import { getCanonicalSpec } from './canonical-specs';
-import { ResolvedEntity, ResolvedResult } from './resolution.types';
+import { ResolvedEntity, ResolvedFact, ResolvedResult } from './resolution.types';
 
 /**
  * Resolution layer that transforms raw method UIDs into hydrated models.
@@ -41,39 +41,52 @@ export class MethodResolutionService {
     }
 
     const entities: ResolvedEntity[] = [];
+    const facts: ResolvedFact[] = [];
 
     for (const uid of returnUids) {
       try {
-        // Detect type
+        // Detect type (may be entity or fact)
         const detection = await this.typeDetector.detect(uid);
 
-        this.logger.debug(
-          `Resolving UID ${uid}: ${detection.nature} ${detection.quintType}`,
-        );
+        if (detection.kind === 'fact') {
+          // Assemble fact envelope from the row data — no Pull call needed
+          const row = detection.row;
+          this.logger.debug(
+            `Resolving UID ${uid} as fact: ${row.lh_object_name} > ${row.rel_type_name} > ${row.rh_object_name}`,
+          );
+          facts.push({
+            _factUid: row.fact_uid,
+            lh: { _uid: row.lh_object_uid, name: row.lh_object_name },
+            rel: { _uid: row.rel_type_uid, name: row.rel_type_name },
+            rh: { _uid: row.rh_object_uid, name: row.rh_object_name },
+          });
+        } else {
+          // Entity — detect type, select spec, Pull
+          this.logger.debug(
+            `Resolving UID ${uid}: ${detection.nature} ${detection.quintType}`,
+          );
 
-        // Get canonical spec
-        const spec = getCanonicalSpec(detection.quintType, detection.nature);
+          const spec = getCanonicalSpec(detection.quintType, detection.nature);
+          const model = await this.pullService.pull(uid, spec, visibleCollections);
 
-        // Pull hydrated model
-        const model = await this.pullService.pull(uid, spec, visibleCollections);
-
-        entities.push({
-          uid,
-          quintType: detection.quintType,
-          nature: detection.nature,
-          model,
-        });
+          entities.push({
+            uid,
+            quintType: detection.quintType,
+            nature: detection.nature,
+            model,
+          });
+        }
       } catch (error) {
         this.logger.warn(
           `Failed to resolve UID ${uid}: ${error.message}. Skipping.`,
         );
-        // Skip unresolvable UIDs rather than failing the entire result
       }
     }
 
     return {
       type: 'resolved',
       entities,
+      facts,
       raw: result,
     };
   }

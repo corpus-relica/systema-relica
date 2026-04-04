@@ -1739,6 +1739,68 @@ $ref > 1225 > $missing
     });
   });
 
+  describe('fact-capture step', () => {
+    it('should capture fact_uid in refs and include in returnUids', async () => {
+      const definition = `
+let $a = $aUid.$aName
+let $b = $bUid.$bName
+let $f = $a > 1487 > $b
+return $f
+`.trim();
+
+      mockCtx.params = {
+        aUid: 100, aName: 'Entity A',
+        bUid: 200, bName: 'Entity B',
+      };
+
+      (mockCtx.factService.submitBinaryFacts as jest.Mock).mockResolvedValue({
+        facts: [{ fact_uid: 777001, lh_object_uid: 100, rh_object_uid: 200 }],
+      });
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      // Fact should be in createdFacts
+      expect(result.createdFacts).toContain(777001);
+
+      // Fact UID should also be in returnUids (from return $f)
+      expect(result.returnUids).toBeDefined();
+      expect(result.returnUids).toContain(777001);
+    });
+
+    it('should handle fact-capture after new() entity (temp→real UID mapping)', async () => {
+      const definition = `
+let $entity = new(TestEntity)
+let $kind = $kindUid.$kindName
+$entity > 1225 > $kind
+let $target = $targetUid.$targetName
+let $f = $entity > 1487 > $target
+return $entity, $f
+`.trim();
+
+      mockCtx.params = {
+        kindUid: 730044, kindName: 'physical object',
+        targetUid: 500, targetName: 'Target',
+      };
+
+      // First batch: classification fact → temp UID 1 becomes real 9001
+      (mockCtx.factService.submitBinaryFacts as jest.Mock)
+        .mockResolvedValueOnce({
+          facts: [{ fact_uid: 888001, lh_object_uid: 9001, rh_object_uid: 730044 }],
+        })
+        // Second batch (fact-capture): uses real UID 9001 for entity
+        .mockResolvedValueOnce({
+          facts: [{ fact_uid: 888002, lh_object_uid: 9001, rh_object_uid: 500 }],
+        });
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(result.returnUids).toBeDefined();
+      expect(result.returnUids).toHaveLength(2);
+      expect(result.returnUids![0]).toBe(9001);   // entity real UID
+      expect(result.returnUids![1]).toBe(888002);  // captured fact UID
+    });
+  });
+
   describe('return statement', () => {
     it('should populate returnUids from return $ref after new() entity', async () => {
       const definition = `

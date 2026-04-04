@@ -30,9 +30,30 @@ export class TypeDetectorService {
   ) {}
 
   /**
-   * Detect the quintessential type and nature of an entity.
+   * Detect the quintessential type and nature of an entity, or identify a fact UID.
    */
   async detect(uid: number): Promise<TypeDetectionResult> {
+    // 0. Is this a fact UID? Check the facts table by primary key.
+    const factRow = await this.graphService.execQuery(
+      'SELECT fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name FROM facts WHERE fact_uid = $1 LIMIT 1',
+      [uid],
+    );
+    if (factRow && factRow.length > 0) {
+      const row = factRow[0];
+      return {
+        kind: 'fact',
+        row: {
+          fact_uid: Number(row.fact_uid),
+          lh_object_uid: Number(row.lh_object_uid),
+          lh_object_name: row.lh_object_name,
+          rel_type_uid: Number(row.rel_type_uid),
+          rel_type_name: row.rel_type_name,
+          rh_object_uid: Number(row.rh_object_uid),
+          rh_object_name: row.rh_object_name,
+        },
+      };
+    }
+
     // 1. Has supertype (1146)? → it's a kind
     const supertypeFact = await this.graphService.execQuery(
       'SELECT rh_object_uid FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = 1146 LIMIT 1',
@@ -41,17 +62,15 @@ export class TypeDetectorService {
     if (supertypeFact && supertypeFact.length > 0) {
       const supertypeUid = Number(supertypeFact[0].rh_object_uid);
       const lineage = await this.cacheService.lineageOf(supertypeUid);
-      // Include the direct supertype in the lineage check
       const chain = [supertypeUid, ...lineage];
       const quintType = this.matchLineage(chain);
       if (quintType) {
-        return { nature: EntityNature.KIND, quintType };
+        return { kind: 'entity', nature: EntityNature.KIND, quintType };
       }
-      // Supertype found but no quintessential root in lineage — try the UID itself
       const selfLineage = await this.cacheService.lineageOf(uid);
       const selfQuintType = this.matchLineage(selfLineage);
       if (selfQuintType) {
-        return { nature: EntityNature.KIND, quintType: selfQuintType };
+        return { kind: 'entity', nature: EntityNature.KIND, quintType: selfQuintType };
       }
     }
 
@@ -67,7 +86,7 @@ export class TypeDetectorService {
       const chain = [kindUid, ...lineage];
       const quintType = this.matchLineage(chain);
       if (quintType) {
-        return { nature: EntityNature.INDIVIDUAL, quintType };
+        return { kind: 'entity', nature: EntityNature.INDIVIDUAL, quintType };
       }
     }
 
@@ -77,7 +96,7 @@ export class TypeDetectorService {
       [uid],
     );
     if (qualFact && qualFact.length > 0) {
-      return { nature: EntityNature.INDIVIDUAL, quintType: QuintessentialType.ASPECT };
+      return { kind: 'entity', nature: EntityNature.INDIVIDUAL, quintType: QuintessentialType.ASPECT };
     }
 
     // 4. Nothing matched

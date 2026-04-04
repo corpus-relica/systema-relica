@@ -19,6 +19,7 @@ export const putInMethod: MethodDefinition = {
   definition: `
 let $entityRef = $entityUid.$entityName
 let $containerRef = $containerUid.$containerName
-$entityRef > 4692 > $containerRef
+let $f = $entityRef > 4692 > $containerRef
+return $f
 `.trim(),
 };

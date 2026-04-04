@@ -7,6 +7,7 @@ import { addQuantitativeAspectMethod } from '../../methods/add-quantitative-aspe
 import { createKindMethods } from '../../methods/create-kind.method';
 import { createEventMethod } from '../../methods/create-event.method';
 import { connectMethod } from '../../methods/connect.method';
+import { addParticipantMethod } from '../../methods/add-participant.method';
 import { removeAspectMethod } from '../../methods/remove-aspect.method';
 import { GraphServicePg } from '../../../graph/graph.service.pg';
 import { FactService } from '../../../fact/fact.service';
@@ -432,6 +433,8 @@ describe('Method resolution — E2E', () => {
 
       // instanceUid is a known Physical Object individual
       const detection = await typeDetector.detect(instanceUid);
+      expect(detection.kind).toBe('entity');
+      if (detection.kind !== 'entity') return;
       expect(detection.nature).toBe(EntityNature.INDIVIDUAL);
       expect(detection.quintType).toBe(QuintessentialType.PHYSICAL_OBJECT);
 
@@ -460,6 +463,8 @@ describe('Method resolution — E2E', () => {
       const kindUid = Number(kindRows.rows[0].lh_object_uid);
 
       const detection = await typeDetector.detect(kindUid);
+      expect(detection.kind).toBe('entity');
+      if (detection.kind !== 'entity') return;
       expect(detection.nature).toBe(EntityNature.KIND);
       expect(detection.quintType).toBe(QuintessentialType.PHYSICAL_OBJECT);
     });
@@ -474,6 +479,8 @@ describe('Method resolution — E2E', () => {
       const aspectKindUid = Number(aspectKindRows.rows[0].lh_object_uid);
 
       const detection = await typeDetector.detect(aspectKindUid);
+      expect(detection.kind).toBe('entity');
+      if (detection.kind !== 'entity') return;
       expect(detection.nature).toBe(EntityNature.KIND);
       expect(detection.quintType).toBe(QuintessentialType.ASPECT);
     });
@@ -550,11 +557,11 @@ describe('Method resolution — E2E', () => {
   });
 
   // =====================================================================
-  // Relation method passthrough
+  // Relation method → fact envelope
   // =====================================================================
 
-  describe('relation method passthrough', () => {
-    it('should return passthrough for connect with createdFacts matching PG', async () => {
+  describe('relation method fact envelope', () => {
+    it('should return resolved fact envelope for connect with LH/rel/RH matching PG', async () => {
       if (!servicesReady) return;
 
       // Find a second Physical Object individual to connect to
@@ -578,24 +585,82 @@ describe('Method resolution — E2E', () => {
 
       const resolved = await executeAndResolve(connectMethod.definition, ctx);
 
-      expect(resolved.type).toBe('passthrough');
-      if (resolved.type !== 'passthrough') return;
+      expect(resolved.type).toBe('resolved');
+      if (resolved.type !== 'resolved') return;
 
-      expect(resolved.raw.createdFacts).toBeDefined();
-      expect(resolved.raw.createdFacts).toHaveLength(1);
-      const factUid = resolved.raw.createdFacts![0];
-      createdFactUids.push(factUid);
+      // Should have a fact envelope, not entity
+      expect(resolved.facts).toHaveLength(1);
+      expect(resolved.entities).toHaveLength(0);
+
+      const factEnvelope = resolved.facts[0];
+      expect(factEnvelope._factUid).toBeDefined();
+      expect(factEnvelope.lh._uid).toBe(instanceUid);
+      expect(factEnvelope.rel._uid).toBe(1487);
+      expect(factEnvelope.rh._uid).toBe(targetUid);
+
+      createdFactUids.push(factEnvelope._factUid);
 
       // Verify PG: connection fact exists with correct relation
-      const connectionFact = await queryFacts('fact_uid = $1', [factUid]);
+      const connectionFact = await queryFacts('fact_uid = $1', [factEnvelope._factUid]);
       expect(connectionFact).toHaveLength(1);
       expect(Number(connectionFact[0].rel_type_uid)).toBe(1487);
       expect(Number(connectionFact[0].lh_object_uid)).toBe(instanceUid);
       expect(Number(connectionFact[0].rh_object_uid)).toBe(targetUid);
 
+      // Verify fact envelope names match PG row
+      expect(factEnvelope.lh.name).toBe(connectionFact[0].lh_object_name);
+      expect(factEnvelope.rh.name).toBe(connectionFact[0].rh_object_name);
+
       // Verify Redis: entity facts cache includes new fact
       const redisFacts = await redis.smembers(`rlc:entity:${instanceUid}:facts`);
-      expect(redisFacts).toContain(String(factUid));
+      expect(redisFacts).toContain(String(factEnvelope._factUid));
+    });
+
+    it('should return resolved fact envelope for addParticipant with occurrence/participant context', async () => {
+      if (!servicesReady) return;
+
+      // Find an occurrence individual
+      const OCCURRENCE_UID = 193671;
+      const occurrenceRows = await pgPool.query(
+        `SELECT lh_object_uid, lh_object_name FROM facts WHERE rel_type_uid = 1225 AND rh_object_uid IN (SELECT lh_object_uid FROM facts WHERE rel_type_uid = 1146 AND rh_object_uid = $1) LIMIT 1`,
+        [OCCURRENCE_UID],
+      );
+      if (occurrenceRows.rows.length === 0) {
+        // Try direct classification
+        const directRows = await pgPool.query(
+          `SELECT lh_object_uid, lh_object_name FROM facts WHERE rel_type_uid = 1225 AND rh_object_uid = $1 LIMIT 1`,
+          [OCCURRENCE_UID],
+        );
+        if (directRows.rows.length === 0) return;
+        occurrenceRows.rows = directRows.rows;
+      }
+      const occurrenceUid = Number(occurrenceRows.rows[0].lh_object_uid);
+      const occurrenceName = occurrenceRows.rows[0].lh_object_name;
+
+      const ctx = buildContext(occurrenceUid, OCCURRENCE_UID, {
+        entityUid: occurrenceUid,
+        entityName: occurrenceName,
+        participantUid: instanceUid,
+        participantName: 'Test Participant',
+      });
+
+      const resolved = await executeAndResolve(addParticipantMethod.definition, ctx);
+
+      expect(resolved.type).toBe('resolved');
+      if (resolved.type !== 'resolved') return;
+
+      expect(resolved.facts).toHaveLength(1);
+      const factEnvelope = resolved.facts[0];
+      expect(factEnvelope.rel._uid).toBe(5644); // involvement relation
+      expect(factEnvelope.lh._uid).toBe(occurrenceUid);
+      expect(factEnvelope.rh._uid).toBe(instanceUid);
+
+      createdFactUids.push(factEnvelope._factUid);
+
+      // Verify PG
+      const pgFact = await queryFacts('fact_uid = $1', [factEnvelope._factUid]);
+      expect(pgFact).toHaveLength(1);
+      expect(Number(pgFact[0].rel_type_uid)).toBe(5644);
     });
   });
 });

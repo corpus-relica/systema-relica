@@ -243,6 +243,55 @@ export class MethodInterpreterService {
           async (bodyStep) => executeStep(bodyStep),
           async () => flushFactBatch(),
         );
+      } else if (step.type === 'factCapture') {
+        // Fact-capture step: create the fact AND store the resulting fact_uid in refs.
+        // Flush any pending batch first so temp→real UID mapping is up to date.
+        await flushFactBatch();
+
+        const lh = this.resolveStepRef(step.lhRef, refs);
+        const rh = this.resolveStepRef(step.rhRef, refs);
+
+        const fact: Record<string, any> = {
+          lh_object_uid: lh.uid,
+          lh_object_name: lh.name,
+          rel_type_uid: step.relUid,
+          rel_type_name: relNameMap.get(step.relUid) ?? '',
+          rh_object_uid: rh.uid,
+          rh_object_name: rh.name,
+          collection_uid: collectionUid,
+        };
+
+        // Expand bracket metadata (same as regular fact step)
+        for (const [key, refName] of Object.entries(step.metadata)) {
+          const pairDef = PAIR_METADATA_KEYS[key];
+          if (pairDef) {
+            const metaRef = refs.get(refName);
+            if (metaRef) {
+              fact[pairDef.uidField] = metaRef.uid;
+              fact[pairDef.nameField] = metaRef.name;
+            }
+            continue;
+          }
+          const stringColumns = STRING_METADATA_KEYS[key];
+          if (stringColumns) {
+            const value = this.resolveVar(refName, ctx.params, ctx);
+            if (value != null && value !== '') {
+              for (const col of stringColumns) {
+                fact[col] = String(value);
+              }
+            }
+          }
+        }
+
+        // Submit as a single-fact batch to get the real fact_uid back
+        pendingFacts.push(fact);
+        await flushFactBatch();
+
+        // The last createdFact is the one we just submitted
+        const capturedFactUid = createdFacts[createdFacts.length - 1];
+        if (capturedFactUid !== undefined) {
+          refs.set(step.varName, { uid: capturedFactUid, name: '' });
+        }
       } else if (step.type === 'return') {
         // Flush pending batch before resolving return refs
         await flushFactBatch();
@@ -811,10 +860,10 @@ export class MethodInterpreterService {
    * Recursively collect all DSLFactStep nodes from a step tree,
    * including those inside for_each bodies.
    */
-  private collectFactSteps(steps: DSLExecutableStep[]): DSLFactStep[] {
-    const result: DSLFactStep[] = [];
+  private collectFactSteps(steps: DSLExecutableStep[]): { relUid: number }[] {
+    const result: { relUid: number }[] = [];
     for (const step of steps) {
-      if (step.type === 'fact') {
+      if (step.type === 'fact' || step.type === 'factCapture') {
         result.push(step);
       } else if (step.type === 'for_each') {
         result.push(...this.collectFactSteps(step.body));

@@ -19,6 +19,7 @@ export const locateMethod: MethodDefinition = {
   definition: `
 let $entityRef = $entityUid.$entityName
 let $locationRef = $locationUid.$locationName
-$entityRef > 5138 > $locationRef
+let $f = $entityRef > 5138 > $locationRef
+return $f
 `.trim(),
 };

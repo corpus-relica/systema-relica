@@ -19,6 +19,7 @@ export const makePartOfMethod: MethodDefinition = {
   definition: `
 let $entityRef = $entityUid.$entityName
 let $wholeRef = $wholeUid.$wholeName
-$entityRef > 1190 > $wholeRef
+let $f = $entityRef > 1190 > $wholeRef
+return $f
 `.trim(),
 };

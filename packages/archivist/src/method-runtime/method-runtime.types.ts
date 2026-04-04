@@ -137,8 +137,26 @@ export interface DSLReturnStep {
   refs: string[]; // e.g., ['$event'] or ['$event', '$period']
 }
 
+/**
+ * A fact-capture step: creates a fact AND captures the resulting fact_uid into a ref.
+ *
+ * Syntax: `let $f = $lh > relUid > $rh`
+ * Optional bracket metadata: `let $f = $lh > relUid > $rh [k=$ref]`
+ *
+ * Parsed into steps[] (not bindings[]) because it performs work (fact submission).
+ * After the fact is submitted, the returned fact_uid is stored in refs as { uid: factUid, name: '' }.
+ */
+export interface DSLFactCaptureStep {
+  type: 'factCapture';
+  varName: string;   // e.g., '$f'
+  lhRef: string;     // e.g., '$entityRef'
+  relUid: number;    // e.g., 1487
+  rhRef: string;     // e.g., '$targetRef'
+  metadata: Record<string, string>;
+}
+
 /** Union of all executable DSL step types, ordered by definition line. */
-export type DSLExecutableStep = DSLFactStep | DSLDeprecateStep | DSLDeleteStep | DSLGuardStep | DSLForEachStep | DSLReturnStep;
+export type DSLExecutableStep = DSLFactStep | DSLDeprecateStep | DSLDeleteStep | DSLGuardStep | DSLForEachStep | DSLReturnStep | DSLFactCaptureStep;
 
 /**
  * @deprecated Use DSLFactStep instead. Kept for backward compatibility.

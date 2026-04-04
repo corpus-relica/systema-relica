@@ -19,6 +19,7 @@ export const addParticipantMethod: MethodDefinition = {
   definition: `
 let $entityRef = $entityUid.$entityName
 let $participantRef = $participantUid.$participantName
-$entityRef > 5644 > $participantRef
+let $f = $entityRef > 5644 > $participantRef
+return $f
 `.trim(),
 };

@@ -43,9 +43,21 @@ export enum EntityNature {
 /**
  * Result of type detection for a single UID.
  */
-export interface TypeDetectionResult {
-  nature: EntityNature;
-  quintType: QuintessentialType;
+export type TypeDetectionResult =
+  | { kind: 'entity'; nature: EntityNature; quintType: QuintessentialType }
+  | { kind: 'fact'; row: FactRow };
+
+/**
+ * A fact row from PostgreSQL, used for fact envelope assembly.
+ */
+export interface FactRow {
+  fact_uid: number;
+  lh_object_uid: number;
+  lh_object_name: string;
+  rel_type_uid: number;
+  rel_type_name: string;
+  rh_object_uid: number;
+  rh_object_name: string;
 }
 
 /**
@@ -63,11 +75,21 @@ export interface ResolvedEntity {
 }
 
 /**
+ * A structured fact envelope — returned for fact-capture refs.
+ */
+export interface ResolvedFact {
+  _factUid: number;
+  lh: { _uid: number; name: string };
+  rel: { _uid: number; name: string };
+  rh: { _uid: number; name: string };
+}
+
+/**
  * Result of method resolution.
  *
- * - If the method had `return` refs → `resolved` contains hydrated entities.
+ * - If the method had `return` refs → `resolved` contains hydrated entities and/or facts.
  * - If no `return` → `raw` contains the passthrough MethodResult.
  */
 export type ResolvedResult =
-  | { type: 'resolved'; entities: ResolvedEntity[]; raw: MethodResult }
+  | { type: 'resolved'; entities: ResolvedEntity[]; facts: ResolvedFact[]; raw: MethodResult }
   | { type: 'passthrough'; raw: MethodResult };

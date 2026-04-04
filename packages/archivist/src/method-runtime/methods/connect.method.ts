@@ -19,6 +19,7 @@ export const connectMethod: MethodDefinition = {
   definition: `
 let $entityRef = $entityUid.$entityName
 let $targetRef = $targetUid.$targetName
-$entityRef > 1487 > $targetRef
+let $f = $entityRef > 1487 > $targetRef
+return $f
 `.trim(),
 };

@@ -747,6 +747,72 @@ describe('parseMethodDSL', () => {
     });
   });
 
+  describe('fact-capture step', () => {
+    it('should parse let $f = $a > 1487 > $b as factCapture step', () => {
+      const dsl = `
+let $a = $aUid.$aName
+let $b = $bUid.$bName
+let $f = $a > 1487 > $b
+return $f
+`.trim();
+      const parsed = parseMethodDSL(dsl);
+      expect(parsed.bindings).toHaveLength(2); // only ref bindings
+      expect(parsed.steps).toHaveLength(2); // factCapture + return
+      const step = parsed.steps[0];
+      expect(step.type).toBe('factCapture');
+      expect((step as any).varName).toBe('$f');
+      expect((step as any).lhRef).toBe('$a');
+      expect((step as any).relUid).toBe(1487);
+      expect((step as any).rhRef).toBe('$b');
+      expect((step as any).metadata).toEqual({});
+    });
+
+    it('should parse fact-capture with bracket metadata', () => {
+      const dsl = `
+let $a = $aUid.$aName
+let $b = $bUid.$bName
+let $uom = $uomUid.$uomName
+let $f = $a > 5025 > $b [uom=$uom]
+`.trim();
+      const parsed = parseMethodDSL(dsl);
+      const step = parsed.steps[0];
+      expect(step.type).toBe('factCapture');
+      expect((step as any).metadata).toEqual({ uom: '$uom' });
+    });
+
+    it('should not confuse ref binding with fact-capture', () => {
+      const dsl = `
+let $ref = $uid.$name
+$ref > 1225 > $ref
+`.trim();
+      const parsed = parseMethodDSL(dsl);
+      expect(parsed.bindings).toHaveLength(1);
+      expect(parsed.bindings[0].type).toBe('ref');
+      expect(parsed.steps).toHaveLength(1);
+      expect(parsed.steps[0].type).toBe('fact');
+    });
+
+    it('should not confuse new() binding with fact-capture', () => {
+      const dsl = `
+let $e = new(TestEntity)
+$e > 1225 > $e
+`.trim();
+      const parsed = parseMethodDSL(dsl);
+      expect(parsed.bindings).toHaveLength(1);
+      expect(parsed.bindings[0].type).toBe('new');
+    });
+
+    it('should not confuse query binding with fact-capture', () => {
+      const dsl = `
+let $q = query: $a > 1225 > *
+$a > 1487 > $a
+`.trim();
+      const parsed = parseMethodDSL(dsl);
+      expect(parsed.bindings).toHaveLength(1);
+      expect(parsed.bindings[0].type).toBe('query');
+    });
+  });
+
   describe('return statement', () => {
     it('should parse single return ref', () => {
       const dsl = `
