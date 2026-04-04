@@ -16,6 +16,19 @@ import {
   removeParticipantMethod,
   removeAspectMethod,
   createEventMethod,
+  getConnectedMethod,
+  getConnectionsMethod,
+  getWholesMethod,
+  getPartsMethod,
+  getContainersMethod,
+  getContainedMethod,
+  getLocationMethod,
+  getLocatedMethod,
+  getAspectsMethod,
+  getParticipantsMethod,
+  getKindMethods,
+  getSupertypesMethods,
+  getSubtypesMethods,
 } from './methods';
 
 /**
@@ -48,6 +61,31 @@ export class MethodBootstrapper implements OnModuleInit {
     this.registry.register(removeParticipantMethod);
     this.registry.register(removeAspectMethod);
     this.registry.register(createEventMethod);
+
+    // Read methods — direction pairs
+    this.registry.register(getConnectedMethod);
+    this.registry.register(getConnectionsMethod);
+    this.registry.register(getWholesMethod);
+    this.registry.register(getPartsMethod);
+    this.registry.register(getContainersMethod);
+    this.registry.register(getContainedMethod);
+    this.registry.register(getLocationMethod);
+    this.registry.register(getLocatedMethod);
+
+    // Read methods — single direction
+    this.registry.register(getAspectsMethod);
+    this.registry.register(getParticipantsMethod);
+
+    // Read methods — universal (×5 root kinds each)
+    for (const method of getKindMethods) {
+      this.registry.register(method);
+    }
+    for (const method of getSupertypesMethods) {
+      this.registry.register(method);
+    }
+    for (const method of getSubtypesMethods) {
+      this.registry.register(method);
+    }
 
     this.logger.log('Method registration complete');
   }

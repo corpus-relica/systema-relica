@@ -8,8 +8,8 @@ import { GellishBaseService } from '../gellish-base/gellish-base.service';
 import { CacheService } from '../cache/cache.service';
 import { ConceptService } from '../concept/concept.service';
 import { GraphServicePg } from '../graph/graph.service.pg';
-import { MethodResolutionService } from './resolution';
-import { ResolvedResult } from './resolution/resolution.types';
+import { MethodResolutionService, TypeDetectorService } from './resolution';
+import { ResolvedResult, EntityNature } from './resolution/resolution.types';
 
 export interface ResolveResult {
   entityUid: number;
@@ -32,6 +32,7 @@ export class MethodRuntimeService {
     private readonly conceptService: ConceptService,
     private readonly graphService: GraphServicePg,
     private readonly resolutionService: MethodResolutionService,
+    private readonly typeDetector: TypeDetectorService,
   ) {}
 
   /**
@@ -50,8 +51,7 @@ export class MethodRuntimeService {
     defaultCollectionId?: number | null,
     collectionUid?: number,
   ): Promise<ResolvedResult> {
-    const kindUid = await this.resolveKindUid(entityUid);
-    const chain = await this.cacheService.lineageOf(kindUid);
+    const { kindUid, chain } = await this.resolveDispatchChain(entityUid);
 
     for (const ancestorUid of chain) {
       const method = this.registry.lookup(ancestorUid, methodName);
@@ -93,8 +93,7 @@ export class MethodRuntimeService {
     entityUid: number,
     visibleCollections: number[],
   ): Promise<MethodInfo[]> {
-    const kindUid = await this.resolveKindUid(entityUid);
-    const chain = await this.cacheService.lineageOf(kindUid);
+    const { kindUid, chain } = await this.resolveDispatchChain(entityUid);
 
     const methods: MethodInfo[] = [];
     const seen = new Set<string>();
@@ -128,8 +127,7 @@ export class MethodRuntimeService {
     methodName: string,
     visibleCollections: number[],
   ): Promise<ResolveResult> {
-    const kindUid = await this.resolveKindUid(entityUid);
-    const chain = await this.cacheService.lineageOf(kindUid);
+    const { kindUid, chain } = await this.resolveDispatchChain(entityUid);
 
     for (const ancestorUid of chain) {
       const method = this.registry.lookup(ancestorUid, methodName);
@@ -150,20 +148,40 @@ export class MethodRuntimeService {
   }
 
   /**
-   * Resolve an entity's kind UID via its classification fact (rel_type_uid 1225).
-   * Uses the unscoped internal lookup — method availability should not depend
-   * on which collections are visible.
+   * Resolve the dispatch chain for an entity.
+   *
+   * - Individual (has 1225 classification): kindUid from classification, chain = lineageOf(kind)
+   * - Kind (has 1146 supertype): entity IS a kind, chain = lineageOf(entity) directly
    */
-  private async resolveKindUid(entityUid: number): Promise<number> {
-    const classificationFacts =
-      await this.gellishBaseService._getClassificationFactInternal(entityUid);
+  private async resolveDispatchChain(
+    entityUid: number,
+  ): Promise<{ kindUid: number; chain: number[] }> {
+    const detection = await this.typeDetector.detect(entityUid);
 
-    if (!classificationFacts || classificationFacts.length === 0) {
-      throw new Error(
-        `Entity ${entityUid} has no classification fact — cannot determine kind for method dispatch`,
-      );
+    if (detection.kind === 'entity') {
+      if (detection.nature === EntityNature.KIND) {
+        // Entity is a kind — walk its own supertype chain
+        const chain = await this.cacheService.lineageOf(entityUid);
+        return { kindUid: entityUid, chain };
+      }
+
+      // Individual — resolve kind via classification, then walk kind's chain
+      const classificationFacts =
+        await this.gellishBaseService._getClassificationFactInternal(entityUid);
+
+      if (!classificationFacts || classificationFacts.length === 0) {
+        throw new Error(
+          `Entity ${entityUid} has no classification fact — cannot determine kind for method dispatch`,
+        );
+      }
+
+      const kindUid = classificationFacts[0].rh_object_uid;
+      const chain = await this.cacheService.lineageOf(kindUid);
+      return { kindUid, chain };
     }
 
-    return classificationFacts[0].rh_object_uid;
+    throw new Error(
+      `Entity ${entityUid} is not a classifiable entity — cannot dispatch methods`,
+    );
   }
 }

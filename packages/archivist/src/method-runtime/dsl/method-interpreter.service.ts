@@ -296,11 +296,17 @@ export class MethodInterpreterService {
         // Flush pending batch before resolving return refs
         await flushFactBatch();
 
-        // Resolve each return ref to a UID
+        // Resolve each return ref to a UID (or array of UIDs from query results)
         for (const refName of step.refs) {
           const ref = refs.get(refName);
           if (ref) {
             returnUids.push(ref.uid);
+          } else if (queryResults.has(refName)) {
+            // Query result array — extract all UIDs
+            const items = queryResults.get(refName)!;
+            for (const item of items) {
+              returnUids.push(item.uid);
+            }
           } else {
             // Try params
             const paramVal = this.resolveVar(refName, ctx.params, ctx);

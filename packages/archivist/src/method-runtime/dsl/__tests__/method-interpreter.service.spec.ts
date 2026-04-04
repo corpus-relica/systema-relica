@@ -1843,6 +1843,43 @@ $entity > 1487 > $target
       expect(result.returnUids).toBeUndefined();
     });
 
+    it('should populate returnUids from query results via return $queryVar', async () => {
+      const definition = `
+let $entity = $entityUid.$entityName
+let $results = query: $entity > 1487 > *
+return $results
+`.trim();
+
+      mockCtx.params = { entityUid: 100, entityName: 'Entity A' };
+
+      // Mock the graph query for the query binding
+      (mockCtx.graphService.execQuery as jest.Mock).mockResolvedValue([
+        { fact_uid: 8001, lh_object_uid: 100, lh_object_name: 'Entity A', rh_object_uid: 200, rh_object_name: 'Entity B' },
+        { fact_uid: 8002, lh_object_uid: 100, lh_object_name: 'Entity A', rh_object_uid: 300, rh_object_name: 'Entity C' },
+      ]);
+
+      const result = await interpreter.execute(definition, mockCtx);
+      expect(result.returnUids).toBeDefined();
+      expect(result.returnUids).toHaveLength(2);
+      expect(result.returnUids).toContain(200);
+      expect(result.returnUids).toContain(300);
+    });
+
+    it('should return empty returnUids from empty query results', async () => {
+      const definition = `
+let $entity = $entityUid.$entityName
+let $results = query: $entity > 1487 > *
+return $results
+`.trim();
+
+      mockCtx.params = { entityUid: 100, entityName: 'Entity A' };
+      (mockCtx.graphService.execQuery as jest.Mock).mockResolvedValue([]);
+
+      const result = await interpreter.execute(definition, mockCtx);
+      // Empty query results → no UIDs pushed → returnUids omitted from result
+      expect(result.returnUids).toBeUndefined();
+    });
+
     it('should populate multiple returnUids from return $a, $b', async () => {
       const definition = `
 let $a = new(EntityA)
