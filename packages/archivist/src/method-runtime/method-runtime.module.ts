@@ -1,14 +1,24 @@
 import { Module } from '@nestjs/common';
 import { CoreModule } from '../core/core.module';
 import { FactModule } from '../fact/fact.module';
+import { PullModule } from '../pull/pull.module';
 import { MethodRegistry } from './method-registry';
 import { MethodRuntimeService } from './method-runtime.service';
 import { MethodInterpreterService } from './dsl';
 import { MethodBootstrapper } from './method-bootstrapper.service';
+import { MethodResolutionService } from './resolution';
+import { TypeDetectorService } from './resolution';
 
 @Module({
-  imports: [CoreModule, FactModule],
-  providers: [MethodRegistry, MethodRuntimeService, MethodInterpreterService, MethodBootstrapper],
+  imports: [CoreModule, FactModule, PullModule],
+  providers: [
+    MethodRegistry,
+    MethodRuntimeService,
+    MethodInterpreterService,
+    MethodBootstrapper,
+    MethodResolutionService,
+    TypeDetectorService,
+  ],
   exports: [MethodRegistry, MethodRuntimeService],
 })
 export class MethodRuntimeModule {}

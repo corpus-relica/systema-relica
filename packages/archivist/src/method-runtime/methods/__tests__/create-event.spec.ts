@@ -93,11 +93,12 @@ describe('createEvent method definition', () => {
       expect(guardStep.condition.ref).toBe('$startTime');
     });
 
-    it('should have 10 period-chain fact steps after the guard', () => {
-      // Steps 3-12: period classification, start/end point creation, temporal links
-      const periodSteps = dsl.steps.slice(3);
+    it('should have 10 period-chain fact steps after the guard (plus return)', () => {
+      // Steps 3-12: period chain facts, step 13: return
+      const afterGuard = dsl.steps.slice(3);
+      expect(afterGuard).toHaveLength(11); // 10 facts + 1 return
+      const periodSteps = afterGuard.filter(s => s.type === 'fact');
       expect(periodSteps).toHaveLength(10);
-      expect(periodSteps.every(s => s.type === 'fact')).toBe(true);
     });
 
     it('should classify period as period in time (2064)', () => {
@@ -106,11 +107,19 @@ describe('createEvent method definition', () => {
       expect(step.relUid).toBe(1225);
     });
 
-    it('should link event to period via 4872 (occurrence during period) as final step', () => {
+    it('should link event to period via 4872 (occurrence during period) as penultimate step', () => {
+      // Last step is return, second-to-last is the 4872 fact
+      const factSteps = dsl.steps.filter((s: any) => s.type === 'fact');
+      const lastFactStep = factSteps[factSteps.length - 1] as any;
+      expect(lastFactStep.lhRef).toBe('$event');
+      expect(lastFactStep.relUid).toBe(4872);
+      expect(lastFactStep.rhRef).toBe('$period');
+    });
+
+    it('should have a return step for $event as the final step', () => {
       const lastStep = dsl.steps[dsl.steps.length - 1] as any;
-      expect(lastStep.lhRef).toBe('$event');
-      expect(lastStep.relUid).toBe(4872);
-      expect(lastStep.rhRef).toBe('$period');
+      expect(lastStep.type).toBe('return');
+      expect(lastStep.refs).toEqual(['$event']);
     });
 
     it('should link period to start point via 1384', () => {

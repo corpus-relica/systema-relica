@@ -82,6 +82,7 @@ export class MethodInterpreterService {
     // Phase 3: Walk steps in definition order
     const createdFacts: number[] = [];
     const deletedFacts: number[] = [];
+    const returnUids: number[] = [];
     let firstNewEntityUid: number | undefined;
     let pendingFacts: Record<string, any>[] = [];
 
@@ -242,6 +243,25 @@ export class MethodInterpreterService {
           async (bodyStep) => executeStep(bodyStep),
           async () => flushFactBatch(),
         );
+      } else if (step.type === 'return') {
+        // Flush pending batch before resolving return refs
+        await flushFactBatch();
+
+        // Resolve each return ref to a UID
+        for (const refName of step.refs) {
+          const ref = refs.get(refName);
+          if (ref) {
+            returnUids.push(ref.uid);
+          } else {
+            // Try params
+            const paramVal = this.resolveVar(refName, ctx.params, ctx);
+            if (typeof paramVal === 'number') {
+              returnUids.push(paramVal);
+            } else {
+              this.logger.warn(`Return ref ${refName} could not be resolved to a UID`);
+            }
+          }
+        }
       }
 
       return 'ok';
@@ -260,6 +280,7 @@ export class MethodInterpreterService {
           createdFacts,
           deletedFacts,
           entityUid: firstNewEntityUid,
+          ...(returnUids.length > 0 ? { returnUids } : {}),
           guardSkipped: true,
           ...(queryResults.size > 0 ? { queryResults: queryResultsObj } : {}),
         };
@@ -279,6 +300,7 @@ export class MethodInterpreterService {
       createdFacts,
       deletedFacts,
       entityUid: firstNewEntityUid,
+      ...(returnUids.length > 0 ? { returnUids } : {}),
       ...(queryResults.size > 0 ? { queryResults: queryResultsObj } : {}),
     };
   }

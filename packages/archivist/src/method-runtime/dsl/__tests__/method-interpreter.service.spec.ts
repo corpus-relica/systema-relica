@@ -1738,4 +1738,67 @@ $ref > 1225 > $missing
       ).rejects.toThrow('for_each collection not found: $nonExistentCollection');
     });
   });
+
+  describe('return statement', () => {
+    it('should populate returnUids from return $ref after new() entity', async () => {
+      const definition = `
+let $entity = new(TestEntity)
+let $kind = $kindUid.$kindName
+$entity > 1225 > $kind
+return $entity
+`.trim();
+
+      mockCtx.params = { kindUid: 730044, kindName: 'physical object' };
+
+      // submitBinaryFacts returns real UID
+      (mockCtx.factService.submitBinaryFacts as jest.Mock).mockResolvedValue({
+        facts: [{ fact_uid: 9001, lh_object_uid: 5000001, rh_object_uid: 730044 }],
+      });
+
+      const result = await interpreter.execute(definition, mockCtx);
+      expect(result.returnUids).toBeDefined();
+      expect(result.returnUids).toHaveLength(1);
+      expect(result.returnUids![0]).toBe(5000001); // real UID from submitBinaryFacts
+    });
+
+    it('should not include returnUids when no return statement', async () => {
+      const definition = `
+let $entity = $entityUid.$entityName
+let $target = $targetUid.$targetName
+$entity > 1487 > $target
+`.trim();
+
+      mockCtx.params = {
+        entityUid: 100, entityName: 'A',
+        targetUid: 200, targetName: 'B',
+      };
+
+      (mockCtx.factService.submitBinaryFacts as jest.Mock).mockResolvedValue({
+        facts: [{ fact_uid: 9002, lh_object_uid: 100, rh_object_uid: 200 }],
+      });
+
+      const result = await interpreter.execute(definition, mockCtx);
+      expect(result.returnUids).toBeUndefined();
+    });
+
+    it('should populate multiple returnUids from return $a, $b', async () => {
+      const definition = `
+let $a = new(EntityA)
+let $b = new(EntityB)
+$a > 1225 > $b
+return $a, $b
+`.trim();
+
+      // submitBinaryFacts returns both entities with real UIDs
+      (mockCtx.factService.submitBinaryFacts as jest.Mock).mockResolvedValue({
+        facts: [{ fact_uid: 9003, lh_object_uid: 6000001, rh_object_uid: 6000002 }],
+      });
+
+      const result = await interpreter.execute(definition, mockCtx);
+      expect(result.returnUids).toBeDefined();
+      expect(result.returnUids).toHaveLength(2);
+      expect(result.returnUids![0]).toBe(6000001);
+      expect(result.returnUids![1]).toBe(6000002);
+    });
+  });
 });

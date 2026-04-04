@@ -746,4 +746,52 @@ describe('parseMethodDSL', () => {
       expect(step.body[0].type).toBe('delete');
     });
   });
+
+  describe('return statement', () => {
+    it('should parse single return ref', () => {
+      const dsl = `
+let $entity = new(test)
+$entity > 1225 > $entity
+return $entity
+`.trim();
+      const parsed = parseMethodDSL(dsl);
+      const returnStep = parsed.steps[parsed.steps.length - 1];
+      expect(returnStep.type).toBe('return');
+      expect((returnStep as any).refs).toEqual(['$entity']);
+    });
+
+    it('should parse multiple return refs', () => {
+      const dsl = `
+let $a = new(a)
+let $b = new(b)
+$a > 1225 > $b
+return $a, $b
+`.trim();
+      const parsed = parseMethodDSL(dsl);
+      const returnStep = parsed.steps[parsed.steps.length - 1];
+      expect(returnStep.type).toBe('return');
+      expect((returnStep as any).refs).toEqual(['$a', '$b']);
+    });
+
+    it('should reject return without $ref', () => {
+      const dsl = `
+let $a = new(a)
+$a > 1225 > $a
+return notARef
+`.trim();
+      expect(() => parseMethodDSL(dsl)).toThrow('Return reference must start with $');
+    });
+
+    it('should reject empty return', () => {
+      const dsl = `
+let $a = new(a)
+$a > 1225 > $a
+return 
+`.trim();
+      // 'return ' with nothing after gets trimmed to 'return' which won't match 'return ' prefix
+      // Actually the line 'return' won't start with 'return ' — it'll fall through to fact step
+      // The parser sees 'return' as a fact step and fails on '>' split
+      expect(() => parseMethodDSL(dsl)).toThrow();
+    });
+  });
 });

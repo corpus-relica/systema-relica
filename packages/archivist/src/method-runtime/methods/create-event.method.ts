@@ -62,5 +62,6 @@ $endPoint > 5025 > $endValue
 $period > 1384 > $startPoint
 $period > 1281 > $endPoint
 $event > 4872 > $period
+return $event
 `.trim(),
 };

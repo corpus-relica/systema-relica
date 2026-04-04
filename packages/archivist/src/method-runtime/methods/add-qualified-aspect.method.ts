@@ -27,5 +27,6 @@ let $qualificationRef = $qualificationUid.$qualificationName
 $aspect > 1225 > $aspectKindRef
 $aspect > 5020 > $qualificationRef
 $entityRef > 1727 > $aspect
+return $aspect
 `.trim(),
 };

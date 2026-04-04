@@ -22,5 +22,6 @@ export const createMethod: MethodDefinition = {
 let $newEntity = new($name)
 let $kindRef = $kindUid.$kindName
 $newEntity > 1225 > $kindRef
+return $newEntity
 `.trim(),
 };

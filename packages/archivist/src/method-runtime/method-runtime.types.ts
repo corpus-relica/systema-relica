@@ -31,6 +31,8 @@ export interface MethodResult {
   createdFacts?: number[];
   deletedFacts?: number[];
   entityUid?: number;
+  /** UIDs declared by DSL `return` statement — resolution layer hydrates these via Pull. */
+  returnUids?: number[];
   [key: string]: unknown;
 }
 
@@ -129,8 +131,14 @@ export interface DSLForEachStep {
   body: DSLExecutableStep[];
 }
 
+/** A return step: declares which refs to hydrate via the resolution layer. */
+export interface DSLReturnStep {
+  type: 'return';
+  refs: string[]; // e.g., ['$event'] or ['$event', '$period']
+}
+
 /** Union of all executable DSL step types, ordered by definition line. */
-export type DSLExecutableStep = DSLFactStep | DSLDeprecateStep | DSLDeleteStep | DSLGuardStep | DSLForEachStep;
+export type DSLExecutableStep = DSLFactStep | DSLDeprecateStep | DSLDeleteStep | DSLGuardStep | DSLForEachStep | DSLReturnStep;
 
 /**
  * @deprecated Use DSLFactStep instead. Kept for backward compatibility.

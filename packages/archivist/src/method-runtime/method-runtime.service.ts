@@ -8,6 +8,8 @@ import { GellishBaseService } from '../gellish-base/gellish-base.service';
 import { CacheService } from '../cache/cache.service';
 import { ConceptService } from '../concept/concept.service';
 import { GraphServicePg } from '../graph/graph.service.pg';
+import { MethodResolutionService } from './resolution';
+import { ResolvedResult } from './resolution/resolution.types';
 
 export interface ResolveResult {
   entityUid: number;
@@ -29,6 +31,7 @@ export class MethodRuntimeService {
     private readonly cacheService: CacheService,
     private readonly conceptService: ConceptService,
     private readonly graphService: GraphServicePg,
+    private readonly resolutionService: MethodResolutionService,
   ) {}
 
   /**
@@ -46,7 +49,7 @@ export class MethodRuntimeService {
     visibleCollections: number[],
     defaultCollectionId?: number | null,
     collectionUid?: number,
-  ): Promise<MethodResult> {
+  ): Promise<ResolvedResult> {
     const kindUid = await this.resolveKindUid(entityUid);
     const chain = await this.cacheService.lineageOf(kindUid);
 
@@ -71,7 +74,8 @@ export class MethodRuntimeService {
           params,
         };
 
-        return this.interpreter.execute(method.definition, ctx);
+        const result = await this.interpreter.execute(method.definition, ctx);
+        return this.resolutionService.resolve(result, visibleCollections);
       }
     }
 

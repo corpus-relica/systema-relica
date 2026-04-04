@@ -19,6 +19,7 @@ const CREATE_KIND_DSL = `
 let $newKind = new($name)
 let $supertypeRef = $supertypeUid.$supertypeName
 $newKind > 1146 > $supertypeRef [definition=$description]
+return $newKind
 `.trim();
 
 const CREATE_KIND_PARAMS: MethodDefinition['params'] = [

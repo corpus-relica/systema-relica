@@ -7,6 +7,7 @@ import {
   DSLForEachStep,
   DSLGuardStep,
   DSLQueryBinding,
+  DSLReturnStep,
   ParsedMethodDSL,
 } from '../method-runtime.types';
 
@@ -72,6 +73,9 @@ export function parseMethodDSL(definition: string): ParsedMethodDSL {
       i++;
     } else if (line.startsWith('guard:')) {
       steps.push(parseGuardStep(line));
+      i++;
+    } else if (line.startsWith('return ')) {
+      steps.push(parseReturnStep(line));
       i++;
     } else {
       steps.push(parseFactStep(line));
@@ -456,4 +460,28 @@ function parseFactStep(line: string): DSLFactStep {
   }
 
   return { type: 'fact', lhRef, relUid, rhRef, metadata };
+}
+
+/**
+ * Parse a return step line.
+ *
+ * Form: return $ref
+ * Form: return $ref1, $ref2
+ */
+function parseReturnStep(line: string): DSLReturnStep {
+  const body = line.slice('return '.length).trim();
+
+  if (!body) {
+    throw new Error(`Return step requires at least one $reference: ${line}`);
+  }
+
+  const refs = body.split(',').map((s) => s.trim());
+
+  for (const ref of refs) {
+    if (!ref.startsWith('$')) {
+      throw new Error(`Return reference must start with $: ${ref} in ${line}`);
+    }
+  }
+
+  return { type: 'return', refs };
 }
