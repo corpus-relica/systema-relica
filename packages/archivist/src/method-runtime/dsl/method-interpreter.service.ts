@@ -518,10 +518,11 @@ export class MethodInterpreterService {
 
   /**
    * Execute a query binding against the facts table.
-   * One side of the pattern is a wildcard (*), the other is a resolved $ref or param.
+   * Supports wildcard queries on either side as well as fully bound two-ref queries.
    *
    * Returns an array of QueryResultItems — one per matching fact.
-   * The `uid` is the entity on the wildcard side; `factUid` is the fact UID.
+   * The `uid` is the entity on the wildcard side, or the rh side for fully bound queries;
+   * `factUid` is the fact UID.
    */
   private async executeQueryBinding(
     binding: { type: 'query'; name: string; pattern: { lh: string; relUid: number; rh: string } },
@@ -531,45 +532,64 @@ export class MethodInterpreterService {
   ): Promise<QueryResultItem[]> {
     const { lh, relUid, rh } = binding.pattern;
     const lhIsWild = lh === '*';
+    const rhIsWild = rh === '*';
+    const isFullyBound = !lhIsWild && !rhIsWild;
 
-    // Resolve the non-wildcard side
-    const fixedRef = lhIsWild ? rh : lh;
-    let fixedUid: number;
+    const resolveQueryUid = (refName: string): number => {
+      const refEntry = refs.get(refName);
+      if (refEntry) {
+        return refEntry.uid;
+      }
 
-    // Try resolved refs first (from earlier let bindings), then params/context
-    const refEntry = refs.get(fixedRef);
-    if (refEntry) {
-      fixedUid = refEntry.uid;
-    } else {
-      const resolved = this.resolveVar(fixedRef, params, ctx);
+      const resolved = this.resolveVar(refName, params, ctx);
       if (typeof resolved !== 'number') {
         throw new Error(
-          `Expected numeric UID for query pattern ref ${fixedRef}, got ${typeof resolved}: ${resolved}`,
+          `Expected numeric UID for query pattern ref ${refName}, got ${typeof resolved}: ${resolved}`,
         );
       }
-      fixedUid = resolved;
+
+      return resolved;
+    };
+
+    let sql: string;
+    let queryParams: any[];
+
+    if (isFullyBound) {
+      const lhUid = resolveQueryUid(lh);
+      const rhUid = resolveQueryUid(rh);
+      const collectionClause = ctx.visibleCollections.length > 0
+        ? 'AND (collection_uid = ANY($4::bigint[]) OR collection_uid IS NULL)'
+        : '';
+
+      queryParams = [lhUid, relUid, rhUid];
+      if (ctx.visibleCollections.length > 0) {
+        queryParams.push(ctx.visibleCollections);
+      }
+
+      sql = `SELECT fact_uid, lh_object_uid, lh_object_name, rh_object_uid, rh_object_name
+        FROM facts
+        WHERE lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3 ${collectionClause}`;
+    } else {
+      const fixedRef = lhIsWild ? rh : lh;
+      const fixedUid = resolveQueryUid(fixedRef);
+      const collectionClause = ctx.visibleCollections.length > 0
+        ? 'AND (collection_uid = ANY($3::bigint[]) OR collection_uid IS NULL)'
+        : '';
+
+      queryParams = [fixedUid, relUid];
+      if (ctx.visibleCollections.length > 0) {
+        queryParams.push(ctx.visibleCollections);
+      }
+
+      const whereField = lhIsWild ? 'rh_object_uid' : 'lh_object_uid';
+      sql = `SELECT fact_uid, lh_object_uid, lh_object_name, rh_object_uid, rh_object_name
+        FROM facts
+        WHERE ${whereField} = $1 AND rel_type_uid = $2 ${collectionClause}`;
     }
-
-    // Build collection scoping clause
-    const collectionClause = ctx.visibleCollections.length > 0
-      ? 'AND (collection_uid = ANY($3::bigint[]) OR collection_uid IS NULL)'
-      : '';
-    const queryParams: any[] = lhIsWild
-      ? [fixedUid, relUid] // rh is fixed
-      : [fixedUid, relUid]; // lh is fixed
-
-    if (ctx.visibleCollections.length > 0) {
-      queryParams.push(ctx.visibleCollections);
-    }
-
-    const whereField = lhIsWild ? 'rh_object_uid' : 'lh_object_uid';
-    const sql = `SELECT fact_uid, lh_object_uid, lh_object_name, rh_object_uid, rh_object_name
-      FROM facts
-      WHERE ${whereField} = $1 AND rel_type_uid = $2 ${collectionClause}`;
 
     const rows = await ctx.graphService.execQuery(sql, queryParams);
 
-    // Map results: uid is the entity on the wildcard side
+    // Map results: uid is the entity on the wildcard side, or the rh side for fully bound queries
     return rows.map((row: any) => ({
       uid: Number(lhIsWild ? row.lh_object_uid : row.rh_object_uid),
       name: String(lhIsWild ? row.lh_object_name : row.rh_object_name) || '',

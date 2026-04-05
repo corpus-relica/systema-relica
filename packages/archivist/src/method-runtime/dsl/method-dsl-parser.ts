@@ -195,8 +195,8 @@ function parseLetBinding(line: string, tempUid: number): DSLBinding {
 /**
  * Parse a query binding expression.
  *
- * Form: query: $lh > relUid > *   (or query: * > relUid > $rh)
- * Exactly one side must be a wildcard (*).
+ * Form: query: $lh > relUid > *   (or query: * > relUid > $rh, or query: $lh > relUid > $rh)
+ * At least one side must be a $reference; both sides may be fixed refs.
  */
 function parseQueryBinding(name: string, expr: string, line: string): DSLQueryBinding {
   const body = expr.slice('query:'.length).trim();
@@ -222,15 +222,14 @@ function parseQueryBinding(name: string, expr: string, line: string): DSLQueryBi
     throw new Error(`Query pattern cannot have wildcards on both sides: ${line}`);
   }
 
-  if (!lhIsWild && !rhIsWild) {
+  // Validate each non-wildcard side is a $ref
+  if (!lhIsWild && !lh.startsWith('$')) {
     throw new Error(
-      `Query pattern must have a wildcard (*) on exactly one side: ${line}`,
+      `Query pattern non-wildcard side must be a $reference: ${line}`,
     );
   }
 
-  // Validate non-wildcard side is a $ref
-  const nonWild = lhIsWild ? rh : lh;
-  if (!nonWild.startsWith('$')) {
+  if (!rhIsWild && !rh.startsWith('$')) {
     throw new Error(
       `Query pattern non-wildcard side must be a $reference: ${line}`,
     );

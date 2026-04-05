@@ -1125,6 +1125,29 @@ $ref > 1225 > $missing
       expect(execCall[0]).toContain('rh_object_uid = $1');
     });
 
+    it('should execute a query with both sides fixed and bind results', async () => {
+      const mockRows = [
+        { fact_uid: 8101, lh_object_uid: 100001, lh_object_name: 'Entity A', rh_object_uid: 200001, rh_object_name: 'Location A' },
+      ];
+      (mockCtx.graphService.execQuery as jest.Mock).mockResolvedValue(mockRows);
+      mockCtx.visibleCollections = [];
+
+      const definition = `let $matches = query: $entityUid > 5138 > $locationUid\ndeprecate: $dummyFact`;
+      mockCtx.params = { locationUid: 200001, dummyFact: 99999 };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      const qr = (result.queryResults as any)['$matches'];
+      expect(qr).toHaveLength(1);
+      expect(qr[0]).toEqual({ uid: 200001, name: 'Location A', factUid: 8101 });
+
+      const execCall = (mockCtx.graphService.execQuery as jest.Mock).mock.calls[0];
+      expect(execCall[0]).toContain('lh_object_uid = $1');
+      expect(execCall[0]).toContain('rel_type_uid = $2');
+      expect(execCall[0]).toContain('rh_object_uid = $3');
+      expect(execCall[1]).toEqual([100001, 5138, 200001]);
+    });
+
     it('should bind empty array when query returns no rows', async () => {
       (mockCtx.graphService.execQuery as jest.Mock).mockResolvedValue([]);
 
@@ -1172,6 +1195,20 @@ $ref > 1225 > $missing
       const execCall = (mockCtx.graphService.execQuery as jest.Mock).mock.calls[0];
       expect(execCall[0]).toContain('collection_uid');
       expect(execCall[1][2]).toEqual([999, 888]);
+    });
+
+    it('should apply collection scoping in fully bound query SQL', async () => {
+      (mockCtx.graphService.execQuery as jest.Mock).mockResolvedValue([]);
+      mockCtx.visibleCollections = [999, 888];
+
+      const definition = `let $matches = query: $entityUid > 5138 > $locationUid\ndeprecate: $dummyFact`;
+      mockCtx.params = { locationUid: 200001, dummyFact: 99999 };
+
+      await interpreter.execute(definition, mockCtx);
+
+      const execCall = (mockCtx.graphService.execQuery as jest.Mock).mock.calls[0];
+      expect(execCall[0]).toContain('collection_uid');
+      expect(execCall[1]).toEqual([100001, 5138, 200001, [999, 888]]);
     });
 
     it('should omit collection scoping when visibleCollections is empty', async () => {

@@ -395,13 +395,15 @@ describe('parseMethodDSL', () => {
       ).toThrow('wildcards on both sides');
     });
 
-    it('should error when neither side is a wildcard', () => {
-      expect(() =>
-        parseMethodDSL(`
-          let $x = query: $a > 1225 > $b
-          deprecate: $x
-        `),
-      ).toThrow('wildcard (*) on exactly one side');
+    it('should parse query when both sides are refs', () => {
+      const result = parseMethodDSL(`
+        let $x = query: $a > 1225 > $b
+        deprecate: $dummyFact
+      `);
+
+      const binding = result.bindings[0] as DSLQueryBinding;
+      expect(binding.type).toBe('query');
+      expect(binding.pattern).toEqual({ lh: '$a', relUid: 1225, rh: '$b' });
     });
 
     it('should error when rel_type is not numeric', () => {
@@ -413,10 +415,28 @@ describe('parseMethodDSL', () => {
       ).toThrow('numeric UID');
     });
 
-    it('should error when non-wildcard side is not a $ref', () => {
+    it('should error when non-wildcard lh side is not a $ref', () => {
       expect(() =>
         parseMethodDSL(`
           let $x = query: 12345 > 1225 > *
+          deprecate: $x
+        `),
+      ).toThrow('$reference');
+    });
+
+    it('should error when non-wildcard rh side is not a $ref', () => {
+      expect(() =>
+        parseMethodDSL(`
+          let $x = query: * > 1225 > 12345
+          deprecate: $x
+        `),
+      ).toThrow('$reference');
+    });
+
+    it('should error when both fixed sides are not $refs', () => {
+      expect(() =>
+        parseMethodDSL(`
+          let $x = query: 12345 > 1225 > 67890
           deprecate: $x
         `),
       ).toThrow('$reference');
