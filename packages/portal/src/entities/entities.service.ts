@@ -7,9 +7,9 @@ export class EntitiesService {
 
   constructor(private readonly archivistClient: ArchivistSocketClient) {}
 
-  async resolveUIDs(uids: number[]) {
+  async resolveUIDs(uids: number[], visibleCollections?: number[]) {
     try {
-      return await this.archivistClient.resolveUIDs(uids);
+      return await this.archivistClient.resolveUIDs(uids, visibleCollections);
     } catch (error) {
       this.logger.error(`Failed to resolve UIDs ${uids.join(", ")}:`, error);
       throw error;
@@ -25,9 +25,9 @@ export class EntitiesService {
     }
   }
 
-  async getEntityCategory(uid: number) {
+  async getEntityCategory(uid: number, visibleCollections?: number[]) {
     try {
-      return await this.archivistClient.getEntityCategory(uid);
+      return await this.archivistClient.getEntityCategory(uid, visibleCollections);
     } catch (error) {
       this.logger.error(`Failed to get entity category for uid ${uid}:`, error);
       throw error;
