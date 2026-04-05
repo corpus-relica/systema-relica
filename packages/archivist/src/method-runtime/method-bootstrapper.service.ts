@@ -27,9 +27,10 @@ import {
   getLocatedMethod,
   getAspectsMethod,
   getParticipantsMethod,
-  getKindMethods,
-  getSupertypesMethods,
-  getSubtypesMethods,
+  getEntityMethod,
+  getKindMethod,
+  getSupertypesMethod,
+  getSubtypesMethod,
 } from './methods';
 
 /**
@@ -78,16 +79,11 @@ export class MethodBootstrapper implements OnModuleInit {
     this.registry.register(getAspectsMethod);
     this.registry.register(getParticipantsMethod);
 
-    // Read methods — universal (×5 root kinds each)
-    for (const method of getKindMethods) {
-      this.registry.register(method);
-    }
-    for (const method of getSupertypesMethods) {
-      this.registry.register(method);
-    }
-    for (const method of getSubtypesMethods) {
-      this.registry.register(method);
-    }
+    // Read methods — universal (root inherited)
+    this.registry.register(getEntityMethod);
+    this.registry.register(getKindMethod);
+    this.registry.register(getSupertypesMethod);
+    this.registry.register(getSubtypesMethod);
 
     this.logger.log('Method registration complete');
   }

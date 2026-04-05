@@ -1,4 +1,5 @@
 import { parseMethodDSL } from '../../dsl/method-dsl-parser';
+import { DSLReturnStep } from '../../method-runtime.types';
 
 // Direction pair methods
 import { getConnectedMethod } from '../get-connected.method';
@@ -14,14 +15,15 @@ import { getLocatedMethod } from '../get-located.method';
 import { getAspectsMethod } from '../get-aspects.method';
 import { getParticipantsMethod } from '../get-participants.method';
 
-// Universal methods (×5 kinds)
-import { getKindMethods } from '../get-kind.method';
-import { getSupertypesMethods } from '../get-supertypes.method';
-import { getSubtypesMethods } from '../get-subtypes.method';
+// Universal methods (root inherited)
+import { getEntityMethod } from '../get-entity.method';
+import { getKindMethod } from '../get-kind.method';
+import { getSupertypesMethod } from '../get-supertypes.method';
+import { getSubtypesMethod } from '../get-subtypes.method';
 
+const ANYTHING_UID = 730000;
 const PHYSICAL_OBJECT_UID = 730044;
 const OCCURRENCE_UID = 193671;
-const ROOT_KINDS = [730044, 790229, 193671, 160170, 2850];
 
 describe('Read method definitions', () => {
   // =====================================================================
@@ -131,60 +133,61 @@ describe('Read method definitions', () => {
   });
 
   // =====================================================================
-  // Universal methods (×5 root kinds)
+  // Universal methods (root inherited)
   // =====================================================================
 
-  describe('getKind (×5)', () => {
-    it('should produce 5 method definitions', () => {
-      expect(getKindMethods).toHaveLength(5);
+  describe('getEntity', () => {
+    it('should be registered on ANYTHING with no params', () => {
+      expect(getEntityMethod.kindUid).toBe(ANYTHING_UID);
+      expect(getEntityMethod.params).toHaveLength(0);
     });
 
-    it('should register on all 5 root kinds', () => {
-      const registeredKinds = getKindMethods.map((m) => m.kindUid);
-      expect(registeredKinds).toEqual(expect.arrayContaining(ROOT_KINDS));
-    });
-
-    it('should all have the same name and DSL', () => {
-      for (const method of getKindMethods) {
-        expect(method.name).toBe('getKind');
-        const parsed = parseMethodDSL(method.definition);
-        const queryBinding = parsed.bindings.find((b) => b.type === 'query');
-        expect((queryBinding as any).pattern.relUid).toBe(1225);
-        expect((queryBinding as any).pattern.rh).toBe('*');
-      }
+    it('should parse to a single return step with no bindings', () => {
+      const parsed = parseMethodDSL(getEntityMethod.definition);
+      expect(parsed.bindings).toHaveLength(0);
+      expect(parsed.steps).toHaveLength(1);
+      expect(parsed.steps[0].type).toBe('return');
+      expect((parsed.steps[0] as DSLReturnStep).refs).toEqual(['$entityUid']);
     });
   });
 
-  describe('getSupertypes (×5)', () => {
-    it('should produce 5 method definitions', () => {
-      expect(getSupertypesMethods).toHaveLength(5);
+  describe('getKind', () => {
+    it('should be registered on ANYTHING', () => {
+      expect(getKindMethod.kindUid).toBe(ANYTHING_UID);
+      expect(getKindMethod.name).toBe('getKind');
     });
 
-    it('should register on all 5 root kinds', () => {
-      const registeredKinds = getSupertypesMethods.map((m) => m.kindUid);
-      expect(registeredKinds).toEqual(expect.arrayContaining(ROOT_KINDS));
+    it('should query forward on relation 1225', () => {
+      const parsed = parseMethodDSL(getKindMethod.definition);
+      const queryBinding = parsed.bindings.find((b) => b.type === 'query');
+      expect(queryBinding).toBeDefined();
+      expect((queryBinding as any).pattern.relUid).toBe(1225);
+      expect((queryBinding as any).pattern.rh).toBe('*');
+    });
+  });
+
+  describe('getSupertypes', () => {
+    it('should be registered on ANYTHING', () => {
+      expect(getSupertypesMethod.kindUid).toBe(ANYTHING_UID);
+      expect(getSupertypesMethod.name).toBe('getSupertypes');
     });
 
     it('should query forward on relation 1146', () => {
-      const parsed = parseMethodDSL(getSupertypesMethods[0].definition);
+      const parsed = parseMethodDSL(getSupertypesMethod.definition);
       const queryBinding = parsed.bindings.find((b) => b.type === 'query');
       expect((queryBinding as any).pattern.relUid).toBe(1146);
       expect((queryBinding as any).pattern.rh).toBe('*');
     });
   });
 
-  describe('getSubtypes (×5)', () => {
-    it('should produce 5 method definitions', () => {
-      expect(getSubtypesMethods).toHaveLength(5);
-    });
-
-    it('should register on all 5 root kinds', () => {
-      const registeredKinds = getSubtypesMethods.map((m) => m.kindUid);
-      expect(registeredKinds).toEqual(expect.arrayContaining(ROOT_KINDS));
+  describe('getSubtypes', () => {
+    it('should be registered on ANYTHING', () => {
+      expect(getSubtypesMethod.kindUid).toBe(ANYTHING_UID);
+      expect(getSubtypesMethod.name).toBe('getSubtypes');
     });
 
     it('should query reverse on relation 1146', () => {
-      const parsed = parseMethodDSL(getSubtypesMethods[0].definition);
+      const parsed = parseMethodDSL(getSubtypesMethod.definition);
       const queryBinding = parsed.bindings.find((b) => b.type === 'query');
       expect((queryBinding as any).pattern.relUid).toBe(1146);
       expect((queryBinding as any).pattern.lh).toBe('*');

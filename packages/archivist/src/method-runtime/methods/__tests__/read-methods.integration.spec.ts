@@ -19,9 +19,10 @@ import { getAspectsMethod } from '../get-aspects.method';
 import { getParticipantsMethod } from '../get-participants.method';
 
 // Universal
-import { getKindMethods } from '../get-kind.method';
-import { getSupertypesMethods } from '../get-supertypes.method';
-import { getSubtypesMethods } from '../get-subtypes.method';
+import { getEntityMethod } from '../get-entity.method';
+import { getKindMethod } from '../get-kind.method';
+import { getSupertypesMethod } from '../get-supertypes.method';
+import { getSubtypesMethod } from '../get-subtypes.method';
 
 /**
  * Integration tests for read method definitions against a live PostgreSQL instance.
@@ -242,30 +243,32 @@ describe('Read methods — live integration', () => {
   // Universal
   // =====================================================================
 
-  describe('classification (1225)', () => {
+  describe('universal root methods', () => {
+    it('getEntity: should return ENTITY_A directly', async () => {
+      if (!environmentReady) return;
+      const ctx = buildContext(ENTITY_A, KIND_PARENT);
+      const result = await interpreter.execute(getEntityMethod.definition, ctx);
+      expect(result.returnUids).toEqual([ENTITY_A]);
+    });
+
     it('getKind: should find KIND_PARENT from ENTITY_A', async () => {
       if (!environmentReady) return;
-      const method = getKindMethods[0]; // all have same DSL
       const ctx = buildContext(ENTITY_A, KIND_PARENT);
-      const result = await interpreter.execute(method.definition, ctx);
+      const result = await interpreter.execute(getKindMethod.definition, ctx);
       expect(result.returnUids).toContain(KIND_PARENT);
     });
-  });
 
-  describe('supertype/subtype (1146)', () => {
     it('getSupertypes: should find KIND_PARENT from KIND_CHILD', async () => {
       if (!environmentReady) return;
-      const method = getSupertypesMethods[0]; // all have same DSL
       const ctx = buildContext(KIND_CHILD, KIND_PARENT);
-      const result = await interpreter.execute(method.definition, ctx);
+      const result = await interpreter.execute(getSupertypesMethod.definition, ctx);
       expect(result.returnUids).toContain(KIND_PARENT);
     });
 
     it('getSubtypes: should find KIND_CHILD from KIND_PARENT', async () => {
       if (!environmentReady) return;
-      const method = getSubtypesMethods[0];
       const ctx = buildContext(KIND_PARENT, KIND_PARENT);
-      const result = await interpreter.execute(method.definition, ctx);
+      const result = await interpreter.execute(getSubtypesMethod.definition, ctx);
       expect(result.returnUids).toContain(KIND_CHILD);
     });
   });
