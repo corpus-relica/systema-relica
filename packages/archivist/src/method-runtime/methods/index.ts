@@ -11,6 +11,7 @@ export { disconnectMethod } from './disconnect.method';
 export { removePartMethod } from './remove-part.method';
 export { takeOutMethod } from './take-out.method';
 export { removeParticipantMethod } from './remove-participant.method';
+export { removeFromLocationMethod } from './remove-from-location.method';
 export { removeAspectMethod } from './remove-aspect.method';
 export { createEventMethod } from './create-event.method';
 export { getConnectedMethod } from './get-connected.method';
