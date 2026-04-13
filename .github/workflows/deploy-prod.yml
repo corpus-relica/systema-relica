@@ -37,18 +37,49 @@ jobs:
           echo "Version ${{ steps.version.outputs.version }} is new. Proceeding with deploy."
 
   deploy:
-    name: Deploy to Production Droplet
+    name: Build artifact and deploy to production droplet
     needs: version-gate
     runs-on: ubuntu-latest
     environment: production
     env:
       DEPLOY_HOST: ${{ secrets.DO_PROD_HOST }}
       DEPLOY_USER: root
-      DEPLOY_DIR: /opt/systema-relica
+      RELEASE_DOMAIN: ${{ vars.PROD_DOMAIN }}
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+
+      - name: Validate required variables
+        run: |
+          if [ -z "$RELEASE_DOMAIN" ]; then
+            echo "::error::PROD_DOMAIN is not set on the production environment." >&2
+            echo "  Set it under Repo Settings -> Environments -> production -> Variables." >&2
+            exit 1
+          fi
+          echo "RELEASE_DOMAIN=$RELEASE_DOMAIN"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'yarn'
+
+      - name: Resolve release SHA
+        id: sha
+        run: echo "sha=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Build release artifact
+        env:
+          RELEASE_SHA: ${{ steps.sha.outputs.sha }}
+        run: ./scripts/ci/build-release.sh
+
+      - name: Upload release tarball as workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ steps.sha.outputs.sha }}
+          path: release-${{ steps.sha.outputs.sha }}.tar.gz
+          retention-days: 14
 
       - name: Set up SSH key
         env:
@@ -59,30 +90,38 @@ jobs:
           chmod 600 ~/.ssh/deploy_key
           ssh-keyscan -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null
 
-      - name: Rsync code to droplet
+      - name: Ship tarball and deploy script to droplet
+        env:
+          SHA: ${{ steps.sha.outputs.sha }}
         run: |
-          rsync -avz --delete \
-            --exclude '.git' \
-            --exclude 'node_modules' \
-            --exclude '.env*' \
-            --exclude '*.log' \
-            --exclude 'dist' \
-            --exclude '.github' \
-            -e "ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no" \
-            ./ "${DEPLOY_USER}@${DEPLOY_HOST}:${DEPLOY_DIR}/"
+          scp -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no \
+            "release-${SHA}.tar.gz" \
+            "${DEPLOY_USER}@${DEPLOY_HOST}:/tmp/release-${SHA}.tar.gz"
+          scp -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no \
+            scripts/deploy-cd-artifact.sh \
+            "${DEPLOY_USER}@${DEPLOY_HOST}:/tmp/deploy-cd-artifact.sh"
+          scp -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no \
+            scripts/deploy-rollback.sh \
+            "${DEPLOY_USER}@${DEPLOY_HOST}:/tmp/deploy-rollback.sh"
 
       - name: Run deploy script on droplet
         uses: appleboy/ssh-action@v1
+        env:
+          SHA: ${{ steps.sha.outputs.sha }}
         with:
           host: ${{ secrets.DO_PROD_HOST }}
           username: root
           key: ${{ secrets.DO_SSH_KEY }}
           script_stop: true
           command_timeout: 20m
+          envs: SHA
           script: |
-            cd /opt/systema-relica
-            chmod +x scripts/deploy-cd.sh
-            ./scripts/deploy-cd.sh
+            chmod +x /tmp/deploy-cd-artifact.sh /tmp/deploy-rollback.sh
+            # Keep a fresh copy of the rollback script on the droplet for manual use
+            mkdir -p /opt/systema-relica/bin
+            cp /tmp/deploy-rollback.sh /opt/systema-relica/bin/deploy-rollback.sh
+            /tmp/deploy-cd-artifact.sh /tmp/release-${SHA}.tar.gz ${SHA}
+            rm -f /tmp/deploy-cd-artifact.sh /tmp/deploy-rollback.sh
 
   release:
     name: Tag and create GitHub Release

@@ -12,6 +12,9 @@ export default defineConfig({
         host: true,
     },
     base: './',
+    build: {
+        sourcemap: false,
+    },
     esbuild: {
         // Reduce memory usage and prevent service crashes
         target: 'es2020',
