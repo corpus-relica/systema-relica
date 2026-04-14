@@ -167,6 +167,12 @@ if [ -d packages/dataplex/init_scripts ]; then
   cp -r packages/dataplex/init_scripts "$RELEASE_DIR/packages/dataplex/init_scripts"
 fi
 
+# A few packages (prism, websocket-clients) compile __tests__ directories
+# into dist because their tsconfigs don't exclude spec files. Strip those
+# compiled test trees from the staged release — they're dead weight under
+# ADR-024's "no tests on prod" goal and tripping the scrub assertion.
+find "$RELEASE_DIR/packages" -type d -name '__tests__' -exec rm -rf {} + 2>/dev/null || true
+
 echo "  Done"
 echo ""
 
