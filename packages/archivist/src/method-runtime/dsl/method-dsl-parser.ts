@@ -1,6 +1,14 @@
 import {
   DSLBinding,
-  DSLStep,
+  DSLDeleteStep,
+  DSLDeprecateStep,
+  DSLExecutableStep,
+  DSLFactCaptureStep,
+  DSLFactStep,
+  DSLForEachStep,
+  DSLGuardStep,
+  DSLQueryBinding,
+  DSLReturnStep,
   ParsedMethodDSL,
 } from '../method-runtime.types';
 
@@ -12,8 +20,14 @@ import {
  *   let $ref = $uid.$name?                         — optional reference (skipped if param absent)
  *   let $ref = new($nameExpr)                      — new entity binding (allocates temp UID)
  *   let $ref = findOrNew($nameExpr, relUid, $var)  — find existing or create new entity
+ *   let $ref = query: $lh > relUid > *             — query binding (graph pattern match)
+ *   let [$f, $e] = query: $lh > relUid > *          — destructured query (factUid + entity arrays)
+ *   for_each $v1, $v2 in $c1, $c2:                  — zip-iterate over parallel collections
+ *     body steps (indented 2+ spaces)               — executed per iteration
  *   $lh > relUid > $rh                             — fact step (GEL-style triple)
  *   $lh > relUid > $rh [k=$ref]                    — fact step with bracket metadata
+ *   deprecate: $ref                                — deprecate (delete) a fact by UID
+ *   delete: $ref                                   — delete an entity and all its facts by UID
  *
  * Example:
  *   let $aspect = new($entityName-$aspectKindName)
@@ -24,27 +38,61 @@ import {
  */
 export function parseMethodDSL(definition: string): ParsedMethodDSL {
   const bindings: DSLBinding[] = [];
-  const steps: DSLStep[] = [];
+  const steps: DSLExecutableStep[] = [];
   let nextTempUid = 1;
 
-  const lines = definition
-    .split('\n')
-    .map((l) => l.trim())
-    .filter((l) => l.length > 0 && !l.startsWith('#'));
+  // Keep raw lines for indentation detection (for_each bodies)
+  const rawLines = definition.split('\n');
+  // Build a filtered list of { trimmed, rawIndex } for non-empty, non-comment lines
+  const lines: { trimmed: string; rawIndex: number }[] = [];
+  for (let i = 0; i < rawLines.length; i++) {
+    const trimmed = rawLines[i].trim();
+    if (trimmed.length > 0 && !trimmed.startsWith('#')) {
+      lines.push({ trimmed, rawIndex: i });
+    }
+  }
 
-  for (const line of lines) {
+  let i = 0;
+  while (i < lines.length) {
+    const { trimmed: line } = lines[i];
+
     if (line.startsWith('let ')) {
+      // Check if this is a fact-capture step: let $f = $a > relUid > $b
+      const factCapture = tryParseFactCaptureStep(line);
+      if (factCapture) {
+        steps.push(factCapture);
+        i++;
+        continue;
+      }
       bindings.push(parseLetBinding(line, nextTempUid));
       if (line.includes('new(') || line.includes('findOrNew(')) {
         nextTempUid++;
       }
+      i++;
+    } else if (line.startsWith('for_each ')) {
+      const { step, linesConsumed } = parseForEachBlock(lines, i, rawLines);
+      steps.push(step);
+      i += linesConsumed;
+    } else if (line.startsWith('deprecate:')) {
+      steps.push(parseDeprecateStep(line));
+      i++;
+    } else if (line.startsWith('delete:')) {
+      steps.push(parseDeleteStep(line));
+      i++;
+    } else if (line.startsWith('guard:')) {
+      steps.push(parseGuardStep(line));
+      i++;
+    } else if (line.startsWith('return ')) {
+      steps.push(parseReturnStep(line));
+      i++;
     } else {
       steps.push(parseFactStep(line));
+      i++;
     }
   }
 
   if (steps.length === 0) {
-    throw new Error('Method DSL must contain at least one fact step');
+    throw new Error('Method DSL must contain at least one step');
   }
 
   return { bindings, steps };
@@ -69,6 +117,21 @@ function parseLetBinding(line: string, tempUid: number): DSLBinding {
 
   const name = body.slice(0, eqIdx).trim();
   const expr = body.slice(eqIdx + 1).trim();
+
+  // Destructured query form: let [$factVar, $entityVar] = query: ...
+  const destructuredMatch = name.match(/^\[\s*(\$\w+)\s*,\s*(\$\w+)\s*\]$/);
+  if (destructuredMatch) {
+    if (!expr.startsWith('query:')) {
+      throw new Error(
+        `Destructured let binding only supports query expressions: ${line}`,
+      );
+    }
+    // Use a synthetic name for the underlying query binding
+    const syntheticName = `__destructured_${destructuredMatch[1]}_${destructuredMatch[2]}`;
+    const binding = parseQueryBinding(syntheticName, expr, line);
+    binding.destructuredNames = [destructuredMatch[1], destructuredMatch[2]];
+    return binding;
+  }
 
   if (!name.startsWith('$')) {
     throw new Error(`Binding name must start with $: ${line}`);
@@ -98,6 +161,11 @@ function parseLetBinding(line: string, tempUid: number): DSLBinding {
     };
   }
 
+  // query: $lh > relUid > * form
+  if (expr.startsWith('query:')) {
+    return parseQueryBinding(name, expr, line);
+  }
+
   // $uid.$name form (optional trailing ?)
   const refMatch = expr.match(/^(\$\w+)\.(\$\w+(?:-\$\w+)*)(\?)?$/);
   if (refMatch) {
@@ -110,7 +178,246 @@ function parseLetBinding(line: string, tempUid: number): DSLBinding {
     };
   }
 
+  // Bare numeric UID literal — auto-resolve name at runtime
+  const numericMatch = expr.match(/^(\d+)$/);
+  if (numericMatch) {
+    return {
+      type: 'ref',
+      name,
+      uidVar: numericMatch[1],   // literal numeric string (not a $var)
+      nameVar: '__auto_resolve__', // sentinel: interpreter will resolve via getNames()
+    };
+  }
+
   throw new Error(`Invalid let expression: ${line}`);
+}
+
+/**
+ * Parse a query binding expression.
+ *
+ * Form: query: $lh > relUid > *   (or query: * > relUid > $rh, or query: $lh > relUid > $rh)
+ * At least one side must be a $reference; both sides may be fixed refs.
+ */
+function parseQueryBinding(name: string, expr: string, line: string): DSLQueryBinding {
+  const body = expr.slice('query:'.length).trim();
+
+  const parts = body.split('>').map((s) => s.trim());
+  if (parts.length !== 3) {
+    throw new Error(
+      `Query pattern must have exactly 3 parts (LH > REL > RH): ${line}`,
+    );
+  }
+
+  const [lh, relStr, rh] = parts;
+
+  const relUid = parseInt(relStr, 10);
+  if (isNaN(relUid)) {
+    throw new Error(`Query relation must be a numeric UID: ${relStr} in ${line}`);
+  }
+
+  const lhIsWild = lh === '*';
+  const rhIsWild = rh === '*';
+
+  if (lhIsWild && rhIsWild) {
+    throw new Error(`Query pattern cannot have wildcards on both sides: ${line}`);
+  }
+
+  // Validate each non-wildcard side is a $ref
+  if (!lhIsWild && !lh.startsWith('$')) {
+    throw new Error(
+      `Query pattern non-wildcard side must be a $reference: ${line}`,
+    );
+  }
+
+  if (!rhIsWild && !rh.startsWith('$')) {
+    throw new Error(
+      `Query pattern non-wildcard side must be a $reference: ${line}`,
+    );
+  }
+
+  return {
+    type: 'query',
+    name,
+    pattern: { lh, relUid, rh },
+  };
+}
+
+/**
+ * Parse a for_each block: header line + indented body.
+ *
+ * Form:
+ *   for_each $v1, $v2 in $c1, $c2:
+ *     deprecate: $v1
+ *     $v2 > 1225 > $kindRef
+ *
+ * Returns the parsed step and how many lines were consumed.
+ */
+function parseForEachBlock(
+  lines: { trimmed: string; rawIndex: number }[],
+  startIdx: number,
+  rawLines: string[],
+): { step: DSLForEachStep; linesConsumed: number } {
+  const headerLine = lines[startIdx].trimmed;
+
+  // Parse header: for_each $v1, $v2 in $c1, $c2:
+  const headerMatch = headerLine.match(/^for_each\s+(.+?)\s+in\s+(.+):$/);
+  if (!headerMatch) {
+    throw new Error(
+      `Invalid for_each syntax (expected "for_each $v1, $v2 in $c1, $c2:"): ${headerLine}`,
+    );
+  }
+
+  const loopVars = headerMatch[1].split(',').map((s) => s.trim());
+  const collections = headerMatch[2].split(',').map((s) => s.trim());
+
+  // Validate all loop vars start with $
+  for (const v of loopVars) {
+    if (!v.startsWith('$')) {
+      throw new Error(`for_each loop variable must start with $: ${v} in ${headerLine}`);
+    }
+  }
+
+  // Validate all collection refs start with $
+  for (const c of collections) {
+    if (!c.startsWith('$')) {
+      throw new Error(`for_each collection reference must start with $: ${c} in ${headerLine}`);
+    }
+  }
+
+  // Validate counts match
+  if (loopVars.length !== collections.length) {
+    throw new Error(
+      `for_each loop variable count (${loopVars.length}) must match collection count (${collections.length}): ${headerLine}`,
+    );
+  }
+
+  // Collect indented body lines
+  // Body lines are identified by having indentation in the raw source
+  // relative to subsequent lines in our filtered list
+  const bodySteps: DSLExecutableStep[] = [];
+  let consumed = 1; // header line
+
+  for (let j = startIdx + 1; j < lines.length; j++) {
+    const rawLine = rawLines[lines[j].rawIndex];
+    // Body lines must be indented (start with whitespace)
+    if (rawLine.length > 0 && rawLine[0] !== ' ' && rawLine[0] !== '\t') {
+      break; // no longer indented — end of body
+    }
+    // Also check: if the trimmed line is non-empty (filtered lines are always non-empty)
+    const bodyLine = lines[j].trimmed;
+
+    // Reject nested for_each
+    if (bodyLine.startsWith('for_each ')) {
+      throw new Error(`Nested for_each is not supported: ${bodyLine}`);
+    }
+
+    // Parse as an executable step
+    if (bodyLine.startsWith('deprecate:')) {
+      bodySteps.push(parseDeprecateStep(bodyLine));
+    } else if (bodyLine.startsWith('delete:')) {
+      bodySteps.push(parseDeleteStep(bodyLine));
+    } else if (bodyLine.startsWith('guard:')) {
+      bodySteps.push(parseGuardStep(bodyLine));
+    } else {
+      bodySteps.push(parseFactStep(bodyLine));
+    }
+    consumed++;
+  }
+
+  if (bodySteps.length === 0) {
+    throw new Error(`for_each body must contain at least one step: ${headerLine}`);
+  }
+
+  return {
+    step: {
+      type: 'for_each',
+      loopVars,
+      collections,
+      body: bodySteps,
+    },
+    linesConsumed: consumed,
+  };
+}
+
+/**
+ * Parse a deprecate step line.
+ *
+ * Form: deprecate: $ref
+ */
+function parseDeprecateStep(line: string): DSLDeprecateStep {
+  // Strip "deprecate:" prefix
+  const ref = line.slice('deprecate:'.length).trim();
+
+  if (!ref) {
+    throw new Error(`Deprecate step requires a $reference: ${line}`);
+  }
+
+  if (!ref.startsWith('$')) {
+    throw new Error(
+      `Deprecate reference must start with $: ${line}`,
+    );
+  }
+
+  return { type: 'deprecate', factRef: ref };
+}
+
+/**
+ * Parse a delete step line.
+ *
+ * Form: delete: $ref
+ */
+function parseDeleteStep(line: string): DSLDeleteStep {
+  // Strip "delete:" prefix
+  const ref = line.slice('delete:'.length).trim();
+
+  if (!ref) {
+    throw new Error(`Delete step requires a $reference: ${line}`);
+  }
+
+  if (!ref.startsWith('$')) {
+    throw new Error(
+      `Delete reference must start with $: ${line}`,
+    );
+  }
+
+  return { type: 'delete', entityRef: ref };
+}
+
+/**
+ * Parse a guard step line.
+ *
+ * Form: guard: $ref exists
+ */
+function parseGuardStep(line: string): DSLGuardStep {
+  const body = line.slice('guard:'.length).trim();
+
+  if (!body) {
+    throw new Error(`Guard step requires a condition: ${line}`);
+  }
+
+  // Currently only supports: $ref exists
+  const existsMatch = body.match(/^(\$\w+)\s+exists$/);
+  if (existsMatch) {
+    return {
+      type: 'guard',
+      condition: { kind: 'exists', ref: existsMatch[1] },
+    };
+  }
+
+  // Check for common errors to give better messages
+  if (body === 'exists') {
+    throw new Error(`Guard condition missing $reference before 'exists': ${line}`);
+  }
+
+  if (body.startsWith('$') && !body.includes(' ')) {
+    throw new Error(`Guard condition missing 'exists' keyword: ${line}`);
+  }
+
+  if (!body.startsWith('$')) {
+    throw new Error(`Guard reference must start with $: ${line}`);
+  }
+
+  throw new Error(`Invalid guard condition: ${line}`);
 }
 
 /**
@@ -118,7 +425,7 @@ function parseLetBinding(line: string, tempUid: number): DSLBinding {
  *
  * Form: $lh > relUid > $rh [key=$ref, key2=$ref2]
  */
-function parseFactStep(line: string): DSLStep {
+function parseFactStep(line: string): DSLFactStep {
   // Split off bracket metadata if present
   let factPart = line;
   const metadata: Record<string, string> = {};
@@ -159,5 +466,96 @@ function parseFactStep(line: string): DSLStep {
     );
   }
 
-  return { lhRef, relUid, rhRef, metadata };
+  return { type: 'fact', lhRef, relUid, rhRef, metadata };
+}
+
+/**
+ * Try to parse a let line as a fact-capture step.
+ *
+ * Form: let $f = $lh > relUid > $rh
+ * Form: let $f = $lh > relUid > $rh [key=$ref]
+ *
+ * Returns null if the line is not a fact-capture step (falls through to binding parsing).
+ */
+function tryParseFactCaptureStep(line: string): DSLFactCaptureStep | null {
+  // Strip "let " prefix
+  const body = line.slice(4).trim();
+
+  const eqIdx = body.indexOf('=');
+  if (eqIdx === -1) return null;
+
+  const varName = body.slice(0, eqIdx).trim();
+  const expr = body.slice(eqIdx + 1).trim();
+
+  // Must start with $ and contain ' > ' (fact triple pattern)
+  if (!varName.startsWith('$')) return null;
+  if (!expr.includes('>')) return null;
+
+  // Exclude known non-fact patterns: new(), findOrNew(), query:, $uid.$name
+  if (expr.startsWith('new(') || expr.startsWith('findOrNew(') || expr.startsWith('query:')) return null;
+  if (expr.match(/^\$\w+\.\$\w+/)) return null;
+  if (expr.match(/^\d+$/)) return null;
+  // Destructured query: [$a, $b] = ...
+  if (varName.startsWith('[')) return null;
+
+  // Split off bracket metadata if present
+  let factPart = expr;
+  const metadata: Record<string, string> = {};
+
+  const bracketMatch = expr.match(/^(.+?)\s*\[(.+)\]\s*$/);
+  if (bracketMatch) {
+    factPart = bracketMatch[1].trim();
+    const metaStr = bracketMatch[2];
+    for (const pair of metaStr.split(',')) {
+      const [key, value] = pair.split('=').map((s) => s.trim());
+      if (!key || !value) {
+        throw new Error(`Invalid bracket metadata: ${pair} in ${line}`);
+      }
+      metadata[key] = value;
+    }
+  }
+
+  // Parse as triple: $lh > relUid > $rh
+  const parts = factPart.split('>').map((s) => s.trim());
+  if (parts.length !== 3) return null;
+
+  const [lhRef, relStr, rhRef] = parts;
+
+  const relUid = parseInt(relStr, 10);
+  if (isNaN(relUid)) return null;
+
+  if (!lhRef.startsWith('$') || !rhRef.startsWith('$')) return null;
+
+  return {
+    type: 'factCapture',
+    varName,
+    lhRef,
+    relUid,
+    rhRef,
+    metadata,
+  };
+}
+
+/**
+ * Parse a return step line.
+ *
+ * Form: return $ref
+ * Form: return $ref1, $ref2
+ */
+function parseReturnStep(line: string): DSLReturnStep {
+  const body = line.slice('return '.length).trim();
+
+  if (!body) {
+    throw new Error(`Return step requires at least one $reference: ${line}`);
+  }
+
+  const refs = body.split(',').map((s) => s.trim());
+
+  for (const ref of refs) {
+    if (!ref.startsWith('$')) {
+      throw new Error(`Return reference must start with $: ${ref} in ${line}`);
+    }
+  }
+
+  return { type: 'return', refs };
 }

@@ -63,15 +63,37 @@ describe('MethodInterpreterService', () => {
 
     const mockFindEntityByClassificationAndName = jest.fn().mockResolvedValue(undefined);
 
+    const mockDeleteFact = jest.fn().mockImplementation(async (uid: number) => {
+      return { result: 'success', uid, deletedFact: { fact_uid: uid } };
+    });
+
+    const mockDeleteEntity = jest.fn().mockImplementation(async (uid: number) => {
+      return {
+        result: 'success',
+        uid,
+        deletedFacts: [
+          { fact_uid: 5001, lh_object_uid: uid, rh_object_uid: 200 },
+          { fact_uid: 5002, lh_object_uid: 300, rh_object_uid: uid },
+        ],
+      };
+    });
+
     mockCtx = {
       factService: {
         submitBinaryFacts: mockSubmitBinaryFacts,
+        deleteFact: mockDeleteFact,
       } as any,
       gellishBaseService: {
         getNames: mockGetNames,
         findEntityByClassificationAndName: mockFindEntityByClassificationAndName,
       } as any,
+      conceptService: {
+        deleteEntity: mockDeleteEntity,
+      } as any,
       cacheService: {} as any,
+      graphService: {
+        execQuery: jest.fn().mockResolvedValue([]),
+      } as any,
       entityUid: 100001,
       kindUid: 730044,
       visibleCollections: [999],
@@ -562,6 +584,81 @@ $entityRef > 1727 > $aspect
     });
   });
 
+  describe('string bracket metadata', () => {
+    const definition = `
+let $newKind = new($name)
+let $supertypeRef = $supertypeUid.$supertypeName
+$newKind > 1146 > $supertypeRef [definition=$description]
+    `.trim();
+
+    it('should set partial_definition and full_definition from [definition=$description]', async () => {
+      mockCtx.params = {
+        name: 'My New Kind',
+        supertypeUid: 100002,
+        description: 'A test kind for validation purposes',
+      };
+
+      await interpreter.execute(definition, mockCtx);
+
+      expect(submittedFacts).toHaveLength(1);
+      expect(submittedFacts[0].partial_definition).toBe('A test kind for validation purposes');
+      expect(submittedFacts[0].full_definition).toBe('A test kind for validation purposes');
+    });
+
+    it('should omit definition fields when $description is undefined', async () => {
+      mockCtx.params = {
+        name: 'My New Kind',
+        supertypeUid: 100002,
+        // description omitted
+      };
+
+      await interpreter.execute(definition, mockCtx);
+
+      expect(submittedFacts).toHaveLength(1);
+      expect(submittedFacts[0].partial_definition).toBeUndefined();
+      expect(submittedFacts[0].full_definition).toBeUndefined();
+    });
+
+    it('should omit definition fields when $description is empty string', async () => {
+      mockCtx.params = {
+        name: 'My New Kind',
+        supertypeUid: 100002,
+        description: '',
+      };
+
+      await interpreter.execute(definition, mockCtx);
+
+      expect(submittedFacts).toHaveLength(1);
+      expect(submittedFacts[0].partial_definition).toBeUndefined();
+      expect(submittedFacts[0].full_definition).toBeUndefined();
+    });
+
+    it('should coexist with pair metadata on the same fact', async () => {
+      const defWithBoth = `
+let $entity = new($name)
+let $kindRef = $kindUid.$kindName
+let $uomRef = $unit.$unitName
+$entity > 5025 > $kindRef [uom=$uomRef, definition=$description]
+      `.trim();
+
+      mockCtx.params = {
+        name: 'Test Value',
+        kindUid: 100002,
+        unit: 100005,
+        unitName: 'cm',
+        description: 'A measured value',
+      };
+
+      await interpreter.execute(defWithBoth, mockCtx);
+
+      expect(submittedFacts).toHaveLength(1);
+      expect(submittedFacts[0].uom_uid).toBe(100005);
+      expect(submittedFacts[0].uom_name).toBe('cm');
+      expect(submittedFacts[0].partial_definition).toBe('A measured value');
+      expect(submittedFacts[0].full_definition).toBe('A measured value');
+    });
+  });
+
   describe('collection resolution', () => {
     const definition = `
 let $aspect = new($entityName-$aspectKindName)
@@ -661,6 +758,311 @@ $entityRef > 1727 > $aspect
     });
   });
 
+  describe('deprecate steps', () => {
+    it('should call deleteFact and populate deletedFacts', async () => {
+      const definition = `
+deprecate: $factUid
+      `.trim();
+
+      mockCtx.params = { factUid: 9001 };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(mockCtx.factService.deleteFact).toHaveBeenCalledWith(9001);
+      expect(result.deletedFacts).toEqual([9001]);
+      expect(result.createdFacts).toEqual([]);
+    });
+
+    it('should throw when fact not found (deleteFact returns false)', async () => {
+      const definition = `
+deprecate: $factUid
+      `.trim();
+
+      (mockCtx.factService.deleteFact as jest.Mock).mockResolvedValueOnce(false);
+      mockCtx.params = { factUid: 99999 };
+
+      await expect(
+        interpreter.execute(definition, mockCtx),
+      ).rejects.toThrow('Fact 99999 not found for deprecation');
+    });
+
+    it('should resolve $factRef from params', async () => {
+      const definition = `
+deprecate: $myFactId
+      `.trim();
+
+      mockCtx.params = { myFactId: 42 };
+
+      await interpreter.execute(definition, mockCtx);
+
+      expect(mockCtx.factService.deleteFact).toHaveBeenCalledWith(42);
+    });
+
+    it('should throw when factRef param is not a number', async () => {
+      const definition = `
+deprecate: $factUid
+      `.trim();
+
+      mockCtx.params = { factUid: 'not-a-number' };
+
+      await expect(
+        interpreter.execute(definition, mockCtx),
+      ).rejects.toThrow('Expected numeric fact UID');
+    });
+
+    it('should throw when factRef param is missing', async () => {
+      const definition = `
+deprecate: $factUid
+      `.trim();
+
+      mockCtx.params = {};
+
+      await expect(
+        interpreter.execute(definition, mockCtx),
+      ).rejects.toThrow('Expected numeric fact UID');
+    });
+
+    it('should handle multiple deprecate steps', async () => {
+      const definition = `
+deprecate: $fact1
+deprecate: $fact2
+      `.trim();
+
+      mockCtx.params = { fact1: 9001, fact2: 9002 };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(mockCtx.factService.deleteFact).toHaveBeenCalledTimes(2);
+      expect(mockCtx.factService.deleteFact).toHaveBeenCalledWith(9001);
+      expect(mockCtx.factService.deleteFact).toHaveBeenCalledWith(9002);
+      expect(result.deletedFacts).toEqual([9001, 9002]);
+    });
+
+    it('should handle mixed create and deprecate — both populated', async () => {
+      const definition = `
+let $ref = $entityUid.$entityName
+let $kindRef = $kindUid.$kindName
+$ref > 1225 > $kindRef
+deprecate: $oldFact
+      `.trim();
+
+      mockCtx.params = {
+        kindUid: 100002,
+        oldFact: 8888,
+      };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(result.createdFacts).toHaveLength(1);
+      expect(result.deletedFacts).toEqual([8888]);
+    });
+
+    it('should execute steps in definition order (create, deprecate, create)', async () => {
+      const definition = `
+let $ref = $entityUid.$entityName
+let $kindRef = $kindUid.$kindName
+$ref > 1225 > $kindRef
+deprecate: $oldFact
+$ref > 1727 > $kindRef
+      `.trim();
+
+      mockCtx.params = {
+        kindUid: 100002,
+        oldFact: 8888,
+      };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      // Two batches of fact creation (split by deprecate step)
+      expect(mockCtx.factService.submitBinaryFacts).toHaveBeenCalledTimes(2);
+      // First batch: 1 fact, second batch: 1 fact
+      const firstBatch = (mockCtx.factService.submitBinaryFacts as jest.Mock).mock.calls[0][0];
+      const secondBatch = (mockCtx.factService.submitBinaryFacts as jest.Mock).mock.calls[1][0];
+      expect(firstBatch).toHaveLength(1);
+      expect(secondBatch).toHaveLength(1);
+      expect(firstBatch[0].rel_type_uid).toBe(1225);
+      expect(secondBatch[0].rel_type_uid).toBe(1727);
+
+      // Deprecate happened between the two batches
+      expect(result.createdFacts).toHaveLength(2);
+      expect(result.deletedFacts).toEqual([8888]);
+    });
+  });
+
+  describe('delete steps', () => {
+    it('should call conceptService.deleteEntity and populate deletedFacts', async () => {
+      const definition = `
+delete: $targetEntity
+      `.trim();
+
+      mockCtx.params = { targetEntity: 100099 };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(mockCtx.conceptService.deleteEntity).toHaveBeenCalledWith(100099);
+      expect(result.deletedFacts).toEqual([5001, 5002]);
+      expect(result.createdFacts).toEqual([]);
+    });
+
+    it('should throw when deleteEntity returns falsy result', async () => {
+      const definition = `
+delete: $targetEntity
+      `.trim();
+
+      (mockCtx.conceptService.deleteEntity as jest.Mock).mockResolvedValueOnce(null);
+      mockCtx.params = { targetEntity: 99999 };
+
+      await expect(
+        interpreter.execute(definition, mockCtx),
+      ).rejects.toThrow('Entity 99999 could not be deleted');
+    });
+
+    it('should throw when deleteEntity returns non-success result', async () => {
+      const definition = `
+delete: $targetEntity
+      `.trim();
+
+      (mockCtx.conceptService.deleteEntity as jest.Mock).mockResolvedValueOnce({ result: 'error' });
+      mockCtx.params = { targetEntity: 99999 };
+
+      await expect(
+        interpreter.execute(definition, mockCtx),
+      ).rejects.toThrow('Entity 99999 could not be deleted');
+    });
+
+    it('should resolve $entityRef from params', async () => {
+      const definition = `
+delete: $myEntity
+      `.trim();
+
+      mockCtx.params = { myEntity: 42 };
+
+      await interpreter.execute(definition, mockCtx);
+
+      expect(mockCtx.conceptService.deleteEntity).toHaveBeenCalledWith(42);
+    });
+
+    it('should throw when entityRef param is not a number', async () => {
+      const definition = `
+delete: $targetEntity
+      `.trim();
+
+      mockCtx.params = { targetEntity: 'not-a-number' };
+
+      await expect(
+        interpreter.execute(definition, mockCtx),
+      ).rejects.toThrow('Expected numeric entity UID');
+    });
+
+    it('should throw when entityRef param is missing', async () => {
+      const definition = `
+delete: $targetEntity
+      `.trim();
+
+      mockCtx.params = {};
+
+      await expect(
+        interpreter.execute(definition, mockCtx),
+      ).rejects.toThrow('Expected numeric entity UID');
+    });
+
+    it('should handle multiple delete steps', async () => {
+      const definition = `
+delete: $entity1
+delete: $entity2
+      `.trim();
+
+      mockCtx.params = { entity1: 100, entity2: 200 };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(mockCtx.conceptService.deleteEntity).toHaveBeenCalledTimes(2);
+      expect(mockCtx.conceptService.deleteEntity).toHaveBeenCalledWith(100);
+      expect(mockCtx.conceptService.deleteEntity).toHaveBeenCalledWith(200);
+      // Each delete returns 2 facts (from mock), so 4 total
+      expect(result.deletedFacts).toHaveLength(4);
+    });
+
+    it('should handle mixed create and delete — both populated', async () => {
+      const definition = `
+let $ref = $entityUid.$entityName
+let $kindRef = $kindUid.$kindName
+$ref > 1225 > $kindRef
+delete: $obsoleteEntity
+      `.trim();
+
+      mockCtx.params = {
+        kindUid: 100002,
+        obsoleteEntity: 8888,
+      };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(result.createdFacts).toHaveLength(1);
+      expect(result.deletedFacts).toEqual([5001, 5002]);
+    });
+
+    it('should flush pending fact batch before delete step', async () => {
+      const definition = `
+let $ref = $entityUid.$entityName
+let $kindRef = $kindUid.$kindName
+$ref > 1225 > $kindRef
+delete: $obsoleteEntity
+$ref > 1727 > $kindRef
+      `.trim();
+
+      mockCtx.params = {
+        kindUid: 100002,
+        obsoleteEntity: 8888,
+      };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      // Two batches of fact creation (split by delete step)
+      expect(mockCtx.factService.submitBinaryFacts).toHaveBeenCalledTimes(2);
+      const firstBatch = (mockCtx.factService.submitBinaryFacts as jest.Mock).mock.calls[0][0];
+      const secondBatch = (mockCtx.factService.submitBinaryFacts as jest.Mock).mock.calls[1][0];
+      expect(firstBatch).toHaveLength(1);
+      expect(secondBatch).toHaveLength(1);
+      expect(firstBatch[0].rel_type_uid).toBe(1225);
+      expect(secondBatch[0].rel_type_uid).toBe(1727);
+
+      // Delete happened between the two batches
+      expect(result.createdFacts).toHaveLength(2);
+      expect(result.deletedFacts).toEqual([5001, 5002]);
+    });
+
+    it('should resolve $entityUid from context for delete', async () => {
+      const definition = `
+delete: $entityUid
+      `.trim();
+
+      mockCtx.params = {};
+      mockCtx.entityUid = 100001;
+
+      await interpreter.execute(definition, mockCtx);
+
+      expect(mockCtx.conceptService.deleteEntity).toHaveBeenCalledWith(100001);
+    });
+
+    it('should handle deleteEntity returning empty deletedFacts array', async () => {
+      const definition = `
+delete: $targetEntity
+      `.trim();
+
+      (mockCtx.conceptService.deleteEntity as jest.Mock).mockResolvedValueOnce({
+        result: 'success',
+        uid: 100099,
+        deletedFacts: [],
+      });
+      mockCtx.params = { targetEntity: 100099 };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(result.deletedFacts).toEqual([]);
+    });
+  });
+
   describe('error handling', () => {
     it('should throw on unresolved reference in fact step', async () => {
       const definition = `
@@ -673,6 +1075,866 @@ $ref > 1225 > $missing
       await expect(
         interpreter.execute(definition, mockCtx),
       ).rejects.toThrow('Unresolved reference');
+    });
+  });
+
+  describe('query bindings', () => {
+    it('should execute a query with rh wildcard and bind results', async () => {
+      const mockRows = [
+        { fact_uid: 7001, lh_object_uid: 100001, lh_object_name: 'Entity A', rh_object_uid: 200001, rh_object_name: 'Part 1' },
+        { fact_uid: 7002, lh_object_uid: 100001, lh_object_name: 'Entity A', rh_object_uid: 200002, rh_object_name: 'Part 2' },
+      ];
+      (mockCtx.graphService.execQuery as jest.Mock).mockResolvedValue(mockRows);
+
+      // query needs at least one step to be valid DSL
+      const definition = `let $parts = query: $entityUid > 1260 > *\ndeprecate: $dummyFact`;
+      mockCtx.params = { dummyFact: 99999 };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(result.queryResults).toBeDefined();
+      const qr = (result.queryResults as any)['$parts'];
+      expect(qr).toHaveLength(2);
+      expect(qr[0]).toEqual({ uid: 200001, name: 'Part 1', factUid: 7001 });
+      expect(qr[1]).toEqual({ uid: 200002, name: 'Part 2', factUid: 7002 });
+
+      // Verify the SQL was called with correct params
+      const execCall = (mockCtx.graphService.execQuery as jest.Mock).mock.calls[0];
+      expect(execCall[0]).toContain('lh_object_uid = $1');
+      expect(execCall[1][0]).toBe(100001); // entityUid from context
+      expect(execCall[1][1]).toBe(1260);   // relUid
+    });
+
+    it('should execute a query with lh wildcard and bind results', async () => {
+      const mockRows = [
+        { fact_uid: 8001, lh_object_uid: 300001, lh_object_name: 'Child A', rh_object_uid: 100002, rh_object_name: 'Kind X' },
+      ];
+      (mockCtx.graphService.execQuery as jest.Mock).mockResolvedValue(mockRows);
+
+      const definition = `let $classified = query: * > 1225 > $kindUid\ndeprecate: $dummyFact`;
+      mockCtx.params = { dummyFact: 99999 };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      const qr = (result.queryResults as any)['$classified'];
+      expect(qr).toHaveLength(1);
+      expect(qr[0]).toEqual({ uid: 300001, name: 'Child A', factUid: 8001 });
+
+      // Verify the SQL uses rh_object_uid for lh-wildcard queries
+      const execCall = (mockCtx.graphService.execQuery as jest.Mock).mock.calls[0];
+      expect(execCall[0]).toContain('rh_object_uid = $1');
+    });
+
+    it('should execute a query with both sides fixed and bind results', async () => {
+      const mockRows = [
+        { fact_uid: 8101, lh_object_uid: 100001, lh_object_name: 'Entity A', rh_object_uid: 200001, rh_object_name: 'Location A' },
+      ];
+      (mockCtx.graphService.execQuery as jest.Mock).mockResolvedValue(mockRows);
+      mockCtx.visibleCollections = [];
+
+      const definition = `let $matches = query: $entityUid > 5138 > $locationUid\ndeprecate: $dummyFact`;
+      mockCtx.params = { locationUid: 200001, dummyFact: 99999 };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      const qr = (result.queryResults as any)['$matches'];
+      expect(qr).toHaveLength(1);
+      expect(qr[0]).toEqual({ uid: 200001, name: 'Location A', factUid: 8101 });
+
+      const execCall = (mockCtx.graphService.execQuery as jest.Mock).mock.calls[0];
+      expect(execCall[0]).toContain('lh_object_uid = $1');
+      expect(execCall[0]).toContain('rel_type_uid = $2');
+      expect(execCall[0]).toContain('rh_object_uid = $3');
+      expect(execCall[1]).toEqual([100001, 5138, 200001]);
+    });
+
+    it('should bind empty array when query returns no rows', async () => {
+      (mockCtx.graphService.execQuery as jest.Mock).mockResolvedValue([]);
+
+      const definition = `let $parts = query: $entityUid > 1260 > *\ndeprecate: $dummyFact`;
+      mockCtx.params = { dummyFact: 99999 };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      const qr = (result.queryResults as any)['$parts'];
+      expect(qr).toEqual([]);
+    });
+
+    it('should resolve query ref from earlier let binding', async () => {
+      const mockRows = [
+        { fact_uid: 9001, lh_object_uid: 400001, lh_object_name: 'Located Thing', rh_object_uid: 100001, rh_object_name: 'My Telescope' },
+      ];
+      (mockCtx.graphService.execQuery as jest.Mock).mockResolvedValue(mockRows);
+
+      const definition = [
+        'let $entityRef = $entityUid.$entityName',
+        'let $locations = query: $entityRef > 1487 > *',
+        'deprecate: $dummyFact',
+      ].join('\n');
+      mockCtx.params = { entityUid: 100001, entityName: 'My Telescope', dummyFact: 99999 };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      const qr = (result.queryResults as any)['$locations'];
+      expect(qr).toHaveLength(1);
+
+      // Verify the fixed UID came from the resolved ref (100001)
+      const execCall = (mockCtx.graphService.execQuery as jest.Mock).mock.calls[0];
+      expect(execCall[1][0]).toBe(100001);
+    });
+
+    it('should apply collection scoping in query SQL', async () => {
+      (mockCtx.graphService.execQuery as jest.Mock).mockResolvedValue([]);
+      mockCtx.visibleCollections = [999, 888];
+
+      const definition = `let $parts = query: $entityUid > 1260 > *\ndeprecate: $dummyFact`;
+      mockCtx.params = { dummyFact: 99999 };
+
+      await interpreter.execute(definition, mockCtx);
+
+      const execCall = (mockCtx.graphService.execQuery as jest.Mock).mock.calls[0];
+      expect(execCall[0]).toContain('collection_uid');
+      expect(execCall[1][2]).toEqual([999, 888]);
+    });
+
+    it('should apply collection scoping in fully bound query SQL', async () => {
+      (mockCtx.graphService.execQuery as jest.Mock).mockResolvedValue([]);
+      mockCtx.visibleCollections = [999, 888];
+
+      const definition = `let $matches = query: $entityUid > 5138 > $locationUid\ndeprecate: $dummyFact`;
+      mockCtx.params = { locationUid: 200001, dummyFact: 99999 };
+
+      await interpreter.execute(definition, mockCtx);
+
+      const execCall = (mockCtx.graphService.execQuery as jest.Mock).mock.calls[0];
+      expect(execCall[0]).toContain('collection_uid');
+      expect(execCall[1]).toEqual([100001, 5138, 200001, [999, 888]]);
+    });
+
+    it('should omit collection scoping when visibleCollections is empty', async () => {
+      (mockCtx.graphService.execQuery as jest.Mock).mockResolvedValue([]);
+      mockCtx.visibleCollections = [];
+
+      const definition = `let $parts = query: $entityUid > 1260 > *\ndeprecate: $dummyFact`;
+      mockCtx.params = { dummyFact: 99999 };
+
+      await interpreter.execute(definition, mockCtx);
+
+      const execCall = (mockCtx.graphService.execQuery as jest.Mock).mock.calls[0];
+      expect(execCall[0]).not.toContain('collection_uid');
+      expect(execCall[1]).toHaveLength(2); // only fixedUid and relUid
+    });
+
+    it('should throw when query ref resolves to non-number', async () => {
+      const definition = `let $parts = query: $badRef > 1260 > *\ndeprecate: $dummyFact`;
+      mockCtx.params = { badRef: 'not-a-number', dummyFact: 99999 };
+
+      await expect(
+        interpreter.execute(definition, mockCtx),
+      ).rejects.toThrow('Expected numeric UID for query pattern ref');
+    });
+
+    it('should not include queryResults in result when no query bindings', async () => {
+      const definition = 'deprecate: $factUid';
+      mockCtx.params = { factUid: 12345 };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(result.queryResults).toBeUndefined();
+    });
+
+    it('should support multiple query bindings', async () => {
+      const mockRowsA = [
+        { fact_uid: 6001, lh_object_uid: 100001, lh_object_name: 'E', rh_object_uid: 201, rh_object_name: 'Aspect 1' },
+      ];
+      const mockRowsB = [
+        { fact_uid: 6002, lh_object_uid: 100001, lh_object_name: 'E', rh_object_uid: 301, rh_object_name: 'Location 1' },
+        { fact_uid: 6003, lh_object_uid: 100001, lh_object_name: 'E', rh_object_uid: 302, rh_object_name: 'Location 2' },
+      ];
+      (mockCtx.graphService.execQuery as jest.Mock)
+        .mockResolvedValueOnce(mockRowsA)
+        .mockResolvedValueOnce(mockRowsB);
+
+      const definition = [
+        'let $aspects = query: $entityUid > 1727 > *',
+        'let $locations = query: $entityUid > 1487 > *',
+        'deprecate: $dummyFact',
+      ].join('\n');
+      mockCtx.params = { dummyFact: 99999 };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      const aspects = (result.queryResults as any)['$aspects'];
+      const locations = (result.queryResults as any)['$locations'];
+      expect(aspects).toHaveLength(1);
+      expect(locations).toHaveLength(2);
+    });
+  });
+
+  describe('guard steps', () => {
+    it('should pass guard when scalar ref exists and execute subsequent steps', async () => {
+      const definition = [
+        'let $entityRef = $entityUid.$entityName',
+        'guard: $entityRef exists',
+        'deprecate: $factUid',
+      ].join('\n');
+      mockCtx.params = { factUid: 99999 };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(result.guardSkipped).toBeUndefined();
+      expect(result.deletedFacts).toEqual([99999]);
+    });
+
+    it('should fail guard when scalar ref is absent and skip subsequent steps', async () => {
+      // Use an optional ref that won't resolve
+      const definition = [
+        'let $maybeRef = $missingUid.$missingName?',
+        'guard: $maybeRef exists',
+        'deprecate: $factUid',
+      ].join('\n');
+      mockCtx.params = { factUid: 99999 };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(result.guardSkipped).toBe(true);
+      expect(result.deletedFacts).toEqual([]);
+      // deleteFact should NOT have been called
+      expect(mockCtx.factService.deleteFact).not.toHaveBeenCalled();
+    });
+
+    it('should pass guard when query result array has items', async () => {
+      const mockRows = [
+        { fact_uid: 7001, lh_object_uid: 100001, lh_object_name: 'E', rh_object_uid: 200001, rh_object_name: 'Part' },
+      ];
+      (mockCtx.graphService.execQuery as jest.Mock).mockResolvedValue(mockRows);
+
+      const definition = [
+        'let $parts = query: $entityUid > 1260 > *',
+        'guard: $parts exists',
+        'deprecate: $factUid',
+      ].join('\n');
+      mockCtx.params = { factUid: 99999 };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(result.guardSkipped).toBeUndefined();
+      expect(result.deletedFacts).toEqual([99999]);
+    });
+
+    it('should fail guard when query result array is empty', async () => {
+      (mockCtx.graphService.execQuery as jest.Mock).mockResolvedValue([]);
+
+      const definition = [
+        'let $parts = query: $entityUid > 1260 > *',
+        'guard: $parts exists',
+        'deprecate: $factUid',
+      ].join('\n');
+      mockCtx.params = { factUid: 99999 };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(result.guardSkipped).toBe(true);
+      expect(result.deletedFacts).toEqual([]);
+    });
+
+    it('should skip all steps when guard is at the beginning', async () => {
+      const definition = [
+        'let $maybeRef = $missingUid.$missingName?',
+        'guard: $maybeRef exists',
+        'deprecate: $factUid',
+        '$entityRef > 1260 > $partRef',
+      ].join('\n');
+      mockCtx.params = { factUid: 99999 };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(result.guardSkipped).toBe(true);
+      expect(result.deletedFacts).toEqual([]);
+      expect(result.createdFacts).toEqual([]);
+    });
+
+    it('should execute steps before guard but skip steps after failed guard', async () => {
+      const definition = [
+        'let $maybeRef = $missingUid.$missingName?',
+        'deprecate: $factUid',
+        'guard: $maybeRef exists',
+        'deprecate: $factUid2',
+      ].join('\n');
+      mockCtx.params = { factUid: 88888, factUid2: 77777 };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(result.guardSkipped).toBe(true);
+      // First deprecate should have run
+      expect(result.deletedFacts).toEqual([88888]);
+      // Second deprecate should NOT have run
+      expect(mockCtx.factService.deleteFact).toHaveBeenCalledTimes(1);
+    });
+
+    it('should fail on second guard when first passes', async () => {
+      const definition = [
+        'let $entityRef = $entityUid.$entityName',
+        'let $maybeRef = $missingUid.$missingName?',
+        'guard: $entityRef exists',
+        'guard: $maybeRef exists',
+        'deprecate: $factUid',
+      ].join('\n');
+      mockCtx.params = { factUid: 99999 };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(result.guardSkipped).toBe(true);
+      expect(result.deletedFacts).toEqual([]);
+    });
+
+    it('should not set guardSkipped when guard passes', async () => {
+      const definition = [
+        'let $entityRef = $entityUid.$entityName',
+        'guard: $entityRef exists',
+        'deprecate: $factUid',
+      ].join('\n');
+      mockCtx.params = { factUid: 99999 };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(result.guardSkipped).toBeUndefined();
+      expect('guardSkipped' in result).toBe(false);
+    });
+  });
+
+  describe('destructured query bindings', () => {
+    it('should produce parallel scalar and ref arrays in collections', async () => {
+      const mockRows = [
+        { fact_uid: 7001, lh_object_uid: 100001, lh_object_name: 'Entity A', rh_object_uid: 200001, rh_object_name: 'Part 1' },
+        { fact_uid: 7002, lh_object_uid: 100001, lh_object_name: 'Entity A', rh_object_uid: 200002, rh_object_name: 'Part 2' },
+        { fact_uid: 7003, lh_object_uid: 100001, lh_object_name: 'Entity A', rh_object_uid: 200003, rh_object_name: 'Part 3' },
+      ];
+      (mockCtx.graphService.execQuery as jest.Mock).mockResolvedValue(mockRows);
+
+      // Use for_each to verify the collections were populated correctly
+      const definition = [
+        'let [$fuid, $entity] = query: $entityUid > 1260 > *',
+        'for_each $f, $e in $fuid, $entity:',
+        '  deprecate: $f',
+      ].join('\n');
+      mockCtx.params = {};
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      // Should have deprecated 3 facts using the factUid scalars
+      expect(mockCtx.factService.deleteFact).toHaveBeenCalledTimes(3);
+      expect(mockCtx.factService.deleteFact).toHaveBeenCalledWith(7001);
+      expect(mockCtx.factService.deleteFact).toHaveBeenCalledWith(7002);
+      expect(mockCtx.factService.deleteFact).toHaveBeenCalledWith(7003);
+      expect(result.deletedFacts).toEqual([7001, 7002, 7003]);
+    });
+
+    it('should pass guard when param exists and has a value', async () => {
+      const definition = [
+        'let $entityRef = $entityUid.$entityName',
+        'let $kindRef = $kindUid.$kindName',
+        'guard: $startTime exists',
+        '$entityRef > 1225 > $kindRef',
+      ].join('\n');
+      mockCtx.params = { startTime: '1756680000000' };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(result.createdFacts).toHaveLength(1);
+      expect(result.guardSkipped).toBeUndefined();
+    });
+
+    it('should fail guard when param is undefined', async () => {
+      const definition = [
+        'let $entityRef = $entityUid.$entityName',
+        'let $kindRef = $kindUid.$kindName',
+        'guard: $startTime exists',
+        '$entityRef > 1225 > $kindRef',
+      ].join('\n');
+      mockCtx.params = {};
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(result.createdFacts).toHaveLength(0);
+      expect(result.guardSkipped).toBe(true);
+    });
+
+    it('should fail guard when param is empty string', async () => {
+      const definition = [
+        'let $entityRef = $entityUid.$entityName',
+        'let $kindRef = $kindUid.$kindName',
+        'guard: $startTime exists',
+        '$entityRef > 1225 > $kindRef',
+      ].join('\n');
+      mockCtx.params = { startTime: '' };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(result.createdFacts).toHaveLength(0);
+      expect(result.guardSkipped).toBe(true);
+    });
+  });
+
+  describe('for_each steps', () => {
+    it('should iterate over query results and deprecate per item', async () => {
+      const mockRows = [
+        { fact_uid: 7001, lh_object_uid: 100001, lh_object_name: 'E', rh_object_uid: 200001, rh_object_name: 'P1' },
+        { fact_uid: 7002, lh_object_uid: 100001, lh_object_name: 'E', rh_object_uid: 200002, rh_object_name: 'P2' },
+      ];
+      (mockCtx.graphService.execQuery as jest.Mock).mockResolvedValue(mockRows);
+
+      const definition = [
+        'let [$fuid, $entity] = query: $entityUid > 1260 > *',
+        'for_each $f, $e in $fuid, $entity:',
+        '  deprecate: $f',
+      ].join('\n');
+      mockCtx.params = {};
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(mockCtx.factService.deleteFact).toHaveBeenCalledTimes(2);
+      expect(mockCtx.factService.deleteFact).toHaveBeenCalledWith(7001);
+      expect(mockCtx.factService.deleteFact).toHaveBeenCalledWith(7002);
+      expect(result.deletedFacts).toEqual([7001, 7002]);
+    });
+
+    it('should iterate over query results and create fact per item', async () => {
+      const mockRows = [
+        { fact_uid: 7001, lh_object_uid: 100001, lh_object_name: 'E', rh_object_uid: 200001, rh_object_name: 'Participant 1' },
+        { fact_uid: 7002, lh_object_uid: 100001, lh_object_name: 'E', rh_object_uid: 200002, rh_object_name: 'Participant 2' },
+        { fact_uid: 7003, lh_object_uid: 100001, lh_object_name: 'E', rh_object_uid: 200003, rh_object_name: 'Participant 3' },
+      ];
+      (mockCtx.graphService.execQuery as jest.Mock).mockResolvedValue(mockRows);
+
+      const definition = [
+        'let $eventRef = $entityUid.$entityName',
+        'let [$fuid, $participant] = query: $entityUid > 1260 > *',
+        'for_each $f, $p in $fuid, $participant:',
+        '  $eventRef > 5025 > $p',
+      ].join('\n');
+      mockCtx.params = {};
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      // 3 iterations × 1 fact each = 3 batches (each iteration flushes)
+      expect(mockCtx.factService.submitBinaryFacts).toHaveBeenCalledTimes(3);
+      expect(result.createdFacts).toHaveLength(3);
+
+      // Verify each fact used the correct participant entity ref
+      const calls = (mockCtx.factService.submitBinaryFacts as jest.Mock).mock.calls;
+      expect(calls[0][0][0].rh_object_uid).toBe(200001);
+      expect(calls[0][0][0].rh_object_name).toBe('Participant 1');
+      expect(calls[1][0][0].rh_object_uid).toBe(200002);
+      expect(calls[2][0][0].rh_object_uid).toBe(200003);
+    });
+
+    it('should handle empty collection — no iterations, no errors', async () => {
+      (mockCtx.graphService.execQuery as jest.Mock).mockResolvedValue([]);
+
+      const definition = [
+        'let [$fuid, $entity] = query: $entityUid > 1260 > *',
+        'for_each $f, $e in $fuid, $entity:',
+        '  deprecate: $f',
+      ].join('\n');
+      mockCtx.params = {};
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(mockCtx.factService.deleteFact).not.toHaveBeenCalled();
+      expect(result.deletedFacts).toEqual([]);
+      expect(result.createdFacts).toEqual([]);
+    });
+
+    it('should handle for_each mixed with top-level steps', async () => {
+      const mockRows = [
+        { fact_uid: 7001, lh_object_uid: 100001, lh_object_name: 'E', rh_object_uid: 200001, rh_object_name: 'P1' },
+      ];
+      (mockCtx.graphService.execQuery as jest.Mock).mockResolvedValue(mockRows);
+
+      const definition = [
+        'let [$fuid, $entity] = query: $entityUid > 1260 > *',
+        'deprecate: $topLevelFact',
+        'for_each $f, $e in $fuid, $entity:',
+        '  deprecate: $f',
+      ].join('\n');
+      mockCtx.params = { topLevelFact: 8888 };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(mockCtx.factService.deleteFact).toHaveBeenCalledTimes(2);
+      expect(mockCtx.factService.deleteFact).toHaveBeenCalledWith(8888);
+      expect(mockCtx.factService.deleteFact).toHaveBeenCalledWith(7001);
+      expect(result.deletedFacts).toEqual([8888, 7001]);
+    });
+
+    it('should skip current item body on guard failure inside for_each', async () => {
+      // 2 items: first has a matching optional ref, second does not
+      const mockRows = [
+        { fact_uid: 7001, lh_object_uid: 100001, lh_object_name: 'E', rh_object_uid: 200001, rh_object_name: 'P1' },
+        { fact_uid: 7002, lh_object_uid: 100001, lh_object_name: 'E', rh_object_uid: 200002, rh_object_name: 'P2' },
+      ];
+      (mockCtx.graphService.execQuery as jest.Mock).mockResolvedValue(mockRows);
+
+      // Guard checks $someRef which exists — so guard always passes here
+      // and both items get deprecated
+      const definition = [
+        'let $entityRef = $entityUid.$entityName',
+        'let [$fuid, $entity] = query: $entityUid > 1260 > *',
+        'for_each $f, $e in $fuid, $entity:',
+        '  guard: $entityRef exists',
+        '  deprecate: $f',
+      ].join('\n');
+      mockCtx.params = {};
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(result.deletedFacts).toEqual([7001, 7002]);
+      // guardSkipped should NOT be set (it's a for_each-internal guard)
+      expect(result.guardSkipped).toBeUndefined();
+    });
+
+    it('should skip body steps after failed guard but continue to next item', async () => {
+      const mockRows = [
+        { fact_uid: 7001, lh_object_uid: 100001, lh_object_name: 'E', rh_object_uid: 200001, rh_object_name: 'P1' },
+        { fact_uid: 7002, lh_object_uid: 100001, lh_object_name: 'E', rh_object_uid: 200002, rh_object_name: 'P2' },
+      ];
+      (mockCtx.graphService.execQuery as jest.Mock).mockResolvedValue(mockRows);
+
+      // Guard checks $missingRef which doesn't exist — guard fails for every item
+      // but the loop continues (guard only skips current item body)
+      const definition = [
+        'let $maybeRef = $missingUid.$missingName?',
+        'let [$fuid, $entity] = query: $entityUid > 1260 > *',
+        'for_each $f, $e in $fuid, $entity:',
+        '  guard: $maybeRef exists',
+        '  deprecate: $f',
+      ].join('\n');
+      mockCtx.params = {};
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      // Guard failed for both items — no deprecations
+      expect(mockCtx.factService.deleteFact).not.toHaveBeenCalled();
+      expect(result.deletedFacts).toEqual([]);
+      // But guardSkipped should NOT be set at top level
+      expect(result.guardSkipped).toBeUndefined();
+    });
+
+    it('should throw when collection not found', async () => {
+      const definition = [
+        'let [$fuid, $entity] = query: $entityUid > 1260 > *',
+        'for_each $f in $nonExistent:',
+        '  deprecate: $f',
+      ].join('\n');
+
+      (mockCtx.graphService.execQuery as jest.Mock).mockResolvedValue([]);
+      mockCtx.params = {};
+
+      await expect(
+        interpreter.execute(definition, mockCtx),
+      ).rejects.toThrow('for_each collection not found: $nonExistent');
+    });
+
+    it('should clean up loop var bindings after for_each', async () => {
+      const mockRows = [
+        { fact_uid: 7001, lh_object_uid: 100001, lh_object_name: 'E', rh_object_uid: 200001, rh_object_name: 'P1' },
+      ];
+      (mockCtx.graphService.execQuery as jest.Mock).mockResolvedValue(mockRows);
+
+      // After for_each, $f should not leak into subsequent steps
+      const definition = [
+        'let [$fuid, $entity] = query: $entityUid > 1260 > *',
+        'for_each $f, $e in $fuid, $entity:',
+        '  deprecate: $f',
+        'deprecate: $otherFact',
+      ].join('\n');
+      mockCtx.params = { otherFact: 9999 };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      // Both deprecations should succeed
+      expect(mockCtx.factService.deleteFact).toHaveBeenCalledTimes(2);
+      expect(result.deletedFacts).toEqual([7001, 9999]);
+    });
+
+    it('should use single collection for_each (only factUids)', async () => {
+      const mockRows = [
+        { fact_uid: 7001, lh_object_uid: 100001, lh_object_name: 'E', rh_object_uid: 200001, rh_object_name: 'P1' },
+        { fact_uid: 7002, lh_object_uid: 100001, lh_object_name: 'E', rh_object_uid: 200002, rh_object_name: 'P2' },
+      ];
+      (mockCtx.graphService.execQuery as jest.Mock).mockResolvedValue(mockRows);
+
+      const definition = [
+        'let [$fuid, $entity] = query: $entityUid > 1260 > *',
+        'for_each $f in $fuid:',
+        '  deprecate: $f',
+      ].join('\n');
+      mockCtx.params = {};
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(mockCtx.factService.deleteFact).toHaveBeenCalledTimes(2);
+      expect(result.deletedFacts).toEqual([7001, 7002]);
+    });
+
+    it('should zip to shortest collection length', async () => {
+      // Two separate queries returning different numbers of results
+      const mockRowsA = [
+        { fact_uid: 7001, lh_object_uid: 100001, lh_object_name: 'E', rh_object_uid: 200001, rh_object_name: 'P1' },
+        { fact_uid: 7002, lh_object_uid: 100001, lh_object_name: 'E', rh_object_uid: 200002, rh_object_name: 'P2' },
+        { fact_uid: 7003, lh_object_uid: 100001, lh_object_name: 'E', rh_object_uid: 200003, rh_object_name: 'P3' },
+      ];
+      const mockRowsB = [
+        { fact_uid: 8001, lh_object_uid: 100001, lh_object_name: 'E', rh_object_uid: 300001, rh_object_name: 'L1' },
+        { fact_uid: 8002, lh_object_uid: 100001, lh_object_name: 'E', rh_object_uid: 300002, rh_object_name: 'L2' },
+      ];
+      (mockCtx.graphService.execQuery as jest.Mock)
+        .mockResolvedValueOnce(mockRowsA)
+        .mockResolvedValueOnce(mockRowsB);
+
+      const definition = [
+        'let [$fuidA, $entityA] = query: $entityUid > 1260 > *',
+        'let [$fuidB, $entityB] = query: $entityUid > 1487 > *',
+        'for_each $fa, $fb in $fuidA, $fuidB:',
+        '  deprecate: $fa',
+      ].join('\n');
+      mockCtx.params = {};
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      // Should only iterate 2 times (shortest collection)
+      expect(mockCtx.factService.deleteFact).toHaveBeenCalledTimes(2);
+      expect(mockCtx.factService.deleteFact).toHaveBeenCalledWith(7001);
+      expect(mockCtx.factService.deleteFact).toHaveBeenCalledWith(7002);
+      expect(result.deletedFacts).toEqual([7001, 7002]);
+    });
+
+    it('should resolve for_each collection from params when not a query result', async () => {
+      // $participants comes from ctx.params, not a query binding
+      const definition = [
+        'let $eventRef = $entityUid.$entityName',
+        'for_each $p in $participants:',
+        '  $eventRef > 5644 > $p',
+      ].join('\n');
+      mockCtx.params = { participants: [200001, 200002, 200003] };
+
+      // Mock name resolution (getNames receives a single uid, returns array of names)
+      (mockCtx.gellishBaseService.getNames as jest.Mock).mockImplementation(
+        async (uid: number) => [`Entity-${uid}`],
+      );
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(mockCtx.factService.submitBinaryFacts).toHaveBeenCalledTimes(3);
+      expect(result.createdFacts).toHaveLength(3);
+
+      const calls = (mockCtx.factService.submitBinaryFacts as jest.Mock).mock.calls;
+      expect(Number(calls[0][0][0].rh_object_uid)).toBe(200001);
+      expect(Number(calls[1][0][0].rh_object_uid)).toBe(200002);
+      expect(Number(calls[2][0][0].rh_object_uid)).toBe(200003);
+    });
+
+    it('should handle empty param array — zero iterations', async () => {
+      const definition = [
+        'let $eventRef = $entityUid.$entityName',
+        'for_each $p in $participants:',
+        '  $eventRef > 5644 > $p',
+      ].join('\n');
+      mockCtx.params = { participants: [] };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(mockCtx.factService.submitBinaryFacts).not.toHaveBeenCalled();
+      expect(result.createdFacts).toEqual([]);
+    });
+
+    it('should handle undefined param — zero iterations', async () => {
+      const definition = [
+        'let $eventRef = $entityUid.$entityName',
+        'for_each $p in $participants:',
+        '  $eventRef > 5644 > $p',
+      ].join('\n');
+      mockCtx.params = { participants: undefined };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(mockCtx.factService.submitBinaryFacts).not.toHaveBeenCalled();
+      expect(result.createdFacts).toEqual([]);
+    });
+
+    it('should still throw when collection not in query results or params', async () => {
+      const definition = [
+        'for_each $f in $nonExistentCollection:',
+        '  deprecate: $f',
+      ].join('\n');
+      mockCtx.params = {};
+
+      await expect(
+        interpreter.execute(definition, mockCtx),
+      ).rejects.toThrow('for_each collection not found: $nonExistentCollection');
+    });
+  });
+
+  describe('fact-capture step', () => {
+    it('should capture fact_uid in refs and include in returnUids', async () => {
+      const definition = `
+let $a = $aUid.$aName
+let $b = $bUid.$bName
+let $f = $a > 1487 > $b
+return $f
+`.trim();
+
+      mockCtx.params = {
+        aUid: 100, aName: 'Entity A',
+        bUid: 200, bName: 'Entity B',
+      };
+
+      (mockCtx.factService.submitBinaryFacts as jest.Mock).mockResolvedValue({
+        facts: [{ fact_uid: 777001, lh_object_uid: 100, rh_object_uid: 200 }],
+      });
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      // Fact should be in createdFacts
+      expect(result.createdFacts).toContain(777001);
+
+      // Fact UID should also be in returnUids (from return $f)
+      expect(result.returnUids).toBeDefined();
+      expect(result.returnUids).toContain(777001);
+    });
+
+    it('should handle fact-capture after new() entity (temp→real UID mapping)', async () => {
+      const definition = `
+let $entity = new(TestEntity)
+let $kind = $kindUid.$kindName
+$entity > 1225 > $kind
+let $target = $targetUid.$targetName
+let $f = $entity > 1487 > $target
+return $entity, $f
+`.trim();
+
+      mockCtx.params = {
+        kindUid: 730044, kindName: 'physical object',
+        targetUid: 500, targetName: 'Target',
+      };
+
+      // First batch: classification fact → temp UID 1 becomes real 9001
+      (mockCtx.factService.submitBinaryFacts as jest.Mock)
+        .mockResolvedValueOnce({
+          facts: [{ fact_uid: 888001, lh_object_uid: 9001, rh_object_uid: 730044 }],
+        })
+        // Second batch (fact-capture): uses real UID 9001 for entity
+        .mockResolvedValueOnce({
+          facts: [{ fact_uid: 888002, lh_object_uid: 9001, rh_object_uid: 500 }],
+        });
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(result.returnUids).toBeDefined();
+      expect(result.returnUids).toHaveLength(2);
+      expect(result.returnUids![0]).toBe(9001);   // entity real UID
+      expect(result.returnUids![1]).toBe(888002);  // captured fact UID
+    });
+  });
+
+  describe('return statement', () => {
+    it('should populate returnUids from return $ref after new() entity', async () => {
+      const definition = `
+let $entity = new(TestEntity)
+let $kind = $kindUid.$kindName
+$entity > 1225 > $kind
+return $entity
+`.trim();
+
+      mockCtx.params = { kindUid: 730044, kindName: 'physical object' };
+
+      // submitBinaryFacts returns real UID
+      (mockCtx.factService.submitBinaryFacts as jest.Mock).mockResolvedValue({
+        facts: [{ fact_uid: 9001, lh_object_uid: 5000001, rh_object_uid: 730044 }],
+      });
+
+      const result = await interpreter.execute(definition, mockCtx);
+      expect(result.returnUids).toBeDefined();
+      expect(result.returnUids).toHaveLength(1);
+      expect(result.returnUids![0]).toBe(5000001); // real UID from submitBinaryFacts
+    });
+
+    it('should not include returnUids when no return statement', async () => {
+      const definition = `
+let $entity = $entityUid.$entityName
+let $target = $targetUid.$targetName
+$entity > 1487 > $target
+`.trim();
+
+      mockCtx.params = {
+        entityUid: 100, entityName: 'A',
+        targetUid: 200, targetName: 'B',
+      };
+
+      (mockCtx.factService.submitBinaryFacts as jest.Mock).mockResolvedValue({
+        facts: [{ fact_uid: 9002, lh_object_uid: 100, rh_object_uid: 200 }],
+      });
+
+      const result = await interpreter.execute(definition, mockCtx);
+      expect(result.returnUids).toBeUndefined();
+    });
+
+    it('should populate returnUids from query results via return $queryVar', async () => {
+      const definition = `
+let $entity = $entityUid.$entityName
+let $results = query: $entity > 1487 > *
+return $results
+`.trim();
+
+      mockCtx.params = { entityUid: 100, entityName: 'Entity A' };
+
+      // Mock the graph query for the query binding
+      (mockCtx.graphService.execQuery as jest.Mock).mockResolvedValue([
+        { fact_uid: 8001, lh_object_uid: 100, lh_object_name: 'Entity A', rh_object_uid: 200, rh_object_name: 'Entity B' },
+        { fact_uid: 8002, lh_object_uid: 100, lh_object_name: 'Entity A', rh_object_uid: 300, rh_object_name: 'Entity C' },
+      ]);
+
+      const result = await interpreter.execute(definition, mockCtx);
+      expect(result.returnUids).toBeDefined();
+      expect(result.returnUids).toHaveLength(2);
+      expect(result.returnUids).toContain(200);
+      expect(result.returnUids).toContain(300);
+    });
+
+    it('should return empty returnUids from empty query results', async () => {
+      const definition = `
+let $entity = $entityUid.$entityName
+let $results = query: $entity > 1487 > *
+return $results
+`.trim();
+
+      mockCtx.params = { entityUid: 100, entityName: 'Entity A' };
+      (mockCtx.graphService.execQuery as jest.Mock).mockResolvedValue([]);
+
+      const result = await interpreter.execute(definition, mockCtx);
+      // Empty query results → no UIDs pushed → returnUids omitted from result
+      expect(result.returnUids).toBeUndefined();
+    });
+
+    it('should populate multiple returnUids from return $a, $b', async () => {
+      const definition = `
+let $a = new(EntityA)
+let $b = new(EntityB)
+$a > 1225 > $b
+return $a, $b
+`.trim();
+
+      // submitBinaryFacts returns both entities with real UIDs
+      (mockCtx.factService.submitBinaryFacts as jest.Mock).mockResolvedValue({
+        facts: [{ fact_uid: 9003, lh_object_uid: 6000001, rh_object_uid: 6000002 }],
+      });
+
+      const result = await interpreter.execute(definition, mockCtx);
+      expect(result.returnUids).toBeDefined();
+      expect(result.returnUids).toHaveLength(2);
+      expect(result.returnUids![0]).toBe(6000001);
+      expect(result.returnUids![1]).toBe(6000002);
     });
   });
 });

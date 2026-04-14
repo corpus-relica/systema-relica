@@ -46,6 +46,11 @@ export class AuthMiddleware implements NestMiddleware {
         email: validationResult.user.email || '',
         jwt: jwt,
         isAdmin: validationResult.user.admin || false,
+        visibleCollections: Array.isArray(validationResult.user.visibleCollections)
+          ? validationResult.user.visibleCollections
+          : [],
+        defaultCollectionId:
+          validationResult.user.defaultCollectionId ?? null,
       };
 
       next();

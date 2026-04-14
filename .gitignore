@@ -24,6 +24,10 @@ seed_csv/
 seed_csv_bak/
 packages/dataplex/data_bak/
 
+# CI release build artifacts (produced by scripts/ci/build-release.sh)
+/release/
+/release-*.tar.gz
+
 temp.*
 /postgres_backup/
 /.coverage

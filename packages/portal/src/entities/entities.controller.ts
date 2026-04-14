@@ -84,7 +84,11 @@ export class EntitiesController {
         );
       }
 
-      const result = await this.entitiesService.resolveUIDs(uidArray);
+      const visibleCollections = user?.visibleCollections || [];
+      const result = await this.entitiesService.resolveUIDs(
+        uidArray,
+        visibleCollections,
+      );
       if (result.success === false) {
         throw new Error(
           `Failed to resolve entities: ${result.payload || "Unknown error"}`,
@@ -129,7 +133,11 @@ export class EntitiesController {
         throw new BadRequestException("All UIDs must be valid numbers");
       }
 
-      const entities = await this.entitiesService.resolveUIDs(body.uids);
+      const visibleCollections = user?.visibleCollections || [];
+      const entities = await this.entitiesService.resolveUIDs(
+        body.uids,
+        visibleCollections,
+      );
 
       return {
         success: true,
@@ -178,7 +186,11 @@ export class EntitiesController {
     @Query("uid") uid: number, // Optional query parameter to filter by kind
   ) {
     try {
-      const entityCat = await this.entitiesService.getEntityCategory(+uid);
+      const visibleCollections = user?.visibleCollections || [];
+      const entityCat = await this.entitiesService.getEntityCategory(
+        +uid,
+        visibleCollections,
+      );
       return entityCat;
     } catch (error) {
       return {

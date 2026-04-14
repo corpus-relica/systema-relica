@@ -3,6 +3,34 @@ import { MethodRegistry } from './method-registry';
 import {
   addQualifiedAspectMethod,
   addQuantitativeAspectMethod,
+  connectMethod,
+  makePartOfMethod,
+  putInMethod,
+  locateMethod,
+  addParticipantMethod,
+  createKindMethods,
+  createMethod,
+  disconnectMethod,
+  removePartMethod,
+  takeOutMethod,
+  removeParticipantMethod,
+  removeFromLocationMethod,
+  removeAspectMethod,
+  createEventMethod,
+  getConnectedMethod,
+  getConnectionsMethod,
+  getWholesMethod,
+  getPartsMethod,
+  getContainersMethod,
+  getContainedMethod,
+  getLocationMethod,
+  getLocatedMethod,
+  getAspectsMethod,
+  getParticipantsMethod,
+  getEntityMethod,
+  getKindMethod,
+  getSupertypesMethod,
+  getSubtypesMethod,
 } from './methods';
 
 /**
@@ -20,6 +48,42 @@ export class MethodBootstrapper implements OnModuleInit {
 
     this.registry.register(addQualifiedAspectMethod);
     this.registry.register(addQuantitativeAspectMethod);
+    this.registry.register(connectMethod);
+    this.registry.register(makePartOfMethod);
+    this.registry.register(putInMethod);
+    this.registry.register(locateMethod);
+    this.registry.register(addParticipantMethod);
+    for (const method of createKindMethods) {
+      this.registry.register(method);
+    }
+    this.registry.register(createMethod);
+    this.registry.register(disconnectMethod);
+    this.registry.register(removePartMethod);
+    this.registry.register(takeOutMethod);
+    this.registry.register(removeParticipantMethod);
+    this.registry.register(removeFromLocationMethod);
+    this.registry.register(removeAspectMethod);
+    this.registry.register(createEventMethod);
+
+    // Read methods — direction pairs
+    this.registry.register(getConnectedMethod);
+    this.registry.register(getConnectionsMethod);
+    this.registry.register(getWholesMethod);
+    this.registry.register(getPartsMethod);
+    this.registry.register(getContainersMethod);
+    this.registry.register(getContainedMethod);
+    this.registry.register(getLocationMethod);
+    this.registry.register(getLocatedMethod);
+
+    // Read methods — single direction
+    this.registry.register(getAspectsMethod);
+    this.registry.register(getParticipantsMethod);
+
+    // Read methods — universal (root inherited)
+    this.registry.register(getEntityMethod);
+    this.registry.register(getKindMethod);
+    this.registry.register(getSupertypesMethod);
+    this.registry.register(getSubtypesMethod);
 
     this.logger.log('Method registration complete');
   }

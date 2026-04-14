@@ -12,6 +12,7 @@ export const KindMessageSchema = z.object({
   uid: z.number().optional(),
   query: z.string().optional(),
   filters: z.any().optional(),
+  visibleCollections: z.array(z.number()).optional(),
 });
 
 export type KindMessage = z.infer<typeof KindMessageSchema>;

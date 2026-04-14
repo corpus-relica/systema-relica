@@ -1,7 +1,7 @@
 # ADR-020: Deployment Architecture — Database-Only Docker, PM2 Services, rsync CD
 
 **Date**: 2026-02-05
-**Status**: Accepted
+**Status**: Accepted — amended by [ADR-024](024-defensive-deployment-hardening.md) (2026-04-13): builds move to CI and deploys ship an artifact tarball rather than the full source tree. PM2-as-runtime and databases-in-Docker remain authoritative.
 **Context**: Service Dockerfiles had drifted out of sync with the codebase, and the project needed a deployment strategy for V1.0 staging and production
 **Decision**: Containerize only databases (PostgreSQL, Redis), run application services natively via PM2, deploy via rsync + on-droplet build
 

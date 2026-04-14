@@ -211,8 +211,11 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     return this.sendRequestMessage(EntityActions.TYPE_GET, payload);
   }
 
-  async getEntityCategory(uid: number): Promise<any> {
-    const payload = { uid };
+  async getEntityCategory(
+    uid: number,
+    visibleCollections?: number[],
+  ): Promise<any> {
+    const payload = { uid, visibleCollections };
     return this.sendRequestMessage(EntityActions.CATEGORY_GET, payload);
   }
 
@@ -226,8 +229,11 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     return this.sendRequestMessage(ConceptActions.DELETE_BATCH, payload);
   }
 
-  async resolveUIDs(uids: number[]): Promise<any> {
-    const payload = { uids };
+  async resolveUIDs(
+    uids: number[],
+    visibleCollections?: number[],
+  ): Promise<any> {
+    const payload = { uids, visibleCollections };
     return this.sendRequestMessage(EntityActions.BATCH_RESOLVE, payload);
   }
 
@@ -307,7 +313,8 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     sortOrder: string = "ASC",
     skip: number = 0,
     pageSize: number = 10,
-    filters: any = {}
+    filters: any = {},
+    visibleCollections?: number[],
   ): Promise<any> {
     const payload = {
       filters: {
@@ -315,6 +322,7 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
         range: [skip, pageSize],
         filter: filters,
       },
+      visibleCollections,
     };
     return this.sendRequestMessage(KindActions.LIST, payload);
   }

@@ -200,7 +200,7 @@ yarn droplet:verify <ip>
 
 ### Continuous Deployment (GitHub Actions)
 
-Automated deployment via GitHub Actions. Code is rsynced from the GitHub Actions runner to the droplet, built on the droplet, and services are reloaded via PM2.
+Automated deployment via GitHub Actions. Per [ADR-024](docs/dev/ADR/024-defensive-deployment-hardening.md) the runner builds a release artifact, scps a tarball to the droplet, and flips a `current` symlink — no TypeScript sources, internal docs, or dev toolchain ship to the droplet.
 
 #### How It Works
 - **Stage**: Auto-deploys on every push to `develop-ts`
@@ -208,40 +208,56 @@ Automated deployment via GitHub Actions. Code is rsynced from the GitHub Actions
 
 #### GitHub Secrets Required
 
-Configure these in the repo's Settings > Secrets and variables > Actions:
+Configure these in Settings > Secrets and variables > Actions:
 
 | Secret | Description |
 |--------|-------------|
 | `DO_STAGE_HOST` | Stage droplet IP address |
-| `DO_PROD_HOST` | Production droplet IP address |
-| `DO_SSH_KEY` | SSH private key for root access to droplets |
+| `DO_PROD_HOST`  | Production droplet IP address |
+| `DO_SSH_KEY`    | SSH private key for root access to droplets |
+
+#### GitHub Environment Variables Required
+
+Configure these as per-environment variables (Settings > Environments > [env] > Variables):
+
+| Variable       | Environment | Description                                            |
+|----------------|-------------|--------------------------------------------------------|
+| `STAGE_DOMAIN` | stage       | Public domain baked into the viewfinder prod build     |
+| `PROD_DOMAIN`  | production  | Public domain baked into the viewfinder prod build     |
 
 #### GitHub Environments Required
 
 Create these in Settings > Environments:
-- **stage** - No protection rules (auto-deploy)
-- **production** - Add required reviewers for approval gate
+- **stage** — No protection rules (auto-deploy)
+- **production** — Add required reviewers for approval gate
 
 #### One-Time Droplet Setup
 
-Before the first deploy, manually place the environment file on each droplet:
+Before the first deploy, place the environment file at the shared persistent path on each droplet:
 ```bash
-# Copy env template and configure
-scp .env.stage.example root@<droplet-ip>:/opt/systema-relica/.env.stage
-ssh root@<droplet-ip> "vi /opt/systema-relica/.env.stage"
+scp .env.stage.example root@<droplet-ip>:/opt/systema-relica/shared/.env.stage
+ssh root@<droplet-ip> "mkdir -p /opt/systema-relica/shared && vi /opt/systema-relica/shared/.env.stage"
 # Edit with real values (DB passwords, JWT secret, API keys)
 ```
+
+The deploy script symlinks `/opt/systema-relica/shared/.env.stage` into each release directory, so secrets survive release pruning.
 
 #### Deploy Flow
 ```
 Push to develop-ts/main
   → GitHub Actions checks out code
-  → Rsyncs to droplet (excludes node_modules, .env*, dist)
-  → SSHs into droplet
-  → yarn install → yarn build → docker compose up -d → pm2 reload
-  → nginx reload (updates config + frontend static files)
+  → yarn install + build chain on the runner
+  → scripts/ci/build-release.sh stages a release tree, prunes devDeps, runs
+    source-scrub + dev-binary assertions, and produces release-<sha>.tar.gz
+  → scp tarball + deploy-cd-artifact.sh to /tmp on the droplet
+  → ssh: /tmp/deploy-cd-artifact.sh unpacks to /opt/systema-relica-release-<sha>/,
+    flips /opt/systema-relica/current, reloads PM2, reloads nginx, prunes to
+    3 most recent prior releases
   → Health check (pm2 status)
 ```
+
+Rollback is a single symlink flip via `/opt/systema-relica/bin/deploy-rollback.sh`
+(populated on each deploy).
 
 ### Nginx Reverse Proxy + SSL
 

@@ -84,7 +84,7 @@ Consolidated from deployment sessions 2026-02-05 through 2026-02-06 (issues #448
 ## Gotchas / Lessons Learned
 - **SSH keys in GitHub Actions**: Use `printf '%s\n' "$SSH_KEY"` not echo (preserves newlines)
 - **Build order matters**: shared libs → UI libs → backend services → frontend
-- **Vite env vars are build-time**: `VITE_PORTAL_API_URL` must be set before `yarn build` (deploy-cd.sh handles this by reading from nginx config)
+- **Vite env vars are build-time**: `VITE_PORTAL_API_URL` must be set before `yarn build`. `scripts/ci/build-release.sh` reads `RELEASE_DOMAIN` (from `PROD_DOMAIN` / `STAGE_DOMAIN` GH environment variables) and exports `VITE_PORTAL_API_URL=https://$RELEASE_DOMAIN` before building viewfinder — see ADR-024.
 - **PM2 doesn't remove deleted processes**: If you remove a service from `ecosystem.config.js`, explicitly `pm2 delete <name>`
 - **Prism seed paths**: Relative to PM2 cwd (`./packages/prism`), currently `../../seed_xls`
 - **Prism needs 2G memory** for seed processing (53K rows)

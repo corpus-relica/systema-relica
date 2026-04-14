@@ -39,5 +39,6 @@ $aspect > 1225 > $aspectKindRef
 $value > 1726 > $scalarKindRef
 $aspect > 5025 > $value [uom=$uomRef]
 $entityRef > 1727 > $aspect
+return $aspect
 `.trim(),
 };

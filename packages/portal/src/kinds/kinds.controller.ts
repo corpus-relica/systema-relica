@@ -1,4 +1,10 @@
-import { Controller, Get, Query, BadRequestException } from "@nestjs/common";
+import {
+  Controller,
+  Get,
+  Query,
+  BadRequestException,
+  UseInterceptors,
+} from "@nestjs/common";
 import {
   ApiTags,
   ApiOperation,
@@ -8,6 +14,8 @@ import {
 } from "@nestjs/swagger";
 import { KindsService } from "./kinds.service";
 import { User } from "../shared/decorators/user.decorator";
+import { CollectionScopeInterceptor } from "../shared/interceptors/collection-scope.interceptor";
+import { AuthenticatedRequest } from "../shared/middleware/auth.middleware";
 
 @ApiTags("Kinds")
 @Controller()
@@ -41,8 +49,9 @@ export class KindsController {
     status: 200,
     description: "Paginated kinds list retrieved successfully",
   })
+  @UseInterceptors(CollectionScopeInterceptor)
   async getKindsList(
-    @User() user: any,
+    @User() user: AuthenticatedRequest["user"],
     @Query("sort") sort?: string,
     @Query("range") range?: string,
     @Query("filter") filter?: string,
@@ -66,12 +75,15 @@ export class KindsController {
       }
 
       // Call Archivist via WebSocket with contract-compliant message
+      const visibleCollections = user?.visibleCollections || [];
+
       const result = await this.kindsService.getKindsList(
         sortField,
         sortOrder.toUpperCase(),
         skip,
         pageSize,
         filterParams,
+        visibleCollections,
       );
 
       if (result.success === false) {

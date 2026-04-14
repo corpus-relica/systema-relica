@@ -3,6 +3,11 @@ import {
   MethodContext,
   MethodResult,
   DSLBinding,
+  DSLExecutableStep,
+  DSLFactStep,
+  DSLForEachStep,
+  DSLGuardStep,
+  QueryResultItem,
 } from '../method-runtime.types';
 import { parseMethodDSL } from './method-dsl-parser';
 
@@ -21,6 +26,14 @@ const PAIR_METADATA_KEYS: Record<string, { uidField: string; nameField: string }
   collection: { uidField: 'collection_uid', nameField: 'collection_name' },
 };
 
+/**
+ * Known bracket metadata keys that expand to string values on the fact.
+ * Each key maps to one or more fact columns that receive the resolved string.
+ */
+const STRING_METADATA_KEYS: Record<string, string[]> = {
+  definition: ['partial_definition', 'full_definition'],
+};
+
 /** Resolved reference: a uid + name pair. */
 interface ResolvedRef {
   uid: number;
@@ -31,11 +44,14 @@ interface ResolvedRef {
  * Generic interpreter for method DSL definitions.
  *
  * Execution flow:
- *   1. Parse DSL → bindings + steps
+ *   1. Parse DSL → bindings + steps (unified, definition-ordered)
  *   2. Resolve bindings: lookup missing names via getNames(), assign temp UIDs
- *   3. Assemble all fact objects with temp UIDs intact
- *   4. Submit as single batch via submitBinaryFacts (handles temp UID resolution)
- *   5. Return created fact UIDs and first new entity UID
+ *   3. Walk steps in definition order:
+ *      - Fact steps: batch consecutive facts, submit together
+ *      - Deprecate steps: flush pending batch, then delete the fact
+ *      - Delete steps: flush pending batch, then delete entity and all its facts
+ *      - For_each steps: flush, zip collections, iterate body per item
+ *   4. Return created and deleted fact UIDs
  */
 @Injectable()
 export class MethodInterpreterService {
@@ -44,14 +60,17 @@ export class MethodInterpreterService {
   async execute(definition: string, ctx: MethodContext): Promise<MethodResult> {
     const parsed = parseMethodDSL(definition);
 
-    // Phase 1: Resolve all bindings
-    const refs = await this.resolveBindings(parsed.bindings, ctx);
+    // Phase 1: Resolve all bindings (scalar refs and query arrays)
+    const queryResults = new Map<string, QueryResultItem[]>();
+    const collections = new Map<string, (number | ResolvedRef)[]>();
+    const refs = await this.resolveBindings(parsed.bindings, ctx, queryResults, collections);
 
-    // Phase 2: Assemble all facts with temp UIDs (batch resolves them consistently)
+    // Phase 2: Prepare context for fact assembly
     const collectionUid = this.resolveCollectionUid(ctx);
 
-    // Resolve all relation names in parallel
-    const uniqueRelUids = [...new Set(parsed.steps.map((s) => s.relUid))];
+    // Resolve all relation names in parallel (including fact steps inside for_each bodies)
+    const allFactSteps = this.collectFactSteps(parsed.steps);
+    const uniqueRelUids = [...new Set(allFactSteps.map((s) => s.relUid))];
     const relNameResults = await Promise.all(
       uniqueRelUids.map((uid) => ctx.gellishBaseService.getNames(uid)),
     );
@@ -60,61 +79,284 @@ export class MethodInterpreterService {
       relNameMap.set(uid, relNameResults[i]?.[0] ?? '');
     });
 
-    const facts: Record<string, any>[] = [];
+    // Phase 3: Walk steps in definition order
+    const createdFacts: number[] = [];
+    const deletedFacts: number[] = [];
+    const returnUids: number[] = [];
+    let firstNewEntityUid: number | undefined;
+    let pendingFacts: Record<string, any>[] = [];
 
-    for (const step of parsed.steps) {
-      const lh = this.resolveStepRef(step.lhRef, refs);
-      const rh = this.resolveStepRef(step.rhRef, refs);
+    /** Flush pending fact batch via submitBinaryFacts. */
+    const flushFactBatch = async () => {
+      if (pendingFacts.length === 0) return;
 
-      // Build fact object with temp UIDs intact — batch handles resolution
-      const fact: Record<string, any> = {
-        lh_object_uid: lh.uid,
-        lh_object_name: lh.name,
-        rel_type_uid: step.relUid,
-        rel_type_name: relNameMap.get(step.relUid) ?? '',
-        rh_object_uid: rh.uid,
-        rh_object_name: rh.name,
-        collection_uid: collectionUid,
-      };
+      // Snapshot pending facts before clearing (needed for temp→real UID mapping)
+      const submittedFacts = [...pendingFacts];
+      const result = await ctx.factService.submitBinaryFacts(pendingFacts);
+      const returnedFacts = result.facts;
 
-      // Expand bracket metadata
-      for (const [key, refName] of Object.entries(step.metadata)) {
-        const pairDef = PAIR_METADATA_KEYS[key];
-        if (pairDef) {
-          const metaRef = refs.get(refName);
-          if (metaRef) {
-            fact[pairDef.uidField] = metaRef.uid;
-            fact[pairDef.nameField] = metaRef.name;
+      // Note: pg returns bigint columns as strings — coerce to numbers
+      for (const f of returnedFacts) {
+        createdFacts.push(Number(f.fact_uid));
+      }
+
+      // Build temp→real UID map from submitted vs returned facts
+      // submitBinaryFacts replaces temp UIDs (1-100) with real UIDs
+      const tempToReal = new Map<number, number>();
+      for (let i = 0; i < submittedFacts.length && i < returnedFacts.length; i++) {
+        const submitted = submittedFacts[i];
+        const returned = returnedFacts[i];
+        const submittedLh = Number(submitted.lh_object_uid);
+        const returnedLh = Number(returned.lh_object_uid);
+        if (submittedLh !== returnedLh && submittedLh >= 1 && submittedLh <= 100) {
+          tempToReal.set(submittedLh, returnedLh);
+        }
+        const submittedRh = Number(submitted.rh_object_uid);
+        const returnedRh = Number(returned.rh_object_uid);
+        if (submittedRh !== returnedRh && submittedRh >= 1 && submittedRh <= 100) {
+          tempToReal.set(submittedRh, returnedRh);
+        }
+      }
+
+      // Update refs with real UIDs so subsequent batches use them
+      if (tempToReal.size > 0) {
+        for (const [, ref] of refs) {
+          const realUid = tempToReal.get(ref.uid);
+          if (realUid !== undefined) {
+            ref.uid = realUid;
           }
         }
       }
 
-      facts.push(fact);
+      // Capture first new entity UID from the first batch that contains one
+      if (firstNewEntityUid === undefined) {
+        const firstNewBinding = parsed.bindings.find((b) => b.type === 'new');
+        if (firstNewBinding && firstNewBinding.type === 'new' && returnedFacts[0]) {
+          firstNewEntityUid = Number(returnedFacts[0].lh_object_uid);
+        }
+      }
+
+      pendingFacts = [];
+    };
+
+    /** Execute a single step, mutating pendingFacts/createdFacts/deletedFacts. Returns 'guard_skipped' if a guard fails at top level. */
+    const executeStep = async (step: DSLExecutableStep): Promise<'ok' | 'guard_skipped'> => {
+      if (step.type === 'fact') {
+        // Assemble fact object with temp UIDs intact — batch handles resolution
+        const lh = this.resolveStepRef(step.lhRef, refs);
+        const rh = this.resolveStepRef(step.rhRef, refs);
+
+        const fact: Record<string, any> = {
+          lh_object_uid: lh.uid,
+          lh_object_name: lh.name,
+          rel_type_uid: step.relUid,
+          rel_type_name: relNameMap.get(step.relUid) ?? '',
+          rh_object_uid: rh.uid,
+          rh_object_name: rh.name,
+          collection_uid: collectionUid,
+        };
+
+        // Expand bracket metadata
+        for (const [key, refName] of Object.entries(step.metadata)) {
+          const pairDef = PAIR_METADATA_KEYS[key];
+          if (pairDef) {
+            const metaRef = refs.get(refName);
+            if (metaRef) {
+              fact[pairDef.uidField] = metaRef.uid;
+              fact[pairDef.nameField] = metaRef.name;
+            }
+            continue;
+          }
+
+          const stringColumns = STRING_METADATA_KEYS[key];
+          if (stringColumns) {
+            // Resolve the $var from params (string value)
+            const value = this.resolveVar(refName, ctx.params, ctx);
+            if (value != null && value !== '') {
+              for (const col of stringColumns) {
+                fact[col] = String(value);
+              }
+            }
+          }
+        }
+
+        pendingFacts.push(fact);
+      } else if (step.type === 'deprecate') {
+        // Flush any pending fact batch before deprecating
+        await flushFactBatch();
+
+        // Resolve the fact UID from params or refs
+        const factUid = this.resolveVarOrRef(step.factRef, ctx.params, ctx, refs);
+        if (typeof factUid !== 'number') {
+          throw new Error(
+            `Expected numeric fact UID for ${step.factRef}, got ${typeof factUid}: ${factUid}`,
+          );
+        }
+
+        const deleteResult = await ctx.factService.deleteFact(factUid);
+        if (deleteResult === false) {
+          throw new Error(
+            `Fact ${factUid} not found for deprecation (ref: ${step.factRef})`,
+          );
+        }
+
+        deletedFacts.push(factUid);
+      } else if (step.type === 'guard') {
+        // Flush any pending fact batch before evaluating guard
+        await flushFactBatch();
+
+        const passed = this.evaluateGuard(step, refs, queryResults, ctx);
+        if (!passed) {
+          return 'guard_skipped';
+        }
+      } else if (step.type === 'delete') {
+        // Flush any pending fact batch before deleting entity
+        await flushFactBatch();
+
+        // Resolve the entity UID from params or refs (refs needed for for_each loop vars)
+        const entityUid = this.resolveVarOrRef(step.entityRef, ctx.params, ctx, refs);
+        if (typeof entityUid !== 'number') {
+          throw new Error(
+            `Expected numeric entity UID for ${step.entityRef}, got ${typeof entityUid}: ${entityUid}`,
+          );
+        }
+
+        const deleteResult = await ctx.conceptService.deleteEntity(entityUid);
+        if (!deleteResult || deleteResult.result !== 'success') {
+          throw new Error(
+            `Entity ${entityUid} could not be deleted (ref: ${step.entityRef})`,
+          );
+        }
+
+        // Collect all deleted fact UIDs from the entity deletion
+        if (deleteResult.deletedFacts && Array.isArray(deleteResult.deletedFacts)) {
+          for (const fact of deleteResult.deletedFacts) {
+            deletedFacts.push(Number(fact.fact_uid));
+          }
+        }
+      } else if (step.type === 'for_each') {
+        // Flush pending batch before loop
+        await flushFactBatch();
+
+        await this.executeForEach(
+          step, collections, refs, ctx,
+          async (bodyStep) => executeStep(bodyStep),
+          async () => flushFactBatch(),
+        );
+      } else if (step.type === 'factCapture') {
+        // Fact-capture step: create the fact AND store the resulting fact_uid in refs.
+        // Flush any pending batch first so temp→real UID mapping is up to date.
+        await flushFactBatch();
+
+        const lh = this.resolveStepRef(step.lhRef, refs);
+        const rh = this.resolveStepRef(step.rhRef, refs);
+
+        const fact: Record<string, any> = {
+          lh_object_uid: lh.uid,
+          lh_object_name: lh.name,
+          rel_type_uid: step.relUid,
+          rel_type_name: relNameMap.get(step.relUid) ?? '',
+          rh_object_uid: rh.uid,
+          rh_object_name: rh.name,
+          collection_uid: collectionUid,
+        };
+
+        // Expand bracket metadata (same as regular fact step)
+        for (const [key, refName] of Object.entries(step.metadata)) {
+          const pairDef = PAIR_METADATA_KEYS[key];
+          if (pairDef) {
+            const metaRef = refs.get(refName);
+            if (metaRef) {
+              fact[pairDef.uidField] = metaRef.uid;
+              fact[pairDef.nameField] = metaRef.name;
+            }
+            continue;
+          }
+          const stringColumns = STRING_METADATA_KEYS[key];
+          if (stringColumns) {
+            const value = this.resolveVar(refName, ctx.params, ctx);
+            if (value != null && value !== '') {
+              for (const col of stringColumns) {
+                fact[col] = String(value);
+              }
+            }
+          }
+        }
+
+        // Submit as a single-fact batch to get the real fact_uid back
+        pendingFacts.push(fact);
+        await flushFactBatch();
+
+        // The last createdFact is the one we just submitted
+        const capturedFactUid = createdFacts[createdFacts.length - 1];
+        if (capturedFactUid !== undefined) {
+          refs.set(step.varName, { uid: capturedFactUid, name: '' });
+        }
+      } else if (step.type === 'return') {
+        // Flush pending batch before resolving return refs
+        await flushFactBatch();
+
+        // Resolve each return ref to a UID (or array of UIDs from query results)
+        for (const refName of step.refs) {
+          const ref = refs.get(refName);
+          if (ref) {
+            returnUids.push(ref.uid);
+          } else if (queryResults.has(refName)) {
+            // Query result array — extract all UIDs
+            const items = queryResults.get(refName)!;
+            for (const item of items) {
+              returnUids.push(item.uid);
+            }
+          } else {
+            // Try params
+            const paramVal = this.resolveVar(refName, ctx.params, ctx);
+            if (typeof paramVal === 'number') {
+              returnUids.push(paramVal);
+            } else {
+              this.logger.warn(`Return ref ${refName} could not be resolved to a UID`);
+            }
+          }
+        }
+      }
+
+      return 'ok';
+    };
+
+    for (const step of parsed.steps) {
+      const result = await executeStep(step);
+      if (result === 'guard_skipped') {
+        this.logger.debug(`Guard failed — skipping remaining steps`);
+        // Convert queryResults and return early
+        const queryResultsObj: Record<string, QueryResultItem[]> = {};
+        for (const [key, items] of queryResults) {
+          queryResultsObj[key] = items;
+        }
+        return {
+          createdFacts,
+          deletedFacts,
+          entityUid: firstNewEntityUid,
+          ...(returnUids.length > 0 ? { returnUids } : {}),
+          guardSkipped: true,
+          ...(queryResults.size > 0 ? { queryResults: queryResultsObj } : {}),
+        };
+      }
     }
 
-    // Phase 3: Submit all facts as a single batch
-    const result = await ctx.factService.submitBinaryFacts(facts);
-    const returnedFacts = result.facts;
+    // Flush any remaining fact batch
+    await flushFactBatch();
 
-    // Extract created fact UIDs and find the first new entity UID
-    // Note: pg returns bigint columns as strings — coerce to numbers
-    const createdFacts = returnedFacts.map((f: any) => Number(f.fact_uid));
-
-    // First new entity is from the first new() binding's temp UID
-    let firstNewEntityUid: number | undefined;
-    const firstNewBinding = parsed.bindings.find((b) => b.type === 'new');
-    if (firstNewBinding && firstNewBinding.type === 'new') {
-      // Find the first returned fact where the original temp UID was used
-      // The batch resolves temp UIDs, so the returned fact has the real UID
-      const firstFactWithNew = returnedFacts[0];
-      if (firstFactWithNew) {
-        firstNewEntityUid = Number(firstFactWithNew.lh_object_uid);
-      }
+    // Convert queryResults to plain object for result
+    const queryResultsObj: Record<string, QueryResultItem[]> = {};
+    for (const [key, items] of queryResults) {
+      queryResultsObj[key] = items;
     }
 
     return {
       createdFacts,
+      deletedFacts,
       entityUid: firstNewEntityUid,
+      ...(returnUids.length > 0 ? { returnUids } : {}),
+      ...(queryResults.size > 0 ? { queryResults: queryResultsObj } : {}),
     };
   }
 
@@ -147,6 +389,8 @@ export class MethodInterpreterService {
   private async resolveBindings(
     bindings: DSLBinding[],
     ctx: MethodContext,
+    queryResults: Map<string, QueryResultItem[]>,
+    collections?: Map<string, (number | ResolvedRef)[]>,
   ): Promise<Map<string, ResolvedRef>> {
     const refs = new Map<string, ResolvedRef>();
     const params = ctx.params;
@@ -156,7 +400,14 @@ export class MethodInterpreterService {
 
     for (const binding of bindings) {
       if (binding.type === 'ref') {
-        const uid = this.resolveVar(binding.uidVar, params, ctx);
+        // Resolve UID: either a $var or a numeric literal
+        let uid: unknown;
+        if (!binding.uidVar.startsWith('$')) {
+          // Numeric literal UID (e.g., "2064")
+          uid = parseInt(binding.uidVar, 10);
+        } else {
+          uid = this.resolveVar(binding.uidVar, params, ctx);
+        }
 
         // Optional binding: skip if param is absent
         if (uid === undefined && binding.optional) {
@@ -170,19 +421,27 @@ export class MethodInterpreterService {
           );
         }
 
-        // Check if name var is in params
-        const nameValue = this.resolveVar(binding.nameVar, params, ctx);
-        if (nameValue !== undefined && typeof nameValue === 'string') {
-          refs.set(binding.name, { uid, name: nameValue });
-        } else {
-          // Need to look up the name
+        // Check if name needs auto-resolution (numeric literal binding)
+        if (binding.nameVar === '__auto_resolve__') {
           nameLookups.set(binding.name, uid);
-          // Store uid temporarily so we can fill in name later
           refs.set(binding.name, { uid, name: '' });
+        } else {
+          // Check if name var is in params
+          const nameValue = this.resolveVar(binding.nameVar, params, ctx);
+          if (nameValue !== undefined && typeof nameValue === 'string') {
+            refs.set(binding.name, { uid, name: nameValue });
+          } else {
+            // Need to look up the name
+            nameLookups.set(binding.name, uid);
+            // Store uid temporarily so we can fill in name later
+            refs.set(binding.name, { uid, name: '' });
+          }
         }
       } else if (binding.type === 'new' || binding.type === 'findOrNew') {
         // New or find-or-create entity — temp UID assigned at parse time
         refs.set(binding.name, { uid: binding.tempUid, name: '' });
+      } else if (binding.type === 'query') {
+        // Deferred — resolved after scalar bindings are ready
       }
     }
 
@@ -237,7 +496,146 @@ export class MethodInterpreterService {
       }
     }
 
+    // Resolve query bindings (must run after scalar refs are resolved)
+    for (const binding of bindings) {
+      if (binding.type === 'query') {
+        const items = await this.executeQueryBinding(binding, ctx, refs, params);
+        queryResults.set(binding.name, items);
+
+        // Destructured query: split results into parallel typed arrays
+        if (binding.destructuredNames && collections) {
+          const [factUidVar, entityVar] = binding.destructuredNames;
+          const factUids: number[] = items.map((item) => item.factUid);
+          const entities: ResolvedRef[] = items.map((item) => ({ uid: item.uid, name: item.name }));
+          collections.set(factUidVar, factUids);
+          collections.set(entityVar, entities);
+        }
+      }
+    }
+
     return refs;
+  }
+
+  /**
+   * Execute a query binding against the facts table.
+   * Supports wildcard queries on either side as well as fully bound two-ref queries.
+   *
+   * Returns an array of QueryResultItems — one per matching fact.
+   * The `uid` is the entity on the wildcard side, or the rh side for fully bound queries;
+   * `factUid` is the fact UID.
+   */
+  private async executeQueryBinding(
+    binding: { type: 'query'; name: string; pattern: { lh: string; relUid: number; rh: string } },
+    ctx: MethodContext,
+    refs: Map<string, ResolvedRef>,
+    params: Record<string, unknown>,
+  ): Promise<QueryResultItem[]> {
+    const { lh, relUid, rh } = binding.pattern;
+    const lhIsWild = lh === '*';
+    const rhIsWild = rh === '*';
+    const isFullyBound = !lhIsWild && !rhIsWild;
+
+    const resolveQueryUid = (refName: string): number => {
+      const refEntry = refs.get(refName);
+      if (refEntry) {
+        return refEntry.uid;
+      }
+
+      const resolved = this.resolveVar(refName, params, ctx);
+      if (typeof resolved !== 'number') {
+        throw new Error(
+          `Expected numeric UID for query pattern ref ${refName}, got ${typeof resolved}: ${resolved}`,
+        );
+      }
+
+      return resolved;
+    };
+
+    let sql: string;
+    let queryParams: any[];
+
+    if (isFullyBound) {
+      const lhUid = resolveQueryUid(lh);
+      const rhUid = resolveQueryUid(rh);
+      const collectionClause = ctx.visibleCollections.length > 0
+        ? 'AND (collection_uid = ANY($4::bigint[]) OR collection_uid IS NULL)'
+        : '';
+
+      queryParams = [lhUid, relUid, rhUid];
+      if (ctx.visibleCollections.length > 0) {
+        queryParams.push(ctx.visibleCollections);
+      }
+
+      sql = `SELECT fact_uid, lh_object_uid, lh_object_name, rh_object_uid, rh_object_name
+        FROM facts
+        WHERE lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3 ${collectionClause}`;
+    } else {
+      const fixedRef = lhIsWild ? rh : lh;
+      const fixedUid = resolveQueryUid(fixedRef);
+      const collectionClause = ctx.visibleCollections.length > 0
+        ? 'AND (collection_uid = ANY($3::bigint[]) OR collection_uid IS NULL)'
+        : '';
+
+      queryParams = [fixedUid, relUid];
+      if (ctx.visibleCollections.length > 0) {
+        queryParams.push(ctx.visibleCollections);
+      }
+
+      const whereField = lhIsWild ? 'rh_object_uid' : 'lh_object_uid';
+      sql = `SELECT fact_uid, lh_object_uid, lh_object_name, rh_object_uid, rh_object_name
+        FROM facts
+        WHERE ${whereField} = $1 AND rel_type_uid = $2 ${collectionClause}`;
+    }
+
+    const rows = await ctx.graphService.execQuery(sql, queryParams);
+
+    // Map results: uid is the entity on the wildcard side, or the rh side for fully bound queries
+    return rows.map((row: any) => ({
+      uid: Number(lhIsWild ? row.lh_object_uid : row.rh_object_uid),
+      name: String(lhIsWild ? row.lh_object_name : row.rh_object_name) || '',
+      factUid: Number(row.fact_uid),
+    }));
+  }
+
+  /**
+   * Evaluate a guard condition. Returns true if the guard passes.
+   *
+   * For 'exists' conditions:
+   *   - Checks scalar refs map: passes if ref exists
+   *   - Checks queryResults map: passes if ref exists and array.length > 0
+   */
+  private evaluateGuard(
+    step: DSLGuardStep,
+    refs: Map<string, ResolvedRef>,
+    queryResults: Map<string, QueryResultItem[]>,
+    ctx?: MethodContext,
+  ): boolean {
+    const { condition } = step;
+
+    if (condition.kind === 'exists') {
+      // Check queryResults first (query bindings produce arrays)
+      const qr = queryResults.get(condition.ref);
+      if (qr !== undefined) {
+        return qr.length > 0;
+      }
+
+      // Check scalar refs
+      const ref = refs.get(condition.ref);
+      if (ref !== undefined) return true;
+
+      // Check params (for guards on method params like $startTime)
+      if (ctx) {
+        const paramName = condition.ref.startsWith('$')
+          ? condition.ref.slice(1)
+          : condition.ref;
+        const paramVal = ctx.params[paramName];
+        return paramVal != null && paramVal !== '';
+      }
+
+      return false;
+    }
+
+    throw new Error(`Unknown guard condition kind: ${(condition as any).kind}`);
   }
 
   /**
@@ -349,5 +747,154 @@ export class MethodInterpreterService {
       throw new Error(`Unresolved reference: ${refName}`);
     }
     return ref;
+  }
+
+  /**
+   * Resolve a $variable from params, context, or refs (for scalars bound by for_each).
+   * Used by deprecate steps that may reference loop-bound scalar variables.
+   */
+  private resolveVarOrRef(
+    varName: string,
+    params: Record<string, unknown>,
+    ctx: MethodContext,
+    refs: Map<string, ResolvedRef>,
+  ): unknown {
+    // Try params/context first
+    const fromVar = this.resolveVar(varName, params, ctx);
+    if (fromVar !== undefined) return fromVar;
+
+    // Try refs (for_each may bind scalars as refs with uid = the scalar value)
+    const ref = refs.get(varName);
+    if (ref) return ref.uid;
+
+    return undefined;
+  }
+
+  /**
+   * Execute a for_each step: zip-iterate over parallel collections.
+   *
+   * For each iteration:
+   *   - Bind loop vars: scalars (number) go into refs as { uid: N, name: '' },
+   *     ResolvedRefs go into refs directly
+   *   - Execute body steps
+   *   - Guard failure skips remaining body for that item, not the whole loop
+   *   - Clean up loop var bindings after each iteration
+   */
+  private async executeForEach(
+    step: DSLForEachStep,
+    collections: Map<string, (number | ResolvedRef)[]>,
+    refs: Map<string, ResolvedRef>,
+    ctx: MethodContext,
+    executeStep: (step: DSLExecutableStep) => Promise<'ok' | 'guard_skipped'>,
+    flushFactBatch: () => Promise<void>,
+  ): Promise<void> {
+    // Look up all collections (query results first, then fall back to params)
+    const resolvedCollections: (number | ResolvedRef)[][] = [];
+    for (const colName of step.collections) {
+      let col = collections.get(colName);
+      if (!col) {
+        // Fall back to ctx.params — allows for_each over array params
+        const paramName = colName.startsWith('$') ? colName.slice(1) : colName;
+        const paramVal = ctx.params[paramName];
+        if (paramName in ctx.params && !Array.isArray(paramVal)) {
+          // Param declared but not an array (undefined/null/scalar) — treat as empty collection
+          col = [];
+        } else if (Array.isArray(paramVal)) {
+          // Batch-resolve names for numeric UIDs so fact steps get proper entity names
+          const numericUids = paramVal
+            .filter((item) => typeof item === 'number')
+            .map(Number);
+          const nameMap = new Map<number, string>();
+          if (numericUids.length > 0 && ctx.gellishBaseService) {
+            const nameResults = await Promise.all(
+              numericUids.map((uid) => ctx.gellishBaseService.getNames(uid)),
+            );
+            for (let i = 0; i < numericUids.length; i++) {
+              const names = nameResults[i];
+              nameMap.set(numericUids[i], names?.[0] ?? String(numericUids[i]));
+            }
+          }
+          col = paramVal.map((item) => {
+            if (typeof item === 'number') {
+              return { uid: item, name: nameMap.get(item) ?? String(item) } as ResolvedRef;
+            }
+            if (typeof item === 'object' && item !== null && 'uid' in item) {
+              return item as ResolvedRef;
+            }
+            const num = Number(item);
+            return { uid: num, name: nameMap.get(num) ?? String(num) } as ResolvedRef;
+          });
+        }
+      }
+      if (!col) {
+        throw new Error(`for_each collection not found: ${colName}`);
+      }
+      resolvedCollections.push(col);
+    }
+
+    // Determine iteration count (shortest collection)
+    const iterCount = Math.min(...resolvedCollections.map((c) => c.length));
+
+    // Save any existing bindings that loop vars would shadow
+    const savedRefs = new Map<string, ResolvedRef | undefined>();
+    for (const loopVar of step.loopVars) {
+      savedRefs.set(loopVar, refs.get(loopVar));
+    }
+
+    try {
+      for (let i = 0; i < iterCount; i++) {
+        // Bind loop variables for this iteration
+        for (let v = 0; v < step.loopVars.length; v++) {
+          const loopVar = step.loopVars[v];
+          const value = resolvedCollections[v][i];
+
+          if (typeof value === 'number') {
+            // Scalar (e.g., factUid) — bind as a ref with uid = value
+            refs.set(loopVar, { uid: value, name: String(value) });
+          } else {
+            // ResolvedRef (e.g., entity)
+            refs.set(loopVar, value);
+          }
+        }
+
+        // Execute body steps
+        for (const bodyStep of step.body) {
+          const result = await executeStep(bodyStep);
+          if (result === 'guard_skipped') {
+            // Guard inside for_each: skip remaining body for this item only
+            this.logger.debug(`Guard failed inside for_each iteration ${i} — skipping to next item`);
+            break;
+          }
+        }
+
+        // Flush any pending facts from this iteration
+        await flushFactBatch();
+      }
+    } finally {
+      // Restore original bindings
+      for (const [loopVar, saved] of savedRefs) {
+        if (saved === undefined) {
+          refs.delete(loopVar);
+        } else {
+          refs.set(loopVar, saved);
+        }
+      }
+    }
+  }
+
+  /**
+   * Recursively collect all DSLFactStep nodes from a step tree,
+   * including those inside for_each bodies.
+   */
+  private collectFactSteps(steps: DSLExecutableStep[]): { relUid: number }[] {
+    const result: { relUid: number }[] = [];
+    for (const step of steps) {
+      if (step.type === 'fact' || step.type === 'factCapture') {
+        result.push(step);
+      } else if (step.type === 'for_each') {
+        result.push(...this.collectFactSteps(step.body));
+      }
+    }
+    return result;
   }
 }
