@@ -71,12 +71,29 @@ echo "  $CURRENT_LINK -> $(readlink "$CURRENT_LINK")"
 echo ""
 
 # =============================================================================
-# Reload PM2
+# Re-point PM2 at the rolled-back release
 # =============================================================================
+# Same rationale as deploy-cd-artifact.sh: `pm2 reload` does not update the
+# cwd or script path of already-running processes, so flipping the symlink
+# alone leaves PM2 pinned to the release we're rolling AWAY from. We have
+# to delete and re-start the systema-relica apps by name. Unrelated PM2
+# apps on the droplet are left alone.
 
-echo ">> Reloading PM2"
+SR_APPS=(archivist clarity2 aperture shutter prism portal nous)
+
+echo ">> Re-pointing PM2 at the rolled-back release"
 cd "$CURRENT_LINK"
-pm2 reload ecosystem.config.js --update-env
+
+for app in "${SR_APPS[@]}"; do
+  if pm2 describe "$app" >/dev/null 2>&1; then
+    echo "  delete $app"
+    pm2 delete "$app" >/dev/null
+  fi
+done
+
+echo "  start ecosystem.config.js from $CURRENT_LINK"
+pm2 start ecosystem.config.js
+
 pm2 save
 echo ""
 

@@ -137,46 +137,27 @@ echo "  Previous release: ${PREVIOUS_SHA:-<none>}"
 echo ""
 
 # =============================================================================
-# Start databases (idempotent)
+# Check databases are already running
 # =============================================================================
+# Databases are provisioned once per droplet (ADR-020, ADR-024) and stay up
+# between deploys. The deploy script is strictly an app-layer operation and
+# must NOT run `docker compose up` against the release dir — doing so would
+# cause docker compose to treat each release as a fresh project, rebuild the
+# postgres image from scratch, and conflict with the already-running
+# `container_name: postgres`. If the containers aren't running, fail loudly
+# and let the operator bring them up manually.
 
-echo ">> Ensuring databases are running"
-(
-  cd "$RELEASE_DIR"
-  # Load .env.stage so docker-compose variable substitution picks up passwords
-  if [ -f "$SHARED_DIR/.env.stage" ]; then
-    set -a
-    # shellcheck disable=SC1091
-    source "$SHARED_DIR/.env.stage"
-    set +a
+echo ">> Checking databases are running"
+for container in postgres redis; do
+  if ! docker inspect --format='{{.State.Running}}' "$container" 2>/dev/null | grep -q '^true$'; then
+    echo "ERROR: container '$container' is not running on the droplet." >&2
+    echo "       Bring it up manually:" >&2
+    echo "         cd /opt/systema-relica/shared && docker compose -f ./docker-compose.yml up -d postgres redis" >&2
+    echo "       (or wherever the authoritative compose file lives for this droplet)" >&2
+    exit 1
   fi
-  docker compose up -d postgres redis
-)
-
-echo "  Waiting for PostgreSQL..."
-for i in $(seq 1 30); do
-  STATUS=$(docker inspect --format='{{.State.Health.Status}}' postgres 2>/dev/null || echo "unknown")
-  if [ "$STATUS" = "healthy" ]; then
-    echo "  PostgreSQL healthy"
-    break
-  fi
-  if [ "$i" -eq 30 ]; then
-    echo "  WARNING: PostgreSQL health check timed out (status: $STATUS)"
-  fi
-  sleep 2
-done
-
-echo "  Waiting for Redis..."
-for i in $(seq 1 15); do
-  STATUS=$(docker inspect --format='{{.State.Health.Status}}' redis 2>/dev/null || echo "unknown")
-  if [ "$STATUS" = "healthy" ]; then
-    echo "  Redis healthy"
-    break
-  fi
-  if [ "$i" -eq 15 ]; then
-    echo "  WARNING: Redis health check timed out (status: $STATUS)"
-  fi
-  sleep 2
+  STATUS=$(docker inspect --format='{{.State.Health.Status}}' "$container" 2>/dev/null || echo "unknown")
+  echo "  $container: running (health=$STATUS)"
 done
 echo ""
 
@@ -190,19 +171,29 @@ echo "  $CURRENT_LINK -> $(readlink "$CURRENT_LINK")"
 echo ""
 
 # =============================================================================
-# Reload PM2
+# Re-point PM2 at the new release
 # =============================================================================
+# `pm2 reload ecosystem.config.js` does NOT update the cwd or script path of
+# already-running processes — it only restarts them in place with refreshed
+# env. For the artifact-deploy shape to actually move processes into the new
+# /opt/systema-relica/current/packages/... tree, we need to delete and
+# re-start the systema-relica apps from the new cwd. Any unrelated PM2
+# processes on the droplet (e.g. other projects) are left alone.
 
-echo ">> Reloading PM2"
+SR_APPS=(archivist clarity2 aperture shutter prism portal nous)
+
+echo ">> Re-pointing PM2 at the new release"
 cd "$CURRENT_LINK"
 
-if pm2 list 2>/dev/null | grep -qE "online|stopped|errored"; then
-  echo "  Reloading existing PM2 processes..."
-  pm2 reload ecosystem.config.js --update-env
-else
-  echo "  First deploy - starting PM2 processes..."
-  pm2 start ecosystem.config.js
-fi
+for app in "${SR_APPS[@]}"; do
+  if pm2 describe "$app" >/dev/null 2>&1; then
+    echo "  delete $app"
+    pm2 delete "$app" >/dev/null
+  fi
+done
+
+echo "  start ecosystem.config.js from $CURRENT_LINK"
+pm2 start ecosystem.config.js
 
 pm2 save
 echo ""

@@ -112,10 +112,14 @@ jobs:
           host: ${{ secrets.DO_PROD_HOST }}
           username: root
           key: ${{ secrets.DO_SSH_KEY }}
-          script_stop: true
           command_timeout: 20m
           envs: SHA
+          # appleboy/ssh-action@v1 does NOT support a `script_stop` input
+          # (it silently ignores it and returns success even if intermediate
+          # commands fail). Use `set -e` inside the script block to ensure
+          # the action correctly reports failure on any error.
           script: |
+            set -e
             chmod +x /tmp/deploy-cd-artifact.sh /tmp/deploy-rollback.sh
             # Keep a fresh copy of the rollback script on the droplet for manual use
             mkdir -p /opt/systema-relica/bin

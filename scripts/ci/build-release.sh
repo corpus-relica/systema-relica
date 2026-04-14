@@ -95,13 +95,17 @@ mkdir -p "$RELEASE_DIR"
 cp package.json "$RELEASE_DIR/"
 cp yarn.lock "$RELEASE_DIR/"
 cp ecosystem.config.js "$RELEASE_DIR/"
-cp docker-compose.yml "$RELEASE_DIR/"
-
-# Docker database Dockerfiles + init scripts
-cp -r docker "$RELEASE_DIR/"
 
 # Nginx templates
 cp -r config "$RELEASE_DIR/"
+
+# Note: docker-compose.yml, docker/, and packages/dataplex/init_scripts/ are
+# intentionally NOT shipped. Databases are provisioned once per droplet and
+# the deploy script does not invoke `docker compose up`. Shipping the compose
+# file per release would let docker compose create a fresh project per
+# release (project name derived from release dir) and rebuild the postgres
+# image from scratch — a ~10 minute apt-install fireworks show. If the
+# authoritative compose file needs updating on a droplet, do it out of band.
 
 # Runtime deploy/rollback scripts (copied so they live inside the release tree)
 mkdir -p "$RELEASE_DIR/scripts"
@@ -160,12 +164,6 @@ for pkg in "${TS_PACKAGES[@]}"; do
   fi
 done
 
-# Dataplex init_scripts are referenced by docker-compose.yml as a volume mount
-# for the postgres container. They must ship at the same relative path.
-if [ -d packages/dataplex/init_scripts ]; then
-  mkdir -p "$RELEASE_DIR/packages/dataplex"
-  cp -r packages/dataplex/init_scripts "$RELEASE_DIR/packages/dataplex/init_scripts"
-fi
 
 # A few packages (prism, websocket-clients) compile __tests__ directories
 # into dist because their tsconfigs don't exclude spec files. Strip those
