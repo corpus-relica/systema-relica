@@ -186,6 +186,12 @@ echo ""
 # =============================================================================
 
 echo ">> Source-scrub assertions"
+# Per ADR-024 the scrub targets *our* sources and internal docs — files
+# the project owns and doesn't want on the droplet. Third-party packages
+# under node_modules/ are allowed to ship whatever they ship (many npm
+# packages bundle .ts sources alongside dist; that's a normal npm fact
+# and re-reading them from disk is no worse than reading them from
+# registry or GitHub). All checks prune node_modules/ from the search.
 
 fail=0
 
@@ -193,7 +199,9 @@ assert_absent() {
   local label="$1"
   shift
   local found
-  found=$(find "$RELEASE_DIR" "$@" 2>/dev/null || true)
+  # -path '*/node_modules' -prune  stops find from descending into any
+  # node_modules/ directory anywhere in the tree.
+  found=$(find "$RELEASE_DIR" -path '*/node_modules' -prune -o "$@" -print 2>/dev/null || true)
   if [ -n "$found" ]; then
     echo "  FAIL: $label"
     echo "$found" | head -20 | sed 's/^/    /'
@@ -203,14 +211,17 @@ assert_absent() {
   echo "  OK:   $label"
 }
 
-# No TypeScript source files (allow .d.ts declarations — runtime-consumed)
-ts_found=$(find "$RELEASE_DIR" -name "*.ts" ! -name "*.d.ts" 2>/dev/null || true)
+# No TypeScript source files under our tree (allow .d.ts declarations).
+ts_found=$(
+  find "$RELEASE_DIR" -path '*/node_modules' -prune -o \
+    -name "*.ts" ! -name "*.d.ts" -print 2>/dev/null || true
+)
 if [ -n "$ts_found" ]; then
-  echo "  FAIL: no *.ts source files"
+  echo "  FAIL: no *.ts source files (outside node_modules)"
   echo "$ts_found" | head -20 | sed 's/^/    /'
   fail=1
 else
-  echo "  OK:   no *.ts source files (*.d.ts permitted)"
+  echo "  OK:   no *.ts source files outside node_modules (*.d.ts permitted)"
 fi
 
 assert_absent "no AODF.md files"                -name 'AODF.md'
