@@ -1,5 +1,6 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { MethodRegistry } from './method-registry';
+import { MethodDefinition } from './method-runtime.types';
 import {
   addQualifiedAspectMethod,
   addQuantitativeAspectMethod,
@@ -33,6 +34,22 @@ import {
   getSubtypesMethod,
 } from './methods';
 
+/** State quintessential root UID — for dual-registration of aspect methods (#689). */
+const STATE_UID = 790123;
+
+/**
+ * Aspect methods registered on both Physical Object (their default kindUid)
+ * and State (790123). State entities need the same aspect machinery to support
+ * temporal aspects per epic #686 — the DSL bodies are kind-agnostic so we
+ * register the same definition under both kinds via spread-override.
+ */
+const ASPECT_METHODS: MethodDefinition[] = [
+  addQualifiedAspectMethod,
+  addQuantitativeAspectMethod,
+  removeAspectMethod,
+  getAspectsMethod,
+];
+
 /**
  * Registers all built-in method definitions at module startup.
  * Add new methods as one-liner register() calls in onModuleInit().
@@ -46,8 +63,12 @@ export class MethodBootstrapper implements OnModuleInit {
   onModuleInit() {
     this.logger.log('Registering built-in methods...');
 
-    this.registry.register(addQualifiedAspectMethod);
-    this.registry.register(addQuantitativeAspectMethod);
+    // Aspect methods — registered on both Physical Object and State (#689)
+    for (const m of ASPECT_METHODS) {
+      this.registry.register(m);
+      this.registry.register({ ...m, kindUid: STATE_UID });
+    }
+
     this.registry.register(connectMethod);
     this.registry.register(makePartOfMethod);
     this.registry.register(putInMethod);
@@ -62,7 +83,6 @@ export class MethodBootstrapper implements OnModuleInit {
     this.registry.register(takeOutMethod);
     this.registry.register(removeParticipantMethod);
     this.registry.register(removeFromLocationMethod);
-    this.registry.register(removeAspectMethod);
     this.registry.register(createEventMethod);
 
     // Read methods — direction pairs
@@ -76,7 +96,6 @@ export class MethodBootstrapper implements OnModuleInit {
     this.registry.register(getLocatedMethod);
 
     // Read methods — single direction
-    this.registry.register(getAspectsMethod);
     this.registry.register(getParticipantsMethod);
 
     // Read methods — universal (root inherited)
