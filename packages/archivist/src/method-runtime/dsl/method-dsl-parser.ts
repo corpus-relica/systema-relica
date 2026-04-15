@@ -1,5 +1,6 @@
 import {
   DSLBinding,
+  DSLCallStep,
   DSLDeleteStep,
   DSLDeprecateStep,
   DSLExecutableStep,
@@ -28,6 +29,8 @@ import {
  *   $lh > relUid > $rh [k=$ref]                    — fact step with bracket metadata
  *   deprecate: $ref                                — deprecate (delete) a fact by UID
  *   delete: $ref                                   — delete an entity and all its facts by UID
+ *   invoke: method($targetRef, k=$ref)             — call another method on a target entity
+ *   let $var = invoke: method($targetRef, k=$ref)  — call + capture first returned entity
  *
  * Example:
  *   let $aspect = new($entityName-$aspectKindName)
@@ -57,6 +60,13 @@ export function parseMethodDSL(definition: string): ParsedMethodDSL {
     const { trimmed: line } = lines[i];
 
     if (line.startsWith('let ')) {
+      // Check if this is an invoke-capture step: let $v = invoke: method($target, ...)
+      const invokeCapture = tryParseInvokeCaptureStep(line);
+      if (invokeCapture) {
+        steps.push(invokeCapture);
+        i++;
+        continue;
+      }
       // Check if this is a fact-capture step: let $f = $a > relUid > $b
       const factCapture = tryParseFactCaptureStep(line);
       if (factCapture) {
@@ -81,6 +91,9 @@ export function parseMethodDSL(definition: string): ParsedMethodDSL {
       i++;
     } else if (line.startsWith('guard:')) {
       steps.push(parseGuardStep(line));
+      i++;
+    } else if (line.startsWith('invoke:')) {
+      steps.push(parseInvokeStep(line));
       i++;
     } else if (line.startsWith('return ')) {
       steps.push(parseReturnStep(line));
@@ -184,7 +197,7 @@ function parseLetBinding(line: string, tempUid: number): DSLBinding {
     return {
       type: 'ref',
       name,
-      uidVar: numericMatch[1],   // literal numeric string (not a $var)
+      uidVar: numericMatch[1], // literal numeric string (not a $var)
       nameVar: '__auto_resolve__', // sentinel: interpreter will resolve via getNames()
     };
   }
@@ -198,7 +211,11 @@ function parseLetBinding(line: string, tempUid: number): DSLBinding {
  * Form: query: $lh > relUid > *   (or query: * > relUid > $rh, or query: $lh > relUid > $rh)
  * At least one side must be a $reference; both sides may be fixed refs.
  */
-function parseQueryBinding(name: string, expr: string, line: string): DSLQueryBinding {
+function parseQueryBinding(
+  name: string,
+  expr: string,
+  line: string,
+): DSLQueryBinding {
   const body = expr.slice('query:'.length).trim();
 
   const parts = body.split('>').map((s) => s.trim());
@@ -212,14 +229,18 @@ function parseQueryBinding(name: string, expr: string, line: string): DSLQueryBi
 
   const relUid = parseInt(relStr, 10);
   if (isNaN(relUid)) {
-    throw new Error(`Query relation must be a numeric UID: ${relStr} in ${line}`);
+    throw new Error(
+      `Query relation must be a numeric UID: ${relStr} in ${line}`,
+    );
   }
 
   const lhIsWild = lh === '*';
   const rhIsWild = rh === '*';
 
   if (lhIsWild && rhIsWild) {
-    throw new Error(`Query pattern cannot have wildcards on both sides: ${line}`);
+    throw new Error(
+      `Query pattern cannot have wildcards on both sides: ${line}`,
+    );
   }
 
   // Validate each non-wildcard side is a $ref
@@ -273,14 +294,18 @@ function parseForEachBlock(
   // Validate all loop vars start with $
   for (const v of loopVars) {
     if (!v.startsWith('$')) {
-      throw new Error(`for_each loop variable must start with $: ${v} in ${headerLine}`);
+      throw new Error(
+        `for_each loop variable must start with $: ${v} in ${headerLine}`,
+      );
     }
   }
 
   // Validate all collection refs start with $
   for (const c of collections) {
     if (!c.startsWith('$')) {
-      throw new Error(`for_each collection reference must start with $: ${c} in ${headerLine}`);
+      throw new Error(
+        `for_each collection reference must start with $: ${c} in ${headerLine}`,
+      );
     }
   }
 
@@ -318,6 +343,18 @@ function parseForEachBlock(
       bodySteps.push(parseDeleteStep(bodyLine));
     } else if (bodyLine.startsWith('guard:')) {
       bodySteps.push(parseGuardStep(bodyLine));
+    } else if (bodyLine.startsWith('invoke:')) {
+      bodySteps.push(parseInvokeStep(bodyLine));
+    } else if (bodyLine.startsWith('let ')) {
+      // Only invoke-capture is supported in for_each bodies; fact-capture
+      // refs cannot be used because iterations re-enter the body fresh.
+      const invokeCapture = tryParseInvokeCaptureStep(bodyLine);
+      if (!invokeCapture) {
+        throw new Error(
+          `Only "let $var = invoke: ..." let-forms are supported inside for_each bodies: ${bodyLine}`,
+        );
+      }
+      bodySteps.push(invokeCapture);
     } else {
       bodySteps.push(parseFactStep(bodyLine));
     }
@@ -325,7 +362,9 @@ function parseForEachBlock(
   }
 
   if (bodySteps.length === 0) {
-    throw new Error(`for_each body must contain at least one step: ${headerLine}`);
+    throw new Error(
+      `for_each body must contain at least one step: ${headerLine}`,
+    );
   }
 
   return {
@@ -353,9 +392,7 @@ function parseDeprecateStep(line: string): DSLDeprecateStep {
   }
 
   if (!ref.startsWith('$')) {
-    throw new Error(
-      `Deprecate reference must start with $: ${line}`,
-    );
+    throw new Error(`Deprecate reference must start with $: ${line}`);
   }
 
   return { type: 'deprecate', factRef: ref };
@@ -375,9 +412,7 @@ function parseDeleteStep(line: string): DSLDeleteStep {
   }
 
   if (!ref.startsWith('$')) {
-    throw new Error(
-      `Delete reference must start with $: ${line}`,
-    );
+    throw new Error(`Delete reference must start with $: ${line}`);
   }
 
   return { type: 'delete', entityRef: ref };
@@ -406,7 +441,9 @@ function parseGuardStep(line: string): DSLGuardStep {
 
   // Check for common errors to give better messages
   if (body === 'exists') {
-    throw new Error(`Guard condition missing $reference before 'exists': ${line}`);
+    throw new Error(
+      `Guard condition missing $reference before 'exists': ${line}`,
+    );
   }
 
   if (body.startsWith('$') && !body.includes(' ')) {
@@ -461,9 +498,7 @@ function parseFactStep(line: string): DSLFactStep {
   }
 
   if (!lhRef.startsWith('$') || !rhRef.startsWith('$')) {
-    throw new Error(
-      `LH and RH must be $references: ${line}`,
-    );
+    throw new Error(`LH and RH must be $references: ${line}`);
   }
 
   return { type: 'fact', lhRef, relUid, rhRef, metadata };
@@ -492,7 +527,12 @@ function tryParseFactCaptureStep(line: string): DSLFactCaptureStep | null {
   if (!expr.includes('>')) return null;
 
   // Exclude known non-fact patterns: new(), findOrNew(), query:, $uid.$name
-  if (expr.startsWith('new(') || expr.startsWith('findOrNew(') || expr.startsWith('query:')) return null;
+  if (
+    expr.startsWith('new(') ||
+    expr.startsWith('findOrNew(') ||
+    expr.startsWith('query:')
+  )
+    return null;
   if (expr.match(/^\$\w+\.\$\w+/)) return null;
   if (expr.match(/^\d+$/)) return null;
   // Destructured query: [$a, $b] = ...
@@ -558,4 +598,106 @@ function parseReturnStep(line: string): DSLReturnStep {
   }
 
   return { type: 'return', refs };
+}
+
+/**
+ * Parse a top-level invoke step line (no capture).
+ *
+ * Form: invoke: methodName($targetRef, k1=$ref1, k2=$ref2)
+ * Form: invoke: methodName($targetRef)
+ */
+function parseInvokeStep(line: string): DSLCallStep {
+  // Strip "invoke:" prefix
+  const body = line.slice('invoke:'.length).trim();
+  return parseInvokeBody(body, line, undefined);
+}
+
+/**
+ * Try to parse a let line as an invoke-capture step.
+ *
+ * Form: let $var = invoke: methodName($targetRef, k=$ref)
+ *
+ * Returns null if the line is not an invoke-capture step (falls through).
+ */
+function tryParseInvokeCaptureStep(line: string): DSLCallStep | null {
+  // Strip "let " prefix
+  const body = line.slice(4).trim();
+
+  const eqIdx = body.indexOf('=');
+  if (eqIdx === -1) return null;
+
+  const varName = body.slice(0, eqIdx).trim();
+  const expr = body.slice(eqIdx + 1).trim();
+
+  if (!varName.startsWith('$')) return null;
+  if (!expr.startsWith('invoke:')) return null;
+  // Destructured let: [$a, $b] = ...
+  if (varName.startsWith('[')) return null;
+
+  const invokeBody = expr.slice('invoke:'.length).trim();
+  return parseInvokeBody(invokeBody, line, varName);
+}
+
+/**
+ * Parse the body of an invoke step (after "invoke:" is stripped).
+ *
+ * Body form: methodName($targetRef, k1=$ref1, k2=$ref2)
+ * Body form: methodName($targetRef)
+ */
+function parseInvokeBody(
+  body: string,
+  line: string,
+  varName: string | undefined,
+): DSLCallStep {
+  // Regex: methodName ( $targetRef [, argList] )
+  const match = body.match(/^(\w+)\s*\(\s*(\$\w+)\s*(?:,\s*(.*))?\s*\)$/);
+  if (!match) {
+    throw new Error(
+      `Invalid invoke step (expected "invoke: methodName($target, k=$v)"): ${line}`,
+    );
+  }
+
+  const methodName = match[1];
+  const targetRef = match[2];
+  const argsStr = match[3];
+
+  const args = parseInvokeArgs(argsStr, line);
+
+  return {
+    type: 'call',
+    ...(varName ? { varName } : {}),
+    targetRef,
+    methodName,
+    args,
+  };
+}
+
+/**
+ * Parse the trailing arg list from an invoke step body.
+ *
+ * Form: k1=$ref1, k2=$ref2
+ * Form: undefined or empty string → {}
+ */
+function parseInvokeArgs(
+  argsStr: string | undefined,
+  line: string,
+): Record<string, string> {
+  const args: Record<string, string> = {};
+  if (!argsStr || argsStr.trim() === '') {
+    return args;
+  }
+
+  for (const pair of argsStr.split(',')) {
+    const trimmed = pair.trim();
+    if (!trimmed) continue;
+    const pairMatch = trimmed.match(/^(\w+)\s*=\s*(\$\w+)$/);
+    if (!pairMatch) {
+      throw new Error(
+        `Invalid invoke arg "${trimmed}" (expected "key=$ref"): ${line}`,
+      );
+    }
+    args[pairMatch[1]] = pairMatch[2];
+  }
+
+  return args;
 }

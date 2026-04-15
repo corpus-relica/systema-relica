@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { type MethodInfo } from '@relica/websocket-contracts';
 import { MethodRegistry } from './method-registry';
-import { MethodContext, MethodResult } from './method-runtime.types';
+import { MethodContext } from './method-runtime.types';
 import { MethodInterpreterService } from './dsl';
 import { FactService } from '../fact/fact.service';
 import { GellishBaseService } from '../gellish-base/gellish-base.service';
@@ -11,12 +11,24 @@ import { GraphServicePg } from '../graph/graph.service.pg';
 import { MethodResolutionService, TypeDetectorService } from './resolution';
 import { ResolvedResult, EntityNature } from './resolution/resolution.types';
 
+/**
+ * Hard cap on recursive DSL call-step depth. Dev-time loop protection; adjust
+ * if the method catalog grows legitimately deep call chains. See DSLCallStep
+ * docs for the full rationale.
+ */
+export const MAX_CALL_DEPTH = 10;
+
 export interface ResolveResult {
   entityUid: number;
   methodName: string;
   resolvedFrom: number;
   chain: number[];
-  params: { name: string; type: string; required: boolean; description?: string }[];
+  params: {
+    name: string;
+    type: string;
+    required: boolean;
+    description?: string;
+  }[];
 }
 
 @Injectable()
@@ -51,13 +63,45 @@ export class MethodRuntimeService {
     defaultCollectionId?: number | null,
     collectionUid?: number,
   ): Promise<ResolvedResult> {
+    return this._invoke(
+      entityUid,
+      methodName,
+      params,
+      visibleCollections,
+      defaultCollectionId,
+      collectionUid,
+      0,
+    );
+  }
+
+  /**
+   * Internal invoke entry-point that carries the current recursive call depth.
+   * Public `invoke` starts at depth 0; nested DSL call steps delegate here via
+   * the `invokeMethod` callback bound into `MethodContext` with `callDepth + 1`.
+   */
+  private async _invoke(
+    entityUid: number,
+    methodName: string,
+    params: Record<string, unknown>,
+    visibleCollections: number[],
+    defaultCollectionId: number | null | undefined,
+    collectionUid: number | undefined,
+    callDepth: number,
+  ): Promise<ResolvedResult> {
+    if (callDepth > MAX_CALL_DEPTH) {
+      throw new Error(
+        `Method call depth exceeded (limit=${MAX_CALL_DEPTH}). ` +
+          `Invocation: ${methodName} on entity ${entityUid} at depth ${callDepth}`,
+      );
+    }
+
     const { kindUid, chain } = await this.resolveDispatchChain(entityUid);
 
     for (const ancestorUid of chain) {
       const method = this.registry.lookup(ancestorUid, methodName);
       if (method) {
         this.logger.log(
-          `Dispatching "${methodName}" on entity ${entityUid} (resolved from kind ${ancestorUid})`,
+          `Dispatching "${methodName}" on entity ${entityUid} (resolved from kind ${ancestorUid}, depth=${callDepth})`,
         );
 
         const ctx: MethodContext = {
@@ -72,6 +116,24 @@ export class MethodRuntimeService {
           defaultCollectionId: defaultCollectionId ?? null,
           collectionUid,
           params,
+          callDepth,
+          invokeMethod: (
+            nestedEntityUid,
+            nestedMethodName,
+            nestedParams,
+            nestedVisibleColls,
+            nestedDefaultColl,
+            nestedCollUid,
+          ) =>
+            this._invoke(
+              nestedEntityUid,
+              nestedMethodName,
+              nestedParams,
+              nestedVisibleColls,
+              nestedDefaultColl,
+              nestedCollUid,
+              callDepth + 1,
+            ),
         };
 
         const result = await this.interpreter.execute(method.definition, ctx);

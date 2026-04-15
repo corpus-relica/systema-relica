@@ -4,6 +4,21 @@ import { GellishBaseService } from '../gellish-base/gellish-base.service';
 import { CacheService } from '../cache/cache.service';
 import { ConceptService } from '../concept/concept.service';
 import { GraphServicePg } from '../graph/graph.service.pg';
+import type { ResolvedResult } from './resolution/resolution.types';
+
+/**
+ * Callback for nested method invocation from inside a DSL body.
+ * Bound by MethodRuntimeService into MethodContext so the interpreter can
+ * dispatch call steps without depending on the runtime service directly.
+ */
+export type InvokeMethodFn = (
+  entityUid: number,
+  methodName: string,
+  params: Record<string, unknown>,
+  visibleCollections: number[],
+  defaultCollectionId?: number | null,
+  collectionUid?: number,
+) => Promise<ResolvedResult>;
 
 /**
  * Execution context provided to every method implementation.
@@ -21,6 +36,10 @@ export interface MethodContext {
   defaultCollectionId?: number | null;
   collectionUid?: number | null;
   params: Record<string, unknown>;
+  /** Current recursive call depth for DSL call steps. 0 on top-level invocations. */
+  callDepth?: number;
+  /** Nested-invocation callback bound by MethodRuntimeService. Consumed by DSLCallStep. */
+  invokeMethod?: InvokeMethodFn;
 }
 
 /**
@@ -52,9 +71,22 @@ export interface MethodDefinition {
 
 /** A let binding: reference to existing entity, new entity, find-or-create, or query. */
 export type DSLBinding =
-  | { type: 'ref'; name: string; uidVar: string; nameVar: string; optional?: boolean }
+  | {
+      type: 'ref';
+      name: string;
+      uidVar: string;
+      nameVar: string;
+      optional?: boolean;
+    }
   | { type: 'new'; name: string; nameExpr: string; tempUid: number }
-  | { type: 'findOrNew'; name: string; nameExpr: string; classifyRelUid: number; classifyVar: string; tempUid: number }
+  | {
+      type: 'findOrNew';
+      name: string;
+      nameExpr: string;
+      classifyRelUid: number;
+      classifyVar: string;
+      tempUid: number;
+    }
   | DSLQueryBinding;
 
 /** A fact step: LH > REL > RH with optional bracket metadata. */
@@ -92,9 +124,9 @@ export interface DSLQueryBinding {
   type: 'query';
   name: string;
   pattern: {
-    lh: string;   // '$varName' or '*' (wildcard)
+    lh: string; // '$varName' or '*' (wildcard)
     relUid: number;
-    rh: string;   // '$varName' or '*' (wildcard)
+    rh: string; // '$varName' or '*' (wildcard)
   };
   /**
    * When present, the query result is destructured into parallel arrays:
@@ -148,15 +180,58 @@ export interface DSLReturnStep {
  */
 export interface DSLFactCaptureStep {
   type: 'factCapture';
-  varName: string;   // e.g., '$f'
-  lhRef: string;     // e.g., '$entityRef'
-  relUid: number;    // e.g., 1487
-  rhRef: string;     // e.g., '$targetRef'
+  varName: string; // e.g., '$f'
+  lhRef: string; // e.g., '$entityRef'
+  relUid: number; // e.g., 1487
+  rhRef: string; // e.g., '$targetRef'
   metadata: Record<string, string>;
 }
 
+/**
+ * A call step: invoke another method on a target entity and optionally capture
+ * the first returned entity UID into a caller-side ref.
+ *
+ * Syntax:
+ *   invoke: methodName($targetRef, k1=$ref1, k2=$ref2)              // no capture
+ *   let $var = invoke: methodName($targetRef, k1=$ref1, k2=$ref2)   // with capture
+ *   invoke: create($kindRef)                                        // no extra args
+ *
+ * The target is always the first positional argument. Remaining tokens are
+ * `key=$ref` pairs where the key is a param name and the value resolves to a
+ * ref in the current refs map (or falls back to ctx.params).
+ *
+ * KNOWN LIMITATIONS (documented here, intentionally unfixed in this issue):
+ *   1. No transactional rollback. If a call step fails partway through, facts
+ *      written by earlier steps (and successful nested calls) remain. Treat
+ *      method execution as best-effort until transactional semantics land.
+ *   2. No dynamic method resolution. The method name is a parser-time literal,
+ *      not a runtime-computed string.
+ *   3. No cycle detection beyond the callDepth limit. Legitimate deep chains
+ *      may false-positive at the configured limit — adjust MAX_CALL_DEPTH in
+ *      method-runtime.service.ts if the catalog grows legitimately.
+ */
+export interface DSLCallStep {
+  type: 'call';
+  /** Optional: capture the returned entity UID into this ref in the caller's map. */
+  varName?: string;
+  /** Target entity ref, always starts with `$` (e.g. `$periodKindRef`). */
+  targetRef: string;
+  /** Method name — parser-time literal. */
+  methodName: string;
+  /** Argument name → ref value map. Values always start with `$`. */
+  args: Record<string, string>;
+}
+
 /** Union of all executable DSL step types, ordered by definition line. */
-export type DSLExecutableStep = DSLFactStep | DSLDeprecateStep | DSLDeleteStep | DSLGuardStep | DSLForEachStep | DSLReturnStep | DSLFactCaptureStep;
+export type DSLExecutableStep =
+  | DSLFactStep
+  | DSLDeprecateStep
+  | DSLDeleteStep
+  | DSLGuardStep
+  | DSLForEachStep
+  | DSLReturnStep
+  | DSLFactCaptureStep
+  | DSLCallStep;
 
 /**
  * @deprecated Use DSLFactStep instead. Kept for backward compatibility.
