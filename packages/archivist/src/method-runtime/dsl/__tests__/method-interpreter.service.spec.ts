@@ -2425,4 +2425,219 @@ invoke: create($kind)
       expect(order).toEqual(['facts', 'invoke']);
     });
   });
+
+  describe('parameterized relation UIDs', () => {
+    it('resolves a $paramName rel in a fact step and submits with the numeric UID', async () => {
+      const definition = `
+let $occ = $occUid.$occName
+let $obj = $objUid.$objName
+$occ > $relUid > $obj
+      `.trim();
+
+      mockCtx.params = {
+        occUid: 100,
+        occName: 'MyOccurrence',
+        objUid: 200,
+        objName: 'MyObject',
+        relUid: 5644, // 'is performer of'
+      };
+
+      await interpreter.execute(definition, mockCtx);
+
+      expect(submittedFacts).toHaveLength(1);
+      expect(submittedFacts[0].rel_type_uid).toBe(5644);
+      expect(submittedFacts[0].lh_object_uid).toBe(100);
+      expect(submittedFacts[0].rh_object_uid).toBe(200);
+    });
+
+    it('resolves a $paramName rel in a fact-capture step', async () => {
+      const definition = `
+let $a = $aUid.$aName
+let $b = $bUid.$bName
+let $f = $a > $relUid > $b
+return $f
+      `.trim();
+
+      mockCtx.params = {
+        aUid: 100,
+        aName: 'A',
+        bUid: 200,
+        bName: 'B',
+        relUid: 1487,
+      };
+
+      (mockCtx.factService.submitBinaryFacts as jest.Mock).mockResolvedValue({
+        facts: [{ fact_uid: 777001, lh_object_uid: 100, rh_object_uid: 200 }],
+      });
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      // mockResolvedValue replaces the impl (which captured submittedFacts),
+      // so inspect the spy's call args directly.
+      const submitCalls = (mockCtx.factService.submitBinaryFacts as jest.Mock)
+        .mock.calls;
+      expect(submitCalls).toHaveLength(1);
+      expect(submitCalls[0][0]).toHaveLength(1);
+      expect(submitCalls[0][0][0].rel_type_uid).toBe(1487);
+      expect(result.returnUids).toContain(777001);
+    });
+
+    it('resolves a $paramName rel in a query binding', async () => {
+      const definition = `
+let $occ = $occUid.$occName
+let $results = query: $occ > $relUid > *
+deprecate: $dummy
+      `.trim();
+
+      const execQueryMock = jest.fn().mockResolvedValue([
+        {
+          fact_uid: 42,
+          lh_object_uid: 100,
+          lh_object_name: 'Occ',
+          rh_object_uid: 999,
+          rh_object_name: 'Match',
+        },
+      ]);
+      mockCtx.graphService.execQuery = execQueryMock;
+      // deprecate mock: no-op to satisfy the dummy step
+      (mockCtx.factService as any).deleteFact = jest
+        .fn()
+        .mockResolvedValue({ result: 'success' });
+      mockCtx.params = {
+        occUid: 100,
+        occName: 'Occ',
+        relUid: 5644,
+        dummy: 42,
+      };
+
+      await interpreter.execute(definition, mockCtx);
+
+      // Second positional arg to execQuery is the resolved numeric UID (5644).
+      expect(execQueryMock).toHaveBeenCalled();
+      const [, params] = execQueryMock.mock.calls[0];
+      expect(params).toContain(5644);
+    });
+
+    it('throws a descriptive error when a parameterized rel references a missing param', async () => {
+      const definition = `
+let $a = $aUid.$aName
+let $b = $bUid.$bName
+$a > $relUid > $b
+      `.trim();
+
+      mockCtx.params = {
+        aUid: 100,
+        aName: 'A',
+        bUid: 200,
+        bName: 'B',
+        // relUid intentionally missing
+      };
+
+      await expect(interpreter.execute(definition, mockCtx)).rejects.toThrow(
+        /Method parameter 'relUid' required for relation UID but not provided/,
+      );
+    });
+
+    it('throws when a parameterized rel references a null param', async () => {
+      const definition = `
+let $a = $aUid.$aName
+let $b = $bUid.$bName
+$a > $relUid > $b
+      `.trim();
+
+      mockCtx.params = {
+        aUid: 100,
+        aName: 'A',
+        bUid: 200,
+        bName: 'B',
+        relUid: null,
+      };
+
+      await expect(interpreter.execute(definition, mockCtx)).rejects.toThrow(
+        /Method parameter 'relUid' required for relation UID but not provided/,
+      );
+    });
+
+    it('throws when a parameterized rel param is non-numeric', async () => {
+      const definition = `
+let $a = $aUid.$aName
+let $b = $bUid.$bName
+$a > $relUid > $b
+      `.trim();
+
+      mockCtx.params = {
+        aUid: 100,
+        aName: 'A',
+        bUid: 200,
+        bName: 'B',
+        relUid: 'not-a-number',
+      };
+
+      await expect(interpreter.execute(definition, mockCtx)).rejects.toThrow(
+        /Method parameter 'relUid' for relation UID must be a positive integer/,
+      );
+    });
+
+    it('throws when a parameterized rel param is zero or negative', async () => {
+      const definition = `
+let $a = $aUid.$aName
+let $b = $bUid.$bName
+$a > $relUid > $b
+      `.trim();
+
+      mockCtx.params = {
+        aUid: 100,
+        aName: 'A',
+        bUid: 200,
+        bName: 'B',
+        relUid: 0,
+      };
+
+      await expect(interpreter.execute(definition, mockCtx)).rejects.toThrow(
+        /Method parameter 'relUid' for relation UID must be a positive integer/,
+      );
+    });
+
+    it('numeric-literal relUids continue to work unchanged (regression)', async () => {
+      const definition = `
+let $a = $aUid.$aName
+let $b = $bUid.$bName
+$a > 1225 > $b
+      `.trim();
+
+      mockCtx.params = {
+        aUid: 100,
+        aName: 'A',
+        bUid: 200,
+        bName: 'B',
+      };
+
+      await interpreter.execute(definition, mockCtx);
+
+      expect(submittedFacts).toHaveLength(1);
+      expect(submittedFacts[0].rel_type_uid).toBe(1225);
+      expect(submittedFacts[0].rel_type_name).toBe('is classified as a');
+    });
+
+    it('prefetches rel names for parameterized rels using the resolved numeric UID', async () => {
+      const definition = `
+let $a = $aUid.$aName
+let $b = $bUid.$bName
+$a > $relUid > $b
+      `.trim();
+
+      mockCtx.params = {
+        aUid: 100,
+        aName: 'A',
+        bUid: 200,
+        bName: 'B',
+        relUid: 1225,
+      };
+
+      await interpreter.execute(definition, mockCtx);
+
+      expect(mockCtx.gellishBaseService.getNames).toHaveBeenCalledWith(1225);
+      expect(submittedFacts[0].rel_type_name).toBe('is classified as a');
+    });
+  });
 });

@@ -621,4 +621,90 @@ invoke: recurse($self)`,
     // runtime→interpreter→runtime cycle driven by the real DSL.
     expect(executeSpy).toHaveBeenCalledTimes(MAX_CALL_DEPTH + 1);
   });
+
+  it('parameterized $relUid is resolved from params and different invocations write facts with different rel_type_uids', async () => {
+    // Generic involvement-style method: takes a target entity and an
+    // involvement relation UID, writes one fact using the param-supplied rel.
+    const addInvolvementMethod: MethodDefinition = {
+      name: 'addInvolvement',
+      kindUid: OUTER_KIND_UID,
+      params: [
+        { name: 'objectUid', type: 'number', required: true },
+        { name: 'involvementRelUid', type: 'number', required: true },
+      ],
+      definition: `let $occ = $entityUid.$entityName
+let $obj = $objectUid.$objectName
+$occ > $involvementRelUid > $obj`,
+    };
+    registry.register(addInvolvementMethod);
+
+    // First invocation: "is performer of" (5644)
+    await service.invoke(
+      OUTER_KIND_UID,
+      'addInvolvement',
+      {
+        entityName: 'Meeting',
+        objectUid: 200,
+        objectName: 'Person A',
+        involvementRelUid: 5644,
+      },
+      [111],
+    );
+
+    expect(factService.submitBinaryFacts).toHaveBeenCalledTimes(1);
+    const firstBatch = factService.submitBinaryFacts.mock.calls[0][0];
+    expect(firstBatch).toHaveLength(1);
+    expect(firstBatch[0].rel_type_uid).toBe(5644);
+    expect(firstBatch[0].lh_object_uid).toBe(OUTER_KIND_UID);
+    expect(firstBatch[0].rh_object_uid).toBe(200);
+
+    factService.submitBinaryFacts.mockClear();
+
+    // Second invocation: "is subject of" (5478) — same method, different rel
+    await service.invoke(
+      OUTER_KIND_UID,
+      'addInvolvement',
+      {
+        entityName: 'Meeting',
+        objectUid: 300,
+        objectName: 'Person B',
+        involvementRelUid: 5478,
+      },
+      [111],
+    );
+
+    expect(factService.submitBinaryFacts).toHaveBeenCalledTimes(1);
+    const secondBatch = factService.submitBinaryFacts.mock.calls[0][0];
+    expect(secondBatch).toHaveLength(1);
+    expect(secondBatch[0].rel_type_uid).toBe(5478);
+    expect(secondBatch[0].rh_object_uid).toBe(300);
+  });
+
+  it('throws when a parameterized $relUid references a missing param through the runtime cycle', async () => {
+    const method: MethodDefinition = {
+      name: 'addInvolvement',
+      kindUid: OUTER_KIND_UID,
+      params: [],
+      definition: `let $occ = $entityUid.$entityName
+let $obj = $objectUid.$objectName
+$occ > $involvementRelUid > $obj`,
+    };
+    registry.register(method);
+
+    await expect(
+      service.invoke(
+        OUTER_KIND_UID,
+        'addInvolvement',
+        {
+          entityName: 'Meeting',
+          objectUid: 200,
+          objectName: 'Person',
+          // involvementRelUid intentionally omitted
+        },
+        [111],
+      ),
+    ).rejects.toThrow(
+      /Method parameter 'involvementRelUid' required for relation UID but not provided/,
+    );
+  });
 });

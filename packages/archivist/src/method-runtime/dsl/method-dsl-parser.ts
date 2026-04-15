@@ -206,6 +206,31 @@ function parseLetBinding(line: string, tempUid: number): DSLBinding {
 }
 
 /**
+ * Parse the relation slot of a fact step, fact-capture step, or query binding.
+ *
+ * Returns a numeric literal or a `$paramName` string (the sigil is retained so
+ * the AST is self-explanatory at debug time; the interpreter strips it on
+ * resolution). See DSLv2b (#688).
+ */
+function parseRelSlot(relStr: string, line: string): number | string {
+  if (relStr.startsWith('$')) {
+    if (!/^\$\w+$/.test(relStr)) {
+      throw new Error(
+        `Invalid parameter reference in relation slot: ${relStr} in ${line}`,
+      );
+    }
+    return relStr;
+  }
+  const uid = parseInt(relStr, 10);
+  if (isNaN(uid)) {
+    throw new Error(
+      `Relation must be a numeric UID or $paramName reference: ${relStr} in ${line}`,
+    );
+  }
+  return uid;
+}
+
+/**
  * Parse a query binding expression.
  *
  * Form: query: $lh > relUid > *   (or query: * > relUid > $rh, or query: $lh > relUid > $rh)
@@ -227,12 +252,7 @@ function parseQueryBinding(
 
   const [lh, relStr, rh] = parts;
 
-  const relUid = parseInt(relStr, 10);
-  if (isNaN(relUid)) {
-    throw new Error(
-      `Query relation must be a numeric UID: ${relStr} in ${line}`,
-    );
-  }
+  const relUid = parseRelSlot(relStr, line);
 
   const lhIsWild = lh === '*';
   const rhIsWild = rh === '*';
@@ -492,10 +512,7 @@ function parseFactStep(line: string): DSLFactStep {
 
   const [lhRef, relStr, rhRef] = parts;
 
-  const relUid = parseInt(relStr, 10);
-  if (isNaN(relUid)) {
-    throw new Error(`Relation must be a numeric UID: ${relStr} in ${line}`);
-  }
+  const relUid = parseRelSlot(relStr, line);
 
   if (!lhRef.startsWith('$') || !rhRef.startsWith('$')) {
     throw new Error(`LH and RH must be $references: ${line}`);
@@ -561,8 +578,17 @@ function tryParseFactCaptureStep(line: string): DSLFactCaptureStep | null {
 
   const [lhRef, relStr, rhRef] = parts;
 
-  const relUid = parseInt(relStr, 10);
-  if (isNaN(relUid)) return null;
+  // Accept numeric literal OR $paramName reference. Return null on anything
+  // else so the line falls through to binding parsing.
+  let relUid: number | string;
+  if (relStr.startsWith('$')) {
+    if (!/^\$\w+$/.test(relStr)) return null;
+    relUid = relStr;
+  } else {
+    const parsed = parseInt(relStr, 10);
+    if (isNaN(parsed)) return null;
+    relUid = parsed;
+  }
 
   if (!lhRef.startsWith('$') || !rhRef.startsWith('$')) return null;
 

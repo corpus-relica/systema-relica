@@ -1094,4 +1094,165 @@ return
       ).toThrow(/Only "let \$var = invoke: \.\.\." let-forms/);
     });
   });
+
+  describe('parameterized relation UIDs (DSLv2b)', () => {
+    it('parses a fact step with a $paramName relation', () => {
+      const result = parseMethodDSL(`
+        let $lh = $lhUid.$lhName
+        let $rh = $rhUid.$rhName
+        $lh > $relUid > $rh
+      `);
+
+      expect(result.steps).toHaveLength(1);
+      expect(result.steps[0]).toEqual({
+        type: 'fact',
+        lhRef: '$lh',
+        relUid: '$relUid',
+        rhRef: '$rh',
+        metadata: {},
+      });
+    });
+
+    it('parses a fact-capture step with a $paramName relation', () => {
+      const result = parseMethodDSL(`
+        let $lh = $lhUid.$lhName
+        let $rh = $rhUid.$rhName
+        let $f = $lh > $relUid > $rh
+      `);
+
+      expect(result.steps).toHaveLength(1);
+      expect(result.steps[0]).toEqual({
+        type: 'factCapture',
+        varName: '$f',
+        lhRef: '$lh',
+        relUid: '$relUid',
+        rhRef: '$rh',
+        metadata: {},
+      });
+    });
+
+    it('parses a query binding with a $paramName relation', () => {
+      const result = parseMethodDSL(`
+        let $lh = $lhUid.$lhName
+        let $results = query: $lh > $relUid > *
+        deprecate: $dummy
+      `);
+
+      expect(result.bindings).toHaveLength(2);
+      const queryBinding = result.bindings[1];
+      expect(queryBinding.type).toBe('query');
+      if (queryBinding.type === 'query') {
+        expect(queryBinding.pattern).toEqual({
+          lh: '$lh',
+          relUid: '$relUid',
+          rh: '*',
+        });
+      }
+    });
+
+    it('parses a destructured query binding with a $paramName relation', () => {
+      const result = parseMethodDSL(`
+        let $lh = $lhUid.$lhName
+        let [$facts, $entities] = query: $lh > $relUid > *
+        deprecate: $dummy
+      `);
+
+      const binding = result.bindings.find((b) => b.type === 'query');
+      expect(binding).toBeDefined();
+      if (binding && binding.type === 'query') {
+        expect(binding.pattern.relUid).toBe('$relUid');
+        expect(binding.destructuredNames).toEqual(['$facts', '$entities']);
+      }
+    });
+
+    it('preserves numeric-literal relations unchanged (regression)', () => {
+      const result = parseMethodDSL(`
+        let $lh = $lhUid.$lhName
+        let $rh = $rhUid.$rhName
+        $lh > 1225 > $rh
+      `);
+
+      expect(result.steps[0]).toMatchObject({
+        type: 'fact',
+        relUid: 1225, // number, not string
+      });
+      expect(typeof (result.steps[0] as any).relUid).toBe('number');
+    });
+
+    it('preserves numeric-literal fact-capture relations (regression)', () => {
+      const result = parseMethodDSL(`
+        let $a = $aUid.$aName
+        let $b = $bUid.$bName
+        let $f = $a > 1487 > $b
+      `);
+
+      expect(result.steps[0]).toMatchObject({
+        type: 'factCapture',
+        relUid: 1487,
+      });
+      expect(typeof (result.steps[0] as any).relUid).toBe('number');
+    });
+
+    it('preserves numeric-literal query-binding relations (regression)', () => {
+      const result = parseMethodDSL(`
+        let $lh = $lhUid.$lhName
+        let $results = query: $lh > 1225 > *
+        deprecate: $dummy
+      `);
+
+      const queryBinding = result.bindings[1];
+      if (queryBinding.type === 'query') {
+        expect(queryBinding.pattern.relUid).toBe(1225);
+        expect(typeof queryBinding.pattern.relUid).toBe('number');
+      }
+    });
+
+    it('rejects a fact step with an invalid $rel slot token', () => {
+      expect(() =>
+        parseMethodDSL(`
+          let $lh = $lhUid.$lhName
+          let $rh = $rhUid.$rhName
+          $lh > $bad-name > $rh
+        `),
+      ).toThrow(/Invalid parameter reference in relation slot/);
+    });
+
+    it('rejects a query binding with an invalid $rel slot token', () => {
+      expect(() =>
+        parseMethodDSL(`
+          let $lh = $lhUid.$lhName
+          let $results = query: $lh > $bad-name > *
+        `),
+      ).toThrow(/Invalid parameter reference in relation slot/);
+    });
+
+    it('rejects a non-numeric non-$ rel slot in a fact step', () => {
+      expect(() =>
+        parseMethodDSL(`
+          let $lh = $lhUid.$lhName
+          let $rh = $rhUid.$rhName
+          $lh > abcdef > $rh
+        `),
+      ).toThrow(/Relation must be a numeric UID or \$paramName reference/);
+    });
+
+    it('parses a for_each body containing a fact step with a parameterized rel', () => {
+      const result = parseMethodDSL(`
+        let $root = $rootUid.$rootName
+        let [$facts, $targets] = query: $root > 1225 > *
+        for_each $f, $t in $facts, $targets:
+          $t > $relUid > $root
+      `);
+
+      const forEach = result.steps.find((s) => s.type === 'for_each');
+      expect(forEach).toBeDefined();
+      if (forEach && forEach.type === 'for_each') {
+        expect(forEach.body).toHaveLength(1);
+        expect(forEach.body[0]).toMatchObject({
+          type: 'fact',
+          relUid: '$relUid',
+        });
+      }
+    });
+  });
 });

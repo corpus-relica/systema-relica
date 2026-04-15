@@ -89,11 +89,17 @@ export type DSLBinding =
     }
   | DSLQueryBinding;
 
-/** A fact step: LH > REL > RH with optional bracket metadata. */
+/**
+ * A fact step: LH > REL > RH with optional bracket metadata.
+ *
+ * `relUid` is either a numeric literal (parsed at DSL-parse time) or a
+ * `$paramName` string carried through to interpreter execution, where it's
+ * resolved against `MethodContext.params`. See DSLv2b (#688).
+ */
 export interface DSLFactStep {
   type: 'fact';
   lhRef: string;
-  relUid: number;
+  relUid: number | string;
   rhRef: string;
   metadata: Record<string, string>; // e.g., { uom: '$uomRef' }
 }
@@ -125,7 +131,7 @@ export interface DSLQueryBinding {
   name: string;
   pattern: {
     lh: string; // '$varName' or '*' (wildcard)
-    relUid: number;
+    relUid: number | string; // numeric literal or '$paramName' — see DSLv2b (#688)
     rh: string; // '$varName' or '*' (wildcard)
   };
   /**
@@ -182,7 +188,7 @@ export interface DSLFactCaptureStep {
   type: 'factCapture';
   varName: string; // e.g., '$f'
   lhRef: string; // e.g., '$entityRef'
-  relUid: number; // e.g., 1487
+  relUid: number | string; // numeric literal or '$paramName' — see DSLv2b (#688)
   rhRef: string; // e.g., '$targetRef'
   metadata: Record<string, string>;
 }

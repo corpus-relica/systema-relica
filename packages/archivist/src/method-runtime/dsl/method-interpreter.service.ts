@@ -75,9 +75,13 @@ export class MethodInterpreterService {
     // Phase 2: Prepare context for fact assembly
     const collectionUid = this.resolveCollectionUid(ctx);
 
-    // Resolve all relation names in parallel (including fact steps inside for_each bodies)
+    // Resolve all relation names in parallel (including fact steps inside for_each bodies).
+    // Parameterized relUids ($paramName) are resolved against ctx.params first so the
+    // prefetch works the same for literal and parameterized forms. See DSLv2b (#688).
     const allFactSteps = this.collectFactSteps(parsed.steps);
-    const uniqueRelUids = [...new Set(allFactSteps.map((s) => s.relUid))];
+    const uniqueRelUids = [
+      ...new Set(allFactSteps.map((s) => this.resolveRelUid(s.relUid, ctx))),
+    ];
     const relNameResults = await Promise.all(
       uniqueRelUids.map((uid) => ctx.gellishBaseService.getNames(uid)),
     );
@@ -170,12 +174,13 @@ export class MethodInterpreterService {
         // Assemble fact object with temp UIDs intact — batch handles resolution
         const lh = this.resolveStepRef(step.lhRef, refs);
         const rh = this.resolveStepRef(step.rhRef, refs);
+        const relUid = this.resolveRelUid(step.relUid, ctx);
 
         const fact: Record<string, any> = {
           lh_object_uid: lh.uid,
           lh_object_name: lh.name,
-          rel_type_uid: step.relUid,
-          rel_type_name: relNameMap.get(step.relUid) ?? '',
+          rel_type_uid: relUid,
+          rel_type_name: relNameMap.get(relUid) ?? '',
           rh_object_uid: rh.uid,
           rh_object_name: rh.name,
           collection_uid: collectionUid,
@@ -291,12 +296,13 @@ export class MethodInterpreterService {
 
         const lh = this.resolveStepRef(step.lhRef, refs);
         const rh = this.resolveStepRef(step.rhRef, refs);
+        const relUid = this.resolveRelUid(step.relUid, ctx);
 
         const fact: Record<string, any> = {
           lh_object_uid: lh.uid,
           lh_object_name: lh.name,
-          rel_type_uid: step.relUid,
-          rel_type_name: relNameMap.get(step.relUid) ?? '',
+          rel_type_uid: relUid,
+          rel_type_name: relNameMap.get(relUid) ?? '',
           rh_object_uid: rh.uid,
           rh_object_name: rh.name,
           collection_uid: collectionUid,
@@ -639,13 +645,14 @@ export class MethodInterpreterService {
     binding: {
       type: 'query';
       name: string;
-      pattern: { lh: string; relUid: number; rh: string };
+      pattern: { lh: string; relUid: number | string; rh: string };
     },
     ctx: MethodContext,
     refs: Map<string, ResolvedRef>,
     params: Record<string, unknown>,
   ): Promise<QueryResultItem[]> {
-    const { lh, relUid, rh } = binding.pattern;
+    const { lh, rh } = binding.pattern;
+    const relUid = this.resolveRelUid(binding.pattern.relUid, ctx);
     const lhIsWild = lh === '*';
     const rhIsWild = rh === '*';
     const isFullyBound = !lhIsWild && !rhIsWild;
@@ -776,6 +783,33 @@ export class MethodInterpreterService {
     if (name === 'kindUid') return ctx.kindUid;
 
     return undefined;
+  }
+
+  /**
+   * Resolve a DSL fact-step / query-binding relation UID.
+   *
+   * Numeric literal → passes through unchanged.
+   * `$paramName` string → looked up in `ctx.params` and coerced to a positive integer.
+   *
+   * Throws a descriptive error if the referenced param is missing, null, or
+   * not a positive integer. See DSLv2b (#688).
+   */
+  private resolveRelUid(relUid: number | string, ctx: MethodContext): number {
+    if (typeof relUid === 'number') return relUid;
+    const paramName = relUid.startsWith('$') ? relUid.slice(1) : relUid;
+    const value = ctx.params[paramName];
+    if (value == null) {
+      throw new Error(
+        `Method parameter '${paramName}' required for relation UID but not provided`,
+      );
+    }
+    const coerced = Number(value);
+    if (!Number.isInteger(coerced) || coerced <= 0) {
+      throw new Error(
+        `Method parameter '${paramName}' for relation UID must be a positive integer, got: ${value}`,
+      );
+    }
+    return coerced;
   }
 
   /**
@@ -1066,8 +1100,10 @@ export class MethodInterpreterService {
    * Recursively collect all DSLFactStep nodes from a step tree,
    * including those inside for_each bodies.
    */
-  private collectFactSteps(steps: DSLExecutableStep[]): { relUid: number }[] {
-    const result: { relUid: number }[] = [];
+  private collectFactSteps(
+    steps: DSLExecutableStep[],
+  ): { relUid: number | string }[] {
+    const result: { relUid: number | string }[] = [];
     for (const step of steps) {
       if (step.type === 'fact' || step.type === 'factCapture') {
         result.push(step);
