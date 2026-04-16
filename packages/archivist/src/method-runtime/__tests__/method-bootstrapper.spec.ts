@@ -21,6 +21,9 @@ const OCCURRENCE_BEGIN_END_METHOD_NAMES = [
 /** State lifecycle methods registered only on State (#692). */
 const STATE_LIFECYCLE_METHOD_NAMES = ['transitionState', 'exitState'];
 
+/** Causal write methods registered only on State (#693). */
+const CAUSAL_METHOD_NAMES = ['relateCause', 'unrelateCause'];
+
 const NON_ASPECT_METHOD_NAMES_NOT_ON_STATE = [
   'connect',
   'createKind',
@@ -80,7 +83,7 @@ describe('MethodBootstrapper', () => {
       },
     );
 
-    it('aspect methods + occurrence-write helpers + state lifecycle methods are registered on State', () => {
+    it('aspect methods + occurrence-write helpers + state lifecycle methods + causal methods are registered on State', () => {
       const stateMethods = registry.listForKind(STATE_UID);
       const stateMethodNames = stateMethods.map((m) => m.name).sort();
       expect(stateMethodNames).toEqual(
@@ -88,6 +91,7 @@ describe('MethodBootstrapper', () => {
           ...ASPECT_METHOD_NAMES,
           ...OCCURRENCE_BEGIN_END_METHOD_NAMES,
           ...STATE_LIFECYCLE_METHOD_NAMES,
+          ...CAUSAL_METHOD_NAMES,
         ].sort(),
       );
     });
@@ -105,6 +109,33 @@ describe('MethodBootstrapper', () => {
       '%s is NOT registered on Physical Object (730044)',
       (name) => {
         expect(registry.lookup(PHYSICAL_OBJECT_UID, name)).toBeUndefined();
+      },
+    );
+  });
+
+  describe('causal write methods registered on State only (#693)', () => {
+    it.each(CAUSAL_METHOD_NAMES)(
+      '%s is registered on State (790123)',
+      (name) => {
+        expect(registry.lookup(STATE_UID, name)).toBeDefined();
+      },
+    );
+
+    it.each(CAUSAL_METHOD_NAMES)(
+      '%s is NOT registered on Physical Object (730044)',
+      (name) => {
+        expect(registry.lookup(PHYSICAL_OBJECT_UID, name)).toBeUndefined();
+      },
+    );
+
+    it.each(CAUSAL_METHOD_NAMES)(
+      '%s is NOT registered on Occurrence (193671) — reached via supertype walk',
+      (name) => {
+        // Occurrence (193671) is a subtype of State (790123). Dispatch reaches
+        // the State-registered method via the supertype walk; no explicit
+        // Occurrence mount is needed. This guards against accidental dual
+        // registration that would make the method appear twice in the registry.
+        expect(registry.lookup(193671, name)).toBeUndefined();
       },
     );
   });

@@ -22,6 +22,8 @@ export { setOccurrenceEndMethod } from './set-occurrence-end.method';
 export { enterStateMethod, enterStateAtMethod } from './enter-state.method';
 export { transitionStateMethod } from './transition-state.method';
 export { exitStateMethod } from './exit-state.method';
+export { relateCauseMethod } from './relate-cause.method';
+export { unrelateCauseMethod } from './unrelate-cause.method';
 export { addInvolvementOccurrenceMethod } from './add-involvement-occurrence.method';
 export { addInvolvementPhysicalObjectMethod } from './add-involvement-physical-object.method';
 export { removeInvolvementOccurrenceMethod } from './remove-involvement-occurrence.method';

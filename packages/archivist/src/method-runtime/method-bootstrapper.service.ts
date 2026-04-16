@@ -27,6 +27,8 @@ import {
   enterStateAtMethod,
   transitionStateMethod,
   exitStateMethod,
+  relateCauseMethod,
+  unrelateCauseMethod,
   addInvolvementOccurrenceMethod,
   addInvolvementPhysicalObjectMethod,
   removeInvolvementOccurrenceMethod,
@@ -129,6 +131,12 @@ export class MethodBootstrapper implements OnModuleInit {
     // State lifecycle write methods — State side (#692)
     this.registry.register(transitionStateMethod);
     this.registry.register(exitStateMethod);
+
+    // Causal write methods — State side (#693). Occurrence (193671) is a
+    // subtype of State (790123), so dispatch reaches these methods from
+    // occurrence entities via the supertype walk — no dual registration.
+    this.registry.register(relateCauseMethod);
+    this.registry.register(unrelateCauseMethod);
 
     // Dual-perspective involvement methods (#691) — same name, registered on both sides
     this.registry.register(addInvolvementOccurrenceMethod);
