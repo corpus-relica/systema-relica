@@ -401,6 +401,19 @@ export class MethodInterpreterService {
           ctx.collectionUid ?? undefined,
         );
 
+        // Merge nested fact accounting into the caller's accumulators so the
+        // outer method's `createdFacts` reflects everything written under this
+        // invocation (direct + nested). The callResult may come through the
+        // resolution layer as { type: 'passthrough', raw } or { type: 'resolved', ... },
+        // so peek at both shapes.
+        const rawResult = (callResult as any)?.raw ?? callResult;
+        if (rawResult?.createdFacts && Array.isArray(rawResult.createdFacts)) {
+          createdFacts.push(...rawResult.createdFacts.map((n: any) => Number(n)));
+        }
+        if (rawResult?.deletedFacts && Array.isArray(rawResult.deletedFacts)) {
+          deletedFacts.push(...rawResult.deletedFacts.map((n: any) => Number(n)));
+        }
+
         // Capture the first returned entity into the caller's ref map (if a varName was given)
         if (step.varName) {
           const capturedUid = this.extractCapturedUid(callResult);

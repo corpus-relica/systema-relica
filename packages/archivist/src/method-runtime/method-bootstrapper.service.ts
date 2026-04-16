@@ -18,6 +18,9 @@ import {
   removeFromLocationMethod,
   removeAspectMethod,
   createEventMethod,
+  createOccurrenceMethod,
+  setOccurrencePeriodMethod,
+  setOccurrencePointMethod,
   getConnectedMethod,
   getConnectionsMethod,
   getWholesMethod,
@@ -36,6 +39,12 @@ import {
 
 /** State quintessential root UID — for dual-registration of aspect methods (#689). */
 const STATE_UID = 790123;
+
+/** Occurrence root UID — for registering occurrence-specific methods (#690). */
+const OCCURRENCE_UID = 193671;
+
+/** Ontology root — for universal method registration (#669, #690). */
+const ANYTHING_UID = 730000;
 
 /**
  * Aspect methods registered on both Physical Object (their default kindUid)
@@ -78,6 +87,18 @@ export class MethodBootstrapper implements OnModuleInit {
       this.registry.register(method);
     }
     this.registry.register(createMethod);
+    // create also on Occurrence (#690) — symmetry with Physical Object
+    this.registry.register({ ...createMethod, kindUid: OCCURRENCE_UID });
+    // create also on anything (#690) — lineage walks from aspect-rooted kinds
+    // (period-in-time 2064, point-in-time 550023) need to reach `create` for
+    // `invoke: create(...)` dispatch from inside setOccurrencePeriod/Point.
+    this.registry.register({ ...createMethod, kindUid: ANYTHING_UID });
+
+    // Atomic occurrence write methods (#690)
+    this.registry.register(createOccurrenceMethod);
+    this.registry.register(setOccurrencePeriodMethod);
+    this.registry.register(setOccurrencePointMethod);
+
     this.registry.register(disconnectMethod);
     this.registry.register(removePartMethod);
     this.registry.register(takeOutMethod);
