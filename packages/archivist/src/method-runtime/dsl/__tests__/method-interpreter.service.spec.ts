@@ -2640,4 +2640,127 @@ $a > $relUid > $b
       expect(submittedFacts[0].rel_type_name).toBe('is classified as a');
     });
   });
+
+  describe('str() bindings (#699)', () => {
+    it('should pass a str()-bound string through invoke args (concatenated name)', async () => {
+      const mockInvokeMethod = jest.fn().mockResolvedValue({
+        type: 'passthrough',
+        raw: { createdFacts: [], deletedFacts: [] },
+      });
+      mockCtx.invokeMethod = mockInvokeMethod;
+
+      // The $entityRef ref binding triggers getNames(100001) → 'My Telescope',
+      // populating the refs map so $entityName resolves correctly inside str().
+      const definition = `
+let $entityRef = $entityUid.$entityName
+let $kind = $kindUid.$kindName
+let $periodName = str($entityName - period in time)
+invoke: create($kind, name=$periodName)
+      `.trim();
+      mockCtx.params = { kindUid: 2064, kindName: 'Period in time' };
+      // entityUid is 100001 → 'My Telescope' per the global mockGetNames
+
+      await interpreter.execute(definition, mockCtx);
+
+      expect(mockInvokeMethod).toHaveBeenCalledWith(
+        2064,
+        'create',
+        { name: 'My Telescope - period in time' },
+        [999],
+        undefined,
+        undefined,
+      );
+    });
+
+    it('should pass a str() value built from a single param', async () => {
+      const mockInvokeMethod = jest.fn().mockResolvedValue({
+        type: 'passthrough',
+        raw: { createdFacts: [], deletedFacts: [] },
+      });
+      mockCtx.invokeMethod = mockInvokeMethod;
+
+      const definition = `
+let $kind = $kindUid.$kindName
+let $tag = str($label)
+invoke: create($kind, name=$tag)
+      `.trim();
+      mockCtx.params = {
+        kindUid: 2064,
+        kindName: 'Period in time',
+        label: 'foo',
+      };
+
+      await interpreter.execute(definition, mockCtx);
+
+      expect(mockInvokeMethod).toHaveBeenCalledWith(
+        2064,
+        'create',
+        { name: 'foo' },
+        [999],
+        undefined,
+        undefined,
+      );
+    });
+
+    it('should pass a literal-only str() value', async () => {
+      const mockInvokeMethod = jest.fn().mockResolvedValue({
+        type: 'passthrough',
+        raw: { createdFacts: [], deletedFacts: [] },
+      });
+      mockCtx.invokeMethod = mockInvokeMethod;
+
+      const definition = `
+let $kind = $kindUid.$kindName
+let $literal = str(constant value)
+invoke: create($kind, name=$literal)
+      `.trim();
+      mockCtx.params = { kindUid: 2064, kindName: 'Period in time' };
+
+      await interpreter.execute(definition, mockCtx);
+
+      expect(mockInvokeMethod).toHaveBeenCalledWith(
+        2064,
+        'create',
+        { name: 'constant value' },
+        [999],
+        undefined,
+        undefined,
+      );
+    });
+
+    it('should pass numeric refs (uid != 0) through unchanged when mixed with str() refs', async () => {
+      // Regression guard: the new uid===0 branch must not affect normal refs
+      const mockInvokeMethod = jest.fn().mockResolvedValue({
+        type: 'passthrough',
+        raw: { createdFacts: [], deletedFacts: [] },
+      });
+      mockCtx.invokeMethod = mockInvokeMethod;
+
+      const definition = `
+let $kind = $kindUid.$kindName
+let $other = $otherUid.$otherName
+let $name = str($a-$b)
+invoke: create($kind, name=$name, parent=$other)
+      `.trim();
+      mockCtx.params = {
+        kindUid: 2064,
+        kindName: 'Period in time',
+        otherUid: 500,
+        otherName: 'Other',
+        a: 'left',
+        b: 'right',
+      };
+
+      await interpreter.execute(definition, mockCtx);
+
+      expect(mockInvokeMethod).toHaveBeenCalledWith(
+        2064,
+        'create',
+        { name: 'left-right', parent: 500 },
+        [999],
+        undefined,
+        undefined,
+      );
+    });
+  });
 });

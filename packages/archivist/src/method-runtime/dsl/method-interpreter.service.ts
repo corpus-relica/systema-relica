@@ -537,6 +537,9 @@ export class MethodInterpreterService {
       } else if (binding.type === 'new' || binding.type === 'findOrNew') {
         // New or find-or-create entity — temp UID assigned at parse time
         refs.set(binding.name, { uid: binding.tempUid, name: '' });
+      } else if (binding.type === 'str') {
+        // String-valued ref (#699) — uid=0 sentinel, name resolved below
+        refs.set(binding.name, { uid: 0, name: '' });
       } else if (binding.type === 'query') {
         // Deferred — resolved after scalar bindings are ready
       }
@@ -557,9 +560,13 @@ export class MethodInterpreterService {
       }
     }
 
-    // Resolve name expressions for new() and findOrNew() bindings
+    // Resolve name expressions for new(), findOrNew(), and str() bindings
     for (const binding of bindings) {
-      if (binding.type === 'new' || binding.type === 'findOrNew') {
+      if (
+        binding.type === 'new' ||
+        binding.type === 'findOrNew' ||
+        binding.type === 'str'
+      ) {
         const ref = refs.get(binding.name)!;
         ref.name = this.interpolateNameExpr(
           binding.nameExpr,
@@ -920,6 +927,10 @@ export class MethodInterpreterService {
   /**
    * Resolve a call step's arg value. Arg values are always $refs that
    * resolve to either a bound ref (use uid) or a numeric param (use directly).
+   *
+   * String-valued refs from `str()` bindings (#699) carry their value in
+   * `name` with `uid === 0` as a sentinel — pass `name` through as the
+   * callee's param so dynamic name composition flows across invoke boundaries.
    */
   private resolveCallArgValue(
     refName: string,
@@ -928,7 +939,10 @@ export class MethodInterpreterService {
     ctx: MethodContext,
   ): unknown {
     const refEntry = refs.get(refName);
-    if (refEntry) return refEntry.uid;
+    if (refEntry) {
+      if (refEntry.uid === 0) return refEntry.name;
+      return refEntry.uid;
+    }
 
     const fromParam = this.resolveVar(refName, ctx.params, ctx);
     if (fromParam !== undefined) return fromParam;

@@ -70,6 +70,65 @@ describe('parseMethodDSL', () => {
       expect(newBindings[0].type === 'new' && newBindings[0].tempUid).toBe(1);
       expect(newBindings[1].type === 'new' && newBindings[1].tempUid).toBe(2);
     });
+
+    it('should parse a str() binding with multi-var name expression (#699)', () => {
+      const result = parseMethodDSL(`
+        let $periodName = str($entityName - period in time)
+        $periodName > 1225 > $periodName
+      `);
+
+      expect(result.bindings).toHaveLength(1);
+      const binding = result.bindings[0];
+      expect(binding.type).toBe('str');
+      if (binding.type === 'str') {
+        expect(binding.name).toBe('$periodName');
+        expect(binding.nameExpr).toBe('$entityName - period in time');
+      }
+    });
+
+    it('should parse a str() binding with a single var (#699)', () => {
+      const result = parseMethodDSL(`
+        let $copy = str($entityName)
+        $copy > 1225 > $copy
+      `);
+
+      const binding = result.bindings[0];
+      expect(binding.type).toBe('str');
+      if (binding.type === 'str') {
+        expect(binding.nameExpr).toBe('$entityName');
+      }
+    });
+
+    it('should parse a str() binding with literal-only expression (#699)', () => {
+      const result = parseMethodDSL(`
+        let $literal = str(hello world)
+        $literal > 1225 > $literal
+      `);
+
+      const binding = result.bindings[0];
+      expect(binding.type).toBe('str');
+      if (binding.type === 'str') {
+        expect(binding.nameExpr).toBe('hello world');
+      }
+    });
+
+    it('should not increment temp UIDs for str() bindings (#699)', () => {
+      const result = parseMethodDSL(`
+        let $first = new($name)
+        let $middle = str($name - tag)
+        let $last = new($name)
+        $first > 1225 > $last
+      `);
+
+      const newBindings = result.bindings.filter((b) => b.type === 'new');
+      expect(newBindings).toHaveLength(2);
+      expect(newBindings[0].type === 'new' && newBindings[0].tempUid).toBe(1);
+      // If str() incorrectly incremented tempUid, this would be 3
+      expect(newBindings[1].type === 'new' && newBindings[1].tempUid).toBe(2);
+
+      const strBindings = result.bindings.filter((b) => b.type === 'str');
+      expect(strBindings).toHaveLength(1);
+    });
   });
 
   describe('fact steps', () => {

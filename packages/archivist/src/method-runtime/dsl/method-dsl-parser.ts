@@ -21,6 +21,7 @@ import {
  *   let $ref = $uid.$name?                         — optional reference (skipped if param absent)
  *   let $ref = new($nameExpr)                      — new entity binding (allocates temp UID)
  *   let $ref = findOrNew($nameExpr, relUid, $var)  — find existing or create new entity
+ *   let $ref = str($nameExpr)                      — computed string binding (no entity; uid=0 sentinel) (#699)
  *   let $ref = query: $lh > relUid > *             — query binding (graph pattern match)
  *   let [$f, $e] = query: $lh > relUid > *          — destructured query (factUid + entity arrays)
  *   for_each $v1, $v2 in $c1, $c2:                  — zip-iterate over parallel collections
@@ -74,8 +75,9 @@ export function parseMethodDSL(definition: string): ParsedMethodDSL {
         i++;
         continue;
       }
-      bindings.push(parseLetBinding(line, nextTempUid));
-      if (line.includes('new(') || line.includes('findOrNew(')) {
+      const binding = parseLetBinding(line, nextTempUid);
+      bindings.push(binding);
+      if (binding.type === 'new' || binding.type === 'findOrNew') {
         nextTempUid++;
       }
       i++;
@@ -160,6 +162,16 @@ function parseLetBinding(line: string, tempUid: number): DSLBinding {
       classifyRelUid: parseInt(findOrNewMatch[2], 10),
       classifyVar: findOrNewMatch[3],
       tempUid,
+    };
+  }
+
+  // str(...) form — computed string binding, no entity allocated (#699)
+  const strMatch = expr.match(/^str\((.+)\)$/);
+  if (strMatch) {
+    return {
+      type: 'str',
+      name,
+      nameExpr: strMatch[1],
     };
   }
 

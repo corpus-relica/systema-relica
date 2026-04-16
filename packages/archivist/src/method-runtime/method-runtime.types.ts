@@ -69,7 +69,7 @@ export interface MethodDefinition {
 
 // --- DSL Intermediate Representation ---
 
-/** A let binding: reference to existing entity, new entity, find-or-create, or query. */
+/** A let binding: reference to existing entity, new entity, find-or-create, computed string, or query. */
 export type DSLBinding =
   | {
       type: 'ref';
@@ -87,6 +87,7 @@ export type DSLBinding =
       classifyVar: string;
       tempUid: number;
     }
+  | { type: 'str'; name: string; nameExpr: string }
   | DSLQueryBinding;
 
 /**
