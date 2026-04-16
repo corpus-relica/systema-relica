@@ -3,17 +3,17 @@ import { DSLDeprecateStep, DSLForEachStep, DSLQueryBinding } from '../../method-
 import { disconnectMethod } from '../disconnect.method';
 import { removePartMethod } from '../remove-part.method';
 import { takeOutMethod } from '../take-out.method';
-import { removeParticipantMethod } from '../remove-participant.method';
 import { removeFromLocationMethod } from '../remove-from-location.method';
 
 const PHYSICAL_OBJECT_UID = 730044;
-const OCCURRENCE_UID = 193671;
 
+// Note: removeParticipant moved from this list at #691 — it's now a wrapper over
+// removeInvolvement (invoke-based, param renamed factUid → participantUid). Its
+// DSL shape tests live in involvement-methods.spec.ts.
 const simpleRemovalMethods = [
   { method: disconnectMethod, name: 'disconnect', kindUid: PHYSICAL_OBJECT_UID },
   { method: removePartMethod, name: 'removePart', kindUid: PHYSICAL_OBJECT_UID },
   { method: takeOutMethod, name: 'takeOut', kindUid: PHYSICAL_OBJECT_UID },
-  { method: removeParticipantMethod, name: 'removeParticipant', kindUid: OCCURRENCE_UID },
 ];
 
 describe('Removal method definitions', () => {

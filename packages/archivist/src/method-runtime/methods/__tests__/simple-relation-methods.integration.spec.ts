@@ -7,7 +7,8 @@ import { connectMethod } from '../connect.method';
 import { makePartOfMethod } from '../make-part-of.method';
 import { putInMethod } from '../put-in.method';
 import { locateMethod } from '../locate.method';
-import { addParticipantMethod } from '../add-participant.method';
+// Note: addParticipant removed from this integration spec at #691 — it's now a
+// wrapper over addInvolvement and is exercised via the involvement-methods E2E.
 
 /**
  * Integration tests for simple relation methods against a live PostgreSQL instance.
@@ -143,13 +144,6 @@ describe('Simple relation methods — live integration', () => {
       relUid: 5138,
       params: { locationUid: 0, locationName: 'Entity B' },
       paramKey: 'locationUid',
-    },
-    {
-      label: 'addParticipant',
-      method: addParticipantMethod,
-      relUid: 5644,
-      params: { participantUid: 0, participantName: 'Entity B' },
-      paramKey: 'participantUid',
     },
   ];
 

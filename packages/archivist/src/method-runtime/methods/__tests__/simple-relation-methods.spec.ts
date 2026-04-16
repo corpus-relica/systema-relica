@@ -4,17 +4,17 @@ import { connectMethod } from '../connect.method';
 import { makePartOfMethod } from '../make-part-of.method';
 import { putInMethod } from '../put-in.method';
 import { locateMethod } from '../locate.method';
-import { addParticipantMethod } from '../add-participant.method';
 
 const PHYSICAL_OBJECT_UID = 730044;
-const OCCURRENCE_UID = 193671;
 
+// Note: addParticipant moved from this list at #691 — it's now a wrapper over
+// addInvolvement (invoke-based), not an inline factCapture method. Its DSL shape
+// tests live in involvement-methods.spec.ts.
 const allMethods = [
   { method: connectMethod, name: 'connect', kindUid: PHYSICAL_OBJECT_UID, relUid: 1487, paramName: 'targetUid' },
   { method: makePartOfMethod, name: 'makePartOf', kindUid: PHYSICAL_OBJECT_UID, relUid: 1190, paramName: 'wholeUid' },
   { method: putInMethod, name: 'putIn', kindUid: PHYSICAL_OBJECT_UID, relUid: 4692, paramName: 'containerUid' },
   { method: locateMethod, name: 'locate', kindUid: PHYSICAL_OBJECT_UID, relUid: 5138, paramName: 'locationUid' },
-  { method: addParticipantMethod, name: 'addParticipant', kindUid: OCCURRENCE_UID, relUid: 5644, paramName: 'participantUid' },
 ];
 
 describe('Simple relation method definitions', () => {

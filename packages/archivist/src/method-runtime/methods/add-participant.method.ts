@@ -3,11 +3,15 @@ import { MethodDefinition } from '../method-runtime.types';
 /** OCCURRENCE kind UID */
 const OCCURRENCE_UID = 193671;
 
+/** Has-participant relation UID (5644, a subtype of involvement) */
+const HAS_PARTICIPANT_REL = 5644;
+
 /**
- * addParticipant — create an involvement relation between an occurrence and a participant.
+ * addParticipant — hardcoded-rel wrapper over `addInvolvement` (rel 5644, has participant).
  *
- * Creates:
- *   1. Fact: entity (occurrence) → 5644 → participant
+ * Named convenience for the most common involvement subtype. Delegates to the
+ * generic `addInvolvement` method via `invoke:` so there's a single source of
+ * truth for involvement-fact creation logic.
  */
 export const addParticipantMethod: MethodDefinition = {
   name: 'addParticipant',
@@ -15,11 +19,11 @@ export const addParticipantMethod: MethodDefinition = {
   params: [
     { name: 'participantUid', type: 'number', required: true, description: 'UID of the participant entity' },
   ],
-  description: 'Create an involvement relation (5644) adding a participant to this occurrence',
+  description: 'Add a participant (involvement rel 5644) to this occurrence — wrapper over addInvolvement',
   definition: `
 let $entityRef = $entityUid.$entityName
-let $participantRef = $participantUid.$participantName
-let $f = $entityRef > 5644 > $participantRef
+let $relUid = ${HAS_PARTICIPANT_REL}
+let $f = invoke: addInvolvement($entityRef, objectUid=$participantUid, involvementRelUid=$relUid)
 return $f
 `.trim(),
 };

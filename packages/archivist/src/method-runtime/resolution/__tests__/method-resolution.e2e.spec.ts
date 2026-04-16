@@ -7,7 +7,7 @@ import { addQuantitativeAspectMethod } from '../../methods/add-quantitative-aspe
 import { createKindMethods } from '../../methods/create-kind.method';
 import { createEventMethod } from '../../methods/create-event.method';
 import { connectMethod } from '../../methods/connect.method';
-import { addParticipantMethod } from '../../methods/add-participant.method';
+import { addInvolvementOccurrenceMethod } from '../../methods/add-involvement-occurrence.method';
 import { removeAspectMethod } from '../../methods/remove-aspect.method';
 import { GraphServicePg } from '../../../graph/graph.service.pg';
 import { FactService } from '../../../fact/fact.service';
@@ -616,7 +616,7 @@ describe('Method resolution — E2E', () => {
       expect(redisFacts).toContain(String(factEnvelope._factUid));
     });
 
-    it('should return resolved fact envelope for addParticipant with occurrence/participant context', async () => {
+    it('should return resolved fact envelope for addInvolvement with occurrence/object/rel context', async () => {
       if (!servicesReady) return;
 
       // Find an occurrence individual
@@ -640,11 +640,12 @@ describe('Method resolution — E2E', () => {
       const ctx = buildContext(occurrenceUid, OCCURRENCE_UID, {
         entityUid: occurrenceUid,
         entityName: occurrenceName,
-        participantUid: instanceUid,
-        participantName: 'Test Participant',
+        objectUid: instanceUid,
+        objectName: 'Test Participant',
+        involvementRelUid: 5644,
       });
 
-      const resolved = await executeAndResolve(addParticipantMethod.definition, ctx);
+      const resolved = await executeAndResolve(addInvolvementOccurrenceMethod.definition, ctx);
 
       expect(resolved.type).toBe('resolved');
       if (resolved.type !== 'resolved') return;

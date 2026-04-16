@@ -6,7 +6,9 @@ import { MethodContext } from '../../method-runtime.types';
 import { disconnectMethod } from '../disconnect.method';
 import { removePartMethod } from '../remove-part.method';
 import { takeOutMethod } from '../take-out.method';
-import { removeParticipantMethod } from '../remove-participant.method';
+// Note: removeParticipant E2E moved to involvement-methods.e2e.spec.ts at #691 —
+// its signature changed from (factUid) to (participantUid) and it now dispatches
+// via invoke: to removeInvolvement.
 import { GraphServicePg } from '../../../graph/graph.service.pg';
 import { FactService } from '../../../fact/fact.service';
 import { CacheService } from '../../../cache/cache.service';
@@ -15,7 +17,7 @@ import { LinearizationService } from '../../../linearization/linearization.servi
 import { UIDService } from '../../../uid/uid.service';
 
 /**
- * End-to-end tests for removal methods (disconnect, removePart, takeOut, removeParticipant).
+ * End-to-end tests for removal methods (disconnect, removePart, takeOut).
  *
  * Manually constructs the real FactService → PostgreSQL → CacheService → Redis
  * pipeline. Seeds facts via submitBinaryFacts, then invokes removal methods
@@ -247,14 +249,6 @@ describe('Removal methods — E2E', () => {
       relTypeName: 'is contained in',
       getEntityUid: () => instanceUid,
       kindUid: PHYSICAL_OBJECT_UID,
-    },
-    {
-      method: removeParticipantMethod,
-      name: 'removeParticipant',
-      relTypeUid: PARTICIPATION_REL,
-      relTypeName: 'has as participant',
-      getEntityUid: () => occurrenceUid,
-      kindUid: OCCURRENCE_UID,
     },
   ];
 

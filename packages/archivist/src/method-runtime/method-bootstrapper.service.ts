@@ -21,6 +21,10 @@ import {
   createOccurrenceMethod,
   setOccurrencePeriodMethod,
   setOccurrencePointMethod,
+  addInvolvementOccurrenceMethod,
+  addInvolvementPhysicalObjectMethod,
+  removeInvolvementOccurrenceMethod,
+  removeInvolvementPhysicalObjectMethod,
   getConnectedMethod,
   getConnectionsMethod,
   getWholesMethod,
@@ -98,6 +102,12 @@ export class MethodBootstrapper implements OnModuleInit {
     this.registry.register(createOccurrenceMethod);
     this.registry.register(setOccurrencePeriodMethod);
     this.registry.register(setOccurrencePointMethod);
+
+    // Dual-perspective involvement methods (#691) — same name, registered on both sides
+    this.registry.register(addInvolvementOccurrenceMethod);
+    this.registry.register(addInvolvementPhysicalObjectMethod);
+    this.registry.register(removeInvolvementOccurrenceMethod);
+    this.registry.register(removeInvolvementPhysicalObjectMethod);
 
     this.registry.register(disconnectMethod);
     this.registry.register(removePartMethod);
