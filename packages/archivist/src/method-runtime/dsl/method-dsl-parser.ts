@@ -8,6 +8,7 @@ import {
   DSLFactStep,
   DSLForEachStep,
   DSLGuardStep,
+  DSLIfStep,
   DSLQueryBinding,
   DSLReturnStep,
   ParsedMethodDSL,
@@ -83,6 +84,10 @@ export function parseMethodDSL(definition: string): ParsedMethodDSL {
       i++;
     } else if (line.startsWith('for_each ')) {
       const { step, linesConsumed } = parseForEachBlock(lines, i, rawLines);
+      steps.push(step);
+      i += linesConsumed;
+    } else if (line.startsWith('if:')) {
+      const { step, linesConsumed } = parseIfBlock(lines, i, rawLines);
       steps.push(step);
       i += linesConsumed;
     } else if (line.startsWith('deprecate:')) {
@@ -406,6 +411,111 @@ function parseForEachBlock(
       collections,
       body: bodySteps,
     },
+    linesConsumed: consumed,
+  };
+}
+
+/**
+ * Parse an if block: header line + indented body.
+ *
+ * Form:
+ *   if: $ref exists
+ *     invoke: helperMethod($target, ...)
+ *     $lh > relUid > $rh
+ *
+ * Unlike `guard:` (terminal), `if:` only skips its body on fail — execution
+ * continues with the next top-level step. Body grammar matches for_each body.
+ *
+ * Returns the parsed step and how many lines were consumed.
+ */
+function parseIfBlock(
+  lines: { trimmed: string; rawIndex: number }[],
+  startIdx: number,
+  rawLines: string[],
+): { step: DSLIfStep; linesConsumed: number } {
+  const headerLine = lines[startIdx].trimmed;
+
+  // Header must match: if: $ref exists
+  const body = headerLine.slice('if:'.length).trim();
+  if (!body) {
+    throw new Error(`If step requires a condition: ${headerLine}`);
+  }
+
+  const existsMatch = body.match(/^(\$\w+)\s+exists$/);
+  if (!existsMatch) {
+    if (body === 'exists') {
+      throw new Error(
+        `If condition missing $reference before 'exists': ${headerLine}`,
+      );
+    }
+    if (body.startsWith('$') && !body.includes(' ')) {
+      throw new Error(`If condition missing 'exists' keyword: ${headerLine}`);
+    }
+    if (!body.startsWith('$')) {
+      throw new Error(`If reference must start with $: ${headerLine}`);
+    }
+    throw new Error(`Invalid if condition: ${headerLine}`);
+  }
+
+  const condition = { kind: 'exists' as const, ref: existsMatch[1] };
+
+  // Collect indented body lines (same approach as parseForEachBlock)
+  const bodySteps: DSLExecutableStep[] = [];
+  let consumed = 1; // header line
+
+  for (let j = startIdx + 1; j < lines.length; j++) {
+    const rawLine = rawLines[lines[j].rawIndex];
+    if (rawLine.length > 0 && rawLine[0] !== ' ' && rawLine[0] !== '\t') {
+      break; // dedent — body ends
+    }
+    const bodyLine = lines[j].trimmed;
+
+    // Reject nested if and for_each for v1 — keep semantics simple
+    if (bodyLine.startsWith('if:')) {
+      throw new Error(`Nested if is not supported: ${bodyLine}`);
+    }
+    if (bodyLine.startsWith('for_each ')) {
+      throw new Error(`for_each inside if body is not supported: ${bodyLine}`);
+    }
+
+    if (bodyLine.startsWith('deprecate:')) {
+      bodySteps.push(parseDeprecateStep(bodyLine));
+    } else if (bodyLine.startsWith('delete:')) {
+      bodySteps.push(parseDeleteStep(bodyLine));
+    } else if (bodyLine.startsWith('guard:')) {
+      // guard: inside if body preserves terminal semantics — a failing guard
+      // will abort the whole method, not just the if body.
+      bodySteps.push(parseGuardStep(bodyLine));
+    } else if (bodyLine.startsWith('invoke:')) {
+      bodySteps.push(parseInvokeStep(bodyLine));
+    } else if (bodyLine.startsWith('let ')) {
+      const invokeCapture = tryParseInvokeCaptureStep(bodyLine);
+      if (invokeCapture) {
+        bodySteps.push(invokeCapture);
+      } else {
+        const factCapture = tryParseFactCaptureStep(bodyLine);
+        if (factCapture) {
+          bodySteps.push(factCapture);
+        } else {
+          throw new Error(
+            `Only "let $var = invoke: ..." or "let $var = fact-capture" let-forms are supported inside if bodies: ${bodyLine}`,
+          );
+        }
+      }
+    } else if (bodyLine.startsWith('return ')) {
+      bodySteps.push(parseReturnStep(bodyLine));
+    } else {
+      bodySteps.push(parseFactStep(bodyLine));
+    }
+    consumed++;
+  }
+
+  if (bodySteps.length === 0) {
+    throw new Error(`If body must contain at least one step: ${headerLine}`);
+  }
+
+  return {
+    step: { type: 'if', condition, body: bodySteps },
     linesConsumed: consumed,
   };
 }

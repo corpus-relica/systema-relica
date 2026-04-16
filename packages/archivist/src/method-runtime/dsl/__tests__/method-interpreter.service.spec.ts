@@ -1500,6 +1500,142 @@ $ref > 1225 > $missing
     });
   });
 
+  describe('if steps (v2d — block-scoped conditional)', () => {
+    it('runs body when condition passes, then continues with post-block step', async () => {
+      const definition = [
+        'let $entityRef = $entityUid.$entityName',
+        'if: $entityRef exists',
+        '  deprecate: $factUid',
+        'deprecate: $factUid2',
+      ].join('\n');
+      mockCtx.params = { factUid: 88888, factUid2: 77777 };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(result.guardSkipped).toBeUndefined();
+      expect(result.deletedFacts).toEqual([88888, 77777]);
+      expect(mockCtx.factService.deleteFact).toHaveBeenCalledTimes(2);
+    });
+
+    it('skips body when condition fails, then continues with post-block step', async () => {
+      const definition = [
+        'let $maybeRef = $missingUid.$missingName?',
+        'if: $maybeRef exists',
+        '  deprecate: $factUid',
+        'deprecate: $factUid2',
+      ].join('\n');
+      mockCtx.params = { factUid: 88888, factUid2: 77777 };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      // Method does NOT abort — post-block step runs
+      expect(result.guardSkipped).toBeUndefined();
+      expect(result.deletedFacts).toEqual([77777]);
+      expect(mockCtx.factService.deleteFact).toHaveBeenCalledTimes(1);
+      expect(mockCtx.factService.deleteFact).toHaveBeenCalledWith(77777);
+    });
+
+    it('runs two sequential if blocks independently — both pass', async () => {
+      const definition = [
+        'let $entityRef = $entityUid.$entityName',
+        'if: $entityRef exists',
+        '  deprecate: $factUid',
+        'if: $entityRef exists',
+        '  deprecate: $factUid2',
+      ].join('\n');
+      mockCtx.params = { factUid: 88888, factUid2: 77777 };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(result.deletedFacts).toEqual([88888, 77777]);
+    });
+
+    it('runs two sequential if blocks independently — first fails, second passes', async () => {
+      const definition = [
+        'let $maybeA = $missingUidA.$missingNameA?',
+        'let $entityRef = $entityUid.$entityName',
+        'if: $maybeA exists',
+        '  deprecate: $factUid',
+        'if: $entityRef exists',
+        '  deprecate: $factUid2',
+      ].join('\n');
+      mockCtx.params = { factUid: 88888, factUid2: 77777 };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      // First body skipped, second runs
+      expect(result.deletedFacts).toEqual([77777]);
+    });
+
+    it('runs two sequential if blocks independently — first passes, second fails', async () => {
+      const definition = [
+        'let $entityRef = $entityUid.$entityName',
+        'let $maybeB = $missingUidB.$missingNameB?',
+        'if: $entityRef exists',
+        '  deprecate: $factUid',
+        'if: $maybeB exists',
+        '  deprecate: $factUid2',
+      ].join('\n');
+      mockCtx.params = { factUid: 88888, factUid2: 77777 };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      // First runs, second skipped
+      expect(result.deletedFacts).toEqual([88888]);
+    });
+
+    it('runs two sequential if blocks independently — both fail', async () => {
+      const definition = [
+        'let $maybeA = $missingUidA.$missingNameA?',
+        'let $maybeB = $missingUidB.$missingNameB?',
+        'if: $maybeA exists',
+        '  deprecate: $factUid',
+        'if: $maybeB exists',
+        '  deprecate: $factUid2',
+      ].join('\n');
+      mockCtx.params = { factUid: 88888, factUid2: 77777 };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      // Neither body runs, but method completes cleanly (no guard_skipped)
+      expect(result.guardSkipped).toBeUndefined();
+      expect(result.deletedFacts).toEqual([]);
+    });
+
+    it('nested guard inside if body terminates the method', async () => {
+      const definition = [
+        'let $entityRef = $entityUid.$entityName',
+        'let $maybeRef = $missingUid.$missingName?',
+        'if: $entityRef exists',
+        '  guard: $maybeRef exists',
+        '  deprecate: $factUid',
+        'deprecate: $factUid2',
+      ].join('\n');
+      mockCtx.params = { factUid: 88888, factUid2: 77777 };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      // If body runs, nested guard fails → whole method terminates
+      expect(result.guardSkipped).toBe(true);
+      expect(result.deletedFacts).toEqual([]);
+    });
+
+    it('does not set guardSkipped when if condition fails (method completes)', async () => {
+      const definition = [
+        'let $maybeRef = $missingUid.$missingName?',
+        'if: $maybeRef exists',
+        '  deprecate: $factUid',
+      ].join('\n');
+      mockCtx.params = { factUid: 88888 };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(result.guardSkipped).toBeUndefined();
+      expect('guardSkipped' in result).toBe(false);
+      expect(result.deletedFacts).toEqual([]);
+    });
+  });
+
   describe('destructured query bindings', () => {
     it('should produce parallel scalar and ref arrays in collections', async () => {
       const mockRows = [

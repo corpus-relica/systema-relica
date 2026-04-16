@@ -244,6 +244,26 @@ export class MethodInterpreterService {
         if (!passed) {
           return 'guard_skipped';
         }
+      } else if (step.type === 'if') {
+        // Flush any pending fact batch before evaluating condition
+        await flushFactBatch();
+
+        const passed = this.evaluateGuard(
+          { type: 'guard', condition: step.condition },
+          refs,
+          queryResults,
+          ctx,
+        );
+        if (passed) {
+          for (const bodyStep of step.body) {
+            const result = await executeStep(bodyStep);
+            if (result === 'guard_skipped') {
+              // A nested guard terminates the whole method (not just the if body).
+              return 'guard_skipped';
+            }
+          }
+        }
+        // On fail: body is skipped, but method execution continues with the next step.
       } else if (step.type === 'delete') {
         // Flush any pending fact batch before deleting entity
         await flushFactBatch();
@@ -1134,7 +1154,7 @@ export class MethodInterpreterService {
     for (const step of steps) {
       if (step.type === 'fact' || step.type === 'factCapture') {
         result.push(step);
-      } else if (step.type === 'for_each') {
+      } else if (step.type === 'for_each' || step.type === 'if') {
         result.push(...this.collectFactSteps(step.body));
       }
     }

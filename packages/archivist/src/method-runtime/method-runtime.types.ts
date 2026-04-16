@@ -126,6 +126,23 @@ export interface DSLGuardStep {
 /** Guard condition: currently only 'exists' (ref is defined and truthy). */
 export type GuardCondition = { kind: 'exists'; ref: string };
 
+/**
+ * An if step: block-scoped conditional. Unlike `guard:` (which terminates the
+ * whole method on fail), `if:` only skips its own body on fail — execution
+ * continues with the next top-level step. Enables methods with multiple
+ * independent optional parameters.
+ *
+ * Syntax:
+ *   if: $ref exists
+ *     <indented body — same step grammar as for_each body>
+ *   <next top-level step>
+ */
+export interface DSLIfStep {
+  type: 'if';
+  condition: GuardCondition;
+  body: DSLExecutableStep[];
+}
+
 /** A query binding: graph pattern match that binds an array of results. */
 export interface DSLQueryBinding {
   type: 'query';
@@ -235,6 +252,7 @@ export type DSLExecutableStep =
   | DSLDeprecateStep
   | DSLDeleteStep
   | DSLGuardStep
+  | DSLIfStep
   | DSLForEachStep
   | DSLReturnStep
   | DSLFactCaptureStep

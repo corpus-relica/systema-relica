@@ -21,6 +21,12 @@ import {
   createOccurrenceMethod,
   setOccurrencePeriodMethod,
   setOccurrencePointMethod,
+  setOccurrenceBeginMethod,
+  setOccurrenceEndMethod,
+  enterStateMethod,
+  enterStateAtMethod,
+  transitionStateMethod,
+  exitStateMethod,
   addInvolvementOccurrenceMethod,
   addInvolvementPhysicalObjectMethod,
   removeInvolvementOccurrenceMethod,
@@ -102,6 +108,27 @@ export class MethodBootstrapper implements OnModuleInit {
     this.registry.register(createOccurrenceMethod);
     this.registry.register(setOccurrencePeriodMethod);
     this.registry.register(setOccurrencePointMethod);
+
+    // State-write helpers (#692) — registered on BOTH Occurrence and State.
+    // State is a separate quintessential root (not a subtype of Occurrence),
+    // so invoke: from a State-dispatched method (transitionState/exitState)
+    // cannot reach Occurrence-only registrations via the lineage walk.
+    const OCCURRENCE_BEGIN_END_METHODS: MethodDefinition[] = [
+      setOccurrenceBeginMethod,
+      setOccurrenceEndMethod,
+    ];
+    for (const m of OCCURRENCE_BEGIN_END_METHODS) {
+      this.registry.register(m); // kindUid: 193671 in definition
+      this.registry.register({ ...m, kindUid: STATE_UID });
+    }
+
+    // State lifecycle write methods — Physical Object side (#692)
+    this.registry.register(enterStateMethod);
+    this.registry.register(enterStateAtMethod);
+
+    // State lifecycle write methods — State side (#692)
+    this.registry.register(transitionStateMethod);
+    this.registry.register(exitStateMethod);
 
     // Dual-perspective involvement methods (#691) — same name, registered on both sides
     this.registry.register(addInvolvementOccurrenceMethod);

@@ -4,6 +4,7 @@ import {
   DSLFactStep,
   DSLForEachStep,
   DSLGuardStep,
+  DSLIfStep,
   DSLQueryBinding,
 } from '../../method-runtime.types';
 
@@ -1312,6 +1313,191 @@ return
           relUid: '$relUid',
         });
       }
+    });
+  });
+
+  describe('if steps (v2d — block-scoped conditional)', () => {
+    it('parses a basic if block with a single-step body', () => {
+      const result = parseMethodDSL(
+        [
+          'let $entityRef = $entityUid.$entityName',
+          'if: $atMs exists',
+          '  invoke: setOccurrenceEnd($entityRef, atMs=$atMs)',
+        ].join('\n'),
+      );
+
+      expect(result.steps).toHaveLength(1);
+      const step = result.steps[0] as DSLIfStep;
+      expect(step.type).toBe('if');
+      expect(step.condition).toEqual({ kind: 'exists', ref: '$atMs' });
+      expect(step.body).toHaveLength(1);
+      expect(step.body[0].type).toBe('call');
+    });
+
+    it('parses an if block with multiple body steps', () => {
+      const result = parseMethodDSL(
+        [
+          'let $entityRef = $entityUid.$entityName',
+          'if: $atMs exists',
+          '  invoke: setOccurrenceEnd($entityRef, atMs=$atMs)',
+          '  invoke: setOccurrenceBegin($entityRef, atMs=$atMs)',
+        ].join('\n'),
+      );
+
+      const step = result.steps[0] as DSLIfStep;
+      expect(step.body).toHaveLength(2);
+      expect(step.body[0].type).toBe('call');
+      expect(step.body[1].type).toBe('call');
+    });
+
+    it('parses two sequential top-level if blocks independently', () => {
+      const result = parseMethodDSL(
+        [
+          'let $entityRef = $entityUid.$entityName',
+          'let $viaRef = $viaOccurrenceUid.$viaOccurrenceName?',
+          'if: $atMs exists',
+          '  invoke: setOccurrenceEnd($entityRef, atMs=$atMs)',
+          'if: $viaOccurrenceUid exists',
+          '  $viaRef > 4672 > $entityRef',
+        ].join('\n'),
+      );
+
+      expect(result.steps).toHaveLength(2);
+
+      const first = result.steps[0] as DSLIfStep;
+      expect(first.type).toBe('if');
+      expect(first.condition.ref).toBe('$atMs');
+      expect(first.body).toHaveLength(1);
+
+      const second = result.steps[1] as DSLIfStep;
+      expect(second.type).toBe('if');
+      expect(second.condition.ref).toBe('$viaOccurrenceUid');
+      expect(second.body).toHaveLength(1);
+      expect(second.body[0].type).toBe('fact');
+    });
+
+    it('allows an if block to be followed by a top-level fact step after dedent', () => {
+      const result = parseMethodDSL(
+        [
+          'let $entityRef = $entityUid.$entityName',
+          'if: $atMs exists',
+          '  invoke: setOccurrenceEnd($entityRef, atMs=$atMs)',
+          '$entityRef > 1225 > $entityRef',
+        ].join('\n'),
+      );
+
+      expect(result.steps).toHaveLength(2);
+      expect(result.steps[0].type).toBe('if');
+      expect(result.steps[1].type).toBe('fact');
+    });
+
+    it('allows a return step after an if block', () => {
+      const result = parseMethodDSL(
+        [
+          'let $entityRef = $entityUid.$entityName',
+          'if: $atMs exists',
+          '  invoke: setOccurrenceEnd($entityRef, atMs=$atMs)',
+          'return $entityRef',
+        ].join('\n'),
+      );
+
+      expect(result.steps).toHaveLength(2);
+      expect(result.steps[0].type).toBe('if');
+      expect(result.steps[1].type).toBe('return');
+    });
+
+    it('allows fact-capture let-forms inside an if body', () => {
+      const result = parseMethodDSL(
+        [
+          'let $entityRef = $entityUid.$entityName',
+          'let $otherRef = $otherUid.$otherName',
+          'if: $otherUid exists',
+          '  let $f = $otherRef > 4672 > $entityRef',
+        ].join('\n'),
+      );
+
+      const step = result.steps[0] as DSLIfStep;
+      expect(step.body).toHaveLength(1);
+      expect(step.body[0].type).toBe('factCapture');
+    });
+
+    it('accepts a guard inside an if body (guard still terminates the whole method)', () => {
+      const result = parseMethodDSL(
+        [
+          'let $entityRef = $entityUid.$entityName',
+          'if: $atMs exists',
+          '  guard: $atMs exists',
+          '  invoke: setOccurrenceEnd($entityRef, atMs=$atMs)',
+        ].join('\n'),
+      );
+
+      const step = result.steps[0] as DSLIfStep;
+      expect(step.body).toHaveLength(2);
+      expect(step.body[0].type).toBe('guard');
+      expect(step.body[1].type).toBe('call');
+    });
+
+    it('rejects a nested if block', () => {
+      expect(() =>
+        parseMethodDSL(
+          [
+            'let $entityRef = $entityUid.$entityName',
+            'if: $a exists',
+            '  if: $b exists',
+            '    invoke: foo($entityRef)',
+          ].join('\n'),
+        ),
+      ).toThrow(/Nested if is not supported/);
+    });
+
+    it('rejects a for_each inside an if body', () => {
+      expect(() =>
+        parseMethodDSL(
+          [
+            'let $entityRef = $entityUid.$entityName',
+            'let [$fuid, $e] = query: $entityRef > 1260 > *',
+            'if: $a exists',
+            '  for_each $f in $fuid:',
+            '    deprecate: $f',
+          ].join('\n'),
+        ),
+      ).toThrow(/for_each inside if body is not supported/);
+    });
+
+    it('rejects an empty if body', () => {
+      expect(() =>
+        parseMethodDSL(
+          [
+            'let $entityRef = $entityUid.$entityName',
+            'if: $a exists',
+            '$entityRef > 1225 > $entityRef',
+          ].join('\n'),
+        ),
+      ).toThrow(/If body must contain at least one step/);
+    });
+
+    it('rejects if: without a condition', () => {
+      expect(() => parseMethodDSL(['if:', '  deprecate: $x'].join('\n'))).toThrow(
+        /If step requires a condition/,
+      );
+    });
+
+    it('rejects if with missing $reference before exists', () => {
+      expect(() =>
+        parseMethodDSL(['if: exists', '  deprecate: $x'].join('\n')),
+      ).toThrow(/missing \$reference before 'exists'/);
+    });
+
+    it('rejects if with missing exists keyword', () => {
+      expect(() =>
+        parseMethodDSL(['if: $a', '  deprecate: $a'].join('\n')),
+      ).toThrow(/missing 'exists' keyword/);
+    });
+
+    it('rejects if where reference does not start with $', () => {
+      expect(() =>
+        parseMethodDSL(['if: foo exists', '  deprecate: $x'].join('\n')),
+      ).toThrow(/If reference must start with \$/);
     });
   });
 });
