@@ -24,7 +24,7 @@ import { ResolvedResult } from '../../resolution/resolution.types';
  * Exercises the full dispatch path through MethodRuntimeService.invoke,
  * including the nested `invoke: create(...)` dispatches to the universally-
  * registered `create` method. Verifies that the full set of facts
- * (direct + nested) matches the createEvent signature.
+ * (direct + nested) is produced with the correct rel-type signature.
  *
  * Fact accounting: the interpreter merges nested `invoke:` createdFacts into
  * the outer method's `createdFacts` array, so `result.createdFacts.length`
@@ -549,106 +549,5 @@ describe('Atomic occurrence write methods — E2E (#690)', () => {
       );
       expect(periodRows).toHaveLength(0);
     }, 30000);
-  });
-
-  describe('semantic equivalence with createEvent', () => {
-    it('createOccurrence + setOccurrencePeriod produces the same rel-type signature as createEvent', async () => {
-      if (!servicesReady) return;
-
-      const beginMs = Date.now();
-      const endMs = beginMs + 3600_000;
-
-      // Path A: createEvent (all facts via direct steps — outer createdFacts = 11)
-      const nameA = uniqueName('EventA');
-      const resA: any = await runtime.invoke(
-        occurrenceKindUid,
-        'createEvent',
-        {
-          name: nameA,
-          kindUid: occurrenceKindUid,
-          participants: undefined,
-          startTime: String(beginMs),
-          endTime: String(endMs),
-        },
-        [collectionUid],
-      );
-      const rawA = unwrap(resA);
-      createdFactUids.push(...rawA.createdFacts);
-      const classA = await queryFacts('fact_uid = $1', [rawA.createdFacts[0]]);
-      const eventA = Number(classA[0].lh_object_uid);
-      createdEntityUids.push(eventA);
-
-      // Path B: createOccurrence + setOccurrencePeriod
-      const nameB = uniqueName('EventB');
-      const createB: any = await runtime.invoke(
-        occurrenceKindUid,
-        'createOccurrence',
-        { name: nameB, kindUid: occurrenceKindUid },
-        [collectionUid],
-      );
-      const createBraw = unwrap(createB);
-      const eventB = Number(createBraw.returnUids[0]);
-      createdEntityUids.push(eventB);
-      const classB = await findClassificationFactByEntity(eventB);
-      createdFactUids.push(Number(classB.fact_uid));
-      await redis.sadd(`rlc:entity:${eventB}:facts`, String(classB.fact_uid));
-
-      const periodB: any = await runtime.invoke(
-        eventB,
-        'setOccurrencePeriod',
-        { beginMs, endMs },
-        [collectionUid],
-      );
-      const periodBraw = unwrap(periodB);
-      createdFactUids.push(...periodBraw.createdFacts);
-
-      // Both paths produce 11 total facts. Path A in one invocation, path B
-      // split across createOccurrence (1) + setOccurrencePeriod (10).
-      expect(rawA.createdFacts).toHaveLength(11);
-      expect(createBraw.createdFacts.length + periodBraw.createdFacts.length).toBe(11);
-
-      // Compare rel-type signatures across the full fact sets
-      const pathBUids = [...createBraw.createdFacts, ...periodBraw.createdFacts];
-      const relsA = (
-        await pgPool.query(
-          `SELECT rel_type_uid FROM facts WHERE fact_uid = ANY($1::bigint[]) ORDER BY rel_type_uid`,
-          [rawA.createdFacts],
-        )
-      ).rows.map((r: any) => Number(r.rel_type_uid));
-      const relsB = (
-        await pgPool.query(
-          `SELECT rel_type_uid FROM facts WHERE fact_uid = ANY($1::bigint[]) ORDER BY rel_type_uid`,
-          [pathBUids],
-        )
-      ).rows.map((r: any) => Number(r.rel_type_uid));
-      expect(relsB).toEqual(relsA);
-
-      // Track sub-entities for cleanup (period, points, values)
-      for (const evUid of [eventA, eventB]) {
-        const during = await queryFacts(
-          'lh_object_uid = $1 AND rel_type_uid = 4872',
-          [evUid],
-        );
-        if (during.length > 0) {
-          const periodUid = Number(during[0].rh_object_uid);
-          createdEntityUids.push(periodUid);
-          for (const relUid of [1384, 1281]) {
-            const pointRows = await queryFacts(
-              'lh_object_uid = $1 AND rel_type_uid = $2',
-              [periodUid, relUid],
-            );
-            if (pointRows.length > 0) {
-              const pUid = Number(pointRows[0].rh_object_uid);
-              createdEntityUids.push(pUid);
-              const sv = await queryFacts(
-                'lh_object_uid = $1 AND rel_type_uid = 5025',
-                [pUid],
-              );
-              if (sv.length > 0) createdEntityUids.push(Number(sv[0].rh_object_uid));
-            }
-          }
-        }
-      }
-    }, 45000);
   });
 });

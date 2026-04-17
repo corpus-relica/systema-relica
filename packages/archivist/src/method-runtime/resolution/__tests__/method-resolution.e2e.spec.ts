@@ -5,7 +5,6 @@ import { MethodInterpreterService } from '../../dsl/method-interpreter.service';
 import { MethodContext } from '../../method-runtime.types';
 import { addQuantitativeAspectMethod } from '../../methods/add-quantitative-aspect.method';
 import { createKindMethods } from '../../methods/create-kind.method';
-import { createEventMethod } from '../../methods/create-event.method';
 import { connectMethod } from '../../methods/connect.method';
 import { addInvolvementOccurrenceMethod } from '../../methods/add-involvement-occurrence.method';
 import { removeAspectMethod } from '../../methods/remove-aspect.method';
@@ -278,99 +277,6 @@ describe('Method resolution — E2E', () => {
       // Track value entity for cleanup
       const valueUid = Number(valueFacts[0].rh_object_uid);
       createdEntityUids.push(valueUid);
-    });
-  });
-
-  // =====================================================================
-  // createEvent round-trip
-  // =====================================================================
-
-  describe('createEvent → hydrated occurrence model', () => {
-    it('should return resolved entity with participants and period matching PG data', async () => {
-      if (!servicesReady) return;
-
-      // Find occurrence kind
-      const OCCURRENCE_UID = 193671;
-      const kindRows = await pgPool.query(
-        `SELECT lh_object_uid FROM facts WHERE rel_type_uid = 1146 AND rh_object_uid = $1 LIMIT 1`,
-        [OCCURRENCE_UID],
-      );
-      const occurrenceKindUid = kindRows.rows.length > 0 ? Number(kindRows.rows[0].lh_object_uid) : OCCURRENCE_UID;
-
-      // Find a participant
-      const participantRows = await pgPool.query(
-        `SELECT DISTINCT lh_object_uid FROM facts WHERE rel_type_uid = 1225 AND rh_object_uid = 730044 LIMIT 1`,
-      );
-      const participantUid = participantRows.rows.length > 0 ? Number(participantRows.rows[0].lh_object_uid) : undefined;
-
-      const eventName = uniqueName('TestEvent');
-      const startTime = String(Date.now());
-      const endTime = String(Date.now() + 3600000);
-
-      const ctx = buildContext(0, OCCURRENCE_UID, {
-        name: eventName,
-        kindUid: occurrenceKindUid,
-        participants: participantUid ? [participantUid] : undefined,
-        startTime,
-        endTime,
-      });
-
-      const resolved = await executeAndResolve(createEventMethod.definition, ctx);
-
-      expect(resolved.type).toBe('resolved');
-      if (resolved.type !== 'resolved') return;
-
-      expect(resolved.entities).toHaveLength(1);
-      const entity = resolved.entities[0];
-      expect(entity.quintType).toBe(QuintessentialType.OCCURRENCE);
-      expect(entity.nature).toBe(EntityNature.INDIVIDUAL);
-
-      createdEntityUids.push(entity.uid);
-      createdFactUids.push(...(resolved.raw.createdFacts || []));
-
-      // Verify PG: classification fact
-      const classFacts = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = 1225',
-        [entity.uid],
-      );
-      expect(classFacts).toHaveLength(1);
-
-      // Verify PG: period fact (4872)
-      const periodFacts = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = 4872',
-        [entity.uid],
-      );
-      expect(periodFacts).toHaveLength(1);
-      const periodUid = Number(periodFacts[0].rh_object_uid);
-      createdEntityUids.push(periodUid);
-
-      // Verify PG: start/end points
-      const startFacts = await queryFacts('lh_object_uid = $1 AND rel_type_uid = 1384', [periodUid]);
-      expect(startFacts).toHaveLength(1);
-      createdEntityUids.push(Number(startFacts[0].rh_object_uid));
-      const endFacts = await queryFacts('lh_object_uid = $1 AND rel_type_uid = 1281', [periodUid]);
-      expect(endFacts).toHaveLength(1);
-      createdEntityUids.push(Number(endFacts[0].rh_object_uid));
-
-      // Verify PG: participant fact (5644) if we had a participant
-      if (participantUid) {
-        const participantFacts = await queryFacts(
-          'lh_object_uid = $1 AND rel_type_uid = 5644',
-          [entity.uid],
-        );
-        expect(participantFacts).toHaveLength(1);
-      }
-
-      // Verify hydrated model has period
-      expect(entity.model.period).toBeDefined();
-
-      // Verify Redis: event entity facts cache
-      const redisFacts = await redis.smembers(`rlc:entity:${entity.uid}:facts`);
-      expect(redisFacts.length).toBeGreaterThanOrEqual(1);
-
-      // Verify Redis: period entity facts cache
-      const periodRedisFacts = await redis.smembers(`rlc:entity:${periodUid}:facts`);
-      expect(periodRedisFacts.length).toBeGreaterThanOrEqual(1);
     });
   });
 

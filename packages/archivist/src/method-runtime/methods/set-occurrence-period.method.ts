@@ -12,7 +12,7 @@ const TIME_IN_MILLISECONDS_UID = 1000000023;
  * setOccurrencePeriod — wire a full period-in-time chain onto an existing
  * occurrence entity.
  *
- * Produces 10 facts (identical signature to the period block in createEvent):
+ * Produces 10 facts:
  *   1. Period entity classified as period-in-time (via `invoke: create`)
  *   2. Start point classified as point-in-time (via `invoke: create`)
  *   3. Start value qualified as time-unit

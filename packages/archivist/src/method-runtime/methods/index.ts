@@ -13,7 +13,6 @@ export { takeOutMethod } from './take-out.method';
 export { removeParticipantMethod } from './remove-participant.method';
 export { removeFromLocationMethod } from './remove-from-location.method';
 export { removeAspectMethod } from './remove-aspect.method';
-export { createEventMethod } from './create-event.method';
 export { createOccurrenceMethod } from './create-occurrence.method';
 export { setOccurrencePeriodMethod } from './set-occurrence-period.method';
 export { setOccurrencePointMethod } from './set-occurrence-point.method';
