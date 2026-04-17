@@ -3,6 +3,8 @@ import {
   Post,
   Body,
   UseInterceptors,
+  HttpException,
+  HttpStatus,
 } from "@nestjs/common";
 import {
   ApiTags,
@@ -28,6 +30,11 @@ export class MethodController {
   @ApiBody({ type: InvokeMethodDto })
   @ApiResponse({ status: 200, description: "Method invoked successfully" })
   @ApiResponse({ status: 401, description: "Unauthorized" })
+  @ApiResponse({
+    status: 422,
+    description:
+      "Method invocation failed (bad params, unknown method, interpreter error). Response body carries the interpreter error message.",
+  })
   @UseInterceptors(CollectionScopeInterceptor)
   async invokeMethod(
     @User() user: AuthenticatedRequest["user"],
@@ -35,13 +42,27 @@ export class MethodController {
   ) {
     const visibleCollections = user?.visibleCollections || [];
     const defaultCollectionId = user?.defaultCollectionId ?? null;
-    return this.methodService.invokeMethod(
-      body.entityUid,
-      body.methodName,
-      body.params ?? {},
-      visibleCollections,
-      defaultCollectionId,
-      body.collectionUid,
-    );
+    try {
+      return await this.methodService.invokeMethod(
+        body.entityUid,
+        body.methodName,
+        body.params ?? {},
+        visibleCollections,
+        defaultCollectionId,
+        body.collectionUid,
+      );
+    } catch (error) {
+      if (error instanceof HttpException) throw error;
+      const message = error instanceof Error ? error.message : String(error);
+      throw new HttpException(
+        {
+          statusCode: HttpStatus.UNPROCESSABLE_ENTITY,
+          message,
+          entityUid: body.entityUid,
+          methodName: body.methodName,
+        },
+        HttpStatus.UNPROCESSABLE_ENTITY,
+      );
+    }
   }
 }

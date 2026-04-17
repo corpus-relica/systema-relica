@@ -276,6 +276,20 @@ describe('transitionState method definition', () => {
   });
 });
 
+describe('transitionState — param name contract (regression for #710)', () => {
+  const method = transitionStateMethod;
+
+  it('exposes toStateUid (existing state entity UID), not toStateKindUid', () => {
+    const toStateUid = method.params.find((p) => p.name === 'toStateUid');
+    expect(toStateUid).toBeDefined();
+    expect(toStateUid!.required).toBe(true);
+    expect(toStateUid!.type).toBe('number');
+
+    const toStateKindUid = method.params.find((p) => p.name === 'toStateKindUid');
+    expect(toStateKindUid).toBeUndefined();
+  });
+});
+
 describe('exitState method definition', () => {
   const method = exitStateMethod;
 

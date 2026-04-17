@@ -12,6 +12,20 @@ const IS_CAUSE_OF_BEGIN_OF_REL = 4671;
  * transitionState — wire the three-fact state-transition bundle from this
  * state to a successor state, caused by an occurrence.
  *
+ * IMPORTANT: $toStateUid must be the UID of an EXISTING State entity — not a
+ * State-kind UID. This method only wires structural facts; it does not create
+ * the target state. To transition to a freshly created state, call enterState
+ * first and pass its returnUids[0] as $toStateUid:
+ *
+ *   const { returnUids } = await invokeMethod(poUid, 'enterState', {
+ *     stateKindUid: closedKindUid,
+ *   });
+ *   await invokeMethod(fromStateUid, 'transitionState', {
+ *     toStateUid: returnUids[0],
+ *     viaOccurrenceUid,
+ *     atMs,
+ *   });
+ *
  * Produces 3 structural facts always:
  *   1. $fromState > 1199 > $toState       (is changed into / succeeded by)
  *   2. $viaOccurrence > 4672 > $fromState (is cause of end of)
