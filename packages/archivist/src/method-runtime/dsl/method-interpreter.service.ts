@@ -645,7 +645,10 @@ export class MethodInterpreterService {
       }
     }
 
-    // Resolve query bindings (must run after scalar refs are resolved)
+    // Resolve query bindings (must run after scalar refs are resolved).
+    // Ordering matters: a later query may reference a prior query's result
+    // by name (fan-out multi-hop traversal — #694). We pass queryResults so
+    // executeQueryBinding can look up prior-result uid collections.
     for (const binding of bindings) {
       if (binding.type === 'query') {
         const items = await this.executeQueryBinding(
@@ -653,6 +656,7 @@ export class MethodInterpreterService {
           ctx,
           refs,
           params,
+          queryResults,
         );
         queryResults.set(binding.name, items);
 
@@ -677,6 +681,13 @@ export class MethodInterpreterService {
    * Execute a query binding against the facts table.
    * Supports wildcard queries on either side as well as fully bound two-ref queries.
    *
+   * Ref resolution for lh/rh (non-wildcard):
+   *   1. Scalar refs (`let $x = $uid.$name`) resolve to a single-element uid set.
+   *   2. Prior query results (another `query:` binding earlier in the method)
+   *      resolve to the set of result uids — enables multi-hop fan-out
+   *      (#694: getPeriod, getPoint). Empty source → empty downstream result.
+   *   3. Params / context vars resolve to a single-element uid set.
+   *
    * Returns an array of QueryResultItems — one per matching fact.
    * The `uid` is the entity on the wildcard side, or the rh side for fully bound queries;
    * `factUid` is the fact UID.
@@ -690,6 +701,7 @@ export class MethodInterpreterService {
     ctx: MethodContext,
     refs: Map<string, ResolvedRef>,
     params: Record<string, unknown>,
+    queryResults: Map<string, QueryResultItem[]>,
   ): Promise<QueryResultItem[]> {
     const { lh, rh } = binding.pattern;
     const relUid = this.resolveRelUid(binding.pattern.relUid, ctx);
@@ -697,10 +709,16 @@ export class MethodInterpreterService {
     const rhIsWild = rh === '*';
     const isFullyBound = !lhIsWild && !rhIsWild;
 
-    const resolveQueryUid = (refName: string): number => {
+    const resolveQueryUids = (refName: string): number[] => {
       const refEntry = refs.get(refName);
       if (refEntry) {
-        return refEntry.uid;
+        return [refEntry.uid];
+      }
+
+      const qr = queryResults.get(refName);
+      if (qr !== undefined) {
+        // Prior query result — fan out over its uids. May be empty.
+        return qr.map((item) => item.uid);
       }
 
       const resolved = this.resolveVar(refName, params, ctx);
@@ -710,37 +728,41 @@ export class MethodInterpreterService {
         );
       }
 
-      return resolved;
+      return [resolved];
     };
 
     let sql: string;
     let queryParams: any[];
 
     if (isFullyBound) {
-      const lhUid = resolveQueryUid(lh);
-      const rhUid = resolveQueryUid(rh);
+      const lhUids = resolveQueryUids(lh);
+      const rhUids = resolveQueryUids(rh);
+      if (lhUids.length === 0 || rhUids.length === 0) return [];
+
       const collectionClause =
         ctx.visibleCollections.length > 0
           ? 'AND (collection_uid = ANY($4::bigint[]) OR collection_uid IS NULL)'
           : '';
 
-      queryParams = [lhUid, relUid, rhUid];
+      queryParams = [lhUids, relUid, rhUids];
       if (ctx.visibleCollections.length > 0) {
         queryParams.push(ctx.visibleCollections);
       }
 
       sql = `SELECT fact_uid, lh_object_uid, lh_object_name, rh_object_uid, rh_object_name
         FROM facts
-        WHERE lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3 ${collectionClause}`;
+        WHERE lh_object_uid = ANY($1::bigint[]) AND rel_type_uid = $2 AND rh_object_uid = ANY($3::bigint[]) ${collectionClause}`;
     } else {
       const fixedRef = lhIsWild ? rh : lh;
-      const fixedUid = resolveQueryUid(fixedRef);
+      const fixedUids = resolveQueryUids(fixedRef);
+      if (fixedUids.length === 0) return [];
+
       const collectionClause =
         ctx.visibleCollections.length > 0
           ? 'AND (collection_uid = ANY($3::bigint[]) OR collection_uid IS NULL)'
           : '';
 
-      queryParams = [fixedUid, relUid];
+      queryParams = [fixedUids, relUid];
       if (ctx.visibleCollections.length > 0) {
         queryParams.push(ctx.visibleCollections);
       }
@@ -748,7 +770,7 @@ export class MethodInterpreterService {
       const whereField = lhIsWild ? 'rh_object_uid' : 'lh_object_uid';
       sql = `SELECT fact_uid, lh_object_uid, lh_object_name, rh_object_uid, rh_object_name
         FROM facts
-        WHERE ${whereField} = $1 AND rel_type_uid = $2 ${collectionClause}`;
+        WHERE ${whereField} = ANY($1::bigint[]) AND rel_type_uid = $2 ${collectionClause}`;
     }
 
     const rows = await ctx.graphService.execQuery(sql, queryParams);

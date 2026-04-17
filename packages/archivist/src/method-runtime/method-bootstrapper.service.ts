@@ -47,6 +47,18 @@ import {
   getKindMethod,
   getSupertypesMethod,
   getSubtypesMethod,
+  getStatesMethod,
+  getOccurrencesForMethod,
+  getStateOccupantMethod,
+  getTransitionSuccessorsMethod,
+  getTransitionPredecessorsMethod,
+  getCausesMethod,
+  getEffectsMethod,
+  getSuccessorOccurrencesMethod,
+  getPredecessorOccurrencesMethod,
+  getInvolvementsMethod,
+  getPeriodMethod,
+  getPointMethod,
 } from './methods';
 
 /** State quintessential root UID — for dual-registration of aspect methods (#689). */
@@ -169,6 +181,23 @@ export class MethodBootstrapper implements OnModuleInit {
     this.registry.register(getKindMethod);
     this.registry.register(getSupertypesMethod);
     this.registry.register(getSubtypesMethod);
+
+    // Temporal / causal read methods (#694)
+    // Physical Object side
+    this.registry.register(getStatesMethod);
+    this.registry.register(getOccurrencesForMethod);
+    // State side — cause/effect single-mount reaches Occurrence via supertype walk (#693 pattern)
+    this.registry.register(getStateOccupantMethod);
+    this.registry.register(getTransitionSuccessorsMethod);
+    this.registry.register(getTransitionPredecessorsMethod);
+    this.registry.register(getCausesMethod);
+    this.registry.register(getEffectsMethod);
+    // Occurrence side
+    this.registry.register(getSuccessorOccurrencesMethod);
+    this.registry.register(getPredecessorOccurrencesMethod);
+    this.registry.register(getInvolvementsMethod);
+    this.registry.register(getPeriodMethod);
+    this.registry.register(getPointMethod);
 
     this.logger.log('Method registration complete');
   }

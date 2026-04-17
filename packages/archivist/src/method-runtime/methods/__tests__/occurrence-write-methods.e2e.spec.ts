@@ -475,7 +475,7 @@ describe('Atomic occurrence write methods — E2E (#690)', () => {
   });
 
   describe('setOccurrencePoint', () => {
-    it('wires a 7-fact degenerate-period anchor (begin and end coincide)', async () => {
+    it('wires a 4-fact direct-point anchor via 4800 (location in time)', async () => {
       if (!servicesReady) return;
 
       const name = uniqueName('InstantMeeting');
@@ -504,61 +504,50 @@ describe('Atomic occurrence write methods — E2E (#690)', () => {
       );
       const pointRaw = unwrap(pointRes);
 
-      // createdFacts = 7: 5 direct fact steps (1726, 5025, 1384, 1281, 4872)
-      // + 2 nested invoke: create classifications (period, point)
-      expect(pointRaw.createdFacts).toHaveLength(7);
+      // createdFacts = 4: 3 direct fact steps (1726 qualification, 5025 scale-value, 4800 location-in-time)
+      // + 1 nested invoke: create classification (point)
+      expect(pointRaw.createdFacts).toHaveLength(4);
       createdFactUids.push(...pointRaw.createdFacts);
 
-      // Find the period via the occurred-during fact
-      const duringRows = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = 4872',
+      // Occurrence → point (4800)
+      const locationRows = await queryFacts(
+        'lh_object_uid = $1 AND rel_type_uid = 4800',
         [occurrenceUid],
       );
-      expect(duringRows).toHaveLength(1);
-      const periodUid = Number(duringRows[0].rh_object_uid);
-      createdEntityUids.push(periodUid);
+      expect(locationRows).toHaveLength(1);
+      const pointUid = Number(locationRows[0].rh_object_uid);
+      createdEntityUids.push(pointUid);
 
-      // Degenerate invariant: 1384 (begin) and 1281 (end) rh_object_uid must be IDENTICAL
-      const beginRows = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = 1384',
-        [periodUid],
-      );
-      const endRows = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = 1281',
-        [periodUid],
-      );
-      expect(beginRows).toHaveLength(1);
-      expect(endRows).toHaveLength(1);
-      const beginPoint = Number(beginRows[0].rh_object_uid);
-      const endPoint = Number(endRows[0].rh_object_uid);
-      expect(beginPoint).toBe(endPoint);
-      createdEntityUids.push(beginPoint);
+      // Point is classified as point-in-time (550023)
+      const pointClassRow = await findClassificationFactByEntity(pointUid);
+      expect(pointClassRow).toBeDefined();
+      expect(Number(pointClassRow.rh_object_uid)).toBe(POINT_IN_TIME_UID);
 
-      // The shared point has a scale-value matching atMs
+      // Point has scale-value matching atMs
       const scaleVal = await queryFacts(
         'lh_object_uid = $1 AND rel_type_uid = 5025',
-        [beginPoint],
+        [pointUid],
       );
       expect(scaleVal).toHaveLength(1);
       expect(scaleVal[0].rh_object_name).toBe(String(atMs));
-      createdEntityUids.push(Number(scaleVal[0].rh_object_uid));
+      const valueUid = Number(scaleVal[0].rh_object_uid);
+      createdEntityUids.push(valueUid);
 
-      // Total degenerate-period facts in DB: 7
-      // (occurrence classification + 4872 + period classification + 1384 + 1281 +
-      //  point classification + 5025 + 1726 = 8; but one point's classification is
-      //  shared — so 7 in the chain walker result if it dedupes on fact_uid)
-      const chainFacts = await collectPeriodChainFacts(occurrenceUid);
-      const uniqueFactUids = new Set(chainFacts.map((f) => Number(f.fact_uid)));
-      // Expect exactly 8 unique facts:
-      //   1 occurrence classification
-      //   1 occurrence → period (4872)
-      //   1 period classification (nested)
-      //   1 period → point (1384)
-      //   1 period → point (1281) — different fact_uid, same rh
-      //   1 point classification (nested)
-      //   1 point → value (5025)
-      //   1 value → timeUnit (1726)
-      expect(uniqueFactUids.size).toBe(8);
+      // Value is qualified as time-unit (1726)
+      const qual = await queryFacts(
+        'lh_object_uid = $1 AND rel_type_uid = 1726',
+        [valueUid],
+      );
+      expect(qual).toHaveLength(1);
+      expect(Number(qual[0].rh_object_uid)).toBe(TIME_IN_MS_UID);
+
+      // Confirm no 4872 (period), 1384 (begin), or 1281 (end) facts exist for this occurrence —
+      // the direct-point model intentionally avoids period indirection.
+      const periodRows = await queryFacts(
+        'lh_object_uid = $1 AND rel_type_uid IN (4872, 1384, 1281)',
+        [occurrenceUid],
+      );
+      expect(periodRows).toHaveLength(0);
     }, 30000);
   });
 

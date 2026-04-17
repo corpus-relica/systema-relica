@@ -1145,8 +1145,8 @@ $ref > 1225 > $missing
       // Verify the SQL was called with correct params
       const execCall = (mockCtx.graphService.execQuery as jest.Mock).mock
         .calls[0];
-      expect(execCall[0]).toContain('lh_object_uid = $1');
-      expect(execCall[1][0]).toBe(100001); // entityUid from context
+      expect(execCall[0]).toContain('lh_object_uid = ANY($1::bigint[])');
+      expect(execCall[1][0]).toEqual([100001]); // entityUid from context, wrapped in uid set
       expect(execCall[1][1]).toBe(1260); // relUid
     });
 
@@ -1174,7 +1174,7 @@ $ref > 1225 > $missing
       // Verify the SQL uses rh_object_uid for lh-wildcard queries
       const execCall = (mockCtx.graphService.execQuery as jest.Mock).mock
         .calls[0];
-      expect(execCall[0]).toContain('rh_object_uid = $1');
+      expect(execCall[0]).toContain('rh_object_uid = ANY($1::bigint[])');
     });
 
     it('should execute a query with both sides fixed and bind results', async () => {
@@ -1201,10 +1201,10 @@ $ref > 1225 > $missing
 
       const execCall = (mockCtx.graphService.execQuery as jest.Mock).mock
         .calls[0];
-      expect(execCall[0]).toContain('lh_object_uid = $1');
+      expect(execCall[0]).toContain('lh_object_uid = ANY($1::bigint[])');
       expect(execCall[0]).toContain('rel_type_uid = $2');
-      expect(execCall[0]).toContain('rh_object_uid = $3');
-      expect(execCall[1]).toEqual([100001, 5138, 200001]);
+      expect(execCall[0]).toContain('rh_object_uid = ANY($3::bigint[])');
+      expect(execCall[1]).toEqual([[100001], 5138, [200001]]);
     });
 
     it('should bind empty array when query returns no rows', async () => {
@@ -1250,7 +1250,7 @@ $ref > 1225 > $missing
       // Verify the fixed UID came from the resolved ref (100001)
       const execCall = (mockCtx.graphService.execQuery as jest.Mock).mock
         .calls[0];
-      expect(execCall[1][0]).toBe(100001);
+      expect(execCall[1][0]).toEqual([100001]);
     });
 
     it('should apply collection scoping in query SQL', async () => {
@@ -1280,7 +1280,7 @@ $ref > 1225 > $missing
       const execCall = (mockCtx.graphService.execQuery as jest.Mock).mock
         .calls[0];
       expect(execCall[0]).toContain('collection_uid');
-      expect(execCall[1]).toEqual([100001, 5138, 200001, [999, 888]]);
+      expect(execCall[1]).toEqual([[100001], 5138, [200001], [999, 888]]);
     });
 
     it('should omit collection scoping when visibleCollections is empty', async () => {
@@ -1359,6 +1359,92 @@ $ref > 1225 > $missing
       const locations = (result.queryResults as any)['$locations'];
       expect(aspects).toHaveLength(1);
       expect(locations).toHaveLength(2);
+    });
+  });
+
+  describe('query fan-out over prior query results (#694)', () => {
+    it('fans out over prior query result uids as lh (multi-hop traversal)', async () => {
+      const firstHopRows = [
+        { fact_uid: 8101, lh_object_uid: 100001, lh_object_name: 'E', rh_object_uid: 777, rh_object_name: 'Period 1' },
+        { fact_uid: 8102, lh_object_uid: 100001, lh_object_name: 'E', rh_object_uid: 888, rh_object_name: 'Period 2' },
+      ];
+      const secondHopRows = [
+        { fact_uid: 8201, lh_object_uid: 777, lh_object_name: 'Period 1', rh_object_uid: 101, rh_object_name: 'Point A' },
+        { fact_uid: 8202, lh_object_uid: 888, lh_object_name: 'Period 2', rh_object_uid: 102, rh_object_name: 'Point B' },
+      ];
+      (mockCtx.graphService.execQuery as jest.Mock)
+        .mockResolvedValueOnce(firstHopRows)
+        .mockResolvedValueOnce(secondHopRows);
+
+      const definition = [
+        'let $periods = query: $entityUid > 4800 > *',
+        'let $starts = query: $periods > 1384 > *',
+        'deprecate: $dummyFact',
+      ].join('\n');
+      mockCtx.params = { dummyFact: 99999 };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      const periods = (result.queryResults as any)['$periods'];
+      const starts = (result.queryResults as any)['$starts'];
+      expect(periods).toHaveLength(2);
+      expect(starts).toHaveLength(2);
+      expect(starts.map((s: any) => s.uid).sort()).toEqual([101, 102]);
+
+      // Second hop should have been called with the uid set from the first hop.
+      const secondHopCall = (mockCtx.graphService.execQuery as jest.Mock).mock.calls[1];
+      expect(secondHopCall[0]).toContain('lh_object_uid = ANY($1::bigint[])');
+      expect(secondHopCall[1][0]).toEqual([777, 888]);
+    });
+
+    it('short-circuits to empty when prior query result is empty', async () => {
+      // First query returns no rows — downstream should not execute at all.
+      (mockCtx.graphService.execQuery as jest.Mock).mockResolvedValueOnce([]);
+
+      const definition = [
+        'let $periods = query: $entityUid > 4800 > *',
+        'let $starts = query: $periods > 1384 > *',
+        'deprecate: $dummyFact',
+      ].join('\n');
+      mockCtx.params = { dummyFact: 99999 };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      const periods = (result.queryResults as any)['$periods'];
+      const starts = (result.queryResults as any)['$starts'];
+      expect(periods).toEqual([]);
+      expect(starts).toEqual([]);
+
+      // Only the first query ran — no second call to execQuery for the downstream hop.
+      expect((mockCtx.graphService.execQuery as jest.Mock).mock.calls).toHaveLength(1);
+    });
+
+    it('degrades to scalar behavior when prior query result has exactly one uid', async () => {
+      const firstHopRows = [
+        { fact_uid: 8301, lh_object_uid: 100001, lh_object_name: 'E', rh_object_uid: 555, rh_object_name: 'Solo Period' },
+      ];
+      const secondHopRows = [
+        { fact_uid: 8401, lh_object_uid: 555, lh_object_name: 'Solo Period', rh_object_uid: 99, rh_object_name: 'Point' },
+      ];
+      (mockCtx.graphService.execQuery as jest.Mock)
+        .mockResolvedValueOnce(firstHopRows)
+        .mockResolvedValueOnce(secondHopRows);
+
+      const definition = [
+        'let $periods = query: $entityUid > 4800 > *',
+        'let $starts = query: $periods > 1384 > *',
+        'deprecate: $dummyFact',
+      ].join('\n');
+      mockCtx.params = { dummyFact: 99999 };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      const starts = (result.queryResults as any)['$starts'];
+      expect(starts).toHaveLength(1);
+      expect(starts[0].uid).toBe(99);
+
+      const secondHopCall = (mockCtx.graphService.execQuery as jest.Mock).mock.calls[1];
+      expect(secondHopCall[1][0]).toEqual([555]);
     });
   });
 

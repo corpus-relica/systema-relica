@@ -24,6 +24,31 @@ const STATE_LIFECYCLE_METHOD_NAMES = ['transitionState', 'exitState'];
 /** Causal write methods registered only on State (#693). */
 const CAUSAL_METHOD_NAMES = ['relateCause', 'unrelateCause'];
 
+/** Temporal/causal read methods mounted on State only (#694).
+ *  Reach Occurrence via supertype walk — see #693 single-mount precedent. */
+const STATE_SIDE_TEMPORAL_READ_METHOD_NAMES = [
+  'getStateOccupant',
+  'getTransitionSuccessors',
+  'getTransitionPredecessors',
+  'getCauses',
+  'getEffects',
+];
+
+/** Temporal read methods mounted on Physical Object (#694). */
+const PO_SIDE_TEMPORAL_READ_METHOD_NAMES = [
+  'getStates',
+  'getOccurrencesFor',
+];
+
+/** Temporal read methods mounted on Occurrence (#694). */
+const OCC_SIDE_TEMPORAL_READ_METHOD_NAMES = [
+  'getSuccessorOccurrences',
+  'getPredecessorOccurrences',
+  'getInvolvements',
+  'getPeriod',
+  'getPoint',
+];
+
 const NON_ASPECT_METHOD_NAMES_NOT_ON_STATE = [
   'connect',
   'createKind',
@@ -83,7 +108,7 @@ describe('MethodBootstrapper', () => {
       },
     );
 
-    it('aspect methods + occurrence-write helpers + state lifecycle methods + causal methods are registered on State', () => {
+    it('aspect methods + occurrence-write helpers + state lifecycle + causal + temporal-reads are registered on State', () => {
       const stateMethods = registry.listForKind(STATE_UID);
       const stateMethodNames = stateMethods.map((m) => m.name).sort();
       expect(stateMethodNames).toEqual(
@@ -92,6 +117,7 @@ describe('MethodBootstrapper', () => {
           ...OCCURRENCE_BEGIN_END_METHOD_NAMES,
           ...STATE_LIFECYCLE_METHOD_NAMES,
           ...CAUSAL_METHOD_NAMES,
+          ...STATE_SIDE_TEMPORAL_READ_METHOD_NAMES,
         ].sort(),
       );
     });
@@ -178,6 +204,58 @@ describe('MethodBootstrapper', () => {
         expect(onState!.name).toBe(onOccurrence!.name);
         expect(onState!.kindUid).toBe(STATE_UID);
         expect(onOccurrence!.kindUid).toBe(OCCURRENCE_UID);
+      },
+    );
+  });
+
+  describe('temporal/causal read methods registered on correct kinds (#694)', () => {
+    it.each(PO_SIDE_TEMPORAL_READ_METHOD_NAMES)(
+      '%s is registered on Physical Object (730044)',
+      (name) => {
+        expect(registry.lookup(PHYSICAL_OBJECT_UID, name)).toBeDefined();
+      },
+    );
+
+    it.each(PO_SIDE_TEMPORAL_READ_METHOD_NAMES)(
+      '%s is NOT registered on State (790123)',
+      (name) => {
+        expect(registry.lookup(STATE_UID, name)).toBeUndefined();
+      },
+    );
+
+    it.each(STATE_SIDE_TEMPORAL_READ_METHOD_NAMES)(
+      '%s is registered on State (790123)',
+      (name) => {
+        expect(registry.lookup(STATE_UID, name)).toBeDefined();
+      },
+    );
+
+    it.each(STATE_SIDE_TEMPORAL_READ_METHOD_NAMES)(
+      '%s is NOT registered on Occurrence (193671) — reached via supertype walk',
+      (name) => {
+        expect(registry.lookup(OCCURRENCE_UID, name)).toBeUndefined();
+      },
+    );
+
+    it.each(STATE_SIDE_TEMPORAL_READ_METHOD_NAMES)(
+      '%s is NOT registered on Physical Object (730044)',
+      (name) => {
+        expect(registry.lookup(PHYSICAL_OBJECT_UID, name)).toBeUndefined();
+      },
+    );
+
+    it.each(OCC_SIDE_TEMPORAL_READ_METHOD_NAMES)(
+      '%s is registered on Occurrence (193671)',
+      (name) => {
+        expect(registry.lookup(OCCURRENCE_UID, name)).toBeDefined();
+      },
+    );
+
+    it.each(OCC_SIDE_TEMPORAL_READ_METHOD_NAMES)(
+      '%s is NOT registered on Physical Object or State',
+      (name) => {
+        expect(registry.lookup(PHYSICAL_OBJECT_UID, name)).toBeUndefined();
+        expect(registry.lookup(STATE_UID, name)).toBeUndefined();
       },
     );
   });

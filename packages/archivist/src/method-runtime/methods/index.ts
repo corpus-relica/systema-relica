@@ -42,3 +42,17 @@ export { getEntityMethod } from './get-entity.method';
 export { getKindMethod } from './get-kind.method';
 export { getSupertypesMethod } from './get-supertypes.method';
 export { getSubtypesMethod } from './get-subtypes.method';
+
+// Temporal / causal read methods (#694)
+export { getStatesMethod } from './get-states.method';
+export { getOccurrencesForMethod } from './get-occurrences-for.method';
+export { getStateOccupantMethod } from './get-state-occupant.method';
+export { getTransitionSuccessorsMethod } from './get-transition-successors.method';
+export { getTransitionPredecessorsMethod } from './get-transition-predecessors.method';
+export { getCausesMethod } from './get-causes.method';
+export { getEffectsMethod } from './get-effects.method';
+export { getSuccessorOccurrencesMethod } from './get-successor-occurrences.method';
+export { getPredecessorOccurrencesMethod } from './get-predecessor-occurrences.method';
+export { getInvolvementsMethod } from './get-involvements.method';
+export { getPeriodMethod } from './get-period.method';
+export { getPointMethod } from './get-point.method';

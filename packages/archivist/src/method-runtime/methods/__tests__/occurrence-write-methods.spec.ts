@@ -170,46 +170,42 @@ describe('setOccurrencePoint method definition', () => {
       expect(dsl).toBeDefined();
     });
 
-    it('has exactly 2 invoke steps (to `create` for period + single point)', () => {
+    it('has exactly 1 invoke step (to `create` for single point)', () => {
       const callSteps = dsl.steps.filter(
         (s) => s.type === 'call',
       ) as DSLCallStep[];
-      expect(callSteps).toHaveLength(2);
-      expect(callSteps.every((s) => s.methodName === 'create')).toBe(true);
-      expect(callSteps[0].targetRef).toBe('$periodInTimeKind');
-      expect(callSteps[0].varName).toBe('$period');
-      expect(callSteps[1].targetRef).toBe('$pointInTimeKind');
-      expect(callSteps[1].varName).toBe('$point');
+      expect(callSteps).toHaveLength(1);
+      expect(callSteps[0].methodName).toBe('create');
+      expect(callSteps[0].targetRef).toBe('$pointInTimeKind');
+      expect(callSteps[0].varName).toBe('$point');
     });
 
-    it('has 2 str bindings for computed period/point names', () => {
+    it('has 1 str binding for computed point name', () => {
       const strBindings = dsl.bindings.filter((b) => b.type === 'str');
-      expect(strBindings).toHaveLength(2);
+      expect(strBindings).toHaveLength(1);
     });
 
-    it('has 5 raw fact steps — degenerate period (begin and end both point to $point)', () => {
+    it('has 3 raw fact steps — direct occurrence-to-point (4800) + scale value + qualification', () => {
       const factSteps = dsl.steps.filter((s) => s.type === 'fact') as DSLFactStep[];
-      expect(factSteps).toHaveLength(5);
+      expect(factSteps).toHaveLength(3);
       const relUids = factSteps.map((f) => f.relUid).sort();
-      // 1726 (scale qualification), 5025 (scale value), 1384 (begin), 1281 (end), 4872 (occurred during)
-      expect(relUids).toEqual([1281, 1384, 1726, 4872, 5025]);
+      // 1726 (scale qualification), 4800 (location in time), 5025 (scale value)
+      expect(relUids).toEqual([1726, 4800, 5025]);
 
-      const beginStep = factSteps.find((f) => f.relUid === 1384)!;
-      const endStep = factSteps.find((f) => f.relUid === 1281)!;
-      // Degenerate: both 1384 and 1281 facts have the same rh reference ($point)
-      expect(beginStep.rhRef).toBe('$point');
-      expect(endStep.rhRef).toBe('$point');
+      const locationStep = factSteps.find((f) => f.relUid === 4800)!;
+      expect(locationStep.lhRef).toBe('$entityRef');
+      expect(locationStep.rhRef).toBe('$point');
     });
 
-    it('returns $period', () => {
+    it('returns $point', () => {
       const returnStep = dsl.steps.find(
         (s) => s.type === 'return',
       ) as DSLReturnStep;
-      expect(returnStep.refs).toEqual(['$period']);
+      expect(returnStep.refs).toEqual(['$point']);
     });
 
-    it('total step count: 2 invoke + 5 facts + 1 return = 8', () => {
-      expect(dsl.steps).toHaveLength(8);
+    it('total step count: 1 invoke + 3 facts + 1 return = 5', () => {
+      expect(dsl.steps).toHaveLength(5);
     });
   });
 });
