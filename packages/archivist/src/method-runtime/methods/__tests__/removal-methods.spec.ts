@@ -68,16 +68,33 @@ describe('Removal method definitions', () => {
       expect(removeFromLocationMethod.description).toBeTruthy();
     });
 
-    it('should parse to a destructured query binding and for_each deprecate flow', () => {
+    it('should parse to ref bindings + destructured query + for_each deprecate flow', () => {
       const dsl = parseMethodDSL(removeFromLocationMethod.definition);
 
-      expect(dsl.bindings).toHaveLength(1);
+      // Two ref bindings ($entityRef from ambient $entityUid/$entityName,
+      // $locationRef from the $locationUid param) plus the destructured query binding.
+      expect(dsl.bindings).toHaveLength(3);
       expect(dsl.steps).toHaveLength(1);
 
-      const binding = dsl.bindings[0] as DSLQueryBinding;
-      expect(binding.type).toBe('query');
-      expect(binding.destructuredNames).toEqual(['$facts', '$entities']);
-      expect(binding.pattern).toEqual({ lh: '$entity', relUid: 5138, rh: '$locationUid' });
+      const refBindings = dsl.bindings.filter((b) => b.type === 'ref');
+      expect(refBindings).toHaveLength(2);
+
+      const entityRef = refBindings.find((b) => b.name === '$entityRef')! as any;
+      expect(entityRef.uidVar).toBe('$entityUid');
+      expect(entityRef.nameVar).toBe('$entityName');
+
+      const locationRef = refBindings.find((b) => b.name === '$locationRef')! as any;
+      expect(locationRef.uidVar).toBe('$locationUid');
+      expect(locationRef.nameVar).toBe('$locationName');
+
+      const queryBinding = dsl.bindings.find((b) => b.type === 'query') as DSLQueryBinding;
+      expect(queryBinding).toBeDefined();
+      expect(queryBinding.destructuredNames).toEqual(['$facts', '$entities']);
+      expect(queryBinding.pattern).toEqual({
+        lh: '$entityRef',
+        relUid: 5138,
+        rh: '$locationRef',
+      });
 
       const step = dsl.steps[0] as DSLForEachStep;
       expect(step.type).toBe('for_each');

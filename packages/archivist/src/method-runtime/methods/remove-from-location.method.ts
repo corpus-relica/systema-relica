@@ -17,7 +17,9 @@ export const removeFromLocationMethod: MethodDefinition = {
   ],
   description: 'Remove a specific location relation (5138) between this entity and the given location',
   definition: `
-let [$facts, $entities] = query: $entity > 5138 > $locationUid
+let $entityRef = $entityUid.$entityName
+let $locationRef = $locationUid.$locationName
+let [$facts, $entities] = query: $entityRef > 5138 > $locationRef
 for_each $f, $e in $facts, $entities:
   deprecate: $f
 `.trim(),

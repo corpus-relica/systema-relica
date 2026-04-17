@@ -6,6 +6,7 @@ import { MethodContext } from '../../method-runtime.types';
 import { disconnectMethod } from '../disconnect.method';
 import { removePartMethod } from '../remove-part.method';
 import { takeOutMethod } from '../take-out.method';
+import { removeFromLocationMethod } from '../remove-from-location.method';
 // Note: removeParticipant E2E moved to involvement-methods.e2e.spec.ts at #691 —
 // its signature changed from (factUid) to (participantUid) and it now dispatches
 // via invoke: to removeInvolvement.
@@ -287,6 +288,64 @@ describe('Removal methods — E2E', () => {
       });
     },
   );
+
+  // =====================================================================
+  // removeFromLocation — query-based removal (takes locationUid, not factUid)
+  // =====================================================================
+
+  const LOCATION_REL = 5138;
+
+  describe('removeFromLocation', () => {
+    it('should deprecate the seeded 5138 fact between the entity and the given location', async () => {
+      if (!servicesReady) return;
+
+      const entityUid = instanceUid;
+      const locationUid = instanceUid; // reuse as target — query matches same-UID rows too
+
+      const factUid = await seedFact(
+        entityUid,
+        'e2e_rfl_entity',
+        LOCATION_REL,
+        'is located in',
+        locationUid,
+        'e2e_rfl_location',
+      );
+
+      // Fact present before
+      const before = await queryFact(factUid);
+      expect(before).not.toBeNull();
+
+      // Invoke — locationUid is the param, entityUid is ambient on context
+      const ctx = buildContext(entityUid, PHYSICAL_OBJECT_UID, { locationUid });
+      const result = await interpreter.execute(
+        removeFromLocationMethod.definition,
+        ctx,
+      );
+
+      expect(result.deletedFacts).toBeDefined();
+      expect(result.deletedFacts.map(Number)).toContain(factUid);
+
+      // Fact gone from Postgres after deprecation (deleteFact physically removes the row)
+      const after = await queryFact(factUid);
+      expect(after).toBeNull();
+    });
+
+    it('should be a no-op when no matching 5138 fact exists', async () => {
+      if (!servicesReady) return;
+
+      // Use an arbitrary locationUid for which no fact has been seeded
+      const locationUid = 9999999998;
+      const ctx = buildContext(instanceUid, PHYSICAL_OBJECT_UID, { locationUid });
+
+      const result = await interpreter.execute(
+        removeFromLocationMethod.definition,
+        ctx,
+      );
+
+      // for_each over an empty $facts set — no deletions, no error
+      expect(result.deletedFacts ?? []).toEqual([]);
+    });
+  });
 
   // =====================================================================
   // Invalid fact UID — error handling
