@@ -279,3 +279,7 @@ For detailed troubleshooting, see service-specific AODF documentation.
 ## Escapement Settings
 
 - **context-path**: ../systema-relica-ctx
+
+## Project Context
+
+@../systema-relica-ctx/PROJECT_LORE.md
