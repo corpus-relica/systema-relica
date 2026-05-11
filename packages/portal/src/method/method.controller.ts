@@ -1,7 +1,10 @@
 import {
   Controller,
+  Get,
   Post,
   Body,
+  Param,
+  ParseIntPipe,
   UseInterceptors,
   HttpException,
   HttpStatus,
@@ -23,6 +26,35 @@ import { AuthenticatedRequest } from "../shared/middleware/auth.middleware";
 @Controller("method")
 export class MethodController {
   constructor(private readonly methodService: MethodService) {}
+
+  @Get("list/:uid")
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary:
+      "List all methods available on an entity, including inherited methods",
+  })
+  @ApiResponse({ status: 200, description: "Method list returned successfully" })
+  @ApiResponse({ status: 401, description: "Unauthorized" })
+  @UseInterceptors(CollectionScopeInterceptor)
+  async listMethods(
+    @User() user: AuthenticatedRequest["user"],
+    @Param("uid", ParseIntPipe) uid: number,
+  ) {
+    const visibleCollections = user?.visibleCollections || [];
+    try {
+      const methods = await this.methodService.listMethods(
+        uid,
+        visibleCollections,
+      );
+      return { success: true, data: { entityUid: uid, methods } };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      throw new HttpException(
+        { statusCode: HttpStatus.UNPROCESSABLE_ENTITY, message, entityUid: uid },
+        HttpStatus.UNPROCESSABLE_ENTITY,
+      );
+    }
+  }
 
   @Post("invoke")
   @ApiBearerAuth()
