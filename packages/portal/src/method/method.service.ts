@@ -7,6 +7,22 @@ export class MethodService {
 
   constructor(private readonly archivistClient: ArchivistSocketClient) {}
 
+  async listMethods(entityUid: number, visibleCollections: number[]) {
+    try {
+      this.logger.debug(`Listing methods for entity ${entityUid}`);
+      return await this.archivistClient.listMethods(
+        entityUid,
+        visibleCollections,
+      );
+    } catch (error) {
+      this.logger.error(
+        `Failed to list methods for entity ${entityUid}:`,
+        error,
+      );
+      throw error;
+    }
+  }
+
   async invokeMethod(
     entityUid: number,
     methodName: string,
