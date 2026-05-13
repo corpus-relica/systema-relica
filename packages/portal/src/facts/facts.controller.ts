@@ -275,6 +275,56 @@ export class FactsController {
     }
   }
 
+  @Get("all-related")
+  @ApiOperation({ summary: "Get all facts related to an entity" })
+  @ApiBearerAuth()
+  @ApiQuery({
+    name: "uid",
+    description: "Entity UID",
+    required: true,
+    type: Number,
+  })
+  @ApiResponse({
+    status: 200,
+    description: "All related facts retrieved successfully",
+  })
+  @UseInterceptors(CollectionScopeInterceptor)
+  async getAllRelated(
+    @User() user: AuthenticatedRequest["user"],
+    @Query("uid") uid: string,
+  ) {
+    try {
+      if (!uid) {
+        throw new BadRequestException("uid parameter is required");
+      }
+
+      const entityUid = parseInt(uid, 10);
+
+      if (isNaN(entityUid)) {
+        throw new BadRequestException("uid must be a valid number");
+      }
+
+      const visibleCollections = user?.visibleCollections || [];
+      const facts = await this.factsService.getAllRelated(
+        entityUid,
+        visibleCollections,
+      );
+
+      return {
+        success: true,
+        facts,
+      };
+    } catch (error) {
+      if (error instanceof BadRequestException) {
+        throw error;
+      }
+      return {
+        success: false,
+        error: error.message || "Failed to retrieve all related facts",
+      };
+    }
+  }
+
   @Post("submit-batch")
   @ApiOperation({
     summary: "Persist a batch of facts",

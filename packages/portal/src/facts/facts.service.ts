@@ -85,4 +85,16 @@ export class FactsService {
       throw error;
     }
   }
+
+  async getAllRelated(uid: number, visibleCollections: number[]) {
+    try {
+      return await this.archivistClient.getAllRelated(uid, visibleCollections);
+    } catch (error) {
+      this.logger.error(
+        `Failed to get all related facts for uid ${uid}:`,
+        error,
+      );
+      throw error;
+    }
+  }
 }
