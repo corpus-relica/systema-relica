@@ -325,6 +325,75 @@ export class FactsController {
     }
   }
 
+  @Get("between")
+  @ApiOperation({
+    summary: "Get facts between two entities",
+    description:
+      "Returns all facts where both uid1 and uid2 appear as subject or object, " +
+      "filtered to the caller's visible collections.",
+  })
+  @ApiBearerAuth()
+  @ApiQuery({
+    name: "uid1",
+    description: "UID of the first entity",
+    required: true,
+    type: Number,
+  })
+  @ApiQuery({
+    name: "uid2",
+    description: "UID of the second entity",
+    required: true,
+    type: Number,
+  })
+  @ApiResponse({
+    status: 200,
+    description: "Facts between the two entities retrieved successfully",
+  })
+  @UseInterceptors(CollectionScopeInterceptor)
+  async getFactsRelatingEntities(
+    @User() user: AuthenticatedRequest["user"],
+    @Query("uid1") uid1: string,
+    @Query("uid2") uid2: string,
+  ) {
+    try {
+      if (!uid1 || !uid2) {
+        throw new BadRequestException(
+          "Both uid1 and uid2 parameters are required",
+        );
+      }
+
+      const uid1Number = parseInt(uid1, 10);
+      const uid2Number = parseInt(uid2, 10);
+
+      if (isNaN(uid1Number)) {
+        throw new BadRequestException("uid1 must be a valid number");
+      }
+      if (isNaN(uid2Number)) {
+        throw new BadRequestException("uid2 must be a valid number");
+      }
+
+      const visibleCollections = user?.visibleCollections || [];
+      const facts = await this.factsService.getFactsRelatingEntities(
+        uid1Number,
+        uid2Number,
+        visibleCollections,
+      );
+
+      return {
+        success: true,
+        facts,
+      };
+    } catch (error) {
+      if (error instanceof BadRequestException) {
+        throw error;
+      }
+      return {
+        success: false,
+        error: error.message || "Failed to retrieve facts between entities",
+      };
+    }
+  }
+
   @Post("submit-batch")
   @ApiOperation({
     summary: "Persist a batch of facts",
