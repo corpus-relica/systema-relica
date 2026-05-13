@@ -33,11 +33,11 @@ export class ArchivistService {
   }
 
   // Port from archivist_api.clj:get-entity-category
-  async getEntityCategory(uid: number): Promise<string> {
+  async getEntityCategory(uid: number, visibleCollections: number[]): Promise<string> {
     this.logger.debug(`Getting entity category for UID: ${uid}`);
 
     try {
-      const response = await this.archivistClient.getEntityCategory(uid);
+      const response = await this.archivistClient.getEntityCategory(uid, visibleCollections);
 
       // Handle response format - extract category from response
       // if (response?.success && response?.data) {

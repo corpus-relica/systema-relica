@@ -58,7 +58,7 @@ export class ModelReader {
 
       // 1. Get entity type and category directly
       const entityType = await this.archivistService.getEntityType(uid);
-      const category = await this.archivistService.getEntityCategory(uid);
+      const category = await this.archivistService.getEntityCategory(uid, visibleCollections);
 
       this.logger.debug(`Entity type: ${entityType}, category: ${category}`);
 

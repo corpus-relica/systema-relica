@@ -24,6 +24,7 @@ export class TypeDetector {
    */
   async detectFromUid(
     uid: number,
+    visibleCollections: number[] = [],
   ): Promise<{ domain: string; entityType: string; category: string }> {
     if (!this.archivistService) {
       throw new Error(
@@ -32,7 +33,7 @@ export class TypeDetector {
     }
 
     const entityType = await this.archivistService.getEntityType(uid);
-    const category = await this.archivistService.getEntityCategory(uid);
+    const category = await this.archivistService.getEntityCategory(uid, visibleCollections);
 
     // Map to domain based on category
     let domain = "unknown";
