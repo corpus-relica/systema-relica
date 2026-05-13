@@ -97,4 +97,24 @@ export class FactsService {
       throw error;
     }
   }
+
+  async getFactsRelatingEntities(
+    uid1: number,
+    uid2: number,
+    visibleCollections: number[],
+  ) {
+    try {
+      return await this.archivistClient.getFactsRelatingEntities(
+        uid1,
+        uid2,
+        visibleCollections,
+      );
+    } catch (error) {
+      this.logger.error(
+        `Failed to get facts relating entities uid1=${uid1}, uid2=${uid2}:`,
+        error,
+      );
+      throw error;
+    }
+  }
 }
