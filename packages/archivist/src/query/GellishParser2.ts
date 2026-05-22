@@ -19,7 +19,7 @@ Gellish {
 
   MetadataLine = "@" key "=" value
 
-  Statement = Entity ">" Entity ">" Entity
+  Statement = "!"? Entity ">" Entity ">" Entity
 
   Entity = PlaceholderEntity | RegularEntity | StringEntity
 
@@ -116,7 +116,7 @@ s.addOperation('interpret', {
     };
   },
 
-  Statement(left, _gt1, relation, _gt2, right) {
+  Statement(negBang, left, _gt1, relation, _gt2, right) {
     const lh: Position = left.interpret();
     const rel: Position = relation.interpret();
     const rh: Position = right.interpret();
@@ -130,6 +130,10 @@ s.addOperation('interpret', {
       rh,
       intention: hasVariable ? 'question' : 'assertion',
     };
+
+    if (negBang.children.length > 0) {
+      atom.negate = true;
+    }
 
     return atom;
   },

@@ -63,7 +63,7 @@ describe('addInvolvement (Occurrence side) method definition', () => {
         (s) => s.type === 'return',
       ) as DSLReturnStep;
       expect(ret).toBeDefined();
-      expect(ret.refs).toEqual(['$f']);
+      expect(ret.entries).toEqual([{ key: 'f', ref: '$f' }]);
     });
 
     it('has exactly 2 ref bindings: $occRef (from $entityUid/$entityName) and $objRef (from $objectUid/$objectName)', () => {
@@ -128,7 +128,7 @@ describe('addInvolvement (Physical Object side) method definition', () => {
       const ret = dsl.steps.find(
         (s) => s.type === 'return',
       ) as DSLReturnStep;
-      expect(ret.refs).toEqual(['$f']);
+      expect(ret.entries).toEqual([{ key: 'f', ref: '$f' }]);
     });
   });
 });
@@ -251,7 +251,7 @@ describe('addParticipant (rewired as wrapper over addInvolvement at #691)', () =
     const call = dsl.steps.find((s) => s.type === 'call') as DSLCallStep;
     expect(call.varName).toBe('$f');
     const ret = dsl.steps.find((s) => s.type === 'return') as DSLReturnStep;
-    expect(ret.refs).toEqual(['$f']);
+    expect(ret.entries).toEqual([{ key: 'f', ref: '$f' }]);
   });
 });
 

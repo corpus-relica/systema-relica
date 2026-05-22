@@ -41,6 +41,7 @@ export const createKindMethods: MethodDefinition[] = QUINTESSENTIAL_TYPES.map(
     kindUid: uid,
     params: CREATE_KIND_PARAMS,
     description: `Create a new kind of ${typeName} as a specialization of an existing kind`,
+    returns: [{ key: 'newKind', description: `The created ${typeName} kind entity` }],
     definition: CREATE_KIND_DSL,
   }),
 );

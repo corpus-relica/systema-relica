@@ -64,7 +64,7 @@ describe('relateCause method definition', () => {
     it('returns $f', () => {
       const ret = dsl.steps.find((s) => s.type === 'return') as DSLReturnStep;
       expect(ret).toBeDefined();
-      expect(ret.refs).toEqual(['$f']);
+      expect(ret.entries).toEqual([{ key: 'f', ref: '$f' }]);
     });
   });
 });

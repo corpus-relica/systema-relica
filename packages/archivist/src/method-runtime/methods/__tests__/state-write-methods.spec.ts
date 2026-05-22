@@ -2,6 +2,7 @@ import { parseMethodDSL } from '../../dsl/method-dsl-parser';
 import {
   DSLCallStep,
   DSLFactStep,
+  DSLGuardStep,
   DSLIfStep,
   DSLReturnStep,
 } from '../../method-runtime.types';
@@ -11,7 +12,7 @@ import { enterStateMethod, enterStateAtMethod } from '../enter-state.method';
 import { transitionStateMethod } from '../transition-state.method';
 import { exitStateMethod } from '../exit-state.method';
 
-const OCCURRENCE_UID = 193671;
+
 const STATE_UID = 790123;
 const PHYSICAL_OBJECT_UID = 730044;
 
@@ -19,28 +20,21 @@ const IS_IN_STATE_REL = 5448;
 const IS_CHANGED_INTO_REL = 1199;
 const IS_CAUSE_OF_END_OF_REL = 4672;
 const IS_CAUSE_OF_BEGIN_OF_REL = 4671;
-const BEGINS_AT_REL = 1384;
-const TERMINATES_AT_REL = 1281;
 const OCCURRED_DURING_PERIOD_REL = 4872;
-const CLASSIFIED_BY_SCALE_KIND_REL = 1726;
-const HAS_SCALE_VALUE_REL = 5025;
 
-describe('setOccurrenceBegin method definition', () => {
+describe('setOccurrenceBegin method definition (#727 rewrite)', () => {
   const method = setOccurrenceBeginMethod;
 
-  it('has the correct name and kindUid (Occurrence default)', () => {
+  it('has the correct name and kindUid (State — #729)', () => {
     expect(method.name).toBe('setOccurrenceBegin');
-    expect(method.kindUid).toBe(OCCURRENCE_UID);
+    expect(method.kindUid).toBe(STATE_UID);
   });
 
-  it('declares atMs (number, required) and timeUnit (number, optional)', () => {
-    expect(method.params).toHaveLength(2);
+  it('declares atMs (number, required) — no timeUnit after #727', () => {
+    expect(method.params).toHaveLength(1);
     const atMs = method.params.find((p) => p.name === 'atMs')!;
     expect(atMs.type).toBe('number');
     expect(atMs.required).toBe(true);
-    const timeUnit = method.params.find((p) => p.name === 'timeUnit')!;
-    expect(timeUnit.type).toBe('number');
-    expect(timeUnit.required).toBe(false);
   });
 
   describe('DSL parsing', () => {
@@ -55,62 +49,93 @@ describe('setOccurrenceBegin method definition', () => {
       expect(dsl.bindings.length).toBeGreaterThan(0);
     });
 
-    it('has exactly 2 invoke steps (to create) for period and point', () => {
+    it('has exactly 1 invoke step (openPeriod) capturing $period', () => {
       const calls = dsl.steps.filter((s) => s.type === 'call') as DSLCallStep[];
-      expect(calls).toHaveLength(2);
-      expect(calls[0].methodName).toBe('create');
+      expect(calls).toHaveLength(1);
+      expect(calls[0].methodName).toBe('openPeriod');
       expect(calls[0].varName).toBe('$period');
-      expect(calls[1].methodName).toBe('create');
-      expect(calls[1].varName).toBe('$point');
+      expect(calls[0].args).toEqual({ beginMs: '$atMs' });
     });
 
-    it('has 4 direct fact steps with correct relUids (1726, 5025, 1384, 4872)', () => {
+    it('has 1 direct fact step: 4872 (occurred during period)', () => {
       const facts = dsl.steps.filter((s) => s.type === 'fact') as DSLFactStep[];
-      expect(facts).toHaveLength(4);
-      const relUids = facts.map((f) => f.relUid);
-      expect(relUids).toEqual([
-        CLASSIFIED_BY_SCALE_KIND_REL,
-        HAS_SCALE_VALUE_REL,
-        BEGINS_AT_REL,
-        OCCURRED_DURING_PERIOD_REL,
-      ]);
+      expect(facts).toHaveLength(1);
+      expect(facts[0].relUid).toBe(OCCURRED_DURING_PERIOD_REL);
+      expect(facts[0].lhRef).toBe('$entityRef');
+      expect(facts[0].rhRef).toBe('$period');
     });
 
     it('returns $period', () => {
       const ret = dsl.steps.find((s) => s.type === 'return') as DSLReturnStep;
       expect(ret).toBeDefined();
-      expect(ret.refs).toEqual(['$period']);
+      expect(ret.entries).toEqual([{ key: 'period', ref: '$period' }]);
     });
   });
 });
 
-describe('setOccurrenceEnd method definition', () => {
+describe('setOccurrenceEnd method definition (#727 rewrite)', () => {
   const method = setOccurrenceEndMethod;
 
-  it('has the correct name and kindUid', () => {
+  it('has the correct name and kindUid (State — #729)', () => {
     expect(method.name).toBe('setOccurrenceEnd');
-    expect(method.kindUid).toBe(OCCURRENCE_UID);
+    expect(method.kindUid).toBe(STATE_UID);
   });
 
-  it('has 4 direct fact steps with 1281 instead of 1384 (terminates at)', () => {
-    const dsl = parseMethodDSL(method.definition);
-    const facts = dsl.steps.filter((s) => s.type === 'fact') as DSLFactStep[];
-    expect(facts).toHaveLength(4);
-    const relUids = facts.map((f) => f.relUid);
-    expect(relUids).toEqual([
-      CLASSIFIED_BY_SCALE_KIND_REL,
-      HAS_SCALE_VALUE_REL,
-      TERMINATES_AT_REL,
-      OCCURRED_DURING_PERIOD_REL,
-    ]);
+  it('declares atMs (number, required) — no timeUnit after #727', () => {
+    expect(method.params).toHaveLength(1);
+    const atMs = method.params.find((p) => p.name === 'atMs')!;
+    expect(atMs.type).toBe('number');
+    expect(atMs.required).toBe(true);
   });
 
-  it('has 2 invoke steps for period + point creation', () => {
-    const dsl = parseMethodDSL(method.definition);
-    const calls = dsl.steps.filter((s) => s.type === 'call') as DSLCallStep[];
-    expect(calls).toHaveLength(2);
-    expect(calls[0].methodName).toBe('create');
-    expect(calls[1].methodName).toBe('create');
+  describe('DSL parsing', () => {
+    let dsl: ReturnType<typeof parseMethodDSL>;
+
+    beforeAll(() => {
+      dsl = parseMethodDSL(method.definition);
+    });
+
+    it('parses without error', () => {
+      expect(dsl).toBeDefined();
+    });
+
+    it('has a query binding for $periods (4872 lookup)', () => {
+      const queryBindings = dsl.bindings.filter((b) => b.type === 'query');
+      expect(queryBindings).toHaveLength(1);
+    });
+
+    it('has a firstElement binding for $period from $periods', () => {
+      const firstBindings = dsl.bindings.filter((b) => b.type === 'firstElement');
+      expect(firstBindings).toHaveLength(1);
+      expect(firstBindings[0].name).toBe('$period');
+      expect((firstBindings[0] as any).sourceRef).toBe('$periods');
+    });
+
+    it('has a guard: $period exists step', () => {
+      const guards = dsl.steps.filter((s) => s.type === 'guard') as DSLGuardStep[];
+      expect(guards).toHaveLength(1);
+      expect(guards[0].condition.ref).toBe('$period');
+      expect(guards[0].condition.kind).toBe('exists');
+    });
+
+    it('has exactly 1 invoke step (closePeriod) with no capture var', () => {
+      const calls = dsl.steps.filter((s) => s.type === 'call') as DSLCallStep[];
+      expect(calls).toHaveLength(1);
+      expect(calls[0].methodName).toBe('closePeriod');
+      expect(calls[0].targetRef).toBe('$period');
+      expect(calls[0].args).toEqual({ endMs: '$atMs' });
+    });
+
+    it('has 0 direct fact steps (all work via closePeriod)', () => {
+      const facts = dsl.steps.filter((s) => s.type === 'fact') as DSLFactStep[];
+      expect(facts).toHaveLength(0);
+    });
+
+    it('returns $period', () => {
+      const ret = dsl.steps.find((s) => s.type === 'return') as DSLReturnStep;
+      expect(ret).toBeDefined();
+      expect(ret.entries).toEqual([{ key: 'period', ref: '$period' }]);
+    });
   });
 });
 
@@ -155,7 +180,7 @@ describe('enterState method definition (no time)', () => {
 
     it('returns $state', () => {
       const ret = dsl.steps.find((s) => s.type === 'return') as DSLReturnStep;
-      expect(ret.refs).toEqual(['$state']);
+      expect(ret.entries).toEqual([{ key: 'state', ref: '$state' }]);
     });
   });
 });
@@ -205,7 +230,7 @@ describe('enterStateAt method definition (required begin time)', () => {
 
     it('returns $state', () => {
       const ret = dsl.steps.find((s) => s.type === 'return') as DSLReturnStep;
-      expect(ret.refs).toEqual(['$state']);
+      expect(ret.entries).toEqual([{ key: 'state', ref: '$state' }]);
     });
 
     it('has no direct fact steps — all work goes through invoke', () => {

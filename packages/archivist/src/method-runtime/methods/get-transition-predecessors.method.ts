@@ -11,6 +11,7 @@ export const getTransitionPredecessorsMethod: MethodDefinition = {
   kindUid: STATE_UID,
   params: [],
   description: 'Get states that transitioned into this one (reverse 1199)',
+  returns: [{ key: 'results', description: 'Matched entities from the query' }],
   definition: `
 let $state = $entityUid.$entityName
 let $results = query: * > 1199 > $state

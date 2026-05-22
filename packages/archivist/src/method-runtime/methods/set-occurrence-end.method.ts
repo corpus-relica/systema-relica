@@ -1,54 +1,36 @@
 import { MethodDefinition } from '../method-runtime.types';
 
-/** OCCURRENCE kind UID */
-const OCCURRENCE_UID = 193671;
-
-/** Well-known UIDs */
-const PERIOD_IN_TIME_UID = 2064;
-const POINT_IN_TIME_UID = 550023;
-const TIME_IN_MILLISECONDS_UID = 1000000023;
+/** STATE kind UID — temporal anchoring is state-level; occurrence inherits via supertype walk. */
+const STATE_UID = 790123;
 
 /**
- * setOccurrenceEnd — wire a single-endpoint end-anchor onto an existing
- * occurrence or state. Creates a new period with only the end point bound.
+ * setOccurrenceEnd — close the existing open period on an occurrence or state.
  *
- * Each call creates its OWN period entity (lazy single-endpoint semantics).
- * Used by `transitionState` (end of fromState) and `exitState`. A fully
- * transitioned state has TWO `4872` facts: one begin-only period (from
- * enterStateAt) and one end-only period (from transitionState/exitState).
+ * Queries for the entity's period (4872), extracts the first result, and
+ * delegates to closePeriod (which interns the end point via findOrCreatePoint
+ * and wires 1281). Returns guardSkipped when no period exists — strict error
+ * mode (Option A from #727): callers must call setOccurrenceBegin first.
  *
- * Produces 6 facts:
- *   1. Period entity classified as period-in-time (via `invoke: create`)
- *   2. Point entity classified as point-in-time (via `invoke: create`)
- *   3. Value qualified as time-unit (1726)
- *   4. Point has scale-value = value (5025)
- *   5. Period terminates at point (1281)
- *   6. Occurrence occurred during period (4872)
+ * Produces 1–4 facts from closePeriod chain (1 from 1281 + 0–3 from
+ * findOrCreatePoint depending on point interning). Zero direct facts.
  *
- * Registered on BOTH Occurrence (193671) and State (790123).
+ * Registered on State (790123). Occurrence (193671) inherits via the
+ * supertype walk — same pattern as causal methods (#693).
  */
 export const setOccurrenceEndMethod: MethodDefinition = {
   name: 'setOccurrenceEnd',
-  kindUid: OCCURRENCE_UID,
+  kindUid: STATE_UID,
   params: [
     { name: 'atMs', type: 'number', required: true, description: 'End timestamp in ms epoch' },
-    { name: 'timeUnit', type: 'number', required: false, description: 'Time unit UID (defaults to milliseconds)' },
   ],
-  description: 'Wire a single-endpoint end-anchor onto an occurrence or state',
+  description: 'Close the existing open period on an occurrence or state via canonical closePeriod',
+  returns: [{ key: 'period', description: 'The closed period entity' }],
   definition: `
 let $entityRef = $entityUid.$entityName
-let $periodInTimeKind = ${PERIOD_IN_TIME_UID}
-let $pointInTimeKind = ${POINT_IN_TIME_UID}
-let $timeUnit = ${TIME_IN_MILLISECONDS_UID}
-let $periodName = str($entityName - end period)
-let $period = invoke: create($periodInTimeKind, name=$periodName)
-let $pointName = str($entityName - end point)
-let $point = invoke: create($pointInTimeKind, name=$pointName)
-let $value = new($atMs)
-$value > 1726 > $timeUnit
-$point > 5025 > $value
-$period > 1281 > $point
-$entityRef > 4872 > $period
+let [$periodFacts, $periods] = query: $entityRef > 4872 > *
+let $period = first($periods)
+guard: $period exists
+invoke: closePeriod($period, endMs=$atMs)
 return $period
 `.trim(),
 };

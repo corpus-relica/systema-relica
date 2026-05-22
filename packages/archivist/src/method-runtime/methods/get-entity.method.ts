@@ -12,5 +12,6 @@ export const getEntityMethod: MethodDefinition = {
   kindUid: ANYTHING_UID,
   params: [],
   description: 'Return the entity UID for resolution-layer hydration',
+  returns: [{ key: 'entityUid', description: 'This entity UID' }],
   definition: 'return $entityUid',
 };

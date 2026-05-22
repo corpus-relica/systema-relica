@@ -11,6 +11,7 @@ export const getLocatedMethod: MethodDefinition = {
   kindUid: PHYSICAL_OBJECT_UID,
   params: [],
   description: 'Get entities located at this object (reverse 5138)',
+  returns: [{ key: 'results', description: 'Matched entities from the query' }],
   definition: `
 let $entity = $entityUid.$entityName
 let $results = query: * > 5138 > $entity

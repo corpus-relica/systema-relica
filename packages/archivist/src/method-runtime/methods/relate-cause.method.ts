@@ -20,6 +20,7 @@ export const relateCauseMethod: MethodDefinition = {
     { name: 'causeUid', type: 'number', required: true, description: 'UID of the entity that caused this state/occurrence' },
   ],
   description: 'Link this state or occurrence to its cause via the generic 1922 `has as cause` relation',
+  returns: [{ key: 'f', description: 'The created causal fact' }],
   definition: `
 let $effectRef = $entityUid.$entityName
 let $causeRef = $causeUid.$causeName

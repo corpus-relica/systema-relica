@@ -1,0 +1,402 @@
+# Method Runtime API Reference
+
+> Usage-oriented reference for SDK and client developers. Covers access paths, available methods, parameter contracts, and dispatch behavior.
+
+## Access Paths
+
+The method runtime is exposed through three interfaces. All require authentication (Bearer JWT).
+
+### REST (Portal)
+
+| Endpoint | Method | Purpose |
+|----------|--------|---------|
+| `GET /method/list/:uid` | GET | List methods available on an entity (including inherited) |
+| `POST /method/invoke` | POST | Execute a method on an entity |
+
+### WebSocket (via Portal → Archivist)
+
+| Action | Purpose |
+|--------|---------|
+| `method:invoke` | Execute a method |
+| `method:list` | List available methods |
+| `method:resolve` | Resolve which method would dispatch (without executing) |
+
+### SDK
+
+```typescript
+sdk.portal.invokeMethod(entityUid, methodName, params)
+```
+
+The SDK delegates to `POST /method/invoke` internally.
+
+---
+
+## Invoke Method
+
+### REST: `POST /method/invoke`
+
+**Request Body:**
+
+```typescript
+{
+  entityUid: number;         // Target entity UID (required)
+  methodName: string;        // Method name to invoke (required)
+  params?: Record<string, unknown>;  // Method-specific parameters
+  collectionUid?: number;    // Explicit collection override
+}
+```
+
+**Response (200):**
+
+```typescript
+{
+  createdFacts?: number[];   // UIDs of facts created
+  deletedFacts?: number[];   // UIDs of facts deprecated
+  entityUid?: number;        // Primary entity affected
+  returnUids?: number[];     // UIDs of returned entities (for read methods)
+  [key: string]: unknown;    // Method-specific return data
+}
+```
+
+**Error (422):**
+
+```typescript
+{
+  statusCode: 422;
+  message: string;           // Interpreter/validation error detail
+  entityUid?: number;
+  methodName?: string;
+}
+```
+
+### WebSocket: `method:invoke`
+
+**Payload:**
+
+```typescript
+{
+  entityUid: number;
+  methodName: string;
+  params?: Record<string, unknown>;
+  visibleCollections?: number[];
+  defaultCollectionId?: number | null;
+  collectionUid?: number | null;
+}
+```
+
+**Response event:** `method:invoked` with same shape as REST response.
+
+---
+
+## List Methods
+
+### REST: `GET /method/list/:uid`
+
+Returns all methods available on the entity, including those inherited from supertypes.
+
+**Response:**
+
+```typescript
+{
+  success: true;
+  data: {
+    entityUid: number;
+    methods: MethodInfo[];
+  }
+}
+```
+
+**MethodInfo shape:**
+
+```typescript
+{
+  name: string;          // Method name (wire API identifier)
+  definedOn: number;     // Kind UID where the method is defined
+  params: ParamDef[];    // Parameter definitions
+  inherited: boolean;    // true if inherited from a supertype
+  description?: string;  // Human-readable purpose
+}
+```
+
+**ParamDef shape:**
+
+```typescript
+{
+  name: string;          // Parameter name (used as key in params object)
+  type: string;          // "number" | "string"
+  required: boolean;
+  description?: string;
+}
+```
+
+---
+
+## Resolve Method
+
+### WebSocket: `method:resolve`
+
+Resolves which method definition would handle a call without executing it. Useful for introspection and debugging dispatch.
+
+**Payload:**
+
+```typescript
+{
+  entityUid: number;
+  methodName: string;
+}
+```
+
+**Response:**
+
+```typescript
+{
+  entityUid: number;
+  methodName: string;
+  resolvedFrom: number;  // Kind UID where the method was found
+  chain: number[];       // Full supertype chain walked during resolution
+  params: ParamDef[];    // Parameters of the resolved method
+}
+```
+
+---
+
+## Dispatch Semantics
+
+1. The runtime looks up the entity's **classification kind** (via relation 1225).
+2. It retrieves the kind's **supertype lineage** (via relation 1146): `[kind, parent, grandparent, ..., ANYTHING]`.
+3. It walks the chain from most-specific to most-general, checking for a registered method at each level.
+4. First match wins — the method executes with the entity as context.
+
+This means methods defined on a supertype are available to all subtypes (inheritance). A method defined on `PHYSICAL_OBJECT` (730044) is callable on any individual classified under any physical object subtype.
+
+---
+
+## Collection Scoping
+
+Facts created by methods are assigned a `collection_uid` using this priority:
+
+1. **Explicit** `collectionUid` from the request body
+2. **Default** `defaultCollectionId` from the authenticated user's context
+3. **First visible** collection as last resort
+4. **null** if no collections available
+
+The chosen collection must be in the user's `visibleCollections` (enforced by the interpreter). Collection 0 is globally visible and always allowed.
+
+---
+
+## Registered Methods
+
+### Physical Object (730044)
+
+#### Write Operations
+
+| Method | Description | Required Params | Optional Params |
+|--------|-------------|-----------------|-----------------|
+| `create` | Create a new individual | `kindUid`, `name` | `description` |
+| `createKind` | Create a new kind (subtype) | `name` | `description`, `supertypeUid` |
+| `addQualifiedAspect` | Attach a qualitative aspect (e.g., color=blue) | `aspectKindUid`, `qualificationUid` | `qualificationName` |
+| `addQuantitativeAspect` | Attach a quantitative aspect (e.g., width=120cm) | `aspectKindUid`, `valueStr` | `scalarKind`, `unit`, `unitName` |
+| `removeAspect` | Remove an aspect | `aspectUid` | |
+| `connect` | Create connection between entities | `targetUid` | |
+| `disconnect` | Remove connection | `targetUid` | |
+| `makePartOf` | Establish composition | `wholeUid` | |
+| `removePartOf` | Remove composition | `wholeUid` | |
+| `putIn` | Place in container | `containerUid` | |
+| `takeOut` | Remove from container | `containerUid` | |
+| `locate` | Assign spatial location | `locationUid` | |
+| `removeFromLocation` | Remove spatial location | `locationUid` | |
+| `enterState` | Entity enters a state | `stateKindUid` | |
+| `addInvolvementPhysicalObject` | Add physical object involvement | `occurrenceUid`, `roleUid` | |
+| `removeInvolvementPhysicalObject` | Remove involvement | `occurrenceUid`, `roleUid` | |
+
+#### Read Operations
+
+| Method | Description | Required Params | Returns |
+|--------|-------------|-----------------|---------|
+| `getAspects` | All aspects of entity | — | Aspect facts |
+| `getConnected` | Entities connected from this one | — | Connected entity UIDs |
+| `getConnections` | Entities connected to this one | — | Connected entity UIDs |
+| `getParts` | Components of this entity | — | Part entity UIDs |
+| `getWholes` | Entities this is part of | — | Whole entity UIDs |
+| `getContained` | Entities inside this container | — | Contained UIDs |
+| `getContainers` | Containers holding this entity | — | Container UIDs |
+| `getLocated` | Entities at this location | — | Located UIDs |
+| `getLocation` | Where this entity is located | — | Location UIDs |
+| `getEntity` | Full entity model with all facts | — | Entity model |
+| `getKind` | Classification kind of entity | — | Kind UID |
+| `getSupertypes` | Supertype hierarchy | — | UID chain |
+| `getSubtypes` | Direct subtypes | — | Subtype UIDs |
+| `getStates` | States this entity can occupy | — | State UIDs |
+| `getOccurrencesFor` | Occurrences involving this entity | — | Occurrence UIDs |
+
+---
+
+### Occurrence (193671)
+
+#### Write Operations
+
+| Method | Description | Required Params | Optional Params |
+|--------|-------------|-----------------|-----------------|
+| `create` | Create a new occurrence | `kindUid`, `name` | `description` |
+| `createOccurrence` | Create occurrence (alias) | `kindUid`, `name` | `description` |
+| `setOccurrencePeriod` | Set temporal extent | `beginDate`, `endDate` | |
+| `setOccurrencePoint` | Set point in time | `pointDate` | |
+| `setOccurrenceBegin` | Set begin timestamp | `beginDate` | |
+| `setOccurrenceEnd` | Set end timestamp | `endDate` | |
+| `addParticipant` | Add participant to occurrence | `participantUid`, `roleUid` | |
+| `removeParticipant` | Remove participant | `participantUid`, `roleUid` | |
+| `addInvolvementOccurrence` | Add occurrence involvement | `physicalObjectUid`, `roleUid` | |
+| `removeInvolvementOccurrence` | Remove involvement | `physicalObjectUid`, `roleUid` | |
+
+#### Read Operations
+
+| Method | Description | Returns |
+|--------|-------------|---------|
+| `getParticipants` | Participants in this occurrence | Participant UIDs + roles |
+| `getInvolvements` | Involvements in this occurrence | Involvement facts |
+| `getPeriod` | Temporal period | Begin/end dates |
+| `getPoint` | Point-in-time | Date |
+| `getSuccessorOccurrences` | Chronologically next occurrences | Occurrence UIDs |
+| `getPredecessorOccurrences` | Chronologically previous occurrences | Occurrence UIDs |
+
+---
+
+### State (790123)
+
+#### Write Operations
+
+| Method | Description | Required Params |
+|--------|-------------|-----------------|
+| `transitionState` | Transition to a successor state | `toStateUid` |
+| `exitState` | End the state lifecycle | — |
+| `setOccurrenceBegin` | Set begin timestamp | `beginDate` |
+| `setOccurrenceEnd` | Set end timestamp | `endDate` |
+| `relateCause` | Establish causal link to another state | `effectStateUid` |
+| `unrelateCause` | Remove causal link | `effectStateUid` |
+| `addQualifiedAspect` | Attach qualitative aspect | `aspectKindUid`, `qualificationUid` |
+| `addQuantitativeAspect` | Attach quantitative aspect | `aspectKindUid`, `valueStr` |
+| `removeAspect` | Remove aspect | `aspectUid` |
+
+#### Read Operations
+
+| Method | Description | Returns |
+|--------|-------------|---------|
+| `getStateOccupant` | Entity occupying this state | Physical object UID |
+| `getTransitionSuccessors` | Possible next states | State UIDs |
+| `getTransitionPredecessors` | Previous states | State UIDs |
+| `getCauses` | Causal predecessors | State UIDs |
+| `getEffects` | Causal successors | State UIDs |
+| `getAspects` | Aspects of this state | Aspect facts |
+
+---
+
+### Anything (730000)
+
+Methods registered on `ANYTHING` are universally available on all entities:
+
+| Method | Description |
+|--------|-------------|
+| `getEntity` | Full entity model |
+| `getKind` | Classification kind |
+| `getSupertypes` | Supertype hierarchy |
+| `getSubtypes` | Direct subtypes |
+
+---
+
+## Usage Examples
+
+### Add a quantitative aspect via REST
+
+```bash
+curl -X POST http://localhost:2204/method/invoke \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "entityUid": 800001,
+    "methodName": "addQuantitativeAspect",
+    "params": {
+      "aspectKindUid": 550012,
+      "valueStr": "120.5",
+      "scalarKind": 928234,
+      "unit": 570001,
+      "unitName": "centimetre"
+    }
+  }'
+```
+
+### List available methods on an entity
+
+```bash
+curl http://localhost:2204/method/list/800001 \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+### Create an individual via method invoke
+
+```bash
+curl -X POST http://localhost:2204/method/invoke \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "entityUid": 730044,
+    "methodName": "create",
+    "params": {
+      "kindUid": 730044,
+      "name": "My Telescope"
+    }
+  }'
+```
+
+### Enter a state
+
+```bash
+curl -X POST http://localhost:2204/method/invoke \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "entityUid": 800001,
+    "methodName": "enterState",
+    "params": {
+      "stateKindUid": 790200
+    }
+  }'
+```
+
+### Transition between states
+
+```bash
+curl -X POST http://localhost:2204/method/invoke \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "entityUid": 900050,
+    "methodName": "transitionState",
+    "params": {
+      "toStateUid": 900051
+    }
+  }'
+```
+
+Note: `transitionState` takes an existing State entity UID, not a kind UID. Call `enterState` first to create the state entity, then pass its UID here.
+
+---
+
+## Error Handling
+
+| HTTP Code | Meaning | Common Causes |
+|-----------|---------|---------------|
+| 200 | Success | Method executed |
+| 401 | Unauthorized | Missing or invalid JWT |
+| 422 | Unprocessable | Method not found, param validation failed, collection not visible, interpreter error |
+
+The 422 response body includes a human-readable `message` field with the specific failure reason (e.g., "No method 'foo' found on entity 800001 or any supertype").
+
+---
+
+## Key Constraints
+
+- **`transitionState` takes `toStateUid`** — an existing State entity UID, not a kind UID. The caller must create the target state first via `enterState`.
+- **Portal route params are strings** — the controller coerces them to numbers via `ParseIntPipe`. If calling WebSocket directly, ensure UIDs are numbers, not strings.
+- **Method param names are the stable wire API** — the exact string keys in the `params` object must match the registered method's `ParamDef.name` values.
+- **Max recursive call depth: 10** — methods that invoke other methods (via DSL `invoke:` steps) are limited to 10 levels of nesting.
+- **Guest sessions cannot invoke** — write operations require authenticated user context.

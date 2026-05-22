@@ -16,6 +16,7 @@ export const connectMethod: MethodDefinition = {
     { name: 'targetUid', type: 'number', required: true, description: 'UID of the entity to connect to' },
   ],
   description: 'Create a connection relation (1487) between this entity and a target',
+  returns: [{ key: 'f', description: 'The created connection fact' }],
   definition: `
 let $entityRef = $entityUid.$entityName
 let $targetRef = $targetUid.$targetName

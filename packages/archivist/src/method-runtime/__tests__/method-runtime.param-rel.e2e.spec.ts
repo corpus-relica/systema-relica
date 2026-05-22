@@ -121,7 +121,7 @@ describe('MethodRuntimeService parameterized $relUid — E2E', () => {
       );
 
       typeDetector = new TypeDetectorService(graphService, cacheService);
-      interpreter = new MethodInterpreterService();
+      interpreter = new MethodInterpreterService({ execute: jest.fn().mockResolvedValue({ facts: [], groundingFacts: [], vars: [], totalCount: 0 }) } as any);
       registry = new MethodRegistry();
 
       const passthroughResolution = {

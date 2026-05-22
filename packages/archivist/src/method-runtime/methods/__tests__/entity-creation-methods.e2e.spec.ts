@@ -2,6 +2,9 @@ import { Pool } from 'pg';
 import Redis from 'ioredis';
 import { ConfigService } from '@nestjs/config';
 import { MethodInterpreterService } from '../../dsl/method-interpreter.service';
+import { QueryService } from '../../../query/query.service';
+import { GellishToSQLConverter } from '../../../query/GellishToSQLConverter';
+import { QueryResultProcessor } from '../../../query/query-result-processor.service';
 import { MethodContext } from '../../method-runtime.types';
 import { createKindMethods } from '../create-kind.method';
 import { createMethod } from '../create.method';
@@ -139,7 +142,10 @@ describe('Entity creation methods — E2E', () => {
         { executeQuery: jest.fn() } as any, // queryService
       );
 
-      interpreter = new MethodInterpreterService();
+      const converter = new GellishToSQLConverter({} as any);
+      const processor = new QueryResultProcessor();
+      const queryService = new QueryService(graphService, gellishBaseService, converter, processor);
+      interpreter = new MethodInterpreterService(queryService);
       servicesReady = true;
     } catch (err) {
       console.warn('Skipping E2E: service construction failed.', err.message);

@@ -11,6 +11,7 @@ export const getConnectedMethod: MethodDefinition = {
   kindUid: PHYSICAL_OBJECT_UID,
   params: [],
   description: 'Get entities this object is connected to (forward 1487)',
+  returns: [{ key: 'results', description: 'Matched entities from the query' }],
   definition: `
 let $entity = $entityUid.$entityName
 let $results = query: $entity > 1487 > *

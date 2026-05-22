@@ -155,7 +155,7 @@ describe('Method resolution — E2E', () => {
       pullService = new PullService(graphService, cacheService);
       typeDetector = new TypeDetectorService(graphService, cacheService);
       resolutionService = new MethodResolutionService(pullService, typeDetector);
-      interpreter = new MethodInterpreterService();
+      interpreter = new MethodInterpreterService({ execute: jest.fn().mockResolvedValue({ facts: [], groundingFacts: [], vars: [], totalCount: 0 }) } as any);
 
       servicesReady = true;
     } catch (err) {

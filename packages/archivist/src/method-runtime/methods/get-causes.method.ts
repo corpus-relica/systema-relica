@@ -15,6 +15,7 @@ export const getCausesMethod: MethodDefinition = {
   kindUid: STATE_UID,
   params: [],
   description: 'Get causes of this state or occurrence (forward 1922)',
+  returns: [{ key: 'results', description: 'Matched entities from the query' }],
   definition: `
 let $effect = $entityUid.$entityName
 let $results = query: $effect > 1922 > *

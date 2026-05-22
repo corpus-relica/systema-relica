@@ -1,7 +1,7 @@
 import { MethodDefinition } from '../method-runtime.types';
 
-/** OCCURRENCE kind UID */
-const OCCURRENCE_UID = 193671;
+/** STATE kind UID — temporal anchoring is state-level; occurrence inherits via supertype walk. */
+const STATE_UID = 790123;
 
 /** Well-known UIDs */
 const POINT_IN_TIME_UID = 550023;
@@ -25,12 +25,13 @@ const LOCATION_IN_TIME_REL = 4800;
  */
 export const setOccurrencePointMethod: MethodDefinition = {
   name: 'setOccurrencePoint',
-  kindUid: OCCURRENCE_UID,
+  kindUid: STATE_UID,
   params: [
     { name: 'atMs', type: 'number', required: true, description: 'Point timestamp in ms epoch' },
     { name: 'timeUnit', type: 'number', required: false, description: 'Time unit UID (defaults to milliseconds)' },
   ],
   description: 'Anchor this occurrence at a single point in time via 4800 location-in-time',
+  returns: [{ key: 'point', description: 'The created point-in-time entity' }],
   definition: `
 let $entityRef = $entityUid.$entityName
 let $pointInTimeKind = ${POINT_IN_TIME_UID}

@@ -2,6 +2,11 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigModule } from '@nestjs/config';
 import { GraphServicePg } from '../../../graph/graph.service.pg';
 import { MethodInterpreterService } from '../../dsl/method-interpreter.service';
+import { QueryService } from '../../../query/query.service';
+import { GellishToSQLConverter } from '../../../query/GellishToSQLConverter';
+import { QueryResultProcessor } from '../../../query/query-result-processor.service';
+import { GellishBaseService } from '../../../gellish-base/gellish-base.service';
+import { CacheService } from '../../../cache/cache.service';
 import { MethodContext } from '../../method-runtime.types';
 import { createKindMethods } from '../create-kind.method';
 import { createMethod } from '../create.method';
@@ -92,7 +97,15 @@ describe('Entity creation methods — integration', () => {
   beforeAll(async () => {
     testingModule = await Test.createTestingModule({
       imports: [ConfigModule.forRoot({ isGlobal: true })],
-      providers: [GraphServicePg, MethodInterpreterService],
+      providers: [
+        GraphServicePg,
+        { provide: CacheService, useValue: {} },
+        GellishBaseService,
+        GellishToSQLConverter,
+        QueryResultProcessor,
+        QueryService,
+        MethodInterpreterService,
+      ],
     }).compile();
 
     graphService = testingModule.get(GraphServicePg);

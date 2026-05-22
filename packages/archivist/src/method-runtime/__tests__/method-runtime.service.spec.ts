@@ -46,14 +46,14 @@ describe('MethodRuntimeService root inheritance', () => {
   beforeEach(() => {
     registry = new MethodRegistry();
     interpreter = {
-      execute: jest.fn().mockResolvedValue({ returnUids: [INDIVIDUAL_UID] }),
+      execute: jest.fn().mockResolvedValue({ returnMap: { result: INDIVIDUAL_UID } }),
     };
     resolutionService = {
       resolve: jest.fn().mockResolvedValue({
         type: 'resolved',
         entities: [],
         facts: [],
-        raw: { returnUids: [INDIVIDUAL_UID] },
+        raw: { returnMap: { result: INDIVIDUAL_UID } },
       }),
     };
     typeDetector = { detect: jest.fn() };
@@ -216,14 +216,14 @@ describe('MethodRuntimeService kind dispatch', () => {
   beforeEach(() => {
     registry = new MethodRegistry();
     interpreter = {
-      execute: jest.fn().mockResolvedValue({ returnUids: [PERIOD_KIND_UID] }),
+      execute: jest.fn().mockResolvedValue({ returnMap: { result: PERIOD_KIND_UID } }),
     };
     resolutionService = {
       resolve: jest.fn().mockResolvedValue({
         type: 'resolved',
         entities: [],
         facts: [],
-        raw: { returnUids: [PERIOD_KIND_UID] },
+        raw: { returnMap: { result: PERIOD_KIND_UID } },
       }),
     };
     typeDetector = { detect: jest.fn() };
@@ -360,7 +360,7 @@ describe('MethodRuntimeService call step dispatch', () => {
       }
       if (ctx.entityUid === PERIOD_KIND_UID) {
         // Inner body: just return a canned result
-        return { createdFacts: [5001], deletedFacts: [], returnUids: [999999] };
+        return { createdFacts: [5001], deletedFacts: [], returnMap: { result: 999999 } };
       }
       return { createdFacts: [], deletedFacts: [] };
     });
@@ -382,7 +382,7 @@ describe('MethodRuntimeService call step dispatch', () => {
 
     // Inner result was available to the outer body
     expect(innerResult).toBeDefined();
-    expect(innerResult.raw.returnUids).toEqual([999999]);
+    expect(innerResult.raw.returnMap).toEqual({ result: 999999 });
   });
 
   it('throws "Method call depth exceeded" when recursion breaches MAX_CALL_DEPTH', async () => {
@@ -448,7 +448,7 @@ describe('MethodRuntimeService end-to-end (real parser + real interpreter)', () 
 
   beforeEach(() => {
     registry = new MethodRegistry();
-    interpreter = new MethodInterpreterService();
+    interpreter = new MethodInterpreterService({ execute: jest.fn().mockResolvedValue({ facts: [], groundingFacts: [], vars: [], totalCount: 0 }) } as any);
     executeSpy = jest.spyOn(interpreter, 'execute');
 
     resolutionService = {
@@ -554,7 +554,8 @@ invoke: create($inner)`,
     // The inner method's `return $entityUid` resolved to INNER_KIND_UID
     // (because the inner ctx.entityUid is the target passed by the call step)
     const innerResolvedRaw = resolutionService.resolve.mock.calls[0][0];
-    expect(innerResolvedRaw.returnUids).toEqual([INNER_KIND_UID]);
+    expect(innerResolvedRaw.returnMap).toBeDefined();
+    expect(innerResolvedRaw.returnMap.entityUid).toBe(INNER_KIND_UID);
 
     // No facts were submitted — neither method has fact steps
     expect(factService.submitBinaryFacts).not.toHaveBeenCalled();
@@ -589,10 +590,11 @@ return $captured`,
     // captured ref's name — verify it was asked for the returned UID.
     expect(gellishBaseService.getNames).toHaveBeenCalledWith(INNER_KIND_UID);
 
-    // The outer's return step pushed the captured UID into its returnUids
+    // The outer's return step pushed the captured UID into its returnMap
     // (resolution is called twice; the second is the outer's result)
     const outerResolvedRaw = resolutionService.resolve.mock.calls[1][0];
-    expect(outerResolvedRaw.returnUids).toEqual([INNER_KIND_UID]);
+    expect(outerResolvedRaw.returnMap).toBeDefined();
+    expect(outerResolvedRaw.returnMap.captured).toBe(INNER_KIND_UID);
   });
 
   it('depth guard fires end-to-end when real DSL bodies recurse past MAX_CALL_DEPTH', async () => {

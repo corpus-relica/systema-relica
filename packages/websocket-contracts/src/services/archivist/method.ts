@@ -18,6 +18,16 @@ export const ParamDefSchema = z.object({
 export type ParamDef = z.infer<typeof ParamDefSchema>;
 
 /**
+ * A single declared return entry for a method definition.
+ */
+export const MethodReturnEntrySchema = z.object({
+  key: z.string(),
+  description: z.string().optional(),
+});
+
+export type MethodReturnEntry = z.infer<typeof MethodReturnEntrySchema>;
+
+/**
  * Method info returned by list/resolve operations
  */
 export const MethodInfoSchema = z.object({
@@ -26,6 +36,7 @@ export const MethodInfoSchema = z.object({
   params: z.array(ParamDefSchema),
   inherited: z.boolean(),
   description: z.string().optional(),
+  returns: z.array(MethodReturnEntrySchema).optional(),
 });
 
 export type MethodInfo = z.infer<typeof MethodInfoSchema>;
@@ -54,6 +65,10 @@ export const MethodInvokeResponseSchema = BaseResponseSchema.extend({
     createdFacts: z.array(z.number()).optional(),
     deletedFacts: z.array(z.number()).optional(),
     entityUid: z.number().optional(),
+    returnMap: z.record(
+      z.string(),
+      z.union([z.number(), z.array(z.number())]),
+    ).optional(),
   }).passthrough().optional(),
 });
 

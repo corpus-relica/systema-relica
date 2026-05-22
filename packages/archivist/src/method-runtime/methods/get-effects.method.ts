@@ -13,6 +13,7 @@ export const getEffectsMethod: MethodDefinition = {
   kindUid: STATE_UID,
   params: [],
   description: 'Get effects of this state or occurrence (reverse 1922)',
+  returns: [{ key: 'results', description: 'Matched entities from the query' }],
   definition: `
 let $cause = $entityUid.$entityName
 let $results = query: * > 1922 > $cause

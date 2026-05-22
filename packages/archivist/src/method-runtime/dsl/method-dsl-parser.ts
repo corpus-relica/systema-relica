@@ -7,6 +7,7 @@ import {
   DSLFactCaptureStep,
   DSLFactStep,
   DSLForEachStep,
+  DSLGelQueryBinding,
   DSLGuardStep,
   DSLIfStep,
   DSLQueryBinding,
@@ -23,8 +24,12 @@ import {
  *   let $ref = new($nameExpr)                      — new entity binding (allocates temp UID)
  *   let $ref = findOrNew($nameExpr, relUid, $var)  — find existing or create new entity
  *   let $ref = str($nameExpr)                      — computed string binding (no entity; uid=0 sentinel) (#699)
+ *   let $ref = first($collectionRef)               — extract first element from query result array (#738)
  *   let $ref = query: $lh > relUid > *             — query binding (graph pattern match)
  *   let [$f, $e] = query: $lh > relUid > *          — destructured query (factUid + entity arrays)
+ *   let $ref = query:                               — block-form GEL query (multi-statement, negation)
+ *     $entityRef > 5448 > ?1                        —   indented GEL lines, conjunctive semantics
+ *     !?1 > 1199 > ?                                —   negation via ! prefix (#760)
  *   for_each $v1, $v2 in $c1, $c2:                  — zip-iterate over parallel collections
  *     body steps (indented 2+ spaces)               — executed per iteration
  *   $lh > relUid > $rh                             — fact step (GEL-style triple)
@@ -33,6 +38,11 @@ import {
  *   delete: $ref                                   — delete an entity and all its facts by UID
  *   invoke: method($targetRef, k=$ref)             — call another method on a target entity
  *   let $var = invoke: method($targetRef, k=$ref)  — call + capture first returned entity
+ *   return $ref                                    — sugar return (key = variable name minus $)
+ *   return $ref1, $ref2                            — multi-ref sugar (each becomes its own key)
+ *   return:                                        — block-form return with explicit keys
+ *     toState: $newState                           —   key: $ref pairs (indented)
+ *     viaOccurrence: $occ
  *
  * Example:
  *   let $aspect = new($entityName-$aspectKindName)
@@ -76,6 +86,13 @@ export function parseMethodDSL(definition: string): ParsedMethodDSL {
         i++;
         continue;
       }
+      // Check for block-form GEL query: let $name = query:\n  line1\n  line2
+      const gelBlock = tryParseGelQueryBlock(line, lines, i, rawLines);
+      if (gelBlock) {
+        bindings.push(gelBlock.binding);
+        i += gelBlock.linesConsumed;
+        continue;
+      }
       const binding = parseLetBinding(line, nextTempUid);
       bindings.push(binding);
       if (binding.type === 'new' || binding.type === 'findOrNew') {
@@ -102,6 +119,10 @@ export function parseMethodDSL(definition: string): ParsedMethodDSL {
     } else if (line.startsWith('invoke:')) {
       steps.push(parseInvokeStep(line));
       i++;
+    } else if (line === 'return:') {
+      const { step, linesConsumed } = parseReturnBlock(lines, i, rawLines);
+      steps.push(step);
+      i += linesConsumed;
     } else if (line.startsWith('return ')) {
       steps.push(parseReturnStep(line));
       i++;
@@ -167,6 +188,26 @@ function parseLetBinding(line: string, tempUid: number): DSLBinding {
       classifyRelUid: parseInt(findOrNewMatch[2], 10),
       classifyVar: findOrNewMatch[3],
       tempUid,
+    };
+  }
+
+  // first($collectionRef) form — extract first element from query result array
+  const firstMatch = expr.match(/^first\((\$\w+)\)$/);
+  if (firstMatch) {
+    return {
+      type: 'firstElement',
+      name,
+      sourceRef: firstMatch[1],
+    };
+  }
+
+  // last($collectionRef) form — extract last element from query result array (#759)
+  const lastMatch = expr.match(/^last\((\$\w+)\)$/);
+  if (lastMatch) {
+    return {
+      type: 'lastElement',
+      name,
+      sourceRef: lastMatch[1],
     };
   }
 
@@ -245,6 +286,69 @@ function parseRelSlot(relStr: string, line: string): number | string {
     );
   }
   return uid;
+}
+
+/**
+ * Detect and parse a block-form GEL query binding.
+ *
+ * Block form: `let $name = query:` followed by indented GEL lines.
+ * Returns null if this is NOT a block-form query (e.g. single-line query).
+ */
+function tryParseGelQueryBlock(
+  line: string,
+  lines: { trimmed: string; rawIndex: number }[],
+  startIdx: number,
+  rawLines: string[],
+): { binding: DSLGelQueryBinding; linesConsumed: number } | null {
+  const body = line.slice(4).trim(); // strip "let "
+  const eqIdx = body.indexOf('=');
+  if (eqIdx === -1) return null;
+
+  const name = body.slice(0, eqIdx).trim();
+  const expr = body.slice(eqIdx + 1).trim();
+
+  if (expr !== 'query:') return null;
+
+  // Handle destructured form: let [$f, $e] = query:
+  const destructuredMatch = name.match(/^\[\s*(\$\w+)\s*,\s*(\$\w+)\s*\]$/);
+  let bindingName: string;
+  let destructuredNames: [string, string] | undefined;
+
+  if (destructuredMatch) {
+    bindingName = `__destructured_${destructuredMatch[1]}_${destructuredMatch[2]}`;
+    destructuredNames = [destructuredMatch[1], destructuredMatch[2]];
+  } else if (name.startsWith('$')) {
+    bindingName = name;
+  } else {
+    throw new Error(`Binding name must start with $: ${line}`);
+  }
+
+  // Collect indented body lines (same pattern as parseForEachBlock)
+  const bodyLines: string[] = [];
+  let consumed = 1; // header line
+
+  for (let j = startIdx + 1; j < lines.length; j++) {
+    const rawLine = rawLines[lines[j].rawIndex];
+    if (rawLine.length > 0 && rawLine[0] !== ' ' && rawLine[0] !== '\t') {
+      break;
+    }
+    bodyLines.push(lines[j].trimmed);
+    consumed++;
+  }
+
+  if (bodyLines.length === 0) {
+    throw new Error(`query: block must contain at least one GEL line: ${line}`);
+  }
+
+  return {
+    binding: {
+      type: 'gelQuery',
+      name: bindingName,
+      lines: bodyLines,
+      ...(destructuredNames ? { destructuredNames } : {}),
+    },
+    linesConsumed: consumed,
+  };
 }
 
 /**
@@ -441,15 +545,17 @@ function parseIfBlock(
     throw new Error(`If step requires a condition: ${headerLine}`);
   }
 
-  const existsMatch = body.match(/^(\$\w+)\s+exists$/);
+  const existsMatch = body.match(/^(\$\w+)\s+(exists|not_exists)$/);
   if (!existsMatch) {
-    if (body === 'exists') {
+    if (body === 'exists' || body === 'not_exists') {
       throw new Error(
-        `If condition missing $reference before 'exists': ${headerLine}`,
+        `If condition missing $reference before keyword: ${headerLine}`,
       );
     }
     if (body.startsWith('$') && !body.includes(' ')) {
-      throw new Error(`If condition missing 'exists' keyword: ${headerLine}`);
+      throw new Error(
+        `If condition missing 'exists' or 'not_exists' keyword: ${headerLine}`,
+      );
     }
     if (!body.startsWith('$')) {
       throw new Error(`If reference must start with $: ${headerLine}`);
@@ -457,7 +563,10 @@ function parseIfBlock(
     throw new Error(`Invalid if condition: ${headerLine}`);
   }
 
-  const condition = { kind: 'exists' as const, ref: existsMatch[1] };
+  const condition = {
+    kind: existsMatch[2] as 'exists' | 'not_exists',
+    ref: existsMatch[1],
+  };
 
   // Collect indented body lines (same approach as parseForEachBlock)
   const bodySteps: DSLExecutableStep[] = [];
@@ -502,6 +611,12 @@ function parseIfBlock(
           );
         }
       }
+    } else if (bodyLine === 'return:') {
+      const { step: returnStep, linesConsumed: returnConsumed } =
+        parseReturnBlock(lines, j, rawLines);
+      bodySteps.push(returnStep);
+      consumed += returnConsumed - 1;
+      j += returnConsumed - 1;
     } else if (bodyLine.startsWith('return ')) {
       bodySteps.push(parseReturnStep(bodyLine));
     } else {
@@ -572,7 +687,6 @@ function parseGuardStep(line: string): DSLGuardStep {
     throw new Error(`Guard step requires a condition: ${line}`);
   }
 
-  // Currently only supports: $ref exists
   const existsMatch = body.match(/^(\$\w+)\s+exists$/);
   if (existsMatch) {
     return {
@@ -581,15 +695,25 @@ function parseGuardStep(line: string): DSLGuardStep {
     };
   }
 
+  const notExistsMatch = body.match(/^(\$\w+)\s+not_exists$/);
+  if (notExistsMatch) {
+    return {
+      type: 'guard',
+      condition: { kind: 'not_exists', ref: notExistsMatch[1] },
+    };
+  }
+
   // Check for common errors to give better messages
-  if (body === 'exists') {
+  if (body === 'exists' || body === 'not_exists') {
     throw new Error(
-      `Guard condition missing $reference before 'exists': ${line}`,
+      `Guard condition missing $reference before keyword: ${line}`,
     );
   }
 
   if (body.startsWith('$') && !body.includes(' ')) {
-    throw new Error(`Guard condition missing 'exists' keyword: ${line}`);
+    throw new Error(
+      `Guard condition missing 'exists' or 'not_exists' keyword: ${line}`,
+    );
   }
 
   if (!body.startsWith('$')) {
@@ -665,10 +789,12 @@ function tryParseFactCaptureStep(line: string): DSLFactCaptureStep | null {
   if (!varName.startsWith('$')) return null;
   if (!expr.includes('>')) return null;
 
-  // Exclude known non-fact patterns: new(), findOrNew(), query:, $uid.$name
+  // Exclude known non-fact patterns: new(), findOrNew(), first(), last(), query:, $uid.$name
   if (
     expr.startsWith('new(') ||
     expr.startsWith('findOrNew(') ||
+    expr.startsWith('first(') ||
+    expr.startsWith('last(') ||
     expr.startsWith('query:')
   )
     return null;
@@ -725,10 +851,10 @@ function tryParseFactCaptureStep(line: string): DSLFactCaptureStep | null {
 }
 
 /**
- * Parse a return step line.
+ * Parse a sugar-form return step line. Auto-keys from variable name (strips $).
  *
- * Form: return $ref
- * Form: return $ref1, $ref2
+ * Form: return $ref          → entries: [{ key: 'ref', ref: '$ref' }]
+ * Form: return $ref1, $ref2  → entries: [{ key: 'ref1', ref: '$ref1' }, { key: 'ref2', ref: '$ref2' }]
  */
 function parseReturnStep(line: string): DSLReturnStep {
   const body = line.slice('return '.length).trim();
@@ -738,14 +864,77 @@ function parseReturnStep(line: string): DSLReturnStep {
   }
 
   const refs = body.split(',').map((s) => s.trim());
+  const entries: Array<{ key: string; ref: string }> = [];
 
   for (const ref of refs) {
     if (!ref.startsWith('$')) {
       throw new Error(`Return reference must start with $: ${ref} in ${line}`);
     }
+    entries.push({ key: ref.slice(1), ref });
   }
 
-  return { type: 'return', refs };
+  return { type: 'return', entries };
+}
+
+/**
+ * Parse a block-form return step with explicit keys.
+ *
+ * Form:
+ *   return:
+ *     toState: $newState
+ *     viaOccurrence: $occ
+ *
+ * Follows the same indentation-collection pattern as parseIfBlock.
+ */
+function parseReturnBlock(
+  lines: Array<{ trimmed: string; rawIndex: number }>,
+  headerIdx: number,
+  rawLines: string[],
+): { step: DSLReturnStep; linesConsumed: number } {
+  const headerRawIdx = lines[headerIdx].rawIndex;
+  const headerIndent = rawLines[headerRawIdx].search(/\S/);
+
+  const entries: Array<{ key: string; ref: string }> = [];
+  let consumed = 1; // header line
+
+  for (let j = headerIdx + 1; j < lines.length; j++) {
+    const rawIdx = lines[j].rawIndex;
+    const rawLine = rawLines[rawIdx];
+    const lineIndent = rawLine.search(/\S/);
+
+    if (lineIndent <= headerIndent) {
+      break;
+    }
+
+    const bodyLine = lines[j].trimmed;
+    const colonIdx = bodyLine.indexOf(':');
+    if (colonIdx === -1) {
+      throw new Error(
+        `Return block entry must be "key: $ref": ${bodyLine}`,
+      );
+    }
+
+    const key = bodyLine.slice(0, colonIdx).trim();
+    const ref = bodyLine.slice(colonIdx + 1).trim();
+
+    if (!key) {
+      throw new Error(`Return block entry has empty key: ${bodyLine}`);
+    }
+    if (!ref.startsWith('$')) {
+      throw new Error(
+        `Return block value must start with $: ${ref} in ${bodyLine}`,
+      );
+    }
+
+    entries.push({ key, ref });
+    consumed++;
+  }
+
+  if (entries.length === 0) {
+    throw new Error('Return block must contain at least one key: $ref entry');
+  }
+
+  return { step: { type: 'return', entries }, linesConsumed: consumed };
 }
 
 /**
@@ -771,6 +960,11 @@ function tryParseInvokeCaptureStep(line: string): DSLCallStep | null {
   // Strip "let " prefix
   const body = line.slice(4).trim();
 
+  // Destructured invoke: let { k1: $v1, k2: $v2 } = invoke: method(...)
+  if (body.startsWith('{')) {
+    return tryParseDestructuredInvokeCapture(body, line);
+  }
+
   const eqIdx = body.indexOf('=');
   if (eqIdx === -1) return null;
 
@@ -784,6 +978,43 @@ function tryParseInvokeCaptureStep(line: string): DSLCallStep | null {
 
   const invokeBody = expr.slice('invoke:'.length).trim();
   return parseInvokeBody(invokeBody, line, varName);
+}
+
+function tryParseDestructuredInvokeCapture(
+  body: string,
+  line: string,
+): DSLCallStep | null {
+  const closeBrace = body.indexOf('}');
+  if (closeBrace === -1) return null;
+
+  const afterBrace = body.slice(closeBrace + 1).trim();
+  // Expect "= invoke: ..."
+  if (!afterBrace.startsWith('=')) return null;
+  const expr = afterBrace.slice(1).trim();
+  if (!expr.startsWith('invoke:')) return null;
+
+  // Parse { key: $var, key: $var }
+  const inner = body.slice(1, closeBrace).trim();
+  const captures: Array<{ key: string; varName: string }> = [];
+  for (const pair of inner.split(',')) {
+    const trimmed = pair.trim();
+    if (!trimmed) continue;
+    const m = trimmed.match(/^(\w+)\s*:\s*(\$\w+)$/);
+    if (!m) {
+      throw new Error(
+        `Invalid destructured capture "${trimmed}" (expected "key: $var"): ${line}`,
+      );
+    }
+    captures.push({ key: m[1], varName: m[2] });
+  }
+  if (captures.length === 0) {
+    throw new Error(`Empty destructured capture: ${line}`);
+  }
+
+  const invokeBody = expr.slice('invoke:'.length).trim();
+  const step = parseInvokeBody(invokeBody, line, undefined);
+  step.destructuredCaptures = captures;
+  return step;
 }
 
 /**
@@ -809,7 +1040,7 @@ function parseInvokeBody(
   const targetRef = match[2];
   const argsStr = match[3];
 
-  const args = parseInvokeArgs(argsStr, line);
+  const { args, optionalArgs } = parseInvokeArgs(argsStr, line);
 
   return {
     type: 'call',
@@ -817,6 +1048,7 @@ function parseInvokeBody(
     targetRef,
     methodName,
     args,
+    ...(optionalArgs ? { optionalArgs } : {}),
   };
 }
 
@@ -829,23 +1061,27 @@ function parseInvokeBody(
 function parseInvokeArgs(
   argsStr: string | undefined,
   line: string,
-): Record<string, string> {
+): { args: Record<string, string>; optionalArgs?: string[] } {
   const args: Record<string, string> = {};
+  const optionalArgs: string[] = [];
   if (!argsStr || argsStr.trim() === '') {
-    return args;
+    return { args };
   }
 
   for (const pair of argsStr.split(',')) {
     const trimmed = pair.trim();
     if (!trimmed) continue;
-    const pairMatch = trimmed.match(/^(\w+)\s*=\s*(\$\w+)$/);
+    const pairMatch = trimmed.match(/^(\w+)\s*=\s*(\$\w+)(\?)?$/);
     if (!pairMatch) {
       throw new Error(
-        `Invalid invoke arg "${trimmed}" (expected "key=$ref"): ${line}`,
+        `Invalid invoke arg "${trimmed}" (expected "key=$ref" or "key=$ref?"): ${line}`,
       );
     }
     args[pairMatch[1]] = pairMatch[2];
+    if (pairMatch[3]) {
+      optionalArgs.push(pairMatch[1]);
+    }
   }
 
-  return args;
+  return { args, ...(optionalArgs.length > 0 ? { optionalArgs } : {}) };
 }

@@ -16,6 +16,7 @@ export const makePartOfMethod: MethodDefinition = {
     { name: 'wholeUid', type: 'number', required: true, description: 'UID of the whole entity this becomes part of' },
   ],
   description: 'Create a composition relation (1190) making this entity part of a whole',
+  returns: [{ key: 'f', description: 'The created composition fact' }],
   definition: `
 let $entityRef = $entityUid.$entityName
 let $wholeRef = $wholeUid.$wholeName

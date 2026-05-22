@@ -71,7 +71,7 @@ describe('createKind method definitions', () => {
       const parsed = parseMethodDSL(method.definition);
       const returnStep = parsed.steps[parsed.steps.length - 1];
       expect(returnStep.type).toBe('return');
-      expect((returnStep as any).refs).toEqual(['$newKind']);
+      expect((returnStep as any).entries).toEqual([{ key: 'newKind', ref: '$newKind' }]);
     });
 
     it('should include definition bracket metadata', () => {
@@ -138,7 +138,7 @@ describe('create method definition', () => {
     const parsed = parseMethodDSL(createMethod.definition);
     const returnStep = parsed.steps[parsed.steps.length - 1];
     expect(returnStep.type).toBe('return');
-    expect((returnStep as any).refs).toEqual(['$newEntity']);
+    expect((returnStep as any).entries).toEqual([{ key: 'newEntity', ref: '$newEntity' }]);
   });
 
   it('should have no bracket metadata', () => {

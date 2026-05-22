@@ -13,6 +13,7 @@ export const getSupertypesMethod: MethodDefinition = {
   kindUid: ANYTHING_UID,
   params: [],
   description: 'Get the supertypes of this kind (forward 1146)',
+  returns: [{ key: 'results', description: 'Matched entities from the query' }],
   definition: `
 let $entity = $entityUid.$entityName
 let $results = query: $entity > 1146 > *

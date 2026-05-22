@@ -13,6 +13,7 @@ export const getKindMethod: MethodDefinition = {
   kindUid: ANYTHING_UID,
   params: [],
   description: 'Get the kind(s) this individual is classified as (forward 1225)',
+  returns: [{ key: 'results', description: 'Matched entities from the query' }],
   definition: `
 let $entity = $entityUid.$entityName
 let $results = query: $entity > 1225 > *

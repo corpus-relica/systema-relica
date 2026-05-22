@@ -18,6 +18,7 @@ export const createMethod: MethodDefinition = {
     { name: 'kindUid', type: 'number', required: true, description: 'UID of the kind to classify under' },
   ],
   description: 'Create a new individual physical object classified under a kind',
+  returns: [{ key: 'newEntity', description: 'The created individual entity' }],
   definition: `
 let $newEntity = new($name)
 let $kindRef = $kindUid.$kindName

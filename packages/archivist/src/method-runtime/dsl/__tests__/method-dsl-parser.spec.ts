@@ -3,6 +3,7 @@ import {
   DSLCallStep,
   DSLFactStep,
   DSLForEachStep,
+  DSLGelQueryBinding,
   DSLGuardStep,
   DSLIfStep,
   DSLQueryBinding,
@@ -129,6 +130,162 @@ describe('parseMethodDSL', () => {
 
       const strBindings = result.bindings.filter((b) => b.type === 'str');
       expect(strBindings).toHaveLength(1);
+    });
+  });
+
+  describe('first() bindings (#738)', () => {
+    it('should parse let $head = first($queryRef)', () => {
+      const result = parseMethodDSL(`
+        let $q = query: $entityUid > 1260 > *
+        let $head = first($q)
+        $head > 1225 > $head
+      `);
+
+      expect(result.bindings).toHaveLength(2);
+      const binding = result.bindings[1];
+      expect(binding.type).toBe('firstElement');
+      if (binding.type === 'firstElement') {
+        expect(binding.name).toBe('$head');
+        expect(binding.sourceRef).toBe('$q');
+      }
+    });
+
+    it('should parse first() on a destructured entity array', () => {
+      const result = parseMethodDSL(`
+        let [$f, $entities] = query: $entityUid > 5448 > *
+        let $occupant = first($entities)
+        $occupant > 1225 > $occupant
+      `);
+
+      expect(result.bindings).toHaveLength(2);
+      const binding = result.bindings[1];
+      expect(binding.type).toBe('firstElement');
+      if (binding.type === 'firstElement') {
+        expect(binding.name).toBe('$occupant');
+        expect(binding.sourceRef).toBe('$entities');
+      }
+    });
+
+    it('should not increment temp UIDs for first() bindings', () => {
+      const result = parseMethodDSL(`
+        let $a = new($name)
+        let $head = first($q)
+        let $b = new($name)
+        $a > 1225 > $b
+      `);
+
+      const newBindings = result.bindings.filter((b) => b.type === 'new');
+      expect(newBindings).toHaveLength(2);
+      expect(newBindings[0].type === 'new' && newBindings[0].tempUid).toBe(1);
+      expect(newBindings[1].type === 'new' && newBindings[1].tempUid).toBe(2);
+    });
+
+    it('should not confuse first() binding with fact-capture', () => {
+      const dsl = `
+let $head = first($q)
+$head > 1225 > $head
+`.trim();
+      const parsed = parseMethodDSL(dsl);
+      expect(parsed.bindings).toHaveLength(1);
+      expect(parsed.bindings[0].type).toBe('firstElement');
+      expect(parsed.steps).toHaveLength(1);
+      expect(parsed.steps[0].type).toBe('fact');
+    });
+
+    it('should throw on first() with empty parens', () => {
+      expect(() =>
+        parseMethodDSL(`
+          let $head = first()
+          $head > 1225 > $head
+        `),
+      ).toThrow('Invalid let expression');
+    });
+
+    it('should throw on first() with non-$ argument', () => {
+      expect(() =>
+        parseMethodDSL(`
+          let $head = first(notARef)
+          $head > 1225 > $head
+        `),
+      ).toThrow('Invalid let expression');
+    });
+  });
+
+  describe('last() bindings (#759)', () => {
+    it('should parse let $tail = last($queryRef)', () => {
+      const result = parseMethodDSL(`
+        let $q = query: $entityUid > 1260 > *
+        let $tail = last($q)
+        $tail > 1225 > $tail
+      `);
+
+      expect(result.bindings).toHaveLength(2);
+      const binding = result.bindings[1];
+      expect(binding.type).toBe('lastElement');
+      if (binding.type === 'lastElement') {
+        expect(binding.name).toBe('$tail');
+        expect(binding.sourceRef).toBe('$q');
+      }
+    });
+
+    it('should parse last() on a destructured entity array', () => {
+      const result = parseMethodDSL(`
+        let [$f, $entities] = query: $entityUid > 5448 > *
+        let $latest = last($entities)
+        $latest > 1225 > $latest
+      `);
+
+      expect(result.bindings).toHaveLength(2);
+      const binding = result.bindings[1];
+      expect(binding.type).toBe('lastElement');
+      if (binding.type === 'lastElement') {
+        expect(binding.name).toBe('$latest');
+        expect(binding.sourceRef).toBe('$entities');
+      }
+    });
+
+    it('should not increment temp UIDs for last() bindings', () => {
+      const result = parseMethodDSL(`
+        let $a = new($name)
+        let $tail = last($q)
+        let $b = new($name)
+        $a > 1225 > $b
+      `);
+
+      const newBindings = result.bindings.filter((b) => b.type === 'new');
+      expect(newBindings).toHaveLength(2);
+      expect(newBindings[0].type === 'new' && newBindings[0].tempUid).toBe(1);
+      expect(newBindings[1].type === 'new' && newBindings[1].tempUid).toBe(2);
+    });
+
+    it('should not confuse last() binding with fact-capture', () => {
+      const dsl = `
+let $tail = last($q)
+$tail > 1225 > $tail
+`.trim();
+      const parsed = parseMethodDSL(dsl);
+      expect(parsed.bindings).toHaveLength(1);
+      expect(parsed.bindings[0].type).toBe('lastElement');
+      expect(parsed.steps).toHaveLength(1);
+      expect(parsed.steps[0].type).toBe('fact');
+    });
+
+    it('should throw on last() with empty parens', () => {
+      expect(() =>
+        parseMethodDSL(`
+          let $tail = last()
+          $tail > 1225 > $tail
+        `),
+      ).toThrow('Invalid let expression');
+    });
+
+    it('should throw on last() with non-$ argument', () => {
+      expect(() =>
+        parseMethodDSL(`
+          let $tail = last(notARef)
+          $tail > 1225 > $tail
+        `),
+      ).toThrow('Invalid let expression');
     });
   });
 
@@ -563,13 +720,13 @@ describe('parseMethodDSL', () => {
 
     it('should throw on missing exists keyword', () => {
       expect(() => parseMethodDSL('guard: $ref\n$a > 1 > $b')).toThrow(
-        "missing 'exists' keyword",
+        "missing 'exists' or 'not_exists' keyword",
       );
     });
 
     it('should throw on missing $reference before exists', () => {
       expect(() => parseMethodDSL('guard: exists\n$a > 1 > $b')).toThrow(
-        "missing $reference before 'exists'",
+        'missing $reference before keyword',
       );
     });
 
@@ -600,6 +757,33 @@ describe('parseMethodDSL', () => {
       const result = parseMethodDSL('guard: $ref exists');
       expect(result.steps).toHaveLength(1);
       expect(result.steps[0].type).toBe('guard');
+    });
+
+    it('should parse guard: $ref not_exists', () => {
+      const result = parseMethodDSL(
+        'guard: $hasEnd not_exists\ndeprecate: $factUid',
+      );
+      expect(result.steps).toHaveLength(2);
+      const guard = result.steps[0] as DSLGuardStep;
+      expect(guard.type).toBe('guard');
+      expect(guard.condition.kind).toBe('not_exists');
+      expect(guard.condition.ref).toBe('$hasEnd');
+    });
+
+    it('should parse guard not_exists with query result ref', () => {
+      const result = parseMethodDSL(
+        'let $connections = query: $entity > 1487 > *\nguard: $connections not_exists\ndeprecate: $factUid',
+      );
+      const guard = result.steps[0] as DSLGuardStep;
+      expect(guard.type).toBe('guard');
+      expect(guard.condition.kind).toBe('not_exists');
+      expect(guard.condition.ref).toBe('$connections');
+    });
+
+    it('should throw on missing $reference before not_exists', () => {
+      expect(() => parseMethodDSL('guard: not_exists\n$a > 1 > $b')).toThrow(
+        'missing $reference before keyword',
+      );
     });
   });
 
@@ -956,7 +1140,7 @@ $a > 1487 > $a
   });
 
   describe('return statement', () => {
-    it('should parse single return ref', () => {
+    it('should parse single return ref with auto-key from variable name', () => {
       const dsl = `
 let $entity = new(test)
 $entity > 1225 > $entity
@@ -965,10 +1149,12 @@ return $entity
       const parsed = parseMethodDSL(dsl);
       const returnStep = parsed.steps[parsed.steps.length - 1];
       expect(returnStep.type).toBe('return');
-      expect((returnStep as any).refs).toEqual(['$entity']);
+      expect((returnStep as any).entries).toEqual([
+        { key: 'entity', ref: '$entity' },
+      ]);
     });
 
-    it('should parse multiple return refs', () => {
+    it('should parse multiple return refs with auto-keys', () => {
       const dsl = `
 let $a = new(a)
 let $b = new(b)
@@ -978,7 +1164,43 @@ return $a, $b
       const parsed = parseMethodDSL(dsl);
       const returnStep = parsed.steps[parsed.steps.length - 1];
       expect(returnStep.type).toBe('return');
-      expect((returnStep as any).refs).toEqual(['$a', '$b']);
+      expect((returnStep as any).entries).toEqual([
+        { key: 'a', ref: '$a' },
+        { key: 'b', ref: '$b' },
+      ]);
+    });
+
+    it('should parse block-form return with explicit keys', () => {
+      const dsl = `
+let $a = new(a)
+let $b = new(b)
+$a > 1225 > $b
+return:
+  toState: $a
+  viaOccurrence: $b
+`.trim();
+      const parsed = parseMethodDSL(dsl);
+      const returnStep = parsed.steps[parsed.steps.length - 1];
+      expect(returnStep.type).toBe('return');
+      expect((returnStep as any).entries).toEqual([
+        { key: 'toState', ref: '$a' },
+        { key: 'viaOccurrence', ref: '$b' },
+      ]);
+    });
+
+    it('should parse block-form return with single key', () => {
+      const dsl = `
+let $a = new(a)
+$a > 1225 > $a
+return:
+  state: $a
+`.trim();
+      const parsed = parseMethodDSL(dsl);
+      const returnStep = parsed.steps[parsed.steps.length - 1];
+      expect(returnStep.type).toBe('return');
+      expect((returnStep as any).entries).toEqual([
+        { key: 'state', ref: '$a' },
+      ]);
     });
 
     it('should reject return without $ref', () => {
@@ -992,15 +1214,47 @@ return notARef
       );
     });
 
+    it('should reject block-form entry without $ref value', () => {
+      const dsl = `
+let $a = new(a)
+$a > 1225 > $a
+return:
+  state: notARef
+`.trim();
+      expect(() => parseMethodDSL(dsl)).toThrow(
+        'Return block value must start with $',
+      );
+    });
+
+    it('should reject block-form entry without colon separator', () => {
+      const dsl = `
+let $a = new(a)
+$a > 1225 > $a
+return:
+  $a
+`.trim();
+      expect(() => parseMethodDSL(dsl)).toThrow(
+        'Return block entry must be "key: $ref"',
+      );
+    });
+
+    it('should reject empty block-form return', () => {
+      const dsl = `
+let $a = new(a)
+$a > 1225 > $a
+return:
+`.trim();
+      expect(() => parseMethodDSL(dsl)).toThrow(
+        'Return block must contain at least one key',
+      );
+    });
+
     it('should reject empty return', () => {
       const dsl = `
 let $a = new(a)
 $a > 1225 > $a
 return
 `.trim();
-      // 'return ' with nothing after gets trimmed to 'return' which won't match 'return ' prefix
-      // Actually the line 'return' won't start with 'return ' — it'll fall through to fact step
-      // The parser sees 'return' as a fact step and fails on '>' split
       expect(() => parseMethodDSL(dsl)).toThrow();
     });
   });
@@ -1152,6 +1406,92 @@ return
             let $x = $y.$z
         `),
       ).toThrow(/Only "let \$var = invoke: \.\.\." let-forms/);
+    });
+
+    it('should parse optional invoke args with ? suffix', () => {
+      const result = parseMethodDSL(`
+        invoke: changeInto($state, toKind=$kindRef, viaOccUid=$occUid?)
+      `);
+      const callStep = result.steps[0] as any;
+      expect(callStep.type).toBe('call');
+      expect(callStep.args).toEqual({
+        toKind: '$kindRef',
+        viaOccUid: '$occUid',
+      });
+      expect(callStep.optionalArgs).toEqual(['viaOccUid']);
+    });
+
+    it('should parse multiple optional invoke args', () => {
+      const result = parseMethodDSL(`
+        let $x = invoke: method($target, a=$foo?, b=$bar, c=$baz?)
+      `);
+      const callStep = result.steps[0] as any;
+      expect(callStep.args).toEqual({
+        a: '$foo',
+        b: '$bar',
+        c: '$baz',
+      });
+      expect(callStep.optionalArgs).toEqual(['a', 'c']);
+    });
+
+    it('should omit optionalArgs when none are optional', () => {
+      const result = parseMethodDSL(`
+        invoke: method($target, a=$foo, b=$bar)
+      `);
+      const callStep = result.steps[0] as any;
+      expect(callStep.optionalArgs).toBeUndefined();
+    });
+
+    it('should parse destructured invoke capture', () => {
+      const result = parseMethodDSL(`
+        let { toState: $new, viaOcc: $via } = invoke: changeInto($target, arg=$val)
+      `);
+      const step = result.steps[0] as any;
+      expect(step.type).toBe('call');
+      expect(step.varName).toBeUndefined();
+      expect(step.methodName).toBe('changeInto');
+      expect(step.targetRef).toBe('$target');
+      expect(step.args).toEqual({ arg: '$val' });
+      expect(step.destructuredCaptures).toEqual([
+        { key: 'toState', varName: '$new' },
+        { key: 'viaOcc', varName: '$via' },
+      ]);
+    });
+
+    it('should parse destructured invoke with three captures', () => {
+      const result = parseMethodDSL(`
+        let { a: $x, b: $y, c: $z } = invoke: method($t)
+      `);
+      const step = result.steps[0] as any;
+      expect(step.destructuredCaptures).toHaveLength(3);
+      expect(step.destructuredCaptures[2]).toEqual({ key: 'c', varName: '$z' });
+    });
+
+    it('should parse destructured invoke with optional args', () => {
+      const result = parseMethodDSL(`
+        let { toState: $new } = invoke: method($t, foo=$bar?)
+      `);
+      const step = result.steps[0] as any;
+      expect(step.destructuredCaptures).toEqual([
+        { key: 'toState', varName: '$new' },
+      ]);
+      expect(step.optionalArgs).toEqual(['foo']);
+    });
+
+    it('should reject empty destructured capture', () => {
+      expect(() =>
+        parseMethodDSL(`
+          let { } = invoke: method($t)
+        `),
+      ).toThrow(/Empty destructured capture/);
+    });
+
+    it('should reject malformed destructured capture pair', () => {
+      expect(() =>
+        parseMethodDSL(`
+          let { toState: notARef } = invoke: method($t)
+        `),
+      ).toThrow(/Invalid destructured capture/);
     });
   });
 
@@ -1485,19 +1825,152 @@ return
     it('rejects if with missing $reference before exists', () => {
       expect(() =>
         parseMethodDSL(['if: exists', '  deprecate: $x'].join('\n')),
-      ).toThrow(/missing \$reference before 'exists'/);
+      ).toThrow(/missing \$reference before keyword/);
     });
 
     it('rejects if with missing exists keyword', () => {
       expect(() =>
         parseMethodDSL(['if: $a', '  deprecate: $a'].join('\n')),
-      ).toThrow(/missing 'exists' keyword/);
+      ).toThrow(/missing 'exists' or 'not_exists' keyword/);
     });
 
     it('rejects if where reference does not start with $', () => {
       expect(() =>
         parseMethodDSL(['if: foo exists', '  deprecate: $x'].join('\n')),
       ).toThrow(/If reference must start with \$/);
+    });
+
+    it('parses if: $ref not_exists with a body', () => {
+      const result = parseMethodDSL(
+        [
+          'let $entityRef = $entityUid.$entityName',
+          'if: $hasEnd not_exists',
+          '  invoke: closePeriod($entityRef, atMs=$atMs)',
+        ].join('\n'),
+      );
+
+      expect(result.steps).toHaveLength(1);
+      const step = result.steps[0] as DSLIfStep;
+      expect(step.type).toBe('if');
+      expect(step.condition).toEqual({ kind: 'not_exists', ref: '$hasEnd' });
+      expect(step.body).toHaveLength(1);
+      expect(step.body[0].type).toBe('call');
+    });
+
+    it('rejects if with missing $reference before not_exists', () => {
+      expect(() =>
+        parseMethodDSL(['if: not_exists', '  deprecate: $x'].join('\n')),
+      ).toThrow(/missing \$reference before keyword/);
+    });
+  });
+
+  describe('gelQuery block bindings (#762)', () => {
+    it('should parse a single-line block form', () => {
+      const result = parseMethodDSL(
+        [
+          'let $q = query:',
+          '  $entityRef > 1260 > *',
+          '$entityRef > 1225 > $entityRef',
+        ].join('\n'),
+      );
+
+      expect(result.bindings).toHaveLength(1);
+      const binding = result.bindings[0] as DSLGelQueryBinding;
+      expect(binding.type).toBe('gelQuery');
+      expect(binding.name).toBe('$q');
+      expect(binding.lines).toEqual(['$entityRef > 1260 > *']);
+    });
+
+    it('should parse a multi-line block (conjunctive)', () => {
+      const result = parseMethodDSL(
+        [
+          'let $q = query:',
+          '  $entityRef > 5448 > ?1',
+          '  ?1 > 1146 > $kindRef',
+          '$entityRef > 1225 > $entityRef',
+        ].join('\n'),
+      );
+
+      const binding = result.bindings[0] as DSLGelQueryBinding;
+      expect(binding.type).toBe('gelQuery');
+      expect(binding.lines).toEqual([
+        '$entityRef > 5448 > ?1',
+        '?1 > 1146 > $kindRef',
+      ]);
+    });
+
+    it('should parse negated lines with ! prefix', () => {
+      const result = parseMethodDSL(
+        [
+          'let $terminalStates = query:',
+          '  $poRef > 5448 > ?1',
+          '  !?1 > 1199 > ?',
+          '$poRef > 1225 > $poRef',
+        ].join('\n'),
+      );
+
+      const binding = result.bindings[0] as DSLGelQueryBinding;
+      expect(binding.type).toBe('gelQuery');
+      expect(binding.lines).toEqual([
+        '$poRef > 5448 > ?1',
+        '!?1 > 1199 > ?',
+      ]);
+    });
+
+    it('should parse destructured block form', () => {
+      const result = parseMethodDSL(
+        [
+          'let [$facts, $entities] = query:',
+          '  $entityRef > 1260 > *',
+          '$entityRef > 1225 > $entityRef',
+        ].join('\n'),
+      );
+
+      const binding = result.bindings[0] as DSLGelQueryBinding;
+      expect(binding.type).toBe('gelQuery');
+      expect(binding.destructuredNames).toEqual(['$facts', '$entities']);
+      expect(binding.lines).toEqual(['$entityRef > 1260 > *']);
+    });
+
+    it('should throw on block with zero body lines', () => {
+      expect(() =>
+        parseMethodDSL(
+          [
+            'let $q = query:',
+            '$entityRef > 1225 > $entityRef',
+          ].join('\n'),
+        ),
+      ).toThrow('at least one GEL line');
+    });
+
+    it('should still parse single-line query: as type "query"', () => {
+      const result = parseMethodDSL(
+        [
+          'let $connections = query: $entity > 1487 > *',
+          'deprecate: $connections',
+        ].join('\n'),
+      );
+
+      expect(result.bindings[0].type).toBe('query');
+    });
+
+    it('should coexist with ref bindings and single-line queries', () => {
+      const result = parseMethodDSL(
+        [
+          'let $entityRef = $entityUid.$entityName',
+          'let $parts = query: $entityRef > 1260 > *',
+          'let $filtered = query:',
+          '  $entityRef > 5448 > ?1',
+          '  !?1 > 1199 > ?',
+          '$entityRef > 1225 > $entityRef',
+        ].join('\n'),
+      );
+
+      expect(result.bindings).toHaveLength(3);
+      expect(result.bindings[0].type).toBe('ref');
+      expect(result.bindings[1].type).toBe('query');
+      expect(result.bindings[2].type).toBe('gelQuery');
+      expect(result.steps).toHaveLength(1);
     });
   });
 });

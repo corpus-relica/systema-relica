@@ -18,6 +18,7 @@ export const addInvolvementOccurrenceMethod: MethodDefinition = {
     { name: 'involvementRelUid', type: 'number', required: true, description: 'UID of the involvement subtype relation (e.g. 5644 performer, 5478 subject)' },
   ],
   description: 'Create an involvement fact linking this occurrence to a physical object via a parameterized involvement-relation subtype',
+  returns: [{ key: 'f', description: 'The created involvement fact' }],
   definition: `
 let $occRef = $entityUid.$entityName
 let $objRef = $objectUid.$objectName

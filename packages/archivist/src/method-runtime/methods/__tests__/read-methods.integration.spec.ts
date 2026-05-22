@@ -2,6 +2,11 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigModule } from '@nestjs/config';
 import { GraphServicePg } from '../../../graph/graph.service.pg';
 import { MethodInterpreterService } from '../../dsl/method-interpreter.service';
+import { QueryService } from '../../../query/query.service';
+import { GellishToSQLConverter } from '../../../query/GellishToSQLConverter';
+import { QueryResultProcessor } from '../../../query/query-result-processor.service';
+import { GellishBaseService } from '../../../gellish-base/gellish-base.service';
+import { CacheService } from '../../../cache/cache.service';
 import { MethodContext } from '../../method-runtime.types';
 
 // Direction pairs
@@ -112,7 +117,15 @@ describe('Read methods — live integration', () => {
   beforeAll(async () => {
     testingModule = await Test.createTestingModule({
       imports: [ConfigModule.forRoot({ isGlobal: true })],
-      providers: [GraphServicePg, MethodInterpreterService],
+      providers: [
+        GraphServicePg,
+        { provide: CacheService, useValue: {} },
+        GellishBaseService,
+        GellishToSQLConverter,
+        QueryResultProcessor,
+        QueryService,
+        MethodInterpreterService,
+      ],
     }).compile();
 
     graphService = testingModule.get(GraphServicePg);
@@ -156,16 +169,16 @@ describe('Read methods — live integration', () => {
       if (!environmentReady) return;
       const ctx = buildContext(ENTITY_A, KIND_PARENT);
       const result = await interpreter.execute(getConnectedMethod.definition, ctx);
-      expect(result.returnUids).toBeDefined();
-      expect(result.returnUids).toContain(ENTITY_B);
+      expect(result.returnMap?.results).toBeDefined();
+      expect(result.returnMap?.results).toContain(ENTITY_B);
     });
 
     it('getConnections: should find ENTITY_A from ENTITY_B (reverse)', async () => {
       if (!environmentReady) return;
       const ctx = buildContext(ENTITY_B, KIND_PARENT);
       const result = await interpreter.execute(getConnectionsMethod.definition, ctx);
-      expect(result.returnUids).toBeDefined();
-      expect(result.returnUids).toContain(ENTITY_A);
+      expect(result.returnMap?.results).toBeDefined();
+      expect(result.returnMap?.results).toContain(ENTITY_A);
     });
   });
 
@@ -174,14 +187,14 @@ describe('Read methods — live integration', () => {
       if (!environmentReady) return;
       const ctx = buildContext(ENTITY_C, KIND_PARENT);
       const result = await interpreter.execute(getWholesMethod.definition, ctx);
-      expect(result.returnUids).toContain(ENTITY_A);
+      expect(result.returnMap?.results).toContain(ENTITY_A);
     });
 
     it('getParts: should find ENTITY_C from ENTITY_A (reverse — who is part of A)', async () => {
       if (!environmentReady) return;
       const ctx = buildContext(ENTITY_A, KIND_PARENT);
       const result = await interpreter.execute(getPartsMethod.definition, ctx);
-      expect(result.returnUids).toContain(ENTITY_C);
+      expect(result.returnMap?.results).toContain(ENTITY_C);
     });
   });
 
@@ -190,14 +203,14 @@ describe('Read methods — live integration', () => {
       if (!environmentReady) return;
       const ctx = buildContext(ENTITY_D, KIND_PARENT);
       const result = await interpreter.execute(getContainersMethod.definition, ctx);
-      expect(result.returnUids).toContain(ENTITY_A);
+      expect(result.returnMap?.results).toContain(ENTITY_A);
     });
 
     it('getContained: should find ENTITY_D from ENTITY_A (reverse — who is in A)', async () => {
       if (!environmentReady) return;
       const ctx = buildContext(ENTITY_A, KIND_PARENT);
       const result = await interpreter.execute(getContainedMethod.definition, ctx);
-      expect(result.returnUids).toContain(ENTITY_D);
+      expect(result.returnMap?.results).toContain(ENTITY_D);
     });
   });
 
@@ -206,14 +219,14 @@ describe('Read methods — live integration', () => {
       if (!environmentReady) return;
       const ctx = buildContext(ENTITY_A, KIND_PARENT);
       const result = await interpreter.execute(getLocationMethod.definition, ctx);
-      expect(result.returnUids).toContain(ENTITY_E);
+      expect(result.returnMap?.results).toContain(ENTITY_E);
     });
 
     it('getLocated: should find ENTITY_A from ENTITY_E (reverse)', async () => {
       if (!environmentReady) return;
       const ctx = buildContext(ENTITY_E, KIND_PARENT);
       const result = await interpreter.execute(getLocatedMethod.definition, ctx);
-      expect(result.returnUids).toContain(ENTITY_A);
+      expect(result.returnMap?.results).toContain(ENTITY_A);
     });
   });
 
@@ -226,7 +239,7 @@ describe('Read methods — live integration', () => {
       if (!environmentReady) return;
       const ctx = buildContext(ENTITY_A, KIND_PARENT);
       const result = await interpreter.execute(getAspectsMethod.definition, ctx);
-      expect(result.returnUids).toContain(ENTITY_F);
+      expect(result.returnMap?.results).toContain(ENTITY_F);
     });
   });
 
@@ -235,7 +248,7 @@ describe('Read methods — live integration', () => {
       if (!environmentReady) return;
       const ctx = buildContext(OCCURRENCE_O, KIND_PARENT);
       const result = await interpreter.execute(getParticipantsMethod.definition, ctx);
-      expect(result.returnUids).toContain(ENTITY_A);
+      expect(result.returnMap?.results).toContain(ENTITY_A);
     });
   });
 
@@ -248,28 +261,28 @@ describe('Read methods — live integration', () => {
       if (!environmentReady) return;
       const ctx = buildContext(ENTITY_A, KIND_PARENT);
       const result = await interpreter.execute(getEntityMethod.definition, ctx);
-      expect(result.returnUids).toEqual([ENTITY_A]);
+      expect(result.returnMap?.entityUid).toEqual(ENTITY_A);
     });
 
     it('getKind: should find KIND_PARENT from ENTITY_A', async () => {
       if (!environmentReady) return;
       const ctx = buildContext(ENTITY_A, KIND_PARENT);
       const result = await interpreter.execute(getKindMethod.definition, ctx);
-      expect(result.returnUids).toContain(KIND_PARENT);
+      expect(result.returnMap?.results).toContain(KIND_PARENT);
     });
 
     it('getSupertypes: should find KIND_PARENT from KIND_CHILD', async () => {
       if (!environmentReady) return;
       const ctx = buildContext(KIND_CHILD, KIND_PARENT);
       const result = await interpreter.execute(getSupertypesMethod.definition, ctx);
-      expect(result.returnUids).toContain(KIND_PARENT);
+      expect(result.returnMap?.results).toContain(KIND_PARENT);
     });
 
     it('getSubtypes: should find KIND_CHILD from KIND_PARENT', async () => {
       if (!environmentReady) return;
       const ctx = buildContext(KIND_PARENT, KIND_PARENT);
       const result = await interpreter.execute(getSubtypesMethod.definition, ctx);
-      expect(result.returnUids).toContain(KIND_CHILD);
+      expect(result.returnMap?.results).toContain(KIND_CHILD);
     });
   });
 
@@ -278,13 +291,13 @@ describe('Read methods — live integration', () => {
   // =====================================================================
 
   describe('empty results', () => {
-    it('getConnected on entity with no connections returns no returnUids', async () => {
+    it('getConnected on entity with no connections returns no returnMap', async () => {
       if (!environmentReady) return;
       // ENTITY_E has no outgoing 1487 facts
       const ctx = buildContext(ENTITY_E, KIND_PARENT);
       const result = await interpreter.execute(getConnectedMethod.definition, ctx);
-      // Empty query → no UIDs pushed → returnUids omitted
-      expect(result.returnUids).toBeUndefined();
+      // Empty query → query-result key present but with empty array
+      expect(result.returnMap?.results).toEqual([]);
     });
   });
 
@@ -304,15 +317,15 @@ describe('Read methods — live integration', () => {
       const ctx = buildContext(ENTITY_A, KIND_PARENT, { visibleCollections: [TEST_COLLECTION] });
       const result = await interpreter.execute(getConnectedMethod.definition, ctx);
 
-      expect(result.returnUids).toBeDefined();
-      expect(result.returnUids).toContain(ENTITY_B); // in TEST_COLLECTION
-      expect(result.returnUids).not.toContain(ENTITY_G); // in TEST_COLLECTION_2
+      expect(result.returnMap?.results).toBeDefined();
+      expect(result.returnMap?.results).toContain(ENTITY_B); // in TEST_COLLECTION
+      expect(result.returnMap?.results).not.toContain(ENTITY_G); // in TEST_COLLECTION_2
 
       // Query with both collections visible — should find both
       const ctx2 = buildContext(ENTITY_A, KIND_PARENT, { visibleCollections: [TEST_COLLECTION, TEST_COLLECTION_2] });
       const result2 = await interpreter.execute(getConnectedMethod.definition, ctx2);
-      expect(result2.returnUids).toContain(ENTITY_B);
-      expect(result2.returnUids).toContain(ENTITY_G);
+      expect(result2.returnMap?.results).toContain(ENTITY_B);
+      expect(result2.returnMap?.results).toContain(ENTITY_G);
     });
   });
 });

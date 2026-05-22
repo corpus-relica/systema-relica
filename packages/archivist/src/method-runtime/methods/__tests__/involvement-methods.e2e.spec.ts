@@ -4,6 +4,9 @@ import { ConfigService } from '@nestjs/config';
 import { MethodRegistry } from '../../method-registry';
 import { MethodRuntimeService } from '../../method-runtime.service';
 import { MethodInterpreterService } from '../../dsl/method-interpreter.service';
+import { QueryService } from '../../../query/query.service';
+import { GellishToSQLConverter } from '../../../query/GellishToSQLConverter';
+import { QueryResultProcessor } from '../../../query/query-result-processor.service';
 import { MethodBootstrapper } from '../../method-bootstrapper.service';
 import { GraphServicePg } from '../../../graph/graph.service.pg';
 import { FactService } from '../../../fact/fact.service';
@@ -160,7 +163,10 @@ describe('Dual-perspective involvement methods — E2E (#691)', () => {
 
       conceptService = new ConceptService(graphService, cacheService, gellishBaseService);
       typeDetector = new TypeDetectorService(graphService, cacheService);
-      interpreter = new MethodInterpreterService();
+      const converter = new GellishToSQLConverter({} as any);
+      const processor = new QueryResultProcessor();
+      const queryService = new QueryService(graphService, gellishBaseService, converter, processor);
+      interpreter = new MethodInterpreterService(queryService);
       registry = new MethodRegistry();
 
       const bootstrapper = new MethodBootstrapper(registry);

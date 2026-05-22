@@ -15,7 +15,7 @@ import { GellishBaseService } from '../../gellish-base/gellish-base.service';
 import { LinearizationService } from '../../linearization/linearization.service';
 import { UIDService } from '../../uid/uid.service';
 import { TypeDetectorService } from '../resolution/type-detector';
-import { ResolvedResult } from '../resolution/resolution.types';
+import { ResolvedResult, QuintessentialType, EntityNature } from '../resolution/resolution.types';
 
 /**
  * End-to-end tests for `invoke:` call steps through the real
@@ -119,7 +119,7 @@ describe('MethodRuntimeService invoke: — E2E', () => {
       );
 
       typeDetector = new TypeDetectorService(graphService, cacheService);
-      interpreter = new MethodInterpreterService();
+      interpreter = new MethodInterpreterService({ execute: jest.fn().mockResolvedValue({ facts: [], groundingFacts: [], vars: [], totalCount: 0 }) } as any);
       registry = new MethodRegistry();
 
       // Passthrough resolution — we don't exercise `return` statements here,
@@ -305,16 +305,30 @@ $captured > 1981 > $self`,
     // so the capture path prefers entities[0].uid.
     (runtime as any).resolutionService = {
       resolve: async (raw: any): Promise<ResolvedResult> => {
-        if (raw.returnUids && raw.returnUids.length > 0) {
+        if (raw.returnMap && Object.keys(raw.returnMap).length > 0) {
+          const allUids = Object.values(raw.returnMap).flat().filter((v): v is number => typeof v === 'number');
+          const returnMap: Record<string, any> = {};
+          for (const [key, val] of Object.entries(raw.returnMap)) {
+            if (Array.isArray(val)) {
+              returnMap[key] = val.map((uid: number) => ({
+                uid, quintType: QuintessentialType.PHYSICAL_OBJECT, nature: EntityNature.INDIVIDUAL, model: {} as any,
+              }));
+            } else {
+              returnMap[key] = {
+                uid: val, quintType: QuintessentialType.PHYSICAL_OBJECT, nature: EntityNature.INDIVIDUAL, model: {} as any,
+              };
+            }
+          }
           return {
             type: 'resolved',
-            entities: raw.returnUids.map((uid: number) => ({
+            entities: allUids.map((uid: number) => ({
               uid,
-              quintType: 'physicalObject',
-              nature: 'individual',
+              quintType: QuintessentialType.PHYSICAL_OBJECT,
+              nature: EntityNature.INDIVIDUAL,
               model: {} as any,
             })),
             facts: [],
+            returnMap,
             raw,
           };
         }

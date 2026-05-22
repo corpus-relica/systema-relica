@@ -56,7 +56,7 @@ describe('Simple relation method definitions', () => {
       const parsed = parseMethodDSL(method.definition);
       const returnStep = parsed.steps[1];
       expect(returnStep.type).toBe('return');
-      expect((returnStep as any).refs).toEqual(['$f']);
+      expect((returnStep as any).entries).toEqual([{ key: 'f', ref: '$f' }]);
     });
 
     it('should have no bracket metadata', () => {

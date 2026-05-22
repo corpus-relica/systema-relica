@@ -26,6 +26,10 @@ export const getPointMethod: MethodDefinition = {
   params: [],
   description:
     'Get the point-in-time entity and its scale value for a point-anchored occurrence (multi-hop)',
+  returns: [
+    { key: 'points', description: 'Point-in-time entities linked via 4800' },
+    { key: 'values', description: 'Scale values of points via 5025' },
+  ],
   definition: `
 let $occ = $entityUid.$entityName
 let $points = query: $occ > 4800 > *

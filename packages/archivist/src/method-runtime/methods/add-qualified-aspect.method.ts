@@ -19,6 +19,7 @@ export const addQualifiedAspectMethod: MethodDefinition = {
     { name: 'qualificationUid', type: 'number', required: true, description: 'Qualification entity UID' },
   ],
   description: 'Attach a qualified aspect (e.g., colour=green) to a physical object',
+  returns: [{ key: 'aspect', description: 'The created aspect entity' }],
   definition: `
 let $aspect = new($entityName-$aspectKindName)
 let $entityRef = $entityUid.$entityName

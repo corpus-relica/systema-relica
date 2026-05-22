@@ -26,6 +26,7 @@ export const getOccurrencesForMethod: MethodDefinition = {
   ],
   description:
     'Get occurrences this object is involved in via a parameterized involvement relation (reverse)',
+  returns: [{ key: 'results', description: 'Matched entities from the query' }],
   definition: `
 let $entity = $entityUid.$entityName
 let $results = query: * > $involvementRelUid > $entity

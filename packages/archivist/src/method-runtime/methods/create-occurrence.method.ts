@@ -19,6 +19,7 @@ export const createOccurrenceMethod: MethodDefinition = {
     { name: 'kindUid', type: 'number', required: true, description: 'UID of the occurrence kind' },
   ],
   description: 'Create a new individual occurrence classified under a kind',
+  returns: [{ key: 'newEntity', description: 'The created occurrence entity' }],
   definition: `
 let $kindRef = $kindUid.$kindName
 let $newEntity = invoke: create($kindRef, name=$name)

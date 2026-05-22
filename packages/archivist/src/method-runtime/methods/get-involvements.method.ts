@@ -26,6 +26,7 @@ export const getInvolvementsMethod: MethodDefinition = {
   ],
   description:
     'Get physical objects involved in this occurrence via a parameterized involvement relation (forward)',
+  returns: [{ key: 'results', description: 'Matched entities from the query' }],
   definition: `
 let $occ = $entityUid.$entityName
 let $results = query: $occ > $involvementRelUid > *

@@ -4,6 +4,9 @@ import { ConfigService } from '@nestjs/config';
 import { MethodRegistry } from '../../method-registry';
 import { MethodRuntimeService } from '../../method-runtime.service';
 import { MethodInterpreterService } from '../../dsl/method-interpreter.service';
+import { QueryService } from '../../../query/query.service';
+import { GellishToSQLConverter } from '../../../query/GellishToSQLConverter';
+import { QueryResultProcessor } from '../../../query/query-result-processor.service';
 import { MethodBootstrapper } from '../../method-bootstrapper.service';
 import { GraphServicePg } from '../../../graph/graph.service.pg';
 import { FactService } from '../../../fact/fact.service';
@@ -202,7 +205,10 @@ describe('Atomic occurrence write methods — E2E (#690)', () => {
 
       conceptService = new ConceptService(graphService, cacheService, gellishBaseService);
       typeDetector = new TypeDetectorService(graphService, cacheService);
-      interpreter = new MethodInterpreterService();
+      const converter = new GellishToSQLConverter({} as any);
+      const processor = new QueryResultProcessor();
+      const queryService = new QueryService(graphService, gellishBaseService, converter, processor);
+      interpreter = new MethodInterpreterService(queryService);
       registry = new MethodRegistry();
 
       const bootstrapper = new MethodBootstrapper(registry);
@@ -323,8 +329,8 @@ describe('Atomic occurrence write methods — E2E (#690)', () => {
       // createOccurrence's body is all-invoke but interpreter merges nested
       // facts into outer createdFacts, so we see the 1 classification here.
       expect(raw.createdFacts).toHaveLength(1);
-      expect(raw.returnUids).toBeDefined();
-      const occurrenceUid = Number(raw.returnUids[0]);
+      expect(raw.returnMap).toBeDefined();
+      const occurrenceUid = Number(raw.returnMap?.newEntity);
       createdEntityUids.push(occurrenceUid);
       createdFactUids.push(...raw.createdFacts);
 
@@ -351,7 +357,7 @@ describe('Atomic occurrence write methods — E2E (#690)', () => {
         [collectionUid],
       );
       const createRaw = unwrap(createRes);
-      const occurrenceUid = Number(createRaw.returnUids[0]);
+      const occurrenceUid = Number(createRaw.returnMap?.newEntity);
       createdEntityUids.push(occurrenceUid);
 
       // Seed Redis facts cache for the new occurrence so downstream reads work
@@ -375,8 +381,10 @@ describe('Atomic occurrence write methods — E2E (#690)', () => {
       );
       const periodRaw = unwrap(periodRes);
 
-      // createdFacts = 10: 7 direct fact steps (2× 1726, 2× 5025, 1384, 1281, 4872)
-      // + 3 nested invoke: create classifications (period, startPoint, endPoint)
+      // createdFacts = 10 (#727 composition):
+      //   openPeriod: create(period) [1] + findOrCreatePoint(begin) [3] + 1384 [1] = 5
+      //   closePeriod: findOrCreatePoint(end) [3] + 1281 [1] = 4
+      //   setOccurrencePeriod direct: 4872 [1] = 1
       expect(periodRaw.createdFacts).toHaveLength(10);
       createdFactUids.push(...periodRaw.createdFacts);
 
@@ -474,6 +482,323 @@ describe('Atomic occurrence write methods — E2E (#690)', () => {
     }, 30000);
   });
 
+  describe('closePeriod double-close guard (#728)', () => {
+    it('returns 0 facts when period already has a 1281 (terminates at) fact', async () => {
+      if (!servicesReady) return;
+
+      // Create an occurrence with a fully-closed period
+      const name = uniqueName('DoubleCloseMeeting');
+      const createRes: any = await runtime.invoke(
+        occurrenceKindUid,
+        'createOccurrence',
+        { name, kindUid: occurrenceKindUid },
+        [collectionUid],
+      );
+      const createRaw = unwrap(createRes);
+      const occurrenceUid = Number(createRaw.returnMap?.newEntity);
+      createdEntityUids.push(occurrenceUid);
+
+      const classRow = await findClassificationFactByEntity(occurrenceUid);
+      createdFactUids.push(Number(classRow.fact_uid));
+      await redis.sadd(
+        `rlc:entity:${occurrenceUid}:facts`,
+        String(classRow.fact_uid),
+      );
+
+      const beginMs = Date.now();
+      const endMs = beginMs + 3600_000;
+
+      const periodRes: any = await runtime.invoke(
+        occurrenceUid,
+        'setOccurrencePeriod',
+        { beginMs, endMs },
+        [collectionUid],
+      );
+      const periodRaw = unwrap(periodRes);
+      createdFactUids.push(...periodRaw.createdFacts);
+
+      // Extract the period UID from the 4872 fact
+      const duringRows = await queryFacts(
+        'lh_object_uid = $1 AND rel_type_uid = 4872',
+        [occurrenceUid],
+      );
+      const periodUid = Number(duringRows[0].rh_object_uid);
+      createdEntityUids.push(periodUid);
+
+      // Verify period already has 1281 (pre-condition)
+      const preEndRows = await queryFacts(
+        'lh_object_uid = $1 AND rel_type_uid = 1281',
+        [periodUid],
+      );
+      expect(preEndRows).toHaveLength(1);
+
+      // Attempt to close again — guard should block
+      const doubleCloseRes: any = await runtime.invoke(
+        periodUid,
+        'closePeriod',
+        { endMs: endMs + 1000 },
+        [collectionUid],
+      );
+      const doubleCloseRaw = unwrap(doubleCloseRes);
+
+      expect(doubleCloseRaw.createdFacts).toHaveLength(0);
+
+      // Still exactly 1 terminates-at fact (no duplicate)
+      const postEndRows = await queryFacts(
+        'lh_object_uid = $1 AND rel_type_uid = 1281',
+        [periodUid],
+      );
+      expect(postEndRows).toHaveLength(1);
+    }, 30000);
+  });
+
+  describe('occursAfter — temporal sequence write (#730)', () => {
+    it('creates a single 1388 fact and is found by successor/predecessor read methods', async () => {
+      if (!servicesReady) return;
+
+      // Create two occurrences
+      const nameA = uniqueName('OccA');
+      const nameB = uniqueName('OccB');
+
+      const resA: any = await runtime.invoke(
+        occurrenceKindUid,
+        'createOccurrence',
+        { name: nameA, kindUid: occurrenceKindUid },
+        [collectionUid],
+      );
+      const rawA = unwrap(resA);
+      const occA = Number(rawA.returnMap?.newEntity);
+      createdEntityUids.push(occA);
+      createdFactUids.push(...rawA.createdFacts);
+
+      const classA = await findClassificationFactByEntity(occA);
+      await redis.sadd(`rlc:entity:${occA}:facts`, String(classA.fact_uid));
+
+      const resB: any = await runtime.invoke(
+        occurrenceKindUid,
+        'createOccurrence',
+        { name: nameB, kindUid: occurrenceKindUid },
+        [collectionUid],
+      );
+      const rawB = unwrap(resB);
+      const occB = Number(rawB.returnMap?.newEntity);
+      createdEntityUids.push(occB);
+      createdFactUids.push(...rawB.createdFacts);
+
+      const classB = await findClassificationFactByEntity(occB);
+      await redis.sadd(`rlc:entity:${occB}:facts`, String(classB.fact_uid));
+
+      // occB.occursAfter(occA) → "B occurs after A"
+      const seqRes: any = await runtime.invoke(
+        occB,
+        'occursAfter',
+        { predecessorUid: occA },
+        [collectionUid],
+      );
+      const seqRaw = unwrap(seqRes);
+
+      expect(seqRaw.createdFacts).toHaveLength(1);
+      createdFactUids.push(...seqRaw.createdFacts);
+
+      // Verify the 1388 fact: occB (LH) > 1388 > occA (RH)
+      const seqRows = await queryFacts('fact_uid = $1', [seqRaw.createdFacts[0]]);
+      expect(seqRows).toHaveLength(1);
+      expect(Number(seqRows[0].lh_object_uid)).toBe(occB);
+      expect(Number(seqRows[0].rel_type_uid)).toBe(1388);
+      expect(Number(seqRows[0].rh_object_uid)).toBe(occA);
+
+      // Seed Redis with the 1388 fact for both entities
+      await redis.sadd(`rlc:entity:${occB}:facts`, String(seqRaw.createdFacts[0]));
+      await redis.sadd(`rlc:entity:${occA}:facts`, String(seqRaw.createdFacts[0]));
+
+      // Read round-trip: getSuccessorOccurrences on occA → should find occB
+      const succRes: any = await runtime.invoke(
+        occA,
+        'getSuccessorOccurrences',
+        {},
+        [collectionUid],
+      );
+      const succRaw = unwrap(succRes);
+      const succUids = (succRaw.returnMap?.results ?? []).map(Number);
+      expect(succUids).toContain(occB);
+
+      // Read round-trip: getPredecessorOccurrences on occB → should find occA
+      const predRes: any = await runtime.invoke(
+        occB,
+        'getPredecessorOccurrences',
+        {},
+        [collectionUid],
+      );
+      const predRaw = unwrap(predRes);
+      const predUids = (predRaw.returnMap?.results ?? []).map(Number);
+      expect(predUids).toContain(occA);
+    }, 30000);
+  });
+
+  describe('trigger methods — trigger/initiation writes (#731)', () => {
+    it('isTriggeringOf creates a single 4604 fact', async () => {
+      if (!servicesReady) return;
+
+      const nameA = uniqueName('TrigA');
+      const nameB = uniqueName('TrigB');
+
+      const resA: any = await runtime.invoke(
+        occurrenceKindUid,
+        'createOccurrence',
+        { name: nameA, kindUid: occurrenceKindUid },
+        [collectionUid],
+      );
+      const rawA = unwrap(resA);
+      const occA = Number(rawA.returnMap?.newEntity);
+      createdEntityUids.push(occA);
+      createdFactUids.push(...rawA.createdFacts);
+
+      const classA = await findClassificationFactByEntity(occA);
+      await redis.sadd(`rlc:entity:${occA}:facts`, String(classA.fact_uid));
+
+      const resB: any = await runtime.invoke(
+        occurrenceKindUid,
+        'createOccurrence',
+        { name: nameB, kindUid: occurrenceKindUid },
+        [collectionUid],
+      );
+      const rawB = unwrap(resB);
+      const occB = Number(rawB.returnMap?.newEntity);
+      createdEntityUids.push(occB);
+      createdFactUids.push(...rawB.createdFacts);
+
+      const classB = await findClassificationFactByEntity(occB);
+      await redis.sadd(`rlc:entity:${occB}:facts`, String(classB.fact_uid));
+
+      // occA.isTriggeringOf(occB) → "A is triggering of B"
+      const trigRes: any = await runtime.invoke(
+        occA,
+        'isTriggeringOf',
+        { targetUid: occB },
+        [collectionUid],
+      );
+      const trigRaw = unwrap(trigRes);
+
+      expect(trigRaw.createdFacts).toHaveLength(1);
+      createdFactUids.push(...trigRaw.createdFacts);
+
+      // Verify: occA (LH) > 4604 > occB (RH)
+      const rows = await queryFacts('fact_uid = $1', [trigRaw.createdFacts[0]]);
+      expect(rows).toHaveLength(1);
+      expect(Number(rows[0].lh_object_uid)).toBe(occA);
+      expect(Number(rows[0].rel_type_uid)).toBe(4604);
+      expect(Number(rows[0].rh_object_uid)).toBe(occB);
+    }, 30000);
+
+    it('isTriggeredBy creates a single 4603 fact', async () => {
+      if (!servicesReady) return;
+
+      const nameA = uniqueName('TbA');
+      const nameB = uniqueName('TbB');
+
+      const resA: any = await runtime.invoke(
+        occurrenceKindUid,
+        'createOccurrence',
+        { name: nameA, kindUid: occurrenceKindUid },
+        [collectionUid],
+      );
+      const rawA = unwrap(resA);
+      const occA = Number(rawA.returnMap?.newEntity);
+      createdEntityUids.push(occA);
+      createdFactUids.push(...rawA.createdFacts);
+
+      const classA = await findClassificationFactByEntity(occA);
+      await redis.sadd(`rlc:entity:${occA}:facts`, String(classA.fact_uid));
+
+      const resB: any = await runtime.invoke(
+        occurrenceKindUid,
+        'createOccurrence',
+        { name: nameB, kindUid: occurrenceKindUid },
+        [collectionUid],
+      );
+      const rawB = unwrap(resB);
+      const occB = Number(rawB.returnMap?.newEntity);
+      createdEntityUids.push(occB);
+      createdFactUids.push(...rawB.createdFacts);
+
+      const classB = await findClassificationFactByEntity(occB);
+      await redis.sadd(`rlc:entity:${occB}:facts`, String(classB.fact_uid));
+
+      // occB.isTriggeredBy(occA) → "B is triggered by A"
+      const trigRes: any = await runtime.invoke(
+        occB,
+        'isTriggeredBy',
+        { triggerUid: occA },
+        [collectionUid],
+      );
+      const trigRaw = unwrap(trigRes);
+
+      expect(trigRaw.createdFacts).toHaveLength(1);
+      createdFactUids.push(...trigRaw.createdFacts);
+
+      // Verify: occB (LH) > 4603 > occA (RH)
+      const rows = await queryFacts('fact_uid = $1', [trigRaw.createdFacts[0]]);
+      expect(rows).toHaveLength(1);
+      expect(Number(rows[0].lh_object_uid)).toBe(occB);
+      expect(Number(rows[0].rel_type_uid)).toBe(4603);
+      expect(Number(rows[0].rh_object_uid)).toBe(occA);
+    }, 30000);
+
+    it('isInitiating creates a single 2026 fact', async () => {
+      if (!servicesReady) return;
+
+      const nameA = uniqueName('InitA');
+      const nameB = uniqueName('InitB');
+
+      const resA: any = await runtime.invoke(
+        occurrenceKindUid,
+        'createOccurrence',
+        { name: nameA, kindUid: occurrenceKindUid },
+        [collectionUid],
+      );
+      const rawA = unwrap(resA);
+      const occA = Number(rawA.returnMap?.newEntity);
+      createdEntityUids.push(occA);
+      createdFactUids.push(...rawA.createdFacts);
+
+      const classA = await findClassificationFactByEntity(occA);
+      await redis.sadd(`rlc:entity:${occA}:facts`, String(classA.fact_uid));
+
+      const resB: any = await runtime.invoke(
+        occurrenceKindUid,
+        'createOccurrence',
+        { name: nameB, kindUid: occurrenceKindUid },
+        [collectionUid],
+      );
+      const rawB = unwrap(resB);
+      const occB = Number(rawB.returnMap?.newEntity);
+      createdEntityUids.push(occB);
+      createdFactUids.push(...rawB.createdFacts);
+
+      const classB = await findClassificationFactByEntity(occB);
+      await redis.sadd(`rlc:entity:${occB}:facts`, String(classB.fact_uid));
+
+      // occA.isInitiating(occB) → "A is initiating B"
+      const initRes: any = await runtime.invoke(
+        occA,
+        'isInitiating',
+        { targetUid: occB },
+        [collectionUid],
+      );
+      const initRaw = unwrap(initRes);
+
+      expect(initRaw.createdFacts).toHaveLength(1);
+      createdFactUids.push(...initRaw.createdFacts);
+
+      // Verify: occA (LH) > 2026 > occB (RH)
+      const rows = await queryFacts('fact_uid = $1', [initRaw.createdFacts[0]]);
+      expect(rows).toHaveLength(1);
+      expect(Number(rows[0].lh_object_uid)).toBe(occA);
+      expect(Number(rows[0].rel_type_uid)).toBe(2026);
+      expect(Number(rows[0].rh_object_uid)).toBe(occB);
+    }, 30000);
+  });
+
   describe('setOccurrencePoint', () => {
     it('wires a 4-fact direct-point anchor via 4800 (location in time)', async () => {
       if (!servicesReady) return;
@@ -486,7 +811,7 @@ describe('Atomic occurrence write methods — E2E (#690)', () => {
         [collectionUid],
       );
       const createRaw = unwrap(createRes);
-      const occurrenceUid = Number(createRaw.returnUids[0]);
+      const occurrenceUid = Number(createRaw.returnMap?.newEntity);
       createdEntityUids.push(occurrenceUid);
       const classRow = await findClassificationFactByEntity(occurrenceUid);
       createdFactUids.push(Number(classRow.fact_uid));
