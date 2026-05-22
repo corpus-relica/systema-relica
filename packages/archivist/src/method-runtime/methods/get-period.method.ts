@@ -26,6 +26,13 @@ export const getPeriodMethod: MethodDefinition = {
   params: [],
   description:
     'Get the period entity and its endpoints + values for this occurrence (multi-hop)',
+  returns: [
+    { key: 'periods', description: 'Period entities linked via 4872' },
+    { key: 'startPoints', description: 'Begin point entities linked via 1384' },
+    { key: 'startValues', description: 'Scale values of begin points via 5025' },
+    { key: 'endPoints', description: 'End point entities linked via 1281' },
+    { key: 'endValues', description: 'Scale values of end points via 5025' },
+  ],
   definition: `
 let $occ = $entityUid.$entityName
 let $periods = query: $occ > 4872 > *

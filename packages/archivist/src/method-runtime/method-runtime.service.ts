@@ -171,6 +171,7 @@ export class MethodRuntimeService {
             params: method.params,
             inherited: ancestorUid !== kindUid,
             description: method.description,
+            returns: method.returns,
           });
         }
       }

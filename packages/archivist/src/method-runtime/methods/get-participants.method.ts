@@ -11,6 +11,7 @@ export const getParticipantsMethod: MethodDefinition = {
   kindUid: OCCURRENCE_UID,
   params: [],
   description: 'Get participants of this occurrence (forward 5644)',
+  returns: [{ key: 'results', description: 'Matched entities from the query' }],
   definition: `
 let $entity = $entityUid.$entityName
 let $results = query: $entity > 5644 > *

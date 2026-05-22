@@ -715,6 +715,90 @@ describe('GEL Parser', () => {
     });
   });
 
+  describe('Phase 7: Negation (! prefix)', () => {
+    it('should parse negated assertion', () => {
+      const input = '!101 > 1190 > 201';
+      const result = parser.parse(input);
+      const atoms = result.content as GELAtom[];
+
+      expect(atoms).toHaveLength(1);
+      expect(atoms[0].lh).toEqual({ kind: 'entity', uid: 101 });
+      expect(atoms[0].rel).toEqual({ kind: 'entity', uid: 1190 });
+      expect(atoms[0].rh).toEqual({ kind: 'entity', uid: 201 });
+      expect(atoms[0].negate).toBe(true);
+      expect(atoms[0].intention).toBe('assertion');
+    });
+
+    it('should parse negated statement with space after bang', () => {
+      const input = '! 101 > 1190 > 201';
+      const result = parser.parse(input);
+      const atoms = result.content as GELAtom[];
+
+      expect(atoms).toHaveLength(1);
+      expect(atoms[0].negate).toBe(true);
+      expect(atoms[0].lh).toEqual({ kind: 'entity', uid: 101 });
+    });
+
+    it('should parse negated question with placeholder', () => {
+      const input = '!?1 > 1199 > ?';
+      const result = parser.parse(input);
+      const atoms = result.content as GELAtom[];
+
+      expect(atoms).toHaveLength(1);
+      expect(atoms[0].negate).toBe(true);
+      expect(atoms[0].lh).toEqual({
+        kind: 'variable',
+        id: 1,
+        anonymous: false,
+      });
+      expect(atoms[0].rh).toEqual({
+        kind: 'variable',
+        id: -1,
+        anonymous: true,
+      });
+      expect(atoms[0].intention).toBe('question');
+    });
+
+    it('should not set negate on non-negated statement', () => {
+      const input = '101 > 1190 > 201';
+      const result = parser.parse(input);
+      const atoms = result.content as GELAtom[];
+
+      expect(atoms[0].negate).toBeUndefined();
+    });
+
+    it('should parse multi-statement with positive and negated lines', () => {
+      const input = '101 > 5448 > ?1\n!?1 > 1199 > ?';
+      const result = parser.parse(input);
+      const atoms = result.content as GELAtom[];
+
+      expect(atoms).toHaveLength(2);
+      expect(atoms[0].negate).toBeUndefined();
+      expect(atoms[0].lh).toEqual({ kind: 'entity', uid: 101 });
+
+      expect(atoms[1].negate).toBe(true);
+      expect(atoms[1].lh).toEqual({
+        kind: 'variable',
+        id: 1,
+        anonymous: false,
+      });
+      expect(atoms[1].rel).toEqual({ kind: 'entity', uid: 1199 });
+    });
+
+    it('should parse negated statement with entity names', () => {
+      const input = '!101.Pump > 1190.has as part > 201.Impeller';
+      const result = parser.parse(input);
+      const atoms = result.content as GELAtom[];
+
+      expect(atoms[0].negate).toBe(true);
+      expect(atoms[0].lh).toEqual({
+        kind: 'entity',
+        uid: 101,
+        name: 'Pump',
+      });
+    });
+  });
+
   describe('String Literals', () => {
     it('should parse string literal as Literal kind, not entity', () => {
       const input = '101 > 1731 > "red"';

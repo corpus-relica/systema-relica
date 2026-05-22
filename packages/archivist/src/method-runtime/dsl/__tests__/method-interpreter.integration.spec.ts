@@ -3,6 +3,11 @@ import { ConfigModule } from '@nestjs/config';
 import { GraphServicePg } from '../../../graph/graph.service.pg';
 import { MethodInterpreterService } from '../method-interpreter.service';
 import { MethodContext } from '../../method-runtime.types';
+import { QueryService } from '../../../query/query.service';
+import { GellishToSQLConverter } from '../../../query/GellishToSQLConverter';
+import { QueryResultProcessor } from '../../../query/query-result-processor.service';
+import { GellishBaseService } from '../../../gellish-base/gellish-base.service';
+import { CacheService } from '../../../cache/cache.service';
 
 /**
  * Integration tests for the method interpreter against a live PostgreSQL instance.
@@ -131,7 +136,15 @@ describe('MethodInterpreterService — live integration', () => {
   beforeAll(async () => {
     testingModule = await Test.createTestingModule({
       imports: [ConfigModule.forRoot({ isGlobal: true })],
-      providers: [GraphServicePg, MethodInterpreterService],
+      providers: [
+        GraphServicePg,
+        { provide: CacheService, useValue: {} },
+        GellishBaseService,
+        GellishToSQLConverter,
+        QueryResultProcessor,
+        QueryService,
+        MethodInterpreterService,
+      ],
     }).compile();
 
     graphService = testingModule.get(GraphServicePg);
@@ -567,6 +580,74 @@ describe('MethodInterpreterService — live integration', () => {
   });
 
   // =====================================================================
+  // not_exists guard integration — live PostgreSQL
+  // =====================================================================
+
+  describe('not_exists guard integration', () => {
+    it('should execute steps when not_exists guard passes (query has no results)', async () => {
+      if (!environmentReady) return;
+
+      const sacrificialFact = nextFactUid();
+      await seedFact({
+        factUid: sacrificialFact,
+        lhUid: TEST_ENTITY_A, lhName: 'Test Entity A',
+        relTypeUid: 5013, relTypeName: 'not_exists test rel',
+        rhUid: TEST_ENTITY_B, rhName: 'Test Entity B',
+        collectionUid: TEST_COLLECTION,
+      });
+
+      // Query for rel 99999 finds nothing → not_exists passes → deprecate runs
+      const definition = [
+        'let $missing = query: $entityUid > 99999 > *',
+        'guard: $missing not_exists',
+        'deprecate: $dummyFact',
+      ].join('\n');
+
+      const ctx = buildContext({
+        entityUid: TEST_ENTITY_A,
+        dummyFact: sacrificialFact,
+      });
+
+      const result = await interpreter.execute(definition, ctx);
+
+      expect(result.guardSkipped).toBeUndefined();
+      expect(result.deletedFacts).toEqual([sacrificialFact]);
+      expect(await factExists(sacrificialFact)).toBe(false);
+    });
+
+    it('should skip steps when not_exists guard fails (query has results)', async () => {
+      if (!environmentReady) return;
+
+      const sacrificialFact = nextFactUid();
+      await seedFact({
+        factUid: sacrificialFact,
+        lhUid: TEST_ENTITY_A, lhName: 'Test Entity A',
+        relTypeUid: 5014, relTypeName: 'not_exists test rel 2',
+        rhUid: TEST_ENTITY_B, rhName: 'Test Entity B',
+        collectionUid: TEST_COLLECTION,
+      });
+
+      // Query for rel 1487 finds the seeded fact → not_exists fails → skip
+      const definition = [
+        'let $locations = query: $entityUid > 1487 > *',
+        'guard: $locations not_exists',
+        'deprecate: $dummyFact',
+      ].join('\n');
+
+      const ctx = buildContext({
+        entityUid: TEST_ENTITY_A,
+        dummyFact: sacrificialFact,
+      });
+
+      const result = await interpreter.execute(definition, ctx);
+
+      expect(result.guardSkipped).toBe(true);
+      expect(result.deletedFacts).toEqual([]);
+      expect(await factExists(sacrificialFact)).toBe(true);
+    });
+  });
+
+  // =====================================================================
   // for_each integration — live PostgreSQL
   // =====================================================================
 
@@ -695,6 +776,653 @@ describe('MethodInterpreterService — live integration', () => {
       expect(result.deletedFacts).toEqual([]);
       expect(result.createdFacts).toEqual([]);
       // No errors thrown
+    });
+  });
+
+  // =====================================================================
+  // first() binding integration — live PostgreSQL
+  // =====================================================================
+
+  describe('first() binding integration', () => {
+    it('should extract first query result and use it in a subsequent deprecate', async () => {
+      if (!environmentReady) return;
+
+      // Seed two facts: Entity A --8800--> Entity B and Entity C
+      const fact1 = nextFactUid();
+      const fact2 = nextFactUid();
+      await seedFact({
+        factUid: fact1,
+        lhUid: TEST_ENTITY_A, lhName: 'Test Entity A',
+        relTypeUid: 8800, relTypeName: 'first() test rel',
+        rhUid: TEST_ENTITY_B, rhName: 'Test Entity B',
+        collectionUid: TEST_COLLECTION,
+      });
+      await seedFact({
+        factUid: fact2,
+        lhUid: TEST_ENTITY_A, lhName: 'Test Entity A',
+        relTypeUid: 8800, relTypeName: 'first() test rel',
+        rhUid: TEST_ENTITY_C, rhName: 'Test Entity C',
+        collectionUid: TEST_COLLECTION,
+      });
+
+      // Seed a sacrificial fact whose UID equals the first query result's factUid
+      // Instead, use a destructured query to get fact UIDs, then deprecate the first
+      const definition = [
+        'let [$factUids, $entities] = query: $entityUid > 8800 > *',
+        'let $firstFact = first($factUids)',
+        'guard: $firstFact exists',
+        'deprecate: $firstFact',
+      ].join('\n');
+
+      const ctx = buildContext({ entityUid: TEST_ENTITY_A });
+      const result = await interpreter.execute(definition, ctx);
+
+      expect(result.guardSkipped).toBeUndefined();
+      expect(result.deletedFacts).toHaveLength(1);
+      // One of the two facts should be deleted
+      const deletedUid = result.deletedFacts![0];
+      expect([fact1, fact2]).toContain(deletedUid);
+      expect(await factExists(deletedUid)).toBe(false);
+    });
+
+    it('should skip guard when first() source is empty (no matching facts)', async () => {
+      if (!environmentReady) return;
+
+      // Seed a sacrificial fact to verify it's NOT deleted
+      const sacrificialFact = nextFactUid();
+      await seedFact({
+        factUid: sacrificialFact,
+        lhUid: TEST_ENTITY_A, lhName: 'Test Entity A',
+        relTypeUid: 5015, relTypeName: 'first() guard test',
+        rhUid: TEST_ENTITY_B, rhName: 'Test Entity B',
+        collectionUid: TEST_COLLECTION,
+      });
+
+      // Query for rel 99998 finds nothing → first() leaves ref absent → guard skips
+      const definition = [
+        'let $q = query: $entityUid > 99998 > *',
+        'let $head = first($q)',
+        'guard: $head exists',
+        'deprecate: $dummyFact',
+      ].join('\n');
+
+      const ctx = buildContext({
+        entityUid: TEST_ENTITY_A,
+        dummyFact: sacrificialFact,
+      });
+      const result = await interpreter.execute(definition, ctx);
+
+      expect(result.guardSkipped).toBe(true);
+      expect(result.deletedFacts).toEqual([]);
+      expect(await factExists(sacrificialFact)).toBe(true);
+    });
+
+    it('should extract first entity from destructured query and expose via queryResults', async () => {
+      if (!environmentReady) return;
+
+      // Seed: Entity A --8801--> Entity B
+      const seedFactUid = nextFactUid();
+      await seedFact({
+        factUid: seedFactUid,
+        lhUid: TEST_ENTITY_A, lhName: 'Test Entity A',
+        relTypeUid: 8801, relTypeName: 'first() entity test',
+        rhUid: TEST_ENTITY_B, rhName: 'Test Entity B',
+        collectionUid: TEST_COLLECTION,
+      });
+
+      // Use first() on the entity array from a destructured query
+      // Dummy deprecate just to have an executable step
+      const dummyFact = nextFactUid();
+      await seedFact({
+        factUid: dummyFact,
+        lhUid: TEST_ENTITY_A, lhName: 'Test Entity A',
+        relTypeUid: 5016, relTypeName: 'dummy',
+        rhUid: TEST_ENTITY_B, rhName: 'Test Entity B',
+        collectionUid: TEST_COLLECTION,
+      });
+
+      const definition = [
+        'let [$facts, $entities] = query: $entityUid > 8801 > *',
+        'let $head = first($entities)',
+        'guard: $head exists',
+        'deprecate: $dummyFact',
+      ].join('\n');
+
+      const ctx = buildContext({
+        entityUid: TEST_ENTITY_A,
+        dummyFact: dummyFact,
+      });
+      const result = await interpreter.execute(definition, ctx);
+
+      expect(result.guardSkipped).toBeUndefined();
+      expect(result.deletedFacts).toEqual([dummyFact]);
+    });
+  });
+
+  // =====================================================================
+  // last() binding integration (#759)
+  // =====================================================================
+
+  describe('last() binding integration', () => {
+    it('should extract last query result and use it in a subsequent deprecate', async () => {
+      if (!environmentReady) return;
+
+      const fact1 = nextFactUid();
+      const fact2 = nextFactUid();
+      await seedFact({
+        factUid: fact1,
+        lhUid: TEST_ENTITY_A, lhName: 'Test Entity A',
+        relTypeUid: 8810, relTypeName: 'last() test rel',
+        rhUid: TEST_ENTITY_B, rhName: 'Test Entity B',
+        collectionUid: TEST_COLLECTION,
+      });
+      await seedFact({
+        factUid: fact2,
+        lhUid: TEST_ENTITY_A, lhName: 'Test Entity A',
+        relTypeUid: 8810, relTypeName: 'last() test rel',
+        rhUid: TEST_ENTITY_C, rhName: 'Test Entity C',
+        collectionUid: TEST_COLLECTION,
+      });
+
+      const definition = [
+        'let [$factUids, $entities] = query: $entityUid > 8810 > *',
+        'let $lastFact = last($factUids)',
+        'guard: $lastFact exists',
+        'deprecate: $lastFact',
+      ].join('\n');
+
+      const ctx = buildContext({ entityUid: TEST_ENTITY_A });
+      const result = await interpreter.execute(definition, ctx);
+
+      expect(result.guardSkipped).toBeUndefined();
+      expect(result.deletedFacts).toHaveLength(1);
+      const deletedUid = result.deletedFacts![0];
+      expect([fact1, fact2]).toContain(deletedUid);
+      expect(await factExists(deletedUid)).toBe(false);
+    });
+
+    it('should skip guard when last() source is empty (no matching facts)', async () => {
+      if (!environmentReady) return;
+
+      const sacrificialFact = nextFactUid();
+      await seedFact({
+        factUid: sacrificialFact,
+        lhUid: TEST_ENTITY_A, lhName: 'Test Entity A',
+        relTypeUid: 5017, relTypeName: 'last() guard test',
+        rhUid: TEST_ENTITY_B, rhName: 'Test Entity B',
+        collectionUid: TEST_COLLECTION,
+      });
+
+      const definition = [
+        'let $q = query: $entityUid > 99997 > *',
+        'let $tail = last($q)',
+        'guard: $tail exists',
+        'deprecate: $dummyFact',
+      ].join('\n');
+
+      const ctx = buildContext({
+        entityUid: TEST_ENTITY_A,
+        dummyFact: sacrificialFact,
+      });
+      const result = await interpreter.execute(definition, ctx);
+
+      expect(result.guardSkipped).toBe(true);
+      expect(result.deletedFacts).toEqual([]);
+      expect(await factExists(sacrificialFact)).toBe(true);
+    });
+
+    it('should extract last entity from destructured query', async () => {
+      if (!environmentReady) return;
+
+      const seedFact1 = nextFactUid();
+      const seedFact2 = nextFactUid();
+      await seedFact({
+        factUid: seedFact1,
+        lhUid: TEST_ENTITY_A, lhName: 'Test Entity A',
+        relTypeUid: 8811, relTypeName: 'last() entity test',
+        rhUid: TEST_ENTITY_B, rhName: 'Test Entity B',
+        collectionUid: TEST_COLLECTION,
+      });
+      await seedFact({
+        factUid: seedFact2,
+        lhUid: TEST_ENTITY_A, lhName: 'Test Entity A',
+        relTypeUid: 8811, relTypeName: 'last() entity test',
+        rhUid: TEST_ENTITY_C, rhName: 'Test Entity C',
+        collectionUid: TEST_COLLECTION,
+      });
+
+      const dummyFact = nextFactUid();
+      await seedFact({
+        factUid: dummyFact,
+        lhUid: TEST_ENTITY_A, lhName: 'Test Entity A',
+        relTypeUid: 5018, relTypeName: 'dummy',
+        rhUid: TEST_ENTITY_B, rhName: 'Test Entity B',
+        collectionUid: TEST_COLLECTION,
+      });
+
+      const definition = [
+        'let [$facts, $entities] = query: $entityUid > 8811 > *',
+        'let $tail = last($entities)',
+        'guard: $tail exists',
+        'deprecate: $dummyFact',
+      ].join('\n');
+
+      const ctx = buildContext({
+        entityUid: TEST_ENTITY_A,
+        dummyFact: dummyFact,
+      });
+      const result = await interpreter.execute(definition, ctx);
+
+      expect(result.guardSkipped).toBeUndefined();
+      expect(result.deletedFacts).toEqual([dummyFact]);
+    });
+  });
+
+  // =====================================================================
+  // findOrCreatePoint interning integration (#725)
+  // =====================================================================
+
+  describe('findOrCreatePoint interning integration', () => {
+    const POINT_IN_TIME_UID = 550023;
+    const TIME_MS_UID = 1000000023;
+    const TEST_EXISTING_POINT = 1900000050 + testSuffix;
+
+    it('new point — if guard passes, 3 facts submitted (1225 + 1726 + 5025)', async () => {
+      if (!environmentReady) return;
+
+      // findEntityByClassificationAndName returns undefined → new entity
+      const ctx = buildContext({
+        valueMs: 1686581422000,
+        unitUid: TIME_MS_UID,
+        unitName: 'time in milliseconds',
+      });
+      (ctx.gellishBaseService.findEntityByClassificationAndName as jest.Mock)
+        .mockResolvedValueOnce(undefined);
+
+      const { definition } = (await import('../../methods/find-or-create-point.method')).findOrCreatePointMethod;
+      const result = await interpreter.execute(definition, ctx);
+
+      const submitCalls = (ctx.factService.submitBinaryFacts as jest.Mock).mock.calls;
+      expect(submitCalls.length).toBe(1);
+      const submittedFacts = submitCalls[0][0];
+      expect(submittedFacts).toHaveLength(3);
+
+      const relUids = submittedFacts.map((f: any) => f.rel_type_uid);
+      expect(relUids).toContain(1225);
+      expect(relUids).toContain(1726);
+      expect(relUids).toContain(5025);
+
+      expect(result.returnMap).toBeDefined();
+      expect(result.returnMap!.point).toBeDefined();
+    });
+
+    it('reused point — existing 5025 fact found, if guard blocks, 0 facts submitted', async () => {
+      if (!environmentReady) return;
+
+      // Seed a 5025 fact for the existing point so the query finds it
+      const existingValueFact = nextFactUid();
+      const existingValueEntity = 1900000051 + testSuffix;
+      seededEntityUids.push(TEST_EXISTING_POINT, existingValueEntity);
+      await seedFact({
+        factUid: existingValueFact,
+        lhUid: TEST_EXISTING_POINT, lhName: '1686581422000·1000000023',
+        relTypeUid: 5025, relTypeName: 'has as scale value',
+        rhUid: existingValueEntity, rhName: '1686581422000',
+        collectionUid: TEST_COLLECTION,
+      });
+
+      // findEntityByClassificationAndName returns existing UID → reuse
+      const ctx = buildContext({
+        valueMs: 1686581422000,
+        unitUid: TIME_MS_UID,
+        unitName: 'time in milliseconds',
+      });
+      (ctx.gellishBaseService.findEntityByClassificationAndName as jest.Mock)
+        .mockResolvedValueOnce(TEST_EXISTING_POINT);
+
+      const { definition } = (await import('../../methods/find-or-create-point.method')).findOrCreatePointMethod;
+      const result = await interpreter.execute(definition, ctx);
+
+      const submitCalls = (ctx.factService.submitBinaryFacts as jest.Mock).mock.calls;
+      if (submitCalls.length > 0) {
+        expect(submitCalls[0][0]).toHaveLength(0);
+      }
+
+      expect(result.returnMap).toBeDefined();
+      expect(result.returnMap!.point).toBe(TEST_EXISTING_POINT);
+    });
+
+    it('different valueMs → different canonical names → findEntityByClassificationAndName called with different names', async () => {
+      if (!environmentReady) return;
+
+      const ctx1 = buildContext({
+        valueMs: 1000,
+        unitUid: TIME_MS_UID,
+        unitName: 'ms',
+      });
+      (ctx1.gellishBaseService.findEntityByClassificationAndName as jest.Mock)
+        .mockResolvedValueOnce(undefined);
+
+      const { definition } = (await import('../../methods/find-or-create-point.method')).findOrCreatePointMethod;
+      await interpreter.execute(definition, ctx1);
+
+      const ctx2 = buildContext({
+        valueMs: 2000,
+        unitUid: TIME_MS_UID,
+        unitName: 'ms',
+      });
+      (ctx2.gellishBaseService.findEntityByClassificationAndName as jest.Mock)
+        .mockResolvedValueOnce(undefined);
+
+      await interpreter.execute(definition, ctx2);
+
+      const call1 = (ctx1.gellishBaseService.findEntityByClassificationAndName as jest.Mock).mock.calls[0];
+      const call2 = (ctx2.gellishBaseService.findEntityByClassificationAndName as jest.Mock).mock.calls[0];
+
+      // Both use classifyRelUid=1225, classifyUid=550023
+      expect(call1[0]).toBe(1225);
+      expect(call1[1]).toBe(POINT_IN_TIME_UID);
+      expect(call2[0]).toBe(1225);
+      expect(call2[1]).toBe(POINT_IN_TIME_UID);
+
+      // Names differ by valueMs
+      expect(call1[2]).toContain('1000');
+      expect(call2[2]).toContain('2000');
+      expect(call1[2]).not.toBe(call2[2]);
+    });
+  });
+
+  // =====================================================================
+  // openPeriod / closePeriod canonical period methods (#726)
+  // =====================================================================
+
+  describe('openPeriod / closePeriod integration', () => {
+    const PERIOD_IN_TIME_UID = 2064;
+
+    const TEST_PERIOD_UID = 1900000060 + testSuffix;
+    const TEST_POINT_UID = 1900000061 + testSuffix;
+
+    it('openPeriod — invoke: create + findOrCreatePoint, then wire 1384', async () => {
+      if (!environmentReady) return;
+
+      const ctx = buildContext({ beginMs: 1686581422000 });
+
+      let invokeCallCount = 0;
+      ctx.invokeMethod = jest.fn().mockImplementation(
+        async (_entityUid: number, methodName: string) => {
+          invokeCallCount++;
+          if (methodName === 'create') {
+            return {
+              type: 'passthrough' as const,
+              raw: { returnMap: { newEntity: TEST_PERIOD_UID }, createdFacts: [nextFactUid()] },
+            };
+          }
+          if (methodName === 'findOrCreatePoint') {
+            return {
+              type: 'passthrough' as const,
+              raw: { returnMap: { point: TEST_POINT_UID }, createdFacts: [nextFactUid(), nextFactUid(), nextFactUid()] },
+            };
+          }
+          throw new Error(`Unexpected invoke: ${methodName}`);
+        },
+      );
+
+      const { definition } = (await import('../../methods/open-period.method')).openPeriodMethod;
+      const result = await interpreter.execute(definition, ctx);
+
+      // Two invoke calls: create + findOrCreatePoint
+      expect(invokeCallCount).toBe(2);
+      const invokeMock = ctx.invokeMethod as jest.Mock;
+      expect(invokeMock.mock.calls[0][1]).toBe('create');
+      expect(invokeMock.mock.calls[1][1]).toBe('findOrCreatePoint');
+
+      // findOrCreatePoint args: valueMs, unitUid, unitName
+      const focpArgs = invokeMock.mock.calls[1][2];
+      expect(focpArgs.valueMs).toBe(1686581422000);
+      expect(focpArgs.unitUid).toBe(1000000023);
+      expect(focpArgs.unitName).toBe('time in milliseconds');
+
+      // Direct fact: period > 1384 > point
+      const submitCalls = (ctx.factService.submitBinaryFacts as jest.Mock).mock.calls;
+      expect(submitCalls.length).toBe(1);
+      const submittedFacts = submitCalls[0][0];
+      expect(submittedFacts).toHaveLength(1);
+      expect(submittedFacts[0].rel_type_uid).toBe(1384);
+      expect(submittedFacts[0].lh_object_uid).toBe(TEST_PERIOD_UID);
+      expect(submittedFacts[0].rh_object_uid).toBe(TEST_POINT_UID);
+
+      // Returns the period UID
+      expect(result.returnMap).toBeDefined();
+      expect(result.returnMap!.period).toBe(TEST_PERIOD_UID);
+
+      // createdFacts includes nested invoke facts + the direct 1384 fact
+      expect(result.createdFacts!.length).toBeGreaterThanOrEqual(4);
+    });
+
+    it('closePeriod — guard passes (no existing 1281), wires 1281', async () => {
+      if (!environmentReady) return;
+
+      // Period entity with NO existing 1281 fact → guard passes
+      const periodUid = 1900000070 + testSuffix;
+      seededEntityUids.push(periodUid);
+
+      const ctx = buildContext({ endMs: 1686581500000 });
+      ctx.entityUid = periodUid;
+      ctx.kindUid = PERIOD_IN_TIME_UID;
+
+      ctx.invokeMethod = jest.fn().mockImplementation(
+        async (_entityUid: number, methodName: string) => {
+          if (methodName === 'findOrCreatePoint') {
+            return {
+              type: 'passthrough' as const,
+              raw: { returnMap: { point: TEST_POINT_UID }, createdFacts: [nextFactUid(), nextFactUid(), nextFactUid()] },
+            };
+          }
+          throw new Error(`Unexpected invoke: ${methodName}`);
+        },
+      );
+
+      const { definition } = (await import('../../methods/close-period.method')).closePeriodMethod;
+      const result = await interpreter.execute(definition, ctx);
+
+      // One invoke call: findOrCreatePoint
+      expect((ctx.invokeMethod as jest.Mock).mock.calls.length).toBe(1);
+      expect((ctx.invokeMethod as jest.Mock).mock.calls[0][1]).toBe('findOrCreatePoint');
+
+      // Direct fact: periodRef > 1281 > endPoint
+      const submitCalls = (ctx.factService.submitBinaryFacts as jest.Mock).mock.calls;
+      expect(submitCalls.length).toBe(1);
+      const submittedFacts = submitCalls[0][0];
+      expect(submittedFacts).toHaveLength(1);
+      expect(submittedFacts[0].rel_type_uid).toBe(1281);
+      expect(submittedFacts[0].lh_object_uid).toBe(periodUid);
+      expect(submittedFacts[0].rh_object_uid).toBe(TEST_POINT_UID);
+
+      // Returns the period UID (self)
+      expect(result.returnMap).toBeDefined();
+      expect(result.returnMap!.periodRef).toBe(periodUid);
+      expect(result.guardSkipped).toBeFalsy();
+    });
+
+    it('closePeriod — guard triggers on double-close (existing 1281 fact)', async () => {
+      if (!environmentReady) return;
+
+      // Seed a 1281 fact so the guard query finds it
+      const periodUid = 1900000075 + testSuffix;
+      const existingEndPoint = 1900000076 + testSuffix;
+      seededEntityUids.push(periodUid, existingEndPoint);
+      await seedFact({
+        factUid: nextFactUid(),
+        lhUid: periodUid, lhName: 'test period',
+        relTypeUid: 1281, relTypeName: 'terminates at',
+        rhUid: existingEndPoint, rhName: 'existing end point',
+        collectionUid: TEST_COLLECTION,
+      });
+
+      const ctx = buildContext({ endMs: 1686581600000 });
+      ctx.entityUid = periodUid;
+      ctx.kindUid = PERIOD_IN_TIME_UID;
+
+      // invokeMethod is called for findOrCreatePoint even when guard will skip
+      // (Phase B resolves before step execution), but no facts should be written
+      ctx.invokeMethod = jest.fn().mockImplementation(
+        async (_entityUid: number, methodName: string) => {
+          if (methodName === 'findOrCreatePoint') {
+            return {
+              type: 'passthrough' as const,
+              raw: { returnMap: { point: existingEndPoint }, createdFacts: [] },
+            };
+          }
+          throw new Error(`Unexpected invoke: ${methodName}`);
+        },
+      );
+
+      const { definition } = (await import('../../methods/close-period.method')).closePeriodMethod;
+      const result = await interpreter.execute(definition, ctx);
+
+      // Guard skipped — no direct facts submitted
+      expect(result.guardSkipped).toBe(true);
+      const submitCalls = (ctx.factService.submitBinaryFacts as jest.Mock).mock.calls;
+      if (submitCalls.length > 0) {
+        expect(submitCalls[0][0]).toHaveLength(0);
+      }
+    });
+  });
+
+  // =====================================================================
+  // GEL-routed query integration (#762)
+  // =====================================================================
+
+  describe('gelQuery integration (#762)', () => {
+    const GEL_REL_A = 5448; // "has as state"
+    const GEL_REL_B = 1199; // "has as next state"
+    const GEL_STATE_1 = 1900000050 + testSuffix;
+    const GEL_STATE_2 = 1900000051 + testSuffix;
+    const GEL_STATE_3 = 1900000052 + testSuffix;
+
+    beforeAll(async () => {
+      if (!environmentReady) return;
+      seededEntityUids.push(GEL_STATE_1, GEL_STATE_2, GEL_STATE_3);
+
+      // Entity A has three states
+      await seedFact({
+        factUid: nextFactUid(), lhUid: TEST_ENTITY_A, lhName: 'Entity A',
+        relTypeUid: GEL_REL_A, relTypeName: 'has as state',
+        rhUid: GEL_STATE_1, rhName: 'State 1', collectionUid: TEST_COLLECTION,
+      });
+      await seedFact({
+        factUid: nextFactUid(), lhUid: TEST_ENTITY_A, lhName: 'Entity A',
+        relTypeUid: GEL_REL_A, relTypeName: 'has as state',
+        rhUid: GEL_STATE_2, rhName: 'State 2', collectionUid: TEST_COLLECTION,
+      });
+      await seedFact({
+        factUid: nextFactUid(), lhUid: TEST_ENTITY_A, lhName: 'Entity A',
+        relTypeUid: GEL_REL_A, relTypeName: 'has as state',
+        rhUid: GEL_STATE_3, rhName: 'State 3', collectionUid: TEST_COLLECTION,
+      });
+
+      // State 1 and State 2 have transitions; State 3 does not (terminal)
+      await seedFact({
+        factUid: nextFactUid(), lhUid: GEL_STATE_1, lhName: 'State 1',
+        relTypeUid: GEL_REL_B, relTypeName: 'has as next state',
+        rhUid: GEL_STATE_2, rhName: 'State 2', collectionUid: TEST_COLLECTION,
+      });
+      await seedFact({
+        factUid: nextFactUid(), lhUid: GEL_STATE_2, lhName: 'State 2',
+        relTypeUid: GEL_REL_B, relTypeName: 'has as next state',
+        rhUid: GEL_STATE_3, rhName: 'State 3', collectionUid: TEST_COLLECTION,
+      });
+    });
+
+    it('should find terminal states via multi-line negated GEL query', async () => {
+      if (!environmentReady) return;
+
+      // Verify the GEL pipeline directly
+      const qs = testingModule.get(QueryService);
+      const gelString = `${TEST_ENTITY_A} > ${GEL_REL_A} > ?1\n!?1 > ${GEL_REL_B} > ?`;
+      const gelResult = await qs.execute(gelString, { collections: [TEST_COLLECTION] });
+      console.log('Negated GEL result count:', gelResult.facts.length);
+
+      // State 3 is the only terminal state (no outgoing 1199)
+      expect(gelResult.facts.length).toBe(1);
+      expect(Number(gelResult.facts[0].rh_object_uid)).toBe(GEL_STATE_3);
+
+      const definition = [
+        'let $entityRef = $entityUid.$entityName',
+        'let $terminalStates = query:',
+        `  $entityRef > ${GEL_REL_A} > ?1`,
+        `  !?1 > ${GEL_REL_B} > ?`,
+        'guard: $terminalStates exists',
+        '$entityRef > 1225 > $entityRef',
+      ].join('\n');
+
+      const ctx = buildContext({
+        entityUid: TEST_ENTITY_A,
+        entityName: 'Entity A',
+      });
+
+      const result = await interpreter.execute(definition, ctx);
+
+      // Guard passed (terminal states found) — method body executed
+      expect(result.guardSkipped).toBeFalsy();
+    });
+
+    it('should guard-skip when all states have transitions (no terminal)', async () => {
+      if (!environmentReady) return;
+
+      // Add a transition from State 3 so none are terminal
+      const tempFact = nextFactUid();
+      await seedFact({
+        factUid: tempFact, lhUid: GEL_STATE_3, lhName: 'State 3',
+        relTypeUid: GEL_REL_B, relTypeName: 'has as next state',
+        rhUid: GEL_STATE_1, rhName: 'State 1', collectionUid: TEST_COLLECTION,
+      });
+
+      try {
+        const definition = [
+          'let $entityRef = $entityUid.$entityName',
+          'let $terminalStates = query:',
+          `  $entityRef > ${GEL_REL_A} > ?1`,
+          `  !?1 > ${GEL_REL_B} > ?`,
+          'guard: $terminalStates exists',
+          '$entityRef > 1225 > $entityRef',
+        ].join('\n');
+
+        const ctx = buildContext({
+          entityUid: TEST_ENTITY_A,
+          entityName: 'Entity A',
+        });
+
+        const result = await interpreter.execute(definition, ctx);
+
+        expect(result.guardSkipped).toBe(true);
+        expect(result.createdFacts).toHaveLength(0);
+      } finally {
+        // Remove temp fact to restore state for other tests
+        await graphService.execQuery('DELETE FROM facts WHERE fact_uid = $1', [tempFact]);
+      }
+    });
+
+    it('should respect visibleCollections scoping', async () => {
+      if (!environmentReady) return;
+
+      const definition = [
+        'let $entityRef = $entityUid.$entityName',
+        'let $states = query:',
+        `  $entityRef > ${GEL_REL_A} > ?1`,
+        'guard: $states exists',
+        '$entityRef > 1225 > $entityRef',
+      ].join('\n');
+
+      // Use a collection that has no data
+      const ctx = buildContext(
+        { entityUid: TEST_ENTITY_A, entityName: 'Entity A' },
+        [TEST_COLLECTION_2],
+      );
+
+      const result = await interpreter.execute(definition, ctx);
+
+      expect(result.guardSkipped).toBe(true);
     });
   });
 });

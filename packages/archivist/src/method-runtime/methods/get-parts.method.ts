@@ -11,6 +11,7 @@ export const getPartsMethod: MethodDefinition = {
   kindUid: PHYSICAL_OBJECT_UID,
   params: [],
   description: 'Get entities that are parts of this object (reverse 1190)',
+  returns: [{ key: 'results', description: 'Matched entities from the query' }],
   definition: `
 let $entity = $entityUid.$entityName
 let $results = query: * > 1190 > $entity

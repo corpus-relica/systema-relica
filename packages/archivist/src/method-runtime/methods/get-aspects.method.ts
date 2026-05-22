@@ -11,6 +11,7 @@ export const getAspectsMethod: MethodDefinition = {
   kindUid: PHYSICAL_OBJECT_UID,
   params: [],
   description: 'Get aspects of this object (forward 1727)',
+  returns: [{ key: 'results', description: 'Matched entities from the query' }],
   definition: `
 let $entity = $entityUid.$entityName
 let $results = query: $entity > 1727 > *

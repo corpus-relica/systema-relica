@@ -86,7 +86,7 @@ describe('Temporal / causal read method definitions (#694)', () => {
       it('returns the $results variable', () => {
         const parsed = parseMethodDSL(method.definition);
         const returnStep = parsed.steps[0] as DSLReturnStep;
-        expect(returnStep.refs).toEqual(['$results']);
+        expect(returnStep.entries).toEqual([{ key: 'results', ref: '$results' }]);
       });
     },
   );
@@ -144,12 +144,12 @@ describe('Temporal / causal read method definitions (#694)', () => {
     it('returns all five result bags', () => {
       const parsed = parseMethodDSL(getPeriodMethod.definition);
       const returnStep = parsed.steps[0] as DSLReturnStep;
-      expect(returnStep.refs).toEqual([
-        '$periods',
-        '$startPoints',
-        '$startValues',
-        '$endPoints',
-        '$endValues',
+      expect(returnStep.entries).toEqual([
+        { key: 'periods', ref: '$periods' },
+        { key: 'startPoints', ref: '$startPoints' },
+        { key: 'startValues', ref: '$startValues' },
+        { key: 'endPoints', ref: '$endPoints' },
+        { key: 'endValues', ref: '$endValues' },
       ]);
     });
   });
@@ -187,7 +187,10 @@ describe('Temporal / causal read method definitions (#694)', () => {
     it('returns $points, $values', () => {
       const parsed = parseMethodDSL(getPointMethod.definition);
       const returnStep = parsed.steps[0] as DSLReturnStep;
-      expect(returnStep.refs).toEqual(['$points', '$values']);
+      expect(returnStep.entries).toEqual([
+        { key: 'points', ref: '$points' },
+        { key: 'values', ref: '$values' },
+      ]);
     });
   });
 });

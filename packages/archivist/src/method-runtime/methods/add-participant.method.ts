@@ -20,6 +20,7 @@ export const addParticipantMethod: MethodDefinition = {
     { name: 'participantUid', type: 'number', required: true, description: 'UID of the participant entity' },
   ],
   description: 'Add a participant (involvement rel 5644) to this occurrence — wrapper over addInvolvement',
+  returns: [{ key: 'f', description: 'The created involvement fact' }],
   definition: `
 let $entityRef = $entityUid.$entityName
 let $relUid = ${HAS_PARTICIPANT_REL}

@@ -16,6 +16,7 @@ export const putInMethod: MethodDefinition = {
     { name: 'containerUid', type: 'number', required: true, description: 'UID of the container entity' },
   ],
   description: 'Create a containment relation (4692) placing this entity in a container',
+  returns: [{ key: 'f', description: 'The created containment fact' }],
   definition: `
 let $entityRef = $entityUid.$entityName
 let $containerRef = $containerUid.$containerName

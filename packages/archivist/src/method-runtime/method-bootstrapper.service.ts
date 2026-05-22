@@ -26,8 +26,25 @@ import {
   enterStateAtMethod,
   transitionStateMethod,
   exitStateMethod,
+  endStateMethod,
+  changeIntoMethod,
+  transitionToMethod,
+  anchorAtPointMethod,
+  anchorWithPeriodMethod,
+  anchorBeginMethod,
+  anchorEndMethod,
   relateCauseMethod,
   unrelateCauseMethod,
+  occursAfterMethod,
+  causeBeginOfMethod,
+  causeEndOfMethod,
+  causedByBeginMethod,
+  causedByEndMethod,
+  isTriggeringOfMethod,
+  isTriggeredByMethod,
+  isInitiatingMethod,
+  subjectToMethod,
+  addPartMethod,
   addInvolvementOccurrenceMethod,
   addInvolvementPhysicalObjectMethod,
   removeInvolvementOccurrenceMethod,
@@ -58,6 +75,9 @@ import {
   getInvolvementsMethod,
   getPeriodMethod,
   getPointMethod,
+  findOrCreatePointMethod,
+  openPeriodMethod,
+  closePeriodMethod,
 } from './methods';
 
 /** State quintessential root UID — for dual-registration of aspect methods (#689). */
@@ -117,37 +137,70 @@ export class MethodBootstrapper implements OnModuleInit {
     // `invoke: create(...)` dispatch from inside setOccurrencePeriod/Point.
     this.registry.register({ ...createMethod, kindUid: ANYTHING_UID });
 
+    // Point-in-time interning (#725) — same ANYTHING_UID pattern as create
+    this.registry.register(findOrCreatePointMethod);
+
+    // Period-in-time canonical methods (#726) — registered on period-in-time
+    // directly. invoke: create/findOrCreatePoint reach via ANYTHING_UID.
+    this.registry.register(openPeriodMethod);
+    this.registry.register(closePeriodMethod);
+
     // Atomic occurrence write methods (#690)
     this.registry.register(createOccurrenceMethod);
+
+    // Temporal anchoring methods (#690, re-homed #729) — registered on State.
+    // Occurrence (193671) is a subtype of State (790123) — not the reverse.
+    // Temporal anchoring is state-level; occurrence inherits via the supertype
+    // walk. Same pattern as causal methods (#693).
     this.registry.register(setOccurrencePeriodMethod);
     this.registry.register(setOccurrencePointMethod);
-
-    // State-write helpers (#692) — registered on BOTH Occurrence and State.
-    // State is a separate quintessential root (not a subtype of Occurrence),
-    // so invoke: from a State-dispatched method (transitionState/exitState)
-    // cannot reach Occurrence-only registrations via the lineage walk.
-    const OCCURRENCE_BEGIN_END_METHODS: MethodDefinition[] = [
-      setOccurrenceBeginMethod,
-      setOccurrenceEndMethod,
-    ];
-    for (const m of OCCURRENCE_BEGIN_END_METHODS) {
-      this.registry.register(m); // kindUid: 193671 in definition
-      this.registry.register({ ...m, kindUid: STATE_UID });
-    }
+    this.registry.register(setOccurrenceBeginMethod);
+    this.registry.register(setOccurrenceEndMethod);
 
     // State lifecycle write methods — Physical Object side (#692)
     this.registry.register(enterStateMethod);
     this.registry.register(enterStateAtMethod);
 
+    // Compound vantage writes — Physical Object side (#732, #734)
+    this.registry.register(subjectToMethod);
+    this.registry.register(transitionToMethod);
+
+    // Compound vantage writes — Occurrence side (#735)
+    this.registry.register(addPartMethod);
+
     // State lifecycle write methods — State side (#692)
     this.registry.register(transitionStateMethod);
     this.registry.register(exitStateMethod);
+
+    // Compound vantage writes — State side (#739, #733)
+    this.registry.register(endStateMethod);
+    this.registry.register(changeIntoMethod);
+
+    // Compound temporal anchor methods — Vantage-API named aliases (#737)
+    this.registry.register(anchorAtPointMethod);
+    this.registry.register(anchorWithPeriodMethod);
+    this.registry.register(anchorBeginMethod);
+    this.registry.register(anchorEndMethod);
 
     // Causal write methods — State side (#693). Occurrence (193671) is a
     // subtype of State (790123), so dispatch reaches these methods from
     // occurrence entities via the supertype walk — no dual registration.
     this.registry.register(relateCauseMethod);
     this.registry.register(unrelateCauseMethod);
+
+    // Directional causal write methods (#736) — 4671/4672 as standalone vantage methods
+    this.registry.register(causeBeginOfMethod);
+    this.registry.register(causeEndOfMethod);
+    this.registry.register(causedByBeginMethod);
+    this.registry.register(causedByEndMethod);
+
+    // Temporal sequence write (#730) — same State-side pattern as causal methods
+    this.registry.register(occursAfterMethod);
+
+    // Trigger/initiation write methods (#731) — State-side, same pattern
+    this.registry.register(isTriggeringOfMethod);
+    this.registry.register(isTriggeredByMethod);
+    this.registry.register(isInitiatingMethod);
 
     // Dual-perspective involvement methods (#691) — same name, registered on both sides
     this.registry.register(addInvolvementOccurrenceMethod);

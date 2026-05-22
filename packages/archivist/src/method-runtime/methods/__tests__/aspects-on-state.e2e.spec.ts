@@ -4,6 +4,9 @@ import { ConfigService } from '@nestjs/config';
 import { MethodRegistry } from '../../method-registry';
 import { MethodRuntimeService } from '../../method-runtime.service';
 import { MethodInterpreterService } from '../../dsl/method-interpreter.service';
+import { QueryService } from '../../../query/query.service';
+import { GellishToSQLConverter } from '../../../query/GellishToSQLConverter';
+import { QueryResultProcessor } from '../../../query/query-result-processor.service';
 import { MethodBootstrapper } from '../../method-bootstrapper.service';
 import { GraphServicePg } from '../../../graph/graph.service.pg';
 import { FactService } from '../../../fact/fact.service';
@@ -165,7 +168,10 @@ describe('Aspect methods on State entities — E2E (#689)', () => {
       );
 
       typeDetector = new TypeDetectorService(graphService, cacheService);
-      interpreter = new MethodInterpreterService();
+      const converter = new GellishToSQLConverter({} as any);
+      const processor = new QueryResultProcessor();
+      const queryService = new QueryService(graphService, gellishBaseService, converter, processor);
+      interpreter = new MethodInterpreterService(queryService);
       registry = new MethodRegistry();
 
       // CRITICAL: run the bootstrapper so the State-registered aspect methods
@@ -357,9 +363,9 @@ describe('Aspect methods on State entities — E2E (#689)', () => {
 
       // Passthrough resolver wraps the raw MethodResult in { type: 'passthrough', raw }
       const raw = result?.raw ?? result;
-      const returnUids: number[] = (raw?.returnUids ?? []).map(Number);
+      const results: number[] = (raw?.returnMap?.results as number[] ?? []).map(Number);
 
-      expect(returnUids).toContain(createdAspectUid);
+      expect(results).toContain(createdAspectUid);
     }, 15000);
 
     it('removeAspect on the state instance deprecates the possession fact and deletes the aspect', async () => {

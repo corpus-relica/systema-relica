@@ -2,6 +2,9 @@ import { Pool } from 'pg';
 import Redis from 'ioredis';
 import { ConfigService } from '@nestjs/config';
 import { MethodInterpreterService } from '../../dsl/method-interpreter.service';
+import { QueryService } from '../../../query/query.service';
+import { GellishToSQLConverter } from '../../../query/GellishToSQLConverter';
+import { QueryResultProcessor } from '../../../query/query-result-processor.service';
 import { MethodContext } from '../../method-runtime.types';
 import { addQualifiedAspectMethod } from '../add-qualified-aspect.method';
 import { addQuantitativeAspectMethod } from '../add-quantitative-aspect.method';
@@ -171,7 +174,10 @@ describe('removeAspect — E2E', () => {
       // Real ConceptService for delete: steps
       conceptService = new ConceptService(graphService, cacheService, gellishBaseService);
 
-      interpreter = new MethodInterpreterService();
+      const converter = new GellishToSQLConverter({} as any);
+      const processor = new QueryResultProcessor();
+      const queryService = new QueryService(graphService, gellishBaseService, converter, processor);
+      interpreter = new MethodInterpreterService(queryService);
       servicesReady = true;
     } catch (err) {
       console.warn('Skipping E2E: service construction failed.', err.message);

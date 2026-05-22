@@ -9,9 +9,8 @@ import { setOccurrencePeriodMethod } from '../set-occurrence-period.method';
 import { setOccurrencePointMethod } from '../set-occurrence-point.method';
 
 const OCCURRENCE_UID = 193671;
+const STATE_UID = 790123;
 const PERIOD_IN_TIME_UID = 2064;
-const POINT_IN_TIME_UID = 550023;
-const TIME_IN_MILLISECONDS_UID = 1000000023;
 
 describe('createOccurrence method definition', () => {
   it('has the correct name and kindUid', () => {
@@ -58,28 +57,25 @@ describe('createOccurrence method definition', () => {
         (s) => s.type === 'return',
       ) as DSLReturnStep;
       expect(returnStep).toBeDefined();
-      expect(returnStep.refs).toEqual(['$newEntity']);
+      expect(returnStep.entries).toEqual([{ key: 'newEntity', ref: '$newEntity' }]);
     });
   });
 });
 
-describe('setOccurrencePeriod method definition', () => {
+describe('setOccurrencePeriod method definition (#727 rewrite)', () => {
   it('has the correct name and kindUid', () => {
     expect(setOccurrencePeriodMethod.name).toBe('setOccurrencePeriod');
-    expect(setOccurrencePeriodMethod.kindUid).toBe(OCCURRENCE_UID);
+    expect(setOccurrencePeriodMethod.kindUid).toBe(STATE_UID);
   });
 
-  it('declares beginMs (number, required), endMs (number, required), timeUnit (number, optional) params', () => {
-    expect(setOccurrencePeriodMethod.params).toHaveLength(3);
+  it('declares beginMs (number, required), endMs (number, required) — no timeUnit after #727', () => {
+    expect(setOccurrencePeriodMethod.params).toHaveLength(2);
     const begin = setOccurrencePeriodMethod.params.find((p) => p.name === 'beginMs')!;
     expect(begin.type).toBe('number');
     expect(begin.required).toBe(true);
     const end = setOccurrencePeriodMethod.params.find((p) => p.name === 'endMs')!;
     expect(end.type).toBe('number');
     expect(end.required).toBe(true);
-    const tu = setOccurrencePeriodMethod.params.find((p) => p.name === 'timeUnit')!;
-    expect(tu.type).toBe('number');
-    expect(tu.required).toBe(false);
   });
 
   describe('DSL parsing', () => {
@@ -93,55 +89,42 @@ describe('setOccurrencePeriod method definition', () => {
       expect(dsl).toBeDefined();
     });
 
-    it('has exactly 3 invoke steps (to `create` for period, startPoint, endPoint)', () => {
+    it('has exactly 2 invoke steps (openPeriod + closePeriod)', () => {
       const callSteps = dsl.steps.filter(
         (s) => s.type === 'call',
       ) as DSLCallStep[];
-      expect(callSteps).toHaveLength(3);
-      expect(callSteps.every((s) => s.methodName === 'create')).toBe(true);
-      expect(callSteps[0].targetRef).toBe('$periodInTimeKind');
+      expect(callSteps).toHaveLength(2);
+      expect(callSteps[0].methodName).toBe('openPeriod');
       expect(callSteps[0].varName).toBe('$period');
-      expect(callSteps[1].targetRef).toBe('$pointInTimeKind');
-      expect(callSteps[1].varName).toBe('$startPoint');
-      expect(callSteps[2].targetRef).toBe('$pointInTimeKind');
-      expect(callSteps[2].varName).toBe('$endPoint');
+      expect(callSteps[0].args).toEqual({ beginMs: '$beginMs' });
+      expect(callSteps[1].methodName).toBe('closePeriod');
+      expect(callSteps[1].targetRef).toBe('$period');
+      expect(callSteps[1].args).toEqual({ endMs: '$endMs' });
     });
 
-    it('binds well-known kind UIDs as numeric literals', () => {
+    it('binds $periodInTimeKind as numeric literal', () => {
       const periodKindBinding = dsl.bindings.find((b) => b.name === '$periodInTimeKind')!;
       expect(periodKindBinding.type).toBe('ref');
       expect((periodKindBinding as any).uidVar).toBe(String(PERIOD_IN_TIME_UID));
-      const pointKindBinding = dsl.bindings.find((b) => b.name === '$pointInTimeKind')!;
-      expect((pointKindBinding as any).uidVar).toBe(String(POINT_IN_TIME_UID));
-      const timeUnitBinding = dsl.bindings.find((b) => b.name === '$timeUnit')!;
-      expect((timeUnitBinding as any).uidVar).toBe(String(TIME_IN_MILLISECONDS_UID));
     });
 
-    it('has 3 str bindings for computed period/startPoint/endPoint names', () => {
-      const strBindings = dsl.bindings.filter((b) => b.type === 'str');
-      expect(strBindings).toHaveLength(3);
-      const names = strBindings.map((b) => b.name).sort();
-      expect(names).toEqual(['$endPointName', '$periodName', '$startPointName']);
-    });
-
-    it('has 7 raw fact steps producing the chain + scale qualifications', () => {
+    it('has 1 direct fact step: 4872 (occurred during period)', () => {
       const factSteps = dsl.steps.filter((s) => s.type === 'fact') as DSLFactStep[];
-      expect(factSteps).toHaveLength(7);
-      const relUids = factSteps.map((f) => f.relUid).sort();
-      // 1726 x2 (scale qualifications for start/end value), 5025 x2 (scale value links),
-      // 1384 (begin), 1281 (end), 4872 (occurred during)
-      expect(relUids).toEqual([1281, 1384, 1726, 1726, 4872, 5025, 5025]);
+      expect(factSteps).toHaveLength(1);
+      expect(factSteps[0].relUid).toBe(4872);
+      expect(factSteps[0].lhRef).toBe('$entityRef');
+      expect(factSteps[0].rhRef).toBe('$period');
     });
 
     it('returns $period', () => {
       const returnStep = dsl.steps.find(
         (s) => s.type === 'return',
       ) as DSLReturnStep;
-      expect(returnStep.refs).toEqual(['$period']);
+      expect(returnStep.entries).toEqual([{ key: 'period', ref: '$period' }]);
     });
 
-    it('total step count: 3 invoke + 7 facts + 1 return = 11', () => {
-      expect(dsl.steps).toHaveLength(11);
+    it('total step count: 2 invoke + 1 fact + 1 return = 4', () => {
+      expect(dsl.steps).toHaveLength(4);
     });
   });
 });
@@ -149,7 +132,7 @@ describe('setOccurrencePeriod method definition', () => {
 describe('setOccurrencePoint method definition', () => {
   it('has the correct name and kindUid', () => {
     expect(setOccurrencePointMethod.name).toBe('setOccurrencePoint');
-    expect(setOccurrencePointMethod.kindUid).toBe(OCCURRENCE_UID);
+    expect(setOccurrencePointMethod.kindUid).toBe(STATE_UID);
   });
 
   it('declares atMs (number, required), timeUnit (number, optional) params', () => {
@@ -201,7 +184,7 @@ describe('setOccurrencePoint method definition', () => {
       const returnStep = dsl.steps.find(
         (s) => s.type === 'return',
       ) as DSLReturnStep;
-      expect(returnStep.refs).toEqual(['$point']);
+      expect(returnStep.entries).toEqual([{ key: 'point', ref: '$point' }]);
     });
 
     it('total step count: 1 invoke + 3 facts + 1 return = 5', () => {

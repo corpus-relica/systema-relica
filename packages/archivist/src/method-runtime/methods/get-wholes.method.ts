@@ -11,6 +11,7 @@ export const getWholesMethod: MethodDefinition = {
   kindUid: PHYSICAL_OBJECT_UID,
   params: [],
   description: 'Get entities this object is part of (forward 1190)',
+  returns: [{ key: 'results', description: 'Matched entities from the query' }],
   definition: `
 let $entity = $entityUid.$entityName
 let $results = query: $entity > 1190 > *

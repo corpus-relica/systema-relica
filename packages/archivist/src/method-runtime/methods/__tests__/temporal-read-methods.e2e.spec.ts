@@ -4,6 +4,9 @@ import { ConfigService } from '@nestjs/config';
 import { MethodRegistry } from '../../method-registry';
 import { MethodRuntimeService } from '../../method-runtime.service';
 import { MethodInterpreterService } from '../../dsl/method-interpreter.service';
+import { QueryService } from '../../../query/query.service';
+import { GellishToSQLConverter } from '../../../query/GellishToSQLConverter';
+import { QueryResultProcessor } from '../../../query/query-result-processor.service';
 import { MethodBootstrapper } from '../../method-bootstrapper.service';
 import { GraphServicePg } from '../../../graph/graph.service.pg';
 import { FactService } from '../../../fact/fact.service';
@@ -154,7 +157,10 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
 
       conceptService = new ConceptService(graphService, cacheService, gellishBaseService);
       typeDetector = new TypeDetectorService(graphService, cacheService);
-      interpreter = new MethodInterpreterService();
+      const converter = new GellishToSQLConverter({} as any);
+      const processor = new QueryResultProcessor();
+      const queryService = new QueryService(graphService, gellishBaseService, converter, processor);
+      interpreter = new MethodInterpreterService(queryService);
       registry = new MethodRegistry();
 
       const bootstrapper = new MethodBootstrapper(registry);
@@ -304,7 +310,7 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
         [collectionUid],
       );
       const occReadRaw = unwrap(occReadRes);
-      expect(occReadRaw.returnUids).toContain(poUid);
+      expect(occReadRaw.returnMap?.results).toContain(poUid);
 
       // Read from PO side
       const poReadRes: any = await runtime.invoke(
@@ -314,7 +320,7 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
         [collectionUid],
       );
       const poReadRaw = unwrap(poReadRes);
-      expect(poReadRaw.returnUids).toContain(occUid);
+      expect(poReadRaw.returnMap?.results).toContain(occUid);
     }, 15000);
   });
 
@@ -335,7 +341,7 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
         [collectionUid],
       );
       const enterRaw = unwrap(enterRes);
-      const stateUid = Number(enterRaw.returnUids[0]);
+      const stateUid = Number(enterRaw.returnMap?.state);
       createdEntityUids.push(stateUid);
       createdFactUids.push(...enterRaw.createdFacts);
 
@@ -347,7 +353,7 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
         [collectionUid],
       );
       const statesRaw = unwrap(statesRes);
-      expect(statesRaw.returnUids).toContain(stateUid);
+      expect(statesRaw.returnMap?.results).toContain(stateUid);
 
       // Read from State side — dispatched on the State entity
       const occupantRes: any = await runtime.invoke(
@@ -357,7 +363,7 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
         [collectionUid],
       );
       const occupantRaw = unwrap(occupantRes);
-      expect(occupantRaw.returnUids).toContain(poUid);
+      expect(occupantRaw.returnMap?.results).toContain(poUid);
     }, 15000);
   });
 
@@ -379,7 +385,7 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
         { stateKindUid },
         [collectionUid],
       );
-      const fromStateUid = Number(unwrap(fromRes).returnUids[0]);
+      const fromStateUid = Number(unwrap(fromRes).returnMap?.state);
       createdEntityUids.push(fromStateUid);
       createdFactUids.push(...unwrap(fromRes).createdFacts);
 
@@ -401,7 +407,7 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
         {},
         [collectionUid],
       );
-      expect(unwrap(succRes).returnUids).toContain(toStateUid);
+      expect(unwrap(succRes).returnMap?.results).toContain(toStateUid);
 
       // getTransitionPredecessors from toState → contains fromState
       const predRes: any = await runtime.invoke(
@@ -410,7 +416,7 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
         {},
         [collectionUid],
       );
-      expect(unwrap(predRes).returnUids).toContain(fromStateUid);
+      expect(unwrap(predRes).returnMap?.results).toContain(fromStateUid);
     }, 15000);
   });
 
@@ -449,7 +455,7 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
         {},
         [collectionUid],
       );
-      expect(unwrap(causesRes).returnUids).toContain(causeOccUid);
+      expect(unwrap(causesRes).returnMap?.results).toContain(causeOccUid);
 
       // Symmetric: getEffects on the cause should surface the effect.
       const effectsRes: any = await runtime.invoke(
@@ -458,7 +464,7 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
         {},
         [collectionUid],
       );
-      expect(unwrap(effectsRes).returnUids).toContain(effectOccUid);
+      expect(unwrap(effectsRes).returnMap?.results).toContain(effectOccUid);
     }, 15000);
   });
 
@@ -487,18 +493,17 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
       );
       const periodRaw = unwrap(periodRes);
       createdFactUids.push(...periodRaw.createdFacts);
-      const periodUid = Number(periodRaw.returnUids[0]);
+      const periodUid = Number(periodRaw.returnMap?.period);
       createdEntityUids.push(periodUid);
 
       const readRes: any = await runtime.invoke(occUid, 'getPeriod', {}, [collectionUid]);
       const readRaw = unwrap(readRes);
 
-      // Multi-ref returns produce a flat bag of uids. At minimum the period uid
-      // plus two points + two values (at least 5 entries — and the graph also
-      // mints value entities under distinct uids). Assert the period is present
-      // and the bag has the expected shape.
-      expect(readRaw.returnUids).toContain(periodUid);
-      expect(readRaw.returnUids.length).toBeGreaterThanOrEqual(5);
+      // Multi-key returnMap: periods, startPoints, startValues, endPoints, endValues
+      // Assert the period is present and the returnMap has the expected keys.
+      expect(readRaw.returnMap?.periods).toContain(periodUid);
+      const totalValues = Object.values(readRaw.returnMap ?? {}).flat().length;
+      expect(totalValues).toBeGreaterThanOrEqual(5);
     }, 15000);
 
     it('returns an empty bag for an occurrence with no period anchor (graceful)', async () => {
@@ -512,7 +517,8 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
 
       const readRes: any = await runtime.invoke(occUid, 'getPeriod', {}, [collectionUid]);
       const readRaw = unwrap(readRes);
-      expect(readRaw.returnUids ?? []).toEqual([]);
+      // All query-result keys present but with empty arrays (no matching facts)
+      expect(Object.values(readRaw.returnMap ?? {}).flat()).toHaveLength(0);
     }, 15000);
   });
 
@@ -539,7 +545,7 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
       );
       const pointRaw = unwrap(pointRes);
       createdFactUids.push(...pointRaw.createdFacts);
-      const pointUid = Number(pointRaw.returnUids[0]);
+      const pointUid = Number(pointRaw.returnMap?.point);
       createdEntityUids.push(pointUid);
 
       // Point should be classified as point-in-time
@@ -552,12 +558,13 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
       const readRes: any = await runtime.invoke(occUid, 'getPoint', {}, [collectionUid]);
       const readRaw = unwrap(readRes);
 
-      expect(readRaw.returnUids).toContain(pointUid);
-      // point + value = 2 refs
-      expect(readRaw.returnUids.length).toBeGreaterThanOrEqual(2);
+      expect(readRaw.returnMap?.points).toContain(pointUid);
+      // points + values = at least 2 entries total
+      const totalValues = Object.values(readRaw.returnMap ?? {}).flat().length;
+      expect(totalValues).toBeGreaterThanOrEqual(2);
     }, 15000);
 
-    it('returns an empty bag for a period-anchored occurrence (getPoint filters by 4800)', async () => {
+    it('returns period anchor for a period-anchored occurrence (GEL descendant expansion includes 4872 under 4800)', async () => {
       if (!servicesReady) return;
 
       const occUid = await createIndividual(
@@ -573,12 +580,14 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
         [collectionUid],
       );
       createdFactUids.push(...unwrap(periodRes).createdFacts);
-      createdEntityUids.push(Number(unwrap(periodRes).returnUids[0]));
+      createdEntityUids.push(Number(unwrap(periodRes).returnMap?.period));
 
-      // setOccurrencePeriod writes 4872 (not 4800) — getPoint's 4800 query returns empty.
+      // With GEL routing (#762), query `occ > 4800 > ?` includes descendant
+      // relations of 4800. Since 4872 (occurred during period) specializes
+      // 4800 (location in time), getPoint now finds the period anchor.
       const readRes: any = await runtime.invoke(occUid, 'getPoint', {}, [collectionUid]);
       const readRaw = unwrap(readRes);
-      expect(readRaw.returnUids ?? []).toEqual([]);
+      expect(Object.values(readRaw.returnMap ?? {}).flat().length).toBeGreaterThan(0);
     }, 15000);
   });
 });

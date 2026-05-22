@@ -21,8 +21,21 @@ export { setOccurrenceEndMethod } from './set-occurrence-end.method';
 export { enterStateMethod, enterStateAtMethod } from './enter-state.method';
 export { transitionStateMethod } from './transition-state.method';
 export { exitStateMethod } from './exit-state.method';
+export { endStateMethod } from './end-state.method';
+export { changeIntoMethod } from './change-into.method';
+export { transitionToMethod } from './transition-to.method';
 export { relateCauseMethod } from './relate-cause.method';
 export { unrelateCauseMethod } from './unrelate-cause.method';
+export { occursAfterMethod } from './occurs-after.method';
+export { causeBeginOfMethod } from './cause-begin-of.method';
+export { causeEndOfMethod } from './cause-end-of.method';
+export { causedByBeginMethod } from './caused-by-begin.method';
+export { causedByEndMethod } from './caused-by-end.method';
+export { isTriggeringOfMethod } from './is-triggering-of.method';
+export { isTriggeredByMethod } from './is-triggered-by.method';
+export { isInitiatingMethod } from './is-initiating.method';
+export { subjectToMethod } from './subject-to.method';
+export { addPartMethod } from './add-part.method';
 export { addInvolvementOccurrenceMethod } from './add-involvement-occurrence.method';
 export { addInvolvementPhysicalObjectMethod } from './add-involvement-physical-object.method';
 export { removeInvolvementOccurrenceMethod } from './remove-involvement-occurrence.method';
@@ -55,3 +68,16 @@ export { getPredecessorOccurrencesMethod } from './get-predecessor-occurrences.m
 export { getInvolvementsMethod } from './get-involvements.method';
 export { getPeriodMethod } from './get-period.method';
 export { getPointMethod } from './get-point.method';
+
+// Point-in-time interning (#725)
+export { findOrCreatePointMethod } from './find-or-create-point.method';
+
+// Period-in-time write methods (#726)
+export { openPeriodMethod } from './open-period.method';
+export { closePeriodMethod } from './close-period.method';
+
+// Compound temporal anchor methods — Vantage-API aliases (#737)
+export { anchorAtPointMethod } from './anchor-at-point.method';
+export { anchorWithPeriodMethod } from './anchor-with-period.method';
+export { anchorBeginMethod } from './anchor-begin.method';
+export { anchorEndMethod } from './anchor-end.method';

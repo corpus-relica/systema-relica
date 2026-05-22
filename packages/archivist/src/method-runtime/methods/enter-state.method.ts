@@ -24,6 +24,7 @@ export const enterStateMethod: MethodDefinition = {
     { name: 'stateKindUid', type: 'number', required: true, description: 'UID of the state kind (must be a subtype of State 790123)' },
   ],
   description: 'Create a new state entity and link this physical object to it via is-in-state (5448)',
+  returns: [{ key: 'state', description: 'The created state entity' }],
   definition: `
 let $poRef = $entityUid.$entityName
 let $stateKindRef = $stateKindUid.$stateKindName
@@ -49,6 +50,7 @@ export const enterStateAtMethod: MethodDefinition = {
     { name: 'beginAtMs', type: 'number', required: true, description: 'Begin timestamp in ms epoch' },
   ],
   description: 'Create a new state entity, link via is-in-state (5448), and set its begin time',
+  returns: [{ key: 'state', description: 'The created state entity' }],
   definition: `
 let $entityRef = $entityUid.$entityName
 let $state = invoke: enterState($entityRef, stateKindUid=$stateKindUid)

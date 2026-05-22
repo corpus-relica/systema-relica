@@ -13,6 +13,7 @@ export const getStateOccupantMethod: MethodDefinition = {
   kindUid: STATE_UID,
   params: [],
   description: 'Get the physical object occupying this state (reverse 5448)',
+  returns: [{ key: 'results', description: 'Matched entities from the query' }],
   definition: `
 let $state = $entityUid.$entityName
 let $results = query: * > 5448 > $state

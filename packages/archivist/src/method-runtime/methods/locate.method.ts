@@ -16,6 +16,7 @@ export const locateMethod: MethodDefinition = {
     { name: 'locationUid', type: 'number', required: true, description: 'UID of the location entity' },
   ],
   description: 'Create a location relation (5138) placing this entity at a location',
+  returns: [{ key: 'f', description: 'The created location fact' }],
   definition: `
 let $entityRef = $entityUid.$entityName
 let $locationRef = $locationUid.$locationName

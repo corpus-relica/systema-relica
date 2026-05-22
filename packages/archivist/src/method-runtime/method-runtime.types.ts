@@ -1,4 +1,4 @@
-import { type ParamDef } from '@relica/websocket-contracts';
+import { type ParamDef, type MethodReturnEntry } from '@relica/websocket-contracts';
 import { FactService } from '../fact/fact.service';
 import { GellishBaseService } from '../gellish-base/gellish-base.service';
 import { CacheService } from '../cache/cache.service';
@@ -50,8 +50,8 @@ export interface MethodResult {
   createdFacts?: number[];
   deletedFacts?: number[];
   entityUid?: number;
-  /** UIDs declared by DSL `return` statement — resolution layer hydrates these via Pull. */
-  returnUids?: number[];
+  /** Keyed return values declared by DSL `return` / `return:` statement. Single-ref returns produce a scalar number; query-result refs produce number[]. Resolution layer hydrates these via Pull. */
+  returnMap?: Record<string, number | number[]>;
   [key: string]: unknown;
 }
 
@@ -65,11 +65,12 @@ export interface MethodDefinition {
   params: ParamDef[];
   description?: string;
   definition: string;
+  returns?: MethodReturnEntry[];
 }
 
 // --- DSL Intermediate Representation ---
 
-/** A let binding: reference to existing entity, new entity, find-or-create, computed string, or query. */
+/** A let binding: reference to existing entity, new entity, find-or-create, computed string, first/last-element extraction, or query. */
 export type DSLBinding =
   | {
       type: 'ref';
@@ -88,7 +89,10 @@ export type DSLBinding =
       tempUid: number;
     }
   | { type: 'str'; name: string; nameExpr: string }
-  | DSLQueryBinding;
+  | { type: 'firstElement'; name: string; sourceRef: string }
+  | { type: 'lastElement'; name: string; sourceRef: string }
+  | DSLQueryBinding
+  | DSLGelQueryBinding;
 
 /**
  * A fact step: LH > REL > RH with optional bracket metadata.
@@ -123,8 +127,10 @@ export interface DSLGuardStep {
   condition: GuardCondition;
 }
 
-/** Guard condition: currently only 'exists' (ref is defined and truthy). */
-export type GuardCondition = { kind: 'exists'; ref: string };
+/** Guard condition: 'exists' (ref is defined and truthy) or 'not_exists' (inverse). */
+export type GuardCondition =
+  | { kind: 'exists'; ref: string }
+  | { kind: 'not_exists'; ref: string };
 
 /**
  * An if step: block-scoped conditional. Unlike `guard:` (which terminates the
@@ -163,6 +169,14 @@ export interface DSLQueryBinding {
   destructuredNames?: [string, string];
 }
 
+/** A GEL-routed query binding: multi-line GEL block dispatched through the GEL pipeline. */
+export interface DSLGelQueryBinding {
+  type: 'gelQuery';
+  name: string;
+  lines: string[];
+  destructuredNames?: [string, string];
+}
+
 /** A single result item from a query binding. */
 export interface QueryResultItem {
   uid: number;
@@ -187,10 +201,10 @@ export interface DSLForEachStep {
   body: DSLExecutableStep[];
 }
 
-/** A return step: declares which refs to hydrate via the resolution layer. */
+/** A return step: declares which refs to hydrate via the resolution layer. Sugar form auto-keys from variable name; block form uses explicit keys. */
 export interface DSLReturnStep {
   type: 'return';
-  refs: string[]; // e.g., ['$event'] or ['$event', '$period']
+  entries: Array<{ key: string; ref: string }>; // e.g., [{ key: 'event', ref: '$event' }]
 }
 
 /**
@@ -244,6 +258,11 @@ export interface DSLCallStep {
   methodName: string;
   /** Argument name → ref value map. Values always start with `$`. */
   args: Record<string, string>;
+  /** Param names whose refs may be absent — skip instead of throwing. */
+  optionalArgs?: string[];
+  /** Destructured capture: extract multiple keys from nested returnMap.
+   *  When present, varName is empty — all captures are explicit per-key. */
+  destructuredCaptures?: Array<{ key: string; varName: string }>;
 }
 
 /** Union of all executable DSL step types, ordered by definition line. */

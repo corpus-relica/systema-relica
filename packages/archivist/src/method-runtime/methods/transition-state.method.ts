@@ -15,13 +15,13 @@ const IS_CAUSE_OF_BEGIN_OF_REL = 4671;
  * IMPORTANT: $toStateUid must be the UID of an EXISTING State entity — not a
  * State-kind UID. This method only wires structural facts; it does not create
  * the target state. To transition to a freshly created state, call enterState
- * first and pass its returnUids[0] as $toStateUid:
+ * first and pass its returnMap.state as $toStateUid:
  *
- *   const { returnUids } = await invokeMethod(poUid, 'enterState', {
+ *   const { returnMap } = await invokeMethod(poUid, 'enterState', {
  *     stateKindUid: closedKindUid,
  *   });
  *   await invokeMethod(fromStateUid, 'transitionState', {
- *     toStateUid: returnUids[0],
+ *     toStateUid: returnMap.state,
  *     viaOccurrenceUid,
  *     atMs,
  *   });

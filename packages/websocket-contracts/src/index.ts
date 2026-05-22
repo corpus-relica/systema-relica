@@ -180,6 +180,7 @@ export {
   type MethodActionType,
   type MethodEventType,
   type ParamDef,
+  type MethodReturnEntry,
   type MethodInfo,
   type MethodInvokeRequest,
   type MethodInvokeResponse,

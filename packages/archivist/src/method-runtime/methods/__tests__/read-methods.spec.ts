@@ -147,7 +147,7 @@ describe('Read method definitions', () => {
       expect(parsed.bindings).toHaveLength(0);
       expect(parsed.steps).toHaveLength(1);
       expect(parsed.steps[0].type).toBe('return');
-      expect((parsed.steps[0] as DSLReturnStep).refs).toEqual(['$entityUid']);
+      expect((parsed.steps[0] as DSLReturnStep).entries).toEqual([{ key: 'entityUid', ref: '$entityUid' }]);
     });
   });
 

@@ -12,17 +12,37 @@ const ASPECT_METHOD_NAMES = [
   'getAspects',
 ];
 
-/** Occurrence-write helpers registered on both Occurrence and State (#692). */
-const OCCURRENCE_BEGIN_END_METHOD_NAMES = [
+/** Temporal anchoring methods — registered on State only (#729).
+ *  Occurrence inherits via supertype walk (193671 ⊑ 790123). */
+const TEMPORAL_ANCHORING_METHOD_NAMES = [
   'setOccurrenceBegin',
   'setOccurrenceEnd',
+  'setOccurrencePeriod',
+  'setOccurrencePoint',
 ];
 
 /** State lifecycle methods registered only on State (#692). */
-const STATE_LIFECYCLE_METHOD_NAMES = ['transitionState', 'exitState'];
+const STATE_LIFECYCLE_METHOD_NAMES = ['transitionState', 'exitState', 'endState', 'changeInto'];
 
-/** Causal write methods registered only on State (#693). */
-const CAUSAL_METHOD_NAMES = ['relateCause', 'unrelateCause'];
+/** Causal/temporal write methods registered only on State (#693, #730). */
+const CAUSAL_METHOD_NAMES = [
+  'relateCause', 'unrelateCause', 'occursAfter',
+  'causeBeginOf', 'causeEndOf', 'causedByBegin', 'causedByEnd',
+];
+
+/** Trigger/initiation write methods registered only on State (#731). */
+const TRIGGER_METHOD_NAMES = ['isTriggeringOf', 'isTriggeredBy', 'isInitiating'];
+
+/** Compound vantage write methods registered on Physical Object (#732, #734). */
+const COMPOUND_PO_METHOD_NAMES = ['subjectTo', 'transitionTo'];
+
+/** Compound temporal anchor methods — Vantage-API named aliases (#737). */
+const COMPOUND_STATE_TEMPORAL_METHOD_NAMES = [
+  'anchorAtPoint', 'anchorWithPeriod', 'anchorBegin', 'anchorEnd',
+];
+
+/** Compound vantage write methods registered on Occurrence (#735). */
+const COMPOUND_OCC_METHOD_NAMES = ['addPart'];
 
 /** Temporal/causal read methods mounted on State only (#694).
  *  Reach Occurrence via supertype walk — see #693 single-mount precedent. */
@@ -108,15 +128,17 @@ describe('MethodBootstrapper', () => {
       },
     );
 
-    it('aspect methods + occurrence-write helpers + state lifecycle + causal + temporal-reads are registered on State', () => {
+    it('aspect methods + temporal anchoring + state lifecycle + causal + trigger + temporal-reads are registered on State', () => {
       const stateMethods = registry.listForKind(STATE_UID);
       const stateMethodNames = stateMethods.map((m) => m.name).sort();
       expect(stateMethodNames).toEqual(
         [
           ...ASPECT_METHOD_NAMES,
-          ...OCCURRENCE_BEGIN_END_METHOD_NAMES,
+          ...TEMPORAL_ANCHORING_METHOD_NAMES,
           ...STATE_LIFECYCLE_METHOD_NAMES,
           ...CAUSAL_METHOD_NAMES,
+          ...TRIGGER_METHOD_NAMES,
+          ...COMPOUND_STATE_TEMPORAL_METHOD_NAMES,
           ...STATE_SIDE_TEMPORAL_READ_METHOD_NAMES,
         ].sort(),
       );
@@ -166,6 +188,29 @@ describe('MethodBootstrapper', () => {
     );
   });
 
+  describe('trigger write methods registered on State only (#731)', () => {
+    it.each(TRIGGER_METHOD_NAMES)(
+      '%s is registered on State (790123)',
+      (name) => {
+        expect(registry.lookup(STATE_UID, name)).toBeDefined();
+      },
+    );
+
+    it.each(TRIGGER_METHOD_NAMES)(
+      '%s is NOT registered on Physical Object (730044)',
+      (name) => {
+        expect(registry.lookup(PHYSICAL_OBJECT_UID, name)).toBeUndefined();
+      },
+    );
+
+    it.each(TRIGGER_METHOD_NAMES)(
+      '%s is NOT registered on Occurrence (193671) — reached via supertype walk',
+      (name) => {
+        expect(registry.lookup(193671, name)).toBeUndefined();
+      },
+    );
+  });
+
   describe('aspect method registration is not duplicated on Physical Object', () => {
     it.each(ASPECT_METHOD_NAMES)(
       '%s appears exactly once in Physical Object methods',
@@ -177,33 +222,18 @@ describe('MethodBootstrapper', () => {
     );
   });
 
-  describe('occurrence-write helpers registered on both Occurrence and State (#692)', () => {
-    it.each(OCCURRENCE_BEGIN_END_METHOD_NAMES)(
-      '%s is registered on Occurrence (193671)',
-      (name) => {
-        expect(registry.lookup(OCCURRENCE_UID, name)).toBeDefined();
-      },
-    );
-
-    it.each(OCCURRENCE_BEGIN_END_METHOD_NAMES)(
+  describe('temporal anchoring methods registered on State only (#729)', () => {
+    it.each(TEMPORAL_ANCHORING_METHOD_NAMES)(
       '%s is registered on State (790123)',
       (name) => {
         expect(registry.lookup(STATE_UID, name)).toBeDefined();
       },
     );
 
-    it.each(OCCURRENCE_BEGIN_END_METHOD_NAMES)(
-      '%s has identical definition and params on both kinds',
+    it.each(TEMPORAL_ANCHORING_METHOD_NAMES)(
+      '%s is NOT registered on Occurrence (193671) — reached via supertype walk',
       (name) => {
-        const onOccurrence = registry.lookup(OCCURRENCE_UID, name);
-        const onState = registry.lookup(STATE_UID, name);
-        expect(onOccurrence).toBeDefined();
-        expect(onState).toBeDefined();
-        expect(onState!.definition).toBe(onOccurrence!.definition);
-        expect(onState!.params).toEqual(onOccurrence!.params);
-        expect(onState!.name).toBe(onOccurrence!.name);
-        expect(onState!.kindUid).toBe(STATE_UID);
-        expect(onOccurrence!.kindUid).toBe(OCCURRENCE_UID);
+        expect(registry.lookup(OCCURRENCE_UID, name)).toBeUndefined();
       },
     );
   });
@@ -258,5 +288,117 @@ describe('MethodBootstrapper', () => {
         expect(registry.lookup(STATE_UID, name)).toBeUndefined();
       },
     );
+  });
+
+  describe('compound vantage write methods registered on Physical Object (#732)', () => {
+    it.each(COMPOUND_PO_METHOD_NAMES)(
+      '%s is registered on Physical Object (730044)',
+      (name) => {
+        expect(registry.lookup(PHYSICAL_OBJECT_UID, name)).toBeDefined();
+      },
+    );
+
+    it.each(COMPOUND_PO_METHOD_NAMES)(
+      '%s is NOT registered on State (790123)',
+      (name) => {
+        expect(registry.lookup(STATE_UID, name)).toBeUndefined();
+      },
+    );
+
+    it.each(COMPOUND_PO_METHOD_NAMES)(
+      '%s is NOT registered on Occurrence (193671)',
+      (name) => {
+        expect(registry.lookup(OCCURRENCE_UID, name)).toBeUndefined();
+      },
+    );
+  });
+
+  describe('compound temporal anchor methods registered on State only (#737)', () => {
+    it.each(COMPOUND_STATE_TEMPORAL_METHOD_NAMES)(
+      '%s is registered on State (790123)',
+      (name) => {
+        expect(registry.lookup(STATE_UID, name)).toBeDefined();
+      },
+    );
+
+    it.each(COMPOUND_STATE_TEMPORAL_METHOD_NAMES)(
+      '%s is NOT registered on Physical Object (730044)',
+      (name) => {
+        expect(registry.lookup(PHYSICAL_OBJECT_UID, name)).toBeUndefined();
+      },
+    );
+
+    it.each(COMPOUND_STATE_TEMPORAL_METHOD_NAMES)(
+      '%s is NOT registered on Occurrence (193671) — reached via supertype walk',
+      (name) => {
+        expect(registry.lookup(OCCURRENCE_UID, name)).toBeUndefined();
+      },
+    );
+  });
+
+  describe('compound vantage write methods registered on Occurrence (#735)', () => {
+    it.each(COMPOUND_OCC_METHOD_NAMES)(
+      '%s is registered on Occurrence (193671)',
+      (name) => {
+        expect(registry.lookup(OCCURRENCE_UID, name)).toBeDefined();
+      },
+    );
+
+    it.each(COMPOUND_OCC_METHOD_NAMES)(
+      '%s is NOT registered on Physical Object (730044)',
+      (name) => {
+        expect(registry.lookup(PHYSICAL_OBJECT_UID, name)).toBeUndefined();
+      },
+    );
+
+    it.each(COMPOUND_OCC_METHOD_NAMES)(
+      '%s is NOT registered on State (790123)',
+      (name) => {
+        expect(registry.lookup(STATE_UID, name)).toBeUndefined();
+      },
+    );
+  });
+
+  describe('method returns field (#775)', () => {
+    it('keyed-return method (changeInto) has 3 return entries', () => {
+      const def = registry.lookup(STATE_UID, 'changeInto');
+      expect(def?.returns).toEqual([
+        { key: 'toState', description: expect.any(String) },
+        { key: 'viaOccurrence', description: expect.any(String) },
+        { key: 'fromState', description: expect.any(String) },
+      ]);
+    });
+
+    it('single-ref method (create) has 1 return entry', () => {
+      const def = registry.lookup(PHYSICAL_OBJECT_UID, 'create');
+      expect(def?.returns).toEqual([
+        { key: 'newEntity', description: expect.any(String) },
+      ]);
+    });
+
+    it('multi-ref method (getPeriod) has 5 return entries', () => {
+      const def = registry.lookup(OCCURRENCE_UID, 'getPeriod');
+      expect(def?.returns).toEqual([
+        { key: 'periods', description: expect.any(String) },
+        { key: 'startPoints', description: expect.any(String) },
+        { key: 'startValues', description: expect.any(String) },
+        { key: 'endPoints', description: expect.any(String) },
+        { key: 'endValues', description: expect.any(String) },
+      ]);
+    });
+
+    it('write-only method (disconnect) has no returns', () => {
+      const def = registry.lookup(PHYSICAL_OBJECT_UID, 'disconnect');
+      expect(def).toBeDefined();
+      expect(def?.returns).toBeUndefined();
+    });
+
+    it('compound method (addPart) has keyed returns', () => {
+      const def = registry.lookup(OCCURRENCE_UID, 'addPart');
+      expect(def?.returns).toEqual([
+        { key: 'part', description: expect.any(String) },
+        { key: 'compositionFact', description: expect.any(String) },
+      ]);
+    });
   });
 });

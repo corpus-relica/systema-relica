@@ -47,6 +47,30 @@ export class GellishToSQLConverter {
     this.placeholderCTEs.clear();
     this.placeholderPositions = [];
 
+    // Validate: negated atoms with non-anonymous variables need positive atoms to define them
+    for (const stmt of gellishStatements) {
+      if (!stmt.negate) continue;
+      for (const posKey of ['lh', 'rel', 'rh'] as const) {
+        const pos = stmt[posKey] as Position;
+        if (isVariableRef(pos) && !pos.anonymous) {
+          const hasPositiveDef = gellishStatements.some(
+            (s) =>
+              !s.negate &&
+              (['lh', 'rel', 'rh'] as const).some((pk) => {
+                const p = s[pk] as Position;
+                return isVariableRef(p) && p.id === pos.id;
+              }),
+          );
+          if (!hasPositiveDef) {
+            const idx = gellishStatements.indexOf(stmt);
+            throw new Error(
+              `Negated statement at index ${idx} cannot define new placeholder(s): ?${pos.id}`,
+            );
+          }
+        }
+      }
+    }
+
     // Multi-statement queries use CTE-chain resolution
     if (gellishStatements.length > 1) {
       return this.processMultiStatementQuery(
@@ -70,6 +94,14 @@ export class GellishToSQLConverter {
     }
 
     for (let i = 0; i < gellishStatements.length; i++) {
+      if (gellishStatements[i].negate) {
+        const { notExistsClause, notExistsCTEs } =
+          this.generateNegatedPattern(gellishStatements[i], i);
+        allWhereClauses.push(notExistsClause);
+        ctes.push(...notExistsCTEs);
+        continue;
+      }
+
       const { whereClause, stmtParams, cteQueries } =
         this.generateSQLPattern(gellishStatements[i], i, false);
 
@@ -184,18 +216,31 @@ export class GellishToSQLConverter {
       }
 
       const altWhereClauses: string[] = [];
-      const isMultiStmt = alternative.content.length > 1;
+      const positiveAtoms = alternative.content.filter(
+        (a: GELAtom) => !a.negate,
+      );
+      const isMultiStmt = positiveAtoms.length > 1;
 
       for (
         let factIndex = 0;
         factIndex < alternative.content.length;
         factIndex++
       ) {
-        const atom = alternative.content[factIndex];
+        const altAtom = alternative.content[factIndex] as GELAtom;
         const globalIndex = altIndex * 1000 + factIndex;
 
+        if (altAtom.negate) {
+          const { notExistsClause, notExistsCTEs } =
+            this.generateNegatedPattern(altAtom, globalIndex);
+          if (notExistsCTEs.length > 0) {
+            allCTEs.push(...notExistsCTEs);
+          }
+          altWhereClauses.push(notExistsClause);
+          continue;
+        }
+
         const { stmtParams, whereClause, cteQueries } =
-          this.generateSQLPattern(atom, globalIndex, isMultiStmt);
+          this.generateSQLPattern(altAtom, globalIndex, isMultiStmt);
 
         Object.assign(params, stmtParams);
         if (cteQueries.length > 0) {
@@ -324,16 +369,18 @@ export class GellishToSQLConverter {
     gellishStatements: GELAtom[],
   ): {
     index: number;
+    negate: boolean;
     definesPlaceholders: Map<number, 'lh' | 'rel' | 'rh'>;
     referencesPlaceholders: Map<number, 'lh' | 'rel' | 'rh'>;
     concretePositions: Array<{ position: 'lh' | 'rel' | 'rh'; uid: number }>;
   }[] {
     const positions: ('lh' | 'rel' | 'rh')[] = ['lh', 'rel', 'rh'];
 
-    // First pass: find where each variable is first defined
+    // First pass: find where each variable is first defined (positive atoms only)
     const firstOccurrence = new Map<number, number>();
     for (let i = 0; i < gellishStatements.length; i++) {
       const stmt = gellishStatements[i];
+      if (stmt.negate) continue;
       for (const posKey of positions) {
         const pos = stmt[posKey] as Position;
         if (isVariableRef(pos) && !firstOccurrence.has(pos.id)) {
@@ -343,7 +390,7 @@ export class GellishToSQLConverter {
     }
 
     // Second pass: classify each statement
-    return gellishStatements.map((stmt, i) => {
+    const analyses = gellishStatements.map((stmt, i) => {
       const definesPlaceholders = new Map<number, 'lh' | 'rel' | 'rh'>();
       const referencesPlaceholders = new Map<number, 'lh' | 'rel' | 'rh'>();
       const concretePositions: Array<{ position: 'lh' | 'rel' | 'rh'; uid: number }> = [];
@@ -370,8 +417,35 @@ export class GellishToSQLConverter {
         }
       }
 
-      return { index: i, definesPlaceholders, referencesPlaceholders, concretePositions };
+      return {
+        index: i,
+        negate: !!stmt.negate,
+        definesPlaceholders,
+        referencesPlaceholders,
+        concretePositions,
+      };
     });
+
+    // Validate: negated atoms cannot introduce placeholders not defined by positive atoms
+    for (const analysis of analyses) {
+      if (!analysis.negate) continue;
+
+      const undefinedPhs: number[] = [];
+      for (const posKey of positions) {
+        const pos = gellishStatements[analysis.index][posKey] as Position;
+        if (isVariableRef(pos) && !pos.anonymous && !firstOccurrence.has(pos.id)) {
+          undefinedPhs.push(pos.id);
+        }
+      }
+
+      if (undefinedPhs.length > 0) {
+        throw new Error(
+          `Negated statement at index ${analysis.index} cannot define new placeholder(s): ?${undefinedPhs.join(', ?')}`,
+        );
+      }
+    }
+
+    return analyses;
   }
 
   /**
@@ -392,10 +466,22 @@ export class GellishToSQLConverter {
     };
 
     const analyses = this.analyzeStatements(gellishStatements);
-    const lastIdx = gellishStatements.length - 1;
+
+    // Find the last positive statement as the result statement
+    let resultIdx = -1;
+    for (let i = gellishStatements.length - 1; i >= 0; i--) {
+      if (!analyses[i].negate) {
+        resultIdx = i;
+        break;
+      }
+    }
+    if (resultIdx === -1) {
+      throw new Error('Multi-statement query must have at least one positive statement');
+    }
 
     // Track placeholder positions for resolveVariables compatibility
     for (const analysis of analyses) {
+      if (analysis.negate) continue;
       for (const [num, pos] of analysis.definesPlaceholders) {
         this.placeholderPositions.push({ placeholderNum: num, position: pos });
       }
@@ -404,9 +490,10 @@ export class GellishToSQLConverter {
       }
     }
 
-    // Phase 0: Generate descendant CTEs for ALL concrete positions
+    // Phase 0: Generate descendant CTEs for positive concrete positions only
     for (let i = 0; i < gellishStatements.length; i++) {
       const analysis = analyses[i];
+      if (analysis.negate) continue;
       for (const { position, uid } of analysis.concretePositions) {
         const cteName = `${position}${i}`;
         ctes.push(this.generateDescendantsCTE(uid, cteName));
@@ -418,6 +505,7 @@ export class GellishToSQLConverter {
     const placeholderDefPositions = new Map<number, 'lh' | 'rel' | 'rh'>();
 
     for (const analysis of analyses) {
+      if (analysis.negate) continue;
       if (analysis.definesPlaceholders.size === 0) continue;
       if (analysis.referencesPlaceholders.size > 0) continue;
 
@@ -450,7 +538,8 @@ export class GellishToSQLConverter {
     let lastLinkedColumns = new Map<number, string>();
 
     for (const analysis of analyses) {
-      if (analysis.index === lastIdx) continue;
+      if (analysis.negate) continue;
+      if (analysis.index === resultIdx) continue;
       if (analysis.referencesPlaceholders.size === 0) continue;
 
       const cteName = `linked_${analysis.index}`;
@@ -512,8 +601,8 @@ export class GellishToSQLConverter {
       }
     }
 
-    // Phase 3: Generate final SELECT for the result statement (last statement)
-    const resultAnalysis = analyses[lastIdx];
+    // Phase 3: Generate final SELECT for the result statement (last positive statement)
+    const resultAnalysis = analyses[resultIdx];
     const resultWhere: string[] = [];
     const varColumns: string[] = [];
     let resultJoin = '';
@@ -525,7 +614,7 @@ export class GellishToSQLConverter {
     }
 
     for (const { position } of resultAnalysis.concretePositions) {
-      const descCTE = `${position}${lastIdx}_descendants`;
+      const descCTE = `${position}${resultIdx}_descendants`;
       resultWhere.push(`f.${fieldMap[position]} IN (SELECT uid FROM ${descCTE})`);
     }
 
@@ -563,6 +652,33 @@ export class GellishToSQLConverter {
       }
     }
 
+    // Phase 3b: Inject NOT EXISTS for negated atoms
+    // Build outer column map: placeholders defined by the result statement
+    // map to their field in the outer `f` table for correlated subqueries
+    const outerDefinesColumns = new Map<number, string>();
+    for (const [phNum, phPos] of resultAnalysis.definesPlaceholders) {
+      outerDefinesColumns.set(phNum, fieldMap[phPos]);
+    }
+    for (const [phNum, phPos] of resultAnalysis.referencesPlaceholders) {
+      if (!outerDefinesColumns.has(phNum)) {
+        outerDefinesColumns.set(phNum, fieldMap[phPos]);
+      }
+    }
+
+    for (const analysis of analyses) {
+      if (!analysis.negate) continue;
+      const { notExistsClause, notExistsCTEs } = this.generateNegatedPattern(
+        gellishStatements[analysis.index],
+        analysis.index,
+        placeholderCTENames,
+        lastLinkedCTE,
+        lastLinkedColumns,
+        outerDefinesColumns,
+      );
+      ctes.push(...notExistsCTEs);
+      resultWhere.push(notExistsClause);
+    }
+
     const ctePart = ctes.length > 0 ? `WITH RECURSIVE\n  ${ctes.join(',\n  ')}\n` : '';
     const whereClausePart = resultWhere.length > 0
       ? `WHERE ${resultWhere.join(' AND ')}`
@@ -585,6 +701,59 @@ export class GellishToSQLConverter {
     this.logger.debug('Query Params:', params);
 
     return { query, params };
+  }
+
+  /**
+   * Generate NOT EXISTS subquery for a negated atom.
+   * Concrete positions get descendant CTE expansion; variable positions
+   * correlate against resolved placeholder CTEs or outer query fields.
+   */
+  private generateNegatedPattern(
+    atom: GELAtom,
+    index: number,
+    resolvedPlaceholders?: Map<number, string>,
+    lastLinkedCTE?: string | null,
+    lastLinkedColumns?: Map<number, string>,
+    outerDefinesColumns?: Map<number, string>,
+  ): { notExistsClause: string; notExistsCTEs: string[] } {
+    const ctes: string[] = [];
+    const innerWhere: string[] = [];
+    const prefix = `neg${index}`;
+    const fieldMap: Record<string, string> = {
+      lh: 'lh_object_uid',
+      rel: 'rel_type_uid',
+      rh: 'rh_object_uid',
+    };
+
+    for (const posKey of ['lh', 'rel', 'rh'] as const) {
+      const pos = atom[posKey] as Position;
+      if (isEntityRef(pos)) {
+        const cteName = `${prefix}_${posKey}_descendants`;
+        ctes.push(this.generateDescendantsCTE(pos.uid, `${prefix}_${posKey}`));
+        innerWhere.push(`nf.${fieldMap[posKey]} IN (SELECT uid FROM ${cteName})`);
+      } else if (isVariableRef(pos) && !pos.anonymous) {
+        if (lastLinkedCTE && lastLinkedColumns?.has(pos.id)) {
+          innerWhere.push(`nf.${fieldMap[posKey]} = l.${lastLinkedColumns.get(pos.id)}`);
+        } else if (outerDefinesColumns?.has(pos.id)) {
+          innerWhere.push(`nf.${fieldMap[posKey]} = f.${outerDefinesColumns.get(pos.id)}`);
+        } else if (resolvedPlaceholders?.has(pos.id)) {
+          innerWhere.push(
+            `nf.${fieldMap[posKey]} IN (SELECT uid FROM ${resolvedPlaceholders.get(pos.id)})`,
+          );
+        } else {
+          innerWhere.push(`nf.${fieldMap[posKey]} = f.${fieldMap[posKey]}`);
+        }
+      }
+    }
+
+    const whereClause = innerWhere.length > 0
+      ? `WHERE ${innerWhere.join(' AND ')}`
+      : '';
+
+    return {
+      notExistsClause: `NOT EXISTS (SELECT 1 FROM facts nf ${whereClause})`,
+      notExistsCTEs: ctes,
+    };
   }
 
   /**
