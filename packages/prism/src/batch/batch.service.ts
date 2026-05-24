@@ -135,9 +135,10 @@ export class BatchService {
       return this.formatDate(value);
     }
 
-    // Don't remove commas from cardinality columns (44 and 45)
-    // or object name columns (101 and 201) which may contain comma-delimited triples
-    if (colIdx === 44 || colIdx === 45 || colIdx === 101 || colIdx === 201) {
+    // Don't remove commas from cardinality columns (44 and 45),
+    // object name columns (101 and 201) which may contain comma-delimited triples,
+    // or full_definition (4) which may contain JSON
+    if (colIdx === 4 || colIdx === 44 || colIdx === 45 || colIdx === 101 || colIdx === 201) {
       // Just convert to string without removing commas
       if (typeof value === "string") {
         return value;

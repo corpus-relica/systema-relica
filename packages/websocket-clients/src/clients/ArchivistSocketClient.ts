@@ -682,4 +682,32 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     const payload = { entityUid, methodName, visibleCollections };
     return this.sendRequestMessage(MethodActions.RESOLVE, payload);
   }
+
+  async defineMethod(
+    name: string,
+    kindUid: number,
+    params: any[],
+    dsl: string,
+    returns?: any[],
+    description?: string,
+    isStatic?: boolean,
+  ): Promise<any> {
+    const payload = { name, kindUid, params, dsl, returns, description, isStatic };
+    return this.sendRequestMessage(MethodActions.DEFINE, payload);
+  }
+
+  async updateMethodDefinition(
+    methodEntityUid: number,
+    updates: { dsl?: string; params?: any[]; returns?: any[]; description?: string },
+  ): Promise<any> {
+    const payload = { methodEntityUid, ...updates };
+    return this.sendRequestMessage(MethodActions.UPDATE_DEFINITION, payload);
+  }
+
+  async removeMethodDefinition(
+    methodEntityUid: number,
+  ): Promise<any> {
+    const payload = { methodEntityUid };
+    return this.sendRequestMessage(MethodActions.REMOVE_DEFINITION, payload);
+  }
 }

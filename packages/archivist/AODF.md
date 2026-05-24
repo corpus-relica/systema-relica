@@ -83,6 +83,53 @@
 - **Service Dependencies**: All databases must be running; Portal for auth validation
 - **Docker Configuration**: Uses multi-stage build with health checks
 
+## METHOD DEFINITION META-ONTOLOGY
+
+### "Relica method definition" Kind
+
+**UID**: 1000000767 (system-assigned)
+**Supertype chain**: Relica method definition → method (911621) → procedure (910002) → information (970002) → aspect (790229)
+**Quintessential type**: aspect
+**Constants**: `packages/archivist/src/method-runtime/method-definition.constants.ts`
+
+### 1225 Fact Layout (Method Instance)
+
+Each method definition is an individual classified (1225) against "Relica method definition" (1000000767):
+
+| Field | Content |
+|-------|---------|
+| `lh_object_uid` | System-assigned UID for this method instance |
+| `lh_object_name` | Method name (e.g. "enterState") |
+| `rel_type_uid` | 1225 (classification) |
+| `rh_object_uid` | 1000000767 (Relica method definition kind) |
+| `partial_definition` | Human-readable description |
+| `full_definition` | JSON: `{ "params": ParamDef[], "returns": MethodReturnEntry[], "dsl": "..." }` |
+
+**Source of truth for JSON shape**: `MethodDefinition` interface in `method-runtime.types.ts`
+
+### 2069 Wiring Pattern (Instance Methods)
+
+Instance methods are wired to target kinds via **2069** ("can have as aspect a"):
+
+```
+kind_uid > 2069 > method_entity_uid
+```
+
+This is a type-level declaration: "instances of this kind can possess this method."
+
+**Example**: `730044 (Physical Object) > 2069 > {addAspect method UID}`
+
+**Why 2069, not 1727**: 2069 is conceptual possession — it declares what's *available* to individuals of a kind. 1727 ("has as aspect") means the entity *directly* possesses it, which is the semantic for future static/class methods that operate on the kind itself.
+
+| Use case | Relation | Reads as |
+|----------|----------|----------|
+| Instance method | 2069 | `PhysicalObject can have as aspect a addAspect` |
+| Static method (future) | 1727 | `PhysicalObject has as aspect addAspect` |
+
+### Key Design Decision
+
+The DSL body lives on the **1225 classification fact** (not the 2069 wiring fact), so multi-kind registration doesn't duplicate the method body. A single method entity can be wired to multiple kinds via separate 2069 facts, all pointing to the same 1225-carrying entity.
+
 ## AI DEVELOPMENT CONTEXT
 - **When to Modify**: Adding new knowledge graph operations, fact types, search capabilities, or query features
 - **Related Files**: 

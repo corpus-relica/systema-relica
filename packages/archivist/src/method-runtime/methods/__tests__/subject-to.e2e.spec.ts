@@ -7,7 +7,6 @@ import { MethodInterpreterService } from '../../dsl/method-interpreter.service';
 import { QueryService } from '../../../query/query.service';
 import { GellishToSQLConverter } from '../../../query/GellishToSQLConverter';
 import { QueryResultProcessor } from '../../../query/query-result-processor.service';
-import { MethodBootstrapper } from '../../method-bootstrapper.service';
 import { GraphServicePg } from '../../../graph/graph.service.pg';
 import { FactService } from '../../../fact/fact.service';
 import { CacheService } from '../../../cache/cache.service';
@@ -156,10 +155,8 @@ describe('subjectTo compound method — E2E (#732)', () => {
       const processor = new QueryResultProcessor();
       const queryService = new QueryService(graphService, gellishBaseService, converter, processor);
       interpreter = new MethodInterpreterService(queryService);
-      registry = new MethodRegistry();
+      registry = new MethodRegistry(graphService);
 
-      const bootstrapper = new MethodBootstrapper(registry);
-      bootstrapper.onModuleInit();
 
       const passthroughResolution = {
         resolve: async (raw: any): Promise<ResolvedResult> => ({

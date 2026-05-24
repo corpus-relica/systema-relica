@@ -98,7 +98,7 @@ export class MethodRuntimeService {
     const { kindUid, chain } = await this.resolveDispatchChain(entityUid);
 
     for (const ancestorUid of chain) {
-      const method = this.registry.lookup(ancestorUid, methodName);
+      const method = await this.registry.lookup(ancestorUid, methodName);
       if (method) {
         this.logger.log(
           `Dispatching "${methodName}" on entity ${entityUid} (resolved from kind ${ancestorUid}, depth=${callDepth})`,
@@ -161,7 +161,7 @@ export class MethodRuntimeService {
     const seen = new Set<string>();
 
     for (const ancestorUid of chain) {
-      const kindMethods = this.registry.listForKind(ancestorUid);
+      const kindMethods = await this.registry.listForKind(ancestorUid);
       for (const method of kindMethods) {
         if (!seen.has(method.name)) {
           seen.add(method.name);
@@ -193,7 +193,7 @@ export class MethodRuntimeService {
     const { kindUid, chain } = await this.resolveDispatchChain(entityUid);
 
     for (const ancestorUid of chain) {
-      const method = this.registry.lookup(ancestorUid, methodName);
+      const method = await this.registry.lookup(ancestorUid, methodName);
       if (method) {
         return {
           entityUid,

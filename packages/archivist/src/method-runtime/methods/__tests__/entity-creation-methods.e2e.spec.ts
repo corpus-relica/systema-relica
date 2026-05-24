@@ -5,9 +5,8 @@ import { MethodInterpreterService } from '../../dsl/method-interpreter.service';
 import { QueryService } from '../../../query/query.service';
 import { GellishToSQLConverter } from '../../../query/GellishToSQLConverter';
 import { QueryResultProcessor } from '../../../query/query-result-processor.service';
-import { MethodContext } from '../../method-runtime.types';
-import { createKindMethods } from '../create-kind.method';
-import { createMethod } from '../create.method';
+import { MethodContext, MethodDefinition } from '../../method-runtime.types';
+import { MethodRegistry } from '../../method-registry';
 import { GraphServicePg } from '../../../graph/graph.service.pg';
 import { FactService } from '../../../fact/fact.service';
 import { CacheService } from '../../../cache/cache.service';
@@ -33,6 +32,7 @@ describe('Entity creation methods — E2E', () => {
   let cacheService: CacheService;
   let gellishBaseService: GellishBaseService;
   let graphService: GraphServicePg;
+  let registry: MethodRegistry;
   let servicesReady = false;
 
   const PHYSICAL_OBJECT_UID = 730044;
@@ -146,6 +146,7 @@ describe('Entity creation methods — E2E', () => {
       const processor = new QueryResultProcessor();
       const queryService = new QueryService(graphService, gellishBaseService, converter, processor);
       interpreter = new MethodInterpreterService(queryService);
+      registry = new MethodRegistry(graphService);
       servicesReady = true;
     } catch (err) {
       console.warn('Skipping E2E: service construction failed.', err.message);
@@ -197,10 +198,20 @@ describe('Entity creation methods — E2E', () => {
   // =====================================================================
 
   describe('createKind', () => {
-    const createKindPO = createKindMethods.find((m) => m.kindUid === 730044)!;
+    let createKindDef: MethodDefinition;
+
+    beforeAll(async () => {
+      if (!servicesReady) return;
+      const def = await registry.lookup(PHYSICAL_OBJECT_UID, 'createKind');
+      if (!def) {
+        console.warn('Skipping E2E: createKind method not found in graph for kind 730044');
+        return;
+      }
+      createKindDef = def;
+    });
 
     it('should create a specialization fact (1146) in PostgreSQL', async () => {
-      if (!servicesReady) return;
+      if (!servicesReady || !createKindDef) return;
 
       const kindName = uniqueName('TestKind');
       const ctx = buildContext({
@@ -208,7 +219,7 @@ describe('Entity creation methods — E2E', () => {
         supertypeUid: PHYSICAL_OBJECT_UID,
       });
 
-      const result = await interpreter.execute(createKindPO.definition, ctx);
+      const result = await interpreter.execute(createKindDef.definition, ctx);
 
       expect(result.createdFacts).toBeDefined();
       expect(result.createdFacts!.length).toBe(1);
@@ -228,7 +239,7 @@ describe('Entity creation methods — E2E', () => {
     });
 
     it('should persist partial_definition and full_definition in PostgreSQL', async () => {
-      if (!servicesReady) return;
+      if (!servicesReady || !createKindDef) return;
 
       const kindName = uniqueName('DescribedKind');
       const description = 'A kind for E2E definition metadata testing';
@@ -238,7 +249,7 @@ describe('Entity creation methods — E2E', () => {
         description,
       });
 
-      const result = await interpreter.execute(createKindPO.definition, ctx);
+      const result = await interpreter.execute(createKindDef.definition, ctx);
       const factUid = result.createdFacts![0];
       createdFactUids.push(factUid);
 
@@ -251,7 +262,7 @@ describe('Entity creation methods — E2E', () => {
     });
 
     it('should update the Redis descendants cache for the supertype', async () => {
-      if (!servicesReady) return;
+      if (!servicesReady || !createKindDef) return;
 
       const kindName = uniqueName('CacheTestKind');
       const ctx = buildContext({
@@ -259,7 +270,7 @@ describe('Entity creation methods — E2E', () => {
         supertypeUid: PHYSICAL_OBJECT_UID,
       });
 
-      const result = await interpreter.execute(createKindPO.definition, ctx);
+      const result = await interpreter.execute(createKindDef.definition, ctx);
       const factUid = result.createdFacts![0];
       createdFactUids.push(factUid);
 
@@ -280,8 +291,20 @@ describe('Entity creation methods — E2E', () => {
   // =====================================================================
 
   describe('create', () => {
-    it('should create a classification fact (1225) in PostgreSQL', async () => {
+    let createDef: MethodDefinition;
+
+    beforeAll(async () => {
       if (!servicesReady) return;
+      const def = await registry.lookup(PHYSICAL_OBJECT_UID, 'create');
+      if (!def) {
+        console.warn('Skipping E2E: create method not found in graph for kind 730044');
+        return;
+      }
+      createDef = def;
+    });
+
+    it('should create a classification fact (1225) in PostgreSQL', async () => {
+      if (!servicesReady || !createDef) return;
 
       const entityName = uniqueName('TestIndividual');
       const ctx = buildContext({
@@ -289,7 +312,7 @@ describe('Entity creation methods — E2E', () => {
         kindUid: PHYSICAL_OBJECT_UID,
       });
 
-      const result = await interpreter.execute(createMethod.definition, ctx);
+      const result = await interpreter.execute(createDef.definition, ctx);
 
       expect(result.createdFacts).toBeDefined();
       expect(result.createdFacts!.length).toBe(1);

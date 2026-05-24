@@ -7,7 +7,6 @@ import { MethodInterpreterService } from '../../dsl/method-interpreter.service';
 import { QueryService } from '../../../query/query.service';
 import { GellishToSQLConverter } from '../../../query/GellishToSQLConverter';
 import { QueryResultProcessor } from '../../../query/query-result-processor.service';
-import { MethodBootstrapper } from '../../method-bootstrapper.service';
 import { GraphServicePg } from '../../../graph/graph.service.pg';
 import { FactService } from '../../../fact/fact.service';
 import { CacheService } from '../../../cache/cache.service';
@@ -26,8 +25,8 @@ import { ResolvedResult } from '../../resolution/resolution.types';
  * lifecycle through MethodRuntimeService.invoke against a live PostgreSQL
  * + Redis. This proves that:
  *
- *   1. MethodBootstrapper actually registers the four aspect methods on
- *      State via the dual-registration loop.
+ *   1. The graph contains the four aspect methods wired to State
+ *      (via 2069 dual-registration).
  *   2. TypeDetectorService recognises a State individual.
  *   3. MethodRuntimeService.resolveDispatchChain finds the State-registered
  *      method via the dispatch chain walk.
@@ -172,12 +171,8 @@ describe('Aspect methods on State entities — E2E (#689)', () => {
       const processor = new QueryResultProcessor();
       const queryService = new QueryService(graphService, gellishBaseService, converter, processor);
       interpreter = new MethodInterpreterService(queryService);
-      registry = new MethodRegistry();
+      registry = new MethodRegistry(graphService);
 
-      // CRITICAL: run the bootstrapper so the State-registered aspect methods
-      // exist in the registry. This is exactly what's exercised by #689.
-      const bootstrapper = new MethodBootstrapper(registry);
-      bootstrapper.onModuleInit();
 
       const passthroughResolution = {
         resolve: async (raw: any): Promise<ResolvedResult> => ({

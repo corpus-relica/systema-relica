@@ -4,23 +4,24 @@ import { FactModule } from '../fact/fact.module';
 import { GraphModule } from '../graph/graph.module';
 import { PullModule } from '../pull/pull.module';
 import { QueryModule } from '../query/query.module';
+import { UIDModule } from '../uid/uid.module';
 import { MethodRegistry } from './method-registry';
 import { MethodRuntimeService } from './method-runtime.service';
+import { MethodAuthorService } from './method-author.service';
 import { MethodInterpreterService } from './dsl';
-import { MethodBootstrapper } from './method-bootstrapper.service';
 import { MethodResolutionService } from './resolution';
 import { TypeDetectorService } from './resolution';
 
 @Module({
-  imports: [CoreModule, FactModule, GraphModule, PullModule, QueryModule],
+  imports: [CoreModule, FactModule, GraphModule, PullModule, QueryModule, UIDModule],
   providers: [
     MethodRegistry,
     MethodRuntimeService,
+    MethodAuthorService,
     MethodInterpreterService,
-    MethodBootstrapper,
     MethodResolutionService,
     TypeDetectorService,
   ],
-  exports: [MethodRegistry, MethodRuntimeService],
+  exports: [MethodRegistry, MethodRuntimeService, MethodAuthorService],
 })
 export class MethodRuntimeModule {}
