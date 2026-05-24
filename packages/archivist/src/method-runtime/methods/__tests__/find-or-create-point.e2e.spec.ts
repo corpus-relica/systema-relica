@@ -5,8 +5,8 @@ import { MethodInterpreterService } from '../../dsl/method-interpreter.service';
 import { QueryService } from '../../../query/query.service';
 import { GellishToSQLConverter } from '../../../query/GellishToSQLConverter';
 import { QueryResultProcessor } from '../../../query/query-result-processor.service';
-import { MethodContext } from '../../method-runtime.types';
-import { findOrCreatePointMethod } from '../find-or-create-point.method';
+import { MethodContext, MethodDefinition } from '../../method-runtime.types';
+import { MethodRegistry } from '../../method-registry';
 import { GraphServicePg } from '../../../graph/graph.service.pg';
 import { FactService } from '../../../fact/fact.service';
 import { CacheService } from '../../../cache/cache.service';
@@ -29,9 +29,12 @@ describe('findOrCreatePoint — E2E', () => {
   let cacheService: CacheService;
   let gellishBaseService: GellishBaseService;
   let graphService: GraphServicePg;
+  let registry: MethodRegistry;
+  let findOrCreatePointDef: MethodDefinition;
   let servicesReady = false;
 
   const ANYTHING_UID = 730000;
+  const POINT_IN_TIME_KIND_UID = 550023;
   const TIME_MS_UID = 1000000023;
 
   let collectionUid: number;
@@ -134,6 +137,13 @@ describe('findOrCreatePoint — E2E', () => {
       const processor = new QueryResultProcessor();
       const queryService = new QueryService(graphService, gellishBaseService, converter, processor);
       interpreter = new MethodInterpreterService(queryService);
+      registry = new MethodRegistry(graphService);
+      const def = await registry.lookup(POINT_IN_TIME_KIND_UID, 'findOrCreatePoint');
+      if (!def) {
+        console.warn('Skipping E2E: findOrCreatePoint method not found in graph');
+        return;
+      }
+      findOrCreatePointDef = def;
       servicesReady = true;
     } catch (err) {
       console.warn('Skipping E2E: service construction failed.', err.message);
@@ -191,7 +201,7 @@ describe('findOrCreatePoint — E2E', () => {
       unitName: 'time in milliseconds',
     });
 
-    const result = await interpreter.execute(findOrCreatePointMethod.definition, ctx);
+    const result = await interpreter.execute(findOrCreatePointDef.definition, ctx);
 
     expect(result.createdFacts).toBeDefined();
     expect(result.createdFacts!.length).toBe(3);
@@ -241,7 +251,7 @@ describe('findOrCreatePoint — E2E', () => {
 
     // First call — creates the point
     const ctx1 = buildContext(params);
-    const result1 = await interpreter.execute(findOrCreatePointMethod.definition, ctx1);
+    const result1 = await interpreter.execute(findOrCreatePointDef.definition, ctx1);
     expect(result1.createdFacts!.length).toBe(3);
     for (const fuid of result1.createdFacts!) createdFactUids.push(fuid);
     const pointUid = result1.returnMap!.point as number;
@@ -258,7 +268,7 @@ describe('findOrCreatePoint — E2E', () => {
 
     // Second call — should reuse
     const ctx2 = buildContext(params);
-    const result2 = await interpreter.execute(findOrCreatePointMethod.definition, ctx2);
+    const result2 = await interpreter.execute(findOrCreatePointDef.definition, ctx2);
 
     expect(result2.returnMap).toBeDefined();
     expect(result2.returnMap!.point).toBe(pointUid);
@@ -277,7 +287,7 @@ describe('findOrCreatePoint — E2E', () => {
       unitUid: TIME_MS_UID,
       unitName: 'time in milliseconds',
     });
-    const resultA = await interpreter.execute(findOrCreatePointMethod.definition, ctxA);
+    const resultA = await interpreter.execute(findOrCreatePointDef.definition, ctxA);
     for (const fuid of resultA.createdFacts!) createdFactUids.push(fuid);
     const pointA = resultA.returnMap!.point as number;
     createdEntityUids.push(pointA);
@@ -287,7 +297,7 @@ describe('findOrCreatePoint — E2E', () => {
       unitUid: TIME_MS_UID,
       unitName: 'time in milliseconds',
     });
-    const resultB = await interpreter.execute(findOrCreatePointMethod.definition, ctxB);
+    const resultB = await interpreter.execute(findOrCreatePointDef.definition, ctxB);
     for (const fuid of resultB.createdFacts!) createdFactUids.push(fuid);
     const pointB = resultB.returnMap!.point as number;
     createdEntityUids.push(pointB);

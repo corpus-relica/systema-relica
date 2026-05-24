@@ -1005,4 +1005,42 @@ export class ArchivistGateway extends BaseGateway {
       client,
     );
   }
+
+  @SubscribeMessage(MethodActions.DEFINE)
+  async handleMethodDefine(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) => this.methodHandlers.handleMethodDefine(payload, client),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(MethodActions.UPDATE_DEFINITION)
+  async handleMethodUpdateDefinition(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) =>
+        this.methodHandlers.handleMethodUpdateDefinition(payload, client),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(MethodActions.REMOVE_DEFINITION)
+  async handleMethodRemoveDefinition(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) =>
+        this.methodHandlers.handleMethodRemoveDefinition(payload, client),
+      message,
+      client,
+    );
+  }
 }

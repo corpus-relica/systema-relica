@@ -2,7 +2,8 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigModule } from '@nestjs/config';
 import { GraphServicePg } from '../../../graph/graph.service.pg';
 import { MethodInterpreterService } from '../method-interpreter.service';
-import { MethodContext } from '../../method-runtime.types';
+import { MethodContext, MethodDefinition } from '../../method-runtime.types';
+import { MethodRegistry } from '../../method-registry';
 import { QueryService } from '../../../query/query.service';
 import { GellishToSQLConverter } from '../../../query/GellishToSQLConverter';
 import { QueryResultProcessor } from '../../../query/query-result-processor.service';
@@ -25,8 +26,16 @@ import { CacheService } from '../../../cache/cache.service';
 describe('MethodInterpreterService — live integration', () => {
   let testingModule: TestingModule;
   let graphService: GraphServicePg;
+  let registry: MethodRegistry;
   let interpreter: MethodInterpreterService;
   let environmentReady = true;
+
+  const POINT_IN_TIME_KIND_UID = 550023;
+  const PERIOD_IN_TIME_KIND_UID = 2064;
+
+  let findOrCreatePointDsl: string;
+  let openPeriodDsl: string;
+  let closePeriodDsl: string;
 
   // Use high UIDs to avoid collisions with real data
   const testSuffix = Date.now() % 1000000;
@@ -149,9 +158,19 @@ describe('MethodInterpreterService — live integration', () => {
 
     graphService = testingModule.get(GraphServicePg);
     interpreter = testingModule.get(MethodInterpreterService);
+    registry = new MethodRegistry(graphService);
 
     try {
       await graphService.execQuery('SELECT 1 AS health_check');
+
+      const [focpDef, opDef, cpDef] = await Promise.all([
+        registry.lookup(POINT_IN_TIME_KIND_UID, 'findOrCreatePoint'),
+        registry.lookup(PERIOD_IN_TIME_KIND_UID, 'openPeriod'),
+        registry.lookup(PERIOD_IN_TIME_KIND_UID, 'closePeriod'),
+      ]);
+      if (focpDef) findOrCreatePointDsl = focpDef.definition;
+      if (opDef) openPeriodDsl = opDef.definition;
+      if (cpDef) closePeriodDsl = cpDef.definition;
     } catch (error) {
       environmentReady = false;
       console.warn(
@@ -1039,7 +1058,7 @@ describe('MethodInterpreterService — live integration', () => {
       (ctx.gellishBaseService.findEntityByClassificationAndName as jest.Mock)
         .mockResolvedValueOnce(undefined);
 
-      const { definition } = (await import('../../methods/find-or-create-point.method')).findOrCreatePointMethod;
+      const definition = findOrCreatePointDsl;
       const result = await interpreter.execute(definition, ctx);
 
       const submitCalls = (ctx.factService.submitBinaryFacts as jest.Mock).mock.calls;
@@ -1080,7 +1099,7 @@ describe('MethodInterpreterService — live integration', () => {
       (ctx.gellishBaseService.findEntityByClassificationAndName as jest.Mock)
         .mockResolvedValueOnce(TEST_EXISTING_POINT);
 
-      const { definition } = (await import('../../methods/find-or-create-point.method')).findOrCreatePointMethod;
+      const definition = findOrCreatePointDsl;
       const result = await interpreter.execute(definition, ctx);
 
       const submitCalls = (ctx.factService.submitBinaryFacts as jest.Mock).mock.calls;
@@ -1103,7 +1122,7 @@ describe('MethodInterpreterService — live integration', () => {
       (ctx1.gellishBaseService.findEntityByClassificationAndName as jest.Mock)
         .mockResolvedValueOnce(undefined);
 
-      const { definition } = (await import('../../methods/find-or-create-point.method')).findOrCreatePointMethod;
+      const definition = findOrCreatePointDsl;
       await interpreter.execute(definition, ctx1);
 
       const ctx2 = buildContext({
@@ -1167,7 +1186,7 @@ describe('MethodInterpreterService — live integration', () => {
         },
       );
 
-      const { definition } = (await import('../../methods/open-period.method')).openPeriodMethod;
+      const definition = openPeriodDsl;
       const result = await interpreter.execute(definition, ctx);
 
       // Two invoke calls: create + findOrCreatePoint
@@ -1222,7 +1241,7 @@ describe('MethodInterpreterService — live integration', () => {
         },
       );
 
-      const { definition } = (await import('../../methods/close-period.method')).closePeriodMethod;
+      const definition = closePeriodDsl;
       const result = await interpreter.execute(definition, ctx);
 
       // One invoke call: findOrCreatePoint
@@ -1277,7 +1296,7 @@ describe('MethodInterpreterService — live integration', () => {
         },
       );
 
-      const { definition } = (await import('../../methods/close-period.method')).closePeriodMethod;
+      const definition = closePeriodDsl;
       const result = await interpreter.execute(definition, ctx);
 
       // Guard skipped — no direct facts submitted

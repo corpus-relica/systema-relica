@@ -125,6 +125,86 @@ export const MethodResolveResponseSchema = BaseResponseSchema.extend({
 export type MethodResolveResponse = z.infer<typeof MethodResolveResponseSchema>;
 
 // =====================================================
+// METHOD DEFINE CONTRACT
+// =====================================================
+
+export const DefineMethodRequestSchema = BaseRequestSchema.extend({
+  service: z.literal('archivist'),
+  action: z.literal('method:define'),
+  payload: z.object({
+    name: z.string(),
+    kindUid: z.number(),
+    params: z.array(ParamDefSchema),
+    dsl: z.string(),
+    returns: z.array(MethodReturnEntrySchema).optional(),
+    description: z.string().optional(),
+    isStatic: z.boolean().optional(),
+  }),
+});
+
+export type DefineMethodRequest = z.infer<typeof DefineMethodRequestSchema>;
+
+export const DefineMethodResponseSchema = BaseResponseSchema.extend({
+  data: z.object({
+    methodEntityUid: z.number(),
+    name: z.string(),
+    kindUid: z.number(),
+  }).optional(),
+});
+
+export type DefineMethodResponse = z.infer<typeof DefineMethodResponseSchema>;
+
+// =====================================================
+// METHOD UPDATE DEFINITION CONTRACT
+// =====================================================
+
+export const UpdateMethodDefinitionRequestSchema = BaseRequestSchema.extend({
+  service: z.literal('archivist'),
+  action: z.literal('method:update-definition'),
+  payload: z.object({
+    methodEntityUid: z.number(),
+    dsl: z.string().optional(),
+    params: z.array(ParamDefSchema).optional(),
+    returns: z.array(MethodReturnEntrySchema).optional(),
+    description: z.string().optional(),
+  }),
+});
+
+export type UpdateMethodDefinitionRequest = z.infer<typeof UpdateMethodDefinitionRequestSchema>;
+
+export const UpdateMethodDefinitionResponseSchema = BaseResponseSchema.extend({
+  data: z.object({
+    methodEntityUid: z.number(),
+    name: z.string(),
+  }).optional(),
+});
+
+export type UpdateMethodDefinitionResponse = z.infer<typeof UpdateMethodDefinitionResponseSchema>;
+
+// =====================================================
+// METHOD REMOVE DEFINITION CONTRACT
+// =====================================================
+
+export const RemoveMethodDefinitionRequestSchema = BaseRequestSchema.extend({
+  service: z.literal('archivist'),
+  action: z.literal('method:remove-definition'),
+  payload: z.object({
+    methodEntityUid: z.number(),
+  }),
+});
+
+export type RemoveMethodDefinitionRequest = z.infer<typeof RemoveMethodDefinitionRequestSchema>;
+
+export const RemoveMethodDefinitionResponseSchema = BaseResponseSchema.extend({
+  data: z.object({
+    methodEntityUid: z.number(),
+    removed: z.boolean(),
+  }).optional(),
+});
+
+export type RemoveMethodDefinitionResponse = z.infer<typeof RemoveMethodDefinitionResponseSchema>;
+
+// =====================================================
 // METHOD RUNTIME ACTIONS
 // =====================================================
 
@@ -132,6 +212,9 @@ export const MethodActions = {
   INVOKE: 'method:invoke',
   LIST: 'method:list',
   RESOLVE: 'method:resolve',
+  DEFINE: 'method:define',
+  UPDATE_DEFINITION: 'method:update-definition',
+  REMOVE_DEFINITION: 'method:remove-definition',
 } as const;
 
 export type MethodActionType = typeof MethodActions[keyof typeof MethodActions];
@@ -144,6 +227,9 @@ export const MethodEvents = {
   INVOKED: 'method:invoked',
   LISTED: 'method:listed',
   RESOLVED: 'method:resolved',
+  DEFINED: 'method:defined',
+  UPDATED: 'method:updated',
+  REMOVED: 'method:removed',
   ERROR: 'method:error',
 } as const;
 

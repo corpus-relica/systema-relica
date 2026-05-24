@@ -5,14 +5,8 @@ import { MethodInterpreterService } from '../../dsl/method-interpreter.service';
 import { QueryService } from '../../../query/query.service';
 import { GellishToSQLConverter } from '../../../query/GellishToSQLConverter';
 import { QueryResultProcessor } from '../../../query/query-result-processor.service';
-import { MethodContext } from '../../method-runtime.types';
-import { disconnectMethod } from '../disconnect.method';
-import { removePartMethod } from '../remove-part.method';
-import { takeOutMethod } from '../take-out.method';
-import { removeFromLocationMethod } from '../remove-from-location.method';
-// Note: removeParticipant E2E moved to involvement-methods.e2e.spec.ts at #691 —
-// its signature changed from (factUid) to (participantUid) and it now dispatches
-// via invoke: to removeInvolvement.
+import { MethodContext, MethodDefinition } from '../../method-runtime.types';
+import { MethodRegistry } from '../../method-registry';
 import { GraphServicePg } from '../../../graph/graph.service.pg';
 import { FactService } from '../../../fact/fact.service';
 import { CacheService } from '../../../cache/cache.service';
@@ -39,8 +33,14 @@ describe('Removal methods — E2E', () => {
   let cacheService: CacheService;
   let gellishBaseService: GellishBaseService;
   let graphService: GraphServicePg;
+  let registry: MethodRegistry;
   let uidService: UIDService;
   let servicesReady = false;
+
+  let disconnectDef: MethodDefinition;
+  let removePartDef: MethodDefinition;
+  let takeOutDef: MethodDefinition;
+  let removeFromLocationDef: MethodDefinition;
 
   const PHYSICAL_OBJECT_UID = 730044;
   const OCCURRENCE_UID = 193671;
@@ -201,6 +201,19 @@ describe('Removal methods — E2E', () => {
       const processor = new QueryResultProcessor();
       const queryService = new QueryService(graphService, gellishBaseService, converter, processor);
       interpreter = new MethodInterpreterService(queryService);
+      registry = new MethodRegistry(graphService);
+
+      const lookups = await Promise.all([
+        registry.lookup(PHYSICAL_OBJECT_UID, 'disconnect'),
+        registry.lookup(PHYSICAL_OBJECT_UID, 'removePart'),
+        registry.lookup(PHYSICAL_OBJECT_UID, 'takeOut'),
+        registry.lookup(PHYSICAL_OBJECT_UID, 'removeFromLocation'),
+      ]);
+      if (lookups.some(d => !d)) {
+        console.warn('Skipping E2E: removal methods not found in graph');
+        return;
+      }
+      [disconnectDef, removePartDef, takeOutDef, removeFromLocationDef] = lookups as MethodDefinition[];
       servicesReady = true;
     } catch (err) {
       console.warn('Skipping E2E: service construction failed.', err.message);
@@ -234,7 +247,7 @@ describe('Removal methods — E2E', () => {
 
   const removalMethods = [
     {
-      method: disconnectMethod,
+      method: disconnectDef,
       name: 'disconnect',
       relTypeUid: CONNECT_REL,
       relTypeName: 'is connected to',
@@ -242,7 +255,7 @@ describe('Removal methods — E2E', () => {
       kindUid: PHYSICAL_OBJECT_UID,
     },
     {
-      method: removePartMethod,
+      method: removePartDef,
       name: 'removePart',
       relTypeUid: PART_OF_REL,
       relTypeName: 'is a part of',
@@ -250,7 +263,7 @@ describe('Removal methods — E2E', () => {
       kindUid: PHYSICAL_OBJECT_UID,
     },
     {
-      method: takeOutMethod,
+      method: takeOutDef,
       name: 'takeOut',
       relTypeUid: CONTAINMENT_REL,
       relTypeName: 'is contained in',
@@ -324,7 +337,7 @@ describe('Removal methods — E2E', () => {
       // Invoke — locationUid is the param, entityUid is ambient on context
       const ctx = buildContext(entityUid, PHYSICAL_OBJECT_UID, { locationUid });
       const result = await interpreter.execute(
-        removeFromLocationMethod.definition,
+        removeFromLocationDef.definition,
         ctx,
       );
 
@@ -344,7 +357,7 @@ describe('Removal methods — E2E', () => {
       const ctx = buildContext(instanceUid, PHYSICAL_OBJECT_UID, { locationUid });
 
       const result = await interpreter.execute(
-        removeFromLocationMethod.definition,
+        removeFromLocationDef.definition,
         ctx,
       );
 
@@ -367,7 +380,7 @@ describe('Removal methods — E2E', () => {
       });
 
       await expect(
-        interpreter.execute(disconnectMethod.definition, ctx),
+        interpreter.execute(disconnectDef.definition, ctx),
       ).rejects.toThrow(/not found for deprecation/);
     });
   });
@@ -398,7 +411,7 @@ describe('Removal methods — E2E', () => {
 
       // Invoke removal
       const ctx = buildContext(entityUid, PHYSICAL_OBJECT_UID, { factUid });
-      await interpreter.execute(disconnectMethod.definition, ctx);
+      await interpreter.execute(disconnectDef.definition, ctx);
 
       // Verify fact removed from Redis
       const lhAfter = await redis.smembers(`rlc:entity:${entityUid}:facts`);

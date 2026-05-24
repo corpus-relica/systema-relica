@@ -1,7 +1,7 @@
 import { Pool } from 'pg';
 import Redis from 'ioredis';
 import { ConfigService } from '@nestjs/config';
-import { MethodRegistry } from '../method-registry';
+import { TestMethodRegistry } from './test-method-registry';
 import { MethodRuntimeService } from '../method-runtime.service';
 import { MethodDefinition } from '../method-runtime.types';
 import { MethodInterpreterService } from '../dsl/method-interpreter.service';
@@ -37,7 +37,7 @@ describe('MethodRuntimeService parameterized $relUid — E2E', () => {
   let factService: FactService;
   let typeDetector: TypeDetectorService;
   let interpreter: MethodInterpreterService;
-  let registry: MethodRegistry;
+  let registry: TestMethodRegistry;
   let runtime: MethodRuntimeService;
   let servicesReady = false;
 
@@ -122,7 +122,7 @@ describe('MethodRuntimeService parameterized $relUid — E2E', () => {
 
       typeDetector = new TypeDetectorService(graphService, cacheService);
       interpreter = new MethodInterpreterService({ execute: jest.fn().mockResolvedValue({ facts: [], groundingFacts: [], vars: [], totalCount: 0 }) } as any);
-      registry = new MethodRegistry();
+      registry = new TestMethodRegistry();
 
       const passthroughResolution = {
         resolve: async (raw: any): Promise<ResolvedResult> => ({
@@ -132,7 +132,7 @@ describe('MethodRuntimeService parameterized $relUid — E2E', () => {
       };
 
       runtime = new MethodRuntimeService(
-        registry,
+        registry as any,
         interpreter,
         factService,
         gellishBaseService,

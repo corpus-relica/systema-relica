@@ -1,7 +1,7 @@
 import { Pool } from 'pg';
 import Redis from 'ioredis';
 import { ConfigService } from '@nestjs/config';
-import { MethodRegistry } from '../method-registry';
+import { TestMethodRegistry } from './test-method-registry';
 import {
   MAX_CALL_DEPTH,
   MethodRuntimeService,
@@ -41,7 +41,7 @@ describe('MethodRuntimeService invoke: — E2E', () => {
   let factService: FactService;
   let typeDetector: TypeDetectorService;
   let interpreter: MethodInterpreterService;
-  let registry: MethodRegistry;
+  let registry: TestMethodRegistry;
   let runtime: MethodRuntimeService;
   let servicesReady = false;
 
@@ -120,7 +120,7 @@ describe('MethodRuntimeService invoke: — E2E', () => {
 
       typeDetector = new TypeDetectorService(graphService, cacheService);
       interpreter = new MethodInterpreterService({ execute: jest.fn().mockResolvedValue({ facts: [], groundingFacts: [], vars: [], totalCount: 0 }) } as any);
-      registry = new MethodRegistry();
+      registry = new TestMethodRegistry();
 
       // Passthrough resolution — we don't exercise `return` statements here,
       // so MethodResolutionService just needs to honor the passthrough branch.
@@ -132,7 +132,7 @@ describe('MethodRuntimeService invoke: — E2E', () => {
       };
 
       runtime = new MethodRuntimeService(
-        registry,
+        registry as any,
         interpreter,
         factService,
         gellishBaseService,

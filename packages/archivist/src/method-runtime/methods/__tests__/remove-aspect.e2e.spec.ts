@@ -5,10 +5,8 @@ import { MethodInterpreterService } from '../../dsl/method-interpreter.service';
 import { QueryService } from '../../../query/query.service';
 import { GellishToSQLConverter } from '../../../query/GellishToSQLConverter';
 import { QueryResultProcessor } from '../../../query/query-result-processor.service';
-import { MethodContext } from '../../method-runtime.types';
-import { addQualifiedAspectMethod } from '../add-qualified-aspect.method';
-import { addQuantitativeAspectMethod } from '../add-quantitative-aspect.method';
-import { removeAspectMethod } from '../remove-aspect.method';
+import { MethodContext, MethodDefinition } from '../../method-runtime.types';
+import { MethodRegistry } from '../../method-registry';
 import { GraphServicePg } from '../../../graph/graph.service.pg';
 import { FactService } from '../../../fact/fact.service';
 import { CacheService } from '../../../cache/cache.service';
@@ -35,8 +33,13 @@ describe('removeAspect — E2E', () => {
   let cacheService: CacheService;
   let gellishBaseService: GellishBaseService;
   let graphService: GraphServicePg;
+  let registry: MethodRegistry;
   let conceptService: ConceptService;
   let servicesReady = false;
+
+  let addQualifiedAspectDef: MethodDefinition;
+  let addQuantitativeAspectDef: MethodDefinition;
+  let removeAspectDef: MethodDefinition;
 
   const PHYSICAL_OBJECT_UID = 730044;
   let instanceUid: number;
@@ -178,6 +181,18 @@ describe('removeAspect — E2E', () => {
       const processor = new QueryResultProcessor();
       const queryService = new QueryService(graphService, gellishBaseService, converter, processor);
       interpreter = new MethodInterpreterService(queryService);
+      registry = new MethodRegistry(graphService);
+
+      const lookups = await Promise.all([
+        registry.lookup(PHYSICAL_OBJECT_UID, 'addQualifiedAspect'),
+        registry.lookup(PHYSICAL_OBJECT_UID, 'addQuantitativeAspect'),
+        registry.lookup(PHYSICAL_OBJECT_UID, 'removeAspect'),
+      ]);
+      if (lookups.some(d => !d)) {
+        console.warn('Skipping E2E: aspect methods not found in graph');
+        return;
+      }
+      [addQualifiedAspectDef, addQuantitativeAspectDef, removeAspectDef] = lookups as MethodDefinition[];
       servicesReady = true;
     } catch (err) {
       console.warn('Skipping E2E: service construction failed.', err.message);
@@ -239,7 +254,7 @@ describe('removeAspect — E2E', () => {
         aspectKindUid,
         qualificationUid,
       });
-      const addResult = await interpreter.execute(addQualifiedAspectMethod.definition, addCtx);
+      const addResult = await interpreter.execute(addQualifiedAspectDef.definition, addCtx);
 
       expect(addResult.createdFacts).toBeDefined();
       expect(addResult.createdFacts!.length).toBe(3); // classification + qualification + relation
@@ -268,7 +283,7 @@ describe('removeAspect — E2E', () => {
         factUid: relationFactUid,
         aspectUid,
       });
-      const removeResult = await interpreter.execute(removeAspectMethod.definition, removeCtx);
+      const removeResult = await interpreter.execute(removeAspectDef.definition, removeCtx);
 
       expect(removeResult.deletedFacts).toBeDefined();
       expect(removeResult.deletedFacts!).toContain(relationFactUid);
@@ -297,7 +312,7 @@ describe('removeAspect — E2E', () => {
         valueStr: '42.00',
         scalarKind: 928234, // rational number 2 decimals
       });
-      const addResult = await interpreter.execute(addQuantitativeAspectMethod.definition, addCtx);
+      const addResult = await interpreter.execute(addQuantitativeAspectDef.definition, addCtx);
 
       expect(addResult.createdFacts).toBeDefined();
       expect(addResult.createdFacts!.length).toBe(4); // classification + value-classification + scale-value + relation
@@ -334,7 +349,7 @@ describe('removeAspect — E2E', () => {
         factUid: relationFactUid,
         aspectUid,
       });
-      const removeResult = await interpreter.execute(removeAspectMethod.definition, removeCtx);
+      const removeResult = await interpreter.execute(removeAspectDef.definition, removeCtx);
 
       expect(removeResult.deletedFacts).toBeDefined();
       expect(removeResult.deletedFacts!).toContain(relationFactUid);
@@ -369,7 +384,7 @@ describe('removeAspect — E2E', () => {
       });
 
       await expect(
-        interpreter.execute(removeAspectMethod.definition, removeCtx),
+        interpreter.execute(removeAspectDef.definition, removeCtx),
       ).rejects.toThrow(/not found for deprecation/);
     });
   });

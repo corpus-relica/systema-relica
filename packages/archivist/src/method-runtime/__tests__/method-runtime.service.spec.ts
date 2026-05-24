@@ -1,4 +1,3 @@
-import { MethodRegistry } from '../method-registry';
 import {
   MAX_CALL_DEPTH,
   MethodRuntimeService,
@@ -18,8 +17,35 @@ const PERIOD_KIND_UID = 2064;
 const EVENT_KIND_UID = 193671;
 const EVENT_INSTANCE_UID = 930001;
 
+/**
+ * In-memory mock that mimics the async MethodRegistry API for unit tests.
+ * Graph-backed MethodRegistry queries the DB; tests use this instead.
+ */
+function createMockRegistry() {
+  const store = new Map<number, Map<string, MethodDefinition>>();
+
+  return {
+    register(method: MethodDefinition) {
+      let kindMethods = store.get(method.kindUid);
+      if (!kindMethods) {
+        kindMethods = new Map();
+        store.set(method.kindUid, kindMethods);
+      }
+      kindMethods.set(method.name, method);
+    },
+    lookup: jest.fn(async (kindUid: number, methodName: string) => {
+      return store.get(kindUid)?.get(methodName) ?? undefined;
+    }),
+    listForKind: jest.fn(async (kindUid: number) => {
+      const kindMethods = store.get(kindUid);
+      if (!kindMethods) return [];
+      return Array.from(kindMethods.values());
+    }),
+  };
+}
+
 describe('MethodRuntimeService root inheritance', () => {
-  let registry: MethodRegistry;
+  let registry: ReturnType<typeof createMockRegistry>;
   let interpreter: { execute: jest.Mock };
   let resolutionService: { resolve: jest.Mock };
   let typeDetector: { detect: jest.Mock };
@@ -44,7 +70,7 @@ describe('MethodRuntimeService root inheritance', () => {
   };
 
   beforeEach(() => {
-    registry = new MethodRegistry();
+    registry = createMockRegistry();
     interpreter = {
       execute: jest.fn().mockResolvedValue({ returnMap: { result: INDIVIDUAL_UID } }),
     };
@@ -61,7 +87,7 @@ describe('MethodRuntimeService root inheritance', () => {
     gellishBaseService = { _getClassificationFactInternal: jest.fn() };
 
     service = new MethodRuntimeService(
-      registry,
+      registry as any,
       interpreter as any,
       {} as any,
       gellishBaseService as any,
@@ -197,7 +223,7 @@ describe('MethodRuntimeService root inheritance', () => {
 });
 
 describe('MethodRuntimeService kind dispatch', () => {
-  let registry: MethodRegistry;
+  let registry: ReturnType<typeof createMockRegistry>;
   let interpreter: { execute: jest.Mock };
   let resolutionService: { resolve: jest.Mock };
   let typeDetector: { detect: jest.Mock };
@@ -214,7 +240,7 @@ describe('MethodRuntimeService kind dispatch', () => {
   };
 
   beforeEach(() => {
-    registry = new MethodRegistry();
+    registry = createMockRegistry();
     interpreter = {
       execute: jest.fn().mockResolvedValue({ returnMap: { result: PERIOD_KIND_UID } }),
     };
@@ -231,7 +257,7 @@ describe('MethodRuntimeService kind dispatch', () => {
     gellishBaseService = { _getClassificationFactInternal: jest.fn() };
 
     service = new MethodRuntimeService(
-      registry,
+      registry as any,
       interpreter as any,
       {} as any,
       gellishBaseService as any,
@@ -246,7 +272,6 @@ describe('MethodRuntimeService kind dispatch', () => {
   it('invoke() dispatches directly on a kind entity via lineageOf (no classification lookup)', async () => {
     registry.register(createMethod);
 
-    // Target is a KIND — dispatch should walk the kind's own supertype chain
     typeDetector.detect.mockResolvedValue({
       kind: 'entity',
       nature: EntityNature.KIND,
@@ -256,14 +281,11 @@ describe('MethodRuntimeService kind dispatch', () => {
 
     await service.invoke(PERIOD_KIND_UID, 'create', {}, [111]);
 
-    // Direct lineage lookup on the kind itself
     expect(cacheService.lineageOf).toHaveBeenCalledWith(PERIOD_KIND_UID);
-    // No classification lookup on individuals code path
     expect(
       gellishBaseService._getClassificationFactInternal,
     ).not.toHaveBeenCalled();
 
-    // Dispatched through the interpreter with kindUid === entityUid for a kind target
     const calledCtx = interpreter.execute.mock.calls[0][1];
     expect(calledCtx.entityUid).toBe(PERIOD_KIND_UID);
     expect(calledCtx.kindUid).toBe(PERIOD_KIND_UID);
@@ -271,7 +293,7 @@ describe('MethodRuntimeService kind dispatch', () => {
 });
 
 describe('MethodRuntimeService call step dispatch', () => {
-  let registry: MethodRegistry;
+  let registry: ReturnType<typeof createMockRegistry>;
   let interpreter: { execute: jest.Mock };
   let resolutionService: { resolve: jest.Mock };
   let typeDetector: { detect: jest.Mock };
@@ -293,7 +315,7 @@ describe('MethodRuntimeService call step dispatch', () => {
   };
 
   beforeEach(() => {
-    registry = new MethodRegistry();
+    registry = createMockRegistry();
     interpreter = { execute: jest.fn() };
     resolutionService = {
       resolve: jest
@@ -305,7 +327,7 @@ describe('MethodRuntimeService call step dispatch', () => {
     gellishBaseService = { _getClassificationFactInternal: jest.fn() };
 
     service = new MethodRuntimeService(
-      registry,
+      registry as any,
       interpreter as any,
       {} as any,
       gellishBaseService as any,
@@ -321,14 +343,12 @@ describe('MethodRuntimeService call step dispatch', () => {
     registry.register(outerMethod);
     registry.register(innerMethod);
 
-    // Both targets are kinds
     typeDetector.detect.mockImplementation(async () => ({
       kind: 'entity',
       nature: EntityNature.KIND,
       quintType: QuintessentialType.OCCURRENCE,
     }));
 
-    // The outer target's lineage contains EVENT_KIND_UID; the inner target's lineage contains PERIOD_KIND_UID
     cacheService.lineageOf.mockImplementation(async (uid: number) => {
       if (uid === EVENT_INSTANCE_UID || uid === EVENT_KIND_UID) {
         return [EVENT_KIND_UID, ANYTHING_UID];
@@ -339,11 +359,9 @@ describe('MethodRuntimeService call step dispatch', () => {
       return [ANYTHING_UID];
     });
 
-    // Outer interpreter drives a nested call through ctx.invokeMethod
     let innerResult: any = null;
     interpreter.execute.mockImplementation(async (_def, ctx) => {
       if (ctx.entityUid === EVENT_KIND_UID) {
-        // Outer body: call inner
         innerResult = await ctx.invokeMethod(
           PERIOD_KIND_UID,
           'inner',
@@ -359,7 +377,6 @@ describe('MethodRuntimeService call step dispatch', () => {
         };
       }
       if (ctx.entityUid === PERIOD_KIND_UID) {
-        // Inner body: just return a canned result
         return { createdFacts: [5001], deletedFacts: [], returnMap: { result: 999999 } };
       }
       return { createdFacts: [], deletedFacts: [] };
@@ -367,12 +384,9 @@ describe('MethodRuntimeService call step dispatch', () => {
 
     await service.invoke(EVENT_KIND_UID, 'outer', {}, [111]);
 
-    // Outer + inner both dispatched through the interpreter
     expect(interpreter.execute).toHaveBeenCalledTimes(2);
-    // Outer + inner both resolved
     expect(resolutionService.resolve).toHaveBeenCalledTimes(2);
 
-    // The inner was called with depth=1
     const innerCall = interpreter.execute.mock.calls.find(
       (c) => c[1].entityUid === PERIOD_KIND_UID,
     );
@@ -380,7 +394,6 @@ describe('MethodRuntimeService call step dispatch', () => {
     expect(innerCall![1].callDepth).toBe(1);
     expect(innerCall![1].params).toEqual({ fromOuter: true });
 
-    // Inner result was available to the outer body
     expect(innerResult).toBeDefined();
     expect(innerResult.raw.returnMap).toEqual({ result: 999999 });
   });
@@ -395,9 +408,6 @@ describe('MethodRuntimeService call step dispatch', () => {
     });
     cacheService.lineageOf.mockResolvedValue([EVENT_KIND_UID, ANYTHING_UID]);
 
-    // Each dispatch of the outer method calls itself through invokeMethod.
-    // Since there's only one registered method and it always targets EVENT_KIND_UID,
-    // this recurses indefinitely until the depth guard fires.
     interpreter.execute.mockImplementation(async (_def, ctx) => {
       await ctx.invokeMethod(
         EVENT_KIND_UID,
@@ -426,11 +436,10 @@ describe('MethodRuntimeService call step dispatch', () => {
  * into the real MethodRuntimeService. Only the data-layer dependencies
  * (fact/gellishBase/cache/conceptService/graph/resolution/typeDetector)
  * are mocked. The parser, interpreter, and the runtime→interpreter→runtime
- * call cycle execute for real — which is what actually exercises DSL call
- * steps from parse to dispatch to nested invocation.
+ * call cycle execute for real.
  */
 describe('MethodRuntimeService end-to-end (real parser + real interpreter)', () => {
-  let registry: MethodRegistry;
+  let registry: ReturnType<typeof createMockRegistry>;
   let interpreter: MethodInterpreterService;
   let resolutionService: { resolve: jest.Mock };
   let typeDetector: { detect: jest.Mock };
@@ -447,7 +456,7 @@ describe('MethodRuntimeService end-to-end (real parser + real interpreter)', () 
   const INNER_KIND_UID = 930002;
 
   beforeEach(() => {
-    registry = new MethodRegistry();
+    registry = createMockRegistry();
     interpreter = new MethodInterpreterService({ execute: jest.fn().mockResolvedValue({ facts: [], groundingFacts: [], vars: [], totalCount: 0 }) } as any);
     executeSpy = jest.spyOn(interpreter, 'execute');
 
@@ -457,7 +466,6 @@ describe('MethodRuntimeService end-to-end (real parser + real interpreter)', () 
         .mockImplementation(async (raw) => ({ type: 'passthrough', raw })),
     };
 
-    // Both test kinds are KIND-nature, so dispatch walks their own lineage.
     typeDetector = {
       detect: jest.fn().mockResolvedValue({
         kind: 'entity',
@@ -486,7 +494,7 @@ describe('MethodRuntimeService end-to-end (real parser + real interpreter)', () 
     };
 
     service = new MethodRuntimeService(
-      registry,
+      registry as any,
       interpreter,
       factService as any,
       gellishBaseService as any,
@@ -526,10 +534,8 @@ invoke: create($inner)`,
       [111],
     );
 
-    // Both methods were executed through the real interpreter
     expect(executeSpy).toHaveBeenCalledTimes(2);
 
-    // Outer ran at depth 0
     const outerCall = executeSpy.mock.calls.find(
       (c) => c[1].entityUid === OUTER_KIND_UID,
     );
@@ -537,27 +543,21 @@ invoke: create($inner)`,
     expect(outerCall![1].callDepth).toBe(0);
     expect(typeof outerCall![1].invokeMethod).toBe('function');
 
-    // Inner ran at depth 1 — i.e. the callback-based depth threading worked
     const innerCall = executeSpy.mock.calls.find(
       (c) => c[1].entityUid === INNER_KIND_UID,
     );
     expect(innerCall).toBeDefined();
     expect(innerCall![1].callDepth).toBe(1);
 
-    // Dispatch chain was resolved once per method
     expect(cacheService.lineageOf).toHaveBeenNthCalledWith(1, OUTER_KIND_UID);
     expect(cacheService.lineageOf).toHaveBeenNthCalledWith(2, INNER_KIND_UID);
 
-    // Resolution ran twice: once for the inner result, then for the outer
     expect(resolutionService.resolve).toHaveBeenCalledTimes(2);
 
-    // The inner method's `return $entityUid` resolved to INNER_KIND_UID
-    // (because the inner ctx.entityUid is the target passed by the call step)
     const innerResolvedRaw = resolutionService.resolve.mock.calls[0][0];
     expect(innerResolvedRaw.returnMap).toBeDefined();
     expect(innerResolvedRaw.returnMap.entityUid).toBe(INNER_KIND_UID);
 
-    // No facts were submitted — neither method has fact steps
     expect(factService.submitBinaryFacts).not.toHaveBeenCalled();
   });
 
@@ -586,20 +586,14 @@ return $captured`,
       [111],
     );
 
-    // After the invoke step, the interpreter calls getNames to resolve the
-    // captured ref's name — verify it was asked for the returned UID.
     expect(gellishBaseService.getNames).toHaveBeenCalledWith(INNER_KIND_UID);
 
-    // The outer's return step pushed the captured UID into its returnMap
-    // (resolution is called twice; the second is the outer's result)
     const outerResolvedRaw = resolutionService.resolve.mock.calls[1][0];
     expect(outerResolvedRaw.returnMap).toBeDefined();
     expect(outerResolvedRaw.returnMap.captured).toBe(INNER_KIND_UID);
   });
 
   it('depth guard fires end-to-end when real DSL bodies recurse past MAX_CALL_DEPTH', async () => {
-    // Self-referencing method: calls itself indefinitely via the invoke step.
-    // Uses $entityUid (always bound in context) so no params need threading.
     const recursiveMethod: MethodDefinition = {
       name: 'recurse',
       kindUid: OUTER_KIND_UID,
@@ -618,15 +612,10 @@ invoke: recurse($self)`,
       ),
     );
 
-    // Verify the guard fired after running through MAX_CALL_DEPTH+1 real
-    // interpreter invocations (0..MAX_CALL_DEPTH), each re-entering via the
-    // runtime→interpreter→runtime cycle driven by the real DSL.
     expect(executeSpy).toHaveBeenCalledTimes(MAX_CALL_DEPTH + 1);
   });
 
   it('parameterized $relUid is resolved from params and different invocations write facts with different rel_type_uids', async () => {
-    // Generic involvement-style method: takes a target entity and an
-    // involvement relation UID, writes one fact using the param-supplied rel.
     const addInvolvementMethod: MethodDefinition = {
       name: 'addInvolvement',
       kindUid: OUTER_KIND_UID,
@@ -640,7 +629,6 @@ $occ > $involvementRelUid > $obj`,
     };
     registry.register(addInvolvementMethod);
 
-    // First invocation: "is performer of" (5644)
     await service.invoke(
       OUTER_KIND_UID,
       'addInvolvement',
@@ -662,7 +650,6 @@ $occ > $involvementRelUid > $obj`,
 
     factService.submitBinaryFacts.mockClear();
 
-    // Second invocation: "is subject of" (5478) — same method, different rel
     await service.invoke(
       OUTER_KIND_UID,
       'addInvolvement',
@@ -701,7 +688,6 @@ $occ > $involvementRelUid > $obj`,
           entityName: 'Meeting',
           objectUid: 200,
           objectName: 'Person',
-          // involvementRelUid intentionally omitted
         },
         [111],
       ),

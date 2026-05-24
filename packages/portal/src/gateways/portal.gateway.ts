@@ -2258,4 +2258,91 @@ export class PortalGateway extends BaseGateway {
       client,
     );
   }
+
+  @SubscribeMessage(MethodActions.DEFINE)
+  async handleMethodDefine(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const clientData = this.requireAuth(client);
+        if (clientData.isGuest) {
+          throw WebSocketErrors.forbidden(
+            "Guest sessions cannot define methods",
+          );
+        }
+        this.logger.debug(
+          `Portal routing METHOD_DEFINE to Archivist: ${payload.name}`,
+        );
+        return this.archivistClient.defineMethod(
+          payload.name,
+          payload.kindUid,
+          payload.params,
+          payload.dsl,
+          payload.returns,
+          payload.description,
+          payload.isStatic,
+        );
+      },
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(MethodActions.UPDATE_DEFINITION)
+  async handleMethodUpdateDefinition(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const clientData = this.requireAuth(client);
+        if (clientData.isGuest) {
+          throw WebSocketErrors.forbidden(
+            "Guest sessions cannot update method definitions",
+          );
+        }
+        this.logger.debug(
+          `Portal routing METHOD_UPDATE_DEFINITION to Archivist: ${payload.methodEntityUid}`,
+        );
+        return this.archivistClient.updateMethodDefinition(
+          payload.methodEntityUid,
+          {
+            dsl: payload.dsl,
+            params: payload.params,
+            returns: payload.returns,
+            description: payload.description,
+          },
+        );
+      },
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(MethodActions.REMOVE_DEFINITION)
+  async handleMethodRemoveDefinition(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const clientData = this.requireAuth(client);
+        if (clientData.isGuest) {
+          throw WebSocketErrors.forbidden(
+            "Guest sessions cannot remove method definitions",
+          );
+        }
+        this.logger.debug(
+          `Portal routing METHOD_REMOVE_DEFINITION to Archivist: ${payload.methodEntityUid}`,
+        );
+        return this.archivistClient.removeMethodDefinition(
+          payload.methodEntityUid,
+        );
+      },
+      message,
+      client,
+    );
+  }
 }

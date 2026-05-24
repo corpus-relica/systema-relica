@@ -66,6 +66,7 @@ export interface MethodDefinition {
   description?: string;
   definition: string;
   returns?: MethodReturnEntry[];
+  entityUid?: number;
 }
 
 // --- DSL Intermediate Representation ---

@@ -51,4 +51,62 @@ export class MethodService {
       throw error;
     }
   }
+
+  async defineMethod(
+    name: string,
+    kindUid: number,
+    params: any[],
+    dsl: string,
+    returns?: any[],
+    description?: string,
+    isStatic?: boolean,
+  ) {
+    try {
+      this.logger.debug(`Defining method '${name}' on kind ${kindUid}`);
+      return await this.archivistClient.defineMethod(
+        name,
+        kindUid,
+        params,
+        dsl,
+        returns,
+        description,
+        isStatic,
+      );
+    } catch (error) {
+      this.logger.error(`Failed to define method '${name}':`, error);
+      throw error;
+    }
+  }
+
+  async updateMethodDefinition(
+    methodEntityUid: number,
+    updates: { dsl?: string; params?: any[]; returns?: any[]; description?: string },
+  ) {
+    try {
+      this.logger.debug(`Updating method definition ${methodEntityUid}`);
+      return await this.archivistClient.updateMethodDefinition(
+        methodEntityUid,
+        updates,
+      );
+    } catch (error) {
+      this.logger.error(
+        `Failed to update method definition ${methodEntityUid}:`,
+        error,
+      );
+      throw error;
+    }
+  }
+
+  async removeMethodDefinition(methodEntityUid: number) {
+    try {
+      this.logger.debug(`Removing method definition ${methodEntityUid}`);
+      return await this.archivistClient.removeMethodDefinition(methodEntityUid);
+    } catch (error) {
+      this.logger.error(
+        `Failed to remove method definition ${methodEntityUid}:`,
+        error,
+      );
+      throw error;
+    }
+  }
 }

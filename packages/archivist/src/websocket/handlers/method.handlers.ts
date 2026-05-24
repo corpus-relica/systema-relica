@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Socket } from 'socket.io';
 import { MethodRuntimeService } from '../../method-runtime/method-runtime.service';
+import { MethodAuthorService } from '../../method-runtime/method-author.service';
 
 @Injectable()
 export class MethodHandlers {
@@ -8,6 +9,7 @@ export class MethodHandlers {
 
   constructor(
     private readonly methodRuntimeService: MethodRuntimeService,
+    private readonly methodAuthorService: MethodAuthorService,
   ) {}
 
   async handleMethodInvoke(data: any, client: Socket) {
@@ -65,5 +67,49 @@ export class MethodHandlers {
       methodName,
       visibleCollections,
     );
+  }
+
+  async handleMethodDefine(data: any, client: Socket) {
+    const { name, kindUid, params, dsl, returns, description, isStatic } = data;
+
+    if (!name) throw new Error('name is required for method:define');
+    if (!kindUid) throw new Error('kindUid is required for method:define');
+    if (!params) throw new Error('params is required for method:define');
+    if (!dsl) throw new Error('dsl is required for method:define');
+
+    return this.methodAuthorService.defineMethod(
+      name,
+      kindUid,
+      params,
+      dsl,
+      returns,
+      description,
+      isStatic,
+    );
+  }
+
+  async handleMethodUpdateDefinition(data: any, client: Socket) {
+    const { methodEntityUid, dsl, params, returns, description } = data;
+
+    if (!methodEntityUid) {
+      throw new Error('methodEntityUid is required for method:update-definition');
+    }
+
+    return this.methodAuthorService.updateDefinition(methodEntityUid, {
+      dsl,
+      params,
+      returns,
+      description,
+    });
+  }
+
+  async handleMethodRemoveDefinition(data: any, client: Socket) {
+    const { methodEntityUid } = data;
+
+    if (!methodEntityUid) {
+      throw new Error('methodEntityUid is required for method:remove-definition');
+    }
+
+    return this.methodAuthorService.removeDefinition(methodEntityUid);
   }
 }

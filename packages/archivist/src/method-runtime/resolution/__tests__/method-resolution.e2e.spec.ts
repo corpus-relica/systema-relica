@@ -2,12 +2,8 @@ import { Pool } from 'pg';
 import Redis from 'ioredis';
 import { ConfigService } from '@nestjs/config';
 import { MethodInterpreterService } from '../../dsl/method-interpreter.service';
-import { MethodContext } from '../../method-runtime.types';
-import { addQuantitativeAspectMethod } from '../../methods/add-quantitative-aspect.method';
-import { createKindMethods } from '../../methods/create-kind.method';
-import { connectMethod } from '../../methods/connect.method';
-import { addInvolvementOccurrenceMethod } from '../../methods/add-involvement-occurrence.method';
-import { removeAspectMethod } from '../../methods/remove-aspect.method';
+import { MethodContext, MethodDefinition } from '../../method-runtime.types';
+import { MethodRegistry } from '../../method-registry';
 import { GraphServicePg } from '../../../graph/graph.service.pg';
 import { FactService } from '../../../fact/fact.service';
 import { CacheService } from '../../../cache/cache.service';
@@ -38,13 +34,21 @@ describe('Method resolution — E2E', () => {
   let cacheService: CacheService;
   let gellishBaseService: GellishBaseService;
   let graphService: GraphServicePg;
+  let registry: MethodRegistry;
   let conceptService: ConceptService;
   let pullService: PullService;
   let resolutionService: MethodResolutionService;
   let typeDetector: TypeDetectorService;
   let servicesReady = false;
 
+  let addQuantitativeAspectDef: MethodDefinition;
+  let createKindDef: MethodDefinition;
+  let connectDef: MethodDefinition;
+  let addInvolvementOccurrenceDef: MethodDefinition;
+  let removeAspectDef: MethodDefinition;
+
   const PHYSICAL_OBJECT_UID = 730044;
+  const OCCURRENCE_UID = 193671;
   let collectionUid: number;
   let instanceUid: number; // existing Physical Object individual
 
@@ -156,7 +160,20 @@ describe('Method resolution — E2E', () => {
       typeDetector = new TypeDetectorService(graphService, cacheService);
       resolutionService = new MethodResolutionService(pullService, typeDetector);
       interpreter = new MethodInterpreterService({ execute: jest.fn().mockResolvedValue({ facts: [], groundingFacts: [], vars: [], totalCount: 0 }) } as any);
+      registry = new MethodRegistry(graphService);
 
+      const lookups = await Promise.all([
+        registry.lookup(PHYSICAL_OBJECT_UID, 'addQuantitativeAspect'),
+        registry.lookup(PHYSICAL_OBJECT_UID, 'createKind'),
+        registry.lookup(PHYSICAL_OBJECT_UID, 'connect'),
+        registry.lookup(OCCURRENCE_UID, 'addInvolvement'),
+        registry.lookup(PHYSICAL_OBJECT_UID, 'removeAspect'),
+      ]);
+      if (lookups.some(d => !d)) {
+        console.warn('Skipping E2E: methods not found in graph');
+        return;
+      }
+      [addQuantitativeAspectDef, createKindDef, connectDef, addInvolvementOccurrenceDef, removeAspectDef] = lookups as MethodDefinition[];
       servicesReady = true;
     } catch (err) {
       console.warn('Skipping E2E: service construction failed.', err.message);
@@ -240,7 +257,7 @@ describe('Method resolution — E2E', () => {
         scalarKindName: 'rational number 2 dec',
       });
 
-      const resolved = await executeAndResolve(addQuantitativeAspectMethod.definition, ctx);
+      const resolved = await executeAndResolve(addQuantitativeAspectDef.definition, ctx);
 
       expect(resolved.type).toBe('resolved');
       if (resolved.type !== 'resolved') return;
@@ -289,7 +306,7 @@ describe('Method resolution — E2E', () => {
       if (!servicesReady) return;
 
       const kindName = uniqueName('TestKind');
-      const createKindMethod = createKindMethods[0]; // Physical Object
+      const createKindMethod = createKindDef;
 
       const ctx = buildContext(0, PHYSICAL_OBJECT_UID, {
         name: kindName,
@@ -422,7 +439,7 @@ describe('Method resolution — E2E', () => {
         scalarKind: 928234,
         scalarKindName: 'rational number 2 dec',
       });
-      const createResult = await interpreter.execute(addQuantitativeAspectMethod.definition, createCtx);
+      const createResult = await interpreter.execute(addQuantitativeAspectDef.definition, createCtx);
       const aspectUid = createResult.entityUid!;
       createdEntityUids.push(aspectUid);
       createdFactUids.push(...(createResult.createdFacts || []));
@@ -440,7 +457,7 @@ describe('Method resolution — E2E', () => {
         factUid,
         aspectUid,
       });
-      const resolved = await executeAndResolve(removeAspectMethod.definition, removeCtx);
+      const resolved = await executeAndResolve(removeAspectDef.definition, removeCtx);
 
       // Should be passthrough (removeAspect has no return statement)
       expect(resolved.type).toBe('passthrough');
@@ -489,7 +506,7 @@ describe('Method resolution — E2E', () => {
         targetName: targetNames[0] || 'Target',
       });
 
-      const resolved = await executeAndResolve(connectMethod.definition, ctx);
+      const resolved = await executeAndResolve(connectDef.definition, ctx);
 
       expect(resolved.type).toBe('resolved');
       if (resolved.type !== 'resolved') return;
@@ -551,7 +568,7 @@ describe('Method resolution — E2E', () => {
         involvementRelUid: 5644,
       });
 
-      const resolved = await executeAndResolve(addInvolvementOccurrenceMethod.definition, ctx);
+      const resolved = await executeAndResolve(addInvolvementOccurrenceDef.definition, ctx);
 
       expect(resolved.type).toBe('resolved');
       if (resolved.type !== 'resolved') return;
