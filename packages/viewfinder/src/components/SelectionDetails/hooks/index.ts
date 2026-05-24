@@ -16,3 +16,4 @@ export {
 } from './useCollections';
 export { useEntityMethods } from './useEntityMethods';
 export { useEntityFacts } from './useEntityFacts';
+export { useInvokeMethod } from './useInvokeMethod';

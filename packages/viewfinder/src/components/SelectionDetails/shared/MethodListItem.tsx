@@ -11,13 +11,16 @@ import {
   Collapse,
   Chip,
   Stack,
+  Button,
 } from '@mui/material';
 import {
   ExpandMore as ExpandMoreIcon,
   ExpandLess as ExpandLessIcon,
   Code as CodeIcon,
+  PlayArrow as PlayArrowIcon,
 } from '@mui/icons-material';
 import type { MethodInfo } from '@relica/websocket-contracts';
+import { InvokeMethodForm } from './InvokeMethodForm';
 
 export interface MethodListItemProps {
   method: MethodInfo;
@@ -38,8 +41,9 @@ const bodyCellSx = {
   borderColor: 'rgba(255,255,255,0.05)',
 };
 
-export const MethodListItem: React.FC<MethodListItemProps> = ({ method }) => {
+export const MethodListItem: React.FC<MethodListItemProps> = ({ method, entityUid }) => {
   const [expanded, setExpanded] = useState(false);
+  const [invokeOpen, setInvokeOpen] = useState(false);
 
   const { name, params, returns, description, inherited } = method;
 
@@ -199,6 +203,38 @@ export const MethodListItem: React.FC<MethodListItemProps> = ({ method }) => {
                   </Table>
                 </TableContainer>
               </Box>
+            )}
+            {/* Invoke action */}
+            <Box>
+              <Button
+                size="small"
+                variant="outlined"
+                startIcon={<PlayArrowIcon sx={{ fontSize: '0.8rem' }} />}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setInvokeOpen(!invokeOpen);
+                }}
+                sx={{
+                  fontSize: '0.65rem',
+                  textTransform: 'none',
+                  borderColor: 'rgba(129,199,132,0.3)',
+                  color: '#81C784',
+                  '&:hover': {
+                    borderColor: '#81C784',
+                    backgroundColor: 'rgba(129,199,132,0.08)',
+                  },
+                }}
+              >
+                {invokeOpen ? 'Cancel' : 'Invoke'}
+              </Button>
+            </Box>
+
+            {invokeOpen && (
+              <InvokeMethodForm
+                method={method}
+                entityUid={entityUid}
+                onClose={() => setInvokeOpen(false)}
+              />
             )}
           </Stack>
         </Box>

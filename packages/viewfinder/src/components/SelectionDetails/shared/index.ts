@@ -17,6 +17,8 @@ export { MethodListItem } from './MethodListItem';
 export type { MethodListItemProps } from './MethodListItem';
 export { MethodsPanel } from './MethodsPanel';
 export type { MethodsPanelProps } from './MethodsPanel';
+export { InvokeMethodForm } from './InvokeMethodForm';
+export type { InvokeMethodFormProps } from './InvokeMethodForm';
 export { ValidationIndicator } from './ValidationIndicator';
 export { PropertyList } from './PropertyList';
 export { RelatedFactsTable } from './RelatedFactsTable';
