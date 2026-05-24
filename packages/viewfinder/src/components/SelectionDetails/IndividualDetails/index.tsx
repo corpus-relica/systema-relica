@@ -23,18 +23,15 @@ import {
   UIDChip,
   CollectionChips,
   ValidationIndicator,
+  DefinitionDisplay,
+  MethodDefinitionDisplay,
 } from "../shared";
 import {
   useEntityDefinitiveFactCollection,
 } from "../hooks/useCollections";
 
-// import Collection from "./display/Collection";
-// import IndividualName from "../display/IndividualName";
 import Classification from "../display/Classification";
-// import Value from "../display/Value";
-// import Definition from "../display/Definition";
 import WorkflowFactsVisualizer from "../../../pages/Modelling/session/DraftFactsVisualizer";
-// import Synonyms from "../display/Synonyms";
 
 import { retrieveIndividualModel } from "../../../CCClient.js";
 
@@ -164,16 +161,21 @@ const IndividualDetails: React.FC = () => {
       catComp = <div>Unknown Entity Category: {category}</div>;
       break;
   }
-  // const classFact = facts.find((fact) => fact.rel_type_uid === 1225);
-  // const synFacts = facts.filter((fact) => fact.rel_type_uid === 1981);
+  // Extract definitions from 1225 classification facts (if facts available)
+  const definitionFacts = facts
+    ? facts
+        .filter((f: any) => f.rel_type_uid === 1225 && (f.partial_definition || f.full_definition))
+        .map((f: any) => ({
+          fact_uid: f.fact_uid,
+          partial_definition: f.partial_definition || '',
+          full_definition: f.full_definition || '',
+        }))
+    : [];
 
-  // const specialization = data[1146];
-  // const classification = data[1225];
-  // const synonyms = data[1981];
-  // const inverses = data[1986];
-  // const reqRole1 = data[4731];
-  // const reqRole2 = data[4733];
-  // const possRoles = data[4714];
+  // Extract synonyms from 1981 facts
+  const synonymFacts = facts
+    ? facts.filter((f: any) => f.rel_type_uid === 1981)
+    : [];
 
   const pushDataToClipboard = async () => {
     try {
@@ -257,6 +259,47 @@ const IndividualDetails: React.FC = () => {
         </Box>
 
         {classComp}
+
+        {/* Method Definition (structured view) */}
+        {data.methodDefinition && (
+          <MethodDefinitionDisplay
+            name={data.methodDefinition.name}
+            factUid={data.methodDefinition.factUid}
+            parsedDefinition={{
+              dsl: data.methodDefinition.dsl,
+              params: data.methodDefinition.params,
+              returns: data.methodDefinition.returns,
+              description: data.methodDefinition.description,
+            }}
+          />
+        )}
+
+        {/* Standard definitions (non-method individuals) */}
+        {!data.methodDefinition && definitionFacts.length > 0 && (
+          <Box>
+            <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
+              Definitions
+            </Typography>
+            <DefinitionDisplay definitions={definitionFacts} editable={false} />
+          </Box>
+        )}
+
+        {/* Synonyms */}
+        {synonymFacts.length > 0 && (
+          <Box>
+            <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
+              Synonyms
+            </Typography>
+            <Stack direction="row" spacing={0.5} flexWrap="wrap">
+              {synonymFacts.map((f: any, i: number) => (
+                <Typography key={i} variant="body2" sx={{ fontSize: '0.75rem' }}>
+                  {f.rh_object_name || f.lh_object_name}
+                </Typography>
+              ))}
+            </Stack>
+          </Box>
+        )}
+
         {catComp}
 
         {/* All Related Facts */}

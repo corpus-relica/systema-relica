@@ -112,4 +112,9 @@ export class MethodHandlers {
 
     return this.methodAuthorService.removeDefinition(methodEntityUid);
   }
+
+  async handleGetDefKindUid() {
+    const uid = await this.methodRuntimeService.getMethodDefKindUid();
+    return { methodDefKindUid: uid };
+  }
 }

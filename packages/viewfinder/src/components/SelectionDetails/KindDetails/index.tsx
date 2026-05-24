@@ -156,13 +156,31 @@ const KindDetails: React.FC = () => {
     );
   }
 
-  const tempDefs = definitions.map((def, index) => ({
-    fact_uid: 0, // TODO: Get actual fact UID when available
-    full_definition: def,
-    partial_definition: "",
-  }));
+  // Try to extract real fact UIDs from the facts array for definitional facts
+  const defFacts = facts
+    ? facts
+        .filter((f: any) =>
+          (f.rel_type_uid === 1146 || f.rel_type_uid === 1225) &&
+          (f.partial_definition || f.full_definition),
+        )
+        .map((f: any) => ({
+          fact_uid: f.fact_uid,
+          partial_definition: f.partial_definition || '',
+          full_definition: f.full_definition || '',
+        }))
+    : [];
+
+  // Fall back to string definitions if no facts with UIDs available
+  const displayDefs = defFacts.length > 0
+    ? defFacts
+    : definitions.map((def: string) => ({
+        fact_uid: 0,
+        full_definition: def,
+        partial_definition: '',
+      }));
+
   const defsComp = (
-    <DefinitionDisplay definitions={tempDefs} editable={false} />
+    <DefinitionDisplay definitions={displayDefs} editable={false} />
   );
   const specComp = <Specialization uids={supertypes} childUID={uid} />;
 
