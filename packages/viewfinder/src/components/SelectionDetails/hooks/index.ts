@@ -8,9 +8,11 @@ export {
   useFactValidation, 
   useRelatedFacts 
 } from './useFactDetails';
-export { 
+export {
   useEntityDefinitiveFactCollection,
-  useAllCollections, 
+  useAllCollections,
   useFactCollectionMutation,
-  type Collection 
+  type Collection
 } from './useCollections';
+export { useEntityMethods } from './useEntityMethods';
+export { useEntityFacts } from './useEntityFacts';
