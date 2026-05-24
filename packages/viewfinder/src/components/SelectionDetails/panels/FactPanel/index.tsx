@@ -15,6 +15,7 @@ import {
   PropertyList,
   CollectionDropdown,
   DefinitionDisplay,
+  MethodDefinitionDisplay,
   RelatedFactsTable,
 } from "../../shared";
 import {
@@ -196,32 +197,20 @@ export const FactPanel: React.FC = () => {
 
   const properties = [
     { key: "Fact UID", value: typedFact.fact_uid, type: "uid" as const },
-    {
-      key: "Relation Type",
-      value: typedFact.rel_type_name || "Unknown",
-      type: "text" as const,
-    },
-    {
-      key: "Author",
-      value: typedFact.author || "Unknown",
-      type: "text" as const,
-    },
-    {
-      key: "Created",
-      value: typedFact.effective_from || "Unknown",
-      type: "text" as const,
-    },
-    {
-      key: "Last Modified",
-      value: typedFact.latest_update || "Unknown",
-      type: "text" as const,
-    },
-    {
-      key: "Approval Status",
-      value: typedFact.approval_status || "Pending",
-      type: "text" as const,
-    },
-  ].filter((p) => p.value !== undefined);
+    { key: "Relation Type", value: typedFact.rel_type_name || "Unknown", type: "text" as const },
+    { key: "Author", value: typedFact.author || "Unknown", type: "text" as const },
+    { key: "Created", value: typedFact.effective_from || "Unknown", type: "text" as const },
+    { key: "Last Modified", value: typedFact.latest_update || "Unknown", type: "text" as const },
+    { key: "Approval Status", value: typedFact.approval_status || "Pending", type: "text" as const },
+    ...(typedFact.language ? [{ key: "Language", value: typedFact.language, type: "text" as const }] : []),
+    ...(typedFact.lh_context_name ? [{ key: "LH Context", value: typedFact.lh_context_name, type: "text" as const }] : []),
+    ...(typedFact.validity_context_name ? [{ key: "Validity Context", value: typedFact.validity_context_name, type: "text" as const }] : []),
+    ...(typedFact.lh_role_name ? [{ key: "LH Role", value: typedFact.lh_role_name, type: "text" as const }] : []),
+    ...(typedFact.rh_role_name ? [{ key: "RH Role", value: typedFact.rh_role_name, type: "text" as const }] : []),
+    ...(typedFact.uom_name ? [{ key: "Unit of Measure", value: typedFact.uom_name, type: "text" as const }] : []),
+    ...(typedFact.sequence != null ? [{ key: "Sequence", value: typedFact.sequence, type: "number" as const }] : []),
+    ...(typedFact.reference ? [{ key: "Reference", value: typedFact.reference, type: "text" as const }] : []),
+  ];
 
   // Get the currently selected collection UID
   const selectedCollectionUid = typedFact.collection_uid || null;
@@ -233,6 +222,21 @@ export const FactPanel: React.FC = () => {
       full_definition: typedFact.full_definition || "",
     },
   ];
+
+  // Detect method definition 1225 facts by trying to parse full_definition as JSON with a dsl key
+  let parsedMethodDef: { dsl: string; params: any[]; returns?: any[]; description?: string } | null = null;
+  if (typedFact.rel_type_uid === 1225 && typedFact.full_definition) {
+    try {
+      const parsed = typeof typedFact.full_definition === 'string'
+        ? JSON.parse(typedFact.full_definition)
+        : typedFact.full_definition;
+      if (parsed?.dsl) {
+        parsedMethodDef = parsed;
+      }
+    } catch {
+      // Not JSON — render as plain text definition
+    }
+  }
 
   // Determine validation status for UI
   const getValidationStatus = ():
@@ -334,16 +338,24 @@ export const FactPanel: React.FC = () => {
           )}
         </Box>
 
-        {/* Partial Definition */}
+        {/* Definition — structured view for method defs, plain text otherwise */}
         <Box>
           <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
             Definition
           </Typography>
-          <DefinitionDisplay
-            definitions={definitions}
-            editable={true}
-            onUpdate={handleDefinitionUpdate}
-          />
+          {parsedMethodDef ? (
+            <MethodDefinitionDisplay
+              name={typedFact.lh_object_name || 'Method'}
+              factUid={typedFact.fact_uid}
+              parsedDefinition={parsedMethodDef}
+            />
+          ) : (
+            <DefinitionDisplay
+              definitions={definitions}
+              editable={true}
+              onUpdate={handleDefinitionUpdate}
+            />
+          )}
         </Box>
 
         {/* Related Facts Section */}

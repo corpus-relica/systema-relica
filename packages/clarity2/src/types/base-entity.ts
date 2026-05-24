@@ -25,9 +25,19 @@ export interface KindOfEntity extends EntityBase {
   supertypes: number[];
 }
 
+export interface MethodDefinitionInfo {
+  factUid: number;
+  name: string;
+  description?: string;
+  params: Array<{ name: string; type: string; required: boolean; description?: string }>;
+  returns?: Array<{ key: string; description?: string }>;
+  dsl: string;
+}
+
 export interface IndividualEntity extends EntityBase {
   nature: "individual";
   classifiers: number[];
+  methodDefinition?: MethodDefinitionInfo;
 }
 
 export interface QualificationEntity extends EntityBase {

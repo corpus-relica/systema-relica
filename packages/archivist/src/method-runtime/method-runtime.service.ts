@@ -47,6 +47,10 @@ export class MethodRuntimeService {
     private readonly typeDetector: TypeDetectorService,
   ) {}
 
+  async getMethodDefKindUid(): Promise<number> {
+    return this.registry.resolveMethodDefKindUid();
+  }
+
   /**
    * Invoke a method on an entity.
    *

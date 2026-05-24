@@ -1043,4 +1043,16 @@ export class ArchivistGateway extends BaseGateway {
       client,
     );
   }
+
+  @SubscribeMessage(MethodActions.GET_DEF_KIND_UID)
+  async handleGetDefKindUid(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      () => this.methodHandlers.handleGetDefKindUid(),
+      message,
+      client,
+    );
+  }
 }

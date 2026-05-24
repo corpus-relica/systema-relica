@@ -215,6 +215,7 @@ export const MethodActions = {
   DEFINE: 'method:define',
   UPDATE_DEFINITION: 'method:update-definition',
   REMOVE_DEFINITION: 'method:remove-definition',
+  GET_DEF_KIND_UID: 'method:get-def-kind-uid',
 } as const;
 
 export type MethodActionType = typeof MethodActions[keyof typeof MethodActions];

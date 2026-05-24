@@ -228,6 +228,31 @@ export class ArchivistService {
     }
   }
 
+  async getClassificationFacts(uid: number, visibleCollections: number[]): Promise<any[]> {
+    try {
+      return await this.archivistClient.getClassificationFact(uid, visibleCollections);
+    } catch (error) {
+      this.logger.error(`Failed to get classification facts for UID: ${uid}`, error);
+      return [];
+    }
+  }
+
+  private methodDefKindUid: number | null = null;
+
+  async getMethodDefKindUid(): Promise<number | null> {
+    if (this.methodDefKindUid !== null) return this.methodDefKindUid;
+
+    try {
+      const result = await this.archivistClient.getMethodDefKindUid();
+      this.methodDefKindUid = result.methodDefKindUid;
+      this.logger.log(`Cached method def kind UID: ${this.methodDefKindUid}`);
+      return this.methodDefKindUid;
+    } catch (error) {
+      this.logger.warn('Failed to resolve method def kind UID — methods may not be seeded');
+      return null;
+    }
+  }
+
   // Thin wrapper around archivistClient.getDefinitiveFacts
   async getDefinitiveFacts(uid: number, visibleCollections: number[]): Promise<any[]> {
     this.logger.debug(`Getting definitive facts for UID: ${uid}`);

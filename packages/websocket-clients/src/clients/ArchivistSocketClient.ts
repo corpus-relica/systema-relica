@@ -710,4 +710,8 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     const payload = { methodEntityUid };
     return this.sendRequestMessage(MethodActions.REMOVE_DEFINITION, payload);
   }
+
+  async getMethodDefKindUid(): Promise<{ methodDefKindUid: number }> {
+    return this.sendRequestMessage(MethodActions.GET_DEF_KIND_UID, {});
+  }
 }
