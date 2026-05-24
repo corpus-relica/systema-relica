@@ -215,6 +215,86 @@ export class MethodRuntimeService {
   }
 
   /**
+   * Dry-run invocation: executes the method fully, captures the created fact
+   * rows, then deletes them so nothing persists. Returns the would-create
+   * fact data plus the returnMap from resolution.
+   */
+  async dryRunInvoke(
+    entityUid: number,
+    methodName: string,
+    params: Record<string, unknown>,
+    visibleCollections: number[],
+    defaultCollectionId?: number | null,
+    collectionUid?: number,
+    dslOverride?: string,
+  ): Promise<{
+    wouldCreate: Record<string, unknown>[];
+    wouldDelete: Record<string, unknown>[];
+    returnMap?: Record<string, unknown>;
+  }> {
+    let resolved: ResolvedResult;
+
+    if (dslOverride) {
+      const { kindUid } = await this.resolveDispatchChain(entityUid);
+      const ctx: MethodContext = {
+        factService: this.factService,
+        gellishBaseService: this.gellishBaseService,
+        cacheService: this.cacheService,
+        conceptService: this.conceptService,
+        graphService: this.graphService,
+        entityUid,
+        kindUid,
+        visibleCollections,
+        defaultCollectionId: defaultCollectionId ?? null,
+        collectionUid,
+        params,
+        callDepth: 0,
+        invokeMethod: (ne, nm, np, nv, nd, nc) =>
+          this._invoke(ne, nm, np, nv, nd, nc, 1),
+      };
+      const result = await this.interpreter.execute(dslOverride, ctx);
+      resolved = await this.resolutionService.resolve(result, visibleCollections);
+    } else {
+      resolved = await this.invoke(
+        entityUid,
+        methodName,
+        params,
+        visibleCollections,
+        defaultCollectionId,
+        collectionUid,
+      );
+    }
+
+    const createdUids: number[] = (resolved as any).createdFacts ?? [];
+    const deletedUids: number[] = (resolved as any).deletedFacts ?? [];
+    const returnMap = (resolved as any).returnMap;
+
+    const wouldCreate: Record<string, unknown>[] = [];
+    for (const uid of createdUids) {
+      const rows = await this.graphService.execQuery(
+        'SELECT * FROM facts WHERE fact_uid = $1',
+        [uid] as any,
+      );
+      if (rows.length > 0) {
+        wouldCreate.push(rows[0]);
+      }
+    }
+
+    for (const uid of createdUids) {
+      await this.graphService.execQuery(
+        'DELETE FROM facts WHERE fact_uid = $1',
+        [uid] as any,
+      );
+    }
+
+    return {
+      wouldCreate,
+      wouldDelete: deletedUids.map((uid) => ({ fact_uid: uid })),
+      returnMap,
+    };
+  }
+
+  /**
    * Resolve the dispatch chain for an entity.
    *
    * - Individual (has 1225 classification): kindUid from classification, chain = lineageOf(kind)

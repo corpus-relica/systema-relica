@@ -7,6 +7,47 @@ export class MethodService {
 
   constructor(private readonly archivistClient: ArchivistSocketClient) {}
 
+  async listAllMethods() {
+    try {
+      this.logger.debug('Listing all method definitions');
+      return await this.archivistClient.listAllMethods();
+    } catch (error) {
+      this.logger.error('Failed to list all method definitions:', error);
+      throw error;
+    }
+  }
+
+  async dryRunInvokeMethod(
+    entityUid: number,
+    methodName: string,
+    params: Record<string, unknown>,
+    visibleCollections: number[],
+    defaultCollectionId?: number | null,
+    collectionUid?: number,
+    dsl?: string,
+  ) {
+    try {
+      this.logger.debug(
+        `Dry-run invoking method ${methodName} on entity ${entityUid}${dsl ? ' (DSL override)' : ''}`,
+      );
+      return await this.archivistClient.dryRunInvokeMethod(
+        entityUid,
+        methodName,
+        params,
+        visibleCollections,
+        defaultCollectionId,
+        collectionUid,
+        dsl,
+      );
+    } catch (error) {
+      this.logger.error(
+        `Failed to dry-run invoke method ${methodName} on entity ${entityUid}:`,
+        error,
+      );
+      throw error;
+    }
+  }
+
   async listMethods(entityUid: number, visibleCollections: number[]) {
     try {
       this.logger.debug(`Listing methods for entity ${entityUid}`);

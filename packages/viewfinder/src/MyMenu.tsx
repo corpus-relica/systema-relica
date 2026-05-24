@@ -7,6 +7,7 @@ import {
   People as PeopleIcon,
   AccountTree as AccountTreeIcon,
   Terminal as TerminalIcon,
+  Code as CodeIcon,
 } from "@mui/icons-material";
 import { observer } from "mobx-react-lite";
 import { useStores } from "./context/RootStoreContext";
@@ -37,6 +38,11 @@ export const MyMenu = observer(() => {
         to="/modelling-session"
         primaryText="Sessions"
         leftIcon={<AccountTreeIcon />}
+      />
+      <Menu.Item
+        to="/methods"
+        primaryText="Methods"
+        leftIcon={<CodeIcon />}
       />
       <Menu.Item
         to="/playground"

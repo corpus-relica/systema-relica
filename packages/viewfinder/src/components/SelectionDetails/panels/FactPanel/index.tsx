@@ -1,10 +1,12 @@
 import React, { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { Box, Typography, Stack, Button, IconButton } from "@mui/material";
 import {
   Edit as EditIcon,
   Delete as DeleteIcon,
   CheckCircle as ValidateIcon,
   Close as CloseIcon,
+  Code as CodeIcon,
 } from "@mui/icons-material";
 import { useStore } from "react-admin";
 import {
@@ -43,6 +45,8 @@ import { Fact } from "@relica/types";
  * └── Actions: edit, delete, validate, move collection
  */
 export const FactPanel: React.FC = () => {
+  const navigate = useNavigate();
+
   // Get selected fact UID from selection state
   const [selectedEdges] = useStore("selectedEdges", []);
   const [selectedEdge] = useStore("selectedEdge");
@@ -344,11 +348,29 @@ export const FactPanel: React.FC = () => {
             Definition
           </Typography>
           {parsedMethodDef ? (
-            <MethodDefinitionDisplay
-              name={typedFact.lh_object_name || 'Method'}
-              factUid={typedFact.fact_uid}
-              parsedDefinition={parsedMethodDef}
-            />
+            <>
+              <MethodDefinitionDisplay
+                name={typedFact.lh_object_name || 'Method'}
+                factUid={typedFact.fact_uid}
+                parsedDefinition={parsedMethodDef}
+              />
+              <Button
+                size="small"
+                variant="outlined"
+                startIcon={<CodeIcon sx={{ fontSize: '0.8rem' }} />}
+                onClick={() => navigate(`/methods?entityUid=${typedFact.lh_object_uid}`)}
+                sx={{
+                  mt: 1,
+                  fontSize: '0.7rem',
+                  textTransform: 'none',
+                  borderColor: 'rgba(144,202,249,0.3)',
+                  color: '#90CAF9',
+                  '&:hover': { borderColor: '#90CAF9', backgroundColor: 'rgba(144,202,249,0.08)' },
+                }}
+              >
+                Edit in Workspace
+              </Button>
+            </>
           ) : (
             <DefinitionDisplay
               definitions={definitions}

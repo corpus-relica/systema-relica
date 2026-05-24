@@ -119,6 +119,86 @@ export class MethodRegistry {
     };
   }
 
+  async listAll(): Promise<Array<{
+    entityUid: number;
+    name: string;
+    kindUid: number;
+    kindName: string;
+    wiringType: 'instance' | 'static';
+    params: any[];
+    returns?: any[];
+    description?: string;
+    dsl: string;
+    isSystem: boolean;
+  }>> {
+    const defKindUid = await this.resolveMethodDefKindUid();
+
+    const sql = `
+      SELECT f_def.lh_object_uid AS entity_uid,
+             f_def.lh_object_name AS method_name,
+             f_def.full_definition,
+             f_wiring.lh_object_uid AS kind_uid,
+             f_wiring.lh_object_name AS kind_name,
+             f_wiring.rel_type_uid AS wiring_rel
+      FROM facts f_def
+      JOIN facts f_wiring ON f_wiring.rh_object_uid = f_def.lh_object_uid
+      WHERE f_def.rel_type_uid = 1225
+        AND f_def.rh_object_uid = $1
+        AND f_wiring.rel_type_uid IN ($2, $3)
+      ORDER BY f_def.lh_object_name
+    `;
+
+    const rows = await this.graphService.execQuery(sql, [
+      defKindUid,
+      INSTANCE_METHOD_WIRING_REL_UID,
+      STATIC_METHOD_WIRING_REL_UID,
+    ] as any);
+
+    const results: Array<{
+      entityUid: number;
+      name: string;
+      kindUid: number;
+      kindName: string;
+      wiringType: 'instance' | 'static';
+      params: any[];
+      returns?: any[];
+      description?: string;
+      dsl: string;
+      isSystem: boolean;
+    }> = [];
+
+    for (const row of rows) {
+      try {
+        const raw =
+          typeof row.full_definition === 'string'
+            ? JSON.parse(row.full_definition)
+            : row.full_definition;
+
+        results.push({
+          entityUid: Number(row.entity_uid),
+          name: row.method_name,
+          kindUid: Number(row.kind_uid),
+          kindName: row.kind_name,
+          wiringType:
+            Number(row.wiring_rel) === INSTANCE_METHOD_WIRING_REL_UID
+              ? 'instance'
+              : 'static',
+          params: raw.params ?? [],
+          returns: raw.returns,
+          description: raw.description,
+          dsl: raw.dsl ?? '',
+          isSystem: raw.system === true,
+        });
+      } catch (err) {
+        this.logger.warn(
+          `Failed to parse full_definition for method entity ${row.entity_uid}: ${(err as Error).message}`,
+        );
+      }
+    }
+
+    return results;
+  }
+
   async isSystemMethod(entityUid: number): Promise<boolean> {
     const existing = await this.lookupByEntityUid(entityUid);
     if (!existing) return false;

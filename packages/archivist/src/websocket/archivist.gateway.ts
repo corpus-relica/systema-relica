@@ -994,6 +994,30 @@ export class ArchivistGateway extends BaseGateway {
     );
   }
 
+  @SubscribeMessage(MethodActions.DRY_RUN)
+  async handleMethodDryRun(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) => this.methodHandlers.handleMethodDryRun(payload, client),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(MethodActions.LIST_ALL)
+  async handleMethodListAll(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      () => this.methodHandlers.handleMethodListAll(),
+      message,
+      client,
+    );
+  }
+
   @SubscribeMessage(MethodActions.RESOLVE)
   async handleMethodResolve(
     @ConnectedSocket() client: Socket,

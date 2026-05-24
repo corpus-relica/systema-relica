@@ -1,0 +1,470 @@
+import React, { useState, useEffect } from 'react';
+import {
+  Box,
+  TextField,
+  Button,
+  Typography,
+  RadioGroup,
+  FormControlLabel,
+  Radio,
+  Alert,
+  CircularProgress,
+  IconButton,
+  Chip,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  Checkbox,
+  FormControl,
+  FormLabel,
+} from '@mui/material';
+import {
+  Save as SaveIcon,
+  Add as AddIcon,
+  Delete as DeleteIcon,
+  Search as SearchIcon,
+  Lock as LockIcon,
+  HelpOutline as HelpIcon,
+} from '@mui/icons-material';
+import CodeMirror from '@uiw/react-codemirror';
+import { javascript } from '@codemirror/lang-javascript';
+import type {
+  MethodDefinitionRecord,
+  ParamDef,
+  MethodReturnEntry,
+} from '@relica/websocket-contracts';
+import { useDefineMethod, useUpdateMethod } from './hooks';
+import { KindPickerDialog } from '../../components/KindPickerDialog';
+import { DslReferenceDialog } from './DslReferenceDialog';
+
+export interface MethodAuthorFormProps {
+  initialValues?: MethodDefinitionRecord;
+  onSuccess: () => void;
+  onCancel: () => void;
+  onFormChange?: (state: { dsl: string; params: ParamDef[] }) => void;
+}
+
+const emptyParam = (): ParamDef => ({ name: '', type: 'uid', required: true });
+const emptyReturn = (): MethodReturnEntry => ({ key: '' });
+
+export const MethodAuthorForm: React.FC<MethodAuthorFormProps> = ({
+  initialValues,
+  onSuccess,
+  onCancel,
+  onFormChange,
+}) => {
+  const isEdit = !!initialValues;
+  const isSystem = initialValues?.isSystem ?? false;
+
+  const [name, setName] = useState(initialValues?.name ?? '');
+  const [kindUid, setKindUid] = useState<number | null>(initialValues?.kindUid ?? null);
+  const [kindName, setKindName] = useState(initialValues?.kindName ?? '');
+  const [wiringType, setWiringType] = useState<'instance' | 'static'>(
+    initialValues?.wiringType ?? 'instance',
+  );
+  const [description, setDescription] = useState(initialValues?.description ?? '');
+  const [dsl, setDsl] = useState(initialValues?.dsl ?? '');
+  const [params, setParams] = useState<ParamDef[]>(
+    initialValues?.params?.length ? [...initialValues.params] : [emptyParam()],
+  );
+  const [returns, setReturns] = useState<MethodReturnEntry[]>(
+    initialValues?.returns?.length ? [...initialValues.returns] : [],
+  );
+  const [kindPickerOpen, setKindPickerOpen] = useState(false);
+  const [dslHelpOpen, setDslHelpOpen] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const defineMutation = useDefineMethod();
+  const updateMutation = useUpdateMethod();
+  const isPending = defineMutation.isPending || updateMutation.isPending;
+
+  useEffect(() => {
+    if (initialValues) {
+      setName(initialValues.name);
+      setKindUid(initialValues.kindUid);
+      setKindName(initialValues.kindName);
+      setWiringType(initialValues.wiringType);
+      setDescription(initialValues.description ?? '');
+      setDsl(initialValues.dsl);
+      setParams(initialValues.params?.length ? [...initialValues.params] : [emptyParam()]);
+      setReturns(initialValues.returns?.length ? [...initialValues.returns] : []);
+      setError(null);
+    }
+  }, [initialValues?.entityUid]);
+
+  useEffect(() => {
+    onFormChange?.({ dsl, params });
+  }, [dsl, params, onFormChange]);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+
+    const cleanParams = params.filter((p) => p.name.trim());
+    const cleanReturns = returns.filter((r) => r.key.trim());
+
+    try {
+      if (isEdit) {
+        await updateMutation.mutateAsync({
+          uid: initialValues!.entityUid,
+          dsl,
+          params: cleanParams,
+          returns: cleanReturns.length > 0 ? cleanReturns : undefined,
+          description: description || undefined,
+        });
+      } else {
+        if (!name.trim() || !kindUid || !dsl.trim()) return;
+        await defineMutation.mutateAsync({
+          name: name.trim(),
+          kindUid,
+          params: cleanParams,
+          dsl,
+          returns: cleanReturns.length > 0 ? cleanReturns : undefined,
+          description: description || undefined,
+          isStatic: wiringType === 'static',
+        });
+      }
+      onSuccess();
+    } catch (err: any) {
+      const msg =
+        err?.response?.data?.message ?? err?.message ?? 'Operation failed';
+      setError(msg);
+    }
+  };
+
+  const updateParam = (idx: number, field: keyof ParamDef, value: any) => {
+    setParams((prev) => prev.map((p, i) => (i === idx ? { ...p, [field]: value } : p)));
+  };
+
+  const updateReturn = (idx: number, field: keyof MethodReturnEntry, value: string) => {
+    setReturns((prev) => prev.map((r, i) => (i === idx ? { ...r, [field]: value } : r)));
+  };
+
+  const canSubmit =
+    !isSystem &&
+    !isPending &&
+    (isEdit || (name.trim() && kindUid && dsl.trim()));
+
+  return (
+    <Box
+      component="form"
+      onSubmit={handleSubmit}
+      sx={{ display: 'flex', flexDirection: 'column', gap: 2, height: '100%', overflow: 'auto', p: 2 }}
+    >
+      {/* Header */}
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+        <Typography variant="h6" sx={{ fontSize: '1rem', fontWeight: 600 }}>
+          {isSystem ? 'View System Method' : isEdit ? 'Edit Method' : 'Create Method'}
+        </Typography>
+        {isSystem && (
+          <Chip
+            icon={<LockIcon sx={{ fontSize: '0.8rem' }} />}
+            label="System (read-only)"
+            size="small"
+            color="warning"
+            sx={{ height: 22, fontSize: '0.7rem' }}
+          />
+        )}
+      </Box>
+
+      {/* Name */}
+      <TextField
+        label="Method Name"
+        size="small"
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        disabled={isEdit || isSystem}
+        required={!isEdit}
+        fullWidth
+      />
+
+      {/* Target Kind */}
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+        <TextField
+          label="Target Kind"
+          size="small"
+          value={kindName ? `${kindName} (${kindUid})` : kindUid ? String(kindUid) : ''}
+          disabled
+          fullWidth
+          InputProps={{
+            endAdornment: !isEdit && !isSystem && (
+              <IconButton size="small" onClick={() => setKindPickerOpen(true)}>
+                <SearchIcon sx={{ fontSize: '1rem' }} />
+              </IconButton>
+            ),
+          }}
+        />
+      </Box>
+
+      {/* Wiring Type */}
+      <FormControl disabled={isEdit || isSystem} size="small">
+        <FormLabel sx={{ fontSize: '0.8rem' }}>Wiring Type</FormLabel>
+        <RadioGroup
+          row
+          value={wiringType}
+          onChange={(e) => setWiringType(e.target.value as 'instance' | 'static')}
+        >
+          <FormControlLabel
+            value="instance"
+            control={<Radio size="small" />}
+            label={<Typography sx={{ fontSize: '0.8rem' }}>Instance (2069)</Typography>}
+          />
+          <FormControlLabel
+            value="static"
+            control={<Radio size="small" />}
+            label={<Typography sx={{ fontSize: '0.8rem' }}>Static (1727)</Typography>}
+          />
+        </RadioGroup>
+      </FormControl>
+
+      {/* Description */}
+      <TextField
+        label="Description"
+        size="small"
+        multiline
+        minRows={2}
+        maxRows={4}
+        value={description}
+        onChange={(e) => setDescription(e.target.value)}
+        disabled={isSystem}
+        fullWidth
+      />
+
+      {/* DSL Editor */}
+      <Box>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mb: 0.5 }}>
+          <Typography sx={{ fontSize: '0.8rem', fontWeight: 600 }}>
+            DSL Body
+          </Typography>
+          <IconButton size="small" onClick={() => setDslHelpOpen(true)} title="DSL Reference">
+            <HelpIcon sx={{ fontSize: '0.9rem', color: 'rgba(255,255,255,0.4)' }} />
+          </IconButton>
+        </Box>
+        <Box
+          sx={{
+            border: '1px solid rgba(255,255,255,0.15)',
+            borderRadius: 1,
+            overflow: 'hidden',
+            opacity: isSystem ? 0.7 : 1,
+          }}
+        >
+          <CodeMirror
+            value={dsl}
+            onChange={(val) => setDsl(val)}
+            extensions={[javascript()]}
+            editable={!isSystem}
+            theme="dark"
+            minHeight="150px"
+            maxHeight="400px"
+            basicSetup={{
+              lineNumbers: true,
+              foldGutter: false,
+              highlightActiveLine: !isSystem,
+            }}
+          />
+        </Box>
+      </Box>
+
+      {/* Parameters */}
+      <Box>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
+          <Typography sx={{ fontSize: '0.8rem', fontWeight: 600 }}>Parameters</Typography>
+          {!isSystem && (
+            <IconButton
+              size="small"
+              onClick={() => setParams((prev) => [...prev, emptyParam()])}
+            >
+              <AddIcon sx={{ fontSize: '0.9rem' }} />
+            </IconButton>
+          )}
+        </Box>
+        <TableContainer sx={{ backgroundColor: 'rgba(0,0,0,0.15)', borderRadius: 1 }}>
+          <Table size="small">
+            <TableHead>
+              <TableRow>
+                <TableCell sx={{ fontSize: '0.7rem', fontWeight: 600, py: 0.5 }}>Name</TableCell>
+                <TableCell sx={{ fontSize: '0.7rem', fontWeight: 600, py: 0.5 }}>Type</TableCell>
+                <TableCell sx={{ fontSize: '0.7rem', fontWeight: 600, py: 0.5 }}>Required</TableCell>
+                <TableCell sx={{ fontSize: '0.7rem', fontWeight: 600, py: 0.5 }}>Description</TableCell>
+                {!isSystem && (
+                  <TableCell sx={{ fontSize: '0.7rem', fontWeight: 600, py: 0.5, width: 40 }} />
+                )}
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {params.map((p, i) => (
+                <TableRow key={i}>
+                  <TableCell sx={{ py: 0.5 }}>
+                    <TextField
+                      size="small"
+                      value={p.name}
+                      onChange={(e) => updateParam(i, 'name', e.target.value)}
+                      disabled={isSystem}
+                      variant="standard"
+                      inputProps={{ style: { fontSize: '0.75rem' } }}
+                    />
+                  </TableCell>
+                  <TableCell sx={{ py: 0.5 }}>
+                    <TextField
+                      size="small"
+                      value={p.type}
+                      onChange={(e) => updateParam(i, 'type', e.target.value)}
+                      disabled={isSystem}
+                      variant="standard"
+                      inputProps={{ style: { fontSize: '0.75rem' } }}
+                    />
+                  </TableCell>
+                  <TableCell sx={{ py: 0.5 }}>
+                    <Checkbox
+                      size="small"
+                      checked={p.required}
+                      onChange={(e) => updateParam(i, 'required', e.target.checked)}
+                      disabled={isSystem}
+                    />
+                  </TableCell>
+                  <TableCell sx={{ py: 0.5 }}>
+                    <TextField
+                      size="small"
+                      value={p.description ?? ''}
+                      onChange={(e) => updateParam(i, 'description', e.target.value)}
+                      disabled={isSystem}
+                      variant="standard"
+                      inputProps={{ style: { fontSize: '0.75rem' } }}
+                    />
+                  </TableCell>
+                  {!isSystem && (
+                    <TableCell sx={{ py: 0.5 }}>
+                      <IconButton
+                        size="small"
+                        onClick={() => setParams((prev) => prev.filter((_, j) => j !== i))}
+                      >
+                        <DeleteIcon sx={{ fontSize: '0.8rem' }} />
+                      </IconButton>
+                    </TableCell>
+                  )}
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </TableContainer>
+      </Box>
+
+      {/* Returns */}
+      <Box>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
+          <Typography sx={{ fontSize: '0.8rem', fontWeight: 600 }}>Returns</Typography>
+          {!isSystem && (
+            <IconButton
+              size="small"
+              onClick={() => setReturns((prev) => [...prev, emptyReturn()])}
+            >
+              <AddIcon sx={{ fontSize: '0.9rem' }} />
+            </IconButton>
+          )}
+        </Box>
+        {returns.length > 0 && (
+          <TableContainer sx={{ backgroundColor: 'rgba(0,0,0,0.15)', borderRadius: 1 }}>
+            <Table size="small">
+              <TableHead>
+                <TableRow>
+                  <TableCell sx={{ fontSize: '0.7rem', fontWeight: 600, py: 0.5 }}>Key</TableCell>
+                  <TableCell sx={{ fontSize: '0.7rem', fontWeight: 600, py: 0.5 }}>Description</TableCell>
+                  {!isSystem && (
+                    <TableCell sx={{ fontSize: '0.7rem', fontWeight: 600, py: 0.5, width: 40 }} />
+                  )}
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {returns.map((r, i) => (
+                  <TableRow key={i}>
+                    <TableCell sx={{ py: 0.5 }}>
+                      <TextField
+                        size="small"
+                        value={r.key}
+                        onChange={(e) => updateReturn(i, 'key', e.target.value)}
+                        disabled={isSystem}
+                        variant="standard"
+                        inputProps={{ style: { fontSize: '0.75rem' } }}
+                      />
+                    </TableCell>
+                    <TableCell sx={{ py: 0.5 }}>
+                      <TextField
+                        size="small"
+                        value={r.description ?? ''}
+                        onChange={(e) => updateReturn(i, 'description', e.target.value)}
+                        disabled={isSystem}
+                        variant="standard"
+                        inputProps={{ style: { fontSize: '0.75rem' } }}
+                      />
+                    </TableCell>
+                    {!isSystem && (
+                      <TableCell sx={{ py: 0.5 }}>
+                        <IconButton
+                          size="small"
+                          onClick={() => setReturns((prev) => prev.filter((_, j) => j !== i))}
+                        >
+                          <DeleteIcon sx={{ fontSize: '0.8rem' }} />
+                        </IconButton>
+                      </TableCell>
+                    )}
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </TableContainer>
+        )}
+        {returns.length === 0 && (
+          <Typography sx={{ fontSize: '0.75rem', color: 'rgba(255,255,255,0.4)', fontStyle: 'italic' }}>
+            No return values defined
+          </Typography>
+        )}
+      </Box>
+
+      {/* Error */}
+      {error && (
+        <Alert severity="error" sx={{ fontSize: '0.8rem' }}>
+          {error}
+        </Alert>
+      )}
+
+      {/* Actions */}
+      {!isSystem && (
+        <Box sx={{ display: 'flex', gap: 1, pt: 1 }}>
+          <Button
+            type="submit"
+            variant="contained"
+            size="small"
+            disabled={!canSubmit}
+            startIcon={isPending ? <CircularProgress size={14} /> : <SaveIcon />}
+            sx={{ textTransform: 'none' }}
+          >
+            {isPending ? 'Saving...' : isEdit ? 'Update' : 'Create'}
+          </Button>
+          <Button
+            variant="text"
+            size="small"
+            onClick={onCancel}
+            sx={{ textTransform: 'none', color: 'rgba(255,255,255,0.5)' }}
+          >
+            Cancel
+          </Button>
+        </Box>
+      )}
+
+      <KindPickerDialog
+        open={kindPickerOpen}
+        onClose={() => setKindPickerOpen(false)}
+        onSelect={(uid, selectedName) => {
+          setKindUid(uid);
+          setKindName(selectedName);
+        }}
+        title="Select Target Kind"
+      />
+
+      <DslReferenceDialog open={dslHelpOpen} onClose={() => setDslHelpOpen(false)} />
+    </Box>
+  );
+};

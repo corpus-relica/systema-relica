@@ -41,6 +41,36 @@ export const MethodInfoSchema = z.object({
 
 export type MethodInfo = z.infer<typeof MethodInfoSchema>;
 
+/**
+ * Full method definition record for the workspace listing.
+ * Extends MethodInfo with entity UID, kind context, and system flag.
+ */
+export const MethodDefinitionRecordSchema = z.object({
+  entityUid: z.number(),
+  name: z.string(),
+  kindUid: z.number(),
+  kindName: z.string(),
+  wiringType: z.enum(['instance', 'static']),
+  params: z.array(ParamDefSchema),
+  returns: z.array(MethodReturnEntrySchema).optional(),
+  description: z.string().optional(),
+  dsl: z.string(),
+  isSystem: z.boolean(),
+});
+
+export type MethodDefinitionRecord = z.infer<typeof MethodDefinitionRecordSchema>;
+
+/**
+ * Dry-run result — facts that would be created/deleted without committing.
+ */
+export const DryRunResultSchema = z.object({
+  wouldCreate: z.array(z.record(z.string(), z.unknown())),
+  wouldDelete: z.array(z.record(z.string(), z.unknown())),
+  returnMap: z.record(z.string(), z.unknown()).optional(),
+});
+
+export type DryRunResult = z.infer<typeof DryRunResultSchema>;
+
 // =====================================================
 // METHOD INVOKE CONTRACT
 // =====================================================
@@ -211,11 +241,13 @@ export type RemoveMethodDefinitionResponse = z.infer<typeof RemoveMethodDefiniti
 export const MethodActions = {
   INVOKE: 'method:invoke',
   LIST: 'method:list',
+  LIST_ALL: 'method:list-all',
   RESOLVE: 'method:resolve',
   DEFINE: 'method:define',
   UPDATE_DEFINITION: 'method:update-definition',
   REMOVE_DEFINITION: 'method:remove-definition',
   GET_DEF_KIND_UID: 'method:get-def-kind-uid',
+  DRY_RUN: 'method:dry-run',
 } as const;
 
 export type MethodActionType = typeof MethodActions[keyof typeof MethodActions];
@@ -227,10 +259,12 @@ export type MethodActionType = typeof MethodActions[keyof typeof MethodActions];
 export const MethodEvents = {
   INVOKED: 'method:invoked',
   LISTED: 'method:listed',
+  LISTED_ALL: 'method:listed-all',
   RESOLVED: 'method:resolved',
   DEFINED: 'method:defined',
   UPDATED: 'method:updated',
   REMOVED: 'method:removed',
+  DRY_RUN_COMPLETE: 'method:dry-run-complete',
   ERROR: 'method:error',
 } as const;
 

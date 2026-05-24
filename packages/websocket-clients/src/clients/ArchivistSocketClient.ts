@@ -674,6 +674,23 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     return this.sendRequestMessage(MethodActions.LIST, payload);
   }
 
+  async dryRunInvokeMethod(
+    entityUid: number,
+    methodName: string,
+    params: Record<string, unknown>,
+    visibleCollections: number[],
+    defaultCollectionId?: number | null,
+    collectionUid?: number,
+    dsl?: string,
+  ): Promise<any> {
+    const payload = { entityUid, methodName, params, visibleCollections, defaultCollectionId, collectionUid, dsl };
+    return this.sendRequestMessage(MethodActions.DRY_RUN, payload);
+  }
+
+  async listAllMethods(): Promise<any> {
+    return this.sendRequestMessage(MethodActions.LIST_ALL, {});
+  }
+
   async resolveMethod(
     entityUid: number,
     methodName: string,

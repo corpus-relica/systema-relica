@@ -33,6 +33,29 @@ import { AuthenticatedRequest } from "../shared/middleware/auth.middleware";
 export class MethodController {
   constructor(private readonly methodService: MethodService) {}
 
+  @Get("all")
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: "List all method definitions in the graph",
+  })
+  @ApiResponse({
+    status: 200,
+    description: "All method definitions returned successfully",
+  })
+  @ApiResponse({ status: 401, description: "Unauthorized" })
+  async listAllMethods() {
+    try {
+      const methods = await this.methodService.listAllMethods();
+      return { success: true, data: { methods } };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      throw new HttpException(
+        { statusCode: HttpStatus.UNPROCESSABLE_ENTITY, message },
+        HttpStatus.UNPROCESSABLE_ENTITY,
+      );
+    }
+  }
+
   @Get("list/:uid")
   @ApiBearerAuth()
   @ApiOperation({
@@ -89,6 +112,54 @@ export class MethodController {
         defaultCollectionId,
         body.collectionUid,
       );
+    } catch (error) {
+      if (error instanceof HttpException) throw error;
+      const message = error instanceof Error ? error.message : String(error);
+      throw new HttpException(
+        {
+          statusCode: HttpStatus.UNPROCESSABLE_ENTITY,
+          message,
+          entityUid: body.entityUid,
+          methodName: body.methodName,
+        },
+        HttpStatus.UNPROCESSABLE_ENTITY,
+      );
+    }
+  }
+
+  @Post("dry-run")
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary:
+      "Dry-run a method invocation — execute and return results without persisting",
+  })
+  @ApiBody({ type: InvokeMethodDto })
+  @ApiResponse({
+    status: 200,
+    description: "Dry-run results returned (no facts persisted)",
+  })
+  @ApiResponse({
+    status: 422,
+    description: "Method invocation failed during dry-run",
+  })
+  @UseInterceptors(CollectionScopeInterceptor)
+  async dryRunMethod(
+    @User() user: AuthenticatedRequest["user"],
+    @Body() body: InvokeMethodDto,
+  ) {
+    const visibleCollections = user?.visibleCollections || [];
+    const defaultCollectionId = user?.defaultCollectionId ?? null;
+    try {
+      const result = await this.methodService.dryRunInvokeMethod(
+        body.entityUid,
+        body.methodName,
+        body.params ?? {},
+        visibleCollections,
+        defaultCollectionId,
+        body.collectionUid,
+        (body as any).dsl,
+      );
+      return { success: true, data: result };
     } catch (error) {
       if (error instanceof HttpException) throw error;
       const message = error instanceof Error ? error.message : String(error);
