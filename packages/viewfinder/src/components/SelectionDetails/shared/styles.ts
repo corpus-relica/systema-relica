@@ -116,6 +116,15 @@ export const componentStyles = {
   },
 } as const;
 
+export const panelTabSx = {
+  borderBottom: 1,
+  borderColor: 'divider',
+  minHeight: 36,
+  px: 1,
+  '.MuiTab-root': { color: 'text.secondary', minHeight: 36, py: 0.5, fontSize: '0.75rem' },
+  '.Mui-selected': { color: 'text.primary' },
+} as const;
+
 export const statusColors = {
   loading: '#FFC107',
   success: '#4CAF50',

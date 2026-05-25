@@ -48,8 +48,8 @@ export const FactPanel: React.FC = () => {
   const navigate = useNavigate();
 
   // Get selected fact UID from selection state
-  const [selectedEdges] = useStore("selectedEdges", []);
-  const [selectedEdge] = useStore("selectedEdge");
+  const [selectedEdges, setSelectedEdges] = useStore("selectedEdges", []);
+  const [selectedEdge, setSelectedEdge] = useStore("selectedEdge");
 
   // Use the single selected edge (priority: selectedEdge > selectedEdges[0])
   const factUid = selectedEdge || selectedEdges[0] || null;
@@ -73,11 +73,9 @@ export const FactPanel: React.FC = () => {
   // Local state for editing modes
   const [editingDefinition, setEditingDefinition] = useState(false);
 
-  // Handle panel close
   const handleClose = () => {
-    // Clear selection - will trigger panel route to NONE
-    // Note: This would typically interact with the graph component
-    console.log("Close fact panel");
+    setSelectedEdge(null);
+    setSelectedEdges([]);
   };
 
   // Handle entity navigation

@@ -9,6 +9,7 @@ import Tabs from "@mui/material/Tabs";
 import Tab from "@mui/material/Tab";
 import Typography from "@mui/material/Typography";
 import IconButton from "@mui/material/IconButton";
+import Chip from "@mui/material/Chip";
 import { FileCopy as CopyAllIcon } from "@mui/icons-material";
 
 import Table from "@mui/material/Table";
@@ -28,6 +29,7 @@ import {
   MethodDefinitionDisplay,
   MethodsPanel,
 } from "../shared";
+import { panelTabSx } from "../shared/styles";
 import {
   useEntityDefinitiveFactCollection,
 } from "../hooks/useCollections";
@@ -41,13 +43,6 @@ import IndividualAspectDetails from "./Aspect.js";
 // import RoleKindDetails from "./Role.js"
 import IndividualRelationDetails from "./Relation.js";
 import IndividualOccurrenceDetails from "./Occurrence.js";
-
-const tabSx = {
-  borderBottom: '1px solid rgba(255,255,255,0.12)',
-  minHeight: 36,
-  '.MuiTab-root': { color: 'rgba(255,255,255,0.7)', minHeight: 36, py: 0.5, fontSize: '0.75rem' },
-  '.Mui-selected': { color: 'white' },
-};
 
 const IndividualDetails: React.FC = () => {
   const [selectedNode, setSelectedNode] = useStore("selectedNode");
@@ -252,11 +247,13 @@ const IndividualDetails: React.FC = () => {
           <CopyAllIcon fontSize="small" />
         </IconButton>,
       ]}
+      noPadding
     >
-      <Tabs value={activeTab} onChange={(_, v) => setActiveTab(v)} sx={tabSx}>
+      <Tabs value={activeTab} onChange={(_, v) => setActiveTab(v)} sx={panelTabSx}>
         <Tab label="Overview" />
         <Tab label="Methods" />
         <Tab label="Facts" />
+        <Tab label="Collections" />
       </Tabs>
 
       {/* Overview Tab */}
@@ -275,7 +272,7 @@ const IndividualDetails: React.FC = () => {
               editable={false}
             />
             {definitiveFactCollection?.fact_uid && (
-              <Typography variant="caption" sx={{ color: 'rgba(255, 255, 255, 0.6)', mt: 0.5 }}>
+              <Typography variant="caption" sx={{ color: 'text.secondary', mt: 0.5 }}>
                 From definitive fact #{definitiveFactCollection.fact_uid}
               </Typography>
             )}
@@ -336,19 +333,15 @@ const IndividualDetails: React.FC = () => {
       {activeTab === 2 && (
         <Box sx={{ p: 2 }}>
           {facts && facts.length > 0 ? (
-            <TableContainer sx={{ maxHeight: 400, backgroundColor: 'rgba(0,0,0,0.2)', borderRadius: 1 }}>
+            <TableContainer sx={{ maxHeight: 400, backgroundColor: 'background.default', borderRadius: 1 }}>
               <Table size="small" stickyHeader>
                 <TableHead>
                   <TableRow>
-                    <TableCell sx={{ fontWeight: 600, fontSize: '0.65rem', color: 'rgba(255,255,255,0.7)', backgroundColor: 'rgba(0,0,0,0.3)', borderColor: 'rgba(255,255,255,0.1)', py: 0.5 }}>
-                      LH Object
-                    </TableCell>
-                    <TableCell sx={{ fontWeight: 600, fontSize: '0.65rem', color: 'rgba(255,255,255,0.7)', backgroundColor: 'rgba(0,0,0,0.3)', borderColor: 'rgba(255,255,255,0.1)', py: 0.5 }}>
-                      Relation
-                    </TableCell>
-                    <TableCell sx={{ fontWeight: 600, fontSize: '0.65rem', color: 'rgba(255,255,255,0.7)', backgroundColor: 'rgba(0,0,0,0.3)', borderColor: 'rgba(255,255,255,0.1)', py: 0.5 }}>
-                      RH Object
-                    </TableCell>
+                    {['LH Object', 'Relation', 'RH Object'].map((label) => (
+                      <TableCell key={label} sx={{ fontWeight: 600, fontSize: '0.65rem', color: 'text.secondary', backgroundColor: 'background.default', borderColor: 'divider', py: 0.5 }}>
+                        {label}
+                      </TableCell>
+                    ))}
                   </TableRow>
                 </TableHead>
                 <TableBody>
@@ -356,17 +349,17 @@ const IndividualDetails: React.FC = () => {
                     <TableRow
                       key={index}
                       sx={{
-                        backgroundColor: index % 2 === 0 ? 'rgba(255,255,255,0.03)' : 'transparent',
-                        '&:hover': { backgroundColor: 'rgba(255,255,255,0.06)' },
+                        backgroundColor: index % 2 === 0 ? 'action.hover' : 'transparent',
+                        '&:hover': { backgroundColor: 'action.selected' },
                       }}
                     >
-                      <TableCell sx={{ color: 'rgba(255,255,255,0.85)', fontSize: '0.65rem', py: 0.5, borderColor: 'rgba(255,255,255,0.05)' }}>
+                      <TableCell sx={{ color: 'text.primary', fontSize: '0.65rem', py: 0.5, borderColor: 'divider' }}>
                         {fact.lh_object_name}
                       </TableCell>
-                      <TableCell sx={{ color: 'rgba(255,255,255,0.6)', fontSize: '0.65rem', py: 0.5, borderColor: 'rgba(255,255,255,0.05)' }}>
+                      <TableCell sx={{ color: 'text.secondary', fontSize: '0.65rem', py: 0.5, borderColor: 'divider' }}>
                         {fact.rel_type_name}
                       </TableCell>
-                      <TableCell sx={{ color: 'rgba(255,255,255,0.85)', fontSize: '0.65rem', py: 0.5, borderColor: 'rgba(255,255,255,0.05)' }}>
+                      <TableCell sx={{ color: 'text.primary', fontSize: '0.65rem', py: 0.5, borderColor: 'divider' }}>
                         {fact.rh_object_name}
                       </TableCell>
                     </TableRow>
@@ -381,13 +374,50 @@ const IndividualDetails: React.FC = () => {
           )}
         </Box>
       )}
+
+      {/* Collections Tab */}
+      {activeTab === 3 && (
+        <Box sx={{ p: 2 }}>
+          {(() => {
+            const collectionMap = new Map<number, { name: string; count: number }>();
+            if (facts) {
+              facts.forEach((f: any) => {
+                if (f.collection_uid) {
+                  const existing = collectionMap.get(f.collection_uid);
+                  if (existing) {
+                    existing.count++;
+                  } else {
+                    collectionMap.set(f.collection_uid, {
+                      name: f.collection_name || `Collection ${f.collection_uid}`,
+                      count: 1,
+                    });
+                  }
+                }
+              });
+            }
+            const collections = Array.from(collectionMap.entries());
+            if (collections.length === 0) {
+              return (
+                <Typography variant="body2" sx={{ fontStyle: "italic", opacity: 0.5, fontSize: '0.75rem' }}>
+                  No collections found.
+                </Typography>
+              );
+            }
+            return (
+              <Stack spacing={1}>
+                {collections.map(([uid, { name, count }]) => (
+                  <Box key={uid} sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', px: 1, py: 0.5, borderRadius: 1, '&:hover': { backgroundColor: 'action.hover' } }}>
+                    <Typography variant="body2" sx={{ fontSize: '0.75rem' }}>{name}</Typography>
+                    <Chip label={`${count} facts`} size="small" sx={{ fontSize: '0.6rem', height: 20 }} />
+                  </Box>
+                ))}
+              </Stack>
+            );
+          })()}
+        </Box>
+      )}
     </PanelChrome>
   );
-
-  // return (
-  //   <Grid container xs={12} direction="row">
-  //   </Grid>
-  // );
 };
 
 export default IndividualDetails;

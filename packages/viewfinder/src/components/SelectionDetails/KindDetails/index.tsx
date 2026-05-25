@@ -13,6 +13,7 @@ import Tab from "@mui/material/Tab";
 import { CopyAll as CopyAllIcon } from "@mui/icons-material";
 import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
+import Chip from "@mui/material/Chip";
 
 import Table from "@mui/material/Table";
 import TableBody from "@mui/material/TableBody";
@@ -31,6 +32,7 @@ import {
   ValidationIndicator,
   MethodsPanel,
 } from "../shared";
+import { panelTabSx } from "../shared/styles";
 import { useEntityDefinitiveFactCollection } from "../hooks/useCollections";
 import { useEntityFacts } from "../hooks/useEntityFacts";
 
@@ -45,14 +47,6 @@ import AspectKindDetails from "./Aspect.js";
 import RoleKindDetails from "./Role.js";
 import RelationKindDetails from "./Relation.js";
 import OccurrenceKindDetails from "./Occurrence.js";
-
-const tabSx = {
-  borderBottom: 1,
-  borderColor: 'divider',
-  minHeight: 36,
-  '.MuiTab-root': { color: 'text.secondary', minHeight: 36, py: 0.5, fontSize: '0.75rem' },
-  '.Mui-selected': { color: 'text.primary' },
-};
 
 const KindDetails: React.FC = () => {
   const [selectedNode, setSelectedNode] = useStore("selectedNode");
@@ -331,11 +325,13 @@ const KindDetails: React.FC = () => {
           <CopyAllIcon fontSize="small" />
         </IconButton>,
       ]}
+      noPadding
     >
-      <Tabs value={activeTab} onChange={(_, v) => setActiveTab(v)} sx={tabSx}>
+      <Tabs value={activeTab} onChange={(_, v) => setActiveTab(v)} sx={panelTabSx}>
         <Tab label="Overview" />
         <Tab label="Methods" />
         <Tab label="Facts" />
+        <Tab label="Collections" />
       </Tabs>
 
       {/* Overview Tab */}
@@ -503,6 +499,48 @@ const KindDetails: React.FC = () => {
               No facts available.
             </Typography>
           )}
+        </Box>
+      )}
+
+      {/* Collections Tab */}
+      {activeTab === 3 && (
+        <Box sx={{ p: 2 }}>
+          {(() => {
+            const collectionMap = new Map<number, { name: string; count: number }>();
+            if (facts) {
+              facts.forEach((f: any) => {
+                if (f.collection_uid) {
+                  const existing = collectionMap.get(f.collection_uid);
+                  if (existing) {
+                    existing.count++;
+                  } else {
+                    collectionMap.set(f.collection_uid, {
+                      name: f.collection_name || `Collection ${f.collection_uid}`,
+                      count: 1,
+                    });
+                  }
+                }
+              });
+            }
+            const collections = Array.from(collectionMap.entries());
+            if (collections.length === 0) {
+              return (
+                <Typography variant="body2" sx={{ fontStyle: "italic", opacity: 0.5, fontSize: '0.75rem' }}>
+                  No collections found.
+                </Typography>
+              );
+            }
+            return (
+              <Stack spacing={1}>
+                {collections.map(([uid, { name, count }]) => (
+                  <Box key={uid} sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', px: 1, py: 0.5, borderRadius: 1, '&:hover': { backgroundColor: 'action.hover' } }}>
+                    <Typography variant="body2" sx={{ fontSize: '0.75rem' }}>{name}</Typography>
+                    <Chip label={`${count} facts`} size="small" sx={{ fontSize: '0.6rem', height: 20 }} />
+                  </Box>
+                ))}
+              </Stack>
+            );
+          })()}
         </Box>
       )}
     </PanelChrome>

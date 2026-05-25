@@ -1,12 +1,17 @@
-import React from "react";
+import React, { useRef, useCallback } from "react";
 import Box from "@mui/material/Box";
+import IconButton from "@mui/material/IconButton";
 import { useTheme } from "@mui/material/styles";
+import {
+  ChevronLeft as CollapseIcon,
+  ChevronRight as ExpandIcon,
+} from "@mui/icons-material";
 
-// Import your components here
 import GraphContextMenu from "../components/GraphContextMenu";
 import GraphLegend from "../components/GraphLegend";
 import GraphView from "@relica/3d-graph-ui";
 import SelectionDetails from "../components/SelectionDetails";
+import { BORDER_SUBTLE } from "../tokens";
 
 const GraphAndSelectionLayout = ({
   open,
@@ -28,8 +33,45 @@ const GraphAndSelectionLayout = ({
   selectedEdge,
   paletteMap,
   setSearchUIOpen,
+  panelCollapsed,
+  onPanelToggle,
+  panelWidth,
+  onPanelResize,
+  panelMin,
+  panelMax,
 }) => {
   const theme = useTheme();
+  const isDragging = useRef(false);
+  const dragStart = useRef({ x: 0, width: 0 });
+
+  const handleDragStart = useCallback(
+    (e: React.MouseEvent) => {
+      e.preventDefault();
+      isDragging.current = true;
+      dragStart.current = { x: e.clientX, width: panelWidth };
+
+      const onMove = (ev: MouseEvent) => {
+        if (!isDragging.current) return;
+        const delta = dragStart.current.x - ev.clientX;
+        const next = Math.max(panelMin, Math.min(panelMax, dragStart.current.width + delta));
+        onPanelResize(next);
+      };
+
+      const onUp = () => {
+        isDragging.current = false;
+        document.removeEventListener("mousemove", onMove);
+        document.removeEventListener("mouseup", onUp);
+        document.body.style.cursor = "";
+        document.body.style.userSelect = "";
+      };
+
+      document.body.style.cursor = "col-resize";
+      document.body.style.userSelect = "none";
+      document.addEventListener("mousemove", onMove);
+      document.addEventListener("mouseup", onUp);
+    },
+    [panelWidth, panelMin, panelMax, onPanelResize]
+  );
 
   return (
     <Box
@@ -37,17 +79,17 @@ const GraphAndSelectionLayout = ({
         display: "flex",
         width: "100%",
         height: "100%",
-        overflow: "hidden", // Prevent scrolling on the main container
+        overflow: "hidden",
       }}
     >
-      {/* Graph View Container */}
+      {/* Graph View */}
       <Box
         sx={{
           display: "flex",
           flexDirection: "column",
           flex: 1,
           backgroundColor: theme.palette.background.default,
-          overflow: "hidden", // Prevent scrolling in the graph view
+          overflow: "hidden",
         }}
       >
         <GraphContextMenu
@@ -91,36 +133,71 @@ const GraphAndSelectionLayout = ({
         </Box>
       </Box>
 
-      {/* Selection Details Container */}
-      <Box
-        sx={{
-          display: "flex",
-          flexDirection: "column",
-          width: "384px",
-          backgroundColor: "background.paper",
-          overflow: "hidden", // Hide overflow on the container
-        }}
-      >
+      {/* Panel */}
+      {panelCollapsed ? (
         <Box
           sx={{
-            flexGrow: 1,
-            overflowY: "auto", // Enable vertical scrolling
-            "&::-webkit-scrollbar": {
-              width: "0.4em",
-            },
-            "&::-webkit-scrollbar-track": {
-              boxShadow: "inset 0 0 6px rgba(0,0,0,0.00)",
-              webkitBoxShadow: "inset 0 0 6px rgba(0,0,0,0.00)",
-            },
-            "&::-webkit-scrollbar-thumb": {
-              backgroundColor: "rgba(0,0,0,.1)",
-              outline: "1px solid slategrey",
-            },
+            width: 48,
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            pt: 1,
+            borderLeft: `1px solid ${BORDER_SUBTLE}`,
+            backgroundColor: "background.paper",
           }}
         >
-          <SelectionDetails />
+          <IconButton size="small" onClick={onPanelToggle} sx={{ color: "text.secondary" }}>
+            <CollapseIcon fontSize="small" />
+          </IconButton>
         </Box>
-      </Box>
+      ) : (
+        <Box
+          sx={{
+            position: "relative",
+            display: "flex",
+            flexDirection: "column",
+            width: `${panelWidth}px`,
+            backgroundColor: "background.paper",
+            overflow: "hidden",
+          }}
+        >
+          {/* Drag handle */}
+          <Box
+            onMouseDown={handleDragStart}
+            sx={{
+              position: "absolute",
+              left: 0,
+              top: 0,
+              bottom: 0,
+              width: 4,
+              cursor: "col-resize",
+              zIndex: 10,
+              "&:hover": { backgroundColor: "primary.main", opacity: 0.4 },
+            }}
+          />
+
+          {/* Collapse toggle pinned at top-right */}
+          <Box sx={{ position: "absolute", top: 8, right: 8, zIndex: 5 }}>
+            <IconButton size="small" onClick={onPanelToggle} sx={{ color: "text.secondary" }}>
+              <ExpandIcon fontSize="small" />
+            </IconButton>
+          </Box>
+
+          <Box
+            sx={{
+              flexGrow: 1,
+              overflowY: "auto",
+              "&::-webkit-scrollbar": { width: "0.4em" },
+              "&::-webkit-scrollbar-thumb": {
+                backgroundColor: "rgba(255,255,255,0.1)",
+                borderRadius: 4,
+              },
+            }}
+          >
+            <SelectionDetails />
+          </Box>
+        </Box>
+      )}
     </Box>
   );
 };
