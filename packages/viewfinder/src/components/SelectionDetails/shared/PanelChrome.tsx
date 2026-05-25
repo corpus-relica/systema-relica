@@ -3,6 +3,7 @@ import { Box, Typography, IconButton, Stack } from '@mui/material';
 import { Close as CloseIcon } from '@mui/icons-material';
 import { PanelChromeProps } from './types';
 import { panelStyles } from './styles';
+import { HOVER_HIGHLIGHT } from '../../../tokens';
 
 /**
  * PanelChrome provides consistent header, layout, and action patterns for all selection detail panels.
@@ -56,7 +57,7 @@ export const PanelChrome: React.FC<PanelChromeProps> = ({
                 sx={{ 
                   color: 'white',
                   '&:hover': {
-                    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+                    backgroundColor: HOVER_HIGHLIGHT,
                   },
                 }}
               >

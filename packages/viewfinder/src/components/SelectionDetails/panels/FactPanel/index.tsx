@@ -335,7 +335,7 @@ export const FactPanel: React.FC = () => {
           {isUpdating && (
             <Typography
               variant="caption"
-              sx={{ color: "rgba(255, 255, 255, 0.6)", mt: 0.5, display: "block" }}
+              sx={{ color: "text.secondary", mt: 0.5, display: "block" }}
             >
               Updating collection...
             </Typography>
@@ -359,13 +359,10 @@ export const FactPanel: React.FC = () => {
                 variant="outlined"
                 startIcon={<CodeIcon sx={{ fontSize: '0.8rem' }} />}
                 onClick={() => navigate(`/methods?entityUid=${typedFact.lh_object_uid}`)}
+                color="info"
                 sx={{
                   mt: 1,
                   fontSize: '0.7rem',
-                  textTransform: 'none',
-                  borderColor: 'rgba(144,202,249,0.3)',
-                  color: '#90CAF9',
-                  '&:hover': { borderColor: '#90CAF9', backgroundColor: 'rgba(144,202,249,0.08)' },
                 }}
               >
                 Edit in Workspace

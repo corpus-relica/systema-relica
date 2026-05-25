@@ -39,6 +39,12 @@ import type {
 import { useDefineMethod, useUpdateMethod } from './hooks';
 import { KindPickerDialog } from '../../components/KindPickerDialog';
 import { DslReferenceDialog } from './DslReferenceDialog';
+import {
+  BORDER_MEDIUM,
+  SURFACE_TABLE_ROW,
+  TEXT_DISABLED,
+  TEXT_MUTED,
+} from '../../tokens';
 
 export interface MethodAuthorFormProps {
   initialValues?: MethodDefinitionRecord;
@@ -240,12 +246,12 @@ export const MethodAuthorForm: React.FC<MethodAuthorFormProps> = ({
             DSL Body
           </Typography>
           <IconButton size="small" onClick={() => setDslHelpOpen(true)} title="DSL Reference">
-            <HelpIcon sx={{ fontSize: '0.9rem', color: 'rgba(255,255,255,0.4)' }} />
+            <HelpIcon sx={{ fontSize: '0.9rem', color: TEXT_DISABLED }} />
           </IconButton>
         </Box>
         <Box
           sx={{
-            border: '1px solid rgba(255,255,255,0.15)',
+            border: `1px solid ${BORDER_MEDIUM}`,
             borderRadius: 1,
             overflow: 'hidden',
             opacity: isSystem ? 0.7 : 1,
@@ -281,7 +287,7 @@ export const MethodAuthorForm: React.FC<MethodAuthorFormProps> = ({
             </IconButton>
           )}
         </Box>
-        <TableContainer sx={{ backgroundColor: 'rgba(0,0,0,0.15)', borderRadius: 1 }}>
+        <TableContainer sx={{ backgroundColor: SURFACE_TABLE_ROW, borderRadius: 1 }}>
           <Table size="small">
             <TableHead>
               <TableRow>
@@ -366,7 +372,7 @@ export const MethodAuthorForm: React.FC<MethodAuthorFormProps> = ({
           )}
         </Box>
         {returns.length > 0 && (
-          <TableContainer sx={{ backgroundColor: 'rgba(0,0,0,0.15)', borderRadius: 1 }}>
+          <TableContainer sx={{ backgroundColor: SURFACE_TABLE_ROW, borderRadius: 1 }}>
             <Table size="small">
               <TableHead>
                 <TableRow>
@@ -417,7 +423,7 @@ export const MethodAuthorForm: React.FC<MethodAuthorFormProps> = ({
           </TableContainer>
         )}
         {returns.length === 0 && (
-          <Typography sx={{ fontSize: '0.75rem', color: 'rgba(255,255,255,0.4)', fontStyle: 'italic' }}>
+          <Typography sx={{ fontSize: '0.75rem', color: TEXT_DISABLED, fontStyle: 'italic' }}>
             No return values defined
           </Typography>
         )}
@@ -447,7 +453,7 @@ export const MethodAuthorForm: React.FC<MethodAuthorFormProps> = ({
             variant="text"
             size="small"
             onClick={onCancel}
-            sx={{ textTransform: 'none', color: 'rgba(255,255,255,0.5)' }}
+            sx={{ textTransform: 'none', color: TEXT_MUTED }}
           >
             Cancel
           </Button>

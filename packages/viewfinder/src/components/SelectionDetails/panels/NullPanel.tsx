@@ -1,30 +1,35 @@
 import React from 'react';
+import { Box, Typography } from '@mui/material';
+import { TouchApp as TouchAppIcon } from '@mui/icons-material';
 import { PanelChrome } from '../shared';
+import { TEXT_PLACEHOLDER } from '../../../tokens';
 
 interface NullPanelProps {
   message?: string;
 }
 
-/**
- * NullPanel - shown when there's no selection or incompatible selection
- * Graceful handling without errors
- */
-export const NullPanel: React.FC<NullPanelProps> = ({ 
-  message = "No selection" 
+export const NullPanel: React.FC<NullPanelProps> = ({
+  message = "Select an entity or fact in the graph to view details",
 }) => {
   return (
-    <PanelChrome 
+    <PanelChrome
       title="Selection Details"
       subtitle="Nothing selected"
     >
-      <div style={{ 
-        textAlign: 'center', 
-        color: '#666', 
-        padding: '2rem',
-        fontStyle: 'italic'
+      <Box sx={{
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 1.5,
+        py: 6,
+        color: TEXT_PLACEHOLDER,
       }}>
-        {message}
-      </div>
+        <TouchAppIcon sx={{ fontSize: '2.5rem', opacity: 0.4 }} />
+        <Typography variant="body2" sx={{ fontStyle: 'italic', textAlign: 'center', px: 2 }}>
+          {message}
+        </Typography>
+      </Box>
     </PanelChrome>
   );
 };

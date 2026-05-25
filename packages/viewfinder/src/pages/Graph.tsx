@@ -222,9 +222,33 @@ const Graph = observer(() => {
       >
         <Box
           sx={{
-            bgcolor: "#515151",
-            border: "2px solid #000",
+            bgcolor: "background.paper",
+            color: "text.primary",
+            border: 1,
+            borderColor: "divider",
             p: 2,
+            // Force dark styling on fact-search-ui's bundled MUI components
+            '& .MuiOutlinedInput-root': {
+              color: 'text.primary',
+              '& fieldset': { borderColor: 'divider' },
+              '&:hover fieldset': { borderColor: 'text.secondary' },
+              '& input': { color: 'inherit' },
+            },
+            '& .MuiInputLabel-root': { color: 'text.secondary' },
+            '& .MuiInputBase-input': { color: 'text.primary' },
+            '& .MuiSelect-select': { color: 'text.primary' },
+            '& .MuiSelect-icon': { color: 'text.secondary' },
+            '& .MuiButton-root': { color: 'text.primary' },
+            '& .MuiTypography-root': { color: 'inherit' },
+            '& .MuiIconButton-root': { color: 'text.secondary' },
+            '& .MuiToggleButton-root': {
+              color: 'text.secondary',
+              borderColor: 'divider',
+              '&.Mui-selected': { color: 'text.primary', bgcolor: 'action.selected' },
+            },
+            '& .MuiTab-root': { color: 'text.secondary' },
+            '& .MuiTabs-indicator': { bgcolor: 'primary.main' },
+            '& .MuiChip-root': { color: 'text.primary' },
           }}
         >
           <XXX

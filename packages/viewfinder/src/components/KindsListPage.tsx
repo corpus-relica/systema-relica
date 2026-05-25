@@ -35,16 +35,14 @@ export const KindsListPage: React.FC = () => {
   }, []);
 
   return (
-    <div ref={containerRef} style={{ width: '100%', height: '100%' ,padding: '20px', boxSizing: 'border-box' }}>
+    <div ref={containerRef} style={{ width: '100%', height: '100%', padding: '20px', boxSizing: 'border-box' }}>
       <Title title="Kinds" />
-      <div style={{ 
+      <div style={{
         width: '100%',
         overflow: 'hidden',
         display: 'flex',
         flexDirection: 'column',
-        backgroundColor: 'white',
         borderRadius: '4px',
-        boxShadow: '0 1px 3px rgba(0,0,0,0.12), 0 1px 2px rgba(0,0,0,0.24)'
       }}>
         <KindsList height={containerHeight} />
       </div>

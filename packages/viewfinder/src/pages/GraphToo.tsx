@@ -97,7 +97,7 @@ const GraphAndSelectionLayout = ({
           display: "flex",
           flexDirection: "column",
           width: "384px",
-          backgroundColor: "#515151",
+          backgroundColor: "background.paper",
           overflow: "hidden", // Hide overflow on the container
         }}
       >

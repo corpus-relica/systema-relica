@@ -10,6 +10,16 @@ import {
   Chip,
 } from '@mui/material';
 import { Close as CloseIcon } from '@mui/icons-material';
+import {
+  SURFACE_CODE_BLOCK,
+  BORDER_SUBTLE,
+  BORDER_DEFAULT,
+  TEXT_SECONDARY,
+  TEXT_BODY,
+  STATUS_INFO,
+  ACCENT_KEYWORD,
+  ACCENT_KEYWORD_BG,
+} from '../../tokens';
 
 export interface DslReferenceDialogProps {
   open: boolean;
@@ -22,14 +32,14 @@ const Code: React.FC<{ children: React.ReactNode }> = ({ children }) => (
     sx={{
       m: 0,
       p: 1.5,
-      backgroundColor: 'rgba(0,0,0,0.3)',
+      backgroundColor: SURFACE_CODE_BLOCK,
       borderRadius: 1,
-      border: '1px solid rgba(255,255,255,0.06)',
+      border: `1px solid ${BORDER_SUBTLE}`,
       fontSize: '0.75rem',
       fontFamily: 'monospace',
       lineHeight: 1.6,
       overflowX: 'auto',
-      color: 'rgba(255,255,255,0.85)',
+      color: TEXT_BODY,
       whiteSpace: 'pre',
     }}
   >
@@ -44,8 +54,8 @@ const Kw: React.FC<{ children: React.ReactNode }> = ({ children }) => (
       fontSize: '0.8rem',
       fontFamily: 'monospace',
       fontWeight: 700,
-      color: '#CE93D8',
-      backgroundColor: 'rgba(206,147,216,0.08)',
+      color: ACCENT_KEYWORD,
+      backgroundColor: ACCENT_KEYWORD_BG,
       px: 0.5,
       borderRadius: 0.5,
     }}
@@ -56,7 +66,7 @@ const Kw: React.FC<{ children: React.ReactNode }> = ({ children }) => (
 
 const Section: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
   <Box sx={{ mb: 3 }}>
-    <Typography sx={{ fontSize: '1rem', fontWeight: 700, mb: 1, color: '#90CAF9' }}>
+    <Typography sx={{ fontSize: '1rem', fontWeight: 700, mb: 1, color: STATUS_INFO }}>
       {title}
     </Typography>
     {children}
@@ -73,7 +83,7 @@ const Sub: React.FC<{ title: string; children: React.ReactNode }> = ({ title, ch
 );
 
 const P: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <Typography sx={{ fontSize: '0.8rem', mb: 1, lineHeight: 1.6, color: 'rgba(255,255,255,0.75)' }}>
+  <Typography sx={{ fontSize: '0.8rem', mb: 1, lineHeight: 1.6, color: TEXT_SECONDARY }}>
     {children}
   </Typography>
 );
@@ -330,9 +340,9 @@ for_each $f in $factUids:
               width: '100%',
               borderCollapse: 'collapse',
               fontSize: '0.75rem',
-              '& th': { textAlign: 'left', py: 0.75, px: 1, borderBottom: '1px solid rgba(255,255,255,0.15)', color: 'rgba(255,255,255,0.7)', fontWeight: 600 },
-              '& td': { py: 0.5, px: 1, borderBottom: '1px solid rgba(255,255,255,0.05)', fontFamily: 'monospace' },
-              '& td:first-of-type': { color: '#CE93D8', fontWeight: 600 },
+              '& th': { textAlign: 'left', py: 0.75, px: 1, borderBottom: `1px solid ${BORDER_DEFAULT}`, color: TEXT_SECONDARY, fontWeight: 600 },
+              '& td': { py: 0.5, px: 1, borderBottom: `1px solid ${BORDER_SUBTLE}`, fontFamily: 'monospace' },
+              '& td:first-of-type': { color: ACCENT_KEYWORD, fontWeight: 600 },
             }}
           >
             <thead>

@@ -47,10 +47,11 @@ import RelationKindDetails from "./Relation.js";
 import OccurrenceKindDetails from "./Occurrence.js";
 
 const tabSx = {
-  borderBottom: '1px solid rgba(255,255,255,0.12)',
+  borderBottom: 1,
+  borderColor: 'divider',
   minHeight: 36,
-  '.MuiTab-root': { color: 'rgba(255,255,255,0.7)', minHeight: 36, py: 0.5, fontSize: '0.75rem' },
-  '.Mui-selected': { color: 'white' },
+  '.MuiTab-root': { color: 'text.secondary', minHeight: 36, py: 0.5, fontSize: '0.75rem' },
+  '.Mui-selected': { color: 'text.primary' },
 };
 
 const KindDetails: React.FC = () => {
@@ -364,7 +365,7 @@ const KindDetails: React.FC = () => {
             {definitiveFactCollection?.fact_uid && (
               <Typography
                 variant="caption"
-                sx={{ color: "rgba(255, 255, 255, 0.6)", mt: 0.5 }}
+                sx={{ color: "text.secondary", mt: 0.5 }}
               >
                 From definitive fact #{definitiveFactCollection.fact_uid}
               </Typography>
@@ -463,19 +464,15 @@ const KindDetails: React.FC = () => {
       {activeTab === 2 && (
         <Box sx={{ p: 2 }}>
           {facts && facts.length > 0 ? (
-            <TableContainer sx={{ maxHeight: 400, backgroundColor: 'rgba(0,0,0,0.2)', borderRadius: 1 }}>
+            <TableContainer sx={{ maxHeight: 400, backgroundColor: 'background.default', borderRadius: 1 }}>
               <Table size="small" stickyHeader>
                 <TableHead>
                   <TableRow>
-                    <TableCell sx={{ fontWeight: 600, fontSize: '0.65rem', color: 'rgba(255,255,255,0.7)', backgroundColor: 'rgba(0,0,0,0.3)', borderColor: 'rgba(255,255,255,0.1)', py: 0.5 }}>
-                      LH Object
-                    </TableCell>
-                    <TableCell sx={{ fontWeight: 600, fontSize: '0.65rem', color: 'rgba(255,255,255,0.7)', backgroundColor: 'rgba(0,0,0,0.3)', borderColor: 'rgba(255,255,255,0.1)', py: 0.5 }}>
-                      Relation
-                    </TableCell>
-                    <TableCell sx={{ fontWeight: 600, fontSize: '0.65rem', color: 'rgba(255,255,255,0.7)', backgroundColor: 'rgba(0,0,0,0.3)', borderColor: 'rgba(255,255,255,0.1)', py: 0.5 }}>
-                      RH Object
-                    </TableCell>
+                    {['LH Object', 'Relation', 'RH Object'].map((label) => (
+                      <TableCell key={label} sx={{ fontWeight: 600, fontSize: '0.65rem', color: 'text.secondary', backgroundColor: 'background.default', borderColor: 'divider', py: 0.5 }}>
+                        {label}
+                      </TableCell>
+                    ))}
                   </TableRow>
                 </TableHead>
                 <TableBody>
@@ -483,17 +480,17 @@ const KindDetails: React.FC = () => {
                     <TableRow
                       key={index}
                       sx={{
-                        backgroundColor: index % 2 === 0 ? 'rgba(255,255,255,0.03)' : 'transparent',
-                        '&:hover': { backgroundColor: 'rgba(255,255,255,0.06)' },
+                        backgroundColor: index % 2 === 0 ? 'action.hover' : 'transparent',
+                        '&:hover': { backgroundColor: 'action.selected' },
                       }}
                     >
-                      <TableCell sx={{ color: 'rgba(255,255,255,0.85)', fontSize: '0.65rem', py: 0.5, borderColor: 'rgba(255,255,255,0.05)' }}>
+                      <TableCell sx={{ color: 'text.primary', fontSize: '0.65rem', py: 0.5, borderColor: 'divider' }}>
                         {fact.lh_object_name}
                       </TableCell>
-                      <TableCell sx={{ color: 'rgba(255,255,255,0.6)', fontSize: '0.65rem', py: 0.5, borderColor: 'rgba(255,255,255,0.05)' }}>
+                      <TableCell sx={{ color: 'text.secondary', fontSize: '0.65rem', py: 0.5, borderColor: 'divider' }}>
                         {fact.rel_type_name}
                       </TableCell>
-                      <TableCell sx={{ color: 'rgba(255,255,255,0.85)', fontSize: '0.65rem', py: 0.5, borderColor: 'rgba(255,255,255,0.05)' }}>
+                      <TableCell sx={{ color: 'text.primary', fontSize: '0.65rem', py: 0.5, borderColor: 'divider' }}>
                         {fact.rh_object_name}
                       </TableCell>
                     </TableRow>

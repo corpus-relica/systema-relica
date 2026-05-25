@@ -53,7 +53,7 @@ const Chat = observer(({ messages, onSubmit }: ChatProps) => {
       <Box sx={{
         flex: 1,
         overflowY: 'auto',
-        bgcolor: '#515151',
+        bgcolor: 'background.paper',
         p: 2,
         borderRadius: 2,
         fontSize: { xs: '0.875rem', sm: '1rem' },

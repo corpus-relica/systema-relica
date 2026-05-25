@@ -3,6 +3,7 @@ import { Title } from 'react-admin';
 import { Box, Typography, CircularProgress } from '@mui/material';
 import { useSearchParams } from 'react-router-dom';
 import type { MethodDefinitionRecord, ParamDef } from '@relica/websocket-contracts';
+import { BORDER_SUBTLE, TEXT_PLACEHOLDER } from '../../tokens';
 import { useAllMethods } from './hooks';
 import { MethodList } from './MethodList';
 import { MethodAuthorForm } from './MethodAuthorForm';
@@ -69,7 +70,7 @@ const MethodWorkspace: React.FC = () => {
 
   if (isLoading) {
     return (
-      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: 'calc(100vh - 48px)' }}>
+      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: 'calc(100vh - 44px)' }}>
         <Title title="Methods" />
         <CircularProgress />
       </Box>
@@ -77,7 +78,7 @@ const MethodWorkspace: React.FC = () => {
   }
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', height: 'calc(100vh - 48px)', overflow: 'hidden' }}>
+    <Box sx={{ display: 'flex', flexDirection: 'column', height: 'calc(100vh - 44px)', overflow: 'hidden' }}>
       <Title title="Methods" />
 
       <Box sx={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
@@ -86,7 +87,7 @@ const MethodWorkspace: React.FC = () => {
           sx={{
             width: 320,
             minWidth: 260,
-            borderRight: '1px solid rgba(255,255,255,0.08)',
+            borderRight: `1px solid ${BORDER_SUBTLE}`,
             display: 'flex',
             flexDirection: 'column',
             overflow: 'hidden',
@@ -102,7 +103,7 @@ const MethodWorkspace: React.FC = () => {
         </Box>
 
         {/* Center: Form or empty state */}
-        <Box sx={{ flex: 1, overflow: 'hidden', borderRight: '1px solid rgba(255,255,255,0.08)' }}>
+        <Box sx={{ flex: 1, overflow: 'hidden', borderRight: `1px solid ${BORDER_SUBTLE}` }}>
           {mode === 'create' ? (
             <MethodAuthorForm
               onSuccess={handleSuccess}
@@ -119,7 +120,7 @@ const MethodWorkspace: React.FC = () => {
             />
           ) : (
             <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%' }}>
-              <Typography sx={{ color: 'rgba(255,255,255,0.3)', fontSize: '0.9rem' }}>
+              <Typography sx={{ color: TEXT_PLACEHOLDER, fontSize: '0.9rem' }}>
                 Select a method to edit, or create a new one
               </Typography>
             </Box>

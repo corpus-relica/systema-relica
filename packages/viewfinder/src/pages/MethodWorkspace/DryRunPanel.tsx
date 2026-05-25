@@ -17,6 +17,19 @@ import {
 import { PlayArrow as PlayArrowIcon } from '@mui/icons-material';
 import type { MethodDefinitionRecord, ParamDef } from '@relica/websocket-contracts';
 import { useDryRunMethod } from './hooks';
+import {
+  BORDER_SUBTLE,
+  SURFACE_TABLE_ROW,
+  TEXT_PLACEHOLDER,
+  TEXT_DISABLED,
+  TEXT_MUTED,
+  TEXT_SECONDARY,
+  STATUS_SUCCESS,
+  STATUS_SUCCESS_BG,
+  STATUS_ERROR,
+  STATUS_ERROR_BG,
+  STATUS_INFO,
+} from '../../tokens';
 
 export interface DryRunPanelProps {
   method: MethodDefinitionRecord | null;
@@ -46,7 +59,7 @@ export const DryRunPanel: React.FC<DryRunPanelProps> = ({ method, liveDsl, liveP
   if (!method) {
     return (
       <Box sx={{ p: 2, display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%' }}>
-        <Typography sx={{ color: 'rgba(255,255,255,0.3)', fontSize: '0.85rem' }}>
+        <Typography sx={{ color: TEXT_PLACEHOLDER, fontSize: '0.85rem' }}>
           Select a method to test
         </Typography>
       </Box>
@@ -88,11 +101,11 @@ export const DryRunPanel: React.FC<DryRunPanelProps> = ({ method, liveDsl, liveP
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden' }}>
-      <Box sx={{ p: 1.5, borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
+      <Box sx={{ p: 1.5, borderBottom: `1px solid ${BORDER_SUBTLE}` }}>
         <Typography sx={{ fontSize: '0.85rem', fontWeight: 600, mb: 0.5 }}>
           Dry Run: {method.name}
         </Typography>
-        <Typography sx={{ fontSize: '0.7rem', color: 'rgba(255,255,255,0.4)', mb: 1.5 }}>
+        <Typography sx={{ fontSize: '0.7rem', color: TEXT_DISABLED, mb: 1.5 }}>
           Execute without persisting — see what facts would be created.
         </Typography>
 
@@ -109,7 +122,7 @@ export const DryRunPanel: React.FC<DryRunPanelProps> = ({ method, liveDsl, liveP
                     <Chip
                       label="optional"
                       size="small"
-                      sx={{ height: 14, fontSize: '0.55rem', backgroundColor: 'rgba(255,255,255,0.08)', color: 'rgba(255,255,255,0.4)' }}
+                      sx={{ height: 14, fontSize: '0.55rem', backgroundColor: BORDER_SUBTLE, color: TEXT_DISABLED }}
                     />
                   )}
                 </Box>
@@ -155,7 +168,7 @@ export const DryRunPanel: React.FC<DryRunPanelProps> = ({ method, liveDsl, liveP
           onClick={handleRun}
           disabled={hasRequiredEmpty || dryRun.isPending}
           startIcon={dryRun.isPending ? <CircularProgress size={14} /> : <PlayArrowIcon />}
-          sx={{ textTransform: 'none', backgroundColor: '#1565C0', '&:hover': { backgroundColor: '#1976D2' } }}
+          color="primary"
         >
           {dryRun.isPending ? 'Running...' : 'Test'}
         </Button>
@@ -174,17 +187,17 @@ export const DryRunPanel: React.FC<DryRunPanelProps> = ({ method, liveDsl, liveP
             {/* Would-create facts */}
             <Box>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
-                <Typography sx={{ fontSize: '0.8rem', fontWeight: 600, color: '#81C784' }}>
+                <Typography sx={{ fontSize: '0.8rem', fontWeight: 600, color: STATUS_SUCCESS }}>
                   Would Create
                 </Typography>
                 <Chip
                   label={dryRun.data.wouldCreate.length}
                   size="small"
-                  sx={{ height: 18, fontSize: '0.6rem', backgroundColor: 'rgba(129,199,132,0.2)', color: '#81C784' }}
+                  sx={{ height: 18, fontSize: '0.6rem', backgroundColor: STATUS_SUCCESS_BG, color: STATUS_SUCCESS }}
                 />
               </Box>
               {dryRun.data.wouldCreate.length > 0 ? (
-                <TableContainer sx={{ backgroundColor: 'rgba(0,0,0,0.15)', borderRadius: 1 }}>
+                <TableContainer sx={{ backgroundColor: SURFACE_TABLE_ROW, borderRadius: 1 }}>
                   <Table size="small">
                     <TableHead>
                       <TableRow>
@@ -211,7 +224,7 @@ export const DryRunPanel: React.FC<DryRunPanelProps> = ({ method, liveDsl, liveP
                   </Table>
                 </TableContainer>
               ) : (
-                <Typography sx={{ fontSize: '0.7rem', color: 'rgba(255,255,255,0.3)', fontStyle: 'italic' }}>
+                <Typography sx={{ fontSize: '0.7rem', color: TEXT_PLACEHOLDER, fontStyle: 'italic' }}>
                   No facts would be created
                 </Typography>
               )}
@@ -221,16 +234,16 @@ export const DryRunPanel: React.FC<DryRunPanelProps> = ({ method, liveDsl, liveP
             {dryRun.data.wouldDelete.length > 0 && (
               <Box>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
-                  <Typography sx={{ fontSize: '0.8rem', fontWeight: 600, color: '#EF5350' }}>
+                  <Typography sx={{ fontSize: '0.8rem', fontWeight: 600, color: STATUS_ERROR }}>
                     Would Delete
                   </Typography>
                   <Chip
                     label={dryRun.data.wouldDelete.length}
                     size="small"
-                    sx={{ height: 18, fontSize: '0.6rem', backgroundColor: 'rgba(244,67,54,0.2)', color: '#EF5350' }}
+                    sx={{ height: 18, fontSize: '0.6rem', backgroundColor: STATUS_ERROR_BG, color: STATUS_ERROR }}
                   />
                 </Box>
-                <Typography sx={{ fontSize: '0.7rem', color: 'rgba(255,255,255,0.5)', fontFamily: 'monospace' }}>
+                <Typography sx={{ fontSize: '0.7rem', color: TEXT_MUTED, fontFamily: 'monospace' }}>
                   {dryRun.data.wouldDelete.map((f: any) => f.fact_uid).join(', ')}
                 </Typography>
               </Box>
@@ -239,10 +252,10 @@ export const DryRunPanel: React.FC<DryRunPanelProps> = ({ method, liveDsl, liveP
             {/* ReturnMap */}
             {dryRun.data.returnMap && Object.keys(dryRun.data.returnMap).length > 0 && (
               <Box>
-                <Typography sx={{ fontSize: '0.8rem', fontWeight: 600, color: '#90CAF9', mb: 0.5 }}>
+                <Typography sx={{ fontSize: '0.8rem', fontWeight: 600, color: STATUS_INFO, mb: 0.5 }}>
                   Return Map
                 </Typography>
-                <Box sx={{ fontFamily: 'monospace', fontSize: '0.7rem', color: 'rgba(255,255,255,0.7)' }}>
+                <Box sx={{ fontFamily: 'monospace', fontSize: '0.7rem', color: TEXT_SECONDARY }}>
                   <pre style={{ margin: 0, whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}>
                     {JSON.stringify(dryRun.data.returnMap, null, 2)}
                   </pre>

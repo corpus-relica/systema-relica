@@ -1,7 +1,12 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Layout, useRedirect, useStore } from "react-admin";
-import { Slide, IconButton } from "@mui/material";
+import { Box, Slide, IconButton, Typography } from "@mui/material";
 import { ExpandLess, ExpandMore, Chat as ChatIcon } from "@mui/icons-material";
+import {
+  SURFACE_OVERLAY_MEDIUM,
+  SURFACE_OVERLAY_HEAVY,
+  HOVER_HIGHLIGHT,
+} from "./tokens";
 import { observer } from "mobx-react";
 import { MyMenu } from "./MyMenu";
 import { MyAppBar } from "./MyAppBar";
@@ -291,86 +296,82 @@ export const MyLayout = observer((props: any) => {
 
   return (
     <Layout {...props} appBar={MyAppBar} menu={MyMenu}>
-      <div
-        style={{
-          position: "relative",
-          minHeight: "calc(100vh - 64px)",
-        }}
-      >
+      <Box sx={{ position: "relative", minHeight: "calc(100vh - 44px)" }}>
         {props.children}
         <Slide direction="up" in={replOpen} mountOnEnter unmountOnExit>
-          <div
-            style={{
+          <Box
+            sx={{
               position: "fixed",
               bottom: 0,
               left: 0,
               right: 0,
               height: replHeight,
-              backgroundColor: "rgba(0, 0, 0, 0.8)", // Semi-transparent background
-              backdropFilter: "blur(5px)", // Adds a blur effect to the background
-              display: "flex",
-              flexDirection: "column",
-              zIndex: 1300, // Ensure it's above other content
-            }}
-          >
-            <div
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                padding: "8px",
-                color: "white",
-              }}
-            >
-              <span>Lisp REPL</span>
-              <IconButton onClick={toggleRepl} color="inherit">
-                <ExpandMore />
-              </IconButton>
-            </div>
-            <div style={{ flexGrow: 1, overflow: "auto" }}>
-              <LispREPL />
-            </div>
-          </div>
-        </Slide>
-
-        {/* Chat Panel */}
-        <Slide direction="left" in={chatOpen} mountOnEnter unmountOnExit>
-          <div
-            style={{
-              position: "fixed",
-              top: 0,
-              right: 0,
-              bottom: 0,
-              width: "400px",
-              backgroundColor: "rgba(0, 0, 0, 0.9)",
+              backgroundColor: SURFACE_OVERLAY_MEDIUM,
               backdropFilter: "blur(5px)",
               display: "flex",
               flexDirection: "column",
               zIndex: 1300,
             }}
           >
-            <div
-              style={{
+            <Box
+              sx={{
                 display: "flex",
                 justifyContent: "space-between",
                 alignItems: "center",
-                padding: "8px 16px",
+                p: 1,
                 color: "white",
-                borderBottom: "1px solid rgba(255, 255, 255, 0.1)",
               }}
             >
-              <span>NOUS Chat</span>
+              <Typography variant="body2">Lisp REPL</Typography>
+              <IconButton onClick={toggleRepl} color="inherit">
+                <ExpandMore />
+              </IconButton>
+            </Box>
+            <Box sx={{ flexGrow: 1, overflow: "auto" }}>
+              <LispREPL />
+            </Box>
+          </Box>
+        </Slide>
+
+        {/* Chat Panel */}
+        <Slide direction="left" in={chatOpen} mountOnEnter unmountOnExit>
+          <Box
+            sx={{
+              position: "fixed",
+              top: 0,
+              right: 0,
+              bottom: 0,
+              width: 400,
+              backgroundColor: SURFACE_OVERLAY_HEAVY,
+              backdropFilter: "blur(5px)",
+              display: "flex",
+              flexDirection: "column",
+              zIndex: 1300,
+            }}
+          >
+            <Box
+              sx={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                px: 2,
+                py: 1,
+                color: "white",
+                borderBottom: `1px solid ${HOVER_HIGHLIGHT}`,
+              }}
+            >
+              <Typography variant="body2">NOUS Chat</Typography>
               <IconButton onClick={toggleChat} color="inherit">
                 <ExpandMore />
               </IconButton>
-            </div>
-            <div style={{ flexGrow: 1, overflow: "hidden", padding: "8px" }}>
+            </Box>
+            <Box sx={{ flexGrow: 1, overflow: "hidden", p: 1 }}>
               <Chat
                 messages={nousDataStore.messages}
                 onSubmit={sendChatMessage}
               />
-            </div>
-          </div>
+            </Box>
+          </Box>
         </Slide>
 
         <IconButton
@@ -411,7 +412,7 @@ export const MyLayout = observer((props: any) => {
         >
           <ChatIcon />
         </IconButton>
-      </div>
+      </Box>
     </Layout>
   );
 });
