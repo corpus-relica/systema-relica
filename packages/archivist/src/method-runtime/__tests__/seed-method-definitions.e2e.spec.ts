@@ -237,4 +237,108 @@ describe('Seed method definitions — E2E verification', () => {
     expect(fd.dsl).toContain('$involvementRelUid');
     expect(fd.dsl).not.toContain('$roleUid');
   });
+
+  // --- burger-world domain (#818) ---
+  // Soft-skips when the live DB predates the burger-world seed (no standalone
+  // reseed exists; delivery is via reseed or surgical patch).
+
+  const BURGER_METHODS = ['cook', 'assembleBurger', 'serve', 'eat'];
+
+  const burgerWorldSeeded = async (): Promise<boolean> => {
+    const probe = await pgPool.query(
+      `SELECT 1 FROM facts
+       WHERE rel_type_uid = 1225
+         AND rh_object_uid = $1
+         AND lh_object_name = 'cook'
+       LIMIT 1`,
+      [methodDefKindUid],
+    );
+    if (probe.rows.length === 0) {
+      console.warn('Skipping burger-world assertion: domain not present in live DB (#818)');
+      return false;
+    }
+    return true;
+  };
+
+  it('burger-world: all 4 domain methods exist with valid full_definition', async () => {
+    if (!servicesReady) return;
+    if (!(await burgerWorldSeeded())) return;
+
+    for (const name of BURGER_METHODS) {
+      const result = await pgPool.query(
+        `SELECT full_definition
+         FROM facts
+         WHERE rel_type_uid = 1225
+           AND rh_object_uid = $1
+           AND lh_object_name = $2`,
+        [methodDefKindUid, name],
+      );
+      expect(result.rows.length).toBe(1);
+
+      const fd = JSON.parse(result.rows[0].full_definition);
+      expect(fd).toHaveProperty('params');
+      expect(fd).toHaveProperty('returns');
+      expect(typeof fd.dsl).toBe('string');
+      expect(fd.dsl.length).toBeGreaterThan(0);
+      // domain methods, not system methods (#783)
+      expect(fd.system).toBeUndefined();
+    }
+  });
+
+  it('burger-world: methods are wired to their domain kinds via 2069', async () => {
+    if (!servicesReady) return;
+    if (!(await burgerWorldSeeded())) return;
+
+    const kindUidByName = async (name: string): Promise<number> => {
+      const result = await pgPool.query(
+        `SELECT lh_object_uid FROM facts
+         WHERE rel_type_uid = 1146 AND lh_object_name = $1`,
+        [name],
+      );
+      expect(result.rows.length).toBe(1);
+      return Number(result.rows[0].lh_object_uid);
+    };
+
+    const burgerPattyUid = await kindUidByName('burger patty');
+    const cheeseburgerUid = await kindUidByName('cheeseburger');
+
+    const wiredKindFor = async (methodName: string): Promise<number[]> => {
+      const entityResult = await pgPool.query(
+        `SELECT lh_object_uid FROM facts
+         WHERE rel_type_uid = 1225
+           AND rh_object_uid = $1
+           AND lh_object_name = $2`,
+        [methodDefKindUid, methodName],
+      );
+      const methodUid = Number(entityResult.rows[0].lh_object_uid);
+      const wiringResult = await pgPool.query(
+        `SELECT lh_object_uid FROM facts
+         WHERE rel_type_uid = $1 AND rh_object_uid = $2`,
+        [INSTANCE_METHOD_WIRING_REL_UID, methodUid],
+      );
+      return wiringResult.rows.map((r) => Number(r.lh_object_uid));
+    };
+
+    expect(await wiredKindFor('cook')).toEqual([burgerPattyUid]);
+    expect(await wiredKindFor('assembleBurger')).toEqual([cheeseburgerUid]);
+    expect(await wiredKindFor('serve')).toEqual([cheeseburgerUid]);
+    expect(await wiredKindFor('eat')).toEqual([cheeseburgerUid]);
+  });
+
+  it('burger-world: eat DSL preserves GEL negation terminal-state query', async () => {
+    if (!servicesReady) return;
+    if (!(await burgerWorldSeeded())) return;
+
+    const result = await pgPool.query(
+      `SELECT full_definition FROM facts
+       WHERE rel_type_uid = 1225
+         AND rh_object_uid = $1
+         AND lh_object_name = 'eat'`,
+      [methodDefKindUid],
+    );
+
+    const fd = JSON.parse(result.rows[0].full_definition);
+    expect(fd.dsl).toContain('!?1 > 1199 > ?');
+    expect(fd.dsl).toContain('guard: $activeState exists');
+  });
 });
