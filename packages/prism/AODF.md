@@ -92,6 +92,12 @@
   - Real-time status broadcasting to connected clients during setup
   - Health monitoring and system diagnostics capability
 
+## SEED LOADING (BatchService)
+- **Flow**: `processSeedDirectory()` -> `xlsToCsv()` per file (sorted order) -> CSV -> `loadEntitiesToPostgres`/facts loaders — src/batch/batch.service.ts
+- **Temp UIDs are FILE-LOCAL**: values below `PRISM_MAX_TEMP_UID` (1000) in UID columns (fact 1, lh 2, rh 15, rel 60, collection 50) are remapped to permanent UIDs; the temp->permanent mappings reset per file, so temp 600 in two files names two different entities (#790)
+- **Counters are CORPUS-WIDE**: one `nextFreeUid`/`nextFreeFactUid` pair (entity 1B-range, fact 2B-range) threads across all files in a seed run — allocations never overlap between files (#790)
+- **`@{N}` token syntax**: method-definition rows (rel 1225, rh_object_name "Relica method definition") may embed `@{N}` in their `full_definition` DSL; the loader substitutes the permanent UID allocated for temp N. Tokens may only reference temps introduced by EARLIER rows of the SAME file. Unknown token -> `TokenSubstitutionError` aborts the whole seed run. Non-method-definition rows are never scanned — prose definitions pass through byte-identical (#790)
+
 ## DATABASE MIGRATION (RLC-257)
 ### Feature Flag System
 - **DatabaseSelectorService**: Orchestrates database operations based on feature flags
