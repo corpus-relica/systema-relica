@@ -21,8 +21,8 @@ import { ResolvedResult } from '../../resolution/resolution.types';
  * End-to-end tests for subjectTo compound method (#732).
  *
  * Verifies:
- *   1. Default role: creates occurrence + wires 5644 involvement
- *   2. Explicit role: uses provided roleUid instead of default
+ *   1. Default involvement relation: creates occurrence + wires 5644 involvement
+ *   2. Explicit involvementRelUid: uses provided relation instead of default
  *   3. Returned UID is the new occurrence, classified under the given kind
  *
  * Requires running databases:
@@ -46,7 +46,7 @@ describe('subjectTo compound method — E2E (#732)', () => {
 
   const OCCURRENCE_UID = 193671;
   const PHYSICAL_OBJECT_UID = 730044;
-  const DEFAULT_SUBJECT_ROLE_UID = 5644;
+  const DEFAULT_INVOLVEMENT_REL_UID = 5644;
   const CLASSIFICATION_REL = 1225;
 
   let collectionUid: number;
@@ -264,7 +264,7 @@ describe('subjectTo compound method — E2E (#732)', () => {
     }
   }, 15000);
 
-  it('subjectTo with default role creates occurrence + 5644 involvement', async () => {
+  it('subjectTo with default involvement relation creates occurrence + 5644 involvement', async () => {
     if (!servicesReady) return;
 
     const poUid = await createIndividual(poKindUid, 'physical object', uniqueName('Car'));
@@ -299,21 +299,21 @@ describe('subjectTo compound method — E2E (#732)', () => {
     // Verify involvement fact: occurrence → 5644 → poUid
     const invRows = await queryFacts(
       'lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3',
-      [occUid, DEFAULT_SUBJECT_ROLE_UID, poUid],
+      [occUid, DEFAULT_INVOLVEMENT_REL_UID, poUid],
     );
     expect(invRows).toHaveLength(1);
   });
 
-  it('subjectTo with explicit roleUid uses provided relation', async () => {
+  it('subjectTo with explicit involvementRelUid uses provided relation', async () => {
     if (!servicesReady) return;
 
     const poUid = await createIndividual(poKindUid, 'physical object', uniqueName('Person'));
-    const customRoleUid = 4722; // has-as-input — any valid involvement subtype
+    const customInvolvementRelUid = 4722; // has-as-input — any valid involvement subtype
 
     const result: any = await runtime.invoke(
       poUid,
       'subjectTo',
-      { occurrenceKindUid, roleUid: customRoleUid },
+      { occurrenceKindUid, involvementRelUid: customInvolvementRelUid },
       [collectionUid],
     );
     const raw = unwrap(result);
@@ -325,17 +325,17 @@ describe('subjectTo compound method — E2E (#732)', () => {
     expect(occUid).toBeDefined();
     createdEntityUids.push(occUid);
 
-    // Verify involvement uses custom role, NOT the default 5644
+    // Verify involvement uses the custom relation, NOT the default 5644
     const customRows = await queryFacts(
       'lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3',
-      [occUid, customRoleUid, poUid],
+      [occUid, customInvolvementRelUid, poUid],
     );
     expect(customRows).toHaveLength(1);
 
-    // Verify no default-role fact was created
+    // Verify no default-involvement fact was created
     const defaultRows = await queryFacts(
       'lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3',
-      [occUid, DEFAULT_SUBJECT_ROLE_UID, poUid],
+      [occUid, DEFAULT_INVOLVEMENT_REL_UID, poUid],
     );
     expect(defaultRows).toHaveLength(0);
   });

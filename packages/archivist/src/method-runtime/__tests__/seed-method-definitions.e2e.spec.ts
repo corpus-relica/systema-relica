@@ -207,4 +207,34 @@ describe('Seed method definitions — E2E verification', () => {
     expect(fd.dsl.length).toBeGreaterThan(0);
     expect(fd.params.length).toBeGreaterThanOrEqual(1);
   });
+
+  it('subjectTo method has involvementRelUid param, not roleUid (#812)', async () => {
+    if (!servicesReady) return;
+
+    const result = await pgPool.query(
+      `SELECT full_definition
+       FROM facts
+       WHERE rel_type_uid = 1225
+         AND rh_object_uid = $1
+         AND lh_object_name = 'subjectTo'`,
+      [methodDefKindUid],
+    );
+
+    expect(result.rows.length).toBe(1);
+
+    const fd = JSON.parse(result.rows[0].full_definition);
+    const paramNames = fd.params.map((p: { name: string }) => p.name);
+    expect(paramNames).toContain('involvementRelUid');
+    expect(paramNames).not.toContain('roleUid');
+
+    // The param is an involvement relation kind, not a role — no "role" language
+    const involvementParam = fd.params.find(
+      (p: { name: string }) => p.name === 'involvementRelUid',
+    );
+    expect(involvementParam.description).not.toMatch(/role/i);
+
+    // DSL uses the renamed variable
+    expect(fd.dsl).toContain('$involvementRelUid');
+    expect(fd.dsl).not.toContain('$roleUid');
+  });
 });
