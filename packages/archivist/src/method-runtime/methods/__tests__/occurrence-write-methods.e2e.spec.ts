@@ -632,8 +632,8 @@ describe('Atomic occurrence write methods — E2E (#690)', () => {
     }, 30000);
   });
 
-  describe('trigger methods — trigger/initiation writes (#731)', () => {
-    it('isTriggeringOf creates a single 4604 fact', async () => {
+  describe('trigger methods — triggering relation writes (#731, #811)', () => {
+    it('isTriggeringOf creates a single 2026 fact', async () => {
       if (!servicesReady) return;
 
       const nameA = uniqueName('TrigA');
@@ -679,15 +679,15 @@ describe('Atomic occurrence write methods — E2E (#690)', () => {
       expect(trigRaw.createdFacts).toHaveLength(1);
       createdFactUids.push(...trigRaw.createdFacts);
 
-      // Verify: occA (LH) > 4604 > occB (RH)
+      // Verify: occA (LH, role-1 triggering) > 2026 > occB (RH, role-2 triggered)
       const rows = await queryFacts('fact_uid = $1', [trigRaw.createdFacts[0]]);
       expect(rows).toHaveLength(1);
       expect(Number(rows[0].lh_object_uid)).toBe(occA);
-      expect(Number(rows[0].rel_type_uid)).toBe(4604);
+      expect(Number(rows[0].rel_type_uid)).toBe(2026);
       expect(Number(rows[0].rh_object_uid)).toBe(occB);
     }, 30000);
 
-    it('isTriggeredBy creates a single 4603 fact', async () => {
+    it('isTriggeredBy creates a single 2026 fact (trigger=lh, self=rh)', async () => {
       if (!servicesReady) return;
 
       const nameA = uniqueName('TbA');
@@ -733,62 +733,8 @@ describe('Atomic occurrence write methods — E2E (#690)', () => {
       expect(trigRaw.createdFacts).toHaveLength(1);
       createdFactUids.push(...trigRaw.createdFacts);
 
-      // Verify: occB (LH) > 4603 > occA (RH)
+      // Verify: occA (LH, role-1 triggering) > 2026 > occB (RH, role-2 triggered)
       const rows = await queryFacts('fact_uid = $1', [trigRaw.createdFacts[0]]);
-      expect(rows).toHaveLength(1);
-      expect(Number(rows[0].lh_object_uid)).toBe(occB);
-      expect(Number(rows[0].rel_type_uid)).toBe(4603);
-      expect(Number(rows[0].rh_object_uid)).toBe(occA);
-    }, 30000);
-
-    it('isInitiating creates a single 2026 fact', async () => {
-      if (!servicesReady) return;
-
-      const nameA = uniqueName('InitA');
-      const nameB = uniqueName('InitB');
-
-      const resA: any = await runtime.invoke(
-        occurrenceKindUid,
-        'createOccurrence',
-        { name: nameA, kindUid: occurrenceKindUid },
-        [collectionUid],
-      );
-      const rawA = unwrap(resA);
-      const occA = Number(rawA.returnMap?.newEntity);
-      createdEntityUids.push(occA);
-      createdFactUids.push(...rawA.createdFacts);
-
-      const classA = await findClassificationFactByEntity(occA);
-      await redis.sadd(`rlc:entity:${occA}:facts`, String(classA.fact_uid));
-
-      const resB: any = await runtime.invoke(
-        occurrenceKindUid,
-        'createOccurrence',
-        { name: nameB, kindUid: occurrenceKindUid },
-        [collectionUid],
-      );
-      const rawB = unwrap(resB);
-      const occB = Number(rawB.returnMap?.newEntity);
-      createdEntityUids.push(occB);
-      createdFactUids.push(...rawB.createdFacts);
-
-      const classB = await findClassificationFactByEntity(occB);
-      await redis.sadd(`rlc:entity:${occB}:facts`, String(classB.fact_uid));
-
-      // occA.isInitiating(occB) → "A is initiating B"
-      const initRes: any = await runtime.invoke(
-        occA,
-        'isInitiating',
-        { targetUid: occB },
-        [collectionUid],
-      );
-      const initRaw = unwrap(initRes);
-
-      expect(initRaw.createdFacts).toHaveLength(1);
-      createdFactUids.push(...initRaw.createdFacts);
-
-      // Verify: occA (LH) > 2026 > occB (RH)
-      const rows = await queryFacts('fact_uid = $1', [initRaw.createdFacts[0]]);
       expect(rows).toHaveLength(1);
       expect(Number(rows[0].lh_object_uid)).toBe(occA);
       expect(Number(rows[0].rel_type_uid)).toBe(2026);
