@@ -1539,6 +1539,32 @@ export class PortalGateway extends BaseGateway {
     );
   }
 
+  @SubscribeMessage(FactActions.GET_ALL_RELATED)
+  async handleFactGetAllRelated(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const clientData = this.requireAuth(client);
+        const visibleCollections =
+          this.requireVisibleCollections(clientData);
+        this.logger.log("[Portal] GET_ALL_RELATED request", {
+          uid: payload.uid,
+        });
+
+        const result = await this.archivistClient.getAllRelated(
+          Number(payload.uid),
+          visibleCollections,
+        );
+
+        return result;
+      },
+      message,
+      client,
+    );
+  }
+
   @SubscribeMessage(FactActions.GET_QUALIFICATIONS)
   async handleGetQualifications(
     @ConnectedSocket() client: Socket,

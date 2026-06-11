@@ -129,11 +129,6 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     );
   }
 
-  async retrieveAllFacts(uid: number, visibleCollections: number[]): Promise<any> {
-    const payload = { uid, visibleCollections };
-    return this.sendRequestMessage(FactActions.GET_ALL_RELATED, payload);
-  }
-
   async getDefinitiveFacts(uid: number, visibleCollections: number[]): Promise<any> {
     const payload = { uid, visibleCollections };
     return this.sendRequestMessage(FactActions.GET_DEFINITIVE, payload);
