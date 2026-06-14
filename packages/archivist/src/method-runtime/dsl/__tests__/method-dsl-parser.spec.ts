@@ -1389,6 +1389,17 @@ return
       ).toThrow(/Invalid invoke arg/);
     });
 
+    it('should accept a bare numeric UID literal arg (resolved @{N} seed token — #790/#821)', () => {
+      const result = parseMethodDSL(`
+        invoke: addInvolvement($occ, objectUid=$personUid, involvementRelUid=1000001154)
+      `);
+      const step = result.steps[0] as DSLCallStep;
+      expect(step.args).toEqual({
+        objectUid: '$personUid',
+        involvementRelUid: '1000001154',
+      });
+    });
+
     it('should reject malformed invoke missing parentheses', () => {
       expect(() =>
         parseMethodDSL(`

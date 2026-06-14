@@ -18,7 +18,18 @@ import { ConceptService } from '../../concept/concept.service';
 import { TypeDetectorService } from '../resolution/type-detector';
 import { ResolvedResult } from '../resolution/resolution.types';
 
-describe('Cheeseburger two-pass — E2E (#784)', () => {
+/**
+ * Cheeseburger two-pass — E2E (#784, re-modeled #821)
+ *
+ * Burger-world re-modeled so roles are Gellish roles, not physical objects:
+ *   - cook/server/diner are roles ⊂ actor (5036)
+ *   - involvement relations ⊂ involvement in an occurrence (4767), occurrence-first,
+ *     each requires-role-2 (4733) = the player role (mirrors 5644). The player's role
+ *     is DERIVABLE from the relation definition — never classified on the individual.
+ *   - a person plays the role; the same person can be cook, server and diner.
+ *   - assembly is its own occurrence; states are cooked/assembled/eaten.
+ */
+describe('Cheeseburger two-pass — E2E (#784, re-modeled #821)', () => {
   let pgPool: Pool;
   let redis: Redis;
   let graphService: GraphServicePg;
@@ -33,6 +44,18 @@ describe('Cheeseburger two-pass — E2E (#784)', () => {
   const PHYSICAL_OBJECT_UID = 730044;
   const OCCURRENCE_UID = 193671;
   const STATE_UID = 790123;
+  const ACTOR_UID = 5036;            // role anchor for cook/server/diner
+  const INVOLVEMENT_UID = 4767;      // involvement in an occurrence
+  const REQ_ROLE2 = 4733;            // requires a role-2 as a
+  const CAN_PLAY = 4714;             // can have a role as a
+  const INPUT_REL = 4785;            // involvement as input
+  const OUTPUT_REL = 4786;           // involvement as output
+  const PARTICIPANT_REL = 5644;      // subjectTo default involvement
+  const PART_OF = 1190;
+  const IN_STATE = 5448;
+  const CAUSE_BEGIN = 4671;
+  const CAUSE_END = 4672;
+  const CHANGED_INTO = 1199;
 
   let collectionUid: number;
 
@@ -41,13 +64,22 @@ describe('Cheeseburger two-pass — E2E (#784)', () => {
   let cheeseKindUid: number;
   let bunKindUid: number;
   let cheeseburgerKindUid: number;
-  let chefKindUid: number;
+  let personKindUid: number;
 
-  let cookingStateKindUid: number;
+  let cookRoleUid: number;
+  let serverRoleUid: number;
+  let dinerRoleUid: number;
+
+  let invCookUid: number;
+  let invServerUid: number;
+  let invDinerUid: number;
+
+  let cookedStateKindUid: number;
   let assembledStateKindUid: number;
-  let servedStateKindUid: number;
+  let eatenStateKindUid: number;
 
   let cookingOccKindUid: number;
+  let assemblyOccKindUid: number;
   let servingOccKindUid: number;
   let eatingOccKindUid: number;
 
@@ -56,7 +88,7 @@ describe('Cheeseburger two-pass — E2E (#784)', () => {
   let cheeseUid: number;
   let bunUid: number;
   let cheeseburgerUid: number;
-  let chefUid: number;
+  let personUid: number; // Gordon — a person, NOT a "chef"
 
   // --- Tracking ---
   const createdEntityUids: number[] = [];
@@ -89,6 +121,21 @@ describe('Cheeseburger two-pass — E2E (#784)', () => {
     createdFactUids.push(factUid);
     createdEntityUids.push(kindUid);
     return kindUid;
+  };
+
+  // a plain fact (role requirement, capability, etc.) — not a specialization
+  const createFact = async (
+    lhUid: number, lhName: string, relUid: number, relName: string, rhUid: number, rhName: string,
+  ): Promise<number> => {
+    const factUid = uidService.reserveFactUID(1)[0];
+    await pgPool.query(
+      `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [factUid, lhUid, lhName, relUid, relName, rhUid, rhName, collectionUid],
+    );
+    await redis.sadd(`rlc:entity:${lhUid}:facts`, String(factUid));
+    createdFactUids.push(factUid);
+    return factUid;
   };
 
   const createIndividual = async (
@@ -208,61 +255,90 @@ describe('Cheeseburger two-pass — E2E (#784)', () => {
       authorService = new MethodAuthorService(registry, factService, uidService, graphService);
 
       // ========================================
-      // PASS 1: Create Cheeseburger World ontology
+      // PASS 1: Create the re-modeled Cheeseburger World ontology
       // ========================================
 
-      // Physical object kinds
+      // Physical object kinds (+ person — the player; NOT "chef")
       burgerPattyKindUid = await createKind(PHYSICAL_OBJECT_UID, 'physical object', uniqueName('BurgerPatty'));
       cheeseKindUid = await createKind(PHYSICAL_OBJECT_UID, 'physical object', uniqueName('Cheese'));
       bunKindUid = await createKind(PHYSICAL_OBJECT_UID, 'physical object', uniqueName('Bun'));
       cheeseburgerKindUid = await createKind(PHYSICAL_OBJECT_UID, 'physical object', uniqueName('Cheeseburger'));
-      chefKindUid = await createKind(PHYSICAL_OBJECT_UID, 'physical object', uniqueName('Chef'));
+      personKindUid = await createKind(PHYSICAL_OBJECT_UID, 'physical object', uniqueName('Person'));
+
+      // Roles ⊂ actor (5036)
+      cookRoleUid = await createKind(ACTOR_UID, 'actor', uniqueName('cook'));
+      serverRoleUid = await createKind(ACTOR_UID, 'actor', uniqueName('server'));
+      dinerRoleUid = await createKind(ACTOR_UID, 'actor', uniqueName('diner'));
+
+      // Involvement relations ⊂ 4767, occurrence-first: requires-role-2 = the player role
+      invCookUid = await createKind(INVOLVEMENT_UID, 'involvement in an occurrence', uniqueName('involvement as cook'));
+      invServerUid = await createKind(INVOLVEMENT_UID, 'involvement in an occurrence', uniqueName('involvement as server'));
+      invDinerUid = await createKind(INVOLVEMENT_UID, 'involvement in an occurrence', uniqueName('involvement as diner'));
+      await createFact(invCookUid, uniqueName('involvement as cook'), REQ_ROLE2, 'requires a role-2 as a', cookRoleUid, uniqueName('cook'));
+      await createFact(invServerUid, uniqueName('involvement as server'), REQ_ROLE2, 'requires a role-2 as a', serverRoleUid, uniqueName('server'));
+      await createFact(invDinerUid, uniqueName('involvement as diner'), REQ_ROLE2, 'requires a role-2 as a', dinerRoleUid, uniqueName('diner'));
+
+      // Player capability: a person can play cook/server/diner
+      await createFact(personKindUid, uniqueName('Person'), CAN_PLAY, 'can have a role as a', cookRoleUid, uniqueName('cook'));
+      await createFact(personKindUid, uniqueName('Person'), CAN_PLAY, 'can have a role as a', serverRoleUid, uniqueName('server'));
+      await createFact(personKindUid, uniqueName('Person'), CAN_PLAY, 'can have a role as a', dinerRoleUid, uniqueName('diner'));
 
       // State kinds
-      cookingStateKindUid = await createKind(STATE_UID, 'state', uniqueName('CookingState'));
-      assembledStateKindUid = await createKind(STATE_UID, 'state', uniqueName('AssembledState'));
-      servedStateKindUid = await createKind(STATE_UID, 'state', uniqueName('ServedState'));
+      cookedStateKindUid = await createKind(STATE_UID, 'state', uniqueName('Cooked'));
+      assembledStateKindUid = await createKind(STATE_UID, 'state', uniqueName('Assembled'));
+      eatenStateKindUid = await createKind(STATE_UID, 'state', uniqueName('Eaten'));
 
-      // Occurrence kinds
-      cookingOccKindUid = await createKind(OCCURRENCE_UID, 'occurrence', uniqueName('CookingOcc'));
-      servingOccKindUid = await createKind(OCCURRENCE_UID, 'occurrence', uniqueName('ServingOcc'));
-      eatingOccKindUid = await createKind(OCCURRENCE_UID, 'occurrence', uniqueName('EatingOcc'));
+      // Occurrence kinds (+ assembly)
+      cookingOccKindUid = await createKind(OCCURRENCE_UID, 'occurrence', uniqueName('BurgerCooking'));
+      assemblyOccKindUid = await createKind(OCCURRENCE_UID, 'occurrence', uniqueName('BurgerAssembly'));
+      servingOccKindUid = await createKind(OCCURRENCE_UID, 'occurrence', uniqueName('Serving'));
+      eatingOccKindUid = await createKind(OCCURRENCE_UID, 'occurrence', uniqueName('Eating'));
 
       // Populate lineage caches
       const poLineage = await cacheService.lineageOf(PHYSICAL_OBJECT_UID);
       const stateLineage = await cacheService.lineageOf(STATE_UID);
       const occLineage = await cacheService.lineageOf(OCCURRENCE_UID);
+      const actorLineage = await cacheService.lineageOf(ACTOR_UID);
+      const involvementLineage = await cacheService.lineageOf(INVOLVEMENT_UID);
 
-      if (poLineage.length === 0 || stateLineage.length === 0 || occLineage.length === 0) {
+      if ([poLineage, stateLineage, occLineage, actorLineage, involvementLineage].some((l) => l.length === 0)) {
         console.warn('Skipping E2E: lineage caches not populated.');
         return;
       }
 
-      for (const uid of [burgerPattyKindUid, cheeseKindUid, bunKindUid, cheeseburgerKindUid, chefKindUid]) {
+      for (const uid of [burgerPattyKindUid, cheeseKindUid, bunKindUid, cheeseburgerKindUid, personKindUid]) {
         await cacheService.addToEntityLineageCache(uid, [uid, ...poLineage]);
       }
-      for (const uid of [cookingStateKindUid, assembledStateKindUid, servedStateKindUid]) {
+      for (const uid of [cookRoleUid, serverRoleUid, dinerRoleUid]) {
+        await cacheService.addToEntityLineageCache(uid, [uid, ...actorLineage]);
+      }
+      for (const uid of [invCookUid, invServerUid, invDinerUid]) {
+        await cacheService.addToEntityLineageCache(uid, [uid, ...involvementLineage]);
+      }
+      for (const uid of [cookedStateKindUid, assembledStateKindUid, eatenStateKindUid]) {
         await cacheService.addToEntityLineageCache(uid, [uid, ...stateLineage]);
       }
-      for (const uid of [cookingOccKindUid, servingOccKindUid, eatingOccKindUid]) {
+      for (const uid of [cookingOccKindUid, assemblyOccKindUid, servingOccKindUid, eatingOccKindUid]) {
         await cacheService.addToEntityLineageCache(uid, [uid, ...occLineage]);
       }
 
-      // Define domain methods
+      // ----------------------------------------------------------------
+      // Domain methods — kind/relation refs are interpolated directly
+      // (the seed uses @{N} tokens for the same effect); only individuals
+      // + the person are runtime params. Mirrors the seeded signatures.
+      // ----------------------------------------------------------------
       const cookResult = await authorService.defineMethod(
         'cook',
         burgerPattyKindUid,
         [
-          { name: 'chefUid', type: 'uid', required: true },
-          { name: 'cookingOccKindUid', type: 'uid', required: true },
-          { name: 'cookingStateKindUid', type: 'uid', required: true },
+          { name: 'personUid', type: 'uid', required: true },
           { name: 'atMs', type: 'number', required: true },
         ],
         [
           'let $entityRef = $entityUid.$entityName',
-          'let { occurrence: $cookOcc } = invoke: subjectTo($entityRef, occurrenceKindUid=$cookingOccKindUid)',
-          'invoke: addParticipant($cookOcc, participantUid=$chefUid)',
-          'invoke: enterState($entityRef, stateKindUid=$cookingStateKindUid)',
+          `let { occurrence: $cookOcc } = invoke: subjectTo($entityRef, occurrenceKindUid=${cookingOccKindUid})`,
+          `invoke: addInvolvement($cookOcc, objectUid=$personUid, involvementRelUid=${invCookUid})`,
+          `invoke: enterState($entityRef, stateKindUid=${cookedStateKindUid})`,
           'invoke: anchorBegin($cookOcc, atMs=$atMs)',
           'return:',
           '  cookOcc: $cookOcc',
@@ -277,17 +353,24 @@ describe('Cheeseburger two-pass — E2E (#784)', () => {
           { name: 'pattyUid', type: 'uid', required: true },
           { name: 'cheeseUid', type: 'uid', required: true },
           { name: 'bunUid', type: 'uid', required: true },
-          { name: 'assembledStateKindUid', type: 'uid', required: true },
+          { name: 'personUid', type: 'uid', required: true },
         ],
         [
           'let $entityRef = $entityUid.$entityName',
           'let $pattyRef = $pattyUid.$pattyName',
           'let $cheeseRef = $cheeseUid.$cheeseName',
           'let $bunRef = $bunUid.$bunName',
+          `let { occurrence: $asmOcc } = invoke: subjectTo($entityRef, occurrenceKindUid=${assemblyOccKindUid}, involvementRelUid=${OUTPUT_REL})`,
+          `invoke: addInvolvement($asmOcc, objectUid=$personUid, involvementRelUid=${invCookUid})`,
+          `invoke: addInvolvement($asmOcc, objectUid=$pattyUid, involvementRelUid=${INPUT_REL})`,
+          `invoke: addInvolvement($asmOcc, objectUid=$cheeseUid, involvementRelUid=${INPUT_REL})`,
+          `invoke: addInvolvement($asmOcc, objectUid=$bunUid, involvementRelUid=${INPUT_REL})`,
           'invoke: makePartOf($pattyRef, wholeUid=$entityUid)',
           'invoke: makePartOf($cheeseRef, wholeUid=$entityUid)',
           'invoke: makePartOf($bunRef, wholeUid=$entityUid)',
-          'invoke: enterState($entityRef, stateKindUid=$assembledStateKindUid)',
+          `invoke: enterState($entityRef, stateKindUid=${assembledStateKindUid})`,
+          'return:',
+          '  asmOcc: $asmOcc',
         ].join('\n'),
       );
       createdMethodUids.push(assembleResult.methodEntityUid);
@@ -296,14 +379,12 @@ describe('Cheeseburger two-pass — E2E (#784)', () => {
         'serve',
         cheeseburgerKindUid,
         [
-          { name: 'chefUid', type: 'uid', required: true },
-          { name: 'servingOccKindUid', type: 'uid', required: true },
-          { name: 'servedStateKindUid', type: 'uid', required: true },
+          { name: 'personUid', type: 'uid', required: true },
         ],
         [
           'let $entityRef = $entityUid.$entityName',
-          'let { viaOccurrence: $servOcc } = invoke: transitionTo($entityRef, toStateKindUid=$servedStateKindUid, viaOccurrenceKindUid=$servingOccKindUid)',
-          'invoke: addParticipant($servOcc, participantUid=$chefUid)',
+          `let { occurrence: $servOcc } = invoke: subjectTo($entityRef, occurrenceKindUid=${servingOccKindUid})`,
+          `invoke: addInvolvement($servOcc, objectUid=$personUid, involvementRelUid=${invServerUid})`,
           'return:',
           '  servOcc: $servOcc',
         ].join('\n'),
@@ -314,18 +395,12 @@ describe('Cheeseburger two-pass — E2E (#784)', () => {
         'eat',
         cheeseburgerKindUid,
         [
-          { name: 'dinerUid', type: 'uid', required: true },
-          { name: 'eatingOccKindUid', type: 'uid', required: true },
+          { name: 'personUid', type: 'uid', required: true },
         ],
         [
           'let $entityRef = $entityUid.$entityName',
-          'let $terminalStates = query:',
-          '  $entityRef > 5448 > ?1',
-          '  !?1 > 1199 > ?',
-          'let $activeState = first($terminalStates)',
-          'guard: $activeState exists',
-          'let { viaOccurrence: $eatOcc } = invoke: endState($activeState, viaOccurrenceKindUid=$eatingOccKindUid)',
-          'invoke: addParticipant($eatOcc, participantUid=$dinerUid)',
+          `let { viaOccurrence: $eatOcc } = invoke: transitionTo($entityRef, toStateKindUid=${eatenStateKindUid}, viaOccurrenceKindUid=${eatingOccKindUid})`,
+          `invoke: addInvolvement($eatOcc, objectUid=$personUid, involvementRelUid=${invDinerUid})`,
           'return:',
           '  eatOcc: $eatOcc',
         ].join('\n'),
@@ -333,13 +408,13 @@ describe('Cheeseburger two-pass — E2E (#784)', () => {
       createdMethodUids.push(eatResult.methodEntityUid);
 
       // ========================================
-      // PASS 2 setup: Create individuals
+      // PASS 2 setup: Create individuals — Gordon is a PERSON, not a chef
       // ========================================
       pattyUid = await createIndividual(burgerPattyKindUid, uniqueName('BurgerPatty'), uniqueName('ThePatty'));
       cheeseUid = await createIndividual(cheeseKindUid, uniqueName('Cheese'), uniqueName('TheCheese'));
       bunUid = await createIndividual(bunKindUid, uniqueName('Bun'), uniqueName('TheBun'));
       cheeseburgerUid = await createIndividual(cheeseburgerKindUid, uniqueName('Cheeseburger'), uniqueName('TheCheeseburger'));
-      chefUid = await createIndividual(chefKindUid, uniqueName('Chef'), uniqueName('Gordon'));
+      personUid = await createIndividual(personKindUid, uniqueName('Person'), uniqueName('Gordon'));
 
       servicesReady = true;
     } catch (err) {
@@ -394,11 +469,11 @@ describe('Cheeseburger two-pass — E2E (#784)', () => {
   }, 30000);
 
   // ================================================================
-  // PASS 2: Scenario — domain methods only, no primitives or rel UIDs
+  // PASS 2: Scenario — domain methods only.
   // Tests run sequentially; shared entity state is intentional.
   // ================================================================
 
-  it('cook: patty enters cooking state with chef involvement and temporal anchor', async () => {
+  it('cook: patty enters cooked state; the person plays the cook role (derivable, not classified)', async () => {
     if (!servicesReady) return;
 
     const atMs = 1000000000000;
@@ -406,12 +481,7 @@ describe('Cheeseburger two-pass — E2E (#784)', () => {
     const result: any = await runtime.invoke(
       pattyUid,
       'cook',
-      {
-        chefUid,
-        cookingOccKindUid,
-        cookingStateKindUid,
-        atMs,
-      },
+      { personUid, atMs },
       [collectionUid],
     );
 
@@ -423,56 +493,64 @@ describe('Cheeseburger two-pass — E2E (#784)', () => {
     expect(cookOccUid).toBeDefined();
     createdEntityUids.push(cookOccUid);
 
-    // Temporal: cooking occurrence is classified under cookingOccKindUid
+    // cooking occurrence is classified under the cooking occ kind
     const occClassFacts = await queryFacts(
       'lh_object_uid = $1 AND rel_type_uid = 1225 AND rh_object_uid = $2',
       [cookOccUid, cookingOccKindUid],
     );
     expect(occClassFacts.length).toBe(1);
 
-    // Relational: patty is subject of cooking occurrence (5644)
+    // patty is subject of the cooking occurrence (subjectTo default 5644)
     const subjectFacts = await queryFacts(
-      'lh_object_uid = $1 AND rel_type_uid = 5644 AND rh_object_uid = $2',
-      [cookOccUid, pattyUid],
+      'lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3',
+      [cookOccUid, PARTICIPANT_REL, pattyUid],
     );
     expect(subjectFacts.length).toBe(1);
 
-    // Relational: chef is participant in cooking occurrence (5644)
-    const chefFacts = await queryFacts(
-      'lh_object_uid = $1 AND rel_type_uid = 5644 AND rh_object_uid = $2',
-      [cookOccUid, chefUid],
+    // the person plays the cook role: occurrence → involvement-as-cook → person
+    const cookInvFacts = await queryFacts(
+      'lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3',
+      [cookOccUid, invCookUid, personUid],
     );
-    expect(chefFacts.length).toBe(1);
+    expect(cookInvFacts.length).toBe(1);
 
-    // State: patty is in cooking state (5448)
+    // role is DERIVABLE from the relation definition: involvement-as-cook requires-role-2 = cook
+    const relDef = await queryFacts(
+      'lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3',
+      [invCookUid, REQ_ROLE2, cookRoleUid],
+    );
+    expect(relDef.length).toBe(1);
+
+    // and the person is NEVER classified as a cook (the whole point of the re-model)
+    const misclassified = await queryFacts(
+      'lh_object_uid = $1 AND rel_type_uid = 1225 AND rh_object_uid = $2',
+      [personUid, cookRoleUid],
+    );
+    expect(misclassified.length).toBe(0);
+
+    // patty is in the cooked state
     const stateFacts = await queryFacts(
-      'lh_object_uid = $1 AND rel_type_uid = 5448',
-      [pattyUid],
+      'lh_object_uid = $1 AND rel_type_uid = $2',
+      [pattyUid, IN_STATE],
     );
     expect(stateFacts.length).toBeGreaterThanOrEqual(1);
     const stateUid = Number(stateFacts[0].rh_object_uid);
     createdEntityUids.push(stateUid);
 
-    // State is classified under cookingStateKindUid
     const stateClassFacts = await queryFacts(
       'lh_object_uid = $1 AND rel_type_uid = 1225 AND rh_object_uid = $2',
-      [stateUid, cookingStateKindUid],
+      [stateUid, cookedStateKindUid],
     );
     expect(stateClassFacts.length).toBe(1);
   }, 30000);
 
-  it('assembleBurger: wires parts and enters assembled state', async () => {
+  it('assembleBurger: parts wired; burger is output, ingredients are inputs; enters assembled state', async () => {
     if (!servicesReady) return;
 
     const result: any = await runtime.invoke(
       cheeseburgerUid,
       'assembleBurger',
-      {
-        pattyUid,
-        cheeseUid,
-        bunUid,
-        assembledStateKindUid,
-      },
+      { pattyUid, cheeseUid, bunUid, personUid },
       [collectionUid],
     );
 
@@ -480,21 +558,43 @@ describe('Cheeseburger two-pass — E2E (#784)', () => {
     expect(raw.createdFacts.length).toBeGreaterThan(0);
     createdFactUids.push(...raw.createdFacts);
 
-    // Spatial: 3 part-of facts (1190) — each ingredient is part of cheeseburger
+    // 3 part-of facts (1190) — each ingredient is part of the cheeseburger
     const partFacts = await queryFacts(
-      'rel_type_uid = 1190 AND rh_object_uid = $1',
-      [cheeseburgerUid],
+      'rel_type_uid = $1 AND rh_object_uid = $2',
+      [PART_OF, cheeseburgerUid],
     );
     expect(partFacts.length).toBe(3);
-
     const partUids = partFacts.map((f: any) => Number(f.lh_object_uid)).sort();
-    const expectedParts = [pattyUid, cheeseUid, bunUid].sort();
-    expect(partUids).toEqual(expectedParts);
+    expect(partUids).toEqual([pattyUid, cheeseUid, bunUid].sort());
 
-    // State: cheeseburger is in assembled state
+    // the assembly occurrence: burger is OUTPUT, person is cook, ingredients are INPUTS
+    const outputFacts = await queryFacts(
+      'rel_type_uid = $1 AND rh_object_uid = $2',
+      [OUTPUT_REL, cheeseburgerUid],
+    );
+    expect(outputFacts.length).toBe(1);
+    const asmOccUid = Number(outputFacts[0].lh_object_uid);
+    createdEntityUids.push(asmOccUid);
+
+    // assembleBurger returns its occurrence (symmetric with cook/serve/eat)
+    expect(raw.returnMap?.asmOcc).toBe(asmOccUid);
+
+    const cookInvFacts = await queryFacts(
+      'lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3',
+      [asmOccUid, invCookUid, personUid],
+    );
+    expect(cookInvFacts.length).toBe(1);
+
+    const inputFacts = await queryFacts(
+      'lh_object_uid = $1 AND rel_type_uid = $2',
+      [asmOccUid, INPUT_REL],
+    );
+    expect(inputFacts.map((f: any) => Number(f.rh_object_uid)).sort()).toEqual([pattyUid, cheeseUid, bunUid].sort());
+
+    // cheeseburger is in the assembled state
     const stateFacts = await queryFacts(
-      'lh_object_uid = $1 AND rel_type_uid = 5448',
-      [cheeseburgerUid],
+      'lh_object_uid = $1 AND rel_type_uid = $2',
+      [cheeseburgerUid, IN_STATE],
     );
     expect(stateFacts.length).toBeGreaterThanOrEqual(1);
     const stateUid = Number(stateFacts[0].rh_object_uid);
@@ -507,17 +607,13 @@ describe('Cheeseburger two-pass — E2E (#784)', () => {
     expect(stateClassFacts.length).toBe(1);
   }, 30000);
 
-  it('serve: transitions cheeseburger from assembled to served with chef involvement', async () => {
+  it('serve: a serving occurrence with the person as server; no lifecycle state change', async () => {
     if (!servicesReady) return;
 
     const result: any = await runtime.invoke(
       cheeseburgerUid,
       'serve',
-      {
-        chefUid,
-        servingOccKindUid,
-        servedStateKindUid,
-      },
+      { personUid },
       [collectionUid],
     );
 
@@ -529,55 +625,42 @@ describe('Cheeseburger two-pass — E2E (#784)', () => {
     expect(servOccUid).toBeDefined();
     createdEntityUids.push(servOccUid);
 
-    // Causal: serving occurrence causes end of assembled state (4672)
-    const causeEndFacts = await queryFacts(
-      'lh_object_uid = $1 AND rel_type_uid = 4672',
-      [servOccUid],
-    );
-    expect(causeEndFacts.length).toBe(1);
-    const assembledStateUid = Number(causeEndFacts[0].rh_object_uid);
-
-    // Causal: serving occurrence causes begin of served state (4671)
-    const causeBeginFacts = await queryFacts(
-      'lh_object_uid = $1 AND rel_type_uid = 4671',
-      [servOccUid],
-    );
-    expect(causeBeginFacts.length).toBe(1);
-    const servedStateUid = Number(causeBeginFacts[0].rh_object_uid);
-    createdEntityUids.push(servedStateUid);
-
-    // State succession: assembled > 1199 > served
-    const successionFacts = await queryFacts(
-      'lh_object_uid = $1 AND rel_type_uid = 1199 AND rh_object_uid = $2',
-      [assembledStateUid, servedStateUid],
-    );
-    expect(successionFacts.length).toBe(1);
-
-    // Served state is classified under servedStateKindUid
-    const stateClassFacts = await queryFacts(
+    // serving occurrence is classified under the serving occ kind
+    const occClassFacts = await queryFacts(
       'lh_object_uid = $1 AND rel_type_uid = 1225 AND rh_object_uid = $2',
-      [servedStateUid, servedStateKindUid],
+      [servOccUid, servingOccKindUid],
     );
-    expect(stateClassFacts.length).toBe(1);
+    expect(occClassFacts.length).toBe(1);
 
-    // Relational: chef is participant in serving occurrence
-    const chefFacts = await queryFacts(
-      'lh_object_uid = $1 AND rel_type_uid = 5644 AND rh_object_uid = $2',
-      [servOccUid, chefUid],
+    // burger is subject of serving
+    const subjectFacts = await queryFacts(
+      'lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3',
+      [servOccUid, PARTICIPANT_REL, cheeseburgerUid],
     );
-    expect(chefFacts.length).toBe(1);
+    expect(subjectFacts.length).toBe(1);
+
+    // the person plays the server role
+    const serverInvFacts = await queryFacts(
+      'lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3',
+      [servOccUid, invServerUid, personUid],
+    );
+    expect(serverInvFacts.length).toBe(1);
+
+    // serving produces NO state transition — burger stays assembled (no served state)
+    const causeFacts = await queryFacts(
+      'lh_object_uid = $1 AND rel_type_uid IN ($2, $3)',
+      [servOccUid, CAUSE_BEGIN, CAUSE_END],
+    );
+    expect(causeFacts.length).toBe(0);
   }, 30000);
 
-  it('eat: ends served state via eating occurrence with diner involvement', async () => {
+  it('eat: transitions the burger assembled → eaten via an eating occurrence; person is diner; terminal', async () => {
     if (!servicesReady) return;
 
     const result: any = await runtime.invoke(
       cheeseburgerUid,
       'eat',
-      {
-        dinerUid: chefUid,
-        eatingOccKindUid,
-      },
+      { personUid },
       [collectionUid],
     );
 
@@ -589,33 +672,53 @@ describe('Cheeseburger two-pass — E2E (#784)', () => {
     expect(eatOccUid).toBeDefined();
     createdEntityUids.push(eatOccUid);
 
-    // Causal: eating occurrence causes end of served state (4672)
+    // eating occurrence causes end of the assembled state (4672)
     const causeEndFacts = await queryFacts(
-      'lh_object_uid = $1 AND rel_type_uid = 4672',
-      [eatOccUid],
+      'lh_object_uid = $1 AND rel_type_uid = $2',
+      [eatOccUid, CAUSE_END],
     );
     expect(causeEndFacts.length).toBe(1);
-
-    // The ended state should be the served state (classified under servedStateKindUid)
     const endedStateUid = Number(causeEndFacts[0].rh_object_uid);
-    const stateClassFacts = await queryFacts(
+    const endedClass = await queryFacts(
       'lh_object_uid = $1 AND rel_type_uid = 1225 AND rh_object_uid = $2',
-      [endedStateUid, servedStateKindUid],
+      [endedStateUid, assembledStateKindUid],
     );
-    expect(stateClassFacts.length).toBe(1);
+    expect(endedClass.length).toBe(1);
 
-    // Relational: diner (chef reused) is participant in eating occurrence
-    const dinerFacts = await queryFacts(
-      'lh_object_uid = $1 AND rel_type_uid = 5644 AND rh_object_uid = $2',
-      [eatOccUid, chefUid],
+    // and causes begin of the eaten state (4671)
+    const causeBeginFacts = await queryFacts(
+      'lh_object_uid = $1 AND rel_type_uid = $2',
+      [eatOccUid, CAUSE_BEGIN],
     );
-    expect(dinerFacts.length).toBe(1);
+    expect(causeBeginFacts.length).toBe(1);
+    const eatenStateUid = Number(causeBeginFacts[0].rh_object_uid);
+    createdEntityUids.push(eatenStateUid);
 
-    // No successor state — cheeseburger lifecycle ends
-    const servedStateFacts = await queryFacts(
-      'lh_object_uid = $1 AND rel_type_uid = 1199',
-      [endedStateUid],
+    const eatenClass = await queryFacts(
+      'lh_object_uid = $1 AND rel_type_uid = 1225 AND rh_object_uid = $2',
+      [eatenStateUid, eatenStateKindUid],
     );
-    expect(servedStateFacts.length).toBe(0);
+    expect(eatenClass.length).toBe(1);
+
+    // state succession: assembled > 1199 > eaten
+    const successionFacts = await queryFacts(
+      'lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3',
+      [endedStateUid, CHANGED_INTO, eatenStateUid],
+    );
+    expect(successionFacts.length).toBe(1);
+
+    // the person plays the diner role
+    const dinerInvFacts = await queryFacts(
+      'lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3',
+      [eatOccUid, invDinerUid, personUid],
+    );
+    expect(dinerInvFacts.length).toBe(1);
+
+    // eaten is terminal — no successor
+    const successorFacts = await queryFacts(
+      'lh_object_uid = $1 AND rel_type_uid = $2',
+      [eatenStateUid, CHANGED_INTO],
+    );
+    expect(successorFacts.length).toBe(0);
   }, 30000);
 });

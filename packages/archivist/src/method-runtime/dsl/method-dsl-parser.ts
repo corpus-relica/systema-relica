@@ -1071,10 +1071,12 @@ function parseInvokeArgs(
   for (const pair of argsStr.split(',')) {
     const trimmed = pair.trim();
     if (!trimmed) continue;
-    const pairMatch = trimmed.match(/^(\w+)\s*=\s*(\$\w+)(\?)?$/);
+    // Accept a $ref, an optional $ref?, or a bare numeric UID literal (e.g. from
+    // an @{N} seed token resolved to a permanent UID — #790/#821).
+    const pairMatch = trimmed.match(/^(\w+)\s*=\s*(\$\w+|\d+)(\?)?$/);
     if (!pairMatch) {
       throw new Error(
-        `Invalid invoke arg "${trimmed}" (expected "key=$ref" or "key=$ref?"): ${line}`,
+        `Invalid invoke arg "${trimmed}" (expected "key=$ref", "key=$ref?" or "key=<uid>"): ${line}`,
       );
     }
     args[pairMatch[1]] = pairMatch[2];

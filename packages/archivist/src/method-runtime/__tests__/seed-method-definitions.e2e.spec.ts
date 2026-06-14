@@ -238,7 +238,7 @@ describe('Seed method definitions — E2E verification', () => {
     expect(fd.dsl).not.toContain('$roleUid');
   });
 
-  // --- burger-world domain (#818) ---
+  // --- burger-world domain (#818, re-modeled #821) ---
   // Soft-skips when the live DB predates the burger-world seed (no standalone
   // reseed exists; delivery is via reseed or surgical patch).
 
@@ -282,6 +282,12 @@ describe('Seed method definitions — E2E verification', () => {
       expect(fd.dsl.length).toBeGreaterThan(0);
       // domain methods, not system methods (#783)
       expect(fd.system).toBeUndefined();
+      // re-model (#821): every method takes a personUid (the role player), and the
+      // old role-as-physical-object params chefUid/dinerUid are gone.
+      const paramNames = fd.params.map((p: { name: string }) => p.name);
+      expect(paramNames).toContain('personUid');
+      expect(paramNames).not.toContain('chefUid');
+      expect(paramNames).not.toContain('dinerUid');
     }
   });
 
@@ -325,7 +331,7 @@ describe('Seed method definitions — E2E verification', () => {
     expect(await wiredKindFor('eat')).toEqual([cheeseburgerUid]);
   });
 
-  it('burger-world: eat DSL preserves GEL negation terminal-state query', async () => {
+  it('burger-world: eat DSL transitions to the eaten state via an eating occurrence', async () => {
     if (!servicesReady) return;
     if (!(await burgerWorldSeeded())) return;
 
@@ -338,7 +344,10 @@ describe('Seed method definitions — E2E verification', () => {
     );
 
     const fd = JSON.parse(result.rows[0].full_definition);
-    expect(fd.dsl).toContain('!?1 > 1199 > ?');
-    expect(fd.dsl).toContain('guard: $activeState exists');
+    // re-model (#821): eat is now a plain transitionTo(eaten), not the old
+    // find-terminal-state-and-end-it GEL-negation trick.
+    expect(fd.dsl).toContain('transitionTo');
+    expect(fd.dsl).toContain('addInvolvement');
+    expect(fd.dsl).not.toContain('!?1 > 1199 > ?');
   });
 });

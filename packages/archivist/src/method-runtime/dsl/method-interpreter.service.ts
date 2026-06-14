@@ -1210,6 +1210,10 @@ export class MethodInterpreterService {
     ctx: MethodContext,
     optional?: boolean,
   ): unknown {
+    // Bare numeric UID literal (e.g. an @{N} seed token resolved to a permanent
+    // UID — #790/#821). Resolve directly to the number.
+    if (/^\d+$/.test(refName)) return Number(refName);
+
     const refEntry = refs.get(refName);
     if (refEntry) {
       if (refEntry.uid === 0) return refEntry.name;
