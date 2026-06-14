@@ -777,6 +777,260 @@ describe('PullService (integration)', () => {
   });
 });
 
+describe('PullService — _cone subtype matching (#823)', () => {
+  // Burger-world-shaped involvement cone: 4767 (parent) over participant + cook + server.
+  const CONE_ROOT = 4767; // involvement in an occurrence
+  const PARTICIPANT = 5644; // involvement as participant
+  const COOK = 1000001154; // involvement as cook
+  const SERVER = 1000001155; // involvement as server
+  const visibleCollections = [1];
+
+  const coneCache = () => ({
+    lineageOf: jest.fn().mockResolvedValue([]),
+    allDescendantsOf: jest
+      .fn()
+      .mockResolvedValue([PARTICIPANT, COOK, SERVER]),
+  });
+
+  it('forward { _via: 4767, _cone: true } returns participant + cook + server in one pull, leaf rel preserved', async () => {
+    const spec: PullSpec = {
+      involvements: {
+        _via: CONE_ROOT,
+        _cone: true,
+        _array: true,
+        who: { _field: 'rh_object_name' },
+        rel: { _field: 'rel_type_name' }, // leaf preservation
+      },
+    };
+
+    // Path token is the DECLARED via (F4767) for every cone row, regardless of leaf.
+    const rows = [
+      {
+        fact_uid: 9001,
+        lh_object_uid: 7000,
+        lh_object_name: 'Cooking#1',
+        rel_type_uid: PARTICIPANT,
+        rel_type_name: 'involvement as participant',
+        rh_object_uid: 8001,
+        rh_object_name: 'Gordon (participant)',
+        path: ['F4767'],
+      },
+      {
+        fact_uid: 9002,
+        lh_object_uid: 7000,
+        lh_object_name: 'Cooking#1',
+        rel_type_uid: COOK,
+        rel_type_name: 'involvement as cook',
+        rh_object_uid: 8001,
+        rh_object_name: 'Gordon (cook)',
+        path: ['F4767'],
+      },
+      {
+        fact_uid: 9003,
+        lh_object_uid: 7000,
+        lh_object_name: 'Cooking#1',
+        rel_type_uid: SERVER,
+        rel_type_name: 'involvement as server',
+        rh_object_uid: 8002,
+        rh_object_name: 'Marc (server)',
+        path: ['F4767'],
+      },
+    ];
+
+    const graphService = {
+      execQuery: jest.fn().mockResolvedValueOnce(rows),
+    };
+    const cacheService = coneCache();
+    const service = new PullService(graphService as any, cacheService as any);
+
+    const result = await service.pull(7000, spec, visibleCollections);
+
+    // All three involvement subtypes resolve under the single cone node
+    expect(Array.isArray(result.involvements)).toBe(true);
+    expect(result.involvements).toHaveLength(3);
+    const rels = (result.involvements as PullEntity[]).map(
+      (i) => (i.rel as PullScalar).value,
+    );
+    expect(rels).toEqual([
+      'involvement as participant',
+      'involvement as cook',
+      'involvement as server',
+    ]);
+
+    // Cone source is the Redis cone cache, queried for the declared via
+    expect(cacheService.allDescendantsOf).toHaveBeenCalledWith(CONE_ROOT);
+
+    // SQL uses the array-match predicate and the pre-expanded cone set
+    const sql = graphService.execQuery.mock.calls[0][0] as string;
+    expect(sql).toContain('= ANY(ae.rel_type_uids)');
+    expect(sql).toContain(
+      `ARRAY[${CONE_ROOT}, ${PARTICIPANT}, ${COOK}, ${SERVER}]::bigint[]`,
+    );
+  });
+
+  it('reverse { _via: 4767, _cone: true, _reverse: true } returns all occurrences a person is involved in', async () => {
+    const spec: PullSpec = {
+      occurrences: {
+        _via: CONE_ROOT,
+        _cone: true,
+        _reverse: true,
+        _array: true,
+        occ: { _field: 'lh_object_name' },
+      },
+    };
+
+    const rows = [
+      {
+        fact_uid: 9101,
+        lh_object_uid: 7000,
+        lh_object_name: 'Cooking#1',
+        rel_type_uid: COOK,
+        rel_type_name: 'involvement as cook',
+        rh_object_uid: 8001,
+        rh_object_name: 'Gordon',
+        path: ['R4767'],
+      },
+      {
+        fact_uid: 9102,
+        lh_object_uid: 7100,
+        lh_object_name: 'Serving#1',
+        rel_type_uid: SERVER,
+        rel_type_name: 'involvement as server',
+        rh_object_uid: 8001,
+        rh_object_name: 'Gordon',
+        path: ['R4767'],
+      },
+      {
+        fact_uid: 9103,
+        lh_object_uid: 7200,
+        lh_object_name: 'Meeting#1',
+        rel_type_uid: PARTICIPANT,
+        rel_type_name: 'involvement as participant',
+        rh_object_uid: 8001,
+        rh_object_name: 'Gordon',
+        path: ['R4767'],
+      },
+    ];
+
+    const graphService = {
+      execQuery: jest.fn().mockResolvedValueOnce(rows),
+    };
+    const cacheService = coneCache();
+    const service = new PullService(graphService as any, cacheService as any);
+
+    const result = await service.pull(8001, spec, visibleCollections);
+
+    expect(Array.isArray(result.occurrences)).toBe(true);
+    expect(result.occurrences).toHaveLength(3);
+    const names = (result.occurrences as PullEntity[]).map(
+      (o) => (o.occ as PullScalar).value,
+    );
+    expect(names).toEqual(['Cooking#1', 'Serving#1', 'Meeting#1']);
+    expect(cacheService.allDescendantsOf).toHaveBeenCalledWith(CONE_ROOT);
+  });
+
+  it('nested spec under a cone node resolves (path-token normalization)', async () => {
+    const spec: PullSpec = {
+      involvements: {
+        _via: CONE_ROOT,
+        _cone: true,
+        _array: true,
+        who: { _field: 'rh_object_name' },
+        period: {
+          _via: 4872,
+          when: { _field: 'rh_object_name' },
+        },
+      },
+    };
+
+    const rows = [
+      // cook involvement — parent fact carries the DECLARED via token (F4767)
+      {
+        fact_uid: 9201,
+        lh_object_uid: 7000,
+        lh_object_name: 'Cooking#1',
+        rel_type_uid: COOK,
+        rel_type_name: 'involvement as cook',
+        rh_object_uid: 8001,
+        rh_object_name: 'Gordon (cook)',
+        path: ['F4767'],
+      },
+      // nested period hanging off the matched entity (8001); child path_prefix is F4767
+      {
+        fact_uid: 9202,
+        lh_object_uid: 8001,
+        lh_object_name: 'Gordon (cook)',
+        rel_type_uid: 4872,
+        rel_type_name: 'occurs during',
+        rh_object_uid: 9500,
+        rh_object_name: '2026-Q2',
+        path: ['F4767', 'F4872'],
+      },
+    ];
+
+    const graphService = {
+      execQuery: jest.fn().mockResolvedValueOnce(rows),
+    };
+    const cacheService = coneCache();
+    const service = new PullService(graphService as any, cacheService as any);
+
+    const result = await service.pull(7000, spec, visibleCollections);
+
+    expect(result.involvements).toHaveLength(1);
+    const inv = (result.involvements as PullEntity[])[0];
+    expect(inv._uid).toBe(8001);
+    expect(isEntity(inv.period)).toBe(true);
+    expect((inv.period as PullEntity).when).toEqual({
+      _factUid: 9202,
+      value: '2026-Q2',
+    });
+  });
+
+  it('non-cone spec is unchanged: cache not consulted, singleton match set', async () => {
+    const spec: PullSpec = {
+      participants: {
+        _via: PARTICIPANT,
+        _array: true,
+        name: { _field: 'rh_object_name' },
+      },
+    };
+
+    const rows = [
+      {
+        fact_uid: 9301,
+        lh_object_uid: 7000,
+        lh_object_name: 'Cooking#1',
+        rel_type_uid: PARTICIPANT,
+        rel_type_name: 'involvement as participant',
+        rh_object_uid: 8001,
+        rh_object_name: 'Gordon',
+        path: ['F5644'],
+      },
+    ];
+
+    const graphService = {
+      execQuery: jest.fn().mockResolvedValueOnce(rows),
+    };
+    const cacheService = coneCache();
+    const service = new PullService(graphService as any, cacheService as any);
+
+    const result = await service.pull(7000, spec, visibleCollections);
+
+    expect(result.participants).toHaveLength(1);
+    expect((result.participants as PullEntity[])[0].name).toEqual({
+      _factUid: 9301,
+      value: 'Gordon',
+    });
+
+    // No _cone anywhere → the cone cache is never consulted
+    expect(cacheService.allDescendantsOf).not.toHaveBeenCalled();
+
+    // Match set is the singleton declared via (no expansion)
+    const sql = graphService.execQuery.mock.calls[0][0] as string;
+    expect(sql).toContain(`ARRAY[${PARTICIPANT}]::bigint[]`);
+  });
+});
+
 function isEntity(node: PullNode | number | undefined): node is PullEntity {
   return !!node && typeof node === 'object' && !Array.isArray(node);
 }

@@ -9,6 +9,7 @@ export interface PullNodeSpec {
   _reverse?: boolean;
   _array?: boolean;
   _field?: string;
+  _cone?: boolean; // opt-in: match the _via relation's subtype cone (parent + descendants)
   _type?: [number, number]; // [relation_uid, type_uid] for classification (Push only)
   [key: string]:
     | PullSpecEntry
@@ -33,8 +34,10 @@ export interface PathStep {
 
 export interface AllowedEdge {
   pathPrefix: PathStep[];
-  relTypeUid: number;
+  relTypeUid: number; // declared _via — used for the path token and path_prefix join
+  relTypeUids: number[]; // match set: [relTypeUid] for exact, [via, ...descendants] for cone
   reverse: boolean;
+  cone: boolean; // when true, relTypeUids is expanded from the subtype cone in a pre-pass
 }
 
 export interface ParsedField {

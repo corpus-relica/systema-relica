@@ -6,6 +6,7 @@ import { CacheService } from '../cache/cache.service';
 import { buildPullQuery, parsePullSpec } from './pull.parse';
 
 import {
+  AllowedEdge,
   FactRow,
   ParsedField,
   ParsedNode,
@@ -48,6 +49,10 @@ export class PullService {
   ): Promise<PullResult> {
     console.log(`[PULL] Starting pull for entity ${rootUid}`);
     const parsed = parsePullSpec(spec);
+    // Expand `_cone` edges to their subtype cone before building the query.
+    // Reuses the live Redis cone cache (same source as getRelatedSubtypesCone);
+    // non-cone edges are left as their singleton [via], so exact-match is unchanged.
+    await this.expandConeEdges(parsed.allowedEdges);
     const scopedCollections = (visibleCollections || [])
       .map((uid) => Number(uid))
       .filter((uid) => Number.isFinite(uid));
@@ -128,6 +133,32 @@ export class PullService {
     return rootResult;
   }
 
+  /**
+   * Expand every `_cone`-flagged edge to the subtype cone of its `_via` relation.
+   * The cone is read from the canonical Redis cache (`allDescendantsOf`), the same
+   * source as `getRelatedSubtypesCone` and quintessential-type detection — so the
+   * pull sees the identical cone as the rest of Archivist, with no parallel mechanism.
+   *
+   * Invariants:
+   *  - `allDescendantsOf` returns descendants ONLY, so we PREPEND the `via` itself.
+   *  - Non-cone edges are untouched (their `relTypeUids` stays the singleton `[via]`),
+   *    keeping exact-match behavior byte-for-byte.
+   *  - A cold/empty cache degrades safely to the singleton (exact match), never wrong.
+   */
+  private async expandConeEdges(edges: AllowedEdge[]): Promise<void> {
+    for (const edge of edges) {
+      if (!edge.cone) {
+        continue;
+      }
+      const descendants = await this.cacheService.allDescendantsOf(
+        edge.relTypeUid,
+      );
+      edge.relTypeUids = Array.from(
+        new Set<number>([edge.relTypeUid, ...descendants]),
+      );
+    }
+  }
+
   private async loadRootFact(
     rootUid: number,
     visibleCollections: number[],
@@ -193,10 +224,16 @@ function indexFacts(rows: FactRow[]): IndexedFacts {
     const direction = getDirectionFromPath(row.path ?? []);
     const parentUid =
       direction === 'reverse' ? row.rh_object_uid : row.lh_object_uid;
+    // Key by the DECLARED via (the last path token), not the matched leaf
+    // rel_type_uid. Under `_cone`, a fact typed at a subtype leaf (e.g. an
+    // "involvement as cook") carries the parent token (e.g. F4767) in its path,
+    // so it resolves under the cone node's `_via`. For non-cone edges the token
+    // equals the leaf, so this is identical to the prior keying.
+    const tokenUid = relTypeUidFromPathToken(row.path ?? []);
     const key = composeRelationKey(
       direction === 'reverse',
       parentUid,
-      row.rel_type_uid,
+      tokenUid ?? row.rel_type_uid,
     );
     if (!byRelation.has(key)) {
       byRelation.set(key, []);
@@ -210,6 +247,17 @@ function indexFacts(rows: FactRow[]): IndexedFacts {
 function getDirectionFromPath(path: string[]): 'forward' | 'reverse' {
   const last = path[path.length - 1] ?? '';
   return last.startsWith('R') ? 'reverse' : 'forward';
+}
+
+// Extract the relation UID from the last path token (e.g. 'F4767' -> 4767,
+// 'R5644' -> 5644). Returns undefined for an empty/malformed path.
+function relTypeUidFromPathToken(path: string[]): number | undefined {
+  const last = path[path.length - 1];
+  if (!last || last.length < 2) {
+    return undefined;
+  }
+  const uid = Number(last.slice(1));
+  return Number.isFinite(uid) ? uid : undefined;
 }
 
 function composeRelationKey(
