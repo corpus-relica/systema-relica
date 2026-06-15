@@ -206,6 +206,42 @@ describe('Collection scoping — unguarded WS handler methods (#629)', () => {
         mockDescendants(9999, []);
         expect(await gellishBaseService.getCategory(9999, [500001])).toBe('anything');
       });
+
+      // #828: a root entity is absent from its OWN descendant cone (allDescendantsOf
+      // excludes self), so before the self-match fix the nested roots leaked up
+      // (occurrence→state, state→relation, role→aspect) and the disjoint top roots
+      // fell through to 'anything'. mockDescendants(root, []) models this exactly:
+      // the root UID is in no descendant set, not even its own. getCategory must
+      // still return the root's own category via the explicit `uid === root` check.
+      it("returns 'physical object' for the physical-object root itself (#828)", async () => {
+        mockDescendants(ROOTS.physicalObject, []);
+        expect(await gellishBaseService.getCategory(ROOTS.physicalObject, [500001])).toBe('physical object');
+      });
+
+      it("returns 'role' for the role root itself (#828)", async () => {
+        mockDescendants(ROOTS.role, []);
+        expect(await gellishBaseService.getCategory(ROOTS.role, [500001])).toBe('role');
+      });
+
+      it("returns 'aspect' for the aspect root itself (#828)", async () => {
+        mockDescendants(ROOTS.aspect, []);
+        expect(await gellishBaseService.getCategory(ROOTS.aspect, [500001])).toBe('aspect');
+      });
+
+      it("returns 'occurrence' for the occurrence root itself (#828)", async () => {
+        mockDescendants(ROOTS.occurrence, []);
+        expect(await gellishBaseService.getCategory(ROOTS.occurrence, [500001])).toBe('occurrence');
+      });
+
+      it("returns 'state' for the state root itself (#828)", async () => {
+        mockDescendants(ROOTS.state, []);
+        expect(await gellishBaseService.getCategory(ROOTS.state, [500001])).toBe('state');
+      });
+
+      it("returns 'relation' for the relation root itself (#828)", async () => {
+        mockDescendants(ROOTS.relation, []);
+        expect(await gellishBaseService.getCategory(ROOTS.relation, [500001])).toBe('relation');
+      });
     });
   });
 

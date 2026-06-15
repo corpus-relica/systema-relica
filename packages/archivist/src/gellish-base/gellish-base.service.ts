@@ -389,22 +389,30 @@ export class GellishBaseService {
       await this.cacheService.allDescendantsOf(OCCURRENCE_UID);
     const stateSubtypes = await this.cacheService.allDescendantsOf(STATE_UID);
 
+    // allDescendantsOf returns descendants EXCLUDING the root itself, so a root
+    // entity is absent from its own cone. Match the root explicitly so the six
+    // quintessential roots resolve to their own category (#828) instead of
+    // leaking up the hierarchy (occurrence→state, state→relation, role→aspect)
+    // or falling through to 'anything' (physical object, relation, aspect).
+    const isUnderRoot = (rootUid: number, cone: number[]) =>
+      uid === rootUid || cone.includes(uid);
+
     // Order matters: most-specific-first. The actual hierarchy is
     // occurrence (193671) ⊂ state (790123) ⊂ relation (2850), so an occurrence
     // is also a state-descendant and a state is also a relation-descendant.
     // Checking occurrence before state before relation peels each off correctly:
     // occurrences → 'occurrence', states → 'state', other relations → 'relation'.
-    if (physicalObjectSubtypes.includes(uid)) {
+    if (isUnderRoot(PHYSICAL_OBJECT_UID, physicalObjectSubtypes)) {
       return 'physical object';
-    } else if (roleSubtypes.includes(uid)) {
+    } else if (isUnderRoot(ROLE_UID, roleSubtypes)) {
       return 'role';
-    } else if (aspectSubtypes.includes(uid)) {
+    } else if (isUnderRoot(ASPECT_UID, aspectSubtypes)) {
       return 'aspect';
-    } else if (occurrenceSubtypes.includes(uid)) {
+    } else if (isUnderRoot(OCCURRENCE_UID, occurrenceSubtypes)) {
       return 'occurrence';
-    } else if (stateSubtypes.includes(uid)) {
+    } else if (isUnderRoot(STATE_UID, stateSubtypes)) {
       return 'state';
-    } else if (relationSubtypes.includes(uid)) {
+    } else if (isUnderRoot(RELATION_UID, relationSubtypes)) {
       return 'relation';
     } else {
       return 'anything';
