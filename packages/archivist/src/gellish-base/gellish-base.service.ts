@@ -4,6 +4,7 @@ import {
   ROLE_UID,
   ASPECT_UID,
   RELATION_UID,
+  STATE_UID,
 } from '../bootstrapping';
 
 import { Injectable, Logger, Inject, forwardRef } from '@nestjs/common';
@@ -386,7 +387,13 @@ export class GellishBaseService {
       await this.cacheService.allDescendantsOf(RELATION_UID);
     const occurrenceSubtypes =
       await this.cacheService.allDescendantsOf(OCCURRENCE_UID);
+    const stateSubtypes = await this.cacheService.allDescendantsOf(STATE_UID);
 
+    // Order matters: most-specific-first. The actual hierarchy is
+    // occurrence (193671) ⊂ state (790123) ⊂ relation (2850), so an occurrence
+    // is also a state-descendant and a state is also a relation-descendant.
+    // Checking occurrence before state before relation peels each off correctly:
+    // occurrences → 'occurrence', states → 'state', other relations → 'relation'.
     if (physicalObjectSubtypes.includes(uid)) {
       return 'physical object';
     } else if (roleSubtypes.includes(uid)) {
@@ -395,6 +402,8 @@ export class GellishBaseService {
       return 'aspect';
     } else if (occurrenceSubtypes.includes(uid)) {
       return 'occurrence';
+    } else if (stateSubtypes.includes(uid)) {
+      return 'state';
     } else if (relationSubtypes.includes(uid)) {
       return 'relation';
     } else {

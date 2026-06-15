@@ -18,6 +18,7 @@ describe('Collection scoping — unguarded WS handler methods (#629)', () => {
   let kindsService: KindsService;
   let linearizationService: LinearizationService;
   let graphService: GraphServicePg;
+  let cacheService: CacheService;
 
   const mockEntities = [
     { uid: 1001, name: 'Entity A' },
@@ -66,6 +67,7 @@ describe('Collection scoping — unguarded WS handler methods (#629)', () => {
     kindsService = module.get<KindsService>(KindsService);
     linearizationService = module.get<LinearizationService>(LinearizationService);
     graphService = module.get<GraphServicePg>(GraphServicePg);
+    cacheService = module.get<CacheService>(CacheService);
   });
 
   describe('getEntities', () => {
@@ -138,6 +140,72 @@ describe('Collection scoping — unguarded WS handler methods (#629)', () => {
       expect(graphService.execQuery).toHaveBeenCalled();
       // With no classification fact found, returns 'anything'
       expect(result).toBe('anything');
+    });
+
+    // Quintessential type resolution, including 'state' (#826).
+    // Real hierarchy: occurrence (193671) ⊂ state (790123) ⊂ relation (2850),
+    // and role (160170) ⊂ aspect (790229). allDescendantsOf returns descendants
+    // (excluding the root itself), so an occurrence is also in the state and
+    // relation descendant sets; a state is also in the relation set; a role is
+    // also in the aspect set. The if/else ordering must peel most-specific first.
+    describe('quintessential category resolution (#826)', () => {
+      const ROOTS = {
+        physicalObject: 730044,
+        role: 160170,
+        aspect: 790229,
+        occurrence: 193671,
+        state: 790123,
+        relation: 2850,
+      };
+
+      // For a test entity, model which roots it descends from. allDescendantsOf(root)
+      // returns [uid] iff the entity is under that root.
+      const mockDescendants = (uid: number, underRoots: number[]) => {
+        (cacheService.allDescendantsOf as jest.Mock).mockImplementation(
+          (rootUid: number) =>
+            Promise.resolve(underRoots.includes(rootUid) ? [uid] : []),
+        );
+      };
+
+      beforeEach(() => {
+        // No classification fact → treat the queried UID as a kind (not reassigned).
+        (graphService.execQuery as jest.Mock).mockResolvedValue([]);
+      });
+
+      it("returns 'occurrence' for an occurrence entity (also under state & relation)", async () => {
+        mockDescendants(5000, [ROOTS.occurrence, ROOTS.state, ROOTS.relation]);
+        expect(await gellishBaseService.getCategory(5000, [500001])).toBe('occurrence');
+      });
+
+      it("returns 'state' for a state entity (under state & relation, not occurrence)", async () => {
+        mockDescendants(6000, [ROOTS.state, ROOTS.relation]);
+        expect(await gellishBaseService.getCategory(6000, [500001])).toBe('state');
+      });
+
+      it("returns 'relation' for a plain relation entity (relation only)", async () => {
+        mockDescendants(7000, [ROOTS.relation]);
+        expect(await gellishBaseService.getCategory(7000, [500001])).toBe('relation');
+      });
+
+      it("returns 'physical object' for a physical-object entity", async () => {
+        mockDescendants(8000, [ROOTS.physicalObject]);
+        expect(await gellishBaseService.getCategory(8000, [500001])).toBe('physical object');
+      });
+
+      it("returns 'role' for a role entity (also under aspect)", async () => {
+        mockDescendants(9000, [ROOTS.role, ROOTS.aspect]);
+        expect(await gellishBaseService.getCategory(9000, [500001])).toBe('role');
+      });
+
+      it("returns 'aspect' for a plain aspect entity (aspect only)", async () => {
+        mockDescendants(9500, [ROOTS.aspect]);
+        expect(await gellishBaseService.getCategory(9500, [500001])).toBe('aspect');
+      });
+
+      it("returns 'anything' when the entity is under no quintessential root", async () => {
+        mockDescendants(9999, []);
+        expect(await gellishBaseService.getCategory(9999, [500001])).toBe('anything');
+      });
     });
   });
 

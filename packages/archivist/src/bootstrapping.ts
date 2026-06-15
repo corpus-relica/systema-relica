@@ -15,6 +15,7 @@ export const PHYSICAL_OBJECT_UID = 730044; // physical object
 export const ROLE_UID = 160170;
 export const RELATION_UID = 2850;
 export const ASPECT_UID = 790229;
+export const STATE_UID = 790123; // state (occurrence ⊂ state ⊂ relation)
 export const QUALITY_UID = 551008;
 export const CATEGORY_UIDs = [
   OCCURRENCE_UID,
