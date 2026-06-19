@@ -124,6 +124,7 @@ export function parsePullSpec(spec: PullSpec): ParsedSpec {
       via: value._via,
       reverse,
       array: value._array === true,
+      category: value._category === true,
       fieldColumn: typeof value._field === 'string' ? value._field : undefined,
       type:
         Array.isArray(value._type) && value._type.length === 2
@@ -180,6 +181,15 @@ export function parsePullSpec(spec: PullSpec): ParsedSpec {
   Object.entries(spec).forEach(([key, value]) => {
     // Skip root-level _type directive
     if (key === '_type') {
+      return;
+    }
+
+    // Root-level _category directive: attach the root entity's category to the
+    // result (mirrors the per-node `_category` directive, applied to the root).
+    if (key === '_category') {
+      if (value === true) {
+        rootNode.category = true;
+      }
       return;
     }
 

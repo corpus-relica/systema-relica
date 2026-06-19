@@ -2,6 +2,13 @@ import { PullService } from '../pull.service';
 import { PullEntity, PullNode, PullScalar, PullSpec } from '../pull.types';
 import { GraphServicePg } from '../../graph/graph.service.pg';
 
+// Minimal GellishBaseService stub for the PullService constructor. getCategory is
+// only consulted when a spec node sets `_category: true`; tests that exercise the
+// directive pass their own mock. Default returns 'anything' (never asserted).
+const mockGellish = (getCategory?: jest.Mock) => ({
+  getCategory: getCategory ?? jest.fn().mockResolvedValue('anything'),
+});
+
 describe('PullService (unit)', () => {
   const baseSpec: PullSpec = {
     name: { _field: 'lh_object_name' },
@@ -153,7 +160,7 @@ describe('PullService (unit)', () => {
   it('materializes nested structures from pull spec', async () => {
     const graphService = mockGraphService();
     const cacheService = mockCacheService();
-    const service = new PullService(graphService as any, cacheService as any);
+    const service = new PullService(graphService as any, cacheService as any, mockGellish() as any);
 
     const result = await service.pull(1234, baseSpec, visibleCollections);
 
@@ -226,7 +233,7 @@ describe('PullService (unit)', () => {
     };
 
     const cacheService = mockCacheService();
-    const service = new PullService(graphService as any, cacheService as any);
+    const service = new PullService(graphService as any, cacheService as any, mockGellish() as any);
     const result = await service.pull(1234, emptySpec, visibleCollections);
 
     // Root fact fields are included
@@ -267,7 +274,7 @@ describe('PullService (unit)', () => {
       execQuery: jest.fn().mockResolvedValueOnce([nullCollectionRootFact]),
     };
     const cacheService = mockCacheService();
-    const service = new PullService(graphService as any, cacheService as any);
+    const service = new PullService(graphService as any, cacheService as any, mockGellish() as any);
 
     const result = await service.pull(9999, spec, [500001]);
 
@@ -321,7 +328,7 @@ describe('PullService (unit)', () => {
     };
 
     const cacheService = mockCacheService();
-    const service = new PullService(graphService as any, cacheService as any);
+    const service = new PullService(graphService as any, cacheService as any, mockGellish() as any);
     const result = await service.pull(2001, reverseSpec, visibleCollections);
 
     expect(result._uid).toEqual(2001);
@@ -371,7 +378,7 @@ describe('PullService (integration)', () => {
       }),
     };
 
-    service = new PullService(graphService, cacheService);
+    service = new PullService(graphService, cacheService, mockGellish() as any);
   });
 
   beforeAll(async () => {
@@ -727,7 +734,7 @@ describe('PullService (integration)', () => {
       const cacheService = {
         lineageOf: jest.fn().mockResolvedValue([]),
       };
-      const service = new PullService(graphService as any, cacheService as any);
+      const service = new PullService(graphService as any, cacheService as any, mockGellish() as any);
       const result = await service.pull(1, tableSpec, [1]);
 
       // Verify root entity
@@ -841,7 +848,7 @@ describe('PullService — _cone subtype matching (#823)', () => {
       execQuery: jest.fn().mockResolvedValueOnce(rows),
     };
     const cacheService = coneCache();
-    const service = new PullService(graphService as any, cacheService as any);
+    const service = new PullService(graphService as any, cacheService as any, mockGellish() as any);
 
     const result = await service.pull(7000, spec, visibleCollections);
 
@@ -916,7 +923,7 @@ describe('PullService — _cone subtype matching (#823)', () => {
       execQuery: jest.fn().mockResolvedValueOnce(rows),
     };
     const cacheService = coneCache();
-    const service = new PullService(graphService as any, cacheService as any);
+    const service = new PullService(graphService as any, cacheService as any, mockGellish() as any);
 
     const result = await service.pull(8001, spec, visibleCollections);
 
@@ -972,7 +979,7 @@ describe('PullService — _cone subtype matching (#823)', () => {
       execQuery: jest.fn().mockResolvedValueOnce(rows),
     };
     const cacheService = coneCache();
-    const service = new PullService(graphService as any, cacheService as any);
+    const service = new PullService(graphService as any, cacheService as any, mockGellish() as any);
 
     const result = await service.pull(7000, spec, visibleCollections);
 
@@ -1012,7 +1019,7 @@ describe('PullService — _cone subtype matching (#823)', () => {
       execQuery: jest.fn().mockResolvedValueOnce(rows),
     };
     const cacheService = coneCache();
-    const service = new PullService(graphService as any, cacheService as any);
+    const service = new PullService(graphService as any, cacheService as any, mockGellish() as any);
 
     const result = await service.pull(7000, spec, visibleCollections);
 
@@ -1028,6 +1035,245 @@ describe('PullService — _cone subtype matching (#823)', () => {
     // Match set is the singleton declared via (no expansion)
     const sql = graphService.execQuery.mock.calls[0][0] as string;
     expect(sql).toContain(`ARRAY[${PARTICIPANT}]::bigint[]`);
+  });
+});
+
+describe('PullService — _category directive (#825)', () => {
+  // Quintessential root UIDs (from bootstrapping.ts) the resolver maps category
+  // names onto. Mirrors the burger-world flavor from the issue.
+  const OCCURRENCE_UID = 193671;
+  const PHYSICAL_OBJECT_UID = 730044;
+  const BURGER_LUNCH = 7000; // an occurrence (root)
+  const THE_PATTY = 1000001259; // sub-occurrence
+  const THE_CHEESEBURGER = 1000001268; // sub-occurrence
+  const visibleCollections = [1];
+
+  const baseCache = () => ({
+    lineageOf: jest.fn().mockResolvedValue([]),
+    allDescendantsOf: jest.fn().mockResolvedValue([]),
+  });
+
+  it('attaches the root entity category when the spec sets root _category: true', async () => {
+    const spec: PullSpec = {
+      _category: true,
+      name: { _field: 'lh_object_name' },
+    };
+
+    const rootFact = {
+      fact_uid: 5000,
+      lh_object_uid: BURGER_LUNCH,
+      lh_object_name: 'TheBurgerLunch',
+      rel_type_uid: 1225,
+      rel_type_name: 'is classified as a',
+      rh_object_uid: 90000,
+      rh_object_name: 'burger lunch',
+    };
+
+    // No traversals → only the root-fact lookup hits the DB.
+    const graphService = {
+      execQuery: jest.fn().mockResolvedValueOnce([rootFact]),
+    };
+    const getCategory = jest.fn().mockResolvedValue('occurrence');
+    const service = new PullService(
+      graphService as any,
+      baseCache() as any,
+      mockGellish(getCategory) as any,
+    );
+
+    const result = await service.pull(BURGER_LUNCH, spec, visibleCollections);
+
+    expect(result._category).toEqual({ uid: OCCURRENCE_UID, name: 'occurrence' });
+    expect(getCategory).toHaveBeenCalledTimes(1);
+    expect(getCategory).toHaveBeenCalledWith(BURGER_LUNCH, visibleCollections);
+  });
+
+  it('attaches each traversed neighbor category on an _array node', async () => {
+    const spec: PullSpec = {
+      name: { _field: 'lh_object_name' },
+      parts: {
+        _via: 1190,
+        _array: true,
+        _reverse: true,
+        uid: { _field: 'lh_object_uid' },
+        name: { _field: 'lh_object_name' },
+        _category: true,
+      },
+    };
+
+    // Reverse 1190: the root (BURGER_LUNCH) is the rh_object, each part the lh_object.
+    const treeRows = [
+      {
+        fact_uid: 6001,
+        lh_object_uid: THE_PATTY,
+        lh_object_name: 'ThePatty - burger cooking',
+        rel_type_uid: 1190,
+        rel_type_name: 'is a part of',
+        rh_object_uid: BURGER_LUNCH,
+        rh_object_name: 'TheBurgerLunch',
+        path: ['R1190'],
+      },
+      {
+        fact_uid: 6002,
+        lh_object_uid: THE_CHEESEBURGER,
+        lh_object_name: 'TheCheeseburger - serving',
+        rel_type_uid: 1190,
+        rel_type_name: 'is a part of',
+        rh_object_uid: BURGER_LUNCH,
+        rh_object_name: 'TheBurgerLunch',
+        path: ['R1190'],
+      },
+    ];
+    const rootFact = {
+      fact_uid: 5000,
+      lh_object_uid: BURGER_LUNCH,
+      lh_object_name: 'TheBurgerLunch',
+      rel_type_uid: 1225,
+      rh_object_uid: 90000,
+      rh_object_name: 'burger lunch',
+    };
+
+    const graphService = {
+      execQuery: jest
+        .fn()
+        .mockResolvedValueOnce(treeRows) // pull-tree traversal
+        .mockResolvedValueOnce([rootFact]), // root-fact lookup
+    };
+    // Category resolved from the entity's OWN chain (both parts are occurrences),
+    // NOT inferred from the traversing 1190 relation.
+    const getCategory = jest.fn().mockResolvedValue('occurrence');
+    const service = new PullService(
+      graphService as any,
+      baseCache() as any,
+      mockGellish(getCategory) as any,
+    );
+
+    const result = await service.pull(BURGER_LUNCH, spec, visibleCollections);
+
+    const parts = result.parts as PullEntity[];
+    expect(parts).toHaveLength(2);
+    expect(parts[0]._uid).toEqual(THE_PATTY);
+    expect(parts[0]._category).toEqual({ uid: OCCURRENCE_UID, name: 'occurrence' });
+    expect(parts[1]._uid).toEqual(THE_CHEESEBURGER);
+    expect(parts[1]._category).toEqual({ uid: OCCURRENCE_UID, name: 'occurrence' });
+    // One call per distinct neighbor UID.
+    expect(getCategory).toHaveBeenCalledTimes(2);
+    expect(getCategory).toHaveBeenCalledWith(THE_PATTY, visibleCollections);
+    expect(getCategory).toHaveBeenCalledWith(THE_CHEESEBURGER, visibleCollections);
+  });
+
+  it('omits _category and never calls getCategory when the directive is absent', async () => {
+    const spec: PullSpec = {
+      name: { _field: 'lh_object_name' },
+      parts: {
+        _via: 1190,
+        _array: true,
+        _reverse: true,
+        name: { _field: 'lh_object_name' },
+      },
+    };
+
+    const treeRows = [
+      {
+        fact_uid: 6001,
+        lh_object_uid: THE_PATTY,
+        lh_object_name: 'ThePatty - burger cooking',
+        rel_type_uid: 1190,
+        rh_object_uid: BURGER_LUNCH,
+        rh_object_name: 'TheBurgerLunch',
+        path: ['R1190'],
+      },
+    ];
+    const rootFact = {
+      fact_uid: 5000,
+      lh_object_uid: BURGER_LUNCH,
+      lh_object_name: 'TheBurgerLunch',
+      rel_type_uid: 1225,
+      rh_object_uid: 90000,
+      rh_object_name: 'burger lunch',
+    };
+
+    const graphService = {
+      execQuery: jest
+        .fn()
+        .mockResolvedValueOnce(treeRows)
+        .mockResolvedValueOnce([rootFact]),
+    };
+    const getCategory = jest.fn().mockResolvedValue('occurrence');
+    const service = new PullService(
+      graphService as any,
+      baseCache() as any,
+      mockGellish(getCategory) as any,
+    );
+
+    const result = await service.pull(BURGER_LUNCH, spec, visibleCollections);
+
+    expect(result._category).toBeUndefined();
+    const parts = result.parts as PullEntity[];
+    expect(parts[0]._category).toBeUndefined();
+    expect(getCategory).not.toHaveBeenCalled();
+  });
+
+  it('memoizes per-UID: a repeated neighbor resolves its category once', async () => {
+    const PERSON = 8001;
+    const spec: PullSpec = {
+      participants: {
+        _via: 5644,
+        _array: true,
+        name: { _field: 'rh_object_name' },
+        _category: true,
+      },
+    };
+
+    // Same person (PERSON) appears in two participation facts → two array entries,
+    // but a single category resolution.
+    const treeRows = [
+      {
+        fact_uid: 7001,
+        lh_object_uid: BURGER_LUNCH,
+        lh_object_name: 'TheBurgerLunch',
+        rel_type_uid: 5644,
+        rel_type_name: 'involves',
+        rh_object_uid: PERSON,
+        rh_object_name: 'Gordon',
+        path: ['F5644'],
+      },
+      {
+        fact_uid: 7002,
+        lh_object_uid: BURGER_LUNCH,
+        lh_object_name: 'TheBurgerLunch',
+        rel_type_uid: 5644,
+        rel_type_name: 'involves',
+        rh_object_uid: PERSON,
+        rh_object_name: 'Gordon',
+        path: ['F5644'],
+      },
+    ];
+
+    // No root-level fields → no root-fact lookup; only the traversal query runs.
+    const graphService = {
+      execQuery: jest.fn().mockResolvedValueOnce(treeRows),
+    };
+    const getCategory = jest.fn().mockResolvedValue('physical object');
+    const service = new PullService(
+      graphService as any,
+      baseCache() as any,
+      mockGellish(getCategory) as any,
+    );
+
+    const result = await service.pull(BURGER_LUNCH, spec, visibleCollections);
+
+    const participants = result.participants as PullEntity[];
+    expect(participants).toHaveLength(2);
+    expect(participants[0]._category).toEqual({
+      uid: PHYSICAL_OBJECT_UID,
+      name: 'physical object',
+    });
+    expect(participants[1]._category).toEqual({
+      uid: PHYSICAL_OBJECT_UID,
+      name: 'physical object',
+    });
+    // Memoized: one resolution despite two array entries for the same UID.
+    expect(getCategory).toHaveBeenCalledTimes(1);
   });
 });
 

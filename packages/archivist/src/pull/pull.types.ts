@@ -10,6 +10,7 @@ export interface PullNodeSpec {
   _array?: boolean;
   _field?: string;
   _cone?: boolean; // opt-in: match the _via relation's subtype cone (parent + descendants)
+  _category?: boolean; // opt-in: attach this node's quintessential category to the result
   _type?: [number, number]; // [relation_uid, type_uid] for classification (Push only)
   [key: string]:
     | PullSpecEntry
@@ -24,7 +25,8 @@ export type PullSpecEntry = PullFieldSpec | PullNodeSpec;
 
 export interface PullSpec {
   _type?: [number, number]; // Optional root-level type classification
-  [key: string]: PullSpecEntry | [number, number] | undefined;
+  _category?: boolean; // opt-in: attach the root entity's quintessential category
+  [key: string]: PullSpecEntry | [number, number] | boolean | undefined;
 }
 
 export interface PathStep {
@@ -52,6 +54,7 @@ export interface ParsedNode {
   array?: boolean;
   fieldColumn?: string;
   scalar?: boolean;
+  category?: boolean; // when true, attach the resolved entity's quintessential category
   type?: [number, number]; // [relation_uid, type_uid] for classification
   path: PathStep[];
   children: ParsedNode[];
@@ -69,13 +72,25 @@ export interface PullScalar {
   value: ScalarPrimitive;
 }
 
+/** Quintessential category of an entity (one of the 6 roots, or 'anything'). */
+export interface CategoryRef {
+  uid: number;
+  name: string;
+}
+
 export interface PullEntity {
   _uid?: number;
   _factUid?: number;
+  _category?: CategoryRef; // present when the spec node sets `_category: true`
   [key: string]: PullNode | number | undefined;
 }
 
-export type PullNode = PullScalar | PullEntity | PullNode[] | null;
+export type PullNode =
+  | PullScalar
+  | PullEntity
+  | PullNode[]
+  | CategoryRef
+  | null;
 
 export type PullResult = PullEntity;
 
