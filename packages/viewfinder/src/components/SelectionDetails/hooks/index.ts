@@ -17,3 +17,7 @@ export {
 export { useEntityMethods } from './useEntityMethods';
 export { useEntityFacts } from './useEntityFacts';
 export { useInvokeMethod } from './useInvokeMethod';
+export {
+  useEntityRenameMutation,
+  useEntityRenameSubscription,
+} from './useEntityRename';

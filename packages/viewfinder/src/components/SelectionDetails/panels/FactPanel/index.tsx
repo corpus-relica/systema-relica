@@ -1,12 +1,20 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Box, Typography, Stack, Button, IconButton } from "@mui/material";
+import {
+  Box,
+  Typography,
+  Stack,
+  Button,
+  IconButton,
+  TextField,
+} from "@mui/material";
 import {
   Edit as EditIcon,
   Delete as DeleteIcon,
   CheckCircle as ValidateIcon,
   Close as CloseIcon,
   Code as CodeIcon,
+  Check as CheckIcon,
 } from "@mui/icons-material";
 import { useStore } from "react-admin";
 import {
@@ -24,6 +32,7 @@ import {
   useFactDetails,
   useFactValidation,
   useRelatedFacts,
+  useEntityRenameMutation,
 } from "../../hooks";
 import {
   useAllCollections,
@@ -31,6 +40,13 @@ import {
 } from "../../hooks/useCollections";
 import { FactActions } from "@relica/websocket-contracts";
 import { Fact } from "@relica/types";
+
+/**
+ * Relation types whose facts carry the entity's canonical name (or a term) in
+ * lh_object_name, so the LH name is editable from this panel (#833):
+ * 1146 specialization, 1225 classification, 1726, 1981 synonym, 1986 inverse.
+ */
+const RENAMEABLE_REL_TYPES = new Set<number>([1146, 1225, 1726, 1981, 1986]);
 
 /**
  * FactPanel displays comprehensive details when a user selects an edge (fact) in the graph view.
@@ -72,6 +88,11 @@ export const FactPanel: React.FC = () => {
 
   // Local state for editing modes
   const [editingDefinition, setEditingDefinition] = useState(false);
+
+  // LH-name (canonical name) inline edit state (#833)
+  const [editingLhName, setEditingLhName] = useState(false);
+  const [lhNameDraft, setLhNameDraft] = useState("");
+  const { renameEntity, isRenaming } = useEntityRenameMutation(factUid);
 
   const handleClose = () => {
     setSelectedEdge(null);
@@ -179,6 +200,31 @@ export const FactPanel: React.FC = () => {
 
   // Build fact as typed object for components
   const typedFact = fact as Fact;
+
+  // The LH entity name is editable only on naming/term facts (#833).
+  const isRenameable = RENAMEABLE_REL_TYPES.has(typedFact.rel_type_uid);
+
+  const handleStartLhNameEdit = () => {
+    setLhNameDraft(typedFact.lh_object_name || "");
+    setEditingLhName(true);
+  };
+
+  const handleCancelLhNameEdit = () => {
+    setEditingLhName(false);
+    setLhNameDraft("");
+  };
+
+  const handleConfirmLhNameEdit = () => {
+    const next = lhNameDraft.trim();
+    if (!next || next === typedFact.lh_object_name) {
+      handleCancelLhNameEdit();
+      return;
+    }
+    renameEntity(
+      { entityUid: typedFact.lh_object_uid, newName: next },
+      { onSuccess: () => setEditingLhName(false) }
+    );
+  };
 
   // Prepare data for shared components
   const factTripleData = {
@@ -296,6 +342,73 @@ export const FactPanel: React.FC = () => {
           <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
             Fact Triple
           </Typography>
+
+          {/* Editable LH entity (canonical) name — naming/term facts only (#833) */}
+          {isRenameable && (
+            <Box sx={{ mb: 1.5 }}>
+              <Typography
+                variant="caption"
+                sx={{ color: "text.secondary", display: "block", mb: 0.5 }}
+              >
+                LH Entity Name
+              </Typography>
+              {editingLhName ? (
+                <Stack direction="row" spacing={1} alignItems="center">
+                  <TextField
+                    size="small"
+                    value={lhNameDraft}
+                    onChange={(e) => setLhNameDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") handleConfirmLhNameEdit();
+                      if (e.key === "Escape") handleCancelLhNameEdit();
+                    }}
+                    disabled={isRenaming}
+                    autoFocus
+                    fullWidth
+                  />
+                  <IconButton
+                    size="small"
+                    onClick={handleConfirmLhNameEdit}
+                    disabled={isRenaming}
+                    title="Confirm rename"
+                  >
+                    <CheckIcon fontSize="small" />
+                  </IconButton>
+                  <IconButton
+                    size="small"
+                    onClick={handleCancelLhNameEdit}
+                    disabled={isRenaming}
+                    title="Cancel"
+                  >
+                    <CloseIcon fontSize="small" />
+                  </IconButton>
+                </Stack>
+              ) : (
+                <Stack direction="row" spacing={1} alignItems="center">
+                  <Typography variant="body2">
+                    {typedFact.lh_object_name ||
+                      `Entity ${typedFact.lh_object_uid}`}
+                  </Typography>
+                  <IconButton
+                    size="small"
+                    onClick={handleStartLhNameEdit}
+                    title="Rename entity (updates everywhere this entity is named)"
+                  >
+                    <EditIcon fontSize="small" />
+                  </IconButton>
+                </Stack>
+              )}
+              {isRenaming && (
+                <Typography
+                  variant="caption"
+                  sx={{ color: "text.secondary", mt: 0.5, display: "block" }}
+                >
+                  Renaming…
+                </Typography>
+              )}
+            </Box>
+          )}
+
           <FactTriple
             leftEntity={factTripleData.leftEntity}
             relation={factTripleData.relation}

@@ -1051,44 +1051,4 @@ export class GellishBaseService {
 
     return result[0];
   };
-
-  blanketUpdateFactName = async (uid: number, newName: string) => {
-    // Get all facts involving this entity
-    const query = `
-      SELECT * FROM facts
-      WHERE lh_object_uid = $1 OR rh_object_uid = $1
-    `;
-
-    const facts = await this.graphService.execQuery(query, [uid]);
-
-    // Update names in each fact
-    const updatedFacts = facts.map((fact) => {
-      if (fact.rh_object_uid === uid) fact.rh_object_name = newName;
-      if (fact.lh_object_uid === uid) fact.lh_object_name = newName;
-      return fact;
-    });
-
-    // Update each fact in the database
-    const results = await Promise.all(
-      updatedFacts.map(async (fact) => {
-        const updateQuery = `
-          UPDATE facts
-          SET lh_object_name = $2, rh_object_name = $3
-          WHERE fact_uid = $1
-          RETURNING *
-        `;
-
-        const result = await this.graphService.execQuery(updateQuery, [
-          fact.fact_uid,
-          fact.lh_object_name,
-          fact.rh_object_name,
-        ]);
-
-        return result[0];
-      }),
-    );
-
-    this.logger.verbose('BLANKET UPDATE FACT NAME', results);
-    return results;
-  };
 }

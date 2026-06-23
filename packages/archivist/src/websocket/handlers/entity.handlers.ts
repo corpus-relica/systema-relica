@@ -12,6 +12,7 @@ import {
   EntityCollectionCreateMessage,
   EntityCollectionUpdateMessage,
   EntityCollectionDeleteMessage,
+  EntityRenameMessage,
 } from '@relica/websocket-contracts';
 import { GellishBaseService } from '../../gellish-base/gellish-base.service';
 import { EntityRetrievalService } from '../../entity-retrieval/entity-retrieval.service';
@@ -233,6 +234,57 @@ export class EntityHandlers {
       collection: result.collection,
       // TODO: Add settingsUpdated logic when settings integration is implemented
       settingsUpdated: false,
+    };
+  }
+
+  // NOTE: no @SubscribeMessage here — entity routes are registered on
+  // ArchivistGateway, which delegates to this handler. (The sibling handlers in
+  // this file still carry inert @SubscribeMessage decorators; see the cleanup
+  // follow-up issue.)
+  async handleEntityRename(
+    data: EntityRenameMessage,
+    client: Socket,
+  ) {
+    this.logger.log(
+      `🔍 Renaming entity ${data.entity_uid} -> "${data.new_name}"`,
+    );
+
+    // Validate the request data
+    if (
+      !data.entity_uid ||
+      typeof data.entity_uid !== 'number' ||
+      !Number.isInteger(data.entity_uid) ||
+      data.entity_uid <= 0
+    ) {
+      throw new Error('entity_uid is required and must be a positive integer');
+    }
+
+    if (
+      !data.new_name ||
+      typeof data.new_name !== 'string' ||
+      data.new_name.trim().length === 0
+    ) {
+      throw new Error('new_name is required and must be a non-empty string');
+    }
+
+    const result = await this.entityRetrievalService.renameEntity(
+      data.entity_uid,
+      data.new_name.trim(),
+    );
+
+    if (!result.success) {
+      throw new Error(result.error || 'Failed to rename entity');
+    }
+
+    this.logger.log(
+      `✅ Renamed entity ${data.entity_uid}: ${result.updatedRowCount} fact slots updated`,
+    );
+
+    return {
+      success: true,
+      entity_uid: result.entity_uid,
+      new_name: result.new_name,
+      updatedRowCount: result.updatedRowCount,
     };
   }
 

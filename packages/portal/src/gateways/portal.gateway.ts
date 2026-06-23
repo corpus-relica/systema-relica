@@ -20,6 +20,7 @@ import {
   DeleteEntityRequestSchema,
   DeleteFactRequestSchema,
   EntityActions,
+  EntityEvents,
   ExecuteQueryRequestSchema,
   ExecuteSearchRequestSchema,
   ExecuteUidSearchRequestSchema,
@@ -1449,6 +1450,65 @@ export class PortalGateway extends BaseGateway {
 
         // Forward to Archivist for collection update
         const result = await this.archivistClient.updateCollection(payload);
+        return result;
+      },
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(EntityActions.RENAME)
+  async handleEntityRename(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const clientData = this.requireAuth(client);
+        if (clientData.isGuest) {
+          throw WebSocketErrors.forbidden(
+            "Guest sessions cannot rename entities",
+          );
+        }
+
+        // Validate payload structure. Entity names are a global property, so —
+        // unlike fact writes — there is no collection-scope guard here (mirrors
+        // handleEntityCollectionUpdate).
+        if (
+          !payload.entity_uid ||
+          typeof payload.entity_uid !== "number" ||
+          !Number.isInteger(payload.entity_uid) ||
+          payload.entity_uid <= 0
+        ) {
+          throw new Error(
+            "entity_uid is required and must be a positive integer",
+          );
+        }
+        if (
+          !payload.new_name ||
+          typeof payload.new_name !== "string" ||
+          payload.new_name.trim().length === 0
+        ) {
+          throw new Error("new_name is required and must be a non-empty string");
+        }
+
+        const newName = payload.new_name.trim();
+        const result = await this.archivistClient.renameEntity(
+          payload.entity_uid,
+          newName,
+        );
+
+        // Fan out to every tab in the environment so non-initiating clients
+        // invalidate cached names and re-render live. The client extracts the
+        // event payload as `message.data`, so wrap it accordingly.
+        if (clientData.environmentId) {
+          this.broadcastToEnvironment(
+            clientData.environmentId,
+            EntityEvents.RENAMED,
+            { data: { entity_uid: payload.entity_uid, new_name: newName } },
+          );
+        }
+
         return result;
       },
       message,

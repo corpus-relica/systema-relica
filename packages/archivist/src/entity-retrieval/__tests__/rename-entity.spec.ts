@@ -1,0 +1,118 @@
+import { EntityRetrievalService } from '../entity-retrieval.service';
+
+/**
+ * Unit tests for EntityRetrievalService.renameEntity (#833).
+ *
+ * The pg client is mocked, so these verify the TRANSACTION SHAPE and the
+ * load-bearing invariant: every UPDATE is filtered by a UID column = $1 (param
+ * = the entity UID, NOT the old name string), which is what makes the rename
+ * homonym-safe. No live DB required.
+ */
+describe('EntityRetrievalService.renameEntity (#833)', () => {
+  const NAME_COLUMNS = [
+    'lh_object_name',
+    'rh_object_name',
+    'rel_type_name',
+    'lh_role_name',
+    'rh_role_name',
+    'uom_name',
+    'lh_context_name',
+    'validity_context_name',
+  ];
+
+  let queries: Array<{ sql: string; params: any[] }>;
+  let mockClient: any;
+  let mockGraphService: any;
+  let mockCacheService: any;
+  let service: EntityRetrievalService;
+
+  const buildClient = (
+    queryImpl?: (sql: string, params?: any[]) => Promise<any>,
+  ) => {
+    queries = [];
+    mockClient = {
+      query: jest.fn((sql: string, params?: any[]) => {
+        queries.push({ sql, params: params ?? [] });
+        if (queryImpl) return queryImpl(sql, params);
+        if (/^\s*UPDATE/i.test(sql)) return Promise.resolve({ rowCount: 2 });
+        return Promise.resolve({});
+      }),
+      release: jest.fn(),
+    };
+    mockGraphService = { getClient: jest.fn().mockResolvedValue(mockClient) };
+    mockCacheService = {
+      clearEntityFactsCacheComplete: jest.fn().mockResolvedValue(undefined),
+    };
+    service = new EntityRetrievalService(
+      mockCacheService,
+      mockGraphService,
+      {} as any, // factService — unused by renameEntity
+    );
+  };
+
+  const updateQueries = () =>
+    queries.filter((q) => /UPDATE facts/i.test(q.sql));
+
+  it('updates every UID-paired name column in one committed transaction', async () => {
+    buildClient();
+
+    const res = await service.renameEntity(42, 'new name');
+
+    expect(res.success).toBe(true);
+    expect(res.entity_uid).toBe(42);
+    expect(res.new_name).toBe('new name');
+    // 8 columns × rowCount 2
+    expect(updateQueries()).toHaveLength(NAME_COLUMNS.length);
+    expect(res.updatedRowCount).toBe(NAME_COLUMNS.length * 2);
+
+    expect(queries[0].sql).toMatch(/BEGIN/);
+    expect(queries.some((q) => /COMMIT/.test(q.sql))).toBe(true);
+    expect(queries.some((q) => /ROLLBACK/.test(q.sql))).toBe(false);
+    expect(mockClient.release).toHaveBeenCalledTimes(1);
+    expect(mockCacheService.clearEntityFactsCacheComplete).toHaveBeenCalledTimes(
+      1,
+    );
+
+    // Every targeted name column is covered exactly once
+    for (const col of NAME_COLUMNS) {
+      expect(updateQueries().some((q) => q.sql.includes(`SET ${col} =`))).toBe(
+        true,
+      );
+    }
+  });
+
+  it('filters strictly by UID (homonym-safe) — never by the old name string', async () => {
+    buildClient();
+
+    await service.renameEntity(99, 'X');
+
+    for (const q of updateQueries()) {
+      // filter param is the entity UID + the new name only — the old string
+      // never enters the WHERE clause, so same-named different-UID entities are
+      // untouched.
+      expect(q.params).toEqual([99, 'X']);
+      expect(q.sql).toMatch(/WHERE\s+\w+ = \$1/);
+      expect(q.sql).not.toMatch(/WHERE[\s\S]*name\s*=/i);
+    }
+  });
+
+  it('rolls back and reports failure on a mid-transaction error (no cache clear)', async () => {
+    buildClient((sql) => {
+      if (/^\s*UPDATE/i.test(sql)) {
+        return Promise.reject(new Error('boom'));
+      }
+      return Promise.resolve({});
+    });
+
+    const res = await service.renameEntity(42, 'X');
+
+    expect(res.success).toBe(false);
+    expect(res.error).toContain('boom');
+    expect(queries.some((q) => /ROLLBACK/.test(q.sql))).toBe(true);
+    expect(queries.some((q) => /COMMIT/.test(q.sql))).toBe(false);
+    expect(mockClient.release).toHaveBeenCalledTimes(1);
+    expect(
+      mockCacheService.clearEntityFactsCacheComplete,
+    ).not.toHaveBeenCalled();
+  });
+});

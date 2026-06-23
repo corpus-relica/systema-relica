@@ -100,6 +100,25 @@ class RootStore {
     }
   };
 
+  // Update an existing node's display name (e.g. after an entity rename) so the
+  // label re-renders without removing/re-adding the node and losing its layout.
+  updateNodeName = (id: number, name: string) => {
+    const node = this.nodeData.get(id);
+    if (node && node.name !== name) {
+      this.nodeData.set(id, Object.assign({}, node, { name }));
+      this.wake();
+    }
+  };
+
+  // Update an existing edge's label (e.g. after a relation kind is renamed).
+  updateEdgeLabel = (id: number, label: string) => {
+    const edge = this.edgeData.get(id);
+    if (edge && edge.label !== label) {
+      this.edgeData.set(id, Object.assign({}, edge, { label }));
+      this.wake();
+    }
+  };
+
   wake = () => {
     this.isRunning = true;
     if (this.sleepTimer) {

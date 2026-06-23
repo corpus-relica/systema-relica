@@ -167,6 +167,18 @@ export class ArchivistGateway extends BaseGateway {
     );
   }
 
+  @SubscribeMessage(EntityActions.RENAME)
+  async handleEntityRename(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) => this.entityHandlers.handleEntityRename(payload, client),
+      message,
+      client,
+    );
+  }
+
   @SubscribeMessage(EntityActions.PUBLIC_COLLECTIONS_GET)
   async handlePublicCollectionsGet(
     @ConnectedSocket() client: Socket,

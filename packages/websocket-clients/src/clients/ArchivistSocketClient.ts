@@ -294,6 +294,13 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     );
   }
 
+  async renameEntity(entityUid: number, newName: string): Promise<any> {
+    return this.sendRequestMessage(EntityActions.RENAME, {
+      entity_uid: entityUid,
+      new_name: newName,
+    });
+  }
+
   // =====================================================
   // KIND OPERATIONS
   // =====================================================

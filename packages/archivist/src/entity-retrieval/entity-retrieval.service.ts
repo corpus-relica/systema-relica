@@ -173,6 +173,86 @@ export class EntityRetrievalService {
     }
   }
 
+  /**
+   * Rename an entity by UID. The entity's name is denormalized as a string
+   * across many fact columns, so this replaces it in every UID-paired name
+   * column — but ONLY on rows whose paired UID equals `entityUid`. The update
+   * is string-discovered yet strictly UID-filtered, so homonymous entities
+   * (same name, different UID) are never touched. Runs in a single transaction.
+   */
+  async renameEntity(
+    entityUid: number,
+    newName: string,
+  ): Promise<{
+    success: boolean;
+    entity_uid?: number;
+    new_name?: string;
+    updatedRowCount?: number;
+    error?: string;
+  }> {
+    this.logger.log(`Renaming entity ${entityUid} -> "${newName}"`);
+
+    // Hardcoded whitelist of (name column, paired UID column) pairs — NOT user
+    // input, so the identifier interpolation below is injection-safe.
+    const renameTargets: Array<{ nameCol: string; uidCol: string }> = [
+      { nameCol: 'lh_object_name', uidCol: 'lh_object_uid' },
+      { nameCol: 'rh_object_name', uidCol: 'rh_object_uid' },
+      { nameCol: 'rel_type_name', uidCol: 'rel_type_uid' },
+      { nameCol: 'lh_role_name', uidCol: 'lh_role_uid' },
+      { nameCol: 'rh_role_name', uidCol: 'rh_role_uid' },
+      { nameCol: 'uom_name', uidCol: 'uom_uid' },
+      { nameCol: 'lh_context_name', uidCol: 'lh_context_uid' },
+      { nameCol: 'validity_context_name', uidCol: 'validity_context_uid' },
+    ];
+
+    // Start transaction for atomic updates
+    const client = await this.graphService.getClient();
+
+    try {
+      await client.query('BEGIN');
+
+      let updatedRowCount = 0;
+      for (const { nameCol, uidCol } of renameTargets) {
+        const res = await client.query(
+          `UPDATE facts
+             SET ${nameCol} = $2, updated_at = CURRENT_TIMESTAMP
+           WHERE ${uidCol} = $1`,
+          [entityUid, newName],
+        );
+        updatedRowCount += res.rowCount || 0;
+      }
+
+      await client.query('COMMIT');
+
+      // Name-only change keeps fact structure valid, but the per-entity facts
+      // cache now holds stale name strings — clear it so reads re-materialize.
+      await this.cacheService.clearEntityFactsCacheComplete();
+
+      this.logger.log(
+        `Renamed entity ${entityUid}: ${updatedRowCount} fact slots updated`,
+      );
+
+      return {
+        success: true,
+        entity_uid: entityUid,
+        new_name: newName,
+        updatedRowCount,
+      };
+    } catch (error) {
+      // Rollback transaction on error
+      await client.query('ROLLBACK');
+      this.logger.error(`Error renaming entity ${entityUid}:`, error);
+
+      return {
+        success: false,
+        error: error.message || 'Unknown error occurred during entity rename',
+      };
+    } finally {
+      // Always release the client
+      client.release();
+    }
+  }
+
   async deleteCollection(
     collectionUid: number,
     factHandling: 'clear' | 'move_to_default' | 'delete_facts' = 'clear',

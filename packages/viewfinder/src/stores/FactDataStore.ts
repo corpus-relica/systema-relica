@@ -102,6 +102,32 @@ class FactDataStore {
     this.facts = [];
   };
 
+  /**
+   * Rename an entity across the in-memory facts so the 3D graph's node/edge
+   * labels update live (#833). Mirrors the server-side UID-filtered rename for
+   * the graph-relevant name slots: lh/rh object names + rel_type_name. Replaces
+   * changed fact objects (and the array) so MobX observers re-render.
+   */
+  renameEntity = (entityUid: number, newName: string) => {
+    this.facts = this.facts.map((fact) => {
+      let changed = false;
+      const next: Fact = { ...fact };
+      if (fact.lh_object_uid === entityUid) {
+        next.lh_object_name = newName;
+        changed = true;
+      }
+      if (fact.rh_object_uid === entityUid) {
+        next.rh_object_name = newName;
+        changed = true;
+      }
+      if (fact.rel_type_uid === entityUid) {
+        next.rel_type_name = newName;
+        changed = true;
+      }
+      return changed ? next : fact;
+    });
+  };
+
   //
 
   addConcept = (newConcept: Concept) => {
