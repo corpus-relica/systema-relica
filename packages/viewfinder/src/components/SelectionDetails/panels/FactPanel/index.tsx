@@ -16,6 +16,7 @@ import {
   Code as CodeIcon,
   Check as CheckIcon,
   SyncAlt as SyncAltIcon,
+  SwapHoriz as SwapHorizIcon,
 } from "@mui/icons-material";
 import { useStore } from "react-admin";
 import {
@@ -285,6 +286,24 @@ export const FactPanel: React.FC = () => {
     }
   };
 
+  // Literal direction swap (#837): exchange lh ↔ rh OBJECTS only, keeping
+  // rel_type_uid, rel_type_name AND the role slots unchanged. role-1/role-2
+  // belong to the relation's slot positions, so the roles stay with position —
+  // this INVERTS the fact's meaning (the opposite assertion), which is distinct
+  // from #832's inverse-phrase cycle (objects + roles + name → meaning preserved).
+  // rel_type_name and roles are omitted from the payload so updateFact's merge
+  // retains them; the edge reverses purely from the source/target swap. THIS fact.
+  const handleSwapDirection = () => {
+    if (isReExpressing) return;
+    reExpress({
+      collection_uid: typedFact.collection_uid ?? 0,
+      lh_object_uid: typedFact.rh_object_uid,
+      lh_object_name: typedFact.rh_object_name,
+      rh_object_uid: typedFact.lh_object_uid,
+      rh_object_name: typedFact.lh_object_name,
+    });
+  };
+
   // Prepare data for shared components
   const factTripleData = {
     leftEntity: {
@@ -467,6 +486,29 @@ export const FactPanel: React.FC = () => {
               )}
             </Box>
           )}
+
+          {/* Literal direction swap: reverse lh/rh objects, invert meaning (#837) */}
+          <Box sx={{ mb: 1.5 }}>
+            <Typography
+              variant="caption"
+              sx={{ color: "text.secondary", display: "block", mb: 0.5 }}
+            >
+              Direction
+            </Typography>
+            <Stack direction="row" spacing={1} alignItems="center">
+              <IconButton
+                size="small"
+                onClick={handleSwapDirection}
+                disabled={isReExpressing}
+                title="Swap direction (reverse lh/rh — inverts the fact's meaning)"
+              >
+                <SwapHorizIcon fontSize="small" />
+              </IconButton>
+              <Typography variant="caption" sx={{ color: "text.secondary" }}>
+                Reverse lh/rh (keeps relation type &amp; roles)
+              </Typography>
+            </Stack>
+          </Box>
 
           {/* Relation-name cycling: canonical + synonyms + inverse phrases (#832) */}
           {allRelNames.length > 1 && (

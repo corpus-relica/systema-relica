@@ -5,13 +5,16 @@ import { FactActions, FactEvents } from "@relica/websocket-contracts";
 import { useStores } from "../../../context/RootStoreContext";
 
 /**
- * Re-expression payload for a single fact (#832). Sent flat over
+ * Re-expression payload for a single fact (#832, extended #837). Sent flat over
  * FactActions.UPDATE. Forward form (canonical / synonym): only `rel_type_name`.
- * Inverse phrase: all eight lh/rh object + role swap fields present together so
- * the fact stays semantically canonical (the edge reverses as a consequence).
+ * Inverse phrase (#832): all eight lh/rh object + role swap fields present
+ * together so the fact stays semantically canonical (the edge reverses as a
+ * consequence). Literal direction swap (#837): the four lh/rh object fields only,
+ * with `rel_type_name` and roles omitted — `updateFact` is a merge, so omitted
+ * keys retain their DB value; the fact's meaning inverts and the edge reverses.
  */
 export interface ReExpressPayload {
-  rel_type_name: string;
+  rel_type_name?: string;
   collection_uid: number;
   lh_object_uid?: number;
   lh_object_name?: string;
