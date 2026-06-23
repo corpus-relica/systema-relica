@@ -119,6 +119,41 @@ class RootStore {
     }
   };
 
+  // Atomically update an edge's label AND its source/target — e.g. after a
+  // re-expression (#832) that swaps lh/rh (selecting an inverse phrase). ngraph
+  // has no "update link" primitive, so a topology change must removeLink +
+  // addLink to re-seat the physics link on the new endpoints.
+  reExpressEdge = (
+    id: number,
+    label: string,
+    source: number,
+    target: number
+  ) => {
+    const edge = this.edgeData.get(id);
+    if (!edge) return;
+
+    const labelChanged = edge.label !== label;
+    const topologyChanged = edge.source !== source || edge.target !== target;
+    if (!labelChanged && !topologyChanged) return;
+
+    const updatedEdge: EdgeData = Object.assign({}, edge, {
+      label,
+      source,
+      target,
+    });
+    this.edgeData.set(id, updatedEdge);
+
+    if (topologyChanged && source !== target) {
+      // removeLink must precede addLink — addLink guards on links.has(id).
+      // addLink only reads source/target from the edge and stores arg2 as the
+      // link's data, so a minimal fact placeholder suffices here.
+      this.simulationStore.removeLink(id);
+      this.simulationStore.addLink(updatedEdge, { fact_uid: id } as any);
+    }
+
+    this.wake();
+  };
+
   wake = () => {
     this.isRunning = true;
     if (this.sleepTimer) {

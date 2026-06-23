@@ -15,6 +15,7 @@ import {
   Close as CloseIcon,
   Code as CodeIcon,
   Check as CheckIcon,
+  SyncAlt as SyncAltIcon,
 } from "@mui/icons-material";
 import { useStore } from "react-admin";
 import {
@@ -33,6 +34,8 @@ import {
   useFactValidation,
   useRelatedFacts,
   useEntityRenameMutation,
+  useFactReExpressMutation,
+  useRelationNames,
 } from "../../hooks";
 import {
   useAllCollections,
@@ -93,6 +96,19 @@ export const FactPanel: React.FC = () => {
   const [editingLhName, setEditingLhName] = useState(false);
   const [lhNameDraft, setLhNameDraft] = useState("");
   const { renameEntity, isRenaming } = useEntityRenameMutation(factUid);
+
+  // Relation-name cycling (#832): step through the relation's surface forms —
+  // the fact's current name + synonyms (1981) + inverse phrases (1986). Hooks
+  // must run before the early returns below, so they read the nullable `fact`.
+  const { reExpress, isReExpressing } = useFactReExpressMutation(factUid);
+  const { data: relationNames } = useRelationNames(
+    (fact as Fact | null)?.rel_type_uid ?? null
+  );
+  // Stable, server-ordered list of the relation kind's surface forms (canonical
+  // + synonyms, then inverse phrases). The order is FIXED (independent of the
+  // fact's current name), so deriving the active position from the live name
+  // (below) lets the cycle advance through every form.
+  const allRelNames = relationNames?.forms ?? [];
 
   const handleClose = () => {
     setSelectedEdge(null);
@@ -224,6 +240,49 @@ export const FactPanel: React.FC = () => {
       { entityUid: typedFact.lh_object_uid, newName: next },
       { onSuccess: () => setEditingLhName(false) }
     );
+  };
+
+  // Active cycle position is derived from the fact's live rel_type_name, so it
+  // stays correct across re-expressions and broadcast refetches (no separate
+  // counter to drift).
+  const currentRelIndex = Math.max(
+    0,
+    allRelNames.findIndex((x) => x.label === typedFact.rel_type_name)
+  );
+  const currentRelName = allRelNames[currentRelIndex] ?? {
+    label: typedFact.rel_type_name,
+    isInverse: false,
+  };
+
+  // Cycle to the next surface form for this relation (#832). The lh/rh + role
+  // swap happens ONLY when crossing between a forward form (canonical/synonym)
+  // and an inverse phrase — so returning to a forward form restores canonical
+  // orientation, and stepping between two inverse (or two forward) phrases does
+  // NOT double-swap. The swap is relative to the fact's CURRENT lh/rh, which
+  // already reflects the previous form's orientation. Scope is THIS fact only.
+  const handleCycleRelName = () => {
+    if (allRelNames.length <= 1 || isReExpressing) return;
+    const nextIndex = (currentRelIndex + 1) % allRelNames.length;
+    const chosen = allRelNames[nextIndex];
+    const collection_uid = typedFact.collection_uid ?? 0;
+    const shouldSwap = currentRelName.isInverse !== chosen.isInverse;
+
+    if (shouldSwap) {
+      reExpress({
+        rel_type_name: chosen.label,
+        collection_uid,
+        lh_object_uid: typedFact.rh_object_uid,
+        lh_object_name: typedFact.rh_object_name,
+        rh_object_uid: typedFact.lh_object_uid,
+        rh_object_name: typedFact.lh_object_name,
+        lh_role_uid: typedFact.rh_role_uid ?? null,
+        lh_role_name: typedFact.rh_role_name ?? null,
+        rh_role_uid: typedFact.lh_role_uid ?? null,
+        rh_role_name: typedFact.lh_role_name ?? null,
+      });
+    } else {
+      reExpress({ rel_type_name: chosen.label, collection_uid });
+    }
   };
 
   // Prepare data for shared components
@@ -404,6 +463,49 @@ export const FactPanel: React.FC = () => {
                   sx={{ color: "text.secondary", mt: 0.5, display: "block" }}
                 >
                   Renaming…
+                </Typography>
+              )}
+            </Box>
+          )}
+
+          {/* Relation-name cycling: canonical + synonyms + inverse phrases (#832) */}
+          {allRelNames.length > 1 && (
+            <Box sx={{ mb: 1.5 }}>
+              <Typography
+                variant="caption"
+                sx={{ color: "text.secondary", display: "block", mb: 0.5 }}
+              >
+                Relation Name
+              </Typography>
+              <Stack direction="row" spacing={1} alignItems="center">
+                <Typography
+                  variant="body2"
+                  sx={{
+                    fontStyle: currentRelName.isInverse ? "italic" : "normal",
+                  }}
+                >
+                  {currentRelName.label || typedFact.rel_type_name}
+                </Typography>
+                <IconButton
+                  size="small"
+                  onClick={handleCycleRelName}
+                  disabled={isReExpressing || allRelNames.length <= 1}
+                  title={`Cycle relation name (${currentRelIndex + 1}/${
+                    allRelNames.length
+                  })${currentRelName.isInverse ? " — inverse (reverses edge)" : ""}`}
+                >
+                  <SyncAltIcon fontSize="small" />
+                </IconButton>
+                <Typography variant="caption" sx={{ color: "text.secondary" }}>
+                  {currentRelIndex + 1}/{allRelNames.length}
+                </Typography>
+              </Stack>
+              {isReExpressing && (
+                <Typography
+                  variant="caption"
+                  sx={{ color: "text.secondary", mt: 0.5, display: "block" }}
+                >
+                  Updating…
                 </Typography>
               )}
             </Box>

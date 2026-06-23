@@ -25,6 +25,7 @@ import {
   ExecuteSearchRequestSchema,
   ExecuteUidSearchRequestSchema,
   FactActions,
+  FactEvents,
   GetCollectionsRequestSchema,
   GetSpecializationHierarchyRequestSchema,
   LoadEntitiesRequestSchema,
@@ -1663,7 +1664,46 @@ export class PortalGateway extends BaseGateway {
 
         // Forward to Archivist for fact update
         const result = await this.archivistClient.updateFact(payload);
+
+        // Fan out the updated fact row to every tab in the environment so the
+        // 3D graph + any open FactPanel re-render live (e.g. a #832 edge
+        // re-expression that swaps lh/rh). The client extracts the event
+        // payload as `message.data`, so wrap it accordingly.
+        if (result?.updatedFact && clientData.environmentId) {
+          this.broadcastToEnvironment(
+            clientData.environmentId,
+            FactEvents.UPDATED,
+            { data: result.updatedFact },
+          );
+        }
+
         return result;
+      },
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(FactActions.GET_RELATION_NAMES)
+  async handleGetRelationNames(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        // Relation-kind surface forms are ontological (not collection-scoped
+        // data), so this read only needs authentication (#832).
+        this.requireAuth(client);
+
+        if (
+          !payload.uid ||
+          typeof payload.uid !== "number" ||
+          payload.uid <= 0
+        ) {
+          throw new Error("uid must be a positive integer");
+        }
+
+        return this.archivistClient.getRelationNames(Number(payload.uid));
       },
       message,
       client,

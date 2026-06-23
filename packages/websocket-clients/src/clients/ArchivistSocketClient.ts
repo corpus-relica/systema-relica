@@ -301,6 +301,17 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     });
   }
 
+  /**
+   * Fetch a relation kind's surface forms (#832) — canonical + synonyms (1981)
+   * then inverse phrases (1986) — as a stable ordered list. Ontological/global
+   * (the kind's names are not collection-scoped data).
+   */
+  async getRelationNames(
+    uid: number,
+  ): Promise<{ forms: { label: string; isInverse: boolean }[] }> {
+    return this.sendRequestMessage(FactActions.GET_RELATION_NAMES, { uid });
+  }
+
   // =====================================================
   // KIND OPERATIONS
   // =====================================================

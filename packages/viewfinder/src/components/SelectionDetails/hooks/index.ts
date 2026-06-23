@@ -21,3 +21,9 @@ export {
   useEntityRenameMutation,
   useEntityRenameSubscription,
 } from './useEntityRename';
+export {
+  useFactReExpressMutation,
+  useFactUpdatedSubscription,
+  type ReExpressPayload,
+} from './useFactReExpress';
+export { useRelationNames, type RelationNamesResult } from './useRelationNames';

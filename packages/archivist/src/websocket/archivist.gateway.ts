@@ -676,6 +676,18 @@ export class ArchivistGateway extends BaseGateway {
     );
   }
 
+  @SubscribeMessage(FactActions.GET_RELATION_NAMES)
+  async handleGetRelationNames(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) => this.factHandlers.handleGetRelationNames(payload, client),
+      message,
+      client,
+    );
+  }
+
   @SubscribeMessage(FactActions.GET_FACTS_ABOUT_KIND)
   async handleGetFactsAboutKind(
     @ConnectedSocket() client: Socket,

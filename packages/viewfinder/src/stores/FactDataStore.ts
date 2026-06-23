@@ -128,6 +128,21 @@ class FactDataStore {
     });
   };
 
+  /**
+   * Apply a single-fact update (#832 re-expression) to the in-memory facts so
+   * the 3D graph re-renders live when a `fact:updated` broadcast arrives. The
+   * updatedFact is the full server row (RETURNING *) with any lh/rh + role swap
+   * already applied; merge it over the matching fact and replace the array so
+   * MobX observers (and the graph's facts→scene sync) re-render.
+   */
+  reExpressFact = (updatedFact: Partial<Fact> & { fact_uid: number }) => {
+    this.facts = this.facts.map((fact) =>
+      fact.fact_uid === updatedFact.fact_uid
+        ? { ...fact, ...updatedFact }
+        : fact,
+    );
+  };
+
   //
 
   addConcept = (newConcept: Concept) => {

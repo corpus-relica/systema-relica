@@ -22,7 +22,10 @@ const chatHeight = "50vh"; // Adjust as needed
 
 import { PortalUserActions } from "@relica/websocket-contracts";
 import { portalSocket, initializeWebSocket } from "./socket";
-import { useEntityRenameSubscription } from "./components/SelectionDetails/hooks";
+import {
+  useEntityRenameSubscription,
+  useFactUpdatedSubscription,
+} from "./components/SelectionDetails/hooks";
 
 // const memStore = localStorageStore();
 
@@ -56,6 +59,9 @@ export const MyLayout = observer((props: any) => {
 
   // Refresh name-bearing panels across all tabs when any entity is renamed (#833)
   useEntityRenameSubscription();
+
+  // Live-update panels + 3D graph across tabs when a fact is re-expressed (#832)
+  useFactUpdatedSubscription();
 
   const socketInitialized = React.useRef(false);
 

@@ -958,22 +958,31 @@ export class GellishBaseService {
     // Update the fact properties
     const updatedFact = Object.assign({}, existingFact, fact);
 
-    // Build dynamic update query
-    const updateFields = Object.keys(updatedFact)
-      .filter((key) => key !== 'fact_uid')
+    // Build dynamic update query. Only assign REAL facts columns — keys present
+    // on existingFact (from `SELECT *`). This drops transport-injected fields
+    // the socket layer adds to every payload (e.g. userId, clientId), which
+    // would otherwise become bogus `SET userId = ...` clauses and fail. Also
+    // exclude fact_uid (the WHERE key) and updated_at (set explicitly below;
+    // including it from SELECT * would duplicate the column assignment).
+    const isRealColumn = (key: string) =>
+      Object.prototype.hasOwnProperty.call(existingFact, key);
+    const dynamicKeys = Object.keys(updatedFact).filter(
+      (key) =>
+        isRealColumn(key) && key !== 'fact_uid' && key !== 'updated_at',
+    );
+
+    const updateFields = dynamicKeys
       .map((key, index) => `${key} = $${index + 2}`)
       .join(', ');
 
     const values = [
       updatedFact.fact_uid,
-      ...Object.keys(updatedFact)
-        .filter((key) => key !== 'fact_uid')
-        .map((key) => updatedFact[key]),
+      ...dynamicKeys.map((key) => updatedFact[key]),
     ];
 
     const query = `
       UPDATE facts
-      SET ${updateFields}
+      SET ${updateFields}, updated_at = CURRENT_TIMESTAMP
       WHERE fact_uid = $1
       RETURNING *
     `;
