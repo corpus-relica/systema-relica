@@ -119,28 +119,34 @@ class RootStore {
     }
   };
 
-  // Atomically update an edge's label AND its source/target — e.g. after a
-  // re-expression (#832) that swaps lh/rh (selecting an inverse phrase). ngraph
-  // has no "update link" primitive, so a topology change must removeLink +
-  // addLink to re-seat the physics link on the new endpoints.
+  // Atomically update an edge's label AND its source/target AND its relation
+  // type — e.g. after a re-expression (#832) that swaps lh/rh (inverse phrase),
+  // or a relation-type swap (#838) that changes rel_type_uid. The edge's `type`
+  // drives its rendered colour (paletteMap.get(type) in GraphRenderer), so a
+  // type change must update `type` here or the colour goes stale. ngraph has no
+  // "update link" primitive, so a topology change must removeLink + addLink to
+  // re-seat the physics link on the new endpoints.
   reExpressEdge = (
     id: number,
     label: string,
     source: number,
-    target: number
+    target: number,
+    type?: number
   ) => {
     const edge = this.edgeData.get(id);
     if (!edge) return;
 
     const labelChanged = edge.label !== label;
     const topologyChanged = edge.source !== source || edge.target !== target;
-    if (!labelChanged && !topologyChanged) return;
+    const typeChanged = type !== undefined && edge.type !== type;
+    if (!labelChanged && !topologyChanged && !typeChanged) return;
 
-    const updatedEdge: EdgeData = Object.assign({}, edge, {
-      label,
-      source,
-      target,
-    });
+    const updatedEdge: EdgeData = Object.assign(
+      {},
+      edge,
+      { label, source, target },
+      type !== undefined ? { type } : {}
+    );
     this.edgeData.set(id, updatedEdge);
 
     if (topologyChanged && source !== target) {

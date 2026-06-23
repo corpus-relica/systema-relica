@@ -135,13 +135,16 @@ const App: React.FC<AppProps> = observer(
         if (!rootStore.edgeData.has(fact_uid)) {
           rootStore.addEdge(fact);
         } else {
-          // Upsert label AND topology — a re-expression (#832) can swap lh/rh,
-          // which must re-seat the edge's endpoints, not just relabel it.
+          // Upsert label, topology AND relation type — a re-expression (#832)
+          // can swap lh/rh (re-seat endpoints) and a relation-type swap (#838)
+          // can change rel_type_uid (which drives the edge colour), not just the
+          // label.
           rootStore.reExpressEdge(
             fact_uid,
             rel_type_name,
             lh_object_uid,
-            rh_object_uid
+            rh_object_uid,
+            rel_type_uid
           );
         }
       });

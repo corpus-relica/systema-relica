@@ -7,6 +7,7 @@ import {
   Button,
   IconButton,
   TextField,
+  Modal,
 } from "@mui/material";
 import {
   Edit as EditIcon,
@@ -17,6 +18,7 @@ import {
   Check as CheckIcon,
   SyncAlt as SyncAltIcon,
   SwapHoriz as SwapHorizIcon,
+  ChangeCircle as ChangeCircleIcon,
 } from "@mui/icons-material";
 import { useStore } from "react-admin";
 import {
@@ -44,6 +46,13 @@ import {
 } from "../../hooks/useCollections";
 import { FactActions } from "@relica/websocket-contracts";
 import { Fact } from "@relica/types";
+import FactSearchUI from "@relica/fact-search-ui";
+import { portalWs } from "../../../../socket";
+import { useFactSearchUIFunctions } from "../../../../hooks/useFactSearchUIFunctions";
+import { useStores } from "../../../../context/RootStoreContext";
+
+// Relation quintessential root — its subtype cone is "all kinds of relation".
+const RELATION_ROOT_UID = 2850;
 
 /**
  * Relation types whose facts carry the entity's canonical name (or a term) in
@@ -110,6 +119,20 @@ export const FactPanel: React.FC = () => {
   // fact's current name), so deriving the active position from the live name
   // (below) lets the cycle advance through every form.
   const allRelNames = relationNames?.forms ?? [];
+
+  // Relation-type swap (#838): fact-search-ui prop functions + auth token to
+  // launch a picker CONSTRAINED to the relation cone (2850 = kinds of relation),
+  // plus the picker's open state. Hooks must run before the early returns below.
+  const { authStore } = useStores();
+  const authToken = authStore.token;
+  const {
+    executeSearch,
+    executeUidSearch,
+    getCollections,
+    executeQuery,
+    validateQuery,
+  } = useFactSearchUIFunctions(portalWs);
+  const [relTypePickerOpen, setRelTypePickerOpen] = useState(false);
 
   const handleClose = () => {
     setSelectedEdge(null);
@@ -301,6 +324,29 @@ export const FactPanel: React.FC = () => {
       lh_object_name: typedFact.rh_object_name,
       rh_object_uid: typedFact.lh_object_uid,
       rh_object_name: typedFact.lh_object_name,
+    });
+  };
+
+  // Relation-type swap (#838): change the fact's relation to a different relation
+  // KIND, chosen from a fact-search-ui picker constrained to the relation cone
+  // (2850). In constrained mode the rows are the kinds' defining facts, so the
+  // picked relation kind arrives as the row's lh_object — hence rel_type_uid ←
+  // res.lh_object_uid, rel_type_name ← res.lh_object_name. The old role slots were
+  // declared by the PREVIOUS relation kind and don't apply to the new one, so they
+  // are cleared to null (roles are a function of the relation kind; clearing
+  // matches the corpus norm where role slots are unspecified). lh/rh objects are
+  // unchanged; the edge relabels to the new relation. THIS fact only.
+  const handleSelectRelationType = (res: any) => {
+    setRelTypePickerOpen(false);
+    if (!res || isReExpressing) return;
+    reExpress({
+      collection_uid: typedFact.collection_uid ?? 0,
+      rel_type_uid: res.lh_object_uid,
+      rel_type_name: res.lh_object_name,
+      lh_role_uid: null,
+      lh_role_name: null,
+      rh_role_uid: null,
+      rh_role_name: null,
     });
   };
 
@@ -552,6 +598,88 @@ export const FactPanel: React.FC = () => {
               )}
             </Box>
           )}
+
+          {/* Relation-type swap: pick a different relation KIND (#838) */}
+          <Box sx={{ mb: 1.5 }}>
+            <Typography
+              variant="caption"
+              sx={{ color: "text.secondary", display: "block", mb: 0.5 }}
+            >
+              Relation Type
+            </Typography>
+            <Stack direction="row" spacing={1} alignItems="center">
+              <IconButton
+                size="small"
+                onClick={() => setRelTypePickerOpen(true)}
+                disabled={isReExpressing}
+                title="Change relation type (pick a different relation kind)"
+              >
+                <ChangeCircleIcon fontSize="small" />
+              </IconButton>
+              <Typography variant="caption" sx={{ color: "text.secondary" }}>
+                Change relation kind (clears role slots)
+              </Typography>
+            </Stack>
+          </Box>
+
+          {/* Constrained picker: relation kinds only (cone of 2850) (#838) */}
+          <Modal
+            open={relTypePickerOpen}
+            onClose={() => setRelTypePickerOpen(false)}
+            aria-labelledby="rel-type-picker-title"
+          >
+            <Box
+              sx={{
+                position: "absolute",
+                top: "50%",
+                left: "50%",
+                transform: "translate(-50%, -50%)",
+                width: "80vw",
+                maxWidth: 900,
+                bgcolor: "background.paper",
+                color: "text.primary",
+                border: 1,
+                borderColor: "divider",
+                p: 2,
+                // Force dark styling on fact-search-ui's bundled MUI components
+                "& .MuiOutlinedInput-root": {
+                  color: "text.primary",
+                  "& fieldset": { borderColor: "divider" },
+                  "&:hover fieldset": { borderColor: "text.secondary" },
+                  "& input": { color: "inherit" },
+                },
+                "& .MuiInputLabel-root": { color: "text.secondary" },
+                "& .MuiInputBase-input": { color: "text.primary" },
+                "& .MuiSelect-select": { color: "text.primary" },
+                "& .MuiSelect-icon": { color: "text.secondary" },
+                "& .MuiButton-root": { color: "text.primary" },
+                "& .MuiTypography-root": { color: "inherit" },
+                "& .MuiIconButton-root": { color: "text.secondary" },
+                "& .MuiTab-root": { color: "text.secondary" },
+                "& .MuiTabs-indicator": { bgcolor: "primary.main" },
+                "& .MuiChip-root": { color: "text.primary" },
+              }}
+            >
+              <FactSearchUI
+                token={authToken}
+                mode="constrained"
+                constraintUID={RELATION_ROOT_UID}
+                constraintLabel="Relation kinds only"
+                // Constraint is carried by constraintUID; the separate pre-filter
+                // prop is unused here (undefined === Graph.tsx's effective behavior).
+                filter={undefined}
+                showModeToggle={false}
+                callback={(res: any) => handleSelectRelationType(res)}
+                height="80vh"
+                executeQuery={executeQuery}
+                validateQuery={validateQuery}
+                executeSearch={executeSearch}
+                executeUidSearch={executeUidSearch}
+                getCollections={getCollections}
+              />
+              <Button onClick={() => setRelTypePickerOpen(false)}>Close</Button>
+            </Box>
+          </Modal>
 
           <FactTriple
             leftEntity={factTripleData.leftEntity}
