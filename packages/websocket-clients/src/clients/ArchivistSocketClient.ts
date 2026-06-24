@@ -503,15 +503,16 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
 
   async getRequiredRoles(
     relTypeUid: number,
-    visibleCollections: number[],
+    _visibleCollections?: number[],
   ): Promise<any> {
-    const scopedCollections = visibleCollections ?? [];
-    const payload = {
-      query: `requiredRoles:${relTypeUid}`,
-      visibleCollections: scopedCollections,
-      filterOptions: { collections: scopedCollections },
-    };
-    return this.sendRequestMessage(QueryActions.EXECUTE, payload);
+    // #841: resolve the relation kind's effective required role-1/role-2
+    // (inherited up the 1146 hierarchy) via the dedicated action. Replaces a
+    // dead stub that sent an invalid GEL `requiredRoles:${uid}` query.
+    // visibleCollections is accepted for call-site compatibility but unused —
+    // required roles are unscoped ontological data on the relation kind.
+    return this.sendRequestMessage(FactActions.GET_REQUIRED_ROLES, {
+      uid: relTypeUid,
+    });
   }
 
   async getRolePlayers(

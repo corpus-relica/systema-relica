@@ -518,6 +518,13 @@ export class FactHandlers {
     return await this.factService.getFactsAboutRelation(data.uid);
   }
 
+  // #841: resolve a relation kind's effective required role-1/role-2 (inherited
+  // up the 1146 hierarchy). Unscoped — required roles are ontological invariants
+  // on relation kinds, not user-collection data.
+  async handleGetRequiredRoles(data: FactUidQueryMessage, client: Socket) {
+    return await this.gellishBaseService.getRequiredRoles(data.uid);
+  }
+
   async handleGetFactsRelatingEntities(
     data: FactEntityRelationQueryMessage & { visibleCollections?: number[] },
     client: Socket,

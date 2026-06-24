@@ -639,7 +639,11 @@ export class GellishBaseService {
 
     let i = 0;
     let result = [];
-    while (i < specH.facts.length - 1 && result.length === 0) {
+    // NB: bound is `< length` (not `length - 1`) so the TOPMOST ancestor is
+    // queried — a role declared only high up (e.g. on the relation root) was
+    // previously skipped, returning null (and crashing validation.service which
+    // does not null-check the result). #841.
+    while (i < specH.facts.length && result.length === 0) {
       const fact = specH.facts[i];
 
       const query = `
@@ -668,6 +672,67 @@ export class GellishBaseService {
 
   getRequiredRole2 = async (relationUID: number) => {
     return await this.getRequiredRole(relationUID, 2);
+  };
+
+  /**
+   * Resolve a relation kind's EFFECTIVE required roles (#841).
+   *
+   * Walks the relation's 1146 specialization hierarchy closest-first and, for
+   * role-1 (4731) and role-2 (4733) INDEPENDENTLY, takes the closest ancestor
+   * that declares the role — so role-1 and role-2 may resolve from DIFFERENT
+   * ancestors at different heights. Returns a clean shape: the resolved role
+   * kind (uid + name) plus `definedOn` (the ancestor uid that declared it).
+   *
+   * Additive — does NOT disturb getRequiredRole1/2, whose raw-fact-row return
+   * is the contract relied on by validation.service + fact.service. Unscoped
+   * like its siblings: required roles are ontological invariants on relation
+   * kinds, not user-collection data.
+   */
+  getRequiredRoles = async (
+    relationUID: number,
+  ): Promise<{
+    role1: { uid: number; name: string; definedOn: number } | null;
+    role2: { uid: number; name: string; definedOn: number } | null;
+  }> => {
+    const specH = await this._getSpecializationHierarchyInternal(relationUID);
+
+    const query = `
+      SELECT * FROM facts
+      WHERE lh_object_uid = $1
+      AND rel_type_uid = $2
+    `;
+
+    let role1: { uid: number; name: string; definedOn: number } | null = null;
+    let role2: { uid: number; name: string; definedOn: number } | null = null;
+
+    for (const fact of specH.facts) {
+      if (role1 && role2) break;
+      const ancestorUid = fact.lh_object_uid;
+
+      if (!role1) {
+        const r1 = await this.graphService.execQuery(query, [ancestorUid, 4731]);
+        if (r1.length > 0) {
+          role1 = {
+            uid: r1[0].rh_object_uid,
+            name: r1[0].rh_object_name,
+            definedOn: ancestorUid,
+          };
+        }
+      }
+
+      if (!role2) {
+        const r2 = await this.graphService.execQuery(query, [ancestorUid, 4733]);
+        if (r2.length > 0) {
+          role2 = {
+            uid: r2[0].rh_object_uid,
+            name: r2[0].rh_object_name,
+            definedOn: ancestorUid,
+          };
+        }
+      }
+    }
+
+    return { role1, role2 };
   };
 
   getPossibleRolePlayers = async (roleUID: number) => {

@@ -413,4 +413,28 @@ export class ArchivistService {
       throw error;
     }
   }
+
+  /**
+   * #841: resolve a relation kind's effective required role-1/role-2 (inherited
+   * up the 1146 hierarchy). Returns the resolved role kind UIDs (or null).
+   */
+  async getRequiredRoles(
+    uid: number,
+  ): Promise<{ role1: number | null; role2: number | null }> {
+    this.logger.debug(`Getting required roles for relation UID: ${uid}`);
+
+    try {
+      const response = await this.archivistClient.getRequiredRoles(uid);
+      // sendRequestMessage may resolve the raw handler payload or a { data }
+      // envelope — tolerate both.
+      const data = response?.data ?? response;
+      return {
+        role1: data?.role1?.uid ?? null,
+        role2: data?.role2?.uid ?? null,
+      };
+    } catch (error) {
+      this.logger.error(`Failed to get required roles for UID: ${uid}`, error);
+      return { role1: null, role2: null };
+    }
+  }
 }

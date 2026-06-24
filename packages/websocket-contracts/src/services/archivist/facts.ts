@@ -674,6 +674,35 @@ export const FactUnrelateByTripleResponseSchema = BaseResponseSchema.extend({
 
 export type FactUnrelateByTripleResponse = z.infer<typeof FactUnrelateByTripleResponseSchema>;
 
+// Required-roles query (#841): resolve a relation kind's effective required
+// role-1 (4731) and role-2 (4733), inherited up the 1146 hierarchy.
+export const FactGetRequiredRolesMessageSchema = z.object({
+  uid: z.number(),
+});
+
+export type FactGetRequiredRolesMessage = z.infer<
+  typeof FactGetRequiredRolesMessageSchema
+>;
+
+const RequiredRoleSchema = z.object({
+  uid: z.number(),
+  name: z.string(),
+  definedOn: z.number(),
+});
+
+export const FactGetRequiredRolesResponseSchema = BaseResponseSchema.extend({
+  data: z
+    .object({
+      role1: RequiredRoleSchema.nullable(),
+      role2: RequiredRoleSchema.nullable(),
+    })
+    .optional(),
+});
+
+export type FactGetRequiredRolesResponse = z.infer<
+  typeof FactGetRequiredRolesResponseSchema
+>;
+
 // =====================================================
 // FACT SERVICE ACTIONS
 // =====================================================
@@ -711,6 +740,7 @@ export const FactActions = {
   GET_FACTS_ABOUT_KIND: "fact:getFactsAboutKind",
   GET_FACTS_ABOUT_INDIVIDUAL: "fact:getFactsAboutIndividual",
   GET_FACTS_ABOUT_RELATION: "fact:getFactsAboutRelation",
+  GET_REQUIRED_ROLES: "fact:getRequiredRoles",
   GET_FACTS_RELATING_ENTITIES: "fact:getFactsRelatingEntities",
   DELETE_BATCH: "fact:deleteBatch",
   GET_RELATED_SUBTYPES_CONE: "fact:getRelatedSubtypesCone",
