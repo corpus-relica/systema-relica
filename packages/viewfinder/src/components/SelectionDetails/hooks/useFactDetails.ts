@@ -122,8 +122,8 @@ export const useRelatedFacts = (fact: Fact | null) => {
       try {
         // Get related facts for both left and right entities
         const [lhRelated, rhRelated] = await Promise.all([
-          getAllRelatedFacts(fact.lh_object_uid, 1),
-          getAllRelatedFacts(fact.rh_object_uid, 1),
+          getAllRelatedFacts(fact.lh_object_uid),
+          getAllRelatedFacts(fact.rh_object_uid),
         ]);
 
         // Combine and deduplicate by fact_uid

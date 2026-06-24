@@ -22,6 +22,10 @@ describe("XLS Processing Unit Tests", () => {
   };
 
   beforeEach(async () => {
+    // Clear BEFORE module compile — the Configuration tests assert on
+    // configService.get calls made in the BatchService constructor
+    jest.clearAllMocks();
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         BatchService,
@@ -47,9 +51,6 @@ describe("XLS Processing Unit Tests", () => {
 
     service = module.get<BatchService>(BatchService);
     configService = module.get<ConfigService>(ConfigService);
-
-    // Clear all mocks
-    jest.clearAllMocks();
   });
 
   describe("Value Normalization", () => {
@@ -85,18 +86,18 @@ describe("XLS Processing Unit Tests", () => {
       expect(normalizeValue(201, "a,b,c,d")).toBe("a,b,c,d");
     });
 
-    it("should format dates properly for date columns (8 and 9)", () => {
+    it("should format dates properly for date columns (9 and 10)", () => {
       const normalizeValue = (service as any).normalizeValue.bind(service);
 
       // Test JavaScript Date objects
       const testDate = new Date("2023-12-25T10:30:00Z");
-      expect(normalizeValue(8, testDate)).toBe("2023-12-25");
       expect(normalizeValue(9, testDate)).toBe("2023-12-25");
+      expect(normalizeValue(10, testDate)).toBe("2023-12-25");
 
       // Test Excel numeric dates (days since 1900-01-01)
       // Excel date 44927 = 2023-01-01
-      expect(normalizeValue(8, 44927)).toMatch(/\d{4}-\d{2}-\d{2}/);
       expect(normalizeValue(9, 44927)).toMatch(/\d{4}-\d{2}-\d{2}/);
+      expect(normalizeValue(10, 44927)).toMatch(/\d{4}-\d{2}-\d{2}/);
     });
 
     it("should not format dates for non-date columns", () => {
@@ -105,7 +106,7 @@ describe("XLS Processing Unit Tests", () => {
       const testDate = new Date("2023-12-25T10:30:00Z");
       expect(normalizeValue(0, testDate)).toBe(testDate.toString());
       expect(normalizeValue(7, testDate)).toBe(testDate.toString());
-      expect(normalizeValue(10, testDate)).toBe(testDate.toString());
+      expect(normalizeValue(11, testDate)).toBe(testDate.toString());
     });
 
     it("should handle null and undefined values", () => {
@@ -113,8 +114,9 @@ describe("XLS Processing Unit Tests", () => {
 
       expect(normalizeValue(0, null)).toBe("");
       expect(normalizeValue(0, undefined)).toBe("");
-      expect(normalizeValue(8, null)).toBe("");
-      expect(normalizeValue(9, undefined)).toBe("");
+      // Date columns: empty cells must NOT become "null"/"undefined" strings
+      expect(normalizeValue(9, null)).toBe("");
+      expect(normalizeValue(10, undefined)).toBe("");
     });
 
     it("should convert numeric values to strings", () => {
@@ -129,11 +131,11 @@ describe("XLS Processing Unit Tests", () => {
       const normalizeValue = (service as any).normalizeValue.bind(service);
 
       // Small numbers should not be treated as dates
-      expect(normalizeValue(8, 0)).toBe("0");
-      expect(normalizeValue(8, 1)).toBe("1");
+      expect(normalizeValue(9, 0)).toBe("0");
+      expect(normalizeValue(9, 1)).toBe("1");
 
       // Large Excel dates
-      expect(normalizeValue(8, 50000)).toMatch(/\d{4}-\d{2}-\d{2}/);
+      expect(normalizeValue(9, 50000)).toMatch(/\d{4}-\d{2}-\d{2}/);
     });
   });
 
@@ -172,8 +174,9 @@ describe("XLS Processing Unit Tests", () => {
 
       expect(formatDate("2023-01-01")).toBe("2023-01-01");
       expect(formatDate("")).toBe("");
-      expect(formatDate(null)).toBe("null");
-      expect(formatDate(undefined)).toBe("undefined");
+      // Empty cells stay empty — not literal "null"/"undefined" strings
+      expect(formatDate(null)).toBe("");
+      expect(formatDate(undefined)).toBe("");
     });
 
     it("should handle Excel date conversion errors gracefully", () => {
@@ -268,6 +271,7 @@ describe("XLS Processing Unit Tests", () => {
     it("should process valid rows with normalization", () => {
       const processRow = (service as any).processRow.bind(service);
 
+      const columnIds = Array.from({ length: 11 }, (_, i) => String(i));
       const testRow = [
         "Value1",
         "1234", // fact_uid
@@ -277,24 +281,36 @@ describe("XLS Processing Unit Tests", () => {
         "Value5",
         "Value6",
         "Value7",
-        new Date("2023-01-01"), // date column 8
-        new Date("2023-12-31"), // date column 9
+        "Value8",
+        new Date("2023-01-01"), // date column 9 (effective_from)
+        new Date("2023-12-31"), // date column 10 (latest_update)
       ];
 
-      const [_resultMap, resultRow] = processRow(mockUidMap, testRow, 1);
+      const [_resultMap, resultRow] = processRow(
+        mockUidMap,
+        testRow,
+        1,
+        columnIds,
+      );
 
       expect(resultRow).not.toBeNull();
       expect(resultRow[0]).toBe("Value1");
-      expect(resultRow[8]).toBe("2023-01-01");
-      expect(resultRow[9]).toBe("2023-12-31");
+      expect(resultRow[9]).toBe("2023-01-01");
+      expect(resultRow[10]).toBe("2023-12-31");
     });
 
     it("should normalize values with commas", () => {
       const processRow = (service as any).processRow.bind(service);
 
+      const columnIds = ["0", "1", "2", "3"];
       const testRow = ["Hello, World", "1,234", "5,678", "Test, Value"];
 
-      const [_resultMap, resultRow] = processRow(mockUidMap, testRow, 1);
+      const [_resultMap, resultRow] = processRow(
+        mockUidMap,
+        testRow,
+        1,
+        columnIds,
+      );
 
       expect(resultRow).not.toBeNull();
       expect(resultRow[0]).toBe("Hello World");

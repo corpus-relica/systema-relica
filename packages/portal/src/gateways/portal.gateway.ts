@@ -20,10 +20,12 @@ import {
   DeleteEntityRequestSchema,
   DeleteFactRequestSchema,
   EntityActions,
+  EntityEvents,
   ExecuteQueryRequestSchema,
   ExecuteSearchRequestSchema,
   ExecuteUidSearchRequestSchema,
   FactActions,
+  FactEvents,
   GetCollectionsRequestSchema,
   GetSpecializationHierarchyRequestSchema,
   LoadEntitiesRequestSchema,
@@ -1456,6 +1458,65 @@ export class PortalGateway extends BaseGateway {
     );
   }
 
+  @SubscribeMessage(EntityActions.RENAME)
+  async handleEntityRename(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const clientData = this.requireAuth(client);
+        if (clientData.isGuest) {
+          throw WebSocketErrors.forbidden(
+            "Guest sessions cannot rename entities",
+          );
+        }
+
+        // Validate payload structure. Entity names are a global property, so —
+        // unlike fact writes — there is no collection-scope guard here (mirrors
+        // handleEntityCollectionUpdate).
+        if (
+          !payload.entity_uid ||
+          typeof payload.entity_uid !== "number" ||
+          !Number.isInteger(payload.entity_uid) ||
+          payload.entity_uid <= 0
+        ) {
+          throw new Error(
+            "entity_uid is required and must be a positive integer",
+          );
+        }
+        if (
+          !payload.new_name ||
+          typeof payload.new_name !== "string" ||
+          payload.new_name.trim().length === 0
+        ) {
+          throw new Error("new_name is required and must be a non-empty string");
+        }
+
+        const newName = payload.new_name.trim();
+        const result = await this.archivistClient.renameEntity(
+          payload.entity_uid,
+          newName,
+        );
+
+        // Fan out to every tab in the environment so non-initiating clients
+        // invalidate cached names and re-render live. The client extracts the
+        // event payload as `message.data`, so wrap it accordingly.
+        if (clientData.environmentId) {
+          this.broadcastToEnvironment(
+            clientData.environmentId,
+            EntityEvents.RENAMED,
+            { data: { entity_uid: payload.entity_uid, new_name: newName } },
+          );
+        }
+
+        return result;
+      },
+      message,
+      client,
+    );
+  }
+
   @SubscribeMessage(EntityActions.COLLECTION_DELETE)
   async handleEntityCollectionDelete(
     @ConnectedSocket() client: Socket,
@@ -1539,6 +1600,32 @@ export class PortalGateway extends BaseGateway {
     );
   }
 
+  @SubscribeMessage(FactActions.GET_ALL_RELATED)
+  async handleFactGetAllRelated(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const clientData = this.requireAuth(client);
+        const visibleCollections =
+          this.requireVisibleCollections(clientData);
+        this.logger.log("[Portal] GET_ALL_RELATED request", {
+          uid: payload.uid,
+        });
+
+        const result = await this.archivistClient.getAllRelated(
+          Number(payload.uid),
+          visibleCollections,
+        );
+
+        return result;
+      },
+      message,
+      client,
+    );
+  }
+
   @SubscribeMessage(FactActions.GET_QUALIFICATIONS)
   async handleGetQualifications(
     @ConnectedSocket() client: Socket,
@@ -1577,7 +1664,46 @@ export class PortalGateway extends BaseGateway {
 
         // Forward to Archivist for fact update
         const result = await this.archivistClient.updateFact(payload);
+
+        // Fan out the updated fact row to every tab in the environment so the
+        // 3D graph + any open FactPanel re-render live (e.g. a #832 edge
+        // re-expression that swaps lh/rh). The client extracts the event
+        // payload as `message.data`, so wrap it accordingly.
+        if (result?.updatedFact && clientData.environmentId) {
+          this.broadcastToEnvironment(
+            clientData.environmentId,
+            FactEvents.UPDATED,
+            { data: result.updatedFact },
+          );
+        }
+
         return result;
+      },
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(FactActions.GET_RELATION_NAMES)
+  async handleGetRelationNames(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        // Relation-kind surface forms are ontological (not collection-scoped
+        // data), so this read only needs authentication (#832).
+        this.requireAuth(client);
+
+        if (
+          !payload.uid ||
+          typeof payload.uid !== "number" ||
+          payload.uid <= 0
+        ) {
+          throw new Error("uid must be a positive integer");
+        }
+
+        return this.archivistClient.getRelationNames(Number(payload.uid));
       },
       message,
       client,
@@ -2252,6 +2378,93 @@ export class PortalGateway extends BaseGateway {
           payload.entityUid,
           payload.methodName,
           visibleCollections,
+        );
+      },
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(MethodActions.DEFINE)
+  async handleMethodDefine(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const clientData = this.requireAuth(client);
+        if (clientData.isGuest) {
+          throw WebSocketErrors.forbidden(
+            "Guest sessions cannot define methods",
+          );
+        }
+        this.logger.debug(
+          `Portal routing METHOD_DEFINE to Archivist: ${payload.name}`,
+        );
+        return this.archivistClient.defineMethod(
+          payload.name,
+          payload.kindUid,
+          payload.params,
+          payload.dsl,
+          payload.returns,
+          payload.description,
+          payload.isStatic,
+        );
+      },
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(MethodActions.UPDATE_DEFINITION)
+  async handleMethodUpdateDefinition(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const clientData = this.requireAuth(client);
+        if (clientData.isGuest) {
+          throw WebSocketErrors.forbidden(
+            "Guest sessions cannot update method definitions",
+          );
+        }
+        this.logger.debug(
+          `Portal routing METHOD_UPDATE_DEFINITION to Archivist: ${payload.methodEntityUid}`,
+        );
+        return this.archivistClient.updateMethodDefinition(
+          payload.methodEntityUid,
+          {
+            dsl: payload.dsl,
+            params: payload.params,
+            returns: payload.returns,
+            description: payload.description,
+          },
+        );
+      },
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(MethodActions.REMOVE_DEFINITION)
+  async handleMethodRemoveDefinition(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const clientData = this.requireAuth(client);
+        if (clientData.isGuest) {
+          throw WebSocketErrors.forbidden(
+            "Guest sessions cannot remove method definitions",
+          );
+        }
+        this.logger.debug(
+          `Portal routing METHOD_REMOVE_DEFINITION to Archivist: ${payload.methodEntityUid}`,
+        );
+        return this.archivistClient.removeMethodDefinition(
+          payload.methodEntityUid,
         );
       },
       message,

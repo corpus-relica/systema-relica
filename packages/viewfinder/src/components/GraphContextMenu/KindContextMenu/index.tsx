@@ -18,13 +18,7 @@ import KindContextOccurrenceSubmenu from "./submenu/Occurrence";
 import { PortalUserActions } from "@relica/websocket-contracts";
 import { portalSocket } from "../../../socket";
 
-import {
-  getAllRelatedFacts,
-  getSubtypes,
-  getSubtypesCone,
-  getClassified,
-  getSpecializationHierarchy,
-} from "../../../RLCBaseClient";
+import { getSubtypes, getClassified } from "../../../RLCBaseClient";
 
 import { useStores } from "../../../context/RootStoreContext";
 import { Fact } from "../../../types";

@@ -30,6 +30,64 @@ export const FactUpdateMessageSchema = z.object({
 export type FactUpdateMessage = z.infer<typeof FactUpdateMessageSchema>;
 
 /**
+ * Re-expression payload for a single fact (#832): sent as a FLAT object over
+ * FactActions.UPDATE (Portal + Archivist both accept `any` at runtime, so this
+ * schema is for documentation / optional client-side validation only).
+ *
+ * Forward form (canonical or synonym): only `rel_type_name` changes.
+ * Inverse phrase: `rel_type_name` changes AND all eight lh/rh object+role swap
+ * fields are present together (the fact stays semantically canonical, the edge
+ * re-renders reversed as a consequence of the lh/rh swap).
+ */
+export const FactReExpressMessageSchema = z.object({
+  fact_uid: z.number().int().positive(),
+  collection_uid: z.number().int(), // required for enforceWriteCollectionAccess
+  rel_type_name: z.string().min(1),
+  lh_object_uid: z.number().int().positive().optional(),
+  lh_object_name: z.string().optional(),
+  rh_object_uid: z.number().int().positive().optional(),
+  rh_object_name: z.string().optional(),
+  lh_role_uid: z.number().int().nullable().optional(),
+  lh_role_name: z.string().nullable().optional(),
+  rh_role_uid: z.number().int().nullable().optional(),
+  rh_role_name: z.string().nullable().optional(),
+});
+
+export type FactReExpressMessage = z.infer<typeof FactReExpressMessageSchema>;
+
+/**
+ * Request for the combined relation-names read (#832): the alternative surface
+ * forms (synonyms 1981 + inverse phrases 1986) of a relation KIND.
+ */
+export const FactRelationNamesMessageSchema = z.object({
+  uid: z.number().int().positive(), // rel_type_uid of the relation kind
+});
+
+export type FactRelationNamesMessage = z.infer<
+  typeof FactRelationNamesMessageSchema
+>;
+
+/**
+ * Response for GET_RELATION_NAMES: the relation kind's surface forms as a
+ * stable, de-duplicated ordered list — canonical + synonyms (forward) then
+ * inverse phrases. `isInverse` drives the lh/rh-swap / edge-direction behavior.
+ */
+export const FactRelationFormSchema = z.object({
+  label: z.string(),
+  isInverse: z.boolean(),
+});
+
+export type FactRelationForm = z.infer<typeof FactRelationFormSchema>;
+
+export const FactRelationNamesResponseSchema = z.object({
+  forms: z.array(FactRelationFormSchema),
+});
+
+export type FactRelationNamesResponse = z.infer<
+  typeof FactRelationNamesResponseSchema
+>;
+
+/**
  * Fact upsert data structure (update-only, fails if fact doesn't exist)
  */
 export const FactUpsertMessageSchema = z.object({
@@ -616,6 +674,35 @@ export const FactUnrelateByTripleResponseSchema = BaseResponseSchema.extend({
 
 export type FactUnrelateByTripleResponse = z.infer<typeof FactUnrelateByTripleResponseSchema>;
 
+// Required-roles query (#841): resolve a relation kind's effective required
+// role-1 (4731) and role-2 (4733), inherited up the 1146 hierarchy.
+export const FactGetRequiredRolesMessageSchema = z.object({
+  uid: z.number(),
+});
+
+export type FactGetRequiredRolesMessage = z.infer<
+  typeof FactGetRequiredRolesMessageSchema
+>;
+
+const RequiredRoleSchema = z.object({
+  uid: z.number(),
+  name: z.string(),
+  definedOn: z.number(),
+});
+
+export const FactGetRequiredRolesResponseSchema = BaseResponseSchema.extend({
+  data: z
+    .object({
+      role1: RequiredRoleSchema.nullable(),
+      role2: RequiredRoleSchema.nullable(),
+    })
+    .optional(),
+});
+
+export type FactGetRequiredRolesResponse = z.infer<
+  typeof FactGetRequiredRolesResponseSchema
+>;
+
 // =====================================================
 // FACT SERVICE ACTIONS
 // =====================================================
@@ -649,9 +736,11 @@ export const FactActions = {
   GET_QUALIFICATIONS: "fact:getQualifications",
   GET_SYNONYMS: "fact:getSynonyms",
   GET_INVERSES: "fact:getInverses",
+  GET_RELATION_NAMES: "fact:getRelationNames",
   GET_FACTS_ABOUT_KIND: "fact:getFactsAboutKind",
   GET_FACTS_ABOUT_INDIVIDUAL: "fact:getFactsAboutIndividual",
   GET_FACTS_ABOUT_RELATION: "fact:getFactsAboutRelation",
+  GET_REQUIRED_ROLES: "fact:getRequiredRoles",
   GET_FACTS_RELATING_ENTITIES: "fact:getFactsRelatingEntities",
   DELETE_BATCH: "fact:deleteBatch",
   GET_RELATED_SUBTYPES_CONE: "fact:getRelatedSubtypesCone",

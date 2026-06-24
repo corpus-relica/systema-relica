@@ -2,11 +2,11 @@ import { Pool } from 'pg';
 import Redis from 'ioredis';
 import { ConfigService } from '@nestjs/config';
 import { MethodInterpreterService } from '../../dsl/method-interpreter.service';
-import { MethodContext } from '../../method-runtime.types';
-import { disconnectMethod } from '../disconnect.method';
-import { removePartMethod } from '../remove-part.method';
-import { takeOutMethod } from '../take-out.method';
-import { removeParticipantMethod } from '../remove-participant.method';
+import { QueryService } from '../../../query/query.service';
+import { GellishToSQLConverter } from '../../../query/GellishToSQLConverter';
+import { QueryResultProcessor } from '../../../query/query-result-processor.service';
+import { MethodContext, MethodDefinition } from '../../method-runtime.types';
+import { MethodRegistry } from '../../method-registry';
 import { GraphServicePg } from '../../../graph/graph.service.pg';
 import { FactService } from '../../../fact/fact.service';
 import { CacheService } from '../../../cache/cache.service';
@@ -15,7 +15,7 @@ import { LinearizationService } from '../../../linearization/linearization.servi
 import { UIDService } from '../../../uid/uid.service';
 
 /**
- * End-to-end tests for removal methods (disconnect, removePart, takeOut, removeParticipant).
+ * End-to-end tests for removal methods (disconnect, removePart, takeOut).
  *
  * Manually constructs the real FactService → PostgreSQL → CacheService → Redis
  * pipeline. Seeds facts via submitBinaryFacts, then invokes removal methods
@@ -33,8 +33,14 @@ describe('Removal methods — E2E', () => {
   let cacheService: CacheService;
   let gellishBaseService: GellishBaseService;
   let graphService: GraphServicePg;
+  let registry: MethodRegistry;
   let uidService: UIDService;
   let servicesReady = false;
+
+  let disconnectDef: MethodDefinition;
+  let removePartDef: MethodDefinition;
+  let takeOutDef: MethodDefinition;
+  let removeFromLocationDef: MethodDefinition;
 
   const PHYSICAL_OBJECT_UID = 730044;
   const OCCURRENCE_UID = 193671;
@@ -191,7 +197,23 @@ describe('Removal methods — E2E', () => {
         { executeQuery: jest.fn() } as any,
       );
 
-      interpreter = new MethodInterpreterService();
+      const converter = new GellishToSQLConverter({} as any);
+      const processor = new QueryResultProcessor();
+      const queryService = new QueryService(graphService, gellishBaseService, converter, processor);
+      interpreter = new MethodInterpreterService(queryService);
+      registry = new MethodRegistry(graphService);
+
+      const lookups = await Promise.all([
+        registry.lookup(PHYSICAL_OBJECT_UID, 'disconnect'),
+        registry.lookup(PHYSICAL_OBJECT_UID, 'removePart'),
+        registry.lookup(PHYSICAL_OBJECT_UID, 'takeOut'),
+        registry.lookup(PHYSICAL_OBJECT_UID, 'removeFromLocation'),
+      ]);
+      if (lookups.some(d => !d)) {
+        console.warn('Skipping E2E: removal methods not found in graph');
+        return;
+      }
+      [disconnectDef, removePartDef, takeOutDef, removeFromLocationDef] = lookups as MethodDefinition[];
       servicesReady = true;
     } catch (err) {
       console.warn('Skipping E2E: service construction failed.', err.message);
@@ -225,7 +247,7 @@ describe('Removal methods — E2E', () => {
 
   const removalMethods = [
     {
-      method: disconnectMethod,
+      method: disconnectDef,
       name: 'disconnect',
       relTypeUid: CONNECT_REL,
       relTypeName: 'is connected to',
@@ -233,7 +255,7 @@ describe('Removal methods — E2E', () => {
       kindUid: PHYSICAL_OBJECT_UID,
     },
     {
-      method: removePartMethod,
+      method: removePartDef,
       name: 'removePart',
       relTypeUid: PART_OF_REL,
       relTypeName: 'is a part of',
@@ -241,20 +263,12 @@ describe('Removal methods — E2E', () => {
       kindUid: PHYSICAL_OBJECT_UID,
     },
     {
-      method: takeOutMethod,
+      method: takeOutDef,
       name: 'takeOut',
       relTypeUid: CONTAINMENT_REL,
       relTypeName: 'is contained in',
       getEntityUid: () => instanceUid,
       kindUid: PHYSICAL_OBJECT_UID,
-    },
-    {
-      method: removeParticipantMethod,
-      name: 'removeParticipant',
-      relTypeUid: PARTICIPATION_REL,
-      relTypeName: 'has as participant',
-      getEntityUid: () => occurrenceUid,
-      kindUid: OCCURRENCE_UID,
     },
   ];
 
@@ -295,6 +309,64 @@ describe('Removal methods — E2E', () => {
   );
 
   // =====================================================================
+  // removeFromLocation — query-based removal (takes locationUid, not factUid)
+  // =====================================================================
+
+  const LOCATION_REL = 5138;
+
+  describe('removeFromLocation', () => {
+    it('should deprecate the seeded 5138 fact between the entity and the given location', async () => {
+      if (!servicesReady) return;
+
+      const entityUid = instanceUid;
+      const locationUid = instanceUid; // reuse as target — query matches same-UID rows too
+
+      const factUid = await seedFact(
+        entityUid,
+        'e2e_rfl_entity',
+        LOCATION_REL,
+        'is located in',
+        locationUid,
+        'e2e_rfl_location',
+      );
+
+      // Fact present before
+      const before = await queryFact(factUid);
+      expect(before).not.toBeNull();
+
+      // Invoke — locationUid is the param, entityUid is ambient on context
+      const ctx = buildContext(entityUid, PHYSICAL_OBJECT_UID, { locationUid });
+      const result = await interpreter.execute(
+        removeFromLocationDef.definition,
+        ctx,
+      );
+
+      expect(result.deletedFacts).toBeDefined();
+      expect(result.deletedFacts.map(Number)).toContain(factUid);
+
+      // Fact gone from Postgres after deprecation (deleteFact physically removes the row)
+      const after = await queryFact(factUid);
+      expect(after).toBeNull();
+    });
+
+    it('should be a no-op when no matching 5138 fact exists', async () => {
+      if (!servicesReady) return;
+
+      // Use an arbitrary locationUid for which no fact has been seeded
+      const locationUid = 9999999998;
+      const ctx = buildContext(instanceUid, PHYSICAL_OBJECT_UID, { locationUid });
+
+      const result = await interpreter.execute(
+        removeFromLocationDef.definition,
+        ctx,
+      );
+
+      // for_each over an empty $facts set — no deletions, no error
+      expect(result.deletedFacts ?? []).toEqual([]);
+    });
+  });
+
+  // =====================================================================
   // Invalid fact UID — error handling
   // =====================================================================
 
@@ -308,7 +380,7 @@ describe('Removal methods — E2E', () => {
       });
 
       await expect(
-        interpreter.execute(disconnectMethod.definition, ctx),
+        interpreter.execute(disconnectDef.definition, ctx),
       ).rejects.toThrow(/not found for deprecation/);
     });
   });
@@ -339,7 +411,7 @@ describe('Removal methods — E2E', () => {
 
       // Invoke removal
       const ctx = buildContext(entityUid, PHYSICAL_OBJECT_UID, { factUid });
-      await interpreter.execute(disconnectMethod.definition, ctx);
+      await interpreter.execute(disconnectDef.definition, ctx);
 
       // Verify fact removed from Redis
       const lhAfter = await redis.smembers(`rlc:entity:${entityUid}:facts`);

@@ -96,6 +96,7 @@ const FactTable: React.FC<FactTableProps> = ({
             height: height,
             width: "100%",
             overflow: "hidden",
+            color: "inherit",
           }}
         >
           <Header

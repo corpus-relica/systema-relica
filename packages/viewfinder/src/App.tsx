@@ -1,7 +1,6 @@
-import "@fontsource/roboto/300.css";
-import "@fontsource/roboto/400.css";
-import "@fontsource/roboto/500.css";
-import "@fontsource/roboto/700.css";
+import "@fontsource-variable/ibm-plex-sans";
+import "@fontsource/jetbrains-mono/400.css";
+import "@fontsource/jetbrains-mono/500.css";
 
 import React, { useEffect, useState, useContext } from "react";
 import {
@@ -47,8 +46,13 @@ import { ModellingSessionPage } from "./pages/Modelling/session";
 import Dashboard from "./Dashboard";
 import KindsListPage from "./components/KindsListPage";
 import Playground from "./pages/Playground";
+import MethodWorkspace from "./pages/MethodWorkspace";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { Box, Typography, CircularProgress, Button } from "@mui/material";
+import { ThemeProvider } from "@mui/material/styles";
+import CssBaseline from "@mui/material/CssBaseline";
+import { darkTheme, lightTheme } from "./theme";
 
 const queryClient = new QueryClient();
 
@@ -158,49 +162,64 @@ export const App = () => {
   //   }
   // };
 
-  // Show loading screen while checking setup
   if (isCheckingSetup) {
     return (
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "center",
-          alignItems: "center",
-          height: "100vh",
-          fontSize: "1.2rem",
-        }}
-      >
-        🔄 Initializing Systema Relica...
-      </div>
+      <ThemeProvider theme={darkTheme}>
+        <CssBaseline />
+        <Box
+          sx={{
+            display: "flex",
+            flexDirection: "column",
+            justifyContent: "center",
+            alignItems: "center",
+            height: "100vh",
+            gap: 2,
+          }}
+        >
+          <CircularProgress size={32} />
+          <Typography variant="body1" color="text.secondary">
+            Initializing Systema Relica...
+          </Typography>
+        </Box>
+      </ThemeProvider>
     );
   }
 
-  // Show error if we can't determine setup status
   if (setupError && !setupStatus) {
-    console.log("❌ Setup status check failed:", setupError);
+    console.log("Setup status check failed:", setupError);
     return (
-      <div
-        style={{
-          display: "flex",
-          flexDirection: "column",
-          justifyContent: "center",
-          alignItems: "center",
-          height: "100vh",
-          fontSize: "1.2rem",
-          padding: "2rem",
-        }}
-      >
-        <div style={{ marginBottom: "1rem" }}>❌ Setup Status Check Failed</div>
-        <div style={{ fontSize: "1rem", color: "#666", textAlign: "center" }}>
-          {setupError}
-        </div>
-        <button
-          onClick={() => window.location.reload()}
-          style={{ marginTop: "1rem", padding: "0.5rem 1rem" }}
+      <ThemeProvider theme={darkTheme}>
+        <CssBaseline />
+        <Box
+          sx={{
+            display: "flex",
+            flexDirection: "column",
+            justifyContent: "center",
+            alignItems: "center",
+            height: "100vh",
+            gap: 2,
+            p: 4,
+          }}
         >
-          🔄 Retry
-        </button>
-      </div>
+          <Typography variant="h6" color="error">
+            Setup Status Check Failed
+          </Typography>
+          <Typography
+            variant="body2"
+            color="text.secondary"
+            sx={{ textAlign: "center" }}
+          >
+            {setupError}
+          </Typography>
+          <Button
+            variant="outlined"
+            onClick={() => window.location.reload()}
+            sx={{ mt: 1 }}
+          >
+            Retry
+          </Button>
+        </Box>
+      </ThemeProvider>
     );
   }
 
@@ -253,6 +272,8 @@ export const App = () => {
         authProvider={authProvider}
         store={memStore}
         loginPage={Login}
+        theme={lightTheme}
+        darkTheme={darkTheme}
       >
         <Resource name="db/kinds" list={KindsListPage} />
         <CustomRoutes>
@@ -263,6 +284,7 @@ export const App = () => {
           <Route path="/settings" element={<Settings />} />
           <Route path="/users" element={<Users />} />
           <Route path="/playground" element={<Playground />} />
+          <Route path="/methods" element={<MethodWorkspace />} />
         </CustomRoutes>
       </Admin>
 

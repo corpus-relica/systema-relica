@@ -466,6 +466,37 @@ export class FactHandlers {
     return await this.gellishBaseService.getInverses(data.uid, vc);
   }
 
+  /**
+   * Relation-names read (#832): returns a relation KIND's surface forms as a
+   * stable, de-duplicated ordered list — canonical + synonyms (forward) then
+   * inverse phrases — for the edge-name cycling UI.
+   *
+   * Sourced from `getNamesWithInverses`, which resolves the canonical name from
+   * the kind's 1146/1225 definitional facts (plus 1981 synonyms and 1986 inverse
+   * phrases). This is the ontological name resolver (collection-global), so the
+   * list always includes the canonical form regardless of the fact's current
+   * (possibly re-expressed) rel_type_name.
+   */
+  async handleGetRelationNames(
+    data: { uid: number; visibleCollections?: number[] },
+    _client: Socket,
+  ) {
+    const uid = Number(data.uid);
+    const { allNames, inverseNames } =
+      await this.gellishBaseService.getNamesWithInverses(uid);
+
+    const seen = new Set<string>();
+    const forms: { label: string; isInverse: boolean }[] = [];
+    for (const label of allNames || []) {
+      if (label && !seen.has(label)) {
+        seen.add(label);
+        forms.push({ label, isInverse: inverseNames.has(label) });
+      }
+    }
+
+    return { forms };
+  }
+
   async handleGetFactsAboutKind(
     data: FactUidQueryMessage & { visibleCollections?: number[] },
     client: Socket,
@@ -485,6 +516,13 @@ export class FactHandlers {
   async handleGetFactsAboutRelation(data: FactUidQueryMessage, client: Socket) {
     // getFactsAboutRelation only calls getRequiredRole which uses _internal
     return await this.factService.getFactsAboutRelation(data.uid);
+  }
+
+  // #841: resolve a relation kind's effective required role-1/role-2 (inherited
+  // up the 1146 hierarchy). Unscoped — required roles are ontological invariants
+  // on relation kinds, not user-collection data.
+  async handleGetRequiredRoles(data: FactUidQueryMessage, client: Socket) {
+    return await this.gellishBaseService.getRequiredRoles(data.uid);
   }
 
   async handleGetFactsRelatingEntities(

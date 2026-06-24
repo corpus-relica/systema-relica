@@ -33,11 +33,11 @@ export class ArchivistService {
   }
 
   // Port from archivist_api.clj:get-entity-category
-  async getEntityCategory(uid: number): Promise<string> {
+  async getEntityCategory(uid: number, visibleCollections: number[]): Promise<string> {
     this.logger.debug(`Getting entity category for UID: ${uid}`);
 
     try {
-      const response = await this.archivistClient.getEntityCategory(uid);
+      const response = await this.archivistClient.getEntityCategory(uid, visibleCollections);
 
       // Handle response format - extract category from response
       // if (response?.success && response?.data) {
@@ -228,6 +228,31 @@ export class ArchivistService {
     }
   }
 
+  async getClassificationFacts(uid: number, visibleCollections: number[]): Promise<any[]> {
+    try {
+      return await this.archivistClient.getClassificationFact(uid, visibleCollections);
+    } catch (error) {
+      this.logger.error(`Failed to get classification facts for UID: ${uid}`, error);
+      return [];
+    }
+  }
+
+  private methodDefKindUid: number | null = null;
+
+  async getMethodDefKindUid(): Promise<number | null> {
+    if (this.methodDefKindUid !== null) return this.methodDefKindUid;
+
+    try {
+      const result = await this.archivistClient.getMethodDefKindUid();
+      this.methodDefKindUid = result.methodDefKindUid;
+      this.logger.log(`Cached method def kind UID: ${this.methodDefKindUid}`);
+      return this.methodDefKindUid;
+    } catch (error) {
+      this.logger.warn('Failed to resolve method def kind UID — methods may not be seeded');
+      return null;
+    }
+  }
+
   // Thin wrapper around archivistClient.getDefinitiveFacts
   async getDefinitiveFacts(uid: number, visibleCollections: number[]): Promise<any[]> {
     this.logger.debug(`Getting definitive facts for UID: ${uid}`);
@@ -386,6 +411,30 @@ export class ArchivistService {
     } catch (error) {
       this.logger.error(`Failed to persist facts`, error);
       throw error;
+    }
+  }
+
+  /**
+   * #841: resolve a relation kind's effective required role-1/role-2 (inherited
+   * up the 1146 hierarchy). Returns the resolved role kind UIDs (or null).
+   */
+  async getRequiredRoles(
+    uid: number,
+  ): Promise<{ role1: number | null; role2: number | null }> {
+    this.logger.debug(`Getting required roles for relation UID: ${uid}`);
+
+    try {
+      const response = await this.archivistClient.getRequiredRoles(uid);
+      // sendRequestMessage may resolve the raw handler payload or a { data }
+      // envelope — tolerate both.
+      const data = response?.data ?? response;
+      return {
+        role1: data?.role1?.uid ?? null,
+        role2: data?.role2?.uid ?? null,
+      };
+    } catch (error) {
+      this.logger.error(`Failed to get required roles for UID: ${uid}`, error);
+      return { role1: null, role2: null };
     }
   }
 }

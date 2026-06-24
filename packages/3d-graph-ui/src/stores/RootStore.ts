@@ -100,6 +100,66 @@ class RootStore {
     }
   };
 
+  // Update an existing node's display name (e.g. after an entity rename) so the
+  // label re-renders without removing/re-adding the node and losing its layout.
+  updateNodeName = (id: number, name: string) => {
+    const node = this.nodeData.get(id);
+    if (node && node.name !== name) {
+      this.nodeData.set(id, Object.assign({}, node, { name }));
+      this.wake();
+    }
+  };
+
+  // Update an existing edge's label (e.g. after a relation kind is renamed).
+  updateEdgeLabel = (id: number, label: string) => {
+    const edge = this.edgeData.get(id);
+    if (edge && edge.label !== label) {
+      this.edgeData.set(id, Object.assign({}, edge, { label }));
+      this.wake();
+    }
+  };
+
+  // Atomically update an edge's label AND its source/target AND its relation
+  // type — e.g. after a re-expression (#832) that swaps lh/rh (inverse phrase),
+  // or a relation-type swap (#838) that changes rel_type_uid. The edge's `type`
+  // drives its rendered colour (paletteMap.get(type) in GraphRenderer), so a
+  // type change must update `type` here or the colour goes stale. ngraph has no
+  // "update link" primitive, so a topology change must removeLink + addLink to
+  // re-seat the physics link on the new endpoints.
+  reExpressEdge = (
+    id: number,
+    label: string,
+    source: number,
+    target: number,
+    type?: number
+  ) => {
+    const edge = this.edgeData.get(id);
+    if (!edge) return;
+
+    const labelChanged = edge.label !== label;
+    const topologyChanged = edge.source !== source || edge.target !== target;
+    const typeChanged = type !== undefined && edge.type !== type;
+    if (!labelChanged && !topologyChanged && !typeChanged) return;
+
+    const updatedEdge: EdgeData = Object.assign(
+      {},
+      edge,
+      { label, source, target },
+      type !== undefined ? { type } : {}
+    );
+    this.edgeData.set(id, updatedEdge);
+
+    if (topologyChanged && source !== target) {
+      // removeLink must precede addLink — addLink guards on links.has(id).
+      // addLink only reads source/target from the edge and stores arg2 as the
+      // link's data, so a minimal fact placeholder suffices here.
+      this.simulationStore.removeLink(id);
+      this.simulationStore.addLink(updatedEdge, { fact_uid: id } as any);
+    }
+
+    this.wake();
+  };
+
   wake = () => {
     this.isRunning = true;
     if (this.sleepTimer) {

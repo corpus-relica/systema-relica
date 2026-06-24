@@ -120,6 +120,8 @@ const App: React.FC<AppProps> = observer(
             name: lh_object_name,
             val: 0.25,
           });
+        } else {
+          rootStore.updateNodeName(lh_object_uid, lh_object_name);
         }
         if (!rootStore.nodeData.has(rh_object_uid)) {
           rootStore.addNode({
@@ -127,9 +129,23 @@ const App: React.FC<AppProps> = observer(
             name: rh_object_name,
             val: 0.25,
           });
+        } else {
+          rootStore.updateNodeName(rh_object_uid, rh_object_name);
         }
         if (!rootStore.edgeData.has(fact_uid)) {
           rootStore.addEdge(fact);
+        } else {
+          // Upsert label, topology AND relation type — a re-expression (#832)
+          // can swap lh/rh (re-seat endpoints) and a relation-type swap (#838)
+          // can change rel_type_uid (which drives the edge colour), not just the
+          // label.
+          rootStore.reExpressEdge(
+            fact_uid,
+            rel_type_name,
+            lh_object_uid,
+            rh_object_uid,
+            rel_type_uid
+          );
         }
       });
     }, [facts]);

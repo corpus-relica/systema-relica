@@ -1,7 +1,21 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { DataEditor, GridColumn, GridCellKind } from "@glideapps/glide-data-grid";
+import { DataEditor, GridColumn, GridCellKind, type Theme } from "@glideapps/glide-data-grid";
 import { useDataProvider, useNotify } from 'react-admin';
+import { Box, Typography, IconButton, Button, CircularProgress } from '@mui/material';
+import { ChevronLeft, ChevronRight } from '@mui/icons-material';
 import { useCollapsingGroups } from './useCollapsingGroups';
+import {
+  SURFACE_DEFAULT,
+  SURFACE_PANEL,
+  BORDER_SUBTLE,
+  BORDER_DEFAULT,
+  TEXT_PRIMARY,
+  TEXT_MUTED,
+  TEXT_PLACEHOLDER,
+  TEXT_DISABLED,
+  PRIMARY_MAIN,
+  SELECTED_BG,
+} from '../tokens';
 import "@glideapps/glide-data-grid/dist/index.css";
 
 interface Kind {
@@ -15,41 +29,41 @@ interface KindsListProps {
   height?: number;
 }
 
-const testTheme: Theme = {
-    accentColor: "#4F5DFF",
-    accentFg: "#FFFFFF",
-    accentLight: "rgba(62, 116, 253, 0.1)",
+const darkGridTheme: Theme = {
+    accentColor: PRIMARY_MAIN,
+    accentFg: TEXT_PRIMARY,
+    accentLight: SELECTED_BG,
 
-    textDark: "#313139",
-    textMedium: "#737383",
-    textLight: "#B2B2C0",
-    textBubble: "#313139",
+    textDark: TEXT_PRIMARY,
+    textMedium: TEXT_MUTED,
+    textLight: TEXT_PLACEHOLDER,
+    textBubble: TEXT_PRIMARY,
 
-    bgIconHeader: "#737383",
-    fgIconHeader: "#FFFFFF",
-    textHeader: "#313139",
-    textGroupHeader: "#313139BB",
-    textHeaderSelected: "#FFFFFF",
+    bgIconHeader: TEXT_MUTED,
+    fgIconHeader: TEXT_PRIMARY,
+    textHeader: TEXT_MUTED,
+    textGroupHeader: TEXT_DISABLED,
+    textHeaderSelected: TEXT_PRIMARY,
 
-    bgCell: "#FFFFFF",
-    bgCellMedium: "#FAFAFB",
-    bgHeader: "#F7F7F8",
-    bgHeaderHasFocus: "#E9E9EB",
-    bgHeaderHovered: "#EFEFF1",
+    bgCell: SURFACE_DEFAULT,
+    bgCellMedium: '#1a1a1a',
+    bgHeader: SURFACE_PANEL,
+    bgHeaderHasFocus: '#5a5a5a',
+    bgHeaderHovered: '#606060',
 
-    bgBubble: "#EDEDF3",
-    bgBubbleSelected: "#FFFFFF",
+    bgBubble: '#333333',
+    bgBubbleSelected: SURFACE_PANEL,
 
     headerIconSize: 20,
     markerFontStyle: "9px",
 
-    bgSearchResult: "#fff9e3",
+    bgSearchResult: 'rgba(255, 249, 227, 0.15)',
 
-    borderColor: "rgba(115, 116, 131, 0.16)",
-    horizontalBorderColor: "rgba(115, 116, 131, 0.16)",
-    drilldownBorder: "rgba(0, 0, 0, 0)",
+    borderColor: BORDER_SUBTLE,
+    horizontalBorderColor: BORDER_SUBTLE,
+    drilldownBorder: 'rgba(255, 255, 255, 0)',
 
-    linkColor: "#4F5DFF",
+    linkColor: PRIMARY_MAIN,
 
     cellHorizontalPadding: 8,
     cellVerticalPadding: 3,
@@ -142,7 +156,7 @@ export const KindsList: React.FC<KindsListProps> = ({ height = 600 }) => {
 
   const collapseArgs = useCollapsingGroups({
       columns: columns,
-      theme: testTheme,
+      theme: darkGridTheme,
       freezeColumns: 0,
   });
 
@@ -268,33 +282,32 @@ export const KindsList: React.FC<KindsListProps> = ({ height = 600 }) => {
   }, [page, totalPages]);
 
   return (
-    <div style={{ 
-      width: '100%', 
+    <Box sx={{
+      width: '100%',
       height: `${height}px`,
-      border: '1px solid #e0e0e0',
-      borderRadius: '4px',
-      overflow: 'hidden'
+      border: `1px solid ${BORDER_DEFAULT}`,
+      borderRadius: 1,
+      overflow: 'hidden',
     }}>
-      <div style={{ 
-        padding: '8px 16px', 
-        borderBottom: '1px solid #e0e0e0',
-        backgroundColor: '#f5f5f5',
+      <Box sx={{
+        px: 2,
+        py: 1,
+        borderBottom: `1px solid ${BORDER_DEFAULT}`,
+        backgroundColor: SURFACE_PANEL,
         display: 'flex',
         justifyContent: 'space-between',
-        alignItems: 'center'
+        alignItems: 'center',
       }}>
-        <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 500 }}>
+        <Typography variant="subtitle1" sx={{ fontWeight: 500 }}>
           Kinds ({loading ? '...' : total})
-        </h3>
-        <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-          <span style={{ fontSize: '14px', color: '#666' }}>
+        </Typography>
+        <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+          <Typography variant="body2" color="text.secondary">
             Sort: {sortField} {sortOrder === 'ASC' ? '↑' : '↓'}
-          </span>
-          {loading && (
-            <span style={{ fontSize: '14px', color: '#666' }}>Loading...</span>
-          )}
-        </div>
-      </div>
+          </Typography>
+          {loading && <CircularProgress size={16} />}
+        </Box>
+      </Box>
       
       <DataEditor
         {...collapseArgs}
@@ -338,77 +351,57 @@ export const KindsList: React.FC<KindsListProps> = ({ height = 600 }) => {
       />
       
       {/* Pagination */}
-      <div style={{
+      <Box sx={{
         display: 'flex',
         justifyContent: 'space-between',
         alignItems: 'center',
-        padding: '8px 16px',
-        borderTop: '1px solid #e0e0e0',
-        backgroundColor: '#fafafa',
-        minHeight: '40px'
+        px: 2,
+        py: 1,
+        borderTop: `1px solid ${BORDER_DEFAULT}`,
+        backgroundColor: SURFACE_PANEL,
+        minHeight: 40,
       }}>
-        <div style={{ fontSize: '14px', color: '#666' }}>
+        <Typography variant="body2" color="text.secondary">
           Page {page} of {totalPages} ({total} total items)
-        </div>
-        
-        <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-          {/* Previous button */}
-          <button
+        </Typography>
+
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+          <IconButton
+            size="small"
             onClick={() => handlePageChange(page - 1)}
             disabled={page === 1}
-            style={{
-              padding: '6px 8px',
-              border: '1px solid #ddd',
-              backgroundColor: page === 1 ? '#f5f5f5' : '#fff',
-              color: page === 1 ? '#999' : '#333',
-              cursor: page === 1 ? 'not-allowed' : 'pointer',
-              borderRadius: '4px',
-              fontSize: '14px'
-            }}
           >
-            ←
-          </button>
-          
-          {/* Page numbers */}
+            <ChevronLeft fontSize="small" />
+          </IconButton>
+
           {generatePageNumbers().map((pageNum, index) => (
-            <button
+            <Button
               key={index}
-              onClick={() => typeof pageNum === 'number' ? handlePageChange(pageNum) : undefined}
+              size="small"
+              variant={pageNum === page ? 'contained' : 'text'}
               disabled={pageNum === '...'}
-              style={{
-                padding: '6px 10px',
-                border: '1px solid #ddd',
-                backgroundColor: pageNum === page ? '#1976d2' : pageNum === '...' ? 'transparent' : '#fff',
-                color: pageNum === page ? '#fff' : pageNum === '...' ? '#999' : '#333',
-                cursor: pageNum === '...' ? 'default' : 'pointer',
-                borderRadius: '4px',
-                fontSize: '14px',
-                minWidth: '32px'
+              onClick={() => typeof pageNum === 'number' ? handlePageChange(pageNum) : undefined}
+              sx={{
+                minWidth: 32,
+                px: 1,
+                fontSize: '0.8rem',
+                ...(pageNum === '...' && { color: TEXT_DISABLED, pointerEvents: 'none' }),
               }}
             >
               {pageNum}
-            </button>
+            </Button>
           ))}
-          
-          {/* Next button */}
-          <button
+
+          <IconButton
+            size="small"
             onClick={() => handlePageChange(page + 1)}
             disabled={page === totalPages}
-            style={{
-              padding: '6px 8px',
-              border: '1px solid #ddd',
-              backgroundColor: page === totalPages ? '#f5f5f5' : '#fff',
-              color: page === totalPages ? '#999' : '#333',
-              cursor: page === totalPages ? 'not-allowed' : 'pointer',
-              borderRadius: '4px',
-              fontSize: '14px'
-            }}
           >
-            →
-          </button>
-        </div>
-      </div>
-    </div>
+            <ChevronRight fontSize="small" />
+          </IconButton>
+        </Box>
+      </Box>
+    </Box>
   );
 };
 

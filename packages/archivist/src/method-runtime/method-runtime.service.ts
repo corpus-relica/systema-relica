@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { type MethodInfo } from '@relica/websocket-contracts';
 import { MethodRegistry } from './method-registry';
-import { MethodContext, MethodResult } from './method-runtime.types';
+import { MethodContext } from './method-runtime.types';
 import { MethodInterpreterService } from './dsl';
 import { FactService } from '../fact/fact.service';
 import { GellishBaseService } from '../gellish-base/gellish-base.service';
@@ -11,12 +11,24 @@ import { GraphServicePg } from '../graph/graph.service.pg';
 import { MethodResolutionService, TypeDetectorService } from './resolution';
 import { ResolvedResult, EntityNature } from './resolution/resolution.types';
 
+/**
+ * Hard cap on recursive DSL call-step depth. Dev-time loop protection; adjust
+ * if the method catalog grows legitimately deep call chains. See DSLCallStep
+ * docs for the full rationale.
+ */
+export const MAX_CALL_DEPTH = 10;
+
 export interface ResolveResult {
   entityUid: number;
   methodName: string;
   resolvedFrom: number;
   chain: number[];
-  params: { name: string; type: string; required: boolean; description?: string }[];
+  params: {
+    name: string;
+    type: string;
+    required: boolean;
+    description?: string;
+  }[];
 }
 
 @Injectable()
@@ -35,6 +47,10 @@ export class MethodRuntimeService {
     private readonly typeDetector: TypeDetectorService,
   ) {}
 
+  async getMethodDefKindUid(): Promise<number> {
+    return this.registry.resolveMethodDefKindUid();
+  }
+
   /**
    * Invoke a method on an entity.
    *
@@ -51,13 +67,45 @@ export class MethodRuntimeService {
     defaultCollectionId?: number | null,
     collectionUid?: number,
   ): Promise<ResolvedResult> {
+    return this._invoke(
+      entityUid,
+      methodName,
+      params,
+      visibleCollections,
+      defaultCollectionId,
+      collectionUid,
+      0,
+    );
+  }
+
+  /**
+   * Internal invoke entry-point that carries the current recursive call depth.
+   * Public `invoke` starts at depth 0; nested DSL call steps delegate here via
+   * the `invokeMethod` callback bound into `MethodContext` with `callDepth + 1`.
+   */
+  private async _invoke(
+    entityUid: number,
+    methodName: string,
+    params: Record<string, unknown>,
+    visibleCollections: number[],
+    defaultCollectionId: number | null | undefined,
+    collectionUid: number | undefined,
+    callDepth: number,
+  ): Promise<ResolvedResult> {
+    if (callDepth > MAX_CALL_DEPTH) {
+      throw new Error(
+        `Method call depth exceeded (limit=${MAX_CALL_DEPTH}). ` +
+          `Invocation: ${methodName} on entity ${entityUid} at depth ${callDepth}`,
+      );
+    }
+
     const { kindUid, chain } = await this.resolveDispatchChain(entityUid);
 
     for (const ancestorUid of chain) {
-      const method = this.registry.lookup(ancestorUid, methodName);
+      const method = await this.registry.lookup(ancestorUid, methodName);
       if (method) {
         this.logger.log(
-          `Dispatching "${methodName}" on entity ${entityUid} (resolved from kind ${ancestorUid})`,
+          `Dispatching "${methodName}" on entity ${entityUid} (resolved from kind ${ancestorUid}, depth=${callDepth})`,
         );
 
         const ctx: MethodContext = {
@@ -72,6 +120,24 @@ export class MethodRuntimeService {
           defaultCollectionId: defaultCollectionId ?? null,
           collectionUid,
           params,
+          callDepth,
+          invokeMethod: (
+            nestedEntityUid,
+            nestedMethodName,
+            nestedParams,
+            nestedVisibleColls,
+            nestedDefaultColl,
+            nestedCollUid,
+          ) =>
+            this._invoke(
+              nestedEntityUid,
+              nestedMethodName,
+              nestedParams,
+              nestedVisibleColls,
+              nestedDefaultColl,
+              nestedCollUid,
+              callDepth + 1,
+            ),
         };
 
         const result = await this.interpreter.execute(method.definition, ctx);
@@ -99,7 +165,7 @@ export class MethodRuntimeService {
     const seen = new Set<string>();
 
     for (const ancestorUid of chain) {
-      const kindMethods = this.registry.listForKind(ancestorUid);
+      const kindMethods = await this.registry.listForKind(ancestorUid);
       for (const method of kindMethods) {
         if (!seen.has(method.name)) {
           seen.add(method.name);
@@ -109,6 +175,7 @@ export class MethodRuntimeService {
             params: method.params,
             inherited: ancestorUid !== kindUid,
             description: method.description,
+            returns: method.returns,
           });
         }
       }
@@ -130,7 +197,7 @@ export class MethodRuntimeService {
     const { kindUid, chain } = await this.resolveDispatchChain(entityUid);
 
     for (const ancestorUid of chain) {
-      const method = this.registry.lookup(ancestorUid, methodName);
+      const method = await this.registry.lookup(ancestorUid, methodName);
       if (method) {
         return {
           entityUid,
@@ -145,6 +212,86 @@ export class MethodRuntimeService {
     throw new Error(
       `No method "${methodName}" found in supertype chain for entity ${entityUid} (kind ${kindUid}, chain: [${chain.join(', ')}])`,
     );
+  }
+
+  /**
+   * Dry-run invocation: executes the method fully, captures the created fact
+   * rows, then deletes them so nothing persists. Returns the would-create
+   * fact data plus the returnMap from resolution.
+   */
+  async dryRunInvoke(
+    entityUid: number,
+    methodName: string,
+    params: Record<string, unknown>,
+    visibleCollections: number[],
+    defaultCollectionId?: number | null,
+    collectionUid?: number,
+    dslOverride?: string,
+  ): Promise<{
+    wouldCreate: Record<string, unknown>[];
+    wouldDelete: Record<string, unknown>[];
+    returnMap?: Record<string, unknown>;
+  }> {
+    let resolved: ResolvedResult;
+
+    if (dslOverride) {
+      const { kindUid } = await this.resolveDispatchChain(entityUid);
+      const ctx: MethodContext = {
+        factService: this.factService,
+        gellishBaseService: this.gellishBaseService,
+        cacheService: this.cacheService,
+        conceptService: this.conceptService,
+        graphService: this.graphService,
+        entityUid,
+        kindUid,
+        visibleCollections,
+        defaultCollectionId: defaultCollectionId ?? null,
+        collectionUid,
+        params,
+        callDepth: 0,
+        invokeMethod: (ne, nm, np, nv, nd, nc) =>
+          this._invoke(ne, nm, np, nv, nd, nc, 1),
+      };
+      const result = await this.interpreter.execute(dslOverride, ctx);
+      resolved = await this.resolutionService.resolve(result, visibleCollections);
+    } else {
+      resolved = await this.invoke(
+        entityUid,
+        methodName,
+        params,
+        visibleCollections,
+        defaultCollectionId,
+        collectionUid,
+      );
+    }
+
+    const createdUids: number[] = (resolved as any).createdFacts ?? [];
+    const deletedUids: number[] = (resolved as any).deletedFacts ?? [];
+    const returnMap = (resolved as any).returnMap;
+
+    const wouldCreate: Record<string, unknown>[] = [];
+    for (const uid of createdUids) {
+      const rows = await this.graphService.execQuery(
+        'SELECT * FROM facts WHERE fact_uid = $1',
+        [uid] as any,
+      );
+      if (rows.length > 0) {
+        wouldCreate.push(rows[0]);
+      }
+    }
+
+    for (const uid of createdUids) {
+      await this.graphService.execQuery(
+        'DELETE FROM facts WHERE fact_uid = $1',
+        [uid] as any,
+      );
+    }
+
+    return {
+      wouldCreate,
+      wouldDelete: deletedUids.map((uid) => ({ fact_uid: uid })),
+      returnMap,
+    };
   }
 
   /**

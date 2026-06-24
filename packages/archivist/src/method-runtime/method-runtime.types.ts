@@ -1,9 +1,24 @@
-import { type ParamDef } from '@relica/websocket-contracts';
+import { type ParamDef, type MethodReturnEntry } from '@relica/websocket-contracts';
 import { FactService } from '../fact/fact.service';
 import { GellishBaseService } from '../gellish-base/gellish-base.service';
 import { CacheService } from '../cache/cache.service';
 import { ConceptService } from '../concept/concept.service';
 import { GraphServicePg } from '../graph/graph.service.pg';
+import type { ResolvedResult } from './resolution/resolution.types';
+
+/**
+ * Callback for nested method invocation from inside a DSL body.
+ * Bound by MethodRuntimeService into MethodContext so the interpreter can
+ * dispatch call steps without depending on the runtime service directly.
+ */
+export type InvokeMethodFn = (
+  entityUid: number,
+  methodName: string,
+  params: Record<string, unknown>,
+  visibleCollections: number[],
+  defaultCollectionId?: number | null,
+  collectionUid?: number,
+) => Promise<ResolvedResult>;
 
 /**
  * Execution context provided to every method implementation.
@@ -21,6 +36,10 @@ export interface MethodContext {
   defaultCollectionId?: number | null;
   collectionUid?: number | null;
   params: Record<string, unknown>;
+  /** Current recursive call depth for DSL call steps. 0 on top-level invocations. */
+  callDepth?: number;
+  /** Nested-invocation callback bound by MethodRuntimeService. Consumed by DSLCallStep. */
+  invokeMethod?: InvokeMethodFn;
 }
 
 /**
@@ -31,8 +50,8 @@ export interface MethodResult {
   createdFacts?: number[];
   deletedFacts?: number[];
   entityUid?: number;
-  /** UIDs declared by DSL `return` statement — resolution layer hydrates these via Pull. */
-  returnUids?: number[];
+  /** Keyed return values declared by DSL `return` / `return:` statement. Single-ref returns produce a scalar number; query-result refs produce number[]. Resolution layer hydrates these via Pull. */
+  returnMap?: Record<string, number | number[]>;
   [key: string]: unknown;
 }
 
@@ -46,22 +65,47 @@ export interface MethodDefinition {
   params: ParamDef[];
   description?: string;
   definition: string;
+  returns?: MethodReturnEntry[];
+  entityUid?: number;
 }
 
 // --- DSL Intermediate Representation ---
 
-/** A let binding: reference to existing entity, new entity, find-or-create, or query. */
+/** A let binding: reference to existing entity, new entity, find-or-create, computed string, first/last-element extraction, or query. */
 export type DSLBinding =
-  | { type: 'ref'; name: string; uidVar: string; nameVar: string; optional?: boolean }
+  | {
+      type: 'ref';
+      name: string;
+      uidVar: string;
+      nameVar: string;
+      optional?: boolean;
+    }
   | { type: 'new'; name: string; nameExpr: string; tempUid: number }
-  | { type: 'findOrNew'; name: string; nameExpr: string; classifyRelUid: number; classifyVar: string; tempUid: number }
-  | DSLQueryBinding;
+  | {
+      type: 'findOrNew';
+      name: string;
+      nameExpr: string;
+      classifyRelUid: number;
+      classifyVar: string;
+      tempUid: number;
+    }
+  | { type: 'str'; name: string; nameExpr: string }
+  | { type: 'firstElement'; name: string; sourceRef: string }
+  | { type: 'lastElement'; name: string; sourceRef: string }
+  | DSLQueryBinding
+  | DSLGelQueryBinding;
 
-/** A fact step: LH > REL > RH with optional bracket metadata. */
+/**
+ * A fact step: LH > REL > RH with optional bracket metadata.
+ *
+ * `relUid` is either a numeric literal (parsed at DSL-parse time) or a
+ * `$paramName` string carried through to interpreter execution, where it's
+ * resolved against `MethodContext.params`. See DSLv2b (#688).
+ */
 export interface DSLFactStep {
   type: 'fact';
   lhRef: string;
-  relUid: number;
+  relUid: number | string;
   rhRef: string;
   metadata: Record<string, string>; // e.g., { uom: '$uomRef' }
 }
@@ -84,17 +128,36 @@ export interface DSLGuardStep {
   condition: GuardCondition;
 }
 
-/** Guard condition: currently only 'exists' (ref is defined and truthy). */
-export type GuardCondition = { kind: 'exists'; ref: string };
+/** Guard condition: 'exists' (ref is defined and truthy) or 'not_exists' (inverse). */
+export type GuardCondition =
+  | { kind: 'exists'; ref: string }
+  | { kind: 'not_exists'; ref: string };
+
+/**
+ * An if step: block-scoped conditional. Unlike `guard:` (which terminates the
+ * whole method on fail), `if:` only skips its own body on fail — execution
+ * continues with the next top-level step. Enables methods with multiple
+ * independent optional parameters.
+ *
+ * Syntax:
+ *   if: $ref exists
+ *     <indented body — same step grammar as for_each body>
+ *   <next top-level step>
+ */
+export interface DSLIfStep {
+  type: 'if';
+  condition: GuardCondition;
+  body: DSLExecutableStep[];
+}
 
 /** A query binding: graph pattern match that binds an array of results. */
 export interface DSLQueryBinding {
   type: 'query';
   name: string;
   pattern: {
-    lh: string;   // '$varName' or '*' (wildcard)
-    relUid: number;
-    rh: string;   // '$varName' or '*' (wildcard)
+    lh: string; // '$varName' or '*' (wildcard)
+    relUid: number | string; // numeric literal or '$paramName' — see DSLv2b (#688)
+    rh: string; // '$varName' or '*' (wildcard)
   };
   /**
    * When present, the query result is destructured into parallel arrays:
@@ -104,6 +167,14 @@ export interface DSLQueryBinding {
    * Syntax: `let [$factVar, $entityVar] = query: $lh > relUid > *`
    * When absent, the query uses the legacy opaque form (`let $name = query: ...`).
    */
+  destructuredNames?: [string, string];
+}
+
+/** A GEL-routed query binding: multi-line GEL block dispatched through the GEL pipeline. */
+export interface DSLGelQueryBinding {
+  type: 'gelQuery';
+  name: string;
+  lines: string[];
   destructuredNames?: [string, string];
 }
 
@@ -131,10 +202,10 @@ export interface DSLForEachStep {
   body: DSLExecutableStep[];
 }
 
-/** A return step: declares which refs to hydrate via the resolution layer. */
+/** A return step: declares which refs to hydrate via the resolution layer. Sugar form auto-keys from variable name; block form uses explicit keys. */
 export interface DSLReturnStep {
   type: 'return';
-  refs: string[]; // e.g., ['$event'] or ['$event', '$period']
+  entries: Array<{ key: string; ref: string }>; // e.g., [{ key: 'event', ref: '$event' }]
 }
 
 /**
@@ -148,15 +219,64 @@ export interface DSLReturnStep {
  */
 export interface DSLFactCaptureStep {
   type: 'factCapture';
-  varName: string;   // e.g., '$f'
-  lhRef: string;     // e.g., '$entityRef'
-  relUid: number;    // e.g., 1487
-  rhRef: string;     // e.g., '$targetRef'
+  varName: string; // e.g., '$f'
+  lhRef: string; // e.g., '$entityRef'
+  relUid: number | string; // numeric literal or '$paramName' — see DSLv2b (#688)
+  rhRef: string; // e.g., '$targetRef'
   metadata: Record<string, string>;
 }
 
+/**
+ * A call step: invoke another method on a target entity and optionally capture
+ * the first returned entity UID into a caller-side ref.
+ *
+ * Syntax:
+ *   invoke: methodName($targetRef, k1=$ref1, k2=$ref2)              // no capture
+ *   let $var = invoke: methodName($targetRef, k1=$ref1, k2=$ref2)   // with capture
+ *   invoke: create($kindRef)                                        // no extra args
+ *
+ * The target is always the first positional argument. Remaining tokens are
+ * `key=$ref` pairs where the key is a param name and the value resolves to a
+ * ref in the current refs map (or falls back to ctx.params).
+ *
+ * KNOWN LIMITATIONS (documented here, intentionally unfixed in this issue):
+ *   1. No transactional rollback. If a call step fails partway through, facts
+ *      written by earlier steps (and successful nested calls) remain. Treat
+ *      method execution as best-effort until transactional semantics land.
+ *   2. No dynamic method resolution. The method name is a parser-time literal,
+ *      not a runtime-computed string.
+ *   3. No cycle detection beyond the callDepth limit. Legitimate deep chains
+ *      may false-positive at the configured limit — adjust MAX_CALL_DEPTH in
+ *      method-runtime.service.ts if the catalog grows legitimately.
+ */
+export interface DSLCallStep {
+  type: 'call';
+  /** Optional: capture the returned entity UID into this ref in the caller's map. */
+  varName?: string;
+  /** Target entity ref, always starts with `$` (e.g. `$periodKindRef`). */
+  targetRef: string;
+  /** Method name — parser-time literal. */
+  methodName: string;
+  /** Argument name → ref value map. Values always start with `$`. */
+  args: Record<string, string>;
+  /** Param names whose refs may be absent — skip instead of throwing. */
+  optionalArgs?: string[];
+  /** Destructured capture: extract multiple keys from nested returnMap.
+   *  When present, varName is empty — all captures are explicit per-key. */
+  destructuredCaptures?: Array<{ key: string; varName: string }>;
+}
+
 /** Union of all executable DSL step types, ordered by definition line. */
-export type DSLExecutableStep = DSLFactStep | DSLDeprecateStep | DSLDeleteStep | DSLGuardStep | DSLForEachStep | DSLReturnStep | DSLFactCaptureStep;
+export type DSLExecutableStep =
+  | DSLFactStep
+  | DSLDeprecateStep
+  | DSLDeleteStep
+  | DSLGuardStep
+  | DSLIfStep
+  | DSLForEachStep
+  | DSLReturnStep
+  | DSLFactCaptureStep
+  | DSLCallStep;
 
 /**
  * @deprecated Use DSLFactStep instead. Kept for backward compatibility.

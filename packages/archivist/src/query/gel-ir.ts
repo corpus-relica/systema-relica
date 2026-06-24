@@ -54,6 +54,7 @@ export interface GELAtom {
   rel: Position;
   rh: Position;
   intention: 'assertion' | 'question';
+  negate?: boolean;
   /** Metadata from @key=value lines preceding this statement. */
   [key: string]: unknown;
 }

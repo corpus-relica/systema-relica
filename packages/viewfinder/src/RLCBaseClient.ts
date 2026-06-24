@@ -87,9 +87,9 @@ export const getEntityCategory = async (uid: number) => {
   return type.data;
 };
 
-export const getAllRelatedFacts = async (uid: number, n: number = 1) => {
+export const getAllRelatedFacts = async (uid: number) => {
   const response = await axiosInstance.get(ALL_RELATED_FACTS_ENDPOINT, {
-    params: { uid, depth: n },
+    params: { uid },
   });
   return response.data;
 };

@@ -2,13 +2,8 @@ import { Pool } from 'pg';
 import Redis from 'ioredis';
 import { ConfigService } from '@nestjs/config';
 import { MethodInterpreterService } from '../../dsl/method-interpreter.service';
-import { MethodContext } from '../../method-runtime.types';
-import { addQuantitativeAspectMethod } from '../../methods/add-quantitative-aspect.method';
-import { createKindMethods } from '../../methods/create-kind.method';
-import { createEventMethod } from '../../methods/create-event.method';
-import { connectMethod } from '../../methods/connect.method';
-import { addParticipantMethod } from '../../methods/add-participant.method';
-import { removeAspectMethod } from '../../methods/remove-aspect.method';
+import { MethodContext, MethodDefinition } from '../../method-runtime.types';
+import { MethodRegistry } from '../../method-registry';
 import { GraphServicePg } from '../../../graph/graph.service.pg';
 import { FactService } from '../../../fact/fact.service';
 import { CacheService } from '../../../cache/cache.service';
@@ -39,13 +34,21 @@ describe('Method resolution — E2E', () => {
   let cacheService: CacheService;
   let gellishBaseService: GellishBaseService;
   let graphService: GraphServicePg;
+  let registry: MethodRegistry;
   let conceptService: ConceptService;
   let pullService: PullService;
   let resolutionService: MethodResolutionService;
   let typeDetector: TypeDetectorService;
   let servicesReady = false;
 
+  let addQuantitativeAspectDef: MethodDefinition;
+  let createKindDef: MethodDefinition;
+  let connectDef: MethodDefinition;
+  let addInvolvementOccurrenceDef: MethodDefinition;
+  let removeAspectDef: MethodDefinition;
+
   const PHYSICAL_OBJECT_UID = 730044;
+  const OCCURRENCE_UID = 193671;
   let collectionUid: number;
   let instanceUid: number; // existing Physical Object individual
 
@@ -153,11 +156,24 @@ describe('Method resolution — E2E', () => {
         { executeQuery: jest.fn() } as any,
       );
 
-      pullService = new PullService(graphService, cacheService);
+      pullService = new PullService(graphService, cacheService, gellishBaseService);
       typeDetector = new TypeDetectorService(graphService, cacheService);
       resolutionService = new MethodResolutionService(pullService, typeDetector);
-      interpreter = new MethodInterpreterService();
+      interpreter = new MethodInterpreterService({ execute: jest.fn().mockResolvedValue({ facts: [], groundingFacts: [], vars: [], totalCount: 0 }) } as any);
+      registry = new MethodRegistry(graphService);
 
+      const lookups = await Promise.all([
+        registry.lookup(PHYSICAL_OBJECT_UID, 'addQuantitativeAspect'),
+        registry.lookup(PHYSICAL_OBJECT_UID, 'createKind'),
+        registry.lookup(PHYSICAL_OBJECT_UID, 'connect'),
+        registry.lookup(OCCURRENCE_UID, 'addInvolvement'),
+        registry.lookup(PHYSICAL_OBJECT_UID, 'removeAspect'),
+      ]);
+      if (lookups.some(d => !d)) {
+        console.warn('Skipping E2E: methods not found in graph');
+        return;
+      }
+      [addQuantitativeAspectDef, createKindDef, connectDef, addInvolvementOccurrenceDef, removeAspectDef] = lookups as MethodDefinition[];
       servicesReady = true;
     } catch (err) {
       console.warn('Skipping E2E: service construction failed.', err.message);
@@ -241,7 +257,7 @@ describe('Method resolution — E2E', () => {
         scalarKindName: 'rational number 2 dec',
       });
 
-      const resolved = await executeAndResolve(addQuantitativeAspectMethod.definition, ctx);
+      const resolved = await executeAndResolve(addQuantitativeAspectDef.definition, ctx);
 
       expect(resolved.type).toBe('resolved');
       if (resolved.type !== 'resolved') return;
@@ -282,99 +298,6 @@ describe('Method resolution — E2E', () => {
   });
 
   // =====================================================================
-  // createEvent round-trip
-  // =====================================================================
-
-  describe('createEvent → hydrated occurrence model', () => {
-    it('should return resolved entity with participants and period matching PG data', async () => {
-      if (!servicesReady) return;
-
-      // Find occurrence kind
-      const OCCURRENCE_UID = 193671;
-      const kindRows = await pgPool.query(
-        `SELECT lh_object_uid FROM facts WHERE rel_type_uid = 1146 AND rh_object_uid = $1 LIMIT 1`,
-        [OCCURRENCE_UID],
-      );
-      const occurrenceKindUid = kindRows.rows.length > 0 ? Number(kindRows.rows[0].lh_object_uid) : OCCURRENCE_UID;
-
-      // Find a participant
-      const participantRows = await pgPool.query(
-        `SELECT DISTINCT lh_object_uid FROM facts WHERE rel_type_uid = 1225 AND rh_object_uid = 730044 LIMIT 1`,
-      );
-      const participantUid = participantRows.rows.length > 0 ? Number(participantRows.rows[0].lh_object_uid) : undefined;
-
-      const eventName = uniqueName('TestEvent');
-      const startTime = String(Date.now());
-      const endTime = String(Date.now() + 3600000);
-
-      const ctx = buildContext(0, OCCURRENCE_UID, {
-        name: eventName,
-        kindUid: occurrenceKindUid,
-        participants: participantUid ? [participantUid] : undefined,
-        startTime,
-        endTime,
-      });
-
-      const resolved = await executeAndResolve(createEventMethod.definition, ctx);
-
-      expect(resolved.type).toBe('resolved');
-      if (resolved.type !== 'resolved') return;
-
-      expect(resolved.entities).toHaveLength(1);
-      const entity = resolved.entities[0];
-      expect(entity.quintType).toBe(QuintessentialType.OCCURRENCE);
-      expect(entity.nature).toBe(EntityNature.INDIVIDUAL);
-
-      createdEntityUids.push(entity.uid);
-      createdFactUids.push(...(resolved.raw.createdFacts || []));
-
-      // Verify PG: classification fact
-      const classFacts = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = 1225',
-        [entity.uid],
-      );
-      expect(classFacts).toHaveLength(1);
-
-      // Verify PG: period fact (4872)
-      const periodFacts = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = 4872',
-        [entity.uid],
-      );
-      expect(periodFacts).toHaveLength(1);
-      const periodUid = Number(periodFacts[0].rh_object_uid);
-      createdEntityUids.push(periodUid);
-
-      // Verify PG: start/end points
-      const startFacts = await queryFacts('lh_object_uid = $1 AND rel_type_uid = 1384', [periodUid]);
-      expect(startFacts).toHaveLength(1);
-      createdEntityUids.push(Number(startFacts[0].rh_object_uid));
-      const endFacts = await queryFacts('lh_object_uid = $1 AND rel_type_uid = 1281', [periodUid]);
-      expect(endFacts).toHaveLength(1);
-      createdEntityUids.push(Number(endFacts[0].rh_object_uid));
-
-      // Verify PG: participant fact (5644) if we had a participant
-      if (participantUid) {
-        const participantFacts = await queryFacts(
-          'lh_object_uid = $1 AND rel_type_uid = 5644',
-          [entity.uid],
-        );
-        expect(participantFacts).toHaveLength(1);
-      }
-
-      // Verify hydrated model has period
-      expect(entity.model.period).toBeDefined();
-
-      // Verify Redis: event entity facts cache
-      const redisFacts = await redis.smembers(`rlc:entity:${entity.uid}:facts`);
-      expect(redisFacts.length).toBeGreaterThanOrEqual(1);
-
-      // Verify Redis: period entity facts cache
-      const periodRedisFacts = await redis.smembers(`rlc:entity:${periodUid}:facts`);
-      expect(periodRedisFacts.length).toBeGreaterThanOrEqual(1);
-    });
-  });
-
-  // =====================================================================
   // createKind round-trip
   // =====================================================================
 
@@ -383,7 +306,7 @@ describe('Method resolution — E2E', () => {
       if (!servicesReady) return;
 
       const kindName = uniqueName('TestKind');
-      const createKindMethod = createKindMethods[0]; // Physical Object
+      const createKindMethod = createKindDef;
 
       const ctx = buildContext(0, PHYSICAL_OBJECT_UID, {
         name: kindName,
@@ -516,7 +439,7 @@ describe('Method resolution — E2E', () => {
         scalarKind: 928234,
         scalarKindName: 'rational number 2 dec',
       });
-      const createResult = await interpreter.execute(addQuantitativeAspectMethod.definition, createCtx);
+      const createResult = await interpreter.execute(addQuantitativeAspectDef.definition, createCtx);
       const aspectUid = createResult.entityUid!;
       createdEntityUids.push(aspectUid);
       createdFactUids.push(...(createResult.createdFacts || []));
@@ -534,7 +457,7 @@ describe('Method resolution — E2E', () => {
         factUid,
         aspectUid,
       });
-      const resolved = await executeAndResolve(removeAspectMethod.definition, removeCtx);
+      const resolved = await executeAndResolve(removeAspectDef.definition, removeCtx);
 
       // Should be passthrough (removeAspect has no return statement)
       expect(resolved.type).toBe('passthrough');
@@ -583,7 +506,7 @@ describe('Method resolution — E2E', () => {
         targetName: targetNames[0] || 'Target',
       });
 
-      const resolved = await executeAndResolve(connectMethod.definition, ctx);
+      const resolved = await executeAndResolve(connectDef.definition, ctx);
 
       expect(resolved.type).toBe('resolved');
       if (resolved.type !== 'resolved') return;
@@ -616,7 +539,7 @@ describe('Method resolution — E2E', () => {
       expect(redisFacts).toContain(String(factEnvelope._factUid));
     });
 
-    it('should return resolved fact envelope for addParticipant with occurrence/participant context', async () => {
+    it('should return resolved fact envelope for addInvolvement with occurrence/object/rel context', async () => {
       if (!servicesReady) return;
 
       // Find an occurrence individual
@@ -640,11 +563,12 @@ describe('Method resolution — E2E', () => {
       const ctx = buildContext(occurrenceUid, OCCURRENCE_UID, {
         entityUid: occurrenceUid,
         entityName: occurrenceName,
-        participantUid: instanceUid,
-        participantName: 'Test Participant',
+        objectUid: instanceUid,
+        objectName: 'Test Participant',
+        involvementRelUid: 5644,
       });
 
-      const resolved = await executeAndResolve(addParticipantMethod.definition, ctx);
+      const resolved = await executeAndResolve(addInvolvementOccurrenceDef.definition, ctx);
 
       expect(resolved.type).toBe('resolved');
       if (resolved.type !== 'resolved') return;

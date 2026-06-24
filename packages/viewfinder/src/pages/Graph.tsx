@@ -1,4 +1,4 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect } from "react";
 
 import { useStores } from "../context/RootStoreContext";
 
@@ -37,6 +37,26 @@ const Graph = observer(() => {
 
   const [searchUIOpen, setSearchUIOpen] = useState(false);
   const [filter] = useState<number>(0);
+
+  const PANEL_MIN = 240;
+  const PANEL_MAX = 560;
+  const PANEL_DEFAULT = 320;
+  const PANEL_COLLAPSED_WIDTH = 48;
+  const STORAGE_KEY = 'relica.graph.panelWidth';
+
+  const [panelCollapsed, setPanelCollapsed] = useState(false);
+  const [panelWidth, setPanelWidth] = useState(() => {
+    const stored = localStorage.getItem(STORAGE_KEY);
+    if (stored) {
+      const n = Number(stored);
+      if (n >= PANEL_MIN && n <= PANEL_MAX) return n;
+    }
+    return PANEL_DEFAULT;
+  });
+
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEY, String(panelWidth));
+  }, [panelWidth]);
 
   const selectNode = (id: number) => {
     const userId = authStore.userId;
@@ -209,7 +229,7 @@ const Graph = observer(() => {
       sx={{
         display: "flex",
         flexDirection: "column",
-        height: "calc(100vh - 64px)",
+        height: "calc(100vh - 44px)",
       }}
     >
       <Modal
@@ -222,9 +242,33 @@ const Graph = observer(() => {
       >
         <Box
           sx={{
-            bgcolor: "#515151",
-            border: "2px solid #000",
+            bgcolor: "background.paper",
+            color: "text.primary",
+            border: 1,
+            borderColor: "divider",
             p: 2,
+            // Force dark styling on fact-search-ui's bundled MUI components
+            '& .MuiOutlinedInput-root': {
+              color: 'text.primary',
+              '& fieldset': { borderColor: 'divider' },
+              '&:hover fieldset': { borderColor: 'text.secondary' },
+              '& input': { color: 'inherit' },
+            },
+            '& .MuiInputLabel-root': { color: 'text.secondary' },
+            '& .MuiInputBase-input': { color: 'text.primary' },
+            '& .MuiSelect-select': { color: 'text.primary' },
+            '& .MuiSelect-icon': { color: 'text.secondary' },
+            '& .MuiButton-root': { color: 'text.primary' },
+            '& .MuiTypography-root': { color: 'inherit' },
+            '& .MuiIconButton-root': { color: 'text.secondary' },
+            '& .MuiToggleButton-root': {
+              color: 'text.secondary',
+              borderColor: 'divider',
+              '&.Mui-selected': { color: 'text.primary', bgcolor: 'action.selected' },
+            },
+            '& .MuiTab-root': { color: 'text.secondary' },
+            '& .MuiTabs-indicator': { bgcolor: 'primary.main' },
+            '& .MuiChip-root': { color: 'text.primary' },
           }}
         >
           <XXX
@@ -268,7 +312,7 @@ const Graph = observer(() => {
           sx={{
             position: "absolute",
             top: 10,
-            right: 395,
+            right: panelCollapsed ? PANEL_COLLAPSED_WIDTH + 11 : panelWidth + 11,
           }}
           onClick={copyAll}
         >
@@ -294,6 +338,12 @@ const Graph = observer(() => {
           selectedEdge={selectedEdge}
           paletteMap={paletteMap}
           setSearchUIOpen={setSearchUIOpen}
+          panelCollapsed={panelCollapsed}
+          onPanelToggle={() => setPanelCollapsed((c) => !c)}
+          panelWidth={panelWidth}
+          onPanelResize={setPanelWidth}
+          panelMin={PANEL_MIN}
+          panelMax={PANEL_MAX}
         />
       </Box>
     </Box>

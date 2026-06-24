@@ -719,6 +719,186 @@ describe('GellishToSQLConverter', () => {
     });
   });
 
+  describe('Negation (! prefix)', () => {
+    function negatedAtom(
+      lh: EntityRef | VariableRef,
+      rel: EntityRef | VariableRef,
+      rh: EntityRef | VariableRef,
+    ): GELAtom {
+      return { ...atom(lh, rel, rh), negate: true };
+    }
+
+    describe('Validation', () => {
+      it('should throw when negated atom defines a new placeholder', async () => {
+        const statements: GELAtom[] = [
+          negatedAtom(variable(1), entity(1199), variable(-1, true)),
+        ];
+
+        await expect(
+          converter.processGellishQuery(statements, 1, 10),
+        ).rejects.toThrow(/Negated statement.*cannot define new placeholder/);
+      });
+
+      it('should throw when negated atom in multi-statement defines new placeholder', async () => {
+        const statements: GELAtom[] = [
+          atom(entity(101), entity(5448), variable(1)),
+          negatedAtom(variable(2), entity(1199), variable(-1, true)),
+        ];
+
+        await expect(
+          converter.processGellishQuery(statements, 1, 10),
+        ).rejects.toThrow(/Negated statement.*cannot define new placeholder.*\?2/);
+      });
+    });
+
+    describe('Single-statement NOT EXISTS', () => {
+      it('should generate NOT EXISTS for negated concrete atom', async () => {
+        const statements: GELAtom[] = [
+          atom(entity(101), entity(1190), variable(1)),
+          negatedAtom(entity(101), entity(1199), variable(-1, true)),
+        ];
+
+        const result = await converter.processGellishQuery(statements, 1, 10);
+
+        expect(result.query).toContain('NOT EXISTS');
+        expect(result.query).toContain('SELECT 1 FROM facts nf');
+        expect(result.query).toContain('neg1_lh_descendants');
+        expect(result.query).toContain('neg1_rel_descendants');
+      });
+    });
+
+    describe('Multi-statement NOT EXISTS with placeholder references', () => {
+      it('should generate correlated NOT EXISTS for two-statement query', async () => {
+        // 101 > 5448 > ?1       (positive: defines ?1 on rh)
+        // !?1 > 1199 > ?        (negated: references ?1 — "no outgoing 1199")
+        const statements: GELAtom[] = [
+          atom(entity(101), entity(5448), variable(1)),
+          negatedAtom(variable(1), entity(1199), variable(-1, true)),
+        ];
+
+        const result = await converter.processGellishQuery(statements, 1, 10);
+
+        // Result is from statement 0 (last positive)
+        expect(result.query).toContain('lh0_descendants');
+        expect(result.query).toContain('rel0_descendants');
+        // NOT EXISTS for the negated atom
+        expect(result.query).toContain('NOT EXISTS');
+        // Negated atom correlates ?1 against outer f.rh_object_uid (where ?1 is defined)
+        expect(result.query).toContain('nf.lh_object_uid = f.rh_object_uid');
+        // Negated atom's concrete rel gets its own descendant CTE
+        expect(result.query).toContain('neg1_rel_descendants');
+        // Variable column for ?1
+        expect(result.query).toContain('var_1');
+      });
+
+      it('should handle three-statement with negation in the middle', async () => {
+        // ?1 > 1146 > 730044       (defines ?1)
+        // !?1 > 5935 > 40043       (negated: ?1 is NOT classified as bearing)
+        // ?1 > 1727 > ?2           (result: aspects of ?1)
+        const statements: GELAtom[] = [
+          atom(variable(1), entity(1146), entity(730044)),
+          negatedAtom(variable(1), entity(5935), entity(40043)),
+          atom(variable(1), entity(1727), variable(2)),
+        ];
+
+        const result = await converter.processGellishQuery(statements, 1, 10);
+
+        // Positive statements generate their CTEs
+        expect(result.query).toContain('ph_1 AS');
+        expect(result.query).toContain('rel0_descendants');
+        expect(result.query).toContain('rh0_descendants');
+        expect(result.query).toContain('rel2_descendants');
+        // Negated atom generates NOT EXISTS with its own descendant CTEs
+        expect(result.query).toContain('NOT EXISTS');
+        expect(result.query).toContain('neg1_rel_descendants');
+        expect(result.query).toContain('neg1_rh_descendants');
+        // Negated atom correlates ?1 against the outer query's column
+        expect(result.query).toMatch(/nf\.lh_object_uid = [fl]\./);
+        // No descendant CTEs for negated atom's positions in the main CTE chain
+        expect(result.query).not.toContain('rel1_descendants');
+        expect(result.query).not.toContain('rh1_descendants');
+      });
+
+      it('should generate descendant expansion inside negated subquery', async () => {
+        // ?1 > 1146 > 730044       (defines ?1)
+        // !730044 > 1146 > ?1       (negated: 730044 does not specialize to ?1)
+        const statements: GELAtom[] = [
+          atom(variable(1), entity(1146), entity(730044)),
+          negatedAtom(entity(730044), entity(1146), variable(1)),
+        ];
+
+        const result = await converter.processGellishQuery(statements, 1, 10);
+
+        expect(result.query).toContain('NOT EXISTS');
+        // Descendant CTEs with neg prefix
+        expect(result.query).toContain('neg1_lh_descendants');
+        expect(result.query).toContain('neg1_rel_descendants');
+        expect(result.query).toContain(
+          'nf.lh_object_uid IN (SELECT uid FROM neg1_lh_descendants)',
+        );
+      });
+    });
+
+    describe('OR integration', () => {
+      it('should handle negation within | OR alternatives', async () => {
+        // (101 > 1190 > 201) | (!102 > 1191 > 202)
+        const parserResult: GELIRResult = {
+          type: 'or_statements',
+          content: [
+            factsIR([atom(entity(101), entity(1190), entity(201))]),
+            factsIR([negatedAtom(entity(102), entity(1191), entity(202))]),
+          ],
+        };
+
+        const result = await converter.processParserResult(parserResult, 1, 10);
+
+        expect(result.query).toContain(' OR ');
+        expect(result.query).toContain('NOT EXISTS');
+        expect(result.query).toContain('neg1000_lh_descendants');
+      });
+
+      it('should handle negation within || OR blocks', async () => {
+        // (101 > 1190 > ?1 AND !?1 > 1199 > ?) || (102 > 1191 > 201)
+        const parserResult: GELIRResult = {
+          type: 'or_blocks',
+          content: [
+            factsIR([
+              atom(entity(101), entity(1190), variable(1)),
+              negatedAtom(variable(1), entity(1199), variable(-1, true)),
+            ]),
+            factsIR([atom(entity(102), entity(1191), entity(201))]),
+          ],
+        };
+
+        const result = await converter.processParserResult(parserResult, 1, 10);
+
+        expect(result.query).toContain('UNION');
+        expect(result.query).toContain('NOT EXISTS');
+      });
+    });
+
+    describe('Collection scoping coexistence', () => {
+      it('should combine collection filter with negation', async () => {
+        const statements: GELAtom[] = [
+          atom(entity(101), entity(5448), variable(1)),
+          negatedAtom(variable(1), entity(1199), variable(-1, true)),
+        ];
+        const filterOptions = { collections: [500001, 500002] };
+
+        const result = await converter.processGellishQuery(
+          statements,
+          1,
+          10,
+          filterOptions,
+        );
+
+        expect(result.query).toContain('NOT EXISTS');
+        expect(result.query).toContain('f.collection_uid = ANY($collections)');
+        expect(result.params.collections).toEqual([500001, 500002]);
+      });
+    });
+  });
+
   describe('Boolean OR Operators (Task 2.3)', () => {
     describe('OR Statements (| operator)', () => {
       it('should generate OR clause for two statement alternatives', async () => {

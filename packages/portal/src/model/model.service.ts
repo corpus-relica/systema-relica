@@ -34,7 +34,7 @@ export class ModelService {
   async getIndividualModel(uid: number, visibleCollections: number[]) {
     try {
       this.logger.debug(`Retrieving individual model for UID: ${uid}`);
-      return await this.clarityClient.getIndividualModel(uid.toString(), visibleCollections);
+      return await this.clarityClient.getIndividualModel(uid, visibleCollections);
     } catch (error) {
       this.logger.error(
         `Failed to get individual model for uid ${uid}:`,

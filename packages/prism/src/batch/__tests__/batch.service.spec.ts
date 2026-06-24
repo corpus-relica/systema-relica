@@ -444,6 +444,210 @@ describe("BatchService", () => {
 
       expect(result).toEqual([]); // Should return empty array
     });
+
+    it("should allocate non-overlapping permanent UIDs when two files use the same temp UID (#790)", () => {
+      // Both files use temp fact UID 100 (col "1") and temp entity UID 500
+      // (col "2") — file-local identifiers naming DIFFERENT entities.
+      const sheetRows = [
+        ["fact_uid", "lh_obj_uid", "rh_obj_name"], // header row 0
+        ["1", "2", "201"], // column IDs row 1
+        ["fact_uid", "lh_obj_uid", "rh_obj_name"], // header row 2
+        ["100", "500", "some value"], // data row
+      ];
+      mockedXLSX.utils.sheet_to_json
+        .mockReturnValueOnce(sheetRows)
+        .mockReturnValueOnce(sheetRows);
+
+      const writtenCsvs: string[] = [];
+      mockedFs.writeFileSync.mockImplementation(
+        (_path: any, content: any) => {
+          writtenCsvs.push(String(content));
+        },
+      );
+
+      const result = service.processSeedDirectory();
+
+      expect(result).toHaveLength(2);
+      expect(writtenCsvs).toHaveLength(2);
+
+      const dataLine = (csv: string) => csv.split("\n")[1];
+      const cells = (csv: string) =>
+        dataLine(csv)
+          .split(",")
+          .map((c) => c.replace(/"/g, ""));
+
+      const [factA, entityA] = cells(writtenCsvs[0]);
+      const [factB, entityB] = cells(writtenCsvs[1]);
+
+      // First file allocates from the configured minimums
+      expect(entityA).toBe("1000000000");
+      expect(factA).toBe("2000000000");
+
+      // Second file continues the counters — no collision with file one
+      expect(entityB).toBe("1000000001");
+      expect(factB).toBe("2000000001");
+      expect(entityB).not.toBe(entityA);
+      expect(factB).not.toBe(factA);
+    });
+
+    it("should fail the whole seed run on an unresolvable full_definition token", () => {
+      // A method-definition row with a token referencing a temp UID that
+      // no row of this file introduced
+      mockedXLSX.utils.sheet_to_json.mockReturnValue([
+        ["header"],
+        ["1", "2", "4", "60", "201"], // column IDs
+        ["header"],
+        [
+          "100", // fact_uid (temp)
+          "601", // lh_obj_uid (temp, the method entity)
+          '{"dsl": "let $x = @{999}"}', // full_definition with unknown token
+          "1225",
+          "Relica method definition",
+        ],
+      ]);
+
+      expect(() => service.processSeedDirectory()).toThrow(
+        /Unresolvable token @\{999\}/,
+      );
+    });
+
+    it("should process seed files in sorted order for deterministic allocation", () => {
+      mockedFs.readdirSync.mockReturnValue([
+        "199_second.xls",
+        "099_first.xlsx",
+      ] as any);
+
+      service.processSeedDirectory();
+
+      const processedPaths = mockedXLSX.readFile.mock.calls.map(
+        (c: any[]) => c[0],
+      );
+      expect(processedPaths[0]).toContain("099_first.xlsx");
+      expect(processedPaths[1]).toContain("199_second.xls");
+    });
+  });
+
+  describe("Full Definition Token Substitution (#790)", () => {
+    const uidMapWith = (entityMappings: Record<number, number>): UidMap => ({
+      entityMappings,
+      factMappings: {},
+      nextFreeUid: 1000000100,
+      nextFreeFactUid: 2000000100,
+    });
+
+    describe("substituteFullDefinitionTokens", () => {
+      it("should substitute @{N} tokens from entity mappings", () => {
+        const substitute = (
+          service as any
+        ).substituteFullDefinitionTokens.bind(service);
+        const uidMap = uidMapWith({ 600: 1000000042, 709: 1000000050 });
+
+        const dsl =
+          '{"dsl": "invoke: subjectTo($ref, occurrenceKindUid=@{709}) / let $k = @{600}"}';
+        const result = substitute(dsl, uidMap);
+
+        expect(result).toBe(
+          '{"dsl": "invoke: subjectTo($ref, occurrenceKindUid=1000000050) / let $k = 1000000042"}',
+        );
+      });
+
+      it("should return token-free input byte-identical", () => {
+        const substitute = (
+          service as any
+        ).substituteFullDefinitionTokens.bind(service);
+        const uidMap = uidMapWith({});
+
+        // Prose with numbers, braces, even an email-style @ — none are tokens
+        const prose =
+          'a vehicle {with wheels} per ISO 1146, contact x@y.org, rel 1225';
+        expect(substitute(prose, uidMap)).toBe(prose);
+        expect(substitute("", uidMap)).toBe("");
+      });
+
+      it("should throw TokenSubstitutionError on unknown token", () => {
+        const substitute = (
+          service as any
+        ).substituteFullDefinitionTokens.bind(service);
+        const uidMap = uidMapWith({ 600: 1000000042 });
+
+        expect(() => substitute("let $x = @{999}", uidMap)).toThrow(
+          /Unresolvable token @\{999\}/,
+        );
+      });
+    });
+
+    describe("isMethodDefinitionRow", () => {
+      it("should gate on rel 1225 + rh_object_name string match", () => {
+        const isMethodDef = (service as any).isMethodDefinitionRow.bind(
+          service,
+        );
+
+        expect(
+          isMethodDef({ "60": "1225", "201": "Relica method definition" }),
+        ).toBe(true);
+        // Ordinary classification row
+        expect(isMethodDef({ "60": "1225", "201": "vehicle" })).toBe(false);
+        // Taxonomy row against the method-def kind name (wrong relation)
+        expect(
+          isMethodDef({ "60": "1146", "201": "Relica method definition" }),
+        ).toBe(false);
+        expect(isMethodDef({})).toBe(false);
+      });
+    });
+
+    describe("processRow integration", () => {
+      const columnIds = ["1", "2", "4", "60", "201"];
+
+      it("should substitute tokens on method-definition rows using same-file mappings", () => {
+        const processRow = (service as any).processRow.bind(service);
+
+        // Seed the map as if an earlier row introduced temp 709
+        const uidMap: UidMap = uidMapWith({ 709: 1000000050 });
+
+        const row = [
+          "100", // temp fact uid
+          "601", // temp entity uid (method entity)
+          '{"dsl": "occurrenceKindUid=@{709}"}',
+          "1225",
+          "Relica method definition",
+        ];
+
+        const [, resultRow] = processRow(uidMap, row, 1, columnIds);
+
+        expect(resultRow).not.toBeNull();
+        expect(resultRow[2]).toBe('{"dsl": "occurrenceKindUid=1000000050"}');
+      });
+
+      it("should leave non-method-definition rows byte-identical even if they contain @{", () => {
+        const processRow = (service as any).processRow.bind(service);
+        const uidMap: UidMap = uidMapWith({});
+
+        const prose = "looks like a token @{999} but this is prose";
+        const row = ["100", "601", prose, "1146", "vehicle"];
+
+        const [, resultRow] = processRow(uidMap, row, 1, columnIds);
+
+        expect(resultRow).not.toBeNull();
+        expect(resultRow[2]).toBe(prose);
+      });
+
+      it("should propagate TokenSubstitutionError instead of dropping the row", () => {
+        const processRow = (service as any).processRow.bind(service);
+        const uidMap: UidMap = uidMapWith({});
+
+        const row = [
+          "100",
+          "601",
+          "@{999}",
+          "1225",
+          "Relica method definition",
+        ];
+
+        expect(() => processRow(uidMap, row, 1, columnIds)).toThrow(
+          /Unresolvable token/,
+        );
+      });
+    });
   });
 
   describe("Helper Functions", () => {
@@ -472,8 +676,9 @@ describe("BatchService", () => {
 
       it("should handle invalid dates", () => {
         expect(service["formatDate"]("invalid")).toBe("invalid");
-        expect(service["formatDate"](null)).toBe("null");
-        expect(service["formatDate"](undefined)).toBe("undefined");
+        // Empty cells stay empty — not literal "null"/"undefined" strings
+        expect(service["formatDate"](null)).toBe("");
+        expect(service["formatDate"](undefined)).toBe("");
       });
     });
 

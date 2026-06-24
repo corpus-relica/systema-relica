@@ -28,12 +28,17 @@ export class RelationReader {
       const baseModel =
         await this.entityModelService.retrieveKindOfEntityModel(uid, visibleCollections);
 
+      // #841: resolve the relation's effective required roles (inherited up the
+      // 1146 hierarchy) and attach as role kind UIDs. The viewfinder panel
+      // resolves each UID to a name via its own secondary model query.
+      const requiredRoles = await this.archivistService.getRequiredRoles(uid);
+
       return {
         ...baseModel,
         category: "relation",
-        // TODO: Add relation-specific properties from Clojure service
-        // Properties to add in future:
-        // - required_roles: roles required by this relation
+        required_role1: requiredRoles.role1,
+        required_role2: requiredRoles.role2,
+        // TODO: Add remaining relation-specific properties from Clojure service:
         // - realized_relations: individual instances of this relation
         // - conceptual_relations: conceptual forms that this can realize
       };

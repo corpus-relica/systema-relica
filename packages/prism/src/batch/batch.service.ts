@@ -18,11 +18,31 @@ export interface UidMap {
   nextFreeFactUid: number;
 }
 
+// Allocation counters threaded across files in a seed run. Temp UIDs are
+// file-local identifiers (entityMappings/factMappings reset per file), but
+// the counters must be monotonic across the whole corpus or two files would
+// allocate the same permanent UIDs (#790).
+export interface UidCounters {
+  nextFreeUid: number;
+  nextFreeFactUid: number;
+}
+
 export interface ProcessResult {
   success: boolean;
   csvPath?: string;
   error?: string;
   status?: "success" | "error" | "no-data";
+  endUidCounters?: UidCounters;
+}
+
+// An unresolvable @{N} token in a method-definition full_definition is a
+// seed-authoring error and must fail the file load, never silently pass
+// through into the graph (#790).
+export class TokenSubstitutionError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "TokenSubstitutionError";
+  }
 }
 
 @Injectable()
@@ -51,6 +71,12 @@ export class BatchService {
   }
 
   private formatDate(value: any): string {
+    // Empty date cells must stay empty — String(null/undefined) would
+    // produce literal "null"/"undefined" in the CSV
+    if (value === null || value === undefined) {
+      return "";
+    }
+
     if (value instanceof Date) {
       return value.toISOString().split("T")[0]; // YYYY-MM-DD format
     }
@@ -135,14 +161,15 @@ export class BatchService {
       return this.formatDate(value);
     }
 
-    // Don't remove commas from cardinality columns (44 and 45)
-    // or object name columns (101 and 201) which may contain comma-delimited triples
-    if (colIdx === 44 || colIdx === 45 || colIdx === 101 || colIdx === 201) {
+    // Don't remove commas from cardinality columns (44 and 45),
+    // object name columns (101 and 201) which may contain comma-delimited triples,
+    // or full_definition (4) which may contain JSON
+    if (colIdx === 4 || colIdx === 44 || colIdx === 45 || colIdx === 101 || colIdx === 201) {
       // Just convert to string without removing commas
       if (typeof value === "string") {
         return value;
       }
-      return String(value || "");
+      return value == null ? "" : String(value);
     }
 
     // Comma removal for other string values
@@ -150,9 +177,10 @@ export class BatchService {
       return this.removeCommas(value);
     }
 
-    // Default: convert to string safely
+    // Default: convert to string safely. Null/undefined become "" but
+    // numeric 0 must survive as "0" (value || "" would swallow it).
     try {
-      return String(value || "");
+      return value == null ? "" : String(value);
     } catch (error) {
       // If toString() throws an error, return empty string
       return "";
@@ -236,6 +264,66 @@ export class BatchService {
     return [currentMap, currentRow];
   }
 
+  // Column IDs (Gellish layout) used by the method-definition gate and
+  // token substitution
+  private static readonly FULL_DEFINITION_COL = "4";
+  private static readonly REL_TYPE_UID_COL = "60";
+  private static readonly RH_OBJECT_NAME_COL = "201";
+  private static readonly METHOD_DEF_KIND_NAME = "Relica method definition";
+
+  // @{N} — seed-file token referencing temp UID N, substituted with the
+  // allocated permanent UID. Reserved for full_definition DSL on
+  // method-definition rows; must not appear in prose definitions.
+  private static readonly FULL_DEFINITION_TOKEN = /@\{(\d+)\}/g;
+
+  /**
+   * True when the row classifies an entity as a Relica method definition
+   * (rel 1225 against the method-def kind). Gated by rh_object_name string
+   * match — the method-def kind itself is a temp UID in seed space, so the
+   * resolved rh UID is not knowable without a lookahead pass.
+   */
+  private isMethodDefinitionRow(rowObject: Record<string, string>): boolean {
+    return (
+      rowObject[BatchService.REL_TYPE_UID_COL] === "1225" &&
+      rowObject[BatchService.RH_OBJECT_NAME_COL] ===
+        BatchService.METHOD_DEF_KIND_NAME
+    );
+  }
+
+  /**
+   * Substitute @{N} temp-UID tokens in a method-definition full_definition
+   * with the permanent UIDs allocated for this file. Temp UIDs are
+   * file-local, so a token can only reference a temp already introduced by
+   * an earlier row of the SAME file. Unknown token -> hard load error.
+   * Token-free input is returned byte-identical.
+   */
+  private substituteFullDefinitionTokens(
+    fullDef: string,
+    uidMap: UidMap,
+  ): string {
+    if (!fullDef || !fullDef.includes("@{")) {
+      return fullDef;
+    }
+    return fullDef.replace(
+      BatchService.FULL_DEFINITION_TOKEN,
+      (_match, tempStr: string) => {
+        const tempUid = parseInt(tempStr, 10);
+        const permUid = uidMap.entityMappings[tempUid];
+        if (permUid === undefined) {
+          throw new TokenSubstitutionError(
+            `Unresolvable token @{${tempUid}} in method-definition full_definition: ` +
+              `temp UID ${tempUid} has no mapping in this file. Tokens may only ` +
+              `reference temp UIDs introduced by earlier rows of the same seed file.`,
+          );
+        }
+        console.log(
+          `Substituting full_definition token @{${tempUid}} -> ${permUid}`,
+        );
+        return String(permUid);
+      },
+    );
+  }
+
   private processRow(
     uidMap: UidMap,
     rowData: any[],
@@ -281,18 +369,54 @@ export class BatchService {
         rowObject,
       );
 
+      // 3b. Method-definition rows may embed @{N} temp-UID tokens in their
+      // full_definition DSL — substitute from this file's mappings (#790).
+      // All other rows pass through untouched (prose definitions).
+      const fullDefCol = BatchService.FULL_DEFINITION_COL;
+      if (
+        this.isMethodDefinitionRow(resolvedObject) &&
+        resolvedObject[fullDefCol]
+      ) {
+        resolvedObject[fullDefCol] = this.substituteFullDefinitionTokens(
+          resolvedObject[fullDefCol],
+          updatedMap,
+        );
+      }
+
       // 4. Convert resolved object back to array for CSV output
       const resolvedRow = columnIds.map((colId) => resolvedObject[colId]);
 
       return [updatedMap, resolvedRow];
     } catch (error) {
+      if (error instanceof TokenSubstitutionError) {
+        // Seed-authoring error: fail the file load, don't drop the row
+        throw error;
+      }
       console.error(`Error processing row ${rowIdx}:`, error);
       return [uidMap, null];
     }
   }
 
-  private xlsToCsv(xlsFilePath: string, csvOutputPath: string): ProcessResult {
+  private xlsToCsv(
+    xlsFilePath: string,
+    csvOutputPath: string,
+    startCounters?: UidCounters,
+  ): ProcessResult {
     console.log(`Processing XLS file: ${xlsFilePath} -> ${csvOutputPath}`);
+
+    // Fresh temp-UID namespace per file, but allocation counters continue
+    // from where the previous file left off (#790).
+    let uidMap: UidMap = {
+      entityMappings: {},
+      factMappings: {},
+      nextFreeUid: startCounters?.nextFreeUid ?? this.uidConfig.minFreeUid,
+      nextFreeFactUid:
+        startCounters?.nextFreeFactUid ?? this.uidConfig.minFreeFactUid,
+    };
+    const endUidCounters = (): UidCounters => ({
+      nextFreeUid: uidMap.nextFreeUid,
+      nextFreeFactUid: uidMap.nextFreeFactUid,
+    });
 
     try {
       const headerRowsToSkip = 3;
@@ -354,6 +478,7 @@ export class BatchService {
           success: false,
           status: "no-data",
           error: "Insufficient rows",
+          endUidCounters: endUidCounters(),
         };
       }
 
@@ -375,14 +500,6 @@ export class BatchService {
 
       // Skip header rows and get data rows
       const dataRows = allRows.slice(headerRowsToSkip);
-
-      // Initialize UID map
-      let uidMap: UidMap = {
-        entityMappings: {},
-        factMappings: {},
-        nextFreeUid: this.uidConfig.minFreeUid,
-        nextFreeFactUid: this.uidConfig.minFreeFactUid,
-      };
 
       const MAX_CONSECUTIVE_EMPTY = 10; // Stop after 100 consecutive empty rows
       let consecutiveEmptyCount = 0;
@@ -421,6 +538,7 @@ export class BatchService {
           success: false,
           status: "no-data",
           error: "No processable data rows",
+          endUidCounters: endUidCounters(),
         };
       }
 
@@ -444,10 +562,28 @@ export class BatchService {
       console.log(
         `Successfully generated CSV: ${csvOutputPath} (${processedRows.length} data rows)`,
       );
-      return { success: true, status: "success", csvPath: csvOutputPath };
+      return {
+        success: true,
+        status: "success",
+        csvPath: csvOutputPath,
+        endUidCounters: endUidCounters(),
+      };
     } catch (error) {
+      if (error instanceof TokenSubstitutionError) {
+        // Abort the whole seed run — loading the corpus minus this file
+        // would silently produce a broken graph
+        console.error(
+          `Token substitution failed in ${xlsFilePath}: ${error.message}`,
+        );
+        throw error;
+      }
       console.error(`Failed to process XLS file: ${xlsFilePath}`, error);
-      return { success: false, status: "error", error: error.message };
+      return {
+        success: false,
+        status: "error",
+        error: error.message,
+        endUidCounters: endUidCounters(),
+      };
     }
   }
 
@@ -470,9 +606,10 @@ export class BatchService {
       return [];
     }
 
-    // Find XLS files
+    // Find XLS files — sorted so UID allocation order is deterministic
+    // across runs (counters thread across files, see #790)
     const files = fs.readdirSync(seedDir);
-    const xlsFiles = files.filter((file) => /\.xlsx?$/i.test(file));
+    const xlsFiles = files.filter((file) => /\.xlsx?$/i.test(file)).sort();
 
     if (xlsFiles.length === 0) {
       console.warn(`No XLS(X) files found in seed directory: ${seedDir}`);
@@ -488,7 +625,14 @@ export class BatchService {
       fs.mkdirSync(csvDir, { recursive: true });
     }
 
-    // Process files
+    // Process files, threading one monotonic counter pair across the whole
+    // corpus so no two files allocate overlapping permanent UIDs (#790).
+    // Temp-UID *mappings* stay per-file: the same temp number in two files
+    // names two different entities.
+    let uidCounters: UidCounters = {
+      nextFreeUid: this.uidConfig.minFreeUid,
+      nextFreeFactUid: this.uidConfig.minFreeFactUid,
+    };
     const validResults: string[] = [];
     xlsFiles.forEach((xlsFile, idx) => {
       const csvFileName = `${idx}.csv`; // Sequential numbering (0.csv, 1.csv, etc.)
@@ -496,7 +640,10 @@ export class BatchService {
       const csvPath = path.join(csvDir, csvFileName);
 
       console.log(`Processing ${xlsPath} to ${csvPath}`);
-      const result = this.xlsToCsv(xlsPath, csvPath);
+      const result = this.xlsToCsv(xlsPath, csvPath, uidCounters);
+      if (result.endUidCounters) {
+        uidCounters = result.endUidCounters;
+      }
 
       if (result.success && result.csvPath) {
         validResults.push(result.csvPath);

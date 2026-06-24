@@ -84,12 +84,25 @@ export interface ResolvedFact {
   rh: { _uid: number; name: string };
 }
 
+/** A single hydrated return value — either an entity or a fact. */
+export type ResolvedReturnValue = ResolvedEntity | ResolvedFact;
+
 /**
  * Result of method resolution.
  *
- * - If the method had `return` refs → `resolved` contains hydrated entities and/or facts.
- * - If no `return` → `raw` contains the passthrough MethodResult.
+ * - If the method had `return` / `return:` refs → `resolved` contains keyed hydrated results.
+ * - If no return → `raw` contains the passthrough MethodResult.
+ *
+ * `returnMap` mirrors the interpreter's keyed structure: single-ref keys produce a scalar,
+ * query-result keys produce an array.
+ * `entities` and `facts` flat arrays are also populated for internal consumers.
  */
 export type ResolvedResult =
-  | { type: 'resolved'; entities: ResolvedEntity[]; facts: ResolvedFact[]; raw: MethodResult }
+  | {
+      type: 'resolved';
+      entities: ResolvedEntity[];
+      facts: ResolvedFact[];
+      returnMap: Record<string, ResolvedReturnValue | ResolvedReturnValue[]>;
+      raw: MethodResult;
+    }
   | { type: 'passthrough'; raw: MethodResult };

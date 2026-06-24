@@ -129,11 +129,6 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     );
   }
 
-  async retrieveAllFacts(uid: number, visibleCollections: number[]): Promise<any> {
-    const payload = { uid, visibleCollections };
-    return this.sendRequestMessage(FactActions.GET_ALL_RELATED, payload);
-  }
-
   async getDefinitiveFacts(uid: number, visibleCollections: number[]): Promise<any> {
     const payload = { uid, visibleCollections };
     return this.sendRequestMessage(FactActions.GET_DEFINITIVE, payload);
@@ -297,6 +292,24 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
       EntityActions.COLLECTION_DELETE,
       collectionData
     );
+  }
+
+  async renameEntity(entityUid: number, newName: string): Promise<any> {
+    return this.sendRequestMessage(EntityActions.RENAME, {
+      entity_uid: entityUid,
+      new_name: newName,
+    });
+  }
+
+  /**
+   * Fetch a relation kind's surface forms (#832) — canonical + synonyms (1981)
+   * then inverse phrases (1986) — as a stable ordered list. Ontological/global
+   * (the kind's names are not collection-scoped data).
+   */
+  async getRelationNames(
+    uid: number,
+  ): Promise<{ forms: { label: string; isInverse: boolean }[] }> {
+    return this.sendRequestMessage(FactActions.GET_RELATION_NAMES, { uid });
   }
 
   // =====================================================
@@ -490,15 +503,16 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
 
   async getRequiredRoles(
     relTypeUid: number,
-    visibleCollections: number[],
+    _visibleCollections?: number[],
   ): Promise<any> {
-    const scopedCollections = visibleCollections ?? [];
-    const payload = {
-      query: `requiredRoles:${relTypeUid}`,
-      visibleCollections: scopedCollections,
-      filterOptions: { collections: scopedCollections },
-    };
-    return this.sendRequestMessage(QueryActions.EXECUTE, payload);
+    // #841: resolve the relation kind's effective required role-1/role-2
+    // (inherited up the 1146 hierarchy) via the dedicated action. Replaces a
+    // dead stub that sent an invalid GEL `requiredRoles:${uid}` query.
+    // visibleCollections is accepted for call-site compatibility but unused —
+    // required roles are unscoped ontological data on the relation kind.
+    return this.sendRequestMessage(FactActions.GET_REQUIRED_ROLES, {
+      uid: relTypeUid,
+    });
   }
 
   async getRolePlayers(
@@ -674,6 +688,23 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     return this.sendRequestMessage(MethodActions.LIST, payload);
   }
 
+  async dryRunInvokeMethod(
+    entityUid: number,
+    methodName: string,
+    params: Record<string, unknown>,
+    visibleCollections: number[],
+    defaultCollectionId?: number | null,
+    collectionUid?: number,
+    dsl?: string,
+  ): Promise<any> {
+    const payload = { entityUid, methodName, params, visibleCollections, defaultCollectionId, collectionUid, dsl };
+    return this.sendRequestMessage(MethodActions.DRY_RUN, payload);
+  }
+
+  async listAllMethods(): Promise<any> {
+    return this.sendRequestMessage(MethodActions.LIST_ALL, {});
+  }
+
   async resolveMethod(
     entityUid: number,
     methodName: string,
@@ -681,5 +712,37 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
   ): Promise<any> {
     const payload = { entityUid, methodName, visibleCollections };
     return this.sendRequestMessage(MethodActions.RESOLVE, payload);
+  }
+
+  async defineMethod(
+    name: string,
+    kindUid: number,
+    params: any[],
+    dsl: string,
+    returns?: any[],
+    description?: string,
+    isStatic?: boolean,
+  ): Promise<any> {
+    const payload = { name, kindUid, params, dsl, returns, description, isStatic };
+    return this.sendRequestMessage(MethodActions.DEFINE, payload);
+  }
+
+  async updateMethodDefinition(
+    methodEntityUid: number,
+    updates: { dsl?: string; params?: any[]; returns?: any[]; description?: string },
+  ): Promise<any> {
+    const payload = { methodEntityUid, ...updates };
+    return this.sendRequestMessage(MethodActions.UPDATE_DEFINITION, payload);
+  }
+
+  async removeMethodDefinition(
+    methodEntityUid: number,
+  ): Promise<any> {
+    const payload = { methodEntityUid };
+    return this.sendRequestMessage(MethodActions.REMOVE_DEFINITION, payload);
+  }
+
+  async getMethodDefKindUid(): Promise<{ methodDefKindUid: number }> {
+    return this.sendRequestMessage(MethodActions.GET_DEF_KIND_UID, {});
   }
 }

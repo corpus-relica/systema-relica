@@ -8,9 +8,12 @@ import { sockSendCC } from "../../../socket.js";
 
 import Box from "@mui/material/Box";
 import IconButton from "@mui/material/IconButton";
+import Tabs from "@mui/material/Tabs";
+import Tab from "@mui/material/Tab";
 import { CopyAll as CopyAllIcon } from "@mui/icons-material";
 import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
+import Chip from "@mui/material/Chip";
 
 import Table from "@mui/material/Table";
 import TableBody from "@mui/material/TableBody";
@@ -27,8 +30,11 @@ import {
   DefinitionDisplay,
   CollectionChips,
   ValidationIndicator,
+  MethodsPanel,
 } from "../shared";
+import { panelTabSx } from "../shared/styles";
 import { useEntityDefinitiveFactCollection } from "../hooks/useCollections";
+import { useEntityFacts } from "../hooks/useEntityFacts";
 
 import Specialization from "../display/Specialization.js";
 import Definition from "../display/Definition.js";
@@ -44,6 +50,7 @@ import OccurrenceKindDetails from "./Occurrence.js";
 
 const KindDetails: React.FC = () => {
   const [selectedNode, setSelectedNode] = useStore("selectedNode");
+  const [activeTab, setActiveTab] = useState(0);
 
   const { isLoading, error, data } = useQuery({
     queryKey: ["kindModel", selectedNode],
@@ -64,6 +71,9 @@ const KindDetails: React.FC = () => {
   // Collection management for definitive fact
   const { data: definitiveFactCollection } =
     useEntityDefinitiveFactCollection(selectedNode);
+
+  // Fetch all related facts for the Facts tab
+  const { data: entityFacts } = useEntityFacts(selectedNode);
 
   console.log("FOOBARBAZ $$$$$$$$$$$ ", definitiveFactCollection);
   // Keyboard shortcuts
@@ -135,12 +145,15 @@ const KindDetails: React.FC = () => {
     supertypes,
     definitions,
     synonyms,
-    facts,
+    facts: modelFacts,
     possRoles,
     inverses,
     reqRole1,
     reqRole2,
   } = data;
+
+  // Prefer fetched facts over model facts
+  const facts = (entityFacts && entityFacts.length > 0) ? entityFacts : modelFacts;
 
   if (!definitions) {
     return (
@@ -156,13 +169,33 @@ const KindDetails: React.FC = () => {
     );
   }
 
-  const tempDefs = definitions.map((def, index) => ({
-    fact_uid: 0, // TODO: Get actual fact UID when available
-    full_definition: def,
-    partial_definition: "",
-  }));
+  // Try to extract real fact UIDs from the facts array for definitional facts
+  // Only include facts where this entity is the subject (LH object)
+  const defFacts = facts
+    ? facts
+        .filter((f: any) =>
+          Number(f.lh_object_uid) === uid &&
+          (f.rel_type_uid === 1146 || f.rel_type_uid === 1225) &&
+          (f.partial_definition || f.full_definition),
+        )
+        .map((f: any) => ({
+          fact_uid: f.fact_uid,
+          partial_definition: f.partial_definition || '',
+          full_definition: f.full_definition || '',
+        }))
+    : [];
+
+  // Fall back to string definitions if no facts with UIDs available
+  const displayDefs = defFacts.length > 0
+    ? defFacts
+    : definitions.map((def: string) => ({
+        fact_uid: 0,
+        full_definition: def,
+        partial_definition: '',
+      }));
+
   const defsComp = (
-    <DefinitionDisplay definitions={tempDefs} editable={false} />
+    <DefinitionDisplay definitions={displayDefs} editable={false} />
   );
   const specComp = <Specialization uids={supertypes} childUID={uid} />;
 
@@ -292,184 +325,224 @@ const KindDetails: React.FC = () => {
           <CopyAllIcon fontSize="small" />
         </IconButton>,
       ]}
+      noPadding
     >
-      <Stack direction="column" spacing={2}>
-        {/* Collection from Definitive Fact (Read-only) */}
-        <Box>
-          <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
-            Definitive Fact Collection
-          </Typography>
-          <CollectionChips
-            collections={
-              definitiveFactCollection &&
-              definitiveFactCollection.collection_uid
-                ? [
-                    {
-                      uid: definitiveFactCollection.collection_uid,
-                      name:
-                        definitiveFactCollection.collection_name ||
-                        `Collection ${definitiveFactCollection.collection_uid}`,
-                    },
-                  ]
-                : []
-            }
-            editable={false}
-          />
-          {definitiveFactCollection?.fact_uid && (
-            <Typography
-              variant="caption"
-              sx={{ color: "rgba(255, 255, 255, 0.6)", mt: 0.5 }}
-            >
-              From definitive fact #{definitiveFactCollection.fact_uid}
+      <Tabs value={activeTab} onChange={(_, v) => setActiveTab(v)} sx={panelTabSx}>
+        <Tab label="Overview" />
+        <Tab label="Methods" />
+        <Tab label="Facts" />
+        <Tab label="Collections" />
+      </Tabs>
+
+      {/* Overview Tab */}
+      {activeTab === 0 && (
+        <Stack direction="column" spacing={2} sx={{ p: 2 }}>
+          {/* Collection from Definitive Fact (Read-only) */}
+          <Box>
+            <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
+              Definitive Fact Collection
+            </Typography>
+            <CollectionChips
+              collections={
+                definitiveFactCollection &&
+                definitiveFactCollection.collection_uid
+                  ? [
+                      {
+                        uid: definitiveFactCollection.collection_uid,
+                        name:
+                          definitiveFactCollection.collection_name ||
+                          `Collection ${definitiveFactCollection.collection_uid}`,
+                      },
+                    ]
+                  : []
+              }
+              editable={false}
+            />
+            {definitiveFactCollection?.fact_uid && (
+              <Typography
+                variant="caption"
+                sx={{ color: "text.secondary", mt: 0.5 }}
+              >
+                From definitive fact #{definitiveFactCollection.fact_uid}
+              </Typography>
+            )}
+          </Box>
+
+          {specComp}
+
+          {synonyms && synonyms.length > 0 && (
+            <Box>
+              <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
+                Synonyms
+              </Typography>
+              {synonyms.map((syn, index) => (
+                <Typography key={index} variant="body2" sx={{ ml: 1 }}>
+                  {syn}
+                </Typography>
+              ))}
+            </Box>
+          )}
+
+          {defsComp}
+          {catComp}
+
+          {/* Relation Inverses */}
+          {inverses && inverses.length > 0 && (
+            <Box>
+              <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
+                Inverses:
+              </Typography>
+              <Typography variant="body2" sx={{ ml: 1 }}>
+                {inverses.join(", ")}
+              </Typography>
+            </Box>
+          )}
+
+          {/* Required Roles */}
+          {((reqRole1 && reqRole1.length > 0) ||
+            (reqRole2 && reqRole2.length > 0)) && (
+            <Box>
+              <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
+                Required Roles:
+              </Typography>
+              {reqRole1 && reqRole1.length > 0 && (
+                <Typography variant="body2" sx={{ ml: 1 }}>
+                  Role 1: {reqRole1.join(", ")}
+                </Typography>
+              )}
+              {reqRole2 && reqRole2.length > 0 && (
+                <Typography variant="body2" sx={{ ml: 1 }}>
+                  Role 2: {reqRole2.join(", ")}
+                </Typography>
+              )}
+            </Box>
+          )}
+
+          {/* Possible Roles */}
+          {possRoles && possRoles.length > 0 && (
+            <Box>
+              <Stack
+                direction="row"
+                spacing={1}
+                sx={{ mb: 1, alignItems: "center" }}
+              >
+                <Typography
+                  variant="caption"
+                  sx={{
+                    fontWeight: 600,
+                    cursor: "pointer",
+                    color: "primary.main",
+                    "&:hover": { textDecoration: "underline" },
+                  }}
+                  onClick={() => loadAllPossRoles(uid)}
+                  title="Load all possible roles (TODO: implement batch loading)"
+                >
+                  [Load All]
+                </Typography>
+                <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
+                  Possible Roles:
+                </Typography>
+              </Stack>
+              {possRoles.map((roleUID: number) => (
+                <PossibleRole key={roleUID} uid={roleUID} roleplayerUID={uid} />
+              ))}
+            </Box>
+          )}
+        </Stack>
+      )}
+
+      {/* Methods Tab */}
+      {activeTab === 1 && (
+        <MethodsPanel entityUid={uid} />
+      )}
+
+      {/* Facts Tab */}
+      {activeTab === 2 && (
+        <Box sx={{ p: 2 }}>
+          {facts && facts.length > 0 ? (
+            <TableContainer sx={{ maxHeight: 400, backgroundColor: 'background.default', borderRadius: 1 }}>
+              <Table size="small" stickyHeader>
+                <TableHead>
+                  <TableRow>
+                    {['LH Object', 'Relation', 'RH Object'].map((label) => (
+                      <TableCell key={label} sx={{ fontWeight: 600, fontSize: '0.65rem', color: 'text.secondary', backgroundColor: 'background.default', borderColor: 'divider', py: 0.5 }}>
+                        {label}
+                      </TableCell>
+                    ))}
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {facts.map((fact: any, index: number) => (
+                    <TableRow
+                      key={index}
+                      sx={{
+                        backgroundColor: index % 2 === 0 ? 'action.hover' : 'transparent',
+                        '&:hover': { backgroundColor: 'action.selected' },
+                      }}
+                    >
+                      <TableCell sx={{ color: 'text.primary', fontSize: '0.65rem', py: 0.5, borderColor: 'divider' }}>
+                        {fact.lh_object_name}
+                      </TableCell>
+                      <TableCell sx={{ color: 'text.secondary', fontSize: '0.65rem', py: 0.5, borderColor: 'divider' }}>
+                        {fact.rel_type_name}
+                      </TableCell>
+                      <TableCell sx={{ color: 'text.primary', fontSize: '0.65rem', py: 0.5, borderColor: 'divider' }}>
+                        {fact.rh_object_name}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          ) : (
+            <Typography variant="body2" sx={{ fontStyle: "italic", opacity: 0.5, fontSize: '0.75rem' }}>
+              No facts available.
             </Typography>
           )}
         </Box>
+      )}
 
-        {specComp}
-
-        {synonyms && synonyms.length > 0 && (
-          <Box>
-            <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
-              Synonyms
-            </Typography>
-            {synonyms.map((syn, index) => (
-              <Typography key={index} variant="body2" sx={{ ml: 1 }}>
-                {syn}
-              </Typography>
-            ))}
-          </Box>
-        )}
-
-        {defsComp}
-        {catComp}
-
-        {/* Relation Inverses */}
-        {inverses && inverses.length > 0 && (
-          <Box>
-            <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
-              Inverses:
-            </Typography>
-            <Typography variant="body2" sx={{ ml: 1 }}>
-              {inverses.join(", ")}
-            </Typography>
-          </Box>
-        )}
-
-        {/* Required Roles */}
-        {((reqRole1 && reqRole1.length > 0) ||
-          (reqRole2 && reqRole2.length > 0)) && (
-          <Box>
-            <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
-              Required Roles:
-            </Typography>
-            {reqRole1 && reqRole1.length > 0 && (
-              <Typography variant="body2" sx={{ ml: 1 }}>
-                Role 1: {reqRole1.join(", ")}
-              </Typography>
-            )}
-            {reqRole2 && reqRole2.length > 0 && (
-              <Typography variant="body2" sx={{ ml: 1 }}>
-                Role 2: {reqRole2.join(", ")}
-              </Typography>
-            )}
-          </Box>
-        )}
-
-        {/* Possible Roles */}
-        {possRoles && possRoles.length > 0 && (
-          <Box>
-            <Stack
-              direction="row"
-              spacing={1}
-              sx={{ mb: 1, alignItems: "center" }}
-            >
-              <Typography
-                variant="caption"
-                sx={{
-                  fontWeight: 600,
-                  cursor: "pointer",
-                  color: "primary.main",
-                  "&:hover": { textDecoration: "underline" },
-                }}
-                onClick={() => loadAllPossRoles(uid)}
-                title="Load all possible roles (TODO: implement batch loading)"
-              >
-                [Load All]
-              </Typography>
-              <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
-                Possible Roles:
-              </Typography>
-            </Stack>
-            {possRoles.map((roleUID: number) => (
-              <PossibleRole key={roleUID} uid={roleUID} roleplayerUID={uid} />
-            ))}
-          </Box>
-        )}
-
-        {/* All Related Facts */}
-        {facts && facts.length > 0 && (
-          <Box>
-            <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
-              All Related Facts
-            </Typography>
-            <WorkflowFactsVisualizer facts={facts} sparse={true} />
-
-            {/* Fact Table View */}
-            <Box sx={{ mt: 2 }}>
-              <Typography
-                variant="caption"
-                sx={{ mb: 1, fontWeight: 600, display: "block" }}
-              >
-                Table View:
-              </Typography>
-              <TableContainer component={Paper} sx={{ maxHeight: 300 }}>
-                <Table size="small">
-                  <TableHead>
-                    <TableRow>
-                      <TableCell sx={{ fontWeight: "bold", fontSize: "10px" }}>
-                        LH Object
-                      </TableCell>
-                      <TableCell sx={{ fontWeight: "bold", fontSize: "10px" }}>
-                        Relation
-                      </TableCell>
-                      <TableCell sx={{ fontWeight: "bold", fontSize: "10px" }}>
-                        RH Object
-                      </TableCell>
-                    </TableRow>
-                  </TableHead>
-                  <TableBody>
-                    {facts.map((fact: any, index: number) => (
-                      <TableRow
-                        key={index}
-                        sx={{
-                          backgroundColor:
-                            index % 2 === 0 ? "#f5f5f5" : "white",
-                        }}
-                      >
-                        <TableCell
-                          sx={{ fontSize: "10px", padding: "4px 8px" }}
-                        >
-                          {fact.lh_object_name}
-                        </TableCell>
-                        <TableCell
-                          sx={{ fontSize: "10px", padding: "4px 8px" }}
-                        >
-                          {fact.rel_type_name}
-                        </TableCell>
-                        <TableCell
-                          sx={{ fontSize: "10px", padding: "4px 8px" }}
-                        >
-                          {fact.rh_object_name}
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </TableContainer>
-            </Box>
-          </Box>
-        )}
-      </Stack>
+      {/* Collections Tab */}
+      {activeTab === 3 && (
+        <Box sx={{ p: 2 }}>
+          {(() => {
+            const collectionMap = new Map<number, { name: string; count: number }>();
+            if (facts) {
+              facts.forEach((f: any) => {
+                if (f.collection_uid) {
+                  const existing = collectionMap.get(f.collection_uid);
+                  if (existing) {
+                    existing.count++;
+                  } else {
+                    collectionMap.set(f.collection_uid, {
+                      name: f.collection_name || `Collection ${f.collection_uid}`,
+                      count: 1,
+                    });
+                  }
+                }
+              });
+            }
+            const collections = Array.from(collectionMap.entries());
+            if (collections.length === 0) {
+              return (
+                <Typography variant="body2" sx={{ fontStyle: "italic", opacity: 0.5, fontSize: '0.75rem' }}>
+                  No collections found.
+                </Typography>
+              );
+            }
+            return (
+              <Stack spacing={1}>
+                {collections.map(([uid, { name, count }]) => (
+                  <Box key={uid} sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', px: 1, py: 0.5, borderRadius: 1, '&:hover': { backgroundColor: 'action.hover' } }}>
+                    <Typography variant="body2" sx={{ fontSize: '0.75rem' }}>{name}</Typography>
+                    <Chip label={`${count} facts`} size="small" sx={{ fontSize: '0.6rem', height: 20 }} />
+                  </Box>
+                ))}
+              </Stack>
+            );
+          })()}
+        </Box>
+      )}
     </PanelChrome>
   );
 };

@@ -267,6 +267,23 @@ export type EntityCollectionDeleteResponse = z.infer<
 >;
 
 // =====================================================
+// ENTITY RENAME CONTRACT
+// =====================================================
+
+/**
+ * Rename an entity by UID. Replaces the entity's denormalized name string
+ * across every UID-paired name column in the facts table (object / rel_type /
+ * role / uom / context slots), strictly filtered to rows whose paired UID
+ * equals entity_uid (so homonymous entities are untouched).
+ */
+export const EntityRenameMessageSchema = z.object({
+  entity_uid: z.number().int().positive(),
+  new_name: z.string().min(1),
+});
+
+export type EntityRenameMessage = z.infer<typeof EntityRenameMessageSchema>;
+
+// =====================================================
 // ACTION CONSTANTS
 // =====================================================
 
@@ -280,21 +297,21 @@ export const EntityActions = {
   COLLECTION_CREATE: "entity:collection-create",
   COLLECTION_UPDATE: "entity:collection-update",
   COLLECTION_DELETE: "entity:collection-delete",
+  RENAME: "entity:rename",
 } as const;
 
 export type EntityActionType =
   (typeof EntityActions)[keyof typeof EntityActions];
 
 // =====================================================
-// EVENT CONSTANTS (for potential real-time updates)
+// EVENT CONSTANTS (for real-time updates)
 // =====================================================
 
-// TODO: Currently commented out due to conflict with ConceptEvents
-// Plan to migrate from concept* to entity* naming convention stack-wide
-// export const EntityEvents = {
-//   ENTITY_UPDATED: 'entity:updated',
-//   ENTITY_CREATED: 'entity:created',
-//   ENTITY_DELETED: 'entity:deleted',
-// } as const;
+// NOTE: the broader entity* lifecycle events (created/updated/deleted) remain
+// served by ConceptEvents pending the concept*→entity* naming migration. Only
+// the rename event is defined here because it has no ConceptEvents counterpart.
+export const EntityEvents = {
+  RENAMED: "entity:renamed",
+} as const;
 
-// export type EntityEventType = typeof EntityEvents[keyof typeof EntityEvents];
+export type EntityEventType = (typeof EntityEvents)[keyof typeof EntityEvents];

@@ -34,15 +34,15 @@ const WizardContainer = styled(Container)(({ theme }) => ({
   flexDirection: "column",
   justifyContent: "center",
   padding: theme.spacing(3),
-  background: "linear-gradient(135deg, #667eea 0%, #764ba2 100%)",
+  backgroundColor: theme.palette.background.default,
 }));
 
 const WelcomePaper = styled(Paper)(({ theme }) => ({
   padding: theme.spacing(4),
   textAlign: "center",
   marginBottom: theme.spacing(3),
-  background: "rgba(255, 255, 255, 0.95)",
-  backdropFilter: "blur(10px)",
+  backgroundColor: theme.palette.background.paper,
+  border: `1px solid ${theme.palette.divider}`,
 }));
 
 interface SetupWizardProps {

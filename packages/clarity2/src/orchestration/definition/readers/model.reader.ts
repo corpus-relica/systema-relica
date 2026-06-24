@@ -12,6 +12,7 @@ import { OccurrenceReader } from "../../../domains/occurrence/definition/occurre
 import { OccurrenceIndividualReader } from "../../../domains/occurrence/individual/occurrence-individual.reader";
 import { TypeDetector } from "../validation/type.detector";
 import { SemanticModel } from "../../../types/semantic-models";
+import { IndividualEntity, MethodDefinitionInfo } from "../../../types/base-entity";
 import { ENTITY_TYPES, ENTITY_CATEGORIES } from "../../../constants";
 
 /**
@@ -58,7 +59,7 @@ export class ModelReader {
 
       // 1. Get entity type and category directly
       const entityType = await this.archivistService.getEntityType(uid);
-      const category = await this.archivistService.getEntityCategory(uid);
+      const category = await this.archivistService.getEntityCategory(uid, visibleCollections);
 
       this.logger.debug(`Entity type: ${entityType}, category: ${category}`);
 
@@ -138,28 +139,34 @@ export class ModelReader {
     category: string,
     visibleCollections: number[],
   ): Promise<SemanticModel | { valid: false; error: string; uid: number }> {
+    let model: SemanticModel | { valid: false; error: string; uid: number };
+
     switch (category) {
       case ENTITY_CATEGORIES.PHYSICAL_OBJECT:
-        return await this.physicalObjectIndividualReader.retrieveIndividualPhysicalObjectModel(
+        model = await this.physicalObjectIndividualReader.retrieveIndividualPhysicalObjectModel(
           uid,
           visibleCollections,
         );
+        break;
       case ENTITY_CATEGORIES.ASPECT:
-        return await this.aspectIndividualReader.retrieveIndividualAspectModel(
+        model = await this.aspectIndividualReader.retrieveIndividualAspectModel(
           uid,
           visibleCollections,
         );
+        break;
       // NOTE: Individual roles are intentionally omitted (as in original Clojure)
       case ENTITY_CATEGORIES.RELATION:
-        return await this.relationIndividualReader.retrieveIndividualRelationModel(
+        model = await this.relationIndividualReader.retrieveIndividualRelationModel(
           uid,
           visibleCollections,
         );
+        break;
       case ENTITY_CATEGORIES.OCCURRENCE:
-        return await this.occurrenceIndividualReader.retrieveIndividualOccurrenceModel(
+        model = await this.occurrenceIndividualReader.retrieveIndividualOccurrenceModel(
           uid,
           visibleCollections,
         );
+        break;
       default:
         this.logger.warn(
           `Unknown individual category: ${category} for UID: ${uid}`,
@@ -169,6 +176,54 @@ export class ModelReader {
           error: `Unknown individual category: ${category}`,
           uid,
         };
+    }
+
+    if ('valid' in model && model.valid === false) return model;
+
+    return this.enrichWithMethodDefinition(model as IndividualEntity, uid, visibleCollections);
+  }
+
+  /**
+   * If the individual is a method definition instance, parse and attach
+   * the structured definition from the 1225 classification fact.
+   */
+  private async enrichWithMethodDefinition(
+    model: IndividualEntity,
+    uid: number,
+    visibleCollections: number[],
+  ): Promise<IndividualEntity> {
+    try {
+      const methodDefKindUid = await this.archivistService.getMethodDefKindUid();
+      if (methodDefKindUid === null) return model;
+
+      const classifiers = (model as any).classifiers as number[] | undefined;
+      if (!classifiers || !classifiers.includes(methodDefKindUid)) return model;
+
+      const classificationFacts = await this.archivistService.getClassificationFacts(uid, visibleCollections);
+      const methodFact = classificationFacts.find(
+        (f: any) => f.rh_object_uid === methodDefKindUid,
+      );
+      if (!methodFact?.full_definition) return model;
+
+      const raw = typeof methodFact.full_definition === 'string'
+        ? JSON.parse(methodFact.full_definition)
+        : methodFact.full_definition;
+
+      if (!raw?.dsl) return model;
+
+      const methodDefinition: MethodDefinitionInfo = {
+        factUid: Number(methodFact.fact_uid),
+        name: methodFact.lh_object_name || model.name,
+        description: raw.description,
+        params: raw.params ?? [],
+        returns: raw.returns,
+        dsl: raw.dsl,
+      };
+
+      return { ...model, methodDefinition };
+    } catch (error) {
+      this.logger.warn(`Failed to enrich method definition for UID ${uid}: ${(error as Error).message}`);
+      return model;
     }
   }
 

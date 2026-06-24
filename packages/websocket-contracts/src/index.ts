@@ -180,6 +180,7 @@ export {
   type MethodActionType,
   type MethodEventType,
   type ParamDef,
+  type MethodReturnEntry,
   type MethodInfo,
   type MethodInvokeRequest,
   type MethodInvokeResponse,
@@ -187,6 +188,8 @@ export {
   type MethodListResponse,
   type MethodResolveRequest,
   type MethodResolveResponse,
+  type MethodDefinitionRecord,
+  type DryRunResult,
 } from './services/archivist';
 
 export {

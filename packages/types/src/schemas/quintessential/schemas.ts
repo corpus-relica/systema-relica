@@ -193,8 +193,15 @@ export const PeriodInTimeIndividualAspectSchema = IndividualAspectSchema.extend(
 
 export const KindOfRelationSchema = KindOfEntitySchema.extend({
   category: z.literal("relation"),
-  required_role1: z.union([z.number(), z.lazy((): any => KindOfRoleSchema)]),
-  required_role2: z.union([z.number(), z.lazy((): any => KindOfRoleSchema)]),
+  // #841: nullable — a relation's required role may be unresolved (no 4731/4733
+  // declared anywhere up its 1146 hierarchy). Populated by clarity2 RelationReader
+  // as the resolved role kind UID (or full KindOfRole), or null.
+  required_role1: z
+    .union([z.number(), z.lazy((): any => KindOfRoleSchema)])
+    .nullable(),
+  required_role2: z
+    .union([z.number(), z.lazy((): any => KindOfRoleSchema)])
+    .nullable(),
 });
 
 export const KindOfConceptualRelationSchema = KindOfRelationSchema.extend({

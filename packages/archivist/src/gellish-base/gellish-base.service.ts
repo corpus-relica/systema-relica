@@ -4,6 +4,7 @@ import {
   ROLE_UID,
   ASPECT_UID,
   RELATION_UID,
+  STATE_UID,
 } from '../bootstrapping';
 
 import { Injectable, Logger, Inject, forwardRef } from '@nestjs/common';
@@ -386,16 +387,32 @@ export class GellishBaseService {
       await this.cacheService.allDescendantsOf(RELATION_UID);
     const occurrenceSubtypes =
       await this.cacheService.allDescendantsOf(OCCURRENCE_UID);
+    const stateSubtypes = await this.cacheService.allDescendantsOf(STATE_UID);
 
-    if (physicalObjectSubtypes.includes(uid)) {
+    // allDescendantsOf returns descendants EXCLUDING the root itself, so a root
+    // entity is absent from its own cone. Match the root explicitly so the six
+    // quintessential roots resolve to their own category (#828) instead of
+    // leaking up the hierarchy (occurrence→state, state→relation, role→aspect)
+    // or falling through to 'anything' (physical object, relation, aspect).
+    const isUnderRoot = (rootUid: number, cone: number[]) =>
+      uid === rootUid || cone.includes(uid);
+
+    // Order matters: most-specific-first. The actual hierarchy is
+    // occurrence (193671) ⊂ state (790123) ⊂ relation (2850), so an occurrence
+    // is also a state-descendant and a state is also a relation-descendant.
+    // Checking occurrence before state before relation peels each off correctly:
+    // occurrences → 'occurrence', states → 'state', other relations → 'relation'.
+    if (isUnderRoot(PHYSICAL_OBJECT_UID, physicalObjectSubtypes)) {
       return 'physical object';
-    } else if (roleSubtypes.includes(uid)) {
+    } else if (isUnderRoot(ROLE_UID, roleSubtypes)) {
       return 'role';
-    } else if (aspectSubtypes.includes(uid)) {
+    } else if (isUnderRoot(ASPECT_UID, aspectSubtypes)) {
       return 'aspect';
-    } else if (occurrenceSubtypes.includes(uid)) {
+    } else if (isUnderRoot(OCCURRENCE_UID, occurrenceSubtypes)) {
       return 'occurrence';
-    } else if (relationSubtypes.includes(uid)) {
+    } else if (isUnderRoot(STATE_UID, stateSubtypes)) {
+      return 'state';
+    } else if (isUnderRoot(RELATION_UID, relationSubtypes)) {
       return 'relation';
     } else {
       return 'anything';
@@ -622,7 +639,11 @@ export class GellishBaseService {
 
     let i = 0;
     let result = [];
-    while (i < specH.facts.length - 1 && result.length === 0) {
+    // NB: bound is `< length` (not `length - 1`) so the TOPMOST ancestor is
+    // queried — a role declared only high up (e.g. on the relation root) was
+    // previously skipped, returning null (and crashing validation.service which
+    // does not null-check the result). #841.
+    while (i < specH.facts.length && result.length === 0) {
       const fact = specH.facts[i];
 
       const query = `
@@ -651,6 +672,67 @@ export class GellishBaseService {
 
   getRequiredRole2 = async (relationUID: number) => {
     return await this.getRequiredRole(relationUID, 2);
+  };
+
+  /**
+   * Resolve a relation kind's EFFECTIVE required roles (#841).
+   *
+   * Walks the relation's 1146 specialization hierarchy closest-first and, for
+   * role-1 (4731) and role-2 (4733) INDEPENDENTLY, takes the closest ancestor
+   * that declares the role — so role-1 and role-2 may resolve from DIFFERENT
+   * ancestors at different heights. Returns a clean shape: the resolved role
+   * kind (uid + name) plus `definedOn` (the ancestor uid that declared it).
+   *
+   * Additive — does NOT disturb getRequiredRole1/2, whose raw-fact-row return
+   * is the contract relied on by validation.service + fact.service. Unscoped
+   * like its siblings: required roles are ontological invariants on relation
+   * kinds, not user-collection data.
+   */
+  getRequiredRoles = async (
+    relationUID: number,
+  ): Promise<{
+    role1: { uid: number; name: string; definedOn: number } | null;
+    role2: { uid: number; name: string; definedOn: number } | null;
+  }> => {
+    const specH = await this._getSpecializationHierarchyInternal(relationUID);
+
+    const query = `
+      SELECT * FROM facts
+      WHERE lh_object_uid = $1
+      AND rel_type_uid = $2
+    `;
+
+    let role1: { uid: number; name: string; definedOn: number } | null = null;
+    let role2: { uid: number; name: string; definedOn: number } | null = null;
+
+    for (const fact of specH.facts) {
+      if (role1 && role2) break;
+      const ancestorUid = fact.lh_object_uid;
+
+      if (!role1) {
+        const r1 = await this.graphService.execQuery(query, [ancestorUid, 4731]);
+        if (r1.length > 0) {
+          role1 = {
+            uid: r1[0].rh_object_uid,
+            name: r1[0].rh_object_name,
+            definedOn: ancestorUid,
+          };
+        }
+      }
+
+      if (!role2) {
+        const r2 = await this.graphService.execQuery(query, [ancestorUid, 4733]);
+        if (r2.length > 0) {
+          role2 = {
+            uid: r2[0].rh_object_uid,
+            name: r2[0].rh_object_name,
+            definedOn: ancestorUid,
+          };
+        }
+      }
+    }
+
+    return { role1, role2 };
   };
 
   getPossibleRolePlayers = async (roleUID: number) => {
@@ -941,22 +1023,31 @@ export class GellishBaseService {
     // Update the fact properties
     const updatedFact = Object.assign({}, existingFact, fact);
 
-    // Build dynamic update query
-    const updateFields = Object.keys(updatedFact)
-      .filter((key) => key !== 'fact_uid')
+    // Build dynamic update query. Only assign REAL facts columns — keys present
+    // on existingFact (from `SELECT *`). This drops transport-injected fields
+    // the socket layer adds to every payload (e.g. userId, clientId), which
+    // would otherwise become bogus `SET userId = ...` clauses and fail. Also
+    // exclude fact_uid (the WHERE key) and updated_at (set explicitly below;
+    // including it from SELECT * would duplicate the column assignment).
+    const isRealColumn = (key: string) =>
+      Object.prototype.hasOwnProperty.call(existingFact, key);
+    const dynamicKeys = Object.keys(updatedFact).filter(
+      (key) =>
+        isRealColumn(key) && key !== 'fact_uid' && key !== 'updated_at',
+    );
+
+    const updateFields = dynamicKeys
       .map((key, index) => `${key} = $${index + 2}`)
       .join(', ');
 
     const values = [
       updatedFact.fact_uid,
-      ...Object.keys(updatedFact)
-        .filter((key) => key !== 'fact_uid')
-        .map((key) => updatedFact[key]),
+      ...dynamicKeys.map((key) => updatedFact[key]),
     ];
 
     const query = `
       UPDATE facts
-      SET ${updateFields}
+      SET ${updateFields}, updated_at = CURRENT_TIMESTAMP
       WHERE fact_uid = $1
       RETURNING *
     `;
@@ -1033,45 +1124,5 @@ export class GellishBaseService {
     this.logger.verbose('UPDATE FACT NAME', result);
 
     return result[0];
-  };
-
-  blanketUpdateFactName = async (uid: number, newName: string) => {
-    // Get all facts involving this entity
-    const query = `
-      SELECT * FROM facts
-      WHERE lh_object_uid = $1 OR rh_object_uid = $1
-    `;
-
-    const facts = await this.graphService.execQuery(query, [uid]);
-
-    // Update names in each fact
-    const updatedFacts = facts.map((fact) => {
-      if (fact.rh_object_uid === uid) fact.rh_object_name = newName;
-      if (fact.lh_object_uid === uid) fact.lh_object_name = newName;
-      return fact;
-    });
-
-    // Update each fact in the database
-    const results = await Promise.all(
-      updatedFacts.map(async (fact) => {
-        const updateQuery = `
-          UPDATE facts
-          SET lh_object_name = $2, rh_object_name = $3
-          WHERE fact_uid = $1
-          RETURNING *
-        `;
-
-        const result = await this.graphService.execQuery(updateQuery, [
-          fact.fact_uid,
-          fact.lh_object_name,
-          fact.rh_object_name,
-        ]);
-
-        return result[0];
-      }),
-    );
-
-    this.logger.verbose('BLANKET UPDATE FACT NAME', results);
-    return results;
   };
 }

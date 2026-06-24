@@ -14,46 +14,34 @@ import {
 } from '@mui/material';
 import { useLogin, useNotify } from 'react-admin';
 import { Navigate } from 'react-router-dom';
+import { FONT_MONO, ENTITY_COLORS, DARK } from '../../tokens';
 
-const LoginContainer = styled(Container)(({ theme }) => ({
+const LoginContainer = styled(Container)({
   minHeight: '100vh',
   display: 'flex',
   flexDirection: 'column',
   justifyContent: 'center',
-  padding: theme.spacing(3),
-  background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
-}));
+  padding: 24,
+  backgroundColor: DARK.bg,
+});
 
 const LoginPaper = styled(Paper)(({ theme }) => ({
-  padding: theme.spacing(4),
+  padding: theme.spacing(4, 5),
   display: 'flex',
   flexDirection: 'column',
   alignItems: 'center',
-  background: 'rgba(255, 255, 255, 0.95)',
-  backdropFilter: 'blur(10px)',
-  borderRadius: theme.spacing(2),
-  boxShadow: '0 8px 32px rgba(0, 0, 0, 0.1)',
+  backgroundColor: DARK.surface2,
+  border: `1px solid ${DARK.border}`,
+  borderRadius: 8,
+  backgroundImage: 'none',
+  maxWidth: 400,
+  margin: '0 auto',
+  width: '100%',
 }));
 
 const LoginForm = styled('form')(({ theme }) => ({
   width: '100%',
-  marginTop: theme.spacing(1),
-}));
-
-const SubmitButton = styled(Button)(({ theme }) => ({
-  margin: theme.spacing(3, 0, 2),
-  padding: theme.spacing(1.5),
-  fontSize: '1.1rem',
-  background: 'linear-gradient(45deg, #2196F3 30%, #21CBF3 90%)',
-  color: '#fff',
-  fontWeight: 'bold',
-  '&:hover': {
-    background: 'linear-gradient(45deg, #1976D2 30%, #0097A7 90%)',
-  },
-  '&:disabled': {
-    background: theme.palette.grey[400],
-    color: theme.palette.grey[100],
-  },
+  marginTop: theme.spacing(2),
 }));
 
 const Login: React.FC = () => {
@@ -62,11 +50,10 @@ const Login: React.FC = () => {
   const [rememberMe, setRememberMe] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
-  
+
   const login = useLogin();
   const notify = useNotify();
 
-  // Check if user is already authenticated
   const token = localStorage.getItem('access_token');
   if (token) {
     return <Navigate to="/" replace />;
@@ -90,21 +77,41 @@ const Login: React.FC = () => {
 
   return (
     <LoginContainer maxWidth="sm">
-      <LoginPaper elevation={10}>
+      <LoginPaper elevation={0}>
+        {/* Brand mark */}
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 1 }}>
+          <Box sx={{ display: 'flex', gap: '3px' }}>
+            {Object.values(ENTITY_COLORS).slice(0, 5).map((c, i) => (
+              <Box
+                key={i}
+                sx={{
+                  width: 4,
+                  height: 20,
+                  backgroundColor: c,
+                  borderRadius: '2px',
+                  opacity: 0.85,
+                }}
+              />
+            ))}
+          </Box>
+          <Typography
+            sx={{
+              fontFamily: FONT_MONO,
+              fontSize: '0.85rem',
+              fontWeight: 500,
+              letterSpacing: '0.1em',
+              color: DARK.text,
+            }}
+          >
+            RELICA
+          </Typography>
+        </Box>
+
         <Typography
-          component="h1"
-          variant="h3"
-          sx={{
-            mb: 1,
-            fontWeight: 'bold',
-            color: '#1a1a1a',
-          }}
+          variant="body2"
+          sx={{ mb: 3, color: DARK.textMuted }}
         >
-          🌟 Systema Relica
-        </Typography>
-        
-        <Typography variant="h6" sx={{ mb: 3, color: '#666' }}>
-          Knowledge Management Platform
+          Semantic Knowledge Platform
         </Typography>
 
         <LoginForm onSubmit={handleSubmit}>
@@ -115,7 +122,6 @@ const Login: React.FC = () => {
           )}
 
           <TextField
-            variant="outlined"
             margin="normal"
             required
             fullWidth
@@ -128,28 +134,13 @@ const Login: React.FC = () => {
             onChange={(e) => setUsername(e.target.value)}
             disabled={isLoading}
             sx={{
-              '& .MuiInputLabel-root': {
-                color: '#666',
-                '&.Mui-focused': {
-                  color: '#764ba2',
-                },
-              },
               '& .MuiOutlinedInput-root': {
-                '& input': {
-                  color: '#1a1a1a',
-                },
-                '&:hover fieldset': {
-                  borderColor: '#667eea',
-                },
-                '&.Mui-focused fieldset': {
-                  borderColor: '#764ba2',
-                },
+                backgroundColor: DARK.surface1,
               },
             }}
           />
-          
+
           <TextField
-            variant="outlined"
             margin="normal"
             required
             fullWidth
@@ -162,26 +153,12 @@ const Login: React.FC = () => {
             onChange={(e) => setPassword(e.target.value)}
             disabled={isLoading}
             sx={{
-              '& .MuiInputLabel-root': {
-                color: '#666',
-                '&.Mui-focused': {
-                  color: '#764ba2',
-                },
-              },
               '& .MuiOutlinedInput-root': {
-                '& input': {
-                  color: '#1a1a1a',
-                },
-                '&:hover fieldset': {
-                  borderColor: '#667eea',
-                },
-                '&.Mui-focused fieldset': {
-                  borderColor: '#764ba2',
-                },
+                backgroundColor: DARK.surface1,
               },
             }}
           />
-          
+
           <FormControlLabel
             control={
               <Checkbox
@@ -190,41 +167,42 @@ const Login: React.FC = () => {
                 checked={rememberMe}
                 onChange={(e) => setRememberMe(e.target.checked)}
                 disabled={isLoading}
-                sx={{
-                  color: '#666',
-                  '&.Mui-checked': {
-                    color: '#764ba2',
-                  },
-                }}
               />
             }
-            label="Remember me"
-            sx={{ 
-              mt: 1,
-              '& .MuiFormControlLabel-label': {
-                color: '#666',
-              },
-            }}
+            label={
+              <Typography variant="body2" sx={{ color: DARK.textSec }}>
+                Remember me
+              </Typography>
+            }
+            sx={{ mt: 1 }}
           />
-          
-          <SubmitButton
+
+          <Button
             type="submit"
             fullWidth
             variant="contained"
             disabled={isLoading || !username || !password}
+            sx={{
+              mt: 3,
+              mb: 2,
+              py: 1.25,
+              fontSize: '0.8rem',
+              fontWeight: 600,
+            }}
           >
             {isLoading ? (
-              <CircularProgress size={24} color="inherit" />
+              <CircularProgress size={20} color="inherit" />
             ) : (
-              '🚀 Sign In'
+              'Sign In'
             )}
-          </SubmitButton>
+          </Button>
 
-          <Box sx={{ mt: 2, textAlign: 'center' }}>
-            <Typography variant="body2" sx={{ color: '#666' }}>
-              Welcome back! Please sign in to continue.
-            </Typography>
-          </Box>
+          <Typography
+            variant="caption"
+            sx={{ display: 'block', textAlign: 'center', color: DARK.textMuted }}
+          >
+            Welcome back. Sign in to continue.
+          </Typography>
         </LoginForm>
       </LoginPaper>
     </LoginContainer>

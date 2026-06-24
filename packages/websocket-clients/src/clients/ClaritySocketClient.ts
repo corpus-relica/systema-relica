@@ -38,7 +38,7 @@ export class ClaritySocketClient extends BaseWebSocketClient {
   // INDIVIDUAL OPERATIONS
   // =====================================================
 
-  async getIndividualModel(uid: string, visibleCollections: number[]): Promise<any> {
+  async getIndividualModel(uid: number, visibleCollections: number[]): Promise<any> {
     const payload = { uid, visibleCollections };
     return this.sendRequestMessage(ClarityActions.INDIVIDUAL_GET, payload);
   }

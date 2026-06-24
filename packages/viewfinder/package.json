@@ -11,8 +11,11 @@
     "format": "prettier --write ./src"
   },
   "dependencies": {
+    "@codemirror/lang-javascript": "^6.2.5",
     "@emotion/react": "^11.11.4",
     "@emotion/styled": "^11.11.5",
+    "@fontsource-variable/ibm-plex-sans": "^5.2.8",
+    "@fontsource/jetbrains-mono": "^5.2.8",
     "@fontsource/roboto": "^5.0.14",
     "@glideapps/glide-data-grid": "^6.0.3",
     "@mui/icons-material": "^5.15.15",
@@ -26,6 +29,7 @@
     "@relica/websocket-contracts": "*",
     "@tanstack/react-query": "^5.36.2",
     "@types/d3": "^7.4.3",
+    "@uiw/react-codemirror": "^4.25.10",
     "ag-grid-react": "^31.3.2",
     "axios": "^1.7.2",
     "d3": "^7.9.0",

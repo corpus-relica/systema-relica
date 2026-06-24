@@ -2,10 +2,22 @@ import { Injectable } from '@nestjs/common';
 
 import { GraphServicePg } from '../graph/graph.service.pg';
 import { CacheService } from '../cache/cache.service';
+import { GellishBaseService } from '../gellish-base/gellish-base.service';
+import {
+  ANYTHING,
+  ASPECT_UID,
+  OCCURRENCE_UID,
+  PHYSICAL_OBJECT_UID,
+  RELATION_UID,
+  ROLE_UID,
+  STATE_UID,
+} from '../bootstrapping';
 
 import { buildPullQuery, parsePullSpec } from './pull.parse';
 
 import {
+  AllowedEdge,
+  CategoryRef,
   FactRow,
   ParsedField,
   ParsedNode,
@@ -16,6 +28,19 @@ import {
   PullSpec,
   ScalarPrimitive,
 } from './pull.types';
+
+// Maps the bare category string returned by GellishBaseService.getCategory to
+// its quintessential root UID, so `_category` can be emitted as { uid, name }.
+// 'anything' (the ontology root / default-deny fallback) maps to ANYTHING.
+const CATEGORY_NAME_TO_UID: Record<string, number> = {
+  'physical object': PHYSICAL_OBJECT_UID,
+  role: ROLE_UID,
+  aspect: ASPECT_UID,
+  occurrence: OCCURRENCE_UID,
+  state: STATE_UID,
+  relation: RELATION_UID,
+  anything: ANYTHING,
+};
 
 const ROOT_REL_TYPE_PRIORITIES: Array<{
   relTypeUid: number;
@@ -39,6 +64,7 @@ export class PullService {
   constructor(
     private readonly graphService: GraphServicePg,
     private readonly cacheService: CacheService,
+    private readonly gellishBaseService: GellishBaseService,
   ) {}
 
   async pull(
@@ -48,6 +74,10 @@ export class PullService {
   ): Promise<PullResult> {
     console.log(`[PULL] Starting pull for entity ${rootUid}`);
     const parsed = parsePullSpec(spec);
+    // Expand `_cone` edges to their subtype cone before building the query.
+    // Reuses the live Redis cone cache (same source as getRelatedSubtypesCone);
+    // non-cone edges are left as their singleton [via], so exact-match is unchanged.
+    await this.expandConeEdges(parsed.allowedEdges);
     const scopedCollections = (visibleCollections || [])
       .map((uid) => Number(uid))
       .filter((uid) => Number.isFinite(uid));
@@ -55,6 +85,30 @@ export class PullService {
     if (scopedCollections.length === 0) {
       return { _uid: rootUid };
     }
+
+    // `_category` is pure post-resolution enrichment — it annotates already-resolved
+    // nodes with their quintessential category (from the entity's own classification
+    // chain, NOT inferred from the traversing relation). Memoize per-UID within this
+    // pull so an `_array` of N neighbors never re-resolves a repeated entity.
+    // Cache the in-flight PROMISE (set synchronously before any await) so concurrent
+    // `Promise.all` resolutions of the same UID dedupe to a single getCategory call.
+    const categoryCache = new Map<number, Promise<CategoryRef>>();
+    const resolveCategory = (uid: number): Promise<CategoryRef> => {
+      const cached = categoryCache.get(uid);
+      if (cached) {
+        return cached;
+      }
+      const pending = this.gellishBaseService
+        .getCategory(uid, scopedCollections)
+        .then(
+          (name): CategoryRef => ({
+            uid: CATEGORY_NAME_TO_UID[name] ?? ANYTHING,
+            name,
+          }),
+        );
+      categoryCache.set(uid, pending);
+      return pending;
+    };
 
     const hasTraversals = parsed.allowedEdges.length > 0;
     let indexed = indexFacts([]);
@@ -98,6 +152,11 @@ export class PullService {
       rootResult[field.key] = resolveField({ field, fact: rootFact! });
     });
 
+    // Root-level `_category`: resolve the root entity's own category.
+    if (parsed.root.category) {
+      rootResult._category = await resolveCategory(rootUid);
+    }
+
     // Process children sequentially to handle async
     for (const childNode of parsed.root.children) {
       const nodeResult = await resolveNode({
@@ -105,6 +164,7 @@ export class PullService {
         parentUid: rootUid,
         indexed,
         cacheService: this.cacheService,
+        resolveCategory,
       });
 
       // Only add the key if we got a result (not null)
@@ -126,6 +186,32 @@ export class PullService {
     }
 
     return rootResult;
+  }
+
+  /**
+   * Expand every `_cone`-flagged edge to the subtype cone of its `_via` relation.
+   * The cone is read from the canonical Redis cache (`allDescendantsOf`), the same
+   * source as `getRelatedSubtypesCone` and quintessential-type detection — so the
+   * pull sees the identical cone as the rest of Archivist, with no parallel mechanism.
+   *
+   * Invariants:
+   *  - `allDescendantsOf` returns descendants ONLY, so we PREPEND the `via` itself.
+   *  - Non-cone edges are untouched (their `relTypeUids` stays the singleton `[via]`),
+   *    keeping exact-match behavior byte-for-byte.
+   *  - A cold/empty cache degrades safely to the singleton (exact match), never wrong.
+   */
+  private async expandConeEdges(edges: AllowedEdge[]): Promise<void> {
+    for (const edge of edges) {
+      if (!edge.cone) {
+        continue;
+      }
+      const descendants = await this.cacheService.allDescendantsOf(
+        edge.relTypeUid,
+      );
+      edge.relTypeUids = Array.from(
+        new Set<number>([edge.relTypeUid, ...descendants]),
+      );
+    }
   }
 
   private async loadRootFact(
@@ -193,10 +279,16 @@ function indexFacts(rows: FactRow[]): IndexedFacts {
     const direction = getDirectionFromPath(row.path ?? []);
     const parentUid =
       direction === 'reverse' ? row.rh_object_uid : row.lh_object_uid;
+    // Key by the DECLARED via (the last path token), not the matched leaf
+    // rel_type_uid. Under `_cone`, a fact typed at a subtype leaf (e.g. an
+    // "involvement as cook") carries the parent token (e.g. F4767) in its path,
+    // so it resolves under the cone node's `_via`. For non-cone edges the token
+    // equals the leaf, so this is identical to the prior keying.
+    const tokenUid = relTypeUidFromPathToken(row.path ?? []);
     const key = composeRelationKey(
       direction === 'reverse',
       parentUid,
-      row.rel_type_uid,
+      tokenUid ?? row.rel_type_uid,
     );
     if (!byRelation.has(key)) {
       byRelation.set(key, []);
@@ -210,6 +302,17 @@ function indexFacts(rows: FactRow[]): IndexedFacts {
 function getDirectionFromPath(path: string[]): 'forward' | 'reverse' {
   const last = path[path.length - 1] ?? '';
   return last.startsWith('R') ? 'reverse' : 'forward';
+}
+
+// Extract the relation UID from the last path token (e.g. 'F4767' -> 4767,
+// 'R5644' -> 5644). Returns undefined for an empty/malformed path.
+function relTypeUidFromPathToken(path: string[]): number | undefined {
+  const last = path[path.length - 1];
+  if (!last || last.length < 2) {
+    return undefined;
+  }
+  const uid = Number(last.slice(1));
+  return Number.isFinite(uid) ? uid : undefined;
 }
 
 function composeRelationKey(
@@ -286,10 +389,11 @@ interface ResolveNodeParams {
   parentUid: number;
   indexed: IndexedFacts;
   cacheService: CacheService;
+  resolveCategory?: (uid: number) => Promise<CategoryRef>;
 }
 
 async function resolveNode(params: ResolveNodeParams): Promise<PullNode> {
-  const { node, parentUid, indexed, cacheService } = params;
+  const { node, parentUid, indexed, cacheService, resolveCategory } = params;
 
   if (typeof node.via !== 'number') {
     return null;
@@ -362,6 +466,12 @@ async function resolveNode(params: ResolveNodeParams): Promise<PullNode> {
       result[field.key] = fieldValue;
     });
 
+    // Attach this neighbor's quintessential category when requested. Resolved
+    // from the entity's own classification chain, not inferred from `node.via`.
+    if (node.category && resolveCategory) {
+      result._category = await resolveCategory(childUid);
+    }
+
     // Process children sequentially to maintain async
     for (const childNode of node.children) {
       const childResult = await resolveNode({
@@ -370,6 +480,7 @@ async function resolveNode(params: ResolveNodeParams): Promise<PullNode> {
           node.reverse === true ? fact.lh_object_uid : fact.rh_object_uid,
         indexed,
         cacheService,
+        resolveCategory,
       });
 
       // Only add the key if we got a result (not null)

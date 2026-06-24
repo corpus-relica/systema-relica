@@ -44,7 +44,7 @@ export class ModelRetrievalService {
       // 1. Get entity type and category directly
       const entityType = await this.archivistService.getEntityType(uid);
 
-      const category = await this.archivistService.getEntityCategory(uid);
+      const category = await this.archivistService.getEntityCategory(uid, visibleCollections);
       this.logger.debug(`Entity category: ${category}`);
 
       // 2. Route based on entity type and category (exact port of Clojure logic)

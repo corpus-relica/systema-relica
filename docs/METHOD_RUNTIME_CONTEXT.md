@@ -190,7 +190,7 @@ The following constructs are needed to express the full quintessential modelling
 |-----------|----------------|---------|
 | For-each | `for_each: $entity > relUid > $item` | Iterate over relations, execute steps per item |
 
-**Needed for**: `createEvent` with multiple participants, "notify all participants", batch operations over relation sets.
+**Needed for**: methods that fan out over multiple participants, "notify all participants", batch operations over relation sets.
 
 ### Tier 4: Message Passing (needed for full object system)
 
@@ -242,7 +242,6 @@ interface MethodContext {
 | `putIn/locate/makePartOf/connect` | None — single fact step |
 | `removeRelation/disconnect` | Deprecate (#6) |
 | `setState` | Deprecate (#6), query-bind (#8), guard (#9) |
-| `createEvent` | Iteration (#10) for participants |
 | `addParticipant` | None — same pattern as addAspect |
 | `reschedule` (domain method) | Deprecate (#6), query-bind (#8), call (#11) |
 | Method overriding | Super (#13) |
@@ -314,7 +313,7 @@ These are the current SDK operations that should be expressible as methods. **Ch
 ### OccurrenceOperations
 | Method | Status |
 |--------|--------|
-| `createEvent(data)` | Not yet — needs iteration construct for participants |
+| `createOccurrence` / `setOccurrencePeriod` / `setOccurrencePoint` / `addInvolvement` | Implemented (atomic decomposition, epic #686) |
 | `getEvent(uid)` / `getOccurrence(uid)` | Query, not a method |
 
 ### Other Domains

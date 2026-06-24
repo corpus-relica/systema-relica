@@ -167,6 +167,18 @@ export class ArchivistGateway extends BaseGateway {
     );
   }
 
+  @SubscribeMessage(EntityActions.RENAME)
+  async handleEntityRename(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) => this.entityHandlers.handleEntityRename(payload, client),
+      message,
+      client,
+    );
+  }
+
   @SubscribeMessage(EntityActions.PUBLIC_COLLECTIONS_GET)
   async handlePublicCollectionsGet(
     @ConnectedSocket() client: Socket,
@@ -664,6 +676,18 @@ export class ArchivistGateway extends BaseGateway {
     );
   }
 
+  @SubscribeMessage(FactActions.GET_RELATION_NAMES)
+  async handleGetRelationNames(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) => this.factHandlers.handleGetRelationNames(payload, client),
+      message,
+      client,
+    );
+  }
+
   @SubscribeMessage(FactActions.GET_FACTS_ABOUT_KIND)
   async handleGetFactsAboutKind(
     @ConnectedSocket() client: Socket,
@@ -697,6 +721,18 @@ export class ArchivistGateway extends BaseGateway {
     return this.handleMessage(
       (payload) =>
         this.factHandlers.handleGetFactsAboutRelation(payload, client),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(FactActions.GET_REQUIRED_ROLES)
+  async handleGetRequiredRoles(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) => this.factHandlers.handleGetRequiredRoles(payload, client),
       message,
       client,
     );
@@ -994,6 +1030,30 @@ export class ArchivistGateway extends BaseGateway {
     );
   }
 
+  @SubscribeMessage(MethodActions.DRY_RUN)
+  async handleMethodDryRun(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) => this.methodHandlers.handleMethodDryRun(payload, client),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(MethodActions.LIST_ALL)
+  async handleMethodListAll(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      () => this.methodHandlers.handleMethodListAll(),
+      message,
+      client,
+    );
+  }
+
   @SubscribeMessage(MethodActions.RESOLVE)
   async handleMethodResolve(
     @ConnectedSocket() client: Socket,
@@ -1001,6 +1061,56 @@ export class ArchivistGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       (payload) => this.methodHandlers.handleMethodResolve(payload, client),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(MethodActions.DEFINE)
+  async handleMethodDefine(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) => this.methodHandlers.handleMethodDefine(payload, client),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(MethodActions.UPDATE_DEFINITION)
+  async handleMethodUpdateDefinition(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) =>
+        this.methodHandlers.handleMethodUpdateDefinition(payload, client),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(MethodActions.REMOVE_DEFINITION)
+  async handleMethodRemoveDefinition(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) =>
+        this.methodHandlers.handleMethodRemoveDefinition(payload, client),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(MethodActions.GET_DEF_KIND_UID)
+  async handleGetDefKindUid(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      () => this.methodHandlers.handleGetDefKindUid(),
       message,
       client,
     );

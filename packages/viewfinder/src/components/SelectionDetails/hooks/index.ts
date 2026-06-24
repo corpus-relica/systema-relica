@@ -8,9 +8,22 @@ export {
   useFactValidation, 
   useRelatedFacts 
 } from './useFactDetails';
-export { 
+export {
   useEntityDefinitiveFactCollection,
-  useAllCollections, 
+  useAllCollections,
   useFactCollectionMutation,
-  type Collection 
+  type Collection
 } from './useCollections';
+export { useEntityMethods } from './useEntityMethods';
+export { useEntityFacts } from './useEntityFacts';
+export { useInvokeMethod } from './useInvokeMethod';
+export {
+  useEntityRenameMutation,
+  useEntityRenameSubscription,
+} from './useEntityRename';
+export {
+  useFactReExpressMutation,
+  useFactUpdatedSubscription,
+  type ReExpressPayload,
+} from './useFactReExpress';
+export { useRelationNames, type RelationNamesResult } from './useRelationNames';

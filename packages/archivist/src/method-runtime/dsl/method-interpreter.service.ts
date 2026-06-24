@@ -4,12 +4,16 @@ import {
   MethodResult,
   DSLBinding,
   DSLExecutableStep,
-  DSLFactStep,
   DSLForEachStep,
+  DSLGelQueryBinding,
   DSLGuardStep,
   QueryResultItem,
 } from '../method-runtime.types';
 import { parseMethodDSL } from './method-dsl-parser';
+import { QueryService } from '../../query/query.service';
+import { GellishParser } from '../../query/GellishParser2';
+import { flattenToAtoms } from '../../query/gel-parser-result-handler';
+import { isVariableRef } from '../../query/gel-ir';
 
 /** Well-known scalar kind UIDs for value formatting. */
 const SCALAR_KIND_RATIONAL_2DEC = 928234;
@@ -19,7 +23,10 @@ const SCALAR_KIND_INTEGER = 920005;
  * Known bracket metadata keys that expand to uid/name pairs on the fact.
  * The interpreter splits a resolved ref (uid + name) into two fields.
  */
-const PAIR_METADATA_KEYS: Record<string, { uidField: string; nameField: string }> = {
+const PAIR_METADATA_KEYS: Record<
+  string,
+  { uidField: string; nameField: string }
+> = {
   uom: { uidField: 'uom_uid', nameField: 'uom_name' },
   lhRole: { uidField: 'lh_role_uid', nameField: 'lh_role_name' },
   rhRole: { uidField: 'rh_role_uid', nameField: 'rh_role_name' },
@@ -57,20 +64,39 @@ interface ResolvedRef {
 export class MethodInterpreterService {
   private readonly logger = new Logger(MethodInterpreterService.name);
 
+  constructor(private readonly queryService: QueryService) {}
+
   async execute(definition: string, ctx: MethodContext): Promise<MethodResult> {
     const parsed = parseMethodDSL(definition);
 
     // Phase 1: Resolve all bindings (scalar refs and query arrays)
     const queryResults = new Map<string, QueryResultItem[]>();
     const collections = new Map<string, (number | ResolvedRef)[]>();
-    const refs = await this.resolveBindings(parsed.bindings, ctx, queryResults, collections);
+    const refs = await this.resolveBindings(
+      parsed.bindings,
+      ctx,
+      queryResults,
+      collections,
+    );
 
     // Phase 2: Prepare context for fact assembly
     const collectionUid = this.resolveCollectionUid(ctx);
 
-    // Resolve all relation names in parallel (including fact steps inside for_each bodies)
+    // Resolve all relation names in parallel (including fact steps inside for_each/if bodies).
+    // Parameterized relUids ($paramName) are resolved against ctx.params first so the
+    // prefetch works the same for literal and parameterized forms. See DSLv2b (#688).
+    // Fact steps inside if: blocks may reference optional params that are absent —
+    // skip those during prefetch; the guarded block won't execute. See #732.
     const allFactSteps = this.collectFactSteps(parsed.steps);
-    const uniqueRelUids = [...new Set(allFactSteps.map((s) => s.relUid))];
+    const resolvedRelUids: number[] = [];
+    for (const s of allFactSteps) {
+      try {
+        resolvedRelUids.push(this.resolveRelUid(s.relUid, ctx));
+      } catch {
+        // Parameterized relUid references an absent optional param — skip.
+      }
+    }
+    const uniqueRelUids = [...new Set(resolvedRelUids)];
     const relNameResults = await Promise.all(
       uniqueRelUids.map((uid) => ctx.gellishBaseService.getNames(uid)),
     );
@@ -82,7 +108,7 @@ export class MethodInterpreterService {
     // Phase 3: Walk steps in definition order
     const createdFacts: number[] = [];
     const deletedFacts: number[] = [];
-    const returnUids: number[] = [];
+    const returnMap: Record<string, number | number[]> = {};
     let firstNewEntityUid: number | undefined;
     let pendingFacts: Record<string, any>[] = [];
 
@@ -103,17 +129,29 @@ export class MethodInterpreterService {
       // Build temp→real UID map from submitted vs returned facts
       // submitBinaryFacts replaces temp UIDs (1-100) with real UIDs
       const tempToReal = new Map<number, number>();
-      for (let i = 0; i < submittedFacts.length && i < returnedFacts.length; i++) {
+      for (
+        let i = 0;
+        i < submittedFacts.length && i < returnedFacts.length;
+        i++
+      ) {
         const submitted = submittedFacts[i];
         const returned = returnedFacts[i];
         const submittedLh = Number(submitted.lh_object_uid);
         const returnedLh = Number(returned.lh_object_uid);
-        if (submittedLh !== returnedLh && submittedLh >= 1 && submittedLh <= 100) {
+        if (
+          submittedLh !== returnedLh &&
+          submittedLh >= 1 &&
+          submittedLh <= 100
+        ) {
           tempToReal.set(submittedLh, returnedLh);
         }
         const submittedRh = Number(submitted.rh_object_uid);
         const returnedRh = Number(returned.rh_object_uid);
-        if (submittedRh !== returnedRh && submittedRh >= 1 && submittedRh <= 100) {
+        if (
+          submittedRh !== returnedRh &&
+          submittedRh >= 1 &&
+          submittedRh <= 100
+        ) {
           tempToReal.set(submittedRh, returnedRh);
         }
       }
@@ -131,7 +169,11 @@ export class MethodInterpreterService {
       // Capture first new entity UID from the first batch that contains one
       if (firstNewEntityUid === undefined) {
         const firstNewBinding = parsed.bindings.find((b) => b.type === 'new');
-        if (firstNewBinding && firstNewBinding.type === 'new' && returnedFacts[0]) {
+        if (
+          firstNewBinding &&
+          firstNewBinding.type === 'new' &&
+          returnedFacts[0]
+        ) {
           firstNewEntityUid = Number(returnedFacts[0].lh_object_uid);
         }
       }
@@ -140,17 +182,20 @@ export class MethodInterpreterService {
     };
 
     /** Execute a single step, mutating pendingFacts/createdFacts/deletedFacts. Returns 'guard_skipped' if a guard fails at top level. */
-    const executeStep = async (step: DSLExecutableStep): Promise<'ok' | 'guard_skipped'> => {
+    const executeStep = async (
+      step: DSLExecutableStep,
+    ): Promise<'ok' | 'guard_skipped'> => {
       if (step.type === 'fact') {
         // Assemble fact object with temp UIDs intact — batch handles resolution
         const lh = this.resolveStepRef(step.lhRef, refs);
         const rh = this.resolveStepRef(step.rhRef, refs);
+        const relUid = this.resolveRelUid(step.relUid, ctx);
 
         const fact: Record<string, any> = {
           lh_object_uid: lh.uid,
           lh_object_name: lh.name,
-          rel_type_uid: step.relUid,
-          rel_type_name: relNameMap.get(step.relUid) ?? '',
+          rel_type_uid: relUid,
+          rel_type_name: relNameMap.get(relUid) ?? '',
           rh_object_uid: rh.uid,
           rh_object_name: rh.name,
           collection_uid: collectionUid,
@@ -186,7 +231,12 @@ export class MethodInterpreterService {
         await flushFactBatch();
 
         // Resolve the fact UID from params or refs
-        const factUid = this.resolveVarOrRef(step.factRef, ctx.params, ctx, refs);
+        const factUid = this.resolveVarOrRef(
+          step.factRef,
+          ctx.params,
+          ctx,
+          refs,
+        );
         if (typeof factUid !== 'number') {
           throw new Error(
             `Expected numeric fact UID for ${step.factRef}, got ${typeof factUid}: ${factUid}`,
@@ -209,12 +259,37 @@ export class MethodInterpreterService {
         if (!passed) {
           return 'guard_skipped';
         }
+      } else if (step.type === 'if') {
+        // Flush any pending fact batch before evaluating condition
+        await flushFactBatch();
+
+        const passed = this.evaluateGuard(
+          { type: 'guard', condition: step.condition },
+          refs,
+          queryResults,
+          ctx,
+        );
+        if (passed) {
+          for (const bodyStep of step.body) {
+            const result = await executeStep(bodyStep);
+            if (result === 'guard_skipped') {
+              // A nested guard terminates the whole method (not just the if body).
+              return 'guard_skipped';
+            }
+          }
+        }
+        // On fail: body is skipped, but method execution continues with the next step.
       } else if (step.type === 'delete') {
         // Flush any pending fact batch before deleting entity
         await flushFactBatch();
 
         // Resolve the entity UID from params or refs (refs needed for for_each loop vars)
-        const entityUid = this.resolveVarOrRef(step.entityRef, ctx.params, ctx, refs);
+        const entityUid = this.resolveVarOrRef(
+          step.entityRef,
+          ctx.params,
+          ctx,
+          refs,
+        );
         if (typeof entityUid !== 'number') {
           throw new Error(
             `Expected numeric entity UID for ${step.entityRef}, got ${typeof entityUid}: ${entityUid}`,
@@ -229,7 +304,10 @@ export class MethodInterpreterService {
         }
 
         // Collect all deleted fact UIDs from the entity deletion
-        if (deleteResult.deletedFacts && Array.isArray(deleteResult.deletedFacts)) {
+        if (
+          deleteResult.deletedFacts &&
+          Array.isArray(deleteResult.deletedFacts)
+        ) {
           for (const fact of deleteResult.deletedFacts) {
             deletedFacts.push(Number(fact.fact_uid));
           }
@@ -239,7 +317,10 @@ export class MethodInterpreterService {
         await flushFactBatch();
 
         await this.executeForEach(
-          step, collections, refs, ctx,
+          step,
+          collections,
+          refs,
+          ctx,
           async (bodyStep) => executeStep(bodyStep),
           async () => flushFactBatch(),
         );
@@ -250,12 +331,13 @@ export class MethodInterpreterService {
 
         const lh = this.resolveStepRef(step.lhRef, refs);
         const rh = this.resolveStepRef(step.rhRef, refs);
+        const relUid = this.resolveRelUid(step.relUid, ctx);
 
         const fact: Record<string, any> = {
           lh_object_uid: lh.uid,
           lh_object_name: lh.name,
-          rel_type_uid: step.relUid,
-          rel_type_name: relNameMap.get(step.relUid) ?? '',
+          rel_type_uid: relUid,
+          rel_type_name: relNameMap.get(relUid) ?? '',
           rh_object_uid: rh.uid,
           rh_object_name: rh.name,
           collection_uid: collectionUid,
@@ -296,25 +378,103 @@ export class MethodInterpreterService {
         // Flush pending batch before resolving return refs
         await flushFactBatch();
 
-        // Resolve each return ref to a UID (or array of UIDs from query results)
-        for (const refName of step.refs) {
+        for (const { key, ref: refName } of step.entries) {
           const ref = refs.get(refName);
           if (ref) {
-            returnUids.push(ref.uid);
+            returnMap[key] = ref.uid;
           } else if (queryResults.has(refName)) {
-            // Query result array — extract all UIDs
             const items = queryResults.get(refName)!;
-            for (const item of items) {
-              returnUids.push(item.uid);
-            }
+            returnMap[key] = items.map((item) => item.uid);
           } else {
-            // Try params
             const paramVal = this.resolveVar(refName, ctx.params, ctx);
             if (typeof paramVal === 'number') {
-              returnUids.push(paramVal);
+              returnMap[key] = paramVal;
             } else {
-              this.logger.warn(`Return ref ${refName} could not be resolved to a UID`);
+              this.logger.warn(
+                `Return ref ${refName} (key: ${key}) could not be resolved to a UID`,
+              );
             }
+          }
+        }
+      } else if (step.type === 'call') {
+        // Flush any pending facts so nested invocations see a consistent state
+        await flushFactBatch();
+
+        if (!ctx.invokeMethod) {
+          throw new Error(
+            `Call step requires ctx.invokeMethod to be bound (method "${step.methodName}" on ${step.targetRef}). ` +
+              `Invoke via MethodRuntimeService.invoke rather than calling the interpreter directly.`,
+          );
+        }
+
+        // Resolve target entity UID from the refs map (or fall back to params)
+        const targetUid = this.resolveCallTargetUid(step.targetRef, refs, ctx);
+
+        // Resolve each arg ref to a concrete value (UIDs by convention)
+        const resolvedArgs: Record<string, unknown> = {};
+        for (const [paramName, refName] of Object.entries(step.args)) {
+          const isOptional = step.optionalArgs?.includes(paramName);
+          const value = this.resolveCallArgValue(
+            refName,
+            paramName,
+            refs,
+            ctx,
+            isOptional,
+          );
+          if (value !== undefined) {
+            resolvedArgs[paramName] = value;
+          }
+        }
+
+        // Dispatch the nested call through the runtime — depth is incremented by the binder
+        const callResult = await ctx.invokeMethod(
+          targetUid,
+          step.methodName,
+          resolvedArgs,
+          ctx.visibleCollections,
+          ctx.defaultCollectionId,
+          ctx.collectionUid ?? undefined,
+        );
+
+        // Merge nested fact accounting into the caller's accumulators so the
+        // outer method's `createdFacts` reflects everything written under this
+        // invocation (direct + nested). The callResult may come through the
+        // resolution layer as { type: 'passthrough', raw } or { type: 'resolved', ... },
+        // so peek at both shapes.
+        const rawResult = (callResult as any)?.raw ?? callResult;
+        if (rawResult?.createdFacts && Array.isArray(rawResult.createdFacts)) {
+          createdFacts.push(...rawResult.createdFacts.map((n: any) => Number(n)));
+        }
+        if (rawResult?.deletedFacts && Array.isArray(rawResult.deletedFacts)) {
+          deletedFacts.push(...rawResult.deletedFacts.map((n: any) => Number(n)));
+        }
+
+        // Capture returned entities into the caller's ref map
+        if (step.destructuredCaptures) {
+          const returnMap = (callResult as any)?.raw?.returnMap ?? callResult?.raw?.returnMap;
+          for (const { key, varName: capVar } of step.destructuredCaptures) {
+            const val = returnMap?.[key];
+            if (val === undefined) {
+              throw new Error(
+                `Destructured capture key "${key}" not found in returnMap from "${step.methodName}". ` +
+                  `Available keys: ${returnMap ? Object.keys(returnMap).join(', ') : 'none'}`,
+              );
+            }
+            const uid = Array.isArray(val) ? val[0] : val;
+            const names = await ctx.gellishBaseService.getNames(uid);
+            const name = names?.[0] ?? String(uid);
+            refs.set(capVar, { uid, name });
+          }
+        } else if (step.varName) {
+          const capturedUid = this.extractCapturedUid(callResult);
+          if (capturedUid !== undefined) {
+            const names = await ctx.gellishBaseService.getNames(capturedUid);
+            const capturedName = names?.[0] ?? String(capturedUid);
+            refs.set(step.varName, { uid: capturedUid, name: capturedName });
+          } else {
+            this.logger.warn(
+              `Call step for method "${step.methodName}" returned no usable UID to bind to ${step.varName}`,
+            );
           }
         }
       }
@@ -335,7 +495,7 @@ export class MethodInterpreterService {
           createdFacts,
           deletedFacts,
           entityUid: firstNewEntityUid,
-          ...(returnUids.length > 0 ? { returnUids } : {}),
+          ...(Object.keys(returnMap).length > 0 ? { returnMap } : {}),
           guardSkipped: true,
           ...(queryResults.size > 0 ? { queryResults: queryResultsObj } : {}),
         };
@@ -355,7 +515,7 @@ export class MethodInterpreterService {
       createdFacts,
       deletedFacts,
       entityUid: firstNewEntityUid,
-      ...(returnUids.length > 0 ? { returnUids } : {}),
+      ...(Object.keys(returnMap).length > 0 ? { returnMap } : {}),
       ...(queryResults.size > 0 ? { queryResults: queryResultsObj } : {}),
     };
   }
@@ -440,7 +600,15 @@ export class MethodInterpreterService {
       } else if (binding.type === 'new' || binding.type === 'findOrNew') {
         // New or find-or-create entity — temp UID assigned at parse time
         refs.set(binding.name, { uid: binding.tempUid, name: '' });
-      } else if (binding.type === 'query') {
+      } else if (binding.type === 'str') {
+        // String-valued ref (#699) — uid=0 sentinel, name resolved below
+        refs.set(binding.name, { uid: 0, name: '' });
+      } else if (
+        binding.type === 'query' ||
+        binding.type === 'gelQuery' ||
+        binding.type === 'firstElement' ||
+        binding.type === 'lastElement'
+      ) {
         // Deferred — resolved after scalar bindings are ready
       }
     }
@@ -460,31 +628,52 @@ export class MethodInterpreterService {
       }
     }
 
-    // Resolve name expressions for new() and findOrNew() bindings
+    // Resolve name expressions for new(), findOrNew(), and str() bindings
     for (const binding of bindings) {
-      if (binding.type === 'new' || binding.type === 'findOrNew') {
+      if (
+        binding.type === 'new' ||
+        binding.type === 'findOrNew' ||
+        binding.type === 'str'
+      ) {
         const ref = refs.get(binding.name)!;
-        ref.name = this.interpolateNameExpr(binding.nameExpr, params, ctx, refs);
+        ref.name = this.interpolateNameExpr(
+          binding.nameExpr,
+          params,
+          ctx,
+          refs,
+        );
 
         // Apply scalar-kind formatting/validation for value entities
-        if (binding.nameExpr.includes('$valueStr') && params.scalarKind != null) {
-          ref.name = this.formatScalarValue(ref.name, Number(params.scalarKind));
+        if (
+          binding.nameExpr.includes('$valueStr') &&
+          params.scalarKind != null
+        ) {
+          ref.name = this.formatScalarValue(
+            ref.name,
+            Number(params.scalarKind),
+          );
         }
 
         // findOrNew: look up existing entity by name + classification
         if (binding.type === 'findOrNew') {
-          const classifyUid = this.resolveVar(binding.classifyVar, params, ctx);
+          let classifyUid: unknown = this.resolveVar(binding.classifyVar, params, ctx);
+          // classifyVar may reference a ref binding (e.g. a literal UID let)
+          if (classifyUid === undefined) {
+            const classifyRef = refs.get(binding.classifyVar);
+            if (classifyRef) classifyUid = classifyRef.uid;
+          }
           if (typeof classifyUid !== 'number') {
             throw new Error(
               `Expected numeric UID for ${binding.classifyVar}, got ${typeof classifyUid}: ${classifyUid}`,
             );
           }
 
-          const existingUid = await ctx.gellishBaseService.findEntityByClassificationAndName(
-            binding.classifyRelUid,
-            classifyUid,
-            ref.name,
-          );
+          const existingUid =
+            await ctx.gellishBaseService.findEntityByClassificationAndName(
+              binding.classifyRelUid,
+              classifyUid,
+              ref.name,
+            );
 
           if (existingUid != null) {
             ref.uid = Number(existingUid);
@@ -496,19 +685,114 @@ export class MethodInterpreterService {
       }
     }
 
-    // Resolve query bindings (must run after scalar refs are resolved)
+    // Resolve query bindings (must run after scalar refs are resolved).
+    // Ordering matters: a later query may reference a prior query's result
+    // by name (fan-out multi-hop traversal — #694). We pass queryResults so
+    // executeQueryBinding can look up prior-result uid collections.
     for (const binding of bindings) {
+      let items: QueryResultItem[] | undefined;
+
       if (binding.type === 'query') {
-        const items = await this.executeQueryBinding(binding, ctx, refs, params);
+        items = await this.executeQueryBinding(
+          binding,
+          ctx,
+          refs,
+          params,
+          queryResults,
+        );
+      } else if (binding.type === 'gelQuery') {
+        items = await this.executeGelQueryBinding(binding, ctx, refs, params);
+      }
+
+      if (items !== undefined) {
         queryResults.set(binding.name, items);
 
         // Destructured query: split results into parallel typed arrays
-        if (binding.destructuredNames && collections) {
-          const [factUidVar, entityVar] = binding.destructuredNames;
+        const destNames =
+          (binding.type === 'query' || binding.type === 'gelQuery') &&
+          binding.destructuredNames;
+        if (destNames && collections) {
+          const [factUidVar, entityVar] = destNames;
           const factUids: number[] = items.map((item) => item.factUid);
-          const entities: ResolvedRef[] = items.map((item) => ({ uid: item.uid, name: item.name }));
+          const entities: ResolvedRef[] = items.map((item) => ({
+            uid: item.uid,
+            name: item.name,
+          }));
           collections.set(factUidVar, factUids);
           collections.set(entityVar, entities);
+        }
+      }
+    }
+
+    // Resolve first() bindings (must run after query bindings populate queryResults/collections).
+    for (const binding of bindings) {
+      if (binding.type === 'firstElement') {
+        const { name, sourceRef } = binding;
+
+        const qr = queryResults.get(sourceRef);
+        if (qr !== undefined) {
+          if (qr.length > 0) {
+            refs.set(name, { uid: qr[0].uid, name: qr[0].name });
+          }
+          continue;
+        }
+
+        if (collections) {
+          const col = collections.get(sourceRef);
+          if (col !== undefined) {
+            if (col.length > 0) {
+              const first = col[0];
+              if (typeof first === 'number') {
+                refs.set(name, { uid: first, name: String(first) });
+              } else {
+                refs.set(name, { uid: first.uid, name: first.name });
+              }
+            }
+            continue;
+          }
+        }
+
+        const existing = refs.get(sourceRef);
+        if (existing) {
+          refs.set(name, { uid: existing.uid, name: existing.name });
+        }
+      }
+    }
+
+    // Resolve last() bindings (#759) — mirrors first() with [length - 1] index.
+    for (const binding of bindings) {
+      if (binding.type === 'lastElement') {
+        const { name, sourceRef } = binding;
+
+        const qr = queryResults.get(sourceRef);
+        if (qr !== undefined) {
+          if (qr.length > 0) {
+            refs.set(name, {
+              uid: qr[qr.length - 1].uid,
+              name: qr[qr.length - 1].name,
+            });
+          }
+          continue;
+        }
+
+        if (collections) {
+          const col = collections.get(sourceRef);
+          if (col !== undefined) {
+            if (col.length > 0) {
+              const last = col[col.length - 1];
+              if (typeof last === 'number') {
+                refs.set(name, { uid: last, name: String(last) });
+              } else {
+                refs.set(name, { uid: last.uid, name: last.name });
+              }
+            }
+            continue;
+          }
+        }
+
+        const existing = refs.get(sourceRef);
+        if (existing) {
+          refs.set(name, { uid: existing.uid, name: existing.name });
         }
       }
     }
@@ -517,29 +801,32 @@ export class MethodInterpreterService {
   }
 
   /**
-   * Execute a query binding against the facts table.
-   * Supports wildcard queries on either side as well as fully bound two-ref queries.
-   *
-   * Returns an array of QueryResultItems — one per matching fact.
-   * The `uid` is the entity on the wildcard side, or the rh side for fully bound queries;
-   * `factUid` is the fact UID.
+   * Execute a single-line query binding by translating to GEL and dispatching
+   * through the GEL pipeline. Fan-out refs (prior query results with multiple
+   * UIDs) generate GEL OR blocks: `uid1 > rel > ? | uid2 > rel > ?`.
    */
   private async executeQueryBinding(
-    binding: { type: 'query'; name: string; pattern: { lh: string; relUid: number; rh: string } },
+    binding: {
+      type: 'query';
+      name: string;
+      pattern: { lh: string; relUid: number | string; rh: string };
+    },
     ctx: MethodContext,
     refs: Map<string, ResolvedRef>,
     params: Record<string, unknown>,
+    queryResults: Map<string, QueryResultItem[]>,
   ): Promise<QueryResultItem[]> {
-    const { lh, relUid, rh } = binding.pattern;
+    const { lh, rh } = binding.pattern;
+    const relUid = this.resolveRelUid(binding.pattern.relUid, ctx);
     const lhIsWild = lh === '*';
     const rhIsWild = rh === '*';
-    const isFullyBound = !lhIsWild && !rhIsWild;
 
-    const resolveQueryUid = (refName: string): number => {
+    const resolveQueryUids = (refName: string): number[] => {
       const refEntry = refs.get(refName);
-      if (refEntry) {
-        return refEntry.uid;
-      }
+      if (refEntry) return [refEntry.uid];
+
+      const qr = queryResults.get(refName);
+      if (qr !== undefined) return qr.map((item) => item.uid);
 
       const resolved = this.resolveVar(refName, params, ctx);
       if (typeof resolved !== 'number') {
@@ -547,53 +834,166 @@ export class MethodInterpreterService {
           `Expected numeric UID for query pattern ref ${refName}, got ${typeof resolved}: ${resolved}`,
         );
       }
-
-      return resolved;
+      return [resolved];
     };
 
-    let sql: string;
-    let queryParams: any[];
+    const lhUids = lhIsWild ? null : resolveQueryUids(lh);
+    const rhUids = rhIsWild ? null : resolveQueryUids(rh);
 
-    if (isFullyBound) {
-      const lhUid = resolveQueryUid(lh);
-      const rhUid = resolveQueryUid(rh);
-      const collectionClause = ctx.visibleCollections.length > 0
-        ? 'AND (collection_uid = ANY($4::bigint[]) OR collection_uid IS NULL)'
-        : '';
-
-      queryParams = [lhUid, relUid, rhUid];
-      if (ctx.visibleCollections.length > 0) {
-        queryParams.push(ctx.visibleCollections);
-      }
-
-      sql = `SELECT fact_uid, lh_object_uid, lh_object_name, rh_object_uid, rh_object_name
-        FROM facts
-        WHERE lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3 ${collectionClause}`;
-    } else {
-      const fixedRef = lhIsWild ? rh : lh;
-      const fixedUid = resolveQueryUid(fixedRef);
-      const collectionClause = ctx.visibleCollections.length > 0
-        ? 'AND (collection_uid = ANY($3::bigint[]) OR collection_uid IS NULL)'
-        : '';
-
-      queryParams = [fixedUid, relUid];
-      if (ctx.visibleCollections.length > 0) {
-        queryParams.push(ctx.visibleCollections);
-      }
-
-      const whereField = lhIsWild ? 'rh_object_uid' : 'lh_object_uid';
-      sql = `SELECT fact_uid, lh_object_uid, lh_object_name, rh_object_uid, rh_object_name
-        FROM facts
-        WHERE ${whereField} = $1 AND rel_type_uid = $2 ${collectionClause}`;
+    if ((lhUids && lhUids.length === 0) || (rhUids && rhUids.length === 0)) {
+      return [];
     }
 
-    const rows = await ctx.graphService.execQuery(sql, queryParams);
+    const lhSet = lhUids ?? [null];
+    const rhSet = rhUids ?? [null];
 
-    // Map results: uid is the entity on the wildcard side, or the rh side for fully bound queries
-    return rows.map((row: any) => ({
-      uid: Number(lhIsWild ? row.lh_object_uid : row.rh_object_uid),
-      name: String(lhIsWild ? row.lh_object_name : row.rh_object_name) || '',
-      factUid: Number(row.fact_uid),
+    const gelStatements: string[] = [];
+    for (const lhUid of lhSet) {
+      for (const rhUid of rhSet) {
+        const l = lhUid != null ? String(lhUid) : '?';
+        const r = rhUid != null ? String(rhUid) : '?';
+        gelStatements.push(`${l} > ${relUid} > ${r}`);
+      }
+    }
+
+    const gelString = gelStatements.join(' | ');
+
+    this.logger.debug(
+      `GEL query [${binding.name}]: ${gelString}`,
+    );
+
+    const filterOptions =
+      ctx.visibleCollections.length > 0
+        ? { collections: ctx.visibleCollections }
+        : undefined;
+
+    const { facts } = await this.queryService.execute(gelString, filterOptions);
+
+    return this.mapGelFactsToQueryResults(gelString, facts);
+  }
+
+  /**
+   * Execute a block-form GEL query binding through the GEL pipeline.
+   *
+   * 1. Resolve DSL $refs in each line to numeric UIDs
+   * 2. Join lines into a GEL string
+   * 3. Dispatch to QueryService.execute()
+   * 4. Map facts[] → QueryResultItem[] using the variable side of the last positive statement
+   */
+  private async executeGelQueryBinding(
+    binding: DSLGelQueryBinding,
+    ctx: MethodContext,
+    refs: Map<string, ResolvedRef>,
+    params: Record<string, unknown>,
+  ): Promise<QueryResultItem[]> {
+    const gelLines = binding.lines.map((line) =>
+      this.translateDSLLineToGEL(line, refs, params, ctx),
+    );
+    const gelString = gelLines.join('\n');
+
+    this.logger.debug(
+      `GEL query [${binding.name}]: ${gelString.replace(/\n/g, ' | ')}`,
+    );
+
+    const filterOptions =
+      ctx.visibleCollections.length > 0
+        ? { collections: ctx.visibleCollections }
+        : undefined;
+
+    const { facts } = await this.queryService.execute(gelString, filterOptions);
+
+    return this.mapGelFactsToQueryResults(gelString, facts);
+  }
+
+  /**
+   * Translate a single DSL query line to GEL syntax.
+   *
+   * Handles: $refName → resolved UID, * → ?, ?N → ?N, !prefix → !prefix
+   */
+  private translateDSLLineToGEL(
+    line: string,
+    refs: Map<string, ResolvedRef>,
+    params: Record<string, unknown>,
+    ctx: MethodContext,
+  ): string {
+    // Preserve negation prefix
+    let prefix = '';
+    let body = line;
+    if (body.startsWith('!')) {
+      prefix = '!';
+      body = body.slice(1).trim();
+    }
+
+    const parts = body.split('>').map((s) => s.trim());
+    if (parts.length !== 3) {
+      throw new Error(
+        `GEL query line must have 3 parts (LH > REL > RH): ${line}`,
+      );
+    }
+
+    const translated = parts.map((token) =>
+      this.translateDSLToken(token, refs, params, ctx),
+    );
+
+    return `${prefix}${translated[0]} > ${translated[1]} > ${translated[2]}`;
+  }
+
+  private translateDSLToken(
+    token: string,
+    refs: Map<string, ResolvedRef>,
+    params: Record<string, unknown>,
+    ctx: MethodContext,
+  ): string {
+    if (token === '*') return '?';
+    if (/^\?\d*$/.test(token)) return token;
+    if (/^\d+$/.test(token)) return token;
+    if (token.startsWith('$')) {
+      const ref = refs.get(token);
+      if (ref) return String(ref.uid);
+
+      const val = this.resolveVar(token, params, ctx);
+      if (typeof val === 'number') return String(val);
+
+      throw new Error(`Cannot resolve DSL ref ${token} to a GEL UID`);
+    }
+    throw new Error(`Unrecognized GEL token in query line: ${token}`);
+  }
+
+  /**
+   * Map GEL pipeline facts[] to QueryResultItem[].
+   *
+   * Parses the GEL string to find the last positive statement, determines
+   * which side (lh or rh) holds the variable, and extracts that side.
+   */
+  private mapGelFactsToQueryResults(
+    gelString: string,
+    facts: any[],
+  ): QueryResultItem[] {
+    // Parse the GEL string to inspect the IR for variable positions
+    const parser = new GellishParser();
+    const ir = parser.parse(gelString);
+    const atoms = flattenToAtoms(ir);
+
+    // Find the last non-negated atom (the result statement)
+    let resultAtom = atoms[atoms.length - 1];
+    for (let i = atoms.length - 1; i >= 0; i--) {
+      if (!atoms[i].negate) {
+        resultAtom = atoms[i];
+        break;
+      }
+    }
+
+    // Determine which side has a variable
+    const lhIsVar = isVariableRef(resultAtom.lh);
+    const rhIsVar = isVariableRef(resultAtom.rh);
+
+    // Default to rh side (most common: $entity > rel > ?result)
+    const useRh = rhIsVar || !lhIsVar;
+
+    return facts.map((f: any) => ({
+      uid: Number(useRh ? f.rh_object_uid : f.lh_object_uid),
+      name: String((useRh ? f.rh_object_name : f.lh_object_name) ?? ''),
+      factUid: Number(f.fact_uid),
     }));
   }
 
@@ -612,16 +1012,18 @@ export class MethodInterpreterService {
   ): boolean {
     const { condition } = step;
 
-    if (condition.kind === 'exists') {
+    if (condition.kind === 'exists' || condition.kind === 'not_exists') {
+      const invert = condition.kind === 'not_exists';
+
       // Check queryResults first (query bindings produce arrays)
       const qr = queryResults.get(condition.ref);
       if (qr !== undefined) {
-        return qr.length > 0;
+        return (qr.length > 0) !== invert;
       }
 
       // Check scalar refs
       const ref = refs.get(condition.ref);
-      if (ref !== undefined) return true;
+      if (ref !== undefined) return !invert;
 
       // Check params (for guards on method params like $startTime)
       if (ctx) {
@@ -629,10 +1031,10 @@ export class MethodInterpreterService {
           ? condition.ref.slice(1)
           : condition.ref;
         const paramVal = ctx.params[paramName];
-        return paramVal != null && paramVal !== '';
+        return (paramVal != null && paramVal !== '') !== invert;
       }
 
-      return false;
+      return invert;
     }
 
     throw new Error(`Unknown guard condition kind: ${(condition as any).kind}`);
@@ -659,6 +1061,33 @@ export class MethodInterpreterService {
     if (name === 'kindUid') return ctx.kindUid;
 
     return undefined;
+  }
+
+  /**
+   * Resolve a DSL fact-step / query-binding relation UID.
+   *
+   * Numeric literal → passes through unchanged.
+   * `$paramName` string → looked up in `ctx.params` and coerced to a positive integer.
+   *
+   * Throws a descriptive error if the referenced param is missing, null, or
+   * not a positive integer. See DSLv2b (#688).
+   */
+  private resolveRelUid(relUid: number | string, ctx: MethodContext): number {
+    if (typeof relUid === 'number') return relUid;
+    const paramName = relUid.startsWith('$') ? relUid.slice(1) : relUid;
+    const value = ctx.params[paramName];
+    if (value == null) {
+      throw new Error(
+        `Method parameter '${paramName}' required for relation UID but not provided`,
+      );
+    }
+    const coerced = Number(value);
+    if (!Number.isInteger(coerced) || coerced <= 0) {
+      throw new Error(
+        `Method parameter '${paramName}' for relation UID must be a positive integer, got: ${value}`,
+      );
+    }
+    return coerced;
   }
 
   /**
@@ -690,9 +1119,8 @@ export class MethodInterpreterService {
           // e.g., $entityName → look for ref with uidVar=$entityUid
           const uidVarName = varName.replace(/Name$/, 'Uid');
           if (uidVarName in params || uidVarName === 'entityUid') {
-            const uid = uidVarName === 'entityUid'
-              ? ctx.entityUid
-              : params[uidVarName];
+            const uid =
+              uidVarName === 'entityUid' ? ctx.entityUid : params[uidVarName];
             if (ref.uid === uid) {
               return ref.name;
             }
@@ -747,6 +1175,78 @@ export class MethodInterpreterService {
       throw new Error(`Unresolved reference: ${refName}`);
     }
     return ref;
+  }
+
+  /**
+   * Resolve the target entity UID for a call step. Falls back to params
+   * (for cases where the target is passed in as a method parameter).
+   */
+  private resolveCallTargetUid(
+    targetRef: string,
+    refs: Map<string, ResolvedRef>,
+    ctx: MethodContext,
+  ): number {
+    const refEntry = refs.get(targetRef);
+    if (refEntry) return refEntry.uid;
+
+    const fromParam = this.resolveVar(targetRef, ctx.params, ctx);
+    if (typeof fromParam === 'number') return fromParam;
+
+    throw new Error(`Unresolved call target ref: ${targetRef}`);
+  }
+
+  /**
+   * Resolve a call step's arg value. Arg values are always $refs that
+   * resolve to either a bound ref (use uid) or a numeric param (use directly).
+   *
+   * String-valued refs from `str()` bindings (#699) carry their value in
+   * `name` with `uid === 0` as a sentinel — pass `name` through as the
+   * callee's param so dynamic name composition flows across invoke boundaries.
+   */
+  private resolveCallArgValue(
+    refName: string,
+    paramName: string,
+    refs: Map<string, ResolvedRef>,
+    ctx: MethodContext,
+    optional?: boolean,
+  ): unknown {
+    // Bare numeric UID literal (e.g. an @{N} seed token resolved to a permanent
+    // UID — #790/#821). Resolve directly to the number.
+    if (/^\d+$/.test(refName)) return Number(refName);
+
+    const refEntry = refs.get(refName);
+    if (refEntry) {
+      if (refEntry.uid === 0) return refEntry.name;
+      return refEntry.uid;
+    }
+
+    const fromParam = this.resolveVar(refName, ctx.params, ctx);
+    if (fromParam !== undefined) return fromParam;
+
+    if (optional) return undefined;
+
+    throw new Error(
+      `Unresolved call arg ref ${refName} for param "${paramName}"`,
+    );
+  }
+
+  /**
+   * Pull the first usable captured UID out of a ResolvedResult.
+   * Prefers `entities[0]` (hydrated); falls back to first value in `raw.returnMap`.
+   */
+  private extractCapturedUid(
+    result: import('../resolution/resolution.types').ResolvedResult,
+  ): number | undefined {
+    if (result.type === 'resolved' && result.entities.length > 0) {
+      return result.entities[0].uid;
+    }
+    if (result.raw.returnMap) {
+      const firstVal = Object.values(result.raw.returnMap)[0];
+      if (firstVal !== undefined) {
+        return Array.isArray(firstVal) ? firstVal[0] : firstVal;
+      }
+    }
+    return undefined;
   }
 
   /**
@@ -816,13 +1316,19 @@ export class MethodInterpreterService {
           }
           col = paramVal.map((item) => {
             if (typeof item === 'number') {
-              return { uid: item, name: nameMap.get(item) ?? String(item) } as ResolvedRef;
+              return {
+                uid: item,
+                name: nameMap.get(item) ?? String(item),
+              } as ResolvedRef;
             }
             if (typeof item === 'object' && item !== null && 'uid' in item) {
               return item as ResolvedRef;
             }
             const num = Number(item);
-            return { uid: num, name: nameMap.get(num) ?? String(num) } as ResolvedRef;
+            return {
+              uid: num,
+              name: nameMap.get(num) ?? String(num),
+            } as ResolvedRef;
           });
         }
       }
@@ -862,7 +1368,9 @@ export class MethodInterpreterService {
           const result = await executeStep(bodyStep);
           if (result === 'guard_skipped') {
             // Guard inside for_each: skip remaining body for this item only
-            this.logger.debug(`Guard failed inside for_each iteration ${i} — skipping to next item`);
+            this.logger.debug(
+              `Guard failed inside for_each iteration ${i} — skipping to next item`,
+            );
             break;
           }
         }
@@ -886,12 +1394,14 @@ export class MethodInterpreterService {
    * Recursively collect all DSLFactStep nodes from a step tree,
    * including those inside for_each bodies.
    */
-  private collectFactSteps(steps: DSLExecutableStep[]): { relUid: number }[] {
-    const result: { relUid: number }[] = [];
+  private collectFactSteps(
+    steps: DSLExecutableStep[],
+  ): { relUid: number | string }[] {
+    const result: { relUid: number | string }[] = [];
     for (const step of steps) {
       if (step.type === 'fact' || step.type === 'factCapture') {
         result.push(step);
-      } else if (step.type === 'for_each') {
+      } else if (step.type === 'for_each' || step.type === 'if') {
         result.push(...this.collectFactSteps(step.body));
       }
     }

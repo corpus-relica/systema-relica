@@ -17,7 +17,7 @@ export class LineageHandlers {
       throw new Error('UID is required');
     }
 
-    const visibleCollections = data.visibleCollections || [];
+    const visibleCollections = data.visibleCollections || null;
     return await this.linearizationService.calculateLineage(
       uid,
       visibleCollections,

@@ -1,8 +1,15 @@
 import {
   Controller,
+  Get,
   Post,
+  Patch,
+  Delete,
   Body,
+  Param,
+  ParseIntPipe,
   UseInterceptors,
+  HttpException,
+  HttpStatus,
 } from "@nestjs/common";
 import {
   ApiTags,
@@ -12,7 +19,11 @@ import {
   ApiBody,
 } from "@nestjs/swagger";
 import { MethodService } from "./method.service";
-import { InvokeMethodDto } from "./dto/method.dto";
+import {
+  InvokeMethodDto,
+  DefineMethodDto,
+  UpdateMethodDefinitionDto,
+} from "./dto/method.dto";
 import { User } from "../shared/decorators/user.decorator";
 import { CollectionScopeInterceptor } from "../shared/interceptors/collection-scope.interceptor";
 import { AuthenticatedRequest } from "../shared/middleware/auth.middleware";
@@ -22,12 +33,69 @@ import { AuthenticatedRequest } from "../shared/middleware/auth.middleware";
 export class MethodController {
   constructor(private readonly methodService: MethodService) {}
 
+  @Get("all")
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: "List all method definitions in the graph",
+  })
+  @ApiResponse({
+    status: 200,
+    description: "All method definitions returned successfully",
+  })
+  @ApiResponse({ status: 401, description: "Unauthorized" })
+  async listAllMethods() {
+    try {
+      const methods = await this.methodService.listAllMethods();
+      return { success: true, data: { methods } };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      throw new HttpException(
+        { statusCode: HttpStatus.UNPROCESSABLE_ENTITY, message },
+        HttpStatus.UNPROCESSABLE_ENTITY,
+      );
+    }
+  }
+
+  @Get("list/:uid")
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary:
+      "List all methods available on an entity, including inherited methods",
+  })
+  @ApiResponse({ status: 200, description: "Method list returned successfully" })
+  @ApiResponse({ status: 401, description: "Unauthorized" })
+  @UseInterceptors(CollectionScopeInterceptor)
+  async listMethods(
+    @User() user: AuthenticatedRequest["user"],
+    @Param("uid", ParseIntPipe) uid: number,
+  ) {
+    const visibleCollections = user?.visibleCollections || [];
+    try {
+      const methods = await this.methodService.listMethods(
+        uid,
+        visibleCollections,
+      );
+      return { success: true, data: { entityUid: uid, methods } };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      throw new HttpException(
+        { statusCode: HttpStatus.UNPROCESSABLE_ENTITY, message, entityUid: uid },
+        HttpStatus.UNPROCESSABLE_ENTITY,
+      );
+    }
+  }
+
   @Post("invoke")
   @ApiBearerAuth()
   @ApiOperation({ summary: "Invoke a method on an entity" })
   @ApiBody({ type: InvokeMethodDto })
   @ApiResponse({ status: 200, description: "Method invoked successfully" })
   @ApiResponse({ status: 401, description: "Unauthorized" })
+  @ApiResponse({
+    status: 422,
+    description:
+      "Method invocation failed (bad params, unknown method, interpreter error). Response body carries the interpreter error message.",
+  })
   @UseInterceptors(CollectionScopeInterceptor)
   async invokeMethod(
     @User() user: AuthenticatedRequest["user"],
@@ -35,13 +103,152 @@ export class MethodController {
   ) {
     const visibleCollections = user?.visibleCollections || [];
     const defaultCollectionId = user?.defaultCollectionId ?? null;
-    return this.methodService.invokeMethod(
-      body.entityUid,
-      body.methodName,
-      body.params ?? {},
-      visibleCollections,
-      defaultCollectionId,
-      body.collectionUid,
-    );
+    try {
+      return await this.methodService.invokeMethod(
+        body.entityUid,
+        body.methodName,
+        body.params ?? {},
+        visibleCollections,
+        defaultCollectionId,
+        body.collectionUid,
+      );
+    } catch (error) {
+      if (error instanceof HttpException) throw error;
+      const message = error instanceof Error ? error.message : String(error);
+      throw new HttpException(
+        {
+          statusCode: HttpStatus.UNPROCESSABLE_ENTITY,
+          message,
+          entityUid: body.entityUid,
+          methodName: body.methodName,
+        },
+        HttpStatus.UNPROCESSABLE_ENTITY,
+      );
+    }
+  }
+
+  @Post("dry-run")
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary:
+      "Dry-run a method invocation — execute and return results without persisting",
+  })
+  @ApiBody({ type: InvokeMethodDto })
+  @ApiResponse({
+    status: 200,
+    description: "Dry-run results returned (no facts persisted)",
+  })
+  @ApiResponse({
+    status: 422,
+    description: "Method invocation failed during dry-run",
+  })
+  @UseInterceptors(CollectionScopeInterceptor)
+  async dryRunMethod(
+    @User() user: AuthenticatedRequest["user"],
+    @Body() body: InvokeMethodDto,
+  ) {
+    const visibleCollections = user?.visibleCollections || [];
+    const defaultCollectionId = user?.defaultCollectionId ?? null;
+    try {
+      const result = await this.methodService.dryRunInvokeMethod(
+        body.entityUid,
+        body.methodName,
+        body.params ?? {},
+        visibleCollections,
+        defaultCollectionId,
+        body.collectionUid,
+        (body as any).dsl,
+      );
+      return { success: true, data: result };
+    } catch (error) {
+      if (error instanceof HttpException) throw error;
+      const message = error instanceof Error ? error.message : String(error);
+      throw new HttpException(
+        {
+          statusCode: HttpStatus.UNPROCESSABLE_ENTITY,
+          message,
+          entityUid: body.entityUid,
+          methodName: body.methodName,
+        },
+        HttpStatus.UNPROCESSABLE_ENTITY,
+      );
+    }
+  }
+
+  @Post("define")
+  @ApiBearerAuth()
+  @ApiOperation({ summary: "Define a new method on a kind" })
+  @ApiBody({ type: DefineMethodDto })
+  @ApiResponse({ status: 200, description: "Method defined successfully" })
+  @ApiResponse({ status: 422, description: "Invalid DSL or definition" })
+  @UseInterceptors(CollectionScopeInterceptor)
+  async defineMethod(
+    @User() user: AuthenticatedRequest["user"],
+    @Body() body: DefineMethodDto,
+  ) {
+    try {
+      const result = await this.methodService.defineMethod(
+        body.name,
+        body.kindUid,
+        body.params,
+        body.dsl,
+        body.returns,
+        body.description,
+        body.isStatic,
+      );
+      return { success: true, data: result };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      throw new HttpException(
+        { statusCode: HttpStatus.UNPROCESSABLE_ENTITY, message },
+        HttpStatus.UNPROCESSABLE_ENTITY,
+      );
+    }
+  }
+
+  @Patch(":uid")
+  @ApiBearerAuth()
+  @ApiOperation({ summary: "Update an existing method definition" })
+  @ApiBody({ type: UpdateMethodDefinitionDto })
+  @ApiResponse({ status: 200, description: "Method definition updated" })
+  @ApiResponse({ status: 422, description: "Invalid update or system method" })
+  @UseInterceptors(CollectionScopeInterceptor)
+  async updateMethodDefinition(
+    @User() user: AuthenticatedRequest["user"],
+    @Param("uid", ParseIntPipe) uid: number,
+    @Body() body: UpdateMethodDefinitionDto,
+  ) {
+    try {
+      const result = await this.methodService.updateMethodDefinition(uid, body);
+      return { success: true, data: result };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      throw new HttpException(
+        { statusCode: HttpStatus.UNPROCESSABLE_ENTITY, message },
+        HttpStatus.UNPROCESSABLE_ENTITY,
+      );
+    }
+  }
+
+  @Delete(":uid")
+  @ApiBearerAuth()
+  @ApiOperation({ summary: "Remove a non-system method definition" })
+  @ApiResponse({ status: 200, description: "Method definition removed" })
+  @ApiResponse({ status: 422, description: "Cannot remove system method" })
+  @UseInterceptors(CollectionScopeInterceptor)
+  async removeMethodDefinition(
+    @User() user: AuthenticatedRequest["user"],
+    @Param("uid", ParseIntPipe) uid: number,
+  ) {
+    try {
+      const result = await this.methodService.removeMethodDefinition(uid);
+      return { success: true, data: result };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      throw new HttpException(
+        { statusCode: HttpStatus.UNPROCESSABLE_ENTITY, message },
+        HttpStatus.UNPROCESSABLE_ENTITY,
+      );
+    }
   }
 }

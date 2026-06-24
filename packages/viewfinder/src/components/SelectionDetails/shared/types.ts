@@ -4,10 +4,12 @@
 import { SemanticModel } from '@relica/clarity2/src/types/semantic-models';
 
 export interface PanelChromeProps {
-  title: string;
+  title: string | React.ReactNode;
   subtitle?: string;
+  breadcrumb?: React.ReactNode;
   onClose?: () => void;
   actions?: React.ReactNode[];
+  noPadding?: boolean;
   children: React.ReactNode;
 }
 

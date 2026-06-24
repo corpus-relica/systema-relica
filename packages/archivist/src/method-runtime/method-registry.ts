@@ -1,51 +1,243 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { GraphServicePg } from '../graph/graph.service.pg';
 import { MethodDefinition } from './method-runtime.types';
+import {
+  METHOD_KIND_UID,
+  INSTANCE_METHOD_WIRING_REL_UID,
+  STATIC_METHOD_WIRING_REL_UID,
+} from './method-definition.constants';
 
-/**
- * Stage 0 method registry: in-memory lookup table mapping
- * kind UIDs to method definitions.
- *
- * Methods are registered at startup and looked up during dispatch.
- * The registry does NOT walk the supertype chain — that is the
- * responsibility of MethodRuntimeService.
- */
 @Injectable()
 export class MethodRegistry {
   private readonly logger = new Logger(MethodRegistry.name);
+  private methodDefKindUid: number | null = null;
 
-  /** kindUid → methodName → MethodDefinition */
-  private readonly registry = new Map<number, Map<string, MethodDefinition>>();
+  constructor(private readonly graphService: GraphServicePg) {}
 
-  /**
-   * Register a method definition for a specific kind.
-   * Overwrites any existing method with the same name on the same kind.
-   */
-  register(method: MethodDefinition): void {
-    let kindMethods = this.registry.get(method.kindUid);
-    if (!kindMethods) {
-      kindMethods = new Map();
-      this.registry.set(method.kindUid, kindMethods);
-    }
-    kindMethods.set(method.name, method);
-    this.logger.log(
-      `Registered method "${method.name}" on kind ${method.kindUid}`,
+  async resolveMethodDefKindUid(): Promise<number> {
+    if (this.methodDefKindUid !== null) return this.methodDefKindUid;
+
+    const rows = await this.graphService.execQuery(
+      `SELECT lh_object_uid FROM facts
+       WHERE rel_type_uid = 1146
+         AND rh_object_uid = $1
+         AND lh_object_name = 'Relica method definition'
+       LIMIT 1`,
+      [METHOD_KIND_UID] as any,
     );
+
+    if (rows.length === 0) {
+      throw new Error(
+        'Relica method definition kind not found in graph — methods not seeded?',
+      );
+    }
+
+    this.methodDefKindUid = Number(rows[0].lh_object_uid);
+    this.logger.log(
+      `Resolved Relica method definition kind UID: ${this.methodDefKindUid}`,
+    );
+    return this.methodDefKindUid;
   }
 
-  /**
-   * Look up a single method by kind UID and name.
-   * Returns undefined if no method is registered for this kind+name.
-   */
-  lookup(kindUid: number, methodName: string): MethodDefinition | undefined {
-    return this.registry.get(kindUid)?.get(methodName);
+  async lookup(
+    kindUid: number,
+    methodName: string,
+  ): Promise<MethodDefinition | undefined> {
+    const defKindUid = await this.resolveMethodDefKindUid();
+
+    const sql = `
+      SELECT f_def.lh_object_uid, f_def.lh_object_name, f_def.full_definition
+      FROM facts f_wiring
+      JOIN facts f_def ON f_def.lh_object_uid = f_wiring.rh_object_uid
+      WHERE f_wiring.rel_type_uid IN ($1, $2)
+        AND f_wiring.lh_object_uid = $3
+        AND f_def.rel_type_uid = 1225
+        AND f_def.rh_object_uid = $4
+        AND f_def.lh_object_name = $5
+      LIMIT 1
+    `;
+
+    const rows = await this.graphService.execQuery(sql, [
+      INSTANCE_METHOD_WIRING_REL_UID,
+      STATIC_METHOD_WIRING_REL_UID,
+      kindUid,
+      defKindUid,
+      methodName,
+    ] as any);
+
+    if (rows.length === 0) return undefined;
+
+    return this.rowToDefinition(rows[0], kindUid);
   }
 
-  /**
-   * List all methods registered directly on a specific kind.
-   */
-  listForKind(kindUid: number): MethodDefinition[] {
-    const kindMethods = this.registry.get(kindUid);
-    if (!kindMethods) return [];
-    return Array.from(kindMethods.values());
+  async listForKind(kindUid: number): Promise<MethodDefinition[]> {
+    const defKindUid = await this.resolveMethodDefKindUid();
+
+    const sql = `
+      SELECT f_def.lh_object_uid, f_def.lh_object_name, f_def.full_definition
+      FROM facts f_wiring
+      JOIN facts f_def ON f_def.lh_object_uid = f_wiring.rh_object_uid
+      WHERE f_wiring.rel_type_uid IN ($1, $2)
+        AND f_wiring.lh_object_uid = $3
+        AND f_def.rel_type_uid = 1225
+        AND f_def.rh_object_uid = $4
+    `;
+
+    const rows = await this.graphService.execQuery(sql, [
+      INSTANCE_METHOD_WIRING_REL_UID,
+      STATIC_METHOD_WIRING_REL_UID,
+      kindUid,
+      defKindUid,
+    ] as any);
+
+    return rows
+      .map((row: any) => this.rowToDefinition(row, kindUid))
+      .filter((d: MethodDefinition | undefined): d is MethodDefinition => d !== undefined);
+  }
+
+  async lookupByEntityUid(
+    methodEntityUid: number,
+  ): Promise<{ factUid: number; name: string; fullDefinition: string } | undefined> {
+    const defKindUid = await this.resolveMethodDefKindUid();
+
+    const rows = await this.graphService.execQuery(
+      `SELECT fact_uid, lh_object_name, full_definition
+       FROM facts
+       WHERE rel_type_uid = 1225
+         AND lh_object_uid = $1
+         AND rh_object_uid = $2
+       LIMIT 1`,
+      [methodEntityUid, defKindUid] as any,
+    );
+
+    if (rows.length === 0) return undefined;
+
+    return {
+      factUid: Number(rows[0].fact_uid),
+      name: rows[0].lh_object_name,
+      fullDefinition: rows[0].full_definition,
+    };
+  }
+
+  async listAll(): Promise<Array<{
+    entityUid: number;
+    name: string;
+    kindUid: number;
+    kindName: string;
+    wiringType: 'instance' | 'static';
+    params: any[];
+    returns?: any[];
+    description?: string;
+    dsl: string;
+    isSystem: boolean;
+  }>> {
+    const defKindUid = await this.resolveMethodDefKindUid();
+
+    const sql = `
+      SELECT f_def.lh_object_uid AS entity_uid,
+             f_def.lh_object_name AS method_name,
+             f_def.full_definition,
+             f_wiring.lh_object_uid AS kind_uid,
+             f_wiring.lh_object_name AS kind_name,
+             f_wiring.rel_type_uid AS wiring_rel
+      FROM facts f_def
+      JOIN facts f_wiring ON f_wiring.rh_object_uid = f_def.lh_object_uid
+      WHERE f_def.rel_type_uid = 1225
+        AND f_def.rh_object_uid = $1
+        AND f_wiring.rel_type_uid IN ($2, $3)
+      ORDER BY f_def.lh_object_name
+    `;
+
+    const rows = await this.graphService.execQuery(sql, [
+      defKindUid,
+      INSTANCE_METHOD_WIRING_REL_UID,
+      STATIC_METHOD_WIRING_REL_UID,
+    ] as any);
+
+    const results: Array<{
+      entityUid: number;
+      name: string;
+      kindUid: number;
+      kindName: string;
+      wiringType: 'instance' | 'static';
+      params: any[];
+      returns?: any[];
+      description?: string;
+      dsl: string;
+      isSystem: boolean;
+    }> = [];
+
+    for (const row of rows) {
+      try {
+        const raw =
+          typeof row.full_definition === 'string'
+            ? JSON.parse(row.full_definition)
+            : row.full_definition;
+
+        results.push({
+          entityUid: Number(row.entity_uid),
+          name: row.method_name,
+          kindUid: Number(row.kind_uid),
+          kindName: row.kind_name,
+          wiringType:
+            Number(row.wiring_rel) === INSTANCE_METHOD_WIRING_REL_UID
+              ? 'instance'
+              : 'static',
+          params: raw.params ?? [],
+          returns: raw.returns,
+          description: raw.description,
+          dsl: raw.dsl ?? '',
+          isSystem: raw.system === true,
+        });
+      } catch (err) {
+        this.logger.warn(
+          `Failed to parse full_definition for method entity ${row.entity_uid}: ${(err as Error).message}`,
+        );
+      }
+    }
+
+    return results;
+  }
+
+  async isSystemMethod(entityUid: number): Promise<boolean> {
+    const existing = await this.lookupByEntityUid(entityUid);
+    if (!existing) return false;
+
+    try {
+      const fd =
+        typeof existing.fullDefinition === 'string'
+          ? JSON.parse(existing.fullDefinition)
+          : existing.fullDefinition;
+      return fd?.system === true;
+    } catch {
+      return false;
+    }
+  }
+
+  private rowToDefinition(
+    row: any,
+    kindUid: number,
+  ): MethodDefinition | undefined {
+    try {
+      const raw =
+        typeof row.full_definition === 'string'
+          ? JSON.parse(row.full_definition)
+          : row.full_definition;
+
+      return {
+        name: row.lh_object_name,
+        kindUid,
+        params: raw.params ?? [],
+        description: raw.description,
+        definition: raw.dsl,
+        returns: raw.returns,
+        entityUid: Number(row.lh_object_uid),
+      };
+    } catch (err) {
+      this.logger.warn(
+        `Failed to parse full_definition for method entity ${row.lh_object_uid}: ${(err as Error).message}`,
+      );
+      return undefined;
+    }
   }
 }

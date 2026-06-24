@@ -1,6 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Socket } from 'socket.io';
 import { MethodRuntimeService } from '../../method-runtime/method-runtime.service';
+import { MethodAuthorService } from '../../method-runtime/method-author.service';
+import { MethodRegistry } from '../../method-runtime/method-registry';
 
 @Injectable()
 export class MethodHandlers {
@@ -8,6 +10,8 @@ export class MethodHandlers {
 
   constructor(
     private readonly methodRuntimeService: MethodRuntimeService,
+    private readonly methodAuthorService: MethodAuthorService,
+    private readonly methodRegistry: MethodRegistry,
   ) {}
 
   async handleMethodInvoke(data: any, client: Socket) {
@@ -65,5 +69,82 @@ export class MethodHandlers {
       methodName,
       visibleCollections,
     );
+  }
+
+  async handleMethodDefine(data: any, client: Socket) {
+    const { name, kindUid, params, dsl, returns, description, isStatic } = data;
+
+    if (!name) throw new Error('name is required for method:define');
+    if (!kindUid) throw new Error('kindUid is required for method:define');
+    if (!params) throw new Error('params is required for method:define');
+    if (!dsl) throw new Error('dsl is required for method:define');
+
+    return this.methodAuthorService.defineMethod(
+      name,
+      kindUid,
+      params,
+      dsl,
+      returns,
+      description,
+      isStatic,
+    );
+  }
+
+  async handleMethodUpdateDefinition(data: any, client: Socket) {
+    const { methodEntityUid, dsl, params, returns, description } = data;
+
+    if (!methodEntityUid) {
+      throw new Error('methodEntityUid is required for method:update-definition');
+    }
+
+    return this.methodAuthorService.updateDefinition(methodEntityUid, {
+      dsl,
+      params,
+      returns,
+      description,
+    });
+  }
+
+  async handleMethodRemoveDefinition(data: any, client: Socket) {
+    const { methodEntityUid } = data;
+
+    if (!methodEntityUid) {
+      throw new Error('methodEntityUid is required for method:remove-definition');
+    }
+
+    return this.methodAuthorService.removeDefinition(methodEntityUid);
+  }
+
+  async handleMethodDryRun(data: any, client: Socket) {
+    const { entityUid, methodName, params, dsl } = data;
+    const visibleCollections = data.visibleCollections || [];
+    const defaultCollectionId = data.defaultCollectionId ?? null;
+    const collectionUid = data.collectionUid ?? undefined;
+
+    if (!entityUid) {
+      throw new Error('entityUid is required for method:dry-run');
+    }
+    if (!methodName) {
+      throw new Error('methodName is required for method:dry-run');
+    }
+
+    return this.methodRuntimeService.dryRunInvoke(
+      entityUid,
+      methodName,
+      params || {},
+      visibleCollections,
+      defaultCollectionId,
+      collectionUid,
+      dsl,
+    );
+  }
+
+  async handleMethodListAll() {
+    return this.methodRegistry.listAll();
+  }
+
+  async handleGetDefKindUid() {
+    const uid = await this.methodRuntimeService.getMethodDefKindUid();
+    return { methodDefKindUid: uid };
   }
 }
