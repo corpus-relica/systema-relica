@@ -165,6 +165,20 @@ echo ""
 # Flip current symlink
 # =============================================================================
 
+# Persist ops/maintenance scripts to the deploy root so they survive release
+# pruning and are reachable at a stable path (/opt/systema-relica/scripts/).
+echo ">> Deploying ops scripts"
+mkdir -p "$DEPLOY_ROOT/scripts"
+for script in backup-postgres.sh restore-postgres.sh setup-backup-cron.sh \
+              export-environment.sh import-environment.sh; do
+  if [ -f "$RELEASE_DIR/scripts/$script" ]; then
+    cp "$RELEASE_DIR/scripts/$script" "$DEPLOY_ROOT/scripts/$script"
+    chmod +x "$DEPLOY_ROOT/scripts/$script"
+  fi
+done
+echo "  $(ls -1 "$DEPLOY_ROOT/scripts/" | wc -l) scripts at $DEPLOY_ROOT/scripts/"
+echo ""
+
 echo ">> Flipping current symlink"
 ln -sfn "$RELEASE_DIR" "$CURRENT_LINK"
 echo "  $CURRENT_LINK -> $(readlink "$CURRENT_LINK")"

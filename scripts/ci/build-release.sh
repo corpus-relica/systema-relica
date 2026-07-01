@@ -112,6 +112,13 @@ mkdir -p "$RELEASE_DIR/scripts"
 cp scripts/deploy-cd-artifact.sh "$RELEASE_DIR/scripts/deploy-cd-artifact.sh"
 cp scripts/deploy-rollback.sh "$RELEASE_DIR/scripts/deploy-rollback.sh"
 
+# Ops/maintenance scripts (backup, restore, snapshot export/import)
+cp scripts/backup-postgres.sh "$RELEASE_DIR/scripts/backup-postgres.sh"
+cp scripts/restore-postgres.sh "$RELEASE_DIR/scripts/restore-postgres.sh"
+cp scripts/setup-backup-cron.sh "$RELEASE_DIR/scripts/setup-backup-cron.sh"
+cp scripts/export-environment.sh "$RELEASE_DIR/scripts/export-environment.sh"
+cp scripts/import-environment.sh "$RELEASE_DIR/scripts/import-environment.sh"
+
 # Python services (NOUS)
 mkdir -p "$RELEASE_DIR/packages_py"
 rsync -a \
