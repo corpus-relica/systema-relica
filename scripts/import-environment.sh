@@ -29,7 +29,11 @@ set -e
 PROJECT_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
 # Source environment file if present (provides POSTGRES_PASSWORD, REDIS_PASSWORD, etc.)
-for envfile in "${PROJECT_ROOT}/.env.stage" "${PROJECT_ROOT}/.env.local" "${PROJECT_ROOT}/.env"; do
+# Droplet layout keeps the env at current/.env.stage, so check those locations too —
+# the script may be executed from /tmp (snapshot-push uploads its local copy).
+for envfile in "${PROJECT_ROOT}/.env.stage" "${PROJECT_ROOT}/.env.local" "${PROJECT_ROOT}/.env" \
+               /opt/systema-relica/current/.env.stage /opt/systema-relica/shared/.env.stage \
+               /opt/systema-relica/current/.env /opt/systema-relica/.env; do
   if [ -f "$envfile" ]; then
     # shellcheck disable=SC1090
     source "$envfile"
@@ -259,35 +263,75 @@ echo "  facts: ${FACTS_COUNT}, entities: ${ENTITIES_COUNT}, users: ${USERS_COUNT
 # Restore Redis
 # =============================================================================
 
-if [ "$SKIP_REDIS" = false ] && [ "$HAS_REDIS" = true ]; then
-  echo "Restoring Redis data..."
-
-  # Stop Redis, replace RDB, restart
-  # We need to: copy RDB into container, then restart Redis to load it
-  echo "  Copying RDB into Redis container..."
-  docker cp "$REDIS_RDB" "${REDIS_CONTAINER}:/data/dump.rdb" 2>/dev/null
-
-  echo "  Restarting Redis container to load RDB..."
-  docker restart "$REDIS_CONTAINER" >/dev/null
-
-  # Wait for Redis to come back up
-  MAX_WAIT=30
-  WAITED=0
-  while [ "$WAITED" -lt "$MAX_WAIT" ]; do
+# Wait for Redis to answer PING. Returns 0 on PONG, 1 on timeout.
+wait_for_redis() {
+  local max_wait="${1:-30}"
+  local waited=0
+  while [ "$waited" -lt "$max_wait" ]; do
     if docker exec "$REDIS_CONTAINER" redis-cli -a "$REDIS_PASS" --no-auth-warning PING 2>/dev/null | grep -q PONG; then
-      break
+      return 0
     fi
     sleep 1
-    WAITED=$((WAITED + 1))
+    waited=$((waited + 1))
   done
+  return 1
+}
 
-  if [ "$WAITED" -ge "$MAX_WAIT" ]; then
-    echo "  WARNING: Redis did not respond within ${MAX_WAIT}s after restart"
-  else
+# Remove RDB/AOF state from the Redis data volume. Works while the container is
+# stopped (or crash-looping) by mounting its volumes into a throwaway container.
+wipe_redis_state() {
+  local redis_image
+  redis_image=$(docker inspect --format '{{.Config.Image}}' "$REDIS_CONTAINER" 2>/dev/null || echo "redis:latest")
+  docker run --rm --volumes-from "$REDIS_CONTAINER" --entrypoint /bin/sh "$redis_image" \
+    -c 'rm -rf /data/dump.rdb /data/appendonlydir' >/dev/null 2>&1 || true
+}
+
+REDIS_STATUS="not-in-snapshot"
+
+if [ "$SKIP_REDIS" = true ]; then
+  REDIS_STATUS="skipped"
+elif [ "$HAS_REDIS" = true ]; then
+  echo "Restoring Redis data..."
+
+  # Stop the container and clear previous state first: if AOF files exist,
+  # Redis ignores dump.rdb on startup and the restore is silently a no-op.
+  echo "  Stopping Redis container..."
+  docker stop "$REDIS_CONTAINER" >/dev/null
+
+  echo "  Clearing previous RDB/AOF state..."
+  wipe_redis_state
+
+  echo "  Copying RDB into Redis container..."
+  docker cp "$REDIS_RDB" "${REDIS_CONTAINER}:/data/dump.rdb"
+
+  echo "  Starting Redis container..."
+  docker start "$REDIS_CONTAINER" >/dev/null
+
+  if wait_for_redis 30; then
     REDIS_KEYS=$(docker exec "$REDIS_CONTAINER" redis-cli -a "$REDIS_PASS" --no-auth-warning DBSIZE 2>/dev/null | grep -oP '\d+' || echo "N/A")
     echo "  Redis restore completed ($REDIS_KEYS keys loaded)"
+    REDIS_STATUS="restored (${REDIS_KEYS} keys)"
+  else
+    # Most likely cause: RDB written by a newer Redis than the target
+    # (e.g. "Can't handle RDB format version N" — check: docker logs $REDIS_CONTAINER).
+    # Recover to an empty cache rather than leaving the container crash-looping;
+    # the cache is rebuildable (Settings → Rebuild Cache, or Prism on startup).
+    echo "  WARNING: Redis did not come back after loading the RDB."
+    echo "  Recovering: discarding the RDB and starting Redis with an empty cache..."
+    docker stop "$REDIS_CONTAINER" >/dev/null 2>&1 || true
+    wipe_redis_state
+    docker start "$REDIS_CONTAINER" >/dev/null
+
+    if wait_for_redis 30; then
+      echo "  Redis recovered with an empty cache"
+      REDIS_STATUS="recovered-empty (RDB incompatible — rebuild cache after services start)"
+    else
+      echo "  ERROR: Redis is still not responding after recovery attempt."
+      echo "  Inspect manually: docker logs ${REDIS_CONTAINER}"
+      REDIS_STATUS="FAILED"
+    fi
   fi
-elif [ "$SKIP_REDIS" = false ] && [ "$HAS_REDIS" = false ]; then
+else
   echo ""
   echo "NOTE: Snapshot does not include Redis data."
   echo "  Rebuild cache via Settings → Rebuild Cache, or restart services (Prism rebuilds on startup)."
@@ -309,18 +353,25 @@ fi
 echo ""
 echo "=== Import Complete ==="
 echo "  PostgreSQL: ✓ restored"
-if [ "$SKIP_REDIS" = false ] && [ "$HAS_REDIS" = true ]; then
-  echo "  Redis:      ✓ restored"
-elif [ "$SKIP_REDIS" = true ]; then
-  echo "  Redis:      ✗ skipped (--skip-redis)"
-else
-  echo "  Redis:      ✗ not in snapshot (rebuild cache manually)"
-fi
+case "$REDIS_STATUS" in
+  restored*)        echo "  Redis:      ✓ ${REDIS_STATUS}" ;;
+  recovered-empty*) echo "  Redis:      ⚠ ${REDIS_STATUS}" ;;
+  FAILED)           echo "  Redis:      ✗ FAILED — container not responding, inspect manually" ;;
+  skipped)          echo "  Redis:      ✗ skipped (--skip-redis)" ;;
+  *)                echo "  Redis:      ✗ not in snapshot (rebuild cache manually)" ;;
+esac
 echo "  Time:       $(date)"
 echo ""
 echo "  Next steps:"
 echo "    1. Restart services: pm2 start ecosystem.config.js"
-if [ "$SKIP_REDIS" = true ] || [ "$HAS_REDIS" = false ]; then
-  echo "    2. Rebuild cache: Settings → Rebuild Cache (or let Prism rebuild on startup)"
-fi
+case "$REDIS_STATUS" in
+  restored*) ;;
+  *) echo "    2. Rebuild cache: Settings → Rebuild Cache (or let Prism rebuild on startup)" ;;
+esac
 echo ""
+
+# Redis completely down is a real failure — surface it to callers (snapshot-push
+# aborts before restarting PM2 when this exits non-zero).
+if [ "$REDIS_STATUS" = "FAILED" ]; then
+  exit 2
+fi
