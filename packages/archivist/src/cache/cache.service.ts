@@ -248,7 +248,6 @@ export class CacheService {
     try {
       const ns = 'rlc:entity:' + entityUid + ':lineage';
       const lineageStrArray = lineage.map((uid) => uid.toString());
-      console.log('lineageStrArray', lineageStrArray);
       if (lineageStrArray.length === 0) {
         throw new Error(
           'Lineage is empty for entity ' +
@@ -256,7 +255,14 @@ export class CacheService {
             '. Does it have a supertype?',
         );
       }
-      await this.redisClient.lpush(ns, ...lineageStrArray);
+      // Replace-then-RPUSH so the stored list preserves the given closest-first
+      // order — same canonical write as Prism's seed builder (setEntityLineageCache:
+      // DEL + rPush). The previous variadic LPUSH both REVERSED the array (LPUSH
+      // inserts head-first) and PREPENDED onto any existing list, so dynamically
+      // created kinds got root-first lineages plus stale duplicates, inverting
+      // every closest-first walk (dispatch priority, getRequiredRoles #841). (#851)
+      await this.redisClient.del(ns);
+      await this.redisClient.rpush(ns, ...lineageStrArray);
       return;
     } catch (error) {
       console.error(
