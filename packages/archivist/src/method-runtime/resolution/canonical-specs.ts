@@ -43,6 +43,13 @@ export const INDIVIDUAL_PHYSICAL_OBJECT_SPEC: PullSpec = {
     uid: { _field: 'rh_object_uid' },
     name: { _field: 'rh_object_name' },
   },
+  connected: {
+    _via: 1487,
+    _array: true,
+    _reverse: true,
+    uid: { _field: 'lh_object_uid' },
+    name: { _field: 'lh_object_name' },
+  },
   parts: {
     _via: 1190,
     _array: true,
@@ -74,9 +81,17 @@ export const INDIVIDUAL_PHYSICAL_OBJECT_SPEC: PullSpec = {
     uid: { _field: 'rh_object_uid' },
     name: { _field: 'rh_object_name' },
   },
+  located: {
+    _via: 5138,
+    _array: true,
+    _reverse: true,
+    uid: { _field: 'lh_object_uid' },
+    name: { _field: 'lh_object_name' },
+  },
   aspects: {
     _via: 1727,
     _array: true,
+    uid: { _field: 'rh_object_uid' },
     aspectKind: { _field: 'rh_object_name' },
     value: {
       _via: 5025,
@@ -90,8 +105,8 @@ export const INDIVIDUAL_PHYSICAL_OBJECT_SPEC: PullSpec = {
   states: {
     _via: 5448,
     _array: true,
-    _reverse: true,
-    name: { _field: 'lh_object_name' },
+    uid: { _field: 'rh_object_uid' },
+    name: { _field: 'rh_object_name' },
   },
 };
 
