@@ -13,7 +13,9 @@ describe('MethodResolutionService — fact resolution', () => {
     mockTypeDetector = {
       detect: jest.fn(),
     };
-    resolutionService = new MethodResolutionService(mockPullService, mockTypeDetector);
+    const mockCacheService = { lineageOf: jest.fn().mockResolvedValue([]) };
+    const mockGraphService = { execQuery: jest.fn().mockResolvedValue([]) };
+    resolutionService = new MethodResolutionService(mockPullService, mockTypeDetector, mockCacheService as any, mockGraphService as any);
   });
 
   it('should return fact envelope when returnMap contains a fact UID', async () => {

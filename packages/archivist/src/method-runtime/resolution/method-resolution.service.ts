@@ -1,9 +1,12 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PullService } from '../../pull/pull.service';
+import { CacheService } from '../../cache/cache.service';
+import { GraphServicePg } from '../../graph/graph.service.pg';
 import { MethodResult } from '../method-runtime.types';
 import { TypeDetectorService } from './type-detector';
 import { getCanonicalSpec } from './canonical-specs';
 import {
+  EntityNature,
   ResolvedEntity,
   ResolvedFact,
   ResolvedResult,
@@ -18,6 +21,7 @@ import {
  *   → detects each UID's quintessential type and nature
  *   → selects the canonical Pull spec
  *   → calls PullService.pull() to hydrate
+ *   → enriches with `_taxonomy` (supertype chain for method dispatch)
  *   → preserves scalar-vs-array distinction from interpreter
  *   → returns ResolvedResult with `type: 'resolved'`
  *
@@ -32,6 +36,8 @@ export class MethodResolutionService {
   constructor(
     private readonly pullService: PullService,
     private readonly typeDetector: TypeDetectorService,
+    private readonly cacheService: CacheService,
+    private readonly graphService: GraphServicePg,
   ) {}
 
   async resolve(
@@ -93,6 +99,18 @@ export class MethodResolutionService {
         );
         const spec = getCanonicalSpec(detection.quintType, detection.nature);
         const model = await this.pullService.pull(uid, spec, visibleCollections);
+
+        // Enrich with _taxonomy so SDK consumers can resolve behavior methods.
+        // Individuals: classification kind + its lineage; Kinds: own lineage.
+        try {
+          const taxonomy = await this.buildTaxonomy(uid, detection.nature);
+          if (taxonomy.length > 0) {
+            (model as any)._taxonomy = taxonomy;
+          }
+        } catch (e) {
+          this.logger.warn(`Failed to build _taxonomy for ${uid}: ${e.message}`);
+        }
+
         const entity: ResolvedEntity = {
           uid,
           quintType: detection.quintType,
@@ -108,5 +126,20 @@ export class MethodResolutionService {
       );
       return undefined;
     }
+  }
+
+  private async buildTaxonomy(uid: number, nature: EntityNature): Promise<number[]> {
+    if (nature === EntityNature.KIND) {
+      return this.cacheService.lineageOf(uid);
+    }
+    // Individual: find classification kind, then walk its lineage.
+    const rows = await this.graphService.execQuery(
+      'SELECT rh_object_uid FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = 1225 LIMIT 1',
+      [uid],
+    );
+    if (!rows || rows.length === 0) return [];
+    const kindUid = Number(rows[0].rh_object_uid);
+    const lineage = await this.cacheService.lineageOf(kindUid);
+    return [kindUid, ...lineage];
   }
 }
