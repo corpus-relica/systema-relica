@@ -22,7 +22,11 @@ secrets/
 
 seed_csv/
 seed_csv_bak/
+seed_xls_bak/
 packages/dataplex/data_bak/
+
+# Claude Code agent worktrees (local, ephemeral)
+.claude/worktrees/
 
 # CI release build artifacts (produced by scripts/ci/build-release.sh)
 /release/
