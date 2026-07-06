@@ -36,7 +36,7 @@ describe('Compound method composability — E2E (#770)', () => {
   const OCCURRENCE_UID = 193671;
   const STATE_UID = 790123;
   const CLASSIFICATION_REL = 1225;
-  const IS_PART_OF_REL = 1190;
+  const IS_PART_OF_REL = 1254;
   const IS_CAUSE_OF_END_OF_REL = 4672;
   const IS_CAUSE_OF_BEGIN_OF_REL = 4671;
 

@@ -34,7 +34,7 @@ describe('addPart compound method — E2E (#735)', () => {
 
   const OCCURRENCE_UID = 193671;
   const CLASSIFICATION_REL = 1225;
-  const IS_PART_OF_REL = 1190;
+  const IS_PART_OF_REL = 1254;
 
   let collectionUid: number;
   let wholeKindUid: number;
@@ -250,7 +250,7 @@ describe('addPart compound method — E2E (#735)', () => {
     }
   }, 15000);
 
-  it('addPart creates sub-occurrence + wires 1190 to whole', async () => {
+  it('addPart creates sub-occurrence + wires 1254 to whole', async () => {
     if (!servicesReady) return;
 
     const wholeUid = await createIndividual(wholeKindUid, 'occurrence', uniqueName('Case'));
@@ -282,7 +282,7 @@ describe('addPart compound method — E2E (#735)', () => {
     );
     expect(classRows).toHaveLength(1);
 
-    // Verify composition fact: part → 1190 → whole
+    // Verify composition fact: part → 1254 → whole
     const partRows = await queryFacts(
       'lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3',
       [partUid, IS_PART_OF_REL, wholeUid],
