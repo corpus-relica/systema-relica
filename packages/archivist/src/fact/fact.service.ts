@@ -1063,6 +1063,78 @@ export class FactService {
     }
   };
 
+  /**
+   * Pre-commit semantic check for reclassifying an individual to `newKindUid`.
+   *
+   * An individual already participates in lateral relations with other entities;
+   * reclassifying it may invalidate the roles it plays in those relations. This
+   * enumerates every lateral fact the individual is part of and re-validates it
+   * with the individual treated as `newKindUid` (via the kindOverride thread on
+   * `simpleValidateBinaryFact`). A fact is a violation only if the swap flips it
+   * from valid → invalid — pre-existing bad data unrelated to the kind change is
+   * ignored, so we report exactly "roles that would no longer be playable".
+   *
+   * Taxonomic rel types (1146 specialization, 1225 classification, 1726
+   * qualification) are excluded — they are not role-playing relations, and the
+   * 1225 classification is the very fact being swapped.
+   */
+  validateReclassification = async (
+    individualUid: number,
+    newKindUid: number,
+    visibleCollections: number[],
+  ): Promise<{
+    valid: boolean;
+    violations: Array<{
+      factUid: number;
+      relTypeUid: number;
+      relTypeName?: string;
+      lhObjectUid: number;
+      rhObjectUid: number;
+      field?: string;
+      message?: string;
+    }>;
+  }> => {
+    const EXCLUDED_REL_TYPES = new Set([1146, 1225, 1726]);
+    const facts = await this.getAllRelatedFacts(
+      individualUid,
+      visibleCollections,
+    );
+    const lateral = facts.filter(
+      (f: any) => !EXCLUDED_REL_TYPES.has(Number(f.rel_type_uid)),
+    );
+
+    const kindOverride = new Map<number, number>([
+      [Number(individualUid), Number(newKindUid)],
+    ]);
+
+    const violations = [];
+    for (const fact of lateral) {
+      const asNewKind = await this.validationService.simpleValidateBinaryFact(
+        fact,
+        kindOverride,
+      );
+      if (asNewKind.isValid) continue;
+
+      // Only a reclassification violation if the fact was valid BEFORE the swap
+      // — i.e. the break is caused by the kind change, not pre-existing bad data.
+      const asCurrentKind =
+        await this.validationService.simpleValidateBinaryFact(fact);
+      if (!asCurrentKind.isValid) continue;
+
+      violations.push({
+        factUid: Number(fact.fact_uid),
+        relTypeUid: Number(fact.rel_type_uid),
+        relTypeName: fact.rel_type_name,
+        lhObjectUid: Number(fact.lh_object_uid),
+        rhObjectUid: Number(fact.rh_object_uid),
+        field: asNewKind.field,
+        message: asNewKind.message,
+      });
+    }
+
+    return { valid: violations.length === 0, violations };
+  };
+
   // Batch operations for cache building
   async getBatchFacts(
     skip: number,

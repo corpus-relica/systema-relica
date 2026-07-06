@@ -1,4 +1,5 @@
 import {
+  DSLAssertStep,
   DSLBinding,
   DSLCallStep,
   DSLDeleteStep,
@@ -115,6 +116,9 @@ export function parseMethodDSL(definition: string): ParsedMethodDSL {
       i++;
     } else if (line.startsWith('guard:')) {
       steps.push(parseGuardStep(line));
+      i++;
+    } else if (line.startsWith('assert:')) {
+      steps.push(parseAssertStep(line));
       i++;
     } else if (line.startsWith('invoke:')) {
       steps.push(parseInvokeStep(line));
@@ -721,6 +725,36 @@ function parseGuardStep(line: string): DSLGuardStep {
   }
 
   throw new Error(`Invalid guard condition: ${line}`);
+}
+
+/**
+ * Parse an assert step line.
+ *
+ * Form: assert: validatorName($ref1, $ref2, ...)
+ * e.g.  assert: reclassificationValid($self, $newKind)
+ */
+function parseAssertStep(line: string): DSLAssertStep {
+  const body = line.slice('assert:'.length).trim();
+  const match = body.match(/^(\w+)\s*\(([^)]*)\)$/);
+  if (!match) {
+    throw new Error(
+      `Invalid assert step (expected \`assert: validator($ref, ...)\`): ${line}`,
+    );
+  }
+  const validator = match[1];
+  const args = match[2]
+    .split(',')
+    .map((a) => a.trim())
+    .filter((a) => a.length > 0);
+  if (args.length === 0) {
+    throw new Error(`Assert step requires at least one $ref arg: ${line}`);
+  }
+  for (const arg of args) {
+    if (!arg.startsWith('$')) {
+      throw new Error(`Assert arg must be a $ref: "${arg}" in ${line}`);
+    }
+  }
+  return { type: 'assert', validator, args };
 }
 
 /**

@@ -12,26 +12,39 @@ export class ValidationService {
     private readonly gellishBaseService: GellishBaseService,
   ) {}
 
-  async canPlayRoleP(entity_uid, role_uid) {
+  async canPlayRoleP(
+    entity_uid,
+    role_uid,
+    kindOverride?: Map<number, number>,
+  ) {
     const isTempUID = this.isTempUID(entity_uid);
     if (isTempUID) {
       // if the entity_uid is a temporary UID, we assume it can play any role
       // this is because temporary UIDs are usually used for new entities being created
       return true;
     }
-    const type = await this.entityRetrievalService.getEntityType(entity_uid);
+
+    // kindOverride lets a caller validate an entity against a HYPOTHETICAL kind
+    // instead of its stored classification (e.g. reclassify's pre-commit check:
+    // "would the individual still be able to play this role if it were newKind?").
+    const overridden = kindOverride?.get(Number(entity_uid));
 
     let kind_uid;
-    if (type === 'individual') {
-      const classFact =
-        await this.gellishBaseService._getClassificationFactInternal(entity_uid);
-      kind_uid = classFact[0].rh_object_uid;
-    } else if (type === 'qualification') {
-      const qualFact =
-        await this.gellishBaseService._getQualificationFactInternal(entity_uid);
-      kind_uid = qualFact[0].rh_object_uid;
+    if (overridden !== undefined) {
+      kind_uid = overridden;
     } else {
-      kind_uid = entity_uid;
+      const type = await this.entityRetrievalService.getEntityType(entity_uid);
+      if (type === 'individual') {
+        const classFact =
+          await this.gellishBaseService._getClassificationFactInternal(entity_uid);
+        kind_uid = classFact[0].rh_object_uid;
+      } else if (type === 'qualification') {
+        const qualFact =
+          await this.gellishBaseService._getQualificationFactInternal(entity_uid);
+        kind_uid = qualFact[0].rh_object_uid;
+      } else {
+        kind_uid = entity_uid;
+      }
     }
 
     // get possibleRolePlayers for role_uid
@@ -133,7 +146,7 @@ export class ValidationService {
     return uidInt >= 1 && uidInt <= 99;
   }
 
-  async simpleValidateBinaryFact(fact) {
+  async simpleValidateBinaryFact(fact, kindOverride?: Map<number, number>) {
     const {
       lh_object_uid,
       lh_object_name,
@@ -303,6 +316,7 @@ export class ValidationService {
       lhCanPlayRole = await this.canPlayRoleP(
         parseInt(lh_object_uid),
         lhRole.rh_object_uid,
+        kindOverride,
       );
     }
 
@@ -317,6 +331,7 @@ export class ValidationService {
     const rhCanPlayRole = await this.canPlayRoleP(
       parseInt(rh_object_uid),
       rhRole.rh_object_uid,
+      kindOverride,
     );
 
     if (!rhCanPlayRole) {

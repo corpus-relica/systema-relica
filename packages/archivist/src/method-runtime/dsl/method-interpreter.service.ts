@@ -259,6 +259,35 @@ export class MethodInterpreterService {
         if (!passed) {
           return 'guard_skipped';
         }
+      } else if (step.type === 'assert') {
+        // Terminal semantic-validation gate. Flush pending facts first (validators
+        // read the graph), resolve each arg ref to a UID, invoke the named TS
+        // validator, and ABORT the whole method (throw) on an invalid verdict.
+        // Unlike `guard:` (skips), a failed `assert:` is an error surfaced to the
+        // caller (Portal → HTTP 422) with the validator's message.
+        await flushFactBatch();
+
+        const assertArgUids = step.args.map((ref) => {
+          const value = this.resolveVarOrRef(ref, ctx.params, ctx, refs);
+          if (typeof value !== 'number') {
+            throw new Error(
+              `assert: arg ${ref} did not resolve to a numeric UID (got ${typeof value}: ${value})`,
+            );
+          }
+          return value;
+        });
+
+        const verdict = await this.runAssertValidator(
+          step.validator,
+          assertArgUids,
+          ctx,
+        );
+        if (!verdict.valid) {
+          throw new Error(
+            verdict.message ||
+              `assert: ${step.validator}(${step.args.join(', ')}) failed`,
+          );
+        }
       } else if (step.type === 'if') {
         // Flush any pending fact batch before evaluating condition
         await flushFactBatch();
@@ -1004,6 +1033,46 @@ export class MethodInterpreterService {
    *   - Checks scalar refs map: passes if ref exists
    *   - Checks queryResults map: passes if ref exists and array.length > 0
    */
+  /**
+   * Dispatch a named TS validator invoked from the DSL via `assert:`. Returns a
+   * verdict `{ valid, message? }`; the interpreter throws (aborts the method) on
+   * an invalid verdict. New validated-mutation methods register a case here.
+   */
+  private async runAssertValidator(
+    name: string,
+    argUids: number[],
+    ctx: MethodContext,
+  ): Promise<{ valid: boolean; message?: string }> {
+    switch (name) {
+      case 'reclassificationValid': {
+        const [individualUid, newKindUid] = argUids;
+        if (individualUid == null || newKindUid == null) {
+          throw new Error(
+            `assert: reclassificationValid expects (individual, newKind); got [${argUids.join(', ')}]`,
+          );
+        }
+        const result = await ctx.factService.validateReclassification(
+          individualUid,
+          newKindUid,
+          ctx.visibleCollections,
+        );
+        if (result.valid) return { valid: true };
+        const detail = result.violations
+          .map(
+            (v) =>
+              `${v.message ?? 'role not playable'} [fact ${v.factUid}, rel ${v.relTypeUid}]`,
+          )
+          .join('; ');
+        return {
+          valid: false,
+          message: `reclassify blocked: entity ${individualUid} cannot become kind ${newKindUid} — ${result.violations.length} relation(s) would break: ${detail}`,
+        };
+      }
+      default:
+        throw new Error(`Unknown assert validator: ${name}`);
+    }
+  }
+
   private evaluateGuard(
     step: DSLGuardStep,
     refs: Map<string, ResolvedRef>,

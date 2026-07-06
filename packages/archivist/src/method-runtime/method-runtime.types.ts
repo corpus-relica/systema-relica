@@ -128,6 +128,24 @@ export interface DSLGuardStep {
   condition: GuardCondition;
 }
 
+/**
+ * An assert step: terminal semantic-validation gate. Invokes a named TS validator
+ * (registered in the interpreter) with resolved UID args; if the validator returns
+ * an invalid verdict the whole method ABORTS with the validator's message — unlike
+ * `guard:` (which tests mere ref existence, and skips rather than errors).
+ *
+ * Syntax: `assert: validatorName($ref1, $ref2)`
+ * e.g.    `assert: reclassificationValid($self, $newKind)`
+ *
+ * This is the DSL→TS bridge for compatibility verdicts the DSL can't express
+ * (guards only test row presence). Reusable by any validated-mutation method.
+ */
+export interface DSLAssertStep {
+  type: 'assert';
+  validator: string; // named validator, e.g. 'reclassificationValid'
+  args: string[]; // ordered $ref arg names, e.g. ['$self', '$newKind']
+}
+
 /** Guard condition: 'exists' (ref is defined and truthy) or 'not_exists' (inverse). */
 export type GuardCondition =
   | { kind: 'exists'; ref: string }
@@ -272,6 +290,7 @@ export type DSLExecutableStep =
   | DSLDeprecateStep
   | DSLDeleteStep
   | DSLGuardStep
+  | DSLAssertStep
   | DSLIfStep
   | DSLForEachStep
   | DSLReturnStep
