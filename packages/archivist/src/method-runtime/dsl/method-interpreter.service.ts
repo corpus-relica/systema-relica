@@ -40,9 +40,19 @@ const PAIR_METADATA_KEYS: Record<
 /**
  * Known bracket metadata keys that expand to string values on the fact.
  * Each key maps to one or more fact columns that receive the resolved string.
+ *
+ * `lhName` overrides `lh_object_name` from a `$param` string — needed when a
+ * fact step must pair a $ref's UID with a DIFFERENT name than the entity's
+ * stored one. The canonical use is phrase-naming a kind (#872): a synonym
+ * (1981) / inverse-phrase (1986) fact is self-referential
+ * (`lh_object_uid = rh_object_uid = kind`) with the NEW phrase carried in
+ * `lh_object_name` and the forward/canonical phrase in `rh_object_name`.
+ * So `$self > 1986 > $self [lhName=$phrase]` writes the phrase into lh while
+ * $self's resolved name supplies the forward phrase in rh.
  */
 const STRING_METADATA_KEYS: Record<string, string[]> = {
   definition: ['partial_definition', 'full_definition'],
+  lhName: ['lh_object_name'],
 };
 
 /** Resolved reference: a uid + name pair. */
