@@ -229,7 +229,8 @@ export class MethodRegistry {
         kindUid,
         params: raw.params ?? [],
         description: raw.description,
-        definition: raw.dsl,
+        definition: raw.dsl ?? '',
+        native: raw.native,
         returns: raw.returns,
         entityUid: Number(row.lh_object_uid),
       };

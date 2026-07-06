@@ -10,6 +10,10 @@ import {
   QueryResultItem,
 } from '../method-runtime.types';
 import { parseMethodDSL } from './method-dsl-parser';
+import {
+  ASSERT_VALIDATORS,
+  type AssertVerdict,
+} from '../native/native-registry';
 import { QueryService } from '../../query/query.service';
 import { GellishParser } from '../../query/GellishParser2';
 import { flattenToAtoms } from '../../query/gel-parser-result-handler';
@@ -1042,35 +1046,12 @@ export class MethodInterpreterService {
     name: string,
     argUids: number[],
     ctx: MethodContext,
-  ): Promise<{ valid: boolean; message?: string }> {
-    switch (name) {
-      case 'reclassificationValid': {
-        const [individualUid, newKindUid] = argUids;
-        if (individualUid == null || newKindUid == null) {
-          throw new Error(
-            `assert: reclassificationValid expects (individual, newKind); got [${argUids.join(', ')}]`,
-          );
-        }
-        const result = await ctx.factService.validateReclassification(
-          individualUid,
-          newKindUid,
-          ctx.visibleCollections,
-        );
-        if (result.valid) return { valid: true };
-        const detail = result.violations
-          .map(
-            (v) =>
-              `${v.message ?? 'role not playable'} [fact ${v.factUid}, rel ${v.relTypeUid}]`,
-          )
-          .join('; ');
-        return {
-          valid: false,
-          message: `reclassify blocked: entity ${individualUid} cannot become kind ${newKindUid} — ${result.violations.length} relation(s) would break: ${detail}`,
-        };
-      }
-      default:
-        throw new Error(`Unknown assert validator: ${name}`);
+  ): Promise<AssertVerdict> {
+    const validator = ASSERT_VALIDATORS[name];
+    if (!validator) {
+      throw new Error(`Unknown assert validator: ${name}`);
     }
+    return validator(ctx, argUids);
   }
 
   private evaluateGuard(

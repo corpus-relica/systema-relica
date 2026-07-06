@@ -694,6 +694,45 @@ export class GellishBaseService {
     role1: { uid: number; name: string; definedOn: number } | null;
     role2: { uid: number; name: string; definedOn: number } | null;
   }> => {
+    const { role1Fact, role2Fact } =
+      await this.getEffectiveRequiredRoleFacts(relationUID);
+
+    return {
+      role1: role1Fact
+        ? {
+            uid: role1Fact.rh_object_uid,
+            name: role1Fact.rh_object_name,
+            definedOn: role1Fact.lh_object_uid,
+          }
+        : null,
+      role2: role2Fact
+        ? {
+            uid: role2Fact.rh_object_uid,
+            name: role2Fact.rh_object_name,
+            definedOn: role2Fact.lh_object_uid,
+          }
+        : null,
+    };
+  };
+
+  /**
+   * The shared closest-first walk behind #841's getRequiredRoles — returns the
+   * EFFECTIVE required-role FACT ROWS (raw, incl. fact_uid) for role-1 (4731)
+   * and role-2 (4733), resolved INDEPENDENTLY up the 1146 hierarchy (closest
+   * ancestor that declares each wins; either may sit on a different ancestor or
+   * on the relation itself).
+   *
+   * Extracted so two consumers can map it to their own shape without either
+   * touching the other's contract (#871):
+   *   - getRequiredRoles (#841) → { uid, name, definedOn } (clarity2 relation panel)
+   *   - the `getRequiredRoles` NATIVE envelope method → fact-uid graph currency
+   *     (the fact carries role kind = rh, defining ancestor = lh, slot = rel).
+   * The row's lh_object_uid IS the ancestor that declared the role (the query
+   * filters on it), so definedOn == role*Fact.lh_object_uid.
+   */
+  getEffectiveRequiredRoleFacts = async (
+    relationUID: number,
+  ): Promise<{ role1Fact: any | null; role2Fact: any | null }> => {
     const specH = await this._getSpecializationHierarchyInternal(relationUID);
 
     const query = `
@@ -702,37 +741,25 @@ export class GellishBaseService {
       AND rel_type_uid = $2
     `;
 
-    let role1: { uid: number; name: string; definedOn: number } | null = null;
-    let role2: { uid: number; name: string; definedOn: number } | null = null;
+    let role1Fact: any | null = null;
+    let role2Fact: any | null = null;
 
     for (const fact of specH.facts) {
-      if (role1 && role2) break;
+      if (role1Fact && role2Fact) break;
       const ancestorUid = fact.lh_object_uid;
 
-      if (!role1) {
+      if (!role1Fact) {
         const r1 = await this.graphService.execQuery(query, [ancestorUid, 4731]);
-        if (r1.length > 0) {
-          role1 = {
-            uid: r1[0].rh_object_uid,
-            name: r1[0].rh_object_name,
-            definedOn: ancestorUid,
-          };
-        }
+        if (r1.length > 0) role1Fact = r1[0];
       }
 
-      if (!role2) {
+      if (!role2Fact) {
         const r2 = await this.graphService.execQuery(query, [ancestorUid, 4733]);
-        if (r2.length > 0) {
-          role2 = {
-            uid: r2[0].rh_object_uid,
-            name: r2[0].rh_object_name,
-            definedOn: ancestorUid,
-          };
-        }
+        if (r2.length > 0) role2Fact = r2[0];
       }
     }
 
-    return { role1, role2 };
+    return { role1Fact, role2Fact };
   };
 
   getPossibleRolePlayers = async (roleUID: number) => {

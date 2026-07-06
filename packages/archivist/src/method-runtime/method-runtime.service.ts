@@ -1,8 +1,9 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { type MethodInfo } from '@relica/websocket-contracts';
 import { MethodRegistry } from './method-registry';
-import { MethodContext } from './method-runtime.types';
+import { MethodContext, MethodResult } from './method-runtime.types';
 import { MethodInterpreterService } from './dsl';
+import { NATIVE_READERS } from './native/native-registry';
 import { FactService } from '../fact/fact.service';
 import { GellishBaseService } from '../gellish-base/gellish-base.service';
 import { CacheService } from '../cache/cache.service';
@@ -140,7 +141,24 @@ export class MethodRuntimeService {
             ),
         };
 
-        const result = await this.interpreter.execute(method.definition, ctx);
+        let result: MethodResult;
+        if (method.native) {
+          // NATIVE (TS-backed) method (#871): call the registered reader instead
+          // of the DSL interpreter. It returns a returnMap in graph currency
+          // (UID / fact-UID refs), which flows through the SAME resolution layer
+          // below — so its hydrated output is indistinguishable from a DSL
+          // method's by construction.
+          const reader = NATIVE_READERS[method.native];
+          if (!reader) {
+            throw new Error(
+              `Method "${methodName}" is native (${method.native}) but no reader is registered in NATIVE_READERS`,
+            );
+          }
+          const returnMap = await reader(ctx);
+          result = { returnMap };
+        } else {
+          result = await this.interpreter.execute(method.definition, ctx);
+        }
         return this.resolutionService.resolve(result, visibleCollections);
       }
     }

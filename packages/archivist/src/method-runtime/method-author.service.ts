@@ -4,6 +4,7 @@ import { FactService } from '../fact/fact.service';
 import { UIDService } from '../uid/uid.service';
 import { GraphServicePg } from '../graph/graph.service.pg';
 import { parseMethodDSL, extractInvokeTargets } from './dsl';
+import { NATIVE_READERS } from './native/native-registry';
 import {
   INSTANCE_METHOD_WIRING_REL_UID,
   STATIC_METHOD_WIRING_REL_UID,
@@ -74,6 +75,68 @@ export class MethodAuthorService {
     );
 
     return { methodEntityUid, name, kindUid, ...(warnings.length > 0 && { warnings }) };
+  }
+
+  /**
+   * Author a NATIVE (TS-backed) method (#871). Same graph-data storage as
+   * defineMethod (1225 classification + 2069/1727 wiring), but the
+   * full_definition carries `{ native }` (the NATIVE_READERS key) instead of
+   * `{ dsl }`, and there is no DSL to parse / invoke-target to validate. At
+   * dispatch, MethodRuntimeService calls the registered reader; its returnMap
+   * flows through the shared resolution layer (graph currency).
+   */
+  async defineNativeMethod(
+    name: string,
+    kindUid: number,
+    params: ParamDef[],
+    nativeName: string,
+    returns?: MethodReturnEntry[],
+    description?: string,
+    isStatic?: boolean,
+  ): Promise<{ methodEntityUid: number; name: string; kindUid: number }> {
+    if (!NATIVE_READERS[nativeName]) {
+      throw new Error(
+        `Cannot define native method '${name}': no reader '${nativeName}' registered in NATIVE_READERS`,
+      );
+    }
+
+    const defKindUid = await this.registry.resolveMethodDefKindUid();
+    const [methodEntityUid] = this.uidService.reserveEntityUID(1);
+
+    const fullDefinition = JSON.stringify({
+      params,
+      returns,
+      native: nativeName,
+      description,
+    });
+    const wiringRelUid = isStatic
+      ? STATIC_METHOD_WIRING_REL_UID
+      : INSTANCE_METHOD_WIRING_REL_UID;
+
+    const facts = [
+      {
+        lh_object_uid: methodEntityUid,
+        lh_object_name: name,
+        rel_type_uid: 1225,
+        rh_object_uid: defKindUid,
+        rh_object_name: 'Relica method definition',
+        full_definition: fullDefinition,
+      },
+      {
+        lh_object_uid: kindUid,
+        rel_type_uid: wiringRelUid,
+        rh_object_uid: methodEntityUid,
+        rh_object_name: name,
+      },
+    ];
+
+    await this.factService.submitBinaryFacts(facts);
+
+    this.logger.log(
+      `Defined native method '${name}' (entity ${methodEntityUid}, reader '${nativeName}') on kind ${kindUid}`,
+    );
+
+    return { methodEntityUid, name, kindUid };
   }
 
   async updateDefinition(

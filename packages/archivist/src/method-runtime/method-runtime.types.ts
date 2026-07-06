@@ -64,7 +64,15 @@ export interface MethodDefinition {
   kindUid: number;
   params: ParamDef[];
   description?: string;
+  /** DSL body for DSL-authored methods. Empty string for native methods. */
   definition: string;
+  /**
+   * For NATIVE (TS-backed) methods (#871): the stable key into NATIVE_READERS.
+   * Present iff the method's `full_definition` carries `{ native }` instead of
+   * `{ dsl }`. When set, dispatch calls the registered TS reader instead of the
+   * DSL interpreter; its returnMap flows through the SAME resolution layer.
+   */
+  native?: string;
   returns?: MethodReturnEntry[];
   entityUid?: number;
 }
