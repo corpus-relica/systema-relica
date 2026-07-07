@@ -142,16 +142,19 @@ describe('Collection scoping — unguarded WS handler methods (#629)', () => {
       expect(result).toBe('anything');
     });
 
-    // Quintessential type resolution, including 'state' (#826).
+    // Quintessential type resolution, including 'state' (#826) and 'information' (#866).
     // Real hierarchy: occurrence (193671) ⊂ state (790123) ⊂ relation (2850),
-    // and role (160170) ⊂ aspect (790229). allDescendantsOf returns descendants
-    // (excluding the root itself), so an occurrence is also in the state and
-    // relation descendant sets; a state is also in the relation set; a role is
-    // also in the aspect set. The if/else ordering must peel most-specific first.
+    // and role (160170) ⊂ aspect (790229), and information (970002) ⊂ aspect (790229).
+    // allDescendantsOf returns descendants (excluding the root itself), so an
+    // occurrence is also in the state and relation descendant sets; a state is also
+    // in the relation set; a role AND an information entity are also in the aspect
+    // set. The if/else ordering must peel most-specific first (role & information
+    // before aspect, or they collapse to 'aspect').
     describe('quintessential category resolution (#826)', () => {
       const ROOTS = {
         physicalObject: 730044,
         role: 160170,
+        information: 970002,
         aspect: 790229,
         occurrence: 193671,
         state: 790123,
@@ -197,7 +200,15 @@ describe('Collection scoping — unguarded WS handler methods (#629)', () => {
         expect(await gellishBaseService.getCategory(9000, [500001])).toBe('role');
       });
 
-      it("returns 'aspect' for a plain aspect entity (aspect only)", async () => {
+      it("returns 'information' for an information entity (also under aspect) (#866)", async () => {
+        // e.g. a document (490211): chain passes through information (970002) ⊂ aspect.
+        mockDescendants(9200, [ROOTS.information, ROOTS.aspect]);
+        expect(await gellishBaseService.getCategory(9200, [500001])).toBe('information');
+      });
+
+      it("returns 'aspect' for a plain aspect entity (aspect only) — information branch must not over-capture (#866)", async () => {
+        // A genuine non-information aspect (e.g. a priority / review-status instance)
+        // is under aspect but NOT under information → still 'aspect'.
         mockDescendants(9500, [ROOTS.aspect]);
         expect(await gellishBaseService.getCategory(9500, [500001])).toBe('aspect');
       });
@@ -226,6 +237,13 @@ describe('Collection scoping — unguarded WS handler methods (#629)', () => {
       it("returns 'aspect' for the aspect root itself (#828)", async () => {
         mockDescendants(ROOTS.aspect, []);
         expect(await gellishBaseService.getCategory(ROOTS.aspect, [500001])).toBe('aspect');
+      });
+
+      it("returns 'information' for the information root itself (#866, self-inclusive arm)", async () => {
+        // allDescendantsOf(970002) excludes 970002 itself; the explicit uid === root
+        // arm must still resolve the information root to 'information', not 'aspect'.
+        mockDescendants(ROOTS.information, []);
+        expect(await gellishBaseService.getCategory(ROOTS.information, [500001])).toBe('information');
       });
 
       it("returns 'occurrence' for the occurrence root itself (#828)", async () => {

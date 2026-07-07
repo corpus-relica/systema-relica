@@ -40,6 +40,7 @@ export const ENTITY_CATEGORIES = {
   PHYSICAL_OBJECT: "physical object",
   ASPECT: "aspect",
   ROLE: "role",
+  INFORMATION: "information",
   RELATION: "relation",
   OCCURRENCE: "occurrence",
   STATE: "state",

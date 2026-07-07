@@ -7,6 +7,7 @@ import {
   Hub as RelationIcon,
   Event as OccurrenceIcon,
   Settings as StateIcon,
+  Article as InformationIcon,
   Help as AnythingIcon,
 } from '@mui/icons-material';
 import { EntityBadgeProps } from './types';
@@ -20,6 +21,7 @@ const categoryIcons = {
   'relation': RelationIcon,
   'occurrence': OccurrenceIcon,
   'state': StateIcon,
+  'information': InformationIcon,
   'anything': AnythingIcon,
 } as const;
 

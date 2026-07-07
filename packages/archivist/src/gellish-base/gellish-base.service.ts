@@ -3,6 +3,7 @@ import {
   PHYSICAL_OBJECT_UID,
   ROLE_UID,
   ASPECT_UID,
+  INFORMATION_UID,
   RELATION_UID,
   STATE_UID,
 } from '../bootstrapping';
@@ -382,6 +383,8 @@ export class GellishBaseService {
     const physicalObjectSubtypes =
       await this.cacheService.allDescendantsOf(PHYSICAL_OBJECT_UID);
     const roleSubtypes = await this.cacheService.allDescendantsOf(ROLE_UID);
+    const informationSubtypes =
+      await this.cacheService.allDescendantsOf(INFORMATION_UID);
     const aspectSubtypes = await this.cacheService.allDescendantsOf(ASPECT_UID);
     const relationSubtypes =
       await this.cacheService.allDescendantsOf(RELATION_UID);
@@ -402,10 +405,16 @@ export class GellishBaseService {
     // is also a state-descendant and a state is also a relation-descendant.
     // Checking occurrence before state before relation peels each off correctly:
     // occurrences → 'occurrence', states → 'state', other relations → 'relation'.
+    // Likewise role (160170) AND information (970002) are both ⊂ aspect (790229),
+    // so both must be checked BEFORE aspect or they collapse to 'aspect'. Role and
+    // information cones are disjoint (neither contains the other), so their relative
+    // order is irrelevant (#866).
     if (isUnderRoot(PHYSICAL_OBJECT_UID, physicalObjectSubtypes)) {
       return 'physical object';
     } else if (isUnderRoot(ROLE_UID, roleSubtypes)) {
       return 'role';
+    } else if (isUnderRoot(INFORMATION_UID, informationSubtypes)) {
+      return 'information';
     } else if (isUnderRoot(ASPECT_UID, aspectSubtypes)) {
       return 'aspect';
     } else if (isUnderRoot(OCCURRENCE_UID, occurrenceSubtypes)) {

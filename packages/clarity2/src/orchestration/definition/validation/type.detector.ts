@@ -44,6 +44,11 @@ export class TypeDetector {
       case ENTITY_CATEGORIES.ASPECT:
         domain = "aspect";
         break;
+      case ENTITY_CATEGORIES.INFORMATION:
+        // #866: information is detected as its own category. No dedicated domain
+        // handler yet (#885) — model reads borrow the aspect reader (see model.reader).
+        domain = "information";
+        break;
       case ENTITY_CATEGORIES.ROLE:
         domain = "role";
         break;

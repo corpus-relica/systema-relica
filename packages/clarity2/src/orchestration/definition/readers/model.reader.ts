@@ -97,6 +97,11 @@ export class ModelReader {
           visibleCollections,
         );
       case ENTITY_CATEGORIES.ASPECT:
+      // #866 stopgap: information (970002) ⊂ aspect and has no dedicated reader
+      // yet (tracked in #885), so borrow the aspect reader for its model shape.
+      // Consequence: the returned model still reports category "aspect" until #885
+      // adds a dedicated information reader that returns category "information".
+      case ENTITY_CATEGORIES.INFORMATION:
         return await this.aspectReader.retrieveKindOfAspectModel(
           uid,
           visibleCollections,
@@ -149,6 +154,10 @@ export class ModelReader {
         );
         break;
       case ENTITY_CATEGORIES.ASPECT:
+      // #866 stopgap: information (970002) ⊂ aspect, no dedicated reader yet (#885).
+      // Borrow the aspect reader for shape; the model still reports category "aspect"
+      // until #885 adds a dedicated information reader returning category "information".
+      case ENTITY_CATEGORIES.INFORMATION:
         model = await this.aspectIndividualReader.retrieveIndividualAspectModel(
           uid,
           visibleCollections,

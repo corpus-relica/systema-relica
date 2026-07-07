@@ -14,6 +14,7 @@ export const ENTITY_COLORS = {
   relation: '#c7703f',
   occurrence: '#7fa44a',
   state: '#607D8B',
+  information: '#4a86c5',
   anything: '#795548',
 } as const;
 
