@@ -633,6 +633,29 @@ $tail > 1225 > $tail
       ).toThrow('wildcards on both sides');
     });
 
+    it('should parse a trailing [lhName=$param] filter (#892)', () => {
+      const result = parseMethodDSL(`
+        let $existing = query: $self > 1981 > $self [lhName=$phrase]
+        deprecate: $existing
+      `);
+
+      const binding = result.bindings[0] as DSLQueryBinding;
+      expect(binding.type).toBe('query');
+      expect(binding.pattern.lh).toBe('$self');
+      expect(binding.pattern.relUid).toBe(1981);
+      expect(binding.pattern.rh).toBe('$self');
+      expect(binding.lhNameFilter).toBe('$phrase');
+    });
+
+    it('should leave lhNameFilter unset when no bracket filter is present', () => {
+      const result = parseMethodDSL(`
+        let $x = query: $a > 1225 > *
+        deprecate: $x
+      `);
+      const binding = result.bindings[0] as DSLQueryBinding;
+      expect(binding.lhNameFilter).toBeUndefined();
+    });
+
     it('should parse query when both sides are refs', () => {
       const result = parseMethodDSL(`
         let $x = query: $a > 1225 > $b
@@ -1982,6 +2005,49 @@ return
       expect(result.bindings[1].type).toBe('query');
       expect(result.bindings[2].type).toBe('gelQuery');
       expect(result.steps).toHaveLength(1);
+    });
+  });
+
+  describe('assert steps (#868/#892)', () => {
+    it('should parse a top-level assert step', () => {
+      const result = parseMethodDSL(
+        [
+          'let $self = $entityUid.$entityName',
+          'assert: reclassificationValid($self, $newKind)',
+          'deprecate: $dummy',
+        ].join('\n'),
+      );
+
+      const step = result.steps[0] as any;
+      expect(step.type).toBe('assert');
+      expect(step.validator).toBe('reclassificationValid');
+      expect(step.args).toEqual(['$self', '$newKind']);
+    });
+
+    it('should reject assert inside an if body with a clear error (#892)', () => {
+      expect(() =>
+        parseMethodDSL(
+          [
+            'let $x = query: $self > 1225 > *',
+            'if: $x exists',
+            '  assert: reclassificationValid($self, $newKind)',
+          ].join('\n'),
+        ),
+      ).toThrow(/assert: is only supported at the top level \(not inside if\)/);
+    });
+
+    it('should reject assert inside a for_each body with a clear error (#892)', () => {
+      expect(() =>
+        parseMethodDSL(
+          [
+            'let [$facts, $entities] = query: $self > 1225 > *',
+            'for_each $f, $e in $facts, $entities:',
+            '  assert: reclassificationValid($e, $newKind)',
+          ].join('\n'),
+        ),
+      ).toThrow(
+        /assert: is only supported at the top level \(not inside for_each\)/,
+      );
     });
   });
 });

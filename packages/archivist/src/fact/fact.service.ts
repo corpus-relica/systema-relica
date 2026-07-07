@@ -1095,6 +1095,20 @@ export class FactService {
     }>;
   }> => {
     const EXCLUDED_REL_TYPES = new Set([1146, 1225, 1726]);
+
+    // Fail CLOSED on a cold relation cone: getAllRelatedFacts keeps only facts
+    // whose rel_type_uid is in allDescendantsOf(2850), so an empty cone would
+    // silently hide every participation fact and wave the reclassification
+    // through unchecked — the opposite of this method's guarantee (#892).
+    const relationCone = await this.cacheService.allDescendantsOf(2850);
+    if (!relationCone || relationCone.length === 0) {
+      throw new Error(
+        'reclassification validation unavailable: the relation cone cache ' +
+          '(allDescendantsOf 2850) is empty, so participation facts cannot be ' +
+          'enumerated — rebuild the Redis cone cache and retry',
+      );
+    }
+
     const facts = await this.getAllRelatedFacts(
       individualUid,
       visibleCollections,

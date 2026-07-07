@@ -101,14 +101,22 @@ describe('Kind phrase-authoring — E2E (#872)', () => {
     return kindUid;
   };
 
+  // Duplicate-guarded (#892): the fact's identity is the phrase in
+  // lh_object_name, so the guard needs the query-side [lhName=$phrase] filter
+  // — a bare `$self > rel > $self` not_exists guard would wrongly block a
+  // second, DIFFERENT phrase. Same phrase → no-op; new phrase → written.
   const ADD_INVERSE_PHRASE_DSL = [
     'let $self = $entityUid.$entityName',
-    `$self > ${INVERSE_PHRASE_REL} > $self [lhName=$phrase]`,
+    `let $existing = query: $self > ${INVERSE_PHRASE_REL} > $self [lhName=$phrase]`,
+    'if: $existing not_exists',
+    `  $self > ${INVERSE_PHRASE_REL} > $self [lhName=$phrase]`,
   ].join('\n');
 
   const ADD_SYNONYM_DSL = [
     'let $self = $entityUid.$entityName',
-    `$self > ${SYNONYM_REL} > $self [lhName=$phrase]`,
+    `let $existing = query: $self > ${SYNONYM_REL} > $self [lhName=$phrase]`,
+    'if: $existing not_exists',
+    `  $self > ${SYNONYM_REL} > $self [lhName=$phrase]`,
   ].join('\n');
 
   const PHRASE_PARAM = [
@@ -440,6 +448,55 @@ describe('Kind phrase-authoring — E2E (#872)', () => {
     await expect(
       invoke(poP, 'addInversePhrase', { phrase: uniqueName('nope') }),
     ).rejects.toThrow(/No method "addInversePhrase"/);
+  }, 20000);
+
+  // ---- duplicate-safety (#892): [lhName=$phrase] query filter guard ----
+
+  it('addInversePhrase is duplicate-safe: same phrase no-ops, different phrase still writes', async () => {
+    if (!servicesReady) return;
+    const phrase = uniqueName('dup-inverse of');
+    const first = await invoke(relR, 'addInversePhrase', { phrase });
+    expect(first.createdFacts).toHaveLength(1);
+
+    // Same phrase again → guard matches by lh_object_name → no duplicate
+    const again = await invoke(relR, 'addInversePhrase', { phrase });
+    expect(again.createdFacts ?? []).toHaveLength(0);
+    const rows = await pgPool.query(
+      `SELECT fact_uid FROM facts
+       WHERE lh_object_uid = $1 AND rh_object_uid = $1
+         AND rel_type_uid = $2 AND lh_object_name = $3`,
+      [relR, INVERSE_PHRASE_REL, phrase],
+    );
+    expect(rows.rows).toHaveLength(1);
+
+    // A DIFFERENT phrase is NOT blocked (the guard filters on the phrase,
+    // not on mere existence of any 1986 fact)
+    const other = await invoke(relR, 'addInversePhrase', {
+      phrase: uniqueName('other-inverse of'),
+    });
+    expect(other.createdFacts).toHaveLength(1);
+  }, 20000);
+
+  it('addSynonym is duplicate-safe: same phrase no-ops, different phrase still writes', async () => {
+    if (!servicesReady) return;
+    const phrase = uniqueName('dup-synonym');
+    const first = await invoke(poP, 'addSynonym', { phrase });
+    expect(first.createdFacts).toHaveLength(1);
+
+    const again = await invoke(poP, 'addSynonym', { phrase });
+    expect(again.createdFacts ?? []).toHaveLength(0);
+    const rows = await pgPool.query(
+      `SELECT fact_uid FROM facts
+       WHERE lh_object_uid = $1 AND rh_object_uid = $1
+         AND rel_type_uid = $2 AND lh_object_name = $3`,
+      [poP, SYNONYM_REL, phrase],
+    );
+    expect(rows.rows).toHaveLength(1);
+
+    const other = await invoke(poP, 'addSynonym', {
+      phrase: uniqueName('other-synonym'),
+    });
+    expect(other.createdFacts).toHaveLength(1);
   }, 20000);
 
   // ---- read-back through the canonical readers ----

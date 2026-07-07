@@ -366,7 +366,18 @@ function parseQueryBinding(
   expr: string,
   line: string,
 ): DSLQueryBinding {
-  const body = expr.slice('query:'.length).trim();
+  let body = expr.slice('query:'.length).trim();
+
+  // Optional trailing string filter: [lhName=$param] (#892). Mirrors the
+  // write-side STRING_METADATA_KEYS lhName override (#872) on the read side —
+  // filters matched facts by lh_object_name so name-identified facts (the
+  // self-referential 1981/1986 phrase shape) can be duplicate-guarded.
+  let lhNameFilter: string | undefined;
+  const filterMatch = body.match(/\s*\[\s*lhName\s*=\s*(\$\w+)\s*\]\s*$/);
+  if (filterMatch) {
+    lhNameFilter = filterMatch[1];
+    body = body.slice(0, filterMatch.index).trim();
+  }
 
   const parts = body.split('>').map((s) => s.trim());
   if (parts.length !== 3) {
@@ -405,6 +416,7 @@ function parseQueryBinding(
     type: 'query',
     name,
     pattern: { lh, relUid, rh },
+    ...(lhNameFilter ? { lhNameFilter } : {}),
   };
 }
 
@@ -482,6 +494,13 @@ function parseForEachBlock(
     }
 
     // Parse as an executable step
+    if (bodyLine.startsWith('assert:')) {
+      // Not wired into nested execution — without this check the line would
+      // silently misparse as a fact step (#892).
+      throw new Error(
+        `assert: is only supported at the top level (not inside for_each): ${bodyLine}`,
+      );
+    }
     if (bodyLine.startsWith('deprecate:')) {
       bodySteps.push(parseDeprecateStep(bodyLine));
     } else if (bodyLine.startsWith('delete:')) {
@@ -589,6 +608,13 @@ function parseIfBlock(
     }
     if (bodyLine.startsWith('for_each ')) {
       throw new Error(`for_each inside if body is not supported: ${bodyLine}`);
+    }
+    if (bodyLine.startsWith('assert:')) {
+      // Not wired into nested execution — without this check the line would
+      // silently misparse as a fact step (#892).
+      throw new Error(
+        `assert: is only supported at the top level (not inside if): ${bodyLine}`,
+      );
     }
 
     if (bodyLine.startsWith('deprecate:')) {

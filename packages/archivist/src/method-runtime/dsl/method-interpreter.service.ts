@@ -853,6 +853,7 @@ export class MethodInterpreterService {
       type: 'query';
       name: string;
       pattern: { lh: string; relUid: number | string; rh: string };
+      lhNameFilter?: string;
     },
     ctx: MethodContext,
     refs: Map<string, ResolvedRef>,
@@ -912,7 +913,25 @@ export class MethodInterpreterService {
 
     const { facts } = await this.queryService.execute(gelString, filterOptions);
 
-    return this.mapGelFactsToQueryResults(gelString, facts);
+    // Post-query lh_object_name filter (#892): keep only facts whose lh name
+    // equals the resolved [lhName=$param] string. Applied on the RAW facts —
+    // the mapped items carry the variable-side name, which for a fixed-both-
+    // sides pattern (e.g. `$self > 1981 > $self`) is NOT the phrase slot.
+    let filteredFacts = facts;
+    if (binding.lhNameFilter) {
+      const filterValue = this.resolveVar(binding.lhNameFilter, params, ctx);
+      if (typeof filterValue !== 'string' || filterValue.length === 0) {
+        throw new Error(
+          `lhName filter ${binding.lhNameFilter} in query [${binding.name}] ` +
+            `must resolve to a non-empty string, got ${typeof filterValue}: ${filterValue}`,
+        );
+      }
+      filteredFacts = facts.filter(
+        (f: any) => f.lh_object_name === filterValue,
+      );
+    }
+
+    return this.mapGelFactsToQueryResults(gelString, filteredFacts);
   }
 
   /**

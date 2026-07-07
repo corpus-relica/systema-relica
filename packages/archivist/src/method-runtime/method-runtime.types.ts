@@ -194,6 +194,15 @@ export interface DSLQueryBinding {
    * When absent, the query uses the legacy opaque form (`let $name = query: ...`).
    */
   destructuredNames?: [string, string];
+  /**
+   * Post-query string filter on the matched facts' lh_object_name (#892).
+   * Holds the `$param` token from `[lhName=$param]` bracket metadata; the
+   * interpreter resolves it against ctx.params and keeps only facts whose
+   * lh_object_name equals the resolved string. Needed because a fact whose
+   * identity lives in a NAME slot (the self-referential 1981/1986 phrase
+   * shape, #872) has no UID handle a plain `not_exists` guard could test.
+   */
+  lhNameFilter?: string;
 }
 
 /** A GEL-routed query binding: multi-line GEL block dispatched through the GEL pipeline. */

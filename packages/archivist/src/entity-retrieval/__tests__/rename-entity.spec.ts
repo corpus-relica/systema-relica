@@ -96,6 +96,31 @@ describe('EntityRetrievalService.renameEntity (#833)', () => {
     }
   });
 
+  it('preserves authored phrases: the lh-name pass excludes self-referential 1981/1986 rows (#892)', async () => {
+    buildClient();
+
+    await service.renameEntity(42, 'new name');
+
+    // The lh_object_name UPDATE must skip synonym/inverse-phrase facts — the
+    // self-referential 1981/1986 shape (#872) stores the AUTHORED phrase in
+    // lh_object_name, which is not the entity's name and must survive rename.
+    const lhUpdate = updateQueries().find((q) =>
+      q.sql.includes('SET lh_object_name ='),
+    );
+    expect(lhUpdate).toBeDefined();
+    expect(lhUpdate!.sql).toMatch(
+      /AND NOT \(rel_type_uid IN \(1981, 1986\) AND lh_object_uid = rh_object_uid\)/,
+    );
+
+    // Every OTHER name-column UPDATE is unconditional — in particular the
+    // rh pair still refreshes rh_object_name on those same phrase rows (the
+    // canonical-name slot), keeping the phrase fact's canonical side current.
+    for (const q of updateQueries()) {
+      if (q === lhUpdate) continue;
+      expect(q.sql).not.toMatch(/1981/);
+    }
+  });
+
   it('rolls back and reports failure on a mid-transaction error (no cache clear)', async () => {
     buildClient((sql) => {
       if (/^\s*UPDATE/i.test(sql)) {

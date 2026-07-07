@@ -194,8 +194,21 @@ export class EntityRetrievalService {
 
     // Hardcoded whitelist of (name column, paired UID column) pairs — NOT user
     // input, so the identifier interpolation below is injection-safe.
-    const renameTargets: Array<{ nameCol: string; uidCol: string }> = [
-      { nameCol: 'lh_object_name', uidCol: 'lh_object_uid' },
+    const renameTargets: Array<{
+      nameCol: string;
+      uidCol: string;
+      extraWhere?: string;
+    }> = [
+      {
+        nameCol: 'lh_object_name',
+        uidCol: 'lh_object_uid',
+        // Self-referential 1981/1986 facts carry an AUTHORED phrase (synonym /
+        // inverse phrase, #872) in lh_object_name — the phrase is not the
+        // entity's name and must survive a rename. rh_object_name on those
+        // same rows IS the canonical name and is updated by the rh pair.
+        extraWhere:
+          'AND NOT (rel_type_uid IN (1981, 1986) AND lh_object_uid = rh_object_uid)',
+      },
       { nameCol: 'rh_object_name', uidCol: 'rh_object_uid' },
       { nameCol: 'rel_type_name', uidCol: 'rel_type_uid' },
       { nameCol: 'lh_role_name', uidCol: 'lh_role_uid' },
@@ -212,11 +225,11 @@ export class EntityRetrievalService {
       await client.query('BEGIN');
 
       let updatedRowCount = 0;
-      for (const { nameCol, uidCol } of renameTargets) {
+      for (const { nameCol, uidCol, extraWhere } of renameTargets) {
         const res = await client.query(
           `UPDATE facts
              SET ${nameCol} = $2, updated_at = CURRENT_TIMESTAMP
-           WHERE ${uidCol} = $1`,
+           WHERE ${uidCol} = $1 ${extraWhere ?? ''}`,
           [entityUid, newName],
         );
         updatedRowCount += res.rowCount || 0;

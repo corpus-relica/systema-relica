@@ -469,4 +469,99 @@ describe('reclassify(newKindUid) — E2E (#868)', () => {
     expect(classRows.rows).toHaveLength(1);
     expect(Number(classRows.rows[0].rh_object_uid)).toBe(kindA);
   }, 20000);
+
+  // ---------------------------------------------------------------------------
+  // #892 — delta-check core branch: pre-existing invalid facts never block, and
+  // never appear as violations; only swap-CAUSED breaks are reported.
+  // ---------------------------------------------------------------------------
+  it('delta-check ignores pre-existing invalid facts — only swap-caused breaks are violations', async () => {
+    if (!servicesReady) return;
+
+    // relS requires roleX for BOTH roles, and NO fixture kind can play roleX —
+    // so `ind > relS > other` is invalid under kindA already (pre-existing bad
+    // data) and stays invalid under every target kind.
+    const roleXName = uniqueName('roleX');
+    const roleX = await createKind(ROLE_ROOT_UID, 'role', roleXName);
+    const relSName = uniqueName('relS');
+    const relS = await createKind(RELATION_ROOT_UID, 'relation', relSName);
+    await insertFact(relS, relSName, REQ_ROLE1, 'requires role-1 as a', roleX, roleXName);
+    await insertFact(relS, relSName, REQ_ROLE2, 'requires role-2 as a', roleX, roleXName);
+    const roleLineage = await cacheService.lineageOf(ROLE_ROOT_UID);
+    const relLineage = await cacheService.lineageOf(RELATION_ROOT_UID);
+    await cacheService.addToEntityLineageCache(roleX, [roleX, ...roleLineage]);
+    await cacheService.addToEntityLineageCache(relS, [relS, ...relLineage]);
+    await cacheService.addDescendantTo(RELATION_ROOT_UID, relS);
+
+    const ind = await freshParticipant('indDelta'); // valid: ind > relR > other
+    await insertFact(ind, uniqueName('indDelta'), relS, relSName, otherUid, uniqueName('other'));
+
+    // Incompatible target: ONLY the relR fact is a violation — the relS fact
+    // was invalid before the swap, so the delta-check skips it.
+    const verdictB = await factService.validateReclassification(ind, kindB, [
+      collectionUid,
+    ]);
+    expect(verdictB.valid).toBe(false);
+    expect(verdictB.violations.map((v) => v.relTypeUid)).toEqual([relR]);
+
+    // Compatible target: zero violations — pre-existing bad data never blocks.
+    const verdictA2 = await factService.validateReclassification(ind, kindA2, [
+      collectionUid,
+    ]);
+    expect(verdictA2.valid).toBe(true);
+    expect(verdictA2.violations).toHaveLength(0);
+
+    // End-to-end: the reclassify succeeds despite the invalid lateral fact.
+    const result = await invoke(ind, 'reclassify', { newKindUid: kindA2 });
+    expect(result.createdFacts).toHaveLength(1);
+  }, 30000);
+
+  // ---------------------------------------------------------------------------
+  // #892 — RH-side coverage: the kindOverride must also apply when the
+  // individual is the RH object of a participation fact (plays role-2).
+  // ---------------------------------------------------------------------------
+  it('rejects a role-breaking reclassify when the individual is on the RH side', async () => {
+    if (!servicesReady) return;
+
+    const indName = uniqueName('indRh');
+    const ind = await createIndividual(kindA, uniqueName('KindA'), indName);
+    await cacheService.addToEntityLineageCache(ind, [
+      kindA,
+      ...(await cacheService.lineageOf(PHYSICAL_OBJECT_UID)),
+    ]);
+    // participation with ind on the RH: other > relR > ind (ind plays role-2)
+    await insertFact(otherUid, uniqueName('other'), relR, relRName, ind, indName);
+
+    // kindB can't play role2 → rejected even though ind is the RH object
+    await expect(invoke(ind, 'reclassify', { newKindUid: kindB })).rejects.toThrow(
+      /reclassify blocked|cannot become|can't play/i,
+    );
+    const classRows = await pgPool.query(
+      `SELECT rh_object_uid FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = $2`,
+      [ind, CLASSIFICATION],
+    );
+    expect(Number(classRows.rows[0].rh_object_uid)).toBe(kindA);
+
+    // …and a compatible subtype still succeeds from the RH side
+    const result = await invoke(ind, 'reclassify', { newKindUid: kindA2 });
+    expect(result.createdFacts).toHaveLength(1);
+  }, 30000);
+
+  // ---------------------------------------------------------------------------
+  // #892 — fail CLOSED: an empty 2850 cone must abort validation (it would
+  // otherwise hide every participation fact and wave the swap through).
+  // ---------------------------------------------------------------------------
+  it('validateReclassification fails CLOSED when the relation cone cache is empty', async () => {
+    if (!servicesReady) return;
+
+    const spy = jest
+      .spyOn(cacheService, 'allDescendantsOf')
+      .mockResolvedValueOnce([] as any);
+    try {
+      await expect(
+        factService.validateReclassification(otherUid, kindB, [collectionUid]),
+      ).rejects.toThrow(/relation cone cache .* empty/i);
+    } finally {
+      spy.mockRestore();
+    }
+  }, 20000);
 });
