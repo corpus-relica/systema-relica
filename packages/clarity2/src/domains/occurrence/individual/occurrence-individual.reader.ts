@@ -165,15 +165,17 @@ export class OccurrenceIndividualReader {
         return false;
       }
 
-      // Check if the kind has occurrence (970002) as a supertype
-      // Note: Updated to use the standard occurrence UID
+      // Check if the kind has the occurrence root (193671) as a supertype.
+      // NB: 970002 was used here before #893 — that UID is INFORMATION, not
+      // occurrence (established as its own quintessential category in #866).
       const supertypes = await this.archivistService.getSupertypes(
         kind.kindUid,
         visibleCollections,
       );
 
-      // Check if any supertype is the occurrence entity (970002)
-      return supertypes.some((st: any) => st.rh_object_uid === 970002);
+      return supertypes.some(
+        (st: any) => Number(st.rh_object_uid) === 193671,
+      );
     } catch (error) {
       this.logger.error(
         `Failed to check if ${uid} is an individual occurrence`,

@@ -218,6 +218,25 @@ const KindContextMenu: React.FC<KindContextMenuProps> = (props) => {
         </>
       );
       break;
+    case "information":
+      // #866 made information (970002) its own category — before that,
+      // document/information kinds reported "aspect" and got this submenu.
+      // Reuse the aspect submenu until a dedicated information one exists
+      // (#885 tracks the dedicated reader/surface).
+      submenu = (
+        <>
+          <KindContextAspectSubmenu />
+          <Divider />
+        </>
+      );
+      break;
+    default:
+      // Unknown/new category: no category-specific submenu, but log so the
+      // next new quintessential category degrades visibly, not silently.
+      if (category) {
+        console.warn(`KindContextMenu: no submenu for category "${category}"`);
+      }
+      break;
   }
 
   return (

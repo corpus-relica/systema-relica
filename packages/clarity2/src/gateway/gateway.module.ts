@@ -19,7 +19,6 @@ import {
 
 // Import required modules
 import { OrchestrationModule } from "../orchestration/orchestration.module";
-import { ModelRetrievalModule } from "../model-retrieval/model-retrieval.module";
 import { FoundationModule } from "../foundation/foundation.module";
 import { WorkflowModule } from "../workflow/workflow.module";
 
@@ -36,7 +35,7 @@ import { WorkflowModule } from "../workflow/workflow.module";
  * all business logic to domain and orchestration services.
  */
 @Module({
-  imports: [OrchestrationModule, ModelRetrievalModule, FoundationModule, WorkflowModule],
+  imports: [OrchestrationModule, FoundationModule, WorkflowModule],
   providers: [
     // Gateway
     EventsGateway,

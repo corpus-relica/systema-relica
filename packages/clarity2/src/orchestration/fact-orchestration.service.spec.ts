@@ -1,7 +1,6 @@
 import { Test, TestingModule } from "@nestjs/testing";
 import { FactOrchestrationService } from "./fact-orchestration.service";
 import { ArchivistService } from "../foundation/core/archivist/archivist.service";
-import { ModelRetrievalService } from "../model-retrieval/model-retrieval.service";
 import { ModelTypeDetectorService } from "../validation/model-type-detector.service";
 import { ModelValidationService } from "../validation/model-validation.service";
 import { TemporalGenerationService } from "../temporal/temporal-generation.service";
@@ -14,10 +13,6 @@ describe("FactOrchestrationService", () => {
 
   beforeEach(async () => {
     const mockArchivistService = {
-      // Add mock methods as needed
-    };
-
-    const mockModelRetrievalService = {
       // Add mock methods as needed
     };
 
@@ -44,10 +39,6 @@ describe("FactOrchestrationService", () => {
         {
           provide: ArchivistService,
           useValue: mockArchivistService,
-        },
-        {
-          provide: ModelRetrievalService,
-          useValue: mockModelRetrievalService,
         },
         {
           provide: ModelTypeDetectorService,
