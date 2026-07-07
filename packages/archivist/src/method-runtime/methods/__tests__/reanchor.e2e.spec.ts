@@ -200,12 +200,22 @@ describe('reanchor{Begin,End,Point} — E2E (#883)', () => {
     '  point: $point',
   ].join('\n');
 
+  // NOTE (4800 cone over-match, post-#883 fix): GEL expands a concrete rel UID
+  // to its subtype cone (#762), and 4872/4871/1785 all specialize 4800 — so a
+  // bare `$entityRef > 4800 > *` ALSO matches a 4872 period-anchor fact, and
+  // the for_each deprecate would DESTROY the period linkage on a
+  // period-anchored entity. The `?1 > 1225 > 550023` statement correlates ?1
+  // to point-in-time-classified entities only; a period (2064) fails it, so
+  // the method correctly guard-skips (Test 7) and a mixed-anchored entity
+  // moves only its direct point anchor (Test 8).
   const REANCHOR_POINT_DSL = [
     'let $entityRef = $entityUid.$entityName',
     `let $pointInTimeKind = ${POINT_IN_TIME_UID}`,
     `let $timeUnitUid = ${MS_UNIT_UID}`,
     'let $timeUnitName = str(time in milliseconds)',
-    'let [$oldFacts, $oldPoints] = query: $entityRef > 4800 > *',
+    'let [$oldFacts, $oldPoints] = query:',
+    `  ?1 > 1225 > ${POINT_IN_TIME_UID}`,
+    '  $entityRef > 4800 > ?1',
     'let $oldPointFact = first($oldFacts)',
     'guard: $oldPointFact exists',
     'let $point = invoke: findOrCreatePoint($pointInTimeKind, valueMs=$atMs, unitUid=$timeUnitUid, unitName=$timeUnitName)',
@@ -733,4 +743,84 @@ describe('reanchor{Begin,End,Point} — E2E (#883)', () => {
     const rBegin = await invoke(occUid, 'reanchorBegin', { atMs: Date.now() });
     expect(rBegin.createdFacts ?? []).toHaveLength(0);
   }, 40000);
+
+  // ---------------------------------------------------------------------------
+  // Test 7 — 4800 cone over-match regression: reanchorPoint on a PERIOD-anchored
+  // entity must guard-skip (a 4872 fact must NOT match via the 4800 subtype
+  // cone) and must leave the period linkage untouched.
+  // ---------------------------------------------------------------------------
+  it('reanchorPoint on a period-anchored entity guard-skips — the 4872 period linkage survives', async () => {
+    if (!servicesReady) return;
+    const occUid = await createOccurrence('PeriodSafe');
+    const t1 = Date.now();
+    await invoke(occUid, 'setOccurrenceBegin', { atMs: t1 });
+    await seedRedisFacts(occUid);
+    const periodUid = await periodOf(occUid);
+    createdEntityUids.push(periodUid);
+    await seedRedisFacts(periodUid);
+
+    const periodFactBefore = await anchorOf(occUid, 4872);
+    expect(periodFactBefore).not.toBeNull();
+    const beginBefore = await anchorOf(periodUid, 1384);
+    expect(beginBefore).not.toBeNull();
+    createdEntityUids.push(beginBefore!.pointUid);
+
+    const res = await invoke(occUid, 'reanchorPoint', { atMs: t1 + 3600_000 });
+    expect(res.createdFacts ?? []).toHaveLength(0); // guard-skip, not corruption
+
+    // period linkage untouched (same fact_uid), begin anchor untouched
+    const periodFactAfter = await anchorOf(occUid, 4872);
+    expect(periodFactAfter).not.toBeNull();
+    expect(periodFactAfter!.factUid).toBe(periodFactBefore!.factUid);
+    const beginAfter = await anchorOf(periodUid, 1384);
+    expect(beginAfter!.factUid).toBe(beginBefore!.factUid);
+    // and no spurious direct 4800 anchor was written
+    const points = await queryFacts(
+      'lh_object_uid = $1 AND rel_type_uid = 4800',
+      [occUid],
+    );
+    expect(points).toHaveLength(0);
+  }, 45000);
+
+  // ---------------------------------------------------------------------------
+  // Test 8 — mixed anchoring: an entity with BOTH a direct 4800 point anchor
+  // and a 4872 period; reanchorPoint moves ONLY the 4800 anchor.
+  // ---------------------------------------------------------------------------
+  it('on a mixed-anchored entity reanchorPoint moves only the direct 4800 anchor; the 4872 fact survives', async () => {
+    if (!servicesReady) return;
+    const occUid = await createOccurrence('Mixed');
+    const t1 = Date.now();
+    await invoke(occUid, 'setOccurrenceBegin', { atMs: t1 });
+    await seedRedisFacts(occUid);
+    const periodUid = await periodOf(occUid);
+    createdEntityUids.push(periodUid);
+    await seedRedisFacts(periodUid);
+    await invoke(occUid, 'setOccurrencePoint', { atMs: t1 });
+    await seedRedisFacts(occUid);
+
+    const periodFactBefore = await anchorOf(occUid, 4872);
+    expect(periodFactBefore).not.toBeNull();
+    const pointBefore = await anchorOf(occUid, 4800);
+    expect(pointBefore).not.toBeNull();
+    createdEntityUids.push(pointBefore!.pointUid);
+    const beginBefore = await anchorOf(periodUid, 1384);
+    createdEntityUids.push(beginBefore!.pointUid);
+
+    const res = await invoke(occUid, 'reanchorPoint', { atMs: t1 + 3600_000 });
+    expect(res.createdFacts.length).toBeGreaterThanOrEqual(1);
+
+    // the direct point anchor moved…
+    const pointAfter = await anchorOf(occUid, 4800);
+    expect(pointAfter!.pointUid).not.toBe(pointBefore!.pointUid);
+    expect(Number(res.returnMap.point)).toBe(pointAfter!.pointUid);
+    createdEntityUids.push(pointAfter!.pointUid);
+    const points = await queryFacts(
+      'lh_object_uid = $1 AND rel_type_uid = 4800',
+      [occUid],
+    );
+    expect(points).toHaveLength(1);
+    // …and the period linkage is untouched (same fact_uid)
+    const periodFactAfter = await anchorOf(occUid, 4872);
+    expect(periodFactAfter!.factUid).toBe(periodFactBefore!.factUid);
+  }, 45000);
 });
