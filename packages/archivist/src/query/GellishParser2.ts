@@ -29,7 +29,7 @@ Gellish {
   NumberedPlaceholder = "?" number Role?
   AnonymousPlaceholder = "?" Role?
 
-  RegularEntity = number ("." (identifier | stringLiteral))? Role?
+  RegularEntity = "="? number ("." (identifier | stringLiteral))? Role?
 
   StringEntity = stringLiteral
 
@@ -173,11 +173,16 @@ s.addOperation('interpret', {
     };
   },
 
-  RegularEntity(num, _dot, optName, optRole): EntityRef {
+  RegularEntity(optEq, num, _dot, optName, optRole): EntityRef {
     const entity: EntityRef = {
       kind: 'entity',
       uid: parseInt(num.sourceString, 10),
     };
+
+    // `=UID` — exact match, no descendant-cone expansion (#891)
+    if (optEq.children.length > 0) {
+      entity.matchMode = 'exact';
+    }
 
     if (optName.children.length > 0) {
       entity.name = optName.interpret()[0].trim();

@@ -372,7 +372,7 @@ export class GellishToSQLConverter {
     negate: boolean;
     definesPlaceholders: Map<number, 'lh' | 'rel' | 'rh'>;
     referencesPlaceholders: Map<number, 'lh' | 'rel' | 'rh'>;
-    concretePositions: Array<{ position: 'lh' | 'rel' | 'rh'; uid: number }>;
+    concretePositions: Array<{ position: 'lh' | 'rel' | 'rh'; uid: number; exact?: boolean }>;
   }[] {
     const positions: ('lh' | 'rel' | 'rh')[] = ['lh', 'rel', 'rh'];
 
@@ -393,7 +393,7 @@ export class GellishToSQLConverter {
     const analyses = gellishStatements.map((stmt, i) => {
       const definesPlaceholders = new Map<number, 'lh' | 'rel' | 'rh'>();
       const referencesPlaceholders = new Map<number, 'lh' | 'rel' | 'rh'>();
-      const concretePositions: Array<{ position: 'lh' | 'rel' | 'rh'; uid: number }> = [];
+      const concretePositions: Array<{ position: 'lh' | 'rel' | 'rh'; uid: number; exact?: boolean }> = [];
 
       for (const posKey of positions) {
         const pos = stmt[posKey] as Position;
@@ -409,7 +409,11 @@ export class GellishToSQLConverter {
             referencesPlaceholders.set(pos.id, posKey);
           }
         } else if (isEntityRef(pos)) {
-          concretePositions.push({ position: posKey, uid: pos.uid });
+          concretePositions.push({
+            position: posKey,
+            uid: pos.uid,
+            exact: pos.matchMode === 'exact',
+          });
         } else if (isLiteral(pos)) {
           throw new Error(
             'String literals are parsed but not yet executable in SQL planning',
@@ -494,9 +498,9 @@ export class GellishToSQLConverter {
     for (let i = 0; i < gellishStatements.length; i++) {
       const analysis = analyses[i];
       if (analysis.negate) continue;
-      for (const { position, uid } of analysis.concretePositions) {
+      for (const { position, uid, exact } of analysis.concretePositions) {
         const cteName = `${position}${i}`;
-        ctes.push(this.generateDescendantsCTE(uid, cteName));
+        ctes.push(this.generateDescendantsCTE(uid, cteName, exact));
       }
     }
 
@@ -729,7 +733,13 @@ export class GellishToSQLConverter {
       const pos = atom[posKey] as Position;
       if (isEntityRef(pos)) {
         const cteName = `${prefix}_${posKey}_descendants`;
-        ctes.push(this.generateDescendantsCTE(pos.uid, `${prefix}_${posKey}`));
+        ctes.push(
+          this.generateDescendantsCTE(
+            pos.uid,
+            `${prefix}_${posKey}`,
+            pos.matchMode === 'exact',
+          ),
+        );
         innerWhere.push(`nf.${fieldMap[posKey]} IN (SELECT uid FROM ${cteName})`);
       } else if (isVariableRef(pos) && !pos.anonymous) {
         if (lastLinkedCTE && lastLinkedColumns?.has(pos.id)) {
@@ -785,7 +795,11 @@ export class GellishToSQLConverter {
 
       if (isEntityRef(pos)) {
         const cteName = `${posKey}${index}_descendants`;
-        const cte = this.generateDescendantsCTE(pos.uid, `${posKey}${index}`);
+        const cte = this.generateDescendantsCTE(
+          pos.uid,
+          `${posKey}${index}`,
+          pos.matchMode === 'exact',
+        );
         cteQueries.push(cte);
         concreteConstraints.push(
           `f.${fieldMap[posKey]} IN (SELECT uid FROM ${cteName})`,
@@ -961,7 +975,19 @@ export class GellishToSQLConverter {
   /**
    * Generate recursive CTE for finding all descendants of a type
    */
-  private generateDescendantsCTE(uid: number, paramName: string): string {
+  private generateDescendantsCTE(
+    uid: number,
+    paramName: string,
+    exact = false,
+  ): string {
+    // Exact match (#891, `=UID` syntax): a single-row CTE under the SAME
+    // `_descendants` name, so every downstream `IN (SELECT uid FROM ...)`
+    // reference works unchanged — no cone, this UID only.
+    if (exact) {
+      return `${paramName}_descendants AS (
+      SELECT ${uid}::BIGINT as uid
+    )`;
+    }
     return `${paramName}_descendants AS (
       SELECT ${uid}::BIGINT as uid
       UNION ALL

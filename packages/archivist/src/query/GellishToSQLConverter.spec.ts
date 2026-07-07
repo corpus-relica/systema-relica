@@ -1002,4 +1002,89 @@ describe('GellishToSQLConverter', () => {
       });
     });
   });
+
+  describe('Exact-match modifier (#891)', () => {
+    const exactEntity = (uid: number): EntityRef => ({
+      kind: 'entity',
+      uid,
+      matchMode: 'exact',
+    });
+
+    it('single-statement: exact rel emits a single-row CTE (no recursive cone)', async () => {
+      const result = await converter.processGellishQuery(
+        [atom(entity(101), exactEntity(4800), variable(1))],
+        1,
+        10,
+      );
+
+      // single-row CTE under the same _descendants name
+      expect(result.query).toMatch(
+        /rel0_descendants AS \(\s*SELECT 4800::BIGINT as uid\s*\)/,
+      );
+      // and NOT the recursive cone for that CTE
+      expect(result.query).not.toMatch(
+        /rel0_descendants AS \(\s*SELECT 4800::BIGINT as uid\s*UNION ALL/,
+      );
+      // constraint still references the CTE unchanged
+      expect(result.query).toContain(
+        'f.rel_type_uid IN (SELECT uid FROM rel0_descendants)',
+      );
+    });
+
+    it('single-statement: default (no marker) still emits the recursive cone', async () => {
+      const result = await converter.processGellishQuery(
+        [atom(entity(101), entity(4800), variable(1))],
+        1,
+        10,
+      );
+
+      expect(result.query).toMatch(
+        /rel0_descendants AS \(\s*SELECT 4800::BIGINT as uid\s*UNION ALL/,
+      );
+      expect(result.query).toContain('f.rel_type_uid = 1146');
+    });
+
+    it('multi-statement: exact rel in the result statement is not expanded', async () => {
+      // ?1 > 1225 > 550023  |  1000000083 > =4800 > ?1  (the #890 fix shape)
+      const result = await converter.processGellishQuery(
+        [
+          atom(variable(1), entity(1225), entity(550023)),
+          atom(entity(1000000083), exactEntity(4800), variable(1)),
+        ],
+        1,
+        10,
+      );
+
+      expect(result.query).toMatch(
+        /rel1_descendants AS \(\s*SELECT 4800::BIGINT as uid\s*\)/,
+      );
+      expect(result.query).not.toMatch(
+        /rel1_descendants AS \(\s*SELECT 4800::BIGINT as uid\s*UNION ALL/,
+      );
+      // the non-exact positions keep their cones
+      expect(result.query).toMatch(
+        /rel0_descendants AS \(\s*SELECT 1225::BIGINT as uid\s*UNION ALL/,
+      );
+    });
+
+    it('negated atom: exact rel is not expanded in the NOT EXISTS pattern', async () => {
+      const negated: GELAtom = {
+        ...atom(variable(1), exactEntity(1393), variable(1)),
+        negate: true,
+      };
+      // positive definer + negated exact
+      const result = await converter.processGellishQuery(
+        [atom(entity(101), entity(5444), variable(1)), negated],
+        1,
+        10,
+      );
+
+      expect(result.query).toMatch(
+        /neg1_rel_descendants AS \(\s*SELECT 1393::BIGINT as uid\s*\)/,
+      );
+      expect(result.query).not.toMatch(
+        /neg1_rel_descendants AS \(\s*SELECT 1393::BIGINT as uid\s*UNION ALL/,
+      );
+    });
+  });
 });

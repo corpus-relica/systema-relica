@@ -185,6 +185,29 @@ v1-3.40043.pump # Return subtypes from levels 1-3
 v?.40043.pump   # Return all levels with their distances
 ```
 
+### 5.2b Exact-Match Modifier (`=`)
+
+By default, every concrete UID in a query is expanded to its full subtype
+cone — a query for relation `4800` also matches facts using its subtypes
+(e.g. `4872`). To match a UID **exactly**, with no descendant expansion,
+prefix it with `=`:
+
+```
+=UID             # Match this UID only — no subtype cone
+101 > =4800 > ?  # Facts using relation 4800 itself, NOT its subtypes
+=101 > 1225 > ?  # Exact lh entity (no cone on 101)
+```
+
+The modifier is valid in any concrete position (lh, rel, rh) and composes
+with names (`=4800.location in time`) and multi-statement queries.
+
+**When to use it:** any query whose results feed a *destructive* step
+(`deprecate:`, delete, rewrite). A reader over-match returns extra rows; a
+writer over-match deletes facts the author never named (see #890/#891). The
+working rule: descendant expansion and `deprecate:` never belong in the same
+query without either an `=` on the relation or a classification constraint
+on the object.
+
 ### 5.3 Combined Taxonomic Queries
 
 Taxonomic notations can be combined with standard query syntax:

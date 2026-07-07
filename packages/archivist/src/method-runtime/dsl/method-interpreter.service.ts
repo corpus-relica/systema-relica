@@ -1009,6 +1009,23 @@ export class MethodInterpreterService {
     if (token === '*') return '?';
     if (/^\?\d*$/.test(token)) return token;
     if (/^\d+$/.test(token)) return token;
+    // Exact-match prefix (#891): `=UID` / `=$ref` — passed through to GEL,
+    // which matches the UID without descendant-cone expansion. Only valid on
+    // concrete positions (a wildcard/placeholder has no UID to pin).
+    if (token.startsWith('=')) {
+      const inner = this.translateDSLToken(
+        token.slice(1).trim(),
+        refs,
+        params,
+        ctx,
+      );
+      if (!/^\d+$/.test(inner)) {
+        throw new Error(
+          `Exact-match prefix "=" requires a concrete UID or $ref, got: ${token}`,
+        );
+      }
+      return `=${inner}`;
+    }
     if (token.startsWith('$')) {
       const ref = refs.get(token);
       if (ref) return String(ref.uid);

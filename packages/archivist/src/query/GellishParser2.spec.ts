@@ -833,4 +833,61 @@ describe('GEL Parser', () => {
       expect(atoms1[0].rh).not.toEqual(atoms2[0].rh);
     });
   });
+
+  describe('Exact-match modifier =UID (#891)', () => {
+    it('parses =UID in the rel position with matchMode exact', () => {
+      const result = parser.parse('101 > =4800 > ?');
+      const atoms = result.content as GELAtom[];
+      expect(atoms[0].rel).toEqual({
+        kind: 'entity',
+        uid: 4800,
+        matchMode: 'exact',
+      });
+    });
+
+    it('parses =UID.name in the rel position', () => {
+      const result = parser.parse('101 > =4800.location in time > ?');
+      const atoms = result.content as GELAtom[];
+      expect(atoms[0].rel).toEqual({
+        kind: 'entity',
+        uid: 4800,
+        name: 'location in time',
+        matchMode: 'exact',
+      });
+    });
+
+    it('parses =UID on lh and rh positions', () => {
+      const result = parser.parse('=101 > 1225 > =550023');
+      const atoms = result.content as GELAtom[];
+      expect(atoms[0].lh).toEqual({
+        kind: 'entity',
+        uid: 101,
+        matchMode: 'exact',
+      });
+      expect(atoms[0].rh).toEqual({
+        kind: 'entity',
+        uid: 550023,
+        matchMode: 'exact',
+      });
+    });
+
+    it('leaves matchMode unset without the marker', () => {
+      const result = parser.parse('101 > 4800 > ?');
+      const atoms = result.content as GELAtom[];
+      // exact equality: no matchMode key at all
+      expect(atoms[0].rel).toEqual({ kind: 'entity', uid: 4800 });
+    });
+
+    it('parses =UID in a multi-statement query', () => {
+      const result = parser.parse('?1 > 1225 > 550023\n1000000083 > =4800 > ?1');
+      const atoms = result.content as GELAtom[];
+      expect(atoms).toHaveLength(2);
+      expect(atoms[1].rel).toEqual({
+        kind: 'entity',
+        uid: 4800,
+        matchMode: 'exact',
+      });
+      expect(atoms[0].rh).toEqual({ kind: 'entity', uid: 550023 });
+    });
+  });
 });

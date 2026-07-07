@@ -3673,6 +3673,77 @@ invoke: create($kind, name=$name, parent=$other)
       expect(gelString).toBe('100001 > 1260 > ?');
     });
 
+    it('should pass the =UID exact-match prefix through to GEL (#891)', async () => {
+      mockQueryExecute.mockResolvedValueOnce({
+        facts: [],
+        groundingFacts: [],
+        vars: [],
+        totalCount: 0,
+      });
+
+      const definition = [
+        'let $entityRef = $entityUid.$entityName',
+        'let $q = query:',
+        '  $entityRef > =4800 > ?1',
+        'guard: $q exists',
+        '$entityRef > 1225 > $entityRef',
+      ].join('\n');
+      mockCtx.params = {
+        entityUid: 100001,
+        entityName: 'Entity',
+      };
+
+      await interpreter.execute(definition, mockCtx);
+
+      const [gelString] = mockQueryExecute.mock.calls[0];
+      expect(gelString).toBe('100001 > =4800 > ?1');
+    });
+
+    it('should resolve =$ref to an exact-prefixed UID (#891)', async () => {
+      mockQueryExecute.mockResolvedValueOnce({
+        facts: [],
+        groundingFacts: [],
+        vars: [],
+        totalCount: 0,
+      });
+
+      const definition = [
+        'let $entityRef = $entityUid.$entityName',
+        'let $anchorRel = 4800',
+        'let $q = query:',
+        '  $entityRef > =$anchorRel > ?1',
+        'guard: $q exists',
+        '$entityRef > 1225 > $entityRef',
+      ].join('\n');
+      mockCtx.params = {
+        entityUid: 100001,
+        entityName: 'Entity',
+      };
+
+      await interpreter.execute(definition, mockCtx);
+
+      const [gelString] = mockQueryExecute.mock.calls[0];
+      expect(gelString).toBe('100001 > =4800 > ?1');
+    });
+
+    it('should reject =* (exact prefix on a wildcard) with a clear error (#891)', async () => {
+      const definition = [
+        'let $entityRef = $entityUid.$entityName',
+        'let $q = query:',
+        '  $entityRef > =* > ?1',
+        'guard: $q exists',
+        '$entityRef > 1225 > $entityRef',
+      ].join('\n');
+      mockCtx.params = {
+        entityUid: 100001,
+        entityName: 'Entity',
+      };
+
+      await expect(interpreter.execute(definition, mockCtx)).rejects.toThrow(
+        /Exact-match prefix "=" requires a concrete UID/,
+      );
+    });
+
     it('should guard-skip when gelQuery returns no results', async () => {
       mockQueryExecute.mockResolvedValueOnce({
         facts: [],

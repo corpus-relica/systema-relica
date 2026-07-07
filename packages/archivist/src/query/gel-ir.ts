@@ -18,10 +18,13 @@ export interface EntityRef {
   uid: number;
   name?: string;
   /**
-   * Reserved for future use. When bracket syntax `[101]` is added to the
-   * grammar, it will set matchMode to 'descendants'. Currently the grammar
-   * does not produce this — all entities get descendant CTE expansion by
-   * default in the SQL planner.
+   * How the SQL planner matches this entity (#891):
+   *   - absent / 'descendants' — descendant-cone CTE expansion (the default;
+   *     a concrete UID also matches its 1146 subtypes)
+   *   - 'exact' — produced by the `=UID` prefix; matches this UID only, no
+   *     cone. Essential for WRITE paths (a deprecate over an expanded query
+   *     deletes data the author never named — the #890 reanchorPoint bug).
+   *   - 'ancestors' — reserved, not yet produced by the grammar.
    */
   matchMode?: 'exact' | 'descendants' | 'ancestors';
   role?: { uid: number | null; name: string };
