@@ -200,22 +200,23 @@ describe('reanchor{Begin,End,Point} — E2E (#883)', () => {
     '  point: $point',
   ].join('\n');
 
-  // NOTE (4800 cone over-match, post-#883 fix): GEL expands a concrete rel UID
-  // to its subtype cone (#762), and 4872/4871/1785 all specialize 4800 — so a
-  // bare `$entityRef > 4800 > *` ALSO matches a 4872 period-anchor fact, and
-  // the for_each deprecate would DESTROY the period linkage on a
-  // period-anchored entity. The `?1 > 1225 > 550023` statement correlates ?1
-  // to point-in-time-classified entities only; a period (2064) fails it, so
-  // the method correctly guard-skips (Test 7) and a mixed-anchored entity
-  // moves only its direct point anchor (Test 8).
+  // NOTE (4800 cone over-match, post-#883 fix, #891 retrofit): GEL expands a
+  // concrete rel UID to its subtype cone (#762), and 4872/4871/1785 all
+  // specialize 4800 — so a bare `$entityRef > 4800 > *` ALSO matched a 4872
+  // period-anchor fact, and the for_each deprecate DESTROYED the period
+  // linkage on a period-anchored entity (#890). The anchor query now uses the
+  // exact-match modifier `=4800` (#891): only facts using relation 4800
+  // itself match, so the method guard-skips on a period-anchored entity
+  // (Test 7) and a mixed-anchored entity moves only its direct point anchor
+  // (Test 8). (#890 originally shipped a `?1 > 1225 > 550023` classification
+  // correlation for the same effect; `=` says the intent directly.)
   const REANCHOR_POINT_DSL = [
     'let $entityRef = $entityUid.$entityName',
     `let $pointInTimeKind = ${POINT_IN_TIME_UID}`,
     `let $timeUnitUid = ${MS_UNIT_UID}`,
     'let $timeUnitName = str(time in milliseconds)',
     'let [$oldFacts, $oldPoints] = query:',
-    `  ?1 > 1225 > ${POINT_IN_TIME_UID}`,
-    '  $entityRef > 4800 > ?1',
+    '  $entityRef > =4800 > ?1',
     'let $oldPointFact = first($oldFacts)',
     'guard: $oldPointFact exists',
     'let $point = invoke: findOrCreatePoint($pointInTimeKind, valueMs=$atMs, unitUid=$timeUnitUid, unitName=$timeUnitName)',
