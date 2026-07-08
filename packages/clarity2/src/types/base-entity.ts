@@ -7,6 +7,7 @@ export type EntityCategory =
   | "physical-object"
   | "aspect"
   | "role"
+  | "information"
   | "relation"
   | "state"
   | "occurrence"

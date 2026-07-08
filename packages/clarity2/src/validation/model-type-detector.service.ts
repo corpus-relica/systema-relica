@@ -129,7 +129,9 @@ export class ModelTypeDetectorService {
         "physical-object",
         "aspect",
         "role",
+        "information",
         "relation",
+        "state",
         "occurrence",
       ];
       if (!validCategories.includes(model.category)) {
@@ -202,14 +204,18 @@ export class ModelTypeDetectorService {
       | "physical-object"
       | "aspect"
       | "role"
+      | "information"
       | "relation"
+      | "state"
       | "occurrence"
     > = [
       "anything",
       "physical-object",
       "aspect",
       "role",
+      "information",
       "relation",
+      "state",
       "occurrence",
     ];
 

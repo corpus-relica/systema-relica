@@ -58,6 +58,26 @@ export function isPeriodInTimeAspect(
   return "type" in aspect && aspect.type === "period_in_time";
 }
 
+// Information models
+// information (970002) ⊂ aspect (790229) but is its own detected quintessential
+// category since #866; dedicated model shape since #885.
+export interface KindOfInformation extends KindOfEntity {
+  category: "information";
+}
+
+export interface IndividualInformation extends IndividualEntity {
+  category: "information";
+  // Version slices (rel 5444, includer-first: work > 5444 > slice),
+  // chain-ordered oldest → newest via 1393 succession edges.
+  versions?: number[];
+  // The 1393-head slice UID (1393 is successor-first: slice > 1393 > olderSlice).
+  current_version?: number | null;
+  // Physical carrier UIDs (rel 4996, carrier-first: carrier > 4996 > information).
+  carriers?: number[];
+  // Status aspect UID (rel 1727 possession); no status semantics interpreted.
+  status?: number | null;
+}
+
 // Role models
 export interface KindOfRole extends KindOfEntity {
   category: "role";
@@ -132,6 +152,7 @@ export type PhysicalObjectModel =
   | KindOfPhysicalObject
   | IndividualPhysicalObject;
 export type AspectModel = KindOfAspect | IndividualAspect;
+export type InformationModel = KindOfInformation | IndividualInformation;
 export type RoleModel = KindOfRole;
 export type RelationModel = KindOfRelation | IndividualRelation;
 export type OccurrenceModel = KindOfOccurrence | IndividualOccurrence;
@@ -170,6 +191,7 @@ export type PeriodOfTimeModel = IndividualPeriodOfTime;
 export type SemanticModel =
   | PhysicalObjectModel
   | AspectModel
+  | InformationModel
   | RoleModel
   | RelationModel
   | OccurrenceModel

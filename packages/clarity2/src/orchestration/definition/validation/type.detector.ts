@@ -45,8 +45,8 @@ export class TypeDetector {
         domain = "aspect";
         break;
       case ENTITY_CATEGORIES.INFORMATION:
-        // #866: information is detected as its own category. No dedicated domain
-        // handler yet (#885) — model reads borrow the aspect reader (see model.reader).
+        // #866: information is detected as its own category; #885 added the
+        // dedicated information domain reader (see model.reader).
         domain = "information";
         break;
       case ENTITY_CATEGORIES.ROLE:
@@ -178,7 +178,9 @@ export class TypeDetector {
         "physical-object",
         "aspect",
         "role",
+        "information",
         "relation",
+        "state",
         "occurrence",
       ];
       if (!validCategories.includes(model.category)) {
@@ -251,14 +253,18 @@ export class TypeDetector {
       | "physical-object"
       | "aspect"
       | "role"
+      | "information"
       | "relation"
+      | "state"
       | "occurrence"
     > = [
       "anything",
       "physical-object",
       "aspect",
       "role",
+      "information",
       "relation",
+      "state",
       "occurrence",
     ];
 

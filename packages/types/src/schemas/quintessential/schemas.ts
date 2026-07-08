@@ -21,6 +21,7 @@ export const EntityCategorySchema = z.enum([
   "physical-object",
   "aspect",
   "role",
+  "information",
   "relation",
   "state",
   "occurrence",
@@ -186,6 +187,29 @@ export const PeriodInTimeIndividualAspectSchema = IndividualAspectSchema.extend(
     duration_ms: z.number().optional(),
   }
 );
+
+// ============================================================================
+// INFORMATION SCHEMAS
+// ============================================================================
+// information (970002) ⊂ aspect (790229) but is its own detected quintessential
+// category since #866; dedicated model shape since #885.
+
+export const KindOfInformationSchema = KindOfEntitySchema.extend({
+  category: z.literal("information"),
+});
+
+export const IndividualInformationSchema = IndividualEntitySchema.extend({
+  category: z.literal("information"),
+  // Version slices (rel 5444, includer-first: work > 5444 > slice),
+  // chain-ordered oldest → newest via 1393 succession edges.
+  versions: z.array(z.number()).optional(),
+  // The 1393-head slice UID (1393 is successor-first: slice > 1393 > olderSlice).
+  current_version: z.number().nullable().optional(),
+  // Physical carrier UIDs (rel 4996, carrier-first: carrier > 4996 > information).
+  carriers: z.array(z.number()).optional(),
+  // Status aspect UID (rel 1727 possession); no status semantics interpreted.
+  status: z.number().nullable().optional(),
+});
 
 // ============================================================================
 // RELATION SCHEMAS
@@ -430,6 +454,11 @@ export const AspectModelSchema = z.union([
 
 export const RoleModelSchema = KindOfRoleSchema;
 
+export const InformationModelSchema = z.union([
+  KindOfInformationSchema,
+  IndividualInformationSchema,
+]);
+
 export const RelationModelSchema = z.union([
   KindOfRelationSchema,
   IndividualRelationSchema,
@@ -475,6 +504,10 @@ export type AspectModel = z.infer<typeof AspectModelSchema>;
 
 export type KindOfRole = z.infer<typeof KindOfRoleSchema>;
 export type RoleModel = z.infer<typeof RoleModelSchema>;
+
+export type KindOfInformation = z.infer<typeof KindOfInformationSchema>;
+export type IndividualInformation = z.infer<typeof IndividualInformationSchema>;
+export type InformationModel = z.infer<typeof InformationModelSchema>;
 
 export type KindOfRelation = z.infer<typeof KindOfRelationSchema>;
 export type IndividualRelation = z.infer<typeof IndividualRelationSchema>;

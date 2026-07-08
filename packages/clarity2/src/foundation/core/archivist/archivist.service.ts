@@ -122,6 +122,29 @@ export class ArchivistService {
     }
   }
 
+  // Bidirectional: facts where uid is EITHER lh or rh object. Needed for
+  // relations whose canonical direction puts uid on the RH side (e.g. 4996
+  // carrier-first: carrier > 4996 > information) — getRelatedFacts above is
+  // LH-anchored only. Excludes the 1146-taxonomic subtree by design.
+  async getAllRelatedFacts(uid: number, visibleCollections: number[]): Promise<any[]> {
+    this.logger.debug(`Getting all related facts for UID: ${uid}`);
+
+    try {
+      const response = await this.archivistClient.getAllRelated(
+        uid,
+        visibleCollections,
+      );
+
+      return response || [];
+    } catch (error) {
+      this.logger.error(
+        `Failed to get all related facts for UID: ${uid}`,
+        error,
+      );
+      return [];
+    }
+  }
+
   // Port from archivist_api.clj:get-entity-name
   async getEntityName(uid: number, visibleCollections: number[]): Promise<string> {
     this.logger.debug(`Getting entity name for UID: ${uid}`);

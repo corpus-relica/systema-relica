@@ -5,6 +5,8 @@ import { PhysicalObjectReader } from "../../../domains/physical-object/definitio
 import { PhysicalObjectIndividualReader } from "../../../domains/physical-object/individual/physical-object-individual.reader";
 import { AspectReader } from "../../../domains/aspect/definition/aspect.reader";
 import { AspectIndividualReader } from "../../../domains/aspect/individual/aspect-individual.reader";
+import { InformationReader } from "../../../domains/information/definition/information.reader";
+import { InformationIndividualReader } from "../../../domains/information/individual/information-individual.reader";
 import { RoleReader } from "../../../domains/role/definition/role.reader";
 import { RelationReader } from "../../../domains/relation/definition/relation.reader";
 import { RelationIndividualReader } from "../../../domains/relation/individual/relation-individual.reader";
@@ -38,6 +40,8 @@ export class ModelReader {
     private readonly physicalObjectIndividualReader: PhysicalObjectIndividualReader,
     private readonly aspectReader: AspectReader,
     private readonly aspectIndividualReader: AspectIndividualReader,
+    private readonly informationReader: InformationReader,
+    private readonly informationIndividualReader: InformationIndividualReader,
     private readonly roleReader: RoleReader,
     private readonly relationReader: RelationReader,
     private readonly relationIndividualReader: RelationIndividualReader,
@@ -97,12 +101,12 @@ export class ModelReader {
           visibleCollections,
         );
       case ENTITY_CATEGORIES.ASPECT:
-      // #866 stopgap: information (970002) ⊂ aspect and has no dedicated reader
-      // yet (tracked in #885), so borrow the aspect reader for its model shape.
-      // Consequence: the returned model still reports category "aspect" until #885
-      // adds a dedicated information reader that returns category "information".
-      case ENTITY_CATEGORIES.INFORMATION:
         return await this.aspectReader.retrieveKindOfAspectModel(
+          uid,
+          visibleCollections,
+        );
+      case ENTITY_CATEGORIES.INFORMATION:
+        return await this.informationReader.retrieveKindOfInformationModel(
           uid,
           visibleCollections,
         );
@@ -154,14 +158,17 @@ export class ModelReader {
         );
         break;
       case ENTITY_CATEGORIES.ASPECT:
-      // #866 stopgap: information (970002) ⊂ aspect, no dedicated reader yet (#885).
-      // Borrow the aspect reader for shape; the model still reports category "aspect"
-      // until #885 adds a dedicated information reader returning category "information".
-      case ENTITY_CATEGORIES.INFORMATION:
         model = await this.aspectIndividualReader.retrieveIndividualAspectModel(
           uid,
           visibleCollections,
         );
+        break;
+      case ENTITY_CATEGORIES.INFORMATION:
+        model =
+          await this.informationIndividualReader.retrieveIndividualInformationModel(
+            uid,
+            visibleCollections,
+          );
         break;
       // NOTE: Individual roles are intentionally omitted (as in original Clojure)
       case ENTITY_CATEGORIES.RELATION:

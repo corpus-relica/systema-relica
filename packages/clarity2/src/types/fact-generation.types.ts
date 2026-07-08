@@ -97,6 +97,8 @@ export interface NatureCategoryType {
     | "physical-object"
     | "aspect"
     | "role"
+    | "information"
     | "relation"
+    | "state"
     | "occurrence";
 }
