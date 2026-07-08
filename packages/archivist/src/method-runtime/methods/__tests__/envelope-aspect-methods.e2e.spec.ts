@@ -76,10 +76,18 @@ const METHOD_SPECS: Array<{
       { key: 'aspect', description: 'The requalified aspect entity (self)' },
     ],
     description:
-      'Replace this aspect\'s qualitative value in place: deprecate the existing 5020 "is qualified as" fact(s) and write a new one to the given qualification. Exactly one active 5020 fact remains.',
+      'Replace this aspect\'s qualitative value in place: deprecate the existing 5020 "is qualified as" fact(s) and write a new one to the given qualification. The target must be a 1726 qualification of the aspect\'s classified kind — an invalid target guard-skips, leaving the existing value untouched (#859). Exactly one active 5020 fact remains.',
+    // Validate-then-swap (#859): the correlated block query joins the aspect's
+    // 1225 classification with the target's 1726 nature on ?1 — empty means
+    // the target is not a qualifier of this aspect's kind, and the guard
+    // aborts BEFORE the deprecate loop can destroy the good value.
     dsl: [
       'let $entityRef = $entityUid.$entityName',
       'let $qualificationRef = $qualificationUid.$qualificationName',
+      'let $validTarget = query:',
+      '  $entityRef > 1225 > ?1',
+      `  $qualificationRef > ${QUALIFICATION_OF_REL} > ?1`,
+      'guard: $validTarget exists',
       `let [$oldQualFacts, $oldQuals] = query: $entityRef > ${QUALIFICATION_REL} > *`,
       'for_each $oldQualFact, $oldQual in $oldQualFacts, $oldQuals:',
       '  deprecate: $oldQualFact',
@@ -116,7 +124,11 @@ const METHOD_SPECS: Array<{
       { key: 'aspect', description: 'The revalued aspect entity (self)' },
     ],
     description:
-      'Replace this aspect\'s quantitative value in place: deprecate the existing 5025 "has on scale a value" fact(s) and write a new one (value + UoM), interning the value entity by name under the rational scalar kind (928234). Exactly one active 5025 fact remains.',
+      'Replace this aspect\'s quantitative value in place: deprecate the existing 5025 "has on scale a value" fact(s) and write a new one (value + UoM), interning the value entity by name under the rational scalar kind (928234). A non-numeric value guard-skips, leaving the existing value untouched (#859). Exactly one active 5025 fact remains.',
+    // Validate-then-swap (#859): the numeric guard tests the RAW $valueStr
+    // param and aborts BEFORE the deprecate loop when it isn't scalar-
+    // coercible. The findOrNew temp UID is never persisted on skip (no fact
+    // step references it), so no garbage entity is written either.
     dsl: [
       'let $entityRef = $entityUid.$entityName',
       `let $scalarKindRef = ${SCALAR_KIND_RATIONAL_2DEC}`,
@@ -124,6 +136,7 @@ const METHOD_SPECS: Array<{
       'let $uomRef = $unit.$unitName?',
       `let $valueClass = query: $value > ${QUALIFICATION_OF_REL} > *`,
       `let [$oldValFacts, $oldValues] = query: $entityRef > ${VALUE_REL} > *`,
+      'guard: $valueStr numeric',
       'for_each $oldValFact, $oldValue in $oldValFacts, $oldValues:',
       '  deprecate: $oldValFact',
       'if: $valueClass not_exists',
@@ -281,10 +294,25 @@ describe('Envelope aspect instance methods — E2E (#848)', () => {
     return entityUid;
   };
 
-  /** Define a method on the aspect root iff it doesn't exist yet (defineMethod has no dedupe). */
+  /**
+   * Define a method on the aspect root iff it doesn't exist yet (defineMethod
+   * has no dedupe), or UPDATE it in place when the stored DSL differs from the
+   * spec (#859): skip-if-exists silently left a stale — and, pre-#859,
+   * data-destroying — definition live in an already-seeded DB.
+   */
   const ensureMethod = async (spec: (typeof METHOD_SPECS)[number]): Promise<void> => {
     const existing = await registry.lookup(ASPECT_ROOT_UID, spec.name);
-    if (existing) return;
+    if (existing) {
+      if (existing.definition !== spec.dsl && existing.entityUid) {
+        await authorService.updateDefinition(existing.entityUid, {
+          dsl: spec.dsl,
+          params: spec.params,
+          returns: spec.returns,
+          description: spec.description,
+        });
+      }
+      return;
+    }
     await authorService.defineMethod(
       spec.name,
       ASPECT_ROOT_UID,
@@ -781,5 +809,144 @@ describe('Envelope aspect instance methods — E2E (#848)', () => {
     expect(after.length).toBe(1);
     expect(after[0].rh_object_name).toBe(bareValueStr);
     expect(after[0].uom_uid == null || Number(after[0].uom_uid) === 0).toBe(true);
+  }, 30000);
+
+  // =====================================================================
+  // #859 validate-then-swap — an invalid revision must be a no-op that
+  // leaves the existing value intact (no deprecate, no garbage write)
+  // =====================================================================
+
+  it('requalify to a target that is not a qualification of the aspect\'s kind guard-skips, preserving the existing value (#859)', async () => {
+    if (!servicesReady) return;
+
+    const before = await activeFacts(qualifiedAspectUid, QUALIFICATION_REL);
+    expect(before.length).toBe(1);
+    const goodFactUid = Number(before[0].fact_uid);
+    const goodTargetUid = Number(before[0].rh_object_uid);
+
+    // widgetKindUid exists but has no 1726 "is a qualification of" fact —
+    // pre-#859 this destroyed the good 5020 fact and wrote a garbage one.
+    const raw = await invokeOn(qualifiedAspectUid, 'requalify', {
+      qualificationUid: widgetKindUid,
+    });
+
+    expect(raw.guardSkipped).toBe(true);
+    expect(raw.createdFacts).toEqual([]);
+    expect(raw.deletedFacts).toEqual([]);
+
+    const after = await activeFacts(qualifiedAspectUid, QUALIFICATION_REL);
+    expect(after.length).toBe(1);
+    expect(Number(after[0].fact_uid)).toBe(goodFactUid);
+    expect(Number(after[0].rh_object_uid)).toBe(goodTargetUid);
+  }, 30000);
+
+  it('requalify to a qualifier of a DIFFERENT aspect kind guard-skips too (#859)', async () => {
+    if (!servicesReady) return;
+
+    const before = await activeFacts(qualifiedAspectUid, QUALIFICATION_REL);
+    expect(before.length).toBe(1);
+    const goodFactUid = Number(before[0].fact_uid);
+
+    // highUid IS a 1726 qualifier — but of priority, and the QUANTIFIED
+    // aspect is classified under temperature, so the correlated join is
+    // empty. Run it against the quantified aspect (which has no 5020 fact,
+    // but must also not gain a garbage one).
+    const raw = await invokeOn(quantAspectUid, 'requalify', {
+      qualificationUid: highUid,
+    });
+
+    expect(raw.guardSkipped).toBe(true);
+    expect(raw.createdFacts).toEqual([]);
+    expect(raw.deletedFacts).toEqual([]);
+
+    const quantQuals = await activeFacts(quantAspectUid, QUALIFICATION_REL);
+    expect(quantQuals.length).toBe(0);
+
+    // And the qualified aspect's good fact is untouched by the whole affair
+    const after = await activeFacts(qualifiedAspectUid, QUALIFICATION_REL);
+    expect(after.length).toBe(1);
+    expect(Number(after[0].fact_uid)).toBe(goodFactUid);
+  }, 30000);
+
+  it('requalify to a still-valid target keeps working after the guard (control)', async () => {
+    if (!servicesReady) return;
+
+    const raw = await invokeOn(qualifiedAspectUid, 'requalify', {
+      qualificationUid: highUid,
+    });
+
+    expect(raw.guardSkipped).toBeUndefined();
+    expect(raw.createdFacts.length).toBe(1);
+    expect(raw.deletedFacts.length).toBe(1);
+
+    const after = await activeFacts(qualifiedAspectUid, QUALIFICATION_REL);
+    expect(after.length).toBe(1);
+    expect(Number(after[0].rh_object_uid)).toBe(highUid);
+  }, 30000);
+
+  it('setValue with a non-numeric value guard-skips, preserving the existing valuation (#859)', async () => {
+    if (!servicesReady) return;
+
+    const before = await activeFacts(quantAspectUid, VALUE_REL);
+    expect(before.length).toBe(1);
+    const goodFactUid = Number(before[0].fact_uid);
+    const goodValueName = before[0].rh_object_name;
+
+    // Pre-#859 this deprecated the good 5025 fact and interned a garbage
+    // "not-a-number" value entity in its place.
+    const raw = await invokeOn(quantAspectUid, 'setValue', {
+      valueStr: 'not-a-number',
+    });
+
+    expect(raw.guardSkipped).toBe(true);
+    expect(raw.createdFacts).toEqual([]);
+    expect(raw.deletedFacts).toEqual([]);
+
+    const after = await activeFacts(quantAspectUid, VALUE_REL);
+    expect(after.length).toBe(1);
+    expect(Number(after[0].fact_uid)).toBe(goodFactUid);
+    expect(after[0].rh_object_name).toBe(goodValueName);
+
+    // No garbage value entity was persisted either
+    const garbage = await queryFacts(
+      'lh_object_name = $1 AND rel_type_uid = $2',
+      ['not-a-number', QUALIFICATION_OF_REL],
+    );
+    expect(garbage.length).toBe(0);
+  }, 30000);
+
+  it('setValue with an empty value guard-skips too (#859)', async () => {
+    if (!servicesReady) return;
+
+    const before = await activeFacts(quantAspectUid, VALUE_REL);
+    expect(before.length).toBe(1);
+    const goodFactUid = Number(before[0].fact_uid);
+
+    const raw = await invokeOn(quantAspectUid, 'setValue', { valueStr: '' });
+
+    expect(raw.guardSkipped).toBe(true);
+    expect(raw.deletedFacts).toEqual([]);
+
+    const after = await activeFacts(quantAspectUid, VALUE_REL);
+    expect(after.length).toBe(1);
+    expect(Number(after[0].fact_uid)).toBe(goodFactUid);
+  }, 30000);
+
+  it('setValue with a numeric value keeps working after the guard (control)', async () => {
+    if (!servicesReady) return;
+
+    const controlValueStr = `${Date.now()}.99`;
+    const raw = await invokeOn(quantAspectUid, 'setValue', {
+      valueStr: controlValueStr,
+    });
+
+    expect(raw.guardSkipped).toBeUndefined();
+    const controlValueUid = Number(raw.returnMap?.value);
+    expect(controlValueUid).toBeGreaterThan(0);
+    createdEntityUids.push(controlValueUid);
+
+    const after = await activeFacts(quantAspectUid, VALUE_REL);
+    expect(after.length).toBe(1);
+    expect(after[0].rh_object_name).toBe(controlValueStr);
   }, 30000);
 });

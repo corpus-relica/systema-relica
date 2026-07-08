@@ -1579,6 +1579,79 @@ $ref > 1225 > $missing
       expect(result.guardSkipped).toBeUndefined();
       expect('guardSkipped' in result).toBe(false);
     });
+
+    it('should pass numeric guard when param is a numeric string', async () => {
+      const definition = [
+        'guard: $valueStr numeric',
+        'deprecate: $factUid',
+      ].join('\n');
+      mockCtx.params = { valueStr: '42.5', factUid: 99999 };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(result.guardSkipped).toBeUndefined();
+      expect(result.deletedFacts).toEqual([99999]);
+    });
+
+    it('should pass numeric guard when param is an actual number', async () => {
+      const definition = [
+        'guard: $valueStr numeric',
+        'deprecate: $factUid',
+      ].join('\n');
+      mockCtx.params = { valueStr: 7, factUid: 99999 };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(result.guardSkipped).toBeUndefined();
+      expect(result.deletedFacts).toEqual([99999]);
+    });
+
+    it('should fail numeric guard when param is not coercible', async () => {
+      const definition = [
+        'guard: $valueStr numeric',
+        'deprecate: $factUid',
+      ].join('\n');
+      mockCtx.params = { valueStr: 'garbage', factUid: 99999 };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(result.guardSkipped).toBe(true);
+      expect(result.deletedFacts).toEqual([]);
+      expect(mockCtx.factService.deleteFact).not.toHaveBeenCalled();
+    });
+
+    it('should fail numeric guard when param is empty or absent', async () => {
+      const definition = [
+        'guard: $valueStr numeric',
+        'deprecate: $factUid',
+      ].join('\n');
+
+      mockCtx.params = { valueStr: '', factUid: 99999 };
+      let result = await interpreter.execute(definition, mockCtx);
+      expect(result.guardSkipped).toBe(true);
+
+      mockCtx.params = { factUid: 99999 };
+      result = await interpreter.execute(definition, mockCtx);
+      expect(result.guardSkipped).toBe(true);
+      expect(mockCtx.factService.deleteFact).not.toHaveBeenCalled();
+    });
+
+    it('should invert with not_numeric', async () => {
+      const definition = [
+        'guard: $valueStr not_numeric',
+        'deprecate: $factUid',
+      ].join('\n');
+
+      mockCtx.params = { valueStr: 'garbage', factUid: 99999 };
+      let result = await interpreter.execute(definition, mockCtx);
+      expect(result.guardSkipped).toBeUndefined();
+      expect(result.deletedFacts).toEqual([99999]);
+
+      mockCtx.params = { valueStr: '42', factUid: 99999 };
+      result = await interpreter.execute(definition, mockCtx);
+      expect(result.guardSkipped).toBe(true);
+      expect(result.deletedFacts).toEqual([]);
+    });
   });
 
   describe('if steps (v2d — block-scoped conditional)', () => {

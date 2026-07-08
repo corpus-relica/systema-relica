@@ -743,7 +743,7 @@ $tail > 1225 > $tail
 
     it('should throw on missing exists keyword', () => {
       expect(() => parseMethodDSL('guard: $ref\n$a > 1 > $b')).toThrow(
-        "missing 'exists' or 'not_exists' keyword",
+        "missing 'exists', 'not_exists', 'numeric' or 'not_numeric' keyword",
       );
     });
 
@@ -805,6 +805,34 @@ $tail > 1225 > $tail
 
     it('should throw on missing $reference before not_exists', () => {
       expect(() => parseMethodDSL('guard: not_exists\n$a > 1 > $b')).toThrow(
+        'missing $reference before keyword',
+      );
+    });
+
+    it('should parse guard: $ref numeric', () => {
+      const result = parseMethodDSL(
+        'guard: $valueStr numeric\ndeprecate: $factUid',
+      );
+      expect(result.steps).toHaveLength(2);
+      const guard = result.steps[0] as DSLGuardStep;
+      expect(guard.type).toBe('guard');
+      expect(guard.condition.kind).toBe('numeric');
+      expect(guard.condition.ref).toBe('$valueStr');
+    });
+
+    it('should parse guard: $ref not_numeric', () => {
+      const result = parseMethodDSL(
+        'guard: $valueStr not_numeric\ndeprecate: $factUid',
+      );
+      expect(result.steps).toHaveLength(2);
+      const guard = result.steps[0] as DSLGuardStep;
+      expect(guard.type).toBe('guard');
+      expect(guard.condition.kind).toBe('not_numeric');
+      expect(guard.condition.ref).toBe('$valueStr');
+    });
+
+    it('should throw on missing $reference before numeric', () => {
+      expect(() => parseMethodDSL('guard: numeric\n$a > 1 > $b')).toThrow(
         'missing $reference before keyword',
       );
     });

@@ -154,10 +154,17 @@ export interface DSLAssertStep {
   args: string[]; // ordered $ref arg names, e.g. ['$self', '$newKind']
 }
 
-/** Guard condition: 'exists' (ref is defined and truthy) or 'not_exists' (inverse). */
+/**
+ * Guard condition: 'exists' (ref is defined and truthy) or 'not_exists' (inverse);
+ * 'numeric' (raw param value is scalar-coercible) or 'not_numeric' (inverse).
+ * The numeric kinds read the RAW method param (not a resolved ref) — they exist to
+ * gate destructive steps on uncoercible string input (e.g. setValue's $valueStr, #859).
+ */
 export type GuardCondition =
   | { kind: 'exists'; ref: string }
-  | { kind: 'not_exists'; ref: string };
+  | { kind: 'not_exists'; ref: string }
+  | { kind: 'numeric'; ref: string }
+  | { kind: 'not_numeric'; ref: string };
 
 /**
  * An if step: block-scoped conditional. Unlike `guard:` (which terminates the

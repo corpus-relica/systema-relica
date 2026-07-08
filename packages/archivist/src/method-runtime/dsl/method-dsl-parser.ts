@@ -733,8 +733,29 @@ function parseGuardStep(line: string): DSLGuardStep {
     };
   }
 
+  const numericMatch = body.match(/^(\$\w+)\s+numeric$/);
+  if (numericMatch) {
+    return {
+      type: 'guard',
+      condition: { kind: 'numeric', ref: numericMatch[1] },
+    };
+  }
+
+  const notNumericMatch = body.match(/^(\$\w+)\s+not_numeric$/);
+  if (notNumericMatch) {
+    return {
+      type: 'guard',
+      condition: { kind: 'not_numeric', ref: notNumericMatch[1] },
+    };
+  }
+
   // Check for common errors to give better messages
-  if (body === 'exists' || body === 'not_exists') {
+  if (
+    body === 'exists' ||
+    body === 'not_exists' ||
+    body === 'numeric' ||
+    body === 'not_numeric'
+  ) {
     throw new Error(
       `Guard condition missing $reference before keyword: ${line}`,
     );
@@ -742,7 +763,7 @@ function parseGuardStep(line: string): DSLGuardStep {
 
   if (body.startsWith('$') && !body.includes(' ')) {
     throw new Error(
-      `Guard condition missing 'exists' or 'not_exists' keyword: ${line}`,
+      `Guard condition missing 'exists', 'not_exists', 'numeric' or 'not_numeric' keyword: ${line}`,
     );
   }
 

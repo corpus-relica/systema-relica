@@ -1133,6 +1133,24 @@ export class MethodInterpreterService {
       return invert;
     }
 
+    if (condition.kind === 'numeric' || condition.kind === 'not_numeric') {
+      const invert = condition.kind === 'not_numeric';
+
+      // Numeric guards test the RAW param value — a resolved ref is already a
+      // UID, so coercibility only makes sense on the incoming string (#859).
+      let raw: unknown;
+      if (ctx) {
+        const paramName = condition.ref.startsWith('$')
+          ? condition.ref.slice(1)
+          : condition.ref;
+        raw = ctx.params[paramName];
+      }
+
+      const coercible =
+        raw != null && String(raw).trim() !== '' && !isNaN(Number(raw));
+      return coercible !== invert;
+    }
+
     throw new Error(`Unknown guard condition kind: ${(condition as any).kind}`);
   }
 
