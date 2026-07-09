@@ -1043,6 +1043,7 @@ describe('PullService — _category directive (#825)', () => {
   // names onto. Mirrors the burger-world flavor from the issue.
   const OCCURRENCE_UID = 193671;
   const PHYSICAL_OBJECT_UID = 730044;
+  const INFORMATION_UID = 970002;
   const BURGER_LUNCH = 7000; // an occurrence (root)
   const THE_PATTY = 1000001259; // sub-occurrence
   const THE_CHEESEBURGER = 1000001268; // sub-occurrence
@@ -1085,6 +1086,42 @@ describe('PullService — _category directive (#825)', () => {
     expect(result._category).toEqual({ uid: OCCURRENCE_UID, name: 'occurrence' });
     expect(getCategory).toHaveBeenCalledTimes(1);
     expect(getCategory).toHaveBeenCalledWith(BURGER_LUNCH, visibleCollections);
+  });
+
+  it('maps the information category to 970002, not the anything fallback (#888)', async () => {
+    const THE_DOCUMENT = 8000; // an information individual (⊂ aspect since #866)
+    const spec: PullSpec = {
+      _category: true,
+      name: { _field: 'lh_object_name' },
+    };
+
+    const rootFact = {
+      fact_uid: 5001,
+      lh_object_uid: THE_DOCUMENT,
+      lh_object_name: 'TheProposalDraft',
+      rel_type_uid: 1225,
+      rel_type_name: 'is classified as a',
+      rh_object_uid: 90001,
+      rh_object_name: 'document',
+    };
+
+    const graphService = {
+      execQuery: jest.fn().mockResolvedValueOnce([rootFact]),
+    };
+    const getCategory = jest.fn().mockResolvedValue('information');
+    const service = new PullService(
+      graphService as any,
+      baseCache() as any,
+      mockGellish(getCategory) as any,
+    );
+
+    const result = await service.pull(THE_DOCUMENT, spec, visibleCollections);
+
+    // Pre-#888 the name→UID map lacked 'information', so the uid silently
+    // fell back to ANYTHING (730000) while the name read correctly.
+    expect(result._category).toEqual({ uid: INFORMATION_UID, name: 'information' });
+    expect(getCategory).toHaveBeenCalledTimes(1);
+    expect(getCategory).toHaveBeenCalledWith(THE_DOCUMENT, visibleCollections);
   });
 
   it('attaches each traversed neighbor category on an _array node', async () => {

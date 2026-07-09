@@ -6,6 +6,7 @@ import { GellishBaseService } from '../gellish-base/gellish-base.service';
 import {
   ANYTHING,
   ASPECT_UID,
+  INFORMATION_UID,
   OCCURRENCE_UID,
   PHYSICAL_OBJECT_UID,
   RELATION_UID,
@@ -36,6 +37,7 @@ const CATEGORY_NAME_TO_UID: Record<string, number> = {
   'physical object': PHYSICAL_OBJECT_UID,
   role: ROLE_UID,
   aspect: ASPECT_UID,
+  information: INFORMATION_UID,
   occurrence: OCCURRENCE_UID,
   state: STATE_UID,
   relation: RELATION_UID,
