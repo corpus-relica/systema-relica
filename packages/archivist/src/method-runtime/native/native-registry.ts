@@ -85,6 +85,17 @@ export const ASSERT_VALIDATORS: Record<string, AssertValidator> = {
       ctx.visibleCollections,
     );
     if (result.valid) return { valid: true };
+    if (result.restricted) {
+      // #898: at least one violating fact lies outside the caller's
+      // visibleCollections. Generic denial ONLY — no counts, no fact detail,
+      // no partial listing of visible violations, no acknowledgment that an
+      // unseen fact exists; the deny must read like a plain authorization
+      // failure so it is not an oracle for hidden data.
+      return {
+        valid: false,
+        message: `reclassify blocked: your privileges do not permit reclassifying entity ${individualUid} to kind ${newKindUid}`,
+      };
+    }
     const detail = result.violations
       .map(
         (v) =>

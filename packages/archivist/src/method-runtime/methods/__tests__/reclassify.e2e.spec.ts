@@ -119,6 +119,9 @@ describe('reclassify(newKindUid) — E2E (#868)', () => {
     return uid;
   };
 
+  // `coll` overrides the fact's collection: a different UID simulates a
+  // collection the caller cannot see (#898); explicit null = uncollected
+  // (visible to all). Default = the suite's visible collection.
   const insertFact = async (
     lhUid: number,
     lhName: string,
@@ -126,12 +129,22 @@ describe('reclassify(newKindUid) — E2E (#868)', () => {
     relName: string,
     rhUid: number,
     rhName: string,
+    coll?: number | null,
   ): Promise<number> => {
     const factUid = uidService.reserveFactUID(1)[0];
     await pgPool.query(
       `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-      [factUid, lhUid, lhName, relUid, relName, rhUid, rhName, collectionUid],
+      [
+        factUid,
+        lhUid,
+        lhName,
+        relUid,
+        relName,
+        rhUid,
+        rhName,
+        coll === undefined ? collectionUid : coll,
+      ],
     );
     await redis.sadd(`rlc:entity:${lhUid}:facts`, String(factUid));
     await redis.sadd(`rlc:entity:${rhUid}:facts`, String(factUid));
@@ -564,4 +577,162 @@ describe('reclassify(newKindUid) — E2E (#868)', () => {
       spy.mockRestore();
     }
   }, 20000);
+
+  // ---------------------------------------------------------------------------
+  // #898 — validate globally, deny opaquely. The enumeration ignores the
+  // caller's visibleCollections; a violation on an unseen fact rejects with a
+  // generic privileges-style denial that leaks NO detail (fact UID, rel type,
+  // collection, count) and never confirms the unseen fact exists.
+  // ---------------------------------------------------------------------------
+  describe('#898 — global validation, opaque denial', () => {
+    // A collection UID guaranteed disjoint from the caller's visibility.
+    // facts.collection_uid has no FK, so a fabricated UID is a valid fixture.
+    const hiddenCollectionUid = 999999901;
+
+    it('violation on an unseen-collection fact → restricted, violations redacted, generic 422', async () => {
+      if (!servicesReady) return;
+
+      const indName = uniqueName('indHidden');
+      const ind = await createIndividual(kindA, uniqueName('KindA'), indName);
+      await cacheService.addToEntityLineageCache(ind, [
+        kindA,
+        ...(await cacheService.lineageOf(PHYSICAL_OBJECT_UID)),
+      ]);
+      // Participation fact lives in a collection the caller CANNOT see.
+      const hiddenFactUid = await insertFact(
+        ind,
+        indName,
+        relR,
+        relRName,
+        otherUid,
+        uniqueName('other'),
+        hiddenCollectionUid,
+      );
+
+      // Direct validator: globally invalid, but the caller-visible detail is empty.
+      const verdict = await factService.validateReclassification(ind, kindB, [
+        collectionUid,
+      ]);
+      expect(verdict.valid).toBe(false);
+      expect(verdict.restricted).toBe(true);
+      expect(verdict.violations).toHaveLength(0);
+
+      // Empty visibleCollections used to enumerate NOTHING and wave the swap
+      // through (fail-open); global enumeration closes that too.
+      const verdictEmpty = await factService.validateReclassification(
+        ind,
+        kindB,
+        [],
+      );
+      expect(verdictEmpty.valid).toBe(false);
+      expect(verdictEmpty.restricted).toBe(true);
+      expect(verdictEmpty.violations).toHaveLength(0);
+
+      // Full invoke path: generic denial, zero leak, no swap.
+      let thrown: Error | undefined;
+      try {
+        await invoke(ind, 'reclassify', { newKindUid: kindB });
+      } catch (err) {
+        thrown = err as Error;
+      }
+      expect(thrown).toBeDefined();
+      expect(thrown!.message).toMatch(/privileges do not permit/i);
+      expect(thrown!.message).not.toContain(String(hiddenFactUid));
+      expect(thrown!.message).not.toContain(String(relR));
+      expect(thrown!.message).not.toContain(String(hiddenCollectionUid));
+      expect(thrown!.message).not.toMatch(/would break|relation\(s\)/i);
+
+      const classRows = await pgPool.query(
+        `SELECT rh_object_uid FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = $2`,
+        [ind, CLASSIFICATION],
+      );
+      expect(classRows.rows).toHaveLength(1);
+      expect(Number(classRows.rows[0].rh_object_uid)).toBe(kindA);
+    }, 30000);
+
+    it('violation on visible facts only → not restricted, detailed rejection unchanged', async () => {
+      if (!servicesReady) return;
+
+      const ind = await freshParticipant('indVisible');
+
+      const verdict = await factService.validateReclassification(ind, kindB, [
+        collectionUid,
+      ]);
+      expect(verdict.valid).toBe(false);
+      expect(verdict.restricted).toBe(false);
+      expect(verdict.violations).toHaveLength(1);
+      expect(verdict.violations[0].relTypeUid).toBe(relR);
+
+      // The detailed message still names the offending relation.
+      let thrown: Error | undefined;
+      try {
+        await invoke(ind, 'reclassify', { newKindUid: kindB });
+      } catch (err) {
+        thrown = err as Error;
+      }
+      expect(thrown).toBeDefined();
+      expect(thrown!.message).toMatch(/would break/i);
+      expect(thrown!.message).toContain(String(relR));
+      expect(thrown!.message).not.toMatch(/privileges do not permit/i);
+    }, 30000);
+
+    it('unseen fact that survives the swap does not block — no false positives from global enumeration', async () => {
+      if (!servicesReady) return;
+
+      const indName = uniqueName('indHiddenOk');
+      const ind = await createIndividual(kindA, uniqueName('KindA'), indName);
+      await cacheService.addToEntityLineageCache(ind, [
+        kindA,
+        ...(await cacheService.lineageOf(PHYSICAL_OBJECT_UID)),
+      ]);
+      await insertFact(
+        ind,
+        indName,
+        relR,
+        relRName,
+        otherUid,
+        uniqueName('other'),
+        hiddenCollectionUid,
+      );
+
+      // kindA2 ⊂ kindA still plays both roles — the hidden fact is fine.
+      const verdict = await factService.validateReclassification(ind, kindA2, [
+        collectionUid,
+      ]);
+      expect(verdict.valid).toBe(true);
+      expect(verdict.restricted).toBe(false);
+      expect(verdict.violations).toHaveLength(0);
+
+      const result = await invoke(ind, 'reclassify', { newKindUid: kindA2 });
+      expect(result.createdFacts).toHaveLength(1);
+    }, 30000);
+
+    it('violation on an uncollected fact (collection_uid NULL) → visible to all, detailed', async () => {
+      if (!servicesReady) return;
+
+      const indName = uniqueName('indNullColl');
+      const ind = await createIndividual(kindA, uniqueName('KindA'), indName);
+      await cacheService.addToEntityLineageCache(ind, [
+        kindA,
+        ...(await cacheService.lineageOf(PHYSICAL_OBJECT_UID)),
+      ]);
+      await insertFact(
+        ind,
+        indName,
+        relR,
+        relRName,
+        otherUid,
+        uniqueName('other'),
+        null,
+      );
+
+      const verdict = await factService.validateReclassification(ind, kindB, [
+        collectionUid,
+      ]);
+      expect(verdict.valid).toBe(false);
+      expect(verdict.restricted).toBe(false);
+      expect(verdict.violations).toHaveLength(1);
+      expect(verdict.violations[0].relTypeUid).toBe(relR);
+    }, 30000);
+  });
 });

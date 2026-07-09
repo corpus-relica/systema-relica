@@ -315,7 +315,20 @@ export class FactService {
 
   getAllRelatedFacts = async (uid: number, visibleCollections: number[]) => {
     if (visibleCollections.length === 0) return [];
+    return this.getAllRelatedFactsImpl(uid, visibleCollections);
+  };
 
+  /**
+   * Shared enumeration behind getAllRelatedFacts. `scope = null` bypasses the
+   * collection filter entirely (SQL: `$3::bigint[] IS NULL`). Global
+   * enumeration exists ONLY for validateReclassification's #898 policy —
+   * keep this private and never expose an unscoped path on a caller-facing
+   * surface (WS/REST); collection scoping elsewhere is intentional (#721).
+   */
+  private getAllRelatedFactsImpl = async (
+    uid: number,
+    scope: number[] | null,
+  ) => {
     const subtypes1146 = await this.cacheService.allDescendantsOf(1146);
     const subtypes2850 = await this.cacheService.allDescendantsOf(2850);
 
@@ -325,11 +338,11 @@ export class FactService {
 
     const results2850 = await this.graphService.execQuery(
       allRelatedFactsQueryc,
-      [uid, rel_type_uids, visibleCollections],
+      [uid, rel_type_uids, scope],
     );
     const results2850b = await this.graphService.execQuery(
       allRelatedFactsQueryd,
-      [uid, rel_type_uids, visibleCollections],
+      [uid, rel_type_uids, scope],
     );
 
     const combined = results2850.concat(results2850b);
@@ -1077,6 +1090,17 @@ export class FactService {
    * Taxonomic rel types (1146 specialization, 1225 classification, 1726
    * qualification) are excluded — they are not role-playing relations, and the
    * 1225 classification is the very fact being swapped.
+   *
+   * #898 policy: the enumeration is GLOBAL (no collection filter) — a 1225
+   * swap mutates the entity for everyone, so the role-break check must also
+   * see facts the caller cannot. The caller-visible output stays scoped:
+   * `violations` carries ONLY facts within `visibleCollections`
+   * (collection_uid NULL = visible to all, matching the read-path SQL);
+   * `restricted` flags that at least one violation lies OUTSIDE the caller's
+   * visibility. Consumers MUST render the restricted case as a generic
+   * privileges-style denial with zero detail — no fact UID, rel type,
+   * collection reference, or violation count — so the deny is not an oracle
+   * for the existence of unseen facts (see reclassificationValid).
    */
   validateReclassification = async (
     individualUid: number,
@@ -1084,6 +1108,7 @@ export class FactService {
     visibleCollections: number[],
   ): Promise<{
     valid: boolean;
+    restricted: boolean;
     violations: Array<{
       factUid: number;
       relTypeUid: number;
@@ -1109,10 +1134,9 @@ export class FactService {
       );
     }
 
-    const facts = await this.getAllRelatedFacts(
-      individualUid,
-      visibleCollections,
-    );
+    // GLOBAL enumeration (#898) — the validator sees everything; only the
+    // reported detail below is scoped to the caller's visibleCollections.
+    const facts = await this.getAllRelatedFactsImpl(individualUid, null);
     const lateral = facts.filter(
       (f: any) => !EXCLUDED_REL_TYPES.has(Number(f.rel_type_uid)),
     );
@@ -1122,6 +1146,7 @@ export class FactService {
     ]);
 
     const violations = [];
+    let restricted = false;
     for (const fact of lateral) {
       const asNewKind = await this.validationService.simpleValidateBinaryFact(
         fact,
@@ -1135,6 +1160,16 @@ export class FactService {
         await this.validationService.simpleValidateBinaryFact(fact);
       if (!asCurrentKind.isValid) continue;
 
+      // Redaction boundary (#898): a violation on a fact outside the caller's
+      // visibility only sets the flag — its detail never enters `violations`.
+      const isVisible =
+        fact.collection_uid == null ||
+        visibleCollections.includes(Number(fact.collection_uid));
+      if (!isVisible) {
+        restricted = true;
+        continue;
+      }
+
       violations.push({
         factUid: Number(fact.fact_uid),
         relTypeUid: Number(fact.rel_type_uid),
@@ -1146,7 +1181,11 @@ export class FactService {
       });
     }
 
-    return { valid: violations.length === 0, violations };
+    return {
+      valid: violations.length === 0 && !restricted,
+      restricted,
+      violations,
+    };
   };
 
   // Batch operations for cache building
