@@ -319,6 +319,12 @@ export const MyLayout = observer((props: any) => {
         height: "100vh",
         "& .RaLayout-appFrame": { marginTop: "44px" },
         "& .RaLayout-content": { overflowY: "auto" },
+        // RA sizes the sidebar drawer height: calc(100vh - 3em) — font-
+        // relative, assuming 16px (= 48px appbar). Our theme fontSize is 13,
+        // so 3em = 39px and the drawer overshoots the 44px-appbar frame by
+        // 5px; being an unshrinkable flex child (min-height: auto) it props
+        // the whole appFrame past 100vh. Let flex stretch size it instead.
+        "& .RaSidebar-docked": { height: "auto" },
       }}
     >
       {/* flex: 1 fills #main-content exactly — no viewport math to drift */}
