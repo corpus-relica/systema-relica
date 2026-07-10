@@ -281,7 +281,8 @@ class RootStore {
     193671: "#7fa44a",
     160170: "#ca5686",
     790229: "#49adad",
-    //970002: "Information",
+    // #901: viewfinder ENTITY_COLORS.information — keep in sync with tokens.ts
+    970002: "#4a86c5",
     2850: "#c7703f",
   };
 
@@ -306,6 +307,15 @@ class RootStore {
       this.categories["Role"].descendants.includes(id)
     ) {
       category = "Role";
+    } else if (
+      // #901: Information (970002) ⊂ Aspect (790229) — the Aspect cone contains
+      // the Information cone, so this check must precede Aspect or it is
+      // shadowed (same most-specific-first rule as Role above).
+      this.categories["Information"] &&
+      (this.categories["Information"].uid === id ||
+        this.categories["Information"].descendants.includes(id))
+    ) {
+      category = "Information";
     } else if (
       this.categories["Aspect"].uid === id ||
       this.categories["Aspect"].descendants.includes(id)
@@ -337,6 +347,8 @@ class RootStore {
       color = this.catColors[160170];
     } else if (cat === "Aspect") {
       color = this.catColors[790229];
+    } else if (cat === "Information") {
+      color = this.catColors[970002];
     } else if (cat === "Relation") {
       color = this.catColors[2850];
     }

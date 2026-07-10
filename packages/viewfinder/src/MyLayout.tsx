@@ -34,7 +34,7 @@ const cats = {
   193671: "Occurrence",
   160170: "Role",
   790229: "Aspect",
-  //970002: "Information",
+  970002: "Information",
   2850: "Relation",
 };
 
