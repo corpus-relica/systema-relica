@@ -656,6 +656,40 @@ $tail > 1225 > $tail
       expect(binding.lhNameFilter).toBeUndefined();
     });
 
+    it('should parse the exact-match relation modifier =UID (#899)', () => {
+      const result = parseMethodDSL(`
+        let $periods = query: $entityRef > =4872 > *
+        deprecate: $periods
+      `);
+
+      const binding = result.bindings[0] as DSLQueryBinding;
+      expect(binding.type).toBe('query');
+      expect(binding.pattern.lh).toBe('$entityRef');
+      expect(binding.pattern.relUid).toBe(4872); // '=' stripped before parse
+      expect(binding.pattern.relExact).toBe(true);
+      expect(binding.pattern.rh).toBe('*');
+    });
+
+    it('should parse =$paramName in the relation slot (#899)', () => {
+      const result = parseMethodDSL(`
+        let $x = query: $a > =$relUid > *
+        deprecate: $x
+      `);
+
+      const binding = result.bindings[0] as DSLQueryBinding;
+      expect(binding.pattern.relUid).toBe('$relUid');
+      expect(binding.pattern.relExact).toBe(true);
+    });
+
+    it('should leave relExact unset for a bare relation UID', () => {
+      const result = parseMethodDSL(`
+        let $x = query: $a > 1225 > *
+        deprecate: $x
+      `);
+      const binding = result.bindings[0] as DSLQueryBinding;
+      expect(binding.pattern.relExact).toBeUndefined();
+    });
+
     it('should parse query when both sides are refs', () => {
       const result = parseMethodDSL(`
         let $x = query: $a > 1225 > $b

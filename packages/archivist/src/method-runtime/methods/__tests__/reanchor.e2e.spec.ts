@@ -164,12 +164,27 @@ describe('reanchor{Begin,End,Point} — E2E (#883)', () => {
   // query result `$periods` (an array of period uids) DIRECTLY as the LH of the
   // anchor query (resolveQueryUids fans out over queryResults arrays), and
   // reserve `first($periods)` = `$period` only for the Phase-3 write step.
+  //
+  // NOTE (4872 cone over-match, #899): 4872 is NOT a leaf — 5078 "occurred
+  // during period", 5080 "required occurrence during period" and 5082
+  // "expected occurrence during period" all specialize it, and GEL expands a
+  // concrete rel UID to its subtype cone (#762). A bare `$entityRef > 4872 > *`
+  // therefore ALSO matched e.g. a 5082 expected-period fact (clarity2's
+  // definition-level writer emits 5082), so the for_each deprecate destroyed
+  // THAT period's 1384/1281 anchor while the rewrite went only to
+  // first($periods). The `$periods` source query now uses the exact-match
+  // modifier `=4872` (#891), matching the write path (setOccurrencePeriod
+  // writes exactly 4872) — same rationale as reanchorPoint's `=4800` below.
+  // The deprecate-target queries stay bare: 1384/1281 are leaf relations.
+  // (Residual, out of scope: with MULTIPLE genuine 4872 facts the
+  // deprecate-all/rewrite-first asymmetry remains — unreachable via
+  // setOccurrencePeriod today.)
   const REANCHOR_BEGIN_DSL = [
     'let $entityRef = $entityUid.$entityName',
     `let $pointInTimeKind = ${POINT_IN_TIME_UID}`,
     `let $timeUnitUid = ${MS_UNIT_UID}`,
     'let $timeUnitName = str(time in milliseconds)',
-    'let $periods = query: $entityRef > 4872 > *',
+    'let $periods = query: $entityRef > =4872 > *',
     'let $period = first($periods)',
     'let [$oldFacts, $oldPoints] = query: $periods > 1384 > *',
     'let $oldBegin = first($oldFacts)',
@@ -187,7 +202,7 @@ describe('reanchor{Begin,End,Point} — E2E (#883)', () => {
     `let $pointInTimeKind = ${POINT_IN_TIME_UID}`,
     `let $timeUnitUid = ${MS_UNIT_UID}`,
     'let $timeUnitName = str(time in milliseconds)',
-    'let $periods = query: $entityRef > 4872 > *',
+    'let $periods = query: $entityRef > =4872 > *',
     'let $period = first($periods)',
     'let [$oldFacts, $oldPoints] = query: $periods > 1281 > *',
     'let $oldEnd = first($oldFacts)',
@@ -823,5 +838,180 @@ describe('reanchor{Begin,End,Point} — E2E (#883)', () => {
     // …and the period linkage is untouched (same fact_uid)
     const periodFactAfter = await anchorOf(occUid, 4872);
     expect(periodFactAfter!.factUid).toBe(periodFactBefore!.factUid);
+  }, 45000);
+
+  // ---------------------------------------------------------------------------
+  // Tests 9–12 — 4872 cone over-match regression for Begin/End (#899): a 5082
+  // "expected occurrence during period" fact (⊂ 4872) must NOT feed the
+  // $periods deprecate loop.
+  // ---------------------------------------------------------------------------
+
+  // helper: plant a raw 5082 expected-period fact from owner to period — the
+  // #899 collision vector (clarity2's definition-level writer emits 5082).
+  const plantExpectedPeriod = async (
+    ownerUid: number,
+    periodUid: number,
+  ): Promise<number> => {
+    const fu = uidService.reserveFactUID(1)[0];
+    await pgPool.query(
+      `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
+       VALUES ($1, $2, $3, 5082, 'is expected to occur during', $4, 'period', $5)`,
+      [fu, ownerUid, uniqueName('occ'), periodUid, collectionUid],
+    );
+    createdFactUids.push(fu);
+    await redis.sadd(`rlc:entity:${ownerUid}:facts`, String(fu));
+    await redis.sadd(`rlc:entity:${periodUid}:facts`, String(fu));
+    return fu;
+  };
+
+  // helper: donor occurrence with a real 4872 period carrying a 1384 begin
+  // anchor (and optionally a 1281 end anchor); returns the period uid.
+  const donorPeriod = async (
+    prefix: string,
+    beginMs: number,
+    endMs?: number,
+  ): Promise<number> => {
+    const occUid = await createOccurrence(prefix);
+    await invoke(occUid, 'setOccurrenceBegin', { atMs: beginMs });
+    await seedRedisFacts(occUid);
+    const periodUid = await periodOf(occUid);
+    createdEntityUids.push(periodUid);
+    await seedRedisFacts(periodUid);
+    if (endMs !== undefined) {
+      await invoke(occUid, 'setOccurrenceEnd', { atMs: endMs });
+      await seedRedisFacts(periodUid);
+    }
+    return periodUid;
+  };
+
+  // Test 9 — mixed Begin: occ with its own 4872 period AND a 5082 fact to a
+  // DIFFERENT period; reanchorBegin moves only the 4872 period's 1384.
+  it('reanchorBegin on a 4872+5082 mixed entity moves only the 4872 period begin; the 5082 period begin survives', async () => {
+    if (!servicesReady) return;
+    // meaningfulness guard: 5082 must be in the Redis 4872 cone, or the bare
+    // pre-fix query would never have over-matched and this test is vacuous
+    const cone = await cacheService.allDescendantsOf(4872);
+    expect(cone.map(Number)).toContain(5082);
+
+    const occUid = await createOccurrence('MixedBegin');
+    const t1 = Date.now();
+    await invoke(occUid, 'setOccurrenceBegin', { atMs: t1 });
+    await seedRedisFacts(occUid);
+    const ownPeriod = await periodOf(occUid);
+    createdEntityUids.push(ownPeriod);
+    await seedRedisFacts(ownPeriod);
+
+    const otherPeriod = await donorPeriod('DonorBegin', t1 + 1000);
+    await plantExpectedPeriod(occUid, otherPeriod);
+
+    const ownBeginBefore = await anchorOf(ownPeriod, 1384);
+    expect(ownBeginBefore).not.toBeNull();
+    createdEntityUids.push(ownBeginBefore!.pointUid);
+    const otherBeginBefore = await anchorOf(otherPeriod, 1384);
+    expect(otherBeginBefore).not.toBeNull();
+    createdEntityUids.push(otherBeginBefore!.pointUid);
+
+    const res = await invoke(occUid, 'reanchorBegin', { atMs: t1 + 3600_000 });
+    expect(res.createdFacts.length).toBeGreaterThanOrEqual(1);
+
+    // own period's begin moved…
+    const ownBeginAfter = await anchorOf(ownPeriod, 1384);
+    expect(ownBeginAfter).not.toBeNull();
+    expect(ownBeginAfter!.factUid).not.toBe(ownBeginBefore!.factUid);
+    expect(Number(res.returnMap.point)).toBe(ownBeginAfter!.pointUid);
+    createdEntityUids.push(ownBeginAfter!.pointUid);
+    const ownBegins = await queryFacts(
+      'lh_object_uid = $1 AND rel_type_uid = 1384',
+      [ownPeriod],
+    );
+    expect(ownBegins).toHaveLength(1);
+    // …and the 5082 period's begin SURVIVES untouched (the #899 regression)
+    const otherBeginAfter = await anchorOf(otherPeriod, 1384);
+    expect(otherBeginAfter).not.toBeNull();
+    expect(otherBeginAfter!.factUid).toBe(otherBeginBefore!.factUid);
+  }, 45000);
+
+  // Test 10 — subtype-only Begin: occ whose ONLY period linkage is 5082;
+  // reanchorBegin guard-skips and touches nothing.
+  it('reanchorBegin on a 5082-only entity guard-skips — the expected period begin survives', async () => {
+    if (!servicesReady) return;
+    const occUid = await createOccurrence('SubtypeOnlyBegin');
+    const t1 = Date.now();
+    const otherPeriod = await donorPeriod('DonorBeginSkip', t1);
+    await plantExpectedPeriod(occUid, otherPeriod);
+
+    const beginBefore = await anchorOf(otherPeriod, 1384);
+    expect(beginBefore).not.toBeNull();
+    createdEntityUids.push(beginBefore!.pointUid);
+
+    const res = await invoke(occUid, 'reanchorBegin', { atMs: t1 + 3600_000 });
+    expect(res.createdFacts ?? []).toHaveLength(0); // guard-skip, not corruption
+
+    const beginAfter = await anchorOf(otherPeriod, 1384);
+    expect(beginAfter).not.toBeNull();
+    expect(beginAfter!.factUid).toBe(beginBefore!.factUid);
+  }, 45000);
+
+  // Test 11 — mixed End: analog of Test 9 for the 1281 anchor.
+  it('reanchorEnd on a 4872+5082 mixed entity moves only the 4872 period end; the 5082 period end survives', async () => {
+    if (!servicesReady) return;
+    const occUid = await createOccurrence('MixedEnd');
+    const t1 = Date.now();
+    await invoke(occUid, 'setOccurrenceBegin', { atMs: t1 });
+    await seedRedisFacts(occUid);
+    const ownPeriod = await periodOf(occUid);
+    createdEntityUids.push(ownPeriod);
+    await seedRedisFacts(ownPeriod);
+    await invoke(occUid, 'setOccurrenceEnd', { atMs: t1 + 1000 });
+    await seedRedisFacts(ownPeriod);
+
+    const otherPeriod = await donorPeriod('DonorEnd', t1 + 2000, t1 + 3000);
+    await plantExpectedPeriod(occUid, otherPeriod);
+
+    const ownEndBefore = await anchorOf(ownPeriod, 1281);
+    expect(ownEndBefore).not.toBeNull();
+    createdEntityUids.push(ownEndBefore!.pointUid);
+    const otherEndBefore = await anchorOf(otherPeriod, 1281);
+    expect(otherEndBefore).not.toBeNull();
+    createdEntityUids.push(otherEndBefore!.pointUid);
+
+    const res = await invoke(occUid, 'reanchorEnd', { atMs: t1 + 7200_000 });
+    expect(res.createdFacts.length).toBeGreaterThanOrEqual(1);
+
+    // own period's end moved…
+    const ownEndAfter = await anchorOf(ownPeriod, 1281);
+    expect(ownEndAfter).not.toBeNull();
+    expect(ownEndAfter!.factUid).not.toBe(ownEndBefore!.factUid);
+    expect(Number(res.returnMap.point)).toBe(ownEndAfter!.pointUid);
+    createdEntityUids.push(ownEndAfter!.pointUid);
+    const ownEnds = await queryFacts(
+      'lh_object_uid = $1 AND rel_type_uid = 1281',
+      [ownPeriod],
+    );
+    expect(ownEnds).toHaveLength(1);
+    // …and the 5082 period's end SURVIVES untouched
+    const otherEndAfter = await anchorOf(otherPeriod, 1281);
+    expect(otherEndAfter).not.toBeNull();
+    expect(otherEndAfter!.factUid).toBe(otherEndBefore!.factUid);
+  }, 45000);
+
+  // Test 12 — subtype-only End: analog of Test 10 for the 1281 anchor.
+  it('reanchorEnd on a 5082-only entity guard-skips — the expected period end survives', async () => {
+    if (!servicesReady) return;
+    const occUid = await createOccurrence('SubtypeOnlyEnd');
+    const t1 = Date.now();
+    const otherPeriod = await donorPeriod('DonorEndSkip', t1, t1 + 1000);
+    await plantExpectedPeriod(occUid, otherPeriod);
+
+    const endBefore = await anchorOf(otherPeriod, 1281);
+    expect(endBefore).not.toBeNull();
+    createdEntityUids.push(endBefore!.pointUid);
+
+    const res = await invoke(occUid, 'reanchorEnd', { atMs: t1 + 3600_000 });
+    expect(res.createdFacts ?? []).toHaveLength(0); // guard-skip, not corruption
+
+    const endAfter = await anchorOf(otherPeriod, 1281);
+    expect(endAfter).not.toBeNull();
+    expect(endAfter!.factUid).toBe(endBefore!.factUid);
   }, 45000);
 });

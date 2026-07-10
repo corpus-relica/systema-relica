@@ -852,7 +852,12 @@ export class MethodInterpreterService {
     binding: {
       type: 'query';
       name: string;
-      pattern: { lh: string; relUid: number | string; rh: string };
+      pattern: {
+        lh: string;
+        relUid: number | string;
+        rh: string;
+        relExact?: boolean;
+      };
       lhNameFilter?: string;
     },
     ctx: MethodContext,
@@ -891,12 +896,17 @@ export class MethodInterpreterService {
     const lhSet = lhUids ?? [null];
     const rhSet = rhUids ?? [null];
 
+    // Exact-match modifier (#891/#899): `=` on the relation slot suppresses
+    // GEL descendant-cone expansion (GEL_SPEC §5.2b) — required whenever the
+    // query result feeds a deprecate loop.
+    const relToken = binding.pattern.relExact ? `=${relUid}` : String(relUid);
+
     const gelStatements: string[] = [];
     for (const lhUid of lhSet) {
       for (const rhUid of rhSet) {
         const l = lhUid != null ? String(lhUid) : '?';
         const r = rhUid != null ? String(rhUid) : '?';
-        gelStatements.push(`${l} > ${relUid} > ${r}`);
+        gelStatements.push(`${l} > ${relToken} > ${r}`);
       }
     }
 

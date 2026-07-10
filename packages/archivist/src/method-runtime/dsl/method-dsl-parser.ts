@@ -386,7 +386,14 @@ function parseQueryBinding(
     );
   }
 
-  const [lh, relStr, rh] = parts;
+  const [lh, rawRelStr, rh] = parts;
+
+  // Exact-match modifier `=UID` / `=$param` (#891/#899): queries only — it
+  // suppresses GEL descendant-cone expansion on the relation slot, the guard
+  // that makes a deprecate-feeding query safe (GEL_SPEC §5.2b). Fact steps
+  // never take `=` (writes are always to the exact relation).
+  const relExact = rawRelStr.startsWith('=');
+  const relStr = relExact ? rawRelStr.slice(1).trim() : rawRelStr;
 
   const relUid = parseRelSlot(relStr, line);
 
@@ -415,7 +422,7 @@ function parseQueryBinding(
   return {
     type: 'query',
     name,
-    pattern: { lh, relUid, rh },
+    pattern: { lh, relUid, rh, ...(relExact ? { relExact } : {}) },
     ...(lhNameFilter ? { lhNameFilter } : {}),
   };
 }

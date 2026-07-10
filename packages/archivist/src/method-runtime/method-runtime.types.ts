@@ -191,6 +191,13 @@ export interface DSLQueryBinding {
     lh: string; // '$varName' or '*' (wildcard)
     relUid: number | string; // numeric literal or '$paramName' — see DSLv2b (#688)
     rh: string; // '$varName' or '*' (wildcard)
+    /**
+     * Exact-match relation modifier `=UID` (#891/#899): when true, the emitted
+     * GEL statement carries `=` on the relation slot, suppressing descendant-
+     * cone expansion (GEL_SPEC §5.2b). Parsed from `$lh > =4872 > *`. The `=`
+     * is stripped before relUid, so resolution is unchanged.
+     */
+    relExact?: boolean;
   };
   /**
    * When present, the query result is destructured into parallel arrays:
