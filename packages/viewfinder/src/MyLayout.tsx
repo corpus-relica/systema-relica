@@ -305,7 +305,16 @@ export const MyLayout = observer((props: any) => {
   }, []);
 
   return (
-    <Layout {...props} appBar={MyAppBar} menu={MyMenu}>
+    <Layout
+      {...props}
+      appBar={MyAppBar}
+      menu={MyMenu}
+      // RA v5 reserves marginTop: spacing(6) = 48px for its fixed appbar, but
+      // MyAppBar squeezes the toolbar to 44px — the 4px mismatch made the
+      // document 100vh + 4px and summoned a scrollbar (#923). Align the frame
+      // to the real appbar height so 44 + (100vh - 44) = exactly 100vh.
+      sx={{ "& .RaLayout-appFrame": { marginTop: "44px" } }}
+    >
       <Box sx={{ position: "relative", minHeight: "calc(100vh - 44px)" }}>
         {props.children}
         <Slide direction="up" in={replOpen} mountOnEnter unmountOnExit>
