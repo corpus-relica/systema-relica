@@ -25,6 +25,8 @@ import {
   AccordionSummary,
   AccordionDetails,
   Grid,
+  Switch,
+  FormControlLabel,
 } from "@mui/material";
 import { Title } from "react-admin";
 import Button from "@mui/material/Button";
@@ -77,6 +79,11 @@ const Settings = observer(() => {
   const [localOpenAIAPIKey, setLocalOpenAIAPIKey] = useState(openAIAPIKey);
   const [localAnthropicAPIKey, setLocalAnthropicAPIKey] =
     useState(anthropicAPIKey);
+
+  const [showGraphStats, setShowGraphStats] = useStore(
+    "graph_show_stats",
+    false
+  );
 
   // API Token state
   const [apiTokens, setApiTokens] = useState<ApiToken[]>([]);
@@ -782,6 +789,28 @@ const Settings = observer(() => {
               </Button>
             </Box>
           </Box>
+        </CardContent>
+      </Card>
+
+      {/* Developer Section */}
+      <Card sx={{ mb: 3 }}>
+        <CardContent>
+          <Typography variant="h6" gutterBottom>
+            Developer
+          </Typography>
+          <FormControlLabel
+            control={
+              <Switch
+                checked={showGraphStats}
+                onChange={(e) => setShowGraphStats(e.target.checked)}
+              />
+            }
+            label="Graph performance meter"
+          />
+          <Typography variant="body2" color="textSecondary">
+            Show the FPS widget on the 3D graph view and log renderer draw-call
+            stats to the console.
+          </Typography>
         </CardContent>
       </Card>
 

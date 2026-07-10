@@ -1,4 +1,5 @@
 import React, { useRef, useCallback } from "react";
+import { useStore } from "react-admin";
 import Box from "@mui/material/Box";
 import IconButton from "@mui/material/IconButton";
 import { useTheme } from "@mui/material/styles";
@@ -41,6 +42,7 @@ const GraphAndSelectionLayout = ({
   panelMax,
 }) => {
   const theme = useTheme();
+  const [showGraphStats] = useStore("graph_show_stats", false);
   const isDragging = useRef(false);
   const dragStart = useRef({ x: 0, width: 0 });
 
@@ -128,8 +130,7 @@ const GraphAndSelectionLayout = ({
             selectedNode={parseInt(selectedNode)}
             selectedEdge={selectedEdge}
             paletteMap={paletteMap}
-            // FPS widget opt-in for the duration of the #907/#908 perf program
-            showStats={true}
+            showStats={showGraphStats}
           />
         </Box>
       </Box>
