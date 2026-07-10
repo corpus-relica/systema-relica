@@ -129,6 +129,8 @@ const GraphAndSelectionLayout = ({
             selectedEdge={selectedEdge}
             paletteMap={paletteMap}
             enableOverlays={true}
+            // FPS widget opt-in for the duration of the #907/#908 perf program
+            showStats={true}
           />
         </Box>
       </Box>

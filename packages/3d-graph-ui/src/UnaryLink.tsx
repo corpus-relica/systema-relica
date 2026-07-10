@@ -41,6 +41,24 @@ export interface UnaryLinkProps {
 
 // Constants now imported from ./constants.ts
 
+// #907 Task 5: module-scope materials. These were `new MeshBasicMaterial(...)`
+// per render — and because they're passed via the `material=` prop, r3f never
+// auto-disposes them: a genuine GPU-side leak, recreated every render. The
+// hit-torus material is a fixed color; the visible one is cached per color
+// string (palette is small and session-bounded, no eviction needed).
+const hitTorusMaterial = new THREE.MeshBasicMaterial({ color: 0xffff00 });
+const visibleMaterialCache = new Map<string, THREE.MeshBasicMaterial>();
+const getVisibleMaterial = (color: string): THREE.MeshBasicMaterial => {
+  let mat = visibleMaterialCache.get(color);
+  if (!mat) {
+    mat = new THREE.MeshBasicMaterial({ color });
+    visibleMaterialCache.set(color, mat);
+  }
+  return mat;
+};
+
+const TEXT_POSITION = new THREE.Vector3(0, 0, TEXT_Z_OFFSET);
+
 const UnaryLink: React.FC<UnaryLinkProps> = ({
   offset,
   id,
@@ -51,20 +69,8 @@ const UnaryLink: React.FC<UnaryLinkProps> = ({
   label,
   color,
 }) => {
-  // const color = hovered ? 0xff0000 : 0x00ff00;
-  const curve = new THREE.EllipseCurve(
-    UNARY_LINK_X_OFFSET,
-    0, // ax, aY
-    PRIMARY_RADIUS,
-    PRIMARY_RADIUS, // xRadius, yRadius
-    TORUS_ROTATION_ANGLE,
-    TORUS_ARC_LENGTH, // aStartAngle, aEndAngle
-    false, // aClockwise
-    0, // aRotation
-  );
-  // Create materials for torus components
-  const mat = new THREE.MeshBasicMaterial({ color: 0xffff00 });
-  const mat2 = new THREE.MeshBasicMaterial({ color: color });
+  const mat = hitTorusMaterial;
+  const mat2 = getVisibleMaterial(color);
 
   const userData = { uid: id, type: "link" };
 
@@ -130,7 +136,7 @@ const UnaryLink: React.FC<UnaryLinkProps> = ({
             color={TEXT_HIGHLIGHT_COLOR}
             anchorX="center"
             anchorY="middle"
-            position={new THREE.Vector3(0, 0, TEXT_Z_OFFSET)}
+            position={TEXT_POSITION}
           >
             {label}
           </Text>

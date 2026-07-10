@@ -60,12 +60,23 @@ const GraphRenderer: React.FC<GraphRendererProps> = observer(({ enableOverlays =
     hoveredNode,
     setHoveredNode,
     unsetHoveredNode,
+    setInvalidate,
   } = useStores();
-  const { camera } = useThree();
+  const { camera, invalidate } = useThree();
+
+  // frameloop="demand" (#907 Task 4): hand r3f's invalidate to the store so
+  // the sim's own rAF loop can request canvas frames per physics tick.
+  useEffect(() => {
+    setInvalidate(invalidate);
+    return () => setInvalidate(null);
+  }, [invalidate, setInvalidate]);
   const [cameraPosition, setCameraPosition] = useState(
     new THREE.Vector3(45, 0, 0)
   );
   const cameraVec = new THREE.Vector3(CAMERA_TARGET_DISTANCE, 0, 0);
+
+  // Scope hover raycasting to the graph subtree — excludes Stars/fog (#907 Task 3)
+  const graphGroupRef = useRef<THREE.Group>(null);
 
   useMouseRaycast((intersected: any) => {
     if (intersected) {
@@ -97,7 +108,7 @@ const GraphRenderer: React.FC<GraphRendererProps> = observer(({ enableOverlays =
         unsetHoveredNode();
       }
     }
-  });
+  }, { root: graphGroupRef });
 
   //@ts-ignore
   const controlsRef = useRef<OrbitControls>(null);
@@ -226,6 +237,7 @@ const GraphRenderer: React.FC<GraphRendererProps> = observer(({ enableOverlays =
         maxDistance={CAMERA_MAX_DISTANCE}
         minDistance={CAMERA_MIN_DISTANCE}
       />
+      <group ref={graphGroupRef}>
       {Array.from(nodeData.values()).map((node: NodeData) => {
         const { id, name, pos = origin }: NodeData = node;
         const color: string = getNodeColor(id);
@@ -266,6 +278,7 @@ const GraphRenderer: React.FC<GraphRendererProps> = observer(({ enableOverlays =
         );
       })}
       {selfLinks}
+      </group>
     </>
   );
 });

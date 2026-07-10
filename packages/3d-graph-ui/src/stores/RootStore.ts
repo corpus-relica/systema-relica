@@ -1,8 +1,7 @@
-import { makeAutoObservable, toJS, observable } from "mobx";
+import { makeAutoObservable, observable } from "mobx";
 import { NodeData, EdgeData, Fact } from "../types";
 import SimulationStore from "./SimulationStore";
 import { Position } from "../types";
-import { ThreeEvent } from "@react-three/fiber";
 
 // Type definition
 type Category = {
@@ -11,6 +10,19 @@ type Category = {
     descendants: Array<number>;
   };
 };
+
+// #907 Task 2: category resolution order. MOST-SPECIFIC-FIRST is load-bearing —
+// the quintessential roots NEST (role ⊂ aspect, information 970002 ⊂ aspect
+// (#901), occurrence ⊂ state ⊂ relation), so a nested category checked after
+// its container is silently shadowed. Same rule as the backend _getCategoryImpl.
+const CATEGORY_ORDER: Array<{ name: string; uid: number }> = [
+  { name: "Physical Object", uid: 730044 },
+  { name: "Occurrence", uid: 193671 },
+  { name: "Role", uid: 160170 },
+  { name: "Information", uid: 970002 },
+  { name: "Aspect", uid: 790229 },
+  { name: "Relation", uid: 2850 },
+];
 
 class RootStore {
   simulationStore: SimulationStore;
@@ -27,16 +39,64 @@ class RootStore {
   private sleepDelay: number = 30000;
   isRunning: boolean = false;
 
+  // #907 Task 4: convergence-based sleep. ngraph reports stability per step;
+  // after a minimum run we sleep once it stays stable for a streak of ticks.
+  // The 30s sleepDelay above remains as the hard cap for layouts that never
+  // settle. Plain counters — excluded from MobX (mutated inside rAF).
+  private ticksSinceWake: number = 0;
+  private stableTicks: number = 0;
+  private static readonly MIN_RUN_TICKS = 60;
+  private static readonly STABLE_TICKS_TO_SLEEP = 30;
+
+  // r3f invalidate() for frameloop="demand" — registered by GraphRenderer.
+  // The sim's rAF loop is the one imperative render trigger the canvas can't
+  // see on its own (React tree updates and OrbitControls auto-invalidate).
+  private invalidateFrame: (() => void) | null = null;
+
   paletteMap: Map<number, string> = new Map();
 
   // Variable initialization with default value
   categories: Category = {};
 
+  // #907 Task 2: derived, NON-observable lookup structures. getNodeColor runs
+  // for every node on every GraphRenderer render, so category membership must
+  // be O(1) (Set.has, not descendants.includes over cones of 10k+ uids) and
+  // the final color memoized per uid. Excluded from MobX so the memo write
+  // inside getNodeColor isn't a state mutation during render. Rebuilt/cleared
+  // whenever setCategories changes the cones.
+  private categoryCones: Map<string, Set<number>> = new Map();
+  private colorMemo: Map<number, string> = new Map();
+
   constructor() {
-    makeAutoObservable(this);
+    makeAutoObservable(this, {
+      // derived caches / plain counters / callbacks, not state (see above)
+      // @ts-ignore private fields are valid MobX annotation keys
+      categoryCones: false,
+      colorMemo: false,
+      ticksSinceWake: false,
+      stableTicks: false,
+      invalidateFrame: false,
+    });
     this.nodeData = observable.map<number, NodeData>();
     this.simulationStore = new SimulationStore(this);
   }
+
+  private rebuildCategoryDerived = () => {
+    this.categoryCones = new Map(
+      Object.entries(this.categories).map(([name, cat]) => [
+        name,
+        new Set(cat.descendants),
+      ])
+    );
+    this.colorMemo.clear();
+  };
+
+  private isInCategory = (name: string, id: number): boolean => {
+    const cat = this.categories[name];
+    if (!cat) return false;
+    if (cat.uid === id) return true;
+    return this.categoryCones.get(name)?.has(id) ?? false;
+  };
 
   addNode = (node: NodeData) => {
     if (!this.nodeData.has(node.id)) {
@@ -160,8 +220,14 @@ class RootStore {
     this.wake();
   };
 
+  setInvalidate = (fn: (() => void) | null) => {
+    this.invalidateFrame = fn;
+  };
+
   wake = () => {
     this.isRunning = true;
+    this.ticksSinceWake = 0;
+    this.stableTicks = 0;
     if (this.sleepTimer) {
       clearInterval(this.sleepTimer);
       this.sleepTimer = 0;
@@ -170,14 +236,26 @@ class RootStore {
     }
     //@ts-ignore
     this.sleepTimer = setTimeout(() => {
-      this.isRunning = false;
+      this.setIsRunning(false);
     }, this.sleepDelay);
   };
 
   tickAnim = () => {
     requestAnimationFrame(() => {
       if (this.isRunning) {
-        this.simulationStore.stepLayout();
+        const stable = this.simulationStore.stepLayout();
+        // demand-mode: each physics tick must request a canvas frame
+        this.invalidateFrame?.();
+        this.ticksSinceWake++;
+        if (stable && this.ticksSinceWake > RootStore.MIN_RUN_TICKS) {
+          this.stableTicks++;
+          if (this.stableTicks >= RootStore.STABLE_TICKS_TO_SLEEP) {
+            // converged — sleep early instead of running out the 30s cap
+            this.setIsRunning(false);
+          }
+        } else {
+          this.stableTicks = 0;
+        }
         this.tickAnim();
       } else {
         clearInterval(this.sleepTimer);
@@ -231,15 +309,19 @@ class RootStore {
   ) => {
     if (!newCats) {
       this.categories = {};
+      this.rebuildCategoryDerived();
     } else {
       if (Object.keys(this.categories).length > 0) {
-        console.log("WARN: categories already set");
         // we have to be very deliberate about updates here
         // for each category we have to check if the conents of cat.descendants
         // is different from the contents of this.categories[cat.name].descendants
         // if it is, we have to update the descendants
         // if it isn't, we can ignore it
 
+        // Only rebuild the derived Sets/memo when something actually changed —
+        // setCategories fires on every App render, and an unconditional rebuild
+        // would clear the color memo each time.
+        let changed = false;
         newCats.forEach((cat) => {
           if (this.categories[cat.name]) {
             const currDesc = this.categories[cat.name].descendants;
@@ -247,16 +329,18 @@ class RootStore {
             //set equality check
             // TODO: for now we are just going to check lengths, this should be sufficient for the additive case...if there is a deletion/insertion than we will need to be more meticulous
             if (currDesc.length !== newDesc.length) {
-              console.log("did find a difference in descendants:", cat.name);
               this.categories[cat.name].descendants = cat.descendants;
+              changed = true;
             }
           } else {
             this.categories[cat.name] = {
               uid: cat.uid,
               descendants: cat.descendants,
             };
+            changed = true;
           }
         });
+        if (changed) this.rebuildCategoryDerived();
       } else {
         // TODO: somewher in the stack of this application must reduce unnecessary calls to this function
         newCats.forEach((cat) => {
@@ -265,6 +349,7 @@ class RootStore {
             descendants: cat.descendants,
           };
         });
+        this.rebuildCategoryDerived();
       }
     }
   };
@@ -287,82 +372,29 @@ class RootStore {
   };
 
   getNodeCategory = (id: number) => {
-    let category = "Unknown";
-    let idx = 0;
-
     if (id === 730000) return "Root";
 
-    if (
-      this.categories["Physical Object"].uid === id ||
-      this.categories["Physical Object"].descendants.includes(id)
-    ) {
-      category = "Physical Object";
-    } else if (
-      this.categories["Occurrence"].uid === id ||
-      this.categories["Occurrence"].descendants.includes(id)
-    ) {
-      category = "Occurrence";
-    } else if (
-      this.categories["Role"].uid === id ||
-      this.categories["Role"].descendants.includes(id)
-    ) {
-      category = "Role";
-    } else if (
-      // #901: Information (970002) ⊂ Aspect (790229) — the Aspect cone contains
-      // the Information cone, so this check must precede Aspect or it is
-      // shadowed (same most-specific-first rule as Role above).
-      this.categories["Information"] &&
-      (this.categories["Information"].uid === id ||
-        this.categories["Information"].descendants.includes(id))
-    ) {
-      category = "Information";
-    } else if (
-      this.categories["Aspect"].uid === id ||
-      this.categories["Aspect"].descendants.includes(id)
-    ) {
-      category = "Aspect";
-    } else if (
-      this.categories["Relation"].uid === id ||
-      this.categories["Relation"].descendants.includes(id)
-    ) {
-      category = "Relation";
+    for (const { name } of CATEGORY_ORDER) {
+      if (this.isInCategory(name, id)) return name;
     }
-
-    return category;
+    return "Unknown";
   };
 
   getNodeColor = (id: number) => {
-    let color;
-    let idx = 0;
+    const memoized = this.colorMemo.get(id);
+    if (memoized !== undefined) return memoized;
 
     const cat = this.getNodeCategory(id);
-
-    if (cat === "Root") return "#fff";
-
-    if (cat === "Physical Object") {
-      color = this.catColors[730044];
-    } else if (cat === "Occurrence") {
-      color = this.catColors[193671];
-    } else if (cat === "Role") {
-      color = this.catColors[160170];
-    } else if (cat === "Aspect") {
-      color = this.catColors[790229];
-    } else if (cat === "Information") {
-      color = this.catColors[970002];
-    } else if (cat === "Relation") {
-      color = this.catColors[2850];
+    let color: string;
+    if (cat === "Root") {
+      color = "#fff";
+    } else {
+      const entry = CATEGORY_ORDER.find((c) => c.name === cat);
+      color = (entry && this.catColors[entry.uid]) || "#999";
     }
 
-    // console.log("getNodeColor", id, toJS(this.categories));
-    // do {
-    //   const cat = this.categories[idx];
-    //   if (cat.descendants.includes(id) || cat.uid === id) {
-    //     color = this.catColors[cat.uid];
-    //   }
-    //   idx++;
-    // } while (color === undefined && idx < this.categories.length);
-
-    return color || "#999";
+    this.colorMemo.set(id, color);
+    return color;
   };
 }
 

@@ -39,6 +39,15 @@ export interface LinkProps {
 
 // Constants now imported from ./constants.ts
 
+// #907 Task 5: module-scope scratch objects for INTERMEDIATE math only.
+// Values that cross into JSX props (midPoint, orientation, conePosition) must
+// stay per-render instances — r3f diffs props by reference, so a mutated
+// shared instance would be skipped as "unchanged" and the mesh would freeze.
+const UP = new THREE.Vector3(0, 1, 0);
+const _dir = new THREE.Vector3();
+const _delta = new THREE.Vector3();
+const TEXT_POSITION = new THREE.Vector3(0, 0, TEXT_Z_OFFSET);
+
 interface LoopLinkProps {
   id: number;
   origin: Position;
@@ -78,7 +87,7 @@ const LoopLink: React.FC<LoopLinkProps> = observer(
               color={TEXT_HIGHLIGHT_COLOR}
               anchorX="center"
               anchorY="middle"
-              position={new THREE.Vector3(0, 0, TEXT_Z_OFFSET)}
+              position={TEXT_POSITION}
             >
               {label}
             </Text>
@@ -116,56 +125,30 @@ const Link: React.FC<LinkProps> = observer(
         />
       );
     }
-    const sourceVector = new THREE.Vector3(source.x, source.y, source.z);
-    const targetVector = new THREE.Vector3(target.x, target.y, target.z);
+    _delta.set(target.x - source.x, target.y - source.y, target.z - source.z);
+    const centerDistance = _delta.length();
+    _dir.copy(_delta).normalize();
 
-    const midPoint = new THREE.Vector3()
-      .addVectors(sourceVector, targetVector)
-      .multiplyScalar(0.5);
+    // JSX-bound values: fresh instances per render (see scratch-object note)
+    const midPoint = new THREE.Vector3(
+      (source.x + target.x) * 0.5,
+      (source.y + target.y) * 0.5,
+      (source.z + target.z) * 0.5
+    );
+    const orientation = new THREE.Quaternion().setFromUnitVectors(UP, _dir);
+    const conePosition = new THREE.Vector3(
+      target.x,
+      target.y,
+      target.z
+    ).addScaledVector(_dir, -LINE_OFFSET_LENGTH);
 
-    const cylinderDirection = new THREE.Vector3()
-      .subVectors(targetVector, sourceVector)
-      .normalize();
-
-    const orientation = new THREE.Quaternion().setFromUnitVectors(
-      new THREE.Vector3(0, 1, 0),
-      cylinderDirection
-    );
-
-    const offsetVector = cylinderDirection.clone().multiplyScalar(-1); // Reverse the direction
-    const conePosition = new THREE.Vector3().addVectors(
-      targetVector,
-      offsetVector.multiplyScalar(LINE_OFFSET_LENGTH)
-    );
-
-    const lineStartVector = new THREE.Vector3().addVectors(
-      sourceVector,
-      cylinderDirection.clone().multiplyScalar(LINE_OFFSET_LENGTH)
-    );
-    const lineEndVector = new THREE.Vector3().addVectors(
-      targetVector,
-      cylinderDirection.clone().multiplyScalar(-LINE_OFFSET_LENGTH)
-    );
-    const cylinderStartVector = new THREE.Vector3().addVectors(
-      sourceVector,
-      cylinderDirection.clone().multiplyScalar(CYLINDER_OFFSET_LENGTH)
-    );
-    const cylinderEndVector = new THREE.Vector3().addVectors(
-      targetVector,
-      cylinderDirection.clone().multiplyScalar(-CYLINDER_OFFSET_LENGTH)
-    );
-    const cylinderLength = cylinderStartVector.distanceTo(cylinderEndVector);
-    const lineLength = lineStartVector.distanceTo(lineEndVector);
+    // End-inset lengths, computed directly — the old code built six Vector3s
+    // (plus an unused BufferGeometry) per link per frame to derive these.
+    const lineLength = centerDistance - 2 * LINE_OFFSET_LENGTH;
+    const cylinderLength = centerDistance - 2 * CYLINDER_OFFSET_LENGTH;
 
     const color: string = hovered || selected ? "hotpink" : baseColor;
     const cylinderWidth = selected ? 0.125 : 0.05;
-    //Handle self reference
-
-    const points = [];
-    points.push(lineStartVector);
-    points.push(lineEndVector);
-
-    const geometry = new THREE.BufferGeometry().setFromPoints(points);
 
     const userData = { uid: id, type: "link" };
 
@@ -199,7 +182,7 @@ const Link: React.FC<LinkProps> = observer(
               color={TEXT_HIGHLIGHT_COLOR}
               anchorX="center"
               anchorY="middle"
-              position={new THREE.Vector3(0, 0, TEXT_Z_OFFSET)}
+              position={TEXT_POSITION}
             >
               {label}
             </Text>

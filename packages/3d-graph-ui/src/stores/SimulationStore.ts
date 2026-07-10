@@ -6,6 +6,14 @@ import createGraph, { Graph, Link } from "ngraph.graph";
 import createLayout, { Layout, Vector } from "ngraph.forcelayout";
 import RootStore from "./RootStore";
 
+// #907 Task 7: module-level position cache. The store is per-mount now (the
+// old module singleton preserved layout across page unmount/remount only by
+// accident); this cache preserves that UX deliberately — App flushes node
+// positions into it on unmount, addEntity seeds ngraph from it on hit, so a
+// remount resumes the previous layout and converges near-instantly. Session-
+// bounded uid set, no eviction.
+export const nodePositionCache = new Map<number, Position>();
+
 const physicsSettings = {
   timeStep: 1, //0.5,
   dimensions: 3,
@@ -70,6 +78,11 @@ class SimulationStore {
       if (nodeData.id === 730000) {
         this.layout.pinNode(node, true);
         this.layout.setNodePosition(730000, 0, 25, 0);
+      } else {
+        const cached = nodePositionCache.get(nodeData.id);
+        if (cached) {
+          this.layout.setNodePosition(nodeData.id, cached.x, cached.y, cached.z);
+        }
       }
     }
     this.graph.endUpdate();
@@ -153,10 +166,13 @@ class SimulationStore {
     });
   }
 
-  stepLayout = () => {
-    this.layout.step();
+  // Returns ngraph's stability verdict so the animation loop can stop on
+  // convergence instead of running out a fixed timer (#907 Task 4).
+  stepLayout = (): boolean => {
+    const stable = this.layout.step();
     this.updateNodes();
     this.updateEdges();
+    return stable;
   };
 }
 

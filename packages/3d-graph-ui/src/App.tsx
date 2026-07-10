@@ -9,15 +9,12 @@ import GraphRenderer from "./GraphRenderer";
 
 import RootStoreContext, { useStores } from "./context/RootStoreContext";
 import RootStore from "./stores/RootStore";
+import { nodePositionCache } from "./stores/SimulationStore";
 import { observer } from "mobx-react";
 import { toJS } from "mobx";
 
 // Import overlay system components
 import { OverlayProvider, OverlayRenderer, Overlay3DRenderer } from "./overlays";
-
-
-// import './index.css'
-const rootStore = new RootStore();
 
 export interface AppProps {
   categories: Array<{ uid: number; name: string; descendants: Array<number> }>;
@@ -34,6 +31,8 @@ export interface AppProps {
   paletteMap: Map<number, string> | null;
   /** Enable overlay system (default: false for backward compatibility) */
   enableOverlays?: boolean;
+  /** Mount the drei FPS/stats widget (default: false) */
+  showStats?: boolean;
 }
 
 interface MouseEvent {
@@ -70,33 +69,67 @@ const App: React.FC<AppProps> = observer(
     selectedEdge,
     paletteMap,
     enableOverlays = false,
+    showStats = false,
   }: AppProps) => {
     const [dimensions, setDimensions] = useState({ width: 0, height: 0 });
     const containerRef = useRef(null);
 
-    // if (onEdgeRollOver) rootStore.setOnEdgeRollOver(onEdgeRollOver);
-    // if (onEdgeRollOut) rootStore.setOnEdgeRollOut(onEdgeRollOut);
-
-    rootStore.setSelectedNode(selectedNode);
-    rootStore.setSelectedEdge(selectedEdge);
-    rootStore.setPaletteMap(paletteMap);
-
-    if (categories.length > 0) rootStore.setCategories(categories);
+    // #907 Task 7: store is per-mount (was a module singleton — state survived
+    // unmounts by accident, two graph instances were impossible, and the prop
+    // writes below ran in the render body, i.e. MobX mutations during React
+    // render). Layout persistence across remounts is preserved deliberately
+    // via nodePositionCache (flushed on unmount, seeded in addEntity).
+    const [rootStore] = useState(() => new RootStore());
 
     useEffect(() => {
+      return () => {
+        rootStore.nodeData.forEach((node, id) => {
+          if (node.pos) nodePositionCache.set(id, node.pos);
+        });
+      };
+    }, [rootStore]);
+
+    // Prop→store syncs. Declared BEFORE the facts sync effect: on first mount
+    // effects run in declaration order, so categories/palette are in place
+    // before nodes/edges are added and colored.
+    useEffect(() => {
+      if (categories.length > 0) rootStore.setCategories(categories);
+    }, [rootStore, categories]);
+
+    useEffect(() => {
+      rootStore.setPaletteMap(paletteMap);
+    }, [rootStore, paletteMap]);
+
+    useEffect(() => {
+      rootStore.setSelectedNode(selectedNode);
+    }, [rootStore, selectedNode]);
+
+    useEffect(() => {
+      rootStore.setSelectedEdge(selectedEdge);
+    }, [rootStore, selectedEdge]);
+
+    useEffect(() => {
+      // O(N+E+F) sync (#907 Task 6): membership Sets up front — this was
+      // facts.find() inside per-edge and per-node loops (O(E×F + N×F)), and it
+      // fires on nearly every FactDataStore mutation (the facts array identity
+      // is replaced wholesale upstream).
+      const factUids = new Set<number>();
+      const endpointUids = new Set<number>();
+      facts.forEach((fact: Fact) => {
+        factUids.add(fact.fact_uid);
+        endpointUids.add(fact.lh_object_uid);
+        endpointUids.add(fact.rh_object_uid);
+      });
+
       // remove old facts
       rootStore.edgeData.forEach((edge) => {
-        if (!facts.find((fact) => fact.fact_uid === edge.id)) {
+        if (!factUids.has(edge.id)) {
           rootStore.removeEdge(edge.id);
         }
       });
       // find orphan nodes
       for (let k of rootStore.nodeData.keys()) {
-        if (
-          !facts.find(
-            (fact) => fact.lh_object_uid === k || fact.rh_object_uid === k
-          )
-        ) {
+        if (!endpointUids.has(k)) {
           rootStore.removeNode(k);
         }
       }
@@ -148,7 +181,7 @@ const App: React.FC<AppProps> = observer(
           );
         }
       });
-    }, [facts]);
+    }, [rootStore, facts]);
 
     useEffect(() => {
       const handleResize = () => {
@@ -241,6 +274,11 @@ const App: React.FC<AppProps> = observer(
         >
           <div style={{ width: dimensions.width, height: dimensions.height }}>
             <Canvas
+              // Render on demand only (#907 Task 4): frames are requested by
+              // the sim tick (store.invalidateFrame), mousemove (raycast hook),
+              // OrbitControls and React tree updates — idle GPU cost is zero.
+              // Accepted trade-off: the Stars twinkle freezes while idle.
+              frameloop="demand"
               camera={{
                 fov: 75,
                 near: 0.01,
@@ -259,7 +297,7 @@ const App: React.FC<AppProps> = observer(
             >
               <GraphRenderer enableOverlays={enableOverlays} />
               {enableOverlays && <Overlay3DRenderer />}
-              <Stats />
+              {showStats && <Stats />}
               {/*<directionalLight
                 color="orange"
                 intensity={0.35}
