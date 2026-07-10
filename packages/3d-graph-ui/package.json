@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "concurrently \"vite\" \"yarn build:watch\"",
-    "build": "tsc && vite build",
+    "build": "tsc && vite build && tsc -p tsconfig.decl.json",
     "build:watch": "nodemon -w src -e ts,tsx --exec 'yarn build'",
     "lint": "eslint . --ext ts,tsx --report-unused-disable-directives",
     "preview": "vite preview",
@@ -18,8 +18,13 @@
     "@react-three/fiber": "^8.14.2",
     "ngraph.forcelayout": "^3.3.1",
     "ngraph.graph": "^20.0.1",
-    "three": "^0.156.1",
-    "vite-plugin-checker": "^0.6.2"
+    "three": "^0.156.1"
+  },
+  "peerDependencies": {
+    "mobx": "^6.10.2",
+    "mobx-react": "^9.0.1",
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0"
   },
   "devDependencies": {
     "@testing-library/jest-dom": "^6.6.4",
@@ -44,10 +49,12 @@
     "react-dom": "^18.2.0",
     "ts-jest": "^29.4.0",
     "typescript": "^5.0.2",
-    "vite": "^4.4.5"
+    "vite": "^4.4.5",
+    "vite-plugin-checker": "^0.6.2"
   },
   "main": "dist/3d-graph-ui.cjs",
   "module": "dist/3d-graph-ui.js",
+  "types": "dist/types/index.d.ts",
   "jest": {
     "preset": "ts-jest",
     "testEnvironment": "jsdom",
@@ -70,9 +77,7 @@
       "!**/examples/**"
     ],
     "coverageDirectory": "../coverage",
-    "setupFilesAfterEnv": [
-      "<rootDir>/overlays/__tests__/setup.ts"
-    ],
+    "passWithNoTests": true,
     "moduleNameMapper": {
       "^@/(.*)$": "<rootDir>/$1"
     },

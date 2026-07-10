@@ -1,19 +1,13 @@
 import React, { useEffect, useState, useRef } from "react";
-// @ts-ignore
-import * as THREE from "three";
 
 import { Canvas, useThree } from "@react-three/fiber";
 import { Stats, Stars } from "@react-three/drei";
-import { NodeData, EdgeData, Fact } from "./types";
+import { Fact } from "./types";
 import GraphRenderer from "./GraphRenderer";
 
-import RootStoreContext, { useStores } from "./context/RootStoreContext";
+import RootStoreContext from "./context/RootStoreContext";
 import RootStore from "./stores/RootStore";
 import { observer } from "mobx-react";
-import { toJS } from "mobx";
-
-// Import overlay system components
-import { OverlayProvider, OverlayRenderer, Overlay3DRenderer } from "./overlays";
 
 export interface AppProps {
   categories: Array<{ uid: number; name: string; descendants: Array<number> }>;
@@ -28,8 +22,6 @@ export interface AppProps {
   selectedNode: number | null;
   selectedEdge: number | null;
   paletteMap: Map<number, string> | null;
-  /** Enable overlay system (default: false for backward compatibility) */
-  enableOverlays?: boolean;
   /** Mount the drei FPS/stats widget (default: false) */
   showStats?: boolean;
 }
@@ -78,14 +70,13 @@ const App: React.FC<AppProps> = observer(
     onNodeClick,
     onNodeRightClick,
     onStageClick,
-    onEdgeRollOver,
-    onEdgeRollOut,
+    // onEdgeRollOver/onEdgeRollOut remain in AppProps for API compat but are
+    // currently unused — edge hover is handled internally via the raycast hook
     onEdgeClick,
     onEdgeRightClick,
     selectedNode,
     selectedEdge,
     paletteMap,
-    enableOverlays = false,
     showStats = false,
   }: AppProps) => {
     const [dimensions, setDimensions] = useState({ width: 0, height: 0 });
@@ -219,21 +210,8 @@ const App: React.FC<AppProps> = observer(
 
     const mouse = useRef({ x: 0, y: 0 });
     const handleMouseDown = (e: MouseEvent) => {
-      const { button } = e;
+      // record the press position so mouse-up can distinguish click from drag
       mouse.current = { x: e.clientX, y: e.clientY };
-      switch (button) {
-        case 0:
-          console.log("mouse down Left click");
-          break;
-        case 1:
-          console.log("mouse down Middle click");
-          break;
-        case 2:
-          console.log("mouse down Right click");
-          break;
-        default:
-          console.log("mouse down Unknown click");
-      }
     };
 
     const handleMouseUp = (e: MouseEvent) => {
@@ -246,7 +224,6 @@ const App: React.FC<AppProps> = observer(
       const dragged = d > 2;
       switch (button) {
         case 0:
-          console.log("mouse up Left click");
           if (!dragged && hoveredNodeUID && onNodeClick) {
             onNodeClick(hoveredNodeUID);
           } else if (!dragged && hoveredLinkUID && onEdgeClick) {
@@ -260,11 +237,7 @@ const App: React.FC<AppProps> = observer(
             onStageClick();
           }
           break;
-        case 1:
-          console.log("mouse up Middle click");
-          break;
         case 2:
-          console.log("mouse up Right click", hoveredNodeUID, hoveredLinkUID);
           if (!dragged && hoveredNodeUID && onNodeRightClick) {
             onNodeRightClick(hoveredNodeUID, e);
           } else if (!dragged && hoveredLinkUID && onEdgeRightClick) {
@@ -274,8 +247,6 @@ const App: React.FC<AppProps> = observer(
             onEdgeRightClick && onEdgeRightClick(null, e);
           }
           break;
-        default:
-          console.log("mouse up Unknown click");
       }
     };
 
@@ -306,13 +277,8 @@ const App: React.FC<AppProps> = observer(
               onWheel={() => rootStore.setIsRunning(false)}
               onMouseDown={handleMouseDown}
               onMouseUp={handleMouseUp}
-              onClick={(e) => {
-                console.log("MIKEYFICKEY CLICK!!");
-                console.log(e);
-              }}
             >
-              <GraphRenderer enableOverlays={enableOverlays} />
-              {enableOverlays && <Overlay3DRenderer />}
+              <GraphRenderer />
               {showStats && <Stats />}
               {showStats && <RenderInfoProbe />}
               {/*<directionalLight
@@ -345,26 +311,11 @@ const App: React.FC<AppProps> = observer(
               <fog attach="fog" args={["#000000", 25, 100]} />
             </Canvas>
           </div>
-          {/* Render overlay system outside Canvas - handles both HTML and 3D overlays */}
-          {enableOverlays && (
-            <>
-              <OverlayRenderer />
-            </>
-          )}
         </div>
       </RootStoreContext.Provider>
     );
 
-    // Conditionally wrap with OverlayProvider if overlays are enabled
-    if (enableOverlays) {
-      return (
-        <OverlayProvider>
-          {AppContent}
-        </OverlayProvider>
-      );
-    } else {
-      return AppContent;
-    }
+    return AppContent;
   }
 );
 

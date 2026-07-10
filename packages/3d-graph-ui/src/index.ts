@@ -1,14 +1,7 @@
-// Main exports for 3d-graph-ui package
+// Public API of @relica/3d-graph-ui — this file is the lib build entry.
+// Consumers (viewfinder) use the default App export + types only; internals
+// (stores, renderers, hooks) are deliberately not exported.
 export { default } from './App';
 export { default as App } from './App';
-export { default as GraphRenderer } from './GraphRenderer';
-
-// Export overlay system
-export * from './overlays';
-
-// Export types
+export type { AppProps } from './App';
 export * from './types';
-
-// Export stores and context
-export { default as RootStore } from './stores/RootStore';
-export { default as RootStoreContext, useStores } from './context/RootStoreContext';

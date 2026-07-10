@@ -7,12 +7,15 @@ export default defineConfig({
   plugins: [react(), VitePluginChecker({ typescript: true })],
   build: {
     lib: {
-      entry: "src/App.tsx",
+      entry: "src/index.ts",
       name: "GraphView", // Global name for the component
       formats: ["es", "cjs"], // Output formats
     },
     rollupOptions: {
-      external: ["react", "react-dom"], // Marking peer dependencies as external
+      // Peer/host-provided libraries stay external — bundling three/mobx
+      // duplicated them into every consumer (1.8 MB chunk pre-#909) and
+      // risked split singletons (two MobX instances, two three instances).
+      external: ["react", "react-dom", "three", "mobx", "mobx-react"],
     },
   },
 });

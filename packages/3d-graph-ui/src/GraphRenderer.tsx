@@ -16,11 +16,6 @@ import UnaryLink, { UnaryCluster } from "./UnaryLink";
 
 import useMouseRaycast from "./useMouseRaycast";
 
-export interface GraphRendererProps {
-  /** Enable overlay integration (default: false) */
-  enableOverlays?: boolean;
-}
-
 const CAMERA_TARGET_DISTANCE = 20;
 const CAMERA_MAX_DISTANCE = 85;
 const CAMERA_MIN_DISTANCE = 15;
@@ -47,7 +42,7 @@ function groupEdgesBySourceAndTarget(edges: EdgeData[]): GroupedEdges {
   return groupedEdges;
 }
 
-const GraphRenderer: React.FC<GraphRendererProps> = observer(({ enableOverlays = false }) => {
+const GraphRenderer: React.FC = observer(() => {
   const {
     wake: wakeSimulation,
     nodeData,
@@ -102,11 +97,10 @@ const GraphRenderer: React.FC<GraphRendererProps> = observer(({ enableOverlays =
           }
           break;
         default:
-          console.log("Unknown object type");
+          console.warn("[3d-graph-ui] raycast hit object with unknown userData.type:", ud.type);
       }
     } else {
       // No object is currently intersected by the mouse
-      // console.log("No intersections");
       if (hoveredLink !== null) {
         unsetHoveredLink();
       }
@@ -118,19 +112,6 @@ const GraphRenderer: React.FC<GraphRendererProps> = observer(({ enableOverlays =
 
   //@ts-ignore
   const controlsRef = useRef<OrbitControls>(null);
-
-  // Initialize graph overlays if enabled (dynamic import to avoid circular dependencies)
-  const [graphOverlays, setGraphOverlays] = React.useState<any>(null);
-  
-  React.useEffect(() => {
-    if (enableOverlays) {
-      import("./overlays/hooks/useGraphOverlays").then(({ useGraphOverlays }) => {
-        // This is a bit of a hack, but we need to avoid circular imports
-        // In a real implementation, the overlay hooks would be used directly in the component
-        console.log('Overlay system enabled for GraphRenderer');
-      });
-    }
-  }, [enableOverlays]);
 
   useEffect(() => {
     // selecting a node wakes the sim so the camera-follow below runs
