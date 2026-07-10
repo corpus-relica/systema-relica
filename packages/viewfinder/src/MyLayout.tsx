@@ -305,8 +305,30 @@ export const MyLayout = observer((props: any) => {
   }, []);
 
   return (
-    <Layout {...props} appBar={MyAppBar} menu={MyMenu}>
-      <Box sx={{ position: "relative", minHeight: "calc(100vh - 44px)" }}>
+    <Layout
+      {...props}
+      appBar={MyAppBar}
+      menu={MyMenu}
+      // App-shell geometry (#923): RA's root only has minHeight: 100vh, so
+      // any child overflow (it reserves 48px for the appbar; MyAppBar is
+      // 44px) grows the document past the viewport and summons a window
+      // scrollbar. Lock the root to exactly 100vh, align the frame to the
+      // real appbar height, and make #main-content the scroll container —
+      // tall pages (lists) scroll inside it, the window never scrolls.
+      sx={{
+        height: "100vh",
+        "& .RaLayout-appFrame": { marginTop: "44px" },
+        "& .RaLayout-content": { overflowY: "auto" },
+        // RA sizes the sidebar drawer height: calc(100vh - 3em) — font-
+        // relative, assuming 16px (= 48px appbar). Our theme fontSize is 13,
+        // so 3em = 39px and the drawer overshoots the 44px-appbar frame by
+        // 5px; being an unshrinkable flex child (min-height: auto) it props
+        // the whole appFrame past 100vh. Let flex stretch size it instead.
+        "& .RaSidebar-docked": { height: "auto" },
+      }}
+    >
+      {/* flex: 1 fills #main-content exactly — no viewport math to drift */}
+      <Box sx={{ position: "relative", flex: 1 }}>
         {props.children}
         <Slide direction="up" in={replOpen} mountOnEnter unmountOnExit>
           <Box
@@ -422,6 +444,28 @@ export const MyLayout = observer((props: any) => {
         >
           <ChatIcon />
         </IconButton>
+
+        {/* Version readout (#923) — release version + short sha, injected at
+            build time (vite define). zIndex sits under the REPL/chat panels
+            (1300) so they cover it when open. */}
+        <Box
+          sx={{
+            position: "fixed",
+            right: 6,
+            bottom: 4,
+            zIndex: 1200,
+            pointerEvents: "none",
+            userSelect: "none",
+            color: "text.secondary",
+            opacity: 0.5,
+            fontFamily: "monospace",
+            fontSize: 11,
+          }}
+        >
+          {`v${__APP_VERSION__}${
+            __RELEASE_SHA__ ? ` (${__RELEASE_SHA__})` : "-dev"
+          }`}
+        </Box>
       </Box>
     </Layout>
   );
