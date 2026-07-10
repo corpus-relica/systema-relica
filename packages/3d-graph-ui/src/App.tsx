@@ -7,6 +7,7 @@ import GraphRenderer from "./GraphRenderer";
 
 import RootStoreContext from "./context/RootStoreContext";
 import RootStore from "./stores/RootStore";
+import { reaction } from "mobx";
 import { observer } from "mobx-react";
 
 export interface AppProps {
@@ -70,8 +71,8 @@ const App: React.FC<AppProps> = observer(
     onNodeClick,
     onNodeRightClick,
     onStageClick,
-    // onEdgeRollOver/onEdgeRollOut remain in AppProps for API compat but are
-    // currently unused — edge hover is handled internally via the raycast hook
+    onEdgeRollOver,
+    onEdgeRollOut,
     onEdgeClick,
     onEdgeRightClick,
     selectedNode,
@@ -95,6 +96,19 @@ const App: React.FC<AppProps> = observer(
         rootStore.simulationStore.flushPositionsToCache();
       };
     }, [rootStore]);
+
+    // Edge hover is resolved internally (raycast → store.hoveredLink); this
+    // reaction surfaces it to the public rollover callbacks, which had been
+    // accepted-but-never-called since the #907/#908 rewrite (#917).
+    useEffect(() => {
+      return reaction(
+        () => rootStore.hoveredLink,
+        (uid, prev) => {
+          if (prev != null && onEdgeRollOut) onEdgeRollOut(prev);
+          if (uid != null && onEdgeRollOver) onEdgeRollOver(uid);
+        }
+      );
+    }, [rootStore, onEdgeRollOver, onEdgeRollOut]);
 
     // Prop→store syncs. Declared BEFORE the facts sync effect: on first mount
     // effects run in declaration order, so categories/palette are in place

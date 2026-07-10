@@ -177,6 +177,16 @@ const LinksInstanced: React.FC = observer(() => {
     cone.instanceMatrix.needsUpdate = true;
     if (shaft.instanceColor) shaft.instanceColor.needsUpdate = true;
     if (cone.instanceColor) cone.instanceColor.needsUpdate = true;
+    // InstancedMesh.raycast early-outs on a boundingSphere it computes ONCE
+    // (lazily, at the first raycast) and never invalidates on matrix writes —
+    // left stale it freezes at the first-mousemove layout (or a degenerate
+    // origin point if that beats the first matrix write), silently killing
+    // edge hover/click forever (#917). Null it whenever matrices change so
+    // the next raycast recomputes; rendering never reads it (frustumCulled
+    // is false on all three meshes).
+    shaft.boundingSphere = null;
+    hit.boundingSphere = null;
+    cone.boundingSphere = null;
   });
 
   return (
