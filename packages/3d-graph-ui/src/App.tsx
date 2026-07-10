@@ -168,22 +168,28 @@ const App: React.FC<AppProps> = observer(
           rel_type_name,
         } = fact;
 
-        if (!rootStore.nodeData.has(lh_object_uid)) {
-          rootStore.addNode({
-            id: lh_object_uid,
-            name: lh_object_name,
-            val: 0.25,
-          });
+        // #919: each fact carries its own spawn anchor — a missing endpoint
+        // materializes at the other endpoint's position (if already placed)
+        // instead of the graph centre, so expansions (subtypes / cone /
+        // all-related) bloom out of the node they were loaded from. Cone
+        // loads chain hop-by-hop because existence is checked per fact.
+        const lhExisted = rootStore.nodeData.has(lh_object_uid);
+        const rhExisted = rootStore.nodeData.has(rh_object_uid);
+        if (!lhExisted) {
+          rootStore.addNode(
+            { id: lh_object_uid, name: lh_object_name, val: 0.25 },
+            rhExisted ? rh_object_uid : undefined
+          );
         } else {
           rootStore.updateNodeName(lh_object_uid, lh_object_name);
         }
-        if (!rootStore.nodeData.has(rh_object_uid)) {
-          rootStore.addNode({
-            id: rh_object_uid,
-            name: rh_object_name,
-            val: 0.25,
-          });
-        } else {
+        if (!rhExisted && rh_object_uid !== lh_object_uid) {
+          // lh is guaranteed present by now — a both-new pair seeds together
+          rootStore.addNode(
+            { id: rh_object_uid, name: rh_object_name, val: 0.25 },
+            lh_object_uid
+          );
+        } else if (rhExisted) {
           rootStore.updateNodeName(rh_object_uid, rh_object_name);
         }
         if (!rootStore.edgeData.has(fact_uid)) {

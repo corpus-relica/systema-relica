@@ -158,7 +158,7 @@ class SimulationStore {
     this.graph.endUpdate();
   };
 
-  addEntity = (nodeData: NodeData) => {
+  addEntity = (nodeData: NodeData, spawnAt?: Position) => {
     this.graph.beginUpdate();
     if (!this.graph.getNode(nodeData.id)) {
       const node = this.graph.addNode(nodeData.id);
@@ -172,6 +172,18 @@ class SimulationStore {
         if (cached) {
           this.layout.setNodePosition(nodeData.id, cached.x, cached.y, cached.z);
           this.writeSlot(slot, cached.x, cached.y, cached.z);
+        } else if (spawnAt) {
+          // #919: expansion loads spawn at their anchor node, not the graph
+          // centre — ngraph's own neighbor-average placement never fires
+          // because nodes are added before their edges. Jitter is mandatory:
+          // coincident bodies give the repulsion force degenerate
+          // zero-distance pairs. ±springLength/2 matches ngraph's spawn.
+          const j = physicsSettings.springLength;
+          const x = spawnAt.x + (Math.random() - 0.5) * j;
+          const y = spawnAt.y + (Math.random() - 0.5) * j;
+          const z = spawnAt.z + (Math.random() - 0.5) * j;
+          this.layout.setNodePosition(nodeData.id, x, y, z);
+          this.writeSlot(slot, x, y, z);
         } else {
           // sane pre-first-tick value; the next stepLayout overwrites it
           const p = this.layout.getNodePosition(nodeData.id);

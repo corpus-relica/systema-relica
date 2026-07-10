@@ -112,10 +112,17 @@ class RootStore {
     return this.categoryCones.get(name)?.has(id) ?? false;
   };
 
-  addNode = (node: NodeData) => {
+  addNode = (node: NodeData, nearUid?: number) => {
     if (!this.nodeData.has(node.id)) {
       this.nodeData.set(node.id, node);
-      this.simulationStore.addEntity(node);
+      // #919: spawn hint — an expansion-loaded node materializes at the
+      // already-placed node it connects to (position cache still wins inside
+      // addEntity, so returning nodes keep their remembered spot).
+      const spawnAt =
+        nearUid !== undefined
+          ? this.simulationStore.getPositionOf(nearUid)
+          : null;
+      this.simulationStore.addEntity(node, spawnAt ?? undefined);
       this.wake();
     }
   };
