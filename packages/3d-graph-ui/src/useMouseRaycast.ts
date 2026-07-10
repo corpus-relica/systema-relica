@@ -32,6 +32,10 @@ export interface RaycastOptions {
  * state updates on mouse movement, not while nodes drift under a stationary
  * cursor mid-simulation.
  *
+ * #908 Task 2: intersections are returned raw — for InstancedMesh hits the
+ * caller resolves uid via intersection.instanceId + the mesh's
+ * userData.resolveUid(instanceId) mapping (see GraphRenderer's callback).
+ *
  * @param callback Function to call with intersection results
  * @param options Scoping and configuration options
  */

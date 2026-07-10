@@ -1,7 +1,6 @@
 import { makeAutoObservable, observable } from "mobx";
 import { NodeData, EdgeData, Fact } from "../types";
 import SimulationStore from "./SimulationStore";
-import { Position } from "../types";
 
 // Type definition
 type Category = {
@@ -67,9 +66,22 @@ class RootStore {
   private categoryCones: Map<string, Set<number>> = new Map();
   private colorMemo: Map<number, string> = new Map();
 
+  // #908 Task 4: mounted NodeLabel billboard groups, keyed by uid — React
+  // owns which labels exist, the imperative frame loop owns where they are.
+  // Per-mount (NOT module-level) so two graph instances can't collide.
+  labelGroups: Map<number, { position: { set(x: number, y: number, z: number): void } }> =
+    new Map();
+
+  // #908 Task 7: same contract for unary/self-loop cluster groups (one per
+  // node with self-loops), keyed by the node uid.
+  unaryGroups: Map<number, { position: { set(x: number, y: number, z: number): void } }> =
+    new Map();
+
   constructor() {
     makeAutoObservable(this, {
       // derived caches / plain counters / callbacks, not state (see above)
+      labelGroups: false,
+      unaryGroups: false,
       // @ts-ignore private fields are valid MobX annotation keys
       categoryCones: false,
       colorMemo: false,
@@ -78,7 +90,7 @@ class RootStore {
       invalidateFrame: false,
     });
     this.nodeData = observable.map<number, NodeData>();
-    this.simulationStore = new SimulationStore(this);
+    this.simulationStore = new SimulationStore();
   }
 
   private rebuildCategoryDerived = () => {
@@ -89,6 +101,8 @@ class RootStore {
       ])
     );
     this.colorMemo.clear();
+    // (no explicit invalidate needed: label colors are consumed by observer
+    // renders, which track `categories` and auto-invalidate under demand mode)
   };
 
   private isInCategory = (name: string, id: number): boolean => {
@@ -135,29 +149,6 @@ class RootStore {
     this.edgeData.delete(id);
     this.simulationStore.removeLink(id);
     this.wake();
-  };
-
-  setNodePosition = (id: number, pos: Position) => {
-    const node = this.nodeData.get(id);
-    if (node) {
-      this.nodeData.set(id, Object.assign({}, node, { pos }));
-    }
-  };
-
-  setEdgePositions = (
-    id: number,
-    pos: { source: Position; target: Position }
-  ) => {
-    const edge = this.edgeData.get(id);
-    if (edge) {
-      this.edgeData.set(
-        id,
-        Object.assign({}, edge, {
-          sourcePos: pos.source,
-          targetPos: pos.target,
-        })
-      );
-    }
   };
 
   // Update an existing node's display name (e.g. after an entity rename) so the

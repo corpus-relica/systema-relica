@@ -8,6 +8,11 @@ export interface NodeData {
   id: number;
   name: string;
   val: number;
+  /**
+   * @deprecated never written since #908 — per-frame positions live in
+   * SimulationStore's typed array (getPositionOf/slotOf). Kept only because
+   * the overlay system (fate: #909) still reads it defensively.
+   */
   pos?: Position;
 }
 
@@ -17,7 +22,9 @@ export interface EdgeData {
   label: string;
   source: number;
   target: number;
+  /** @deprecated never written since #908 — see NodeData.pos */
   sourcePos?: Position;
+  /** @deprecated never written since #908 — see NodeData.pos */
   targetPos?: Position;
 }
 

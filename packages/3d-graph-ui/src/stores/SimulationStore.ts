@@ -3,8 +3,7 @@ import { makeAutoObservable } from "mobx";
 import { Fact, NodeData, EdgeData, Position } from "../types";
 
 import createGraph, { Graph, Link } from "ngraph.graph";
-import createLayout, { Layout, Vector } from "ngraph.forcelayout";
-import RootStore from "./RootStore";
+import createLayout, { Layout } from "ngraph.forcelayout";
 
 // #907 Task 7: module-level position cache. The store is per-mount now (the
 // old module singleton preserved layout across page unmount/remount only by
@@ -24,6 +23,8 @@ const physicsSettings = {
   dragCoefficient: 0.9,
 };
 
+const INITIAL_SLOT_CAPACITY = 256;
+
 class SimulationStore {
   // nodePositions: Map<number, Position> = new Map();
   links: Map<number, Link> = new Map();
@@ -31,11 +32,21 @@ class SimulationStore {
   graph: Graph;
   layout: Layout<Graph>;
 
-  private rootStore: RootStore;
+  // #908 Task 1: positions live in a mutable typed array, NOT in MobX.
+  // The physics tick writes xyz per node slot; consumers (instanced meshes,
+  // camera follow, cache flush) read the array imperatively. Slots are dense —
+  // removal swaps the last slot down — so the array doubles as the instance
+  // buffer order for InstancedMesh rendering. positionsVersion is a plain
+  // counter bumped per tick so per-frame consumers can skip work when idle.
+  positions: Float32Array = new Float32Array(INITIAL_SLOT_CAPACITY * 3);
+  slotCount: number = 0;
+  private uidToSlot: Map<number, number> = new Map();
+  private slotToUid: number[] = [];
+  positionsVersion: number = 0;
 
-  constructor(rootStore: RootStore) {
-    this.rootStore = rootStore;
-
+  // #908 Task 6: no RootStore back-reference anymore — the per-tick MobX
+  // position feed was its only use; positions now flow one way (typed array).
+  constructor() {
     this.graph = createGraph();
     this.layout = createLayout(this.graph, physicsSettings);
 
@@ -49,8 +60,84 @@ class SimulationStore {
       });
     });
 
-    makeAutoObservable(this);
+    makeAutoObservable(this, {
+      // per-frame mutable position state — deliberately outside MobX (#908)
+      positions: false,
+      slotCount: false,
+      positionsVersion: false,
+      // @ts-ignore private fields are valid MobX annotation keys
+      uidToSlot: false,
+      slotToUid: false,
+    });
   }
+
+  // ---- slot allocator (#908 Task 1) ----
+
+  slotOf = (uid: number): number | undefined => this.uidToSlot.get(uid);
+
+  uidAt = (slot: number): number => this.slotToUid[slot];
+
+  private allocateSlot = (uid: number): number => {
+    let slot = this.uidToSlot.get(uid);
+    if (slot !== undefined) return slot;
+    slot = this.slotCount++;
+    if (slot * 3 >= this.positions.length) {
+      const grown = new Float32Array(this.positions.length * 2);
+      grown.set(this.positions);
+      this.positions = grown;
+    }
+    this.uidToSlot.set(uid, slot);
+    this.slotToUid[slot] = uid;
+    return slot;
+  };
+
+  private freeSlot = (uid: number) => {
+    const slot = this.uidToSlot.get(uid);
+    if (slot === undefined) return;
+    const last = this.slotCount - 1;
+    if (slot !== last) {
+      // swap-with-last keeps the array dense (instance buffers stay compact)
+      const lastUid = this.slotToUid[last];
+      this.positions[slot * 3] = this.positions[last * 3];
+      this.positions[slot * 3 + 1] = this.positions[last * 3 + 1];
+      this.positions[slot * 3 + 2] = this.positions[last * 3 + 2];
+      this.slotToUid[slot] = lastUid;
+      this.uidToSlot.set(lastUid, slot);
+    }
+    this.slotToUid.length = last;
+    this.uidToSlot.delete(uid);
+    this.slotCount = last;
+  };
+
+  private writeSlot = (slot: number, x: number, y: number, z: number) => {
+    const i = slot * 3;
+    this.positions[i] = x;
+    this.positions[i + 1] = y;
+    this.positions[i + 2] = z;
+  };
+
+  getPositionOf = (uid: number): Position | null => {
+    const slot = this.uidToSlot.get(uid);
+    if (slot === undefined) return null;
+    const i = slot * 3;
+    return {
+      x: this.positions[i],
+      y: this.positions[i + 1],
+      z: this.positions[i + 2],
+    };
+  };
+
+  // Unmount flush (#907 Task 7) — the typed array is the position truth now.
+  flushPositionsToCache = () => {
+    this.uidToSlot.forEach((slot, uid) => {
+      const i = slot * 3;
+      nodePositionCache.set(uid, {
+        x: this.positions[i],
+        y: this.positions[i + 1],
+        z: this.positions[i + 2],
+      });
+    });
+  };
 
   addLink = (edgeData: EdgeData, fact: Fact) => {
     this.graph.beginUpdate();
@@ -75,13 +162,20 @@ class SimulationStore {
     this.graph.beginUpdate();
     if (!this.graph.getNode(nodeData.id)) {
       const node = this.graph.addNode(nodeData.id);
+      const slot = this.allocateSlot(nodeData.id);
       if (nodeData.id === 730000) {
         this.layout.pinNode(node, true);
         this.layout.setNodePosition(730000, 0, 25, 0);
+        this.writeSlot(slot, 0, 25, 0);
       } else {
         const cached = nodePositionCache.get(nodeData.id);
         if (cached) {
           this.layout.setNodePosition(nodeData.id, cached.x, cached.y, cached.z);
+          this.writeSlot(slot, cached.x, cached.y, cached.z);
+        } else {
+          // sane pre-first-tick value; the next stepLayout overwrites it
+          const p = this.layout.getNodePosition(nodeData.id);
+          this.writeSlot(slot, p.x, p.y, p.z || 0);
         }
       }
     }
@@ -93,6 +187,7 @@ class SimulationStore {
     const node = this.graph.getNode(id);
     if (node) {
       this.graph.removeNode(id);
+      this.freeSlot(id);
     }
     this.graph.endUpdate();
   };
@@ -107,7 +202,6 @@ class SimulationStore {
   //   this.graph.endUpdate();
   // };
 
-  // this is super inefficient (and or potentially confusing), but it works for now
   updateNodes() {
     const radius = 61.8;
     this.graph.forEachNode((node) => {
@@ -129,12 +223,12 @@ class SimulationStore {
         nodePosition.z *= scaleFactor;
       }
 
-      const pos: Position = {
-        x: nodePosition.x,
-        y: nodePosition.y,
-        z: nodePosition.z || 0,
-      };
-      this.rootStore.setNodePosition(id, pos);
+      // #908: the typed array is the ONLY position sink — nothing
+      // React-observable changes per tick.
+      const slot = this.uidToSlot.get(id);
+      if (slot !== undefined) {
+        this.writeSlot(slot, nodePosition.x, nodePosition.y, nodePosition.z || 0);
+      }
 
       const body = this.layout.getBody(id);
       if (body === undefined) return;
@@ -144,34 +238,14 @@ class SimulationStore {
     });
   }
 
-  // this is also super inefficient, but it works for now
-  updateEdges() {
-    this.graph.forEachLink((link: Link) => {
-      const { fromId, toId, data } = link;
-      const source: Vector = this.layout.getNodePosition(fromId);
-      const target: Vector = this.layout.getNodePosition(toId);
-      const pos: { source: Position; target: Position } = {
-        source: {
-          x: source.x,
-          y: source.y,
-          z: source.z || 0,
-        },
-        target: {
-          x: target.x,
-          y: target.y,
-          z: target.z || 0,
-        },
-      };
-      this.rootStore.setEdgePositions(data.fact_uid, pos);
-    });
-  }
-
   // Returns ngraph's stability verdict so the animation loop can stop on
   // convergence instead of running out a fixed timer (#907 Task 4).
+  // Edge endpoints are no longer pushed anywhere per tick (#908 Task 3) —
+  // LinksInstanced derives them from the two node slots each frame.
   stepLayout = (): boolean => {
     const stable = this.layout.step();
     this.updateNodes();
-    this.updateEdges();
+    this.positionsVersion++;
     return stable;
   };
 }

@@ -2,14 +2,13 @@ import React, { useEffect, useState, useRef } from "react";
 // @ts-ignore
 import * as THREE from "three";
 
-import { Canvas } from "@react-three/fiber";
+import { Canvas, useThree } from "@react-three/fiber";
 import { Stats, Stars } from "@react-three/drei";
 import { NodeData, EdgeData, Fact } from "./types";
 import GraphRenderer from "./GraphRenderer";
 
 import RootStoreContext, { useStores } from "./context/RootStoreContext";
 import RootStore from "./stores/RootStore";
-import { nodePositionCache } from "./stores/SimulationStore";
 import { observer } from "mobx-react";
 import { toJS } from "mobx";
 
@@ -54,6 +53,24 @@ interface MouseEvent {
   type: string;
 }
 
+// #908 Task 8: draw-call probe for the O(1)-draw-calls acceptance criterion —
+// rides the showStats opt-in, logs renderer.info every few seconds.
+const RenderInfoProbe: React.FC = () => {
+  const { gl } = useThree();
+  useEffect(() => {
+    const timer = setInterval(() => {
+      console.log(
+        "[3d-graph-ui] draw calls:",
+        gl.info.render.calls,
+        "triangles:",
+        gl.info.render.triangles
+      );
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [gl]);
+  return null;
+};
+
 const App: React.FC<AppProps> = observer(
   ({
     categories,
@@ -83,9 +100,8 @@ const App: React.FC<AppProps> = observer(
 
     useEffect(() => {
       return () => {
-        rootStore.nodeData.forEach((node, id) => {
-          if (node.pos) nodePositionCache.set(id, node.pos);
-        });
+        // #908 Task 1: the typed array is the position truth now
+        rootStore.simulationStore.flushPositionsToCache();
       };
     }, [rootStore]);
 
@@ -298,6 +314,7 @@ const App: React.FC<AppProps> = observer(
               <GraphRenderer enableOverlays={enableOverlays} />
               {enableOverlays && <Overlay3DRenderer />}
               {showStats && <Stats />}
+              {showStats && <RenderInfoProbe />}
               {/*<directionalLight
                 color="orange"
                 intensity={0.35}

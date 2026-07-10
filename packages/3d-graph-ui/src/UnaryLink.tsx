@@ -1,6 +1,7 @@
-import React from "react";
+import React, { useRef, useEffect } from "react";
 import * as THREE from "three";
 import { Torus, Billboard, Text } from "@react-three/drei";
+import { useStores } from "./context/RootStoreContext";
 import {
   PRIMARY_RADIUS,
   SMALL_RADIUS,
@@ -58,6 +59,32 @@ const getVisibleMaterial = (color: string): THREE.MeshBasicMaterial => {
 };
 
 const TEXT_POSITION = new THREE.Vector3(0, 0, TEXT_Z_OFFSET);
+
+// #908 Task 7: wraps one node's unary/self-loop cluster in a group that is
+// positioned IMPERATIVELY from the typed position array (registered in
+// rootStore.unaryGroups, moved by NodesInstanced's frame loop) — children
+// (UnaryLink) render node-relative at [0,0,0]. Self-loops are rare, so they
+// stay per-object; only their per-frame position leaves React.
+export const UnaryCluster: React.FC<{
+  nodeUid: number;
+  children: React.ReactNode;
+}> = ({ nodeUid, children }) => {
+  const rootStore = useStores();
+  const groupRef = useRef<THREE.Group>(null);
+
+  useEffect(() => {
+    const group = groupRef.current;
+    if (!group) return;
+    const p = rootStore.simulationStore.getPositionOf(nodeUid);
+    if (p) group.position.set(p.x, p.y, p.z);
+    rootStore.unaryGroups.set(nodeUid, group);
+    return () => {
+      rootStore.unaryGroups.delete(nodeUid);
+    };
+  }, [nodeUid, rootStore]);
+
+  return <group ref={groupRef}>{children}</group>;
+};
 
 const UnaryLink: React.FC<UnaryLinkProps> = ({
   offset,

@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useCallback } from "react";
+import React, { useRef, useEffect } from "react";
 // @ts-ignore
 import * as THREE from "three";
 import { observer } from "mobx-react";
@@ -7,11 +7,12 @@ import { OrbitControls } from "@react-three/drei";
 
 import { useStores } from "./context/RootStoreContext";
 
-import { NodeData, EdgeData, Position } from "./types";
+import { NodeData, EdgeData } from "./types";
 
-import Node from "./Node";
-import Link from "./Link";
-import UnaryLink from "./UnaryLink";
+import NodeLabel from "./Node";
+import PositionsDriver from "./PositionsDriver";
+import LinksInstanced, { LinkLabel } from "./LinksInstanced";
+import UnaryLink, { UnaryCluster } from "./UnaryLink";
 
 import useMouseRaycast from "./useMouseRaycast";
 
@@ -20,11 +21,13 @@ export interface GraphRendererProps {
   enableOverlays?: boolean;
 }
 
-const origin = { x: 0, y: 0, z: 0 };
-
 const CAMERA_TARGET_DISTANCE = 20;
 const CAMERA_MAX_DISTANCE = 85;
 const CAMERA_MIN_DISTANCE = 15;
+
+// camera-follow scratch vectors — never cross into JSX props
+const _target = new THREE.Vector3();
+const _follow = new THREE.Vector3();
 
 type GroupedEdges = {
   [key: string]: EdgeData[];
@@ -61,6 +64,7 @@ const GraphRenderer: React.FC<GraphRendererProps> = observer(({ enableOverlays =
     setHoveredNode,
     unsetHoveredNode,
     setInvalidate,
+    simulationStore,
   } = useStores();
   const { camera, invalidate } = useThree();
 
@@ -70,28 +74,30 @@ const GraphRenderer: React.FC<GraphRendererProps> = observer(({ enableOverlays =
     setInvalidate(invalidate);
     return () => setInvalidate(null);
   }, [invalidate, setInvalidate]);
-  const [cameraPosition, setCameraPosition] = useState(
-    new THREE.Vector3(45, 0, 0)
-  );
-  const cameraVec = new THREE.Vector3(CAMERA_TARGET_DISTANCE, 0, 0);
 
   // Scope hover raycasting to the graph subtree — excludes Stars/fog (#907 Task 3)
   const graphGroupRef = useRef<THREE.Group>(null);
 
   useMouseRaycast((intersected: any) => {
     if (intersected) {
-      switch (intersected.object.userData.type) {
+      // #908 Task 2: instanced meshes carry ONE userData for N instances —
+      // they stamp userData.resolveUid(instanceId) instead of a per-object
+      // userData.uid; per-object pieces (labels, unary links) keep .uid.
+      const ud = intersected.object.userData;
+      const uid: number | undefined =
+        typeof ud.resolveUid === "function" && intersected.instanceId != null
+          ? ud.resolveUid(intersected.instanceId)
+          : ud.uid;
+      switch (ud.type) {
         case "node":
-          if (hoveredNode !== intersected.object.userData.uid) {
-            // console.log("Node:", intersected.object.userData.uid);
-            setHoveredNode(intersected.object.userData.uid);
+          if (uid !== undefined && hoveredNode !== uid) {
+            setHoveredNode(uid);
             unsetHoveredLink();
           }
           break;
         case "link":
-          if (hoveredLink !== intersected.object.userData.uid) {
-            // console.log("Link:", intersected.object.userData.uid);
-            setHoveredLink(intersected.object.userData.uid);
+          if (uid !== undefined && hoveredLink !== uid) {
+            setHoveredLink(uid);
             unsetHoveredNode();
           }
           break;
@@ -127,108 +133,76 @@ const GraphRenderer: React.FC<GraphRendererProps> = observer(({ enableOverlays =
   }, [enableOverlays]);
 
   useEffect(() => {
-    if (selectedNode) {
-      const node: NodeData | undefined = nodeData.get(selectedNode);
-      if (!node) return;
-
-      // @ts-ignore
-      const { x, y, z }: Position | undefined = node.pos;
-
-      // Set camera position offset from the target
-      setCameraPosition(new THREE.Vector3(x, y, z));
-      wakeSimulation();
-    }
+    // selecting a node wakes the sim so the camera-follow below runs
+    if (selectedNode) wakeSimulation();
   }, [selectedNode]);
 
+  // Camera follow (#908 Task 6): reads the selected node's position from the
+  // typed array — the per-frame MobX position clones are gone.
   useFrame(() => {
     if (!isRunning) return;
     if (!selectedNode) return;
 
-    const node: NodeData | undefined = nodeData.get(selectedNode);
-    if (!node) return;
+    const p = simulationStore.getPositionOf(selectedNode);
+    if (!p) return;
+    const { x, y, z } = p;
 
-    // @ts-ignore
-    const { x, y, z }: Position | null = node.pos || { x: 0, y: 0, z: 0 };
+    // Place the camera past the node, on the ray from the origin through it
+    _target.set(x, y, z);
+    const targetDistance = _target.length();
+    _follow
+      .copy(_target)
+      .normalize()
+      .multiplyScalar(targetDistance + CAMERA_TARGET_DISTANCE);
 
-    // Calculate the direction vector from the origin to the target node
-    const direction = new THREE.Vector3(x, y, z).normalize();
-
-    // Define the distance from the target where the camera should be placed
-    // This distance is now added to the distance from the origin to the target to place the camera on the other side
-    const distance = CAMERA_TARGET_DISTANCE; // Set this to the desired distance
-
-    // Calculate the camera's new position
-    const targetDistance = new THREE.Vector3(x, y, z).length();
-    const cameraPosition = direction.multiplyScalar(targetDistance + distance);
-
-    // Move the camera to the new position
-    camera.position.lerp(cameraPosition, 0.05);
-
-    // Point the camera at the target node
-    controlsRef.current.target.lerp(new THREE.Vector3(x, y, z), 0.1);
+    camera.position.lerp(_follow, 0.05);
+    controlsRef.current.target.lerp(_target, 0.1);
   });
 
+  // #908 Task 3: unary/binary split by uid identity, not position equality —
+  // also fixes the latent first-frame misclassification where every edge sat
+  // at the origin default and classified as unary. Binary edges render via
+  // LinksInstanced; only self-loops remain per-object.
   const uni: EdgeData[] = [];
-  const bin: EdgeData[] = [];
-  // separate binary from unary links
   Array.from(edgeData.values()).forEach((link: EdgeData) => {
-    const { sourcePos = origin, targetPos = origin }: EdgeData = link;
-    if (
-      sourcePos.x === targetPos.x &&
-      sourcePos.y === targetPos.y &&
-      sourcePos.z === targetPos.z
-    ) {
-      uni.push(link);
-    } else {
-      bin.push(link);
-    }
+    if (link.source === link.target) uni.push(link);
   });
 
   //need to group the unariy links by their source and target,
   // i.e. there may be multiople unary relations on a single node.
   const groupedUni: GroupedEdges = groupEdgesBySourceAndTarget(uni);
-  const selfLinks = Object.keys(groupedUni).reduce(
-    (memo: any[], key: string) => {
-      const links: EdgeData[] = groupedUni[key] as EdgeData[];
-      const ret: any[] = [];
-      const node: NodeData | undefined = nodeData.get(links[0].source);
-      const position: Position = node?.pos || { x: 0, y: 0, z: 0 };
-      const pos: [number, number, number] = [
-        position.x,
-        position.y,
-        position.z,
-      ];
-
-      links.forEach((link: EdgeData, idx: number) => {
-        const {
-          id,
-          type,
-          label,
-          // sourcePos = origin,
-          // targetPos = origin,
-          source,
-        }: EdgeData = link;
-        const hovered: boolean = hoveredLink === id;
-        const color: string = hovered ? "red" : paletteMap.get(type) || "white";
-        const offset = parseFloat("0." + source);
-        ret.push(
-          <UnaryLink
-            hovered={hovered}
-            pos={pos}
-            linksLength={links.length}
-            key={id}
-            idx={idx}
-            offset={offset}
-            id={id}
-            color={color}
-            label={label}
-          />
-        );
-      });
-      return memo.concat(ret);
-    },
-    []
-  );
+  // #908 Task 7: each node's self-loop cluster renders node-RELATIVE inside a
+  // UnaryCluster group that the imperative frame loop positions from the
+  // typed array — no render-time position reads.
+  const selfLinks = Object.keys(groupedUni).map((key: string) => {
+    const links: EdgeData[] = groupedUni[key] as EdgeData[];
+    const nodeUid = links[0].source;
+    return (
+      <UnaryCluster key={key} nodeUid={nodeUid}>
+        {links.map((link: EdgeData, idx: number) => {
+          const { id, type, label, source }: EdgeData = link;
+          const hovered: boolean = hoveredLink === id;
+          const color: string = hovered
+            ? "red"
+            : paletteMap.get(type) || "white";
+          const offset = parseFloat("0." + source);
+          return (
+            <UnaryLink
+              hovered={hovered}
+              pos={[0, 0, 0]}
+              linksLength={links.length}
+              key={id}
+              idx={idx}
+              offset={offset}
+              id={id}
+              color={color}
+              label={label}
+            />
+          );
+        })}
+      </UnaryCluster>
+    );
+  });
 
   return (
     <>
@@ -238,45 +212,23 @@ const GraphRenderer: React.FC<GraphRendererProps> = observer(({ enableOverlays =
         minDistance={CAMERA_MIN_DISTANCE}
       />
       <group ref={graphGroupRef}>
+      <PositionsDriver />
       {Array.from(nodeData.values()).map((node: NodeData) => {
-        const { id, name, pos = origin }: NodeData = node;
+        const { id, name }: NodeData = node;
         const color: string = getNodeColor(id);
-        // const color: string = "white";
         return (
-          <Node
+          <NodeLabel
             key={id}
             id={id}
             name={name}
-            pos={pos}
             color={color}
             hovered={hoveredNode === id}
           />
         );
       })}
-      {/*<Nodes />*/}
-      {bin.map((link: EdgeData) => {
-        const {
-          id,
-          type,
-          label,
-          sourcePos = origin,
-          targetPos = origin,
-        }: EdgeData = link;
-        const color: string = paletteMap.get(type) || "white";
-        return (
-          <Link
-            key={id}
-            id={id}
-            type={type}
-            label={label}
-            source={sourcePos}
-            target={targetPos}
-            baseColor={color}
-            hovered={hoveredLink === id}
-            selected={selectedEdge === id}
-          />
-        );
-      })}
+      <LinksInstanced />
+      <LinkLabel uid={hoveredLink} />
+      {selectedEdge !== hoveredLink && <LinkLabel uid={selectedEdge} />}
       {selfLinks}
       </group>
     </>
