@@ -422,6 +422,28 @@ export const MyLayout = observer((props: any) => {
         >
           <ChatIcon />
         </IconButton>
+
+        {/* Version readout (#923) — release version + short sha, injected at
+            build time (vite define). zIndex sits under the REPL/chat panels
+            (1300) so they cover it when open. */}
+        <Box
+          sx={{
+            position: "fixed",
+            right: 6,
+            bottom: 4,
+            zIndex: 1200,
+            pointerEvents: "none",
+            userSelect: "none",
+            color: "text.secondary",
+            opacity: 0.5,
+            fontFamily: "monospace",
+            fontSize: 11,
+          }}
+        >
+          {`v${__APP_VERSION__}${
+            __RELEASE_SHA__ ? ` (${__RELEASE_SHA__})` : "-dev"
+          }`}
+        </Box>
       </Box>
     </Layout>
   );
