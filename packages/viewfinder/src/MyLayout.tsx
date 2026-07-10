@@ -309,13 +309,20 @@ export const MyLayout = observer((props: any) => {
       {...props}
       appBar={MyAppBar}
       menu={MyMenu}
-      // RA v5 reserves marginTop: spacing(6) = 48px for its fixed appbar, but
-      // MyAppBar squeezes the toolbar to 44px — the 4px mismatch made the
-      // document 100vh + 4px and summoned a scrollbar (#923). Align the frame
-      // to the real appbar height so 44 + (100vh - 44) = exactly 100vh.
-      sx={{ "& .RaLayout-appFrame": { marginTop: "44px" } }}
+      // App-shell geometry (#923): RA's root only has minHeight: 100vh, so
+      // any child overflow (it reserves 48px for the appbar; MyAppBar is
+      // 44px) grows the document past the viewport and summons a window
+      // scrollbar. Lock the root to exactly 100vh, align the frame to the
+      // real appbar height, and make #main-content the scroll container —
+      // tall pages (lists) scroll inside it, the window never scrolls.
+      sx={{
+        height: "100vh",
+        "& .RaLayout-appFrame": { marginTop: "44px" },
+        "& .RaLayout-content": { overflowY: "auto" },
+      }}
     >
-      <Box sx={{ position: "relative", minHeight: "calc(100vh - 44px)" }}>
+      {/* flex: 1 fills #main-content exactly — no viewport math to drift */}
+      <Box sx={{ position: "relative", flex: 1 }}>
         {props.children}
         <Slide direction="up" in={replOpen} mountOnEnter unmountOnExit>
           <Box
