@@ -428,6 +428,14 @@ export class MethodInterpreterService {
           } else if (queryResults.has(refName)) {
             const items = queryResults.get(refName)!;
             returnMap[key] = items.map((item) => item.uid);
+          } else if (collections.has(refName)) {
+            // Destructured query halves ([$facts, $entities]) live in
+            // collections, not queryResults — fact-uid halves return fact
+            // refs (graph currency, #871), entity halves return entity uids.
+            const col = collections.get(refName)!;
+            returnMap[key] = col.map((item) =>
+              typeof item === 'number' ? item : item.uid,
+            );
           } else {
             const paramVal = this.resolveVar(refName, ctx.params, ctx);
             if (typeof paramVal === 'number') {
