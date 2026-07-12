@@ -1,9 +1,13 @@
 import {
   Body,
   Controller,
+  ForbiddenException,
   Get,
+  HttpException,
+  NotFoundException,
   Param,
   ParseIntPipe,
+  Patch,
   Post,
   Query,
   BadRequestException,
@@ -756,6 +760,103 @@ export class FactsController {
       return {
         success: false,
         error: error.message || "Failed to create relationship fact",
+      };
+    }
+  }
+
+  @Patch(":uid")
+  @ApiOperation({
+    summary: "Update metadata on an existing fact",
+    description:
+      "Partial update of a fact's descriptive metadata (full_definition, " +
+      "partial_definition, remarks). The fact's triple, roles, and collection " +
+      "are never touched — REST parity for the metadata-only subset of the " +
+      "fact:update WebSocket action.",
+  })
+  @ApiBearerAuth()
+  @ApiParam({ name: "uid", description: "fact_uid of the fact to update" })
+  @ApiBody({
+    description: "Metadata fields to update (at least one required)",
+    schema: {
+      type: "object",
+      properties: {
+        full_definition: { type: "string" },
+        partial_definition: { type: "string" },
+        remarks: { type: "string" },
+      },
+    },
+  })
+  @ApiResponse({ status: 200, description: "Fact metadata updated" })
+  @ApiResponse({ status: 400, description: "No updatable fields provided" })
+  @ApiResponse({ status: 403, description: "Write access denied" })
+  @ApiResponse({ status: 404, description: "Fact not found" })
+  @UseInterceptors(CollectionScopeInterceptor)
+  async updateFactMetadata(
+    @User() user: AuthenticatedRequest["user"],
+    @Param("uid", ParseIntPipe) uid: number,
+    @Body()
+    body: {
+      full_definition?: string;
+      partial_definition?: string;
+      remarks?: string;
+    },
+  ) {
+    try {
+      const metadata: Record<string, string> = {};
+      for (const key of [
+        "full_definition",
+        "partial_definition",
+        "remarks",
+      ] as const) {
+        if (body?.[key] !== undefined) {
+          metadata[key] = body[key];
+        }
+      }
+      if (Object.keys(metadata).length === 0) {
+        throw new BadRequestException(
+          "At least one of full_definition, partial_definition, remarks is required",
+        );
+      }
+
+      // Collection-scoped read: a fact outside the caller's visible
+      // collections is indistinguishable from a nonexistent one.
+      const visibleCollections = user?.visibleCollections || [];
+      const existingFact = await this.archivistClient.getFact(
+        uid,
+        visibleCollections,
+      );
+      if (!existingFact) {
+        throw new NotFoundException(`Fact ${uid} not found`);
+      }
+
+      // Write access is checked against the fact's EXISTING collection —
+      // deliberately not CollectionScopeService.enforceWriteAccess, whose
+      // default-collection auto-fill would re-collect the fact on update.
+      const collectionUid = Number(existingFact.collection_uid) || 0;
+      if (collectionUid !== 0 && !visibleCollections.includes(collectionUid)) {
+        throw new ForbiddenException(
+          `Write access denied for collection_uid ${collectionUid}`,
+        );
+      }
+
+      // Merge semantics in Archivist's updateFact leave omitted columns
+      // untouched, so the payload carries only the WHERE key + metadata.
+      const result = await this.archivistClient.updateFact({
+        fact_uid: uid,
+        ...metadata,
+      });
+
+      return {
+        success: true,
+        fact: result?.updatedFact ?? null,
+      };
+    } catch (error) {
+      if (error instanceof HttpException) {
+        throw error;
+      }
+      return {
+        success: false,
+        error: error.message || "Failed to update fact metadata",
       };
     }
   }
