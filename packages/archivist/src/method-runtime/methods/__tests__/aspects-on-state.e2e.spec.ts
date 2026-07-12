@@ -197,8 +197,8 @@ describe('Aspect methods on State entities — E2E (#689)', () => {
       // (790123). The runtime will detect it as an INDIVIDUAL of quintType
       // STATE, walk lineageOf(790123), and look up methods at 790123.
       stateInstanceName = uniqueName('TestState');
-      stateInstanceUid = uidService.reserveEntityUID(1)[0];
-      stateInstanceClassFactUid = uidService.reserveFactUID(1)[0];
+      stateInstanceUid = (await uidService.reserveEntityUID(1))[0];
+      stateInstanceClassFactUid = (await uidService.reserveFactUID(1))[0];
 
       await pgPool.query(
         `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)

@@ -185,8 +185,8 @@ describe('Anchor wrapper methods — E2E (#737)', () => {
       );
 
       occurrenceKindName = uniqueName('TestAnchorKind');
-      occurrenceKindUid = uidService.reserveEntityUID(1)[0];
-      occurrenceKindClassFactUid = uidService.reserveFactUID(1)[0];
+      occurrenceKindUid = (await uidService.reserveEntityUID(1))[0];
+      occurrenceKindClassFactUid = (await uidService.reserveFactUID(1))[0];
 
       await pgPool.query(
         `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)

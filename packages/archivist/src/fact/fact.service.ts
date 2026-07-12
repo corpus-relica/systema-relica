@@ -716,8 +716,9 @@ export class FactService {
   };
 
   submitBinaryFact = async (fact) => {
-    const [lh_object_uid, rh_object_uid] = this.uidService.reserveEntityUID(2);
-    const [fact_uid] = this.uidService.reserveFactUID(1);
+    const [lh_object_uid, rh_object_uid] =
+      await this.uidService.reserveEntityUID(2);
+    const [fact_uid] = await this.uidService.reserveFactUID(1);
 
     let finalFact = Object.assign({}, fact, { fact_uid });
 
@@ -851,17 +852,24 @@ export class FactService {
         .values(),
     );
 
-    // Allocate entity UIDs for temp UIDs
+    // Allocate entity UIDs for temp UIDs (one batch round trip)
     const newUIDMap: { [key: number]: number } = {};
-    for (const tempUID of tempUIDs as number[]) {
-      newUIDMap[tempUID] = this.uidService.reserveEntityUID(1)[0];
+    if (tempUIDs.length > 0) {
+      const entityUids = await this.uidService.reserveEntityUID(
+        tempUIDs.length,
+      );
+      (tempUIDs as number[]).forEach((tempUID, i) => {
+        newUIDMap[tempUID] = entityUids[i];
+      });
     }
 
-    // Allocate fact UIDs and resolve temp UIDs
+    // Allocate fact UIDs (one batch round trip) and resolve temp UIDs
+    const factUids =
+      facts.length > 0 ? await this.uidService.reserveFactUID(facts.length) : [];
     const resolvedFacts = [];
-    for (const fact of facts) {
+    for (const [i, fact] of facts.entries()) {
       const { lh_object_uid, rel_type_uid, rh_object_uid } = fact;
-      const fact_uid = this.uidService.reserveFactUID(1)[0];
+      const fact_uid = factUids[i];
 
       // if the uid is a temp uid, replace it with the new uid
       resolvedFacts.push(
@@ -1546,8 +1554,7 @@ export class FactService {
     const rh_object_name = rhEntity[0].lh_object_name || '';
     const rel_type_name = relTypeEntity[0].lh_object_name || '';
 
-    // Generate fact_uid using in-memory allocation
-    const [fact_uid] = this.uidService.reserveFactUID(1);
+    const [fact_uid] = await this.uidService.reserveFactUID(1);
 
     // Build the final fact object with all fields and sensible defaults
     const finalFact = {

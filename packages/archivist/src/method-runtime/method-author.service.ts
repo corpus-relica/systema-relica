@@ -44,7 +44,7 @@ export class MethodAuthorService {
     }
 
     const defKindUid = await this.registry.resolveMethodDefKindUid();
-    const [methodEntityUid] = this.uidService.reserveEntityUID(1);
+    const [methodEntityUid] = await this.uidService.reserveEntityUID(1);
 
     const fullDefinition = JSON.stringify({ params, returns, dsl, description });
     const wiringRelUid = isStatic
@@ -101,7 +101,7 @@ export class MethodAuthorService {
     }
 
     const defKindUid = await this.registry.resolveMethodDefKindUid();
-    const [methodEntityUid] = this.uidService.reserveEntityUID(1);
+    const [methodEntityUid] = await this.uidService.reserveEntityUID(1);
 
     const fullDefinition = JSON.stringify({
       params,

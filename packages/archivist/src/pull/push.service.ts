@@ -76,12 +76,13 @@ export class PushService {
       return drafts;
     }
 
-    // Allocate real entity UIDs for each temp UID
+    // Allocate real entity UIDs for each temp UID (one batch round trip)
     const uidMap = new Map<number, number>();
-    for (const tempUid of tempUids) {
-      const realUid = this.uidService.reserveEntityUID(1);
-      uidMap.set(tempUid, realUid[0]);
-    }
+    const tempUidList = Array.from(tempUids);
+    const realUids = await this.uidService.reserveEntityUID(tempUidList.length);
+    tempUidList.forEach((tempUid, i) => {
+      uidMap.set(tempUid, realUids[i]);
+    });
 
     // Replace temp UIDs with real UIDs in all drafts
     return drafts.map((draft) => ({
@@ -253,10 +254,11 @@ export class PushService {
     // Note: Temp UIDs (1-99) consistently represent entities across all uses in input facts
     // See: docs/dev/uid-service-ambiguous-cases-analysis.md
     const uidMap = new Map<number, number>();
-    for (const tempUid of tempUids) {
-      const realUid = this.uidService.reserveEntityUID(1);
-      uidMap.set(tempUid, realUid[0]);
-    }
+    const tempUidList = Array.from(tempUids);
+    const realUids = await this.uidService.reserveEntityUID(tempUidList.length);
+    tempUidList.forEach((tempUid, i) => {
+      uidMap.set(tempUid, realUids[i]);
+    });
 
     // Step 3: Replace temp UIDs with real UIDs (mutates draftsWithFlags in place)
     draftsWithFlags.forEach((draft) => {

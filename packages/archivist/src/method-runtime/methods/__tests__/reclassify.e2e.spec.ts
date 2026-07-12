@@ -88,8 +88,8 @@ describe('reclassify(newKindUid) — E2E (#868)', () => {
     supertypeName: string,
     name: string,
   ): Promise<number> => {
-    const kindUid = uidService.reserveEntityUID(1)[0];
-    const factUid = uidService.reserveFactUID(1)[0];
+    const kindUid = (await uidService.reserveEntityUID(1))[0];
+    const factUid = (await uidService.reserveFactUID(1))[0];
     await pgPool.query(
       `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
        VALUES ($1, $2, $3, 1146, 'is a specialization of', $4, $5, $6)`,
@@ -106,8 +106,8 @@ describe('reclassify(newKindUid) — E2E (#868)', () => {
     kindName: string,
     name: string,
   ): Promise<number> => {
-    const uid = uidService.reserveEntityUID(1)[0];
-    const factUid = uidService.reserveFactUID(1)[0];
+    const uid = (await uidService.reserveEntityUID(1))[0];
+    const factUid = (await uidService.reserveFactUID(1))[0];
     await pgPool.query(
       `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
        VALUES ($1, $2, $3, 1225, 'is classified as a', $4, $5, $6)`,
@@ -131,7 +131,7 @@ describe('reclassify(newKindUid) — E2E (#868)', () => {
     rhName: string,
     coll?: number | null,
   ): Promise<number> => {
-    const factUid = uidService.reserveFactUID(1)[0];
+    const factUid = (await uidService.reserveFactUID(1))[0];
     await pgPool.query(
       `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,

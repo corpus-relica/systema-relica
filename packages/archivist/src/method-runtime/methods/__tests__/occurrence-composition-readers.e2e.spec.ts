@@ -135,8 +135,8 @@ describe('Occurrence composition readers — E2E (#869)', () => {
     parentKindName: string,
     name: string,
   ): Promise<number> => {
-    const kindUid = uidService.reserveEntityUID(1)[0];
-    const factUid = uidService.reserveFactUID(1)[0];
+    const kindUid = (await uidService.reserveEntityUID(1))[0];
+    const factUid = (await uidService.reserveFactUID(1))[0];
     await pgPool.query(
       `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
        VALUES ($1, $2, $3, 1146, 'is a specialization of', $4, $5, $6)`,
@@ -156,7 +156,7 @@ describe('Occurrence composition readers — E2E (#869)', () => {
     rhUid: number,
     rhName: string,
   ): Promise<number> => {
-    const factUid = uidService.reserveFactUID(1)[0];
+    const factUid = (await uidService.reserveFactUID(1))[0];
     await pgPool.query(
       `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
@@ -172,8 +172,8 @@ describe('Occurrence composition readers — E2E (#869)', () => {
     kindName: string,
     name: string,
   ): Promise<number> => {
-    const entityUid = uidService.reserveEntityUID(1)[0];
-    const factUid = uidService.reserveFactUID(1)[0];
+    const entityUid = (await uidService.reserveEntityUID(1))[0];
+    const factUid = (await uidService.reserveFactUID(1))[0];
     await pgPool.query(
       `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
        VALUES ($1, $2, $3, 1225, 'is classified as a', $4, $5, $6)`,

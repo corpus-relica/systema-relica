@@ -94,8 +94,8 @@ describe('getCurrentStates envelope method — E2E (#849)', () => {
     kindName: string,
     name: string,
   ): Promise<number> => {
-    const entityUid = uidService.reserveEntityUID(1)[0];
-    const factUid = uidService.reserveFactUID(1)[0];
+    const entityUid = (await uidService.reserveEntityUID(1))[0];
+    const factUid = (await uidService.reserveFactUID(1))[0];
 
     await pgPool.query(
       `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
@@ -250,8 +250,8 @@ describe('getCurrentStates envelope method — E2E (#849)', () => {
 
       // Provision PO kind (specialization of 730044)
       const poKindName = uniqueName('TestPOKind');
-      poKindUid = uidService.reserveEntityUID(1)[0];
-      const poKindFactUid = uidService.reserveFactUID(1)[0];
+      poKindUid = (await uidService.reserveEntityUID(1))[0];
+      const poKindFactUid = (await uidService.reserveFactUID(1))[0];
       await pgPool.query(
         `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
          VALUES ($1, $2, $3, 1146, 'is a specialization of', $4, 'physical object', $5)`,
@@ -263,8 +263,8 @@ describe('getCurrentStates envelope method — E2E (#849)', () => {
 
       // Provision two state kinds (specializations of 790123) — concurrent states
       const stateKindAName = uniqueName('TestStateKindA');
-      stateKindAUid = uidService.reserveEntityUID(1)[0];
-      const stateKindAFactUid = uidService.reserveFactUID(1)[0];
+      stateKindAUid = (await uidService.reserveEntityUID(1))[0];
+      const stateKindAFactUid = (await uidService.reserveFactUID(1))[0];
       await pgPool.query(
         `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
          VALUES ($1, $2, $3, 1146, 'is a specialization of', $4, 'state', $5)`,
@@ -275,8 +275,8 @@ describe('getCurrentStates envelope method — E2E (#849)', () => {
       createdEntityUids.push(stateKindAUid);
 
       const stateKindBName = uniqueName('TestStateKindB');
-      stateKindBUid = uidService.reserveEntityUID(1)[0];
-      const stateKindBFactUid = uidService.reserveFactUID(1)[0];
+      stateKindBUid = (await uidService.reserveEntityUID(1))[0];
+      const stateKindBFactUid = (await uidService.reserveFactUID(1))[0];
       await pgPool.query(
         `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
          VALUES ($1, $2, $3, 1146, 'is a specialization of', $4, 'state', $5)`,
@@ -288,8 +288,8 @@ describe('getCurrentStates envelope method — E2E (#849)', () => {
 
       // Provision occurrence kind (specialization of 193671) for end-causes
       const occKindName = uniqueName('TestOccKind');
-      occurrenceKindUid = uidService.reserveEntityUID(1)[0];
-      const occKindFactUid = uidService.reserveFactUID(1)[0];
+      occurrenceKindUid = (await uidService.reserveEntityUID(1))[0];
+      const occKindFactUid = (await uidService.reserveFactUID(1))[0];
       await pgPool.query(
         `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
          VALUES ($1, $2, $3, 1146, 'is a specialization of', $4, 'occurrence', $5)`,
