@@ -329,6 +329,13 @@ describe("UID Resolution Unit Tests", () => {
 
       expect(resultMap.factMappings[0]).toBe(2000000000);
       expect(resultRow[1]).toBe("2000000000");
+
+      // Negative UID is a temp too (sign = collision-proof temp marker, #939)
+      const row2 = ["value0", "-939001", "value2"];
+      const [resultMap2, resultRow2] = resolveTempUids(resultMap, row2);
+
+      expect(resultMap2.factMappings[-939001]).toBe(2000000001);
+      expect(resultRow2[1]).toBe("2000000001");
     });
 
     it("should handle boundary values at maxTempUid", () => {
@@ -351,6 +358,56 @@ describe("UID Resolution Unit Tests", () => {
       const [resultMap2, resultRow2] = resolveTempUids(resultMap1, row2);
       expect(resultMap2.factMappings[1000]).toBeUndefined();
       expect(resultRow2[1]).toBe("1000"); // Unchanged
+    });
+  });
+
+  describe("Negative Temp UIDs (#939)", () => {
+    const freshMap = (): UidMap => ({
+      entityMappings: {},
+      factMappings: {},
+      nextFreeUid: 1000000000,
+      nextFreeFactUid: 2000000000,
+    });
+
+    it("should map negative temps in entity and fact UID columns", () => {
+      const resolveTempUids = (service as any).resolveTempUids.bind(service);
+
+      // col 1 = fact uid, col 2 = lh entity uid
+      const row = ["value0", "-939001", "-939002"];
+      const [resultMap, resultRow] = resolveTempUids(freshMap(), row);
+
+      expect(resultMap.factMappings[-939001]).toBe(2000000000);
+      expect(resultRow[1]).toBe("2000000000");
+      expect(resultMap.entityMappings[-939002]).toBe(1000000000);
+      expect(resultRow[2]).toBe("1000000000");
+    });
+
+    it("should reuse a negative temp's mapping across rows", () => {
+      const resolveTempUids = (service as any).resolveTempUids.bind(service);
+
+      const row1 = ["value0", "value1", "-939005"];
+      const [map1] = resolveTempUids(freshMap(), row1);
+      expect(map1.entityMappings[-939005]).toBe(1000000000);
+
+      // Same temp in the rh entity column (15) of a later row
+      const row2: Record<string, string> = { "15": "-939005" };
+      const [map2, resultRow2] = resolveTempUids(map1, row2);
+      expect(map2.entityMappings[-939005]).toBe(1000000000);
+      expect(resultRow2["15"]).toBe("1000000000");
+      expect(map2.nextFreeUid).toBe(1000000001); // no extra allocation
+    });
+
+    it("should let positive and negative temps coexist without key collision", () => {
+      const resolveTempUids = (service as any).resolveTempUids.bind(service);
+
+      // 42 and -42 in entity columns of one row (lh=2, rh=15)
+      const row: Record<string, string> = { "2": "42", "15": "-42" };
+      const [resultMap, resultRow] = resolveTempUids(freshMap(), row);
+
+      expect(resultMap.entityMappings[42]).toBe(1000000000);
+      expect(resultMap.entityMappings[-42]).toBe(1000000001);
+      expect(resultRow["2"]).toBe("1000000000");
+      expect(resultRow["15"]).toBe("1000000001");
     });
   });
 

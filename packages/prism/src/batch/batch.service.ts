@@ -197,6 +197,15 @@ export class BatchService {
     }
   }
 
+  /**
+   * Map file-local temp UIDs in a row's UID columns to permanent UIDs.
+   * A cell value is a temp iff it parses as an integer < maxTempUid — real
+   * UIDs are always positive, so ANY negative value is a temp. Negative
+   * temps give seed authors an unbounded, collision-proof namespace; the
+   * convention for new blocks is -(issue# * 1000 + n), e.g. #943 uses
+   * -943001, -943002, ... Positive temps stay bounded by [0, maxTempUid)
+   * (the ceiling can never rise: library UID 1146 appears in UID cells).
+   */
   private resolveTempUids(
     uidMap: UidMap,
     rowObject: Record<string, string>,
@@ -280,7 +289,8 @@ export class BatchService {
   // @{N} — seed-file token referencing temp UID N, substituted with the
   // allocated permanent UID. Reserved for full_definition DSL on
   // method-definition rows; must not appear in prose definitions.
-  private static readonly FULL_DEFINITION_TOKEN = /@\{(\d+)\}/g;
+  // N may be negative (see the temp-UID convention on resolveTempUids).
+  private static readonly FULL_DEFINITION_TOKEN = /@\{(-?\d+)\}/g;
 
   /**
    * True when the row classifies an entity as a Relica method definition
