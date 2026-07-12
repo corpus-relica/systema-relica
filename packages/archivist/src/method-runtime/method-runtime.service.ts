@@ -283,9 +283,14 @@ export class MethodRuntimeService {
       );
     }
 
-    const createdUids: number[] = (resolved as any).createdFacts ?? [];
-    const deletedUids: number[] = (resolved as any).deletedFacts ?? [];
-    const returnMap = (resolved as any).returnMap;
+    // Created/deleted fact UIDs live on the raw interpreter result — resolve()
+    // nests it under `raw` (both 'resolved' and 'passthrough' shapes). Reading
+    // them off the top level found nothing, so dry-run reported an empty
+    // wouldCreate AND skipped deletion, leaking every fact the run created.
+    const rawResult: any = (resolved as any).raw ?? resolved;
+    const createdUids: number[] = rawResult.createdFacts ?? [];
+    const deletedUids: number[] = rawResult.deletedFacts ?? [];
+    const returnMap = (resolved as any).returnMap ?? rawResult.returnMap;
 
     const wouldCreate: Record<string, unknown>[] = [];
     for (const uid of createdUids) {
