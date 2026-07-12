@@ -15,7 +15,7 @@ export class UIDHandlers {
       // TODO: Add type parameter to allow clients to specify fact vs entity UIDs
       // Currently defaults to entity UIDs (most common use case)
       // See: docs/dev/uid-service-ambiguous-cases-analysis.md
-      const result = this.uidService.reserveEntityUID(1);
+      const result = await this.uidService.reserveEntityUID(1);
       return {
         event: 'uid:generated',
         data: result,
@@ -32,7 +32,7 @@ export class UIDHandlers {
     try {
       // TODO: Add type parameter to allow clients to specify fact vs entity UIDs
       // See: docs/dev/uid-service-ambiguous-cases-analysis.md
-      const result = this.uidService.reserveEntityUID(data.count || 1);
+      const result = await this.uidService.reserveEntityUID(data.count || 1);
       return {
         event: 'uid:batch:generated',
         data: result,
@@ -52,7 +52,7 @@ export class UIDHandlers {
     try {
       // TODO: Add type parameter to allow clients to specify fact vs entity UIDs
       // See: docs/dev/uid-service-ambiguous-cases-analysis.md
-      const result = this.uidService.reserveEntityUID(data.count || 1);
+      const result = await this.uidService.reserveEntityUID(data.count || 1);
       return {
         event: 'uid:range:reserved',
         data: result,
@@ -68,8 +68,8 @@ export class UIDHandlers {
   async handleCalibrateTempUIDCounters(data: any, client: Socket) {
     await this.uidService.syncWithDatabase();
     return {
-      factUidHighest: this.uidService.getFactUidHighest(),
-      entityUidHighest: this.uidService.getEntityUidHighest(),
+      factUidHighest: await this.uidService.getFactUidHighest(),
+      entityUidHighest: await this.uidService.getEntityUidHighest(),
     };
   }
 }

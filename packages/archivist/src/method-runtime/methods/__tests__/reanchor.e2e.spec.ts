@@ -416,8 +416,8 @@ describe('reanchor{Begin,End,Point} — E2E (#883)', () => {
 
       // ----- Fixture: an occurrence kind under 193671 -----
       occurrenceKindName = uniqueName('TestReanchorKind');
-      occurrenceKindUid = uidService.reserveEntityUID(1)[0];
-      const kindClassFactUid = uidService.reserveFactUID(1)[0];
+      occurrenceKindUid = (await uidService.reserveEntityUID(1))[0];
+      const kindClassFactUid = (await uidService.reserveFactUID(1))[0];
       await pgPool.query(
         `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
          VALUES ($1, $2, $3, 1146, 'is a specialization of', $4, 'occurrence', $5)`,
@@ -671,7 +671,7 @@ describe('reanchor{Begin,End,Point} — E2E (#883)', () => {
 
     // Manually anchor BOTH A and B to the SAME interned point P (4800).
     for (const occUid of [occA, occB]) {
-      const fu = uidService.reserveFactUID(1)[0];
+      const fu = (await uidService.reserveFactUID(1))[0];
       await pgPool.query(
         `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
          VALUES ($1, $2, $3, 4800, 'is located in time at', $4, 'point', $5)`,
@@ -725,7 +725,7 @@ describe('reanchor{Begin,End,Point} — E2E (#883)', () => {
     const point = Number(pRaw.returnMap.point ?? pRaw.returnMap);
     createdEntityUids.push(point);
 
-    const fu = uidService.reserveFactUID(1)[0];
+    const fu = (await uidService.reserveFactUID(1))[0];
     await pgPool.query(
       `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
        VALUES ($1, $2, $3, 4800, 'is located in time at', $4, 'point', $5)`,
@@ -852,7 +852,7 @@ describe('reanchor{Begin,End,Point} — E2E (#883)', () => {
     ownerUid: number,
     periodUid: number,
   ): Promise<number> => {
-    const fu = uidService.reserveFactUID(1)[0];
+    const fu = (await uidService.reserveFactUID(1))[0];
     await pgPool.query(
       `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
        VALUES ($1, $2, $3, 5082, 'is expected to occur during', $4, 'period', $5)`,

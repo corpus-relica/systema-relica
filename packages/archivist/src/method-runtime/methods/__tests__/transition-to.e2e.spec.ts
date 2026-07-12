@@ -68,8 +68,8 @@ describe('transitionTo compound method — E2E (#734, #761)', () => {
     kindName: string,
     name: string,
   ): Promise<number> => {
-    const entityUid = uidService.reserveEntityUID(1)[0];
-    const factUid = uidService.reserveFactUID(1)[0];
+    const entityUid = (await uidService.reserveEntityUID(1))[0];
+    const factUid = (await uidService.reserveFactUID(1))[0];
 
     await pgPool.query(
       `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
@@ -87,7 +87,7 @@ describe('transitionTo compound method — E2E (#734, #761)', () => {
     const poUid = await createIndividual(poKindUid, 'physical object', uniqueName('PO'));
     const stateUid = await createIndividual(stateKindUid, 'state', uniqueName('FromState'));
 
-    const factUid = uidService.reserveFactUID(1)[0];
+    const factUid = (await uidService.reserveFactUID(1))[0];
     await pgPool.query(
       `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
        VALUES ($1, $2, $3, 5448, 'is in state', $4, $5, $6)`,
@@ -193,8 +193,8 @@ describe('transitionTo compound method — E2E (#734, #761)', () => {
 
       // Provision PO kind (specialization of 730044)
       const poKindName = uniqueName('TestPOKind');
-      poKindUid = uidService.reserveEntityUID(1)[0];
-      const poKindFactUid = uidService.reserveFactUID(1)[0];
+      poKindUid = (await uidService.reserveEntityUID(1))[0];
+      const poKindFactUid = (await uidService.reserveFactUID(1))[0];
       await pgPool.query(
         `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
          VALUES ($1, $2, $3, 1146, 'is a specialization of', $4, 'physical object', $5)`,
@@ -206,8 +206,8 @@ describe('transitionTo compound method — E2E (#734, #761)', () => {
 
       // Provision state kind (specialization of 790123)
       const stateKindName = uniqueName('TestFromStateKind');
-      stateKindUid = uidService.reserveEntityUID(1)[0];
-      const stateKindFactUid = uidService.reserveFactUID(1)[0];
+      stateKindUid = (await uidService.reserveEntityUID(1))[0];
+      const stateKindFactUid = (await uidService.reserveFactUID(1))[0];
       await pgPool.query(
         `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
          VALUES ($1, $2, $3, 1146, 'is a specialization of', $4, 'state', $5)`,
@@ -219,8 +219,8 @@ describe('transitionTo compound method — E2E (#734, #761)', () => {
 
       // Provision target state kind (different from source)
       const toStateKindName = uniqueName('TestToStateKind');
-      toStateKindUid = uidService.reserveEntityUID(1)[0];
-      const toStateKindFactUid = uidService.reserveFactUID(1)[0];
+      toStateKindUid = (await uidService.reserveEntityUID(1))[0];
+      const toStateKindFactUid = (await uidService.reserveFactUID(1))[0];
       await pgPool.query(
         `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
          VALUES ($1, $2, $3, 1146, 'is a specialization of', $4, 'state', $5)`,
@@ -232,8 +232,8 @@ describe('transitionTo compound method — E2E (#734, #761)', () => {
 
       // Provision occurrence kind (specialization of 193671)
       const occKindName = uniqueName('TestOccKind');
-      occurrenceKindUid = uidService.reserveEntityUID(1)[0];
-      const occKindFactUid = uidService.reserveFactUID(1)[0];
+      occurrenceKindUid = (await uidService.reserveEntityUID(1))[0];
+      const occKindFactUid = (await uidService.reserveFactUID(1))[0];
       await pgPool.query(
         `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
          VALUES ($1, $2, $3, 1146, 'is a specialization of', $4, 'occurrence', $5)`,
@@ -524,7 +524,7 @@ describe('transitionTo compound method — E2E (#734, #761)', () => {
 
     // Create state2 and wire PO > 5448 > state2
     const state2Uid = await createIndividual(stateKindUid, 'state', uniqueName('State2'));
-    const state2LinkFactUid = uidService.reserveFactUID(1)[0];
+    const state2LinkFactUid = (await uidService.reserveFactUID(1))[0];
     await pgPool.query(
       `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
        VALUES ($1, $2, 'PO', 5448, 'is in state', $3, 'State2', $4)`,
@@ -535,7 +535,7 @@ describe('transitionTo compound method — E2E (#734, #761)', () => {
     createdFactUids.push(state2LinkFactUid);
 
     // Wire state1 > 1199 > state2 (state1 is predecessor, state2 is terminal)
-    const chainFactUid = uidService.reserveFactUID(1)[0];
+    const chainFactUid = (await uidService.reserveFactUID(1))[0];
     await pgPool.query(
       `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
        VALUES ($1, $2, 'State1', 1199, 'is changed into', $3, 'State2', $4)`,

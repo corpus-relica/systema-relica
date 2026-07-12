@@ -43,8 +43,9 @@ export class KindService {
     const supertype = supertypeFacts[0];
 
     // Create new fact object
+    const [factUid] = await this.uidService.reserveFactUID(1);
     const fact: Fact = {
-      fact_uid: this.uidService.reserveFactUID(1)[0],
+      fact_uid: factUid,
       lh_object_uid: parseInt('' + uid),
       lh_object_name: name,
       rh_object_uid: parseInt('' + newSupertypeUid),

@@ -118,7 +118,7 @@ describe('dual-branch same-varname composite write — E2E probe (#925)', () => 
     rhUid: number,
     rhName: string,
   ): Promise<number> => {
-    const factUid = uidService.reserveFactUID(1)[0];
+    const factUid = (await uidService.reserveFactUID(1))[0];
     await pgPool.query(
       `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
@@ -134,7 +134,7 @@ describe('dual-branch same-varname composite write — E2E probe (#925)', () => 
     supertypeUid: number,
     supertypeName: string,
   ): Promise<number> => {
-    const kindUid = uidService.reserveEntityUID(1)[0];
+    const kindUid = (await uidService.reserveEntityUID(1))[0];
     await insertFact(kindUid, name, 1146, 'is a specialization of', supertypeUid, supertypeName);
     createdEntityUids.push(kindUid);
     return kindUid;
@@ -145,7 +145,7 @@ describe('dual-branch same-varname composite write — E2E probe (#925)', () => 
     kindName: string,
     name: string,
   ): Promise<number> => {
-    const entityUid = uidService.reserveEntityUID(1)[0];
+    const entityUid = (await uidService.reserveEntityUID(1))[0];
     await insertFact(entityUid, name, 1225, 'is classified as a', kindUid, kindName);
     createdEntityUids.push(entityUid);
     return entityUid;

@@ -104,8 +104,8 @@ describe('GEL exact-match modifier =UID — E2E (#891)', () => {
 
       // Fixture: an occurrence anchored ONLY via a 4872 period fact — the
       // exact live-data shape that made the #890 over-match reachable.
-      [occUid, periodUid] = uidService.reserveEntityUID(2);
-      const [factUid] = uidService.reserveFactUID(1);
+      [occUid, periodUid] = await uidService.reserveEntityUID(2);
+      const [factUid] = await uidService.reserveFactUID(1);
       await pgPool.query(
         `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
          VALUES ($1, $2, $3, 4872, 'occurrence during period', $4, $5, $6)`,

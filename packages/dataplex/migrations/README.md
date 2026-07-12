@@ -26,6 +26,27 @@ CREATE TABLE public.access_tokens (
 );
 ```
 
+## Migration 002: UID Allocation Sequences
+
+**File:** `002_add_uid_sequences.sql`
+**Issue:** #926 (RLC-552) - Archivist UIDService counter goes stale after out-of-band writers
+**Date:** 2026-07-11
+
+### What it does:
+- Creates `fact_uid_seq` (2,000,000,001..2,999,999,999) and `entity_uid_seq`
+  (1,000,000,001..1,999,999,999) — the single allocation authority for UIDs
+- Seeds both sequences forward to the current DB max (never backward; idempotent)
+- Fresh bootstraps get the sequences from `init_scripts/postgres/init.sql` instead
+
+### Deploy ordering (IMPORTANT):
+Apply this migration to an environment's database BEFORE deploying the Archivist
+build that allocates via `nextval` (the sequences are inert to older code, so
+migration-first is always safe). Applies to BOTH develop and prod environments.
+
+```bash
+psql -h localhost -p 5432 -U postgres -d postgres -f migrations/002_add_uid_sequences.sql
+```
+
 ## How to Apply Migrations
 
 ### Option 1: Using the migration script (Recommended)

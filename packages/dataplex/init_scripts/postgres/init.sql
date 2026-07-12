@@ -239,3 +239,22 @@ ALTER TABLE public.entities OWNER TO postgres;
 GRANT ALL ON TABLE public.entities TO postgres;
 ALTER TABLE public.facts OWNER TO postgres;
 GRANT ALL ON TABLE public.facts TO postgres;
+
+-- UID allocation sequences (#926) — the single allocation authority for
+-- entity UIDs (1B range) and fact UIDs (2B range). All writers (Archivist
+-- UIDService, E2E suites, tools) allocate via nextval; bulk seed loaders bump
+-- them afterward via setval (Prism Step-0 calibrate).
+CREATE SEQUENCE IF NOT EXISTS public.fact_uid_seq
+    AS BIGINT
+    MINVALUE 2000000001
+    MAXVALUE 2999999999
+    START WITH 2000000001;
+
+CREATE SEQUENCE IF NOT EXISTS public.entity_uid_seq
+    AS BIGINT
+    MINVALUE 1000000001
+    MAXVALUE 1999999999
+    START WITH 1000000001;
+
+GRANT USAGE, SELECT ON SEQUENCE public.fact_uid_seq TO postgres;
+GRANT USAGE, SELECT ON SEQUENCE public.entity_uid_seq TO postgres;

@@ -43,16 +43,21 @@ const buildSpecWithTypes = (): PullSpec => ({
 });
 
 describe('PushService', () => {
+  const batchUids = (start: number) => {
+    let counter = start;
+    return (n = 1) => Array.from({ length: n }, () => counter++);
+  };
+
   const mockUidService = {
-    reserveUID: jest.fn().mockReturnValue([1000000000]),
-    reserveEntityUID: jest.fn().mockReturnValue([1000000000]),
+    reserveUID: jest.fn().mockImplementation(batchUids(1000000000)),
+    reserveEntityUID: jest.fn().mockImplementation(batchUids(1000000000)),
   } as any;
 
   beforeEach(() => {
     mockUidService.reserveUID.mockReset();
-    mockUidService.reserveUID.mockReturnValue([1000000000]);
+    mockUidService.reserveUID.mockImplementation(batchUids(1000000000));
     mockUidService.reserveEntityUID.mockReset();
-    mockUidService.reserveEntityUID.mockReturnValue([1000000000]);
+    mockUidService.reserveEntityUID.mockImplementation(batchUids(1000000000));
   });
 
   it('generates scaffolded object with inline fact UIDs and draft facts', async () => {
@@ -372,10 +377,12 @@ describe('PushService', () => {
 
     // Mock UID resolution
     let realUidCounter = 1000000;
-    mockUidService.reserveUID.mockImplementation(() => [realUidCounter++]);
-    mockUidService.reserveEntityUID.mockImplementation(() => [
-      realUidCounter++,
-    ]);
+    mockUidService.reserveUID.mockImplementation((n = 1) =>
+      Array.from({ length: n }, () => realUidCounter++),
+    );
+    mockUidService.reserveEntityUID.mockImplementation((n = 1) =>
+      Array.from({ length: n }, () => realUidCounter++),
+    );
 
     const prepared = await service.prepareDraftsForPersist(drafts);
 

@@ -61,8 +61,8 @@ describe('endState compound method — E2E (#739)', () => {
     kindName: string,
     name: string,
   ): Promise<number> => {
-    const entityUid = uidService.reserveEntityUID(1)[0];
-    const factUid = uidService.reserveFactUID(1)[0];
+    const entityUid = (await uidService.reserveEntityUID(1))[0];
+    const factUid = (await uidService.reserveFactUID(1))[0];
 
     await pgPool.query(
       `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
@@ -169,8 +169,8 @@ describe('endState compound method — E2E (#739)', () => {
 
       // Provision a synthetic state kind (specialization of 790123)
       const stateKindName = uniqueName('TestStateKind');
-      stateKindUid = uidService.reserveEntityUID(1)[0];
-      const stateKindFactUid = uidService.reserveFactUID(1)[0];
+      stateKindUid = (await uidService.reserveEntityUID(1))[0];
+      const stateKindFactUid = (await uidService.reserveFactUID(1))[0];
       await pgPool.query(
         `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
          VALUES ($1, $2, $3, 1146, 'is a specialization of', $4, 'state', $5)`,
@@ -182,8 +182,8 @@ describe('endState compound method — E2E (#739)', () => {
 
       // Provision a synthetic occurrence kind (specialization of 193671)
       const occKindName = uniqueName('TestOccKind');
-      occurrenceKindUid = uidService.reserveEntityUID(1)[0];
-      const occKindFactUid = uidService.reserveFactUID(1)[0];
+      occurrenceKindUid = (await uidService.reserveEntityUID(1))[0];
+      const occKindFactUid = (await uidService.reserveFactUID(1))[0];
       await pgPool.query(
         `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
          VALUES ($1, $2, $3, 1146, 'is a specialization of', $4, 'occurrence', $5)`,

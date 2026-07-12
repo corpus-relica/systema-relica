@@ -86,8 +86,8 @@ describe('State write methods — E2E (#692)', () => {
     kindName: string,
     name: string,
   ): Promise<number> => {
-    const entityUid = uidService.reserveEntityUID(1)[0];
-    const factUid = uidService.reserveFactUID(1)[0];
+    const entityUid = (await uidService.reserveEntityUID(1))[0];
+    const factUid = (await uidService.reserveFactUID(1))[0];
 
     await pgPool.query(
       `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
@@ -194,8 +194,8 @@ describe('State write methods — E2E (#692)', () => {
 
       // Provision a synthetic physical-object kind specialization
       const poKindName = uniqueName('TestPOKind');
-      poKindUid = uidService.reserveEntityUID(1)[0];
-      const poKindFactUid = uidService.reserveFactUID(1)[0];
+      poKindUid = (await uidService.reserveEntityUID(1))[0];
+      const poKindFactUid = (await uidService.reserveFactUID(1))[0];
       await pgPool.query(
         `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
          VALUES ($1, $2, $3, 1146, 'is a specialization of', $4, 'physical object', $5)`,
@@ -207,8 +207,8 @@ describe('State write methods — E2E (#692)', () => {
 
       // Provision a synthetic state kind specialization
       const stateKindName = uniqueName('TestStateKind');
-      stateKindUid = uidService.reserveEntityUID(1)[0];
-      const stateKindFactUid = uidService.reserveFactUID(1)[0];
+      stateKindUid = (await uidService.reserveEntityUID(1))[0];
+      const stateKindFactUid = (await uidService.reserveFactUID(1))[0];
       await pgPool.query(
         `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
          VALUES ($1, $2, $3, 1146, 'is a specialization of', $4, 'state', $5)`,
@@ -220,8 +220,8 @@ describe('State write methods — E2E (#692)', () => {
 
       // Provision a synthetic occurrence kind specialization
       const occurrenceKindName = uniqueName('TestOccurrenceKind');
-      occurrenceKindUid = uidService.reserveEntityUID(1)[0];
-      const occurrenceKindFactUid = uidService.reserveFactUID(1)[0];
+      occurrenceKindUid = (await uidService.reserveEntityUID(1))[0];
+      const occurrenceKindFactUid = (await uidService.reserveFactUID(1))[0];
       await pgPool.query(
         `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
          VALUES ($1, $2, $3, 1146, 'is a specialization of', $4, 'occurrence', $5)`,
@@ -567,7 +567,7 @@ describe('State write methods — E2E (#692)', () => {
       await pgPool.query(
         `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
          VALUES ($1, $2, 'po', 5448, 'is in state', $3, 'state', $4)`,
-        [uidService.reserveFactUID(1)[0], poUid, fromStateUid, collectionUid],
+        [(await uidService.reserveFactUID(1))[0], poUid, fromStateUid, collectionUid],
       );
 
       const result: any = await runtime.invoke(
