@@ -209,12 +209,18 @@ export class BatchService {
     const rhObjUidIdx = "15";
     const relTypeUidIdx = "60";
     const collectionUidIdx = "50";
+    // UoM UID participates in temp mapping too: seed-minted units of measure
+    // (e.g. #928 "persons") appear as temps in quantification rows. Library
+    // UoM UIDs are all >= 570000 and no seed row carries a uom literal < 1000,
+    // so mapping this column is inert for every pre-existing file.
+    const uomUidIdx = "66";
     const uidIndices = [
       factUidIdx,
       lhObjUidIdx,
       rhObjUidIdx,
       relTypeUidIdx,
       collectionUidIdx,
+      uomUidIdx,
     ];
 
     const currentRow = { ...rowObject };
