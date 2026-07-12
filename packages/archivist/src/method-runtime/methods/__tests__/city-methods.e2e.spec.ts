@@ -20,29 +20,39 @@ import { ResolvedResult } from '../../resolution/resolution.types';
 import type { ParamDef, MethodReturnEntry } from '@relica/websocket-contracts';
 
 /**
- * Graph-borne City methods — E2E (#929, SR2 of the city/media tranche)
+ * Graph-borne City methods — E2E (#929 + #938, city/media tranche)
  *
- * Six instance methods (2069-wired) on kind 700008 (city). These methods OWN
+ * Seven instance methods (2069-wired) on kind 700008 (city). These methods OWN
  * the current/head resolution rules — cron (sightcone #447) and the view layer
- * (sightcone #446) must never reconstruct them. Contracts: sightcone
+ * (sightcone #446/#461) must never reconstruct them. Contracts: sightcone
  * CITY_MEDIA_DESIGN.md §5.
  *
  *   getLandmarks()             → { landmarks: entityUid[] }
  *   getCurrentWeather()        → { currentWeather: stateUid[] }   (excludes 4672-ended)
  *   getHistoricalWeather()     → { weatherStates: stateUid[] }    (1199 supplies ordering)
  *   recordWeather(...)         → { weatherState: stateUid }       (mint-or-transition + full snapshot)
- *   getPopulation()            → { population: aspectUid[] }      (1393 chain head, 0/1)
- *   getPopulationHistory()     → { populations: aspectUid[] }     (1393 supplies ordering)
+ *   getPopulation()            → { population: aspectUid[] }      (open demographic state's aspect, 0/1)
+ *   getPopulationHistory()     → { populations, possessions, anchors }  (see #938 below)
+ *   recordPopulation(value, atMs) → { demographicState, population }
+ *
+ * #938 STATE ARCHITECTURE: population history = demographic states of the city
+ * (5448), each possessing its own resident-population aspect (1727) and
+ * anchored by a 4872 period (closed for historical states, open for the
+ * current one; period names carry the begin ms: `period·{ms}`). The current
+ * population is the aspect of the state with no 4672 ender — NOT a 1393 chain
+ * head (the pre-#938 model). Transitions ride changeInto directly (dispatched
+ * ON the kind-filtered current state), never transitionTo: transitionTo's
+ * terminal-state resolution (`!?1 > 1199 > ?` + first()) is unfiltered by
+ * state kind and picks arbitrarily once a city occupies BOTH weather and
+ * demographic states (#761 limitation — recordWeather was re-routed in #938
+ * for the same reason).
  *
  * The definitions are authored via MethodAuthorService in beforeAll with an
  * update-if-different guard (#859 envelope pattern) and are intentionally LEFT
- * IN THE DB: running this suite IS the deploy/reconcile path. Every #928/#929
- * mint UID is resolved BY NAME here — after a destructive reseed, re-running
- * the suite re-resolves the fresh UIDs and updates the stale DSL bodies.
- *
- * Known accepted limitation (documented on #929): the transition branch rides
- * transitionTo, whose terminal-state resolution (`!?1 > 1199 > ?` + first())
- * is unfiltered by state kind — safe while cities occupy only weather states.
+ * IN THE DB: running this suite IS the deploy/reconcile path. Every #928/#929/
+ * #938 mint UID is resolved BY NAME here — after a destructive reseed,
+ * re-running the suite re-resolves the fresh UIDs and updates the stale DSL
+ * bodies.
  *
  * Requires running databases:
  *   - PostgreSQL on localhost:5432 (postgres/password)
@@ -58,7 +68,9 @@ const STATE_REL = 5448; // being in state (occupant-first)
 const STATE_CHANGE_REL = 1199; // prestate-first: old > 1199 > new
 const CAUSE_BEGIN_REL = 4671;
 const CAUSE_END_REL = 4672;
-const SUCCESSION_REL = 1393; // successor-first: new > 1393 > old
+const PERIOD_REL = 4872; // occurrence during period (state → period)
+const PERIOD_BEGIN_REL = 1384; // period → begin point (point name = epoch ms)
+const PERIOD_END_REL = 1281; // period → end point (absent = open period)
 const POSSESSION_REL = 1727;
 const QUALIFICATION_TARGET_REL = 5020;
 const VALUE_REL = 5025;
@@ -68,7 +80,7 @@ const ATMOSPHERIC_PRESSURE_UID = 552775;
 const WIND_SPEED_UID = 553143;
 const WIND_DIRECTION_UID = 553777;
 
-/** #928/#929 mint UIDs are dev-DB allocations — resolved by (name, parent). */
+/** #928/#929/#938 mint UIDs are dev-DB allocations — resolved by (name, parent). */
 interface MintUids {
   havingAsLandmark: number; // ⊂ 4668
   weatherState: number; // ⊂ 790123
@@ -78,6 +90,8 @@ interface MintUids {
   weatherChange: number; // ⊂ 192550 (#929 mint)
   apparentTemperature: number; // ⊂ 550038 (#929 mint)
   precipitationAccumulation: number; // ⊂ 551004 (#929 mint)
+  demographicState: number; // ⊂ 790123 (#938 mint)
+  census: number; // ⊂ 193424 (#938 mint — via-occurrence kind for population transitions)
   uomDegF: number;
   uomPercent: number;
   uomMph: number;
@@ -145,14 +159,16 @@ const buildMethodSpecs = (
   {
     name: 'getPopulation',
     params: [],
-    returns: [{ key: 'population', description: 'Current resident-population aspect UID (1393 chain head; 0/1 array)' }],
-    description: "Read this city's current resident population: the population aspect that is the head of the 1393 revision chain (rh of no 1393 fact). Owns the head rule — do not reconstruct downstream.",
+    returns: [{ key: 'population', description: "Current resident-population aspect UID: the aspect possessed by the city's open demographic state (state with no 4672 ender); 0/1 array" }],
+    description: "Read this city's current resident population: the resident-population aspect possessed (1727) by the city's current demographic state — the demographic state (5448) not ended by any 4672 cause. Owns the current-state rule — do not reconstruct downstream (#938 state architecture; replaces the pre-#938 1393-head model).",
     dsl: [
       'let $selfRef = $entityUid.$entityName',
       'let $population = query:',
-      `  ?1 > ${CLASSIFICATION_REL} > ${u.residentPopulation}`,
-      `  $selfRef > ${POSSESSION_REL} > ?1`,
-      `  !? > ${SUCCESSION_REL} > ?1`,
+      `  ?1 > ${CLASSIFICATION_REL} > ${u.demographicState}`,
+      `  $selfRef > ${STATE_REL} > ?1`,
+      `  !? > ${CAUSE_END_REL} > ?1`,
+      `  ?1 > =${POSSESSION_REL} > ?2`,
+      `  ?2 > ${CLASSIFICATION_REL} > ${u.residentPopulation}`,
       'return:',
       '  population: $population',
     ].join('\n'),
@@ -160,15 +176,56 @@ const buildMethodSpecs = (
   {
     name: 'getPopulationHistory',
     params: [],
-    returns: [{ key: 'populations', description: 'All resident-population aspect UIDs; the 1393 chain supplies ordering' }],
-    description: "Read this city's full population revision history (all resident-population aspects). Consumers order by walking the 1393 chain.",
+    returns: [
+      { key: 'populations', description: 'All resident-population aspect UIDs across the demographic-state series (unordered; pair via possessions/anchors)' },
+      { key: 'possessions', description: '1727 fact refs (demographic state → population aspect) — join to anchors on the state side' },
+      { key: 'anchors', description: '4872 fact refs (demographic state → period); period names carry the begin epoch-ms (`period·{ms}`), open period = current' },
+    ],
+    description: "Read this city's full population history (#938 state architecture): every demographic state's resident-population aspect, plus the pairing facts — possessions (state→aspect, 1727) and anchors (state→period, 4872). Consumers join the two fact sets on the state and read the x-axis from the period (begin point / name).",
     dsl: [
       'let $selfRef = $entityUid.$entityName',
-      'let $populations = query:',
-      `  ?1 > ${CLASSIFICATION_REL} > ${u.residentPopulation}`,
-      `  $selfRef > ${POSSESSION_REL} > ?1`,
+      'let [$possessionFacts, $populations] = query:',
+      `  ?1 > ${CLASSIFICATION_REL} > ${u.demographicState}`,
+      `  $selfRef > ${STATE_REL} > ?1`,
+      // =1727 exact: the 1727 cone contains 4800/4872, so an expanded match
+      // would sweep the states' period anchors into the aspect results (#896)
+      `  ?1 > =${POSSESSION_REL} > ?2`,
+      'let [$anchorFacts, $periods] = query:',
+      `  ?1 > ${CLASSIFICATION_REL} > ${u.demographicState}`,
+      `  $selfRef > ${STATE_REL} > ?1`,
+      `  ?1 > ${PERIOD_REL} > ?3`,
       'return:',
       '  populations: $populations',
+      '  possessions: $possessionFacts',
+      '  anchors: $anchorFacts',
+    ].join('\n'),
+  },
+  {
+    name: 'recordPopulation',
+    params: [
+      { name: 'value', type: 'number', required: true, description: 'Resident population count (persons)' },
+      { name: 'atMs', type: 'number', required: true, description: 'Observation timestamp (epoch ms; e.g. decennial census reference date) — begins the new demographic state / times the transition' },
+    ],
+    returns: [
+      { key: 'demographicState', description: 'The newly created demographic state' },
+      { key: 'population', description: 'The resident-population aspect attached to the new state' },
+    ],
+    description: 'Record a population observation (#938): resolves the current demographic state, mints the first state (enterStateAt) or transitions from the current one via changeInto dispatched ON the kind-filtered current state (census occurrence, 1199 + 4671/4672; prior open period closed at atMs), then attaches the quantified resident-population aspect. Owns transition/timing semantics — backfill scripts and cron must not reconstruct them. Uses changeInto (not transitionTo) because transitionTo terminal resolution is kind-unfiltered (#761).',
+    dsl: [
+      'let $selfRef = $entityUid.$entityName',
+      'let $currentStates = query:',
+      `  ?1 > ${CLASSIFICATION_REL} > ${u.demographicState}`,
+      `  $selfRef > ${STATE_REL} > ?1`,
+      `  !? > ${CAUSE_END_REL} > ?1`,
+      'let $currentState = first($currentStates)',
+      'if: $currentState not_exists',
+      `  let $newState = invoke: enterStateAt($selfRef, stateKindUid=${u.demographicState}, beginAtMs=$atMs)`,
+      'if: $currentState exists',
+      `  let { toState: $newState } = invoke: changeInto($currentState, toStateKindUid=${u.demographicState}, viaOccurrenceKindUid=${u.census}, atMs=$atMs)`,
+      `let $pop = invoke: addQuantitativeAspect($newState, aspectKindUid=${u.residentPopulation}, valueStr=$value, unit=${u.uomPersons})`,
+      'return:',
+      '  demographicState: $newState',
+      '  population: $pop',
     ].join('\n'),
   },
   {
@@ -186,7 +243,7 @@ const buildMethodSpecs = (
       { name: 'precipitationMm', type: 'number', required: true, description: 'Precipitation accumulation, mm' },
     ],
     returns: [{ key: 'weatherState', description: 'The newly created weather state carrying the complete aspect snapshot' }],
-    description: 'Record a complete weather observation: resolves the current weather state, mints the first state (enterStateAt) or transitions from the current one (transitionTo via a weather-change occurrence, 1199 + 4671/4672), then attaches the full aspect snapshot (sky condition, 0..N phenomena, 7 quantified values). One complete snapshot per invocation. Owns transition/timing semantics — cron must not reconstruct them.',
+    description: 'Record a complete weather observation: resolves the current weather state, mints the first state (enterStateAt) or transitions from the current one via changeInto dispatched ON the kind-filtered current state (weather-change occurrence, 1199 + 4671/4672), then attaches the full aspect snapshot (sky condition, 0..N phenomena, 7 quantified values). One complete snapshot per invocation. Owns transition/timing semantics — cron must not reconstruct them. Uses changeInto (not transitionTo) so weather transitions stay kind-local when the city also occupies demographic states (#938).',
     dsl: [
       'let $selfRef = $entityUid.$entityName',
       'let $currentStates = query:',
@@ -197,7 +254,7 @@ const buildMethodSpecs = (
       'if: $currentState not_exists',
       `  let $newState = invoke: enterStateAt($selfRef, stateKindUid=${u.weatherState}, beginAtMs=$atMs)`,
       'if: $currentState exists',
-      `  let { toState: $newState } = invoke: transitionTo($selfRef, toStateKindUid=${u.weatherState}, viaOccurrenceKindUid=${u.weatherChange}, atMs=$atMs)`,
+      `  let { toState: $newState } = invoke: changeInto($currentState, toStateKindUid=${u.weatherState}, viaOccurrenceKindUid=${u.weatherChange}, atMs=$atMs)`,
       `let $sky = invoke: addQualifiedAspect($newState, aspectKindUid=${u.skyCondition}, qualificationUid=$skyQualificationUid)`,
       'for_each $p in $phenomenaUids:',
       `  let $ph = invoke: addQualifiedAspect($newState, aspectKindUid=${u.weatherPhenomenon}, qualificationUid=$p)`,
@@ -239,10 +296,14 @@ describe('Graph-borne City methods — E2E (#929)', () => {
   // Fixture individuals
   let cityUid: number;
   let landmarkUid: number;
-  let popAspect1: number;
-  let popAspect2: number;
   let weatherState1: number;
   let weatherState2: number;
+  let popState1: number;
+  let popState2: number;
+  let popState3: number;
+  let popAspect1: number;
+  let popAspect2: number;
+  let popAspect3: number;
 
   const T1 = Date.UTC(2026, 6, 1, 12, 0, 0);
   const T2 = Date.UTC(2026, 6, 1, 18, 30, 0);
@@ -250,6 +311,18 @@ describe('Graph-borne City methods — E2E (#929)', () => {
   // Unique quantitative values so findOrNew interning creates fresh value
   // entities (cleanup safety — their 1726 facts arrive via createdFacts).
   const vSeed = Date.now() % 100000;
+
+  // Population observations (#938): REAL historical dates prove negative-epoch
+  // handling (pre-1970 census timestamps in the backfill). The per-run offset
+  // keeps the interned time points DISJOINT from any live census points, so
+  // afterAll cleanup can never delete a point shared with real city data.
+  const P_OFFSET = (vSeed + 1) * 1000;
+  const P1_MS = Date.UTC(1950, 3, 1) + P_OFFSET; // negative epoch
+  const P2_MS = Date.UTC(1960, 3, 1) + P_OFFSET; // negative epoch
+  const P3_MS = Date.UTC(1970, 3, 1) + P_OFFSET;
+  const POP1 = Number(`${vSeed}31`);
+  const POP2 = Number(`${vSeed}32`);
+  const POP3 = Number(`${vSeed}33`);
   const OBS1 = {
     temperatureF: Number(`${vSeed}.11`),
     apparentTemperatureF: Number(`${vSeed}.12`),
@@ -481,6 +554,8 @@ describe('Graph-borne City methods — E2E (#929)', () => {
         weatherChange: await resolveKind('weather change', 192550),
         apparentTemperature: await resolveKind('apparent temperature', TEMPERATURE_UID),
         precipitationAccumulation: await resolveKind('precipitation accumulation', 551004),
+        demographicState: await resolveKind('demographic state', 790123),
+        census: await resolveKind('census', 193424),
         uomDegF: await resolveKind('degree Fahrenheit', 5467),
         uomPercent: await resolveKind('percent', 5467),
         uomMph: await resolveKind('mile per hour', 5467),
@@ -494,10 +569,10 @@ describe('Graph-borne City methods — E2E (#929)', () => {
       fogUid = await resolveQualification('fog', uids.weatherPhenomenon);
       drizzleUid = await resolveQualification('drizzle', uids.weatherPhenomenon);
 
-      // The state/aspect write primitives recordWeather composes must exist
+      // The state/aspect write primitives the record methods compose must exist
       const primitiveLookups = await Promise.all([
         registry.lookup(730044, 'enterStateAt'),
-        registry.lookup(730044, 'transitionTo'),
+        registry.lookup(790123, 'changeInto'),
       ]);
       if (primitiveLookups.some((d) => !d)) {
         console.warn('Skipping E2E: state write primitives not found in graph.');
@@ -514,9 +589,9 @@ describe('Graph-borne City methods — E2E (#929)', () => {
       }
 
       // ----------------------------------------------------------------
-      // Fixture: a throwaway city with one landmark and two population
-      // revisions. Weather states are created BY recordWeather in the
-      // tests (the write path is itself under test).
+      // Fixture: a throwaway city with one landmark. Weather states AND
+      // demographic states are created BY recordWeather/recordPopulation
+      // in the tests (both write paths are themselves under test — #938).
       // ----------------------------------------------------------------
       cityUid = await createIndividual(CITY_KIND_UID, 'city', uniqueName('TestCity'));
       landmarkUid = await createIndividual(LAKE_KIND_UID, 'lake', uniqueName('TestLake'));
@@ -524,28 +599,6 @@ describe('Graph-borne City methods — E2E (#929)', () => {
         cityUid, uniqueName('TestCity'),
         uids.havingAsLandmark, 'having as landmark',
         landmarkUid, uniqueName('TestLake'),
-      );
-
-      const pop1 = await invokeOn(cityUid, 'addQuantitativeAspect', {
-        aspectKindUid: uids.residentPopulation,
-        valueStr: '100000',
-        unit: uids.uomPersons,
-      });
-      popAspect1 = Number(pop1.returnMap?.aspect);
-      const pop2 = await invokeOn(cityUid, 'addQuantitativeAspect', {
-        aspectKindUid: uids.residentPopulation,
-        valueStr: '105000',
-        unit: uids.uomPersons,
-      });
-      popAspect2 = Number(pop2.returnMap?.aspect);
-      if (!popAspect1 || !popAspect2) {
-        console.warn('Skipping E2E: population fixture failed.');
-        return;
-      }
-      createdEntityUids.push(popAspect1, popAspect2);
-      // Revision chain: new > 1393 > old (successor-first)
-      await createFact(
-        popAspect2, '', SUCCESSION_REL, 'is a later version of', popAspect1, '',
       );
 
       servicesReady = true;
@@ -591,7 +644,7 @@ describe('Graph-borne City methods — E2E (#929)', () => {
   // Authoring / registry
   // ==================================================================
 
-  itIfReady('authors all six methods on 700008, exactly once each', async () => {
+  itIfReady('authors all seven methods on 700008, exactly once each', async () => {
     for (const spec of buildMethodSpecs(uids)) {
       const def = await registry.lookup(CITY_KIND_UID, spec.name);
       expect(def).toBeTruthy();
@@ -625,15 +678,116 @@ describe('Graph-borne City methods — E2E (#929)', () => {
     expect(r.returnMap?.landmarks).toEqual([landmarkUid]);
   });
 
-  itIfReady('getPopulationHistory returns all revisions; getPopulation returns only the 1393 head', async () => {
-    const hist = await invokeOn(cityUid, 'getPopulationHistory');
-    expect([...(hist.returnMap?.populations ?? [])].sort()).toEqual([popAspect1, popAspect2].sort());
-
+  itIfReady('population readers are empty before any record', async () => {
     const head = await invokeOn(cityUid, 'getPopulation');
-    expect(head.returnMap?.population).toEqual([popAspect2]);
+    expect(head.returnMap?.population ?? []).toEqual([]);
+    const hist = await invokeOn(cityUid, 'getPopulationHistory');
+    expect(hist.returnMap?.populations ?? []).toEqual([]);
+    expect(hist.returnMap?.possessions ?? []).toEqual([]);
+    expect(hist.returnMap?.anchors ?? []).toEqual([]);
   });
 
-  itIfReady('getCurrentWeather and getHistoricalWeather are empty before any record', async () => {
+  // ==================================================================
+  // recordPopulation — #938 state architecture
+  // ==================================================================
+
+  itIfReady('recordPopulation mints the first demographic state with an open period (negative epoch)', async () => {
+    const r = await invokeOn(cityUid, 'recordPopulation', { value: POP1, atMs: P1_MS });
+    popState1 = Number(r.returnMap?.demographicState);
+    popAspect1 = Number(r.returnMap?.population);
+    expect(popState1).toBeGreaterThan(0);
+    expect(popAspect1).toBeGreaterThan(0);
+    createdEntityUids.push(popState1, popAspect1);
+
+    // occupancy + classification
+    const occ = await queryFacts('lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3', [cityUid, STATE_REL, popState1]);
+    expect(occ.length).toBe(1);
+    const cls = await queryFacts('lh_object_uid = $1 AND rel_type_uid = $2', [popState1, CLASSIFICATION_REL]);
+    expect(cls.map((f) => Number(f.rh_object_uid))).toContain(uids.demographicState);
+
+    // the quantified aspect hangs on the STATE, not the city (#938)
+    const aspects = await aspectsOf(popState1);
+    expect(aspects.size).toBe(1);
+    const q = await quantValue(aspects, uids.residentPopulation);
+    expect(q).toBeTruthy();
+    expect(Number(q!.value)).toBe(POP1);
+    expect(q!.uomUid).toBe(uids.uomPersons);
+    const direct = await queryFacts('lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3', [cityUid, POSSESSION_REL, popAspect1]);
+    expect(direct.length).toBe(0);
+
+    // open 4872 period anchored at P1_MS (name carries the begin ms; no 1281 end)
+    const anchor = await queryFacts('lh_object_uid = $1 AND rel_type_uid = $2', [popState1, PERIOD_REL]);
+    expect(anchor.length).toBe(1);
+    const periodUid = Number(anchor[0].rh_object_uid);
+    createdEntityUids.push(periodUid);
+    expect(String(anchor[0].rh_object_name)).toBe(`period·${P1_MS}`);
+    const begin = await queryFacts('lh_object_uid = $1 AND rel_type_uid = $2', [periodUid, PERIOD_BEGIN_REL]);
+    expect(begin.length).toBe(1);
+    const end = await queryFacts('lh_object_uid = $1 AND rel_type_uid = $2', [periodUid, PERIOD_END_REL]);
+    expect(end.length).toBe(0);
+
+    // reader: the new aspect is current
+    const head = await invokeOn(cityUid, 'getPopulation');
+    expect(head.returnMap?.population).toEqual([popAspect1]);
+  }, 60000);
+
+  itIfReady('recordPopulation transitions via a census occurrence, closes the prior period on an interned point', async () => {
+    const r = await invokeOn(cityUid, 'recordPopulation', { value: POP2, atMs: P2_MS });
+    popState2 = Number(r.returnMap?.demographicState);
+    popAspect2 = Number(r.returnMap?.population);
+    expect(popState2).toBeGreaterThan(0);
+    expect(popState2).not.toBe(popState1);
+    createdEntityUids.push(popState2, popAspect2);
+
+    // transition wiring: old > 1199 > new; ONE census occurrence 4672-ends old, 4671-begins new
+    const chain = await queryFacts('lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3', [popState1, STATE_CHANGE_REL, popState2]);
+    expect(chain.length).toBe(1);
+    const endCause = await queryFacts('rel_type_uid = $1 AND rh_object_uid = $2', [CAUSE_END_REL, popState1]);
+    expect(endCause.length).toBe(1);
+    const beginCause = await queryFacts('rel_type_uid = $1 AND rh_object_uid = $2', [CAUSE_BEGIN_REL, popState2]);
+    expect(beginCause.length).toBe(1);
+    expect(Number(endCause[0].lh_object_uid)).toBe(Number(beginCause[0].lh_object_uid));
+    const occUid = Number(endCause[0].lh_object_uid);
+    createdEntityUids.push(occUid);
+    const occCls = await queryFacts('lh_object_uid = $1 AND rel_type_uid = $2', [occUid, CLASSIFICATION_REL]);
+    expect(occCls.map((f) => Number(f.rh_object_uid))).toContain(uids.census);
+
+    // prior period closed at P2_MS on the SAME interned point the new period begins on
+    const anchor1 = await queryFacts('lh_object_uid = $1 AND rel_type_uid = $2', [popState1, PERIOD_REL]);
+    const period1 = Number(anchor1[0].rh_object_uid);
+    const end1 = await queryFacts('lh_object_uid = $1 AND rel_type_uid = $2', [period1, PERIOD_END_REL]);
+    expect(end1.length).toBe(1);
+    const anchor2 = await queryFacts('lh_object_uid = $1 AND rel_type_uid = $2', [popState2, PERIOD_REL]);
+    expect(anchor2.length).toBe(1);
+    const period2 = Number(anchor2[0].rh_object_uid);
+    createdEntityUids.push(period2);
+    expect(String(anchor2[0].rh_object_name)).toBe(`period·${P2_MS}`);
+    const begin2 = await queryFacts('lh_object_uid = $1 AND rel_type_uid = $2', [period2, PERIOD_BEGIN_REL]);
+    expect(begin2.length).toBe(1);
+    expect(Number(end1[0].rh_object_uid)).toBe(Number(begin2[0].rh_object_uid)); // findOrCreatePoint interning
+    const end2 = await queryFacts('lh_object_uid = $1 AND rel_type_uid = $2', [period2, PERIOD_END_REL]);
+    expect(end2.length).toBe(0);
+
+    // readers: head moves; history returns both aspects + pairing fact-refs
+    const head = await invokeOn(cityUid, 'getPopulation');
+    expect(head.returnMap?.population).toEqual([popAspect2]);
+    const hist = await invokeOn(cityUid, 'getPopulationHistory');
+    expect([...(hist.returnMap?.populations ?? [])].sort()).toEqual([popAspect1, popAspect2].sort());
+    const possessions = (hist.returnMap?.possessions ?? []).map(Number);
+    const anchors = (hist.returnMap?.anchors ?? []).map(Number);
+    expect(possessions.length).toBe(2);
+    expect(anchors.length).toBe(2);
+    const possRows = await queryFacts('fact_uid = ANY($1::bigint[])', [possessions]);
+    const possMap = new Map(possRows.map((f) => [Number(f.lh_object_uid), Number(f.rh_object_uid)]));
+    expect(possMap.get(popState1)).toBe(popAspect1);
+    expect(possMap.get(popState2)).toBe(popAspect2);
+    const anchorRows = await queryFacts('fact_uid = ANY($1::bigint[])', [anchors]);
+    const anchorMap = new Map(anchorRows.map((f) => [Number(f.lh_object_uid), Number(f.rh_object_uid)]));
+    expect(anchorMap.get(popState1)).toBe(period1);
+    expect(anchorMap.get(popState2)).toBe(period2);
+  }, 60000);
+
+  itIfReady('weather readers are empty before any record (and blind to demographic states)', async () => {
     const cur = await invokeOn(cityUid, 'getCurrentWeather');
     expect(cur.returnMap?.currentWeather ?? []).toEqual([]);
     const hist = await invokeOn(cityUid, 'getHistoricalWeather');
@@ -748,4 +902,43 @@ describe('Graph-borne City methods — E2E (#929)', () => {
     const chain = await queryFacts('lh_object_uid = $1 AND rel_type_uid = $2', [weatherState1, STATE_CHANGE_REL]);
     expect(chain.map((f) => Number(f.rh_object_uid))).toEqual([weatherState2]);
   });
+
+  // ==================================================================
+  // Series coexistence (#938 — the reason both record methods ride
+  // changeInto instead of transitionTo)
+  // ==================================================================
+
+  itIfReady('series coexist: population transition stays kind-local with live weather states present', async () => {
+    // The city now occupies BOTH series: weatherState2 (current) + popState2 (current).
+    const r = await invokeOn(cityUid, 'recordPopulation', { value: POP3, atMs: P3_MS });
+    popState3 = Number(r.returnMap?.demographicState);
+    popAspect3 = Number(r.returnMap?.population);
+    expect(popState3).toBeGreaterThan(0);
+    createdEntityUids.push(popState3, popAspect3);
+    const anchor3 = await queryFacts('lh_object_uid = $1 AND rel_type_uid = $2', [popState3, PERIOD_REL]);
+    if (anchor3.length) createdEntityUids.push(Number(anchor3[0].rh_object_uid));
+
+    // the population chain extended from popState2 — NOT from a weather state
+    const chain = await queryFacts('lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3', [popState2, STATE_CHANGE_REL, popState3]);
+    expect(chain.length).toBe(1);
+    const intoPop3 = await queryFacts('rel_type_uid = $1 AND rh_object_uid = $2', [STATE_CHANGE_REL, popState3]);
+    expect(intoPop3.length).toBe(1);
+
+    // a census occurrence ended popState2; the current weather state is untouched
+    const endCause = await queryFacts('rel_type_uid = $1 AND rh_object_uid = $2', [CAUSE_END_REL, popState2]);
+    expect(endCause.length).toBe(1);
+    createdEntityUids.push(Number(endCause[0].lh_object_uid));
+    const wEnd = await queryFacts('rel_type_uid = $1 AND rh_object_uid = $2', [CAUSE_END_REL, weatherState2]);
+    expect(wEnd.length).toBe(0);
+
+    // readers stay series-local in both directions
+    const curW = await invokeOn(cityUid, 'getCurrentWeather');
+    expect(curW.returnMap?.currentWeather).toEqual([weatherState2]);
+    const head = await invokeOn(cityUid, 'getPopulation');
+    expect(head.returnMap?.population).toEqual([popAspect3]);
+    const hist = await invokeOn(cityUid, 'getPopulationHistory');
+    expect([...(hist.returnMap?.populations ?? [])].sort()).toEqual(
+      [popAspect1, popAspect2, popAspect3].sort(),
+    );
+  }, 60000);
 });
