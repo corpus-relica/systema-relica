@@ -101,6 +101,24 @@ describe("FactsController — PATCH /fact/:uid (metadata update)", () => {
     expect(archivistClient.updateFact).not.toHaveBeenCalled();
   });
 
+  it("404s when the socket client resolves the truthy miss-envelope instead of null", async () => {
+    // BaseWebSocketClient resolves `response?.data || response` — a miss
+    // (data: null) therefore yields the WRAPPER object, not null. The
+    // controller must key on fact_uid, or the collection check reads
+    // undefined → 0 → "global" and the scoping goes vacuous.
+    archivistClient.getFact.mockResolvedValue({
+      id: "abc",
+      type: "response",
+      success: true,
+      data: null,
+    });
+
+    await expect(
+      controller.updateFactMetadata(user, 999, { remarks: "x" }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(archivistClient.updateFact).not.toHaveBeenCalled();
+  });
+
   it("403s when the fact's collection is readable but not writable for the caller", async () => {
     // getFact is read-scoped; simulate a fact whose collection slipped out of
     // the caller's write scope (e.g. NULL-collection reads are visible, but

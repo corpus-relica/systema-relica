@@ -819,13 +819,15 @@ export class FactsController {
       }
 
       // Collection-scoped read: a fact outside the caller's visible
-      // collections is indistinguishable from a nonexistent one.
+      // collections is indistinguishable from a nonexistent one. On a miss
+      // the socket client resolves the {success, data: null} envelope itself
+      // (truthy!), so presence must be tested via fact_uid, not truthiness.
       const visibleCollections = user?.visibleCollections || [];
       const existingFact = await this.archivistClient.getFact(
         uid,
         visibleCollections,
       );
-      if (!existingFact) {
+      if (!existingFact?.fact_uid) {
         throw new NotFoundException(`Fact ${uid} not found`);
       }
 
