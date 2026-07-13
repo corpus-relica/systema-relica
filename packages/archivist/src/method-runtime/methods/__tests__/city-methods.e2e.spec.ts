@@ -20,9 +20,9 @@ import { ResolvedResult } from '../../resolution/resolution.types';
 import type { ParamDef, MethodReturnEntry } from '@relica/websocket-contracts';
 
 /**
- * Graph-borne City methods — E2E (#929 + #938, city/media tranche)
+ * Graph-borne City methods — E2E (#929 + #938 + #943, city/media tranche)
  *
- * Seven instance methods (2069-wired) on kind 700008 (city). These methods OWN
+ * Eight instance methods (2069-wired) on kind 700008 (city). These methods OWN
  * the current/head resolution rules — cron (sightcone #447) and the view layer
  * (sightcone #446/#461) must never reconstruct them. Contracts: sightcone
  * CITY_MEDIA_DESIGN.md §5.
@@ -34,6 +34,16 @@ import type { ParamDef, MethodReturnEntry } from '@relica/websocket-contracts';
  *   getPopulation()            → { population: aspectUid[] }      (open demographic state's aspect, 0/1)
  *   getPopulationHistory()     → { populations, possessions, anchors }  (see #938 below)
  *   recordPopulation(value, atMs) → { demographicState, population }
+ *   getCoordinates()           → { latitude, longitude }          (5025 fact refs — see #943 below)
+ *
+ * #943 COORDINATES: latitude/longitude are quantified aspects on the city
+ * (1727-possessed, 1225 ⊂ library 553060/553059, 5025-valued in signed decimal
+ * degrees with uom degree (angle); City Hall reference points, written at FULL
+ * precision by direct SQL — addQuantitativeAspect would .toFixed(2) them).
+ * getCoordinates returns the 5025 quantification fact refs: lh is the aspect,
+ * rh is the value entity whose NAME is the signed decimal string. A city
+ * missing a coordinate returns an empty array for that key — consumers (the
+ * sightcone weather registry) must skip that city loudly, never poll NaN.
  *
  * #938 STATE ARCHITECTURE: population history = demographic states of the city
  * (5448), each possessing its own resident-population aspect (1727) and
@@ -74,6 +84,8 @@ const PERIOD_END_REL = 1281; // period → end point (absent = open period)
 const POSSESSION_REL = 1727;
 const QUALIFICATION_TARGET_REL = 5020;
 const VALUE_REL = 5025;
+const LATITUDE_UID = 553060; // library kind ⊂ 550029 angle (#943)
+const LONGITUDE_UID = 553059; // library kind ⊂ 550029 angle (#943)
 const TEMPERATURE_UID = 550038;
 const RELATIVE_HUMIDITY_UID = 550686;
 const ATMOSPHERIC_PRESSURE_UID = 552775;
@@ -102,7 +114,7 @@ interface MintUids {
 }
 
 /**
- * The six method definitions (single source of truth for #929). returnMap
+ * The eight method definitions (single source of truth for #929/#938/#943). returnMap
  * keys and params[].name strings are wire API for sightcone SC1/SC2 — pinned
  * by the assertions below.
  */
@@ -267,6 +279,31 @@ const buildMethodSpecs = (
       `let $pr = invoke: addQuantitativeAspect($newState, aspectKindUid=${u.precipitationAccumulation}, valueStr=$precipitationMm, unit=${u.uomMm})`,
       'return:',
       '  weatherState: $newState',
+    ].join('\n'),
+  },
+  {
+    name: 'getCoordinates',
+    params: [],
+    returns: [
+      { key: 'latitude', description: 'Latitude 5025 quantification fact ref (0/1): lh = the latitude aspect, rh = the value entity whose name is the signed decimal degrees; uom degree (angle)' },
+      { key: 'longitude', description: 'Longitude 5025 quantification fact ref (0/1): lh = the longitude aspect, rh = the value entity whose name is the signed decimal degrees; uom degree (angle)' },
+    ],
+    description: "Read this city's geographic coordinates (#943): the 5025 quantification facts of its latitude/longitude aspects (1727-possessed, 1225 ⊂ 553060/553059; City Hall reference points, signed decimal degrees at full precision, uom degree (angle)). Fact-ref currency: lh is the aspect, rh the value — Number(rh.name) is the coordinate. A city missing a coordinate returns an empty array for that key; consumers must skip it loudly, never poll NaN.",
+    dsl: [
+      'let $selfRef = $entityUid.$entityName',
+      'let [$latFacts, $latValues] = query:',
+      // =1727 exact: the 1727 cone contains 4800/4872 (#938) — insurance here
+      // (cities carry no direct temporal anchors today), load-bearing tomorrow
+      `  $selfRef > =${POSSESSION_REL} > ?1`,
+      `  ?1 > ${CLASSIFICATION_REL} > ${LATITUDE_UID}`,
+      `  ?1 > =${VALUE_REL} > ?2`,
+      'let [$lonFacts, $lonValues] = query:',
+      `  $selfRef > =${POSSESSION_REL} > ?1`,
+      `  ?1 > ${CLASSIFICATION_REL} > ${LONGITUDE_UID}`,
+      `  ?1 > =${VALUE_REL} > ?2`,
+      'return:',
+      '  latitude: $latFacts',
+      '  longitude: $lonFacts',
     ].join('\n'),
   },
 ];
@@ -644,7 +681,7 @@ describe('Graph-borne City methods — E2E (#929)', () => {
   // Authoring / registry
   // ==================================================================
 
-  itIfReady('authors all seven methods on 700008, exactly once each', async () => {
+  itIfReady('authors all eight methods on 700008, exactly once each', async () => {
     for (const spec of buildMethodSpecs(uids)) {
       const def = await registry.lookup(CITY_KIND_UID, spec.name);
       expect(def).toBeTruthy();
@@ -676,6 +713,58 @@ describe('Graph-borne City methods — E2E (#929)', () => {
   itIfReady('getLandmarks returns the city landmarks', async () => {
     const r = await invokeOn(cityUid, 'getLandmarks');
     expect(r.returnMap?.landmarks).toEqual([landmarkUid]);
+  });
+
+  // ==================================================================
+  // getCoordinates — #943 graph-borne registry
+  // ==================================================================
+
+  itIfReady('getCoordinates returns full-precision City Hall coordinates for the seeded cities', async () => {
+    // Values are the wire contract with sightcone's city-registry.ts (#458) —
+    // byte-identical strings, NOT toBeCloseTo: full precision IS the point (#943).
+    const SEEDED = [
+      { name: 'Oakland', lat: '37.8044', lon: '-122.2712' },
+      { name: 'San Francisco', lat: '37.7793', lon: '-122.4193' },
+      { name: 'Berkeley', lat: '37.8697', lon: '-122.2728' },
+    ];
+    for (const city of SEEDED) {
+      const rows = await queryFacts(
+        'rel_type_uid = 1225 AND lh_object_name = $1 AND rh_object_uid = $2',
+        [city.name, CITY_KIND_UID],
+      );
+      expect(rows.length).toBe(1); // seeded city individual (#928)
+      const uid = Number(rows[0].lh_object_uid);
+
+      // Scope to the CITY's collection (the harness collectionUid is an
+      // arbitrary first row and may not see the #943 coordinate facts).
+      const cityCollection = Number(rows[0].collection_uid);
+      const result: ResolvedResult = await runtime.invoke(uid, 'getCoordinates', {}, [cityCollection]);
+      const r = unwrap(result);
+      const latFacts = (r.returnMap?.latitude ?? []).map(Number);
+      const lonFacts = (r.returnMap?.longitude ?? []).map(Number);
+      expect(latFacts.length).toBe(1);
+      expect(lonFacts.length).toBe(1);
+
+      const [latRow] = await queryFacts('fact_uid = $1', [latFacts[0]]);
+      expect(Number(latRow.rel_type_uid)).toBe(VALUE_REL);
+      expect(String(latRow.rh_object_name)).toBe(city.lat);
+      expect(Number(latRow.uom_uid)).toBe(uids.uomDegAngle);
+      const latCls = await queryFacts('lh_object_uid = $1 AND rel_type_uid = $2', [Number(latRow.lh_object_uid), CLASSIFICATION_REL]);
+      expect(latCls.map((f) => Number(f.rh_object_uid))).toContain(LATITUDE_UID);
+
+      const [lonRow] = await queryFacts('fact_uid = $1', [lonFacts[0]]);
+      expect(Number(lonRow.rel_type_uid)).toBe(VALUE_REL);
+      expect(String(lonRow.rh_object_name)).toBe(city.lon);
+      expect(Number(lonRow.uom_uid)).toBe(uids.uomDegAngle);
+      const lonCls = await queryFacts('lh_object_uid = $1 AND rel_type_uid = $2', [Number(lonRow.lh_object_uid), CLASSIFICATION_REL]);
+      expect(lonCls.map((f) => Number(f.rh_object_uid))).toContain(LONGITUDE_UID);
+    }
+  }, 60000);
+
+  itIfReady('getCoordinates is empty on a city without coordinates (skip-loudly contract)', async () => {
+    const r = await invokeOn(cityUid, 'getCoordinates');
+    expect(r.returnMap?.latitude ?? []).toEqual([]);
+    expect(r.returnMap?.longitude ?? []).toEqual([]);
   });
 
   itIfReady('population readers are empty before any record', async () => {
