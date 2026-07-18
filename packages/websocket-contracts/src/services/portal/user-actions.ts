@@ -9,6 +9,7 @@ export const PortalUserActions = {
   LOAD_SPECIALIZATION_HIERARCHY: "user:loadSpecializationHierarchy",
   CLEAR_ENTITIES: "user:clearEntities",
   LOAD_ALL_RELATED_FACTS: "user:loadAllRelatedFacts",
+  LOAD_FACT_INSTANCE: "user:loadFactInstance",
   LOAD_SUBTYPES_CONE: "user:loadSubtypesCone",
   UNLOAD_SUBTYPES_CONE: "user:unloadSubtypesCone",
   DELETE_ENTITY: "user:deleteEntity",
@@ -66,6 +67,12 @@ export const ClearEntitiesRequestSchema = z.object({
 
 export const LoadAllRelatedFactsRequestSchema = z.object({
   uid: z.union([z.string(), z.number()]),
+  userId: z.string().optional(),
+});
+
+// #948: load a single fact instance into the environment by fact UID
+export const LoadFactInstanceRequestSchema = z.object({
+  factUid: z.number(),
   userId: z.string().optional(),
 });
 
@@ -324,6 +331,9 @@ export type LoadEntityRequest = z.infer<typeof LoadEntityRequestSchema>;
 export type ClearEntitiesRequest = z.infer<typeof ClearEntitiesRequestSchema>;
 export type LoadAllRelatedFactsRequest = z.infer<
   typeof LoadAllRelatedFactsRequestSchema
+>;
+export type LoadFactInstanceRequest = z.infer<
+  typeof LoadFactInstanceRequestSchema
 >;
 export type LoadSubtypesConeRequest = z.infer<
   typeof LoadSubtypesConeRequestSchema

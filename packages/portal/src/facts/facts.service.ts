@@ -98,6 +98,26 @@ export class FactsService {
     }
   }
 
+  async getFactInstancesOfRelation(
+    relTypeUid: number,
+    visibleCollections: number[],
+    options: { includeCone?: boolean; page?: number; pageSize?: number } = {},
+  ) {
+    try {
+      return await this.archivistClient.getFactInstancesOfRelation(
+        relTypeUid,
+        visibleCollections,
+        options,
+      );
+    } catch (error) {
+      this.logger.error(
+        `Failed to get fact instances for relation ${relTypeUid}:`,
+        error,
+      );
+      throw error;
+    }
+  }
+
   async getFactsRelatingEntities(
     uid1: number,
     uid2: number,

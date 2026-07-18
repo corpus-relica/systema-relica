@@ -52,6 +52,7 @@ export const ApertureActions = {
   // Relation Operations
   RELATION_REQUIRED_ROLES_LOAD: "aperture.relation/required-roles-load",
   RELATION_ROLE_PLAYERS_LOAD: "aperture.relation/role-players-load",
+  RELATION_INSTANCE_LOAD: "aperture.relation/instance-load",
 
   // Fact-related Events
   FACTS_LOADED: "aperture.facts/loaded",
@@ -194,6 +195,13 @@ export const RelationRolePlayersLoadRequestSchema =
     visibleCollections: z.array(z.number()),
   });
 
+// #948: load a single fact instance (server re-fetches by factUid, scoped)
+export const RelationInstanceLoadRequestSchema =
+  BaseEnvironmentPayloadSchema.extend({
+    factUid: z.number(),
+    visibleCollections: z.array(z.number()),
+  });
+
 // Response schemas
 const FactSchema = z.object({
   fact_uid: z.number(),
@@ -328,6 +336,9 @@ export type RelationRequiredRolesLoadRequest = z.infer<
 >;
 export type RelationRolePlayersLoadRequest = z.infer<
   typeof RelationRolePlayersLoadRequestSchema
+>;
+export type RelationInstanceLoadRequest = z.infer<
+  typeof RelationInstanceLoadRequestSchema
 >;
 
 export type ApertureResponse = z.infer<typeof ApertureResponseSchema>;

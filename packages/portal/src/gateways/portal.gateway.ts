@@ -605,6 +605,29 @@ export class PortalGateway extends BaseGateway {
     );
   }
 
+  @SubscribeMessage(PortalUserActions.LOAD_FACT_INSTANCE)
+  async handleLoadFactInstance(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const clientData = this.requireAuth(client);
+        const visibleCollections = this.requireVisibleCollections(clientData);
+
+        const result = await this.apertureClient.loadFactInstance(
+          Number(clientData.userId),
+          clientData.environmentId,
+          Number(payload.factUid),
+          visibleCollections,
+        );
+        return result;
+      },
+      message,
+      client,
+    );
+  }
+
   @SubscribeMessage(PortalUserActions.LOAD_SUBTYPES_CONE)
   async handleLoadSubtypesCone(
     @ConnectedSocket() client: Socket,

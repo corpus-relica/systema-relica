@@ -447,6 +447,25 @@ export class ApertureSocketClient extends BaseWebSocketClient {
     );
   }
 
+  // #948: load a single fact instance into the environment by fact UID
+  async loadFactInstance(
+    userId: number,
+    environmentId: string,
+    factUid: number,
+    visibleCollections?: number[]
+  ): Promise<any> {
+    const payload = {
+      userId,
+      factUid,
+      environmentId,
+      visibleCollections,
+    };
+    return this.sendRequestMessage(
+      ApertureActions.RELATION_INSTANCE_LOAD,
+      payload
+    );
+  }
+
   // =====================================================
   // BATCH ENTITY OPERATIONS
   // =====================================================

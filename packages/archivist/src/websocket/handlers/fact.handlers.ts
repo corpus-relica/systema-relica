@@ -525,6 +525,25 @@ export class FactHandlers {
     return await this.gellishBaseService.getRequiredRoles(data.uid);
   }
 
+  // #948: fact instances of a relation kind (exact or subtype cone),
+  // collection-scoped and paginated.
+  async handleGetFactInstances(
+    data: FactUidQueryMessage & {
+      includeCone?: boolean;
+      page?: number;
+      pageSize?: number;
+      visibleCollections?: number[];
+    },
+    client: Socket,
+  ) {
+    const vc = data.visibleCollections || [];
+    return await this.factService.getFactInstancesOfRelation(data.uid, vc, {
+      includeCone: data.includeCone,
+      page: data.page,
+      pageSize: data.pageSize,
+    });
+  }
+
   async handleGetFactsRelatingEntities(
     data: FactEntityRelationQueryMessage & { visibleCollections?: number[] },
     client: Socket,

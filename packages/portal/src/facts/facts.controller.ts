@@ -329,6 +329,94 @@ export class FactsController {
     }
   }
 
+  @Get("relation-instances")
+  @ApiOperation({
+    summary:
+      "Get fact instances of a relation kind (rows using it as predicate)",
+  })
+  @ApiBearerAuth()
+  @ApiQuery({
+    name: "uid",
+    description: "Relation kind UID",
+    required: true,
+    type: Number,
+  })
+  @ApiQuery({
+    name: "includeCone",
+    description: "Include subtype-cone instances (default true)",
+    required: false,
+    type: Boolean,
+  })
+  @ApiQuery({
+    name: "page",
+    description: "1-based page number (default 1)",
+    required: false,
+    type: Number,
+  })
+  @ApiQuery({
+    name: "pageSize",
+    description: "Page size (default 25)",
+    required: false,
+    type: Number,
+  })
+  @ApiResponse({
+    status: 200,
+    description: "Fact instances retrieved successfully",
+  })
+  @UseInterceptors(CollectionScopeInterceptor)
+  async getRelationInstances(
+    @User() user: AuthenticatedRequest["user"],
+    @Query("uid") uid: string,
+    @Query("includeCone") includeCone?: string,
+    @Query("page") page?: string,
+    @Query("pageSize") pageSize?: string,
+  ) {
+    try {
+      if (!uid) {
+        throw new BadRequestException("uid parameter is required");
+      }
+
+      const relTypeUid = parseInt(uid, 10);
+      if (isNaN(relTypeUid)) {
+        throw new BadRequestException("uid must be a valid number");
+      }
+
+      const pageNum = page !== undefined ? parseInt(page, 10) : 1;
+      const pageSizeNum = pageSize !== undefined ? parseInt(pageSize, 10) : 25;
+      if (isNaN(pageNum) || pageNum < 1) {
+        throw new BadRequestException("page must be a positive number");
+      }
+      if (isNaN(pageSizeNum) || pageSizeNum < 1 || pageSizeNum > 100) {
+        throw new BadRequestException("pageSize must be between 1 and 100");
+      }
+
+      const visibleCollections = user?.visibleCollections || [];
+      const result = await this.factsService.getFactInstancesOfRelation(
+        relTypeUid,
+        visibleCollections,
+        {
+          includeCone: includeCone !== "false",
+          page: pageNum,
+          pageSize: pageSizeNum,
+        },
+      );
+
+      return {
+        success: true,
+        facts: result?.facts || [],
+        totalCount: result?.totalCount ?? 0,
+      };
+    } catch (error) {
+      if (error instanceof BadRequestException) {
+        throw error;
+      }
+      return {
+        success: false,
+        error: error.message || "Failed to retrieve relation fact instances",
+      };
+    }
+  }
+
   @Get("between")
   @ApiOperation({
     summary: "Get facts between two entities",

@@ -703,6 +703,32 @@ export type FactGetRequiredRolesResponse = z.infer<
   typeof FactGetRequiredRolesResponseSchema
 >;
 
+// Fact instances of a relation kind (#948): rows where rel_type_uid matches
+// the given kind (or its subtype cone), collection-scoped and paginated.
+export const FactGetFactInstancesMessageSchema = z.object({
+  uid: z.number(),
+  includeCone: z.boolean().optional(),
+  page: z.number().optional(),
+  pageSize: z.number().optional(),
+});
+
+export type FactGetFactInstancesMessage = z.infer<
+  typeof FactGetFactInstancesMessageSchema
+>;
+
+export const FactGetFactInstancesResponseSchema = BaseResponseSchema.extend({
+  data: z
+    .object({
+      facts: z.array(FactSchema),
+      totalCount: z.number(),
+    })
+    .optional(),
+});
+
+export type FactGetFactInstancesResponse = z.infer<
+  typeof FactGetFactInstancesResponseSchema
+>;
+
 // =====================================================
 // FACT SERVICE ACTIONS
 // =====================================================
@@ -741,6 +767,7 @@ export const FactActions = {
   GET_FACTS_ABOUT_INDIVIDUAL: "fact:getFactsAboutIndividual",
   GET_FACTS_ABOUT_RELATION: "fact:getFactsAboutRelation",
   GET_REQUIRED_ROLES: "fact:getRequiredRoles",
+  GET_FACT_INSTANCES: "fact:getFactInstances",
   GET_FACTS_RELATING_ENTITIES: "fact:getFactsRelatingEntities",
   DELETE_BATCH: "fact:deleteBatch",
   GET_RELATED_SUBTYPES_CONE: "fact:getRelatedSubtypesCone",

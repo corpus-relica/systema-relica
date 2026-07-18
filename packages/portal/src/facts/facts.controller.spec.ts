@@ -154,3 +154,89 @@ describe("FactsController — PATCH /fact/:uid (metadata update)", () => {
     expect(payload).not.toHaveProperty("collection_name");
   });
 });
+
+describe("FactsController — GET /fact/relation-instances (#948)", () => {
+  let controller: FactsController;
+  let factsService: { getFactInstancesOfRelation: jest.Mock };
+
+  const user = {
+    id: 1,
+    email: "test@example.com",
+    visibleCollections: [1000000000, 500001],
+    defaultCollectionId: 1000000000,
+  } as any;
+
+  beforeEach(async () => {
+    factsService = {
+      getFactInstancesOfRelation: jest
+        .fn()
+        .mockResolvedValue({ facts: [{ fact_uid: 1 }], totalCount: 1 }),
+    };
+
+    const module: TestingModule = await Test.createTestingModule({
+      controllers: [FactsController],
+      providers: [
+        { provide: FactsService, useValue: factsService },
+        { provide: ArchivistSocketClient, useValue: {} },
+        { provide: CollectionScopeService, useValue: {} },
+      ],
+    }).compile();
+
+    controller = module.get(FactsController);
+  });
+
+  it("coerces params, defaults includeCone=true/page=1/pageSize=25", async () => {
+    const result = await controller.getRelationInstances(user, "1190");
+
+    expect(factsService.getFactInstancesOfRelation).toHaveBeenCalledWith(
+      1190,
+      user.visibleCollections,
+      { includeCone: true, page: 1, pageSize: 25 },
+    );
+    expect(result).toEqual({
+      success: true,
+      facts: [{ fact_uid: 1 }],
+      totalCount: 1,
+    });
+  });
+
+  it("passes includeCone=false and pagination through", async () => {
+    await controller.getRelationInstances(user, "1190", "false", "3", "50");
+
+    expect(factsService.getFactInstancesOfRelation).toHaveBeenCalledWith(
+      1190,
+      user.visibleCollections,
+      { includeCone: false, page: 3, pageSize: 50 },
+    );
+  });
+
+  it("400s on missing or non-numeric uid", async () => {
+    await expect(
+      controller.getRelationInstances(user, ""),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      controller.getRelationInstances(user, "abc"),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(factsService.getFactInstancesOfRelation).not.toHaveBeenCalled();
+  });
+
+  it("400s on invalid page/pageSize", async () => {
+    await expect(
+      controller.getRelationInstances(user, "1190", undefined, "0"),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      controller.getRelationInstances(user, "1190", undefined, "1", "101"),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it("threads an empty visibleCollections array (default-deny happens downstream)", async () => {
+    const scopelessUser = { ...user, visibleCollections: undefined } as any;
+    await controller.getRelationInstances(scopelessUser, "1190");
+
+    expect(factsService.getFactInstancesOfRelation).toHaveBeenCalledWith(
+      1190,
+      [],
+      expect.any(Object),
+    );
+  });
+});

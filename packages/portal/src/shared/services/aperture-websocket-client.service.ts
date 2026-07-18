@@ -240,6 +240,25 @@ export class ApertureWebSocketClientService implements OnModuleInit {
     return result.data || result;
   }
 
+  // #948: load a single fact instance into the environment by fact UID
+  async loadFactInstance(
+    userId: number,
+    environmentId: string,
+    factUid: number,
+    visibleCollections?: number[],
+  ): Promise<any> {
+    const result = await this.apertureClient.loadFactInstance(
+      Number(userId),
+      environmentId,
+      Number(factUid),
+      visibleCollections,
+    );
+    if (!result.success && result.error) {
+      throw new Error(result.error.message || "Failed to load fact instance");
+    }
+    return result.data || result;
+  }
+
   async loadEntity(
     userId: number,
     uid: number,

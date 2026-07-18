@@ -1453,4 +1453,58 @@ export class ApertureGateway extends BaseGateway {
       client,
     );
   }
+
+  // #948: load a single fact instance into the environment. Server re-fetches
+  // the fact by uid with collection scoping — never trusts a client-supplied
+  // fact payload.
+  @SubscribeMessage(ApertureActions.RELATION_INSTANCE_LOAD)
+  async relationInstanceLoad(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const {
+          userId,
+          environmentId: envId,
+          factUid,
+          visibleCollections,
+        } = payload;
+
+        const fact = await this.archivistClient.getFact(
+          factUid,
+          visibleCollections || [],
+        );
+
+        // Presence must be keyed on a row field — the socket client resolves
+        // a truthy {success, data: null} wrapper on misses (#937).
+        if (!fact || !fact.fact_uid) {
+          throw new Error(`Fact ${factUid} not found`);
+        }
+
+        const environment = envId
+          ? await this.environmentService.findOne(
+              envId.toString(),
+              userId.toString(),
+            )
+          : await this.environmentService.findDefaultForUser(userId.toString());
+
+        const facts = [fact];
+        const updatedEnvironment = await this.environmentService.addFacts(
+          environment.id,
+          userId.toString(),
+          facts,
+        );
+
+        this.broadcastFactsLoaded(facts, userId.toString(), environment.id);
+
+        return {
+          environment: updatedEnvironment,
+          facts: facts,
+        };
+      },
+      message,
+      client,
+    );
+  }
 }

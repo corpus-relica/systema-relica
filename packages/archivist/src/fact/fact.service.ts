@@ -20,6 +20,8 @@ import {
   getFactsBatchOnRelationType,
   getFactsCount,
   createFact,
+  factsByRelationTypeQuery,
+  countFactsByRelationTypeQuery,
 } from '../graph/queries.pg';
 import { GellishBaseService } from '../gellish-base/gellish-base.service';
 import { CacheService } from '../cache/cache.service';
@@ -521,6 +523,43 @@ export class FactService {
     }
 
     return uniqueResults;
+  };
+
+  /**
+   * Fact instances of a relation kind — rows where rel_type_uid matches the
+   * given kind (or its subtype cone), collection-scoped and paginated.
+   */
+  getFactInstancesOfRelation = async (
+    relTypeUid: number,
+    visibleCollections: number[],
+    options: { includeCone?: boolean; page?: number; pageSize?: number } = {},
+  ): Promise<{ facts: Fact[]; totalCount: number }> => {
+    if (visibleCollections.length === 0) return { facts: [], totalCount: 0 };
+
+    const { includeCone = true, page = 1, pageSize = 25 } = options;
+
+    const relTypeUids = includeCone
+      ? (await this.cacheService.allDescendantsOf(relTypeUid)).concat([
+          relTypeUid,
+        ])
+      : [relTypeUid];
+
+    const skip = (Math.max(1, page) - 1) * pageSize;
+
+    const facts = await this.graphService.execQuery(factsByRelationTypeQuery, [
+      relTypeUids,
+      visibleCollections,
+      skip,
+      pageSize,
+    ]);
+
+    const countResult = await this.graphService.execQuery(
+      countFactsByRelationTypeQuery,
+      [relTypeUids, visibleCollections],
+    );
+    const totalCount = parseInt(countResult[0]?.total ?? '0', 10);
+
+    return { facts: this.normalizeFactResults(facts), totalCount };
   };
 
   getFactsRelatingEntities = async (
