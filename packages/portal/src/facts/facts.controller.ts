@@ -417,6 +417,53 @@ export class FactsController {
     }
   }
 
+  @Get("required-roles")
+  @ApiOperation({
+    summary:
+      "Get a relation kind's effective required role-1/role-2 (inherited up the 1146 hierarchy)",
+  })
+  @ApiBearerAuth()
+  @ApiQuery({
+    name: "uid",
+    description: "Relation kind UID",
+    required: true,
+    type: Number,
+  })
+  @ApiResponse({
+    status: 200,
+    description: "Required roles retrieved successfully",
+  })
+  async getRequiredRoles(@Query("uid") uid: string) {
+    try {
+      if (!uid) {
+        throw new BadRequestException("uid parameter is required");
+      }
+
+      const relTypeUid = parseInt(uid, 10);
+      if (isNaN(relTypeUid)) {
+        throw new BadRequestException("uid must be a valid number");
+      }
+
+      // Required roles are unscoped ontological data on the relation kind
+      // (no visibleCollections threading — mirrors the WS client contract).
+      const result = await this.factsService.getRequiredRoles(relTypeUid);
+
+      return {
+        success: true,
+        role1: result?.role1 ?? null,
+        role2: result?.role2 ?? null,
+      };
+    } catch (error) {
+      if (error instanceof BadRequestException) {
+        throw error;
+      }
+      return {
+        success: false,
+        error: error.message || "Failed to retrieve required roles",
+      };
+    }
+  }
+
   @Get("between")
   @ApiOperation({
     summary: "Get facts between two entities",
