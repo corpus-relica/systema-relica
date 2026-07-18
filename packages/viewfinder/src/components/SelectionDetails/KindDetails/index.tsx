@@ -47,10 +47,16 @@ import AspectKindDetails from "./Aspect.js";
 import RoleKindDetails from "./Role.js";
 import RelationKindDetails from "./Relation.js";
 import OccurrenceKindDetails from "./Occurrence.js";
+import RelationUsages from "./RelationUsages";
 
 const KindDetails: React.FC = () => {
   const [selectedNode, setSelectedNode] = useStore("selectedNode");
   const [activeTab, setActiveTab] = useState(0);
+  // #948: external tab reveal (e.g. context menu "show usages")
+  const [requestedTab, setRequestedTab] = useStore<string | null>(
+    "kindDetails.requestedTab",
+    null,
+  );
 
   const { isLoading, error, data } = useQuery({
     queryKey: ["kindModel", selectedNode],
@@ -60,6 +66,23 @@ const KindDetails: React.FC = () => {
         : Promise.resolve(null),
     enabled: !!selectedNode, // This disables the query if selectedNode is null
   });
+
+  const isRelation = data?.category === "relation";
+
+  useEffect(() => {
+    if (requestedTab === "usages" && isRelation) {
+      setActiveTab(4);
+      setRequestedTab(null);
+    }
+  }, [requestedTab, isRelation, setRequestedTab]);
+
+  // Conditional tab set: clamp back to Overview if the selection changes to a
+  // non-relation kind while the Usages tab (index 4) is active.
+  useEffect(() => {
+    if (!isRelation && activeTab === 4) {
+      setActiveTab(0);
+    }
+  }, [isRelation, activeTab]);
 
   console.log("KindDetails data: ", data);
 
@@ -336,6 +359,7 @@ const KindDetails: React.FC = () => {
         <Tab label="Methods" />
         <Tab label="Facts" />
         <Tab label="Collections" />
+        {isRelation && <Tab label="Usages" />}
       </Tabs>
 
       {/* Overview Tab */}
@@ -547,6 +571,9 @@ const KindDetails: React.FC = () => {
           })()}
         </Box>
       )}
+
+      {/* Usages Tab (#948) — facts USING this relation kind as predicate */}
+      {activeTab === 4 && isRelation && <RelationUsages uid={uid} />}
     </PanelChrome>
   );
 };
