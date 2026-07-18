@@ -27,3 +27,8 @@ export {
   type ReExpressPayload,
 } from './useFactReExpress';
 export { useRelationNames, type RelationNamesResult } from './useRelationNames';
+export {
+  useRequiredRoles,
+  type RequiredRole,
+  type RequiredRolesResult,
+} from './useRequiredRoles';
