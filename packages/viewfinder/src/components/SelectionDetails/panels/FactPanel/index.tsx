@@ -350,6 +350,21 @@ export const FactPanel: React.FC = () => {
     });
   };
 
+  // Played roles (#949): role columns bind to the relation kind's canonical
+  // role-1/role-2 slots, so when the fact's current surface form is an INVERSE
+  // phrase the labeling crosses — rh_role displays under the LH entity and
+  // vice versa (operator decision). Before relationNames resolves, isInverse
+  // defaults false (straight display), correcting once the forms load.
+  const lhRoleSlot = {
+    uid: typedFact.lh_role_uid ?? null,
+    name: typedFact.lh_role_name ?? null,
+  };
+  const rhRoleSlot = {
+    uid: typedFact.rh_role_uid ?? null,
+    name: typedFact.rh_role_name ?? null,
+  };
+  const rolesReversed = currentRelName.isInverse;
+
   // Prepare data for shared components
   const factTripleData = {
     leftEntity: {
@@ -364,6 +379,8 @@ export const FactPanel: React.FC = () => {
       uid: typedFact.rh_object_uid,
       name: typedFact.rh_object_name || `Entity ${typedFact.rh_object_uid}`,
     },
+    leftRole: rolesReversed ? rhRoleSlot : lhRoleSlot,
+    rightRole: rolesReversed ? lhRoleSlot : rhRoleSlot,
     factUid: typedFact.fact_uid,
   };
 
@@ -685,6 +702,8 @@ export const FactPanel: React.FC = () => {
             leftEntity={factTripleData.leftEntity}
             relation={factTripleData.relation}
             rightEntity={factTripleData.rightEntity}
+            leftRole={factTripleData.leftRole}
+            rightRole={factTripleData.rightRole}
             factUid={factTripleData.factUid}
             onEntityClick={handleEntityClick}
           />
