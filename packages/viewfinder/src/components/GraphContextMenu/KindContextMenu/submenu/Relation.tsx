@@ -1,22 +1,18 @@
-import React, {
-  useRef,
-  useEffect,
-  useContext,
-  useState,
-  useCallback,
-} from "react";
+import React from "react";
 import MenuItem from "@mui/material/MenuItem";
-import Divider from "@mui/material/Divider";
 
-interface KindContextRelationSubmenuProps {}
+interface KindContextRelationSubmenuProps {
+  onShowUsages?: () => void;
+}
 
-const KindContextRelationSubmenu: React.FC<KindContextRelationSubmenuProps> = (
-  props
-) => {
+const KindContextRelationSubmenu: React.FC<KindContextRelationSubmenuProps> = ({
+  onShowUsages,
+}) => {
   return (
     <>
       <MenuItem disabled>:: Relation ::</MenuItem>
       <MenuItem disabled>show required roles</MenuItem>
+      <MenuItem onClick={onShowUsages}>show usages</MenuItem>
     </>
   );
 };

@@ -5,6 +5,7 @@ import React, {
   useState,
   useCallback,
 } from "react";
+import { useStore } from "react-admin";
 import Menu from "@mui/material/Menu";
 import MenuItem from "@mui/material/MenuItem";
 import Divider from "@mui/material/Divider";
@@ -54,6 +55,11 @@ interface KindContextMenuProps {
 const KindContextMenu: React.FC<KindContextMenuProps> = (props) => {
   const rootStore = useStores();
   const { factDataStore, authStore } = rootStore;
+  // #948: reveal the Usages tab in KindDetails after selecting the relation
+  const [, setRequestedTab] = useStore<string | null>(
+    "kindDetails.requestedTab",
+    null,
+  );
   const {
     uid,
     category,
@@ -176,6 +182,18 @@ const KindContextMenu: React.FC<KindContextMenuProps> = (props) => {
   const menuItemClassName = ({ hover }) =>
     hover ? "my-menuitem-hover" : "my-menuitem";
 
+  // #948: select the relation kind (server round-trip sets selectedNode) and
+  // flag the Usages tab for reveal once KindDetails loads it.
+  const handleShowUsages = useCallback(() => {
+    portalSocket.send(PortalUserActions.SELECT_ENTITY, {
+      uid,
+      userId: authStore.userId,
+      environmentId: rootStore.environmentId,
+    });
+    setRequestedTab("usages");
+    handleClose();
+  }, [uid, handleClose, setRequestedTab]);
+
   let submenu: any = null;
   switch (category) {
     case "physical object":
@@ -205,7 +223,7 @@ const KindContextMenu: React.FC<KindContextMenuProps> = (props) => {
     case "relation":
       submenu = (
         <>
-          <KindContextRelationSubmenu />
+          <KindContextRelationSubmenu onShowUsages={handleShowUsages} />
           <Divider />
         </>
       );
