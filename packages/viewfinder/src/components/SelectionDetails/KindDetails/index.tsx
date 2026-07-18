@@ -425,10 +425,7 @@ const KindDetails: React.FC = () => {
             </Box>
           )}
 
-          {defsComp}
-          {catComp}
-
-          {/* Inverse Phrases */}
+          {/* Inverse Phrases — directly beneath synonyms */}
           {inversePhraseFacts.length > 0 && (
             <Box>
               <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
@@ -441,6 +438,9 @@ const KindDetails: React.FC = () => {
               ))}
             </Box>
           )}
+
+          {defsComp}
+          {catComp}
 
           {/* Required Roles */}
           {((reqRole1 && reqRole1.length > 0) ||
