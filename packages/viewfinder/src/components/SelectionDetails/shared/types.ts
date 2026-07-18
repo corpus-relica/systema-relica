@@ -34,6 +34,12 @@ export interface FactTripleProps {
   leftEntity: { uid: number; name: string };
   relation: { uid: number; name: string };
   rightEntity: { uid: number; name: string };
+  /**
+   * Played roles (#949). Rendered beneath the corresponding entity badge when
+   * a uid or name is present; facts without role slots render unchanged.
+   */
+  leftRole?: { uid?: number | null; name?: string | null } | null;
+  rightRole?: { uid?: number | null; name?: string | null } | null;
   factUid?: number;
   onEntityClick?: (uid: number) => void;
 }
