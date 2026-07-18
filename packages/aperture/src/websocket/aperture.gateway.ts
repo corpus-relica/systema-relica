@@ -1464,8 +1464,12 @@ export class ApertureGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        const { userId, environmentId: envId, factUid, visibleCollections } =
-          payload;
+        const {
+          userId,
+          environmentId: envId,
+          factUid,
+          visibleCollections,
+        } = payload;
 
         const fact = await this.archivistClient.getFact(
           factUid,
