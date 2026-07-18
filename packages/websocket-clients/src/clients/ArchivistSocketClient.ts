@@ -473,6 +473,23 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     return this.sendRequestMessage(FactActions.GET_ALL_RELATED, payload);
   }
 
+  // #948: fact instances of a relation kind (exact or subtype cone),
+  // collection-scoped and paginated.
+  async getFactInstancesOfRelation(
+    relTypeUid: number,
+    visibleCollections: number[],
+    options: { includeCone?: boolean; page?: number; pageSize?: number } = {},
+  ): Promise<any> {
+    const payload = {
+      uid: relTypeUid,
+      visibleCollections,
+      includeCone: options.includeCone,
+      page: options.page,
+      pageSize: options.pageSize,
+    };
+    return this.sendRequestMessage(FactActions.GET_FACT_INSTANCES, payload);
+  }
+
   async getRecursiveRelations(
     entityUid: number,
     relTypeUid: number,
