@@ -240,3 +240,61 @@ describe("FactsController — GET /fact/relation-instances (#948)", () => {
     );
   });
 });
+
+describe("FactsController — GET /fact/required-roles (#949)", () => {
+  let controller: FactsController;
+  let factsService: { getRequiredRoles: jest.Mock };
+
+  const role1 = { uid: 4733, name: "occurrence", definedOn: 4767 };
+  const role2 = { uid: 5645, name: "participant", definedOn: 5644 };
+
+  beforeEach(async () => {
+    factsService = {
+      getRequiredRoles: jest.fn().mockResolvedValue({ role1, role2 }),
+    };
+
+    const module: TestingModule = await Test.createTestingModule({
+      controllers: [FactsController],
+      providers: [
+        { provide: FactsService, useValue: factsService },
+        { provide: ArchivistSocketClient, useValue: {} },
+        { provide: CollectionScopeService, useValue: {} },
+      ],
+    }).compile();
+
+    controller = module.get(FactsController);
+  });
+
+  it("coerces uid and passes through the #841 role shape", async () => {
+    const result = await controller.getRequiredRoles("5644");
+
+    expect(factsService.getRequiredRoles).toHaveBeenCalledWith(5644);
+    expect(result).toEqual({ success: true, role1, role2 });
+  });
+
+  it("nulls missing halves instead of dropping the keys", async () => {
+    factsService.getRequiredRoles.mockResolvedValue({ role1, role2: null });
+
+    const result = await controller.getRequiredRoles("5644");
+
+    expect(result).toEqual({ success: true, role1, role2: null });
+  });
+
+  it("400s on missing or non-numeric uid", async () => {
+    await expect(controller.getRequiredRoles("")).rejects.toThrow(
+      BadRequestException,
+    );
+    await expect(controller.getRequiredRoles("abc")).rejects.toThrow(
+      BadRequestException,
+    );
+    expect(factsService.getRequiredRoles).not.toHaveBeenCalled();
+  });
+
+  it("returns success:false envelope on service failure", async () => {
+    factsService.getRequiredRoles.mockRejectedValue(new Error("socket down"));
+
+    const result = await controller.getRequiredRoles("5644");
+
+    expect(result).toEqual({ success: false, error: "socket down" });
+  });
+});

@@ -16,10 +16,24 @@ import { UIDChip } from './UIDChip';
  * - Fact UID display for debugging
  * - Hover states and interaction feedback
  */
+// Human-readable role caption; null when the role slot is empty (#949).
+const formatRole = (
+  role?: { uid?: number | null; name?: string | null } | null
+): string | null => {
+  if (!role) return null;
+  const { uid, name } = role;
+  if (name && uid != null) return `role: ${name} (${uid})`;
+  if (name) return `role: ${name}`;
+  if (uid != null) return `role: ${uid}`;
+  return null;
+};
+
 export const FactTriple: React.FC<FactTripleProps> = ({
   leftEntity,
   relation,
   rightEntity,
+  leftRole,
+  rightRole,
   factUid,
   onEntityClick,
 }) => {
@@ -29,35 +43,49 @@ export const FactTriple: React.FC<FactTripleProps> = ({
     }
   };
 
-  const EntityComponent: React.FC<{ 
-    entity: { uid: number; name: string }; 
+  const EntityComponent: React.FC<{
+    entity: { uid: number; name: string };
+    role?: { uid?: number | null; name?: string | null } | null;
     isClickable: boolean;
-  }> = ({ entity, isClickable }) => (
-    <Box
-      onClick={isClickable ? () => handleEntityClick(entity.uid) : undefined}
-      sx={{
-        cursor: isClickable ? 'pointer' : 'default',
-        '&:hover': isClickable ? {
-          '& .entity-badge': {
-            transform: 'scale(1.02)',
-            transition: 'transform 0.1s ease-in-out',
-          }
-        } : {},
-      }}
-    >
-      <EntityBadge
-        entity={{
-          uid: entity.uid,
-          name: entity.name,
-          nature: 'individual', // Default - would be enhanced with real data
-          category: 'anything',  // Default - would be enhanced with real data
-        }}
-        size="small"
-        showIcon={false}
-        sx={{ className: 'entity-badge' }}
-      />
-    </Box>
-  );
+  }> = ({ entity, role, isClickable }) => {
+    const roleCaption = formatRole(role);
+    return (
+      <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start' }}>
+        <Box
+          onClick={isClickable ? () => handleEntityClick(entity.uid) : undefined}
+          sx={{
+            cursor: isClickable ? 'pointer' : 'default',
+            '&:hover': isClickable ? {
+              '& .entity-badge': {
+                transform: 'scale(1.02)',
+                transition: 'transform 0.1s ease-in-out',
+              }
+            } : {},
+          }}
+        >
+          <EntityBadge
+            entity={{
+              uid: entity.uid,
+              name: entity.name,
+              nature: 'individual', // Default - would be enhanced with real data
+              category: 'anything',  // Default - would be enhanced with real data
+            }}
+            size="small"
+            showIcon={false}
+            sx={{ className: 'entity-badge' }}
+          />
+        </Box>
+        {roleCaption && (
+          <Typography
+            variant="caption"
+            sx={{ opacity: 0.7, fontSize: '0.65rem', mt: 0.25 }}
+          >
+            {roleCaption}
+          </Typography>
+        )}
+      </Box>
+    );
+  };
 
   const RelationComponent: React.FC<{ 
     relation: { uid: number; name: string };
@@ -110,8 +138,9 @@ export const FactTriple: React.FC<FactTripleProps> = ({
         flexWrap: 'wrap',
       }}>
         {/* Left-hand entity */}
-        <EntityComponent 
-          entity={leftEntity} 
+        <EntityComponent
+          entity={leftEntity}
+          role={leftRole}
           isClickable={!!onEntityClick}
         />
 
@@ -138,8 +167,9 @@ export const FactTriple: React.FC<FactTripleProps> = ({
         />
 
         {/* Right-hand entity */}
-        <EntityComponent 
-          entity={rightEntity} 
+        <EntityComponent
+          entity={rightEntity}
+          role={rightRole}
           isClickable={!!onEntityClick}
         />
       </Box>

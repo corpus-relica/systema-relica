@@ -39,6 +39,7 @@ import {
   useEntityRenameMutation,
   useFactReExpressMutation,
   useRelationNames,
+  useRequiredRoles,
 } from "../../hooks";
 import {
   useAllCollections,
@@ -119,6 +120,12 @@ export const FactPanel: React.FC = () => {
   // fact's current name), so deriving the active position from the live name
   // (below) lets the cycle advance through every form.
   const allRelNames = relationNames?.forms ?? [];
+
+  // Played roles (#949): the relation kind's effective required role-1/role-2
+  // (#841 walk) — displayed for every fact; per-fact slots override below.
+  const { data: requiredRoles } = useRequiredRoles(
+    (fact as Fact | null)?.rel_type_uid ?? null
+  );
 
   // Relation-type swap (#838): fact-search-ui prop functions + auth token to
   // launch a picker CONSTRAINED to the relation cone (2850 = kinds of relation),
@@ -350,6 +357,32 @@ export const FactPanel: React.FC = () => {
     });
   };
 
+  // Played roles (#949): shown for EVERY fact from the relation kind's required
+  // role-1/role-2, with a populated per-fact role slot overriding its side.
+  // Both bind to the relation's CANONICAL orientation, so when the fact's
+  // current surface form is an inverse (1986) phrase the placement crosses:
+  // the LH display side holds the canonical role-2 player, so it shows
+  // rh_role slot ?? kind role-2 (and vice versa). Before relationNames
+  // resolves, isInverse defaults false → straight display, correcting once
+  // the forms load.
+  const kindRole1 = requiredRoles?.role1 ?? null;
+  const kindRole2 = requiredRoles?.role2 ?? null;
+  const lhRoleSlot =
+    typedFact.lh_role_uid != null || typedFact.lh_role_name
+      ? {
+          uid: typedFact.lh_role_uid ?? null,
+          name: typedFact.lh_role_name ?? null,
+        }
+      : null;
+  const rhRoleSlot =
+    typedFact.rh_role_uid != null || typedFact.rh_role_name
+      ? {
+          uid: typedFact.rh_role_uid ?? null,
+          name: typedFact.rh_role_name ?? null,
+        }
+      : null;
+  const rolesReversed = currentRelName.isInverse;
+
   // Prepare data for shared components
   const factTripleData = {
     leftEntity: {
@@ -364,6 +397,10 @@ export const FactPanel: React.FC = () => {
       uid: typedFact.rh_object_uid,
       name: typedFact.rh_object_name || `Entity ${typedFact.rh_object_uid}`,
     },
+    leftRole: rolesReversed ? rhRoleSlot ?? kindRole2 : lhRoleSlot ?? kindRole1,
+    rightRole: rolesReversed
+      ? lhRoleSlot ?? kindRole1
+      : rhRoleSlot ?? kindRole2,
     factUid: typedFact.fact_uid,
   };
 
@@ -685,6 +722,8 @@ export const FactPanel: React.FC = () => {
             leftEntity={factTripleData.leftEntity}
             relation={factTripleData.relation}
             rightEntity={factTripleData.rightEntity}
+            leftRole={factTripleData.leftRole}
+            rightRole={factTripleData.rightRole}
             factUid={factTripleData.factUid}
             onEntityClick={handleEntityClick}
           />

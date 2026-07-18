@@ -118,6 +118,18 @@ export class FactsService {
     }
   }
 
+  async getRequiredRoles(relTypeUid: number) {
+    try {
+      return await this.archivistClient.getRequiredRoles(relTypeUid);
+    } catch (error) {
+      this.logger.error(
+        `Failed to get required roles for relation ${relTypeUid}:`,
+        error,
+      );
+      throw error;
+    }
+  }
+
   async getFactsRelatingEntities(
     uid1: number,
     uid2: number,
