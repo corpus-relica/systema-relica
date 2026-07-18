@@ -186,9 +186,21 @@ const IndividualDetails: React.FC = () => {
         }))
     : [];
 
-  // Extract synonyms from 1981 facts where this entity is the subject
+  // Derive synonyms (1981) and inverse phrases (1986) from facts.
+  // Self-referential facts appear twice in all-related-facts (lh + rh query), so dedupe by fact_uid.
   const synonymFacts = facts
-    ? facts.filter((f: any) => Number(f.lh_object_uid) === uid && f.rel_type_uid === 1981)
+    ? Array.from(new Map(
+        facts
+          .filter((f: any) => f.rel_type_uid === 1981 && Number(f.lh_object_uid) === uid)
+          .map((f: any) => [f.fact_uid, f])
+      ).values())
+    : [];
+  const inversePhraseFacts = facts
+    ? Array.from(new Map(
+        facts
+          .filter((f: any) => f.rel_type_uid === 1986 && Number(f.lh_object_uid) === uid)
+          .map((f: any) => [f.fact_uid, f])
+      ).values())
     : [];
 
   const pushDataToClipboard = async () => {
@@ -314,13 +326,25 @@ const IndividualDetails: React.FC = () => {
               <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
                 Synonyms
               </Typography>
-              <Stack direction="row" spacing={0.5} flexWrap="wrap">
-                {synonymFacts.map((f: any, i: number) => (
-                  <Typography key={i} variant="body2" sx={{ fontSize: '0.75rem' }}>
-                    {f.rh_object_name || f.lh_object_name}
-                  </Typography>
-                ))}
-              </Stack>
+              {synonymFacts.map((f: any) => (
+                <Typography key={f.fact_uid} variant="body2" sx={{ ml: 1 }}>
+                  {f.lh_object_name}
+                </Typography>
+              ))}
+            </Box>
+          )}
+
+          {/* Inverse Phrases */}
+          {inversePhraseFacts.length > 0 && (
+            <Box>
+              <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
+                Inverse Phrases
+              </Typography>
+              {inversePhraseFacts.map((f: any) => (
+                <Typography key={f.fact_uid} variant="body2" sx={{ ml: 1 }}>
+                  {f.lh_object_name}
+                </Typography>
+              ))}
             </Box>
           )}
 
