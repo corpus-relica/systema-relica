@@ -498,6 +498,23 @@ export const getFactsCount = `
   SELECT COUNT(*) as count FROM facts
 `;
 
+// Fact instances of a relation type (exact or cone), collection-scoped, paginated
+// $1: relation type uids (bigint[]), $2: visibleCollections (bigint[] | null), $3: offset, $4: limit
+export const factsByRelationTypeQuery = `
+  SELECT * FROM facts
+  WHERE rel_type_uid = ANY($1::bigint[])
+    AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
+  ORDER BY fact_uid ASC
+  OFFSET $3 LIMIT $4
+`;
+
+// Companion count for factsByRelationTypeQuery
+export const countFactsByRelationTypeQuery = `
+  SELECT COUNT(*) as total FROM facts
+  WHERE rel_type_uid = ANY($1::bigint[])
+    AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
+`;
+
 // Update fact definitions
 export const updateFactDefinitionQuery = `
   UPDATE facts
