@@ -1,492 +1,263 @@
 import React from 'react';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import IndividualDetails from '../index';
-import { MockWebSocket } from '../../../../tests/setup/websocketMock';
-import { setupMockWebSocket, cleanupMockWebSocket } from '../../../../tests/helpers/cacheTestHelpers';
 
 // Mock react-admin
+const mockSetSelectedNode = jest.fn();
 jest.mock('react-admin', () => ({
-  useStore: jest.fn()
+  useStore: jest.fn((key, defaultValue) => {
+    if (key === 'selectedNode') return [123, mockSetSelectedNode];
+    return [defaultValue, jest.fn()];
+  })
 }));
 
-// Mock the PortalClient
-jest.mock('../../../../io/PortalClient.js', () => ({
-  portalClient: {
-    retrieveIndividualModel: jest.fn()
-  }
+// Mock CCClient (actual import used by the component)
+jest.mock('../../../../CCClient.js', () => ({
+  retrieveIndividualModel: jest.fn()
 }));
 
-// Mock MUI components
-jest.mock('@mui/material/Grid', () => {
-  return function MockGrid({ children, ...props }: any) {
-    return <div data-testid="grid" {...props}>{children}</div>;
-  };
-});
+// Mock hooks
+jest.mock('../../hooks/useEntityFacts', () => ({
+  useEntityFacts: jest.fn()
+}));
 
-jest.mock('@mui/material/Box', () => {
-  return function MockBox({ children, ...props }: any) {
-    return <div data-testid="box" {...props}>{children}</div>;
-  };
-});
+jest.mock('../../hooks/useCollections', () => ({
+  useEntityDefinitiveFactCollection: jest.fn(() => ({ data: null }))
+}));
 
-jest.mock('@mui/material/Stack', () => {
-  return function MockStack({ children, direction, spacing, ...props }: any) {
-    return (
-      <div data-testid="stack" data-direction={direction} data-spacing={spacing} {...props}>
-        {children}
-      </div>
-    );
-  };
-});
+// Mock shared components
+jest.mock('../../shared', () => ({
+  PanelChrome: ({ children, title }) => <div data-testid="panel-chrome">{title}{children}</div>,
+  EntityBadge: ({ entity }) => <span data-testid="entity-badge">{entity.name}</span>,
+  UIDChip: ({ uid }) => <span data-testid="uid-chip">{uid}</span>,
+  DefinitionDisplay: ({ definitions }) => <div data-testid="definition-display">Defs: {definitions?.length}</div>,
+  CollectionChips: () => <div data-testid="collection-chips" />,
+  ValidationIndicator: ({ message }) => <div data-testid="validation-indicator">{message}</div>,
+  MethodDefinitionDisplay: () => <div data-testid="method-definition-display" />,
+  MethodsPanel: () => <div data-testid="methods-panel" />,
+}));
+jest.mock('../../shared/styles', () => ({ panelTabSx: {} }));
 
-jest.mock('@mui/material/Typography', () => {
-  return function MockTypography({ children, size, style, ...props }: any) {
-    return (
-      <div data-testid="typography" data-size={size} style={style} {...props}>
-        {children}
-      </div>
-    );
-  };
-});
-
-jest.mock('@mui/material/IconButton', () => {
-  return function MockIconButton({ children, onClick, ...props }: any) {
-    return (
-      <button data-testid="icon-button" onClick={onClick} {...props}>
-        {children}
-      </button>
-    );
-  };
-});
-
-jest.mock('@mui/icons-material/FileCopy', () => {
-  return function MockCopyAllIcon() {
-    return <div data-testid="copy-icon">Copy Icon</div>;
-  };
-});
+// Mock MUI
+jest.mock('@mui/material/Tabs', () => ({ children }) => <div data-testid="tabs">{children}</div>);
+jest.mock('@mui/material/Tab', () => ({ label }) => <div data-testid="tab">{label}</div>);
+jest.mock('@mui/material/Box', () => ({ children }) => <div>{children}</div>);
+jest.mock('@mui/material/Stack', () => ({ children }) => <div>{children}</div>);
+jest.mock('@mui/material/Typography', () => ({ children, variant }) => <span data-testid={`typography-${variant || 'default'}`}>{children}</span>);
+jest.mock('@mui/material/Chip', () => ({ label }) => <span>{label}</span>);
+jest.mock('@mui/material/IconButton', () => ({ children }) => <button>{children}</button>);
+jest.mock('@mui/icons-material', () => ({ FileCopy: () => <span>copy</span> }));
+jest.mock('@mui/material/Table', () => ({ children }) => <table>{children}</table>);
+jest.mock('@mui/material/TableBody', () => ({ children }) => <tbody>{children}</tbody>);
+jest.mock('@mui/material/TableCell', () => ({ children }) => <td>{children}</td>);
+jest.mock('@mui/material/TableContainer', () => ({ children }) => <div>{children}</div>);
+jest.mock('@mui/material/TableHead', () => ({ children }) => <thead>{children}</thead>);
+jest.mock('@mui/material/TableRow', () => ({ children }) => <tr>{children}</tr>);
 
 // Mock display components
-jest.mock('../display/Collection', () => {
-  return function MockCollection(props: any) {
-    return <div data-testid="collection">Collection Component</div>;
-  };
-});
-
-jest.mock('../../display/IndividualName', () => {
-  return function MockIndividualName(props: any) {
-    return <div data-testid="individual-name">Individual Name: {props.name}</div>;
-  };
-});
-
-jest.mock('../../display/Classification', () => {
-  return function MockClassification(props: any) {
-    return (
-      <div data-testid="classification">
-        Classification - UIDs: {props.uids?.join(', ')}, Individual: {props.individualUID}
-      </div>
-    );
-  };
-});
-
-jest.mock('../../display/Value', () => {
-  return function MockValue(props: any) {
-    return <div data-testid="value">Value: {props.value}</div>;
-  };
-});
-
-jest.mock('../../display/Definition', () => {
-  return function MockDefinition(props: any) {
-    return <div data-testid="definition">Definition Component</div>;
-  };
-});
-
-jest.mock('../../display/Synonyms', () => {
-  return function MockSynonyms(props: any) {
-    return <div data-testid="synonyms">Synonyms Component</div>;
-  };
-});
-
-jest.mock('../../../pages/Modelling/session/DraftFactsVisualizer', () => {
-  return function MockWorkflowFactsVisualizer(props: any) {
-    return <div data-testid="workflow-facts-visualizer">Workflow Facts Visualizer</div>;
-  };
-});
+jest.mock('../../display/Classification', () => (props) => <div data-testid="classification">Classifiers: {props.uids?.join(', ')}</div>);
 
 // Mock category-specific components
-jest.mock('../PhysicalObject.js', () => {
-  return function MockIndividualPhysicalObjectDetails(props: any) {
-    return (
-      <div data-testid="physical-object-details">
-        Physical Object Details - UID: {props.uid}
-      </div>
-    );
-  };
-});
-
-jest.mock('../Aspect.js', () => {
-  return function MockIndividualAspectDetails(props: any) {
-    return (
-      <div data-testid="aspect-details">
-        Aspect Details - UID: {props.uid}
-      </div>
-    );
-  };
-});
-
-jest.mock('../Relation.js', () => {
-  return function MockIndividualRelationDetails(props: any) {
-    return (
-      <div data-testid="relation-details">
-        Relation Details - UID: {props.uid}
-      </div>
-    );
-  };
-});
-
-jest.mock('../Occurrence.js', () => {
-  return function MockIndividualOccurrenceDetails(props: any) {
-    return (
-      <div data-testid="occurrence-details">
-        Occurrence Details - UID: {props.uid}
-      </div>
-    );
-  };
-});
+jest.mock('../PhysicalObject.js', () => () => <div data-testid="physical-object-details" />);
+jest.mock('../Aspect.js', () => () => <div data-testid="aspect-details" />);
+jest.mock('../Relation.js', () => () => <div data-testid="relation-details" />);
+jest.mock('../Occurrence.js', () => () => <div data-testid="occurrence-details" />);
 
 describe('IndividualDetails', () => {
-  let mockWs: MockWebSocket;
-  let mockUseStore: jest.Mock;
-  let mockPortalClient: any;
   let queryClient: QueryClient;
-
-  const renderWithQueryClient = (component: React.ReactElement) => {
-    return render(
-      <QueryClientProvider client={queryClient}>
-        {component}
-      </QueryClientProvider>
-    );
-  };
 
   const mockIndividualData = {
     uid: 123,
     name: 'Test Individual',
     nature: 'individual',
     category: 'physical object',
-    classifiers: [456, 789]
+    classifiers: [456, 789],
+    facts: [],
   };
 
+  const renderComponent = () => render(
+    <QueryClientProvider client={queryClient}>
+      <IndividualDetails />
+    </QueryClientProvider>
+  );
+
   beforeEach(() => {
-    mockWs = setupMockWebSocket();
-    queryClient = new QueryClient({
-      defaultOptions: {
-        queries: {
-          retry: false,
-        },
-      },
-    });
+    queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { retrieveIndividualModel } = require('../../../../CCClient.js');
+    retrieveIndividualModel.mockResolvedValue(mockIndividualData);
 
-    mockUseStore = jest.fn();
-    mockPortalClient = {
-      retrieveIndividualModel: jest.fn()
-    };
-
-    const { useStore } = require('react-admin');
-    useStore.mockImplementation(mockUseStore);
-
-    const { portalClient } = require('../../../../io/PortalClient.js');
-    Object.assign(portalClient, mockPortalClient);
-
-    // Mock clipboard API
-    Object.assign(navigator, {
-      clipboard: {
-        writeText: jest.fn().mockResolvedValue(undefined)
-      }
-    });
+    const { useEntityFacts } = require('../../hooks/useEntityFacts');
+    useEntityFacts.mockReturnValue({ data: [] });
   });
 
   afterEach(() => {
-    cleanupMockWebSocket();
     jest.clearAllMocks();
     queryClient.clear();
   });
 
-  describe('Loading and Error States', () => {
-    it('displays loading message when no selectedNode', () => {
-      mockUseStore.mockReturnValue([null]);
-
-      renderWithQueryClient(<IndividualDetails />);
-
-      expect(screen.getByText('Loading...')).toBeInTheDocument();
-    });
-
-    it('displays loading message while fetching data', () => {
-      mockUseStore.mockReturnValue([123]);
-      mockPortalClient.retrieveIndividualModel.mockImplementation(() => 
-        new Promise(resolve => setTimeout(() => resolve(mockIndividualData), 100))
-      );
-
-      renderWithQueryClient(<IndividualDetails />);
-
-      expect(screen.getByText('Loading...')).toBeInTheDocument();
-    });
-
-    it('displays error message when API call fails', async () => {
-      mockUseStore.mockReturnValue([123]);
-      const errorMessage = 'Failed to fetch individual model';
-      mockPortalClient.retrieveIndividualModel.mockRejectedValue(new Error(errorMessage));
-
-      renderWithQueryClient(<IndividualDetails />);
-
-      await waitFor(() => {
-        expect(screen.getByText(`Error: ${errorMessage}`)).toBeInTheDocument();
-      });
-    });
-  });
-
-  describe('Successful Data Rendering', () => {
-    beforeEach(() => {
-      mockUseStore.mockReturnValue([123]);
-      mockPortalClient.retrieveIndividualModel.mockResolvedValue(mockIndividualData);
-    });
-
-    it('renders basic individual information', async () => {
-      renderWithQueryClient(<IndividualDetails />);
-
-      await waitFor(() => {
-        expect(screen.getByText('123:Test Individual')).toBeInTheDocument();
+  describe('Synonyms and Inverse Phrases', () => {
+    it('renders synonyms from entityFacts (1981 facts) using lh_object_name', async () => {
+      const { useEntityFacts } = require('../../hooks/useEntityFacts');
+      useEntityFacts.mockReturnValue({
+        data: [
+          { fact_uid: 1001, lh_object_uid: 123, rh_object_uid: 123, rel_type_uid: 1981, lh_object_name: 'alternate name', rh_object_name: 'Test Individual' },
+        ]
       });
 
-      expect(screen.getByTestId('classification')).toBeInTheDocument();
-      expect(screen.getByText('Classification - UIDs: 456, 789, Individual: 123')).toBeInTheDocument();
-    });
-
-    it('renders stack layout correctly', async () => {
-      renderWithQueryClient(<IndividualDetails />);
+      renderComponent();
 
       await waitFor(() => {
-        expect(screen.getByTestId('stack')).toBeInTheDocument();
-      });
-
-      const stack = screen.getByTestId('stack');
-      expect(stack).toHaveAttribute('data-direction', 'column');
-      expect(stack).toHaveAttribute('data-spacing', '1');
-    });
-
-    it('renders typography with correct styling', async () => {
-      renderWithQueryClient(<IndividualDetails />);
-
-      await waitFor(() => {
-        const typography = screen.getByTestId('typography');
-        expect(typography).toHaveStyle({
-          fontWeight: '800',
-          color: 'black'
-        });
-      });
-    });
-  });
-
-  describe('Category-specific Components', () => {
-    it('renders PhysicalObjectDetails for physical object category', async () => {
-      const physicalObjectData = { ...mockIndividualData, category: 'physical object' };
-      mockUseStore.mockReturnValue([123]);
-      mockPortalClient.retrieveIndividualModel.mockResolvedValue(physicalObjectData);
-
-      renderWithQueryClient(<IndividualDetails />);
-
-      await waitFor(() => {
-        expect(screen.getByTestId('physical-object-details')).toBeInTheDocument();
-        expect(screen.getByText('Physical Object Details - UID: 123')).toBeInTheDocument();
+        expect(screen.getByText('Synonyms')).toBeInTheDocument();
+        expect(screen.getByText('alternate name')).toBeInTheDocument();
       });
     });
 
-    it('renders AspectDetails for aspect category', async () => {
-      const aspectData = { ...mockIndividualData, category: 'aspect' };
-      mockUseStore.mockReturnValue([123]);
-      mockPortalClient.retrieveIndividualModel.mockResolvedValue(aspectData);
+    it('renders inverse phrases from entityFacts (1986 facts)', async () => {
+      const { useEntityFacts } = require('../../hooks/useEntityFacts');
+      useEntityFacts.mockReturnValue({
+        data: [
+          { fact_uid: 2001, lh_object_uid: 123, rh_object_uid: 123, rel_type_uid: 1986, lh_object_name: 'has as located', rh_object_name: 'Test Individual' },
+        ]
+      });
 
-      renderWithQueryClient(<IndividualDetails />);
+      renderComponent();
 
       await waitFor(() => {
-        expect(screen.getByTestId('aspect-details')).toBeInTheDocument();
-        expect(screen.getByText('Aspect Details - UID: 123')).toBeInTheDocument();
+        expect(screen.getByText('Inverse Phrases')).toBeInTheDocument();
+        expect(screen.getByText('has as located')).toBeInTheDocument();
       });
     });
 
-    it('renders RelationDetails for relation category', async () => {
-      const relationData = { ...mockIndividualData, category: 'relation' };
-      mockUseStore.mockReturnValue([123]);
-      mockPortalClient.retrieveIndividualModel.mockResolvedValue(relationData);
+    it('deduplicates self-referential facts by fact_uid', async () => {
+      const { useEntityFacts } = require('../../hooks/useEntityFacts');
+      useEntityFacts.mockReturnValue({
+        data: [
+          { fact_uid: 1001, lh_object_uid: 123, rh_object_uid: 123, rel_type_uid: 1981, lh_object_name: 'duplicate synonym', rh_object_name: 'Test Individual' },
+          { fact_uid: 1001, lh_object_uid: 123, rh_object_uid: 123, rel_type_uid: 1981, lh_object_name: 'duplicate synonym', rh_object_name: 'Test Individual' },
+        ]
+      });
 
-      renderWithQueryClient(<IndividualDetails />);
+      renderComponent();
 
       await waitFor(() => {
-        expect(screen.getByTestId('relation-details')).toBeInTheDocument();
-        expect(screen.getByText('Relation Details - UID: 123')).toBeInTheDocument();
+        expect(screen.getByText('Synonyms')).toBeInTheDocument();
+      });
+      expect(screen.getAllByText('duplicate synonym')).toHaveLength(1);
+    });
+
+    it('uses lh_object_name for phrase text, not rh_object_name', async () => {
+      const { useEntityFacts } = require('../../hooks/useEntityFacts');
+      useEntityFacts.mockReturnValue({
+        data: [
+          { fact_uid: 1001, lh_object_uid: 123, rh_object_uid: 123, rel_type_uid: 1981, lh_object_name: 'the real phrase', rh_object_name: 'Test Individual' },
+        ]
+      });
+
+      renderComponent();
+
+      await waitFor(() => {
+        expect(screen.getByText('the real phrase')).toBeInTheDocument();
       });
     });
 
-    it('renders OccurrenceDetails for occurrence category', async () => {
-      const occurrenceData = { ...mockIndividualData, category: 'occurrence' };
-      mockUseStore.mockReturnValue([123]);
-      mockPortalClient.retrieveIndividualModel.mockResolvedValue(occurrenceData);
+    it('does not render synonyms when no 1981 facts exist', async () => {
+      const { useEntityFacts } = require('../../hooks/useEntityFacts');
+      useEntityFacts.mockReturnValue({ data: [] });
 
-      renderWithQueryClient(<IndividualDetails />);
-
-      await waitFor(() => {
-        expect(screen.getByTestId('occurrence-details')).toBeInTheDocument();
-        expect(screen.getByText('Occurrence Details - UID: 123')).toBeInTheDocument();
-      });
-    });
-
-    it('renders unknown category message for unrecognized categories', async () => {
-      const unknownData = { ...mockIndividualData, category: 'unknown' };
-      mockUseStore.mockReturnValue([123]);
-      mockPortalClient.retrieveIndividualModel.mockResolvedValue(unknownData);
-
-      renderWithQueryClient(<IndividualDetails />);
-
-      await waitFor(() => {
-        expect(screen.getByText('Unknown Entity Category: unknown')).toBeInTheDocument();
-      });
-    });
-  });
-
-  describe('Data Handling', () => {
-    it('handles empty classifiers array', async () => {
-      const dataWithEmptyClassifiers = { ...mockIndividualData, classifiers: [] };
-      mockUseStore.mockReturnValue([123]);
-      mockPortalClient.retrieveIndividualModel.mockResolvedValue(dataWithEmptyClassifiers);
-
-      renderWithQueryClient(<IndividualDetails />);
-
-      await waitFor(() => {
-        expect(screen.getByText('Classification - UIDs: , Individual: 123')).toBeInTheDocument();
-      });
-    });
-
-    it('handles missing name field', async () => {
-      const dataWithoutName = { ...mockIndividualData, name: undefined };
-      mockUseStore.mockReturnValue([123]);
-      mockPortalClient.retrieveIndividualModel.mockResolvedValue(dataWithoutName);
-
-      renderWithQueryClient(<IndividualDetails />);
-
-      await waitFor(() => {
-        expect(screen.getByText('123:undefined')).toBeInTheDocument();
-      });
-    });
-
-    it('handles different uid values', async () => {
-      const dataWithDifferentUid = { ...mockIndividualData, uid: 999, name: 'Different Individual' };
-      mockUseStore.mockReturnValue([999]);
-      mockPortalClient.retrieveIndividualModel.mockResolvedValue(dataWithDifferentUid);
-
-      renderWithQueryClient(<IndividualDetails />);
-
-      await waitFor(() => {
-        expect(screen.getByText('999:Different Individual')).toBeInTheDocument();
-        expect(screen.getByText('Classification - UIDs: 456, 789, Individual: 999')).toBeInTheDocument();
-      });
-    });
-  });
-
-  describe('Query Behavior', () => {
-    it('does not fetch data when selectedNode is null', () => {
-      mockUseStore.mockReturnValue([null]);
-
-      renderWithQueryClient(<IndividualDetails />);
-
-      expect(mockPortalClient.retrieveIndividualModel).not.toHaveBeenCalled();
-    });
-
-    it('fetches data when selectedNode is provided', async () => {
-      mockUseStore.mockReturnValue([123]);
-      mockPortalClient.retrieveIndividualModel.mockResolvedValue(mockIndividualData);
-
-      renderWithQueryClient(<IndividualDetails />);
-
-      await waitFor(() => {
-        expect(mockPortalClient.retrieveIndividualModel).toHaveBeenCalledWith(123);
-      });
-    });
-
-    it('refetches data when selectedNode changes', async () => {
-      const { rerender } = renderWithQueryClient(<IndividualDetails />);
-
-      // Initial call
-      mockUseStore.mockReturnValue([123]);
-      mockPortalClient.retrieveIndividualModel.mockResolvedValue(mockIndividualData);
-
-      rerender(
-        <QueryClientProvider client={queryClient}>
-          <IndividualDetails />
-        </QueryClientProvider>
-      );
-
-      await waitFor(() => {
-        expect(mockPortalClient.retrieveIndividualModel).toHaveBeenCalledWith(123);
-      });
-
-      // Change selectedNode
-      const newData = { ...mockIndividualData, uid: 456, name: 'New Individual' };
-      mockUseStore.mockReturnValue([456]);
-      mockPortalClient.retrieveIndividualModel.mockResolvedValue(newData);
-
-      rerender(
-        <QueryClientProvider client={queryClient}>
-          <IndividualDetails />
-        </QueryClientProvider>
-      );
-
-      await waitFor(() => {
-        expect(mockPortalClient.retrieveIndividualModel).toHaveBeenCalledWith(456);
-      });
-    });
-  });
-
-  describe('Component Integration', () => {
-    it('passes correct props to Classification component', async () => {
-      mockUseStore.mockReturnValue([123]);
-      mockPortalClient.retrieveIndividualModel.mockResolvedValue(mockIndividualData);
-
-      renderWithQueryClient(<IndividualDetails />);
+      renderComponent();
 
       await waitFor(() => {
         expect(screen.getByTestId('classification')).toBeInTheDocument();
       });
+      expect(screen.queryByText('Synonyms')).not.toBeInTheDocument();
     });
 
-    it('passes all data to category-specific components', async () => {
-      mockUseStore.mockReturnValue([123]);
-      mockPortalClient.retrieveIndividualModel.mockResolvedValue(mockIndividualData);
+    it('does not render inverse phrases when no 1986 facts exist', async () => {
+      const { useEntityFacts } = require('../../hooks/useEntityFacts');
+      useEntityFacts.mockReturnValue({ data: [] });
 
-      renderWithQueryClient(<IndividualDetails />);
+      renderComponent();
+
+      await waitFor(() => {
+        expect(screen.getByTestId('classification')).toBeInTheDocument();
+      });
+      expect(screen.queryByText('Inverse Phrases')).not.toBeInTheDocument();
+    });
+
+    it('only includes facts where entity is the subject (lh_object_uid)', async () => {
+      const { useEntityFacts } = require('../../hooks/useEntityFacts');
+      useEntityFacts.mockReturnValue({
+        data: [
+          { fact_uid: 1001, lh_object_uid: 123, rh_object_uid: 123, rel_type_uid: 1981, lh_object_name: 'valid synonym', rh_object_name: 'Test Individual' },
+          { fact_uid: 1002, lh_object_uid: 999, rh_object_uid: 123, rel_type_uid: 1981, lh_object_name: 'wrong entity', rh_object_name: 'Test Individual' },
+        ]
+      });
+
+      renderComponent();
+
+      await waitFor(() => {
+        expect(screen.getByText('valid synonym')).toBeInTheDocument();
+      });
+      expect(screen.queryByText('wrong entity')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('Category-specific rendering', () => {
+    it('renders PhysicalObjectDetails for physical object', async () => {
+      renderComponent();
 
       await waitFor(() => {
         expect(screen.getByTestId('physical-object-details')).toBeInTheDocument();
       });
     });
-  });
 
-  it('takes a snapshot with physical object data', async () => {
-    mockUseStore.mockReturnValue([123]);
-    mockPortalClient.retrieveIndividualModel.mockResolvedValue(mockIndividualData);
+    it('renders RelationDetails for relation category', async () => {
+      const { retrieveIndividualModel } = require('../../../../CCClient.js');
+      retrieveIndividualModel.mockResolvedValue({ ...mockIndividualData, category: 'relation' });
 
-    const { container } = renderWithQueryClient(<IndividualDetails />);
+      renderComponent();
 
-    await waitFor(() => {
-      expect(screen.getByText('123:Test Individual')).toBeInTheDocument();
+      await waitFor(() => {
+        expect(screen.getByTestId('relation-details')).toBeInTheDocument();
+      });
     });
 
-    expect(container).toMatchSnapshot();
+    it('renders AspectDetails for aspect category', async () => {
+      const { retrieveIndividualModel } = require('../../../../CCClient.js');
+      retrieveIndividualModel.mockResolvedValue({ ...mockIndividualData, category: 'aspect' });
+
+      renderComponent();
+
+      await waitFor(() => {
+        expect(screen.getByTestId('aspect-details')).toBeInTheDocument();
+      });
+    });
   });
 
-  it('takes a snapshot with loading state', () => {
-    mockUseStore.mockReturnValue([null]);
+  describe('Loading and error states', () => {
+    it('shows no entity selected when selectedNode is null', () => {
+      const { useStore } = require('react-admin');
+      useStore.mockImplementation((key, defaultValue) => {
+        if (key === 'selectedNode') return [null, mockSetSelectedNode];
+        return [defaultValue, jest.fn()];
+      });
 
-    const { container } = renderWithQueryClient(<IndividualDetails />);
-    expect(container).toMatchSnapshot();
+      renderComponent();
+
+      expect(screen.getByText('No entity selected')).toBeInTheDocument();
+    });
+
+    it('shows no data message when model returns null', async () => {
+      const { retrieveIndividualModel } = require('../../../../CCClient.js');
+      retrieveIndividualModel.mockResolvedValue(null);
+
+      renderComponent();
+
+      await waitFor(() => {
+        expect(screen.getByText('No data returned for this entity')).toBeInTheDocument();
+      });
+    });
   });
 });

@@ -40,7 +40,6 @@ import Specialization from "../display/Specialization.js";
 import Definition from "../display/Definition.js";
 import PossibleRole from "../display/PossibleRole.js";
 import WorkflowFactsVisualizer from "../../../pages/Modelling/session/DraftFactsVisualizer";
-import Synonyms from "../display/Synonyms.js";
 
 import PhysicalObjectKindDetails from "./PhysicalObject.js";
 import AspectKindDetails from "./Aspect.js";
@@ -167,16 +166,31 @@ const KindDetails: React.FC = () => {
     category,
     supertypes,
     definitions,
-    synonyms,
     facts: modelFacts,
     possRoles,
-    inverses,
     reqRole1,
     reqRole2,
   } = data;
 
   // Prefer fetched facts over model facts
   const facts = (entityFacts && entityFacts.length > 0) ? entityFacts : modelFacts;
+
+  // Derive synonyms (1981) and inverse phrases (1986) from facts.
+  // Self-referential facts appear twice in all-related-facts (lh + rh query), so dedupe by fact_uid.
+  const synonymFacts = facts
+    ? Array.from(new Map(
+        facts
+          .filter((f: any) => f.rel_type_uid === 1981 && Number(f.lh_object_uid) === uid)
+          .map((f: any) => [f.fact_uid, f])
+      ).values())
+    : [];
+  const inversePhraseFacts = facts
+    ? Array.from(new Map(
+        facts
+          .filter((f: any) => f.rel_type_uid === 1986 && Number(f.lh_object_uid) === uid)
+          .map((f: any) => [f.fact_uid, f])
+      ).values())
+    : [];
 
   if (!definitions) {
     return (
@@ -283,7 +297,7 @@ const KindDetails: React.FC = () => {
         },
         metadata: {
           supertypes,
-          synonyms,
+          synonyms: synonymFacts.map((f: any) => f.lh_object_name),
           definitions,
         },
         timestamp: new Date().toISOString(),
@@ -398,14 +412,28 @@ const KindDetails: React.FC = () => {
 
           {specComp}
 
-          {synonyms && synonyms.length > 0 && (
+          {synonymFacts.length > 0 && (
             <Box>
               <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
                 Synonyms
               </Typography>
-              {synonyms.map((syn, index) => (
-                <Typography key={index} variant="body2" sx={{ ml: 1 }}>
-                  {syn}
+              {synonymFacts.map((f: any) => (
+                <Typography key={f.fact_uid} variant="body2" sx={{ ml: 1 }}>
+                  {f.lh_object_name}
+                </Typography>
+              ))}
+            </Box>
+          )}
+
+          {/* Inverse Phrases — directly beneath synonyms */}
+          {inversePhraseFacts.length > 0 && (
+            <Box>
+              <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
+                Inverse Phrases
+              </Typography>
+              {inversePhraseFacts.map((f: any) => (
+                <Typography key={f.fact_uid} variant="body2" sx={{ ml: 1 }}>
+                  {f.lh_object_name}
                 </Typography>
               ))}
             </Box>
@@ -413,18 +441,6 @@ const KindDetails: React.FC = () => {
 
           {defsComp}
           {catComp}
-
-          {/* Relation Inverses */}
-          {inverses && inverses.length > 0 && (
-            <Box>
-              <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
-                Inverses:
-              </Typography>
-              <Typography variant="body2" sx={{ ml: 1 }}>
-                {inverses.join(", ")}
-              </Typography>
-            </Box>
-          )}
 
           {/* Required Roles */}
           {((reqRole1 && reqRole1.length > 0) ||
