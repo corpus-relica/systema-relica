@@ -240,7 +240,7 @@ const KindDetails: React.FC = () => {
   switch (category) {
     case "physical-object":
     case "physical object":
-      catComp = <PhysicalObjectKindDetails {...data} />;
+      catComp = <PhysicalObjectKindDetails {...data} facts={facts} />;
       break;
     case "aspect":
     // MVP routing for #901: information (970002 ⊂ aspect) renders the aspect
@@ -250,7 +250,7 @@ const KindDetails: React.FC = () => {
       catComp = <AspectKindDetails {...data} />;
       break;
     case "role":
-      catComp = <RoleKindDetails {...data} />;
+      catComp = <RoleKindDetails {...data} facts={facts} />;
       break;
     case "relation":
       catComp = <RelationKindDetails {...data} />;

@@ -1,89 +1,104 @@
-import React, { useState, useEffect } from "react";
-import { useQuery } from "@tanstack/react-query";
+import React from "react";
+import Box from "@mui/material/Box";
+import Typography from "@mui/material/Typography";
+import { PortalUserActions } from "@relica/websocket-contracts";
+import { portalSocket } from "../../../socket";
+import { useStores } from "../../../context/RootStoreContext";
 
-import { retrieveKindModel } from "../../../CCClient";
+interface RoleKindDetailsProps {
+  uid: number;
+  facts?: any[];
+  [key: string]: any;
+}
 
-const RoleKindDetails: React.FC = (data) => {
-  const {
-    category,
-    "possible-kinds-of-role-players": possRolePlayers,
-    "requiring-kinds-of-relations": reqRels
-  } = data;
+const RoleKindDetails: React.FC<RoleKindDetailsProps> = ({ uid, facts }) => {
+  const rootStore = useStores();
 
-  // Query for possible role players (array of UIDs)
-  const possRolePlayersQueries = useQuery({
-    queryKey: ["kindModels", possRolePlayers],
-    queryFn: () =>
-      possRolePlayers && possRolePlayers.length > 0
-        ? Promise.all(
-            possRolePlayers.map((uid) =>
-              retrieveKindModel(uid).then((res) => ({
-                uid,
-                ...res.kind
-              }))
-            )
-          )
-        : Promise.resolve([]),
-    enabled: !!possRolePlayers && possRolePlayers.length > 0
-  });
+  const handleEntityClick = (targetUid: number) => {
+    const userId = rootStore.authStore.userId;
+    const environmentId = rootStore.environmentId;
+    portalSocket.send(PortalUserActions.LOAD_SPECIALIZATION_HIERARCHY, {
+      uid: targetUid, userId, environmentId,
+    });
+    portalSocket.send(PortalUserActions.SELECT_ENTITY, {
+      uid: targetUid, userId, environmentId,
+    });
+  };
 
-  // Query for requiring relations (array of UIDs)
-  const reqRelsQueries = useQuery({
-    queryKey: ["kindModels", reqRels],
-    queryFn: () =>
-      reqRels && reqRels.length > 0
-        ? Promise.all(
-            reqRels.map((uid) =>
-              retrieveKindModel(uid).then((res) => ({
-                uid,
-                ...res.kind
-              }))
-            )
-          )
-        : Promise.resolve([]),
-    enabled: !!reqRels && reqRels.length > 0
-  });
+  const linkStyle: React.CSSProperties = {
+    color: "#90CAF9",
+    cursor: "pointer",
+    textDecoration: "underline",
+  };
 
-  if (possRolePlayersQueries.isLoading || reqRelsQueries.isLoading) return <div>Loading...</div>;
-  if (possRolePlayersQueries.error) return <div>Error: {possRolePlayersQueries.error.message}</div>;
-  if (reqRelsQueries.error) return <div>Error: {reqRelsQueries.error.message}</div>;
+  const possibleRolePlayerFacts = facts
+    ? Array.from(new Map(
+        facts
+          .filter((f: any) => f.rel_type_uid === 4714 && Number(f.rh_object_uid) === uid)
+          .map((f: any) => [f.fact_uid, f])
+      ).values())
+    : [];
 
-  const possRolePlayersData = possRolePlayersQueries.data || [];
-  const reqRelsData = reqRelsQueries.data || [];
+  const requiringRelationFacts = facts
+    ? Array.from(new Map(
+        facts
+          .filter((f: any) => (f.rel_type_uid === 4731 || f.rel_type_uid === 4733) && Number(f.rh_object_uid) === uid)
+          .map((f: any) => [f.fact_uid, f])
+      ).values())
+    : [];
 
-  console.log("RoleKindDetails", possRolePlayersData, reqRelsData);
-  
   return (
-    <div>
-      <div>
-        <h4>Possible Kinds of Role Players:</h4>
-        {possRolePlayersData.length > 0 ? (
-          <ul>
-            {possRolePlayersData.map((item) => (
-              <li key={item.uid}>
-                {item.uid} - {item.name}
-              </li>
-            ))}
-          </ul>
+    <>
+      {/* Possible Kinds of Role Players (4714 facts) */}
+      <Box>
+        <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
+          Possible Kinds of Role Players
+        </Typography>
+        {possibleRolePlayerFacts.length > 0 ? (
+          possibleRolePlayerFacts.map((f: any) => (
+            <Typography
+              key={f.fact_uid}
+              variant="body2"
+              sx={{ ml: 1 }}
+              style={linkStyle}
+              title="Click to load in graph"
+              onClick={() => handleEntityClick(Number(f.lh_object_uid))}
+            >
+              {f.lh_object_name}
+            </Typography>
+          ))
         ) : (
-          <div>None</div>
+          <Typography variant="body2" sx={{ ml: 1, fontStyle: "italic", opacity: 0.5 }}>
+            None
+          </Typography>
         )}
-      </div>
-      <div>
-        <h4>Requiring Kinds of Relations:</h4>
-        {reqRelsData.length > 0 ? (
-          <ul>
-            {reqRelsData.map((item) => (
-              <li key={item.uid}>
-                {item.uid} - {item.name}
-              </li>
-            ))}
-          </ul>
+      </Box>
+
+      {/* Requiring Kinds of Relations (4731 + 4733 facts) */}
+      <Box>
+        <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
+          Requiring Kinds of Relations
+        </Typography>
+        {requiringRelationFacts.length > 0 ? (
+          requiringRelationFacts.map((f: any) => (
+            <Typography
+              key={f.fact_uid}
+              variant="body2"
+              sx={{ ml: 1 }}
+              style={linkStyle}
+              title="Click to load in graph"
+              onClick={() => handleEntityClick(Number(f.lh_object_uid))}
+            >
+              {f.lh_object_name}
+            </Typography>
+          ))
         ) : (
-          <div>None</div>
+          <Typography variant="body2" sx={{ ml: 1, fontStyle: "italic", opacity: 0.5 }}>
+            None
+          </Typography>
         )}
-      </div>
-    </div>
+      </Box>
+    </>
   );
 };
 
