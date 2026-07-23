@@ -7,28 +7,19 @@ import {
   Alert,
   CircularProgress,
   Chip,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
+  Tooltip,
 } from '@mui/material';
-import { PlayArrow as PlayArrowIcon } from '@mui/icons-material';
+import {
+  PlayArrow as PlayArrowIcon,
+  CheckCircleOutline as CheckCircleOutlineIcon,
+} from '@mui/icons-material';
 import type { MethodDefinitionRecord, ParamDef } from '@relica/websocket-contracts';
-import { useDryRunMethod } from './hooks';
+import { useDryRunMethod, useInvokeMethod } from './hooks';
+import { MethodResultView } from './MethodResultView';
 import {
   BORDER_SUBTLE,
-  SURFACE_TABLE_ROW,
   TEXT_PLACEHOLDER,
   TEXT_DISABLED,
-  TEXT_MUTED,
-  TEXT_SECONDARY,
-  STATUS_SUCCESS,
-  STATUS_SUCCESS_BG,
-  STATUS_ERROR,
-  STATUS_ERROR_BG,
-  STATUS_INFO,
 } from '../../tokens';
 
 export interface DryRunPanelProps {
@@ -37,9 +28,29 @@ export interface DryRunPanelProps {
   liveParams: ParamDef[];
 }
 
+/** Snapshot of the inputs that produced the last successful Test. */
+interface TestSnapshot {
+  formValues: Record<string, string>;
+  dsl: string;
+  entityUid: number;
+  params: Record<string, unknown>;
+}
+
+const shallowEqualRecord = (
+  a: Record<string, string>,
+  b: Record<string, string>,
+): boolean => {
+  const aKeys = Object.keys(a);
+  const bKeys = Object.keys(b);
+  if (aKeys.length !== bKeys.length) return false;
+  return aKeys.every((k) => a[k] === b[k]);
+};
+
 export const DryRunPanel: React.FC<DryRunPanelProps> = ({ method, liveDsl, liveParams }) => {
   const [formValues, setFormValues] = useState<Record<string, string>>({});
+  const [testSnapshot, setTestSnapshot] = useState<TestSnapshot | null>(null);
   const dryRun = useDryRunMethod();
+  const commit = useInvokeMethod();
 
   const params = useMemo(
     () => (liveParams.length > 0 ? liveParams : method?.params ?? []),
@@ -53,7 +64,9 @@ export const DryRunPanel: React.FC<DryRunPanelProps> = ({ method, liveDsl, liveP
       values[p.name] = '';
     }
     setFormValues(values);
+    setTestSnapshot(null);
     dryRun.reset();
+    commit.reset();
   }, [method?.entityUid]);
 
   if (!method) {
@@ -87,17 +100,63 @@ export const DryRunPanel: React.FC<DryRunPanelProps> = ({ method, liveDsl, liveP
       if (!entityUid) return;
     }
 
-    dryRun.mutate({
-      entityUid,
-      methodName: method.name,
-      params: built,
-      dsl: liveDsl || undefined,
-    });
+    // A new Test invalidates any previous committed result display
+    commit.reset();
+    setTestSnapshot(null);
+
+    dryRun.mutate(
+      {
+        entityUid,
+        methodName: method.name,
+        params: built,
+        dsl: liveDsl || undefined,
+      },
+      {
+        onSuccess: () => {
+          setTestSnapshot({
+            formValues: { ...formValues },
+            dsl: liveDsl,
+            entityUid: entityUid!,
+            params: built,
+          });
+        },
+      },
+    );
+  };
+
+  const handleCommit = () => {
+    if (!testSnapshot) return;
+    commit.mutate(
+      {
+        entityUid: testSnapshot.entityUid,
+        methodName: method.name,
+        params: testSnapshot.params,
+      },
+      {
+        // Disarm after execution — a fresh Test is required to re-enable
+        onSuccess: () => setTestSnapshot(null),
+        onError: () => setTestSnapshot(null),
+      },
+    );
   };
 
   const hasRequiredEmpty = params.some(
     (p) => p.required && !formValues[p.name]?.trim(),
   );
+
+  const dslSaved = liveDsl === method.dsl;
+  const armed =
+    !!testSnapshot &&
+    dryRun.isSuccess &&
+    shallowEqualRecord(formValues, testSnapshot.formValues) &&
+    liveDsl === testSnapshot.dsl &&
+    dslSaved;
+
+  const commitTooltip = !dslSaved
+    ? 'Save method before committing — Commit runs the saved DSL, not the editor draft'
+    : !armed
+      ? 'Run a successful Test first'
+      : 'Execute for real with the tested args';
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden' }}>
@@ -162,108 +221,77 @@ export const DryRunPanel: React.FC<DryRunPanelProps> = ({ method, liveDsl, liveP
           </Box>
         )}
 
-        <Button
-          size="small"
-          variant="contained"
-          onClick={handleRun}
-          disabled={hasRequiredEmpty || dryRun.isPending}
-          startIcon={dryRun.isPending ? <CircularProgress size={14} /> : <PlayArrowIcon />}
-          color="primary"
-        >
-          {dryRun.isPending ? 'Running...' : 'Test'}
-        </Button>
+        <Box sx={{ display: 'flex', gap: 1 }}>
+          <Button
+            size="small"
+            variant="contained"
+            onClick={handleRun}
+            disabled={hasRequiredEmpty || dryRun.isPending || commit.isPending}
+            startIcon={dryRun.isPending ? <CircularProgress size={14} /> : <PlayArrowIcon />}
+            color="primary"
+          >
+            {dryRun.isPending ? 'Running...' : 'Test'}
+          </Button>
+          <Tooltip title={commitTooltip}>
+            <span>
+              <Button
+                size="small"
+                variant="contained"
+                onClick={handleCommit}
+                disabled={!armed || commit.isPending}
+                startIcon={
+                  commit.isPending ? <CircularProgress size={14} /> : <CheckCircleOutlineIcon />
+                }
+                color="success"
+              >
+                {commit.isPending ? 'Committing...' : 'Commit'}
+              </Button>
+            </span>
+          </Tooltip>
+        </Box>
       </Box>
 
-      {/* Results */}
+      {/* Results — committed result replaces the dry-run preview */}
       <Box sx={{ flex: 1, overflow: 'auto', p: 1.5 }}>
         {dryRun.error && (
           <Alert severity="error" sx={{ mb: 1, fontSize: '0.75rem' }}>
             {dryRun.error.message}
           </Alert>
         )}
-
-        {dryRun.data && (
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-            {/* Would-create facts */}
-            <Box>
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
-                <Typography sx={{ fontSize: '0.8rem', fontWeight: 600, color: STATUS_SUCCESS }}>
-                  Would Create
-                </Typography>
-                <Chip
-                  label={dryRun.data.wouldCreate.length}
-                  size="small"
-                  sx={{ height: 18, fontSize: '0.6rem', backgroundColor: STATUS_SUCCESS_BG, color: STATUS_SUCCESS }}
-                />
-              </Box>
-              {dryRun.data.wouldCreate.length > 0 ? (
-                <TableContainer sx={{ backgroundColor: SURFACE_TABLE_ROW, borderRadius: 1 }}>
-                  <Table size="small">
-                    <TableHead>
-                      <TableRow>
-                        <TableCell sx={{ fontSize: '0.65rem', fontWeight: 600, py: 0.5 }}>LH</TableCell>
-                        <TableCell sx={{ fontSize: '0.65rem', fontWeight: 600, py: 0.5 }}>Rel</TableCell>
-                        <TableCell sx={{ fontSize: '0.65rem', fontWeight: 600, py: 0.5 }}>RH</TableCell>
-                      </TableRow>
-                    </TableHead>
-                    <TableBody>
-                      {dryRun.data.wouldCreate.map((fact: any, i: number) => (
-                        <TableRow key={i}>
-                          <TableCell sx={{ fontSize: '0.65rem', py: 0.5 }}>
-                            {fact.lh_object_name ?? fact.lh_object_uid}
-                          </TableCell>
-                          <TableCell sx={{ fontSize: '0.65rem', py: 0.5 }}>
-                            {fact.rel_type_name ?? fact.rel_type_uid}
-                          </TableCell>
-                          <TableCell sx={{ fontSize: '0.65rem', py: 0.5 }}>
-                            {fact.rh_object_name ?? fact.rh_object_uid}
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </TableContainer>
-              ) : (
-                <Typography sx={{ fontSize: '0.7rem', color: TEXT_PLACEHOLDER, fontStyle: 'italic' }}>
-                  No facts would be created
-                </Typography>
-              )}
-            </Box>
-
-            {/* Would-delete */}
-            {dryRun.data.wouldDelete.length > 0 && (
-              <Box>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
-                  <Typography sx={{ fontSize: '0.8rem', fontWeight: 600, color: STATUS_ERROR }}>
-                    Would Delete
-                  </Typography>
-                  <Chip
-                    label={dryRun.data.wouldDelete.length}
-                    size="small"
-                    sx={{ height: 18, fontSize: '0.6rem', backgroundColor: STATUS_ERROR_BG, color: STATUS_ERROR }}
-                  />
-                </Box>
-                <Typography sx={{ fontSize: '0.7rem', color: TEXT_MUTED, fontFamily: 'monospace' }}>
-                  {dryRun.data.wouldDelete.map((f: any) => f.fact_uid).join(', ')}
-                </Typography>
-              </Box>
-            )}
-
-            {/* ReturnMap */}
-            {dryRun.data.returnMap && Object.keys(dryRun.data.returnMap).length > 0 && (
-              <Box>
-                <Typography sx={{ fontSize: '0.8rem', fontWeight: 600, color: STATUS_INFO, mb: 0.5 }}>
-                  Return Map
-                </Typography>
-                <Box sx={{ fontFamily: 'monospace', fontSize: '0.7rem', color: TEXT_SECONDARY }}>
-                  <pre style={{ margin: 0, whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}>
-                    {JSON.stringify(dryRun.data.returnMap, null, 2)}
-                  </pre>
-                </Box>
-              </Box>
-            )}
-          </Box>
+        {commit.error && (
+          <Alert severity="error" sx={{ mb: 1, fontSize: '0.75rem' }}>
+            Commit failed: {(commit.error as any)?.response?.data?.message ?? commit.error.message}
+          </Alert>
         )}
+
+        {commit.isSuccess && commit.data ? (
+          <>
+            <Alert severity="success" sx={{ mb: 1, fontSize: '0.75rem' }}>
+              Method executed — facts persisted.
+            </Alert>
+            <MethodResultView
+              createTitle="Created"
+              createEmptyText="No facts created"
+              facts={commit.data.createdFactRows ?? []}
+              deleteTitle="Deleted"
+              deletedFactUids={commit.data.raw?.deletedFacts ?? []}
+              returnMap={
+                commit.data.type === 'resolved'
+                  ? commit.data.returnMap
+                  : commit.data.raw?.returnMap
+              }
+            />
+          </>
+        ) : dryRun.data ? (
+          <MethodResultView
+            createTitle="Would Create"
+            createEmptyText="No facts would be created"
+            facts={dryRun.data.wouldCreate}
+            deleteTitle="Would Delete"
+            deletedFactUids={dryRun.data.wouldDelete.map((f: any) => f.fact_uid)}
+            returnMap={dryRun.data.returnMap}
+          />
+        ) : null}
       </Box>
     </Box>
   );

@@ -80,6 +80,53 @@ export class MethodRuntimeService {
   }
 
   /**
+   * Invoke a method and hydrate the created-fact UIDs into full fact rows.
+   * Additive wrapper around `invoke()` for callers (e.g. the viewfinder
+   * commit flow) that need the same fact-row detail dry-run provides, but
+   * with the facts actually persisted.
+   */
+  async invokeWithFactDetails(
+    entityUid: number,
+    methodName: string,
+    params: Record<string, unknown>,
+    visibleCollections: number[],
+    defaultCollectionId?: number | null,
+    collectionUid?: number,
+  ): Promise<ResolvedResult & { createdFactRows: Record<string, unknown>[] }> {
+    const resolved = await this.invoke(
+      entityUid,
+      methodName,
+      params,
+      visibleCollections,
+      defaultCollectionId,
+      collectionUid,
+    );
+    // Created fact UIDs live on the raw interpreter result under `raw`
+    // (same shape rule as dryRunInvoke — see the comment there).
+    const rawResult: any = (resolved as any).raw ?? resolved;
+    const createdFactRows = await this.hydrateFactRows(
+      rawResult.createdFacts ?? [],
+    );
+    return { ...resolved, createdFactRows };
+  }
+
+  private async hydrateFactRows(
+    uids: number[],
+  ): Promise<Record<string, unknown>[]> {
+    const rows: Record<string, unknown>[] = [];
+    for (const uid of uids) {
+      const result = await this.graphService.execQuery(
+        'SELECT * FROM facts WHERE fact_uid = $1',
+        [uid] as any,
+      );
+      if (result.length > 0) {
+        rows.push(result[0]);
+      }
+    }
+    return rows;
+  }
+
+  /**
    * Internal invoke entry-point that carries the current recursive call depth.
    * Public `invoke` starts at depth 0; nested DSL call steps delegate here via
    * the `invokeMethod` callback bound into `MethodContext` with `callDepth + 1`.
@@ -292,16 +339,7 @@ export class MethodRuntimeService {
     const deletedUids: number[] = rawResult.deletedFacts ?? [];
     const returnMap = (resolved as any).returnMap ?? rawResult.returnMap;
 
-    const wouldCreate: Record<string, unknown>[] = [];
-    for (const uid of createdUids) {
-      const rows = await this.graphService.execQuery(
-        'SELECT * FROM facts WHERE fact_uid = $1',
-        [uid] as any,
-      );
-      if (rows.length > 0) {
-        wouldCreate.push(rows[0]);
-      }
-    }
+    const wouldCreate = await this.hydrateFactRows(createdUids);
 
     for (const uid of createdUids) {
       await this.graphService.execQuery(

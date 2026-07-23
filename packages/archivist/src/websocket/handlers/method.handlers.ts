@@ -27,7 +27,7 @@ export class MethodHandlers {
       throw new Error('methodName is required for method:invoke');
     }
 
-    return this.methodRuntimeService.invoke(
+    return this.methodRuntimeService.invokeWithFactDetails(
       entityUid,
       methodName,
       params || {},

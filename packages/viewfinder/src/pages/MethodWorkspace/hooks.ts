@@ -100,3 +100,32 @@ export const useDryRunMethod = () => {
     },
   });
 };
+
+interface InvokeParams {
+  entityUid: number;
+  methodName: string;
+  params?: Record<string, unknown>;
+}
+
+export interface InvokeResult {
+  // Raw ResolvedResult from the invoke path — NOT wrapped in {success, data}
+  // like dry-run. Either type 'resolved' (entities/facts/returnMap/raw) or
+  // 'passthrough' (raw only); createdFactRows is hydrated on both.
+  type?: "resolved" | "passthrough";
+  returnMap?: Record<string, unknown>;
+  raw?: {
+    returnMap?: Record<string, unknown>;
+    createdFacts?: number[];
+    deletedFacts?: number[];
+  };
+  createdFactRows: Record<string, unknown>[];
+}
+
+export const useInvokeMethod = () => {
+  return useMutation<InvokeResult, Error, InvokeParams>({
+    mutationFn: async (body) => {
+      const response = await api.post("/method/invoke", body);
+      return response.data;
+    },
+  });
+};

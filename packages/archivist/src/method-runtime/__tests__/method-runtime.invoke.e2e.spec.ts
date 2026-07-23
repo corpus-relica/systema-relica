@@ -269,6 +269,47 @@ invoke: e2e_inv_inner($self, newName=$newName)`,
     createdEntityUids.push(Number(row.lh_object_uid));
   }, 15000);
 
+  it('invokeWithFactDetails hydrates created-fact rows and does NOT delete the facts (#977)', async () => {
+    if (!servicesReady) return;
+
+    const method: MethodDefinition = {
+      name: 'e2e_inv_details',
+      kindUid: PHYSICAL_OBJECT_UID,
+      params: [],
+      definition: `let $kindRef = $entityUid.$entityName
+let $newEntity = new($newName)
+$newEntity > 1225 > $kindRef`,
+    };
+    registry.register(method);
+
+    const newName = uniqueName('DetailsEntity');
+
+    const result = await runtime.invokeWithFactDetails(
+      PHYSICAL_OBJECT_UID,
+      'e2e_inv_details',
+      { newName },
+      [collectionUid],
+    );
+
+    // createdFactRows must be hydrated fact rows, not bare UIDs
+    expect(result.createdFactRows).toHaveLength(1);
+    const row = result.createdFactRows[0];
+    expect(String(row.lh_object_name)).toBe(newName);
+    expect(Number(row.rel_type_uid)).toBe(1225);
+    expect(Number(row.rh_object_uid)).toBe(PHYSICAL_OBJECT_UID);
+
+    // Unlike dry-run, the fact must still exist in the DB afterwards
+    const dbRows = await pgPool.query(
+      `SELECT fact_uid, lh_object_uid, lh_object_name FROM facts WHERE fact_uid = $1`,
+      [Number(row.fact_uid)],
+    );
+    expect(dbRows.rows).toHaveLength(1);
+    expect(dbRows.rows[0].lh_object_name).toBe(newName);
+
+    createdFactUids.push(Number(row.fact_uid));
+    createdEntityUids.push(Number(row.lh_object_uid));
+  }, 15000);
+
   it('outer method captures the inner method result and the captured ref references the real created entity', async () => {
     if (!servicesReady) return;
 
