@@ -325,6 +325,17 @@ describe('State write methods — E2E (#692)', () => {
       expect(classRows).toHaveLength(1);
       expect(Number(classRows[0].rh_object_uid)).toBe(stateKindUid);
 
+      // #975: state name carries the classifying kind (not generic "- state")
+      const poName = (await pgPool.query(
+        `SELECT lh_object_name FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = 1225 LIMIT 1`,
+        [poUid],
+      )).rows[0].lh_object_name;
+      const skName = (await pgPool.query(
+        `SELECT lh_object_name FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = 1146 LIMIT 1`,
+        [stateKindUid],
+      )).rows[0].lh_object_name;
+      expect(classRows[0].lh_object_name).toBe(`${poName} - ${skName}`);
+
       // 5448 fact: PO lh, state rh
       const isInStateRows = await queryFacts(
         'lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3',
