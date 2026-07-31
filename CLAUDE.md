@@ -280,6 +280,20 @@ For detailed troubleshooting, see service-specific AODF documentation.
 
 - **context-path**: ../systema-relica-ctx
 
+## Agent skills
+
+### Issue tracker
+
+Issues live in GitHub Issues on `corpus-relica/systema-relica`. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Default label vocabulary (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context layout — root `CONTEXT.md` (lazily created) + existing ADRs in `docs/dev/ADR/`; per-issue context logs in `../systema-relica-ctx/`. See `docs/agents/domain.md`.
+
 ## Project Context
 
 @../systema-relica-ctx/PROJECT_LORE.md
