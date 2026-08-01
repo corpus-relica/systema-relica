@@ -56,8 +56,16 @@ async def main():
             print(f"Error retrieving environment: {e}")
             return None
 
-    async def handle_user_input(user_id, env_id, message, client_id: str):
-        """Handle user input received via WebSocket."""
+    async def handle_user_input(
+        user_id, env_id, message, client_id: str, request_id: str = None
+    ):
+        """Handle user input received via WebSocket.
+
+        `request_id` is Portal's correlation id (#987), threaded through
+        untouched so the answer can be routed back to the client that asked.
+        It is deliberately NOT passed to the agent — it is transport
+        bookkeeping, not context.
+        """
         logger = logging.getLogger(__name__)
         logger.info(
             f"Handling input for user '{user_id}', env '{env_id}', client '{client_id}': '{message}'"
@@ -102,7 +110,9 @@ async def main():
                 f"Agent processed message from user '{user_id}', sending response to client '{client_id}'."
             )
             # 4. Send the final answer back to the user via Socket.IO
-            await nous_socketio_server.send_final_answer(client_id, final_answer)
+            await nous_socketio_server.send_final_answer(
+                client_id, final_answer, request_id
+            )
         except Exception as e:
             logger.error(
                 f"Agent processing failed for user '{user_id}', client '{client_id}': {e}",
@@ -110,7 +120,7 @@ async def main():
             )
             # Send error message via Socket.IO
             await nous_socketio_server.send_error_message(
-                client_id, f"An error occurred: {e}"
+                client_id, f"An error occurred: {e}", request_id
             )
 
     print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~")

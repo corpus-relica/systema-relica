@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
   ForbiddenException,
   Injectable,
@@ -62,6 +63,20 @@ interface ConnectedClient {
   socket: Socket;
   visibleCollections?: number[];
   defaultCollectionId?: number | null;
+  /**
+   * The session's enriched access token, retained so Portal can forward it to
+   * NOUS and have NOUS act on-behalf-of this user rather than as a shared
+   * service identity (ADR-026, #987).
+   *
+   * Deliberately narrow: set only for non-guest sessions presenting a real
+   * 3-segment JWT, cleared with the rest of the client state on disconnect,
+   * and overwritten on re-auth. Undefined means "no forwardable credential" —
+   * callers must refuse to proceed rather than fall back to an unscoped call.
+   *
+   * NOTE: this puts a live user credential in Portal's process memory for the
+   * socket's lifetime. It is not logged and not returned in any ack.
+   */
+  jwt?: string;
 }
 
 @Injectable()
@@ -128,6 +143,30 @@ export class PortalGateway extends BaseGateway {
 
   private generateSocketToken(): string {
     return `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+  }
+
+  /**
+   * Whether a credential is safe to forward to a downstream service that will
+   * present it to Portal's REST surface.
+   *
+   * Mirrors the rules in `AuthService.assertAccessTokenShape`, as a predicate
+   * rather than a throw: an unforwardable token must not fail the WS handshake
+   * (the WS path re-resolves scope server-side and works fine), it must only
+   * mean "no credential to forward".
+   *
+   * The `srt_` case is the one that matters. A machine token validates to
+   * `{userId, tokenType, tokenId}` with NO `visibleCollections`, so the REST
+   * guard falls back to `[]` — under default-deny every downstream read then
+   * returns empty with no error at all. Refusing to forward turns that silent
+   * wrong answer into a loud refusal.
+   */
+  private isForwardableAccessToken(token: unknown): token is string {
+    return (
+      typeof token === "string" &&
+      token.trim().length > 0 &&
+      !token.startsWith("srt_") &&
+      token.split(".").length === 3
+    );
   }
 
   private async validateJWT(
@@ -294,6 +333,20 @@ export class PortalGateway extends BaseGateway {
           isGuest: isGuestSession,
         });
 
+        // Retain the credential ONLY for real user sessions holding a real
+        // JWT. Re-auth lands here too (viewfinder re-auths the same socket
+        // after a token refresh), and since `handleAuth` rewrites the whole
+        // map entry the stored token is replaced rather than left to expire —
+        // which matters, because access tokens live 15 minutes.
+        const forwardableJwt = this.isForwardableAccessToken(jwt)
+          ? jwt
+          : undefined;
+        if (!isGuestSession && !forwardableJwt) {
+          this.logger.warn(
+            `Session for user ${authResult.userId} authenticated with a non-forwardable credential; on-behalf-of calls will be refused`,
+          );
+        }
+
         this.connectedClients.set(client.id, {
           userId: authResult.userId,
           environmentId,
@@ -302,6 +355,7 @@ export class PortalGateway extends BaseGateway {
           socket: client,
           visibleCollections,
           defaultCollectionId,
+          jwt: isGuestSession ? undefined : forwardableJwt,
         });
 
         return {
@@ -948,15 +1002,34 @@ export class PortalGateway extends BaseGateway {
       async (payload) => {
         const clientData = this.requireAuth(client);
 
+        // NOUS answers as this user, in this user's collection scope, so it
+        // needs this user's credential. Without one there is no safe way to
+        // proceed: calling anyway would either answer in some other identity's
+        // scope or (for a claim-less principal) silently read nothing at all.
+        if (!clientData.jwt) {
+          throw WebSocketErrors.forbidden(
+            "Chat requires an authenticated user session",
+          );
+        }
+
+        // Correlates the eventual reply back to THIS socket. Minted
+        // server-side: the clientId viewfinder puts in its payloads is
+        // undefined (it reads response.data.clientID, Portal returns clientId),
+        // and a client-supplied id would be spoofable regardless.
+        const requestId = randomUUID();
+        this.nousClient.registerPendingRequest(requestId, client.id);
+
         // Process chat input through NOUS - this returns only receipt acknowledgment
-        const result = await this.nousClient.processChatInput(
-          payload.message,
-          clientData.userId,
-          {
+        const result = await this.nousClient.processChatInput({
+          message: payload.message,
+          userId: clientData.userId,
+          context: {
             environmentId: clientData.environmentId,
             timestamp: Date.now(),
           },
-        );
+          auth: { jwt: clientData.jwt },
+          requestId,
+        });
 
         // Note: The actual AI response will come via event forwarding
         // from NousWebSocketClientService when the nous.chat/response event is received
@@ -965,6 +1038,7 @@ export class PortalGateway extends BaseGateway {
           message: result.message,
           success: result.success,
           timestamp: result.timestamp,
+          requestId,
         };
       },
       message,

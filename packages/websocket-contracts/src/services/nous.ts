@@ -9,14 +9,30 @@ export const NOUSActions = {
   CONJURE_DEFINITION: 'conjure-definition'
 } as const;
 
-// NOUS WebSocket Events - server emission events  
+// NOUS WebSocket Events - server emission events
 export const NOUSEvents = {
   CHAT_RESPONSE: 'nous.chat/response',
   CHAT_ERROR: 'nous.chat/error',
+  /** Declared by #987, emitted by #989. See ChatProgressEventSchema. */
+  CHAT_PROGRESS: 'nous.chat/progress',
   AI_RESPONSE: 'nous.ai/response',
   AI_ERROR: 'nous.ai/error',
   CONNECTION_STATUS: 'connection'
 } as const;
+
+/**
+ * The requesting user's credential, forwarded so NOUS can act on-behalf-of them
+ * rather than as a shared service identity. See ADR-026.
+ *
+ * `jwt` is the enriched access token Portal already validated for the socket —
+ * claims-carrying, so it populates `visibleCollections` when presented to
+ * Portal's REST guard. Portal refuses to forward anything else (guest sessions,
+ * `srt_` machine tokens), because those validate to a claim-less principal and
+ * would make every downstream read silently return empty.
+ */
+export const NOUSCallerAuthSchema = z.object({
+  jwt: z.string().min(1, 'JWT is required')
+});
 
 // Request Schemas
 export const ProcessChatInputRequestSchema = z.object({
@@ -26,7 +42,22 @@ export const ProcessChatInputRequestSchema = z.object({
     environmentId: z.string().optional(),
     timestamp: z.number().optional(),
     metadata: z.record(z.unknown()).optional()
-  }).optional()
+  }).optional(),
+  /**
+   * Optional in the schema, mandatory in Portal's send path. Optional here so a
+   * pre-#987 payload still parses — the existing round-trip must not break
+   * before the NOUS side consumes these fields (#988/#989).
+   */
+  auth: NOUSCallerAuthSchema.optional(),
+  /**
+   * Portal-minted correlation id, echoed on the response so the reply can be
+   * routed to the one client that asked instead of broadcast to every socket.
+   *
+   * Rides inside `payload`, NOT the message envelope: `BaseMessage.correlationId`
+   * is never populated by `BaseWebSocketClient.sendRequestMessage` and would not
+   * reach the Python handler.
+   */
+  requestId: z.string().min(1).optional()
 });
 
 export const GenerateResponseRequestSchema = z.object({
@@ -50,12 +81,61 @@ export const ConjureDefinitionRequestSchema = z.object({
 // Response Schemas
 export const ChatResponseSchema = z.object({
   response: z.string(),
+  /** Echoed from the request so Portal can resolve which client asked. */
+  requestId: z.string().optional(),
   metadata: z.object({
     user_id: z.string().optional(),
     processed_at: z.number(),
     status: z.string(),
     context: z.record(z.unknown()).optional()
   })
+});
+
+/**
+ * The chat/error event NOUS emits, as distinct from the generic
+ * `ErrorResponseSchema` used for request/ack failures. Carries `requestId` for
+ * the same routing reason as `ChatResponseSchema`.
+ */
+export const ChatErrorEventSchema = z.object({
+  error: z.string(),
+  requestId: z.string().optional(),
+  timestamp: z.number().optional(),
+  details: z.record(z.unknown()).optional()
+});
+
+/**
+ * One step of an agent run, emitted as it happens so the user sees progress
+ * instead of a spinner. DECLARED HERE, EMITTED BY #989 — there is no producer
+ * yet; this exists so NOUS and Viewfinder agree on the shape from the start.
+ *
+ * Shaped against what `create_react_agent` actually surfaces under
+ * `astream(stream_mode="updates")`: an `AIMessage` carrying `tool_calls`
+ * (`{name, args, id}`), then a `ToolMessage` (`{content, tool_call_id, name}`),
+ * and finally an `AIMessage` with no tool calls. Hence:
+ *
+ * - `tool_call`   — the agent decided to call `tool` with `args`
+ * - `tool_result` — that call returned; `summary` is a rendering of the result,
+ *                   NOT the raw payload (a cone read can be thousands of facts)
+ * - `thought`     — intermediate reasoning text with no tool call attached
+ *
+ * `toolCallId` is what pairs a `tool_result` back to its `tool_call`; without it
+ * a UI cannot match them when the agent issues parallel calls in one step.
+ */
+export const ChatProgressEventSchema = z.object({
+  /** Correlates to the originating request, as with response and error. */
+  requestId: z.string(),
+  /** Monotonic per request, starting at 1 — lets a client detect gaps. */
+  step: z.number().int().positive(),
+  kind: z.enum(['tool_call', 'tool_result', 'thought']),
+  /** Tool name; absent on `thought`. */
+  tool: z.string().optional(),
+  /** LangChain tool-call id, pairing a result to its call. */
+  toolCallId: z.string().optional(),
+  /** Arguments the agent passed; present on `tool_call`. */
+  args: z.record(z.unknown()).optional(),
+  /** Human-readable rendering — summarized, never a raw result dump. */
+  summary: z.string().optional(),
+  timestamp: z.number()
 });
 
 export const AIResponseSchema = z.object({
@@ -95,6 +175,9 @@ export const ErrorResponseSchema = z.object({
 });
 
 // Type definitions
+export type NOUSCallerAuth = z.infer<typeof NOUSCallerAuthSchema>;
+export type ChatErrorEvent = z.infer<typeof ChatErrorEventSchema>;
+export type ChatProgressEvent = z.infer<typeof ChatProgressEventSchema>;
 export type ProcessChatInputRequest = z.infer<typeof ProcessChatInputRequestSchema>;
 export type GenerateResponseRequest = z.infer<typeof GenerateResponseRequestSchema>;
 export type PingRequest = z.infer<typeof PingRequestSchema>;

@@ -155,6 +155,12 @@ class NOUSSocketIOServer:
         message = payload.get("message", "")
         user_id = payload.get("userId", "")
         context = payload.get("context", {})
+        # Portal-minted correlation id (#987). Portal<->NOUS is a single socket
+        # shared by every user, so `sid` cannot identify the asker — this id is
+        # the only thing that lets Portal route the answer back to the one
+        # client that asked instead of broadcasting it to all of them.
+        # Echoed, never interpreted.
+        request_id = payload.get("requestId")
 
         print(f"Extracted from payload - message: '{message}', userId: '{user_id}', context: {context}")
 
@@ -165,7 +171,11 @@ class NOUSSocketIOServer:
             if hasattr(self, "_nous_user_input_handler"):
                 # Call the async handler - this will send the final answer via send_final_answer()
                 await self._nous_user_input_handler(
-                    user_id, context.get("environmentId", 1), message, sid
+                    user_id,
+                    context.get("environmentId", 1),
+                    message,
+                    sid,
+                    request_id,
                 )
 
                 # Return simple processing acknowledgment
@@ -179,7 +189,9 @@ class NOUSSocketIOServer:
                 }
             else:
                 # Fallback - emit mock response as event
-                await self.send_final_answer(sid, f"NOUS received: {message}")
+                await self.send_final_answer(
+                    sid, f"NOUS received: {message}", request_id
+                )
 
                 return {
                     "response": "Processing your request...",
@@ -193,7 +205,7 @@ class NOUSSocketIOServer:
             logger.error(f"Error processing chat input: {e}")
             # Send error via event
             await self.send_error_message(
-                sid, f"Error processing your request: {str(e)}"
+                sid, f"Error processing your request: {str(e)}", request_id
             )
 
             return {
@@ -385,25 +397,39 @@ class NOUSSocketIOServer:
         self._definition_generator = generator
         logger.info("Definition generator registered with Socket.IO server")
 
-    async def send_final_answer(self, client_id: str, answer: str):
-        """Send final answer to client"""
-        await self.send_to_client(
-            client_id,
-            "nous.chat/response",
-            {
-                "response": answer,
-                "timestamp": int(asyncio.get_event_loop().time() * 1000),
-            },
-        )
+    async def send_final_answer(
+        self, client_id: str, answer: str, request_id: Optional[str] = None
+    ):
+        """Send final answer to client.
+
+        `request_id` is the Portal-minted correlation id from the originating
+        request (#987). Echoing it is what lets Portal deliver this answer to
+        the one client that asked; without it Portal has to fall back to
+        broadcasting to every connected session. Optional so any caller that
+        does not have one still works.
+        """
+        payload: Dict[str, Any] = {
+            "response": answer,
+            "timestamp": int(asyncio.get_event_loop().time() * 1000),
+        }
+        if request_id:
+            payload["requestId"] = request_id
+
+        await self.send_to_client(client_id, "nous.chat/response", payload)
         logger.info(f"Sent final answer to client {client_id}")
 
-    async def send_error_message(self, client_id: str, error: str):
-        """Send error message to client"""
-        await self.send_to_client(
-            client_id,
-            "nous.chat/error",
-            {"error": error, "timestamp": int(asyncio.get_event_loop().time() * 1000)},
-        )
+    async def send_error_message(
+        self, client_id: str, error: str, request_id: Optional[str] = None
+    ):
+        """Send error message to client. See send_final_answer re: request_id."""
+        payload: Dict[str, Any] = {
+            "error": error,
+            "timestamp": int(asyncio.get_event_loop().time() * 1000),
+        }
+        if request_id:
+            payload["requestId"] = request_id
+
+        await self.send_to_client(client_id, "nous.chat/error", payload)
         logger.error(f"Sent error to client {client_id}: {error}")
 
 

@@ -1,3 +1,4 @@
+import os
 import uuid
 
 from datetime import datetime
@@ -211,6 +212,18 @@ Do your best to maintain the level of discourse at the level of a 12th grader.
 
 from langchain_groq import ChatGroq
 
+# The agent model, as a langchain init_chat_model spec ("<provider>:<model>").
+#
+# Overridable via NOUS_AGENT_MODEL so the tier can be changed without a code
+# edit — e.g. `anthropic:claude-opus-5` for harder reasoning, or a Groq model
+# to trade quality for latency.
+#
+# This previously hardcoded `anthropic:claude-3-7-sonnet-latest`, which has
+# since been retired and returns 404 not_found_error.
+DEFAULT_AGENT_MODEL = "anthropic:claude-sonnet-5"
+AGENT_MODEL = os.getenv("NOUS_AGENT_MODEL", DEFAULT_AGENT_MODEL)
+
+
 def get_llm():
     """Get the LLM instance. Called after config is loaded."""
     return ChatGroq(
@@ -248,7 +261,7 @@ class NOUSAgent:
         # Compile the workflow and store it as an instance variable
         self.app = create_react_agent(
             # llm,
-            "anthropic:claude-3-7-sonnet-latest",
+            AGENT_MODEL,
             tools=t['tools'],
             prompt=prompt,
         )
@@ -309,8 +322,16 @@ class NOUSAgent:
 
         if final_state:
             console.print("Final State:", final_state["messages"][-1].content)
-            # Extract the final answer from the state
-            final_answer = final_state["messages"][-1].content
+            # Extract the final answer from the state.
+            #
+            # `.text` rather than `.content`: on Anthropic (and any provider
+            # using content blocks) `.content` is a LIST of block dicts, e.g.
+            # [{'type': 'text', 'text': ...}], not a string. Sending that over
+            # the wire reaches the frontend as an array and react-markdown
+            # rejects it ("Unexpected value [object Object] for children prop").
+            # `.text` concatenates the text blocks and passes plain-string
+            # content through unchanged, so it is correct for both providers.
+            final_answer = final_state["messages"][-1].text
             return final_answer
         else:
             return "Agent did not produce a final answer."

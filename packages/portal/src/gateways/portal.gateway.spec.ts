@@ -69,6 +69,12 @@ describe("PortalGateway", () => {
 
     nousClient = {
       setPortalGateway: jest.fn(),
+      registerPendingRequest: jest.fn(),
+      processChatInput: jest.fn().mockResolvedValue({
+        success: true,
+        message: "received",
+        timestamp: 1,
+      }),
     };
 
     prismClient = {
@@ -301,6 +307,210 @@ describe("PortalGateway", () => {
     expect(client.leave).toHaveBeenCalledWith("env:12");
     expect((gateway as any).connectedClients.has(client.id)).toBe(false);
     expect((gateway as any).socketTokens.has("old-socket-token")).toBe(false);
+  });
+
+  // -------------------------------------------------------------------------
+  // On-behalf-of credential retention (#987)
+  // -------------------------------------------------------------------------
+
+  // A three-segment string, matching the shape of the enriched access token
+  // viewfinder actually presents.
+  const REAL_JWT = "eyJhbGciOiJIUzI1NiJ9.eyJ1c2VySWQiOiI3In0.c2lnbmF0dXJl";
+
+  it("retains the session JWT so it can be forwarded on-behalf-of", async () => {
+    const client = createClient("socket-jwt-store");
+
+    const response = await gateway.handleAuth(
+      client as any,
+      createMessage({ jwt: REAL_JWT }, "auth-jwt-store", "auth"),
+    );
+
+    expect(response.success).toBe(true);
+    expect((gateway as any).connectedClients.get(client.id).jwt).toBe(REAL_JWT);
+  });
+
+  it("never returns the retained JWT in the auth ack", async () => {
+    const client = createClient("socket-jwt-leak");
+
+    const response = await gateway.handleAuth(
+      client as any,
+      createMessage({ jwt: REAL_JWT }, "auth-jwt-leak", "auth"),
+    );
+
+    expect(JSON.stringify(response.data)).not.toContain(REAL_JWT);
+  });
+
+  it("does not retain a credential for guest sessions", async () => {
+    const client = createClient("socket-jwt-guest");
+    (shutterClient.validateToken as jest.Mock).mockResolvedValueOnce({
+      valid: true,
+      user: { userId: "guest", guest: true },
+    });
+
+    await gateway.handleAuth(
+      client as any,
+      createMessage({ jwt: REAL_JWT }, "auth-jwt-guest", "auth"),
+    );
+
+    const stored = (gateway as any).connectedClients.get(client.id);
+    expect(stored.isGuest).toBe(true);
+    expect(stored.jwt).toBeUndefined();
+  });
+
+  // An srt_ machine token validates to a principal with no visibleCollections,
+  // so forwarding it would make every downstream read silently return empty.
+  // WS auth still succeeds (scope is re-resolved server-side); only the
+  // forwardable credential is withheld.
+  it("does not retain an srt_ machine token", async () => {
+    const client = createClient("socket-jwt-srt");
+
+    const response = await gateway.handleAuth(
+      client as any,
+      createMessage({ jwt: "srt_abc.def.ghi" }, "auth-jwt-srt", "auth"),
+    );
+
+    expect(response.success).toBe(true);
+    expect((gateway as any).connectedClients.get(client.id).jwt).toBeUndefined();
+  });
+
+  it("does not retain a malformed non-JWT credential", async () => {
+    const client = createClient("socket-jwt-malformed");
+
+    const response = await gateway.handleAuth(
+      client as any,
+      createMessage({ jwt: "not-a-jwt" }, "auth-jwt-malformed", "auth"),
+    );
+
+    expect(response.success).toBe(true);
+    expect((gateway as any).connectedClients.get(client.id).jwt).toBeUndefined();
+  });
+
+  // Access tokens live 15 minutes and viewfinder re-auths the same socket after
+  // a refresh. If the stored token were not replaced, NOUS would be handed an
+  // expired credential with no error to explain it.
+  it("overwrites the retained JWT on re-auth", async () => {
+    const client = createClient("socket-jwt-reauth");
+    const refreshedJwt = "eyJhbGciOiJIUzI1NiJ9.eyJ1c2VySWQiOiI3In0.cmVmcmVzaGVk";
+
+    await gateway.handleAuth(
+      client as any,
+      createMessage({ jwt: REAL_JWT }, "auth-jwt-reauth-1", "auth"),
+    );
+    expect((gateway as any).connectedClients.get(client.id).jwt).toBe(REAL_JWT);
+
+    await gateway.handleAuth(
+      client as any,
+      createMessage({ jwt: refreshedJwt }, "auth-jwt-reauth-2", "auth"),
+    );
+
+    expect((gateway as any).connectedClients.get(client.id).jwt).toBe(
+      refreshedJwt,
+    );
+  });
+
+  it("clears the retained JWT when the client disconnects", async () => {
+    const client = createClient("socket-jwt-disconnect");
+
+    await gateway.handleAuth(
+      client as any,
+      createMessage({ jwt: REAL_JWT }, "auth-jwt-disconnect", "auth"),
+    );
+    expect((gateway as any).connectedClients.get(client.id).jwt).toBe(REAL_JWT);
+
+    (gateway as any).cleanupClientState(client);
+
+    expect((gateway as any).connectedClients.has(client.id)).toBe(false);
+  });
+
+  // -------------------------------------------------------------------------
+  // Chat input forwards the credential and a correlation id (#987)
+  // -------------------------------------------------------------------------
+
+  it("forwards the caller credential and a correlation id to NOUS", async () => {
+    const client = createClient("socket-chat-ok");
+    setConnectedClient(client, { jwt: REAL_JWT, environmentId: "12" });
+
+    const response = await gateway.handleChatUserInput(
+      client as any,
+      createMessage(
+        { message: "what is a physical object?" },
+        "chat-ok",
+        "chat/user-input",
+      ),
+    );
+
+    expect(response.success).toBe(true);
+
+    const sent = (nousClient.processChatInput as jest.Mock).mock.calls[0][0];
+    expect(sent.auth).toEqual({ jwt: REAL_JWT });
+    expect(sent.userId).toBe("7");
+    expect(sent.requestId).toEqual(expect.any(String));
+    expect(sent.requestId.length).toBeGreaterThan(0);
+  });
+
+  it("registers the pending request before sending, so a fast reply can route", async () => {
+    const client = createClient("socket-chat-register");
+    setConnectedClient(client, { jwt: REAL_JWT });
+
+    let registeredWhenSent: unknown;
+    (nousClient.processChatInput as jest.Mock).mockImplementationOnce(
+      async (options: any) => {
+        registeredWhenSent = (
+          nousClient.registerPendingRequest as jest.Mock
+        ).mock.calls.find((call) => call[0] === options.requestId);
+        return { success: true, message: "ok", timestamp: 1 };
+      },
+    );
+
+    await gateway.handleChatUserInput(
+      client as any,
+      createMessage({ message: "hi" }, "chat-register", "chat/user-input"),
+    );
+
+    expect(registeredWhenSent).toBeDefined();
+    expect(registeredWhenSent).toEqual([expect.any(String), client.id]);
+  });
+
+  it("returns the correlation id in the ack", async () => {
+    const client = createClient("socket-chat-ack");
+    setConnectedClient(client, { jwt: REAL_JWT });
+
+    const response = await gateway.handleChatUserInput(
+      client as any,
+      createMessage({ message: "hi" }, "chat-ack", "chat/user-input"),
+    );
+
+    const sent = (nousClient.processChatInput as jest.Mock).mock.calls[0][0];
+    expect((response.data as any).requestId).toBe(sent.requestId);
+  });
+
+  // A session with no forwardable credential (guest, or a machine token) must
+  // fail loudly. Calling anyway would answer in the wrong scope, or — for a
+  // claim-less principal — silently read nothing at all.
+  it("refuses chat when the session has no forwardable credential", async () => {
+    const client = createClient("socket-chat-nojwt");
+    setConnectedClient(client, { jwt: undefined });
+
+    const response = await gateway.handleChatUserInput(
+      client as any,
+      createMessage({ message: "hi" }, "chat-nojwt", "chat/user-input"),
+    );
+
+    expect(response.success).toBe(false);
+    expect(nousClient.processChatInput).not.toHaveBeenCalled();
+  });
+
+  it("refuses chat for guest sessions", async () => {
+    const client = createClient("socket-chat-guest");
+    setConnectedClient(client, { isGuest: true, jwt: undefined });
+
+    const response = await gateway.handleChatUserInput(
+      client as any,
+      createMessage({ message: "hi" }, "chat-guest", "chat/user-input"),
+    );
+
+    expect(response.success).toBe(false);
+    expect(nousClient.processChatInput).not.toHaveBeenCalled();
   });
 
   it("injects resolved visible collections into execute-query requests", async () => {

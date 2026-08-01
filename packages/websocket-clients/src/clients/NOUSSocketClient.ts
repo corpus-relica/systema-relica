@@ -7,7 +7,6 @@ import {
   ProcessChatInputRequest,
   GenerateResponseRequest,
   PingRequest,
-  ChatResponse,
   AIResponse,
   PongResponse,
   ChatReceiptAcknowledgment,
@@ -32,7 +31,6 @@ export class NOUSSocketClient extends BaseWebSocketClient {
     });
 
     this.socket.on(NOUSEvents.AI_RESPONSE, (payload) => {
-      console.log("DADASDSADADSADSADS");
       this.emitToHandlers(NOUSEvents.AI_RESPONSE, payload);
     });
 
@@ -50,29 +48,22 @@ export class NOUSSocketClient extends BaseWebSocketClient {
   // =====================================================
 
   /**
-   * Process chat input and return receipt acknowledgment
-   * The actual AI response will come via the nous.chat/response event
-   * @param message User message
-   * @param userId User identifier
-   * @param context Optional context including environmentId
-   * @returns Promise<ChatReceiptAcknowledgment>
+   * Process chat input and return receipt acknowledgment.
+   * The actual AI response arrives later via the nous.chat/response event —
+   * correlate it back to this call using `requestId`.
+   *
+   * @param options.message   User message
+   * @param options.userId    User identifier
+   * @param options.context   Optional context including environmentId
+   * @param options.auth      The caller's credential, so NOUS acts on-behalf-of
+   *                          them rather than as a shared identity (ADR-026)
+   * @param options.requestId Correlation id, echoed on the response so the
+   *                          reply can be routed to the client that asked
    */
   async processChatInput(
-    message: string,
-    userId: string,
-    context?: {
-      environmentId?: string;
-      timestamp?: number;
-      metadata?: Record<string, unknown>;
-    }
+    options: ProcessChatInputRequest
   ): Promise<ChatReceiptAcknowledgment> {
-    const payload: ProcessChatInputRequest = {
-      message,
-      userId,
-      context,
-    };
-
-    return this.sendRequestMessage(NOUSActions.CHAT_PROCESS_INPUT, payload);
+    return this.sendRequestMessage(NOUSActions.CHAT_PROCESS_INPUT, options);
   }
 
   /**

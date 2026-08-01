@@ -20,6 +20,8 @@ export const PortalSystemEvents = {
   // NOUS Events
   NOUS_CHAT_RESPONSE: "system:nousChatResponse",
   NOUS_CHAT_ERROR: "system:nousChatError",
+  /** Declared by #987, forwarded by #989. See NOUSChatProgressEventSchema. */
+  NOUS_CHAT_PROGRESS: "system:nousChatProgress",
   NOUS_AI_RESPONSE: "system:nousAiResponse",
   NOUS_AI_ERROR: "system:nousAiError",
   NOUS_CONNECTION_STATUS: "system:nousConnectionStatus",
@@ -82,6 +84,7 @@ export const UpdateCategoryDescendantsCacheEventSchema = z.object({
 // NOUS Event Schemas
 export const NOUSChatResponseEventSchema = z.object({
   response: z.string(),
+  requestId: z.string().optional(),
   metadata: z.object({
     user_id: z.string().optional(),
     processed_at: z.number(),
@@ -92,8 +95,24 @@ export const NOUSChatResponseEventSchema = z.object({
 
 export const NOUSChatErrorEventSchema = z.object({
   error: z.string(),
+  requestId: z.string().optional(),
   timestamp: z.number().optional(),
   details: z.record(z.unknown()).optional(),
+});
+
+/**
+ * Portal's forward of a NOUS agent progress step. Declared by #987, forwarded
+ * by #989 — mirrors `ChatProgressEventSchema` in `services/nous.ts`.
+ */
+export const NOUSChatProgressEventSchema = z.object({
+  requestId: z.string(),
+  step: z.number().int().positive(),
+  kind: z.enum(["tool_call", "tool_result", "thought"]),
+  tool: z.string().optional(),
+  toolCallId: z.string().optional(),
+  args: z.record(z.unknown()).optional(),
+  summary: z.string().optional(),
+  timestamp: z.number(),
 });
 
 export const NOUSAIResponseEventSchema = z.object({
@@ -132,6 +151,9 @@ export type UpdateCategoryDescendantsCacheEvent = z.infer<
 >;
 export type NOUSChatResponseEvent = z.infer<typeof NOUSChatResponseEventSchema>;
 export type NOUSChatErrorEvent = z.infer<typeof NOUSChatErrorEventSchema>;
+export type NOUSChatProgressEvent = z.infer<
+  typeof NOUSChatProgressEventSchema
+>;
 export type NOUSAIResponseEvent = z.infer<typeof NOUSAIResponseEventSchema>;
 export type NOUSAIErrorEvent = z.infer<typeof NOUSAIErrorEventSchema>;
 export type NOUSConnectionStatusEvent = z.infer<
