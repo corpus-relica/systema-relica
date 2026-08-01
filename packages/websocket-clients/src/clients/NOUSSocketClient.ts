@@ -122,8 +122,16 @@ export class NOUSSocketClient extends BaseWebSocketClient {
    * @param newKindName Name of the new concept to define
    * @returns Promise<any>
    */
-  async conjureDefinition(supertypeUID: number, newKindName: string): Promise<any> {
-    const payload = { supertypeUID, newKindName };
+  async conjureDefinition(
+    supertypeUID: number,
+    newKindName: string,
+    jwt?: string,
+  ): Promise<any> {
+    const payload = {
+      supertypeUID,
+      newKindName,
+      ...(jwt ? { auth: { jwt } } : {}),
+    };
 
     return this.sendRequestMessage(NOUSActions.CONJURE_DEFINITION, payload);
   }

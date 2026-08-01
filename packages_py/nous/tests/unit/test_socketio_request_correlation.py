@@ -90,8 +90,9 @@ class TestRequestIdThreading:
             "sid-1",
         )
 
+        # Trailing None is the caller credential (#988) — absent here.
         handler.assert_awaited_once_with(
-            "7", 12, "what is a physical object?", "sid-1", "req-abc"
+            "7", 12, "what is a physical object?", "sid-1", "req-abc", None
         )
 
     async def test_missing_request_id_threads_none(self, server):
@@ -102,7 +103,7 @@ class TestRequestIdThreading:
             {"message": "hi", "userId": "7"}, "sid-1"
         )
 
-        handler.assert_awaited_once_with("7", 1, "hi", "sid-1", None)
+        handler.assert_awaited_once_with("7", 1, "hi", "sid-1", None, None)
 
     async def test_two_requests_on_one_sid_keep_their_own_ids(self, server):
         # The reason a sid -> requestId map would NOT work: Portal is one

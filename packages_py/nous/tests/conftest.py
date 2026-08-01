@@ -24,6 +24,21 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 
+def pytest_configure(config):
+    """Register markers here rather than in pytest.ini.
+
+    pytest.ini uses a `[tool:pytest]` header — the setup.cfg form — so pytest
+    finds the file and parses NONE of its options. Its `markers` list is
+    therefore inert, as are `asyncio_mode = auto` and `--cov-fail-under=80`.
+    Correcting the header is a real change (it would switch on an 80% coverage
+    gate), so it is deliberately left alone; this hook registers what the
+    current suite actually needs.
+    """
+    config.addinivalue_line(
+        "markers", "smoke: hits the live dev platform; skipped without credentials"
+    )
+
+
 @pytest.fixture(scope="session")
 def event_loop():
     """Create an instance of the default event loop for the test session."""
@@ -127,50 +142,6 @@ def mock_aperture_client():
     }
     mock.listEnvironments.return_value = [
         {'id': 1, 'name': 'test_env', 'user_id': 123}
-    ]
-    
-    return mock
-
-
-@pytest.fixture
-def mock_archivist_client():
-    """Mock the ArchivistClient for testing."""
-    mock = AsyncMock()
-    
-    # Configure default return values
-    mock.connect.return_value = True
-    mock.getKinds.return_value = [
-        {'id': 1, 'name': 'test_kind', 'description': 'Test kind'}
-    ]
-    
-    return mock
-
-
-@pytest.fixture
-def mock_clarity_client():
-    """Mock the ClarityClient for testing."""
-    mock = AsyncMock()
-    
-    # Configure default return values
-    mock.connect.return_value = True
-    mock.process_query.return_value = {
-        'result': 'test_response',
-        'confidence': 0.95
-    }
-    
-    return mock
-
-
-@pytest.fixture
-def mock_semantic_model():
-    """Mock the SemanticModel for testing."""
-    mock = MagicMock()
-    
-    # Configure default attributes and methods
-    mock.selected_entity = 'test_entity_123'
-    mock.addFacts = AsyncMock()
-    mock.getFacts.return_value = [
-        {'id': 1, 'type': 'test_fact', 'data': 'test_data'}
     ]
     
     return mock

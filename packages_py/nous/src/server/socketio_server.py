@@ -161,6 +161,12 @@ class NOUSSocketIOServer:
         # client that asked instead of broadcasting it to all of them.
         # Echoed, never interpreted.
         request_id = payload.get("requestId")
+        # The caller's own credential (#987 put it on the wire, #988 consumes
+        # it). NOUS acts strictly on behalf of the asking user: this JWT is
+        # what Portal re-resolves collection scope from, so without it every
+        # downstream read returns empty under default-deny rather than failing.
+        # Never logged — it is a live user credential.
+        jwt = (payload.get("auth") or {}).get("jwt")
 
         print(f"Extracted from payload - message: '{message}', userId: '{user_id}', context: {context}")
 
@@ -176,6 +182,7 @@ class NOUSSocketIOServer:
                     message,
                     sid,
                     request_id,
+                    jwt,
                 )
 
                 # Return simple processing acknowledgment
@@ -322,6 +329,10 @@ class NOUSSocketIOServer:
         """Handle definition generation requests"""
         supertype_uid = payload.get("supertypeUID")
         new_kind_name = payload.get("newKindName")
+        # The caller's credential (#988). Definition generation reads the
+        # supertype's hierarchy through Portal, which needs an identity to read
+        # as — the read is collection-scoped like every other.
+        jwt = (payload.get("auth") or {}).get("jwt")
 
         if not supertype_uid or not new_kind_name:
             raise ValueError("Both supertypeUID and newKindName are required")
@@ -331,7 +342,9 @@ class NOUSSocketIOServer:
         try:
             # Use the definition generation handler if available
             if hasattr(self, "_definition_generator"):
-                definition = await self._definition_generator(supertype_uid, new_kind_name)
+                definition = await self._definition_generator(
+                    supertype_uid, new_kind_name, jwt
+                )
                 
                 return {
                     "definition": definition,

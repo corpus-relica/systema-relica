@@ -9,7 +9,9 @@ import os
 import logging
 from typing import Dict, Any, List, Optional
 import openai
-from ..clients.archivist import archivist_client
+
+from ..tools import ToolContext, build_registry
+from ..transport import PortalRestClient
 
 logger = logging.getLogger(__name__)
 
@@ -17,7 +19,7 @@ logger = logging.getLogger(__name__)
 class DefinitionGenerator:
     """Service for generating semantic definitions"""
 
-    def __init__(self):
+    def __init__(self, rest: PortalRestClient = None):
         # Initialize OpenAI client
         api_key = os.getenv('OPENAI_API_KEY')
         if not api_key:
@@ -25,18 +27,24 @@ class DefinitionGenerator:
             self.openai_client = None
         else:
             self.openai_client = openai.AsyncOpenAI(api_key=api_key)
-        
-        # Use the singleton Archivist client that gets connected in main.py
-        self.archivist_client = archivist_client
 
-    async def generate_definition(self, supertype_uid: int, new_kind_name: str) -> str:
+        # Reads go through Portal on the caller's credential (#988, ADR-026)
+        # rather than straight at an unauthenticated Archivist.
+        self.rest = rest or PortalRestClient()
+        self.tools = build_registry()
+
+    async def generate_definition(
+        self, supertype_uid: int, new_kind_name: str, jwt: str = None
+    ) -> str:
         """
         Generate a definition for a new concept based on its supertype hierarchy.
-        
+
         Args:
             supertype_uid: UID of the supertype concept
             new_kind_name: Name of the new concept to define
-            
+            jwt: the requesting user's credential; the hierarchy read is
+                collection-scoped like every other read
+
         Returns:
             Generated definition string
         """
@@ -45,11 +53,9 @@ class DefinitionGenerator:
             return f"A {new_kind_name} is a specialized type of concept that has specific characteristics and properties."
 
         try:
-            print("!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!")
-            # Get specialization hierarchy from Archivist
-            hierarchy = await self._get_specialization_hierarchy(supertype_uid)
-            print("!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!")
-            
+            # Get specialization hierarchy through Portal, as the caller
+            hierarchy = await self._get_specialization_hierarchy(supertype_uid, jwt)
+
             # Build context string from hierarchy
             hierarchy_context = self._build_hierarchy_context(hierarchy)
             
@@ -64,41 +70,34 @@ class DefinitionGenerator:
             # Return a fallback definition
             return f"A {new_kind_name} is a specialized type that requires further definition."
 
-    async def _get_specialization_hierarchy(self, supertype_uid: int) -> Dict[str, Any]:
-        """Get specialization hierarchy from Archivist"""
+    async def _get_specialization_hierarchy(
+        self, supertype_uid: int, jwt: str = None
+    ) -> Dict[str, Any]:
+        """Get the supertype's specialization hierarchy, through Portal."""
         try:
             logger.info(f"Fetching specialization hierarchy for UID: {supertype_uid}")
-            
-            # Call Archivist to get real hierarchy data
-            hierarchy_response = await self.archivist_client.get_specialization_hierarchy(supertype_uid)
-            
+
+            ctx = ToolContext(rest=self.rest, jwt=jwt)
+            hierarchy_response = await self.tools.invoke(
+                "get_specialization_hierarchy", ctx, {"uid": supertype_uid}
+            )
+
             if not hierarchy_response or not hierarchy_response.get("facts"):
-                logger.warning("No hierarchy facts returned from Archivist")
+                logger.warning("No hierarchy facts returned for UID %s", supertype_uid)
                 return {"facts": []}
 
-            print("----------------------------------------------------------------")
             logger.info(f"Retrieved {len(hierarchy_response['facts'])} hierarchy facts")
-            print("----------------------------------------------------------------")
             return hierarchy_response
-            
+
         except Exception as e:
-            logger.error(f"Error fetching hierarchy from Archivist: {e}")
-            # Return fallback mock data if Archivist is unavailable
-            logger.info("Using fallback mock hierarchy data")
-            return {
-                "facts": [
-                    {
-                        "lh_object_name": "physical object",
-                        "rh_object_name": "thing", 
-                        "partial_definition": "a thing that has physical presence and occupies space"
-                    },
-                    {
-                        "lh_object_name": "concept",
-                        "rh_object_name": "thing",
-                        "partial_definition": "an abstract idea or mental construct"
-                    }
-                ]
-            }
+            # Deliberately NOT falling back to invented hierarchy facts. The
+            # previous fallback fed the model a fictional taxonomy, so a failed
+            # read produced a confident definition grounded in nothing — the
+            # same "broken reads look like success" failure this work exists to
+            # remove. An empty hierarchy degrades to the honest fallback
+            # definition instead.
+            logger.error(f"Error fetching hierarchy through Portal: {e}")
+            return {"facts": []}
 
     def _build_hierarchy_context(self, hierarchy: Dict[str, Any]) -> str:
         """Build context string from hierarchy facts"""

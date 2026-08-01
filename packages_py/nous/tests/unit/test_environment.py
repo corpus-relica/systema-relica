@@ -1,0 +1,325 @@
+"""Environment awareness (#988).
+
+The acceptance criterion is "loading a cone in Viewfinder produces a
+corresponding SUMMARIZED EnvironmentDiff" — so the tests that matter are the
+ones proving a 312-fact cone renders as a phrase rather than 312 rows, and that
+a dropped event heals on the next turn instead of leaving the picture quietly
+wrong.
+"""
+
+import pytest
+from unittest.mock import AsyncMock, MagicMock
+
+from src.environment import EnvironmentTracker, characterize
+from src.environment.tracker import (
+    LOADED_FACTS,
+    UNLOADED_FACTS,
+    SELECTED_ENTITY,
+    SELECTED_NONE,
+    SELECTED_FACT,
+    DESELECTED_FACT,
+)
+
+
+def cone_facts(n, rh_name="physical object", start=1):
+    """A subtypes cone, as Aperture would deliver it."""
+    return [
+        {
+            "fact_uid": start + i,
+            "lh_object_uid": 900000 + i,
+            "lh_object_name": f"kind {i}",
+            "rel_type_uid": 1146,
+            "rel_type_name": "is a specialization of",
+            "rh_object_uid": 730044,
+            "rh_object_name": rh_name,
+        }
+        for i in range(n)
+    ]
+
+
+def wrapped(body):
+    """Portal forwards environment events as {payload: {...}}."""
+    return {"payload": body}
+
+
+@pytest.fixture
+def tracker():
+    return EnvironmentTracker(environment_id="12")
+
+
+class TestCharacterize:
+    def test_a_cone_is_named_by_its_target(self):
+        assert characterize(cone_facts(312)) == "subtypes of 'physical object'"
+
+    def test_a_classification_set_is_named(self):
+        facts = [
+            {
+                "fact_uid": i,
+                "rel_type_uid": 1225,
+                "rel_type_name": "is classified as a",
+                "rh_object_name": "city",
+            }
+            for i in range(20)
+        ]
+        assert characterize(facts) == "instances of 'city'"
+
+    def test_a_cone_spanning_many_parents_is_still_named(self):
+        # A real cone is `child > 1146 > its own parent` all the way down, so
+        # no single target dominates. Naming only the relation used to leave a
+        # dangling "subtypes of" — which is what a live cone load produced.
+        facts = [
+            {
+                "fact_uid": i,
+                "rel_type_uid": 1146,
+                "rel_type_name": "is a specialization of",
+                "rh_object_name": f"parent {i}",
+            }
+            for i in range(8)
+        ]
+        assert characterize(facts) == "a subtype hierarchy"
+
+    def test_a_mixed_batch_has_no_shape(self):
+        # Describing a mixed batch by its plurality would mislead more than
+        # saying nothing. None, not a count — the caller already knows the
+        # count, and "+34 facts (34 facts)" is worse than "+34 facts".
+        facts = [
+            {"fact_uid": i, "rel_type_uid": 1146 + (i % 7), "rh_object_name": f"x{i}"}
+            for i in range(14)
+        ]
+        assert characterize(facts) is None
+
+    def test_empty_batch(self):
+        assert characterize([]) is None
+
+    def test_facts_without_relations_have_no_shape(self):
+        assert characterize([{"fact_uid": 1}, {"fact_uid": 2}]) is None
+
+
+@pytest.mark.asyncio
+class TestEventTracking:
+    async def test_a_cone_load_summarizes_rather_than_enumerates(self, tracker):
+        start = tracker.checkpoint()
+        await tracker._on_loaded(wrapped({"facts": cone_facts(312)}))
+
+        diff = tracker.diff_since(start)
+
+        assert diff.facts_loaded == 312
+        assert diff.summary() == (
+            "+312 facts (subtypes of 'physical object'). "
+            "312 facts loaded in total."
+        )
+        # The whole point: the facts themselves are not carried.
+        assert not hasattr(diff, "facts")
+
+    async def test_unwrapped_payloads_are_tolerated(self, tracker):
+        await tracker._on_loaded({"facts": cone_facts(3)})
+        assert len(tracker.fact_uids) == 3
+
+    async def test_unload_removes_facts(self, tracker):
+        await tracker._on_loaded(wrapped({"facts": cone_facts(5)}))
+        start = tracker.checkpoint()
+
+        await tracker._on_unloaded(wrapped({"factUids": [1, 2, 3]}))
+
+        diff = tracker.diff_since(start)
+        assert diff.facts_unloaded == 3
+        assert tracker.fact_uids == {4, 5}
+        assert diff.total_facts == 2
+
+    async def test_selection_is_tracked(self, tracker):
+        start = tracker.checkpoint()
+        await tracker._on_entity_selected(wrapped({"entityUid": 730044}))
+
+        diff = tracker.diff_since(start)
+        assert diff.selected_entity == 730044
+        assert tracker.selected_entity_uid == 730044
+        assert "selected entity 730044" in diff.summary()
+
+    async def test_deselection_supersedes_selection(self, tracker):
+        start = tracker.checkpoint()
+        await tracker._on_entity_selected(wrapped({"entityUid": 730044}))
+        await tracker._on_entity_deselected(wrapped({}))
+
+        diff = tracker.diff_since(start)
+        assert diff.selected_entity is None
+        assert diff.deselected_entity
+        assert "cleared entity selection" in diff.summary()
+
+    async def test_fact_selection_is_tracked(self, tracker):
+        start = tracker.checkpoint()
+        await tracker._on_fact_selected(wrapped({"factUid": 5001}))
+
+        assert tracker.diff_since(start).selected_fact == 5001
+
+    async def test_repeated_loads_accumulate_distinct_descriptions(self, tracker):
+        start = tracker.checkpoint()
+        await tracker._on_loaded(wrapped({"facts": cone_facts(10, "physical object")}))
+        await tracker._on_loaded(
+            wrapped({"facts": cone_facts(4, "occurrence", start=100)})
+        )
+
+        diff = tracker.diff_since(start)
+        assert diff.facts_loaded == 14
+        assert diff.load_descriptions == [
+            "subtypes of 'physical object'",
+            "subtypes of 'occurrence'",
+        ]
+
+    async def test_checkpoints_scope_the_diff(self, tracker):
+        await tracker._on_loaded(wrapped({"facts": cone_facts(5)}))
+        marker = tracker.checkpoint()
+        await tracker._on_loaded(wrapped({"facts": cone_facts(3, start=50)}))
+
+        # Only what happened after the marker.
+        assert tracker.diff_since(marker).facts_loaded == 3
+        assert tracker.diff_since(0).facts_loaded == 8
+
+    async def test_no_changes_reads_as_such(self, tracker):
+        diff = tracker.diff_since(tracker.checkpoint())
+        assert diff.empty
+        assert diff.summary() == "No changes to the environment."
+
+
+@pytest.mark.asyncio
+class TestSubscription:
+    async def test_every_forwarded_event_is_subscribed(self, tracker):
+        session = MagicMock()
+        session.on = MagicMock()
+
+        tracker.subscribe(session)
+
+        subscribed = {call.args[0] for call in session.on.call_args_list}
+        for event in (
+            LOADED_FACTS, UNLOADED_FACTS, SELECTED_ENTITY,
+            SELECTED_NONE, SELECTED_FACT, DESELECTED_FACT,
+            "entity:renamed", "fact:updated",
+        ):
+            assert event in subscribed
+
+
+@pytest.mark.asyncio
+class TestReconcile:
+    async def test_a_missed_load_heals(self, tracker):
+        # The reason reconcile exists: an event dropped during a reconnect
+        # would otherwise leave the picture wrong forever, with no signal.
+        rest = MagicMock()
+        rest.get = AsyncMock(
+            return_value={"environment": {"id": 12, "facts": cone_facts(5)}}
+        )
+
+        drifted = await tracker.reconcile(rest, "jwt")
+
+        assert drifted
+        assert tracker.fact_uids == {1, 2, 3, 4, 5}
+
+    async def test_what_reconcile_healed_shows_up_in_the_diff(self, tracker):
+        # Found live: reconcile fixed the fact set but reported "No changes",
+        # so the correction was invisible — the quietly-wrong failure that
+        # reconciling is supposed to prevent. It also matters when the event
+        # stream is down, since reconcile is then the ONLY thing that notices.
+        start = tracker.checkpoint()
+        rest = MagicMock()
+        rest.get = AsyncMock(
+            return_value={"environment": {"id": 12, "facts": cone_facts(13)}}
+        )
+
+        await tracker.reconcile(rest, "jwt")
+
+        diff = tracker.diff_since(start)
+        assert not diff.empty
+        assert diff.facts_loaded == 13
+        assert diff.total_facts == 13
+        # Characterized, not merely counted — a healed cone still reads as one.
+        assert "+13 facts (subtypes of 'physical object')" in diff.summary()
+
+    async def test_reconcile_reports_removals_too(self, tracker):
+        await tracker._on_loaded(wrapped({"facts": cone_facts(10)}))
+        start = tracker.checkpoint()
+
+        rest = MagicMock()
+        rest.get = AsyncMock(
+            return_value={"environment": {"id": 12, "facts": cone_facts(3)}}
+        )
+        await tracker.reconcile(rest, "jwt")
+
+        diff = tracker.diff_since(start)
+        assert diff.facts_unloaded == 7
+
+    async def test_a_clean_reconcile_records_nothing(self, tracker):
+        # No drift must not manufacture a change; otherwise every turn would
+        # report activity that never happened.
+        await tracker._on_loaded(wrapped({"facts": cone_facts(5)}))
+        start = tracker.checkpoint()
+
+        rest = MagicMock()
+        rest.get = AsyncMock(
+            return_value={"environment": {"id": 12, "facts": cone_facts(5)}}
+        )
+        await tracker.reconcile(rest, "jwt")
+
+        assert tracker.diff_since(start).empty
+
+    async def test_events_and_reconcile_do_not_double_count(self, tracker):
+        # The stream delivered them, so reconcile finds no drift and adds
+        # nothing on top.
+        start = tracker.checkpoint()
+        await tracker._on_loaded(wrapped({"facts": cone_facts(5)}))
+
+        rest = MagicMock()
+        rest.get = AsyncMock(
+            return_value={"environment": {"id": 12, "facts": cone_facts(5)}}
+        )
+        await tracker.reconcile(rest, "jwt")
+
+        assert tracker.diff_since(start).facts_loaded == 5
+
+    async def test_agreement_reports_no_drift(self, tracker):
+        await tracker._on_loaded(wrapped({"facts": cone_facts(5)}))
+        rest = MagicMock()
+        rest.get = AsyncMock(
+            return_value={"environment": {"id": 12, "facts": cone_facts(5)}}
+        )
+
+        assert not await tracker.reconcile(rest, "jwt")
+
+    async def test_stale_local_facts_are_dropped(self, tracker):
+        await tracker._on_loaded(wrapped({"facts": cone_facts(10)}))
+        rest = MagicMock()
+        rest.get = AsyncMock(
+            return_value={"environment": {"id": 12, "facts": cone_facts(2)}}
+        )
+
+        assert await tracker.reconcile(rest, "jwt")
+        assert tracker.fact_uids == {1, 2}
+
+    async def test_unwrapped_environment_body_is_tolerated(self, tracker):
+        # Portal returns the service result directly on this route rather than
+        # under an `environment` key.
+        rest = MagicMock()
+        rest.get = AsyncMock(
+            return_value={"id": 12, "facts": cone_facts(3), "selected_entity_id": 999}
+        )
+
+        await tracker.reconcile(rest, "jwt")
+
+        assert tracker.fact_uids == {1, 2, 3}
+        assert tracker.selected_entity_uid == 999
+
+    async def test_reconcile_carries_the_caller_credential(self, tracker):
+        rest = MagicMock()
+        rest.get = AsyncMock(return_value={"facts": []})
+
+        await tracker.reconcile(rest, "jwt-abc")
+
+        assert rest.get.call_args.args == ("/environment/retrieve", "jwt-abc")
+
+
+@pytest.mark.asyncio
+class TestChangeLogBounds:
+    async def test_the_change_log_does_not_grow_without_bound(self, tracker):
+        from src.environment.tracker import MAX_CHANGES
+
+        for _ in range(MAX_CHANGES + 50):
+            await tracker._on_fact_updated(wrapped({}))
+
+        assert len(tracker._changes) == MAX_CHANGES

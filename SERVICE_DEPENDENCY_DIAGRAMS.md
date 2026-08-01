@@ -67,7 +67,7 @@ Direct Database Access:
 
 Indirect Database Access (via Archivist):
 - Clarity → Archivist → PostgreSQL (semantic data)
-- NOUS → Archivist + Aperture → Data stores (via WebSocket clients)
+- NOUS → Portal → Archivist/Aperture → Data stores (on-behalf-of, ADR-026)
 - Prism → Multiple services → Data validation
 ```
 
@@ -85,9 +85,18 @@ Portal ←WebSocket→ NOUS
 
 Business Service Interconnections:
 Clarity ←WebSocket→ Archivist (semantic data access)
-NOUS ←WebSocket→ Archivist (knowledge graph queries)
-NOUS ←WebSocket→ Aperture (environment context)
 Prism ←WebSocket→ All Services (health checks)
+```
+
+**NOUS talks to Portal and nothing else** (ADR-026, #988). Its direct sockets to
+Archivist and Aperture were removed: those gateways have no authentication, so a
+direct client asserts its own identity and collection scope. NOUS instead
+authenticates a Portal WS session per user and calls Portal REST for reads,
+carrying the asking user's credential, with scope re-resolved server-side.
+
+```
+NOUS ←WebSocket→ Portal  (session auth, environment event stream via env:<id>)
+NOUS ──REST────→ Portal  (tool calls, Bearer <caller's JWT>)
 ```
 
 ### REST-Only Services
@@ -141,8 +150,9 @@ Shutter: REST-only authentication service
 ```
 ┌─────────────────────────────────────────────────┐
 │ NOUS (AI/ML)                                    │
-│ - Depends on: Archivist, Aperture (WebSocket)   │
-│ - No direct database access                     │
+│ - Depends on: Portal ONLY (ADR-026, #988)       │
+│ - No direct database or service access          │
+│ - Reads as the requesting user, not as itself   │
 │ - Provides: AI reasoning, semantic understanding│
 └─────────────────────────────────────────────────┘
 
@@ -172,13 +182,15 @@ Required Startup Order:
 2. Shutter (independent authentication)
 3. Archivist (data layer foundation)
 4. Aperture + Clarity (business logic, depend on Archivist)
-5. NOUS (AI layer, depends on Archivist + Aperture)
+5. NOUS (AI layer — starts BEFORE Portal, connects lazily)
 6. Prism (orchestration, validates all services)
 7. Portal (gateway, routes to all services)
 
 Critical Path Dependencies:
 - Portal cannot start without all downstream services
-- NOUS requires both Archivist and Aperture connectivity
+- NOUS depends on Portal but starts before it, so it opens no connection at
+  boot: Portal sessions are established lazily, per user, on the first request
+  carrying a credential (#988)
 - Clarity is stateless but requires Archivist for all operations
 - Prism performs health checks on all services during startup
 ```

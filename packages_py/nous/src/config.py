@@ -14,10 +14,16 @@ load_dotenv(env_path)
 NOUS_PORT = int(os.getenv('NOUS_PORT', '3006'))
 NOUS_HOST = '0.0.0.0'  # Bind to all interfaces
 
-# Service URLs for inter-service communication
-APERTURE_URL = os.getenv('APERTURE_URL', 'http://localhost:3002')
-ARCHIVIST_URL = os.getenv('ARCHIVIST_URL', 'http://localhost:3000')
-CLARITY_URL = os.getenv('CLARITY_URL', 'http://localhost:3001')
+# Portal is the ONLY service NOUS talks to (ADR-026). Archivist and Aperture
+# have no authentication at all, so identity and collection scope there are
+# whatever the payload claims — NOUS must not be the author of its own
+# authorization. Portal re-resolves scope server-side from the caller's JWT.
+PORTAL_URL = os.getenv('PORTAL_URL', 'http://localhost:2204')
+
+# APERTURE_URL / ARCHIVIST_URL / CLARITY_URL are gone (#988). NOUS no longer
+# addresses those services at all — reaching them directly means asserting its
+# own identity and collection scope, which ADR-026 rejects. Everything goes
+# through PORTAL_URL.
 
 # WebSocket configuration
 SOCKETIO_CORS_ORIGINS = '*'  # Configure based on your security needs

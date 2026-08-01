@@ -75,7 +75,16 @@ export const PingRequestSchema = z.object({
 
 export const ConjureDefinitionRequestSchema = z.object({
   supertypeUID: z.number().min(1, 'Supertype UID must be a positive number'),
-  newKindName: z.string().min(1, 'New kind name is required')
+  newKindName: z.string().min(1, 'New kind name is required'),
+  /**
+   * The caller's own credential (#988). Definition generation reads the
+   * supertype's specialization hierarchy, and once that read goes through
+   * Portal instead of straight at Archivist it needs an identity to read as.
+   *
+   * Optional in the schema, mandatory in Portal's send path — same shape as
+   * the chat request, so a pre-#988 payload still parses.
+   */
+  auth: NOUSCallerAuthSchema.optional()
 });
 
 // Response Schemas

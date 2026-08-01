@@ -1658,11 +1658,23 @@ export class PortalGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        this.requireAuth(client);
+        const clientData = this.requireAuth(client);
+
+        // Definition generation reads the supertype's hierarchy. Since #988
+        // that read goes through Portal rather than straight at Archivist, so
+        // it needs the caller's own credential — without one the read is
+        // unscoped and comes back empty rather than failing.
+        if (!clientData.jwt) {
+          throw WebSocketErrors.forbidden(
+            "Definition generation requires an authenticated user session",
+          );
+        }
+
         // Forward to NOUS for definition generation
         const result = await this.nousClient.conjureDefinition(
           payload.supertypeUID,
           payload.newKindName,
+          clientData.jwt,
         );
         return result;
       },

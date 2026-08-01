@@ -205,11 +205,13 @@ export class NousWebSocketClientService implements OnModuleInit {
   async conjureDefinition(
     supertypeUID: number,
     newKindName: string,
+    jwt?: string,
   ): Promise<any> {
     try {
       const result = await this.nousClient.conjureDefinition(
         supertypeUID,
         newKindName,
+        jwt,
       );
       return result;
     } catch (error) {

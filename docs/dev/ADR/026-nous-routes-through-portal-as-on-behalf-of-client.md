@@ -1,7 +1,9 @@
 # ADR-026: NOUS Routes Through Portal as an On-Behalf-Of Client
 
 **Date**: 2026-07-31
-**Status**: Proposed
+**Status**: Accepted — implemented by #987 (credential forwarding) and #988
+(Portal-mediated transport, curated read tool layer, legacy client removal).
+Agent rebuild is #989.
 **Context**: Reviving NOUS (#982) after ~431 commits of platform drift, into a system that gained collection-scoping default-deny while NOUS was dormant
 **Decision**: NOUS reaches the graph exclusively through Portal, authenticated as the requesting user — not directly over WebSocket to Archivist and Aperture
 

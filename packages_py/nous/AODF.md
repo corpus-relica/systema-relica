@@ -14,22 +14,46 @@
   - NOUSActions.SYSTEM_PING -> src/server/socketio_server.py:handle_ping_direct (line 214)
   - NOUSActions.CONJURE_DEFINITION -> src/server/socketio_server.py:handle_conjure_definition_direct (line 262)
   - NOUSActions.CHAT_CLEAR_HISTORY -> (handler not implemented)
-- **REST Endpoints**: WebSocket-only service (Socket.IO Python server)
-- **Dependencies**: Archivist (semantic data), Aperture (environment context), LangChain/LangGraph (AI framework)
+- **REST Endpoints**: `GET /health` only (#988). Everything else is Socket.IO.
+- **Dependencies**: **Portal, and nothing else** (ADR-026, #988). LangChain/LangGraph for the agent.
 - **Dependents**: Portal (AI interface), Frontend applications (chat/reasoning interface)
-- **Data Stores**: 
+- **Data Stores**:
   - No direct persistence (stateless reasoning)
-  - Access semantic data via Archivist WebSocket client
+  - Reads the graph through Portal, as the requesting user
   - Uses in-memory conversation context
 
+### Reads go through Portal, on the caller's credential (ADR-026, #988)
+
+NOUS no longer opens sockets to Archivist, Aperture, or Clarity2. Those gateways
+have **no authentication of any kind**, so reaching them directly would mean NOUS
+asserting its own identity and collection scope. Instead every request carries
+`auth: {jwt}` — the asking user's own credential, forwarded by Portal (#987) —
+and Portal re-resolves `visibleCollections` server-side.
+
+Practical consequences when working here:
+
+- A read with no credential is not an error, it returns **empty**. That is the
+  default-deny failure mode, and it is why `PortalSession` refuses to build a
+  session on an empty scope and why the smoke tests assert non-empty explicitly.
+- Portal starts **after** NOUS, so nothing connects at boot. Sessions are lazy.
+- Access tokens live 15 minutes; a session re-authenticates when the incoming
+  credential differs from the one it holds.
+- Tool calls go over **REST**, not the WS session — Portal's WS surface lacks
+  most reads, and its apparent substitutes (`LOAD_*`) mutate the environment.
+
 ## CODE STRUCTURE (AI Navigation)
-- **Entry Point**: src/main.py:main() (Python service bootstrap)
+- **Entry Point**: main.py:main() (Python service bootstrap)
 - **Key Controllers**: Socket.IO event handlers only
-- **Key Services**: 
-  - NOUSSocketIOServer: src/server/socketio_server.py:NOUSSocketIOServer (line 17)
-  - NOUSAgent: src/agent/nous_agent.py:NOUSAgent (line 225)
-  - SemanticModel: src/models/semantic_model.py
-  - Agent Tools: src/agent/tools.py:create_agent_tools (line 246)
+- **Key Services**:
+  - NOUSSocketIOServer: src/server/socketio_server.py:NOUSSocketIOServer
+  - PortalSessionManager / PortalSession: src/transport/portal_session.py
+  - PortalRestClient: src/transport/portal_rest.py
+  - Tool registry (12 read-only tools): src/tools/read_tools.py
+  - EnvironmentTracker + EnvironmentDiff: src/environment/
+  - DefinitionGenerator: src/services/definition_generator.py
+  - Health: src/server/health.py
+  - **Agent: absent** — deleted in #988, rebuilt in #989. Chat currently
+    answers with an explicit stub.
 - **WebSocket Handlers**: 
   - process-chat-input -> src/server/socketio_server.py:handle_process_chat_input_direct (line 224)
   - generate-response -> src/server/socketio_server.py:handle_generate_response_direct (line 251)
@@ -66,13 +90,16 @@
 
 ## ENVIRONMENT & DEPLOYMENT
 - **Port**: 3006 (configurable via NOUS_PORT)
-- **Environment Variables**: 
+- **Environment Variables**:
   - `NOUS_PORT`: Service port (default: 3006)
-  - `GROQ_API_KEY`: LLM provider API key
-  - LangChain configuration for model selection
-  - Service discovery configuration for Archivist/Aperture clients
-- **Database Requirements**: None (accesses data via service WebSocket clients)
-- **Service Dependencies**: Archivist (semantic data), Aperture (environment context)
+  - `PORTAL_URL`: the only service NOUS addresses (default: http://localhost:2204)
+  - `OPENAI_API_KEY`: used by the definition generator
+  - `GROQ_API_KEY` / `ANTHROPIC_API_KEY`: LLM provider keys (agent, #989)
+  - `SMOKE_USERNAME` / `SMOKE_PASSWORD`: credentials for the live smoke tests
+- **Conda env**: `nous-systema-relica` (note the order — several docs have had
+  this backwards)
+- **Database Requirements**: None (reads the graph through Portal)
+- **Service Dependencies**: Portal only
 - **Docker Configuration**: Python Socket.IO server with WebSocket client connections to other services
 
 ## AI DEVELOPMENT CONTEXT

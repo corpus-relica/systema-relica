@@ -75,6 +75,10 @@ describe("PortalGateway", () => {
         message: "received",
         timestamp: 1,
       }),
+      conjureDefinition: jest.fn().mockResolvedValue({
+        definition: "is a car that prioritises performance",
+        metadata: { supertypeUID: 730044, newKindName: "hot hatch" },
+      }),
     };
 
     prismClient = {
@@ -511,6 +515,48 @@ describe("PortalGateway", () => {
 
     expect(response.success).toBe(false);
     expect(nousClient.processChatInput).not.toHaveBeenCalled();
+  });
+
+  // conjure-definition is the ✨ button in six Modelling forms. Since #988 it
+  // reads the supertype hierarchy through Portal rather than straight at an
+  // unauthenticated Archivist, so it needs the same credential chat does.
+  it("forwards the caller credential on conjure-definition", async () => {
+    const client = createClient("socket-conjure");
+    setConnectedClient(client, { jwt: "header.payload.signature" });
+
+    await gateway.handleConjureDefinition(
+      client as any,
+      createMessage(
+        { supertypeUID: 730044, newKindName: "hot hatch" },
+        "conjure-1",
+        "conjure-definition",
+      ),
+    );
+
+    expect(nousClient.conjureDefinition).toHaveBeenCalledWith(
+      730044,
+      "hot hatch",
+      "header.payload.signature",
+    );
+  });
+
+  it("refuses conjure-definition when the session has no forwardable credential", async () => {
+    const client = createClient("socket-conjure-nojwt");
+    setConnectedClient(client, { jwt: undefined });
+
+    const response = await gateway.handleConjureDefinition(
+      client as any,
+      createMessage(
+        { supertypeUID: 730044, newKindName: "hot hatch" },
+        "conjure-nojwt",
+        "conjure-definition",
+      ),
+    );
+
+    // Proceeding would read in no scope and generate a definition grounded in
+    // an empty hierarchy — a confident answer built on nothing.
+    expect(response.success).toBe(false);
+    expect(nousClient.conjureDefinition).not.toHaveBeenCalled();
   });
 
   it("injects resolved visible collections into execute-query requests", async () => {
