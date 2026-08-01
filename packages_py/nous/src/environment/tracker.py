@@ -187,8 +187,23 @@ class EnvironmentTracker:
         self.fact_uids = authoritative
         if env.get("id") is not None:
             self.environment_id = str(env["id"])
-        if "selected_entity_id" in env:
-            self.selected_entity_uid = env.get("selected_entity_id")
+
+        # Both spellings. Portal answers this route in camelCase
+        # (`selectedEntityId`), while the snake_case form was what #988 looked
+        # for — so reconcile never recovered the selection at all. It healed
+        # facts and silently left the selection wherever the event stream had
+        # last put it, which defeats the point on the one path that matters:
+        # a selection event missed during a reconnect would never be repaired,
+        # and "what is this?" would answer about the wrong entity.
+        for key in ("selectedEntityId", "selected_entity_id"):
+            if key in env:
+                self.selected_entity_uid = env.get(key)
+                break
+
+        for key in ("selectedFactId", "selected_fact_id"):
+            if key in env:
+                self.selected_fact_uid = env.get(key)
+                break
 
         return drifted
 

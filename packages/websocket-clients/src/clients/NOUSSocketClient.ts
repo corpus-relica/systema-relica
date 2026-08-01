@@ -30,6 +30,16 @@ export class NOUSSocketClient extends BaseWebSocketClient {
       this.emitToHandlers(NOUSEvents.CHAT_ERROR, payload);
     });
 
+    // Progress steps during a turn (#989). This relay is REQUIRED, not
+    // optional plumbing: `on()` registers against this client's own handler
+    // map, so a consumer that subscribes to an event with no relay here gets a
+    // handler that is never called — no error, no warning, nothing on the
+    // socket. Portal's CHAT_PROGRESS listener was silently dead for exactly
+    // this reason. Any new NOUS event needs a line here too.
+    this.socket.on(NOUSEvents.CHAT_PROGRESS, (payload) => {
+      this.emitToHandlers(NOUSEvents.CHAT_PROGRESS, payload);
+    });
+
     this.socket.on(NOUSEvents.AI_RESPONSE, (payload) => {
       this.emitToHandlers(NOUSEvents.AI_RESPONSE, payload);
     });

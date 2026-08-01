@@ -28,6 +28,9 @@ EXPECTED = {
     "execute_query",
     "validate_query",
     "list_methods",
+    # Added in #989: bulk environment facts by tool, so the always-on header
+    # can stay small while the agent can still ask what is on screen.
+    "get_environment_facts",
 }
 
 
@@ -50,7 +53,10 @@ def registry():
 
 
 class TestRegistry:
-    def test_exactly_the_curated_twelve(self, registry):
+    def test_exactly_the_curated_set(self, registry):
+        # An exact set, not a count: the point is that the roster is a
+        # deliberate list someone reviewed, so anything appearing without a
+        # matching entry here fails.
         assert set(registry.names()) == EXPECTED
 
     def test_no_write_tools(self, registry):
@@ -115,6 +121,7 @@ class TestCredentialHandling:
             "execute_query": {"query": "?1 > 1146 > 730044"},
             "validate_query": {"query": "?1 > 1146 > 730044"},
             "list_methods": {"uid": 1},
+            "get_environment_facts": {},  # the caller's identity IS the argument
         }
         assert set(minimal) == EXPECTED  # keeps this list honest as tools change
 
@@ -200,3 +207,83 @@ class TestPassthrough:
         rest.get = AsyncMock(return_value=payload)
 
         assert await registry.invoke("get_all_related_facts", ctx, {"uid": 1}) is payload
+
+
+class TestEnvironmentFactsTool:
+    """The bulk-environment tool (#989).
+
+    Deliberately shaped rather than passed through. #988 chose raw passthrough
+    for the read tools and left shaping to #989 — this is where that bill comes
+    due: the route answers 36 fields per fact at roughly 1.3 KB each, so a few
+    hundred loaded facts would spend hundreds of KB of context on provenance
+    and bitemporality columns nobody asked about.
+    """
+
+    @pytest.mark.asyncio
+    async def test_facts_are_projected_to_the_readable_triple(self):
+        from src.tools.read_tools import get_environment_facts
+
+        rest = MagicMock()
+        rest.get = AsyncMock(
+            return_value={
+                "id": 12,
+                "selectedEntityId": 730044,
+                "facts": [
+                    {
+                        "fact_uid": 2000000566,
+                        "lh_object_uid": 900001,
+                        "lh_object_name": "car",
+                        "rel_type_uid": 1146,
+                        "rel_type_name": "is a specialization of",
+                        "rh_object_uid": 730044,
+                        "rh_object_name": "physical object",
+                        # The 29 fields that must NOT survive.
+                        "author": "Marc Christophe",
+                        "language_uid": 910036,
+                        "effective_from": "2026-07-02T04:08:55.292Z",
+                        "lh_cardinalities": None,
+                        "successor_uid": None,
+                    }
+                ],
+            }
+        )
+
+        result = await get_environment_facts.handler(
+            ToolContext(rest=rest, jwt="jwt")
+        )
+
+        assert result["totalCount"] == 1
+        fact = result["facts"][0]
+        assert fact["lh_object_name"] == "car"
+        assert fact["rel_type_uid"] == 1146
+        for dropped in ("author", "language_uid", "effective_from",
+                        "lh_cardinalities", "successor_uid"):
+            assert dropped not in fact
+
+    @pytest.mark.asyncio
+    async def test_a_nested_environment_body_is_tolerated(self):
+        from src.tools.read_tools import get_environment_facts
+
+        rest = MagicMock()
+        rest.get = AsyncMock(
+            return_value={"environment": {"facts": [{"fact_uid": 1}]}}
+        )
+
+        result = await get_environment_facts.handler(
+            ToolContext(rest=rest, jwt="jwt")
+        )
+
+        assert result["totalCount"] == 1
+
+    @pytest.mark.asyncio
+    async def test_an_empty_environment_is_not_an_error(self):
+        from src.tools.read_tools import get_environment_facts
+
+        rest = MagicMock()
+        rest.get = AsyncMock(return_value={"facts": []})
+
+        result = await get_environment_facts.handler(
+            ToolContext(rest=rest, jwt="jwt")
+        )
+
+        assert result == {"facts": [], "totalCount": 0}

@@ -237,4 +237,104 @@ describe("NousWebSocketClientService", () => {
       Date.now = realNow;
     }
   });
+
+  // -------------------------------------------------------------------------
+  // Progress events (#989) — routed, but NOT terminal
+  // -------------------------------------------------------------------------
+
+  describe("progress events", () => {
+    const progress = (requestId: string, step: number) => ({
+      requestId,
+      step,
+      kind: "tool_call",
+      tool: "search_text",
+      summary: `search_text(searchTerm='car')`,
+      timestamp: 1,
+    });
+
+    it("routes a progress event to the asking socket and nobody else", () => {
+      service.registerPendingRequest("req-A", "socket-A");
+      service.registerPendingRequest("req-B", "socket-B");
+
+      emitFromNous(NOUSEvents.CHAT_PROGRESS, progress("req-A", 1));
+
+      expect(emitFor("socket-A")).toHaveBeenCalledWith(
+        PortalSystemEvents.NOUS_CHAT_PROGRESS,
+        { payload: progress("req-A", 1) },
+      );
+      expect(emitFor("socket-B")).not.toHaveBeenCalled();
+      expect(broadcastEmit).not.toHaveBeenCalled();
+    });
+
+    it("keeps the routing entry alive across many progress events", () => {
+      // THE bug this guards. Progress fires repeatedly before the single
+      // terminal reply, so consuming the entry on the first step would leave
+      // the final answer unroutable.
+      service.registerPendingRequest("req-A", "socket-A");
+
+      for (let step = 1; step <= 5; step++) {
+        emitFromNous(NOUSEvents.CHAT_PROGRESS, progress("req-A", step));
+      }
+
+      expect((service as any).pendingRequests.has("req-A")).toBe(true);
+      expect(emitFor("socket-A")).toHaveBeenCalledTimes(5);
+    });
+
+    it("still delivers the final answer to one socket after progress", () => {
+      // The end-to-end shape of a real turn, and the regression that matters:
+      // had progress consumed the entry, this answer would broadcast to every
+      // connected client — the exact #987 disclosure, via a path that looks
+      // harmless.
+      service.registerPendingRequest("req-A", "socket-A");
+      service.registerPendingRequest("req-B", "socket-B");
+
+      emitFromNous(NOUSEvents.CHAT_PROGRESS, progress("req-A", 1));
+      emitFromNous(NOUSEvents.CHAT_PROGRESS, progress("req-A", 2));
+      emitFromNous(NOUSEvents.CHAT_RESPONSE, {
+        response: "A car is a physical object.",
+        requestId: "req-A",
+      });
+
+      expect(emitFor("socket-A")).toHaveBeenCalledWith(
+        PortalSystemEvents.NOUS_CHAT_RESPONSE,
+        { payload: { response: "A car is a physical object.", requestId: "req-A" } },
+      );
+      expect(emitFor("socket-B")).not.toHaveBeenCalled();
+      expect(broadcastEmit).not.toHaveBeenCalled();
+    });
+
+    it("releases the routing entry only on the terminal event", () => {
+      service.registerPendingRequest("req-A", "socket-A");
+
+      emitFromNous(NOUSEvents.CHAT_PROGRESS, progress("req-A", 1));
+      expect((service as any).pendingRequests.has("req-A")).toBe(true);
+
+      emitFromNous(NOUSEvents.CHAT_RESPONSE, {
+        response: "done",
+        requestId: "req-A",
+      });
+      expect((service as any).pendingRequests.has("req-A")).toBe(false);
+    });
+
+    it("drops an unroutable progress event instead of broadcasting it", () => {
+      // Terminal events keep the loud broadcast fallback, because losing a
+      // user's answer entirely is worse than over-delivering it. A progress
+      // line is not worth that trade.
+      emitFromNous(NOUSEvents.CHAT_PROGRESS, progress("req-unknown", 1));
+
+      expect(broadcastEmit).not.toHaveBeenCalled();
+    });
+
+    it("routes interleaved progress from two turns to their own sockets", () => {
+      service.registerPendingRequest("req-A", "socket-A");
+      service.registerPendingRequest("req-B", "socket-B");
+
+      emitFromNous(NOUSEvents.CHAT_PROGRESS, progress("req-A", 1));
+      emitFromNous(NOUSEvents.CHAT_PROGRESS, progress("req-B", 1));
+      emitFromNous(NOUSEvents.CHAT_PROGRESS, progress("req-A", 2));
+
+      expect(emitFor("socket-A")).toHaveBeenCalledTimes(2);
+      expect(emitFor("socket-B")).toHaveBeenCalledTimes(1);
+    });
+  });
 });

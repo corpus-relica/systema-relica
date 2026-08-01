@@ -14,6 +14,13 @@ from src.services.definition_generator import definition_generator
 from src.environment import EnvironmentTracker
 from src.tools import ToolContext, build_registry
 from src.transport import PortalRestClient, PortalSessionManager
+from src.agent import (
+    NOUSAgent,
+    ProgressEmitter,
+    TurnContext,
+    build_system_prompt,
+    grounding_resolver,
+)
 
 # Set up logging
 logging.basicConfig(level=logging.INFO)
@@ -28,6 +35,25 @@ tools = build_registry()
 # Environment awareness, per user.
 environments = {}
 
+# Where each user's conversation last looked, so "since your last message"
+# means something. Separate from the tracker: the tracker records the
+# environment's whole history, and a conversation's position in it is not its
+# business.
+turn_contexts = {}
+
+# One agent for the process. The model and the conversation checkpointer are
+# shared; the TOOLS are bound per turn, because they carry the asking user's
+# credential. Constructed lazily so importing this module does not require an
+# API key — the health endpoint and the socket server must come up regardless.
+_agent = None
+
+
+def agent() -> NOUSAgent:
+    global _agent
+    if _agent is None:
+        _agent = NOUSAgent(registry=tools)
+    return _agent
+
 
 async def environment_for(user_id: str, session) -> EnvironmentTracker:
     """The tracker for this user, subscribed to their event stream."""
@@ -39,6 +65,14 @@ async def environment_for(user_id: str, session) -> EnvironmentTracker:
         tracker.subscribe(session)
         environments[str(user_id)] = tracker
     return tracker
+
+
+def turn_context_for(user_id: str, tracker) -> TurnContext:
+    context = turn_contexts.get(str(user_id))
+    if context is None:
+        context = TurnContext(tracker)
+        turn_contexts[str(user_id)] = context
+    return context
 
 
 async def main():
@@ -61,10 +95,8 @@ async def main():
 
         `jwt` is the asking user's own credential (#988). Everything NOUS reads
         it reads as that user, through Portal, in that user's collection scope.
-
-        The agent itself is #989. Until it lands, this establishes the session
-        and answers with what it can actually see, which is the honest state of
-        the system and exercises the whole transport end to end.
+        It is never given to the agent — it rides in the ToolContext, so the
+        tools read as the user without the model ever seeing a credential.
         """
         logger.info(
             f"Handling input for user '{user_id}', env '{env_id}', "
@@ -85,25 +117,44 @@ async def main():
 
             # Reconcile every turn: the event stream is an accelerator, not the
             # source of truth, so anything missed during a reconnect heals here.
+            # Done BEFORE the header is built, or the agent would reason about
+            # a stale picture of what the user is looking at.
             await tracker.reconcile(portal_rest, jwt)
 
-            diff = tracker.diff_since(0)
+            ctx = ToolContext(
+                rest=portal_rest,
+                jwt=jwt,
+                user_id=str(user_id),
+                environment_id=(
+                    session.scope.environment_id if session.scope else None
+                ),
+            )
 
-            # PR 3 (#989) replaces this with the actual agent loop. Answering
-            # explicitly beats raising: the transport is live and worth being
-            # able to exercise, and a stack trace would misreport a deliberate
-            # gap as a fault.
-            answer = (
-                "The NOUS agent is being rebuilt (#989), so I cannot reason "
-                "about that yet. The connection is working though — I am "
-                f"reading as user {session.scope.user_id} across "
-                f"{len(session.scope.visible_collections)} collections, with "
-                f"{len(tools.names())} tools available. "
-                f"Environment: {diff.summary()}"
+            # First credentialed turn pays for the graph lookups; every turn
+            # after reads the cache (ADR-026 leaves nothing to read with at
+            # boot, so this cannot happen at startup).
+            grounding = await grounding_resolver.get(tools, ctx)
+
+            turn_context = turn_context_for(user_id, tracker)
+            system_prompt = build_system_prompt(
+                grounding=grounding.render(),
+                environment=turn_context.header(session.scope),
+            )
+
+            turn = await agent().run(
+                ctx=ctx,
+                message=message,
+                # Threaded per user, matching how sessions and trackers are
+                # keyed — this is what carries conversation history.
+                thread_id=str(user_id),
+                system_prompt=system_prompt,
+                on_step=ProgressEmitter(
+                    nous_socketio_server, client_id, request_id
+                ),
             )
 
             await nous_socketio_server.send_final_answer(
-                client_id, answer, request_id
+                client_id, turn.answer, request_id
             )
         except Exception as e:
             logger.error(
@@ -126,7 +177,13 @@ async def main():
     # No service connections at boot. Portal starts AFTER NOUS in the
     # documented startup order, and sessions are per-user anyway — they are
     # established lazily on the first request that carries a credential.
-    print(f"NOUS ready. Portal: {PORTAL_URL}. Tools: {len(tools.names())}.")
+    from src.agent import agent_model_name, tracing_enabled
+
+    print(
+        f"NOUS ready. Portal: {PORTAL_URL}. Tools: {len(tools.names())}. "
+        f"Model: {agent_model_name()}. "
+        f"LangSmith: {'on' if tracing_enabled() else 'off'}."
+    )
 
 
 if __name__ == "__main__":

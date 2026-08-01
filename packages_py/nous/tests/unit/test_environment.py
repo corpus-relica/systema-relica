@@ -292,6 +292,31 @@ class TestReconcile:
         assert await tracker.reconcile(rest, "jwt")
         assert tracker.fact_uids == {1, 2}
 
+    async def test_selection_is_recovered_from_portals_camelCase_keys(
+        self, tracker
+    ):
+        # Found live in #989: Portal answers /environment/retrieve in
+        # camelCase, but #988 read `selected_entity_id`, so reconcile NEVER
+        # recovered the selection — it healed facts and left the selection
+        # wherever the event stream had last put it. That defeats reconcile on
+        # the one path it exists for: a selection event missed during a
+        # reconnect would never be repaired, and "what is this?" would answer
+        # confidently about the wrong entity.
+        rest = MagicMock()
+        rest.get = AsyncMock(
+            return_value={
+                "id": 12,
+                "facts": cone_facts(3),
+                "selectedEntityId": 730044,
+                "selectedFactId": 5001,
+            }
+        )
+
+        await tracker.reconcile(rest, "jwt")
+
+        assert tracker.selected_entity_uid == 730044
+        assert tracker.selected_fact_uid == 5001
+
     async def test_unwrapped_environment_body_is_tolerated(self, tracker):
         # Portal returns the service result directly on this route rather than
         # under an `environment` key.

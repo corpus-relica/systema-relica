@@ -22,6 +22,21 @@ identity and collection scope, and it can see that user's environment.
 Contrast [[MCP surface]]. The distinction is load-bearing: it decides whose scope a
 question is answered in, and therefore what a given user is allowed to learn.
 
+### Environment header
+The few lines prepended to every NOUS turn describing what the user is currently looking
+at: selected entity, environment size, collection scope, and the summarized diff since
+their last message. Deliberately tiny and always present, because **deixis** — "what is
+this?", "how does that relate?" — is the core interaction and is unanswerable without
+it. Contrast the environment's *contents*, which are fetched by tool and never injected:
+environments routinely hold hundreds of facts.
+
+### Progress event
+One structured record per tool call, emitted by NOUS during a turn and forwarded by
+Portal to the asking client. Chosen over token streaming because a turn's wall-clock is
+dominated by tool round-trips, so *which query ran* is more informative than characters
+arriving. Its `summary` is always a **rendering**, never a raw result — a cone read is
+thousands of facts.
+
 ### MCP surface
 The externally-facing tool surface (`relica-mcp`), consumed by third-party agents such
 as CLI coding assistants. It acts as a **configured account**, not as an interactive

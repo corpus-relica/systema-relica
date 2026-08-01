@@ -48,12 +48,31 @@ Practical consequences when working here:
   - NOUSSocketIOServer: src/server/socketio_server.py:NOUSSocketIOServer
   - PortalSessionManager / PortalSession: src/transport/portal_session.py
   - PortalRestClient: src/transport/portal_rest.py
-  - Tool registry (12 read-only tools): src/tools/read_tools.py
+  - Tool registry (13 read-only tools): src/tools/read_tools.py
   - EnvironmentTracker + EnvironmentDiff: src/environment/
   - DefinitionGenerator: src/services/definition_generator.py
   - Health: src/server/health.py
-  - **Agent: absent** — deleted in #988, rebuilt in #989. Chat currently
-    answers with an explicit stub.
+  - **Agent** (#989): src/agent/
+    - `agent.py` — the LangGraph loop. `astream(stream_mode="updates")`, NOT
+      `ainvoke`: per-step progress is impossible otherwise. Final answer comes
+      from `AIMessage.text`, never `.content` (on Anthropic that is a list of
+      block dicts). `interrupt_before` is threaded but unused — the seam for
+      human-approved writes, which need a checkpointer that is already here.
+    - `model.py` — `NOUS_AGENT_MODEL` (default `anthropic:claude-sonnet-5`).
+      Temperature is UNSET by default: current Anthropic models reject it with
+      HTTP 400. LangSmith is off unless `NOUS_LANGSMITH_TRACING` is set, and
+      the off case is written explicitly because traces carry conversation
+      content off the machine.
+    - `prompt.py` — brief semantic grounding, heavy operational doctrine. The
+      UID rule leads and carries its reason.
+    - `grounding.py` — corpus-specific values read from the live graph on the
+      FIRST CREDENTIALED TURN and cached (ADR-026 leaves nothing to read with
+      at boot). Degrades to constants on failure.
+    - `context.py` — the always-on ~50-token environment header.
+    - `tool_bridge.py` — registry -> LangChain, bound PER TURN because the
+      context carries the caller's credential.
+    - `progress.py` — steps -> `ChatProgressEventSchema`. `summary` is a
+      rendering, never a dump.
 - **WebSocket Handlers**: 
   - process-chat-input -> src/server/socketio_server.py:handle_process_chat_input_direct (line 224)
   - generate-response -> src/server/socketio_server.py:handle_generate_response_direct (line 251)
@@ -70,7 +89,10 @@ Practical consequences when working here:
   - AI Response Generation: NOUSActions.AI_GENERATE_RESPONSE for LLM inference
   - Definition Generation: NOUSActions.CONJURE_DEFINITION for semantic concept creation
   - Health Monitoring: NOUSActions.SYSTEM_PING for service availability
-- **State Management**: Stateless per-request with conversation context in NOUSAgent instances
+- **State Management**: One Portal session, environment tracker and turn
+  context per user; conversation history in a process-lifetime `MemorySaver`
+  (deliberately NON-durable — history resets on restart). Tools are bound per
+  turn, never cached: they carry the asking user's credential.
 - **Error Handling**: Python exception handling with Socket.IO error event emission
 - **Testing Approach**: Python unit tests with mocked service clients and LangChain components
 - **Debugging Tips**: 

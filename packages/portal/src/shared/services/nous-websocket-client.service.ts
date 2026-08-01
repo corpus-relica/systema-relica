@@ -33,6 +33,20 @@ export class NousWebSocketClientService implements OnModuleInit {
       this.emitToRequester(PortalSystemEvents.NOUS_CHAT_ERROR, payload?.data);
     });
 
+    // Progress steps arrive MANY times before the single terminal reply, so
+    // this must not consume the routing entry the way the terminal events do.
+    // Routing progress through emitToRequester would delete the entry on the
+    // very first step, and the final answer would then find no socket and fall
+    // back to broadcasting to every connected client — reintroducing the exact
+    // cross-user disclosure #987 removed, via a path that looks harmless.
+    this.nousClient.on(NOUSEvents.CHAT_PROGRESS, (payload) => {
+      this.emitToRequester(
+        PortalSystemEvents.NOUS_CHAT_PROGRESS,
+        payload?.data,
+        { consume: false },
+      );
+    });
+
     // Service health, not a per-user answer — genuinely everyone's business.
     // Note the payload is NOT wrapped in `.data` on this event, unlike the
     // chat events, so forwarding `payload.data` here sent undefined.
@@ -61,8 +75,17 @@ export class NousWebSocketClientService implements OnModuleInit {
    * pre-existing behaviour and is deliberately loud: it is exactly the
    * cross-user disclosure this method exists to remove, so it should be
    * visible in the logs rather than silently tolerated.
+   *
+   * `consume` decides whether this event ends the request. Terminal events
+   * (response, error) release the routing entry; progress events (#989) fire
+   * repeatedly before them and must leave it in place, or the reply they
+   * precede loses its route and broadcasts.
    */
-  private emitToRequester(event: string, data: any): void {
+  private emitToRequester(
+    event: string,
+    data: any,
+    { consume = true }: { consume?: boolean } = {},
+  ): void {
     if (!this.portalGateway) {
       this.logger.warn("PortalGateway not set, cannot forward event");
       return;
@@ -73,6 +96,19 @@ export class NousWebSocketClientService implements OnModuleInit {
     const socketId = entry?.socketId;
 
     if (!socketId) {
+      // A progress step is not worth broadcasting to everyone. The terminal
+      // events keep the loud fallback because losing a user's answer entirely
+      // is worse than over-delivering it; an unroutable progress line is
+      // simply dropped.
+      if (!consume) {
+        this.logger.debug(
+          `NOUS progress event carried no routable correlation (requestId=${
+            requestId ?? "none"
+          }); dropping`,
+        );
+        return;
+      }
+
       this.logger.warn(
         `NOUS event ${event} carried no routable correlation (requestId=${
           requestId ?? "none"
@@ -82,7 +118,9 @@ export class NousWebSocketClientService implements OnModuleInit {
       return;
     }
 
-    this.pendingRequests.delete(requestId!);
+    if (consume) {
+      this.pendingRequests.delete(requestId!);
+    }
     this.portalGateway.server.to(socketId).emit(event, { payload: data });
   }
 

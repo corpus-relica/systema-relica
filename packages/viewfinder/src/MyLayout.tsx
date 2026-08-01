@@ -76,6 +76,9 @@ export const MyLayout = observer((props: any) => {
   const sendChatMessage = async (message: string) => {
     // Add user message to store
     nousDataStore.addMessage("user", message);
+    // Clear the previous turn's steps and show a pending indicator, so the gap
+    // before the first progress event does not read as nothing happening.
+    nousDataStore.beginTurn();
 
     // Get user identity for the chat message
     try {
@@ -91,6 +94,13 @@ export const MyLayout = observer((props: any) => {
       });
     } catch (error) {
       console.error("Failed to send chat message:", error);
+      // The turn will never arrive, so stop waiting for it — an indicator that
+      // spins forever is worse than an error.
+      nousDataStore.endTurn();
+      nousDataStore.addMessage(
+        "assistant",
+        "I could not reach the assistant. Check that NOUS is running.",
+      );
     }
   };
 
@@ -229,9 +239,27 @@ export const MyLayout = observer((props: any) => {
     };
 
     const onFinalAnswer = (d: any) => {
-      console.log("FINAL ANSWER");
-      console.log(d.response);
       nousDataStore.addMessage("assistant", d.response);
+      nousDataStore.endTurn();
+    };
+
+    // Progress steps for the turn in flight (#989). Portal forwards these
+    // without consuming the reply routing, so many arrive before the answer.
+    const onChatProgress = (d: any) => {
+      if (d?.step) nousDataStore.addProgress(d);
+    };
+
+    // NOUS errors were previously not listened for at all: a failed turn simply
+    // never answered, leaving the chat waiting forever with nothing to report.
+    // Surfaced as a message rather than only logged — a user who cannot see the
+    // failure cannot describe it either.
+    const onChatError = (d: any) => {
+      console.error("NOUS chat error:", d);
+      nousDataStore.addMessage(
+        "assistant",
+        `Something went wrong: ${d?.error ?? "the assistant could not answer."}`,
+      );
+      nousDataStore.endTurn();
     };
 
     const onCacheStatusUpdate = (d: any) => {
@@ -279,7 +307,9 @@ export const MyLayout = observer((props: any) => {
     portalSocket.on(PortalSystemEvents.LOADED_FACTS, onAddFacts);
     portalSocket.on(PortalSystemEvents.UNLOADED_FACTS, onRemFacts);
     portalSocket.on(PortalSystemEvents.NOUS_CHAT_RESPONSE, onFinalAnswer);
-    
+    portalSocket.on(PortalSystemEvents.NOUS_CHAT_PROGRESS, onChatProgress);
+    portalSocket.on(PortalSystemEvents.NOUS_CHAT_ERROR, onChatError);
+
     // Prism event listeners
     portalSocket.on(PrismEvents.CACHE_STATUS_UPDATE, onCacheStatusUpdate);
     // ccSocket.on("system:loadedModels", onAddModels);
@@ -298,6 +328,8 @@ export const MyLayout = observer((props: any) => {
       portalSocket.off(PortalSystemEvents.LOADED_FACTS, onAddFacts);
       portalSocket.off(PortalSystemEvents.UNLOADED_FACTS, onRemFacts);
       portalSocket.off(PortalSystemEvents.NOUS_CHAT_RESPONSE, onFinalAnswer);
+      portalSocket.off(PortalSystemEvents.NOUS_CHAT_PROGRESS, onChatProgress);
+      portalSocket.off(PortalSystemEvents.NOUS_CHAT_ERROR, onChatError);
       
       // Prism event cleanup
       portalSocket.off(PrismEvents.CACHE_STATUS_UPDATE, onCacheStatusUpdate);
@@ -401,6 +433,8 @@ export const MyLayout = observer((props: any) => {
               <Chat
                 messages={nousDataStore.messages}
                 onSubmit={sendChatMessage}
+                progress={nousDataStore.progress}
+                thinking={nousDataStore.thinking}
               />
             </Box>
           </Box>

@@ -431,6 +431,20 @@ class NOUSSocketIOServer:
         await self.send_to_client(client_id, "nous.chat/response", payload)
         logger.info(f"Sent final answer to client {client_id}")
 
+    async def send_progress_event(self, client_id: str, event: Dict[str, Any]):
+        """Send one progress step for an in-flight turn (#989).
+
+        The event already carries its own `requestId` — unlike the final answer
+        and error paths, which take it as an argument — because a step is built
+        by the emitter that is numbering the sequence, and splitting the
+        correlation id away from the counter would let the two disagree.
+
+        Note this does NOT consume Portal's reply-routing entry: progress
+        arrives many times before the single terminal response, and Portal
+        keeps the entry alive until that terminal event.
+        """
+        await self.send_to_client(client_id, "nous.chat/progress", event)
+
     async def send_error_message(
         self, client_id: str, error: str, request_id: Optional[str] = None
     ):

@@ -6,7 +6,22 @@ import os
 from pathlib import Path
 from dotenv import load_dotenv
 
-# Load environment variables from the monorepo root .env file
+# Load environment variables from the monorepo root .env file.
+#
+# CAUTION (#989): that file does NOT exist, so this call is a silent no-op and
+# every value below comes from the ambient process environment. Do not "fix"
+# this by pointing it at `packages_py/nous/.env` — that file is badly stale and
+# would do real damage:
+#
+#     NOUS_PORT=2204      <- Portal's port; NOUS would collide with Portal
+#     PORTAL_PORT=2174    <- Portal is on 2204
+#     APERTURE_PORT=2175  <- Aperture is on 3003
+#     CLARITY_PORT=2176   <- Clarity2 is on 3001
+#
+# The broken loader is what currently keeps those from taking effect. It is
+# also why `LANGCHAIN_TRACING_V2=true` in that file has no effect today — but
+# tracing is gated explicitly in `agent/model.py` rather than relying on this,
+# because a loader that fails is not an access control.
 env_path = Path(__file__).resolve().parent.parent.parent.parent / '.env'
 load_dotenv(env_path)
 
@@ -32,14 +47,15 @@ SOCKETIO_ASYNC_MODE = 'aiohttp'
 # Logging configuration
 LOG_LEVEL = os.getenv('LOG_LEVEL', 'INFO')
 
-# Concept placement category root UIDs
-# TODO: Verify these UIDs match actual ontology structure
-CATEGORY_ROOTS = {
-    'physical object': 730044,  # placeholder - verify actual UID
-    'aspect': 790229,          # placeholder - verify actual UID  
-    'role': 160170,            # placeholder - verify actual UID
-    'relation': 2850,          # placeholder - verify actual UID
-    'state': 790123,             # placeholder - verify actual UID
-    'occurrence': 193671,        # placeholder - verify actual UID
-    'other': 730000           # fallback to 'anything' - verify actual UID
-}
+# The quintessential category roots now live in `agent/grounding.py`, where the
+# names are read back from the live graph rather than asserted here (#989).
+#
+# The old table lived at this spot carrying `# TODO: Verify these UIDs` and
+# `# placeholder` on every line — never verified, and missing `information`
+# (970002) entirely, which has been its own category since #866. The issue
+# named it as the exact failure mode to design against, so it is gone rather
+# than corrected in place: a second, unverified copy of this mapping is worth
+# less than no copy.
+#
+# For an entity's category at runtime, ask the graph: the `get_entity_category`
+# tool answers it from the entity's own classification chain.

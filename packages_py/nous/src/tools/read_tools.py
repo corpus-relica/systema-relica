@@ -89,9 +89,13 @@ async def search_by_uid(ctx: ToolContext, uid: int) -> Any:
 @tool(
     name="resolve_entities",
     description=(
-        "Resolve several UIDs to their entities in one call. Use whenever a "
-        "previous result left a list of UIDs to name — batching is much cheaper "
-        "than a search per UID, and it keeps the results in step with each other."
+        "Get the full subtype cone (every descendant kind) of several UIDs at "
+        "once. Use ONLY when you genuinely need descendant sets for multiple "
+        "entities together — for one entity prefer get_subtypes_cone. "
+        "WARNING: this returns very large results. A single broad kind can "
+        "have thousands of descendants, so ask for the narrowest kinds you "
+        "can and never call this to find out what a UID is named — it "
+        "returns NO names. To name a UID, use search_by_uid."
     ),
     properties={
         "uids": {
@@ -289,10 +293,66 @@ async def list_methods(ctx: ToolContext, uid: int) -> Any:
     return await ctx.rest.get(f"/method/list/{uid}", ctx.jwt)
 
 
+# --------------------------------------------------------------------------
+# What the user is currently looking at
+# --------------------------------------------------------------------------
+
+# The fields that make a fact readable. The route returns 36 per fact —
+# provenance, bitemporality, cardinalities, roles, language — and about 1.3 KB
+# each, so a few hundred loaded facts would be hundreds of KB of context spent
+# on columns nobody asked about. The triple plus its UIDs is what a question
+# about the environment is actually about; anything more comes from
+# get_all_related_facts on a specific entity.
+_FACT_FIELDS = (
+    "fact_uid",
+    "lh_object_uid",
+    "lh_object_name",
+    "rel_type_uid",
+    "rel_type_name",
+    "rh_object_uid",
+    "rh_object_name",
+)
+
+
+@tool(
+    name="get_environment_facts",
+    description=(
+        "List the facts currently loaded in the user's environment — what they "
+        "are looking at on screen right now. Use when the user refers to what "
+        "is visible ('these', 'what's loaded', 'what am I looking at'), or "
+        "when you need the surrounding context rather than one entity's "
+        "details. The selected entity and the environment's size are already "
+        "in your context; this is for the contents."
+    ),
+    properties={},
+    required=[],
+)
+async def get_environment_facts(ctx: ToolContext) -> Any:
+    body = await ctx.rest.get("/environment/retrieve", ctx.jwt)
+
+    env = body if isinstance(body, dict) else {}
+    # Portal answers this route with the environment at the top level, but has
+    # historically nested it under `environment` — tolerate both.
+    if isinstance(env.get("environment"), dict):
+        env = env["environment"]
+
+    facts = env.get("facts") or []
+
+    return {
+        "facts": [
+            {field: fact.get(field) for field in _FACT_FIELDS}
+            for fact in facts
+            if isinstance(fact, dict)
+        ],
+        "totalCount": len(facts),
+    }
+
+
 READ_TOOLS = [
     search_text,
     search_by_uid,
     resolve_entities,
+    get_environment_facts,
     get_entity_category,
     get_entity_type,
     get_model,

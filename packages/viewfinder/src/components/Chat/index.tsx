@@ -4,18 +4,19 @@ import { Mic as MicIcon, Send as SendIcon } from '@mui/icons-material';
 import { observer } from 'mobx-react';
 import UserMessage from './UserMessage';
 import AssistantMessage from './AssistantMessage';
+import ProgressSteps from './ProgressSteps';
 
-export interface Message {
-  role: 'user' | 'assistant';
-  content: string;
-}
+export type { Message, ProgressStep } from './types';
+import type { Message, ProgressStep } from './types';
 
 interface ChatProps {
   messages: Message[];
   onSubmit: (message: string) => void;
+  progress?: ProgressStep[];
+  thinking?: boolean;
 }
 
-const Chat = observer(({ messages, onSubmit }: ChatProps) => {
+const Chat = observer(({ messages, onSubmit, progress = [], thinking = false }: ChatProps) => {
   const [inputValue, setInputValue] = useState('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
@@ -64,9 +65,19 @@ const Chat = observer(({ messages, onSubmit }: ChatProps) => {
             message.role === 'user' ? (
               <UserMessage key={index} content={message.content} />
             ) : (
-              <AssistantMessage key={index} content={message.content} />
+              <React.Fragment key={index}>
+                {/* Above the answer, because the work happened before it. */}
+                {message.steps?.length ? (
+                  <ProgressSteps steps={message.steps} thinking={false} />
+                ) : null}
+                <AssistantMessage content={message.content} />
+              </React.Fragment>
             )
           ))}
+          {/* The turn in flight, which has no answer to sit above yet. When one
+              arrives these move onto it and this clears, so the block does not
+              jump — it is already in the right place. */}
+          <ProgressSteps steps={progress} thinking={thinking} />
           <div ref={messagesEndRef} />
         </Stack>
       </Box>

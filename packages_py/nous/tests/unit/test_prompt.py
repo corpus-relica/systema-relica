@@ -1,0 +1,152 @@
+"""The system prompt (#989).
+
+A prompt is not unit-testable for whether it *works* — that is what the golden
+questions are for. What is testable is that the load-bearing instructions are
+actually present, in the right place, and have not been quietly edited away by
+a later refactor. The UID rule is the one that matters most: without it a
+hallucinated integer returns real facts about the wrong entity and nothing
+flags it.
+"""
+
+import re
+
+from src.agent.prompt import (
+    ANSWERING,
+    OPERATIONAL_DOCTRINE,
+    PLATFORM_DELTA,
+    SEMANTIC_GROUNDING,
+    build_system_prompt,
+)
+
+
+def says(text: str, phrase: str) -> bool:
+    """Whether `text` contains `phrase`, ignoring how the prose is wrapped.
+
+    Asserting raw substrings against hand-wrapped prose fails the moment a
+    phrase straddles a line break — which makes the test track the line
+    wrapping rather than the instruction, and invites editing the prompt to
+    suit the test.
+    """
+    collapse = lambda s: re.sub(r"\s+", " ", s)
+    return collapse(phrase).lower() in collapse(text).lower()
+
+
+class TestTheUIDRule:
+    def test_it_is_stated(self):
+        assert says(OPERATIONAL_DOCTRINE, "Never fabricate a UID")
+        assert says(OPERATIONAL_DOCTRINE, "never invent")
+
+    def test_it_explains_why_rather_than_only_forbidding(self):
+        # "Don't do X" without the consequence is the kind of rule a model
+        # trades away under pressure. The reason it cannot self-correct — the
+        # graph answers a wrong UID with real facts and no error — is what
+        # makes the rule stick.
+        assert says(OPERATIONAL_DOCTRINE, "will not stop you")
+        assert says(OPERATIONAL_DOCTRINE, "wrong one")
+
+    def test_it_comes_before_the_other_operational_rules(self):
+        # First, deliberately: everything after it is about which tool to
+        # reach for, and none of that matters if the UID is invented.
+        assert OPERATIONAL_DOCTRINE.index("Never fabricate a UID") < (
+            OPERATIONAL_DOCTRINE.index("Resolve names to UIDs")
+        )
+
+
+class TestSemanticGrounding:
+    def test_the_spine_relations_are_named_with_their_uids(self):
+        assert "1146" in SEMANTIC_GROUNDING
+        assert "1225" in SEMANTIC_GROUNDING
+        assert "730000" in SEMANTIC_GROUNDING
+
+    def test_kind_individual_bifurcation_is_present(self):
+        assert "KIND" in SEMANTIC_GROUNDING
+        assert "INDIVIDUAL" in SEMANTIC_GROUNDING
+        assert says(SEMANTIC_GROUNDING, "disjoint")
+
+    def test_all_seven_categories_with_their_roots(self):
+        for uid in ("730044", "790229", "193671", "160170", "2850", "790123", "970002"):
+            assert uid in SEMANTIC_GROUNDING, f"category root {uid} missing"
+
+    def test_it_says_the_roots_nest(self):
+        # They are not a flat partition — role and information both sit under
+        # aspect, occurrence under state. A model told otherwise will
+        # confidently mis-categorize.
+        assert says(SEMANTIC_GROUNDING, "nest")
+
+    def test_the_set_theoretic_treatise_is_gone(self):
+        # Deliberately dropped from the legacy prompt: correct, and unlikely
+        # to affect tool-use discipline, which is what actually fails.
+        for artefact in ("K × K", "⟺", "Antisymmetric", "∀k ∈ K"):
+            assert artefact not in SEMANTIC_GROUNDING
+
+
+class TestOperationalDoctrine:
+    def test_empty_is_distinguished_from_failure(self):
+        # The distinction the tool bridge exists to preserve: under
+        # default-deny a forbidden read returns nothing rather than failing.
+        assert "TOOL_ERROR" in OPERATIONAL_DOCTRINE
+        assert says(OPERATIONAL_DOCTRINE, "Empty is not the same as broken")
+
+    def test_collection_scoping_is_explained_as_an_epistemic_limit(self):
+        # Not just "scoping exists" — that missing and out-of-scope are
+        # indistinguishable from the agent's position, so it should hedge.
+        assert says(OPERATIONAL_DOCTRINE, "collection scope")
+        assert says(OPERATIONAL_DOCTRINE, "I do not see any")
+
+    def test_read_only_is_stated(self):
+        assert says(OPERATIONAL_DOCTRINE, "cannot change it")
+        assert says(OPERATIONAL_DOCTRINE, "dry run")
+
+    def test_cone_is_preferred_to_repeated_walks(self):
+        assert "get_subtypes_cone" in OPERATIONAL_DOCTRINE
+        assert says(OPERATIONAL_DOCTRINE, "level by level")
+
+
+class TestPlatformDelta:
+    def test_gel_exact_match_modifier_is_taught_with_its_reason(self):
+        # The single most surprising GEL behaviour: a relation UID matches its
+        # subtypes by default, so a query silently returns more than expected.
+        assert "=4800" in PLATFORM_DELTA
+        assert says(PLATFORM_DELTA, "subtypes")
+
+    def test_gel_negation_constraint_is_stated(self):
+        assert "!" in PLATFORM_DELTA
+        assert says(PLATFORM_DELTA, "already defines")
+
+    def test_methods_are_described_as_graph_resident_and_inherited(self):
+        assert "list_methods" in PLATFORM_DELTA
+        assert says(PLATFORM_DELTA, "supertype chain")
+
+    def test_methods_are_listable_but_not_invocable(self):
+        assert says(PLATFORM_DELTA, "cannot invoke")
+
+
+class TestAssembly:
+    def test_the_core_sections_are_always_present(self):
+        prompt = build_system_prompt()
+        for section in (SEMANTIC_GROUNDING, OPERATIONAL_DOCTRINE, PLATFORM_DELTA, ANSWERING):
+            assert section.strip() in prompt
+
+    def test_it_opens_by_saying_what_the_agent_is(self):
+        assert build_system_prompt().startswith("You are NOUS")
+
+    def test_derived_grounding_is_included_when_supplied(self):
+        prompt = build_system_prompt(grounding="method definition kind: 1000000767")
+        assert "1000000767" in prompt
+
+    def test_environment_header_goes_last(self):
+        # Closest to the conversation. Deixis ("what is this?") is the core
+        # interaction, so the current selection must not sit buried above
+        # several screens of doctrine.
+        prompt = build_system_prompt(environment="Selected: 730044 physical object")
+        assert prompt.rstrip().endswith("Selected: 730044 physical object")
+
+    def test_omitted_sections_leave_no_blank_gaps(self):
+        prompt = build_system_prompt()
+        assert "\n\n\n" not in prompt
+
+    def test_it_stays_within_a_sane_budget(self):
+        # Not a style preference: this is prepended to every single turn, and
+        # it competes for context with the graph data the agent actually
+        # needs to reason over.
+        assert len(build_system_prompt()) < 12_000
