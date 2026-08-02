@@ -23,12 +23,15 @@ Contrast [[MCP surface]]. The distinction is load-bearing: it decides whose scop
 question is answered in, and therefore what a given user is allowed to learn.
 
 ### Environment header
-The few lines prepended to every NOUS turn describing what the user is currently looking
-at: selected entity, environment size, collection scope, and the summarized diff since
-their last message. Deliberately tiny and always present, because **deixis** — "what is
-this?", "how does that relate?" — is the core interaction and is unanswerable without
-it. Contrast the environment's *contents*, which are fetched by tool and never injected:
-environments routinely hold hundreds of facts.
+What is prepended to a NOUS turn describing the state of the user's [[environment]]:
+selection, collection scope, and contents. Always present, because **deixis** — "what is
+this?", "how does that relate?" — is the core interaction and is unanswerable without it.
+
+Carries the environment's **full contents** at the start of a conversation and **literal
+diffs** thereafter, with a resync available on demand. It is a working memory the agent
+reads, not a summary it is told about. Contrast the earlier shape — a small header plus
+bulk-by-tool, with diffs summarized — which treated the environment as the user's view
+rather than the agent's workspace.
 
 ### Progress event
 One structured record per tool call, emitted by NOUS during a turn and forwarded by
@@ -62,15 +65,31 @@ a whole, and distinct from [[collection scope]], which is what they are *allowed
 look at.
 
 ### Environment diff
-A summarized description of how an [[environment]] changed between two points in a
-conversation — what was loaded, unloaded, selected, renamed. Summarized by
-construction: a cone load can add hundreds of facts, and the useful rendering is
-"+312 facts (subtypes cone of 'physical object')", never the enumeration.
+A description of how an [[environment]] changed between two points in a conversation —
+what was loaded, unloaded, selected, renamed. **Literal**: the facts themselves, in the
+distilled shape, not a count or a characterisation. An agent that is going to reason
+over what it just loaded has to be able to read it.
+
+Carries an [[origin]] distinguishing changes the agent made from changes the user made.
 
 ### Collection scope
 The set of collections a given actor may read, expressed as `visibleCollections`.
 Default-deny: an empty scope means *nothing is visible*, not *everything*. Distinct
 from [[environment]] — scope is authorization, environment is attention.
+
+### Environment management
+Changing an [[environment]] — loading, unloading, selecting, clearing. Emphatically
+**not** a [[write vocabulary]]: it alters one person's working set, not the shared
+graph. Reversible, private to that user, invisible to everyone else, and already
+available to them by hand.
+
+Naming it separately is what makes it legitimate for an agent to do freely while graph
+writes stay gated. The two are conflated only by the accident that both are "not reads".
+
+### Origin
+Which actor caused an [[environment]] change — the user or the agent. Present on the
+change event so that a change can be attributed as it happens; not recorded against the
+environment's contents afterwards, so nothing can later say who loaded a given fact.
 
 ---
 
