@@ -40,6 +40,11 @@ Practical consequences when working here:
   credential differs from the one it holds.
 - Tool calls go over **REST**, not the WS session — Portal's WS surface lacks
   most reads, and its apparent substitutes (`LOAD_*`) mutate the environment.
+  Since #995 this is also a **security property, not only a workaround**:
+  `PortalSession._call` takes any action string, so a WS tool path would be
+  reachable to `user:deleteEntity`. The agent cannot write to the graph because
+  its transport cannot *address* those handlers — not because it was given no
+  tool. Do not consolidate the environment routes onto the session (ADR-027 §5).
 
 ## CODE STRUCTURE (AI Navigation)
 - **Entry Point**: main.py:main() (Python service bootstrap)
@@ -48,8 +53,16 @@ Practical consequences when working here:
   - NOUSSocketIOServer: src/server/socketio_server.py:NOUSSocketIOServer
   - PortalSessionManager / PortalSession: src/transport/portal_session.py
   - PortalRestClient: src/transport/portal_rest.py
-  - Tool registry (13 read-only tools): src/tools/read_tools.py
-  - EnvironmentTracker + EnvironmentDiff: src/environment/
+  - **Tool registries — there are TWO, and the split is a safety boundary**
+    (src/tools/build.py):
+    - `build_registry()` — 13 read-only tools (src/tools/read_tools.py). Also
+      used by `definition_generator.py`, the ✨ button.
+    - `build_agent_registry()` — those 13 plus the 9 environment-management
+      tools (src/tools/environment_tools.py) = 22. Used by the agent loop only.
+    - Composing the environment tools into `build_registry()` would let
+      *generating a definition* move the user's screen as a side effect. Add a
+      new tool to the right one (#995).
+  - EnvironmentTracker + EnvironmentDiff + projection: src/environment/
   - DefinitionGenerator: src/services/definition_generator.py
   - Health: src/server/health.py
   - **Agent** (#989): src/agent/
@@ -68,7 +81,12 @@ Practical consequences when working here:
     - `grounding.py` — corpus-specific values read from the live graph on the
       FIRST CREDENTIALED TURN and cached (ADR-026 leaves nothing to read with
       at boot). Degrades to constants on failure.
-    - `context.py` — the always-on ~50-token environment header.
+    - `context.py` — **full distilled environment contents on the first turn of
+      a thread, literal diffs after** (#995 reversed #989's ~50-token header and
+      its summarized diffs). Always emits `Environment: N facts loaded`.
+      Bounding is DOCTRINAL, not mechanical: there is no size cap, by decision
+      (ADR-027 §4), so the guard against context exhaustion is prompt prose in
+      `prompt.py` and nothing else.
     - `tool_bridge.py` — registry -> LangChain, bound PER TURN because the
       context carries the caller's credential.
     - `progress.py` — steps -> `ChatProgressEventSchema`. `summary` is a
@@ -93,6 +111,24 @@ Practical consequences when working here:
   context per user; conversation history in a process-lifetime `MemorySaver`
   (deliberately NON-durable — history resets on restart). Tools are bound per
   turn, never cached: they carry the asking user's credential.
+- **Environment management (#995, ADR-027)**: The environment is the agent's
+  **working memory**, not a user-owned view it may politely touch. Nine tools
+  (load/unload entity and entities, load_all_related_facts, load_subtypes_cone,
+  select entity and fact, clear) hit `POST /environment/*` on Portal. No
+  approval for any of them, `clear_environment` included — they change one
+  user's working set, not shared knowledge.
+  - **Provenance.** Portal hardcodes `origin: "agent"` on these routes; a caller
+    cannot mislabel itself. An **absent** `origin` means unknown/legacy, NOT
+    `user` — cascade evictions (a fact deleted from the graph) carry none,
+    because no actor requested them. Anything consuming origin must badge on
+    `=== "agent"` and treat absence as unattributed.
+  - **`load_entity` loads DEFINITIVE facts only** (1146/1225/1726), so working
+    memory fills with classifications, not relationships: the agent can load
+    exactly the right entities and still not traverse between them.
+    `load_all_related_facts` is the tool that carries lateral structure. This
+    limit is unresolved and bears on the premise above.
+  - **`load_subtypes_cone` can end a turn**: ~254k tokens for 730044, ~920k for
+    970002, against a 200k window (#999). Prompt prose is the only guard.
 - **Error Handling**: Python exception handling with Socket.IO error event emission
 - **Testing Approach**: Python unit tests with mocked service clients and LangChain components
 - **Debugging Tips**: 
@@ -118,8 +154,10 @@ Practical consequences when working here:
   - `OPENAI_API_KEY`: used by the definition generator
   - `GROQ_API_KEY` / `ANTHROPIC_API_KEY`: LLM provider keys (agent, #989)
   - `SMOKE_USERNAME` / `SMOKE_PASSWORD`: credentials for the live smoke tests
-- **Conda env**: `nous-systema-relica` (note the order — several docs have had
-  this backwards)
+- **Python env**: use the local venv — **`./venv/bin/python -m pytest`**. The
+  conda env CLAUDE.md names (`nous-systema-relica`) exists but has no
+  `socketio`, no `pytest`, and cannot import `src`; `relica_nous` has the
+  runtime deps but no pytest. Only the venv can run the suite (#995).
 - **Database Requirements**: None (reads the graph through Portal)
 - **Service Dependencies**: Portal only
 - **Docker Configuration**: Python Socket.IO server with WebSocket client connections to other services

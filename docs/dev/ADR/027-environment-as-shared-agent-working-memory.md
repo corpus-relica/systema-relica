@@ -1,7 +1,10 @@
 # ADR-027: The Environment Is Shared Working Memory, Not a User-Owned View
 
 **Date**: 2026-08-01
-**Status**: Accepted — not yet implemented. Implementation is #995.
+**Status**: Accepted — **implemented** by #995 (PR #1002, `41a7b0ee`). All eight
+decisions shipped as written; three points where the implementation settled
+something this document left open or under-specified are recorded in
+*As implemented*, below.
 **Context**: #989 shipped a read-only agent. Within three messages of first use, "can you load him into context?" hit a dead end that the read-only stance made permanent
 **Decision**: Environment management (load, unload, select, clear) is a distinct category from a graph write, requires no approval, and the agent performs it proactively in the *same* environment the user is looking at — treating it as its working memory rather than as the user's view
 
@@ -174,6 +177,47 @@ one cone load. A restarted agent loses track of what it loaded.
 **Explicitly not this.** Graph writes of any kind, including method invocation and dry
 run. Those remain #992's, and nothing here should be read as precedent for them: the
 whole argument rests on environment management *not* being a write to shared knowledge.
+
+## As implemented
+
+#995 shipped all eight decisions. Three things this document left open were settled
+during implementation, and one consequence turned out to be sharper than stated.
+
+**An absent `origin` means unknown or legacy — not `user`.** §6 declares the field
+optional but does not say what absence means; #995's issue body did, and said `user`.
+That reading is wrong, and the implementation itself proves it: **cascade evictions
+carry no origin at all**. `handleFactDeleted` and `handleEntityDeleted` fire because a
+fact or entity left the *graph*, evicting it from every environment holding it — no
+actor requested them, so neither `user` nor `agent` is true. A third origin value for
+that case would have been scope creep. Consumers must therefore treat absence as
+unattributed; Viewfinder badges on `origin === "agent"` and on nothing else. The field
+sits on `BaseEnvironmentPayloadSchema` rather than on each of the ~two dozen mutating
+request schemas, because enumerating them would silently miss one — and a missed schema
+is a change that can never be attributed.
+
+**§5's structural guarantee needs the hardcoded origin to hold.** The REST routes stamp
+`origin: "agent"` themselves rather than accepting it from the caller. This is the same
+argument as REST-over-WS: these routes exist for the agent and nothing else, so a caller
+cannot mislabel itself. A human client that needs them is a signal to split the route,
+not to accept an `origin` parameter.
+
+**The tool registry had to split in two.** NOUS's `build_registry()` is also called by
+`definition_generator.py` — the ✨ button — so composing the environment tools into it
+would let *generating a definition* move the user's screen as a side effect.
+`build_agent_registry()` composes both and is used only by the agent loop.
+
+**The context-exhaustion cost is worse than "one cone load".** §4 accepts prompt prose
+as the only guard. Measured: `get_subtypes_cone` returns ~254k tokens for 730044 and
+~920k for 970002, against a 200k window — so a discouraged-but-reachable tool call does
+not degrade the turn, it ends it, on any model. Filed as #999. The prose guard stands
+by decision; the number is worth knowing before relying on it.
+
+**Known limit, not a deviation.** `load_entity` resolves an entity's *definitive* facts
+(1146/1225/1726), so what lands in working memory is classifications, not relationships:
+the agent can load exactly the right entities and still be unable to traverse between
+them. `load_all_related_facts` is the tool that carries lateral structure, and the
+prompt has to be the thing that knows this. A live navigation attempt failed on exactly
+that gap. It bears directly on the premise in §1 and is unresolved.
 
 ## Alternatives considered
 
