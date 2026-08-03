@@ -1,18 +1,32 @@
-"""Summarized environment changes.
+"""Literal environment changes.
 
-The rule the issue sets is **summarized, never enumerated**: a cone load adds
-hundreds of facts, and the useful rendering is
+**This reverses #988/#989's rule, deliberately.** That rule was "summarized,
+never enumerated": a cone load adds hundreds of facts, so the useful rendering
+was
 
     +312 facts (subtypes of 'physical object')
 
-not three hundred rows. So a diff carries counts and a characterization of what
-moved, and deliberately does not carry the facts themselves — anything wanting
-the detail can read the graph directly, which is what the tools are for.
+and never the rows. It was right while the environment was the *user's view*
+that the agent described from outside. It is wrong now that the environment is
+the agent's **working memory** (ADR-027): a working memory you can count but
+not read is not one, and an agent that has just loaded something has to be able
+to reason over what it loaded.
+
+So a diff carries the facts themselves, in the distilled shape. The
+characterization survives as a **lead-in label** above the rows — ten tokens
+that let the agent skim a bulk load — rather than as a replacement for them.
+
+There is no size cap. A cone can still be thousands of facts, and the guard
+against that is doctrine in the tool descriptions, not a limit here: a cap
+would make legitimate taxonomy work impossible, and the failure it prevents is
+a degraded conversation rather than a disclosure or a data loss.
 """
 
 from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
+
+from .projection import render
 
 # Relation UIDs that carry enough meaning to name a bulk load.
 SPECIALIZATION = 1146
@@ -34,8 +48,8 @@ def characterize(facts: List[Dict[str, Any]]) -> Optional[str]:
 
     Bulk loads in this system are overwhelmingly one shape — a cone, a
     hierarchy, a classification set — so naming the dominant relation and its
-    right-hand object recovers the user's actual gesture ("they expanded
-    physical object") from an undifferentiated pile of rows.
+    right-hand object recovers the actual gesture ("they expanded physical
+    object") from an undifferentiated pile of rows.
 
     Returns **None** rather than a bare count when no shape dominates: the
     caller already knows the count, and "+34 facts (34 facts)" is worse than
@@ -76,25 +90,47 @@ def characterize(facts: List[Dict[str, Any]]) -> Optional[str]:
 
 
 @dataclass
+class _Batch:
+    """One load or unload, with who caused it."""
+
+    facts: List[Dict[str, Any]] = field(default_factory=list)
+    description: Optional[str] = None
+    origin: Optional[str] = None
+
+    @property
+    def by_agent(self) -> bool:
+        return self.origin == "agent"
+
+
+@dataclass
 class EnvironmentDiff:
     """What changed in the user's environment since a checkpoint."""
 
-    facts_loaded: int = 0
-    facts_unloaded: int = 0
-    load_descriptions: List[str] = field(default_factory=list)
+    loaded: List[_Batch] = field(default_factory=list)
+    unloaded: List[_Batch] = field(default_factory=list)
     selected_entity: Optional[int] = None
+    selected_entity_by_agent: bool = False
     deselected_entity: bool = False
     selected_fact: Optional[int] = None
+    selected_fact_by_agent: bool = False
     deselected_fact: bool = False
     renamed: List[str] = field(default_factory=list)
     updated_facts: int = 0
     total_facts: int = 0
 
     @property
+    def facts_loaded(self) -> int:
+        return sum(len(b.facts) for b in self.loaded)
+
+    @property
+    def facts_unloaded(self) -> int:
+        return sum(len(b.facts) for b in self.unloaded)
+
+    @property
     def empty(self) -> bool:
         return not (
-            self.facts_loaded
-            or self.facts_unloaded
+            self.loaded
+            or self.unloaded
             or self.selected_entity is not None
             or self.deselected_entity
             or self.selected_fact is not None
@@ -104,16 +140,16 @@ class EnvironmentDiff:
         )
 
     def summary(self) -> str:
-        """One line, suitable for dropping into an agent's context."""
+        """One line. For logs and for the rare caller that wants only scale."""
         if self.empty:
             return "No changes to the environment."
 
         parts: List[str] = []
-
         if self.facts_loaded:
-            what = "; ".join(self.load_descriptions) if self.load_descriptions else ""
+            what = "; ".join(b.description for b in self.loaded if b.description)
             parts.append(
-                f"+{self.facts_loaded} facts ({what})" if what
+                f"+{self.facts_loaded} facts ({what})"
+                if what
                 else f"+{self.facts_loaded} facts"
             )
         if self.facts_unloaded:
@@ -132,3 +168,47 @@ class EnvironmentDiff:
             parts.append(f"{self.updated_facts} facts edited")
 
         return f"{'; '.join(parts)}. {self.total_facts} facts loaded in total."
+
+    def render(self) -> str:
+        """The diff as the agent reads it: labelled, attributed, enumerated.
+
+        Attribution leads each batch because the agent must not report its own
+        loads back to the user as though the user had made them — it is one of
+        #995's acceptance criteria, and the model can only honour it if the
+        distinction reaches it.
+        """
+        if self.empty:
+            return "No changes to the environment."
+
+        lines: List[str] = []
+
+        for batch in self.loaded:
+            who = "You loaded" if batch.by_agent else "The user loaded"
+            label = f" ({batch.description})" if batch.description else ""
+            lines.append(f"{who} {len(batch.facts)} facts{label}:")
+            lines.extend(f"  {render(f)}" for f in batch.facts)
+
+        for batch in self.unloaded:
+            who = "You unloaded" if batch.by_agent else "The user unloaded"
+            lines.append(f"{who} {len(batch.facts)} facts:")
+            lines.extend(f"  {render(f)}" for f in batch.facts)
+
+        if self.selected_entity is not None:
+            who = "You selected" if self.selected_entity_by_agent else "The user selected"
+            lines.append(f"{who} entity {self.selected_entity}.")
+        elif self.deselected_entity:
+            lines.append("The entity selection was cleared.")
+
+        if self.selected_fact is not None:
+            who = "You selected" if self.selected_fact_by_agent else "The user selected"
+            lines.append(f"{who} fact {self.selected_fact}.")
+        elif self.deselected_fact:
+            lines.append("The fact selection was cleared.")
+
+        if self.renamed:
+            lines.append(f"Renamed: {', '.join(self.renamed)}.")
+        if self.updated_facts:
+            lines.append(f"{self.updated_facts} facts were edited.")
+
+        lines.append(f"{self.total_facts} facts loaded in total.")
+        return "\n".join(lines)

@@ -12,6 +12,7 @@ import re
 
 from src.agent.prompt import (
     ANSWERING,
+    ENVIRONMENT_DOCTRINE,
     OPERATIONAL_DOCTRINE,
     PLATFORM_DELTA,
     SEMANTIC_GROUNDING,
@@ -93,9 +94,14 @@ class TestOperationalDoctrine:
         assert says(OPERATIONAL_DOCTRINE, "collection scope")
         assert says(OPERATIONAL_DOCTRINE, "I do not see any")
 
-    def test_read_only_is_stated(self):
-        assert says(OPERATIONAL_DOCTRINE, "cannot change it")
+    def test_the_graph_is_read_only(self):
+        # Narrowed by #995: the agent CAN change the environment now, so the
+        # prompt no longer says "read only" flatly. What must still be stated
+        # is that the GRAPH cannot be changed — and, because the two are easy
+        # to conflate, that the environment is a different thing.
+        assert says(OPERATIONAL_DOCTRINE, "cannot change the graph")
         assert says(OPERATIONAL_DOCTRINE, "dry run")
+        assert says(OPERATIONAL_DOCTRINE, "is a different thing entirely")
 
     def test_cone_is_preferred_to_repeated_walks(self):
         assert "get_subtypes_cone" in OPERATIONAL_DOCTRINE
@@ -150,3 +156,66 @@ class TestAssembly:
         # it competes for context with the graph data the agent actually
         # needs to reason over.
         assert len(build_system_prompt()) < 12_000
+
+
+class TestEnvironmentDoctrine:
+    """#995. This prose is not decoration — it is the only thing standing
+    between the agent and a cone that eats the context window, because there is
+    no size cap anywhere by decision (ADR-027 §4)."""
+
+    def test_the_environment_is_named_as_working_memory(self):
+        # The reframing the whole issue rests on. Without it the agent treats
+        # the environment as the user's property and asks before touching it.
+        assert says(ENVIRONMENT_DOCTRINE, "working memory")
+
+    def test_it_separates_loading_from_changing_the_graph(self):
+        assert says(ENVIRONMENT_DOCTRINE, "not a change to the graph")
+        assert says(ENVIRONMENT_DOCTRINE, "loading a fact does not make anything true")
+
+    def test_it_says_not_to_ask_permission(self):
+        assert says(ENVIRONMENT_DOCTRINE, "do not need permission")
+        assert says(ENVIRONMENT_DOCTRINE, "should not ask for it")
+
+    def test_it_instructs_proactive_loading(self):
+        # "Waiting to be told" is the failure #995 was filed for.
+        assert says(ENVIRONMENT_DOCTRINE, "without being asked")
+        assert says(ENVIRONMENT_DOCTRINE, "waiting to be told")
+
+    def test_it_keeps_a_reason_to_read_without_loading(self):
+        # Fully proactive is not "load everything" — a count does not warrant
+        # putting two thousand facts on someone's screen.
+        assert says(ENVIRONMENT_DOCTRINE, "read without loading")
+        assert says(ENVIRONMENT_DOCTRINE, "wants a number")
+
+    def test_the_cone_is_discouraged_with_its_cost(self):
+        assert says(ENVIRONMENT_DOCTRINE, "is almost always the right load")
+        assert "load_all_related_facts" in ENVIRONMENT_DOCTRINE
+        assert says(ENVIRONMENT_DOCTRINE, "thousands of facts")
+        assert says(ENVIRONMENT_DOCTRINE, "no limit that will stop you")
+
+    def test_it_forbids_answering_with_an_action(self):
+        # Found live: the doctrine over-rotated, and the agent began replying
+        # "Selected." to "what is X? give me its UID" — performing an
+        # environment action INSTEAD of answering. "Prefer loading over
+        # reading" reads as substitution unless the prompt says otherwise.
+        assert says(ENVIRONMENT_DOCTRINE, "never instead of it")
+        assert says(ENVIRONMENT_DOCTRINE, "loading is not an answer")
+        assert says(ENVIRONMENT_DOCTRINE, "still answer the question")
+
+    def test_answering_repeats_the_rule(self):
+        # Stated twice on purpose, in the two sections a model is most likely
+        # to be reading when it decides how to reply.
+        assert says(ANSWERING, "answer the question that was asked")
+        assert says(ANSWERING, "never in place of it")
+
+    def test_it_forbids_misattributing_its_own_changes(self):
+        # An acceptance criterion, and unmeetable if the prompt is silent.
+        assert says(ENVIRONMENT_DOCTRINE, "never report your own load")
+
+    def test_clear_is_marked_destructive_with_the_alternative(self):
+        assert says(ENVIRONMENT_DOCTRINE, "no undo")
+        assert says(ENVIRONMENT_DOCTRINE, "unload_entities")
+
+    def test_it_reaches_the_assembled_prompt(self):
+        # A section that exists but is never assembled in changes nothing.
+        assert "working memory" in build_system_prompt().lower()

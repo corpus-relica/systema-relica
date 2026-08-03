@@ -1,10 +1,14 @@
-"""Environment awareness (#988).
+"""Environment awareness (#988, reversed in part by #995).
 
-The acceptance criterion is "loading a cone in Viewfinder produces a
-corresponding SUMMARIZED EnvironmentDiff" — so the tests that matter are the
-ones proving a 312-fact cone renders as a phrase rather than 312 rows, and that
-a dropped event heals on the next turn instead of leaving the picture quietly
-wrong.
+#988's criterion was "loading a cone produces a SUMMARIZED EnvironmentDiff" —
+a 312-fact cone rendering as a phrase rather than 312 rows. **#995 reverses
+that** (ADR-027): the environment is the agent's working memory, and a working
+memory it can count but not read is not one. Diffs are now literal, with the
+characterization surviving as a label above the rows rather than instead of
+them.
+
+What did not change, and still matters most: a dropped event heals on the next
+turn instead of leaving the picture quietly wrong.
 """
 
 import pytest
@@ -97,7 +101,12 @@ class TestCharacterize:
 
 @pytest.mark.asyncio
 class TestEventTracking:
-    async def test_a_cone_load_summarizes_rather_than_enumerates(self, tracker):
+    async def test_a_cone_load_is_summarized_in_summary_and_literal_in_render(
+        self, tracker
+    ):
+        # #988 asserted the facts were NOT carried. #995 reverses that: they
+        # are, and `render()` is where the agent sees them. `summary()` keeps
+        # the one-line form for logs and for callers that want only scale.
         start = tracker.checkpoint()
         await tracker._on_loaded(wrapped({"facts": cone_facts(312)}))
 
@@ -108,8 +117,8 @@ class TestEventTracking:
             "+312 facts (subtypes of 'physical object'). "
             "312 facts loaded in total."
         )
-        # The whole point: the facts themselves are not carried.
-        assert not hasattr(diff, "facts")
+        assert len(diff.loaded[0].facts) == 312
+        assert diff.render().count("\n") >= 312
 
     async def test_unwrapped_payloads_are_tolerated(self, tracker):
         await tracker._on_loaded({"facts": cone_facts(3)})
@@ -160,7 +169,9 @@ class TestEventTracking:
 
         diff = tracker.diff_since(start)
         assert diff.facts_loaded == 14
-        assert diff.load_descriptions == [
+        # One batch per load, each keeping its own label — two separate
+        # gestures, not one pile of fourteen.
+        assert [b.description for b in diff.loaded] == [
             "subtypes of 'physical object'",
             "subtypes of 'occurrence'",
         ]
@@ -348,3 +359,99 @@ class TestChangeLogBounds:
             await tracker._on_fact_updated(wrapped({}))
 
         assert len(tracker._changes) == MAX_CHANGES
+
+
+@pytest.mark.asyncio
+class TestLiteralDiffs:
+    """#995: the diff carries the facts, not a count of them."""
+
+    async def test_a_load_enumerates_what_arrived(self, tracker):
+        start = tracker.checkpoint()
+        await tracker._on_loaded(wrapped({"facts": cone_facts(3)}))
+
+        rendered = tracker.diff_since(start).render()
+
+        # The rows themselves, with names AND uids — the agent needs the name
+        # to reason and the uid to act.
+        assert "kind 0 (900000)" in rendered
+        assert "is a specialization of (1146)" in rendered
+        assert "physical object (730044)" in rendered
+        # The characterization survives as a label, above the rows not instead.
+        assert "subtypes of 'physical object'" in rendered
+
+    async def test_an_unload_can_still_name_what_left(self, tracker):
+        # The reason the tracker holds bodies at all: unload events carry only
+        # uids, so a diff with nothing stored could never say what went.
+        await tracker._on_loaded(wrapped({"facts": cone_facts(2)}))
+        marker = tracker.checkpoint()
+        await tracker._on_unloaded(wrapped({"factUids": [1, 2]}))
+
+        rendered = tracker.diff_since(marker).render()
+
+        assert "unloaded 2 facts" in rendered
+        assert "kind 0 (900000)" in rendered
+
+    async def test_load_then_unload_in_one_window_nets_out(self, tracker):
+        start = tracker.checkpoint()
+        await tracker._on_loaded(wrapped({"facts": cone_facts(2)}))
+        await tracker._on_unloaded(wrapped({"factUids": [1, 2]}))
+
+        diff = tracker.diff_since(start)
+
+        # The load resolves against what is CURRENTLY loaded, so a fact that
+        # arrived and left inside the window drops out. Net answer: not there.
+        assert diff.facts_loaded == 0
+        assert diff.facts_unloaded == 2
+
+    async def test_whole_contents_render_for_conversation_start(self, tracker):
+        await tracker._on_loaded(wrapped({"facts": cone_facts(2)}))
+
+        rendered = tracker.render_contents()
+
+        assert "2 facts are loaded" in rendered
+        assert "kind 1 (900001)" in rendered
+
+    async def test_an_empty_environment_says_so(self, tracker):
+        assert "empty" in tracker.render_contents()
+
+
+@pytest.mark.asyncio
+class TestOrigin:
+    """#995: the agent must not report its own changes as the user's."""
+
+    async def test_an_agent_load_is_attributed_to_the_agent(self, tracker):
+        start = tracker.checkpoint()
+        await tracker._on_loaded(
+            wrapped({"facts": cone_facts(2), "origin": "agent"})
+        )
+
+        assert tracker.diff_since(start).render().startswith("You loaded")
+
+    async def test_a_load_without_an_origin_belongs_to_the_user(self, tracker):
+        # Absent means the user — every client but the agent sends nothing.
+        start = tracker.checkpoint()
+        await tracker._on_loaded(wrapped({"facts": cone_facts(2)}))
+
+        assert tracker.diff_since(start).render().startswith("The user loaded")
+
+    async def test_selection_carries_its_origin(self, tracker):
+        start = tracker.checkpoint()
+        await tracker._on_entity_selected(
+            wrapped({"entityUid": 730044, "origin": "agent"})
+        )
+
+        diff = tracker.diff_since(start)
+        assert diff.selected_entity_by_agent
+        assert "You selected entity 730044" in diff.render()
+
+    async def test_reconcile_attributes_a_healed_gap_to_nobody(self, tracker):
+        # A reconcile repairs a hole in the event stream. Nobody caused it at
+        # that moment, and guessing would put words in the user's mouth.
+        rest = MagicMock()
+        rest.get = AsyncMock(return_value={"id": 12, "facts": cone_facts(2)})
+
+        marker = tracker.checkpoint()
+        await tracker.reconcile(rest, "jwt")
+
+        rendered = tracker.diff_since(marker).render()
+        assert "The user loaded" in rendered  # not "You loaded"

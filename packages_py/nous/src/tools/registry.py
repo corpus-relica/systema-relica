@@ -6,8 +6,11 @@ useful on its own (smoke tests, the definition generator, anything else that
 needs to read the graph as a user), and none of those should have to
 instantiate an LLM to do it.
 
-Every tool here is READ-ONLY. #982 is strictly read-only: no writes, no method
-invocation, not even dry-run.
+No tool here writes to the GRAPH: no fact submission, no method invocation, not
+even dry-run. #995 added environment management — loading, unloading, selecting
+— which mutates the user's working set but not the shared knowledge, and is a
+different category for exactly that reason (ADR-027). Graph writes remain
+#992's, and nothing here is precedent for them.
 """
 
 import logging

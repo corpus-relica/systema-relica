@@ -1,8 +1,14 @@
-"""The always-on environment header (#989).
+"""The always-on environment header (#989, reshaped by #995).
 
-Criterion 3 (deixis) and criterion 4 (report what changed after a cone load)
-both land here. The header is prepended to every turn, so the tests that matter
-are the ones about what it says, what it refuses to repeat, and how big it is.
+#989's header was deliberately tiny — selection always on, bulk contents never
+injected, an agent that wanted them could call a tool. **#995 reverses that**
+(ADR-027): the environment is the agent's working memory, and one it must make
+a round trip to read is not one. Full contents on the first turn, literal diffs
+after.
+
+So the tests below that used to guard *smallness* now guard the opposite, and
+say why. What survives unchanged is deixis — the selection is still always on,
+because "what is this?" is still unanswerable without it.
 """
 
 import pytest
@@ -65,36 +71,90 @@ class TestSelection:
 
 
 @pytest.mark.asyncio
-class TestChangeReporting:
-    async def test_a_cone_load_is_reported_summarized(self, tracker):
-        # Criterion 4, and the reason diffs are summarized: 312 rows in the
-        # header would crowd out everything else.
-        turn = TurnContext(tracker)
-        await tracker._on_loaded({"payload": {"facts": cone_facts(312)}})
+class TestTheBaseline:
+    """#995: the first turn of a conversation carries the whole environment."""
 
+    async def test_the_first_turn_carries_the_contents(self, tracker):
+        await tracker._on_loaded({"payload": {"facts": cone_facts(3)}})
+
+        header = TurnContext(tracker).header()
+
+        assert "Your working memory" in header
+        assert "3 facts are loaded" in header
+        # Literally, with UIDs — this is the reversal. #989 asserted these
+        # were absent.
+        assert "900000" in header
+
+    async def test_an_empty_environment_says_so_rather_than_going_silent(
+        self, tracker
+    ):
+        header = TurnContext(tracker).header()
+        assert "empty" in header
+
+    async def test_the_baseline_is_state_not_a_change(self, tracker):
+        # A conversation starting after facts were already loaded must not
+        # claim the user just loaded them — it reports what IS loaded, not what
+        # moved. The distinction matters because the agent narrates changes.
+        await tracker._on_loaded({"payload": {"facts": cone_facts(50)}})
+
+        header = TurnContext(tracker).header()
+
+        assert "loaded 50 facts" not in header  # not phrased as an event
+        assert "50 facts are loaded" in header
+        assert "Environment: 50 facts loaded" in header
+
+    async def test_contents_are_sent_once_then_diffs(self, tracker):
+        turn = TurnContext(tracker)
+        await tracker._on_loaded({"payload": {"facts": cone_facts(3)}})
+
+        first = turn.header()
+        second = turn.header()
+
+        assert "Your working memory" in first
+        # The baseline is not re-sent every turn; that is what the diffs are
+        # for, and repeating it would grow the prompt without adding anything.
+        assert "Your working memory" not in second
+        assert "What changed" in second
+
+
+@pytest.mark.asyncio
+class TestChangeReporting:
+    async def test_a_cone_load_is_reported_literally(self, tracker):
+        # #989 asserted "900000" was absent here — no individual facts
+        # enumerated. #995 requires exactly the opposite: the agent has to be
+        # able to reason over what it just loaded.
+        turn = TurnContext(tracker)
+        turn.header()  # consume the baseline
+
+        await tracker._on_loaded({"payload": {"facts": cone_facts(312)}})
         header = turn.header()
 
-        assert "+312 facts (subtypes of 'physical object')" in header
-        assert "900000" not in header  # no individual facts enumerated
+        assert "312 facts" in header
+        assert "subtypes of 'physical object'" in header  # label survives
+        assert "900000" in header  # rows do too
 
     async def test_nothing_changed_is_stated_rather_than_omitted(self, tracker):
         # Silence would leave the agent guessing whether it simply was not
         # told, and "did anything change?" is asked directly.
-        assert "No changes to the environment." in TurnContext(tracker).header()
+        turn = TurnContext(tracker)
+        turn.header()
+
+        assert "No changes to the environment." in turn.header()
 
     async def test_a_change_is_reported_once_not_on_every_later_turn(
         self, tracker
     ):
         turn = TurnContext(tracker)
+        turn.header()
         await tracker._on_loaded({"payload": {"facts": cone_facts(8)}})
 
         first = turn.header()
         second = turn.header()
 
-        assert "+8 facts" in first
+        assert "loaded 8 facts" in first
         # The checkpoint advances after reading; otherwise the agent would
         # announce the same cone load for the rest of the conversation.
-        assert "+8 facts" not in second
+        assert "loaded 8 facts" not in second
         assert "No changes" in second
 
     async def test_changes_after_a_turn_are_reported_on_the_next(self, tracker):
@@ -103,21 +163,20 @@ class TestChangeReporting:
 
         await tracker._on_loaded({"payload": {"facts": cone_facts(3)}})
 
-        assert "+3 facts" in turn.header()
+        assert "loaded 3 facts" in turn.header()
 
-    async def test_a_context_opened_mid_session_does_not_replay_history(
-        self, tracker
-    ):
-        # A conversation starting after facts were already loaded should report
-        # no changes, not claim the user just loaded everything.
-        await tracker._on_loaded({"payload": {"facts": cone_facts(50)}})
+    async def test_the_agents_own_changes_are_attributed_to_it(self, tracker):
+        # Acceptance criterion: the agent must not report its own loads back as
+        # though the user had made them. It can only avoid that if the header
+        # tells it which were its.
+        turn = TurnContext(tracker)
+        turn.header()
 
-        header = TurnContext(tracker).header()
+        await tracker._on_loaded(
+            {"payload": {"facts": cone_facts(2), "origin": "agent"}}
+        )
 
-        assert "No changes" in header
-        # The size still gets through, on its own line — "nothing changed" and
-        # "nothing is loaded" are very different states.
-        assert "Environment: 50 facts loaded" in header
+        assert "You loaded 2 facts" in turn.header()
 
 
 @pytest.mark.asyncio
@@ -133,13 +192,27 @@ class TestSizeAndScope:
     async def test_scope_line_is_omitted_without_a_scope(self, tracker):
         assert "Collections you can see" not in TurnContext(tracker).header()
 
-    async def test_the_header_stays_small_with_a_large_environment(self, tracker):
-        # The whole justification for fetching bulk facts by tool instead of
-        # injecting them: this must not grow with the environment.
+    async def test_the_header_grows_with_the_environment(self, tracker):
+        # #989 asserted the inverse — under 400 characters, six lines, never
+        # growing. That was the justification for fetching bulk facts by tool.
+        # #995 accepts the cost knowingly: there is NO size cap, and the guard
+        # against a cone exhausting the context window is doctrine in the tool
+        # descriptions rather than a limit here. A cap would make legitimate
+        # taxonomy work impossible, and the failure it prevents is a degraded
+        # conversation, not a disclosure or a data loss.
         await tracker._on_loaded({"payload": {"facts": cone_facts(1000)}})
         await tracker._on_entity_selected({"payload": {"entityUid": 730044}})
 
         header = TurnContext(tracker).header(FakeScope())
 
-        assert len(header) < 400
-        assert len(header.splitlines()) <= 6
+        assert len(header.splitlines()) > 1000
+
+    async def test_the_selection_lines_stay_at_the_top(self, tracker):
+        # Deixis is unchanged and still leads: whatever else the header
+        # carries, "what is this?" must be answerable from its first lines.
+        await tracker._on_loaded({"payload": {"facts": cone_facts(500)}})
+        await tracker._on_entity_selected({"payload": {"entityUid": 730044}})
+
+        head = TurnContext(tracker).header().splitlines()[:4]
+
+        assert any('"this" refers to' in line for line in head)

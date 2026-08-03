@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { EnvironmentChangeOriginSchema } from "../aperture";
 
 // System event constants - events sent FROM portal TO viewfinder
 export const PortalSystemEvents = {
@@ -28,30 +29,50 @@ export const PortalSystemEvents = {
 } as const;
 
 // Event payload schemas
+//
+// ⚠ These are documentation, not enforcement: nothing validates a forwarded
+// system event against them at runtime, and several have drifted from the wire
+// (Aperture emits `factUids`/`modelUids` and `entityUid`, plus `userId` and
+// `environmentId` on every one). Reconciling that drift is not #995's business,
+// but do not read the shapes below as authoritative — check the emitter in
+// `aperture.gateway.ts`. The one field #995 adds, `origin`, is carried on the
+// wire for real.
+
+/**
+ * Present on the environment-change events so a client can attribute the
+ * change. Absence is unknown/legacy, not an implicit user attribution — see
+ * EnvironmentChangeOriginSchema.
+ */
 export const LoadedFactsEventSchema = z.object({
   facts: z.array(z.any()), // Facts will be typed more specifically later
+  origin: EnvironmentChangeOriginSchema.optional(),
 });
 
 export const UnloadedFactsEventSchema = z.object({
   fact_uids: z.array(z.union([z.string(), z.number()])),
+  origin: EnvironmentChangeOriginSchema.optional(),
 });
 
 export const SelectedEntityEventSchema = z.object({
   uid: z.union([z.string(), z.number()]),
   userId: z.string().optional(),
+  origin: EnvironmentChangeOriginSchema.optional(),
 });
 
 export const SelectedFactEventSchema = z.object({
   uid: z.union([z.string(), z.number()]),
   userId: z.string().optional(),
+  origin: EnvironmentChangeOriginSchema.optional(),
 });
 
 export const SelectedNoneEventSchema = z.object({
   userId: z.string().optional(),
+  origin: EnvironmentChangeOriginSchema.optional(),
 });
 
 export const EntitiesClearedEventSchema = z.object({
   userId: z.string().optional(),
+  origin: EnvironmentChangeOriginSchema.optional(),
 });
 
 export const StateInitializedEventSchema = z.object({

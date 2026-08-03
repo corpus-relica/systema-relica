@@ -12,13 +12,19 @@ Two sources, on purpose:
 
 Events arrive wrapped — Portal forwards them as `{payload: {...}}` — so the
 handlers unwrap before reading.
+
+Since #995 the tracker holds the facts themselves, distilled, rather than only
+their UIDs: the environment is the agent's working memory, and a working memory
+it can count but not read is not one. Changes also carry an `origin`, so the
+agent can tell what it did from what the user did.
 """
 
 import logging
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Set
 
-from .diff import EnvironmentDiff, characterize
+from .diff import EnvironmentDiff, _Batch, characterize
+from .projection import distill_all, render
 
 logger = logging.getLogger(__name__)
 
@@ -49,12 +55,19 @@ class EnvironmentTracker:
 
     def __init__(self, environment_id: Optional[str] = None):
         self.environment_id = environment_id
-        self.fact_uids: Set[int] = set()
+        # uid -> distilled fact. Keyed rather than a list so an unload is a
+        # pop and a reconcile is a rebuild.
+        self.facts: Dict[int, Dict[str, Any]] = {}
         self.selected_entity_uid: Optional[int] = None
         self.selected_fact_uid: Optional[int] = None
 
         self._changes: List[_Change] = []
         self._seq = 0
+
+    @property
+    def fact_uids(self) -> Set[int]:
+        """What is loaded, by UID. Kept for callers that only need the set."""
+        return set(self.facts)
 
     # -- subscription -------------------------------------------------------
 
@@ -94,45 +107,79 @@ class EnvironmentTracker:
 
     async def _on_loaded(self, message: Any) -> None:
         body = self._unwrap(message)
-        facts = body.get("facts") or []
-        uids = [f.get("fact_uid") for f in facts if f.get("fact_uid") is not None]
-        self.fact_uids.update(uids)
+        raw = body.get("facts") or []
+        distilled = distill_all(raw)
+
+        uids = []
+        for fact in distilled:
+            uid = fact.get("fact_uid")
+            if uid is None:
+                continue
+            self.facts[uid] = fact
+            uids.append(uid)
+
+        # UIDs, not bodies. The diff resolves them from `self.facts` when it
+        # runs. Records are capped by count and never pruned on read, so a long
+        # session can hold MAX_CHANGES of them — carrying a cone's worth of
+        # bodies in each would be hundreds of megabytes.
         self._record(
-            "loaded", count=len(facts), description=characterize(facts)
+            "loaded",
+            uids=uids,
+            description=characterize(raw),
+            origin=body.get("origin"),
         )
 
     async def _on_unloaded(self, message: Any) -> None:
         body = self._unwrap(message)
         uids = body.get("factUids") or []
-        removed = [u for u in uids if u in self.fact_uids]
-        self.fact_uids.difference_update(uids)
-        self._record("unloaded", count=len(removed) or len(uids))
+
+        # Bodies here, unlike loads: these facts are leaving, so by the time
+        # the diff runs there is nowhere left to resolve them from.
+        removed = [self.facts.pop(uid) for uid in uids if uid in self.facts]
+
+        self._record(
+            "unloaded",
+            facts=removed,
+            count=len(removed) or len(uids),
+            origin=body.get("origin"),
+        )
 
     async def _on_entity_selected(self, message: Any) -> None:
         body = self._unwrap(message)
         self.selected_entity_uid = body.get("entityUid")
-        self._record("selected_entity", uid=self.selected_entity_uid)
+        self._record(
+            "selected_entity",
+            uid=self.selected_entity_uid,
+            origin=body.get("origin"),
+        )
 
     async def _on_entity_deselected(self, message: Any) -> None:
+        body = self._unwrap(message)
         self.selected_entity_uid = None
-        self._record("deselected_entity")
+        self._record("deselected_entity", origin=body.get("origin"))
 
     async def _on_fact_selected(self, message: Any) -> None:
         body = self._unwrap(message)
         self.selected_fact_uid = body.get("factUid") or body.get("fact_uid")
-        self._record("selected_fact", uid=self.selected_fact_uid)
+        self._record(
+            "selected_fact",
+            uid=self.selected_fact_uid,
+            origin=body.get("origin"),
+        )
 
     async def _on_fact_deselected(self, message: Any) -> None:
+        body = self._unwrap(message)
         self.selected_fact_uid = None
-        self._record("deselected_fact")
+        self._record("deselected_fact", origin=body.get("origin"))
 
     async def _on_renamed(self, message: Any) -> None:
         body = self._unwrap(message)
         name = body.get("name") or body.get("newName") or str(body.get("uid", "?"))
-        self._record("renamed", name=name)
+        self._record("renamed", name=name, origin=body.get("origin"))
 
     async def _on_fact_updated(self, message: Any) -> None:
-        self._record("fact_updated")
+        body = self._unwrap(message)
+        self._record("fact_updated", origin=body.get("origin"))
 
     # -- reconcile ----------------------------------------------------------
 
@@ -149,12 +196,16 @@ class EnvironmentTracker:
             env = body if isinstance(body, dict) else {}
 
         facts = env.get("facts") or []
-        authoritative = {
-            f.get("fact_uid") for f in facts if f.get("fact_uid") is not None
+        distilled = {
+            f["fact_uid"]: f
+            for f in distill_all(facts)
+            if f.get("fact_uid") is not None
         }
+        authoritative = set(distilled)
+        known = set(self.facts)
 
-        missed_uids = authoritative - self.fact_uids
-        stale_uids = self.fact_uids - authoritative
+        missed_uids = authoritative - known
+        stale_uids = known - authoritative
         drifted = bool(missed_uids or stale_uids)
 
         if drifted:
@@ -174,17 +225,29 @@ class EnvironmentTracker:
             # so a healed cone still reads as "subtypes of 'X'".
             if missed_uids:
                 recovered = [
-                    f for f in facts if f.get("fact_uid") in missed_uids
+                    f for f in facts if isinstance(f, dict)
+                    and f.get("fact_uid") in missed_uids
                 ]
+                # Recorded BEFORE the rebuild below, but resolved from
+                # `self.facts` at diff time — which the rebuild is about to
+                # populate. Order matters only in that both must happen.
                 self._record(
                     "loaded",
-                    count=len(missed_uids),
+                    uids=sorted(missed_uids),
                     description=characterize(recovered),
+                    # A reconcile heals a gap in the stream; nobody caused it
+                    # now, and attributing it to either party would be a guess.
+                    origin=None,
                 )
             if stale_uids:
-                self._record("unloaded", count=len(stale_uids))
+                self._record(
+                    "unloaded",
+                    facts=[self.facts[uid] for uid in stale_uids],
+                    count=len(stale_uids),
+                    origin=None,
+                )
 
-        self.fact_uids = authoritative
+        self.facts = distilled
         if env.get("id") is not None:
             self.environment_id = str(env["id"])
 
@@ -214,28 +277,45 @@ class EnvironmentTracker:
         return self._seq
 
     def diff_since(self, marker: int = 0) -> EnvironmentDiff:
-        diff = EnvironmentDiff(total_facts=len(self.fact_uids))
+        diff = EnvironmentDiff(total_facts=len(self.facts))
 
         for change in self._changes:
             if change.seq <= marker:
                 continue
             kind, detail = change.kind, change.detail
+            origin = detail.get("origin")
 
             if kind == "loaded":
-                diff.facts_loaded += detail.get("count", 0)
-                description = detail.get("description")
-                if description and description not in diff.load_descriptions:
-                    diff.load_descriptions.append(description)
+                # Resolved now, from what is currently loaded. A fact loaded
+                # and then unloaded inside the same window resolves to nothing
+                # and drops out, which is the right net answer: it is not there.
+                facts = [
+                    self.facts[uid]
+                    for uid in detail.get("uids", [])
+                    if uid in self.facts
+                ]
+                if facts:
+                    diff.loaded.append(
+                        _Batch(
+                            facts=facts,
+                            description=detail.get("description"),
+                            origin=origin,
+                        )
+                    )
             elif kind == "unloaded":
-                diff.facts_unloaded += detail.get("count", 0)
+                facts = detail.get("facts") or []
+                if facts:
+                    diff.unloaded.append(_Batch(facts=facts, origin=origin))
             elif kind == "selected_entity":
                 diff.selected_entity = detail.get("uid")
+                diff.selected_entity_by_agent = origin == "agent"
                 diff.deselected_entity = False
             elif kind == "deselected_entity":
                 diff.selected_entity = None
                 diff.deselected_entity = True
             elif kind == "selected_fact":
                 diff.selected_fact = detail.get("uid")
+                diff.selected_fact_by_agent = origin == "agent"
                 diff.deselected_fact = False
             elif kind == "deselected_fact":
                 diff.selected_fact = None
@@ -246,3 +326,19 @@ class EnvironmentTracker:
                 diff.updated_facts += 1
 
         return diff
+
+    # -- contents ------------------------------------------------------------
+
+    def render_contents(self) -> str:
+        """The whole environment, as the agent reads it at conversation start.
+
+        Not a diff: the baseline the diffs are relative to. `EnvironmentTracker`
+        already worked this way for state — reconcile gives everything, events
+        give deltas — and #995 simply extends it to what the agent is told.
+        """
+        if not self.facts:
+            return "The user's environment is empty — nothing is loaded."
+
+        lines = [f"{len(self.facts)} facts are loaded:"]
+        lines.extend(f"  {render(f)}" for f in self.facts.values())
+        return "\n".join(lines)

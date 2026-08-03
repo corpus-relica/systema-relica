@@ -6,17 +6,26 @@ import UserMessage from './UserMessage';
 import AssistantMessage from './AssistantMessage';
 import ProgressSteps from './ProgressSteps';
 
-export type { Message, ProgressStep } from './types';
-import type { Message, ProgressStep } from './types';
+export type { EnvironmentActivity, Message, ProgressStep } from './types';
+import type { EnvironmentActivity as Activity, Message, ProgressStep } from './types';
+import EnvironmentActivityView from './EnvironmentActivity';
 
 interface ChatProps {
   messages: Message[];
   onSubmit: (message: string) => void;
   progress?: ProgressStep[];
   thinking?: boolean;
+  /** Changes the agent made to the environment on its own initiative (#995). */
+  environmentActivity?: Activity[];
 }
 
-const Chat = observer(({ messages, onSubmit, progress = [], thinking = false }: ChatProps) => {
+const Chat = observer(({
+  messages,
+  onSubmit,
+  progress = [],
+  thinking = false,
+  environmentActivity = [],
+}: ChatProps) => {
   const [inputValue, setInputValue] = useState('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
@@ -78,6 +87,9 @@ const Chat = observer(({ messages, onSubmit, progress = [], thinking = false }: 
               arrives these move onto it and this clears, so the block does not
               jump — it is already in the right place. */}
           <ProgressSteps steps={progress} thinking={thinking} />
+          {/* Below the turn, because an environment change outlives the turn
+              that caused it — and may arrive with no turn in flight at all. */}
+          <EnvironmentActivityView activity={environmentActivity} />
           <div ref={messagesEndRef} />
         </Stack>
       </Box>

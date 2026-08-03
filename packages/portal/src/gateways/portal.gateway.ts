@@ -577,7 +577,7 @@ export class PortalGateway extends BaseGateway {
         const result = await this.apertureClient.loadEntity(
           Number(clientData.userId),
           Number(uid),
-          Number(clientData.environmentId),
+          clientData.environmentId,
           visibleCollections,
         );
 
@@ -939,9 +939,7 @@ export class PortalGateway extends BaseGateway {
         const result = await this.apertureClient.unloadMultipleEntities(
           Number(clientData.userId),
           uids.map((uid) => Number(uid)),
-          clientData.environmentId
-            ? Number(clientData.environmentId)
-            : undefined,
+          clientData.environmentId,
         );
         if (!result) {
           throw new Error(

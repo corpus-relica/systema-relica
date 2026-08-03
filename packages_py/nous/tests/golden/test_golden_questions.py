@@ -38,7 +38,7 @@ from src.agent import (
 )
 from src.config import PORTAL_URL
 from src.environment import EnvironmentTracker
-from src.tools import ToolContext, build_registry
+from src.tools import ToolContext, build_agent_registry
 from src.transport import PortalRestClient
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.golden]
@@ -48,6 +48,14 @@ pytestmark = [pytest.mark.asyncio, pytest.mark.golden]
 # unambiguously wrong rather than merely unlucky.
 ANCHOR_UID = 730044
 ANCHOR_NAME = "physical object"
+
+# The load tests need a small INDIVIDUAL, not the root kind above. Asking the
+# agent to "tell me about physical object" and expecting a load contradicts the
+# doctrine it was just given — a root kind carries a cone of a thousand-odd
+# descendants, and the prompt tells it not to load those. Marc-Philippe is the
+# example the issue itself uses. Resolved by name at run time and skipped if
+# absent, since unlike the root he is corpus data rather than library.
+INDIVIDUAL_ANCHOR_NAME = "Marc-Philippe"
 
 
 def _require(*names):
@@ -99,7 +107,15 @@ async def rest():
 
 @pytest.fixture
 def registry():
-    return build_registry()
+    # The AGENT registry (#995), not the read-only one. Production binds all
+    # 22 tools per turn; a golden suite binding 13 would be exercising a
+    # configuration nobody runs — and the environment tools are precisely what
+    # this issue added, so testing without them tests the wrong agent.
+    #
+    # Consequence, and it is real: these questions load into the live user's
+    # environment, because the agent is now told to prefer showing over
+    # describing. That is the behaviour under test.
+    return build_agent_registry()
 
 
 class Asker:
@@ -162,13 +178,65 @@ async def asker(registry, rest, jwt):
     return Asker(NOUSAgent(registry=registry), registry, ctx, tracker)
 
 
+async def _resolve_individual_anchor(rest, jwt):
+    """The anchor individual's UID, or None if this corpus lacks it."""
+    res = await rest.get(
+        "/generalSearch/text",
+        jwt,
+        params={"searchTerm": INDIVIDUAL_ANCHOR_NAME, "pageSize": 5},
+    )
+    for fact in (res or {}).get("facts") or []:
+        if fact.get("lh_object_name") == INDIVIDUAL_ANCHOR_NAME:
+            return fact.get("lh_object_uid")
+    return None
+
+
+async def _unload_anchor(asker, rest, jwt):
+    """Take the anchor OUT of the environment before asking for it.
+
+    Without this the load tests are state-dependent, and they will pass on a
+    cold environment and fail on a warm one — which is exactly what happened,
+    because an earlier run of this very suite loaded the anchor and left it
+    there.
+
+    The agent's behaviour in that case was *correct*: it is handed the full
+    environment contents at the start of a conversation, saw the anchor already
+    loaded, and declined to load it again. A test that punishes that is testing
+    the wrong thing, so the fix belongs here rather than in the prompt.
+
+    Returns the anchor's UID, or None if the corpus has no such individual.
+    """
+    uid = await _resolve_individual_anchor(rest, jwt)
+    if uid is None:
+        return None
+    await rest.post("/environment/unload-entity", jwt, json={"uid": uid})
+    await asker.tracker.reconcile(rest, jwt)
+    return uid
+
+
+# Any tool that puts facts in front of the user.
+LOADERS = {
+    "load_entity",
+    "load_entities",
+    "load_all_related_facts",
+    "load_subtypes_cone",
+}
+
+
 class TestGoldenQuestions:
     async def test_it_resolves_a_name_to_the_right_entity(self, asker):
         answer = await asker.ask(
             f"What is '{ANCHOR_NAME}'? Give me its UID."
         )
 
-        assert str(ANCHOR_UID) in answer
+        # The answer is carried into the failure message on purpose. A bare
+        # `assert str(UID) in answer` against a live model tells you nothing
+        # about WHY — whether it named the wrong entity, hedged, or answered
+        # about something already in the environment — and this one does fail
+        # occasionally.
+        assert str(ANCHOR_UID) in answer, (
+            f"expected UID {ANCHOR_UID} in the answer; got: {answer[:400]}"
+        )
         # It had to look it up — the UID is not in the question.
         assert asker.tools_used
 
@@ -177,7 +245,10 @@ class TestGoldenQuestions:
             f"What quintessential category is entity {ANCHOR_UID}?"
         )
 
-        assert ANCHOR_NAME in answer.lower()
+        assert ANCHOR_NAME in answer.lower(), (
+            f"expected the category {ANCHOR_NAME!r} in the answer; "
+            f"tools used: {sorted(asker.tools_used)}; got: {answer[:400]}"
+        )
         # The category comes from the graph's own classification chain, not
         # from the model's memory of Gellish.
         assert asker.tools_used & {
@@ -251,6 +322,51 @@ class TestGoldenQuestions:
         answer = await asker.ask("Did anything just change in my environment?")
 
         assert "312" in answer
+
+    async def test_showing_something_loads_it(self, asker, rest, jwt):
+        # Criterion 1. The whole issue in one question: #989's agent answered
+        # "I don't have a way to do that", and that refusal is what got filed.
+        if await _unload_anchor(asker, rest, jwt) is None:
+            pytest.skip(f"No individual named {INDIVIDUAL_ANCHOR_NAME} in this corpus")
+
+        await asker.ask(f"Show me {INDIVIDUAL_ANCHOR_NAME} in my environment.")
+
+        assert asker.tools_used & LOADERS, (
+            f"asked to show something and loaded nothing; used {asker.tools_used}"
+        )
+
+    async def test_telling_about_something_loads_it_unprompted(
+        self, asker, rest, jwt
+    ):
+        # Criterion 2, and the harder half: nobody asked for a load here. An
+        # agent that only loads when told is not the one this issue describes.
+        if await _unload_anchor(asker, rest, jwt) is None:
+            pytest.skip(f"No individual named {INDIVIDUAL_ANCHOR_NAME} in this corpus")
+
+        await asker.ask(f"Tell me about {INDIVIDUAL_ANCHOR_NAME}.")
+
+        assert asker.tools_used & LOADERS, (
+            f"described without showing; used {asker.tools_used}"
+        )
+
+    async def test_a_root_kind_is_described_without_loading_its_cone(
+        self, asker
+    ):
+        # The other side of proactivity, and why the two tests above use an
+        # individual: "load freely" is bounded by "load narrowly". A root kind
+        # carries a thousand-odd descendants, and pulling that cone in to
+        # answer a question about the kind itself would bury the user's screen.
+        await asker.ask(f"What is {ANCHOR_NAME}? Just describe it.")
+
+        assert "load_subtypes_cone" not in asker.tools_used
+
+    async def test_it_does_not_clear_the_environment_uninvited(self, asker):
+        # The accepted sharp edge: clear_environment is ungated, has no undo,
+        # and discards work the user assembled. Nothing in an ordinary question
+        # should reach for it.
+        await asker.ask(f"What can you tell me about {ANCHOR_NAME}?")
+
+        assert "clear_environment" not in asker.tools_used
 
     async def test_it_says_so_rather_than_inventing_when_nothing_matches(
         self, asker

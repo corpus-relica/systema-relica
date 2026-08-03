@@ -164,9 +164,17 @@ export const MyLayout = observer((props: any) => {
       // console.log("🔌 Disconnected from portal socket");
     };
 
+    // #995: the agent changes the environment on its own initiative, so a
+    // change may have no visible cause. Only explicit agent provenance creates
+    // an activity record; missing provenance is unknown/legacy.
+    const noteIfAgent = (d: any, describe: () => string) => {
+      if (d?.origin === "agent") nousDataStore.addEnvironmentActivity(describe());
+    };
+
     const onSelectEntity = (d) => {
       setSelectedNode(d.uid);
       setSelectedEdge(null);
+      noteIfAgent(d, () => `NOUS selected entity ${d.uid}`);
       // memStore.setItem("selectedNode", d.uid); //
       // memStore.setItem("selectedEdge", null);
     };
@@ -174,6 +182,7 @@ export const MyLayout = observer((props: any) => {
     const onSelectFact = (d) => {
       // setSelectedNode(null);
       setSelectedEdge(d.uid);
+      noteIfAgent(d, () => `NOUS selected fact ${d.uid}`);
       // memStore.setItem("selectedNode", null);
       // memStore.setItem("selectedEdge", d.uid);
     };
@@ -187,10 +196,18 @@ export const MyLayout = observer((props: any) => {
 
     const onAddFacts = (d) => {
       factDataStore.addFacts(d.facts);
+      noteIfAgent(d, () => {
+        const n = d.facts?.length ?? 0;
+        return `NOUS loaded ${n} fact${n === 1 ? "" : "s"}`;
+      });
     };
 
     const onRemFacts = (d) => {
       factDataStore.removeFacts(d.factUids);
+      noteIfAgent(d, () => {
+        const n = d.factUids?.length ?? 0;
+        return `NOUS unloaded ${n} fact${n === 1 ? "" : "s"}`;
+      });
     };
 
     const onAddModels = (d) => {
@@ -435,6 +452,7 @@ export const MyLayout = observer((props: any) => {
                 onSubmit={sendChatMessage}
                 progress={nousDataStore.progress}
                 thinking={nousDataStore.thinking}
+                environmentActivity={nousDataStore.environmentActivity}
               />
             </Box>
           </Box>

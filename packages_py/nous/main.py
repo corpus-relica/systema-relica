@@ -12,7 +12,7 @@ from src.server import nous_socketio_server
 from src.server.health import register_health_routes
 from src.services.definition_generator import definition_generator
 from src.environment import EnvironmentTracker
-from src.tools import ToolContext, build_registry
+from src.tools import ToolContext, build_agent_registry
 from src.transport import PortalRestClient, PortalSessionManager
 from src.agent import (
     NOUSAgent,
@@ -30,7 +30,7 @@ logger = logging.getLogger(__name__)
 # session per user, one REST client for tool calls.
 portal_sessions = PortalSessionManager()
 portal_rest = PortalRestClient()
-tools = build_registry()
+tools = build_agent_registry()
 
 # Environment awareness, per user.
 environments = {}

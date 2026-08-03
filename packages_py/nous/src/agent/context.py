@@ -1,19 +1,27 @@
-"""What the user is looking at right now, as a few lines of prompt.
+"""What the user is looking at right now, as prompt.
 
-Hybrid by design, and the split is the whole point:
+**This reverses #989's shape, deliberately.** #989 kept the header to about
+fifty tokens — selection always on, bulk contents never injected, an agent that
+wanted them could ask (`get_environment_facts`). The reasoning was that
+environments routinely hold hundreds of facts and pasting them into every turn
+would crowd out the reasoning they support.
 
-  * The **selection is always on**, because deixis is the core interaction.
-    "What is this?" and "how does that relate?" are unanswerable without it,
-    and a user who has to name what they are already pointing at is not really
-    conversing with the graph.
-  * The **bulk is never injected**, because environments routinely hold
-    hundreds of facts and grow as the conversation goes on. Pasting them into
-    every turn would crowd out the reasoning they are supposed to support. An
-    agent that wants them can ask (`get_environment_facts`).
+That was right while the environment was the *user's view*. It is wrong now
+that the environment is the agent's **working memory** (ADR-027): a working
+memory it has to make a tool call to read is not one, and the tool call is a
+round trip on every turn that needs to know what is loaded — which, for a graph
+assistant, is most of them.
 
-So the header stays around fifty tokens and says only what the agent could not
-otherwise know: what is selected, how much is loaded, how wide the scope is,
-and what moved since the user last spoke.
+The shape is now the one `EnvironmentTracker` already used internally:
+
+  * **Full contents** on the first turn of a conversation — the baseline.
+  * **Literal diffs** after — what moved, enumerated, and who moved it.
+  * `get_environment_facts` survives as **resync**, for when the agent wants to
+    re-read the whole thing mid-conversation.
+
+Attribution is load-bearing rather than decorative: the agent must not report
+its own loads back as though the user had made them, and it can only avoid that
+if the difference reaches it.
 """
 
 from typing import Any, Optional
@@ -31,6 +39,13 @@ class TurnContext:
     def __init__(self, tracker):
         self.tracker = tracker
         self._marker = tracker.checkpoint()
+        # Whether this conversation has been given the baseline yet. One
+        # TurnContext per user per process; a NOUS restart drops it, and the
+        # next turn re-sends the contents. That is correct rather than
+        # wasteful — the conversation state is deliberately non-durable
+        # (MemorySaver, #989), so a restarted agent genuinely does not know
+        # what is loaded.
+        self._sent_contents = False
 
     def header(self, scope: Optional[Any] = None) -> str:
         """The environment header for this turn, advancing the checkpoint."""
@@ -53,15 +68,27 @@ class TurnContext:
         if self.tracker.selected_fact_uid:
             lines.append(f"Selected fact: {self.tracker.selected_fact_uid}")
 
-        lines.append(f"Environment: {len(self.tracker.fact_uids)} facts loaded")
+        # Stated on every turn even though the contents and the diff both imply
+        # it. "Nothing changed" and "nothing is loaded" are very different
+        # states, and the diff says nothing at all about size when it is empty.
+        lines.append(f"Environment: {len(self.tracker.facts)} facts loaded")
 
         if scope is not None:
             visible = getattr(scope, "visible_collections", None) or []
             lines.append(f"Collections you can see: {len(visible)}")
 
-        # Always stated, even when nothing moved. Silence would leave the agent
-        # to guess whether it simply was not told, and "did anything change?"
-        # is a question users ask directly.
-        lines.append(f"Since the user's last message: {diff.summary()}")
+        if not self._sent_contents:
+            # The baseline, once. Everything after this is a delta against it.
+            lines.append("")
+            lines.append("## Your working memory")
+            lines.append(self.tracker.render_contents())
+            self._sent_contents = True
+        else:
+            lines.append("")
+            lines.append("## What changed since the user's last message")
+            # Always stated, even when nothing moved. Silence would leave the
+            # agent to guess whether it simply was not told, and "did anything
+            # change?" is a question users ask directly.
+            lines.append(diff.render())
 
         return "\n".join(lines)

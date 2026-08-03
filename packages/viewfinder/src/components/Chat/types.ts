@@ -35,3 +35,20 @@ export interface ProgressStep {
   summary?: string;
   timestamp?: number;
 }
+
+/**
+ * Something the agent did to the user's environment (#995).
+ *
+ * Deliberately NOT a `ProgressStep`. Progress steps are turn-scoped and
+ * deduplicated by a monotonic `step` the emitter guarantees; environment
+ * events arrive from Aperture's stream with no such number, so folding them in
+ * would collide with real steps and reorder the turn's account of itself.
+ *
+ * The reason this exists at all: the agent loads and selects on its own
+ * initiative now, and a graph that rearranges itself with no visible cause is
+ * indistinguishable from a bug.
+ */
+export interface EnvironmentActivity {
+  id: number;
+  description: string;
+}

@@ -78,13 +78,38 @@ export const ApertureEvents = {
   // UPDATE_CATEGORY_DESCENDANTS_CACHE: 'system:updateCategoryDescendantsCache',
 } as const;
 
+/**
+ * Which actor caused an environment change — the user, or the agent acting on
+ * their behalf (#995, ADR-027).
+ *
+ * Optional everywhere for wire compatibility. Absence means the source is
+ * unknown or legacy; it is not evidence that a user initiated the change.
+ * Consumers that surface agent activity should react only to an explicit
+ * `"agent"` value.
+ */
+export const EnvironmentChangeOriginSchema = z.enum(["user", "agent"]);
+export type EnvironmentChangeOrigin = z.infer<
+  typeof EnvironmentChangeOriginSchema
+>;
+
 // Base schemas
 const BaseUserPayloadSchema = z.object({
   userId: z.number(),
 });
 
+// Environments are UUID-backed today. Numeric IDs remain accepted on the wire
+// for legacy callers while clients migrate to the canonical string form.
+const EnvironmentIdSchema = z.union([z.string(), z.number()]);
+
+// `origin` lives on the base rather than on each mutating request because
+// there are two dozen of them (entity, subtype, classification, composition,
+// connection, ...) and an enumeration would silently miss one — a missed
+// schema is an environment change that can never be attributed. It does reach
+// a couple of reads, e.g. EnvironmentGetRequestSchema, which is harmless: the
+// field is optional and unread there.
 const BaseEnvironmentPayloadSchema = BaseUserPayloadSchema.extend({
-  environmentId: z.number().optional(),
+  environmentId: EnvironmentIdSchema.optional(),
+  origin: EnvironmentChangeOriginSchema.optional(),
 });
 
 const BaseEntityPayloadSchema = BaseEnvironmentPayloadSchema.extend({
@@ -217,7 +242,7 @@ const FactSchema = z.object({
 });
 
 const EnvironmentSchema = z.object({
-  id: z.number(),
+  id: EnvironmentIdSchema,
   user_id: z.number(),
   name: z.string(),
   facts: z.array(FactSchema),
@@ -247,7 +272,7 @@ export const FactsLoadedEventSchema = z.object({
   type: z.literal("aperture.facts/loaded"),
   facts: z.array(FactSchema),
   userId: z.number(),
-  environmentId: z.number(),
+  environmentId: EnvironmentIdSchema,
 });
 
 export const FactsUnloadedEventSchema = z.object({
@@ -255,20 +280,20 @@ export const FactsUnloadedEventSchema = z.object({
   factUids: z.array(z.number()),
   modelUids: z.array(z.number()).optional(),
   userId: z.number(),
-  environmentId: z.number(),
+  environmentId: EnvironmentIdSchema,
 });
 
 export const EntitySelectedEventSchema = z.object({
   type: z.literal("aperture.entity/selected"),
   entityUid: z.number(),
   userId: z.number(),
-  environmentId: z.number(),
+  environmentId: EnvironmentIdSchema,
 });
 
 export const EntityDeselectedEventSchema = z.object({
   type: z.literal("aperture.entity/deselected"),
   userId: z.number(),
-  environmentId: z.number(),
+  environmentId: EnvironmentIdSchema,
 });
 
 // Type exports

@@ -1,5 +1,12 @@
 import { makeAutoObservable } from "mobx";
-import { Message, ProgressStep } from "../components/Chat/index";
+import {
+  EnvironmentActivity,
+  Message,
+  ProgressStep,
+} from "../components/Chat/index";
+
+/** How many agent environment actions to keep on screen. */
+const MAX_ENVIRONMENT_ACTIVITY = 5;
 
 /**
  * Chat transcript, plus the live progress of the turn in flight (#989).
@@ -14,6 +21,8 @@ class NOUSDataStore {
   private _messages: Message[] = [];
   private _progress: ProgressStep[] = [];
   private _thinking = false;
+  private _environmentActivity: EnvironmentActivity[] = [];
+  private _activitySeq = 0;
 
   constructor() {
     makeAutoObservable(this);
@@ -35,6 +44,28 @@ class NOUSDataStore {
   get thinking() {
     return this._thinking;
   }
+
+  /** Recent changes the agent made to the environment (#995). */
+  get environmentActivity() {
+    return this._environmentActivity;
+  }
+
+  /**
+   * Record something the agent did to the environment.
+   *
+   * NOT cleared at the end of a turn, unlike progress. The agent loads on its
+   * own initiative, so a change can land between turns or after an answer, and
+   * the moment it becomes worth explaining is exactly the moment the user
+   * notices their graph moved.
+   */
+  addEnvironmentActivity = (description: string) => {
+    this._activitySeq += 1;
+    const entry = { id: this._activitySeq, description };
+    this._environmentActivity = [
+      ...this._environmentActivity,
+      entry,
+    ].slice(-MAX_ENVIRONMENT_ACTIVITY);
+  };
 
   addMessage = (role: "user" | "assistant", content: string) => {
     // An assistant message takes the turn's steps with it. They describe the
@@ -95,6 +126,7 @@ class NOUSDataStore {
     this._messages = [];
     this._progress = [];
     this._thinking = false;
+    this._environmentActivity = [];
   };
 }
 

@@ -12,6 +12,7 @@ import {
   ApertureEvents,
   FactEvents,
   ConceptEvents,
+  type EnvironmentChangeOrigin,
 } from "@relica/websocket-contracts";
 import { BaseGateway } from "@relica/websocket-contracts/server";
 import { Server, Socket } from "socket.io";
@@ -49,6 +50,10 @@ export class ApertureGateway extends BaseGateway {
     });
   }
 
+  // Cascade evictions, not requests. These fire because a fact or entity was
+  // deleted from the GRAPH, so they evict it from every environment holding
+  // it — there is no requesting actor, and so deliberately no `origin` (#995).
+  // Neither `user` nor `agent` would be true.
   private async handleFactDeleted(eventData: any): Promise<void> {
     const { fact_uid, deletedFact } = eventData;
 
@@ -196,7 +201,7 @@ export class ApertureGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        const { userId, environmentId, uid } = payload;
+        const { userId, environmentId, uid, origin } = payload;
         await this.environmentService.selectEntity(environmentId, userId, uid);
 
         // Broadcast to all clients
@@ -204,6 +209,7 @@ export class ApertureGateway extends BaseGateway {
           uid,
           userId,
           environmentId,
+          origin,
         });
 
         return {
@@ -222,13 +228,14 @@ export class ApertureGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        const { userId, environmentId } = payload;
+        const { userId, environmentId, origin } = payload;
         await this.environmentService.deselectEntity(environmentId, userId);
 
         // Broadcast to all clients
         this.server.emit(ApertureEvents.ENTITY_DESELECTED, {
           userId,
           environmentId,
+          origin,
         });
 
         return {};
@@ -253,6 +260,7 @@ export class ApertureGateway extends BaseGateway {
           uid,
           userId,
           environmentId,
+          origin: payload.origin,
         });
 
         return {
@@ -278,6 +286,7 @@ export class ApertureGateway extends BaseGateway {
         this.server.emit(ApertureEvents.FACT_DESELECTED, {
           userId,
           environmentId,
+          origin: payload.origin,
         });
 
         return {};
@@ -310,6 +319,7 @@ export class ApertureGateway extends BaseGateway {
           [],
           Number(userId),
           environment.id,
+          payload.origin,
         );
 
         return { factUids };
@@ -352,11 +362,22 @@ export class ApertureGateway extends BaseGateway {
   }
 
   // Helper method to broadcast facts loaded
-  broadcastFactsLoaded(facts: any[], userId: string, environmentId: string) {
+  //
+  // `origin` (#995) is passed straight through from the request payload.
+  // Aperture never decides who caused a change, it only reports what the
+  // caller declared. Undefined means only that no provenance was supplied;
+  // legacy calls and actorless system cascades both omit it.
+  broadcastFactsLoaded(
+    facts: any[],
+    userId: string,
+    environmentId: string,
+    origin?: EnvironmentChangeOrigin,
+  ) {
     this.server.emit(ApertureEvents.LOADED_FACTS, {
       facts,
       userId,
       environmentId,
+      origin,
     });
   }
 
@@ -366,12 +387,14 @@ export class ApertureGateway extends BaseGateway {
     modelUids: number[],
     userId: number | string,
     environmentId: string,
+    origin?: EnvironmentChangeOrigin,
   ) {
     this.server.emit(ApertureEvents.UNLOADED_FACTS, {
       factUids,
       modelUids,
       userId,
       environmentId,
+      origin,
     });
   }
 
@@ -380,12 +403,14 @@ export class ApertureGateway extends BaseGateway {
     entityUid: number,
     userId: number | string,
     environmentId: string,
+    origin?: EnvironmentChangeOrigin,
   ) {
     this.server.emit(ApertureEvents.UNLOADED_FACTS, {
       factUids: [], // No specific facts, entity was deleted
       modelUids: [entityUid],
       userId,
       environmentId,
+      origin,
     });
   }
 
@@ -432,6 +457,7 @@ export class ApertureGateway extends BaseGateway {
           factsToLoad,
           userId.toString(),
           environment.id,
+          payload.origin,
         );
 
         return {
@@ -485,6 +511,7 @@ export class ApertureGateway extends BaseGateway {
           factsToLoad,
           userId.toString(),
           environment.id,
+          payload.origin,
         );
 
         return {
@@ -535,7 +562,12 @@ export class ApertureGateway extends BaseGateway {
         }
 
         // Broadcast facts loaded event
-        this.broadcastFactsLoaded(facts, userId.toString(), environment.id);
+        this.broadcastFactsLoaded(
+          facts,
+          userId.toString(),
+          environment.id,
+          payload.origin,
+        );
 
         return {
           environment: updatedEnvironment,
@@ -582,7 +614,12 @@ export class ApertureGateway extends BaseGateway {
         }
 
         // Broadcast facts loaded event
-        this.broadcastFactsLoaded(facts, userId.toString(), environment.id);
+        this.broadcastFactsLoaded(
+          facts,
+          userId.toString(),
+          environment.id,
+          payload.origin,
+        );
 
         return {
           environment: updatedEnvironment,
@@ -649,6 +686,7 @@ export class ApertureGateway extends BaseGateway {
           allNewFacts,
           userId.toString(),
           environment.id,
+          payload.origin,
         );
 
         return {
@@ -720,6 +758,7 @@ export class ApertureGateway extends BaseGateway {
           finalModelUidsToRemove,
           userId,
           environment.id,
+          payload.origin,
         );
 
         return {
@@ -764,6 +803,7 @@ export class ApertureGateway extends BaseGateway {
               environmentId,
               entityUid,
               visibleCollections,
+              origin: payload.origin,
             },
             id: message.id,
           });
@@ -854,6 +894,7 @@ export class ApertureGateway extends BaseGateway {
           finalModelUidsToRemove,
           userId,
           environment.id,
+          payload.origin,
         );
 
         return {
@@ -886,6 +927,7 @@ export class ApertureGateway extends BaseGateway {
           result.facts,
           "" + payload.userId,
           payload.environmentId,
+          payload.origin,
         );
 
         return result;
@@ -931,7 +973,12 @@ export class ApertureGateway extends BaseGateway {
         }
 
         // Broadcast facts loaded event
-        this.broadcastFactsLoaded(facts, userId.toString(), environment.id);
+        this.broadcastFactsLoaded(
+          facts,
+          userId.toString(),
+          environment.id,
+          payload.origin,
+        );
 
         return {
           environment: updatedEnvironment,
@@ -978,7 +1025,12 @@ export class ApertureGateway extends BaseGateway {
         }
 
         // Broadcast facts loaded event
-        this.broadcastFactsLoaded(facts, userId.toString(), environment.id);
+        this.broadcastFactsLoaded(
+          facts,
+          userId.toString(),
+          environment.id,
+          payload.origin,
+        );
 
         return {
           environment: updatedEnvironment,
@@ -1053,6 +1105,7 @@ export class ApertureGateway extends BaseGateway {
           finalModelUidsToRemove,
           userId,
           environment.id,
+          payload.origin,
         );
 
         return {
@@ -1103,7 +1156,12 @@ export class ApertureGateway extends BaseGateway {
         }
 
         // Broadcast facts loaded event
-        this.broadcastFactsLoaded(facts, userId.toString(), environment.id);
+        this.broadcastFactsLoaded(
+          facts,
+          userId.toString(),
+          environment.id,
+          payload.origin,
+        );
 
         return {
           environment: updatedEnvironment,
@@ -1151,7 +1209,12 @@ export class ApertureGateway extends BaseGateway {
         }
 
         // Broadcast facts loaded event
-        this.broadcastFactsLoaded(facts, userId.toString(), environment.id);
+        this.broadcastFactsLoaded(
+          facts,
+          userId.toString(),
+          environment.id,
+          payload.origin,
+        );
 
         return {
           environment: updatedEnvironment,
@@ -1200,7 +1263,12 @@ export class ApertureGateway extends BaseGateway {
         }
 
         // Broadcast facts loaded event
-        this.broadcastFactsLoaded(facts, userId.toString(), environment.id);
+        this.broadcastFactsLoaded(
+          facts,
+          userId.toString(),
+          environment.id,
+          payload.origin,
+        );
 
         return {
           environment: updatedEnvironment,
@@ -1248,7 +1316,12 @@ export class ApertureGateway extends BaseGateway {
         }
 
         // Broadcast facts loaded event
-        this.broadcastFactsLoaded(facts, userId.toString(), environment.id);
+        this.broadcastFactsLoaded(
+          facts,
+          userId.toString(),
+          environment.id,
+          payload.origin,
+        );
 
         return {
           environment: updatedEnvironment,
@@ -1297,7 +1370,12 @@ export class ApertureGateway extends BaseGateway {
         }
 
         // Broadcast facts loaded event
-        this.broadcastFactsLoaded(facts, userId.toString(), environment.id);
+        this.broadcastFactsLoaded(
+          facts,
+          userId.toString(),
+          environment.id,
+          payload.origin,
+        );
 
         return {
           environment: updatedEnvironment,
@@ -1345,7 +1423,12 @@ export class ApertureGateway extends BaseGateway {
         }
 
         // Broadcast facts loaded event
-        this.broadcastFactsLoaded(facts, userId.toString(), environment.id);
+        this.broadcastFactsLoaded(
+          facts,
+          userId.toString(),
+          environment.id,
+          payload.origin,
+        );
 
         return {
           environment: updatedEnvironment,
@@ -1390,7 +1473,12 @@ export class ApertureGateway extends BaseGateway {
         }
 
         // Broadcast facts loaded event
-        this.broadcastFactsLoaded(facts, userId.toString(), environment.id);
+        this.broadcastFactsLoaded(
+          facts,
+          userId.toString(),
+          environment.id,
+          payload.origin,
+        );
 
         return {
           environment: updatedEnvironment,
@@ -1442,7 +1530,12 @@ export class ApertureGateway extends BaseGateway {
         }
 
         // Broadcast facts loaded event
-        this.broadcastFactsLoaded(facts, userId.toString(), environment.id);
+        this.broadcastFactsLoaded(
+          facts,
+          userId.toString(),
+          environment.id,
+          payload.origin,
+        );
 
         return {
           environment: updatedEnvironment,
@@ -1496,7 +1589,12 @@ export class ApertureGateway extends BaseGateway {
           facts,
         );
 
-        this.broadcastFactsLoaded(facts, userId.toString(), environment.id);
+        this.broadcastFactsLoaded(
+          facts,
+          userId.toString(),
+          environment.id,
+          payload.origin,
+        );
 
         return {
           environment: updatedEnvironment,

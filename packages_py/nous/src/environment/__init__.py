@@ -6,6 +6,15 @@ source of truth.
 """
 
 from .diff import EnvironmentDiff, characterize
+from .projection import FACT_FIELDS, distill, distill_all, render
 from .tracker import EnvironmentTracker
 
-__all__ = ["EnvironmentDiff", "EnvironmentTracker", "characterize"]
+__all__ = [
+    "EnvironmentDiff",
+    "EnvironmentTracker",
+    "FACT_FIELDS",
+    "characterize",
+    "distill",
+    "distill_all",
+    "render",
+]

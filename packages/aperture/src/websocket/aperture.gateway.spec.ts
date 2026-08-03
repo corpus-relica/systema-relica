@@ -61,6 +61,134 @@ describe('ApertureGateway', () => {
     });
   });
 
+  describe('change origin (#995)', () => {
+    // Origin is pure pass-through: the payload declares it, the broadcast
+    // repeats it, Aperture never decides it. That makes it exactly the kind of
+    // wiring that regresses without a single error — a dropped argument leaves
+    // every agent change looking unattributed, so nothing anywhere reads as
+    // obviously wrong.
+    const makeGateway = () => {
+      const environmentService = {
+        findOne: jest.fn(),
+        clearFacts: jest.fn(),
+        selectEntity: jest.fn(),
+      };
+      const archivistClient = { on: jest.fn() };
+      const gateway = new ApertureGateway(
+        environmentService as any,
+        archivistClient as any,
+      );
+      const serverEmit = jest.fn();
+      (gateway as any).server = { emit: serverEmit };
+      return { gateway, environmentService, serverEmit };
+    };
+
+    const environmentId = '2f6fc924-6e6c-4b0c-bf83-c298b2e5cf41';
+
+    it('carries an agent origin through to the unloaded broadcast', async () => {
+      const { gateway, environmentService, serverEmit } = makeGateway();
+      environmentService.findOne.mockResolvedValue({
+        id: environmentId,
+        facts: [{ fact_uid: 10 }],
+      });
+      environmentService.clearFacts.mockResolvedValue(undefined);
+
+      await gateway.clearEnvironment({} as any, {
+        id: 'req-1',
+        type: 'aperture.environment/clear',
+        payload: { userId: '42', environmentId, origin: 'agent' },
+      } as any);
+
+      expect(serverEmit).toHaveBeenCalledWith(
+        'aperture.facts/unloaded',
+        expect.objectContaining({ origin: 'agent' }),
+      );
+    });
+
+    it('leaves origin undefined when the caller declares none', async () => {
+      const { gateway, environmentService, serverEmit } = makeGateway();
+      environmentService.findOne.mockResolvedValue({
+        id: environmentId,
+        facts: [{ fact_uid: 10 }],
+      });
+      environmentService.clearFacts.mockResolvedValue(undefined);
+
+      await gateway.clearEnvironment({} as any, {
+        id: 'req-2',
+        type: 'aperture.environment/clear',
+        payload: { userId: '42', environmentId },
+      } as any);
+
+      // Absent, not 'user' — Aperture reports what it was told and nothing
+      // more. Consumers must treat absence as unknown/legacy.
+      expect(serverEmit).toHaveBeenCalledWith(
+        'aperture.facts/unloaded',
+        expect.objectContaining({ origin: undefined }),
+      );
+    });
+
+    it('carries an agent origin through to the entity-selected broadcast', async () => {
+      const { gateway, environmentService, serverEmit } = makeGateway();
+      environmentService.selectEntity.mockResolvedValue(undefined);
+
+      await gateway.selectEntity({} as any, {
+        id: 'req-3',
+        type: 'aperture.entity/select',
+        payload: { userId: 42, environmentId, uid: 1000000081, origin: 'agent' },
+      } as any);
+
+      expect(serverEmit).toHaveBeenCalledWith(
+        'aperture.entity/selected',
+        expect.objectContaining({ uid: 1000000081, origin: 'agent' }),
+      );
+    });
+
+    it('carries agent origin into every nested bulk-load request', async () => {
+      const { gateway, environmentService } = makeGateway();
+      environmentService.findOne.mockResolvedValue({
+        id: environmentId,
+        facts: [],
+      });
+      const entityLoad = jest
+        .spyOn(gateway, 'entityLoad')
+        .mockResolvedValue({ success: true, data: { facts: [] } } as any);
+
+      await gateway.entityLoadMultiple({} as any, {
+        id: 'req-4',
+        type: 'aperture.entity/load-multiple',
+        payload: {
+          userId: 42,
+          environmentId,
+          entityUids: [1000000081, 1000000082],
+          visibleCollections: [500001],
+          origin: 'agent',
+        },
+      } as any);
+
+      expect(entityLoad).toHaveBeenCalledTimes(2);
+      expect(entityLoad).toHaveBeenNthCalledWith(
+        1,
+        expect.anything(),
+        expect.objectContaining({
+          payload: expect.objectContaining({
+            entityUid: 1000000081,
+            origin: 'agent',
+          }),
+        }),
+      );
+      expect(entityLoad).toHaveBeenNthCalledWith(
+        2,
+        expect.anything(),
+        expect.objectContaining({
+          payload: expect.objectContaining({
+            entityUid: 1000000082,
+            origin: 'agent',
+          }),
+        }),
+      );
+    });
+  });
+
   describe('relationInstanceLoad (#948)', () => {
     const fact = {
       fact_uid: 2000000001,

@@ -303,15 +303,10 @@ async def list_methods(ctx: ToolContext, uid: int) -> Any:
 # on columns nobody asked about. The triple plus its UIDs is what a question
 # about the environment is actually about; anything more comes from
 # get_all_related_facts on a specific entity.
-_FACT_FIELDS = (
-    "fact_uid",
-    "lh_object_uid",
-    "lh_object_name",
-    "rel_type_uid",
-    "rel_type_name",
-    "rh_object_uid",
-    "rh_object_name",
-)
+# The projection moved to `src/environment/projection.py` in #995: the tracker
+# and the diffs report the same seven fields, and three copies of "what the
+# environment's contents are" is three chances to disagree.
+from ..environment.projection import FACT_FIELDS as _FACT_FIELDS
 
 
 @tool(
@@ -364,6 +359,6 @@ READ_TOOLS = [
     list_methods,
 ]
 
-
-def build_registry() -> ToolRegistry:
-    return ToolRegistry(READ_TOOLS)
+# Registry construction lives in `build.py` — there are two registries now
+# (reads alone, and reads plus environment management), and composing them here
+# would make this module import its own sibling.

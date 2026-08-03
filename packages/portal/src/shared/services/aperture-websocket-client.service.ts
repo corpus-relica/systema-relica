@@ -3,6 +3,7 @@ import { ApertureSocketClient } from "@relica/websocket-clients";
 import {
   ApertureEvents,
   PortalSystemEvents,
+  type EnvironmentChangeOrigin,
 } from "@relica/websocket-contracts";
 
 @Injectable()
@@ -125,15 +126,21 @@ export class ApertureWebSocketClientService implements OnModuleInit {
     return result.data || result;
   }
 
+  // The environment-mutating wrappers below take an optional trailing `origin`
+  // (#995), mirroring ApertureSocketClient. Both layers must carry it: the
+  // gateway and controllers reach Aperture through THIS wrapper, never the raw
+  // client, so a param added to only one of them silently never arrives.
   async selectEntity(
     userId: number,
     environmentId: string,
     uid: number,
+    origin?: EnvironmentChangeOrigin,
   ): Promise<any> {
     const result = await this.apertureClient.selectEntity(
       userId.toString(),
       environmentId,
       uid.toString(),
+      origin,
     );
     if (!result.success && result.error) {
       throw new Error(result.error.message || "Failed to select entity");
@@ -145,11 +152,13 @@ export class ApertureWebSocketClientService implements OnModuleInit {
     userId: number,
     environmentId: string,
     uid: number,
+    origin?: EnvironmentChangeOrigin,
   ): Promise<any> {
     const result = await this.apertureClient.selectFact(
       userId.toString(),
       environmentId,
       uid.toString(),
+      origin,
     );
     if (!result.success && result.error) {
       throw new Error(result.error.message || "Failed to select fact");
@@ -209,10 +218,12 @@ export class ApertureWebSocketClientService implements OnModuleInit {
   async clearEnvironmentEntities(
     userId: string,
     environmentId?: string,
+    origin?: EnvironmentChangeOrigin,
   ): Promise<any> {
     const result = await this.apertureClient.clearEnvironment(
       userId,
       environmentId,
+      origin,
     );
     if (!result.success && result.error) {
       throw new Error(
@@ -227,12 +238,14 @@ export class ApertureWebSocketClientService implements OnModuleInit {
     environmentId: string,
     uid: number,
     visibleCollections?: number[],
+    origin?: EnvironmentChangeOrigin,
   ): Promise<any> {
     const result = await this.apertureClient.loadAllRelatedFacts(
       Number(userId),
       environmentId,
       Number(uid),
       visibleCollections,
+      origin,
     );
     if (!result.success && result.error) {
       throw new Error(result.error.message || "Failed to load related facts");
@@ -262,14 +275,16 @@ export class ApertureWebSocketClientService implements OnModuleInit {
   async loadEntity(
     userId: number,
     uid: number,
-    environmentId?: number,
+    environmentId?: string,
     visibleCollections?: number[],
+    origin?: EnvironmentChangeOrigin,
   ): Promise<any> {
     const result = await this.apertureClient.loadEntity(
       userId,
       uid,
       environmentId,
       visibleCollections,
+      origin,
     );
     if (!result.success && result.error) {
       throw new Error(result.error.message || "Failed to load entity");
@@ -281,11 +296,13 @@ export class ApertureWebSocketClientService implements OnModuleInit {
     userId: number,
     uid: number,
     environmentId?: string,
+    origin?: EnvironmentChangeOrigin,
   ): Promise<any> {
     const result = await this.apertureClient.unloadEntity(
       userId,
       uid,
       environmentId,
+      origin,
     );
     if (!result.success && result.error) {
       throw new Error(result.error.message || "Failed to unload entity");
@@ -298,12 +315,14 @@ export class ApertureWebSocketClientService implements OnModuleInit {
     uid: number,
     environmentId: string,
     visibleCollections?: number[],
+    origin?: EnvironmentChangeOrigin,
   ): Promise<any> {
     const result = await this.apertureClient.loadSubtypesCone(
       userId,
       uid,
       environmentId,
       visibleCollections,
+      origin,
     );
     if (!result.success && result.error) {
       throw new Error(result.error.message || "Failed to load subtypes cone");
@@ -334,12 +353,14 @@ export class ApertureWebSocketClientService implements OnModuleInit {
     uids: number[],
     environmentId?: string,
     visibleCollections?: number[],
+    origin?: EnvironmentChangeOrigin,
   ): Promise<any> {
     const result = await this.apertureClient.loadMultipleEntities(
       userId,
       uids,
       environmentId,
       visibleCollections,
+      origin,
     );
     if (!result.success && result.error) {
       throw new Error(
@@ -352,12 +373,14 @@ export class ApertureWebSocketClientService implements OnModuleInit {
   async unloadMultipleEntities(
     userId: number,
     uids: number[],
-    environmentId?: number,
+    environmentId?: string,
+    origin?: EnvironmentChangeOrigin,
   ): Promise<any> {
     const result = await this.apertureClient.unloadMultipleEntities(
       userId,
       uids,
       environmentId,
+      origin,
     );
     if (!result.success && result.error) {
       throw new Error(

@@ -187,11 +187,17 @@ class TestASuccessfulTurn:
 
         await run_turn(main)
 
-        # 13 read tools, each bound for this turn only.
-        assert len(captured["tools"]) == 13
-        assert {"search_text", "get_environment_facts"} <= {
-            t.name for t in captured["tools"]
-        }
+        # Every tool the agent has, each bound for this turn only. Counted
+        # against the registry rather than a literal: the roster grew from 13
+        # to 22 in #995 and the number was never the point — that the binding
+        # is per turn, and carries the caller's credential, is.
+        from src.tools import build_agent_registry
+
+        assert len(captured["tools"]) == len(build_agent_registry().names())
+        bound = {t.name for t in captured["tools"]}
+        assert {"search_text", "get_environment_facts"} <= bound
+        # Both categories reach the agent in one turn (#995).
+        assert {"load_entity", "select_entity"} <= bound
 
 
 class TestRefusalsAndFailures:
