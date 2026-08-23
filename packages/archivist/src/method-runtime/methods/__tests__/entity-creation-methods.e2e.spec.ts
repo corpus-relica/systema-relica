@@ -328,7 +328,36 @@ describe('Entity creation methods — E2E', () => {
       expect(fact.lh_object_name).toBe(entityName);
       expect(Number(fact.rh_object_uid)).toBe(PHYSICAL_OBJECT_UID);
 
+      // #1008 omission contract: no description → both definition columns
+      // carry no content (the insert path stores '' for unset text columns)
+      expect(fact.partial_definition || null).toBeNull();
+      expect(fact.full_definition || null).toBeNull();
+
       createdEntityUids.push(Number(fact.lh_object_uid));
+    });
+
+    it('should persist partial_definition and full_definition when description is provided', async () => {
+      if (!servicesReady || !createDef) return;
+
+      const entityName = uniqueName('DescribedIndividual');
+      const description = 'An individual for E2E definition metadata testing';
+      const ctx = buildContext({
+        name: entityName,
+        kindUid: PHYSICAL_OBJECT_UID,
+        description,
+      });
+
+      const result = await interpreter.execute(createDef.definition, ctx);
+      const factUid = result.createdFacts![0];
+      createdFactUids.push(factUid);
+
+      const facts = await queryFacts('fact_uid = $1', [factUid]);
+      expect(facts).toHaveLength(1);
+      expect(Number(facts[0].rel_type_uid)).toBe(1225);
+      expect(facts[0].partial_definition).toBe(description);
+      expect(facts[0].full_definition).toBe(description);
+
+      createdEntityUids.push(Number(facts[0].lh_object_uid));
     });
   });
 });
