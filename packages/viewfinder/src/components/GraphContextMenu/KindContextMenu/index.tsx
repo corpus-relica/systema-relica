@@ -22,6 +22,7 @@ import { portalSocket } from "../../../socket";
 import { getSubtypes, getClassified } from "../../../RLCBaseClient";
 
 import { useStores } from "../../../context/RootStoreContext";
+import { useUnloadEntity } from "../../../hooks/useUnloadEntity";
 import { Fact } from "../../../types";
 
 const ADD_PARENT = "add parent";
@@ -55,6 +56,7 @@ interface KindContextMenuProps {
 const KindContextMenu: React.FC<KindContextMenuProps> = (props) => {
   const rootStore = useStores();
   const { factDataStore, authStore } = rootStore;
+  const { unloadEntity } = useUnloadEntity();
   // #948: reveal the Usages tab in KindDetails after selecting the relation
   const [, setRequestedTab] = useStore<string | null>(
     "kindDetails.requestedTab",
@@ -144,11 +146,7 @@ const KindContextMenu: React.FC<KindContextMenuProps> = (props) => {
           handleClose();
           break;
         case UNLOAD_THIS:
-          portalSocket.send(PortalUserActions.UNLOAD_ENTITY, {
-            userId,
-            environmentId,
-            uid,
-          });
+          unloadEntity(uid);
           handleClose();
           break;
         case UNLOAD_SUBTYPES_CONE:
@@ -301,7 +299,7 @@ const KindContextMenu: React.FC<KindContextMenuProps> = (props) => {
       </MenuItem>
       <Divider />
       <MenuItem value={UNLOAD_THIS} onClick={handleItemClick}>
-        unoad this
+        unload this
       </MenuItem>
       <MenuItem value={UNLOAD_SUBTYPES_CONE} onClick={handleItemClick}>
         unload subtypes cone

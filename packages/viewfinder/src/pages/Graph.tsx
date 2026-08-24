@@ -12,7 +12,10 @@ import { PortalUserActions } from "@relica/websocket-contracts";
 import Box from "@mui/material/Box";
 
 import Fab from "@mui/material/Fab";
-import { CopyAll as CopyAllIcon } from "@mui/icons-material";
+import {
+  CopyAll as CopyAllIcon,
+  Close as CloseIcon,
+} from "@mui/icons-material";
 
 import XXX from "@relica/fact-search-ui";
 import Button from "@mui/material/Button";
@@ -23,8 +26,21 @@ import { Fact } from "../types";
 
 import authProvider from "../authProvider";
 import { useFactSearchUIFunctions } from "../hooks/useFactSearchUIFunctions";
+import { useUnloadEntity } from "../hooks/useUnloadEntity";
 
 const USER = "user";
+
+// #1013: icons shown on a hovered node label (screen-space DOM, so any React
+// node works as a glyph). Module-level so the identity is stable — 3d-graph-ui
+// re-syncs its store whenever this prop changes. View-level, reversible
+// actions only; DELETE stays behind the context-menu dialog.
+const NODE_AFFORDANCES = [
+  {
+    id: "unload",
+    glyph: <CloseIcon fontSize="inherit" />,
+    title: "Unload from view",
+  },
+];
 
 const Graph = observer(() => {
   const rootStore = useStores();
@@ -66,6 +82,17 @@ const Graph = observer(() => {
       environmentId,
       uid: id,
     });
+  };
+
+  const { unloadEntity } = useUnloadEntity();
+  const handleNodeAffordance = (uid: number, affordanceId: string) => {
+    switch (affordanceId) {
+      case "unload":
+        unloadEntity(uid);
+        break;
+      default:
+        console.warn("[Graph] unhandled node affordance:", affordanceId);
+    }
   };
 
   const token = authStore.token;
@@ -329,6 +356,8 @@ const Graph = observer(() => {
           categories={categories}
           facts={facts}
           selectNode={selectNode}
+          nodeAffordances={NODE_AFFORDANCES}
+          onNodeAffordance={handleNodeAffordance}
           handleContextMenuTrigger={handleContextMenuTrigger}
           onStageClick={onStageClick}
           handleEdgeRollOver={handleEdgeRollOver}

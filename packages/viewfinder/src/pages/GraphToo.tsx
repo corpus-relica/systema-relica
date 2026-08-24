@@ -25,6 +25,8 @@ const GraphAndSelectionLayout = ({
   categories,
   facts,
   selectNode,
+  nodeAffordances,
+  onNodeAffordance,
   handleContextMenuTrigger,
   onStageClick,
   handleEdgeRollOver,
@@ -110,6 +112,8 @@ const GraphAndSelectionLayout = ({
             categories={categories}
             facts={facts}
             onNodeClick={selectNode}
+            nodeAffordances={nodeAffordances}
+            onNodeAffordance={onNodeAffordance}
             onNodeRightClick={(uid, event) => {
               console.log("Node right-clicked:", uid);
               handleContextMenuTrigger(uid, "entity", event);

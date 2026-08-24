@@ -20,6 +20,23 @@ export interface EdgeData {
   target: number;
 }
 
+import type { ReactNode } from "react";
+
+// #1013: a hover-revealed action icon on a node label. The graph package only
+// renders the glyph and reports clicks by id — the consumer owns what the id
+// means (e.g. "unload"). The strip is a screen-space DOM element (drei Html),
+// so a glyph is any React node: a string, an SVG, an MUI icon.
+export interface NodeAffordance {
+  id: string;
+  glyph: ReactNode;
+  title?: string;
+}
+
+export interface HoveredAffordance {
+  uid: number;
+  id: string;
+}
+
 export type Fact = {
   fact_uid: number;
   language_uid: number;

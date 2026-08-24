@@ -12,6 +12,7 @@ import Divider from "@mui/material/Divider";
 import { portalSocket } from "../../socket";
 import { PortalUserActions } from "@relica/websocket-contracts";
 import { useStores } from "../../context/RootStoreContext";
+import { useUnloadEntity } from "../../hooks/useUnloadEntity";
 
 const SHOW_ALL = "show 'all'";
 const REM_THIS = "rem this";
@@ -41,6 +42,7 @@ const IndividualContextMenu: React.FC<IndividualContextMenuProps> = (props) => {
 
   const rootStore = useStores();
   const { authStore } = rootStore;
+  const { unloadEntities } = useUnloadEntity();
 
   const handleItemClick = useCallback(
     (e) => {
@@ -59,13 +61,7 @@ const IndividualContextMenu: React.FC<IndividualContextMenuProps> = (props) => {
           break;
         }
         case REM_THIS: {
-          const userId = authStore.userId;
-          const environmentId = rootStore.environmentId;
-          portalSocket.send(PortalUserActions.UNLOAD_ENTITIES, {
-            userId,
-            environmentId,
-            uids: [uid],
-          });
+          unloadEntities([uid]);
           handleClose();
           break;
         }
@@ -78,7 +74,7 @@ const IndividualContextMenu: React.FC<IndividualContextMenuProps> = (props) => {
           console.log(`Unknown value: ${value}`);
       }
     },
-    [uid, handleClose]
+    [uid, handleClose, unloadEntities]
   );
 
   const menuItemClassName = ({ hover }) =>

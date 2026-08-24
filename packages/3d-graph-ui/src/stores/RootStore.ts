@@ -1,5 +1,11 @@
 import { makeAutoObservable, observable } from "mobx";
-import { NodeData, EdgeData, Fact } from "../types";
+import {
+  NodeData,
+  EdgeData,
+  Fact,
+  NodeAffordance,
+  HoveredAffordance,
+} from "../types";
 import SimulationStore from "./SimulationStore";
 
 // Type definition
@@ -33,6 +39,25 @@ class RootStore {
   hoveredNode: number | null = null;
   selectedNode: number | null = null;
   selectedEdge: number | null = null;
+
+  // #1013: which label icon the pointer is over (set by the strip's DOM
+  // pointer events). Read by App's mouse-up to route the click.
+  hoveredAffordance: HoveredAffordance | null = null;
+
+  // #1013: the mounted affordance strip's DOM element (at most one — it only
+  // exists for the hovered label). The strip is DOM over the canvas, so the
+  // raycast underneath sees empty space (or another label) and would
+  // clear/replace hoveredNode — which unmounts the strip under the cursor.
+  // The raycast asks this element `matches(":hover")` instead of trusting a
+  // boolean we'd have to clear: pointerleave never fires when the strip is
+  // torn down under the pointer (e.g. its entity just got unloaded), and a
+  // remembered flag would wedge every rollover after that. Non-observable —
+  // a DOM ref, not state.
+  affordanceStripEl: HTMLElement | null = null;
+
+  // #1013: icon config reaches NodeLabel through the store (it takes no props
+  // from GraphRenderer), same route as categories/paletteMap.
+  nodeAffordances: NodeAffordance[] = [];
 
   private sleepTimer: number = 0;
   private sleepDelay: number = 30000;
@@ -82,6 +107,7 @@ class RootStore {
       // derived caches / plain counters / callbacks, not state (see above)
       labelGroups: false,
       unaryGroups: false,
+      affordanceStripEl: false,
       // @ts-ignore private fields are valid MobX annotation keys
       categoryCones: false,
       colorMemo: false,
@@ -284,6 +310,30 @@ class RootStore {
 
   unsetHoveredLink = () => {
     this.hoveredLink = null;
+  };
+
+  setHoveredAffordance = (uid: number, id: string) => {
+    const cur = this.hoveredAffordance;
+    if (cur && cur.uid === uid && cur.id === id) return;
+    this.hoveredAffordance = { uid, id };
+  };
+
+  unsetHoveredAffordance = () => {
+    if (this.hoveredAffordance !== null) this.hoveredAffordance = null;
+  };
+
+  setAffordanceStripElement = (el: HTMLElement | null) => {
+    this.affordanceStripEl = el;
+    // strip gone ⇒ nothing can be hovered on it
+    if (el === null) this.unsetHoveredAffordance();
+  };
+
+  /** True while the pointer is physically over the mounted affordance strip. */
+  isPointerOnAffordanceStrip = (): boolean =>
+    this.affordanceStripEl !== null && this.affordanceStripEl.matches(":hover");
+
+  setNodeAffordances = (affordances: NodeAffordance[] | null | undefined) => {
+    this.nodeAffordances = affordances ?? [];
   };
 
   setIsRunning = (isRunning: boolean) => {

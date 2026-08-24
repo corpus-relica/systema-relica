@@ -2,7 +2,7 @@ import React, { useEffect, useState, useRef } from "react";
 
 import { Canvas, useThree } from "@react-three/fiber";
 import { Stats, Stars } from "@react-three/drei";
-import { Fact } from "./types";
+import { Fact, NodeAffordance } from "./types";
 import GraphRenderer from "./GraphRenderer";
 
 import RootStoreContext from "./context/RootStoreContext";
@@ -25,6 +25,17 @@ export interface AppProps {
   paletteMap: Map<number, string> | null;
   /** Mount the drei FPS/stats widget (default: false) */
   showStats?: boolean;
+  /**
+   * #1013: icons shown on a node label while it is hovered. The graph renders
+   * and hit-tests them; a left-click on one fires onNodeAffordance with the
+   * icon's id instead of onNodeClick. Right-click is unaffected.
+   */
+  nodeAffordances?: NodeAffordance[];
+  onNodeAffordance?: (
+    uid: number,
+    affordanceId: string,
+    e: MouseEvent
+  ) => void | null;
 }
 
 interface MouseEvent {
@@ -79,6 +90,8 @@ const App: React.FC<AppProps> = observer(
     selectedEdge,
     paletteMap,
     showStats = false,
+    nodeAffordances,
+    onNodeAffordance,
   }: AppProps) => {
     const [dimensions, setDimensions] = useState({ width: 0, height: 0 });
     const containerRef = useRef(null);
@@ -120,6 +133,10 @@ const App: React.FC<AppProps> = observer(
     useEffect(() => {
       rootStore.setPaletteMap(paletteMap);
     }, [rootStore, paletteMap]);
+
+    useEffect(() => {
+      rootStore.setNodeAffordances(nodeAffordances);
+    }, [rootStore, nodeAffordances]);
 
     useEffect(() => {
       rootStore.setSelectedNode(selectedNode);
@@ -237,6 +254,7 @@ const App: React.FC<AppProps> = observer(
     const handleMouseUp = (e: MouseEvent) => {
       const hoveredNodeUID = rootStore.hoveredNode;
       const hoveredLinkUID = rootStore.hoveredLink;
+      const hoveredAffordance = rootStore.hoveredAffordance;
       const { button } = e;
       const dx = e.clientX - mouse.current.x;
       const dy = e.clientY - mouse.current.y;
@@ -244,7 +262,11 @@ const App: React.FC<AppProps> = observer(
       const dragged = d > 2;
       switch (button) {
         case 0:
-          if (!dragged && hoveredNodeUID && onNodeClick) {
+          // #1013: an icon under the cursor takes the left-click before the
+          // node it sits on (hoveredNode is still set — see GraphRenderer).
+          if (!dragged && hoveredAffordance && onNodeAffordance) {
+            onNodeAffordance(hoveredAffordance.uid, hoveredAffordance.id, e);
+          } else if (!dragged && hoveredNodeUID && onNodeClick) {
             onNodeClick(hoveredNodeUID);
           } else if (!dragged && hoveredLinkUID && onEdgeClick) {
             onEdgeClick(hoveredLinkUID);

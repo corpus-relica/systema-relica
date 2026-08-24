@@ -58,6 +58,7 @@ const GraphRenderer: React.FC = observer(() => {
     hoveredNode,
     setHoveredNode,
     unsetHoveredNode,
+    isPointerOnAffordanceStrip,
     setInvalidate,
     simulationStore,
   } = useStores();
@@ -74,6 +75,11 @@ const GraphRenderer: React.FC = observer(() => {
   const graphGroupRef = useRef<THREE.Group>(null);
 
   useMouseRaycast((intersected: any) => {
+    // #1013: the pointer is on a label's DOM affordance strip — whatever the
+    // ray finds under it is irrelevant, and acting on it would unmount the
+    // strip mid-hover. Asked of the element's live :hover state, so a strip
+    // torn down under the pointer can't leave this stuck.
+    if (isPointerOnAffordanceStrip()) return;
     if (intersected) {
       // #908 Task 2: instanced meshes carry ONE userData for N instances —
       // they stamp userData.resolveUid(instanceId) instead of a per-object

@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { Billboard, Plane, Text } from "@react-three/drei";
 import { useStores } from "./context/RootStoreContext";
 import { observer } from "mobx-react";
+import AffordanceStrip from "./AffordanceStrip";
 
 export interface NodeLabelProps {
   key: number;
@@ -80,6 +81,13 @@ const NodeLabel: React.FC<NodeLabelProps> = observer(
         >
           {hovered || selectedNode === id ? id + " : " + name : name}
         </Text>
+        {hovered && (
+          <AffordanceStrip
+            uid={id}
+            labelWidth={planeDimensions[0]}
+            labelHeight={planeDimensions[1]}
+          />
+        )}
       </Billboard>
     );
   }
