@@ -494,15 +494,20 @@ export class MethodInterpreterService {
         // so peek at both shapes.
         const rawResult = (callResult as any)?.raw ?? callResult;
         if (rawResult?.createdFacts && Array.isArray(rawResult.createdFacts)) {
-          createdFacts.push(...rawResult.createdFacts.map((n: any) => Number(n)));
+          createdFacts.push(
+            ...rawResult.createdFacts.map((n: any) => Number(n)),
+          );
         }
         if (rawResult?.deletedFacts && Array.isArray(rawResult.deletedFacts)) {
-          deletedFacts.push(...rawResult.deletedFacts.map((n: any) => Number(n)));
+          deletedFacts.push(
+            ...rawResult.deletedFacts.map((n: any) => Number(n)),
+          );
         }
 
         // Capture returned entities into the caller's ref map
         if (step.destructuredCaptures) {
-          const returnMap = (callResult as any)?.raw?.returnMap ?? callResult?.raw?.returnMap;
+          const returnMap =
+            (callResult as any)?.raw?.returnMap ?? callResult?.raw?.returnMap;
           for (const { key, varName: capVar } of step.destructuredCaptures) {
             const val = returnMap?.[key];
             if (val === undefined) {
@@ -707,7 +712,11 @@ export class MethodInterpreterService {
 
         // findOrNew: look up existing entity by name + classification
         if (binding.type === 'findOrNew') {
-          let classifyUid: unknown = this.resolveVar(binding.classifyVar, params, ctx);
+          let classifyUid: unknown = this.resolveVar(
+            binding.classifyVar,
+            params,
+            ctx,
+          );
           // classifyVar may reference a ref binding (e.g. a literal UID let)
           if (classifyUid === undefined) {
             const classifyRef = refs.get(binding.classifyVar);
@@ -920,9 +929,7 @@ export class MethodInterpreterService {
 
     const gelString = gelStatements.join(' | ');
 
-    this.logger.debug(
-      `GEL query [${binding.name}]: ${gelString}`,
-    );
+    this.logger.debug(`GEL query [${binding.name}]: ${gelString}`);
 
     const filterOptions =
       ctx.visibleCollections.length > 0
@@ -1132,7 +1139,7 @@ export class MethodInterpreterService {
       // Check queryResults first (query bindings produce arrays)
       const qr = queryResults.get(condition.ref);
       if (qr !== undefined) {
-        return (qr.length > 0) !== invert;
+        return qr.length > 0 !== invert;
       }
 
       // Check scalar refs
@@ -1167,6 +1174,22 @@ export class MethodInterpreterService {
       const coercible =
         raw != null && String(raw).trim() !== '' && !isNaN(Number(raw));
       return coercible !== invert;
+    }
+
+    if (condition.kind === 'gte') {
+      // Ordering guard tests the RAW param values (same rule as numeric, #859):
+      // resolved refs are UIDs, so ordering only means anything on the incoming
+      // scalars (#1015 setDeadline: guard: $dueMs gte $fromMs). Either side
+      // uncoercible or absent → fail (skip); an unordered pair is never a pass.
+      if (!ctx) return false;
+      const rawOf = (r: string): unknown =>
+        ctx.params[r.startsWith('$') ? r.slice(1) : r];
+      const left = rawOf(condition.ref);
+      const right = rawOf(condition.compareRef);
+      const coercibleVal = (v: unknown): boolean =>
+        v != null && String(v).trim() !== '' && !isNaN(Number(v));
+      if (!coercibleVal(left) || !coercibleVal(right)) return false;
+      return Number(left) >= Number(right);
     }
 
     throw new Error(`Unknown guard condition kind: ${(condition as any).kind}`);

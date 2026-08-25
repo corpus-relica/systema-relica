@@ -777,7 +777,7 @@ $tail > 1225 > $tail
 
     it('should throw on missing exists keyword', () => {
       expect(() => parseMethodDSL('guard: $ref\n$a > 1 > $b')).toThrow(
-        "missing 'exists', 'not_exists', 'numeric' or 'not_numeric' keyword",
+        "missing 'exists', 'not_exists', 'numeric', 'not_numeric' or 'gte' keyword",
       );
     });
 
@@ -869,6 +869,30 @@ $tail > 1225 > $tail
       expect(() => parseMethodDSL('guard: numeric\n$a > 1 > $b')).toThrow(
         'missing $reference before keyword',
       );
+    });
+
+    it('should parse guard: $a gte $b (#1015 two-value ordering)', () => {
+      const result = parseMethodDSL(
+        'guard: $dueMs gte $fromMs\ndeprecate: $factUid',
+      );
+      expect(result.steps).toHaveLength(2);
+      const guard = result.steps[0] as DSLGuardStep;
+      expect(guard.type).toBe('guard');
+      expect(guard.condition.kind).toBe('gte');
+      expect((guard.condition as any).ref).toBe('$dueMs');
+      expect((guard.condition as any).compareRef).toBe('$fromMs');
+    });
+
+    it('should throw on missing $reference before gte', () => {
+      expect(() => parseMethodDSL('guard: gte\n$a > 1 > $b')).toThrow(
+        'missing $reference before keyword',
+      );
+    });
+
+    it('should throw on gte with a non-$ right-hand side', () => {
+      expect(() =>
+        parseMethodDSL('guard: $dueMs gte 100\n$a > 1 > $b'),
+      ).toThrow('Invalid guard condition');
     });
   });
 
@@ -1913,9 +1937,9 @@ return
     });
 
     it('rejects if: without a condition', () => {
-      expect(() => parseMethodDSL(['if:', '  deprecate: $x'].join('\n'))).toThrow(
-        /If step requires a condition/,
-      );
+      expect(() =>
+        parseMethodDSL(['if:', '  deprecate: $x'].join('\n')),
+      ).toThrow(/If step requires a condition/);
     });
 
     it('rejects if with missing $reference before exists', () => {
@@ -2007,10 +2031,7 @@ return
 
       const binding = result.bindings[0] as DSLGelQueryBinding;
       expect(binding.type).toBe('gelQuery');
-      expect(binding.lines).toEqual([
-        '$poRef > 5448 > ?1',
-        '!?1 > 1199 > ?',
-      ]);
+      expect(binding.lines).toEqual(['$poRef > 5448 > ?1', '!?1 > 1199 > ?']);
     });
 
     it('should parse destructured block form', () => {
@@ -2031,10 +2052,7 @@ return
     it('should throw on block with zero body lines', () => {
       expect(() =>
         parseMethodDSL(
-          [
-            'let $q = query:',
-            '$entityRef > 1225 > $entityRef',
-          ].join('\n'),
+          ['let $q = query:', '$entityRef > 1225 > $entityRef'].join('\n'),
         ),
       ).toThrow('at least one GEL line');
     });

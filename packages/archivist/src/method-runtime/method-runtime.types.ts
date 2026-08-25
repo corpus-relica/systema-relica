@@ -1,4 +1,7 @@
-import { type ParamDef, type MethodReturnEntry } from '@relica/websocket-contracts';
+import {
+  type ParamDef,
+  type MethodReturnEntry,
+} from '@relica/websocket-contracts';
 import { FactService } from '../fact/fact.service';
 import { GellishBaseService } from '../gellish-base/gellish-base.service';
 import { CacheService } from '../cache/cache.service';
@@ -156,15 +159,19 @@ export interface DSLAssertStep {
 
 /**
  * Guard condition: 'exists' (ref is defined and truthy) or 'not_exists' (inverse);
- * 'numeric' (raw param value is scalar-coercible) or 'not_numeric' (inverse).
- * The numeric kinds read the RAW method param (not a resolved ref) — they exist to
- * gate destructive steps on uncoercible string input (e.g. setValue's $valueStr, #859).
+ * 'numeric' (raw param value is scalar-coercible) or 'not_numeric' (inverse);
+ * 'gte' (two-value ordering: raw ref >= raw compareRef, both numerically coercible).
+ * The numeric and gte kinds read the RAW method params (not resolved refs) — they
+ * exist to gate destructive steps on invalid input (e.g. setValue's $valueStr #859;
+ * setDeadline's inverted dueMs < fromMs range #1015). A gte guard with either value
+ * uncoercible/absent FAILS (skips) — an unordered pair is never a pass.
  */
 export type GuardCondition =
   | { kind: 'exists'; ref: string }
   | { kind: 'not_exists'; ref: string }
   | { kind: 'numeric'; ref: string }
-  | { kind: 'not_numeric'; ref: string };
+  | { kind: 'not_numeric'; ref: string }
+  | { kind: 'gte'; ref: string; compareRef: string };
 
 /**
  * An if step: block-scoped conditional. Unlike `guard:` (which terminates the

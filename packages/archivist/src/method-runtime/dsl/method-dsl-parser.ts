@@ -756,12 +756,22 @@ function parseGuardStep(line: string): DSLGuardStep {
     };
   }
 
+  // Two-value ordering guard: `guard: $a gte $b` (#1015 — raw-param comparison)
+  const gteMatch = body.match(/^(\$\w+)\s+gte\s+(\$\w+)$/);
+  if (gteMatch) {
+    return {
+      type: 'guard',
+      condition: { kind: 'gte', ref: gteMatch[1], compareRef: gteMatch[2] },
+    };
+  }
+
   // Check for common errors to give better messages
   if (
     body === 'exists' ||
     body === 'not_exists' ||
     body === 'numeric' ||
-    body === 'not_numeric'
+    body === 'not_numeric' ||
+    body === 'gte'
   ) {
     throw new Error(
       `Guard condition missing $reference before keyword: ${line}`,
@@ -770,7 +780,7 @@ function parseGuardStep(line: string): DSLGuardStep {
 
   if (body.startsWith('$') && !body.includes(' ')) {
     throw new Error(
-      `Guard condition missing 'exists', 'not_exists', 'numeric' or 'not_numeric' keyword: ${line}`,
+      `Guard condition missing 'exists', 'not_exists', 'numeric', 'not_numeric' or 'gte' keyword: ${line}`,
     );
   }
 
@@ -997,9 +1007,7 @@ function parseReturnBlock(
     const bodyLine = lines[j].trimmed;
     const colonIdx = bodyLine.indexOf(':');
     if (colonIdx === -1) {
-      throw new Error(
-        `Return block entry must be "key: $ref": ${bodyLine}`,
-      );
+      throw new Error(`Return block entry must be "key: $ref": ${bodyLine}`);
     }
 
     const key = bodyLine.slice(0, colonIdx).trim();

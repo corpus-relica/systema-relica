@@ -1336,7 +1336,8 @@ $ref > 1225 > $missing
           rh_object_name: 'Location 2',
         },
       ];
-      mockQueryExecute.mockResolvedValueOnce(gelResult(mockRowsA))
+      mockQueryExecute
+        .mockResolvedValueOnce(gelResult(mockRowsA))
         .mockResolvedValueOnce(gelResult(mockRowsB));
 
       const definition = [
@@ -1358,12 +1359,36 @@ $ref > 1225 > $missing
   describe('query fan-out over prior query results (#694)', () => {
     it('fans out over prior query result uids as lh (multi-hop traversal)', async () => {
       const firstHopRows = [
-        { fact_uid: 8101, lh_object_uid: 100001, lh_object_name: 'E', rh_object_uid: 777, rh_object_name: 'Period 1' },
-        { fact_uid: 8102, lh_object_uid: 100001, lh_object_name: 'E', rh_object_uid: 888, rh_object_name: 'Period 2' },
+        {
+          fact_uid: 8101,
+          lh_object_uid: 100001,
+          lh_object_name: 'E',
+          rh_object_uid: 777,
+          rh_object_name: 'Period 1',
+        },
+        {
+          fact_uid: 8102,
+          lh_object_uid: 100001,
+          lh_object_name: 'E',
+          rh_object_uid: 888,
+          rh_object_name: 'Period 2',
+        },
       ];
       const secondHopRows = [
-        { fact_uid: 8201, lh_object_uid: 777, lh_object_name: 'Period 1', rh_object_uid: 101, rh_object_name: 'Point A' },
-        { fact_uid: 8202, lh_object_uid: 888, lh_object_name: 'Period 2', rh_object_uid: 102, rh_object_name: 'Point B' },
+        {
+          fact_uid: 8201,
+          lh_object_uid: 777,
+          lh_object_name: 'Period 1',
+          rh_object_uid: 101,
+          rh_object_name: 'Point A',
+        },
+        {
+          fact_uid: 8202,
+          lh_object_uid: 888,
+          lh_object_name: 'Period 2',
+          rh_object_uid: 102,
+          rh_object_name: 'Point B',
+        },
       ];
       mockQueryExecute
         .mockResolvedValueOnce(gelResult(firstHopRows))
@@ -1415,10 +1440,22 @@ $ref > 1225 > $missing
 
     it('degrades to scalar behavior when prior query result has exactly one uid', async () => {
       const firstHopRows = [
-        { fact_uid: 8301, lh_object_uid: 100001, lh_object_name: 'E', rh_object_uid: 555, rh_object_name: 'Solo Period' },
+        {
+          fact_uid: 8301,
+          lh_object_uid: 100001,
+          lh_object_name: 'E',
+          rh_object_uid: 555,
+          rh_object_name: 'Solo Period',
+        },
       ];
       const secondHopRows = [
-        { fact_uid: 8401, lh_object_uid: 555, lh_object_name: 'Solo Period', rh_object_uid: 99, rh_object_name: 'Point' },
+        {
+          fact_uid: 8401,
+          lh_object_uid: 555,
+          lh_object_name: 'Solo Period',
+          rh_object_uid: 99,
+          rh_object_name: 'Point',
+        },
       ];
       mockQueryExecute
         .mockResolvedValueOnce(gelResult(firstHopRows))
@@ -1651,6 +1688,69 @@ $ref > 1225 > $missing
       result = await interpreter.execute(definition, mockCtx);
       expect(result.guardSkipped).toBe(true);
       expect(result.deletedFacts).toEqual([]);
+    });
+
+    it('should pass gte guard when left >= right (incl. equal)', async () => {
+      const definition = [
+        'guard: $dueMs gte $fromMs',
+        'deprecate: $factUid',
+      ].join('\n');
+
+      mockCtx.params = { fromMs: 1000, dueMs: 2000, factUid: 99999 };
+      let result = await interpreter.execute(definition, mockCtx);
+      expect(result.guardSkipped).toBeUndefined();
+      expect(result.deletedFacts).toEqual([99999]);
+
+      mockCtx.params = { fromMs: 1000, dueMs: 1000, factUid: 99999 };
+      result = await interpreter.execute(definition, mockCtx);
+      expect(result.guardSkipped).toBeUndefined();
+    });
+
+    it('should pass gte guard on numeric strings (raw param coercion)', async () => {
+      const definition = [
+        'guard: $dueMs gte $fromMs',
+        'deprecate: $factUid',
+      ].join('\n');
+      mockCtx.params = { fromMs: '1000', dueMs: '2000', factUid: 99999 };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(result.guardSkipped).toBeUndefined();
+      expect(result.deletedFacts).toEqual([99999]);
+    });
+
+    it('should fail gte guard when left < right (#1015 inverted range)', async () => {
+      const definition = [
+        'guard: $dueMs gte $fromMs',
+        'deprecate: $factUid',
+      ].join('\n');
+      mockCtx.params = { fromMs: 2000, dueMs: 1000, factUid: 99999 };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(result.guardSkipped).toBe(true);
+      expect(result.deletedFacts).toEqual([]);
+      expect(mockCtx.factService.deleteFact).not.toHaveBeenCalled();
+    });
+
+    it('should fail gte guard when either side is uncoercible or absent', async () => {
+      const definition = [
+        'guard: $dueMs gte $fromMs',
+        'deprecate: $factUid',
+      ].join('\n');
+
+      mockCtx.params = { fromMs: 'garbage', dueMs: 1000, factUid: 99999 };
+      let result = await interpreter.execute(definition, mockCtx);
+      expect(result.guardSkipped).toBe(true);
+
+      mockCtx.params = { fromMs: 1000, factUid: 99999 };
+      result = await interpreter.execute(definition, mockCtx);
+      expect(result.guardSkipped).toBe(true);
+
+      mockCtx.params = { fromMs: 1000, dueMs: '', factUid: 99999 };
+      result = await interpreter.execute(definition, mockCtx);
+      expect(result.guardSkipped).toBe(true);
+      expect(mockCtx.factService.deleteFact).not.toHaveBeenCalled();
     });
   });
 
@@ -2334,7 +2434,8 @@ $ref > 1225 > $missing
           rh_object_name: 'L2',
         },
       ];
-      mockQueryExecute.mockResolvedValueOnce(gelResult(mockRowsA))
+      mockQueryExecute
+        .mockResolvedValueOnce(gelResult(mockRowsA))
         .mockResolvedValueOnce(gelResult(mockRowsB));
 
       const definition = [
@@ -2545,22 +2646,24 @@ return $results
       mockCtx.params = { entityUid: 100, entityName: 'Entity A' };
 
       // Mock the graph query for the query binding
-      mockQueryExecute.mockResolvedValueOnce(gelResult([
-        {
-          fact_uid: 8001,
-          lh_object_uid: 100,
-          lh_object_name: 'Entity A',
-          rh_object_uid: 200,
-          rh_object_name: 'Entity B',
-        },
-        {
-          fact_uid: 8002,
-          lh_object_uid: 100,
-          lh_object_name: 'Entity A',
-          rh_object_uid: 300,
-          rh_object_name: 'Entity C',
-        },
-      ]));
+      mockQueryExecute.mockResolvedValueOnce(
+        gelResult([
+          {
+            fact_uid: 8001,
+            lh_object_uid: 100,
+            lh_object_name: 'Entity A',
+            rh_object_uid: 200,
+            rh_object_name: 'Entity B',
+          },
+          {
+            fact_uid: 8002,
+            lh_object_uid: 100,
+            lh_object_name: 'Entity A',
+            rh_object_uid: 300,
+            rh_object_name: 'Entity C',
+          },
+        ]),
+      );
 
       const result = await interpreter.execute(definition, mockCtx);
       expect(result.returnMap).toBeDefined();
@@ -2714,7 +2817,11 @@ $root > 1225 > $period
     it('should fall back to raw.returnMap for passthrough results', async () => {
       const mockInvokeMethod = jest.fn().mockResolvedValue({
         type: 'passthrough',
-        raw: { createdFacts: [], deletedFacts: [], returnMap: { newEntity: 900001 } },
+        raw: {
+          createdFacts: [],
+          deletedFacts: [],
+          returnMap: { newEntity: 900001 },
+        },
       });
       mockCtx.invokeMethod = mockInvokeMethod;
 
@@ -3022,15 +3129,17 @@ let $results = query: $occ > $relUid > *
 deprecate: $dummy
       `.trim();
 
-      mockQueryExecute.mockResolvedValueOnce(gelResult([
-        {
-          fact_uid: 42,
-          lh_object_uid: 100,
-          lh_object_name: 'Occ',
-          rh_object_uid: 999,
-          rh_object_name: 'Match',
-        },
-      ]));
+      mockQueryExecute.mockResolvedValueOnce(
+        gelResult([
+          {
+            fact_uid: 42,
+            lh_object_uid: 100,
+            lh_object_name: 'Occ',
+            rh_object_uid: 999,
+            rh_object_name: 'Match',
+          },
+        ]),
+      );
       // deprecate mock: no-op to satisfy the dummy step
       (mockCtx.factService as any).deleteFact = jest
         .fn()
