@@ -6,6 +6,7 @@ import { UserSettings } from "../entities/user-settings.entity";
 export interface UserSettingsData {
   default_collection_id?: number | null;
   active_environment_id?: string;
+  person_uid?: number | null;
 }
 
 @Injectable()
@@ -61,6 +62,17 @@ export class UserSettingsService {
   ): Promise<void> {
     await this.updateUserSettings(userId, {
       default_collection_id: collectionId,
+    });
+  }
+
+  async getPersonUid(userId: number): Promise<number | null> {
+    const settings = await this.getUserSettings(userId);
+    return settings?.person_uid ?? null;
+  }
+
+  async setPersonUid(userId: number, personUid: number | null): Promise<void> {
+    await this.updateUserSettings(userId, {
+      person_uid: personUid,
     });
   }
 

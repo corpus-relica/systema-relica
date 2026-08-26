@@ -170,9 +170,11 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     kindUID: number,
     kindName: string,
     name: string,
-    definition: string
+    definition: string,
+    collectionUid?: number,
+    collectionName?: string
   ): Promise<any> {
-    const payload = {
+    const payload: Record<string, unknown> = {
       lh_object_uid: 1, // temporary UID will be assigned by system
       rh_object_uid: kindUID,
       rel_type_uid: 1225, // classification relationship
@@ -180,7 +182,16 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
       rh_object_name: kindName,
       rel_type_name: "is classified as a",
       full_definition: definition,
+      // description surfaces read partial_definition (model views), so
+      // populate BOTH columns from the same definition text
+      partial_definition: definition,
     };
+    if (collectionUid != null) {
+      payload.collection_uid = collectionUid;
+      if (collectionName != null) {
+        payload.collection_name = collectionName;
+      }
+    }
     return this.sendRequestMessage(FactActions.CREATE, payload);
   }
 

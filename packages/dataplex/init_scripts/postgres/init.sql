@@ -148,6 +148,7 @@ CREATE TABLE IF NOT EXISTS public.user_settings (
     id serial PRIMARY KEY,
     user_id integer UNIQUE NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     default_collection_id integer,
+    person_uid integer,
     active_environment_id uuid NOT NULL,
     created_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,

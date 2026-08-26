@@ -154,6 +154,7 @@ export class ShutterRestClientService {
     defaultCollectionId: number;
     visibleCollections: number[];
     environmentId?: number;
+    personUid?: number;
   }): Promise<{ access_token: string }> {
     try {
       const response = await firstValueFrom(
@@ -254,6 +255,7 @@ export class ShutterRestClientService {
   async getUserSettings(token: string): Promise<{
     default_collection_id: number | null;
     active_environment_id: string | null;
+    person_uid: number | null;
   }> {
     try {
       const config: AxiosRequestConfig = {
@@ -270,6 +272,7 @@ export class ShutterRestClientService {
       return {
         default_collection_id: null,
         active_environment_id: null,
+        person_uid: null,
       };
     }
   }

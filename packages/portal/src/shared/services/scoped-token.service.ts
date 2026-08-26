@@ -49,6 +49,7 @@ export class ScopedTokenService {
     let defaultCollectionId: number | null = null;
     let environmentId: string | undefined;
     let preferredEnvironmentId: string | null = null;
+    let personUid: number | null = null;
 
     // 1. Resolve collection scope via CollectionScopeService
     try {
@@ -57,6 +58,7 @@ export class ScopedTokenService {
       visibleCollections = scope.visibleCollections;
       defaultCollectionId = scope.defaultCollectionId;
       preferredEnvironmentId = scope.activeEnvironmentId;
+      personUid = scope.personUid ?? null;
     } catch (error) {
       this.logger.warn(
         `Collection scope resolution failed for user ${user.id}, ` +
@@ -122,6 +124,7 @@ export class ScopedTokenService {
       defaultCollectionId: number;
       visibleCollections: number[];
       environmentId?: number;
+      personUid?: number;
     } = {
       sub: user.id.toString(),
       userId: user.id,
@@ -133,6 +136,10 @@ export class ScopedTokenService {
 
     if (environmentId != null) {
       mintPayload.environmentId = environmentId as unknown as number;
+    }
+
+    if (personUid != null) {
+      mintPayload.personUid = personUid;
     }
 
     const { access_token: enrichedToken } =

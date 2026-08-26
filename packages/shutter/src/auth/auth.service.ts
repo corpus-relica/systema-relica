@@ -21,6 +21,7 @@ export interface MintScopedTokenDto {
   defaultCollectionId: number;
   visibleCollections: number[];
   environmentId?: number;
+  personUid?: number;
 }
 
 export interface AuthTokenResponse {
@@ -208,6 +209,10 @@ export class AuthService {
 
     if (payload.environmentId != null) {
       claims.environmentId = payload.environmentId;
+    }
+
+    if (payload.personUid != null) {
+      claims.personUid = payload.personUid;
     }
 
     const token = await this.jwtService.signAsync(claims, {

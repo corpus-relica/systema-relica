@@ -109,6 +109,34 @@ export class UsersController {
         `Created personal collection for ${createUserDto.username} (UID: ${defaultCollectionId})`,
       );
 
+      // Step 2.5: Mint the user's person individual (#1019) — the graph
+      // entity for the HUMAN behind this account (classified at person
+      // 990010; gender unknown at signup). Written into the fresh personal
+      // collection so the existing delete_facts rollback below covers it
+      // with no extra cleanup code.
+      const displayName =
+        `${createUserDto.first_name ?? ""} ${createUserDto.last_name ?? ""}`.trim() ||
+        createUserDto.username;
+      const mintResult = await this.archivistClient.createIndividual(
+        990010,
+        "person",
+        displayName,
+        `person; holder of platform account ${createUserDto.username}`,
+        defaultCollectionId,
+        `${createUserDto.username}'s Facts`,
+      );
+      const personUid: number | null =
+        mintResult?.lh_object_uid ?? mintResult?.fact?.lh_object_uid ?? null;
+      if (personUid == null) {
+        throw new Error(
+          "Archivist did not return a person UID for the signup mint",
+        );
+      }
+
+      this.logger.log(
+        `Minted person individual ${personUid} for ${createUserDto.username}`,
+      );
+
       // Step 3: Provision default environment via Aperture (required)
       if (!this.apertureClient.isConnected()) {
         throw new ServiceUnavailableException(
@@ -132,6 +160,7 @@ export class UsersController {
       await this.userSettingsService.updateUserSettings(user.id, {
         default_collection_id: defaultCollectionId,
         active_environment_id: activeEnvironmentId,
+        person_uid: personUid,
       });
 
       const { password_hash, ...result } = user;
@@ -139,6 +168,7 @@ export class UsersController {
         ...result,
         default_collection_id: defaultCollectionId,
         active_environment_id: activeEnvironmentId,
+        person_uid: personUid,
       };
     } catch (error) {
       this.logger.error(

@@ -1,0 +1,187 @@
+import {
+  InternalServerErrorException,
+  NotFoundException,
+} from "@nestjs/common";
+import { UsersController, CreateUserDto } from "./users.controller";
+import { UsersService } from "./users.service";
+import { UserSettingsService } from "../user-settings/user-settings.service";
+import {
+  ArchivistSocketClient,
+  ApertureSocketClient,
+} from "@relica/websocket-clients";
+
+// First unit spec for the provisioning flow (#1019). Focus: the person-mint
+// step, its rollback inheritance, and the delete-path collection cascade
+// that physically removes the person's facts (grilling Q6).
+
+describe("UsersController", () => {
+  let controller: UsersController;
+  let usersService: jest.Mocked<Partial<UsersService>>;
+  let userSettingsService: jest.Mocked<Partial<UserSettingsService>>;
+  let archivistClient: jest.Mocked<Partial<ArchivistSocketClient>>;
+  let apertureClient: jest.Mocked<Partial<ApertureSocketClient>>;
+
+  const COLLECTION_UID = 5001;
+  const PERSON_UID = 1000007777;
+  const ENV_ID = "11111111-2222-3333-4444-555555555555";
+
+  const dto: CreateUserDto = {
+    email: "ada@example.com",
+    username: "ada",
+    password: "pw",
+    first_name: "Ada",
+    last_name: "Lovelace",
+  };
+
+  const createdUser = {
+    id: 42,
+    username: "ada",
+    email: "ada@example.com",
+    password_hash: "hash",
+    is_admin: false,
+  };
+
+  beforeEach(() => {
+    usersService = {
+      findByUsername: jest.fn().mockResolvedValue(null),
+      findByEmail: jest.fn().mockResolvedValue(null),
+      findById: jest.fn(),
+      create: jest.fn().mockResolvedValue(createdUser),
+      delete: jest.fn().mockResolvedValue(undefined),
+    };
+    userSettingsService = {
+      updateUserSettings: jest.fn().mockResolvedValue({} as any),
+      getUserSettings: jest.fn(),
+    };
+    archivistClient = {
+      isConnected: jest.fn().mockReturnValue(true),
+      createPersonalCollection: jest
+        .fn()
+        .mockResolvedValue({ uid: COLLECTION_UID }),
+      createIndividual: jest
+        .fn()
+        .mockResolvedValue({ lh_object_uid: PERSON_UID }),
+      deleteCollection: jest.fn().mockResolvedValue({ success: true }),
+    };
+    apertureClient = {
+      isConnected: jest.fn().mockReturnValue(true),
+      getEnvironment: jest.fn().mockResolvedValue({ id: ENV_ID }),
+    };
+
+    controller = new UsersController(
+      usersService as unknown as UsersService,
+      userSettingsService as unknown as UserSettingsService,
+      archivistClient as unknown as ArchivistSocketClient,
+      apertureClient as unknown as ApertureSocketClient,
+    );
+  });
+
+  describe("create — person mint step (#1019)", () => {
+    it("mints a person individual into the fresh personal collection", async () => {
+      await controller.create(dto);
+
+      expect(archivistClient.createIndividual).toHaveBeenCalledWith(
+        990010,
+        "person",
+        "Ada Lovelace",
+        "person; holder of platform account ada",
+        COLLECTION_UID,
+        "ada's Facts",
+      );
+    });
+
+    it("stores person_uid in user settings and returns it", async () => {
+      const result = await controller.create(dto);
+
+      expect(userSettingsService.updateUserSettings).toHaveBeenCalledWith(42, {
+        default_collection_id: COLLECTION_UID,
+        active_environment_id: ENV_ID,
+        person_uid: PERSON_UID,
+      });
+      expect(result.person_uid).toBe(PERSON_UID);
+      expect(result).not.toHaveProperty("password_hash");
+    });
+
+    it("falls back to username when first/last name are blank", async () => {
+      await controller.create({ ...dto, first_name: "", last_name: "" });
+
+      const [, , name] = (archivistClient.createIndividual as jest.Mock).mock
+        .calls[0];
+      expect(name).toBe("ada");
+    });
+
+    it("rolls back collection and user when the mint returns no UID", async () => {
+      (archivistClient.createIndividual as jest.Mock).mockResolvedValue({});
+
+      await expect(controller.create(dto)).rejects.toThrow(
+        InternalServerErrorException,
+      );
+
+      // Rollback cascade: delete_facts removes the person's classification
+      // fact along with the collection — no person-specific cleanup exists.
+      expect(archivistClient.deleteCollection).toHaveBeenCalledWith({
+        uid: COLLECTION_UID,
+        factHandling: "delete_facts",
+      });
+      expect(usersService.delete).toHaveBeenCalledWith(42);
+    });
+
+    it("rolls back when the mint call itself rejects", async () => {
+      (archivistClient.createIndividual as jest.Mock).mockRejectedValue(
+        new Error("archivist down mid-flight"),
+      );
+
+      await expect(controller.create(dto)).rejects.toThrow(
+        InternalServerErrorException,
+      );
+      expect(archivistClient.deleteCollection).toHaveBeenCalledWith({
+        uid: COLLECTION_UID,
+        factHandling: "delete_facts",
+      });
+      expect(usersService.delete).toHaveBeenCalledWith(42);
+    });
+  });
+
+  describe("delete — physical teardown via collection cascade (grilling Q6)", () => {
+    const req = { user: { userId: 1 } };
+
+    it("deletes the personal collection with delete_facts, removing the person's facts", async () => {
+      (usersService.findById as jest.Mock).mockResolvedValue(createdUser);
+      (userSettingsService.getUserSettings as jest.Mock).mockResolvedValue({
+        default_collection_id: COLLECTION_UID,
+        person_uid: PERSON_UID,
+      });
+
+      const result = await controller.delete(req, "42");
+
+      // The person entity exists only as facts in the personal collection
+      // (MVP write model) — this cascade IS its physical deletion.
+      expect(archivistClient.deleteCollection).toHaveBeenCalledWith({
+        uid: COLLECTION_UID,
+        factHandling: "delete_facts",
+      });
+      expect(usersService.delete).toHaveBeenCalledWith(42);
+      expect(result.deleted_collection_id).toBe(COLLECTION_UID);
+    });
+
+    it("still deletes a user with no collection (no cascade attempted)", async () => {
+      (usersService.findById as jest.Mock).mockResolvedValue(createdUser);
+      (userSettingsService.getUserSettings as jest.Mock).mockResolvedValue(
+        null,
+      );
+
+      await controller.delete(req, "42");
+
+      expect(archivistClient.deleteCollection).not.toHaveBeenCalled();
+      expect(usersService.delete).toHaveBeenCalledWith(42);
+    });
+
+    it("404s on unknown user", async () => {
+      (usersService.findById as jest.Mock).mockResolvedValue(null);
+
+      await expect(controller.delete(req, "99")).rejects.toThrow(
+        NotFoundException,
+      );
+    });
+  });
+});

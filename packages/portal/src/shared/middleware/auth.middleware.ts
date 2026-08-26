@@ -14,6 +14,7 @@ export interface AuthenticatedRequest extends Request {
     isAdmin?: boolean;
     visibleCollections?: number[];
     defaultCollectionId?: number | null;
+    personUid?: number | null;
   };
 }
 
@@ -43,14 +44,16 @@ export class AuthMiddleware implements NestMiddleware {
       // Attach user info to request
       req.user = {
         userId: validationResult.user.userId,
-        email: validationResult.user.email || '',
+        email: validationResult.user.email || "",
         jwt: jwt,
         isAdmin: validationResult.user.admin || false,
-        visibleCollections: Array.isArray(validationResult.user.visibleCollections)
+        visibleCollections: Array.isArray(
+          validationResult.user.visibleCollections,
+        )
           ? validationResult.user.visibleCollections
           : [],
-        defaultCollectionId:
-          validationResult.user.defaultCollectionId ?? null,
+        defaultCollectionId: validationResult.user.defaultCollectionId ?? null,
+        personUid: validationResult.user.personUid ?? null,
       };
 
       next();

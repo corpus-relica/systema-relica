@@ -33,6 +33,7 @@ export class UserSettingsController {
       return {
         default_collection_id: null,
         active_environment_id: null,
+        person_uid: null,
       };
     }
 
@@ -41,6 +42,8 @@ export class UserSettingsController {
     return {
       default_collection_id: settings?.default_collection_id || null,
       active_environment_id: settings?.active_environment_id || null,
+      // Deliberately NOT accepted on PUT: person_uid stays non-client-settable.
+      person_uid: settings?.person_uid ?? null,
     };
   }
 
@@ -51,7 +54,9 @@ export class UserSettingsController {
   ) {
     const userId = this.getNumericUserId(req);
     if (userId === null) {
-      throw new BadRequestException("Guest sessions cannot update user settings");
+      throw new BadRequestException(
+        "Guest sessions cannot update user settings",
+      );
     }
 
     const settings: UserSettingsData = {};

@@ -152,9 +152,9 @@ describe("PortalGateway", () => {
       valid: true,
       user: { userId: "guest", guest: true, username: "guest" },
     });
-    (archivistClient.getPublicCollectionUids as jest.Mock).mockResolvedValueOnce(
-      [],
-    );
+    (
+      archivistClient.getPublicCollectionUids as jest.Mock
+    ).mockResolvedValueOnce([]);
 
     const response = await gateway.handleAuth(
       client as any,
@@ -162,7 +162,9 @@ describe("PortalGateway", () => {
     );
 
     expect(response.success).toBe(true);
-    expect(collectionScopeService.resolveForJwt as jest.Mock).not.toHaveBeenCalled();
+    expect(
+      collectionScopeService.resolveForJwt as jest.Mock,
+    ).not.toHaveBeenCalled();
     expect(apertureClient.getEnvironment as jest.Mock).not.toHaveBeenCalled();
     expect(
       archivistClient.getPublicCollectionUids as jest.Mock,
@@ -280,6 +282,41 @@ describe("PortalGateway", () => {
     expect(refreshedClient?.defaultCollectionId).toBe(777);
   });
 
+  it("stores personUid on the WS session and echoes it in the auth ack (#1019)", async () => {
+    const client = createClient("socket-person-uid");
+
+    (collectionScopeService.resolveForJwt as jest.Mock).mockResolvedValueOnce({
+      visibleCollections: [11, 22],
+      defaultCollectionId: 11,
+      personUid: 1000000081,
+    });
+
+    const response = await gateway.handleAuth(
+      client as any,
+      createMessage({ jwt: "jwt-token" }, "auth-person-uid", "auth"),
+    );
+
+    expect(response.success).toBe(true);
+    const stored = (gateway as any).connectedClients.get(client.id);
+    expect(stored?.personUid).toBe(1000000081);
+    expect((response.data as any)?.personUid).toBe(1000000081);
+  });
+
+  it("stores null personUid when scope resolution has no mapping (#1019)", async () => {
+    const client = createClient("socket-person-uid-null");
+
+    // Default resolveForJwt mock carries no personUid — pre-#1019 shape.
+    const response = await gateway.handleAuth(
+      client as any,
+      createMessage({ jwt: "jwt-token" }, "auth-person-uid-null", "auth"),
+    );
+
+    expect(response.success).toBe(true);
+    const stored = (gateway as any).connectedClients.get(client.id);
+    expect(stored?.personUid).toBeNull();
+    expect((response.data as any)?.personUid).toBeNull();
+  });
+
   it("failed re-auth leaves client unauthenticated (fail closed)", async () => {
     const client = createClient("socket-reauth-fail");
 
@@ -374,7 +411,9 @@ describe("PortalGateway", () => {
     );
 
     expect(response.success).toBe(true);
-    expect((gateway as any).connectedClients.get(client.id).jwt).toBeUndefined();
+    expect(
+      (gateway as any).connectedClients.get(client.id).jwt,
+    ).toBeUndefined();
   });
 
   it("does not retain a malformed non-JWT credential", async () => {
@@ -386,7 +425,9 @@ describe("PortalGateway", () => {
     );
 
     expect(response.success).toBe(true);
-    expect((gateway as any).connectedClients.get(client.id).jwt).toBeUndefined();
+    expect(
+      (gateway as any).connectedClients.get(client.id).jwt,
+    ).toBeUndefined();
   });
 
   // Access tokens live 15 minutes and viewfinder re-auths the same socket after
@@ -394,7 +435,8 @@ describe("PortalGateway", () => {
   // expired credential with no error to explain it.
   it("overwrites the retained JWT on re-auth", async () => {
     const client = createClient("socket-jwt-reauth");
-    const refreshedJwt = "eyJhbGciOiJIUzI1NiJ9.eyJ1c2VySWQiOiI3In0.cmVmcmVzaGVk";
+    const refreshedJwt =
+      "eyJhbGciOiJIUzI1NiJ9.eyJ1c2VySWQiOiI3In0.cmVmcmVzaGVk";
 
     await gateway.handleAuth(
       client as any,

@@ -3,14 +3,15 @@ import {
   Injectable,
   Logger,
   ServiceUnavailableException,
-} from '@nestjs/common';
-import { ArchivistSocketClient } from '@relica/websocket-clients';
-import { ShutterRestClientService } from './shutter-rest-client.service';
+} from "@nestjs/common";
+import { ArchivistSocketClient } from "@relica/websocket-clients";
+import { ShutterRestClientService } from "./shutter-rest-client.service";
 
 export interface CollectionScopeResult {
   visibleCollections: number[];
   defaultCollectionId: number | null;
   activeEnvironmentId?: string | null;
+  personUid?: number | null;
 }
 
 @Injectable()
@@ -26,6 +27,7 @@ export class CollectionScopeService {
     let userSettings: {
       default_collection_id: number | null;
       active_environment_id: string | null;
+      person_uid?: number | null;
     } | null = null;
     let publicCollectionUids: number[] = [];
 
@@ -35,9 +37,9 @@ export class CollectionScopeService {
         this.archivistClient.getPublicCollectionUids(),
       ]);
     } catch (error) {
-      this.logger.error('Failed to resolve visible collections', error);
+      this.logger.error("Failed to resolve visible collections", error);
       throw new ServiceUnavailableException(
-        'Failed to resolve collection visibility for session',
+        "Failed to resolve collection visibility for session",
       );
     }
 
@@ -46,7 +48,8 @@ export class CollectionScopeService {
         ? Number(userSettings.default_collection_id)
         : null;
     const defaultCollectionId =
-      parsedDefaultCollection != null && Number.isFinite(parsedDefaultCollection)
+      parsedDefaultCollection != null &&
+      Number.isFinite(parsedDefaultCollection)
         ? parsedDefaultCollection
         : null;
 
@@ -60,13 +63,22 @@ export class CollectionScopeService {
     );
 
     if (visibleCollections.length === 0) {
-      throw new ForbiddenException('No visible collections available for this user');
+      throw new ForbiddenException(
+        "No visible collections available for this user",
+      );
     }
+
+    const parsedPersonUid =
+      userSettings?.person_uid != null ? Number(userSettings.person_uid) : null;
 
     return {
       visibleCollections,
       defaultCollectionId,
       activeEnvironmentId: userSettings?.active_environment_id ?? null,
+      personUid:
+        parsedPersonUid != null && Number.isFinite(parsedPersonUid)
+          ? parsedPersonUid
+          : null,
     };
   }
 
@@ -89,7 +101,7 @@ export class CollectionScopeService {
     if (
       (fact.collection_uid === undefined ||
         fact.collection_uid === null ||
-        fact.collection_uid === '') &&
+        fact.collection_uid === "") &&
       defaultCollectionId != null
     ) {
       fact.collection_uid = defaultCollectionId;
@@ -105,7 +117,7 @@ export class CollectionScopeService {
 
     if (!Number.isFinite(collectionUid)) {
       throw new ForbiddenException(
-        'collection_uid is required for fact writes',
+        "collection_uid is required for fact writes",
       );
     }
 

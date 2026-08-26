@@ -1,5 +1,8 @@
 import { Test, TestingModule } from "@nestjs/testing";
-import { ScopedTokenService, ShutterAuthResponse } from "./scoped-token.service";
+import {
+  ScopedTokenService,
+  ShutterAuthResponse,
+} from "./scoped-token.service";
 import { CollectionScopeService } from "./collection-scope.service";
 import { ApertureWebSocketClientService } from "./aperture-websocket-client.service";
 import { ShutterRestClientService } from "./shutter-rest-client.service";
@@ -215,6 +218,45 @@ describe("ScopedTokenService", () => {
 
       const payload = shutterClient.mintScopedToken.mock.calls[0][0];
       expect(payload.environmentId).toBe("env-b");
+    });
+
+    it("should include personUid when scope resolution provides it (#1019)", async () => {
+      collectionScopeService.resolveForJwt.mockResolvedValue({
+        visibleCollections: [100, 101, 102],
+        defaultCollectionId: 100,
+        activeEnvironmentId: "env-uuid-123",
+        personUid: 1000000081,
+      });
+
+      await service.enrichAuthResponse(mockShutterResponse);
+
+      const payload = shutterClient.mintScopedToken.mock.calls[0][0];
+      expect(payload.personUid).toBe(1000000081);
+    });
+
+    it("should omit personUid when unset (null) in scope resolution", async () => {
+      collectionScopeService.resolveForJwt.mockResolvedValue({
+        visibleCollections: [100, 101, 102],
+        defaultCollectionId: 100,
+        activeEnvironmentId: "env-uuid-123",
+        personUid: null,
+      });
+
+      await service.enrichAuthResponse(mockShutterResponse);
+
+      const payload = shutterClient.mintScopedToken.mock.calls[0][0];
+      expect(payload).not.toHaveProperty("personUid");
+    });
+
+    it("should omit personUid when scope resolution fails entirely", async () => {
+      collectionScopeService.resolveForJwt.mockRejectedValue(
+        new Error("Archivist unavailable"),
+      );
+
+      await service.enrichAuthResponse(mockShutterResponse);
+
+      const payload = shutterClient.mintScopedToken.mock.calls[0][0];
+      expect(payload).not.toHaveProperty("personUid");
     });
   });
 });

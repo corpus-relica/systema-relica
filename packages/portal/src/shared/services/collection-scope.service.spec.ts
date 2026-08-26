@@ -1,7 +1,7 @@
-import { ForbiddenException } from '@nestjs/common';
-import { CollectionScopeService } from './collection-scope.service';
+import { ForbiddenException } from "@nestjs/common";
+import { CollectionScopeService } from "./collection-scope.service";
 
-describe('CollectionScopeService', () => {
+describe("CollectionScopeService", () => {
   let service: CollectionScopeService;
 
   beforeEach(() => {
@@ -10,31 +10,31 @@ describe('CollectionScopeService', () => {
     service = new CollectionScopeService(null as any, null as any);
   });
 
-  describe('enforceWriteAccess', () => {
+  describe("enforceWriteAccess", () => {
     const visibleCollections = [500001, 500002];
     const defaultCollectionId = 500001;
 
     // --- Auto-fill from defaultCollectionId ---
 
-    it('should auto-fill collection_uid from defaultCollectionId when absent', () => {
+    it("should auto-fill collection_uid from defaultCollectionId when absent", () => {
       const fact: Record<string, any> = { lh_object_uid: 1 };
       service.enforceWriteAccess(fact, visibleCollections, defaultCollectionId);
       expect(fact.collection_uid).toBe(500001);
     });
 
-    it('should auto-fill collection_uid from defaultCollectionId when null', () => {
+    it("should auto-fill collection_uid from defaultCollectionId when null", () => {
       const fact: Record<string, any> = { collection_uid: null };
       service.enforceWriteAccess(fact, visibleCollections, defaultCollectionId);
       expect(fact.collection_uid).toBe(500001);
     });
 
-    it('should auto-fill collection_uid from defaultCollectionId when empty string', () => {
-      const fact: Record<string, any> = { collection_uid: '' };
+    it("should auto-fill collection_uid from defaultCollectionId when empty string", () => {
+      const fact: Record<string, any> = { collection_uid: "" };
       service.enforceWriteAccess(fact, visibleCollections, defaultCollectionId);
       expect(fact.collection_uid).toBe(500001);
     });
 
-    it('should not auto-fill when defaultCollectionId is null', () => {
+    it("should not auto-fill when defaultCollectionId is null", () => {
       const fact: Record<string, any> = { collection_uid: undefined };
       service.enforceWriteAccess(fact, visibleCollections, null);
       // collection_uid remains undefined → Number(undefined) = NaN → falsy → set to 0
@@ -43,7 +43,7 @@ describe('CollectionScopeService', () => {
 
     // --- Allow collection_uid 0 (globally visible) ---
 
-    it('should allow collection_uid 0 (globally visible)', () => {
+    it("should allow collection_uid 0 (globally visible)", () => {
       const fact: Record<string, any> = { collection_uid: 0 };
       service.enforceWriteAccess(fact, visibleCollections, defaultCollectionId);
       expect(fact.collection_uid).toBe(0);
@@ -51,47 +51,55 @@ describe('CollectionScopeService', () => {
 
     // --- Validate against visibleCollections ---
 
-    it('should pass when collection_uid is in visibleCollections', () => {
+    it("should pass when collection_uid is in visibleCollections", () => {
       const fact: Record<string, any> = { collection_uid: 500002 };
       service.enforceWriteAccess(fact, visibleCollections, defaultCollectionId);
       expect(fact.collection_uid).toBe(500002);
     });
 
-    it('should throw ForbiddenException when collection_uid is NOT in visibleCollections', () => {
+    it("should throw ForbiddenException when collection_uid is NOT in visibleCollections", () => {
       const fact: Record<string, any> = { collection_uid: 999999 };
       expect(() =>
-        service.enforceWriteAccess(fact, visibleCollections, defaultCollectionId),
+        service.enforceWriteAccess(
+          fact,
+          visibleCollections,
+          defaultCollectionId,
+        ),
       ).toThrow(ForbiddenException);
     });
 
-    it('should throw ForbiddenException with descriptive message for unauthorized collection', () => {
+    it("should throw ForbiddenException with descriptive message for unauthorized collection", () => {
       const fact: Record<string, any> = { collection_uid: 999999 };
       expect(() =>
-        service.enforceWriteAccess(fact, visibleCollections, defaultCollectionId),
-      ).toThrow('Write access denied for collection_uid 999999');
+        service.enforceWriteAccess(
+          fact,
+          visibleCollections,
+          defaultCollectionId,
+        ),
+      ).toThrow("Write access denied for collection_uid 999999");
     });
 
     // --- String coercion ---
 
-    it('should coerce string collection_uid to number', () => {
-      const fact: Record<string, any> = { collection_uid: '500001' };
+    it("should coerce string collection_uid to number", () => {
+      const fact: Record<string, any> = { collection_uid: "500001" };
       service.enforceWriteAccess(fact, visibleCollections, defaultCollectionId);
       expect(fact.collection_uid).toBe(500001);
     });
 
     // --- Non-numeric collection_uid ---
 
-    it('should treat non-numeric collection_uid as 0 (globally visible)', () => {
+    it("should treat non-numeric collection_uid as 0 (globally visible)", () => {
       // Number('abc') = NaN, which is falsy → falls into the 0/falsy branch
       // This matches the WS gateway behavior
-      const fact: Record<string, any> = { collection_uid: 'abc' };
+      const fact: Record<string, any> = { collection_uid: "abc" };
       service.enforceWriteAccess(fact, visibleCollections, defaultCollectionId);
       expect(fact.collection_uid).toBe(0);
     });
 
     // --- Mutation in-place ---
 
-    it('should mutate the fact object in-place (not return a new object)', () => {
+    it("should mutate the fact object in-place (not return a new object)", () => {
       const fact: Record<string, any> = { collection_uid: null };
       service.enforceWriteAccess(fact, visibleCollections, defaultCollectionId);
       // The original object should be mutated
@@ -100,7 +108,7 @@ describe('CollectionScopeService', () => {
 
     // --- Batch simulation ---
 
-    it('should work correctly when called per-fact in a batch', () => {
+    it("should work correctly when called per-fact in a batch", () => {
       const facts = [
         { collection_uid: null },
         { collection_uid: 500002 },
@@ -108,15 +116,19 @@ describe('CollectionScopeService', () => {
       ];
 
       for (const fact of facts) {
-        service.enforceWriteAccess(fact, visibleCollections, defaultCollectionId);
+        service.enforceWriteAccess(
+          fact,
+          visibleCollections,
+          defaultCollectionId,
+        );
       }
 
       expect(facts[0].collection_uid).toBe(500001); // auto-filled
       expect(facts[1].collection_uid).toBe(500002); // kept
-      expect(facts[2].collection_uid).toBe(0);       // globally visible
+      expect(facts[2].collection_uid).toBe(0); // globally visible
     });
 
-    it('should reject batch fact with unauthorized collection', () => {
+    it("should reject batch fact with unauthorized collection", () => {
       const facts = [
         { collection_uid: 500001 },
         { collection_uid: 888888 }, // unauthorized
@@ -125,9 +137,104 @@ describe('CollectionScopeService', () => {
 
       expect(() => {
         for (const fact of facts) {
-          service.enforceWriteAccess(fact, visibleCollections, defaultCollectionId);
+          service.enforceWriteAccess(
+            fact,
+            visibleCollections,
+            defaultCollectionId,
+          );
         }
       }).toThrow(ForbiddenException);
+    });
+  });
+
+  // First coverage for resolveForJwt (previously untested); added with the
+  // personUid threading (#1019).
+  describe("resolveForJwt", () => {
+    const makeService = (
+      userSettings: Record<string, unknown>,
+      publicCollections: number[] = [1],
+    ) => {
+      const shutterClient = {
+        getUserSettings: jest.fn().mockResolvedValue(userSettings),
+      };
+      const archivistClient = {
+        getPublicCollectionUids: jest.fn().mockResolvedValue(publicCollections),
+      };
+      return new CollectionScopeService(
+        shutterClient as any,
+        archivistClient as any,
+      );
+    };
+
+    it("unions default collection with public collections", async () => {
+      const svc = makeService(
+        {
+          default_collection_id: 500001,
+          active_environment_id: "env-1",
+          person_uid: null,
+        },
+        [1, 2],
+      );
+
+      const result = await svc.resolveForJwt("jwt");
+
+      expect(result.visibleCollections).toEqual([500001, 1, 2]);
+      expect(result.defaultCollectionId).toBe(500001);
+      expect(result.activeEnvironmentId).toBe("env-1");
+    });
+
+    it("returns personUid when user settings carry person_uid (#1019)", async () => {
+      const svc = makeService({
+        default_collection_id: 500001,
+        active_environment_id: "env-1",
+        person_uid: 1000000081,
+      });
+
+      const result = await svc.resolveForJwt("jwt");
+
+      expect(result.personUid).toBe(1000000081);
+    });
+
+    it("normalizes a numeric-string person_uid to a number", async () => {
+      const svc = makeService({
+        default_collection_id: 500001,
+        active_environment_id: "env-1",
+        person_uid: "1000000081",
+      });
+
+      const result = await svc.resolveForJwt("jwt");
+
+      expect(result.personUid).toBe(1000000081);
+    });
+
+    it("returns null personUid when unset or absent", async () => {
+      const withNull = makeService({
+        default_collection_id: 500001,
+        active_environment_id: "env-1",
+        person_uid: null,
+      });
+      const withAbsent = makeService({
+        default_collection_id: 500001,
+        active_environment_id: "env-1",
+      });
+
+      expect((await withNull.resolveForJwt("jwt")).personUid).toBeNull();
+      expect((await withAbsent.resolveForJwt("jwt")).personUid).toBeNull();
+    });
+
+    it("throws ForbiddenException when no collections are visible", async () => {
+      const svc = makeService(
+        {
+          default_collection_id: null,
+          active_environment_id: null,
+          person_uid: null,
+        },
+        [],
+      );
+
+      await expect(svc.resolveForJwt("jwt")).rejects.toThrow(
+        ForbiddenException,
+      );
     });
   });
 });

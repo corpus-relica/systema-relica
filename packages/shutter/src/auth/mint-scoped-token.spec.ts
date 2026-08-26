@@ -84,6 +84,22 @@ describe("AuthService.mintScopedToken", () => {
     const [claims] = jwtService.signAsync.mock.calls[0];
     expect(claims).not.toHaveProperty("environmentId");
   });
+
+  it("includes personUid when provided", async () => {
+    const payload = { ...basePayload, personUid: 1000000081 };
+
+    await authService.mintScopedToken(payload);
+
+    const [claims] = jwtService.signAsync.mock.calls[0];
+    expect(claims.personUid).toBe(1000000081);
+  });
+
+  it("omits personUid when not provided", async () => {
+    await authService.mintScopedToken(basePayload);
+
+    const [claims] = jwtService.signAsync.mock.calls[0];
+    expect(claims).not.toHaveProperty("personUid");
+  });
 });
 
 // ---------- InternalServiceGuard ----------
