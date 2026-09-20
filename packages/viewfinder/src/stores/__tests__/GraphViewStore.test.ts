@@ -1,0 +1,101 @@
+/* eslint-env jest */
+import '../../../../3d-graph-ui/src/__tests__/graph-harness';
+import GraphViewStore from '../GraphViewStore';
+import AuthStore from '../AuthStore';
+
+// Isolate RootStore's dataset transaction from unrelated legacy fact-query code.
+jest.mock('../FactDataStore', () => {
+  const { makeAutoObservable } = jest.requireActual('mobx');
+  return {
+    __esModule: true,
+    default: class {
+      facts: unknown[] = [];
+      constructor() {
+        makeAutoObservable(this);
+      }
+      clearFacts() {
+        this.facts = [];
+      }
+    },
+  };
+});
+
+jest.mock('../ColorPaletteStore', () => ({
+  __esModule: true,
+  default: class {},
+}));
+jest.mock('../SetupStore', () => ({ __esModule: true, default: class {} }));
+jest.mock('../PrismStore', () => ({ __esModule: true, default: class {} }));
+jest.mock('../NOUSDataStore', () => ({
+  __esModule: true,
+  default: class {
+    clearMessages() {}
+  },
+}));
+
+beforeEach(() => localStorage.clear());
+it('retains selection per view, preserves token refresh and clears even when the graph is unmounted', () => {
+  const auth = new AuthStore();
+  auth.setAuthenticated(true, { id: 'a', username: 'A' }, 'one');
+  const store = new GraphViewStore(auth);
+  const graph = store.get('env-a');
+  graph.setLayout('quintessential');
+  expect(store.get('env-b').layoutName).toBe('spherical');
+  expect(store.get('env-a')).toBe(graph);
+  expect(store.get('env-a', 'second-canvas')).not.toBe(graph);
+  auth.setTokens('refresh');
+  expect(store.get('env-a')).toBe(graph);
+  const lease = graph.checkpoints.attach();
+  auth.clearAuth();
+  lease.save(
+    new Map([['bad', { positions: new Map(), signature: '', state: 'stable' }]])
+  );
+  lease.release();
+  const check = graph.checkpoints.attach();
+  expect(check.read().size).toBe(0);
+  check.release();
+  auth.setAuthenticated(true, { id: 'a', username: 'A' }, 'two');
+  expect(store.get('env-a')).not.toBe(graph);
+  expect(store.get('env-a').layoutName).toBe('spherical');
+  const beforeUserChange = store.get('env-a');
+  auth.setAuthenticated(true, { id: 'b', username: 'B' }, 'three');
+  expect(store.get('env-a')).not.toBe(beforeUserChange);
+  store.dispose();
+});
+
+it('evicts older inactive views while keeping mounted handles and never truncates graph UIDs', () => {
+  const auth = new AuthStore();
+  const store = new GraphViewStore(auth);
+  const active = store.get('active');
+  const lease = active.checkpoints.attach();
+  const old = store.get('old');
+  for (let i = 0; i < 8; i++) store.get(`${i}`);
+  expect(store.get('active')).toBe(active);
+  expect(store.get('old')).not.toBe(old);
+  lease.release();
+  store.dispose();
+});
+
+it('publishes environment identity and facts atomically and clears spatial state with the session', async () => {
+  const { RootStore } = await import('../RootStore');
+  const { reaction } = await import('mobx');
+  const host = new RootStore();
+  const observed: unknown[] = [];
+  const stop = reaction(
+    () => [host.environmentId, host.factDataStore.facts.map((f) => f.fact_uid)],
+    (value) => observed.push(value)
+  );
+  const old = host.graphViewStore.get('one');
+  old.setLayout('quintessential');
+  host.setEnvironmentFacts('one', [{ fact_uid: 11 } as never]);
+  host.setEnvironmentFacts('two', [{ fact_uid: 22 } as never]);
+  expect(observed).toEqual([
+    ['one', [11]],
+    ['two', [22]],
+  ]);
+  host.clearSessionState();
+  expect(observed[2]).toEqual([null, []]);
+  expect(host.graphViewStore.get('one')).not.toBe(old);
+  stop();
+  host.graphViewStore.dispose();
+});

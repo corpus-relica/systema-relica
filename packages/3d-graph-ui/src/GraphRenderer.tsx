@@ -1,28 +1,23 @@
-import React, { useRef, useEffect } from "react";
+import React, { useRef, useEffect } from 'react';
 // @ts-ignore
-import * as THREE from "three";
-import { observer } from "mobx-react";
-import { useFrame, useThree } from "@react-three/fiber";
-import { OrbitControls } from "@react-three/drei";
+import * as THREE from 'three';
+import { observer } from 'mobx-react';
+import { useThree } from '@react-three/fiber';
+import CameraDriver from './camera/CameraDriver';
 
-import { useStores } from "./context/RootStoreContext";
+import { useStores } from './context/RootStoreContext';
 
-import { NodeData, EdgeData } from "./types";
+import { NodeData, EdgeData } from './types';
 
-import NodeLabel from "./Node";
-import PositionsDriver from "./PositionsDriver";
-import LinksInstanced, { LinkLabel } from "./LinksInstanced";
-import UnaryLink, { UnaryCluster } from "./UnaryLink";
+import NodeLabel from './Node';
+import PositionsDriver from './PositionsDriver';
+import LinksInstanced, { LinkLabel } from './LinksInstanced';
+import UnaryLink, { UnaryCluster } from './UnaryLink';
 
-import useMouseRaycast from "./useMouseRaycast";
+import LayoutGuides from './LayoutGuides';
+import { edgeInteraction } from './interactionAppearance';
 
-const CAMERA_TARGET_DISTANCE = 20;
-const CAMERA_MAX_DISTANCE = 85;
-const CAMERA_MIN_DISTANCE = 15;
-
-// camera-follow scratch vectors — never cross into JSX props
-const _target = new THREE.Vector3();
-const _follow = new THREE.Vector3();
+import useMouseRaycast from './useMouseRaycast';
 
 type GroupedEdges = {
   [key: string]: EdgeData[];
@@ -44,25 +39,20 @@ function groupEdgesBySourceAndTarget(edges: EdgeData[]): GroupedEdges {
 
 const GraphRenderer: React.FC = observer(() => {
   const {
-    wake: wakeSimulation,
     nodeData,
     edgeData,
-    isRunning,
-    selectedNode,
     selectedEdge,
-    paletteMap,
+    output,
     hoveredLink,
     setHoveredLink,
     unsetHoveredLink,
-    getNodeColor,
     hoveredNode,
     setHoveredNode,
     unsetHoveredNode,
     isPointerOnAffordanceStrip,
     setInvalidate,
-    simulationStore,
   } = useStores();
-  const { camera, invalidate } = useThree();
+  const { invalidate } = useThree();
 
   // frameloop="demand" (#907 Task 4): hand r3f's invalidate to the store so
   // the sim's own rAF loop can request canvas frames per physics tick.
@@ -74,77 +64,53 @@ const GraphRenderer: React.FC = observer(() => {
   // Scope hover raycasting to the graph subtree — excludes Stars/fog (#907 Task 3)
   const graphGroupRef = useRef<THREE.Group>(null);
 
-  useMouseRaycast((intersected: any) => {
-    // #1013: the pointer is on a label's DOM affordance strip — whatever the
-    // ray finds under it is irrelevant, and acting on it would unmount the
-    // strip mid-hover. Asked of the element's live :hover state, so a strip
-    // torn down under the pointer can't leave this stuck.
-    if (isPointerOnAffordanceStrip()) return;
-    if (intersected) {
-      // #908 Task 2: instanced meshes carry ONE userData for N instances —
-      // they stamp userData.resolveUid(instanceId) instead of a per-object
-      // userData.uid; per-object pieces (labels, unary links) keep .uid.
-      const ud = intersected.object.userData;
-      const uid: number | undefined =
-        typeof ud.resolveUid === "function" && intersected.instanceId != null
-          ? ud.resolveUid(intersected.instanceId)
-          : ud.uid;
-      switch (ud.type) {
-        case "node":
-          if (uid !== undefined && hoveredNode !== uid) {
-            setHoveredNode(uid);
-            unsetHoveredLink();
-          }
-          break;
-        case "link":
-          if (uid !== undefined && hoveredLink !== uid) {
-            setHoveredLink(uid);
-            unsetHoveredNode();
-          }
-          break;
-        default:
-          console.warn("[3d-graph-ui] raycast hit object with unknown userData.type:", ud.type);
+  useMouseRaycast(
+    (intersected: any) => {
+      // #1013: the pointer is on a label's DOM affordance strip — whatever the
+      // ray finds under it is irrelevant, and acting on it would unmount the
+      // strip mid-hover. Asked of the element's live :hover state, so a strip
+      // torn down under the pointer can't leave this stuck.
+      if (isPointerOnAffordanceStrip()) return;
+      if (intersected) {
+        // #908 Task 2: instanced meshes carry ONE userData for N instances —
+        // they stamp userData.resolveUid(instanceId) instead of a per-object
+        // userData.uid; per-object pieces (labels, unary links) keep .uid.
+        const ud = intersected.object.userData;
+        const uid: number | undefined =
+          typeof ud.resolveUid === 'function' && intersected.instanceId != null
+            ? ud.resolveUid(intersected.instanceId)
+            : ud.uid;
+        switch (ud.type) {
+          case 'node':
+            if (uid !== undefined && hoveredNode !== uid) {
+              setHoveredNode(uid);
+              unsetHoveredLink();
+            }
+            break;
+          case 'link':
+            if (uid !== undefined && hoveredLink !== uid) {
+              setHoveredLink(uid);
+              unsetHoveredNode();
+            }
+            break;
+          default:
+            console.warn(
+              '[3d-graph-ui] raycast hit object with unknown userData.type:',
+              ud.type
+            );
+        }
+      } else {
+        // No object is currently intersected by the mouse
+        if (hoveredLink !== null) {
+          unsetHoveredLink();
+        }
+        if (hoveredNode !== null) {
+          unsetHoveredNode();
+        }
       }
-    } else {
-      // No object is currently intersected by the mouse
-      if (hoveredLink !== null) {
-        unsetHoveredLink();
-      }
-      if (hoveredNode !== null) {
-        unsetHoveredNode();
-      }
-    }
-  }, { root: graphGroupRef });
-
-  //@ts-ignore
-  const controlsRef = useRef<OrbitControls>(null);
-
-  useEffect(() => {
-    // selecting a node wakes the sim so the camera-follow below runs
-    if (selectedNode) wakeSimulation();
-  }, [selectedNode]);
-
-  // Camera follow (#908 Task 6): reads the selected node's position from the
-  // typed array — the per-frame MobX position clones are gone.
-  useFrame(() => {
-    if (!isRunning) return;
-    if (!selectedNode) return;
-
-    const p = simulationStore.getPositionOf(selectedNode);
-    if (!p) return;
-    const { x, y, z } = p;
-
-    // Place the camera past the node, on the ray from the origin through it
-    _target.set(x, y, z);
-    const targetDistance = _target.length();
-    _follow
-      .copy(_target)
-      .normalize()
-      .multiplyScalar(targetDistance + CAMERA_TARGET_DISTANCE);
-
-    camera.position.lerp(_follow, 0.05);
-    controlsRef.current.target.lerp(_target, 0.1);
-  });
+    },
+    { root: graphGroupRef }
+  );
 
   // #908 Task 3: unary/binary split by uid identity, not position equality —
   // also fixes the latent first-frame misclassification where every edge sat
@@ -169,10 +135,14 @@ const GraphRenderer: React.FC = observer(() => {
         {links.map((link: EdgeData, idx: number) => {
           const { id, type, label, source }: EdgeData = link;
           const hovered: boolean = hoveredLink === id;
-          const color: string = hovered
-            ? "red"
-            : paletteMap.get(type) || "white";
-          const offset = parseFloat("0." + source);
+          const base = output.edges.get(id);
+          if (!base) return null;
+          const appearance = edgeInteraction(
+            base,
+            hovered,
+            selectedEdge === id
+          );
+          const offset = parseFloat('0.' + source);
           return (
             <UnaryLink
               hovered={hovered}
@@ -182,7 +152,8 @@ const GraphRenderer: React.FC = observer(() => {
               idx={idx}
               offset={offset}
               id={id}
-              color={color}
+              appearance={appearance}
+              nodeExtent={output.nodes.get(source)?.extent ?? 0}
               label={label}
             />
           );
@@ -193,30 +164,28 @@ const GraphRenderer: React.FC = observer(() => {
 
   return (
     <>
-      <OrbitControls
-        ref={controlsRef}
-        maxDistance={CAMERA_MAX_DISTANCE}
-        minDistance={CAMERA_MIN_DISTANCE}
-      />
+      <CameraDriver />
       <group ref={graphGroupRef}>
-      <PositionsDriver />
-      {Array.from(nodeData.values()).map((node: NodeData) => {
-        const { id, name }: NodeData = node;
-        const color: string = getNodeColor(id);
-        return (
-          <NodeLabel
-            key={id}
-            id={id}
-            name={name}
-            color={color}
-            hovered={hoveredNode === id}
-          />
-        );
-      })}
-      <LinksInstanced />
-      <LinkLabel uid={hoveredLink} />
-      {selectedEdge !== hoveredLink && <LinkLabel uid={selectedEdge} />}
-      {selfLinks}
+        <PositionsDriver />
+        <LayoutGuides />
+        {Array.from(nodeData.values()).map((node: NodeData) => {
+          const { id, name }: NodeData = node;
+          const appearance = output.nodes.get(id);
+          if (!appearance) return null;
+          return (
+            <NodeLabel
+              key={id}
+              id={id}
+              name={name}
+              appearance={appearance}
+              hovered={hoveredNode === id}
+            />
+          );
+        })}
+        <LinksInstanced />
+        <LinkLabel uid={hoveredLink} />
+        {selectedEdge !== hoveredLink && <LinkLabel uid={selectedEdge} />}
+        {selfLinks}
       </group>
     </>
   );

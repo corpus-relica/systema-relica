@@ -1,18 +1,25 @@
-import React, { useEffect, useState, useRef } from "react";
+import React, { useEffect, useState, useRef } from 'react';
 
-import { Canvas, useThree } from "@react-three/fiber";
-import { Stats, Stars } from "@react-three/drei";
-import { Fact, NodeAffordance } from "./types";
-import GraphRenderer from "./GraphRenderer";
+import { Canvas, useThree } from '@react-three/fiber';
+import { Stats, Stars } from '@react-three/drei';
+import { Fact, NodeAffordance, ResolveEntities } from './types';
+import GraphRenderer from './GraphRenderer';
+import type { LayoutSelection } from './layouts/types';
+import type LayoutViewState from './layouts/LayoutViewState';
 
-import RootStoreContext from "./context/RootStoreContext";
-import RootStore from "./stores/RootStore";
-import { reaction } from "mobx";
-import { observer } from "mobx-react";
+import RootStoreContext from './context/RootStoreContext';
+import RootStore from './stores/RootStore';
+import { reaction } from 'mobx';
+import { observer } from 'mobx-react';
 
 export interface AppProps {
-  categories: Array<{ uid: number; name: string; descendants: Array<number> }>;
+  /** Resolve semantic metadata independently of the displayed facts. */
+  resolveEntities: ResolveEntities;
   facts: Fact[];
+  /** Named selection; equivalent normalized options preserve the active layout. */
+  layout?: LayoutSelection;
+  /** Optional session-memory retention for one logical view. Never metadata scope. */
+  viewState?: LayoutViewState;
   onNodeClick: (id: number) => void | null;
   onStageClick: () => void | null;
   onNodeRightClick: (uid: number | null, e: MouseEvent) => void | null;
@@ -39,6 +46,7 @@ export interface AppProps {
 }
 
 interface MouseEvent {
+  preventDefault(): void;
   altKey: boolean;
   button: number;
   buttons: number;
@@ -64,9 +72,9 @@ const RenderInfoProbe: React.FC = () => {
   useEffect(() => {
     const timer = setInterval(() => {
       console.log(
-        "[3d-graph-ui] draw calls:",
+        '[3d-graph-ui] draw calls:',
         gl.info.render.calls,
-        "triangles:",
+        'triangles:',
         gl.info.render.triangles
       );
     }, 5000);
@@ -77,8 +85,10 @@ const RenderInfoProbe: React.FC = () => {
 
 const App: React.FC<AppProps> = observer(
   ({
-    categories,
+    resolveEntities,
     facts,
+    layout,
+    viewState,
     onNodeClick,
     onNodeRightClick,
     onStageClick,
@@ -99,15 +109,31 @@ const App: React.FC<AppProps> = observer(
     // #907 Task 7: store is per-mount (was a module singleton — state survived
     // unmounts by accident, two graph instances were impossible, and the prop
     // writes below ran in the render body, i.e. MobX mutations during React
-    // render). Layout persistence across remounts is preserved deliberately
-    // via nodePositionCache (flushed on unmount, seeded in addEntity).
+    // render). Cross-mount positions use the optional viewState checkpoint handle;
+    // there is no global UID cache.
     const [rootStore] = useState(() => new RootStore());
 
+    // Save the old view before the facts effect observes incoming membership.
     useEffect(() => {
-      return () => {
-        // #908 Task 1: the typed array is the position truth now
-        rootStore.simulationStore.flushPositionsToCache();
-      };
+      rootStore.layoutController.bindView(viewState);
+    }, [rootStore, viewState]);
+
+    useEffect(() => {
+      rootStore.start(false);
+      return () => rootStore.stop();
+    }, [rootStore]);
+
+    useEffect(() => {
+      const preference = window.matchMedia?.(
+        '(prefers-reduced-motion: reduce)'
+      );
+      const update = () =>
+        rootStore.layoutController.setReducedMotion(
+          preference?.matches ?? false
+        );
+      update();
+      preference?.addEventListener('change', update);
+      return () => preference?.removeEventListener('change', update);
     }, [rootStore]);
 
     // Edge hover is resolved internally (raycast → store.hoveredLink); this
@@ -123,16 +149,28 @@ const App: React.FC<AppProps> = observer(
       );
     }, [rootStore, onEdgeRollOver, onEdgeRollOut]);
 
-    // Prop→store syncs. Declared BEFORE the facts sync effect: on first mount
-    // effects run in declaration order, so categories/palette are in place
-    // before nodes/edges are added and colored.
+    // Callback replacement preserves metadata; authenticated-user changes remount
+    // this component in the host. Lifecycle setup also supports StrictMode replay.
     useEffect(() => {
-      if (categories.length > 0) rootStore.setCategories(categories);
-    }, [rootStore, categories]);
+      rootStore.metadataStore.setResolver(resolveEntities);
+    }, [rootStore, resolveEntities]);
 
     useEffect(() => {
-      rootStore.setPaletteMap(paletteMap);
-    }, [rootStore, paletteMap]);
+      rootStore.metadataStore.start();
+      return () => rootStore.metadataStore.stop();
+    }, [rootStore]);
+
+    useEffect(
+      () =>
+        // Viewfinder mutates an observable map in place as relations arrive.
+        // Track its entries, not just the prop identity; dispose on replacement.
+        reaction(
+          () => Array.from(paletteMap ?? []),
+          (entries) => rootStore.setPaletteMap(new Map(entries)),
+          { fireImmediately: true }
+        ),
+      [rootStore, paletteMap]
+    );
 
     useEffect(() => {
       rootStore.setNodeAffordances(nodeAffordances);
@@ -147,85 +185,95 @@ const App: React.FC<AppProps> = observer(
     }, [rootStore, selectedEdge]);
 
     useEffect(() => {
-      // O(N+E+F) sync (#907 Task 6): membership Sets up front — this was
-      // facts.find() inside per-edge and per-node loops (O(E×F + N×F)), and it
-      // fires on nearly every FactDataStore mutation (the facts array identity
-      // is replaced wholesale upstream).
-      const factUids = new Set<number>();
-      const endpointUids = new Set<number>();
-      facts.forEach((fact: Fact) => {
-        factUids.add(fact.fact_uid);
-        endpointUids.add(fact.lh_object_uid);
-        endpointUids.add(fact.rh_object_uid);
-      });
+      rootStore.batchGraphUpdate(() => {
+        // O(N+E+F) sync (#907 Task 6): membership Sets up front — this was
+        // facts.find() inside per-edge and per-node loops (O(E×F + N×F)), and it
+        // fires on nearly every FactDataStore mutation (the facts array identity
+        // is replaced wholesale upstream).
+        const factUids = new Set<number>();
+        const endpointUids = new Set<number>();
+        facts.forEach((fact: Fact) => {
+          factUids.add(fact.fact_uid);
+          endpointUids.add(fact.lh_object_uid);
+          endpointUids.add(fact.rh_object_uid);
+        });
 
-      // remove old facts
-      rootStore.edgeData.forEach((edge) => {
-        if (!factUids.has(edge.id)) {
-          rootStore.removeEdge(edge.id);
+        // remove old facts
+        rootStore.edgeData.forEach((edge) => {
+          if (!factUids.has(edge.id)) {
+            rootStore.removeEdge(edge.id);
+          }
+        });
+        // find orphan nodes
+        for (let k of rootStore.nodeData.keys()) {
+          if (!endpointUids.has(k)) {
+            rootStore.removeNode(k);
+          }
         }
-      });
-      // find orphan nodes
-      for (let k of rootStore.nodeData.keys()) {
-        if (!endpointUids.has(k)) {
-          rootStore.removeNode(k);
-        }
-      }
 
-      // update existing facts
-      // add new facts and nodes
-      facts.forEach((fact: Fact) => {
-        const {
-          fact_uid,
-          lh_object_uid,
-          lh_object_name,
-          rh_object_uid,
-          rh_object_name,
-          rel_type_uid,
-          rel_type_name,
-        } = fact;
-
-        // #919: each fact carries its own spawn anchor — a missing endpoint
-        // materializes at the other endpoint's position (if already placed)
-        // instead of the graph centre, so expansions (subtypes / cone /
-        // all-related) bloom out of the node they were loaded from. Cone
-        // loads chain hop-by-hop because existence is checked per fact.
-        const lhExisted = rootStore.nodeData.has(lh_object_uid);
-        const rhExisted = rootStore.nodeData.has(rh_object_uid);
-        if (!lhExisted) {
-          rootStore.addNode(
-            { id: lh_object_uid, name: lh_object_name, val: 0.25 },
-            rhExisted ? rh_object_uid : undefined
-          );
-        } else {
-          rootStore.updateNodeName(lh_object_uid, lh_object_name);
-        }
-        if (!rhExisted && rh_object_uid !== lh_object_uid) {
-          // lh is guaranteed present by now — a both-new pair seeds together
-          rootStore.addNode(
-            { id: rh_object_uid, name: rh_object_name, val: 0.25 },
-            lh_object_uid
-          );
-        } else if (rhExisted) {
-          rootStore.updateNodeName(rh_object_uid, rh_object_name);
-        }
-        if (!rootStore.edgeData.has(fact_uid)) {
-          rootStore.addEdge(fact);
-        } else {
-          // Upsert label, topology AND relation type — a re-expression (#832)
-          // can swap lh/rh (re-seat endpoints) and a relation-type swap (#838)
-          // can change rel_type_uid (which drives the edge colour), not just the
-          // label.
-          rootStore.reExpressEdge(
+        // update existing facts
+        // add new facts and nodes
+        facts.forEach((fact: Fact) => {
+          const {
             fact_uid,
-            rel_type_name,
             lh_object_uid,
+            lh_object_name,
             rh_object_uid,
-            rel_type_uid
-          );
-        }
+            rh_object_name,
+            rel_type_uid,
+            rel_type_name,
+          } = fact;
+
+          // #919: each fact carries its own spawn anchor — a missing endpoint
+          // materializes at the other endpoint's position (if already placed)
+          // instead of the graph centre, so expansions (subtypes / cone /
+          // all-related) bloom out of the node they were loaded from. Cone
+          // loads chain hop-by-hop because existence is checked per fact.
+          const lhExisted = rootStore.nodeData.has(lh_object_uid);
+          const rhExisted = rootStore.nodeData.has(rh_object_uid);
+          if (!lhExisted) {
+            rootStore.addNode(
+              { id: lh_object_uid, name: lh_object_name, val: 0.25 },
+              rhExisted ? rh_object_uid : undefined
+            );
+          } else {
+            rootStore.updateNodeName(lh_object_uid, lh_object_name);
+          }
+          if (!rhExisted && rh_object_uid !== lh_object_uid) {
+            // lh is guaranteed present by now — a both-new pair seeds together
+            rootStore.addNode(
+              { id: rh_object_uid, name: rh_object_name, val: 0.25 },
+              lh_object_uid
+            );
+          } else if (rhExisted) {
+            rootStore.updateNodeName(rh_object_uid, rh_object_name);
+          }
+          if (!rootStore.edgeData.has(fact_uid)) {
+            rootStore.addEdge(fact);
+          } else {
+            // Upsert label, topology AND relation type — a re-expression (#832)
+            // can swap lh/rh (re-seat endpoints) and a relation-type swap (#838)
+            // can change rel_type_uid (which drives the edge colour), not just the
+            // label.
+            rootStore.reExpressEdge(
+              fact_uid,
+              rel_type_name,
+              lh_object_uid,
+              rh_object_uid,
+              rel_type_uid
+            );
+          }
+        });
+        rootStore.metadataStore.syncDisplayed(endpointUids);
       });
-    }, [rootStore, facts]);
+    }, [rootStore, facts, viewState]);
+
+    useEffect(() => {
+      rootStore.layoutController.activate(
+        layout?.name ?? 'spherical',
+        layout?.options
+      );
+    }, [rootStore, layout, viewState]);
 
     useEffect(() => {
       const handleResize = () => {
@@ -238,10 +286,16 @@ const App: React.FC<AppProps> = observer(
       };
 
       handleResize(); // Call it initially
-      window.addEventListener("resize", handleResize);
+      window.addEventListener('resize', handleResize);
+      const resize =
+        typeof ResizeObserver === 'undefined'
+          ? null
+          : new ResizeObserver(handleResize);
+      if (containerRef.current) resize?.observe(containerRef.current);
 
       return () => {
-        window.removeEventListener("resize", handleResize);
+        window.removeEventListener('resize', handleResize);
+        resize?.disconnect();
       };
     }, []);
 
@@ -297,8 +351,8 @@ const App: React.FC<AppProps> = observer(
         <div
           ref={containerRef}
           style={{
-            width: "100%",
-            height: "100%",
+            width: '100%',
+            height: '100%',
           }}
         >
           <div style={{ width: dimensions.width, height: dimensions.height }}>
@@ -315,8 +369,6 @@ const App: React.FC<AppProps> = observer(
                 position: [0, 0, 45],
               }}
               style={{ width: dimensions.width, height: dimensions.height }}
-              onPointerDown={() => rootStore.setIsRunning(false)}
-              onWheel={() => rootStore.setIsRunning(false)}
               onMouseDown={handleMouseDown}
               onMouseUp={handleMouseUp}
             >
@@ -350,7 +402,6 @@ const App: React.FC<AppProps> = observer(
                 fade
                 speed={2}
               />
-              <fog attach="fog" args={["#000000", 25, 100]} />
             </Canvas>
           </div>
         </div>

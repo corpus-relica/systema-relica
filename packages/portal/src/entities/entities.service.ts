@@ -16,6 +16,10 @@ export class EntitiesService {
     }
   }
 
+  async getEntitiesMetadata(uids: number[], visibleCollections: number[]) {
+    return this.archivistClient.getEntitiesMetadata(uids, visibleCollections);
+  }
+
   async getEntityType(uid: number) {
     try {
       return await this.archivistClient.getEntityType(uid);

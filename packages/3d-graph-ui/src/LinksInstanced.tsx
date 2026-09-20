@@ -1,13 +1,15 @@
-import React, { useRef, useState, useMemo, useEffect } from "react";
-import * as THREE from "three";
-import { observer } from "mobx-react";
-import { useFrame } from "@react-three/fiber";
-import { Billboard, Text } from "@react-three/drei";
-import { useStores } from "./context/RootStoreContext";
-import { EdgeData } from "./types";
+import React, { useRef, useState, useMemo, useEffect } from 'react';
+import * as THREE from 'three';
+import { observer } from 'mobx-react';
+import { useFrame } from '@react-three/fiber';
+import { Billboard, Text } from '@react-three/drei';
+import { useStores } from './context/RootStoreContext';
+import type PositionStore from './stores/PositionStore';
+import type LayoutOutput from './layouts/LayoutOutput';
+import { edgeInteraction } from './interactionAppearance';
+import { instanceOpacityMaterial } from './instanceOpacity';
+import { EdgeData } from './types';
 import {
-  LINE_OFFSET_LENGTH,
-  CYLINDER_OFFSET_LENGTH,
   MEDIUM_RADIUS,
   CONE_RADIUS,
   CONE_HEIGHT,
@@ -16,8 +18,8 @@ import {
   CYLINDER_SEGMENTS_COMPLEX,
   TEXT_FONT_SIZE,
   TEXT_Z_OFFSET,
-} from "./constants";
-import { TEXT_HIGHLIGHT_COLOR } from "./colors";
+} from './constants';
+import { TEXT_HIGHLIGHT_COLOR } from './colors';
 
 // #908 Task 3: ALL binary edges render as three InstancedMeshes — visible
 // shafts (unit cylinder, per-instance width/length/orientation via matrix,
@@ -26,12 +28,10 @@ import { TEXT_HIGHLIGHT_COLOR } from "./colors";
 // mesh relied on), and arrowhead cones. Replaces ~3×E meshes with 3 draw
 // calls (one of which never renders).
 //
-// Positions are read imperatively from SimulationStore's typed array inside
+// Positions are read imperatively from the shared displayed position array inside
 // useFrame — shared scratch objects are correct here (nothing crosses into
 // JSX props, so the #907 reference-diffing trap does not apply).
 
-const SHAFT_RADIUS = 0.05;
-const SHAFT_RADIUS_SELECTED = 0.125;
 const MIN_LENGTH = 0.001;
 const INITIAL_EDGE_CAPACITY = 256;
 
@@ -46,9 +46,117 @@ const _quat = new THREE.Quaternion();
 const _mat = new THREE.Matrix4();
 const _color = new THREE.Color();
 
+/** Shared geometry path used by the frame loop and regression tests. */
+export function writeLinkInstances(
+  list: readonly EdgeData[],
+  count: number,
+  positions: PositionStore,
+  output: LayoutOutput,
+  hoveredLink: number | null,
+  selectedEdge: number | null,
+  shaft: THREE.InstancedMesh,
+  hit: THREE.InstancedMesh,
+  cone: THREE.InstancedMesh,
+  alpha: THREE.InstancedBufferAttribute[]
+) {
+  const P = positions.positions;
+
+  let translucent = false;
+  for (let i = 0; i < count; i++) {
+    const e = list[i];
+    const s = positions.slotOf(e.source);
+    const t = positions.slotOf(e.target);
+    const base = output.edges.get(e.id);
+    if (s === undefined || t === undefined || !base) {
+      _mat.makeScale(0, 0, 0);
+      shaft.setMatrixAt(i, _mat);
+      hit.setMatrixAt(i, _mat);
+      cone.setMatrixAt(i, _mat);
+      continue;
+    }
+    _src.set(P[s * 3], P[s * 3 + 1], P[s * 3 + 2]);
+    _tgt.set(P[t * 3], P[t * 3 + 1], P[t * 3 + 2]);
+    _dir.subVectors(_tgt, _src);
+    const dist = _dir.length() || MIN_LENGTH;
+    _dir.divideScalar(dist);
+    _quat.setFromUnitVectors(UP, _dir);
+    _mid.addVectors(_src, _tgt).multiplyScalar(0.5);
+
+    const hovered = hoveredLink === e.id;
+    const selected = selectedEdge === e.id;
+    const appearance = edgeInteraction(base, hovered, selected);
+    const width = appearance.width;
+    translucent ||= appearance.opacity < 1;
+    const sourceExtent = output.nodes.get(e.source)?.extent ?? 0;
+    const targetExtent = output.nodes.get(e.target)?.extent ?? 0;
+    // Asymmetric node extents shift the shortened shaft's midpoint.
+    _mid
+      .copy(_src)
+      .addScaledVector(_dir, (dist + sourceExtent - targetExtent) * 0.5);
+
+    _scale.set(
+      width,
+      Math.max(dist - sourceExtent - targetExtent, MIN_LENGTH),
+      width
+    );
+    _mat.compose(_mid, _quat, _scale);
+    shaft.setMatrixAt(i, _mat);
+
+    _scale.set(
+      Math.max(1, width / MEDIUM_RADIUS),
+      Math.max(dist - sourceExtent - targetExtent, MIN_LENGTH),
+      Math.max(1, width / MEDIUM_RADIUS)
+    );
+    _mat.compose(_mid, _quat, _scale);
+    hit.setMatrixAt(i, _mat);
+
+    _pos.copy(_tgt).addScaledVector(_dir, -targetExtent);
+    const arrowScale = Math.max(0.2, width / 0.05);
+    _scale.set(arrowScale, arrowScale, arrowScale);
+    _mat.compose(_pos, _quat, _scale);
+    cone.setMatrixAt(i, _mat);
+
+    _color.set(appearance.color);
+    alpha[0].setX(i, appearance.opacity);
+    alpha[1].setX(i, appearance.opacity);
+    shaft.setColorAt(i, _color);
+    cone.setColorAt(i, _color);
+  }
+
+  alpha.forEach((attribute) => {
+    attribute.needsUpdate = true;
+  });
+  for (const mesh of [shaft, cone]) {
+    const material = mesh.material as THREE.MeshBasicMaterial;
+    if (material.transparent !== translucent) {
+      material.transparent = translucent;
+      material.depthWrite = !translucent;
+      material.needsUpdate = true;
+    }
+  }
+  shaft.count = count;
+  hit.count = count;
+  cone.count = count;
+  shaft.instanceMatrix.needsUpdate = true;
+  hit.instanceMatrix.needsUpdate = true;
+  cone.instanceMatrix.needsUpdate = true;
+  if (shaft.instanceColor) shaft.instanceColor.needsUpdate = true;
+  if (cone.instanceColor) cone.instanceColor.needsUpdate = true;
+  // InstancedMesh.raycast early-outs on a boundingSphere it computes ONCE
+  // (lazily, at the first raycast) and never invalidates on matrix writes —
+  // left stale it freezes at the first-mousemove layout (or a degenerate
+  // origin point if that beats the first matrix write), silently killing
+  // edge hover/click forever (#917). Null it whenever matrices change so
+  // the next raycast recomputes; rendering never reads it (frustumCulled
+  // is false on all three meshes).
+  shaft.boundingSphere = null;
+  hit.boundingSphere = null;
+  cone.boundingSphere = null;
+}
+
 const LinksInstanced: React.FC = observer(() => {
   const rootStore = useStores();
-  const { edgeData, paletteMap, simulationStore } = rootStore;
+  const { edgeData, output, positions } = rootStore;
 
   // Structural edge list (binary only — self-loops are UnaryLink territory).
   // Rebuilt on observer re-renders (edge add/remove/re-express); the ref hands
@@ -79,7 +187,7 @@ const LinksInstanced: React.FC = observer(() => {
   // One userData for N instances — hover resolves uid via instanceId (#908 T2)
   const linkUserData = useMemo(
     () => ({
-      type: "link",
+      type: 'link',
       resolveUid: (instanceId: number) => edgesRef.current[instanceId]?.id,
     }),
     []
@@ -93,6 +201,22 @@ const LinksInstanced: React.FC = observer(() => {
     dirtyRef.current = true;
   }, [capacity]);
 
+  const materials = useMemo(
+    () => [instanceOpacityMaterial(), instanceOpacityMaterial()],
+    []
+  );
+  useEffect(
+    () => () => materials.forEach((material) => material.dispose()),
+    [materials]
+  );
+  const alpha = useMemo(
+    () => [
+      new THREE.InstancedBufferAttribute(new Float32Array(capacity).fill(1), 1),
+      new THREE.InstancedBufferAttribute(new Float32Array(capacity).fill(1), 1),
+    ],
+    [capacity]
+  );
+  const lastOutputRevision = useRef(-1);
   const lastVersion = useRef(-1);
   const lastHovered = useRef<number | null>(null);
   const lastSelected = useRef<number | null>(null);
@@ -106,87 +230,38 @@ const LinksInstanced: React.FC = observer(() => {
     // observable reads inside useFrame are untracked — hover/selection are
     // therefore change-detected HERE (they don't re-render this observer, so
     // dirtyRef alone would miss them and the recolor would be skipped).
-    const version = simulationStore.positionsVersion;
+    const version = positions.positionsVersion;
     const hoveredLink = rootStore.hoveredLink;
     const selectedEdge = rootStore.selectedEdge;
     if (
       !dirtyRef.current &&
       version === lastVersion.current &&
+      output.revision === lastOutputRevision.current &&
       hoveredLink === lastHovered.current &&
       selectedEdge === lastSelected.current
     ) {
       return;
     }
     lastVersion.current = version;
+    lastOutputRevision.current = output.revision;
     lastHovered.current = hoveredLink;
     lastSelected.current = selectedEdge;
     dirtyRef.current = false;
 
     const list = edgesRef.current;
     const count = Math.min(list.length, capacity);
-    const P = simulationStore.positions;
-
-    for (let i = 0; i < count; i++) {
-      const e = list[i];
-      const s = simulationStore.slotOf(e.source);
-      const t = simulationStore.slotOf(e.target);
-      if (s === undefined || t === undefined) {
-        _mat.makeScale(0, 0, 0);
-        shaft.setMatrixAt(i, _mat);
-        hit.setMatrixAt(i, _mat);
-        cone.setMatrixAt(i, _mat);
-        continue;
-      }
-      _src.set(P[s * 3], P[s * 3 + 1], P[s * 3 + 2]);
-      _tgt.set(P[t * 3], P[t * 3 + 1], P[t * 3 + 2]);
-      _dir.subVectors(_tgt, _src);
-      const dist = _dir.length() || MIN_LENGTH;
-      _dir.divideScalar(dist);
-      _quat.setFromUnitVectors(UP, _dir);
-      _mid.addVectors(_src, _tgt).multiplyScalar(0.5);
-
-      const hovered = hoveredLink === e.id;
-      const selected = selectedEdge === e.id;
-      const width = selected ? SHAFT_RADIUS_SELECTED : SHAFT_RADIUS;
-
-      _scale.set(width, Math.max(dist - 2 * LINE_OFFSET_LENGTH, MIN_LENGTH), width);
-      _mat.compose(_mid, _quat, _scale);
-      shaft.setMatrixAt(i, _mat);
-
-      _scale.set(1, Math.max(dist - 2 * CYLINDER_OFFSET_LENGTH, MIN_LENGTH), 1);
-      _mat.compose(_mid, _quat, _scale);
-      hit.setMatrixAt(i, _mat);
-
-      _pos.copy(_tgt).addScaledVector(_dir, -LINE_OFFSET_LENGTH);
-      _scale.set(1, 1, 1);
-      _mat.compose(_pos, _quat, _scale);
-      cone.setMatrixAt(i, _mat);
-
-      _color.set(
-        hovered || selected ? "hotpink" : paletteMap.get(e.type) || "white"
-      );
-      shaft.setColorAt(i, _color);
-      cone.setColorAt(i, _color);
-    }
-
-    shaft.count = count;
-    hit.count = count;
-    cone.count = count;
-    shaft.instanceMatrix.needsUpdate = true;
-    hit.instanceMatrix.needsUpdate = true;
-    cone.instanceMatrix.needsUpdate = true;
-    if (shaft.instanceColor) shaft.instanceColor.needsUpdate = true;
-    if (cone.instanceColor) cone.instanceColor.needsUpdate = true;
-    // InstancedMesh.raycast early-outs on a boundingSphere it computes ONCE
-    // (lazily, at the first raycast) and never invalidates on matrix writes —
-    // left stale it freezes at the first-mousemove layout (or a degenerate
-    // origin point if that beats the first matrix write), silently killing
-    // edge hover/click forever (#917). Null it whenever matrices change so
-    // the next raycast recomputes; rendering never reads it (frustumCulled
-    // is false on all three meshes).
-    shaft.boundingSphere = null;
-    hit.boundingSphere = null;
-    cone.boundingSphere = null;
+    writeLinkInstances(
+      list,
+      count,
+      positions,
+      output,
+      rootStore.hoveredLink,
+      rootStore.selectedEdge,
+      shaft,
+      hit,
+      cone,
+      alpha
+    );
   });
 
   return (
@@ -198,9 +273,11 @@ const LinksInstanced: React.FC = observer(() => {
         args={[undefined, undefined, capacity]}
         frustumCulled={false}
         userData={linkUserData}
+        material={materials[0]}
       >
-        <cylinderGeometry args={[1, 1, 1, CYLINDER_SEGMENTS]} />
-        <meshBasicMaterial />
+        <cylinderGeometry args={[1, 1, 1, CYLINDER_SEGMENTS]}>
+          <primitive attach="attributes-instanceOpacity" object={alpha[0]} />
+        </cylinderGeometry>
       </instancedMesh>
       <instancedMesh
         key={`hit-${capacity}`}
@@ -223,9 +300,11 @@ const LinksInstanced: React.FC = observer(() => {
         args={[undefined, undefined, capacity]}
         frustumCulled={false}
         userData={linkUserData}
+        material={materials[1]}
       >
-        <coneGeometry args={[CONE_RADIUS, CONE_HEIGHT, CONE_SEGMENTS]} />
-        <meshBasicMaterial />
+        <coneGeometry args={[CONE_RADIUS, CONE_HEIGHT, CONE_SEGMENTS]}>
+          <primitive attach="attributes-instanceOpacity" object={alpha[1]} />
+        </coneGeometry>
       </instancedMesh>
     </>
   );
@@ -236,17 +315,17 @@ const LinksInstanced: React.FC = observer(() => {
 // label text/mount is React's job but per-frame motion never re-renders.
 export const LinkLabel: React.FC<{ uid: number | null }> = observer(
   ({ uid }) => {
-    const { edgeData, simulationStore } = useStores();
+    const { edgeData, positions } = useStores();
     const groupRef = useRef<THREE.Group>(null);
 
     const edge = uid != null ? edgeData.get(uid) : undefined;
 
     useFrame(() => {
       if (!groupRef.current || !edge) return;
-      const s = simulationStore.slotOf(edge.source);
-      const t = simulationStore.slotOf(edge.target);
+      const s = positions.slotOf(edge.source);
+      const t = positions.slotOf(edge.target);
       if (s === undefined || t === undefined) return;
-      const P = simulationStore.positions;
+      const P = positions.positions;
       groupRef.current.position.set(
         (P[s * 3] + P[t * 3]) * 0.5,
         (P[s * 3 + 1] + P[t * 3 + 1]) * 0.5,
@@ -256,7 +335,7 @@ export const LinkLabel: React.FC<{ uid: number | null }> = observer(
 
     if (!edge || edge.source === edge.target) return null;
 
-    const userData = { uid: edge.id, type: "link" };
+    const userData = { uid: edge.id, type: 'link' };
 
     return (
       <Billboard ref={groupRef} follow>

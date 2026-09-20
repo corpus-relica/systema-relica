@@ -1,4 +1,5 @@
 import axios from "axios";
+import { createEntityMetadataResolver } from "./api/entity-metadata";
 import { getAuthToken } from "./authProvider";
 import { setupAuthInterceptors } from "./utils/authFetch";
 
@@ -8,6 +9,8 @@ const PortalAxiosInstance = axios.create({
 
 // Shared auth interceptors with automatic token refresh on 401
 setupAuthInterceptors(PortalAxiosInstance);
+
+export const resolveEntities = createEntityMetadataResolver(PortalAxiosInstance);
 
 // Import canonical types from contracts
 import type { SetupStatus } from "@relica/websocket-contracts";

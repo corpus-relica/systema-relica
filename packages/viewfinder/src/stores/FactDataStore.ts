@@ -5,9 +5,6 @@ class FactDataStore {
   facts: Array<Fact> = [];
   concepts: Map<number, Concept> = new Map();
 
-  categories: Array<{ uid: number; name: string; descendants: Array<number> }> =
-    [];
-
   constructor() {
     console.log("FactDataStore constructor");
     makeAutoObservable(this);
@@ -158,18 +155,6 @@ class FactDataStore {
 
   removeConcept = (conceptUID: number) => {
     this.concepts.delete(conceptUID);
-  };
-
-  //
-
-  setCategories = (
-    newCategories: Array<{
-      uid: number;
-      name: string;
-      descendants: Array<number>;
-    }>
-  ) => {
-    this.categories = newCategories;
   };
 
   //

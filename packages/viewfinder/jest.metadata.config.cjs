@@ -1,0 +1,29 @@
+// Focused graph integration suite; does not opt historical Viewfinder tests into a new runner.
+module.exports = {
+  testEnvironment: 'jsdom',
+  testMatch: [
+    '<rootDir>/src/api/__tests__/entity-metadata.test.ts',
+    '<rootDir>/src/components/__tests__/SessionGraphView.test.tsx',
+    '<rootDir>/src/components/__tests__/GraphActions.test.tsx',
+    '<rootDir>/src/stores/__tests__/GraphViewStore.test.ts',
+  ],
+  transform: {
+    '^.+\\.tsx?$': [
+      'ts-jest',
+      {
+        // Exercise real legacy host stores; standalone type-check remains separate.
+        isolatedModules: true,
+        tsconfig: {
+          target: 'ES2020',
+          module: 'CommonJS',
+          jsx: 'react-jsx',
+          esModuleInterop: true,
+          isolatedModules: true,
+        },
+      },
+    ],
+  },
+  moduleNameMapper: {
+    '^@relica/3d-graph-ui$': '<rootDir>/../3d-graph-ui/src/index.ts',
+  },
+};

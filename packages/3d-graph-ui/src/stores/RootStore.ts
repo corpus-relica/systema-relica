@@ -1,36 +1,29 @@
-import { makeAutoObservable, observable } from "mobx";
+import { makeAutoObservable, observable, reaction } from 'mobx';
 import {
   NodeData,
   EdgeData,
   Fact,
   NodeAffordance,
   HoveredAffordance,
-} from "../types";
-import SimulationStore from "./SimulationStore";
-
-// Type definition
-type Category = {
-  [name: string]: {
-    uid: number;
-    descendants: Array<number>;
-  };
-};
-
-// #907 Task 2: category resolution order. MOST-SPECIFIC-FIRST is load-bearing —
-// the quintessential roots NEST (role ⊂ aspect, information 970002 ⊂ aspect
-// (#901), occurrence ⊂ state ⊂ relation), so a nested category checked after
-// its container is silently shadowed. Same rule as the backend _getCategoryImpl.
-const CATEGORY_ORDER: Array<{ name: string; uid: number }> = [
-  { name: "Physical Object", uid: 730044 },
-  { name: "Occurrence", uid: 193671 },
-  { name: "Role", uid: 160170 },
-  { name: "Information", uid: 970002 },
-  { name: "Aspect", uid: 790229 },
-  { name: "Relation", uid: 2850 },
-];
+} from '../types';
+import EntityMetadataStore from './EntityMetadataStore';
+import LayoutController from '../layouts/LayoutController';
+import LayoutRegistry from '../layouts/LayoutRegistry';
+import { quintessentialDefinition } from '../layouts/QuintessentialLayoutStrategy';
+import { sphericalDefinition } from '../layouts/SphericalLayoutStrategy';
 
 class RootStore {
-  simulationStore: SimulationStore;
+  layoutController: LayoutController;
+  private stopMetadataReaction: (() => void) | null = null;
+  get positions() {
+    return this.layoutController.positions;
+  }
+  get output() {
+    return this.layoutController.output;
+  }
+  get isRunning() {
+    return this.layoutController.state === 'running';
+  }
 
   nodeData: Map<number, NodeData>;
   edgeData: Map<number, EdgeData> = new Map();
@@ -56,51 +49,27 @@ class RootStore {
   affordanceStripEl: HTMLElement | null = null;
 
   // #1013: icon config reaches NodeLabel through the store (it takes no props
-  // from GraphRenderer), same route as categories/paletteMap.
+  // from GraphRenderer), same route as paletteMap.
   nodeAffordances: NodeAffordance[] = [];
-
-  private sleepTimer: number = 0;
-  private sleepDelay: number = 30000;
-  isRunning: boolean = false;
-
-  // #907 Task 4: convergence-based sleep. ngraph reports stability per step;
-  // after a minimum run we sleep once it stays stable for a streak of ticks.
-  // The 30s sleepDelay above remains as the hard cap for layouts that never
-  // settle. Plain counters — excluded from MobX (mutated inside rAF).
-  private ticksSinceWake: number = 0;
-  private stableTicks: number = 0;
-  private static readonly MIN_RUN_TICKS = 60;
-  private static readonly STABLE_TICKS_TO_SLEEP = 30;
-
-  // r3f invalidate() for frameloop="demand" — registered by GraphRenderer.
-  // The sim's rAF loop is the one imperative render trigger the canvas can't
-  // see on its own (React tree updates and OrbitControls auto-invalidate).
-  private invalidateFrame: (() => void) | null = null;
 
   paletteMap: Map<number, string> = new Map();
 
-  // Variable initialization with default value
-  categories: Category = {};
-
-  // #907 Task 2: derived, NON-observable lookup structures. getNodeColor runs
-  // for every node on every GraphRenderer render, so category membership must
-  // be O(1) (Set.has, not descendants.includes over cones of 10k+ uids) and
-  // the final color memoized per uid. Excluded from MobX so the memo write
-  // inside getNodeColor isn't a state mutation during render. Rebuilt/cleared
-  // whenever setCategories changes the cones.
-  private categoryCones: Map<string, Set<number>> = new Map();
-  private colorMemo: Map<number, string> = new Map();
+  metadataStore = new EntityMetadataStore();
 
   // #908 Task 4: mounted NodeLabel billboard groups, keyed by uid — React
   // owns which labels exist, the imperative frame loop owns where they are.
   // Per-mount (NOT module-level) so two graph instances can't collide.
-  labelGroups: Map<number, { position: { set(x: number, y: number, z: number): void } }> =
-    new Map();
+  labelGroups: Map<
+    number,
+    { position: { set(x: number, y: number, z: number): void } }
+  > = new Map();
 
   // #908 Task 7: same contract for unary/self-loop cluster groups (one per
   // node with self-loops), keyed by the node uid.
-  unaryGroups: Map<number, { position: { set(x: number, y: number, z: number): void } }> =
-    new Map();
+  unaryGroups: Map<
+    number,
+    { position: { set(x: number, y: number, z: number): void } }
+  > = new Map();
 
   constructor() {
     makeAutoObservable(this, {
@@ -108,55 +77,49 @@ class RootStore {
       labelGroups: false,
       unaryGroups: false,
       affordanceStripEl: false,
-      // @ts-ignore private fields are valid MobX annotation keys
-      categoryCones: false,
-      colorMemo: false,
-      ticksSinceWake: false,
-      stableTicks: false,
-      invalidateFrame: false,
+      layoutController: false,
+      // @ts-ignore private lifecycle handle is not observable
+      stopMetadataReaction: false,
     });
     this.nodeData = observable.map<number, NodeData>();
-    this.simulationStore = new SimulationStore();
+    const registry = new LayoutRegistry();
+    registry.register(sphericalDefinition);
+    registry.register(quintessentialDefinition);
+    this.layoutController = new LayoutController(registry, {
+      nodes: this.nodeData,
+      edges: this.edgeData,
+      metadata: this.metadataStore,
+      palette: () => this.paletteMap,
+    });
   }
 
-  private rebuildCategoryDerived = () => {
-    this.categoryCones = new Map(
-      Object.entries(this.categories).map(([name, cat]) => [
-        name,
-        new Set(cat.descendants),
-      ])
-    );
-    this.colorMemo.clear();
-    // (no explicit invalidate needed: label colors are consumed by observer
-    // renders, which track `categories` and auto-invalidate under demand mode)
-  };
-
-  private isInCategory = (name: string, id: number): boolean => {
-    const cat = this.categories[name];
-    if (!cat) return false;
-    if (cat.uid === id) return true;
-    return this.categoryCones.get(name)?.has(id) ?? false;
+  // MobX action as well as strategy batch: metadata observers see the final
+  // membership once, rather than scanning all displayed UIDs after each add.
+  batchGraphUpdate = (update: () => void) => {
+    this.layoutController.beginUpdate();
+    try {
+      update();
+    } finally {
+      this.layoutController.endUpdate();
+    }
   };
 
   addNode = (node: NodeData, nearUid?: number) => {
     if (!this.nodeData.has(node.id)) {
       this.nodeData.set(node.id, node);
-      // #919: spawn hint — an expansion-loaded node materializes at the
-      // already-placed node it connects to (position cache still wins inside
-      // addEntity, so returning nodes keep their remembered spot).
-      const spawnAt =
-        nearUid !== undefined
-          ? this.simulationStore.getPositionOf(nearUid)
-          : null;
-      this.simulationStore.addEntity(node, spawnAt ?? undefined);
-      this.wake();
+      this.positions.add(node.id);
+      this.layoutController.change({
+        graph: true,
+        anchors:
+          nearUid === undefined ? undefined : new Map([[node.id, nearUid]]),
+      });
     }
   };
 
   removeNode = (id: number) => {
-    this.nodeData.delete(id);
-    this.simulationStore.removeEntity(id);
-    this.wake();
+    if (!this.nodeData.delete(id)) return;
+    this.positions.remove(id);
+    this.layoutController.change({ graph: true });
   };
 
   addEdge = (fact: Fact) => {
@@ -172,16 +135,21 @@ class RootStore {
         // data: fact,
       };
       this.edgeData.set(fact.fact_uid, edge);
-      // no need to simulate unary relation (self-loop)
-      if (source !== target) this.simulationStore.addLink(edge, fact);
-      this.wake();
+      this.layoutController.change({
+        graph: true,
+        edgeChanges: [{ uid: edge.id, after: edge }],
+      });
     }
   };
 
   removeEdge = (id: number) => {
+    const before = this.edgeData.get(id);
+    if (!before) return;
     this.edgeData.delete(id);
-    this.simulationStore.removeLink(id);
-    this.wake();
+    this.layoutController.change({
+      graph: true,
+      edgeChanges: [{ uid: id, before }],
+    });
   };
 
   // Update an existing node's display name (e.g. after an entity rename) so the
@@ -190,7 +158,7 @@ class RootStore {
     const node = this.nodeData.get(id);
     if (node && node.name !== name) {
       this.nodeData.set(id, Object.assign({}, node, { name }));
-      this.wake();
+      this.layoutController.change({ labels: true });
     }
   };
 
@@ -199,17 +167,12 @@ class RootStore {
     const edge = this.edgeData.get(id);
     if (edge && edge.label !== label) {
       this.edgeData.set(id, Object.assign({}, edge, { label }));
-      this.wake();
+      this.layoutController.change({ labels: true });
     }
   };
 
-  // Atomically update an edge's label AND its source/target AND its relation
-  // type — e.g. after a re-expression (#832) that swaps lh/rh (inverse phrase),
-  // or a relation-type swap (#838) that changes rel_type_uid. The edge's `type`
-  // drives its rendered colour (paletteMap.get(type) in GraphRenderer), so a
-  // type change must update `type` here or the colour goes stale. ngraph has no
-  // "update link" primitive, so a topology change must removeLink + addLink to
-  // re-seat the physics link on the new endpoints.
+  // Report the complete before/after edge in the batch. Each strategy updates
+  // its physics and appearance from the same current graph data.
   reExpressEdge = (
     id: number,
     label: string,
@@ -233,60 +196,40 @@ class RootStore {
     );
     this.edgeData.set(id, updatedEdge);
 
-    if (topologyChanged && source !== target) {
-      // removeLink must precede addLink — addLink guards on links.has(id).
-      // addLink only reads source/target from the edge and stores arg2 as the
-      // link's data, so a minimal fact placeholder suffices here.
-      this.simulationStore.removeLink(id);
-      this.simulationStore.addLink(updatedEdge, { fact_uid: id } as any);
-    }
-
-    this.wake();
-  };
-
-  setInvalidate = (fn: (() => void) | null) => {
-    this.invalidateFrame = fn;
-  };
-
-  wake = () => {
-    this.isRunning = true;
-    this.ticksSinceWake = 0;
-    this.stableTicks = 0;
-    if (this.sleepTimer) {
-      clearInterval(this.sleepTimer);
-      this.sleepTimer = 0;
-    } else {
-      this.tickAnim();
-    }
-    //@ts-ignore
-    this.sleepTimer = setTimeout(() => {
-      this.setIsRunning(false);
-    }, this.sleepDelay);
-  };
-
-  tickAnim = () => {
-    requestAnimationFrame(() => {
-      if (this.isRunning) {
-        const stable = this.simulationStore.stepLayout();
-        // demand-mode: each physics tick must request a canvas frame
-        this.invalidateFrame?.();
-        this.ticksSinceWake++;
-        if (stable && this.ticksSinceWake > RootStore.MIN_RUN_TICKS) {
-          this.stableTicks++;
-          if (this.stableTicks >= RootStore.STABLE_TICKS_TO_SLEEP) {
-            // converged — sleep early instead of running out the 30s cap
-            this.setIsRunning(false);
-          }
-        } else {
-          this.stableTicks = 0;
-        }
-        this.tickAnim();
-      } else {
-        clearInterval(this.sleepTimer);
-        this.sleepTimer = 0;
-      }
+    this.layoutController.change({
+      graph: topologyChanged || typeChanged,
+      labels: labelChanged,
+      edgeChanges: [{ uid: id, before: edge, after: updatedEdge }],
     });
   };
+
+  start = (activate = true) => {
+    if (activate) this.layoutController.start();
+    if (!this.stopMetadataReaction)
+      this.stopMetadataReaction = reaction(
+        () =>
+          Array.from(
+            this.nodeData.keys(),
+            (uid) => [uid, this.metadataStore.get(uid)] as const
+          ),
+        (next, previous) => {
+          const old = new Map(previous);
+          const changed = next
+            .filter(([uid, data]) => data !== old.get(uid))
+            .map(([uid]) => uid);
+          if (changed.length)
+            this.layoutController.change({ metadata: changed });
+        }
+      );
+  };
+  stop = () => {
+    this.stopMetadataReaction?.();
+    this.stopMetadataReaction = null;
+    this.layoutController.dispose();
+  };
+  setInvalidate = (fn: (() => void) | null) =>
+    this.layoutController.setInvalidate(fn);
+  wake = () => this.layoutController.wake();
 
   setSelectedNode = (id: number | null) => {
     this.selectedNode = id;
@@ -330,119 +273,26 @@ class RootStore {
 
   /** True while the pointer is physically over the mounted affordance strip. */
   isPointerOnAffordanceStrip = (): boolean =>
-    this.affordanceStripEl !== null && this.affordanceStripEl.matches(":hover");
+    this.affordanceStripEl !== null && this.affordanceStripEl.matches(':hover');
 
   setNodeAffordances = (affordances: NodeAffordance[] | null | undefined) => {
     this.nodeAffordances = affordances ?? [];
   };
 
-  setIsRunning = (isRunning: boolean) => {
-    this.isRunning = isRunning;
+  setIsRunning = (running: boolean) => {
+    if (running) this.layoutController.wake();
+    else this.layoutController.pause();
   };
 
-  setPaletteMap = (paletteMap: Map<number, string> | null) => {
-    if (!paletteMap) {
-      paletteMap = new Map();
-    } else {
-      this.paletteMap = paletteMap;
-    }
-  };
-
-  setCategories = (
-    newCats: Array<{
-      uid: number;
-      name: string;
-      descendants: Array<number>;
-    }> | null
-  ) => {
-    if (!newCats) {
-      this.categories = {};
-      this.rebuildCategoryDerived();
-    } else {
-      if (Object.keys(this.categories).length > 0) {
-        // we have to be very deliberate about updates here
-        // for each category we have to check if the conents of cat.descendants
-        // is different from the contents of this.categories[cat.name].descendants
-        // if it is, we have to update the descendants
-        // if it isn't, we can ignore it
-
-        // Only rebuild the derived Sets/memo when something actually changed —
-        // setCategories fires on every App render, and an unconditional rebuild
-        // would clear the color memo each time.
-        let changed = false;
-        newCats.forEach((cat) => {
-          if (this.categories[cat.name]) {
-            const currDesc = this.categories[cat.name].descendants;
-            const newDesc = cat.descendants;
-            //set equality check
-            // TODO: for now we are just going to check lengths, this should be sufficient for the additive case...if there is a deletion/insertion than we will need to be more meticulous
-            if (currDesc.length !== newDesc.length) {
-              this.categories[cat.name].descendants = cat.descendants;
-              changed = true;
-            }
-          } else {
-            this.categories[cat.name] = {
-              uid: cat.uid,
-              descendants: cat.descendants,
-            };
-            changed = true;
-          }
-        });
-        if (changed) this.rebuildCategoryDerived();
-      } else {
-        // TODO: somewher in the stack of this application must reduce unnecessary calls to this function
-        newCats.forEach((cat) => {
-          this.categories[cat.name] = {
-            uid: cat.uid,
-            descendants: cat.descendants,
-          };
-        });
-        this.rebuildCategoryDerived();
-      }
-    }
-  };
-
-  // ["#8d70c9",
-  // "#7fa44a",
-  // "#ca5686",
-  // "#49adad",
-  // "#c7703f"]
-  catColors: {
-    [key: number]: string;
-  } = {
-    730044: "#8d70c9",
-    193671: "#7fa44a",
-    160170: "#ca5686",
-    790229: "#49adad",
-    // #901: viewfinder ENTITY_COLORS.information — keep in sync with tokens.ts
-    970002: "#4a86c5",
-    2850: "#c7703f",
-  };
-
-  getNodeCategory = (id: number) => {
-    if (id === 730000) return "Root";
-
-    for (const { name } of CATEGORY_ORDER) {
-      if (this.isInCategory(name, id)) return name;
-    }
-    return "Unknown";
-  };
-
-  getNodeColor = (id: number) => {
-    const memoized = this.colorMemo.get(id);
-    if (memoized !== undefined) return memoized;
-
-    const cat = this.getNodeCategory(id);
-    let color: string;
-    if (cat === "Root") {
-      color = "#fff";
-    } else {
-      const entry = CATEGORY_ORDER.find((c) => c.name === cat);
-      color = (entry && this.catColors[entry.uid]) || "#999";
-    }
-
-    this.colorMemo.set(id, color);
-    return color;
+  setPaletteMap = (palette: Map<number, string> | null) => {
+    const next = palette ?? new Map<number, string>();
+    if (
+      next.size === this.paletteMap.size &&
+      [...next].every(([uid, color]) => this.paletteMap.get(uid) === color)
+    )
+      return;
+    this.paletteMap = new Map(next);
+    this.layoutController.change({ theme: true });
   };
 }
 

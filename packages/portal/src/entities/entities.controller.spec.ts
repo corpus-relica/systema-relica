@@ -1,0 +1,129 @@
+import { Test } from "@nestjs/testing";
+import { INestApplication } from "@nestjs/common";
+import { SwaggerModule, DocumentBuilder } from "@nestjs/swagger";
+import * as request from "supertest";
+import { ArchivistSocketClient } from "@relica/websocket-clients";
+import { EntitiesController } from "./entities.controller";
+import { EntitiesService } from "./entities.service";
+import { CollectionScopeService } from "../shared/services/collection-scope.service";
+
+describe("POST /retrieveEntities/metadata", () => {
+  let app: INestApplication;
+  const resolveForJwt = jest.fn();
+  const getEntitiesMetadata = jest.fn();
+  beforeAll(async () => {
+    const module = await Test.createTestingModule({
+      controllers: [EntitiesController],
+      providers: [
+        EntitiesService,
+        { provide: ArchivistSocketClient, useValue: { getEntitiesMetadata } },
+        { provide: CollectionScopeService, useValue: { resolveForJwt } },
+      ],
+    }).compile();
+    app = module.createNestApplication();
+    app.use((req, _res, next) => {
+      if (req.headers.authorization)
+        req.user = {
+          jwt: req.headers.authorization,
+          visibleCollections: [999],
+        };
+      next();
+    });
+    await app.init();
+  });
+  afterAll(async () => app.close());
+  beforeEach(() => {
+    jest.clearAllMocks();
+    resolveForJwt.mockImplementation(async (jwt) => ({
+      visibleCollections: jwt === "alice" ? [10] : jwt === "bob" ? [20] : [],
+      defaultCollectionId: 10,
+    }));
+    getEntitiesMetadata.mockResolvedValue({
+      entities: [{ uid: 1, nature: "individual", category: "physical-object" }],
+    });
+  });
+  it.each([
+    ["alice", 10],
+    ["bob", 20],
+  ])(
+    "resolves fresh user scope for %s and ignores supplied scope",
+    async (user, scope) => {
+      const res = await request(app.getHttpServer())
+        .post("/retrieveEntities/metadata")
+        .set("Authorization", String(user))
+        .send({ uids: [1], visibleCollections: [999] });
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({
+        entities: [
+          { uid: 1, nature: "individual", category: "physical-object" },
+        ],
+      });
+      expect(resolveForJwt).toHaveBeenCalledWith(user);
+      expect(getEntitiesMetadata).toHaveBeenCalledTimes(1);
+      expect(getEntitiesMetadata).toHaveBeenCalledWith([1], [scope]);
+    },
+  );
+  it("rejects unauthenticated requests", async () => {
+    expect(
+      (
+        await request(app.getHttpServer())
+          .post("/retrieveEntities/metadata")
+          .send({ uids: [1] })
+      ).status,
+    ).toBe(401);
+    expect(getEntitiesMetadata).not.toHaveBeenCalled();
+  });
+  it.each([
+    {},
+    { uids: [0] },
+    { uids: ["1"] },
+    { uids: [1.5] },
+    { uids: Array(501).fill(1) },
+  ])("rejects invalid input", async (body) => {
+    expect(
+      (
+        await request(app.getHttpServer())
+          .post("/retrieveEntities/metadata")
+          .set("Authorization", "alice")
+          .send(body)
+      ).status,
+    ).toBe(400);
+    expect(getEntitiesMetadata).not.toHaveBeenCalled();
+  });
+  it("passes empty input/scope faithfully and returns empty results", async () => {
+    getEntitiesMetadata.mockResolvedValue({ entities: [] });
+    const res = await request(app.getHttpServer())
+      .post("/retrieveEntities/metadata")
+      .set("Authorization", "no-access")
+      .send({ uids: [] });
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ entities: [] });
+    expect(getEntitiesMetadata).toHaveBeenCalledWith([], []);
+  });
+  it("reports upstream failure as HTTP 502", async () => {
+    getEntitiesMetadata.mockRejectedValue(new Error("internal DB detail"));
+    const res = await request(app.getHttpServer())
+      .post("/retrieveEntities/metadata")
+      .set("Authorization", "alice")
+      .send({ uids: [1] });
+    expect(res.status).toBe(502);
+    expect(res.body.message).toBe("Failed to retrieve entity metadata");
+  });
+  it("publishes the bounded schema and leaves old routes available", () => {
+    const doc = SwaggerModule.createDocument(
+      app,
+      new DocumentBuilder().build(),
+    );
+    const route = doc.paths["/retrieveEntities/metadata"].post!;
+    expect(route.responses["200"]).toBeDefined();
+    expect(route.responses["400"]).toBeDefined();
+    expect(route.responses["502"]).toBeDefined();
+    expect(
+      (route.requestBody as any).content["application/json"].schema.properties
+        .uids.maxItems,
+    ).toBe(500);
+    expect(doc.paths["/concept/entities"].post).toBeDefined();
+    expect(doc.paths["/retrieveEntity/type"].get).toBeDefined();
+    expect(doc.paths["/retrieveEntity/category"].get).toBeDefined();
+  });
+});

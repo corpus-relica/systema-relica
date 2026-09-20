@@ -1,10 +1,10 @@
-import React, { useRef, useEffect } from "react";
-import * as THREE from "three";
-import { Torus, Billboard, Text } from "@react-three/drei";
-import { useStores } from "./context/RootStoreContext";
+import React, { useRef, useEffect } from 'react';
+import * as THREE from 'three';
+import { Torus, Billboard, Text } from '@react-three/drei';
+import type { EdgeAppearance } from './layouts/types';
+import { useStores } from './context/RootStoreContext';
 import {
   PRIMARY_RADIUS,
-  SMALL_RADIUS,
   MEDIUM_RADIUS,
   TORUS_MINOR_SEGMENTS,
   TORUS_MAJOR_SEGMENTS,
@@ -23,11 +23,9 @@ import {
   CONE_SEGMENTS,
   TEXT_FONT_SIZE,
   TEXT_Z_OFFSET,
-} from "./constants";
+} from './constants';
 
-import {
-  TEXT_HIGHLIGHT_COLOR,
-} from "./colors";
+import { TEXT_HIGHLIGHT_COLOR } from './colors';
 
 export interface UnaryLinkProps {
   hovered: boolean;
@@ -37,26 +35,11 @@ export interface UnaryLinkProps {
   id: number;
   offset: number;
   label: string;
-  color: string;
+  appearance: EdgeAppearance;
+  nodeExtent: number;
 }
 
 // Constants now imported from ./constants.ts
-
-// #907 Task 5: module-scope materials. These were `new MeshBasicMaterial(...)`
-// per render — and because they're passed via the `material=` prop, r3f never
-// auto-disposes them: a genuine GPU-side leak, recreated every render. The
-// hit-torus material is a fixed color; the visible one is cached per color
-// string (palette is small and session-bounded, no eviction needed).
-const hitTorusMaterial = new THREE.MeshBasicMaterial({ color: 0xffff00 });
-const visibleMaterialCache = new Map<string, THREE.MeshBasicMaterial>();
-const getVisibleMaterial = (color: string): THREE.MeshBasicMaterial => {
-  let mat = visibleMaterialCache.get(color);
-  if (!mat) {
-    mat = new THREE.MeshBasicMaterial({ color });
-    visibleMaterialCache.set(color, mat);
-  }
-  return mat;
-};
 
 const TEXT_POSITION = new THREE.Vector3(0, 0, TEXT_Z_OFFSET);
 
@@ -75,7 +58,7 @@ export const UnaryCluster: React.FC<{
   useEffect(() => {
     const group = groupRef.current;
     if (!group) return;
-    const p = rootStore.simulationStore.getPositionOf(nodeUid);
+    const p = rootStore.positions.getPositionOf(nodeUid);
     if (p) group.position.set(p.x, p.y, p.z);
     rootStore.unaryGroups.set(nodeUid, group);
     return () => {
@@ -94,20 +77,25 @@ const UnaryLink: React.FC<UnaryLinkProps> = ({
   linksLength,
   hovered,
   label,
-  color,
+  appearance,
+  nodeExtent,
 }) => {
-  const mat = hitTorusMaterial;
-  const mat2 = getVisibleMaterial(color);
+  const { color, width, opacity } = appearance;
+  const loopScale = Math.max(1, nodeExtent / 1.618);
 
-  const userData = { uid: id, type: "link" };
+  const userData = { uid: id, type: 'link' };
 
   // Calculate consistent rotation angle for both group and billboard positioning
   const rotationAngle = 2 * Math.PI * ((idx + 1) / linksLength + offset);
   const rotation: [number, number, number] = [0, rotationAngle, 0];
-  
+
   // Calculate billboard position using the same rotation angle
   const axis = new THREE.Vector3(0, 1, 0); // Rotation around Y axis
-  const initialPosition = new THREE.Vector3(UNARY_BILLBOARD_X_OFFSET, UNARY_BILLBOARD_Y_OFFSET, 0);
+  const initialPosition = new THREE.Vector3(
+    UNARY_BILLBOARD_X_OFFSET * loopScale,
+    UNARY_BILLBOARD_Y_OFFSET * loopScale,
+    0
+  );
   initialPosition.applyAxisAngle(axis, rotationAngle);
   initialPosition.x += pos[0];
   initialPosition.y += pos[1];
@@ -121,42 +109,70 @@ const UnaryLink: React.FC<UnaryLinkProps> = ({
 
   return (
     <>
-      <group
-        userData={userData}
-        rotation={rotation}
-        position={pos}
-      >
+      <group userData={userData} rotation={rotation} position={pos}>
         <Torus
           userData={userData}
-          material={mat}
           rotation={[0, 0, TORUS_ROTATION_ANGLE]}
-          position={[UNARY_LINK_X_OFFSET, UNARY_LINK_Y_OFFSET, 0]}
-          args={[PRIMARY_RADIUS, MEDIUM_RADIUS, TORUS_MINOR_SEGMENTS, TORUS_MAJOR_SEGMENTS, TORUS_ARC_LENGTH]}
+          position={[
+            UNARY_LINK_X_OFFSET * loopScale,
+            UNARY_LINK_Y_OFFSET * loopScale,
+            0,
+          ]}
+          args={[
+            PRIMARY_RADIUS * loopScale,
+            Math.max(MEDIUM_RADIUS, width),
+            TORUS_MINOR_SEGMENTS,
+            TORUS_MAJOR_SEGMENTS,
+            TORUS_ARC_LENGTH,
+          ]}
           visible={false}
         />
         <Torus
           userData={userData}
-          material={mat2}
           rotation={[0, 0, TORUS_ROTATION_ANGLE]}
-          position={[UNARY_LINK_X_OFFSET, UNARY_LINK_Y_OFFSET, 0]}
-          args={[PRIMARY_RADIUS, SMALL_RADIUS, TORUS_MINOR_SEGMENTS, TORUS_MAJOR_SEGMENTS, THIN_TORUS_ARC_LENGTH]}
-        />
+          position={[
+            UNARY_LINK_X_OFFSET * loopScale,
+            UNARY_LINK_Y_OFFSET * loopScale,
+            0,
+          ]}
+          args={[
+            PRIMARY_RADIUS * loopScale,
+            width,
+            TORUS_MINOR_SEGMENTS,
+            TORUS_MAJOR_SEGMENTS,
+            THIN_TORUS_ARC_LENGTH,
+          ]}
+        >
+          <meshBasicMaterial
+            color={color}
+            opacity={opacity}
+            transparent={opacity < 1}
+            depthWrite={opacity === 1}
+          />
+        </Torus>
         <mesh
           userData={userData}
-          position={[CONE_X_OFFSET, CONE_Y_OFFSET, 0]}
+          position={[CONE_X_OFFSET * loopScale, CONE_Y_OFFSET * loopScale, 0]}
           rotation={[0, 0, CONE_ROTATION_ANGLE]}
         >
-          <coneGeometry args={[CONE_RADIUS, CONE_HEIGHT, CONE_SEGMENTS]} />
-          <meshBasicMaterial color={color} />
+          <coneGeometry
+            args={[
+              (CONE_RADIUS * width) / 0.05,
+              (CONE_HEIGHT * width) / 0.05,
+              CONE_SEGMENTS,
+            ]}
+          />
+          <meshBasicMaterial
+            color={color}
+            opacity={opacity}
+            transparent={opacity < 1}
+            depthWrite={opacity === 1}
+          />
         </mesh>
       </group>
 
       {hovered && (
-        <Billboard
-          position={billboardPos}
-          rotation={rotation}
-          follow
-        >
+        <Billboard position={billboardPos} rotation={rotation} follow>
           <Text
             userData={userData}
             fontSize={TEXT_FONT_SIZE}

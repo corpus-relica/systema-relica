@@ -1,6 +1,62 @@
 import { z } from "zod";
 import { BaseRequestSchema, BaseResponseSchema } from "../../base";
 
+/** Maximum raw UID count, before deduplication; callers may chunk larger sets. */
+export const ENTITY_METADATA_BATCH_LIMIT = 500;
+const MetadataUidSchema = z
+  .number()
+  .int()
+  .positive()
+  .max(Number.MAX_SAFE_INTEGER);
+
+export const EntityNatureSchema = z.enum([
+  "kind",
+  "individual",
+  "qualification",
+  "anything",
+]);
+export const EntityCategorySchema = z.enum([
+  "physical-object",
+  "role",
+  "information",
+  "aspect",
+  "occurrence",
+  "state",
+  "relation",
+  "anything",
+]);
+export const EntityMetadataSchema = z.object({
+  uid: MetadataUidSchema,
+  nature: EntityNatureSchema,
+  category: EntityCategorySchema,
+});
+export const EntitiesMetadataInputSchema = z.object({
+  uids: z.array(MetadataUidSchema).max(ENTITY_METADATA_BATCH_LIMIT),
+});
+export const EntitiesMetadataMessageSchema = EntitiesMetadataInputSchema.extend(
+  {
+    visibleCollections: z.array(MetadataUidSchema),
+  }
+);
+export const EntitiesMetadataResultSchema = z.object({
+  entities: z.array(EntityMetadataSchema),
+});
+export const EntitiesMetadataRequestSchema = BaseRequestSchema.extend({
+  service: z.literal("archivist"),
+  action: z.literal("entity:metadata-get"),
+  payload: EntitiesMetadataMessageSchema,
+});
+export const EntitiesMetadataResponseSchema = BaseResponseSchema.extend({
+  data: EntitiesMetadataResultSchema,
+});
+export type EntityMetadata = z.infer<typeof EntityMetadataSchema>;
+export type EntitiesMetadataResult = z.infer<
+  typeof EntitiesMetadataResultSchema
+>;
+export type EntitiesMetadataMessage = z.infer<
+  typeof EntitiesMetadataMessageSchema
+>;
+
 // =====================================================
 // ENTITY MESSAGE TYPES (from archivist websocket.types.ts)
 // =====================================================
@@ -288,6 +344,7 @@ export type EntityRenameMessage = z.infer<typeof EntityRenameMessageSchema>;
 // =====================================================
 
 export const EntityActions = {
+  METADATA_GET: "entity:metadata-get",
   BATCH_RESOLVE: "entity:batch-resolve",
   CATEGORY_GET: "entity:category-get",
   TYPE_GET: "entity:type-get",
@@ -315,3 +372,7 @@ export const EntityEvents = {
 } as const;
 
 export type EntityEventType = (typeof EntityEvents)[keyof typeof EntityEvents];
+
+export type EntitiesMetadataInput = z.infer<typeof EntitiesMetadataInputSchema>;
+export type EntitiesMetadataRequest = z.infer<typeof EntitiesMetadataRequestSchema>;
+export type EntitiesMetadataResponse = z.infer<typeof EntitiesMetadataResponseSchema>;

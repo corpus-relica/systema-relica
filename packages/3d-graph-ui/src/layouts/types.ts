@@ -1,0 +1,84 @@
+import type {
+  EdgeData,
+  EntityMetadata,
+  NodeData,
+  NodeLabelStyle,
+  Position,
+} from '../types';
+
+export interface NodeAppearance extends NodeLabelStyle {
+  /** Visible label scale; interaction enlargement does not change physical size. */
+  scale: number;
+  /** World-space space reserved for the node; also clips incident edges. */
+  extent: number;
+}
+export interface EdgeAppearance {
+  color: string;
+  /** Shaft radius in world units. */
+  width: number;
+  opacity: number;
+}
+export interface LayoutBounds {
+  center: Position;
+  radius: number;
+}
+export interface LayoutGuide {
+  id: string;
+  /** A closed or open polyline in world coordinates. */
+  points: readonly Position[];
+  color: string;
+  opacity: number;
+}
+export interface LayoutGraph {
+  nodes: ReadonlyMap<number, Readonly<NodeData>>;
+  edges: ReadonlyMap<number, Readonly<EdgeData>>;
+}
+export interface LayoutContext extends LayoutGraph {
+  metadata: { get(uid: number): EntityMetadata | undefined };
+  palette: () => ReadonlyMap<number, string>;
+  seeds: ReadonlyMap<number, Position>;
+}
+export interface EdgeChange {
+  uid: number;
+  before?: Readonly<EdgeData>;
+  after?: Readonly<EdgeData>;
+}
+export interface LayoutChange {
+  edgeChanges?: readonly EdgeChange[];
+  graph: boolean;
+  labels: boolean;
+  metadata: readonly number[];
+  theme: boolean;
+  /** New nodes may reference an earlier node in this same batch. */
+  anchors: ReadonlyMap<number, number>;
+}
+export interface LayoutOutputWriter {
+  position(uid: number, position: Position): void;
+  node(uid: number, appearance: NodeAppearance): void;
+  edge(uid: number, appearance: EdgeAppearance): void;
+  scene(bounds: LayoutBounds, guides: readonly LayoutGuide[]): void;
+}
+export interface LayoutCheckpoint {
+  positions: ReadonlyMap<number, Position>;
+}
+export interface LayoutStrategy {
+  initialize(context: LayoutContext): void;
+  /** True means physical work is required. */
+  update(change: LayoutChange): boolean;
+  step(deltaSeconds: number): { changed: boolean; stable: boolean };
+  writeOutput(target: LayoutOutputWriter): void;
+  capture(): LayoutCheckpoint;
+  dispose(): void;
+}
+export interface LayoutDefinition<Options = unknown> {
+  name: string;
+  /** Validate and normalize defaults; normalized options must be JSON values. */
+  parseOptions(input: unknown): Options;
+  create(options: Options): LayoutStrategy;
+}
+
+/** Host-controlled request; each registered strategy validates its options. */
+export interface LayoutSelection {
+  name: string;
+  options?: unknown;
+}

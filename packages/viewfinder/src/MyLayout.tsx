@@ -14,7 +14,7 @@ import LispREPL from "./LispREPL";
 import Chat from "./components/Chat";
 import { useStores } from "./context/RootStoreContext";
 import { authProvider } from "./authProvider";
-import { loadUserEnvironment, resolveUIDs } from "./PortalClient";
+import { loadUserEnvironment } from "./PortalClient";
 import { PortalSystemEvents, PrismEvents } from "@relica/websocket-contracts";
 
 const replHeight = "40vh"; // Adjust as needed
@@ -29,15 +29,6 @@ import {
 
 // const memStore = localStorageStore();
 
-const cats = {
-  730044: "Physical Object",
-  193671: "Occurrence",
-  160170: "Role",
-  790229: "Aspect",
-  970002: "Information",
-  2850: "Relation",
-};
-
 export const MyLayout = observer((props: any) => {
   const redirect = useRedirect();
   const rootStore: any = useStores();
@@ -49,7 +40,7 @@ export const MyLayout = observer((props: any) => {
   const [replOpen, setReplOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
 
-  const { addFacts, addConcepts, setCategories } = factDataStore;
+  const { addFacts, addConcepts } = factDataStore;
   const [isConnected, setIsConnected] = useState(false);
 
   const [selectedNode, setSelectedNode] = useStore("selectedNode", null);
@@ -102,22 +93,6 @@ export const MyLayout = observer((props: any) => {
         "I could not reach the assistant. Check that NOUS is running.",
       );
     }
-  };
-
-  const establishCats = async () => {
-    // getting the list of uids for the subtypes of the major categories
-    // mostly for node coloring in the graph later on
-    const concepts = await resolveUIDs(
-      Object.keys(cats).map((x) => parseInt(x))
-    );
-
-    const newCats = [];
-    for (const [key, name] of Object.entries(cats)) {
-      const concept = concepts.find((c: any) => c.uid === parseInt(key));
-      const { uid, descendants } = concept;
-      newCats.push({ uid, name, descendants });
-    }
-    setCategories(newCats);
   };
 
   const initializeSocketConnection = async () => {
@@ -298,11 +273,9 @@ export const MyLayout = observer((props: any) => {
         }
 
         // Then proceed with environment setup
-        await establishCats();
         const env = await loadUserEnvironment();
         console.log("vvvv - ENVIRONMENT vvvv:", env);
-        factDataStore.addFacts(env.facts);
-        rootStore.environmentId = env.id;
+        rootStore.setEnvironmentFacts(env.id, env.facts);
 
         console.log("NOW WE'RE READY!!!!!!!!!!!!!!!!");
       } catch (error) {
@@ -331,7 +304,6 @@ export const MyLayout = observer((props: any) => {
     portalSocket.on(PrismEvents.CACHE_STATUS_UPDATE, onCacheStatusUpdate);
     // ccSocket.on("system:loadedModels", onAddModels);
     // ccSocket.on("system:unloadedModels", onRemModels);
-    // ccSocket.on("system:updateCategoryDescendantsCache", establishCats);
     // ccSocket.on("system:entitiesCleared", onEntitiesCleared);
 
     // ccSocket.on("system:stateInitialized", onStateInitialized);

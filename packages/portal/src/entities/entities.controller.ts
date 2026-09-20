@@ -1,5 +1,13 @@
 import {
+  EntitiesMetadataInputSchema,
+  ENTITY_METADATA_BATCH_LIMIT,
+  EntityNatureSchema,
+  EntityCategorySchema,
+} from "@relica/websocket-contracts";
+import {
   Controller,
+  HttpCode,
+  BadGatewayException,
   Get,
   Post,
   Query,
@@ -50,6 +58,83 @@ export class EntitiesController {
   //     };
   //   }
   // }
+
+  @Post("retrieveEntities/metadata")
+  @HttpCode(200)
+  @UseInterceptors(CollectionScopeInterceptor)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: "Resolve collection-scoped entity nature and category in a batch",
+    description:
+      "Duplicates are removed in first-occurrence order. Empty batches return an empty entities array. Entities without visible defining facts are omitted. Scope is resolved from the authenticated user.",
+  })
+  @ApiBody({
+    schema: {
+      type: "object",
+      required: ["uids"],
+      properties: {
+        uids: {
+          type: "array",
+          maxItems: ENTITY_METADATA_BATCH_LIMIT,
+          items: {
+            type: "integer",
+            minimum: 1,
+            maximum: Number.MAX_SAFE_INTEGER,
+          },
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 200,
+    schema: {
+      type: "object",
+      required: ["entities"],
+      properties: {
+        entities: {
+          type: "array",
+          items: {
+            type: "object",
+            required: ["uid", "nature", "category"],
+            properties: {
+              uid: { type: "integer" },
+              nature: { type: "string", enum: EntityNatureSchema.options },
+              category: { type: "string", enum: EntityCategorySchema.options },
+            },
+          },
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 400,
+    description: "Invalid UID array or batch exceeds the request limit",
+  })
+  @ApiResponse({ status: 401, description: "Authentication required" })
+  @ApiResponse({
+    status: 502,
+    description: "Metadata service failed or returned an invalid response",
+  })
+  async retrieveEntitiesMetadata(
+    @User() user: AuthenticatedRequest["user"],
+    @Body() body: unknown,
+  ) {
+    const parsed = EntitiesMetadataInputSchema.safeParse(body);
+    if (!parsed.success)
+      throw new BadRequestException(
+        "uids must contain at most " +
+          ENTITY_METADATA_BATCH_LIMIT +
+          " positive safe integers",
+      );
+    try {
+      return await this.entitiesService.getEntitiesMetadata(
+        parsed.data.uids,
+        user?.visibleCollections || [],
+      );
+    } catch {
+      throw new BadGatewayException("Failed to retrieve entity metadata");
+    }
+  }
 
   @Get("concept/entities")
   @ApiOperation({ summary: "Resolve UIDs to entity information (GET)" })

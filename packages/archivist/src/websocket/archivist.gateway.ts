@@ -78,6 +78,18 @@ export class ArchivistGateway extends BaseGateway {
   // ENTITY SERVICE
   // =====================================================
 
+  @SubscribeMessage(EntityActions.METADATA_GET)
+  async handleEntitiesMetadata(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) => this.entityHandlers.handleEntitiesMetadata(payload),
+      message,
+      client,
+    );
+  }
+
   @SubscribeMessage(EntityActions.BATCH_RESOLVE)
   async handleEntityBatchResolve(
     @ConnectedSocket() client: Socket,

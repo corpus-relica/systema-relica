@@ -1,7 +1,10 @@
 import React, { useRef, useCallback } from "react";
+import type { AppProps, LayoutSelection } from '@relica/3d-graph-ui';
 import { useStore } from "react-admin";
 import Box from "@mui/material/Box";
 import IconButton from "@mui/material/IconButton";
+import ToggleButton from '@mui/material/ToggleButton';
+import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import { useTheme } from "@mui/material/styles";
 import {
   ChevronLeft as CollapseIcon,
@@ -10,9 +13,37 @@ import {
 
 import GraphContextMenu from "../components/GraphContextMenu";
 import GraphLegend from "../components/GraphLegend";
-import GraphView from "@relica/3d-graph-ui";
+import { SessionGraphView } from "../components/SessionGraphView";
 import SelectionDetails from "../components/SelectionDetails";
 import { BORDER_SUBTLE } from "../tokens";
+
+interface GraphAndSelectionProps extends Pick<AppProps,
+  'resolveEntities' | 'facts' | 'nodeAffordances' | 'onNodeAffordance' |
+  'onStageClick' | 'selectedEdge' | 'paletteMap' | 'viewState'> {
+  layout: LayoutSelection;
+  onLayoutChange: (name: string) => void;
+  open: boolean;
+  handleClose: () => void;
+  x: number;
+  y: number;
+  uid: number | null;
+  type: string;
+  relType: number;
+  selectNode: AppProps['onNodeClick'];
+  handleContextMenuTrigger: (uid: number | null, type: string,
+    event: Parameters<AppProps['onNodeRightClick']>[1], relType?: number) => void;
+  handleEdgeRollOver: AppProps['onEdgeRollOver'];
+  handleEdgeRollOut: AppProps['onEdgeRollOut'];
+  handleEdgeClick: AppProps['onEdgeClick'];
+  selectedNode: string | number | null;
+  setSearchUIOpen: (open: boolean) => void;
+  panelCollapsed: boolean;
+  onPanelToggle: () => void;
+  panelWidth: number;
+  onPanelResize: (width: number) => void;
+  panelMin: number;
+  panelMax: number;
+}
 
 const GraphAndSelectionLayout = ({
   open,
@@ -22,7 +53,10 @@ const GraphAndSelectionLayout = ({
   uid,
   type,
   relType,
-  categories,
+  resolveEntities,
+  layout,
+  viewState,
+  onLayoutChange,
   facts,
   selectNode,
   nodeAffordances,
@@ -42,7 +76,7 @@ const GraphAndSelectionLayout = ({
   onPanelResize,
   panelMin,
   panelMax,
-}) => {
+}: GraphAndSelectionProps) => {
   const theme = useTheme();
   const [showGraphStats] = useStore("graph_show_stats", false);
   const isDragging = useRef(false);
@@ -101,15 +135,29 @@ const GraphAndSelectionLayout = ({
           handleClose={handleClose}
           x={x}
           y={y}
-          uid={uid}
+          uid={uid ?? 0}
           type={type}
           relType={relType}
           setSearchUIOpen={setSearchUIOpen}
         />
         <GraphLegend />
         <Box sx={{ flexGrow: 1, position: "relative" }}>
-          <GraphView
-            categories={categories}
+          <ToggleButtonGroup
+            exclusive
+            size="small"
+            value={layout.name}
+            onChange={(_, name) => { if (name) onLayoutChange(name); }}
+            aria-label="Graph layout"
+            sx={{ position: 'absolute', top: 12, left: 12, zIndex: 2,
+              bgcolor: 'background.paper' }}
+          >
+            <ToggleButton value="spherical">Sphere</ToggleButton>
+            <ToggleButton value="quintessential">Quintessential</ToggleButton>
+          </ToggleButtonGroup>
+          <SessionGraphView
+            layout={layout}
+            viewState={viewState}
+            resolveEntities={resolveEntities}
             facts={facts}
             onNodeClick={selectNode}
             nodeAffordances={nodeAffordances}
@@ -131,7 +179,7 @@ const GraphAndSelectionLayout = ({
                 fact && fact.rel_type_uid
               );
             }}
-            selectedNode={parseInt(selectedNode)}
+            selectedNode={selectedNode == null ? null : Number(selectedNode)}
             selectedEdge={selectedEdge}
             paletteMap={paletteMap}
             showStats={showGraphStats}

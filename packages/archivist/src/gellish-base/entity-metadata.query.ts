@@ -1,0 +1,41 @@
+// UNION deduplicates stable (entity, ancestor) pairs, terminating even on cycles.
+// Scope constrains defining facts AND every traversed edge; global cones cannot
+// provide this guarantee. NULL collection facts retain existing read semantics.
+export const ENTITY_METADATA_QUERY = `
+WITH RECURSIVE definitive AS (
+  SELECT lh_object_uid AS uid, rel_type_uid, rh_object_uid
+  FROM facts
+  WHERE lh_object_uid = ANY($1::bigint[])
+    AND rel_type_uid IN (1146, 1225, 1726)
+    AND (collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
+), natures AS (
+  SELECT uid, CASE WHEN uid = 730000 THEN 'anything'
+    WHEN bool_or(rel_type_uid = 1146) THEN 'kind'
+    WHEN bool_or(rel_type_uid = 1225) THEN 'individual'
+    ELSE 'qualification' END AS nature
+  FROM definitive GROUP BY uid
+  UNION
+  SELECT 730000::bigint, 'anything'
+  WHERE 730000 = ANY($1::bigint[]) AND EXISTS (
+    SELECT 1 FROM facts
+    WHERE (lh_object_uid = 730000 OR rh_object_uid = 730000)
+      AND (collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
+  )
+), seeds AS (
+  SELECT n.uid, CASE WHEN n.nature = 'individual' THEN d.rh_object_uid
+    ELSE n.uid END AS ancestor
+  FROM natures n LEFT JOIN definitive d
+    ON d.uid = n.uid AND d.rel_type_uid = 1225
+), ancestry(uid, ancestor) AS (
+  SELECT uid, ancestor FROM seeds
+  UNION
+  SELECT a.uid, f.rh_object_uid
+  FROM ancestry a JOIN facts f ON f.lh_object_uid = a.ancestor
+  WHERE f.rel_type_uid IN (1146, 1726)
+    AND (f.collection_uid = ANY($2::bigint[]) OR f.collection_uid IS NULL)
+)
+SELECT n.uid, n.nature,
+  min(array_position($3::bigint[], a.ancestor)) AS category_index
+FROM natures n JOIN ancestry a ON a.uid = n.uid
+GROUP BY n.uid, n.nature
+`;

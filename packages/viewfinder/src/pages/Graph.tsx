@@ -23,8 +23,10 @@ import Modal from "@mui/material/Modal";
 
 import GraphAndSelectionLayout from "./GraphToo";
 import { Fact } from "../types";
+import type { AppProps } from '@relica/3d-graph-ui';
 
 import authProvider from "../authProvider";
+import { resolveEntities } from "../PortalClient";
 import { useFactSearchUIFunctions } from "../hooks/useFactSearchUIFunctions";
 import { useUnloadEntity } from "../hooks/useUnloadEntity";
 
@@ -46,10 +48,11 @@ const Graph = observer(() => {
   const rootStore = useStores();
   const { factDataStore, colorPaletteStore, authStore } = rootStore;
   const { paletteMap } = colorPaletteStore;
-  const { facts, categories } = factDataStore;
+  const { facts } = factDataStore;
+  const graphView = rootStore.graphViewStore.get(rootStore.environmentId);
 
-  const [selectedNode] = useStore("selectedNode");
-  const [selectedEdge] = useStore("selectedEdge");
+  const [selectedNode] = useStore<string | number | null>("selectedNode", null);
+  const [selectedEdge] = useStore<number | null>("selectedEdge", null);
 
   const [searchUIOpen, setSearchUIOpen] = useState(false);
   const [filter] = useState<number>(0);
@@ -105,14 +108,14 @@ const Graph = observer(() => {
   const [open, setOpen] = useState(false);
   const [x, setX] = useState(0);
   const [y, setY] = useState(0);
-  const [uid, setUid] = useState(0);
+  const [uid, setUid] = useState<number | null>(0);
   const [type, setType] = useState("");
   const [relType, setRelType] = useState(0);
 
   const handleContextMenuTrigger = async (
-    uid: number,
+    uid: number | null,
     type: string,
-    event: MouseEvent,
+    event: Parameters<AppProps['onNodeRightClick']>[1],
     rel_type_uid?: number
   ) => {
     event.preventDefault();
@@ -346,6 +349,9 @@ const Graph = observer(() => {
           <CopyAllIcon />
         </Fab>
         <GraphAndSelectionLayout
+          layout={{ name: graphView.layoutName }}
+          viewState={graphView.checkpoints}
+          onLayoutChange={(name: string) => graphView.setLayout(name)}
           open={open}
           handleClose={handleClose}
           x={x}
@@ -353,7 +359,7 @@ const Graph = observer(() => {
           uid={uid}
           type={type}
           relType={relType}
-          categories={categories}
+          resolveEntities={resolveEntities}
           facts={facts}
           selectNode={selectNode}
           nodeAffordances={NODE_AFFORDANCES}

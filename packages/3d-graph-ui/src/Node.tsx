@@ -1,19 +1,20 @@
-import React, { useState, useRef, useEffect } from "react";
-import * as THREE from "three";
-import { Billboard, Plane, Text } from "@react-three/drei";
-import { useStores } from "./context/RootStoreContext";
-import { observer } from "mobx-react";
-import AffordanceStrip from "./AffordanceStrip";
+import React, { useState, useRef, useEffect, useMemo } from 'react';
+import * as THREE from 'three';
+import { Billboard, Plane, Text } from '@react-three/drei';
+import { useStores } from './context/RootStoreContext';
+import { observer } from 'mobx-react';
+import AffordanceStrip from './AffordanceStrip';
+import type { NodeAppearance } from './layouts/types';
 
 export interface NodeLabelProps {
-  key: number;
   id: number;
   name: string;
-  color: string;
+  appearance: NodeAppearance;
   hovered: boolean;
 }
 
 const PLANE_PADDING = 0.5;
+const BORDER_WIDTH = 0.045;
 
 // #908 Task 4: the label lost its `pos` prop. React owns label existence and
 // text/hover/selection state; position comes imperatively from the typed
@@ -22,9 +23,9 @@ const PLANE_PADDING = 0.5;
 // The always-mounted label IS the node visual and click target (operator
 // revision: no marker geometry).
 const NodeLabel: React.FC<NodeLabelProps> = observer(
-  ({ id, name, color, hovered }) => {
+  ({ id, name, appearance, hovered }) => {
     const rootStore = useStores();
-    const { selectedNode, simulationStore } = rootStore;
+    const { selectedNode, positions } = rootStore;
     const groupRef = useRef<THREE.Group>(null);
     const [planeDimensions, setPlaneDimensions] = useState<[number, number]>([
       0, 0,
@@ -35,13 +36,13 @@ const NodeLabel: React.FC<NodeLabelProps> = observer(
       if (!group) return;
       // position immediately so a freshly mounted label doesn't flash at the
       // origin before the next simulation tick
-      const p = simulationStore.getPositionOf(id);
+      const p = positions.getPositionOf(id);
       if (p) group.position.set(p.x, p.y, p.z);
       rootStore.labelGroups.set(id, group);
       return () => {
         rootStore.labelGroups.delete(id);
       };
-    }, [id, rootStore, simulationStore]);
+    }, [id, rootStore, positions]);
 
     // Size the backing plane from troika's sync callback — fires once per text
     // (re)layout (content or fontSize change), NOT per frame. (#907 Task 1)
@@ -49,37 +50,81 @@ const NodeLabel: React.FC<NodeLabelProps> = observer(
       const blockBounds = troika?.textRenderInfo?.blockBounds;
       if (!blockBounds) return;
       const [minX, minY, maxX, maxY] = blockBounds;
-      const width = maxX - minX + PLANE_PADDING + 0.3;
-      const height = maxY - minY + PLANE_PADDING;
+      const width = Math.max(
+        0.5,
+        maxX - minX + (PLANE_PADDING + 0.3) * appearance.scale
+      );
+      const height = Math.max(
+        0.5,
+        maxY - minY + PLANE_PADDING * appearance.scale
+      );
       setPlaneDimensions((prev) =>
         prev[0] === width && prev[1] === height ? prev : [width, height]
       );
     };
 
-    const userData = { uid: id, type: "node" };
+    // A ring and inset fill share one plane without overlapping surfaces. This
+    // avoids depth fighting and keeps a constant two backing draws per outline.
+    const borderWidth = appearance.border ? BORDER_WIDTH : 0;
+    const innerDimensions: [number, number] = [
+      Math.max(0, planeDimensions[0] - borderWidth * 2),
+      Math.max(0, planeDimensions[1] - borderWidth * 2),
+    ];
+    const borderShape = useMemo(() => {
+      if (
+        !borderWidth ||
+        planeDimensions[0] <= borderWidth * 2 ||
+        planeDimensions[1] <= borderWidth * 2
+      )
+        return null;
+      const [w, h] = planeDimensions.map((value) => value / 2);
+      const shape = new THREE.Shape();
+      shape.moveTo(-w, -h);
+      shape.lineTo(w, -h);
+      shape.lineTo(w, h);
+      shape.lineTo(-w, h);
+      shape.closePath();
+      const hole = new THREE.Path();
+      const x = w - borderWidth,
+        y = h - borderWidth;
+      hole.moveTo(-x, -y);
+      hole.lineTo(-x, y);
+      hole.lineTo(x, y);
+      hole.lineTo(x, -y);
+      hole.closePath();
+      shape.holes.push(hole);
+      return shape;
+    }, [planeDimensions, borderWidth]);
+
+    const userData = { uid: id, type: 'node' };
 
     return (
       <Billboard ref={groupRef} follow>
         <Plane
           userData={userData}
-          args={planeDimensions}
-          material-color={color}
+          args={innerDimensions}
+          material-color={appearance.background}
           position={[0, 0.07, -0.01]}
-          visible={selectedNode !== id}
         />
+        {borderShape && (
+          <mesh userData={userData} position={[0, 0.07, -0.01]}>
+            <shapeGeometry args={[borderShape]} />
+            <meshBasicMaterial color={appearance.border!} />
+          </mesh>
+        )}
         <Text
           userData={userData}
           onSync={handleTextSync}
-          fontSize={selectedNode === id ? 1.5 : 0.55}
-          outlineColor={selectedNode === id ? "#333" : "transparent"}
+          fontSize={(selectedNode === id ? 1.5 : 0.55) * appearance.scale}
+          outlineColor={selectedNode === id ? '#333' : 'transparent'}
           outlineWidth={selectedNode === id ? 0.01 : 0}
-          color={selectedNode === id ? color : "#333"}
+          color={appearance.text}
           anchorX="center"
           anchorY="middle"
           position={[0, 0, 0]}
-          maxWidth={selectedNode === id ? 20 : 10}
+          maxWidth={(selectedNode === id ? 20 : 10) * appearance.scale}
         >
-          {hovered || selectedNode === id ? id + " : " + name : name}
+          {hovered || selectedNode === id ? id + ' : ' + name : name}
         </Text>
         {hovered && (
           <AffordanceStrip

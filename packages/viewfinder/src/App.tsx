@@ -89,7 +89,6 @@ console.log(memStore);
 export const App = () => {
   const rootStore: any = useStores();
   const { factDataStore } = rootStore;
-  const { setCategories } = factDataStore;
 
   // State for setup status
   const [setupStatus, setSetupStatus] = useState<SetupStatus | null>(null);
@@ -151,8 +150,6 @@ export const App = () => {
   //       factDataStore.addFacts(userEnv.facts);
   //     }
 
-  //     // Establish categories
-  //     await establishCats();
 
   //     console.log("✅ Application ready!");
 

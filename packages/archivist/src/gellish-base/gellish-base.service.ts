@@ -1,4 +1,10 @@
 import {
+  EntitiesMetadataMessageSchema,
+  EntitiesMetadataResult,
+  EntityMetadata,
+} from '@relica/websocket-contracts';
+import { ENTITY_METADATA_QUERY } from './entity-metadata.query';
+import {
   OCCURRENCE_UID,
   PHYSICAL_OBJECT_UID,
   ROLE_UID,
@@ -28,6 +34,64 @@ export class GellishBaseService {
   ////////////////////////////////////////////////////////////////////////////////
   // Read Operations
   ////////////////////////////////////////////////////////////////////////////////
+
+  async getEntitiesMetadata(
+    uids: number[],
+    visibleCollections: number[],
+  ): Promise<EntitiesMetadataResult> {
+    const input = EntitiesMetadataMessageSchema.parse({
+      uids,
+      visibleCollections,
+    });
+    const uniqueUids = [...new Set(input.uids)];
+    if (!uniqueUids.length || !input.visibleCollections.length)
+      return { entities: [] };
+    // Existing most-specific category precedence, also across multiple classifiers.
+    const roots = [
+      PHYSICAL_OBJECT_UID,
+      ROLE_UID,
+      INFORMATION_UID,
+      ASPECT_UID,
+      OCCURRENCE_UID,
+      STATE_UID,
+      RELATION_UID,
+    ];
+    const categories: EntityMetadata['category'][] = [
+      'physical-object',
+      'role',
+      'information',
+      'aspect',
+      'occurrence',
+      'state',
+      'relation',
+    ];
+    const rows = await this.graphService.execQuery(ENTITY_METADATA_QUERY, [
+      uniqueUids,
+      input.visibleCollections,
+      roots,
+    ]);
+    const byUid = new Map<number, EntityMetadata>(
+      rows.map((row) => {
+        const uid = Number(row.uid);
+        return [
+          uid,
+          {
+            uid,
+            nature: row.nature,
+            category:
+              row.nature === 'anything' || row.category_index == null
+                ? 'anything'
+                : categories[Number(row.category_index) - 1],
+          },
+        ];
+      }),
+    );
+    return {
+      entities: uniqueUids
+        .filter((uid) => byUid.has(uid))
+        .map((uid) => byUid.get(uid)!),
+    };
+  }
 
   getSpecializationHierarchy = async (
     uid: number,

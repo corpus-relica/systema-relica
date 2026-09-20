@@ -18,7 +18,8 @@
     "@react-three/fiber": "^8.14.2",
     "ngraph.forcelayout": "^3.3.1",
     "ngraph.graph": "^20.0.1",
-    "three": "^0.156.1"
+    "three": "^0.156.1",
+    "@relica/websocket-contracts": "*"
   },
   "peerDependencies": {
     "mobx": "^6.10.2",

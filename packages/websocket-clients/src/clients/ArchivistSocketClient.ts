@@ -8,6 +8,9 @@ import {
   DefinitionActions,
   KindActions,
   EntityActions,
+  EntitiesMetadataMessageSchema,
+  EntitiesMetadataResultSchema,
+  EntitiesMetadataResult,
   QueryActions,
   UIDActions,
   ValidationActions,
@@ -210,6 +213,21 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
   ): Promise<any> {
     const payload = { uid, visibleCollections };
     return this.sendRequestMessage(EntityActions.CATEGORY_GET, payload);
+  }
+
+  async getEntitiesMetadata(
+    uids: number[],
+    visibleCollections: number[]
+  ): Promise<EntitiesMetadataResult> {
+    const payload = EntitiesMetadataMessageSchema.parse({
+      uids,
+      visibleCollections,
+    });
+    const result = await this.sendRequestMessage(
+      EntityActions.METADATA_GET,
+      payload
+    );
+    return EntitiesMetadataResultSchema.parse(result);
   }
 
   async getEntityType(uid: number): Promise<any> {

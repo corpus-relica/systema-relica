@@ -1,0 +1,84 @@
+import { makeAutoObservable, observable } from 'mobx';
+import PositionStore from '../stores/PositionStore';
+import type {
+  EdgeAppearance,
+  LayoutBounds,
+  LayoutGraph,
+  LayoutGuide,
+  LayoutOutputWriter,
+  NodeAppearance,
+} from './types';
+
+export default class LayoutOutput implements LayoutOutputWriter {
+  nodes = observable.map<number, NodeAppearance>([], { deep: false });
+  edges = observable.map<number, EdgeAppearance>([], { deep: false });
+  bounds: LayoutBounds = { center: { x: 0, y: 0, z: 0 }, radius: 0 };
+  guides: readonly LayoutGuide[] = [];
+  revision = 0;
+  constructor(readonly positions: PositionStore, private graph: LayoutGraph) {
+    makeAutoObservable<this, 'graph'>(this, {
+      graph: false,
+      positions: false,
+      position: false,
+      nodes: false,
+      edges: false,
+    });
+  }
+  position = (uid: number, p: { x: number; y: number; z: number }) =>
+    this.positions.write(uid, p);
+  node(uid: number, value: NodeAppearance) {
+    if (!this.graph.nodes.has(uid)) return;
+    if (
+      !Number.isFinite(value.scale) ||
+      value.scale <= 0 ||
+      !Number.isFinite(value.extent) ||
+      value.extent < 0
+    )
+      throw new RangeError('Invalid node size');
+    if (JSON.stringify(this.nodes.get(uid)) === JSON.stringify(value)) return;
+    this.nodes.set(uid, { ...value });
+    this.revision++;
+  }
+  edge(uid: number, value: EdgeAppearance) {
+    if (!this.graph.edges.has(uid)) return;
+    if (
+      !Number.isFinite(value.width) ||
+      value.width <= 0 ||
+      !Number.isFinite(value.opacity) ||
+      value.opacity < 0 ||
+      value.opacity > 1
+    )
+      throw new RangeError('Invalid edge appearance');
+    if (JSON.stringify(this.edges.get(uid)) === JSON.stringify(value)) return;
+    this.edges.set(uid, { ...value });
+    this.revision++;
+  }
+  scene(bounds: LayoutBounds, guides: readonly LayoutGuide[]) {
+    if (
+      ![bounds.center.x, bounds.center.y, bounds.center.z, bounds.radius].every(
+        Number.isFinite
+      ) ||
+      bounds.radius < 0
+    )
+      throw new RangeError('Invalid layout bounds');
+    for (const guide of guides) {
+      if (
+        !Number.isFinite(guide.opacity) ||
+        guide.opacity < 0 ||
+        guide.opacity > 1 ||
+        guide.points.some((p) => ![p.x, p.y, p.z].every(Number.isFinite))
+      )
+        throw new RangeError('Invalid layout guide');
+    }
+    this.bounds = bounds;
+    this.guides = guides;
+    this.revision++;
+  }
+  prune() {
+    for (const uid of this.nodes.keys())
+      if (!this.graph.nodes.has(uid)) this.nodes.delete(uid);
+    for (const uid of this.edges.keys())
+      if (!this.graph.edges.has(uid)) this.edges.delete(uid);
+    this.revision++;
+  }
+}

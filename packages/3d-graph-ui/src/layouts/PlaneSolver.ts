@@ -1,0 +1,205 @@
+import createGraph, { Graph, Link } from 'ngraph.graph';
+import createLayout, { Layout } from 'ngraph.forcelayout';
+import type { EdgeData, Position } from '../types';
+
+/** Private 2D physics. The parent strategy/controller owns updates and stepping. */
+export default class PlaneSolver {
+  private graph: Graph = createGraph();
+  private layout: Layout<Graph>;
+  private links = new Map<number, Link>();
+  private additions = new Map<number, Position>();
+  private horizontalForces = new Map<number, { x: number; z: number }>();
+  private previous = new Map<number, { x: number; y: number }>();
+  awake = false;
+  private stableTicks = 0;
+  private dirty = false;
+  private disposed = false;
+
+  constructor(
+    readonly y: number,
+    private rootUid: number,
+    private radius: number,
+    private scale: number
+  ) {
+    this.layout = createLayout(this.graph, {
+      dimensions: 2,
+      timeStep: 1,
+      gravity: -50 * scale * scale * scale,
+      theta: 0.8,
+      springLength: 14 * scale,
+      springCoefficient: 0.15,
+      dragCoefficient: 0.9,
+    });
+    this.layout.simulator.addForce('center', () => {
+      this.graph.forEachNode((node) => {
+        const body = this.layout.getBody(node.id)!;
+        body.force.x -= 0.006 * body.pos.x;
+        body.force.y -= 0.006 * body.pos.y;
+        const pull = this.horizontalForces.get(Number(node.id));
+        if (pull) {
+          body.force.x += pull.x;
+          body.force.y += pull.z;
+        }
+      });
+    });
+  }
+  beginUpdate() {
+    this.graph.beginUpdate();
+  }
+  endUpdate() {
+    this.graph.endUpdate();
+    // Bodies exist only after ngraph's batched graph event has been delivered.
+    for (const [uid, seed] of this.additions) {
+      this.layout.setNodePosition(uid, seed.x, seed.z);
+      if (uid === this.rootUid) {
+        this.layout.pinNode(this.graph.getNode(uid)!, true);
+        this.layout.setNodePosition(uid, 0, 0);
+      }
+      this.constrain(uid);
+    }
+    this.additions.clear();
+    if (!this.graph.getNodesCount()) this.awake = false;
+  }
+  wake() {
+    this.awake = true;
+    this.stableTicks = 0;
+    this.dirty = true;
+  }
+  add(uid: number, seed?: Position, anchor?: number) {
+    if (this.graph.getNode(uid)) return;
+    // Stable UID jitter makes independent fixtures repeatable and avoids stacking
+    // new nodes at precisely the same position. Crossing anchors are not passed in.
+    const angle = (uid * 2.399963229728653) % (Math.PI * 2);
+    const near = anchor === undefined ? undefined : this.position(anchor);
+    const distance = Math.min(this.radius * 0.25, 5 * this.scale);
+    const start = seed ?? {
+      x: (near?.x ?? 0) + Math.cos(angle) * distance,
+      y: this.y,
+      z: (near?.z ?? 0) + Math.sin(angle) * distance,
+    };
+    this.graph.addNode(uid);
+    this.additions.set(uid, start);
+    this.wake();
+  }
+  remove(uid: number) {
+    if (!this.graph.getNode(uid)) return;
+    // Drop our fact index as well as ngraph's automatically removed links.
+    for (const link of Array.from(this.graph.getLinks(uid) ?? []))
+      this.removeEdge((link.data as EdgeData).id);
+    this.graph.removeNode(uid);
+    this.additions.delete(uid);
+    this.previous.delete(uid);
+    this.horizontalForces.delete(uid);
+    this.wake();
+  }
+  removeEdge(uid: number) {
+    const link = this.links.get(uid);
+    if (!link) return false;
+    this.graph.removeLink(link);
+    this.links.delete(uid);
+    this.wake();
+    return true;
+  }
+  upsertEdge(edge: Readonly<EdgeData>) {
+    const old = this.links.get(edge.id);
+    if (
+      old &&
+      old.fromId === edge.source &&
+      old.toId === edge.target &&
+      (old.data as EdgeData).type === edge.type
+    )
+      return false;
+    this.removeEdge(edge.id);
+    this.links.set(
+      edge.id,
+      this.graph.addLink(edge.source, edge.target, { ...edge })
+    );
+    this.wake();
+    return true;
+  }
+  position(uid: number): Position | undefined {
+    const seed = this.additions.get(uid);
+    if (seed) return { x: seed.x, y: this.y, z: seed.z };
+    if (!this.graph.getNode(uid)) return undefined;
+    const p = this.layout.getNodePosition(uid);
+    return { x: p.x, y: this.y, z: p.y };
+  }
+  private constrain(uid: number) {
+    const body = this.layout.getBody(uid)!;
+    if (body.isPinned) {
+      body.velocity.x = body.velocity.y = 0;
+      return;
+    }
+    const p = body.pos;
+    const distance = Math.hypot(p.x, p.y);
+    // Reserve physical extent inside the disk. Remove outward velocity instead
+    // of bouncing or allowing repeated projections to accumulate rim pressure.
+    if (distance >= this.radius && distance > 0) {
+      const nx = p.x / distance,
+        ny = p.y / distance;
+      this.layout.setNodePosition(uid, nx * this.radius, ny * this.radius);
+      const outward = body.velocity.x * nx + body.velocity.y * ny;
+      if (outward > 0) {
+        body.velocity.x -= outward * nx;
+        body.velocity.y -= outward * ny;
+      }
+    }
+  }
+  clearHorizontalForces() {
+    for (const force of this.horizontalForces.values()) force.x = force.z = 0;
+  }
+  addHorizontalForce(uid: number, x: number, z: number) {
+    let force = this.horizontalForces.get(uid);
+    if (!force) this.horizontalForces.set(uid, (force = { x: 0, z: 0 }));
+    force.x += x;
+    force.z += z;
+  }
+  step(coupled = false) {
+    if ((!this.awake && !coupled) || this.disposed) return false;
+    this.graph.forEachNode((node) => {
+      const uid = Number(node.id),
+        p = this.layout.getNodePosition(uid);
+      let old = this.previous.get(uid);
+      if (!old) this.previous.set(uid, (old = { x: 0, y: 0 }));
+      old.x = p.x;
+      old.y = p.y;
+    });
+    this.layout.step();
+    let maxMotion = 0;
+    this.graph.forEachNode((node) => {
+      const uid = Number(node.id);
+      this.constrain(uid);
+      const body = this.layout.getBody(uid)!,
+        old = this.previous.get(uid)!;
+      maxMotion = Math.max(
+        maxMotion,
+        Math.hypot(body.pos.x - old.x, body.pos.y - old.y),
+        Math.hypot(body.velocity.x, body.velocity.y)
+      );
+    });
+    this.stableTicks = maxMotion < 0.01 * this.scale ? this.stableTicks + 1 : 0;
+    this.awake = this.stableTicks < 30;
+    this.dirty = true;
+    return true;
+  }
+  writePositions(write: (uid: number, position: Position) => void) {
+    if (!this.dirty) return;
+    this.graph.forEachNode((node) =>
+      write(Number(node.id), this.position(Number(node.id))!)
+    );
+    this.dirty = false;
+  }
+  dispose() {
+    if (this.disposed) return;
+    this.disposed = true;
+    // Clear while the layout still listens, releasing its bodies and springs.
+    this.graph.clear();
+    this.layout.simulator.removeForce('center');
+    this.layout.dispose();
+    this.links.clear();
+    this.additions.clear();
+    this.previous.clear();
+    this.horizontalForces.clear();
+    this.awake = false;
+  }
+}

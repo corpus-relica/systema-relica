@@ -7,6 +7,7 @@ import { Logger, Injectable } from '@nestjs/common';
 import { Socket } from 'socket.io';
 import {
   EntityActions,
+  EntitiesMetadataMessageSchema,
   EntityBatchResolveMessage,
   EntityCategoryMessage,
   EntityCollectionCreateMessage,
@@ -28,6 +29,15 @@ export class EntityHandlers {
     private readonly submissionService: SubmissionService,
   ) {
     this.logger.log('EntityHandlers initialized');
+  }
+
+  async handleEntitiesMetadata(data: unknown) {
+    const { uids, visibleCollections } =
+      EntitiesMetadataMessageSchema.parse(data);
+    return this.gellishBaseService.getEntitiesMetadata(
+      uids,
+      visibleCollections,
+    );
   }
 
   @SubscribeMessage(EntityActions.BATCH_RESOLVE)

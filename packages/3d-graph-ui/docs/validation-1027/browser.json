@@ -1,0 +1,235 @@
+{
+  "scope": "Synthetic fixtures, real WebGL; 10-second single windows after initial loading, common render camera for fixed rows. Submission CPU is not GPU completion. Heap observations are unforced and are not comparable retained-heap measurements. Native idle rows measure final budget/unmounted behavior. Native 24-node rows include settled idle, focus-only camera motion, subsequent idle and a three-second layout-switch window (transition plus resumed physics, not isolated transition CPU).",
+  "results": {
+    "fixed-before-113": {
+      "fixed_render_camera": true,
+      "seconds": 10.0005,
+      "frames": 600,
+      "render_submit_cpu_median_ms": 1.699999988079071,
+      "render_submit_cpu_p95_ms": 3,
+      "rendered_frame_gap_median_ms": 16.69999998807907,
+      "rendered_frame_gap_p95_ms": 17.399999976158142,
+      "last_draw_calls": 230,
+      "state": "running",
+      "geometries": 230,
+      "textures": 1,
+      "mounted": 1,
+      "js_heap_used_bytes": 39269900,
+      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.0.0 Safari/537.36",
+      "viewport": [
+        1280,
+        720
+      ],
+      "dpr": 1
+    },
+    "fixed-after-113": {
+      "fixed_render_camera": true,
+      "seconds": 10.00119999998808,
+      "frames": 600,
+      "render_submit_cpu_median_ms": 2.300000011920929,
+      "render_submit_cpu_p95_ms": 5.199999988079071,
+      "rendered_frame_gap_median_ms": 16.69999998807907,
+      "rendered_frame_gap_p95_ms": 17.899999976158142,
+      "last_draw_calls": 266,
+      "state": "running",
+      "geometries": 266,
+      "textures": 1,
+      "mounted": 1,
+      "js_heap_used_bytes": 49381942,
+      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.0.0 Safari/537.36",
+      "viewport": [
+        1280,
+        720
+      ],
+      "dpr": 1
+    },
+    "fixed-before-1000": {
+      "fixed_render_camera": true,
+      "seconds": 10.018800000011922,
+      "frames": 571,
+      "render_submit_cpu_median_ms": 13.199999988079071,
+      "render_submit_cpu_p95_ms": 16.30000001192093,
+      "rendered_frame_gap_median_ms": 17.099999964237213,
+      "rendered_frame_gap_p95_ms": 21.100000023841858,
+      "last_draw_calls": 2003,
+      "state": "running",
+      "geometries": 2003,
+      "textures": 1,
+      "mounted": 1,
+      "js_heap_used_bytes": 336974201,
+      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.0.0 Safari/537.36",
+      "viewport": [
+        1280,
+        720
+      ],
+      "dpr": 1
+    },
+    "fixed-after-1000": {
+      "fixed_render_camera": true,
+      "seconds": 10.019100000023842,
+      "frames": 566,
+      "render_submit_cpu_median_ms": 13.800000011920929,
+      "render_submit_cpu_p95_ms": 15.699999988079071,
+      "rendered_frame_gap_median_ms": 17.600000023841858,
+      "rendered_frame_gap_p95_ms": 19.80000001192093,
+      "last_draw_calls": 2336,
+      "state": "running",
+      "geometries": 2336,
+      "textures": 1,
+      "mounted": 1,
+      "js_heap_used_bytes": 252956465,
+      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.0.0 Safari/537.36",
+      "viewport": [
+        1280,
+        720
+      ],
+      "dpr": 1
+    },
+    "fixed-planes-1000": {
+      "fixed_render_camera": true,
+      "seconds": 10.037,
+      "frames": 546,
+      "render_submit_cpu_median_ms": 14.300000011920929,
+      "render_submit_cpu_p95_ms": 16.69999998807907,
+      "rendered_frame_gap_median_ms": 18.100000023841858,
+      "rendered_frame_gap_p95_ms": 20.69999998807907,
+      "last_draw_calls": 2344,
+      "state": "running",
+      "geometries": 2344,
+      "textures": 1,
+      "mounted": 1,
+      "js_heap_used_bytes": 147327037,
+      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.0.0 Safari/537.36",
+      "viewport": [
+        1280,
+        720
+      ],
+      "dpr": 1
+    },
+    "browser-after-planes-113-idle": {
+      "seconds": 3.0012999999523164,
+      "frames": 0,
+      "render_submit_cpu_median_ms": null,
+      "render_submit_cpu_p95_ms": null,
+      "rendered_frame_gap_median_ms": null,
+      "rendered_frame_gap_p95_ms": null,
+      "last_draw_calls": null,
+      "state": "budget",
+      "geometries": 274,
+      "textures": 1,
+      "mounted": 1,
+      "js_heap_used_bytes": 46880818,
+      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.0.0 Safari/537.36",
+      "viewport": [
+        1280,
+        720
+      ],
+      "dpr": 1
+    },
+    "browser-unmounted-idle": {
+      "fixed_render_camera": false,
+      "seconds": 3.000400000035763,
+      "frames": 0,
+      "render_submit_cpu_median_ms": null,
+      "render_submit_cpu_p95_ms": null,
+      "rendered_frame_gap_median_ms": null,
+      "rendered_frame_gap_p95_ms": null,
+      "last_draw_calls": null,
+      "state": "idle",
+      "geometries": null,
+      "textures": null,
+      "mounted": 0,
+      "js_heap_used_bytes": 39768748,
+      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.0.0 Safari/537.36",
+      "viewport": [
+        1280,
+        720
+      ],
+      "dpr": 1
+    },
+    "browser-stable-24-idle": {
+      "fixed_render_camera": false,
+      "seconds": 3.000800000011921,
+      "frames": 0,
+      "render_submit_cpu_median_ms": null,
+      "render_submit_cpu_p95_ms": null,
+      "rendered_frame_gap_median_ms": null,
+      "rendered_frame_gap_p95_ms": null,
+      "last_draw_calls": null,
+      "state": "stable",
+      "geometries": 59,
+      "textures": 1,
+      "mounted": 1,
+      "js_heap_used_bytes": 28814928,
+      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.0.0 Safari/537.36",
+      "viewport": [
+        1280,
+        720
+      ],
+      "dpr": 1
+    },
+    "browser-camera-24": {
+      "fixed_render_camera": false,
+      "seconds": 3.000100000023842,
+      "frames": 54,
+      "render_submit_cpu_median_ms": 0.5,
+      "render_submit_cpu_p95_ms": 1.5,
+      "rendered_frame_gap_median_ms": 16.700000047683716,
+      "rendered_frame_gap_p95_ms": 17.599999964237213,
+      "last_draw_calls": 13,
+      "state": "stable",
+      "geometries": 59,
+      "textures": 1,
+      "mounted": 1,
+      "js_heap_used_bytes": 29566394,
+      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.0.0 Safari/537.36",
+      "viewport": [
+        1280,
+        720
+      ],
+      "dpr": 1
+    },
+    "browser-camera-24-idle": {
+      "fixed_render_camera": false,
+      "seconds": 3.000300000011921,
+      "frames": 0,
+      "render_submit_cpu_median_ms": null,
+      "render_submit_cpu_p95_ms": null,
+      "rendered_frame_gap_median_ms": null,
+      "rendered_frame_gap_p95_ms": null,
+      "last_draw_calls": null,
+      "state": "stable",
+      "geometries": 59,
+      "textures": 1,
+      "mounted": 1,
+      "js_heap_used_bytes": 30085434,
+      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.0.0 Safari/537.36",
+      "viewport": [
+        1280,
+        720
+      ],
+      "dpr": 1
+    },
+    "browser-transition-24": {
+      "fixed_render_camera": false,
+      "seconds": 3.000299999952316,
+      "frames": 165,
+      "render_submit_cpu_median_ms": 0.8999999761581421,
+      "render_submit_cpu_p95_ms": 1.7000000476837158,
+      "rendered_frame_gap_median_ms": 16.600000023841858,
+      "rendered_frame_gap_p95_ms": 17.5,
+      "last_draw_calls": 68,
+      "state": "running",
+      "geometries": 67,
+      "textures": 1,
+      "mounted": 1,
+      "js_heap_used_bytes": 32698020,
+      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.0.0 Safari/537.36",
+      "viewport": [
+        1280,
+        720
+      ],
+      "dpr": 1
+    }
+  }
+}

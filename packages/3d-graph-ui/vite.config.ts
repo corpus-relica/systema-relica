@@ -15,7 +15,7 @@ export default defineConfig({
       // Peer/host-provided libraries stay external — bundling three/mobx
       // duplicated them into every consumer (1.8 MB chunk pre-#909) and
       // risked split singletons (two MobX instances, two three instances).
-      external: ["react", "react-dom", "three", "mobx", "mobx-react"],
+      external: ["@relica/websocket-contracts", "react", "react-dom", "three", "mobx", "mobx-react"],
     },
   },
 });
