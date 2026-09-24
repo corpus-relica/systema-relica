@@ -399,7 +399,7 @@ describe('Envelope role playability methods — E2E (#850)', () => {
       methodName,
       params,
       [collectionUid],
-      null,
+      collectionUid,
       collectionUid,
     );
     return resolved.raw ?? resolved;

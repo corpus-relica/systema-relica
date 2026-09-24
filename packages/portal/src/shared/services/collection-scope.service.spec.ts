@@ -1,5 +1,8 @@
 import { ForbiddenException } from "@nestjs/common";
-import { CollectionScopeService } from "./collection-scope.service";
+import {
+  CollectionScopeService,
+  toDeleteScope,
+} from "./collection-scope.service";
 
 describe("CollectionScopeService", () => {
   let service: CollectionScopeService;
@@ -235,6 +238,47 @@ describe("CollectionScopeService", () => {
       await expect(svc.resolveForJwt("jwt")).rejects.toThrow(
         ForbiddenException,
       );
+    });
+  });
+});
+
+describe("toDeleteScope (#1045)", () => {
+  it("makes only the default collection writable", () => {
+    expect(
+      toDeleteScope({
+        visibleCollections: [11, 22, 33],
+        defaultCollectionId: 11,
+        isAdmin: false,
+      }),
+    ).toEqual({
+      visibleCollections: [11, 22, 33],
+      writableCollections: [11],
+      isAdmin: false,
+    });
+  });
+
+  it("gives no writable collection without a default", () => {
+    expect(
+      toDeleteScope({ visibleCollections: [22], defaultCollectionId: null })
+        .writableCollections,
+    ).toEqual([]);
+  });
+
+  it("treats only an explicit true as admin", () => {
+    expect(toDeleteScope({ isAdmin: true }).isAdmin).toBe(true);
+    expect(toDeleteScope({ isAdmin: undefined }).isAdmin).toBe(false);
+    expect(toDeleteScope({ isAdmin: "true" as any }).isAdmin).toBe(false);
+  });
+
+  it("normalizes collection UIDs to numbers", () => {
+    expect(
+      toDeleteScope({
+        visibleCollections: ["11" as any, 22],
+        defaultCollectionId: "11" as any,
+      }),
+    ).toMatchObject({
+      visibleCollections: [11, 22],
+      writableCollections: [11],
     });
   });
 });

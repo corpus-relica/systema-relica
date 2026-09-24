@@ -1,0 +1,44 @@
+import { ArchivistSocketClient } from "../ArchivistSocketClient";
+import {
+  ConceptActions,
+  DeleteScope,
+  FactActions,
+  MethodActions,
+} from "@relica/websocket-contracts";
+
+// #1045: every delete forwards the caller's DeleteScope to Archivist.
+describe("Archivist delete client", () => {
+  const client = Object.create(
+    ArchivistSocketClient.prototype
+  ) as ArchivistSocketClient;
+  const send = jest.fn();
+  const deleteScope: DeleteScope = {
+    visibleCollections: [500, 600],
+    writableCollections: [500],
+    isAdmin: false,
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    (client as any).sendRequestMessage = send;
+  });
+
+  it("forwards the scope on every delete action", async () => {
+    await client.deleteFact(1, deleteScope);
+    await client.deleteEntity(2, deleteScope);
+    await client.deleteEntities([3, 4], deleteScope);
+    await client.unrelateByTriple(5, 5935, 6, deleteScope);
+    await client.removeMethodDefinition(7, deleteScope);
+
+    expect(send.mock.calls).toEqual([
+      [FactActions.DELETE, { fact_uid: 1, deleteScope }],
+      [ConceptActions.DELETE, { uid: 2, deleteScope }],
+      [ConceptActions.DELETE_BATCH, { uids: [3, 4], deleteScope }],
+      [
+        FactActions.UNRELATE_BY_TRIPLE,
+        { lh_object_uid: 5, rel_type_uid: 5935, rh_object_uid: 6, deleteScope },
+      ],
+      [MethodActions.REMOVE_DEFINITION, { methodEntityUid: 7, deleteScope }],
+    ]);
+  });
+});

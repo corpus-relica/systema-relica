@@ -2,7 +2,12 @@ import { Injectable } from '@nestjs/common';
 import { Socket, Server } from 'socket.io';
 import { ConceptService } from '../../concept/concept.service';
 import { ConceptMessage, WsResponse } from '../types/websocket.types';
-import { ConceptEvents } from '@relica/websocket-contracts';
+import {
+  ConceptBatchDeleteMessage,
+  ConceptDeleteMessage,
+  ConceptEvents,
+} from '@relica/websocket-contracts';
+import { requireDeleteScope } from '../../fact/delete-access';
 
 @Injectable()
 export class ConceptHandlers {
@@ -71,60 +76,54 @@ export class ConceptHandlers {
     }
   }
 
+  // Delete handlers let errors propagate: the gateway's handleMessage turns a
+  // throw into a failed response. Catching here would report a refused or
+  // failed delete to Portal as a success (#1045).
   async handleConceptDelete(
-    data: ConceptMessage,
+    data: ConceptDeleteMessage,
     client: Socket,
   ): Promise<WsResponse> {
-    try {
-      const result = await this.conceptService.deleteEntity(data.uid);
+    const result = await this.conceptService.deleteEntity(
+      data.uid,
+      requireDeleteScope(data),
+    );
 
-      // Broadcast entity deletion event to all connected clients (other services)
-      if (this.server) {
-        this.server.emit(ConceptEvents.DELETED, {
-          uid: data.uid,
-          deletedEntity: result,
-          timestamp: Date.now(),
-        });
-      }
-
-      return {
-        event: 'concept:deleted',
-        data: { uid: data.uid, success: true },
-      };
-    } catch (error) {
-      return {
-        event: 'concept:error',
-        data: { message: error.message },
-      };
+    // Broadcast entity deletion event to all connected clients (other services)
+    if (this.server) {
+      this.server.emit(ConceptEvents.DELETED, {
+        uid: data.uid,
+        deletedEntity: result,
+        timestamp: Date.now(),
+      });
     }
+
+    return {
+      event: 'concept:deleted',
+      data: { uid: data.uid, success: true },
+    };
   }
 
-  async handleConceptsDelete(data: any, client: Socket): Promise<WsResponse> {
-    try {
-      const results = await Promise.all(
-        data.uids.map(async (uid: number) => {
-          return await this.conceptService.deleteEntity(uid);
-        }),
-      );
+  async handleConceptsDelete(
+    data: ConceptBatchDeleteMessage,
+    client: Socket,
+  ): Promise<WsResponse> {
+    const results = await this.conceptService.deleteEntities(
+      data.uids,
+      requireDeleteScope(data),
+    );
 
-      // Broadcast entity deletion event to all connected clients (other services)
-      if (this.server) {
-        this.server.emit(ConceptEvents.DELETED, {
-          uids: data.uids,
-          deletedEntities: results,
-          timestamp: Date.now(),
-        });
-      }
-
-      return {
-        event: 'concepts:deleted',
-        data: { uids: data.uids, success: true },
-      };
-    } catch (error) {
-      return {
-        event: 'concept:error',
-        data: { message: error.message },
-      };
+    // Broadcast entity deletion event to all connected clients (other services)
+    if (this.server) {
+      this.server.emit(ConceptEvents.DELETED, {
+        uids: data.uids,
+        deletedEntities: results,
+        timestamp: Date.now(),
+      });
     }
+
+    return {
+      event: 'concepts:deleted',
+      data: { uids: data.uids, success: true },
+    };
   }
 }

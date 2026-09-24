@@ -25,6 +25,8 @@ import {
 } from '../graph/queries.pg';
 import { GellishBaseService } from '../gellish-base/gellish-base.service';
 import { CacheService } from '../cache/cache.service';
+import { DeleteScope } from '@relica/websocket-contracts';
+import { classifyDeleteAccess, DeleteDeniedError } from './delete-access';
 import { ValidationService } from '../validation/validation.service';
 
 export interface ExportFilterCriteria {
@@ -681,7 +683,13 @@ export class FactService {
     }
   }
 
-  deleteFact = async (uid) => {
+  /**
+   * Delete one fact. `scope` is the caller's delete authority (#1045); `null`
+   * only for internal callers not acting for a user. A fact in a collection
+   * the caller can't see answers exactly like a missing fact (`false`); a
+   * visible but unwritable one throws DeleteDeniedError.
+   */
+  deleteFact = async (uid, scope: DeleteScope | null) => {
     const client = await this.graphService.getClient();
 
     try {
@@ -695,6 +703,16 @@ export class FactService {
         await client.query('ROLLBACK');
         this.logger.warn(`Fact ${uid} not found for deletion`);
         return false;
+      }
+
+      const access = classifyDeleteAccess(fact.collection_uid, scope);
+      if (access === 'unseen') {
+        await client.query('ROLLBACK');
+        this.logger.warn(`Fact ${uid} not found for deletion`);
+        return false;
+      }
+      if (access === 'forbidden') {
+        throw new DeleteDeniedError(); // catch below rolls back
       }
 
       const { fact_uid, lh_object_uid, rh_object_uid } = fact;
@@ -732,18 +750,39 @@ export class FactService {
       return { result: 'success', uid: uid, deletedFact: fact };
     } catch (error) {
       await client.query('ROLLBACK');
-      this.logger.error(`Error deleting fact ${uid}:`, error);
+      if (error instanceof DeleteDeniedError) {
+        this.logger.warn(`Delete of fact ${uid} denied by caller scope`);
+      } else {
+        this.logger.error(`Error deleting fact ${uid}:`, error);
+      }
       throw error;
     } finally {
       client.release();
     }
   };
 
-  deleteFacts = async (uids) => {
+  /**
+   * Delete several facts. With a scope, every fact is checked before any is
+   * deleted: one visible-but-unwritable fact denies the whole batch, while an
+   * unseen one is skipped exactly like a missing one (`false`).
+   */
+  deleteFacts = async (uids, scope: DeleteScope | null) => {
+    if (scope !== null) {
+      const facts = await Promise.all(
+        uids.map((uid) => this.gellishBaseService._getFactInternal(uid)),
+      );
+      const denied = facts.some(
+        (fact) =>
+          fact &&
+          classifyDeleteAccess(fact.collection_uid, scope) === 'forbidden',
+      );
+      if (denied) throw new DeleteDeniedError();
+    }
+
     const results = await Promise.all(
       uids.map(async (uid) => {
         try {
-          return await this.deleteFact(uid);
+          return await this.deleteFact(uid, scope);
         } catch (error) {
           this.logger.error(`Error deleting fact ${uid}:`, error.message);
           return false;
@@ -1715,14 +1754,20 @@ export class FactService {
     lh_object_uid: number,
     rel_type_uid: number,
     rh_object_uid: number,
+    scope: DeleteScope | null,
   ): Promise<{ success: boolean; fact_uid?: number; message: string }> {
-    // Find the fact by triple
+    // Find the fact by triple. With a scope, only facts the caller can see
+    // are candidates, so a hidden duplicate can't shadow a visible one.
     const query = `
       SELECT fact_uid
       FROM facts
       WHERE lh_object_uid = $1
         AND rel_type_uid = $2
         AND rh_object_uid = $3
+        AND ($4::bigint[] IS NULL
+             OR collection_uid = ANY($4)
+             OR collection_uid IS NULL
+             OR collection_uid = 0)
       LIMIT 1
     `;
 
@@ -1730,19 +1775,25 @@ export class FactService {
       lh_object_uid,
       rel_type_uid,
       rh_object_uid,
+      scope === null ? null : scope.visibleCollections,
     ]);
 
+    const notFound = {
+      success: false,
+      message: `No fact found with triple (${lh_object_uid}, ${rel_type_uid}, ${rh_object_uid})`,
+    };
+
     if (!result || result.length === 0) {
-      return {
-        success: false,
-        message: `No fact found with triple (${lh_object_uid}, ${rel_type_uid}, ${rh_object_uid})`,
-      };
+      return notFound;
     }
 
     const fact_uid = result[0].fact_uid;
 
-    // Delete the fact
-    await this.deleteFact(fact_uid);
+    // Delete the fact; `false` means it vanished or is unseen
+    const deleted = await this.deleteFact(fact_uid, scope);
+    if (!deleted) {
+      return notFound;
+    }
 
     return {
       success: true,

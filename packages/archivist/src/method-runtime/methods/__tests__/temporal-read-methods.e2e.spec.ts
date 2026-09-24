@@ -295,6 +295,7 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
         'addInvolvement',
         { objectUid: poUid, involvementRelUid: PERFORMER_REL },
         [collectionUid],
+        collectionUid,
       );
       const addRaw = unwrap(addRes);
       createdFactUids.push(...addRaw.createdFacts);
@@ -305,6 +306,7 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
         'getInvolvements',
         { involvementRelUid: PERFORMER_REL },
         [collectionUid],
+        collectionUid,
       );
       const occReadRaw = unwrap(occReadRes);
       expect(occReadRaw.returnMap?.results).toContain(poUid);
@@ -315,6 +317,7 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
         'getOccurrencesFor',
         { involvementRelUid: PERFORMER_REL },
         [collectionUid],
+        collectionUid,
       );
       const poReadRaw = unwrap(poReadRes);
       expect(poReadRaw.returnMap?.results).toContain(occUid);
@@ -336,6 +339,7 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
         'enterState',
         { stateKindUid },
         [collectionUid],
+        collectionUid,
       );
       const enterRaw = unwrap(enterRes);
       const stateUid = Number(enterRaw.returnMap?.state);
@@ -348,6 +352,7 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
         'getStates',
         {},
         [collectionUid],
+        collectionUid,
       );
       const statesRaw = unwrap(statesRes);
       expect(statesRaw.returnMap?.results).toContain(stateUid);
@@ -358,6 +363,7 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
         'getStateOccupant',
         {},
         [collectionUid],
+        collectionUid,
       );
       const occupantRaw = unwrap(occupantRes);
       expect(occupantRaw.returnMap?.results).toContain(poUid);
@@ -381,6 +387,7 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
         'enterState',
         { stateKindUid },
         [collectionUid],
+        collectionUid,
       );
       const fromStateUid = Number(unwrap(fromRes).returnMap?.state);
       createdEntityUids.push(fromStateUid);
@@ -394,6 +401,7 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
         'transitionState',
         { toStateUid, viaOccurrenceUid: occUid },
         [collectionUid],
+        collectionUid,
       );
       createdFactUids.push(...unwrap(transRes).createdFacts);
 
@@ -403,6 +411,7 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
         'getTransitionSuccessors',
         {},
         [collectionUid],
+        collectionUid,
       );
       expect(unwrap(succRes).returnMap?.results).toContain(toStateUid);
 
@@ -412,6 +421,7 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
         'getTransitionPredecessors',
         {},
         [collectionUid],
+        collectionUid,
       );
       expect(unwrap(predRes).returnMap?.results).toContain(fromStateUid);
     }, 15000);
@@ -442,6 +452,7 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
         'relateCause',
         { causeUid: causeOccUid },
         [collectionUid],
+        collectionUid,
       );
       createdFactUids.push(...unwrap(linkRes).createdFacts);
 
@@ -451,6 +462,7 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
         'getCauses',
         {},
         [collectionUid],
+        collectionUid,
       );
       expect(unwrap(causesRes).returnMap?.results).toContain(causeOccUid);
 
@@ -460,6 +472,7 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
         'getEffects',
         {},
         [collectionUid],
+        collectionUid,
       );
       expect(unwrap(effectsRes).returnMap?.results).toContain(effectOccUid);
     }, 15000);
@@ -487,6 +500,7 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
         'setOccurrencePeriod',
         { beginMs, endMs },
         [collectionUid],
+        collectionUid,
       );
       const periodRaw = unwrap(periodRes);
       createdFactUids.push(...periodRaw.createdFacts);
@@ -539,6 +553,7 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
         'setOccurrencePoint',
         { atMs },
         [collectionUid],
+        collectionUid,
       );
       const pointRaw = unwrap(pointRes);
       createdFactUids.push(...pointRaw.createdFacts);
@@ -575,6 +590,7 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
         'setOccurrencePeriod',
         { beginMs: Date.now(), endMs: Date.now() + 1000 },
         [collectionUid],
+        collectionUid,
       );
       createdFactUids.push(...unwrap(periodRes).createdFacts);
       createdEntityUids.push(Number(unwrap(periodRes).returnMap?.period));

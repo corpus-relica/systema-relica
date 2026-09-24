@@ -43,6 +43,8 @@ import {
   UnloadSubtypesConeRequestSchema,
   ValidateQueryRequestSchema,
   MethodActions,
+  DELETE_DENIED_MESSAGE,
+  DeleteScope,
 } from "@relica/websocket-contracts";
 import {
   BaseGateway,
@@ -52,7 +54,10 @@ import { Server, Socket } from "socket.io";
 import { ApertureWebSocketClientService } from "../shared/services/aperture-websocket-client.service";
 import { NousWebSocketClientService } from "../shared/services/nous-websocket-client.service";
 import { PrismWebSocketClientService } from "../shared/services/prism-websocket-client.service";
-import { CollectionScopeService } from "../shared/services/collection-scope.service";
+import {
+  CollectionScopeService,
+  toDeleteScope,
+} from "../shared/services/collection-scope.service";
 import { ShutterRestClientService } from "../shared/services/shutter-rest-client.service";
 
 interface ConnectedClient {
@@ -69,6 +74,8 @@ interface ConnectedClient {
    * the two identity paths never drift; null/undefined = no mapping.
    */
   personUid?: number | null;
+  /** From the validated JWT's admin claim; gates deletes (#1045). */
+  isAdmin?: boolean;
   /**
    * The session's enriched access token, retained so Portal can forward it to
    * NOUS and have NOUS act on-behalf-of this user rather than as a shared
@@ -223,6 +230,34 @@ export class PortalGateway extends BaseGateway {
     return visibleCollections;
   }
 
+  /**
+   * Delete authority for this socket (#1045): authenticated, not a guest,
+   * scope taken from the session and never from the payload.
+   */
+  private requireDeleteScope(client: Socket): DeleteScope {
+    const clientData = this.requireAuth(client);
+    if (clientData.isGuest) {
+      throw WebSocketErrors.forbidden("Guest sessions cannot delete");
+    }
+    return toDeleteScope({
+      visibleCollections: this.requireVisibleCollections(clientData),
+      defaultCollectionId: clientData.defaultCollectionId,
+      isAdmin: clientData.isAdmin,
+    });
+  }
+
+  /** Surface Archivist's opaque delete denial as a forbidden error. */
+  private async forwardDelete<T>(call: () => Promise<T>): Promise<T> {
+    try {
+      return await call();
+    } catch (error) {
+      if (error instanceof Error && error.message === DELETE_DENIED_MESSAGE) {
+        throw WebSocketErrors.forbidden(DELETE_DENIED_MESSAGE);
+      }
+      throw error;
+    }
+  }
+
   private enforceWriteCollectionAccess(
     fact: any,
     clientData: ConnectedClient,
@@ -365,6 +400,7 @@ export class PortalGateway extends BaseGateway {
           visibleCollections,
           defaultCollectionId,
           personUid,
+          isAdmin: !isGuestSession && authResult.user?.admin === true,
           jwt: isGuestSession ? undefined : forwardableJwt,
         });
 
@@ -821,6 +857,9 @@ export class PortalGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
+        // Authenticate before looking at the payload
+        const deleteScope = this.requireDeleteScope(client);
+
         // Validate payload
         const validation = DeleteEntityRequestSchema.safeParse(payload);
         if (!validation.success) {
@@ -831,8 +870,10 @@ export class PortalGateway extends BaseGateway {
 
         const uid = payload.uid;
 
-        // Call Archivist service to delete entity
-        const result = await this.archivistClient.deleteEntity(Number(uid));
+        // Archivist enforces the scope against every fact the delete removes
+        const result = await this.forwardDelete(() =>
+          this.archivistClient.deleteEntity(Number(uid), deleteScope),
+        );
 
         if (!result) {
           throw new Error(
@@ -854,6 +895,9 @@ export class PortalGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
+        // Authenticate before looking at the payload
+        const deleteScope = this.requireDeleteScope(client);
+
         // Validate payload
         const validation = DeleteFactRequestSchema.safeParse(payload);
         if (!validation.success) {
@@ -864,8 +908,10 @@ export class PortalGateway extends BaseGateway {
 
         const factUid = payload.uid;
 
-        // Call Archivist service to delete fact
-        const result = await this.archivistClient.deleteFact(Number(factUid));
+        // Archivist enforces the scope against the fact's stored collection
+        const result = await this.forwardDelete(() =>
+          this.archivistClient.deleteFact(Number(factUid), deleteScope),
+        );
 
         if (!result) {
           throw new Error(
@@ -2461,6 +2507,7 @@ export class PortalGateway extends BaseGateway {
           visibleCollections,
           clientData.defaultCollectionId,
           payload.collectionUid,
+          clientData.isAdmin === true,
         );
       },
       message,
@@ -2580,17 +2627,15 @@ export class PortalGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        const clientData = this.requireAuth(client);
-        if (clientData.isGuest) {
-          throw WebSocketErrors.forbidden(
-            "Guest sessions cannot remove method definitions",
-          );
-        }
+        const deleteScope = this.requireDeleteScope(client);
         this.logger.debug(
           `Portal routing METHOD_REMOVE_DEFINITION to Archivist: ${payload.methodEntityUid}`,
         );
-        return this.archivistClient.removeMethodDefinition(
-          payload.methodEntityUid,
+        return this.forwardDelete(() =>
+          this.archivistClient.removeMethodDefinition(
+            payload.methodEntityUid,
+            deleteScope,
+          ),
         );
       },
       message,

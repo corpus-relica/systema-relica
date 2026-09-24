@@ -26,7 +26,11 @@ import { ArchivistSocketClient } from "@relica/websocket-clients";
 import { FactsService } from "./facts.service";
 import { User } from "../shared/decorators/user.decorator";
 import { CollectionScopeInterceptor } from "../shared/interceptors/collection-scope.interceptor";
-import { CollectionScopeService } from "../shared/services/collection-scope.service";
+import {
+  CollectionScopeService,
+  rethrowDeleteDenial,
+  toDeleteScope,
+} from "../shared/services/collection-scope.service";
 import { AuthenticatedRequest } from "../shared/middleware/auth.middleware";
 
 @ApiTags("Facts")
@@ -1073,15 +1077,20 @@ export class FactsController {
         );
       }
 
-      const result = await this.archivistClient.unrelateByTriple(
-        lh_object_uid,
-        rel_type_uid,
-        rh_object_uid,
-      );
+      // Not-found (including a fact the caller can't see) stays a 200 with
+      // success:false; a denial becomes a 403 with the generic message.
+      const result = await this.archivistClient
+        .unrelateByTriple(
+          lh_object_uid,
+          rel_type_uid,
+          rh_object_uid,
+          toDeleteScope(user ?? {}),
+        )
+        .catch(rethrowDeleteDenial);
 
       return result;
     } catch (error) {
-      if (error instanceof BadRequestException) {
+      if (error instanceof HttpException) {
         throw error;
       }
       return {

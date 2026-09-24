@@ -657,6 +657,7 @@ describe('Tort evidentiary methods — E2E (#979)', () => {
       methodName,
       params,
       [collectionUid],
+      collectionUid,
     );
     const raw = unwrap(result);
     if (Array.isArray(raw?.createdFacts)) {

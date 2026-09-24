@@ -10,6 +10,7 @@ import {
   QueryResultItem,
 } from '../method-runtime.types';
 import { parseMethodDSL } from './method-dsl-parser';
+import { DeleteScope } from '@relica/websocket-contracts';
 import {
   ASSERT_VALIDATORS,
   type AssertVerdict,
@@ -74,6 +75,20 @@ interface ResolvedRef {
  *      - For_each steps: flush, zip collections, iterate body per item
  *   4. Return created and deleted fact UIDs
  */
+
+/**
+ * The invoking user's delete scope (#1045): `delete:` and `deprecate:` steps
+ * may remove only what the user could delete directly (own default
+ * collection, or any visible collection for admins; never an unseen one).
+ */
+function deleteScopeOf(ctx: MethodContext): DeleteScope {
+  return {
+    visibleCollections: ctx.visibleCollections,
+    writableCollections:
+      ctx.defaultCollectionId != null ? [Number(ctx.defaultCollectionId)] : [],
+    isAdmin: ctx.isAdmin === true,
+  };
+}
 @Injectable()
 export class MethodInterpreterService {
   private readonly logger = new Logger(MethodInterpreterService.name);
@@ -257,7 +272,10 @@ export class MethodInterpreterService {
           );
         }
 
-        const deleteResult = await ctx.factService.deleteFact(factUid);
+        const deleteResult = await ctx.factService.deleteFact(
+          factUid,
+          deleteScopeOf(ctx),
+        );
         if (deleteResult === false) {
           throw new Error(
             `Fact ${factUid} not found for deprecation (ref: ${step.factRef})`,
@@ -339,7 +357,10 @@ export class MethodInterpreterService {
           );
         }
 
-        const deleteResult = await ctx.conceptService.deleteEntity(entityUid);
+        const deleteResult = await ctx.conceptService.deleteEntity(
+          entityUid,
+          deleteScopeOf(ctx),
+        );
         if (!deleteResult || deleteResult.result !== 'success') {
           throw new Error(
             `Entity ${entityUid} could not be deleted (ref: ${step.entityRef})`,

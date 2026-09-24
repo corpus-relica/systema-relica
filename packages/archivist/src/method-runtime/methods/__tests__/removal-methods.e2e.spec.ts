@@ -105,7 +105,7 @@ describe('Removal methods — E2E', () => {
     entityUid,
     kindUid,
     visibleCollections: [collectionUid],
-    defaultCollectionId: null,
+    defaultCollectionId: collectionUid,
     collectionUid,
     params,
   });

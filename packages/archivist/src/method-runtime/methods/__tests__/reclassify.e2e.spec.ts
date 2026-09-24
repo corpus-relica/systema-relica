@@ -431,7 +431,7 @@ describe('reclassify(newKindUid) — E2E (#868)', () => {
       methodName,
       params,
       [collectionUid],
-      null,
+      collectionUid,
       collectionUid,
     );
     return resolved.raw ?? resolved;

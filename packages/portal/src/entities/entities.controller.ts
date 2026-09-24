@@ -15,6 +15,7 @@ import {
   Param,
   ParseIntPipe,
   BadRequestException,
+  HttpException,
   UseInterceptors,
 } from "@nestjs/common";
 import {
@@ -28,6 +29,10 @@ import {
 import { EntitiesService } from "./entities.service";
 import { User } from "../shared/decorators/user.decorator";
 import { CollectionScopeInterceptor } from "../shared/interceptors/collection-scope.interceptor";
+import {
+  rethrowDeleteDenial,
+  toDeleteScope,
+} from "../shared/services/collection-scope.service";
 import { AuthenticatedRequest } from "../shared/middleware/auth.middleware";
 import {
   ENTITY_TYPE_ENDPOINT,
@@ -355,7 +360,9 @@ export class EntitiesController {
         throw new BadRequestException("All UIDs must be valid numbers");
       }
 
-      const result = await this.entitiesService.deleteEntities(body.uids);
+      const result = await this.entitiesService
+        .deleteEntities(body.uids, toDeleteScope(user ?? {}))
+        .catch(rethrowDeleteDenial);
 
       return {
         success: true,
@@ -363,7 +370,7 @@ export class EntitiesController {
         result,
       };
     } catch (error) {
-      if (error instanceof BadRequestException) {
+      if (error instanceof HttpException) {
         throw error;
       }
       return {

@@ -806,7 +806,10 @@ deprecate: $factUid
 
       const result = await interpreter.execute(definition, mockCtx);
 
-      expect(mockCtx.factService.deleteFact).toHaveBeenCalledWith(9001);
+      expect(mockCtx.factService.deleteFact).toHaveBeenCalledWith(
+        9001,
+        expect.anything(),
+      );
       expect(result.deletedFacts).toEqual([9001]);
       expect(result.createdFacts).toEqual([]);
     });
@@ -835,7 +838,10 @@ deprecate: $myFactId
 
       await interpreter.execute(definition, mockCtx);
 
-      expect(mockCtx.factService.deleteFact).toHaveBeenCalledWith(42);
+      expect(mockCtx.factService.deleteFact).toHaveBeenCalledWith(
+        42,
+        expect.anything(),
+      );
     });
 
     it('should throw when factRef param is not a number', async () => {
@@ -873,8 +879,14 @@ deprecate: $fact2
       const result = await interpreter.execute(definition, mockCtx);
 
       expect(mockCtx.factService.deleteFact).toHaveBeenCalledTimes(2);
-      expect(mockCtx.factService.deleteFact).toHaveBeenCalledWith(9001);
-      expect(mockCtx.factService.deleteFact).toHaveBeenCalledWith(9002);
+      expect(mockCtx.factService.deleteFact).toHaveBeenCalledWith(
+        9001,
+        expect.anything(),
+      );
+      expect(mockCtx.factService.deleteFact).toHaveBeenCalledWith(
+        9002,
+        expect.anything(),
+      );
       expect(result.deletedFacts).toEqual([9001, 9002]);
     });
 
@@ -931,6 +943,69 @@ $ref > 1727 > $kindRef
     });
   });
 
+  // #1045: destructive steps may remove only what the invoking user could
+  // delete directly. The scope comes from the invocation context.
+  describe('delete scope for deprecate:/delete: steps', () => {
+    it('passes the invoking user’s scope: own default collection writable', async () => {
+      mockCtx.visibleCollections = [11, 22];
+      mockCtx.defaultCollectionId = 11;
+      mockCtx.params = { factUid: 9001, targetEntity: 100099 };
+
+      await interpreter.execute(
+        'deprecate: $factUid\ndelete: $targetEntity',
+        mockCtx,
+      );
+
+      const scope = {
+        visibleCollections: [11, 22],
+        writableCollections: [11],
+        isAdmin: false,
+      };
+      expect(mockCtx.factService.deleteFact).toHaveBeenCalledWith(9001, scope);
+      expect(mockCtx.conceptService.deleteEntity).toHaveBeenCalledWith(
+        100099,
+        scope,
+      );
+    });
+
+    it('carries the admin flag', async () => {
+      mockCtx.visibleCollections = [11];
+      mockCtx.defaultCollectionId = 11;
+      mockCtx.isAdmin = true;
+      mockCtx.params = { factUid: 9001 };
+
+      await interpreter.execute('deprecate: $factUid', mockCtx);
+
+      expect(mockCtx.factService.deleteFact).toHaveBeenCalledWith(
+        9001,
+        expect.objectContaining({ isAdmin: true }),
+      );
+    });
+
+    it('never runs unscoped: no default collection means nothing writable', async () => {
+      mockCtx.params = { factUid: 9001 };
+
+      await interpreter.execute('deprecate: $factUid', mockCtx);
+
+      expect(mockCtx.factService.deleteFact).toHaveBeenCalledWith(9001, {
+        visibleCollections: [999],
+        writableCollections: [],
+        isAdmin: false,
+      });
+    });
+
+    it('aborts the method on a denial', async () => {
+      (mockCtx.factService.deleteFact as jest.Mock).mockRejectedValueOnce(
+        new Error('Delete denied: your privileges do not permit this deletion'),
+      );
+      mockCtx.params = { factUid: 9001 };
+
+      await expect(
+        interpreter.execute('deprecate: $factUid', mockCtx),
+      ).rejects.toThrow('Delete denied');
+    });
+  });
+
   describe('delete steps', () => {
     it('should call conceptService.deleteEntity and populate deletedFacts', async () => {
       const definition = `
@@ -941,7 +1016,10 @@ delete: $targetEntity
 
       const result = await interpreter.execute(definition, mockCtx);
 
-      expect(mockCtx.conceptService.deleteEntity).toHaveBeenCalledWith(100099);
+      expect(mockCtx.conceptService.deleteEntity).toHaveBeenCalledWith(
+        100099,
+        expect.anything(),
+      );
       expect(result.deletedFacts).toEqual([5001, 5002]);
       expect(result.createdFacts).toEqual([]);
     });
@@ -985,7 +1063,10 @@ delete: $myEntity
 
       await interpreter.execute(definition, mockCtx);
 
-      expect(mockCtx.conceptService.deleteEntity).toHaveBeenCalledWith(42);
+      expect(mockCtx.conceptService.deleteEntity).toHaveBeenCalledWith(
+        42,
+        expect.anything(),
+      );
     });
 
     it('should throw when entityRef param is not a number', async () => {
@@ -1023,8 +1104,14 @@ delete: $entity2
       const result = await interpreter.execute(definition, mockCtx);
 
       expect(mockCtx.conceptService.deleteEntity).toHaveBeenCalledTimes(2);
-      expect(mockCtx.conceptService.deleteEntity).toHaveBeenCalledWith(100);
-      expect(mockCtx.conceptService.deleteEntity).toHaveBeenCalledWith(200);
+      expect(mockCtx.conceptService.deleteEntity).toHaveBeenCalledWith(
+        100,
+        expect.anything(),
+      );
+      expect(mockCtx.conceptService.deleteEntity).toHaveBeenCalledWith(
+        200,
+        expect.anything(),
+      );
       // Each delete returns 2 facts (from mock), so 4 total
       expect(result.deletedFacts).toHaveLength(4);
     });
@@ -1090,7 +1177,10 @@ delete: $entityUid
 
       await interpreter.execute(definition, mockCtx);
 
-      expect(mockCtx.conceptService.deleteEntity).toHaveBeenCalledWith(100001);
+      expect(mockCtx.conceptService.deleteEntity).toHaveBeenCalledWith(
+        100001,
+        expect.anything(),
+      );
     });
 
     it('should handle deleteEntity returning empty deletedFacts array', async () => {
@@ -1786,7 +1876,10 @@ $ref > 1225 > $missing
       expect(result.guardSkipped).toBeUndefined();
       expect(result.deletedFacts).toEqual([77777]);
       expect(mockCtx.factService.deleteFact).toHaveBeenCalledTimes(1);
-      expect(mockCtx.factService.deleteFact).toHaveBeenCalledWith(77777);
+      expect(mockCtx.factService.deleteFact).toHaveBeenCalledWith(
+        77777,
+        expect.anything(),
+      );
     });
 
     it('runs two sequential if blocks independently — both pass', async () => {
@@ -2060,9 +2153,18 @@ $ref > 1225 > $missing
 
       // Should have deprecated 3 facts using the factUid scalars
       expect(mockCtx.factService.deleteFact).toHaveBeenCalledTimes(3);
-      expect(mockCtx.factService.deleteFact).toHaveBeenCalledWith(7001);
-      expect(mockCtx.factService.deleteFact).toHaveBeenCalledWith(7002);
-      expect(mockCtx.factService.deleteFact).toHaveBeenCalledWith(7003);
+      expect(mockCtx.factService.deleteFact).toHaveBeenCalledWith(
+        7001,
+        expect.anything(),
+      );
+      expect(mockCtx.factService.deleteFact).toHaveBeenCalledWith(
+        7002,
+        expect.anything(),
+      );
+      expect(mockCtx.factService.deleteFact).toHaveBeenCalledWith(
+        7003,
+        expect.anything(),
+      );
       expect(result.deletedFacts).toEqual([7001, 7002, 7003]);
     });
 
@@ -2142,8 +2244,14 @@ $ref > 1225 > $missing
       const result = await interpreter.execute(definition, mockCtx);
 
       expect(mockCtx.factService.deleteFact).toHaveBeenCalledTimes(2);
-      expect(mockCtx.factService.deleteFact).toHaveBeenCalledWith(7001);
-      expect(mockCtx.factService.deleteFact).toHaveBeenCalledWith(7002);
+      expect(mockCtx.factService.deleteFact).toHaveBeenCalledWith(
+        7001,
+        expect.anything(),
+      );
+      expect(mockCtx.factService.deleteFact).toHaveBeenCalledWith(
+        7002,
+        expect.anything(),
+      );
       expect(result.deletedFacts).toEqual([7001, 7002]);
     });
 
@@ -2236,8 +2344,14 @@ $ref > 1225 > $missing
       const result = await interpreter.execute(definition, mockCtx);
 
       expect(mockCtx.factService.deleteFact).toHaveBeenCalledTimes(2);
-      expect(mockCtx.factService.deleteFact).toHaveBeenCalledWith(8888);
-      expect(mockCtx.factService.deleteFact).toHaveBeenCalledWith(7001);
+      expect(mockCtx.factService.deleteFact).toHaveBeenCalledWith(
+        8888,
+        expect.anything(),
+      );
+      expect(mockCtx.factService.deleteFact).toHaveBeenCalledWith(
+        7001,
+        expect.anything(),
+      );
       expect(result.deletedFacts).toEqual([8888, 7001]);
     });
 
@@ -2450,8 +2564,14 @@ $ref > 1225 > $missing
 
       // Should only iterate 2 times (shortest collection)
       expect(mockCtx.factService.deleteFact).toHaveBeenCalledTimes(2);
-      expect(mockCtx.factService.deleteFact).toHaveBeenCalledWith(7001);
-      expect(mockCtx.factService.deleteFact).toHaveBeenCalledWith(7002);
+      expect(mockCtx.factService.deleteFact).toHaveBeenCalledWith(
+        7001,
+        expect.anything(),
+      );
+      expect(mockCtx.factService.deleteFact).toHaveBeenCalledWith(
+        7002,
+        expect.anything(),
+      );
       expect(result.deletedFacts).toEqual([7001, 7002]);
     });
 

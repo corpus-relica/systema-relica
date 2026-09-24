@@ -1,5 +1,6 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { ArchivistSocketClient } from "@relica/websocket-clients";
+import { DeleteScope } from "@relica/websocket-contracts";
 
 @Injectable()
 export class EntitiesService {
@@ -50,9 +51,9 @@ export class EntitiesService {
     }
   }
 
-  async deleteEntities(uids: number[]) {
+  async deleteEntities(uids: number[], deleteScope: DeleteScope) {
     try {
-      return await this.archivistClient.deleteEntities(uids);
+      return await this.archivistClient.deleteEntities(uids, deleteScope);
     } catch (error) {
       this.logger.error(
         `Failed to delete entities with UIDs ${uids.join(", ")}:`,

@@ -297,6 +297,7 @@ describe('Aspect methods on State entities — E2E (#689)', () => {
         'addQualifiedAspect',
         { aspectKindUid, qualificationUid },
         [collectionUid],
+        collectionUid,
       );
 
       // Verify the possession fact (1727) lh = stateInstanceUid lands in PG
@@ -354,6 +355,7 @@ describe('Aspect methods on State entities — E2E (#689)', () => {
         'getAspects',
         {},
         [collectionUid],
+        collectionUid,
       );
 
       // Passthrough resolver wraps the raw MethodResult in { type: 'passthrough', raw }
@@ -371,6 +373,7 @@ describe('Aspect methods on State entities — E2E (#689)', () => {
         'removeAspect',
         { factUid: possessionFactUid, aspectUid: createdAspectUid },
         [collectionUid],
+        collectionUid,
       );
 
       // The 1727 possession fact should be gone (deprecated → removed from facts table)
@@ -402,6 +405,7 @@ describe('Aspect methods on State entities — E2E (#689)', () => {
           scalarKind: 928234,
         },
         [collectionUid],
+        collectionUid,
       );
 
       const posRows = await pgPool.query(

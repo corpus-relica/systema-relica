@@ -5,6 +5,10 @@ import {
   ServiceUnavailableException,
 } from "@nestjs/common";
 import { ArchivistSocketClient } from "@relica/websocket-clients";
+import {
+  DELETE_DENIED_MESSAGE,
+  DeleteScope,
+} from "@relica/websocket-contracts";
 import { ShutterRestClientService } from "./shutter-rest-client.service";
 
 export interface CollectionScopeResult {
@@ -12,6 +16,42 @@ export interface CollectionScopeResult {
   defaultCollectionId: number | null;
   activeEnvironmentId?: string | null;
   personUid?: number | null;
+}
+
+/**
+ * The caller's delete authority (#1045), built from session-resolved scope and
+ * never from a client payload. Deletes are narrower than writes: a user may
+ * delete only in their own default collection, and public collections are
+ * read-only to everyone but admins. Archivist enforces it.
+ */
+export function toDeleteScope(session: {
+  visibleCollections?: number[] | null;
+  defaultCollectionId?: number | null;
+  isAdmin?: boolean | null;
+}): DeleteScope {
+  const defaultCollectionId = Number(session.defaultCollectionId);
+  return {
+    visibleCollections: (session.visibleCollections ?? [])
+      .map((uid) => Number(uid))
+      .filter((uid) => Number.isFinite(uid)),
+    writableCollections:
+      session.defaultCollectionId != null &&
+      Number.isFinite(defaultCollectionId)
+        ? [defaultCollectionId]
+        : [],
+    isAdmin: session.isAdmin === true,
+  };
+}
+
+/**
+ * REST: turn Archivist's opaque delete denial into a 403 carrying the same
+ * generic message. Anything else is rethrown unchanged.
+ */
+export function rethrowDeleteDenial(error: unknown): never {
+  if (error instanceof Error && error.message === DELETE_DENIED_MESSAGE) {
+    throw new ForbiddenException(DELETE_DENIED_MESSAGE);
+  }
+  throw error;
 }
 
 @Injectable()

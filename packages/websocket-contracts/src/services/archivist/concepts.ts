@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { BaseRequestSchema, BaseResponseSchema } from "../../base";
+import { DeleteScopeSchema } from "./delete-scope";
 
 // =====================================================
 // CONCEPT MESSAGE TYPES (from archivist websocket.types.ts)
@@ -84,10 +85,26 @@ export type ConceptUpdateResponse = z.infer<typeof ConceptUpdateResponseSchema>;
 // CONCEPT DELETE CONTRACT
 // =====================================================
 
+export const ConceptDeleteMessageSchema = z.object({
+  uid: z.number(),
+  deleteScope: DeleteScopeSchema,
+});
+
+export type ConceptDeleteMessage = z.infer<typeof ConceptDeleteMessageSchema>;
+
+export const ConceptBatchDeleteMessageSchema = z.object({
+  uids: z.array(z.number()),
+  deleteScope: DeleteScopeSchema,
+});
+
+export type ConceptBatchDeleteMessage = z.infer<
+  typeof ConceptBatchDeleteMessageSchema
+>;
+
 export const ConceptDeleteRequestSchema = BaseRequestSchema.extend({
   service: z.literal("archivist"),
   action: z.literal("concept:delete"),
-  payload: ConceptMessageSchema,
+  payload: ConceptDeleteMessageSchema,
 });
 
 export type ConceptDeleteRequest = z.infer<typeof ConceptDeleteRequestSchema>;

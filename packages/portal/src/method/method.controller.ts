@@ -26,6 +26,10 @@ import {
 } from "./dto/method.dto";
 import { User } from "../shared/decorators/user.decorator";
 import { CollectionScopeInterceptor } from "../shared/interceptors/collection-scope.interceptor";
+import {
+  rethrowDeleteDenial,
+  toDeleteScope,
+} from "../shared/services/collection-scope.service";
 import { AuthenticatedRequest } from "../shared/middleware/auth.middleware";
 
 @ApiTags("Method")
@@ -111,6 +115,7 @@ export class MethodController {
         visibleCollections,
         defaultCollectionId,
         body.collectionUid,
+        user?.isAdmin === true,
       );
     } catch (error) {
       if (error instanceof HttpException) throw error;
@@ -158,6 +163,7 @@ export class MethodController {
         defaultCollectionId,
         body.collectionUid,
         (body as any).dsl,
+        user?.isAdmin === true,
       );
       return { success: true, data: result };
     } catch (error) {
@@ -241,9 +247,12 @@ export class MethodController {
     @Param("uid", ParseIntPipe) uid: number,
   ) {
     try {
-      const result = await this.methodService.removeMethodDefinition(uid);
+      const result = await this.methodService
+        .removeMethodDefinition(uid, toDeleteScope(user ?? {}))
+        .catch(rethrowDeleteDenial);
       return { success: true, data: result };
     } catch (error) {
+      if (error instanceof HttpException) throw error;
       const message = error instanceof Error ? error.message : String(error);
       throw new HttpException(
         { statusCode: HttpStatus.UNPROCESSABLE_ENTITY, message },

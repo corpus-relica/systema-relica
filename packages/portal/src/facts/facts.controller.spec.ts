@@ -298,3 +298,61 @@ describe("FactsController — GET /fact/required-roles (#949)", () => {
     expect(result).toEqual({ success: false, error: "socket down" });
   });
 });
+
+// #1045: unrelate deletes a fact, so it forwards the session's delete scope.
+describe("FactsController — POST /fact/unrelate", () => {
+  const DENIED = "Delete denied: your privileges do not permit this deletion";
+  let controller: FactsController;
+  let unrelateByTriple: jest.Mock;
+
+  const user = {
+    email: "test@example.com",
+    visibleCollections: [1000000000, 500001],
+    defaultCollectionId: 1000000000,
+    isAdmin: false,
+  } as any;
+  const triple = { lh_object_uid: 1, rel_type_uid: 5935, rh_object_uid: 2 };
+
+  beforeEach(async () => {
+    unrelateByTriple = jest
+      .fn()
+      .mockResolvedValue({ success: true, fact_uid: 7, message: "ok" });
+    const module: TestingModule = await Test.createTestingModule({
+      controllers: [FactsController],
+      providers: [
+        { provide: FactsService, useValue: {} },
+        { provide: ArchivistSocketClient, useValue: { unrelateByTriple } },
+        { provide: CollectionScopeService, useValue: {} },
+      ],
+    }).compile();
+    controller = module.get(FactsController);
+  });
+
+  it("forwards the session scope: own collection writable", async () => {
+    await controller.unrelateFacts(user, triple);
+
+    expect(unrelateByTriple).toHaveBeenCalledWith(1, 5935, 2, {
+      visibleCollections: [1000000000, 500001],
+      writableCollections: [1000000000],
+      isAdmin: false,
+    });
+  });
+
+  it("passes a not-found result through unchanged", async () => {
+    const notFound = { success: false, message: "No fact found with triple" };
+    unrelateByTriple.mockResolvedValue(notFound);
+
+    await expect(controller.unrelateFacts(user, triple)).resolves.toEqual(
+      notFound,
+    );
+  });
+
+  it("turns a denial into ForbiddenException with the generic message", async () => {
+    unrelateByTriple.mockRejectedValue(new Error(DENIED));
+
+    const error = await controller.unrelateFacts(user, triple).catch((e) => e);
+
+    expect(error).toBeInstanceOf(ForbiddenException);
+    expect(error.message).toBe(DENIED);
+  });
+});

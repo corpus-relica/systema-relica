@@ -291,6 +291,7 @@ describe('Intended-deadline methods — E2E (#1015)', () => {
       methodName,
       params,
       [collectionUid],
+      collectionUid,
     );
     const raw = unwrap(result);
     if (raw?.createdFacts?.length)

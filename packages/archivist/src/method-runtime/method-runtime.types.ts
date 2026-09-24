@@ -38,6 +38,12 @@ export interface MethodContext {
   visibleCollections: number[];
   defaultCollectionId?: number | null;
   collectionUid?: number | null;
+  /**
+   * Whether the invoking user is an admin (#1045). With visibleCollections and
+   * defaultCollectionId it forms the caller's delete scope, which `delete:`
+   * and `deprecate:` steps enforce. Absent means not admin.
+   */
+  isAdmin?: boolean;
   params: Record<string, unknown>;
   /** Current recursive call depth for DSL call steps. 0 on top-level invocations. */
   callDepth?: number;

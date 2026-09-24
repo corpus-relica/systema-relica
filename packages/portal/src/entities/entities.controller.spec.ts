@@ -127,3 +127,92 @@ describe("POST /retrieveEntities/metadata", () => {
     expect(doc.paths["/retrieveEntity/category"].get).toBeDefined();
   });
 });
+
+// #1045: the REST entity delete forwards the session's delete scope and
+// answers Archivist's opaque denial with a 403 carrying only the generic
+// message.
+describe("POST /concept/entities/delete", () => {
+  const DENIED = "Delete denied: your privileges do not permit this deletion";
+  let app: INestApplication;
+  const resolveForJwt = jest.fn();
+  const deleteEntities = jest.fn();
+
+  beforeAll(async () => {
+    const module = await Test.createTestingModule({
+      controllers: [EntitiesController],
+      providers: [
+        EntitiesService,
+        { provide: ArchivistSocketClient, useValue: { deleteEntities } },
+        { provide: CollectionScopeService, useValue: { resolveForJwt } },
+      ],
+    }).compile();
+    app = module.createNestApplication();
+    app.use((req, _res, next) => {
+      if (req.headers.authorization)
+        req.user = {
+          jwt: req.headers.authorization,
+          isAdmin: req.headers.authorization === "admin",
+        };
+      next();
+    });
+    await app.init();
+  });
+  afterAll(async () => app.close());
+  beforeEach(() => {
+    jest.clearAllMocks();
+    resolveForJwt.mockResolvedValue({
+      visibleCollections: [10, 22],
+      defaultCollectionId: 10,
+    });
+    deleteEntities.mockResolvedValue([{ result: "success" }]);
+  });
+
+  const del = (auth: string | null, body: any = { uids: [42] }) => {
+    const req = request(app.getHttpServer()).post("/concept/entities/delete");
+    return (auth ? req.set("Authorization", auth) : req).send(body);
+  };
+
+  it("rejects unauthenticated requests", async () => {
+    expect((await del(null)).status).toBe(401);
+    expect(deleteEntities).not.toHaveBeenCalled();
+  });
+
+  it("forwards the session scope: own collection writable", async () => {
+    const res = await del("alice");
+
+    expect(res.status).toBe(201);
+    expect(res.body.success).toBe(true);
+    expect(deleteEntities).toHaveBeenCalledWith([42], {
+      visibleCollections: [10, 22],
+      writableCollections: [10],
+      isAdmin: false,
+    });
+  });
+
+  it("forwards the admin flag", async () => {
+    await del("admin");
+
+    expect(deleteEntities).toHaveBeenCalledWith(
+      [42],
+      expect.objectContaining({ isAdmin: true }),
+    );
+  });
+
+  it("answers a denial with 403 and only the generic message", async () => {
+    deleteEntities.mockRejectedValue(new Error(DENIED));
+
+    const res = await del("alice");
+
+    expect(res.status).toBe(403);
+    expect(res.body.message).toBe(DENIED);
+    expect(JSON.stringify(res.body)).not.toContain("42");
+  });
+
+  it("keeps other failures as success:false", async () => {
+    deleteEntities.mockRejectedValue(new Error("archivist down"));
+
+    const res = await del("alice");
+
+    expect(res.body).toEqual({ success: false, error: "archivist down" });
+  });
+});

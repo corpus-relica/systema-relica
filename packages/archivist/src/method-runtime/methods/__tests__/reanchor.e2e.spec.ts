@@ -127,6 +127,7 @@ describe('reanchor{Begin,End,Point} — E2E (#883)', () => {
       'createOccurrence',
       { name, kindUid: occurrenceKindUid },
       [collectionUid],
+      collectionUid,
     );
     const raw = unwrap(res);
     const uid = Number(raw.returnMap?.newEntity);
@@ -147,7 +148,7 @@ describe('reanchor{Begin,End,Point} — E2E (#883)', () => {
       methodName,
       params,
       [collectionUid],
-      null,
+      collectionUid,
       collectionUid,
     );
     const raw = unwrap(resolved);
@@ -663,6 +664,7 @@ describe('reanchor{Begin,End,Point} — E2E (#883)', () => {
       'findOrCreatePoint',
       { valueMs: t, unitUid: MS_UNIT_UID, unitName: 'time in milliseconds' },
       [collectionUid],
+      collectionUid,
     );
     const pRaw = unwrap(pRes);
     createdFactUids.push(...(pRaw.createdFacts ?? []));
@@ -719,6 +721,7 @@ describe('reanchor{Begin,End,Point} — E2E (#883)', () => {
       'findOrCreatePoint',
       { valueMs: t, unitUid: MS_UNIT_UID, unitName: 'time in milliseconds' },
       [collectionUid],
+      collectionUid,
     );
     const pRaw = unwrap(pRes);
     createdFactUids.push(...(pRaw.createdFacts ?? []));

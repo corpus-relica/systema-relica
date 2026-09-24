@@ -30,10 +30,6 @@ export interface FactUpdateMessage {
   updates: Partial<FactCreateMessage>;
 }
 
-export interface FactDeleteMessage {
-  fact_uid: number;
-}
-
 export interface FactQueryMessage {
   uid: number;
   includeSubtypes?: boolean;

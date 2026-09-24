@@ -5,6 +5,9 @@
  * knowledge graph operations, search, facts, concepts, and data management.
  */
 
+// Delete scope (#1045)
+export * from './delete-scope';
+
 // Fact operations
 export * from './facts';
 

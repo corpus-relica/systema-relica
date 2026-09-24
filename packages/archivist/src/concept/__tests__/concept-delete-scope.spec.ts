@@ -1,0 +1,216 @@
+import {
+  DELETE_DENIED_MESSAGE,
+  DeleteScope,
+} from '@relica/websocket-contracts';
+import { ConceptService } from '../concept.service';
+import { ConceptHandlers } from '../../websocket/handlers/concept.handlers';
+import {
+  allFactsInvolvingEntity,
+  deleteEntityQuery,
+} from '../../graph/queries.pg';
+
+/**
+ * #1045: an entity delete removes every fact touching the entity, so the
+ * caller must be allowed to delete all of them. The check runs before any
+ * mutation, over an unscoped enumeration that includes 1146 facts and
+ * hidden collections, and denies with one generic message.
+ */
+const OWN = 500;
+const PUBLIC = 600;
+const HIDDEN = 700;
+
+const userScope: DeleteScope = {
+  visibleCollections: [OWN, PUBLIC],
+  writableCollections: [OWN],
+  isAdmin: false,
+};
+const adminScope: DeleteScope = { ...userScope, isAdmin: true };
+
+const fact = (fact_uid: number, rel_type_uid: number, collection_uid: any) => ({
+  fact_uid,
+  lh_object_uid: 42,
+  rel_type_uid,
+  rh_object_uid: 730044,
+  collection_uid,
+});
+
+describe('ConceptService entity deletes — caller scope (#1045)', () => {
+  let service: ConceptService;
+  let graphService: { execQuery: jest.Mock; execWriteQuery: jest.Mock };
+  let factsByEntity: Record<number, any[]>;
+
+  const entityDeletes = () =>
+    graphService.execWriteQuery.mock.calls.filter(
+      ([sql]) => sql === deleteEntityQuery,
+    );
+
+  beforeEach(() => {
+    factsByEntity = {};
+    graphService = {
+      execQuery: jest.fn(async (sql, [uid, scope]) => {
+        expect(sql).toBe(allFactsInvolvingEntity);
+        expect(scope).toBeNull(); // enumeration must be unscoped
+        return factsByEntity[uid] ?? [];
+      }),
+      execWriteQuery: jest.fn().mockResolvedValue([]),
+    };
+    const cacheService = {
+      allFactsInvolvingEntity: jest.fn().mockResolvedValue([]),
+      removeFromFactsInvolvingEntity: jest.fn(),
+      removeEntity: jest.fn(),
+    };
+    service = new ConceptService(
+      graphService as any,
+      cacheService as any,
+      { _getFactInternal: jest.fn() } as any,
+    );
+  });
+
+  it('deletes an entity whose facts are all in the caller’s collection', async () => {
+    factsByEntity[42] = [fact(1, 1225, OWN), fact(2, 5935, OWN)];
+
+    await expect(service.deleteEntity(42, userScope)).resolves.toMatchObject({
+      result: 'success',
+    });
+    expect(entityDeletes()).toHaveLength(1);
+  });
+
+  it('denies when any fact sits in an unseen collection, deleting nothing', async () => {
+    factsByEntity[42] = [fact(1, 1225, OWN), fact(2, 5935, HIDDEN)];
+
+    await expect(service.deleteEntity(42, userScope)).rejects.toThrow(
+      DELETE_DENIED_MESSAGE,
+    );
+    expect(graphService.execWriteQuery).not.toHaveBeenCalled();
+  });
+
+  it('gives the same denial for an unseen fact and a visible unwritable one', async () => {
+    factsByEntity[42] = [fact(1, 1225, HIDDEN)];
+    factsByEntity[43] = [fact(2, 1225, PUBLIC)];
+
+    const unseen = await service.deleteEntity(42, userScope).catch((e) => e);
+    const unwritable = await service
+      .deleteEntity(43, userScope)
+      .catch((e) => e);
+
+    expect(unseen.message).toBe(DELETE_DENIED_MESSAGE);
+    expect(unwritable.message).toBe(DELETE_DENIED_MESSAGE);
+  });
+
+  it('counts specialization (1146) facts, which getAllRelatedFacts skips', async () => {
+    factsByEntity[42] = [fact(1, 1146, PUBLIC)];
+
+    await expect(service.deleteEntity(42, userScope)).rejects.toThrow(
+      DELETE_DENIED_MESSAGE,
+    );
+  });
+
+  it('keeps global facts admin-only', async () => {
+    factsByEntity[42] = [fact(1, 1225, null)];
+
+    await expect(service.deleteEntity(42, userScope)).rejects.toThrow(
+      DELETE_DENIED_MESSAGE,
+    );
+    await expect(service.deleteEntity(42, adminScope)).resolves.toBeDefined();
+  });
+
+  it('lets an admin delete across visible collections but not unseen ones', async () => {
+    factsByEntity[42] = [fact(1, 1225, OWN), fact(2, 1146, PUBLIC)];
+    factsByEntity[43] = [fact(3, 1225, HIDDEN)];
+
+    await expect(service.deleteEntity(42, adminScope)).resolves.toBeDefined();
+    await expect(service.deleteEntity(43, adminScope)).rejects.toThrow(
+      DELETE_DENIED_MESSAGE,
+    );
+  });
+
+  it('skips the check for internal (null) callers', async () => {
+    factsByEntity[42] = [fact(1, 1225, HIDDEN)];
+
+    await expect(service.deleteEntity(42, null)).resolves.toBeDefined();
+    expect(graphService.execQuery).not.toHaveBeenCalled();
+  });
+
+  it('batch: one denied entity leaves the whole batch untouched', async () => {
+    factsByEntity[41] = [fact(1, 1225, OWN)];
+    factsByEntity[42] = [fact(2, 1225, PUBLIC)];
+    factsByEntity[43] = [fact(3, 1225, OWN)];
+
+    await expect(
+      service.deleteEntities([41, 42, 43], userScope),
+    ).rejects.toThrow(DELETE_DENIED_MESSAGE);
+    expect(graphService.execWriteQuery).not.toHaveBeenCalled();
+  });
+
+  it('batch: deletes every entity when all are allowed', async () => {
+    factsByEntity[41] = [fact(1, 1225, OWN)];
+    factsByEntity[43] = [fact(3, 1225, OWN)];
+
+    await service.deleteEntities([41, 43], userScope);
+    expect(entityDeletes()).toHaveLength(2);
+  });
+});
+
+describe('ConceptHandlers delete — failures propagate (#1045)', () => {
+  let handlers: ConceptHandlers;
+  let conceptService: { deleteEntity: jest.Mock; deleteEntities: jest.Mock };
+  let server: { emit: jest.Mock };
+
+  beforeEach(() => {
+    conceptService = {
+      deleteEntity: jest.fn(),
+      deleteEntities: jest.fn(),
+    };
+    server = { emit: jest.fn() };
+    handlers = new ConceptHandlers(conceptService as any);
+    handlers.setServer(server as any);
+  });
+
+  it('rejects a payload without deleteScope before touching the service', async () => {
+    await expect(
+      handlers.handleConceptDelete({ uid: 42 } as any, {} as any),
+    ).rejects.toThrow('deleteScope is required');
+    expect(conceptService.deleteEntity).not.toHaveBeenCalled();
+  });
+
+  it('passes the scope through and broadcasts on success', async () => {
+    conceptService.deleteEntity.mockResolvedValue({ result: 'success' });
+
+    const response = await handlers.handleConceptDelete(
+      { uid: 42, deleteScope: userScope },
+      {} as any,
+    );
+
+    expect(conceptService.deleteEntity).toHaveBeenCalledWith(42, userScope);
+    expect(response.data).toEqual({ uid: 42, success: true });
+    expect(server.emit).toHaveBeenCalled();
+  });
+
+  it('throws a denial instead of reporting success, and does not broadcast', async () => {
+    conceptService.deleteEntity.mockRejectedValue(
+      new Error(DELETE_DENIED_MESSAGE),
+    );
+
+    await expect(
+      handlers.handleConceptDelete(
+        { uid: 42, deleteScope: userScope },
+        {} as any,
+      ),
+    ).rejects.toThrow(DELETE_DENIED_MESSAGE);
+    expect(server.emit).not.toHaveBeenCalled();
+  });
+
+  it('batch: throws a denial and does not broadcast', async () => {
+    conceptService.deleteEntities.mockRejectedValue(
+      new Error(DELETE_DENIED_MESSAGE),
+    );
+
+    await expect(
+      handlers.handleConceptsDelete(
+        { uids: [41, 42], deleteScope: userScope },
+        {} as any,
+      ),
+    ).rejects.toThrow(DELETE_DENIED_MESSAGE);
+    expect(server.emit).not.toHaveBeenCalled();
+  });
+});

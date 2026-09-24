@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { BaseRequestSchema, BaseResponseSchema } from '../../base';
+import { DeleteScopeSchema } from './delete-scope';
 
 // =====================================================
 // METHOD RUNTIME TYPES
@@ -85,6 +86,9 @@ export const MethodInvokeRequestSchema = BaseRequestSchema.extend({
     visibleCollections: z.array(z.number()).optional(),
     defaultCollectionId: z.number().nullable().optional(),
     collectionUid: z.number().nullable().optional(),
+    // Session admin flag, set by Portal (#1045). With visibleCollections and
+    // defaultCollectionId it scopes the method's delete:/deprecate: steps.
+    isAdmin: z.boolean().optional(),
   }),
 });
 
@@ -220,6 +224,7 @@ export const RemoveMethodDefinitionRequestSchema = BaseRequestSchema.extend({
   action: z.literal('method:remove-definition'),
   payload: z.object({
     methodEntityUid: z.number(),
+    deleteScope: DeleteScopeSchema,
   }),
 });
 

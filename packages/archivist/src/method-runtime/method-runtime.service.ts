@@ -67,6 +67,7 @@ export class MethodRuntimeService {
     visibleCollections: number[],
     defaultCollectionId?: number | null,
     collectionUid?: number,
+    isAdmin = false,
   ): Promise<ResolvedResult> {
     return this._invoke(
       entityUid,
@@ -76,6 +77,7 @@ export class MethodRuntimeService {
       defaultCollectionId,
       collectionUid,
       0,
+      isAdmin,
     );
   }
 
@@ -92,6 +94,7 @@ export class MethodRuntimeService {
     visibleCollections: number[],
     defaultCollectionId?: number | null,
     collectionUid?: number,
+    isAdmin = false,
   ): Promise<ResolvedResult & { createdFactRows: Record<string, unknown>[] }> {
     const resolved = await this.invoke(
       entityUid,
@@ -100,6 +103,7 @@ export class MethodRuntimeService {
       visibleCollections,
       defaultCollectionId,
       collectionUid,
+      isAdmin,
     );
     // Created fact UIDs live on the raw interpreter result under `raw`
     // (same shape rule as dryRunInvoke — see the comment there).
@@ -139,6 +143,7 @@ export class MethodRuntimeService {
     defaultCollectionId: number | null | undefined,
     collectionUid: number | undefined,
     callDepth: number,
+    isAdmin: boolean,
   ): Promise<ResolvedResult> {
     if (callDepth > MAX_CALL_DEPTH) {
       throw new Error(
@@ -167,8 +172,10 @@ export class MethodRuntimeService {
           visibleCollections,
           defaultCollectionId: defaultCollectionId ?? null,
           collectionUid,
+          isAdmin,
           params,
           callDepth,
+          // Nested calls act for the same user, so they inherit isAdmin
           invokeMethod: (
             nestedEntityUid,
             nestedMethodName,
@@ -185,6 +192,7 @@ export class MethodRuntimeService {
               nestedDefaultColl,
               nestedCollUid,
               callDepth + 1,
+              isAdmin,
             ),
         };
 
@@ -292,6 +300,7 @@ export class MethodRuntimeService {
     defaultCollectionId?: number | null,
     collectionUid?: number,
     dslOverride?: string,
+    isAdmin = false,
   ): Promise<{
     wouldCreate: Record<string, unknown>[];
     wouldDelete: Record<string, unknown>[];
@@ -312,10 +321,11 @@ export class MethodRuntimeService {
         visibleCollections,
         defaultCollectionId: defaultCollectionId ?? null,
         collectionUid,
+        isAdmin,
         params,
         callDepth: 0,
         invokeMethod: (ne, nm, np, nv, nd, nc) =>
-          this._invoke(ne, nm, np, nv, nd, nc, 1),
+          this._invoke(ne, nm, np, nv, nd, nc, 1, isAdmin),
       };
       const result = await this.interpreter.execute(dslOverride, ctx);
       resolved = await this.resolutionService.resolve(result, visibleCollections);
@@ -327,6 +337,7 @@ export class MethodRuntimeService {
         visibleCollections,
         defaultCollectionId,
         collectionUid,
+        isAdmin,
       );
     }
 

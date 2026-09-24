@@ -5,7 +5,6 @@ import { GellishBaseService } from '../../gellish-base/gellish-base.service';
 import { CacheService } from '../../cache/cache.service';
 import {
   FactCreateMessage,
-  FactDeleteMessage,
   FactQueryMessage,
 } from '../types/websocket.types';
 import {
@@ -15,8 +14,10 @@ import {
   FactEntityRelationQueryMessage,
   FactRelatedSubtypesConeQueryMessage,
   FactBatchDeleteMessage,
+  FactDeleteMessage,
 } from '@relica/websocket-contracts';
 import { Fact } from '@relica/types';
+import { requireDeleteScope } from '../../fact/delete-access';
 
 @Injectable()
 export class FactHandlers {
@@ -130,7 +131,10 @@ export class FactHandlers {
     console.log('HANDLE FACT DELETE');
     console.log(data);
 
-    const deleteResult = await this.factService.deleteFact(data.fact_uid);
+    const deleteResult = await this.factService.deleteFact(
+      data.fact_uid,
+      requireDeleteScope(data),
+    );
 
     // Broadcast fact deletion event to all connected clients (other services)
     if (this.server && deleteResult) {
@@ -558,7 +562,10 @@ export class FactHandlers {
 
   async handleDeleteBatch(data: FactBatchDeleteMessage, client: Socket) {
     this.logger.log(`🗑️ Deleting batch of ${data.uids.length} facts`);
-    const result = await this.factService.deleteFacts(data.uids);
+    const result = await this.factService.deleteFacts(
+      data.uids,
+      requireDeleteScope(data),
+    );
 
     // Broadcast batch deletion event to all connected clients
     if (this.server) {
@@ -608,6 +615,7 @@ export class FactHandlers {
       lh_object_uid,
       rel_type_uid,
       rh_object_uid,
+      requireDeleteScope(payload),
     );
 
     return result;

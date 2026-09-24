@@ -247,6 +247,7 @@ describe('Ownership methods — E2E (#870)', () => {
       methodName,
       params,
       [collectionUid],
+      collectionUid,
     );
     const raw = unwrap(result);
     if (Array.isArray(raw?.createdFacts)) {

@@ -287,6 +287,7 @@ describe('Dual-perspective involvement methods — E2E (#691)', () => {
         'addInvolvement',
         { objectUid: poUid, involvementRelUid: HAS_PARTICIPANT_REL },
         [collectionUid],
+        collectionUid,
       );
       const raw = unwrap(result);
 
@@ -320,6 +321,7 @@ describe('Dual-perspective involvement methods — E2E (#691)', () => {
         'addInvolvement',
         { occurrenceUid: occUid, involvementRelUid: HAS_PARTICIPANT_REL },
         [collectionUid],
+        collectionUid,
       );
       const raw = unwrap(result);
 
@@ -359,6 +361,7 @@ describe('Dual-perspective involvement methods — E2E (#691)', () => {
           'addInvolvement',
           { objectUid: obj, involvementRelUid: rel },
           [collectionUid],
+          collectionUid,
         );
         const raw = unwrap(result);
         expect(raw.createdFacts).toHaveLength(1);
@@ -396,6 +399,7 @@ describe('Dual-perspective involvement methods — E2E (#691)', () => {
         'addInvolvement',
         { objectUid: poUid, involvementRelUid: HAS_PARTICIPANT_REL },
         [collectionUid],
+        collectionUid,
       );
       const addRaw = unwrap(addResult);
       expect(addRaw.createdFacts).toHaveLength(1);
@@ -412,6 +416,7 @@ describe('Dual-perspective involvement methods — E2E (#691)', () => {
         'removeInvolvement',
         { objectUid: poUid, involvementRelUid: HAS_PARTICIPANT_REL },
         [collectionUid],
+        collectionUid,
       );
       const rmRaw = unwrap(rmResult);
       expect(rmRaw.deletedFacts).toBeDefined();
@@ -434,6 +439,7 @@ describe('Dual-perspective involvement methods — E2E (#691)', () => {
         'addInvolvement',
         { objectUid: poUid, involvementRelUid: HAS_PARTICIPANT_REL },
         [collectionUid],
+        collectionUid,
       );
       const addRaw = unwrap(addResult);
       const addedFactUid = Number(addRaw.createdFacts[0]);
@@ -445,6 +451,7 @@ describe('Dual-perspective involvement methods — E2E (#691)', () => {
         'removeInvolvement',
         { occurrenceUid: occUid, involvementRelUid: HAS_PARTICIPANT_REL },
         [collectionUid],
+        collectionUid,
       );
       const rmRaw = unwrap(rmResult);
       expect(rmRaw.deletedFacts.map(Number)).toContain(addedFactUid);
@@ -467,6 +474,7 @@ describe('Dual-perspective involvement methods — E2E (#691)', () => {
         'addParticipant',
         { participantUid },
         [collectionUid],
+        collectionUid,
       );
       const raw = unwrap(result);
 
@@ -493,6 +501,7 @@ describe('Dual-perspective involvement methods — E2E (#691)', () => {
         'addParticipant',
         { participantUid },
         [collectionUid],
+        collectionUid,
       );
       const addedFactUid = Number(unwrap(addRes).createdFacts[0]);
       createdFactUids.push(addedFactUid);
@@ -503,6 +512,7 @@ describe('Dual-perspective involvement methods — E2E (#691)', () => {
         'removeParticipant',
         { participantUid },
         [collectionUid],
+        collectionUid,
       );
       const rmRaw = unwrap(rmRes);
       expect(rmRaw.deletedFacts.map(Number)).toContain(addedFactUid);

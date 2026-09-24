@@ -426,7 +426,7 @@ describe('Cheeseburger two-pass — E2E (#784, re-modeled #821)', () => {
     if (servicesReady) {
       for (const uid of createdMethodUids) {
         try {
-          await authorService.removeDefinition(uid);
+          await authorService.removeDefinition(uid, null);
         } catch { /* cleanup best-effort */ }
       }
     }

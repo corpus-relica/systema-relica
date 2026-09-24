@@ -94,7 +94,7 @@ describe('Method authoring — E2E', () => {
     if (createdMethodUids.length > 0 && servicesReady) {
       for (const uid of createdMethodUids) {
         try {
-          await authorService.removeDefinition(uid);
+          await authorService.removeDefinition(uid, null);
         } catch { /* cleanup best-effort */ }
       }
     }
@@ -220,7 +220,7 @@ describe('Method authoring — E2E', () => {
       '$entityRef > 1727 > $entityRef',
     );
 
-    const result = await authorService.removeDefinition(created.methodEntityUid);
+    const result = await authorService.removeDefinition(created.methodEntityUid, null);
     expect(result.removed).toBe(true);
 
     const found = await registry.lookup(730044, 'testRemoveMethod');
@@ -249,7 +249,7 @@ describe('Method authoring — E2E', () => {
     );
 
     await expect(
-      authorService.removeDefinition(created.methodEntityUid),
+      authorService.removeDefinition(created.methodEntityUid, null),
     ).rejects.toThrow('Cannot remove system method');
 
     // Clean up: remove flag so afterAll can delete it

@@ -76,7 +76,7 @@ describe('removeAspect — E2E', () => {
     entityUid: instanceUid,
     kindUid: PHYSICAL_OBJECT_UID,
     visibleCollections: [collectionUid],
-    defaultCollectionId: null,
+    defaultCollectionId: collectionUid,
     collectionUid,
     params,
   });

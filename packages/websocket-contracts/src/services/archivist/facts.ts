@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DeleteScopeSchema } from "./delete-scope";
 import { BaseRequestSchema, BaseResponseSchema } from "../../base";
 import { Fact } from "@relica/types";
 
@@ -125,6 +126,7 @@ export type FactUpsertBatchMessage = z.infer<typeof FactUpsertBatchMessageSchema
  */
 export const FactDeleteMessageSchema = z.object({
   fact_uid: z.number(),
+  deleteScope: DeleteScopeSchema,
 });
 
 export type FactDeleteMessage = z.infer<typeof FactDeleteMessageSchema>;
@@ -570,6 +572,7 @@ export type FactGenericResponse = z.infer<typeof FactGenericResponseSchema>;
 // Batch delete message
 export const FactBatchDeleteMessageSchema = z.object({
   uids: z.array(z.number()),
+  deleteScope: DeleteScopeSchema,
 });
 
 export type FactBatchDeleteMessage = z.infer<
@@ -659,6 +662,8 @@ export const FactUnrelateByTripleRequestSchema = BaseRequestSchema.extend({
     lh_object_uid: true,
     rel_type_uid: true,
     rh_object_uid: true,
+  }).extend({
+    deleteScope: DeleteScopeSchema,
   }),
 });
 

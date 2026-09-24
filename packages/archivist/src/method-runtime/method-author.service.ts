@@ -11,6 +11,8 @@ import {
 } from './method-definition.constants';
 import type { ParamDef, MethodReturnEntry } from '@relica/websocket-contracts';
 
+import { DeleteScope } from '@relica/websocket-contracts';
+import { classifyDeleteAccess, DeleteDeniedError } from '../fact/delete-access';
 @Injectable()
 export class MethodAuthorService {
   private readonly logger = new Logger(MethodAuthorService.name);
@@ -192,8 +194,15 @@ export class MethodAuthorService {
     return { methodEntityUid, name: existing.name, ...(warnings.length > 0 && { warnings }) };
   }
 
+  /**
+   * Remove a user method: its 1225 classification and 2069/1727 wiring facts.
+   * `scope` is the caller's delete authority (#1045); `null` only for internal
+   * callers. The removal is all-or-nothing: if the caller may not delete every
+   * one of those facts, nothing is removed.
+   */
   async removeDefinition(
     methodEntityUid: number,
+    scope: DeleteScope | null,
   ): Promise<{ methodEntityUid: number; removed: boolean }> {
     const existing = await this.registry.lookupByEntityUid(methodEntityUid);
     if (!existing) {
@@ -205,16 +214,24 @@ export class MethodAuthorService {
     }
 
     const rows = await this.graphService.execQuery(
-      `SELECT fact_uid FROM facts
+      `SELECT fact_uid, collection_uid FROM facts
        WHERE (rel_type_uid = 1225 AND lh_object_uid = $1)
           OR (rel_type_uid IN ($2, $3) AND rh_object_uid = $1)`,
       [methodEntityUid, INSTANCE_METHOD_WIRING_REL_UID, STATIC_METHOD_WIRING_REL_UID] as any,
     );
 
+    if (
+      rows.some(
+        (r: any) => classifyDeleteAccess(r.collection_uid, scope) !== 'allowed',
+      )
+    ) {
+      throw new DeleteDeniedError();
+    }
+
     const factUids = rows.map((r: any) => Number(r.fact_uid));
 
     if (factUids.length > 0) {
-      await this.factService.deleteFacts(factUids);
+      await this.factService.deleteFacts(factUids, scope);
     }
 
     this.logger.log(

@@ -320,6 +320,7 @@ describe('Atomic occurrence write methods — E2E (#690)', () => {
         'createOccurrence',
         { name, kindUid: occurrenceKindUid },
         [collectionUid],
+        collectionUid,
       );
       const raw = unwrap(result);
 
@@ -352,6 +353,7 @@ describe('Atomic occurrence write methods — E2E (#690)', () => {
         'createOccurrence',
         { name, kindUid: occurrenceKindUid },
         [collectionUid],
+        collectionUid,
       );
       const createRaw = unwrap(createRes);
       const occurrenceUid = Number(createRaw.returnMap?.newEntity);
@@ -375,6 +377,7 @@ describe('Atomic occurrence write methods — E2E (#690)', () => {
         'setOccurrencePeriod',
         { beginMs, endMs },
         [collectionUid],
+        collectionUid,
       );
       const periodRaw = unwrap(periodRes);
 
@@ -490,6 +493,7 @@ describe('Atomic occurrence write methods — E2E (#690)', () => {
         'createOccurrence',
         { name, kindUid: occurrenceKindUid },
         [collectionUid],
+        collectionUid,
       );
       const createRaw = unwrap(createRes);
       const occurrenceUid = Number(createRaw.returnMap?.newEntity);
@@ -510,6 +514,7 @@ describe('Atomic occurrence write methods — E2E (#690)', () => {
         'setOccurrencePeriod',
         { beginMs, endMs },
         [collectionUid],
+        collectionUid,
       );
       const periodRaw = unwrap(periodRes);
       createdFactUids.push(...periodRaw.createdFacts);
@@ -535,6 +540,7 @@ describe('Atomic occurrence write methods — E2E (#690)', () => {
         'closePeriod',
         { endMs: endMs + 1000 },
         [collectionUid],
+        collectionUid,
       );
       const doubleCloseRaw = unwrap(doubleCloseRes);
 
@@ -562,6 +568,7 @@ describe('Atomic occurrence write methods — E2E (#690)', () => {
         'createOccurrence',
         { name: nameA, kindUid: occurrenceKindUid },
         [collectionUid],
+        collectionUid,
       );
       const rawA = unwrap(resA);
       const occA = Number(rawA.returnMap?.newEntity);
@@ -576,6 +583,7 @@ describe('Atomic occurrence write methods — E2E (#690)', () => {
         'createOccurrence',
         { name: nameB, kindUid: occurrenceKindUid },
         [collectionUid],
+        collectionUid,
       );
       const rawB = unwrap(resB);
       const occB = Number(rawB.returnMap?.newEntity);
@@ -591,6 +599,7 @@ describe('Atomic occurrence write methods — E2E (#690)', () => {
         'occursAfter',
         { predecessorUid: occA },
         [collectionUid],
+        collectionUid,
       );
       const seqRaw = unwrap(seqRes);
 
@@ -614,6 +623,7 @@ describe('Atomic occurrence write methods — E2E (#690)', () => {
         'getSuccessorOccurrences',
         {},
         [collectionUid],
+        collectionUid,
       );
       const succRaw = unwrap(succRes);
       const succUids = (succRaw.returnMap?.results ?? []).map(Number);
@@ -625,6 +635,7 @@ describe('Atomic occurrence write methods — E2E (#690)', () => {
         'getPredecessorOccurrences',
         {},
         [collectionUid],
+        collectionUid,
       );
       const predRaw = unwrap(predRes);
       const predUids = (predRaw.returnMap?.results ?? []).map(Number);
@@ -644,6 +655,7 @@ describe('Atomic occurrence write methods — E2E (#690)', () => {
         'createOccurrence',
         { name: nameA, kindUid: occurrenceKindUid },
         [collectionUid],
+        collectionUid,
       );
       const rawA = unwrap(resA);
       const occA = Number(rawA.returnMap?.newEntity);
@@ -658,6 +670,7 @@ describe('Atomic occurrence write methods — E2E (#690)', () => {
         'createOccurrence',
         { name: nameB, kindUid: occurrenceKindUid },
         [collectionUid],
+        collectionUid,
       );
       const rawB = unwrap(resB);
       const occB = Number(rawB.returnMap?.newEntity);
@@ -673,6 +686,7 @@ describe('Atomic occurrence write methods — E2E (#690)', () => {
         'isTriggeringOf',
         { targetUid: occB },
         [collectionUid],
+        collectionUid,
       );
       const trigRaw = unwrap(trigRes);
 
@@ -698,6 +712,7 @@ describe('Atomic occurrence write methods — E2E (#690)', () => {
         'createOccurrence',
         { name: nameA, kindUid: occurrenceKindUid },
         [collectionUid],
+        collectionUid,
       );
       const rawA = unwrap(resA);
       const occA = Number(rawA.returnMap?.newEntity);
@@ -712,6 +727,7 @@ describe('Atomic occurrence write methods — E2E (#690)', () => {
         'createOccurrence',
         { name: nameB, kindUid: occurrenceKindUid },
         [collectionUid],
+        collectionUid,
       );
       const rawB = unwrap(resB);
       const occB = Number(rawB.returnMap?.newEntity);
@@ -727,6 +743,7 @@ describe('Atomic occurrence write methods — E2E (#690)', () => {
         'isTriggeredBy',
         { triggerUid: occA },
         [collectionUid],
+        collectionUid,
       );
       const trigRaw = unwrap(trigRes);
 
@@ -752,6 +769,7 @@ describe('Atomic occurrence write methods — E2E (#690)', () => {
         'createOccurrence',
         { name, kindUid: occurrenceKindUid },
         [collectionUid],
+        collectionUid,
       );
       const createRaw = unwrap(createRes);
       const occurrenceUid = Number(createRaw.returnMap?.newEntity);
@@ -769,6 +787,7 @@ describe('Atomic occurrence write methods — E2E (#690)', () => {
         'setOccurrencePoint',
         { atMs },
         [collectionUid],
+        collectionUid,
       );
       const pointRaw = unwrap(pointRes);
 

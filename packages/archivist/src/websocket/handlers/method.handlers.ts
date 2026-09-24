@@ -4,6 +4,7 @@ import { MethodRuntimeService } from '../../method-runtime/method-runtime.servic
 import { MethodAuthorService } from '../../method-runtime/method-author.service';
 import { MethodRegistry } from '../../method-runtime/method-registry';
 
+import { requireDeleteScope } from '../../fact/delete-access';
 @Injectable()
 export class MethodHandlers {
   private readonly logger = new Logger(MethodHandlers.name);
@@ -34,6 +35,7 @@ export class MethodHandlers {
       visibleCollections,
       defaultCollectionId,
       collectionUid,
+      data.isAdmin === true,
     );
   }
 
@@ -112,7 +114,10 @@ export class MethodHandlers {
       throw new Error('methodEntityUid is required for method:remove-definition');
     }
 
-    return this.methodAuthorService.removeDefinition(methodEntityUid);
+    return this.methodAuthorService.removeDefinition(
+      methodEntityUid,
+      requireDeleteScope(data),
+    );
   }
 
   async handleMethodDryRun(data: any, client: Socket) {
@@ -136,6 +141,7 @@ export class MethodHandlers {
       defaultCollectionId,
       collectionUid,
       dsl,
+      data.isAdmin === true,
     );
   }
 

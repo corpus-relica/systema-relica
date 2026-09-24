@@ -76,7 +76,7 @@ describe('Method resolution — E2E', () => {
     entityUid,
     kindUid,
     visibleCollections: [collectionUid],
-    defaultCollectionId: null,
+    defaultCollectionId: collectionUid,
     collectionUid,
     params,
   });

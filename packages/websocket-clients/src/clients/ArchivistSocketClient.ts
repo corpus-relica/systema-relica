@@ -19,6 +19,7 @@ import {
   PullActions,
   PushActions,
   MethodActions,
+  DeleteScope,
 } from "@relica/websocket-contracts";
 
 @Injectable()
@@ -68,8 +69,10 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     return this.sendRequestMessage(FactActions.UPDATE, fact);
   }
 
-  async deleteFact(fact_uid: number): Promise<any> {
-    const payload = { fact_uid };
+  // Deletes carry the caller's DeleteScope, resolved by Portal from the
+  // session; Archivist enforces it (#1045).
+  async deleteFact(fact_uid: number, deleteScope: DeleteScope): Promise<any> {
+    const payload = { fact_uid, deleteScope };
     return this.sendRequestMessage(FactActions.DELETE, payload);
   }
 
@@ -243,13 +246,16 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     return this.sendRequestMessage(EntityActions.CATEGORY_GET, payload);
   }
 
-  async deleteEntity(uid: number): Promise<any> {
-    const payload = { uid };
+  async deleteEntity(uid: number, deleteScope: DeleteScope): Promise<any> {
+    const payload = { uid, deleteScope };
     return this.sendRequestMessage(ConceptActions.DELETE, payload);
   }
 
-  async deleteEntities(uids: number[]): Promise<any> {
-    const payload = { uids };
+  async deleteEntities(
+    uids: number[],
+    deleteScope: DeleteScope,
+  ): Promise<any> {
+    const payload = { uids, deleteScope };
     return this.sendRequestMessage(ConceptActions.DELETE_BATCH, payload);
   }
 
@@ -700,12 +706,14 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
   async unrelateByTriple(
     lh_object_uid: number,
     rel_type_uid: number,
-    rh_object_uid: number
+    rh_object_uid: number,
+    deleteScope: DeleteScope,
   ): Promise<any> {
     const payload = {
       lh_object_uid,
       rel_type_uid,
-      rh_object_uid
+      rh_object_uid,
+      deleteScope,
     };
     return this.sendRequestMessage(FactActions.UNRELATE_BY_TRIPLE, payload);
   }
@@ -721,8 +729,9 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     visibleCollections: number[],
     defaultCollectionId?: number | null,
     collectionUid?: number,
+    isAdmin = false,
   ): Promise<any> {
-    const payload = { entityUid, methodName, params, visibleCollections, defaultCollectionId, collectionUid };
+    const payload = { entityUid, methodName, params, visibleCollections, defaultCollectionId, collectionUid, isAdmin };
     return this.sendRequestMessage(MethodActions.INVOKE, payload);
   }
 
@@ -742,8 +751,9 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     defaultCollectionId?: number | null,
     collectionUid?: number,
     dsl?: string,
+    isAdmin = false,
   ): Promise<any> {
-    const payload = { entityUid, methodName, params, visibleCollections, defaultCollectionId, collectionUid, dsl };
+    const payload = { entityUid, methodName, params, visibleCollections, defaultCollectionId, collectionUid, dsl, isAdmin };
     return this.sendRequestMessage(MethodActions.DRY_RUN, payload);
   }
 
@@ -783,8 +793,9 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
 
   async removeMethodDefinition(
     methodEntityUid: number,
+    deleteScope: DeleteScope,
   ): Promise<any> {
-    const payload = { methodEntityUid };
+    const payload = { methodEntityUid, deleteScope };
     return this.sendRequestMessage(MethodActions.REMOVE_DEFINITION, payload);
   }
 

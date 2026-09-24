@@ -907,4 +907,173 @@ describe("PortalGateway", () => {
     );
     expect(clarityClient.persistFacts).not.toHaveBeenCalled();
   });
+
+  // =====================================================
+  // #1045: delete paths require auth and forward the session's delete scope
+  // =====================================================
+
+  describe("delete authorization (#1045)", () => {
+    const DENIED = "Delete denied: your privileges do not permit this deletion";
+
+    beforeEach(() => {
+      archivistClient.deleteEntity = jest
+        .fn()
+        .mockResolvedValue({
+          event: "concept:deleted",
+          data: { success: true },
+        });
+      archivistClient.deleteFact = jest
+        .fn()
+        .mockResolvedValue({ fact_uid: 5, success: true });
+      archivistClient.removeMethodDefinition = jest
+        .fn()
+        .mockResolvedValue({ removed: true });
+    });
+
+    const deleteEntity = (client: any, uid = 42) =>
+      gateway.handleDeleteEntity(
+        client,
+        createMessage({ uid, userId: 7 }, "del-entity", "user:deleteEntity"),
+      );
+    const deleteFact = (client: any, uid = 5) =>
+      gateway.handleDeleteFact(
+        client,
+        createMessage({ uid, userId: 7 }, "del-fact", "user:deleteFact"),
+      );
+
+    it("rejects unauthenticated sockets without calling Archivist", async () => {
+      const client = createClient("socket-del-anon");
+
+      const entity = await deleteEntity(client as any);
+      const fact = await deleteFact(client as any);
+      const method = await gateway.handleMethodRemoveDefinition(
+        client as any,
+        createMessage({ methodEntityUid: 9 }),
+      );
+
+      for (const response of [entity, fact, method]) {
+        expect(response.success).toBe(false);
+        expect(response.error).toContain("Not authenticated");
+      }
+      expect(archivistClient.deleteEntity).not.toHaveBeenCalled();
+      expect(archivistClient.deleteFact).not.toHaveBeenCalled();
+      expect(archivistClient.removeMethodDefinition).not.toHaveBeenCalled();
+    });
+
+    it("rejects guest sessions", async () => {
+      const client = createClient("socket-del-guest");
+      setConnectedClient(client, {
+        isGuest: true,
+        visibleCollections: [22],
+        defaultCollectionId: null,
+      });
+
+      const entity = await deleteEntity(client as any);
+      const fact = await deleteFact(client as any);
+
+      expect(entity.success).toBe(false);
+      expect(entity.error).toContain("Guest sessions cannot delete");
+      expect(fact.success).toBe(false);
+      expect(archivistClient.deleteEntity).not.toHaveBeenCalled();
+      expect(archivistClient.deleteFact).not.toHaveBeenCalled();
+    });
+
+    it("forwards the session scope: own collection writable, not admin", async () => {
+      const client = createClient("socket-del-user");
+      setConnectedClient(client);
+
+      await deleteEntity(client as any, 42);
+      await deleteFact(client as any, 5);
+      await gateway.handleMethodRemoveDefinition(
+        client as any,
+        createMessage({ methodEntityUid: 9 }),
+      );
+
+      const scope = {
+        visibleCollections: [11, 22],
+        writableCollections: [11],
+        isAdmin: false,
+      };
+      expect(archivistClient.deleteEntity).toHaveBeenCalledWith(42, scope);
+      expect(archivistClient.deleteFact).toHaveBeenCalledWith(5, scope);
+      expect(archivistClient.removeMethodDefinition).toHaveBeenCalledWith(
+        9,
+        scope,
+      );
+    });
+
+    it("ignores any scope a client puts in the payload", async () => {
+      const client = createClient("socket-del-spoof");
+      setConnectedClient(client);
+
+      await gateway.handleDeleteEntity(
+        client as any,
+        createMessage({
+          uid: 42,
+          userId: 7,
+          deleteScope: {
+            visibleCollections: [999],
+            writableCollections: [999],
+            isAdmin: true,
+          },
+        }),
+      );
+
+      expect(archivistClient.deleteEntity).toHaveBeenCalledWith(
+        42,
+        expect.objectContaining({ isAdmin: false, writableCollections: [11] }),
+      );
+    });
+
+    it("forwards the admin flag recorded at auth", async () => {
+      const client = createClient("socket-del-admin");
+      (shutterClient.validateToken as jest.Mock).mockResolvedValueOnce({
+        valid: true,
+        user: { userId: "7", username: "hugo", admin: true },
+      });
+      await gateway.handleAuth(
+        client as any,
+        createMessage({ jwt: "a.b.c" }, "auth-admin", "auth"),
+      );
+
+      await deleteEntity(client as any, 42);
+
+      expect(archivistClient.deleteEntity).toHaveBeenCalledWith(42, {
+        visibleCollections: [11, 22, 33],
+        writableCollections: [11],
+        isAdmin: true,
+      });
+    });
+
+    it("records non-admins as non-admin at auth", async () => {
+      const client = createClient("socket-del-nonadmin");
+      await gateway.handleAuth(
+        client as any,
+        createMessage({ jwt: "a.b.c" }, "auth-user", "auth"),
+      );
+
+      expect((gateway as any).connectedClients.get(client.id).isAdmin).toBe(
+        false,
+      );
+    });
+
+    it("surfaces an Archivist denial as a forbidden error, not success", async () => {
+      const client = createClient("socket-del-denied");
+      setConnectedClient(client);
+      (archivistClient.deleteEntity as jest.Mock).mockRejectedValueOnce(
+        new Error(DENIED),
+      );
+      (archivistClient.deleteFact as jest.Mock).mockRejectedValueOnce(
+        new Error(DENIED),
+      );
+
+      const entity = await deleteEntity(client as any);
+      const fact = await deleteFact(client as any);
+
+      for (const response of [entity, fact]) {
+        expect(response.success).toBe(false);
+        expect(response.error).toBe(DENIED);
+      }
+    });
+  });
 });

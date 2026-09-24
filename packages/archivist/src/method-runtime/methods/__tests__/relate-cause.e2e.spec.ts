@@ -285,6 +285,7 @@ describe('Causal write methods — E2E (#693)', () => {
         'relateCause',
         { causeUid },
         [collectionUid],
+        collectionUid,
       );
       const raw = unwrap(result);
 
@@ -319,6 +320,7 @@ describe('Causal write methods — E2E (#693)', () => {
         'relateCause',
         { causeUid },
         [collectionUid],
+        collectionUid,
       );
       const raw = unwrap(result);
 
@@ -351,6 +353,7 @@ describe('Causal write methods — E2E (#693)', () => {
         'relateCause',
         { causeUid },
         [collectionUid],
+        collectionUid,
       );
       const createRaw = unwrap(createResult);
       const factUid = Number(createRaw.createdFacts[0]);
@@ -364,6 +367,7 @@ describe('Causal write methods — E2E (#693)', () => {
         'unrelateCause',
         { factUid },
         [collectionUid],
+        collectionUid,
       );
       const unrelateRaw = unwrap(unrelateResult);
       expect(unrelateRaw.deletedFacts).toContain(factUid);

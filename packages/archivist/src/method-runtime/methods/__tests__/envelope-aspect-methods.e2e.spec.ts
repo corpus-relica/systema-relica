@@ -334,6 +334,7 @@ describe('Envelope aspect instance methods — E2E (#848)', () => {
       methodName,
       params,
       [collectionUid],
+      collectionUid,
     );
     const raw = unwrap(result);
     if (raw?.createdFacts?.length) createdFactUids.push(...raw.createdFacts.map(Number));

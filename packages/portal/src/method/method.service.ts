@@ -1,5 +1,6 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { ArchivistSocketClient } from "@relica/websocket-clients";
+import { DeleteScope } from "@relica/websocket-contracts";
 
 @Injectable()
 export class MethodService {
@@ -25,6 +26,7 @@ export class MethodService {
     defaultCollectionId?: number | null,
     collectionUid?: number,
     dsl?: string,
+    isAdmin = false,
   ) {
     try {
       this.logger.debug(
@@ -38,6 +40,7 @@ export class MethodService {
         defaultCollectionId,
         collectionUid,
         dsl,
+        isAdmin,
       );
     } catch (error) {
       this.logger.error(
@@ -71,6 +74,7 @@ export class MethodService {
     visibleCollections: number[],
     defaultCollectionId?: number | null,
     collectionUid?: number,
+    isAdmin = false,
   ) {
     try {
       this.logger.debug(
@@ -83,6 +87,7 @@ export class MethodService {
         visibleCollections,
         defaultCollectionId,
         collectionUid,
+        isAdmin,
       );
     } catch (error) {
       this.logger.error(
@@ -138,10 +143,16 @@ export class MethodService {
     }
   }
 
-  async removeMethodDefinition(methodEntityUid: number) {
+  async removeMethodDefinition(
+    methodEntityUid: number,
+    deleteScope: DeleteScope,
+  ) {
     try {
       this.logger.debug(`Removing method definition ${methodEntityUid}`);
-      return await this.archivistClient.removeMethodDefinition(methodEntityUid);
+      return await this.archivistClient.removeMethodDefinition(
+        methodEntityUid,
+        deleteScope,
+      );
     } catch (error) {
       this.logger.error(
         `Failed to remove method definition ${methodEntityUid}:`,
