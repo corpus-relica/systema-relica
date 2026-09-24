@@ -464,6 +464,10 @@ export class GellishBaseService {
     const isUnderRoot = (rootUid: number, cone: number[]) =>
       uid === rootUid || cone.includes(uid);
 
+    // This precedence is mirrored by CATEGORY_PRECEDENCE
+    // (linearization/parent-order.ts), which orders lineage parents so that
+    // dispatch reaches this same category's root first (#1059). Keep them in step.
+    //
     // Order matters: most-specific-first. The actual hierarchy is
     // occurrence (193671) ⊂ state (790123) ⊂ relation (2850), so an occurrence
     // is also a state-descendant and a state is also a relation-descendant.

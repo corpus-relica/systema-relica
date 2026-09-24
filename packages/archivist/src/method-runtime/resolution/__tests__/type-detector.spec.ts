@@ -136,11 +136,11 @@ describe('TypeDetectorService', () => {
   });
 
   describe('kind detection (supertype 1146)', () => {
-    it('should detect kind of Physical Object from supertype lineage', async () => {
+    it('should detect kind of Physical Object from its own lineage', async () => {
       mockGraphService.execQuery
         .mockResolvedValueOnce([]) // not a fact
-        .mockResolvedValueOnce([{ rh_object_uid: 111 }]);
-      mockCacheService.lineageOf.mockResolvedValue([111, 730044, 1]);
+        .mockResolvedValueOnce([{ '?column?': 1 }]); // has a supertype
+      mockCacheService.lineageOf.mockResolvedValue([42, 111, 730044, 1]);
 
       const result = await detector.detect(42);
       expect(result).toEqual({
@@ -150,17 +150,47 @@ describe('TypeDetectorService', () => {
       });
     });
 
-    it('should detect kind of Occurrence from supertype lineage', async () => {
+    it('should detect kind of Occurrence from its own lineage', async () => {
       mockGraphService.execQuery
         .mockResolvedValueOnce([]) // not a fact
-        .mockResolvedValueOnce([{ rh_object_uid: 222 }]);
-      mockCacheService.lineageOf.mockResolvedValue([222, 193671]);
+        .mockResolvedValueOnce([{ '?column?': 1 }]);
+      mockCacheService.lineageOf.mockResolvedValue([42, 222, 193671]);
 
       const result = await detector.detect(42);
       expect(result.kind).toBe('entity');
       if (result.kind !== 'entity') return;
       expect(result.nature).toBe(EntityNature.KIND);
       expect(result.quintType).toBe(QuintessentialType.OCCURRENCE);
+    });
+
+    it('types a multi-parent kind by its own ordered lineage, not by one parent (#1059)', async () => {
+      // 42 ⊂ 111 (occurrence side) and 42 ⊂ 333 (aspect side); its lineage
+      // reaches aspect first. The occurrence parent's lineage must not decide.
+      mockGraphService.execQuery
+        .mockResolvedValueOnce([]) // not a fact
+        .mockResolvedValueOnce([{ '?column?': 1 }]);
+      mockCacheService.lineageOf.mockImplementation(async (uid: number) =>
+        uid === 42
+          ? [42, 333, 790229, 111, 193671, 790123, 2850]
+          : [uid, 193671, 790123, 2850],
+      );
+
+      const result = await detector.detect(42);
+      expect(mockCacheService.lineageOf).toHaveBeenCalledWith(42);
+      if (result.kind !== 'entity') throw new Error('expected an entity');
+      expect(result.quintType).toBe(QuintessentialType.ASPECT);
+    });
+
+    it('types a quintessential root kind as itself', async () => {
+      // role ⊂ aspect: the role root itself is a role, not an aspect
+      mockGraphService.execQuery
+        .mockResolvedValueOnce([]) // not a fact
+        .mockResolvedValueOnce([{ '?column?': 1 }]);
+      mockCacheService.lineageOf.mockResolvedValue([160170, 790229, 730000]);
+
+      const result = await detector.detect(160170);
+      if (result.kind !== 'entity') throw new Error('expected an entity');
+      expect(result.quintType).toBe(QuintessentialType.ROLE);
     });
   });
 

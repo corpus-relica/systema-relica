@@ -25,6 +25,7 @@ import {
  * invariant over that kind's cone after exercising one path.
  */
 const PHYSICAL_OBJECT = 730044;
+const ASPECT = 790229;
 const SPECIALIZATION = 1146;
 const QUALIFICATION = 1726;
 const COLLECTION_OF_FACTS = 970178;
@@ -163,6 +164,52 @@ describe('taxonomy caches follow every write path — E2E (#1047)', () => {
       expect(lineage.slice(0, 4)).toEqual([child, a, b, root]);
       expect(await cache.hasSubtype(b, child)).toBe(true);
       await expectInvariant([root]);
+    });
+
+    it('parent order: the deeper parent first, whatever the insertion order (#1059)', async () => {
+      const root = await kind('Root', PHYSICAL_OBJECT);
+      const shallow = await kind('Shallow', root);
+      const mid = await kind('Mid', root);
+      const deep = await kind('Deep', mid);
+
+      // shallow first, then deep
+      const first = await kind('First', shallow);
+      await factService.relateByTriple(first, SPECIALIZATION, deep);
+      // deep first, then shallow
+      const second = await kind('Second', deep);
+      await factService.relateByTriple(second, SPECIALIZATION, shallow);
+
+      const tail = [deep, mid, shallow, root];
+      expect((await cache.lineageOf(first)).slice(0, 5)).toEqual([
+        first,
+        ...tail,
+      ]);
+      expect((await cache.lineageOf(second)).slice(0, 5)).toEqual([
+        second,
+        ...tail,
+      ]);
+      await expectInvariant([root]);
+    });
+
+    it('parent order: across categories, the category get_entity_category reports comes first (#1059)', async () => {
+      const aspectBranch = await kind('AspectBranch', ASPECT);
+      const deepAspect = await kind('DeepAspect', aspectBranch);
+      const shallowPhysical = await kind('ShallowPhysical', PHYSICAL_OBJECT);
+
+      // the deeper aspect parent first, then the physical-object one
+      const child = await kind('Child', deepAspect);
+      await factService.relateByTriple(child, SPECIALIZATION, shallowPhysical);
+
+      const lineage = await cache.lineageOf(child);
+      expect(lineage.slice(0, 2)).toEqual([child, shallowPhysical]);
+      // physical object outranks aspect, so dispatch meets its root first
+      expect(lineage.indexOf(PHYSICAL_OBJECT)).toBeLessThan(
+        lineage.indexOf(ASPECT),
+      );
+      expect(await gellishBaseService._getCategoryInternal(child)).toBe(
+        'physical object',
+      );
+      await expectInvariant([aspectBranch, shallowPhysical]);
     });
 
     it('SubmissionService.submitBinaryFacts: a diamond', async () => {

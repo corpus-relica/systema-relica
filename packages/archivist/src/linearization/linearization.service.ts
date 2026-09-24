@@ -11,6 +11,7 @@ import {
 } from '../graph/queries.pg';
 
 import { linearize } from 'c3-linearization';
+import { orderParents } from './parent-order';
 
 /** The entity's specialization hierarchy has no C3 linearization (#1047). */
 export class LineageC3Error extends Error {
@@ -87,28 +88,14 @@ export class LinearizationService {
       return [];
     }
 
-    const factsSet = new Set();
-    const facts: any[] = [];
+    const facts = result.map((record) =>
+      record.get ? record.get('r').properties : record,
+    );
 
-    // Process facts directly - no path segments
-    result.forEach((record) => {
-      const factData = record.get ? record.get('r').properties : record;
-      const factUID = factData.fact_uid;
-
-      if (!factsSet.has(factUID)) {
-        factsSet.add(factUID);
-        facts.push(factData);
-      }
-    });
-
-    // Build graph for C3 linearization
-    const graph = facts.reduce((acc, fact) => {
-      const lh_uid = fact.lh_object_uid;
-      const rh_uid = fact.rh_object_uid;
-      if (!acc[lh_uid]) acc[lh_uid] = [];
-      acc[lh_uid].push(rh_uid);
-      return acc;
-    }, {});
+    // Build graph for C3 linearization. Parent order decides C3's ties, so it
+    // comes from the taxonomy (longest route from the root, then fact UID),
+    // never from row order (#1059).
+    const graph = orderParents(facts);
 
     let lineage;
     try {

@@ -654,7 +654,9 @@ export const supertypesQuery = `
 `;
 
 // Specialization hierarchy for linearization (inline version)
-// This returns the facts that form the specialization path from an entity to 730000
+// This returns the facts that form the specialization path from an entity to 730000.
+// Every ancestor's full parent set is returned; the row order within a level is
+// unspecified, and calculateLineage orders parents itself (orderParents, #1059).
 export const specializationHierarchyInline = `
   WITH RECURSIVE hierarchy AS (
     -- Start from the given entity

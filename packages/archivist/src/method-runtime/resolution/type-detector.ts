@@ -54,23 +54,20 @@ export class TypeDetectorService {
       };
     }
 
-    // 1. Has supertype (1146)? → it's a kind
+    // 1. Has supertype (1146)? → it's a kind, typed by its OWN lineage (which
+    // starts with the kind itself). Lineage parents are ordered category first
+    // (#1059), so the first root on it is the kind's category. Typing by one
+    // parent's lineage instead picked an arbitrary parent (LIMIT 1, no order).
     const supertypeFact = await this.graphService.execQuery(
-      'SELECT rh_object_uid FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = 1146 LIMIT 1',
+      'SELECT 1 FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = 1146 LIMIT 1',
       [uid],
     );
     if (supertypeFact && supertypeFact.length > 0) {
-      const supertypeUid = Number(supertypeFact[0].rh_object_uid);
-      const lineage = await this.cacheService.lineageOf(supertypeUid);
-      const chain = [supertypeUid, ...lineage];
-      const quintType = this.matchLineage(chain);
+      const quintType = this.matchLineage(
+        await this.cacheService.lineageOf(uid),
+      );
       if (quintType) {
         return { kind: 'entity', nature: EntityNature.KIND, quintType };
-      }
-      const selfLineage = await this.cacheService.lineageOf(uid);
-      const selfQuintType = this.matchLineage(selfLineage);
-      if (selfQuintType) {
-        return { kind: 'entity', nature: EntityNature.KIND, quintType: selfQuintType };
       }
     }
 
