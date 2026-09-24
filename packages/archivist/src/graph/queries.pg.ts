@@ -471,13 +471,6 @@ export const deleteFactQuery = `
   DELETE FROM facts WHERE fact_uid = $1 RETURNING *
 `;
 
-// Does an entity still take part in any fact? (#1044)
-export const entityHasFactsQuery = `
-  SELECT 1 FROM facts
-  WHERE lh_object_uid = $1 OR rh_object_uid = $1
-  LIMIT 1
-`;
-
 // Delete entity - removes all facts involving this entity
 export const deleteEntityQuery = `
   DELETE FROM facts
@@ -597,23 +590,6 @@ export const countKindsQuery = `
   SELECT COUNT(*) as total FROM facts
   WHERE (rel_type_uid = 1146 OR rel_type_uid = 1726)
     AND ($1::bigint[] IS NULL OR collection_uid = ANY($1::bigint[]) OR collection_uid IS NULL)
-`;
-
-// Reparent kind - complex update operation
-export const reparentKindQuery = `
-  UPDATE facts
-  SET rh_object_uid = $2,
-      rh_object_name = (
-        SELECT lh_object_name FROM facts
-        WHERE lh_object_uid = $2 AND rel_type_uid = 1146
-        LIMIT 1
-      ),
-      partial_definition = $3,
-      full_definition = $4,
-      latest_update = $5,
-      updated_at = CURRENT_TIMESTAMP
-  WHERE lh_object_uid = $1 AND rel_type_uid = 1146
-  RETURNING *
 `;
 
 // Remove supertype

@@ -13,8 +13,7 @@ export interface SetupContext {
   seedFiles: string[];
   processedCsvFiles: string[];
   cacheResults: {
-    lineage?: "success" | "failed";
-    subtypes?: "success" | "failed";
+    taxonomy?: "success" | "failed";
   };
 }
 
@@ -30,8 +29,7 @@ export type SetupEvent =
   | { type: "USER_CREATION_ERROR"; errorMessage: string }
   | { type: "SEEDING_COMPLETE" }
   | { type: "SEEDING_SKIPPED" }
-  | { type: "LINEAGE_CACHE_COMPLETE" }
-  | { type: "SUBTYPES_CACHE_COMPLETE" }
+  | { type: "TAXONOMY_CACHE_COMPLETE" }
   | { type: "CACHE_BUILD_COMPLETE" }
   | { type: "ERROR"; errorMessage?: string };
 
@@ -161,49 +159,20 @@ export const setupMachine = createMachine({
     },
 
     building_caches: {
-      initial: "building_lineage_cache",
+      initial: "building_taxonomy_cache",
       states: {
-        building_lineage_cache: {
+        building_taxonomy_cache: {
           entry: assign({
-            statusMessage: "Building entity-lineage cache...",
+            statusMessage: "Building taxonomy caches...",
           }),
           on: {
-            LINEAGE_CACHE_COMPLETE: {
-              target: "building_subtypes_cache",
-              actions: assign({
-                statusMessage: "...finished building entity-lineage cache.",
-                cacheResults: ({ context }) => ({
-                  ...context.cacheResults,
-                  lineage: "success" as const,
-                }),
-              }),
-            },
-            ERROR: {
-              target: "#prism-setup.error",
-              actions: assign({
-                errorMessage: ({ event }) =>
-                  event.errorMessage || "Lineage cache build failed",
-                cacheResults: ({ context }) => ({
-                  ...context.cacheResults,
-                  lineage: "failed" as const,
-                }),
-              }),
-            },
-          },
-        },
-
-        building_subtypes_cache: {
-          entry: assign({
-            statusMessage: "Building entity-subtypes cache...",
-          }),
-          on: {
-            SUBTYPES_CACHE_COMPLETE: {
+            TAXONOMY_CACHE_COMPLETE: {
               target: "building_caches_complete",
               actions: assign({
-                statusMessage: "...finished building entity-subtypes cache.",
+                statusMessage: "...finished building taxonomy caches.",
                 cacheResults: ({ context }) => ({
                   ...context.cacheResults,
-                  subtypes: "success" as const,
+                  taxonomy: "success" as const,
                 }),
               }),
             },
@@ -211,10 +180,10 @@ export const setupMachine = createMachine({
               target: "#prism-setup.error",
               actions: assign({
                 errorMessage: ({ event }) =>
-                  event.errorMessage || "Subtypes cache build failed",
+                  event.errorMessage || "Taxonomy cache build failed",
                 cacheResults: ({ context }) => ({
                   ...context.cacheResults,
-                  subtypes: "failed" as const,
+                  taxonomy: "failed" as const,
                 }),
               }),
             },

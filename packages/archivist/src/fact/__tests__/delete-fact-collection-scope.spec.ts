@@ -109,7 +109,7 @@ describe('FactService deletes — caller scope (#1045)', () => {
         { provide: GraphServicePg, useValue: graphService },
         {
           provide: CacheService,
-          useValue: { removeEntity: jest.fn() },
+          useValue: { reconcile: jest.fn() },
         },
         { provide: UIDService, useValue: {} },
         { provide: QueryService, useValue: {} },

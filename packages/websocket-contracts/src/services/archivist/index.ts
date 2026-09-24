@@ -26,6 +26,9 @@ export * from './kinds';
 // UID generation
 export * from './uids';
 
+// Taxonomy cache administration (#1047)
+export * from './taxonomy';
+
 // Definition operations
 export * from './definition';
 

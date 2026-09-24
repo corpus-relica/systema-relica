@@ -337,26 +337,26 @@ return $self`,
     expect(await factsNamed(xName)).toBe(0);
   }, 15000);
 
-  it('known limit until #1047: a kind created in the same dry run cannot be dispatched on', async () => {
+  it('a kind created in the same dry run can be dispatched on (#1047 overlay)', async () => {
     if (!servicesReady) return;
     const kindName = uniqueName('KindThenInvoke');
 
-    // In a real run appendFact caches the new kind's lineage, so the invoke
-    // finds e2e_dry_noop via 730044. A dry run skips cache writes, so the
-    // lineage is empty and dispatch fails. #1047's per-run overlay should
-    // turn this into a pass.
-    await expect(
-      dryRun(
-        'e2e_dry_draft',
-        { kindName },
-        `let $supertype = $entityUid.$entityName
+    // The dry run's reconcile writes the new kind's lineage to the run's
+    // overlay, so the invoke finds e2e_dry_noop via 730044. Nothing reaches
+    // Postgres or Redis.
+    const result = await dryRun(
+      'e2e_dry_draft',
+      { kindName },
+      `let $supertype = $entityUid.$entityName
 let $newKind = new($kindName)
 $newKind > 1146 > $supertype
 invoke: e2e_dry_noop($newKind)`,
-      ),
-    ).rejects.toThrow();
+    );
 
+    expect(result.wouldCreate).toHaveLength(1);
+    const newKind = Number(result.wouldCreate[0].lh_object_uid);
     expect(await factsNamed(kindName)).toBe(0);
+    expect(await redis.exists(`rlc:entity:${newKind}:lineage`)).toBe(0);
   }, 15000);
 
   it('a real invoke of the same deprecate method still deletes', async () => {

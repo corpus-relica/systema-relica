@@ -164,12 +164,19 @@ export class PrismWebSocketGateway extends BaseGateway {
     return this.handleMessage(
       async () => {
         this.logger.log("🔄 Cache rebuild requested via WebSocket");
-        const result = await this.cacheService.rebuildAllCaches();
+        if (this.cacheService.getRebuildStatus().status === "rebuilding") {
+          return {
+            success: false,
+            message: "Cache rebuild already in progress",
+            status: this.cacheService.getRebuildStatus(),
+          };
+        }
+        // A rebuild outlasts the caller's request timeout (#1047): answer
+        // at once; progress is reported by GET_CACHE_STATUS.
+        void this.cacheService.rebuildAllCaches();
         return {
-          success: result,
-          message: result
-            ? "Cache rebuild started successfully"
-            : "Failed to start cache rebuild",
+          success: true,
+          message: "Cache rebuild started successfully",
           status: this.cacheService.getRebuildStatus(),
         };
       },

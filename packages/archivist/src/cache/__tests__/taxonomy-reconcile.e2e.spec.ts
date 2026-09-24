@@ -1,0 +1,449 @@
+import { Pool } from 'pg';
+import Redis from 'ioredis';
+import { ConfigService } from '@nestjs/config';
+import { GraphServicePg } from '../../graph/graph.service.pg';
+import { FactService } from '../../fact/fact.service';
+import { CacheService } from '../cache.service';
+import { GellishBaseService } from '../../gellish-base/gellish-base.service';
+import { LinearizationService } from '../../linearization/linearization.service';
+import { UIDService } from '../../uid/uid.service';
+import { SubmissionService } from '../../submission/submission.service';
+import { ConceptService } from '../../concept/concept.service';
+import { EntityRetrievalService } from '../../entity-retrieval/entity-retrieval.service';
+import { checkTaxonomyInvariant } from '../taxonomy-invariant';
+import {
+  e2ePool,
+  e2eRedis,
+  mintIndividual,
+  mintKind,
+} from '../../../test/e2e/harness';
+
+/**
+ * #1047: every write path that creates, deletes or changes a 1146/1726 fact
+ * leaves the lineage and subtypes caches equal to what Postgres implies.
+ * Each test builds a small taxonomy under its own fresh kind and checks the
+ * invariant over that kind's cone after exercising one path.
+ */
+const PHYSICAL_OBJECT = 730044;
+const SPECIALIZATION = 1146;
+const QUALIFICATION = 1726;
+const COLLECTION_OF_FACTS = 970178;
+
+describe('taxonomy caches follow every write path — E2E (#1047)', () => {
+  let pgPool: Pool;
+  let redis: Redis;
+  let graphService: GraphServicePg;
+  let linearization: LinearizationService;
+  let cache: CacheService;
+  let factService: FactService;
+  let submissionService: SubmissionService;
+  let conceptService: ConceptService;
+  let gellishBaseService: GellishBaseService;
+  let entityRetrieval: EntityRetrievalService;
+
+  const uniqueName = (prefix: string) =>
+    `${prefix}_tax_e2e_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+
+  /** A kind under `parentUid`, created through FactService.submitBinaryFacts. */
+  const kind = async (prefix: string, parentUid: number) =>
+    (
+      await mintKind(factService, {
+        name: uniqueName(prefix),
+        parentUid,
+        relTypeUid: SPECIALIZATION,
+      })
+    ).uid;
+
+  /** The fact that makes `lh` a subtype of `rh`. */
+  const taxonomyFact = async (lh: number, rh: number): Promise<number> => {
+    const { rows } = await pgPool.query(
+      'SELECT fact_uid FROM facts WHERE lh_object_uid = $1 AND rh_object_uid = $2 AND rel_type_uid IN (1146, 1726)',
+      [lh, rh],
+    );
+    return Number(rows[0].fact_uid);
+  };
+
+  const factCount = async (uid: number): Promise<number> => {
+    const { rows } = await pgPool.query(
+      'SELECT count(*)::int AS n FROM facts WHERE lh_object_uid = $1 OR rh_object_uid = $1',
+      [uid],
+    );
+    return rows[0].n;
+  };
+
+  const expectInvariant = async (uids: number[]) =>
+    expect(await checkTaxonomyInvariant(uids, cache, linearization)).toEqual(
+      [],
+    );
+
+  beforeAll(async () => {
+    pgPool = e2ePool();
+    redis = e2eRedis();
+
+    graphService = new GraphServicePg(new ConfigService());
+    linearization = new LinearizationService(graphService, null as any);
+    cache = new CacheService(redis, linearization);
+    gellishBaseService = new GellishBaseService(graphService, cache);
+    (linearization as any).gellishBaseService = gellishBaseService;
+
+    const uidService = new UIDService(graphService);
+    await uidService.onModuleInit();
+
+    factService = new FactService(
+      graphService,
+      gellishBaseService,
+      cache,
+      { deleteEntity: jest.fn() } as any,
+      uidService,
+      { canPlayRoleP: jest.fn().mockResolvedValue(true) } as any,
+      { executeQuery: jest.fn() } as any,
+    );
+    submissionService = new SubmissionService(cache, graphService, uidService);
+    conceptService = new ConceptService(
+      graphService,
+      cache,
+      gellishBaseService,
+    );
+    entityRetrieval = new EntityRetrievalService(
+      cache,
+      graphService,
+      factService,
+    );
+  }, 15000);
+
+  afterAll(async () => {
+    await (graphService as any)?.pgPool?.end?.();
+    redis?.disconnect();
+    await pgPool?.end();
+  });
+
+  describe('insert paths', () => {
+    it('FactService.submitBinaryFacts: a chain of kinds', async () => {
+      const root = await kind('Root', PHYSICAL_OBJECT);
+      const a = await kind('A', root);
+      const b = await kind('B', a);
+
+      const rootLineage = await cache.lineageOf(root);
+      expect(rootLineage[0]).toBe(root);
+      expect(rootLineage).toContain(PHYSICAL_OBJECT);
+      expect(await cache.lineageOf(b)).toEqual([b, a, ...rootLineage]);
+      expect((await cache.allDescendantsOf(root)).sort()).toEqual(
+        [a, b].sort(),
+      );
+      await expectInvariant([root]);
+    });
+
+    it('FactService.submitBinaryFact (single): a new kind', async () => {
+      const root = await kind('Root', PHYSICAL_OBJECT);
+      const created = await factService.submitBinaryFact({
+        lh_object_uid: 1,
+        lh_object_name: uniqueName('Single'),
+        rel_type_uid: SPECIALIZATION,
+        rh_object_uid: root,
+      });
+      const uid = Number(created.lh_object_uid);
+
+      expect(await cache.lineageOf(uid)).toEqual([
+        uid,
+        ...(await cache.lineageOf(root)),
+      ]);
+      expect(await cache.hasSubtype(root, uid)).toBe(true);
+      await expectInvariant([root]);
+    });
+
+    it('FactService.relateByTriple: a second parent, in C3 order', async () => {
+      const root = await kind('Root', PHYSICAL_OBJECT);
+      const a = await kind('A', root);
+      const b = await kind('B', root);
+      const child = await kind('Child', a);
+
+      await factService.relateByTriple(child, SPECIALIZATION, b);
+
+      const lineage = await cache.lineageOf(child);
+      expect(lineage.slice(0, 4)).toEqual([child, a, b, root]);
+      expect(await cache.hasSubtype(b, child)).toBe(true);
+      await expectInvariant([root]);
+    });
+
+    it('SubmissionService.submitBinaryFacts: a diamond', async () => {
+      const root = await kind('Root', PHYSICAL_OBJECT);
+      const a = await kind('A', root);
+      const b = await kind('B', root);
+
+      const result = await submissionService.submitBinaryFacts([
+        {
+          lh_object_uid: 1,
+          lh_object_name: uniqueName('Diamond'),
+          rel_type_uid: SPECIALIZATION,
+          rh_object_uid: a,
+        },
+        {
+          lh_object_uid: 1,
+          lh_object_name: uniqueName('Diamond'),
+          rel_type_uid: SPECIALIZATION,
+          rh_object_uid: b,
+        },
+      ]);
+      expect(result.success).toBe(true);
+      const diamond = Number(result.facts![0].lh_object_uid);
+
+      expect((await cache.lineageOf(diamond)).slice(0, 4)).toEqual([
+        diamond,
+        a,
+        b,
+        root,
+      ]);
+      await expectInvariant([root]);
+    });
+
+    it('a 1726 qualification joins the taxonomy like a specialization', async () => {
+      const root = await kind('Root', PHYSICAL_OBJECT);
+      const value = (
+        await mintKind(factService, {
+          name: uniqueName('Value'),
+          parentUid: root,
+          relTypeUid: QUALIFICATION,
+          relTypeName: 'is a qualification of',
+        })
+      ).uid;
+
+      expect((await cache.lineageOf(value)).slice(0, 2)).toEqual([value, root]);
+      await expectInvariant([root]);
+    });
+
+    it('a new parent above a kind with descendants reaches the whole subtree', async () => {
+      const root = await kind('Root', PHYSICAL_OBJECT);
+      const a = await kind('A', root);
+      const b = await kind('B', a);
+      const leaf = await kind('Leaf', b);
+      const extra = await kind('Extra', root);
+
+      await factService.relateByTriple(a, SPECIALIZATION, extra);
+
+      expect(await cache.lineageOf(leaf)).toContain(extra);
+      expect((await cache.allDescendantsOf(extra)).sort()).toEqual(
+        [a, b, leaf].sort(),
+      );
+      await expectInvariant([root]);
+    });
+  });
+
+  describe('delete paths', () => {
+    /** A seeded kind with subtypes and no instances (#1042). */
+    const seededKind = async (): Promise<number> => {
+      const { rows } = await pgPool.query(`
+        SELECT k.lh_object_uid AS uid
+        FROM facts k
+        WHERE k.rel_type_uid = 1146
+          AND EXISTS (SELECT 1 FROM facts c WHERE c.rel_type_uid = 1146 AND c.rh_object_uid = k.lh_object_uid)
+          AND NOT EXISTS (SELECT 1 FROM facts i WHERE i.rel_type_uid = 1225 AND i.rh_object_uid = k.lh_object_uid)
+        ORDER BY k.fact_uid
+        LIMIT 1`);
+      return Number(rows[0].uid);
+    };
+
+    it('deleting the only runtime fact on a seeded kind leaves its caches intact (#1042)', async () => {
+      const seeded = await seededKind();
+      const lineage = await cache.lineageOf(seeded);
+      const subtypes = (await cache.allDescendantsOf(seeded)).sort();
+      expect(lineage.length).toBeGreaterThan(1);
+
+      const instance = await mintIndividual(factService, {
+        name: uniqueName('Instance'),
+        kindUid: seeded,
+      });
+      await factService.deleteFact(instance.factUid, null);
+
+      expect(await cache.lineageOf(seeded)).toEqual(lineage);
+      expect((await cache.allDescendantsOf(seeded)).sort()).toEqual(subtypes);
+    });
+
+    it('deleteFact: removing one of two parents', async () => {
+      const root = await kind('Root', PHYSICAL_OBJECT);
+      const a = await kind('A', root);
+      const b = await kind('B', root);
+      const child = await kind('Child', a);
+      await factService.relateByTriple(child, SPECIALIZATION, b);
+
+      await factService.deleteFact(await taxonomyFact(child, b), null);
+
+      expect(await cache.lineageOf(child)).not.toContain(b);
+      expect(await cache.hasSubtype(b, child)).toBe(false);
+      await expectInvariant([root, b]);
+    });
+
+    it('deleteFact: removing the only parent of a kind with descendants', async () => {
+      const root = await kind('Root', PHYSICAL_OBJECT);
+      const a = await kind('A', root);
+      const b = await kind('B', a);
+      const leaf = await kind('Leaf', b);
+
+      await factService.deleteFact(await taxonomyFact(a, root), null);
+
+      expect(await cache.lineageOf(a)).toEqual([]);
+      expect(await cache.lineageOf(leaf)).toEqual([leaf, b, a]);
+      expect(await cache.allDescendantsOf(root)).toEqual([]);
+      await expectInvariant([root, a]);
+    });
+
+    it('deleteFact: removing a 1726', async () => {
+      const root = await kind('Root', PHYSICAL_OBJECT);
+      const value = (
+        await mintKind(factService, {
+          name: uniqueName('Value'),
+          parentUid: root,
+          relTypeUid: QUALIFICATION,
+          relTypeName: 'is a qualification of',
+        })
+      ).uid;
+
+      await factService.deleteFact(await taxonomyFact(value, root), null);
+
+      expect(await cache.lineageOf(value)).toEqual([]);
+      expect(await cache.hasSubtype(root, value)).toBe(false);
+      await expectInvariant([root]);
+    });
+
+    it('unrelateByTriple: removing a parent', async () => {
+      const root = await kind('Root', PHYSICAL_OBJECT);
+      const a = await kind('A', root);
+      const b = await kind('B', root);
+      const child = await kind('Child', a);
+      await factService.relateByTriple(child, SPECIALIZATION, b);
+
+      const result = await factService.unrelateByTriple(
+        child,
+        SPECIALIZATION,
+        b,
+        null,
+      );
+
+      expect(result.success).toBe(true);
+      expect(await cache.hasSubtype(b, child)).toBe(false);
+      await expectInvariant([root, b]);
+    });
+
+    it('ConceptService.deleteEntity: its facts go from Postgres and its subtypes lose it', async () => {
+      const root = await kind('Root', PHYSICAL_OBJECT);
+      const a = await kind('A', root);
+      const b = await kind('B', a);
+      const leaf = await kind('Leaf', b);
+      await mintIndividual(factService, {
+        name: uniqueName('Instance'),
+        kindUid: a,
+      });
+
+      const result = await conceptService.deleteEntity(a, null);
+
+      expect(result.deletedFacts).toHaveLength(3); // parent, child, instance
+      expect(await factCount(a)).toBe(0);
+      expect(await cache.lineageOf(a)).toEqual([]);
+      expect(await cache.lineageOf(b)).toEqual([]);
+      expect(await cache.lineageOf(leaf)).toEqual([leaf, b]);
+      expect(await cache.allDescendantsOf(root)).toEqual([]);
+      expect(await cache.allDescendantsOf(a)).toEqual([]);
+      await expectInvariant([root, a, b]);
+    });
+
+    it('deleteCollection with delete_facts: the collection taxonomy facts leave the caches', async () => {
+      const collection = await mintIndividual(factService, {
+        name: uniqueName('Collection'),
+        kindUid: COLLECTION_OF_FACTS,
+      });
+      const root = await kind('Root', PHYSICAL_OBJECT);
+      const inCollection = (
+        await mintKind(factService, {
+          name: uniqueName('Collected'),
+          parentUid: root,
+          collectionUid: collection.uid,
+        })
+      ).uid;
+      const leaf = await kind('Leaf', inCollection);
+
+      const result = await entityRetrieval.deleteCollection(
+        collection.uid,
+        'delete_facts',
+      );
+
+      expect(result.success).toBe(true);
+      expect(await cache.lineageOf(inCollection)).toEqual([]);
+      expect(await cache.lineageOf(leaf)).toEqual([leaf, inCollection]);
+      expect(await cache.allDescendantsOf(root)).toEqual([]);
+      await expectInvariant([root, inCollection]);
+    });
+  });
+
+  describe('update paths', () => {
+    it('GellishBaseService.updateFact: FactPanel direction swap on a 1146 (#837)', async () => {
+      const root = await kind('Root', PHYSICAL_OBJECT);
+      const parent = await kind('Parent', root);
+      const child = await kind('Child', parent);
+      const factUid = await taxonomyFact(child, parent);
+
+      await gellishBaseService.updateFact({
+        fact_uid: factUid,
+        lh_object_uid: parent,
+        rh_object_uid: child,
+      });
+
+      expect(await cache.lineageOf(child)).toEqual([]);
+      expect(await cache.lineageOf(parent)).toContain(child);
+      expect(await cache.hasSubtype(parent, child)).toBe(false);
+      await expectInvariant([root, parent, child]);
+    });
+
+    it('FactService.upsertFact: relation-type swap off the taxonomy and back (#838)', async () => {
+      const root = await kind('Root', PHYSICAL_OBJECT);
+      const a = await kind('A', root);
+      const leaf = await kind('Leaf', a);
+      const factUid = await taxonomyFact(a, root);
+
+      await factService.upsertFact(factUid, { rel_type_uid: 1225 });
+
+      expect(await cache.lineageOf(a)).toEqual([]);
+      expect(await cache.lineageOf(leaf)).toEqual([leaf, a]);
+      expect(await cache.allDescendantsOf(root)).toEqual([]);
+      await expectInvariant([root, a]);
+
+      await factService.upsertFact(factUid, { rel_type_uid: SPECIALIZATION });
+
+      expect((await cache.lineageOf(leaf)).slice(0, 3)).toEqual([
+        leaf,
+        a,
+        root,
+      ]);
+      await expectInvariant([root, a]);
+    });
+
+    it('FactService.upsertFactsBatch: reparenting a kind with descendants', async () => {
+      const root = await kind('Root', PHYSICAL_OBJECT);
+      const from = await kind('From', root);
+      const to = await kind('To', root);
+      const moved = await kind('Moved', from);
+      const leaf = await kind('Leaf', moved);
+
+      const result = await factService.upsertFactsBatch([
+        { fact_uid: await taxonomyFact(moved, from), rh_object_uid: to },
+      ]);
+
+      expect(result.failed).toEqual([]);
+      expect(await cache.lineageOf(leaf)).toContain(to);
+      expect(await cache.lineageOf(leaf)).not.toContain(from);
+      expect(await cache.allDescendantsOf(from)).toEqual([]);
+      await expectInvariant([root, from, to]);
+    });
+
+    it('an edit that leaves the triple alone reconciles nothing', async () => {
+      const root = await kind('Root', PHYSICAL_OBJECT);
+      const a = await kind('A', root);
+      const reconcile = jest.spyOn(cache, 'reconcile');
+
+      await factService.upsertFact(await taxonomyFact(a, root), {
+        partial_definition: 'edited',
+      });
+
+      expect(reconcile).toHaveBeenCalledWith([]);
+      reconcile.mockRestore();
+    });
+  });
+});

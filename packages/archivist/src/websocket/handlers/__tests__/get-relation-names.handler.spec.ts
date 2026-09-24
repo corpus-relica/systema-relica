@@ -16,7 +16,6 @@ describe('FactHandlers.handleGetRelationNames (#832)', () => {
     handlers = new FactHandlers(
       {} as any, // factService
       gellishBaseService,
-      {} as any, // cacheService
     );
   });
 

@@ -1,15 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { Socket } from 'socket.io';
-import { KindService } from '../../kind/kind.service';
 import { KindsService } from '../../kinds/kinds.service';
 import { KindMessage } from '../types/websocket.types';
 
 @Injectable()
 export class KindHandlers {
-  constructor(
-    private readonly kindService: KindService,
-    private readonly kindsService: KindsService,
-  ) {}
+  constructor(private readonly kindsService: KindsService) {}
 
   async handleKindGet(data: KindMessage, client: Socket) {
     // getKind method doesn't exist - returning empty result

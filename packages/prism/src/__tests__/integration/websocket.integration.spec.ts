@@ -38,8 +38,7 @@ describe("WebSocket Integration Tests", () => {
   };
 
   const mockCacheService = {
-    buildEntityLineageCache: jest.fn(),
-    buildSubtypesCache: jest.fn(),
+    buildTaxonomyCache: jest.fn(),
     rebuildAllCaches: jest.fn(),
     clearCache: jest.fn(),
     getRebuildStatus: jest.fn(),
@@ -103,8 +102,9 @@ describe("WebSocket Integration Tests", () => {
       "/test/1.csv",
     ]);
 
-    mockCacheService.buildEntityLineageCache.mockResolvedValue(true);
-    mockCacheService.buildSubtypesCache.mockResolvedValue(true);
+    mockCacheService.buildTaxonomyCache.mockResolvedValue({
+      status: "complete",
+    });
     mockCacheService.clearCache.mockResolvedValue({ success: true });
     mockCacheService.getRebuildStatus.mockReturnValue({
       status: "idle",
@@ -228,8 +228,7 @@ describe("WebSocket Integration Tests", () => {
       expect(cacheBuilding.length).toBeGreaterThan(0);
 
       const stages = cacheBuilding.map((b) => b.stage).filter(Boolean);
-      expect(stages).toContain("building_lineage_cache");
-      expect(stages).toContain("building_subtypes_cache");
+      expect(stages).toContain("building_taxonomy_cache");
     });
   });
 
@@ -410,15 +409,15 @@ describe("WebSocket Integration Tests", () => {
 
       // Should have captured progress through different cache building stages
       const stages = progressUpdates.map((u) => u.stage);
-      expect(stages).toContain("building_lineage_cache");
+      expect(stages).toContain("building_taxonomy_cache");
 
       // Progress should increase through stages
-      const lineageCacheProgress = progressUpdates
-        .filter((u) => u.stage === "building_lineage_cache")
+      const taxonomyCacheProgress = progressUpdates
+        .filter((u) => u.stage === "building_taxonomy_cache")
         .map((u) => u.progress);
 
-      if (lineageCacheProgress.length > 0) {
-        expect(Math.max(...lineageCacheProgress)).toBeGreaterThanOrEqual(40);
+      if (taxonomyCacheProgress.length > 0) {
+        expect(Math.max(...taxonomyCacheProgress)).toBeGreaterThanOrEqual(40);
       }
     });
 

@@ -15,8 +15,8 @@ import type { PoolClient, QueryResult } from 'pg';
  * - Each statement runs under its own savepoint, so a failed statement undoes
  *   only itself, as it would under autocommit, instead of aborting the scope.
  *
- * Redis has no rollback: CacheService checks `inRolledBackScope()` and skips
- * writes (reads are unchanged).
+ * Redis has no rollback: CacheService keeps the scope's taxonomy cache
+ * changes in a per-scope overlay and reads it over Redis (#1047).
  */
 export interface RolledBackScope {
   client: PoolClient;

@@ -12,6 +12,25 @@ import {
 
 import { linearize } from 'c3-linearization';
 
+/** The entity's specialization hierarchy has no C3 linearization (#1047). */
+export class LineageC3Error extends Error {
+  constructor(
+    readonly uid: number,
+    reason: string,
+  ) {
+    super(`No C3 lineage for entity ${uid}: ${reason}`);
+    this.name = 'LineageC3Error';
+  }
+}
+
+export interface LineageOptions {
+  /**
+   * Throw on a failed hierarchy query instead of treating it as "no lineage".
+   * Cache maintenance needs this: an empty result deletes the cached lineage.
+   */
+  strict?: boolean;
+}
+
 @Injectable()
 export class LinearizationService {
   private readonly logger = new Logger(LinearizationService.name);
@@ -29,6 +48,7 @@ export class LinearizationService {
   async calculateSpecializationHierarchy(
     uid: number,
     visibleCollections: number[] | null = null,
+    { strict = false }: LineageOptions = {},
   ) {
     try {
       const result = await this.graphService.execQuery(
@@ -39,6 +59,7 @@ export class LinearizationService {
       // Return the facts directly - no path object processing needed
       return result;
     } catch (error) {
+      if (strict) throw error;
       console.error('Error fetching specialization hierarchy:', error);
       return [];
     }
@@ -51,6 +72,7 @@ export class LinearizationService {
   async calculateLineage(
     uid: number,
     visibleCollections: number[] | null = null,
+    options: LineageOptions = {},
   ) {
     if (visibleCollections !== null && visibleCollections.length === 0)
       return [];
@@ -58,6 +80,7 @@ export class LinearizationService {
     const result = await this.calculateSpecializationHierarchy(
       uid,
       visibleCollections,
+      options,
     );
 
     if (result.length === 0) {
@@ -87,7 +110,12 @@ export class LinearizationService {
       return acc;
     }, {});
 
-    const lineage = linearize(graph);
+    let lineage;
+    try {
+      lineage = linearize(graph);
+    } catch (error) {
+      throw new LineageC3Error(uid, error.message);
+    }
 
     // Ensure all UIDs are integers
     Object.keys(lineage).forEach((key) => {

@@ -29,9 +29,8 @@ const RULES: { name: string; pattern: RegExp }[] = [
       /\b(redis|redisClient)\.(sadd|srem|del|unlink|set|mset|rpush|lpush|lrem|lset|hset|hdel|expire|rename|copy|flushdb|flushall)\(/,
   },
   {
-    name: 'hand-maintained cache (let FactService maintain it)',
-    pattern:
-      /\bcacheService\.(addTo\w*|addDescendant\w*|remove\w*|clear\w*|set\w*|appendFact)\(/,
+    name: 'hand-run cache reconcile (let the write path maintain the caches)',
+    pattern: /\b(cache|cacheService)\.reconcile\(/,
   },
 ];
 

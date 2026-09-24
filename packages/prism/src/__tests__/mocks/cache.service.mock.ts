@@ -1,16 +1,16 @@
 export const mockCacheService = {
-  buildEntityLineageCache: jest.fn(),
-  buildSubtypesCache: jest.fn(),
+  buildTaxonomyCache: jest.fn(),
   rebuildAllCaches: jest.fn(),
   clearCache: jest.fn(),
   getRebuildStatus: jest.fn(),
   resetRebuildStatus: jest.fn(),
 };
 
+const completed = { status: "complete", progress: 100, c3Errors: [] };
+
 // Default return values for common scenarios
 export const setupCacheMockDefaults = () => {
-  mockCacheService.buildEntityLineageCache.mockResolvedValue(true);
-  mockCacheService.buildSubtypesCache.mockResolvedValue(true);
+  mockCacheService.buildTaxonomyCache.mockResolvedValue(completed);
   mockCacheService.rebuildAllCaches.mockResolvedValue(true);
   mockCacheService.clearCache.mockResolvedValue({ success: true });
   mockCacheService.getRebuildStatus.mockReturnValue({
@@ -22,33 +22,13 @@ export const setupCacheMockDefaults = () => {
 
 // Scenario-specific setups
 export const setupCacheForSuccessfulBuilding = () => {
-  mockCacheService.buildEntityLineageCache.mockResolvedValue(true);
-  mockCacheService.buildSubtypesCache.mockResolvedValue(true);
+  mockCacheService.buildTaxonomyCache.mockResolvedValue(completed);
 };
 
-export const setupCacheForLineageBuildingError = () => {
-  mockCacheService.buildEntityLineageCache.mockResolvedValue(false);
-};
-
-export const setupCacheForSubtypesBuildingError = () => {
-  mockCacheService.buildEntityLineageCache.mockResolvedValue(true);
-  mockCacheService.buildSubtypesCache.mockResolvedValue(false);
-};
-
-export const setupCacheForBuildingException = (
-  stage: "lineage" | "subtypes",
-) => {
-  const error = new Error(`${stage} cache building failed`);
-
-  switch (stage) {
-    case "lineage":
-      mockCacheService.buildEntityLineageCache.mockRejectedValue(error);
-      break;
-    case "subtypes":
-      mockCacheService.buildEntityLineageCache.mockResolvedValue(true);
-      mockCacheService.buildSubtypesCache.mockRejectedValue(error);
-      break;
-  }
+export const setupCacheForBuildingException = () => {
+  mockCacheService.buildTaxonomyCache.mockRejectedValue(
+    new Error("taxonomy cache building failed"),
+  );
 };
 
 export const setupCacheForClearError = () => {

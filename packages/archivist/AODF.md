@@ -62,6 +62,26 @@
   - Specs create fixtures through `FactService.submitBinaryFacts` (`mintKind`/`mintIndividual`/`insertFacts`), so cache maintenance is exercised. No cleanup is needed.
   - `src/__tests__/e2e-isolation-policy.spec.ts` rejects raw `INSERT/DELETE ... facts`, hand-written Redis keys, manual cache writes and connection literals in E2E specs.
   - Key files: `test/jest-e2e.json`, `test/e2e/{template,global-setup,global-teardown,clone-environment,setup-file,harness}.ts`.
+- **Taxonomy caches** (#1047): `rlc:entity:<uid>:lineage` (list) and `rlc:entity:<uid>:subtypes` (set) mirror the 1146/1726 facts and are **correct by construction**.
+  - Invariant:
+    - for every lh X of a 1146/1726 fact, `lineage(X) = calculateLineage(X)` (X first, then its C3-ordered ancestors, unscoped);
+    - no other entity has a lineage key;
+    - `subtypes(A) = { X : A ∈ lineage(X), X ≠ A }`.
+  - Every write that creates, deletes or changes a 1146/1726 fact calls `CacheService.reconcile(uids)` **after COMMIT**, with the lh of the affected facts (old and new side):
+    - `submitBinaryFact(s)`, `relateByTriple`, `SubmissionService.submitBinaryFacts`;
+    - `deleteFact` (DSL `deprecate:`, `unrelate`), `ConceptService.deleteEntity`, `deleteCollection delete_facts`;
+    - `updateFact`, `upsertFact(sBatch)`, via `taxonomyChange(before, after)`.
+    - `reconcile` recomputes those entities and writes only what changed: each entity's lineage and its subtypes membership diff. It recomputes the subtree below an entity **only when that entity's lineage actually changed** (a descendant's lineage depends only on its ancestors'). It never throws.
+    - A new write path that touches 1146/1726 facts must call it too.
+  - Inside a method dry-run (rolled-back scope, #1046), `reconcile` writes to a per-scope overlay that `lineageOf`/`allDescendantsOf`/`hasSubtype` read over Redis. Redis itself is never written.
+  - `src/cache/taxonomy-invariant.ts` `checkTaxonomyInvariant(uids, …)` checks the invariant for given entities. The E2E specs use it.
+  - **Surgical psql patch** to 1146/1726 facts: run `yarn workspace @relica/archivist taxonomy:reconcile <uid…>` with the lh of every fact you touched. This is the WS action `taxonomy:reconcile`.
+  - **Bootstrap** (after a seed or snapshot restore) and **one-time cleanup**: run `yarn workspace @relica/archivist taxonomy:rebuild`, or Prism setup / the rebuild button. These run the `taxonomy:rebuild-start` job, polled through `taxonomy:rebuild-status`, in `TaxonomyRebuildService`:
+    - it computes every lineage with the same code, writing nothing, and fails the job on any query error;
+    - it writes lineages, then swaps each subtypes set in;
+    - it removes keys nothing implies.
+    - Entities with no C3 lineage are reported and get no key.
+    - It takes about 24 s on dev-sized data. Not for routine repair; writes made during a run can be overwritten.
 - **Debugging Tips**:
   - Use pgAdmin or psql for database visualization and debugging
   - Enable query logging in GraphService for performance debugging

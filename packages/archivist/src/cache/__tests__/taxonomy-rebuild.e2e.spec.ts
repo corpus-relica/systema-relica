@@ -1,0 +1,191 @@
+import { Pool } from 'pg';
+import Redis from 'ioredis';
+import { ConfigService } from '@nestjs/config';
+import { GraphServicePg } from '../../graph/graph.service.pg';
+import { FactService } from '../../fact/fact.service';
+import { CacheService, lineageKey, subtypesKey } from '../cache.service';
+import { GellishBaseService } from '../../gellish-base/gellish-base.service';
+import { LinearizationService } from '../../linearization/linearization.service';
+import { UIDService } from '../../uid/uid.service';
+import { TaxonomyRebuildService } from '../taxonomy-rebuild.service';
+import { TaxonomyHandlers } from '../../websocket/handlers/taxonomy.handlers';
+import { checkTaxonomyInvariant } from '../taxonomy-invariant';
+import { e2ePool, e2eRedis, mintKind } from '../../../test/e2e/harness';
+
+/**
+ * #1047: the admin paths that bypass write-path maintenance.
+ * - taxonomy:reconcile after a surgical psql patch;
+ * - taxonomy:rebuild, the bootstrap build: it fails loudly, removes residue
+ *   nothing implies, and produces the same keys as write-path maintenance.
+ *
+ * The rebuild covers the whole clone (the dev taxonomy, ~33k entities).
+ */
+const PHYSICAL_OBJECT = 730044;
+const SPECIALIZATION = 1146;
+
+describe('taxonomy cache administration — E2E (#1047)', () => {
+  let pgPool: Pool;
+  let redis: Redis;
+  let graphService: GraphServicePg;
+  let linearization: LinearizationService;
+  let cache: CacheService;
+  let factService: FactService;
+  let rebuild: TaxonomyRebuildService;
+  let handlers: TaxonomyHandlers;
+
+  const uniqueName = (prefix: string) =>
+    `${prefix}_taxadmin_e2e_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+
+  const kind = async (prefix: string, parentUid: number) =>
+    (
+      await mintKind(factService, {
+        name: uniqueName(prefix),
+        parentUid,
+        relTypeUid: SPECIALIZATION,
+      })
+    ).uid;
+
+  /** The caches for `uids` as Redis holds them. */
+  const snapshot = async (uids: number[]) =>
+    Promise.all(
+      uids.map(async (uid) => ({
+        uid,
+        lineage: await redis.lrange(lineageKey(uid), 0, -1),
+        subtypes: (await redis.smembers(subtypesKey(uid))).sort(),
+      })),
+    );
+
+  beforeAll(async () => {
+    pgPool = e2ePool();
+    redis = e2eRedis();
+
+    graphService = new GraphServicePg(new ConfigService());
+    linearization = new LinearizationService(graphService, null as any);
+    cache = new CacheService(redis, linearization);
+    const gellishBaseService = new GellishBaseService(graphService, cache);
+    (linearization as any).gellishBaseService = gellishBaseService;
+
+    const uidService = new UIDService(graphService);
+    await uidService.onModuleInit();
+
+    factService = new FactService(
+      graphService,
+      gellishBaseService,
+      cache,
+      { deleteEntity: jest.fn() } as any,
+      uidService,
+      { canPlayRoleP: jest.fn().mockResolvedValue(true) } as any,
+      { executeQuery: jest.fn() } as any,
+    );
+    rebuild = new TaxonomyRebuildService(graphService, linearization, redis);
+    handlers = new TaxonomyHandlers(cache, rebuild);
+  }, 15000);
+
+  afterAll(async () => {
+    await (graphService as any)?.pgPool?.end?.();
+    redis?.disconnect();
+    await pgPool?.end();
+  });
+
+  afterEach(() => jest.restoreAllMocks());
+
+  describe('taxonomy:reconcile', () => {
+    it('brings the caches in line after a raw psql change', async () => {
+      const root = await kind('Root', PHYSICAL_OBJECT);
+      const a = await kind('A', root);
+      const [{ uid: patched }] = (
+        await pgPool.query("SELECT nextval('entity_uid_seq') AS uid")
+      ).rows.map((row) => ({ uid: Number(row.uid) }));
+      await pgPool.query(
+        // e2e-policy-exception: a surgical psql patch is the scenario under test
+        `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name)
+         VALUES (nextval('fact_uid_seq'), $1, $2, 1146, 'is a specialization of', $3, '')`,
+        [patched, uniqueName('Patched'), a],
+      );
+      expect(await cache.lineageOf(patched)).toEqual([]);
+
+      const summary = await handlers.handleReconcile({ uids: [patched] });
+
+      expect(summary).toEqual({ entities: 1, c3Errors: [], failed: [] });
+      expect((await cache.lineageOf(patched)).slice(0, 3)).toEqual([
+        patched,
+        a,
+        root,
+      ]);
+      expect(
+        await checkTaxonomyInvariant([root], cache, linearization),
+      ).toEqual([]);
+    });
+
+    it('rejects a payload without UIDs', async () => {
+      await expect(handlers.handleReconcile({ uids: [] })).rejects.toThrow(
+        'needs { uids',
+      );
+      await expect(handlers.handleReconcile({})).rejects.toThrow(
+        'needs { uids',
+      );
+    });
+  });
+
+  describe('taxonomy:rebuild', () => {
+    const STALE = 999_999_991;
+
+    it('fails loudly on a query error and leaves Redis alone', async () => {
+      await redis.rpush(lineageKey(STALE), String(STALE)); // e2e-policy-exception: residue the rebuild must keep on failure
+      jest
+        .spyOn(graphService, 'execQuery')
+        .mockRejectedValueOnce(new Error('database went away'));
+
+      expect(rebuild.start().status).toBe('running');
+      const status = await rebuild.finished();
+
+      expect(status.status).toBe('error');
+      expect(status.error).toBe('database went away');
+      expect(await redis.exists(lineageKey(STALE))).toBe(1);
+    });
+
+    it('rebuilds everything: residue goes, write-path state stays, C3 failures are reported', async () => {
+      const root = await kind('Root', PHYSICAL_OBJECT);
+      const a = await kind('A', root);
+      const b = await kind('B', root);
+      const diamond = await kind('Diamond', a);
+      await factService.relateByTriple(diamond, SPECIALIZATION, b);
+      const leaf = await kind('Leaf', diamond);
+      // A specialization cycle has no C3 lineage.
+      const cycleA = await kind('CycleA', root);
+      const cycleB = await kind('CycleB', cycleA);
+      await factService.relateByTriple(cycleA, SPECIALIZATION, cycleB);
+
+      const minted = [root, a, b, diamond, leaf];
+      const writePathState = await snapshot(minted);
+
+      // Residue the rebuild must remove.
+      await redis.rpush(lineageKey(STALE), String(STALE)); // e2e-policy-exception: planted stale lineage key
+      await redis.sadd(subtypesKey(a), String(a)); // e2e-policy-exception: planted self-member
+      await redis.sadd(subtypesKey(b), String(STALE)); // e2e-policy-exception: planted extra member
+      await redis.sadd(subtypesKey(STALE), String(a)); // e2e-policy-exception: planted stale subtypes key
+
+      const started = Date.now();
+      rebuild.start();
+      const status = await rebuild.finished();
+      console.log(
+        `[#1047] rebuild of the clone: ${Date.now() - started} ms, ` +
+          `${status.lineageKeys} lineages, ${status.subtypesKeys} subtypes sets, ` +
+          `${status.staleKeysRemoved} stale keys removed, ${status.c3Errors.length} C3 errors`,
+      );
+
+      expect(status.status).toBe('complete');
+      expect(status.processed).toBe(status.total);
+      expect(status.c3Errors).toEqual(expect.arrayContaining([cycleA, cycleB]));
+      expect(status.staleKeysRemoved).toBeGreaterThanOrEqual(2);
+
+      expect(await redis.exists(lineageKey(STALE))).toBe(0);
+      expect(await redis.exists(subtypesKey(STALE))).toBe(0);
+      expect(await redis.exists(lineageKey(cycleA))).toBe(0);
+      expect(await snapshot(minted)).toEqual(writePathState);
+      expect(
+        await checkTaxonomyInvariant([root], cache, linearization),
+      ).toEqual([]);
+    }, 300_000);
+  });
+});

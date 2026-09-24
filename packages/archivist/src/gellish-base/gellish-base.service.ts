@@ -16,7 +16,7 @@ import {
 
 import { Injectable, Logger, Inject, forwardRef } from '@nestjs/common';
 import { GraphServicePg } from '../graph/graph.service.pg';
-import { CacheService } from '../cache/cache.service';
+import { CacheService, taxonomyChange } from '../cache/cache.service';
 
 /**
  * PostgreSQL implementation of GellishBaseService (now the default)
@@ -1153,6 +1153,11 @@ export class GellishBaseService {
     `;
 
     const result = await this.graphService.execQuery(query, values);
+    if (result[0]) {
+      await this.cacheService.reconcile(
+        taxonomyChange(existingFact, result[0]),
+      );
+    }
     return result[0];
   };
 

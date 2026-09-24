@@ -67,7 +67,7 @@ export class SetupService implements OnModuleInit {
       stateId = state[0] || "unknown";
       substate = state[1] || null;
     } else if (typeof state === "object" && state !== null) {
-      // Handle compound state objects like { building_caches: 'building_lineage_cache' }
+      // Handle compound state objects like { building_caches: 'building_taxonomy_cache' }
       const keys = Object.keys(state);
       if (keys.length > 0) {
         stateId = keys[0];
@@ -98,10 +98,8 @@ export class SetupService implements OnModuleInit {
   ): string {
     if (substate) {
       switch (substate) {
-        case "building_lineage_cache":
-          return "Building entity lineage cache...";
-        case "building_subtypes_cache":
-          return "Building entity subtypes cache...";
+        case "building_taxonomy_cache":
+          return "Building taxonomy caches...";
         case "building_caches_complete":
           return "Cache building complete";
         default:
@@ -167,10 +165,8 @@ export class SetupService implements OnModuleInit {
       case "building_caches": {
         if (substate) {
           switch (substate) {
-            case "building_lineage_cache":
+            case "building_taxonomy_cache":
               return 40;
-            case "building_subtypes_cache":
-              return 65;
             case "building_caches_complete":
               return 90;
           }
@@ -835,11 +831,8 @@ export class SetupService implements OnModuleInit {
 
   private async handleCacheBuildingActivity(cacheState: string) {
     switch (cacheState) {
-      case "building_lineage_cache":
-        await this.buildLineageCacheActivity();
-        break;
-      case "building_subtypes_cache":
-        await this.buildSubtypesCacheActivity();
+      case "building_taxonomy_cache":
+        await this.buildTaxonomyCacheActivity();
         break;
       case "building_caches_complete":
         this.sendEvent({ type: "CACHE_BUILD_COMPLETE" });
@@ -847,44 +840,16 @@ export class SetupService implements OnModuleInit {
     }
   }
 
-  private async buildLineageCacheActivity() {
-    console.log("[Activity] Building entity lineage cache...");
+  private async buildTaxonomyCacheActivity() {
+    console.log("[Activity] Building taxonomy caches...");
     try {
-      const success = await this.cacheService.buildEntityLineageCache();
-      if (success) {
-        this.sendEvent({ type: "LINEAGE_CACHE_COMPLETE" });
-      } else {
-        this.sendEvent({
-          type: "ERROR",
-          errorMessage: "Lineage cache build failed",
-        });
-      }
+      await this.cacheService.buildTaxonomyCache();
+      this.sendEvent({ type: "TAXONOMY_CACHE_COMPLETE" });
     } catch (error) {
-      console.error("Error building lineage cache:", error);
+      console.error("Error building taxonomy caches:", error);
       this.sendEvent({
         type: "ERROR",
-        errorMessage: `Lineage cache build failed: ${error.message}`,
-      });
-    }
-  }
-
-  private async buildSubtypesCacheActivity() {
-    console.log("[Activity] Building entity subtypes cache...");
-    try {
-      const success = await this.cacheService.buildSubtypesCache();
-      if (success) {
-        this.sendEvent({ type: "SUBTYPES_CACHE_COMPLETE" });
-      } else {
-        this.sendEvent({
-          type: "ERROR",
-          errorMessage: "Subtypes cache build failed",
-        });
-      }
-    } catch (error) {
-      console.error("Error building subtypes cache:", error);
-      this.sendEvent({
-        type: "ERROR",
-        errorMessage: `Subtypes cache build failed: ${error.message}`,
+        errorMessage: `Taxonomy cache build failed: ${error.message}`,
       });
     }
   }

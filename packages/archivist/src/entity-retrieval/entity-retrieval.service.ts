@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 
-import { CacheService } from '../cache/cache.service';
+import { CacheService, taxonomyLhUids } from '../cache/cache.service';
 import { GraphServicePg } from '../graph/graph.service.pg';
 import { FactService } from '../fact/fact.service';
 
@@ -330,6 +330,7 @@ export class EntityRetrievalService {
 
       // Step 3: Handle fact references based on strategy
       let factAction: 'cleared' | 'moved_to_default' | 'deleted';
+      let taxonomyChanged: number[] = [];
 
       if (factHandling === 'move_to_default') {
         // Move facts to default collection (1049: "facts about concepts")
@@ -348,9 +349,11 @@ export class EntityRetrievalService {
         const deleteFactsQuery = `
           DELETE FROM facts
           WHERE collection_uid = $1
+          RETURNING lh_object_uid, rel_type_uid
         `;
 
-        await client.query(deleteFactsQuery, [collectionUid]);
+        const deleted = await client.query(deleteFactsQuery, [collectionUid]);
+        taxonomyChanged = taxonomyLhUids(deleted.rows);
 
         // Also delete membership/registration facts referencing this collection entity.
         const deleteMembershipFactsQuery = `
@@ -392,6 +395,7 @@ export class EntityRetrievalService {
 
       // Commit the transaction
       await client.query('COMMIT');
+      await this.cacheService.reconcile(taxonomyChanged);
 
       this.logger.log(
         `Successfully deleted collection ${collectionUid}: ${affectedCount} facts ${factAction}`,
@@ -501,28 +505,4 @@ export class EntityRetrievalService {
 
     return undefined;
   }
-
-  // async getPrompt(uid) {
-  //     return this.cacheService.promptOf(uid);
-  // }
-
-  // async setPrompt(uid, prompt) {
-  //     return this.cacheService.setPromptOf(uid, prompt);
-  // }
-
-  // async getMinFreeEntityUID() {
-  //     return this.cacheService.minFreeEntityUID();
-  // }
-
-  // async setMinFreeEntityUID(uid) {
-  //     return this.cacheService.setMinFreeEntityUID(uid);
-  // }
-
-  // async getMinFreeFactUID() {
-  //     return this.cacheService.minFreeFactUID();
-  // }
-
-  // async setMinFreeFactUID(uid) {
-  //     return this.cacheService.setMinFreeFactUID(uid);
-  // }
 }

@@ -2,7 +2,6 @@ import { Logger, Injectable } from '@nestjs/common';
 import { Socket, Server } from 'socket.io';
 import { FactService } from '../../fact/fact.service';
 import { GellishBaseService } from '../../gellish-base/gellish-base.service';
-import { CacheService } from '../../cache/cache.service';
 import {
   FactCreateMessage,
   FactQueryMessage,
@@ -27,31 +26,15 @@ export class FactHandlers {
   constructor(
     private readonly factService: FactService,
     private readonly gellishBaseService: GellishBaseService,
-    private readonly cacheService: CacheService,
   ) {}
 
   setServer(server: Server) {
     this.server = server;
   }
 
-  // Cache management helper method (from FactController)
-  private async updateLineage(descendantUID: number) {
-    const lineage = await this.cacheService.lineageOf(descendantUID);
-
-    await Promise.all(
-      lineage.map(async (ancestorUID) => {
-        await this.cacheService.addDescendantTo(ancestorUID, descendantUID);
-      }),
-    );
-  }
-
   async handleFactCreate(data: FactCreateMessage, client: Socket) {
     // Service returns the raw fact row directly (throws on failure)
     const result = await this.factService.submitBinaryFact(data);
-
-    // Update the lineage cache
-    await this.updateLineage(result.lh_object_uid);
-    this.cacheService.clearDescendants();
 
     return result;
   }
@@ -278,10 +261,6 @@ export class FactHandlers {
 
     const result = await this.factService.submitBinaryFact(data);
 
-    // Update the lineage cache
-    await this.updateLineage(result.lh_object_uid);
-    this.cacheService.clearDescendants();
-
     return result;
   }
 
@@ -358,14 +337,6 @@ export class FactHandlers {
     }
 
     const result = await this.factService.submitBinaryFacts(facts);
-
-    // Update the lineage cache for all facts
-    await Promise.all(
-      result.facts.map(async (fact) => {
-        await this.updateLineage(fact.lh_object_uid);
-      }),
-    );
-    this.cacheService.clearDescendants();
 
     return result;
   }

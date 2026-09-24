@@ -13,6 +13,9 @@ import {
   EntitiesMetadataResult,
   QueryActions,
   UIDActions,
+  TaxonomyActions,
+  TaxonomyReconcileSummary,
+  TaxonomyRebuildStatus,
   ValidationActions,
   SpecializationActions,
   LineageActions,
@@ -306,6 +309,23 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
 
   async calibrateTempUIDCounters(): Promise<any> {
     return this.sendRequestMessage(UIDActions.CALIBRATE_COUNTERS, {});
+  }
+
+  // Taxonomy cache administration (#1047)
+
+  async reconcileTaxonomyCache(
+    uids: number[],
+  ): Promise<TaxonomyReconcileSummary> {
+    return this.sendRequestMessage(TaxonomyActions.RECONCILE, { uids });
+  }
+
+  /** Starts a full rebuild, or reports the one running; poll the status. */
+  async startTaxonomyRebuild(): Promise<TaxonomyRebuildStatus> {
+    return this.sendRequestMessage(TaxonomyActions.REBUILD_START, {});
+  }
+
+  async getTaxonomyRebuildStatus(): Promise<TaxonomyRebuildStatus> {
+    return this.sendRequestMessage(TaxonomyActions.REBUILD_STATUS, {});
   }
 
   async updateCollection(collectionData: {

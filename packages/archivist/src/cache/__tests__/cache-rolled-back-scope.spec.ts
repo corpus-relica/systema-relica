@@ -2,11 +2,12 @@ import { CacheService } from '../cache.service';
 import { runInScope } from '../../graph/transaction-scope';
 
 /**
- * #1046: a method dry-run rolls back its Postgres writes, so CacheService
- * must not write Redis inside the rolled-back scope. Reads still work.
+ * #1046: a method dry-run rolls back its Postgres writes, so it must not
+ * write Redis either. Since #1047 reconcile is CacheService's only Redis
+ * writer, and inside a rolled-back scope it writes to the scope's overlay.
  */
-describe('CacheService inside a rolled-back scope (#1046)', () => {
-  const WRITES = ['sadd', 'srem', 'del', 'rpush', 'set', 'lpush', 'hset'];
+describe('CacheService inside a rolled-back scope (#1046, #1047)', () => {
+  const WRITES = ['multi', 'sadd', 'srem', 'del', 'rpush', 'set', 'lpush'];
   let redis: Record<string, jest.Mock>;
   let cache: CacheService;
 
@@ -21,44 +22,30 @@ describe('CacheService inside a rolled-back scope (#1046)', () => {
       smembers: jest.fn().mockResolvedValue(['11']),
       sismember: jest.fn().mockResolvedValue(0),
       lrange: jest.fn().mockResolvedValue(['5', '4', '730000']),
-      get: jest.fn().mockResolvedValue('42'),
-      scan: jest.fn().mockResolvedValue(['0', ['rlc:entity:5:lineage']]),
     };
-    for (const command of WRITES)
-      redis[command] = jest.fn().mockResolvedValue(1);
+    for (const command of WRITES) redis[command] = jest.fn();
+    const tx: any = {};
+    for (const command of ['del', 'rpush', 'sadd', 'srem']) {
+      tx[command] = jest.fn(() => tx);
+    }
+    tx.exec = jest.fn().mockResolvedValue([]);
+    redis.multi.mockReturnValue(tx);
 
     const linearization = {
-      calculateLineage: jest.fn().mockResolvedValue([5, 4, 730000]),
+      calculateLineage: jest.fn().mockResolvedValue([5, 3, 730000]),
     };
     cache = new CacheService(redis as any, linearization as any);
   });
 
-  it('skips every write a new 1146 fact would make', async () => {
-    await inScope(() =>
-      cache.appendFact({
-        fact_uid: 900,
-        lh_object_uid: 5,
-        rel_type_uid: 1146,
-        rh_object_uid: 4,
-      } as any),
-    );
-
-    expect(writesMade()).toEqual([]);
-  });
-
-  it('skips the writes of entity and fact removal', async () => {
-    await inScope(async () => {
-      await cache.removeEntity(5);
-      await cache.clearEntityLineageCacheComplete();
-      await cache.setMinFreeFactUID(7);
-    });
+  it('writes nothing to Redis when reconciling inside a scope', async () => {
+    await inScope(() => cache.reconcile([5, 4]));
 
     expect(writesMade()).toEqual([]);
   });
 
   it('still reads the real cache', async () => {
     const [lineage, descendants] = await inScope(() =>
-      Promise.all([cache.lineageOf(5), cache.allDescendantsOf(4)]),
+      Promise.all([cache.lineageOf(9), cache.allDescendantsOf(4)]),
     );
 
     expect(lineage).toEqual([5, 4, 730000]);
@@ -66,13 +53,8 @@ describe('CacheService inside a rolled-back scope (#1046)', () => {
   });
 
   it('writes normally outside a scope', async () => {
-    await cache.appendFact({
-      fact_uid: 900,
-      lh_object_uid: 5,
-      rel_type_uid: 1146,
-      rh_object_uid: 4,
-    } as any);
+    await cache.reconcile([5]);
 
-    expect(writesMade()).toEqual(expect.arrayContaining(['sadd', 'rpush']));
+    expect(writesMade()).toEqual(['multi']);
   });
 });

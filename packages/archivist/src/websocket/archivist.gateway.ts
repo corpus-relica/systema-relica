@@ -20,6 +20,7 @@ import {
   PullActions,
   PushActions,
   UIDActions,
+  TaxonomyActions,
 } from '@relica/websocket-contracts';
 import { BaseGateway } from '@relica/websocket-contracts/server';
 import { FactHandlers } from './handlers/fact.handlers';
@@ -32,6 +33,7 @@ import { PullHandlers } from './handlers/pull.handlers';
 import { ConceptHandlers } from './handlers/concept.handlers';
 import { UIDHandlers } from './handlers/uid.handlers';
 import { MethodHandlers } from './handlers/method.handlers';
+import { TaxonomyHandlers } from './handlers/taxonomy.handlers';
 
 @WebSocketGateway(BaseGateway.createGatewayConfig())
 export class ArchivistGateway extends BaseGateway {
@@ -50,6 +52,7 @@ export class ArchivistGateway extends BaseGateway {
     private readonly pullHandlers: PullHandlers,
     private readonly uidHandlers: UIDHandlers,
     private readonly methodHandlers: MethodHandlers,
+    private readonly taxonomyHandlers: TaxonomyHandlers,
   ) {
     super('Archivist');
   }
@@ -1021,6 +1024,46 @@ export class ArchivistGateway extends BaseGateway {
     return this.handleMessage(
       (payload) =>
         this.uidHandlers.handleCalibrateTempUIDCounters(payload, client),
+      message,
+      client,
+    );
+  }
+
+  // =====================================================
+  // TAXONOMY CACHE ADMINISTRATION (#1047)
+  // =====================================================
+
+  @SubscribeMessage(TaxonomyActions.RECONCILE)
+  async handleTaxonomyReconcile(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) => this.taxonomyHandlers.handleReconcile(payload),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(TaxonomyActions.REBUILD_START)
+  async handleTaxonomyRebuildStart(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      () => this.taxonomyHandlers.handleRebuildStart(),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(TaxonomyActions.REBUILD_STATUS)
+  async handleTaxonomyRebuildStatus(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      () => this.taxonomyHandlers.handleRebuildStatus(),
       message,
       client,
     );

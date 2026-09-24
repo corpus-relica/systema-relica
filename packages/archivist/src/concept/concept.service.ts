@@ -4,7 +4,7 @@ import {
   deleteEntityQuery,
 } from '../graph/queries.pg';
 import { GraphServicePg } from '../graph/graph.service.pg';
-import { CacheService } from '../cache/cache.service';
+import { CacheService, taxonomyLhUids } from '../cache/cache.service';
 import { GellishBaseService } from '../gellish-base/gellish-base.service';
 import { DeleteScope } from '@relica/websocket-contracts';
 import { classifyDeleteAccess, DeleteDeniedError } from '../fact/delete-access';
@@ -38,8 +38,8 @@ export class ConceptService {
   /**
    * Delete an entity and every fact it takes part in. `scope` is the caller's
    * delete authority; `null` only for internal callers not acting for a user.
-   * The facts come from Postgres in one statement, which is atomic; the
-   * entity's caches are cleared after it succeeds (#1044).
+   * The facts come from Postgres in one statement, which is atomic (#1044).
+   * Its subtypes lose it as a parent, so they are reconciled with it (#1047).
    */
   async deleteEntity(uid, scope: DeleteScope | null) {
     if (scope !== null) await this.assertEntityDeletable(uid, scope);
@@ -48,7 +48,7 @@ export class ConceptService {
       deleteEntityQuery,
       [uid],
     );
-    await this.cacheService.removeEntity(uid);
+    await this.cacheService.reconcile([uid, ...taxonomyLhUids(deletedFacts)]);
 
     return { result: 'success', uid: uid, deletedFacts };
   }

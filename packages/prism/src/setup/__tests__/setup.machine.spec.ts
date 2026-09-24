@@ -169,10 +169,10 @@ describe("Setup State Machine", () => {
       service.send({ type: "SEEDING_COMPLETE" });
 
       expect(service.getSnapshot().value).toEqual({
-        building_caches: "building_lineage_cache",
+        building_caches: "building_taxonomy_cache",
       });
       expect(service.getSnapshot().context.statusMessage).toBe(
-        "Building entity-lineage cache...",
+        "Building taxonomy caches...",
       );
     });
 
@@ -180,10 +180,10 @@ describe("Setup State Machine", () => {
       service.send({ type: "SEEDING_SKIPPED" });
 
       expect(service.getSnapshot().value).toEqual({
-        building_caches: "building_lineage_cache",
+        building_caches: "building_taxonomy_cache",
       });
       expect(service.getSnapshot().context.statusMessage).toBe(
-        "Building entity-lineage cache...",
+        "Building taxonomy caches...",
       );
     });
 
@@ -217,45 +217,31 @@ describe("Setup State Machine", () => {
       service.send({ type: "SEEDING_COMPLETE" });
     });
 
-    it("should start with building_lineage_cache substate", () => {
+    it("should start with building_taxonomy_cache substate", () => {
       expect(service.getSnapshot().value).toEqual({
-        building_caches: "building_lineage_cache",
+        building_caches: "building_taxonomy_cache",
       });
       expect(service.getSnapshot().context.statusMessage).toBe(
-        "Building entity-lineage cache...",
+        "Building taxonomy caches...",
       );
     });
 
-    it("should transition through cache building substates", () => {
-      // Lineage cache complete
-      service.send({ type: "LINEAGE_CACHE_COMPLETE" });
-      expect(service.getSnapshot().value).toEqual({
-        building_caches: "building_subtypes_cache",
-      });
-      expect(service.getSnapshot().context.statusMessage).toBe(
-        "Building entity-subtypes cache...",
-      );
-      expect(service.getSnapshot().context.cacheResults.lineage).toBe(
-        "success",
-      );
+    it("should reach building_caches_complete once the taxonomy caches are built", () => {
+      service.send({ type: "TAXONOMY_CACHE_COMPLETE" });
 
-      // Subtypes cache complete
-      service.send({ type: "SUBTYPES_CACHE_COMPLETE" });
       expect(service.getSnapshot().value).toEqual({
         building_caches: "building_caches_complete",
       });
       expect(service.getSnapshot().context.statusMessage).toBe(
-        "...finished building entity-subtypes cache.",
+        "...finished building taxonomy caches.",
       );
-      expect(service.getSnapshot().context.cacheResults.subtypes).toBe(
+      expect(service.getSnapshot().context.cacheResults.taxonomy).toBe(
         "success",
       );
     });
 
     it("should transition to setup_complete after all caches are built", () => {
-      // Complete all cache building steps
-      service.send({ type: "LINEAGE_CACHE_COMPLETE" });
-      service.send({ type: "SUBTYPES_CACHE_COMPLETE" });
+      service.send({ type: "TAXONOMY_CACHE_COMPLETE" });
       service.send({ type: "CACHE_BUILD_COMPLETE" });
 
       expect(service.getSnapshot().value).toBe("setup_complete");
@@ -264,25 +250,14 @@ describe("Setup State Machine", () => {
       );
     });
 
-    it("should handle lineage cache build errors", () => {
-      service.send({ type: "ERROR", errorMessage: "Lineage cache error" });
+    it("should handle taxonomy cache build errors", () => {
+      service.send({ type: "ERROR", errorMessage: "Taxonomy cache error" });
 
       expect(service.getSnapshot().value).toBe("error");
       expect(service.getSnapshot().context.errorMessage).toBe(
-        "Lineage cache error",
+        "Taxonomy cache error",
       );
-      expect(service.getSnapshot().context.cacheResults.lineage).toBe("failed");
-    });
-
-    it("should handle subtypes cache build errors", () => {
-      service.send({ type: "LINEAGE_CACHE_COMPLETE" });
-      service.send({ type: "ERROR", errorMessage: "Subtypes cache error" });
-
-      expect(service.getSnapshot().value).toBe("error");
-      expect(service.getSnapshot().context.errorMessage).toBe(
-        "Subtypes cache error",
-      );
-      expect(service.getSnapshot().context.cacheResults.subtypes).toBe(
+      expect(service.getSnapshot().context.cacheResults.taxonomy).toBe(
         "failed",
       );
     });
@@ -292,9 +267,11 @@ describe("Setup State Machine", () => {
 
       expect(service.getSnapshot().value).toBe("error");
       expect(service.getSnapshot().context.errorMessage).toBe(
-        "Lineage cache build failed",
+        "Taxonomy cache build failed",
       );
-      expect(service.getSnapshot().context.cacheResults.lineage).toBe("failed");
+      expect(service.getSnapshot().context.cacheResults.taxonomy).toBe(
+        "failed",
+      );
     });
   });
 
@@ -339,16 +316,14 @@ describe("Setup State Machine", () => {
       });
       service.send({ type: "USER_CREATION_SUCCESS" });
       service.send({ type: "SEEDING_COMPLETE" });
-      service.send({ type: "LINEAGE_CACHE_COMPLETE" });
-      service.send({ type: "SUBTYPES_CACHE_COMPLETE" });
+      service.send({ type: "TAXONOMY_CACHE_COMPLETE" });
       service.send({ type: "CACHE_BUILD_COMPLETE" });
 
       expect(service.getSnapshot().value).toBe("setup_complete");
       expect(service.getSnapshot().status).toBe("done");
       expect(service.getSnapshot().context.masterUser).toBe("admin");
       expect(service.getSnapshot().context.cacheResults).toEqual({
-        lineage: "success",
-        subtypes: "success",
+        taxonomy: "success",
       });
     });
   });
@@ -379,16 +354,11 @@ describe("Setup State Machine", () => {
       service.send({ type: "USER_CREATION_SUCCESS" });
       service.send({ type: "SEEDING_COMPLETE" });
 
-      // Build caches one by one and check accumulation
-      service.send({ type: "LINEAGE_CACHE_COMPLETE" });
-      expect(service.getSnapshot().context.cacheResults).toEqual({
-        lineage: "success",
-      });
+      expect(service.getSnapshot().context.cacheResults).toEqual({});
 
-      service.send({ type: "SUBTYPES_CACHE_COMPLETE" });
+      service.send({ type: "TAXONOMY_CACHE_COMPLETE" });
       expect(service.getSnapshot().context.cacheResults).toEqual({
-        lineage: "success",
-        subtypes: "success",
+        taxonomy: "success",
       });
     });
   });

@@ -16,7 +16,6 @@ import {
   allRelatedFactsQueryc,
   allRelatedFactsQueryd,
   deleteFactQuery,
-  entityHasFactsQuery,
   getFactsBatch,
   getFactsBatchOnRelationType,
   getFactsCount,
@@ -25,7 +24,11 @@ import {
   countFactsByRelationTypeQuery,
 } from '../graph/queries.pg';
 import { GellishBaseService } from '../gellish-base/gellish-base.service';
-import { CacheService } from '../cache/cache.service';
+import {
+  CacheService,
+  taxonomyChange,
+  taxonomyLhUids,
+} from '../cache/cache.service';
 import { DeleteScope } from '@relica/websocket-contracts';
 import { classifyDeleteAccess, DeleteDeniedError } from './delete-access';
 import { ValidationService } from '../validation/validation.service';
@@ -434,6 +437,9 @@ export class FactService {
 
     const values = [factUid, ...Object.values(updateFields)];
 
+    // The row before the update: a changed triple can change the taxonomy.
+    const before = await this.gellishBaseService._getFactInternal(factUid);
+
     const query = `
       UPDATE facts
       SET ${setClause}, updated_at = NOW()
@@ -447,6 +453,9 @@ export class FactService {
       throw new Error(`Fact ${factUid} not found`);
     }
 
+    if (before) {
+      await this.cacheService.reconcile(taxonomyChange(before, result[0]));
+    }
     return this.normalizeFactResult(result[0]);
   }
 
@@ -693,7 +702,6 @@ export class FactService {
   deleteFact = async (uid, scope: DeleteScope | null) => {
     const client = await this.graphService.getClient();
     let fact;
-    const orphans = [];
 
     try {
       await client.query('BEGIN');
@@ -718,18 +726,7 @@ export class FactService {
         throw new DeleteDeniedError(); // catch below rolls back
       }
 
-      const { fact_uid, lh_object_uid, rh_object_uid } = fact;
-
-      await client.query(deleteFactQuery, [fact_uid]);
-
-      // Postgres, on this transaction, says which endpoints the delete left
-      // without facts (#1044). Their caches are cleared after COMMIT.
-      const endpoints = [...new Set([lh_object_uid, rh_object_uid])];
-      for (const entityUid of endpoints) {
-        const { rows } = await client.query(entityHasFactsQuery, [entityUid]);
-        if (!rows?.length) orphans.push(entityUid);
-      }
-
+      await client.query(deleteFactQuery, [fact.fact_uid]);
       await client.query('COMMIT');
     } catch (error) {
       await client.query('ROLLBACK');
@@ -743,9 +740,8 @@ export class FactService {
       client.release();
     }
 
-    for (const entityUid of orphans) {
-      await this.cacheService.removeEntity(entityUid);
-    }
+    // After COMMIT and outside the try: the delete has happened (#1044).
+    await this.cacheService.reconcile(taxonomyLhUids([fact]));
     return { result: 'success', uid: uid, deletedFact: fact };
   };
 
@@ -891,6 +887,7 @@ export class FactService {
     }
 
     const returnFact = result[0];
+    await this.cacheService.reconcile(taxonomyLhUids([returnFact]));
 
     return returnFact;
   };
@@ -1050,12 +1047,7 @@ export class FactService {
 
       const returnFacts = result.rows;
 
-      // UPDATE CACHE
-      await Promise.all(
-        resolvedFacts.map(async (fact) => {
-          await this.cacheService.appendFact(fact);
-        }),
-      );
+      await this.cacheService.reconcile(taxonomyLhUids(returnFacts));
 
       // Return the facts in the expected format
       return { facts: returnFacts };
@@ -1716,6 +1708,7 @@ export class FactService {
     }
 
     const newFact = result[0];
+    await this.cacheService.reconcile(taxonomyLhUids([newFact]));
 
     return this.normalizeFactResult(newFact);
   }

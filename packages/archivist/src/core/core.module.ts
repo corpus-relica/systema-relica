@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { CacheService } from '../cache/cache.service';
+import { TaxonomyRebuildService } from '../cache/taxonomy-rebuild.service';
 import { GellishBaseService } from '../gellish-base/gellish-base.service';
 import { LinearizationService } from '../linearization/linearization.service';
 import { SubmissionService } from '../submission/submission.service';
@@ -15,6 +16,7 @@ import { UIDModule } from '../uid/uid.module';
   imports: [GraphModule, UIDModule],
   providers: [
     CacheService,
+    TaxonomyRebuildService,
     GellishBaseService,
     {
       provide: 'LinearizationService',
@@ -26,6 +28,7 @@ import { UIDModule } from '../uid/uid.module';
   ],
   exports: [
     CacheService,
+    TaxonomyRebuildService,
     GellishBaseService,
     'LinearizationService',
     LinearizationService,

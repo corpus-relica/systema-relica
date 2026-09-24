@@ -16,8 +16,6 @@ import {
   mockCacheService,
   setupCacheMockDefaults,
   setupCacheForSuccessfulBuilding,
-  setupCacheForLineageBuildingError,
-  setupCacheForSubtypesBuildingError,
   setupCacheForBuildingException,
   setupCacheForClearError,
 } from "../../__tests__/mocks/cache.service.mock";
@@ -153,8 +151,7 @@ describe("SetupService", () => {
       // Verify all services were called
       expect(mockPostgresService.isDatabaseEmpty).toHaveBeenCalled();
       expect(mockBatchService.seedDatabase).toHaveBeenCalled();
-      expect(mockCacheService.buildEntityLineageCache).toHaveBeenCalled();
-      expect(mockCacheService.buildSubtypesCache).toHaveBeenCalled();
+      expect(mockCacheService.buildTaxonomyCache).toHaveBeenCalled();
     });
 
     it("should broadcast status updates throughout the flow", async () => {
@@ -188,7 +185,7 @@ describe("SetupService", () => {
 
       // Should not call seeding or caching services
       expect(mockBatchService.seedDatabase).not.toHaveBeenCalled();
-      expect(mockCacheService.buildEntityLineageCache).not.toHaveBeenCalled();
+      expect(mockCacheService.buildTaxonomyCache).not.toHaveBeenCalled();
     });
   });
 
@@ -236,42 +233,10 @@ describe("SetupService", () => {
       expect(state.error).toContain("Seeding failed");
     });
 
-    it("should handle lineage cache building errors", async () => {
-      setupPostgresForEmptyDatabase();
-      setupBatchForSuccessfulSeeding();
-      setupCacheForLineageBuildingError();
-
-      service.startSetup();
-      await new Promise((resolve) => setTimeout(resolve, 50));
-
-      service.submitCredentials("admin", "admin@test.com", "password123");
-      await new Promise((resolve) => setTimeout(resolve, 1200));
-
-      const state = service.getSetupState();
-      expect(state.status).toBe("error");
-      expect(state.error).toContain("Lineage cache build failed");
-    });
-
-    it("should handle subtypes cache building errors", async () => {
-      setupPostgresForEmptyDatabase();
-      setupBatchForSuccessfulSeeding();
-      setupCacheForSubtypesBuildingError();
-
-      service.startSetup();
-      await new Promise((resolve) => setTimeout(resolve, 50));
-
-      service.submitCredentials("admin", "admin@test.com", "password123");
-      await new Promise((resolve) => setTimeout(resolve, 1200));
-
-      const state = service.getSetupState();
-      expect(state.status).toBe("error");
-      expect(state.error).toContain("Subtypes cache build failed");
-    });
-
     it("should handle cache building exceptions", async () => {
       setupPostgresForEmptyDatabase();
       setupBatchForSuccessfulSeeding();
-      setupCacheForBuildingException("lineage");
+      setupCacheForBuildingException();
 
       service.startSetup();
       await new Promise((resolve) => setTimeout(resolve, 50));
@@ -281,7 +246,7 @@ describe("SetupService", () => {
 
       const state = service.getSetupState();
       expect(state.status).toBe("error");
-      expect(state.error).toContain("lineage cache building failed");
+      expect(state.error).toContain("Taxonomy cache build failed");
     });
   });
 
@@ -389,9 +354,7 @@ describe("SetupService", () => {
 
       if (cachingBroadcast) {
         expect(cachingBroadcast.stage).toBeTruthy();
-        expect(["building_lineage_cache", "building_subtypes_cache"]).toContain(
-          cachingBroadcast.stage,
-        );
+        expect(["building_taxonomy_cache"]).toContain(cachingBroadcast.stage);
       }
     });
 

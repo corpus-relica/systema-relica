@@ -13,6 +13,7 @@ import { EntityHandlers } from './handlers/entity.handlers';
 import { SpecializationHandlers } from './handlers/specialization.handlers';
 import { PullHandlers } from './handlers/pull.handlers';
 import { MethodHandlers } from './handlers/method.handlers';
+import { TaxonomyHandlers } from './handlers/taxonomy.handlers';
 
 // Import domain modules
 import { UIDModule } from '../uid/uid.module';
@@ -61,6 +62,7 @@ import { MethodRuntimeModule } from '../method-runtime/method-runtime.module';
     SpecializationHandlers,
     PullHandlers,
     MethodHandlers,
+    TaxonomyHandlers,
   ],
   exports: [ArchivistGateway],
 })

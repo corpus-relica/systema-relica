@@ -54,7 +54,7 @@ describe('ConceptService entity deletes — caller scope (#1045)', () => {
       }),
       execWriteQuery: jest.fn().mockResolvedValue([]),
     };
-    const cacheService = { removeEntity: jest.fn() };
+    const cacheService = { reconcile: jest.fn() };
     service = new ConceptService(
       graphService as any,
       cacheService as any,
@@ -147,11 +147,15 @@ describe('ConceptService entity deletes — caller scope (#1045)', () => {
   });
 });
 
-describe('ConceptService.deleteEntity reads no facts cache (#1044)', () => {
-  const rows = [fact(1, 1225, OWN), fact(2, 1146, OWN)];
+describe('ConceptService.deleteEntity (#1044, #1047)', () => {
+  const rows = [
+    { ...fact(1, 1225, OWN) },
+    { ...fact(2, 1146, OWN) }, // the entity's own parent
+    { ...fact(3, 1146, OWN), lh_object_uid: 77, rh_object_uid: 42 }, // a child
+  ];
   let log: string[];
   let graphService: { execQuery: jest.Mock; execWriteQuery: jest.Mock };
-  let removeEntity: jest.Mock;
+  let reconcile: jest.Mock;
   let service: ConceptService;
 
   beforeEach(() => {
@@ -163,20 +167,20 @@ describe('ConceptService.deleteEntity reads no facts cache (#1044)', () => {
         return rows;
       }),
     };
-    removeEntity = jest.fn(async (uid) => {
-      log.push(`removeEntity ${uid}`);
+    reconcile = jest.fn(async (uids) => {
+      log.push(`reconcile ${uids}`);
     });
     service = new ConceptService(
       graphService as any,
-      { removeEntity } as any,
+      { reconcile } as any,
       {} as any,
     );
   });
 
-  it('deletes every fact in one statement, then clears the entity’s caches', async () => {
+  it('deletes every fact in one statement, then reconciles the entity and its subtypes', async () => {
     const result = await service.deleteEntity(42, null);
 
-    expect(log).toEqual(['DELETE 42', 'removeEntity 42']);
+    expect(log).toEqual(['DELETE 42', 'reconcile 42,42,77']);
     expect(result).toEqual({ result: 'success', uid: 42, deletedFacts: rows });
   });
 
@@ -184,7 +188,7 @@ describe('ConceptService.deleteEntity reads no facts cache (#1044)', () => {
     graphService.execWriteQuery.mockRejectedValue(new Error('boom'));
 
     await expect(service.deleteEntity(42, null)).rejects.toThrow('boom');
-    expect(removeEntity).not.toHaveBeenCalled();
+    expect(reconcile).not.toHaveBeenCalled();
   });
 });
 

@@ -366,20 +366,20 @@ await factService.submitBinaryFacts(facts);
 
 ### CacheService
 
-Redis-backed caching for performance optimization:
+Redis caches of the taxonomy (1146/1726 facts), maintained by every write
+path (#1047):
 
 ```typescript
-// Descendant caching
-const descendants = await cacheService.allDescendantsOf(uid);
-await cacheService.updateDescendantsInDB(nodeToDescendants);
+// Reads
+const lineage = await cacheService.lineageOf(uid); // uid first, then C3-ordered ancestors
+const subtypes = await cacheService.allDescendantsOf(uid);
 
-// Lineage caching
-const lineage = await cacheService.getEntityLineageCache(uid);
-await cacheService.addToEntityLineageCache(uid, lineage);
+// After a write that changed 1146/1726 facts (write paths do this already)
+await cacheService.reconcile(taxonomyLhUids(changedRows));
 ```
 
 There is no per-entity facts cache: the facts an entity takes part in come
-from Postgres (#1044).
+from Postgres (#1044). See AODF.md, "Taxonomy caches".
 
 ### ValidationService
 

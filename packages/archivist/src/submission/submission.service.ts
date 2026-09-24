@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { CacheService } from '../cache/cache.service';
+import { CacheService, taxonomyLhUids } from '../cache/cache.service';
 import { UIDService } from '../uid/uid.service';
 import { GraphServicePg } from '../graph/graph.service.pg';
 
@@ -225,12 +225,7 @@ export class SubmissionService {
           collection_name: row.collection_name,
         }));
 
-        // Update cache
-        await Promise.all(
-          returnFacts.map(async (fact) => {
-            await this.cacheService.appendFact(fact);
-          }),
-        );
+        await this.cacheService.reconcile(taxonomyLhUids(returnFacts));
 
         return {
           success: true,

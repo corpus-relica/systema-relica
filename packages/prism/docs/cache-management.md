@@ -83,15 +83,21 @@ Cache rebuilds can be initiated through the WebSocket API:
 
 ### Rebuild Sequence
 
-The cache rebuild follows a specific sequence:
+Prism doesn't compute the caches itself (#1047). Setup and the rebuild
+button run Archivist's `taxonomy:rebuild` job and poll its status, so a
+build produces exactly what Archivist's write paths maintain:
 
-1. **Entity Lineage Cache** (0-50%)
-   - Fetch hierarchy relationships (rel-type-uids 1146, 1726) from Archivist in batches
-   - Store each entity's ordered ancestors in `rlc:entity:<uid>:lineage`
+1. **Computing** (0-70%): every taxonomy entity's lineage, with the same
+   code Archivist's write paths use. Nothing is written yet; a query error
+   fails the job. Entities with no C3 lineage are reported and skipped.
+2. **Writing** (70-90%): `rlc:entity:<uid>:lineage` for each entity, and
+   each `rlc:entity:<uid>:subtypes` set swapped in whole.
+3. **Pruning** (90-100%): lineage and subtypes keys no taxonomy fact implies
+   are removed.
 
-2. **Subtypes Cache** (50-100%)
-   - Fetch the same relationships
-   - Store each kind's descendants in `rlc:entity:<uid>:subtypes`
+`REBUILD_CACHE` answers as soon as the job starts; follow it with
+`GET_CACHE_STATUS`. Routine maintenance is not a rebuild: every Archivist
+write path keeps the caches correct.
 
 There is no per-entity facts cache: which facts an entity takes part in is
 answered by Postgres (#1044).

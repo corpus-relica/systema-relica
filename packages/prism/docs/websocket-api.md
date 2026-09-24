@@ -728,8 +728,8 @@ Broadcast event sent during cache rebuild operations to provide real-time progre
   type: ':prism.cache/event',
   payload: {
     status: 'rebuilding',
-    progress: 50,
-    message: 'Building subtypes cache',
+    progress: 70,
+    message: 'Building taxonomy caches',
     timestamp: '2025-06-14T17:20:00.000Z'
   }
 }
