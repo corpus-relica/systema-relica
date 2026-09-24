@@ -32,6 +32,10 @@ export interface ResolveResult {
   }[];
 }
 
+const unique = (uids: unknown[]): number[] => [
+  ...new Set(uids.map((uid) => Number(uid))),
+];
+
 @Injectable()
 export class MethodRuntimeService {
   private readonly logger = new Logger(MethodRuntimeService.name);
@@ -288,9 +292,15 @@ export class MethodRuntimeService {
   }
 
   /**
-   * Dry-run invocation: executes the method fully, captures the created fact
-   * rows, then deletes them so nothing persists. Returns the would-create
-   * fact data plus the returnMap from resolution.
+   * Dry-run invocation (#1046). The method runs exactly as a real invoke
+   * would, including deprecate:, delete: and nested invoke:, but inside
+   * GraphServicePg.runRolledBack. Every Postgres write is rolled back and
+   * CacheService skips its Redis writes, so nothing persists, even when the
+   * method throws partway.
+   *
+   * wouldCreate is read inside the scope, before the rollback. wouldDelete is
+   * read after it, when the deleted rows exist again, so both carry full
+   * rows. A fact the run creates and then deletes appears in neither.
    */
   async dryRunInvoke(
     entityUid: number,
@@ -306,62 +316,62 @@ export class MethodRuntimeService {
     wouldDelete: Record<string, unknown>[];
     returnMap?: Record<string, unknown>;
   }> {
-    let resolved: ResolvedResult;
+    const { returnMap, wouldCreate, deletedUids } =
+      await this.graphService.runRolledBack(async () => {
+        let resolved: ResolvedResult;
 
-    if (dslOverride) {
-      const { kindUid } = await this.resolveDispatchChain(entityUid);
-      const ctx: MethodContext = {
-        factService: this.factService,
-        gellishBaseService: this.gellishBaseService,
-        cacheService: this.cacheService,
-        conceptService: this.conceptService,
-        graphService: this.graphService,
-        entityUid,
-        kindUid,
-        visibleCollections,
-        defaultCollectionId: defaultCollectionId ?? null,
-        collectionUid,
-        isAdmin,
-        params,
-        callDepth: 0,
-        invokeMethod: (ne, nm, np, nv, nd, nc) =>
-          this._invoke(ne, nm, np, nv, nd, nc, 1, isAdmin),
-      };
-      const result = await this.interpreter.execute(dslOverride, ctx);
-      resolved = await this.resolutionService.resolve(result, visibleCollections);
-    } else {
-      resolved = await this.invoke(
-        entityUid,
-        methodName,
-        params,
-        visibleCollections,
-        defaultCollectionId,
-        collectionUid,
-        isAdmin,
-      );
-    }
+        if (dslOverride) {
+          const { kindUid } = await this.resolveDispatchChain(entityUid);
+          const ctx: MethodContext = {
+            factService: this.factService,
+            gellishBaseService: this.gellishBaseService,
+            cacheService: this.cacheService,
+            conceptService: this.conceptService,
+            graphService: this.graphService,
+            entityUid,
+            kindUid,
+            visibleCollections,
+            defaultCollectionId: defaultCollectionId ?? null,
+            collectionUid,
+            isAdmin,
+            params,
+            callDepth: 0,
+            invokeMethod: (ne, nm, np, nv, nd, nc) =>
+              this._invoke(ne, nm, np, nv, nd, nc, 1, isAdmin),
+          };
+          const result = await this.interpreter.execute(dslOverride, ctx);
+          resolved = await this.resolutionService.resolve(
+            result,
+            visibleCollections,
+          );
+        } else {
+          resolved = await this.invoke(
+            entityUid,
+            methodName,
+            params,
+            visibleCollections,
+            defaultCollectionId,
+            collectionUid,
+            isAdmin,
+          );
+        }
 
-    // Created/deleted fact UIDs live on the raw interpreter result — resolve()
-    // nests it under `raw` (both 'resolved' and 'passthrough' shapes). Reading
-    // them off the top level found nothing, so dry-run reported an empty
-    // wouldCreate AND skipped deletion, leaking every fact the run created.
-    const rawResult: any = (resolved as any).raw ?? resolved;
-    const createdUids: number[] = rawResult.createdFacts ?? [];
-    const deletedUids: number[] = rawResult.deletedFacts ?? [];
-    const returnMap = (resolved as any).returnMap ?? rawResult.returnMap;
-
-    const wouldCreate = await this.hydrateFactRows(createdUids);
-
-    for (const uid of createdUids) {
-      await this.graphService.execQuery(
-        'DELETE FROM facts WHERE fact_uid = $1',
-        [uid] as any,
-      );
-    }
+        // Created/deleted fact UIDs live on the raw interpreter result —
+        // resolve() nests it under `raw` (both 'resolved' and 'passthrough'
+        // shapes). Reading them off the top level found nothing (#929).
+        const rawResult: any = (resolved as any).raw ?? resolved;
+        return {
+          returnMap: (resolved as any).returnMap ?? rawResult.returnMap,
+          wouldCreate: await this.hydrateFactRows(
+            unique(rawResult.createdFacts ?? []),
+          ),
+          deletedUids: unique(rawResult.deletedFacts ?? []),
+        };
+      });
 
     return {
       wouldCreate,
-      wouldDelete: deletedUids.map((uid) => ({ fact_uid: uid })),
+      wouldDelete: await this.hydrateFactRows(deletedUids),
       returnMap,
     };
   }

@@ -288,7 +288,7 @@ export const DryRunPanel: React.FC<DryRunPanelProps> = ({ method, liveDsl, liveP
             createEmptyText="No facts would be created"
             facts={dryRun.data.wouldCreate}
             deleteTitle="Would Delete"
-            deletedFactUids={dryRun.data.wouldDelete.map((f: any) => f.fact_uid)}
+            deletedFacts={dryRun.data.wouldDelete}
             returnMap={dryRun.data.returnMap}
           />
         ) : null}

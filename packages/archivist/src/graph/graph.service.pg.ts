@@ -2,6 +2,12 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Pool } from 'pg';
 import { ConfigService } from '@nestjs/config';
 import * as queries from './queries.pg';
+import {
+  currentScope,
+  runInScope,
+  savepointClient,
+  scopedQuery,
+} from './transaction-scope';
 
 @Injectable()
 export class GraphServicePg {
@@ -53,7 +59,7 @@ export class GraphServicePg {
     const pgParams = this.convertToPostgresParams(queryNameOrString, params);
 
     try {
-      const result = await this.pgPool.query(query, pgParams);
+      const result = await this.query(query, pgParams);
       return this.mapPostgresResult(result);
     } catch (error) {
       this.logger.error('PostgreSQL query error:', error);
@@ -66,9 +72,53 @@ export class GraphServicePg {
     return this.execQuery(queryNameOrString, params);
   }
 
-  // Expose pool for transaction handling
+  // Expose pool for transaction handling. Inside a rolled-back scope this is
+  // a proxy on the scope's connection whose BEGIN/COMMIT/ROLLBACK are
+  // savepoints (see transaction-scope.ts).
   async getClient() {
+    const scope = currentScope();
+    if (scope) return savepointClient(scope);
     return await this.pgPool.connect();
+  }
+
+  /**
+   * Run `fn` with every query from this service on one transaction that is
+   * always rolled back (#1046: method dry-run). `fn` sees its own writes;
+   * nothing it does is ever committed. Redis writes are skipped by
+   * CacheService for the same scope. Calls nested inside a scope join it.
+   */
+  async runRolledBack<T>(fn: () => Promise<T>): Promise<T> {
+    if (currentScope()) return fn();
+
+    const client = await this.pgPool.connect();
+    let releaseError: Error | undefined;
+    const { scope, result } = runInScope(client, async () => {
+      await client.query('BEGIN');
+      return fn();
+    });
+    try {
+      return await result;
+    } finally {
+      // Wait for statements still queued by detached work, then close the
+      // scope so anything later fails loudly instead of using a released
+      // connection.
+      await scope.queue;
+      scope.closed = true;
+      try {
+        await client.query('ROLLBACK');
+      } catch (error) {
+        releaseError = error as Error;
+        this.logger.error('Rolled-back scope: ROLLBACK failed', error);
+      }
+      client.release(releaseError);
+    }
+  }
+
+  /** Every query goes through here so a rolled-back scope can claim it. */
+  private query(text: string, params?: unknown[]) {
+    const scope = currentScope();
+    if (scope) return scopedQuery(scope, text, params);
+    return this.pgPool.query(text, params as any[]);
   }
 
   /**
@@ -95,7 +145,7 @@ export class GraphServicePg {
     `;
 
     try {
-      const result = await this.pgPool.query(query, [
+      const result = await this.query(query, [
         lh_object_uid,
         rel_type_uid,
         rh_object_uid,
@@ -175,7 +225,7 @@ export class GraphServicePg {
     `;
 
     try {
-      const result = await this.pgPool.query(query, [
+      const result = await this.query(query, [
         lh_object_uid,
         rel_type_uid,
         field_value,
@@ -217,7 +267,7 @@ export class GraphServicePg {
     `;
 
     try {
-      const result = await this.pgPool.query(query, [lh_object_uid]);
+      const result = await this.query(query, [lh_object_uid]);
 
       if (result.rows.length > 0) {
         const foundFactUid = Number(result.rows[0].fact_uid);
@@ -259,10 +309,7 @@ export class GraphServicePg {
     `;
 
     try {
-      const result = await this.pgPool.query(query, [
-        lh_object_uid,
-        rel_type_uid,
-      ]);
+      const result = await this.query(query, [lh_object_uid, rel_type_uid]);
 
       if (result.rows.length > 0) {
         const foundFactUid = Number(result.rows[0].fact_uid);

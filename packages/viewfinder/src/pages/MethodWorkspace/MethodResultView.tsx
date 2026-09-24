@@ -30,9 +30,44 @@ export interface MethodResultViewProps {
   facts: Record<string, unknown>[];
   /** Heading for the deleted-facts list ("Would Delete" / "Deleted") */
   deleteTitle: string;
-  deletedFactUids: (number | string)[];
+  /**
+   * Full rows of the deleted facts, rendered like the created ones. A dry
+   * run has them (#1046); a committed invoke only reports UIDs, so it passes
+   * `deletedFactUids` instead.
+   */
+  deletedFacts?: Record<string, unknown>[];
+  deletedFactUids?: (number | string)[];
   returnMap?: Record<string, unknown>;
 }
+
+const FactTable: React.FC<{ facts: Record<string, unknown>[] }> = ({ facts }) => (
+  <TableContainer sx={{ backgroundColor: SURFACE_TABLE_ROW, borderRadius: 1 }}>
+    <Table size="small">
+      <TableHead>
+        <TableRow>
+          <TableCell sx={{ fontSize: '0.65rem', fontWeight: 600, py: 0.5 }}>LH</TableCell>
+          <TableCell sx={{ fontSize: '0.65rem', fontWeight: 600, py: 0.5 }}>Rel</TableCell>
+          <TableCell sx={{ fontSize: '0.65rem', fontWeight: 600, py: 0.5 }}>RH</TableCell>
+        </TableRow>
+      </TableHead>
+      <TableBody>
+        {facts.map((fact: any, i: number) => (
+          <TableRow key={i}>
+            <TableCell sx={{ fontSize: '0.65rem', py: 0.5 }}>
+              {fact.lh_object_name ?? fact.lh_object_uid}
+            </TableCell>
+            <TableCell sx={{ fontSize: '0.65rem', py: 0.5 }}>
+              {fact.rel_type_name ?? fact.rel_type_uid}
+            </TableCell>
+            <TableCell sx={{ fontSize: '0.65rem', py: 0.5 }}>
+              {fact.rh_object_name ?? fact.rh_object_uid}
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  </TableContainer>
+);
 
 /**
  * Shared result rendering for the Dry Run panel — used for both the dry-run
@@ -44,9 +79,11 @@ export const MethodResultView: React.FC<MethodResultViewProps> = ({
   createEmptyText,
   facts,
   deleteTitle,
-  deletedFactUids,
+  deletedFacts,
+  deletedFactUids = [],
   returnMap,
 }) => {
+  const deletedCount = deletedFacts ? deletedFacts.length : deletedFactUids.length;
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
       {/* Created facts */}
@@ -62,32 +99,7 @@ export const MethodResultView: React.FC<MethodResultViewProps> = ({
           />
         </Box>
         {facts.length > 0 ? (
-          <TableContainer sx={{ backgroundColor: SURFACE_TABLE_ROW, borderRadius: 1 }}>
-            <Table size="small">
-              <TableHead>
-                <TableRow>
-                  <TableCell sx={{ fontSize: '0.65rem', fontWeight: 600, py: 0.5 }}>LH</TableCell>
-                  <TableCell sx={{ fontSize: '0.65rem', fontWeight: 600, py: 0.5 }}>Rel</TableCell>
-                  <TableCell sx={{ fontSize: '0.65rem', fontWeight: 600, py: 0.5 }}>RH</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {facts.map((fact: any, i: number) => (
-                  <TableRow key={i}>
-                    <TableCell sx={{ fontSize: '0.65rem', py: 0.5 }}>
-                      {fact.lh_object_name ?? fact.lh_object_uid}
-                    </TableCell>
-                    <TableCell sx={{ fontSize: '0.65rem', py: 0.5 }}>
-                      {fact.rel_type_name ?? fact.rel_type_uid}
-                    </TableCell>
-                    <TableCell sx={{ fontSize: '0.65rem', py: 0.5 }}>
-                      {fact.rh_object_name ?? fact.rh_object_uid}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </TableContainer>
+          <FactTable facts={facts} />
         ) : (
           <Typography sx={{ fontSize: '0.7rem', color: TEXT_PLACEHOLDER, fontStyle: 'italic' }}>
             {createEmptyText}
@@ -96,21 +108,25 @@ export const MethodResultView: React.FC<MethodResultViewProps> = ({
       </Box>
 
       {/* Deleted facts */}
-      {deletedFactUids.length > 0 && (
+      {deletedCount > 0 && (
         <Box>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
             <Typography sx={{ fontSize: '0.8rem', fontWeight: 600, color: STATUS_ERROR }}>
               {deleteTitle}
             </Typography>
             <Chip
-              label={deletedFactUids.length}
+              label={deletedCount}
               size="small"
               sx={{ height: 18, fontSize: '0.6rem', backgroundColor: STATUS_ERROR_BG, color: STATUS_ERROR }}
             />
           </Box>
-          <Typography sx={{ fontSize: '0.7rem', color: TEXT_MUTED, fontFamily: 'monospace' }}>
-            {deletedFactUids.join(', ')}
-          </Typography>
+          {deletedFacts ? (
+            <FactTable facts={deletedFacts} />
+          ) : (
+            <Typography sx={{ fontSize: '0.7rem', color: TEXT_MUTED, fontFamily: 'monospace' }}>
+              {deletedFactUids.join(', ')}
+            </Typography>
+          )}
         </Box>
       )}
 
