@@ -18,6 +18,13 @@ import { ConceptService } from '../../../concept/concept.service';
 import { TypeDetectorService } from '../../resolution/type-detector';
 import { ResolvedResult } from '../../resolution/resolution.types';
 import type { ParamDef, MethodReturnEntry } from '@relica/websocket-contracts';
+import {
+  e2ePool,
+  e2eRedis,
+  insertFacts,
+  mintIndividual,
+  mintKind,
+} from '../../../../test/e2e/harness';
 
 /**
  * Envelope aspect instance methods — E2E (#848)
@@ -35,9 +42,11 @@ import type { ParamDef, MethodReturnEntry } from '@relica/websocket-contracts';
  * by a registry lookup — defineMethod does not dedupe) and are intentionally
  * LEFT IN THE DB after the run: the seeded definitions are the target state.
  *
- * Requires running databases:
- *   - PostgreSQL on localhost:5432 (postgres/password)
- *   - Redis on localhost:6379 (password: redis)
+ * Runs on a per-file clone of the E2E template (`yarn test:e2e`, #1048).
+ *
+ * Since #1048 this spec runs on a throwaway clone of the database: the
+ * definitions it upserts are tested here but no longer reach the dev graph
+ * by running it. Deploying them is #1056.
  */
 
 const ASPECT_ROOT_UID = 790229;
@@ -230,10 +239,6 @@ describe('Envelope aspect instance methods — E2E (#848)', () => {
   let initialValueStr: string;
   let newValueStr: string;
 
-  // Tracking (methods defined here are intentionally NOT tracked for removal)
-  const createdEntityUids: number[] = [];
-  const createdFactUids: number[] = [];
-
   const suffix = `env848_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   const uniqueName = (prefix: string) => `${prefix}_${suffix}`;
 
@@ -249,31 +254,30 @@ describe('Envelope aspect instance methods — E2E (#848)', () => {
     parentKindName: string,
     name: string,
   ): Promise<number> => {
-    const kindUid = (await uidService.reserveEntityUID(1))[0];
-    const factUid = (await uidService.reserveFactUID(1))[0];
-    await pgPool.query(
-      `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
-       VALUES ($1, $2, $3, 1146, 'is a specialization of', $4, $5, $6)`,
-      [factUid, kindUid, name, parentKindUid, parentKindName, collectionUid],
-    );
-    await redis.sadd(`rlc:entity:${kindUid}:facts`, String(factUid));
-    createdFactUids.push(factUid);
-    createdEntityUids.push(kindUid);
-    return kindUid;
+    const { uid } = await mintKind(factService, {
+      name,
+      parentUid: parentKindUid,
+      parentName: parentKindName,
+      collectionUid,
+    });
+    return uid;
   };
 
   const createFact = async (
     lhUid: number, lhName: string, relUid: number, relName: string, rhUid: number, rhName: string,
   ): Promise<number> => {
-    const factUid = (await uidService.reserveFactUID(1))[0];
-    await pgPool.query(
-      `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-      [factUid, lhUid, lhName, relUid, relName, rhUid, rhName, collectionUid],
-    );
-    await redis.sadd(`rlc:entity:${lhUid}:facts`, String(factUid));
-    createdFactUids.push(factUid);
-    return factUid;
+    const [row] = await insertFacts(factService, [
+      {
+        lh_object_uid: lhUid,
+        lh_object_name: lhName,
+        rel_type_uid: relUid,
+        rel_type_name: relName,
+        rh_object_uid: rhUid,
+        rh_object_name: rhName,
+        collection_uid: collectionUid,
+      },
+    ]);
+    return Number(row.fact_uid);
   };
 
   const createIndividual = async (
@@ -281,17 +285,13 @@ describe('Envelope aspect instance methods — E2E (#848)', () => {
     kindName: string,
     name: string,
   ): Promise<number> => {
-    const entityUid = (await uidService.reserveEntityUID(1))[0];
-    const factUid = (await uidService.reserveFactUID(1))[0];
-    await pgPool.query(
-      `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
-       VALUES ($1, $2, $3, 1225, 'is classified as a', $4, $5, $6)`,
-      [factUid, entityUid, name, kindUid, kindName, collectionUid],
-    );
-    await redis.sadd(`rlc:entity:${entityUid}:facts`, String(factUid));
-    createdFactUids.push(factUid);
-    createdEntityUids.push(entityUid);
-    return entityUid;
+    const { uid } = await mintIndividual(factService, {
+      name,
+      kindUid,
+      kindName,
+      collectionUid,
+    });
+    return uid;
   };
 
   /**
@@ -336,29 +336,16 @@ describe('Envelope aspect instance methods — E2E (#848)', () => {
       [collectionUid],
       collectionUid,
     );
-    const raw = unwrap(result);
-    if (raw?.createdFacts?.length) createdFactUids.push(...raw.createdFacts.map(Number));
-    return raw;
+    return unwrap(result);
   };
 
   const activeFacts = (entityUid: number, relUid: number) =>
     queryFacts('lh_object_uid = $1 AND rel_type_uid = $2', [entityUid, relUid]);
 
   beforeAll(async () => {
-    pgPool = new Pool({
-      host: 'localhost',
-      port: 5432,
-      user: 'postgres',
-      password: 'password',
-      database: 'postgres',
-    });
+    pgPool = e2ePool();
 
-    redis = new Redis({
-      host: 'localhost',
-      port: 6379,
-      password: 'redis',
-      lazyConnect: true,
-    });
+    redis = e2eRedis({ lazyConnect: true });
 
     try {
       await pgPool.query('SELECT 1');
@@ -479,24 +466,6 @@ describe('Envelope aspect instance methods — E2E (#848)', () => {
       unitUid = await createKind(ANYTHING_UID, 'anything', unitName);
 
       // ----------------------------------------------------------------
-      // Warm lineage caches for every dynamically created kind — method
-      // dispatch walks the supertype chain via the cache (#784 lesson).
-      // ----------------------------------------------------------------
-      const poLineage = await cacheService.lineageOf(PHYSICAL_OBJECT_UID);
-      const aspectLineage = await cacheService.lineageOf(ASPECT_ROOT_UID);
-      if (poLineage.length === 0 || aspectLineage.length === 0) {
-        console.warn('Skipping E2E: root lineage caches not populated.');
-        return;
-      }
-      await cacheService.addToEntityLineageCache(widgetKindUid, [widgetKindUid, ...poLineage]);
-      for (const uid of [priorityKindUid, temperatureKindUid]) {
-        await cacheService.addToEntityLineageCache(uid, [uid, ...aspectLineage]);
-      }
-      for (const uid of [highUid, lowUid]) {
-        await cacheService.addToEntityLineageCache(uid, [uid, priorityKindUid, ...aspectLineage]);
-      }
-
-      // ----------------------------------------------------------------
       // Fixture individuals: a widget with one qualified and one
       // quantified aspect, attached via the possessor-side methods.
       // ----------------------------------------------------------------
@@ -511,7 +480,6 @@ describe('Envelope aspect instance methods — E2E (#848)', () => {
         console.warn('Skipping E2E: addQualifiedAspect returned no aspect.');
         return;
       }
-      createdEntityUids.push(qualifiedAspectUid);
 
       // Unique value strings so findOrNew interning never touches
       // pre-existing shared value entities (cleanup safety).
@@ -530,16 +498,6 @@ describe('Envelope aspect instance methods — E2E (#848)', () => {
         console.warn('Skipping E2E: addQuantitativeAspect returned no aspect.');
         return;
       }
-      createdEntityUids.push(quantAspectUid);
-
-      // Track the initial (freshly interned) value entity for cleanup
-      const initialValFacts = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = $2',
-        [quantAspectUid, VALUE_REL],
-      );
-      if (initialValFacts.length === 1) {
-        createdEntityUids.push(Number(initialValFacts[0].rh_object_uid));
-      }
 
       servicesReady = true;
     } catch (err) {
@@ -547,36 +505,10 @@ describe('Envelope aspect instance methods — E2E (#848)', () => {
     }
   }, 60000);
 
+  // No data cleanup: the spec runs on its own clone, dropped after the file.
   afterAll(async () => {
-    if (pgPool) {
-      // Tracked facts first (covers method-created facts on shared entities)
-      if (createdFactUids.length > 0) {
-        try {
-          await pgPool.query(
-            `DELETE FROM facts WHERE fact_uid = ANY($1::bigint[])`,
-            [createdFactUids],
-          );
-        } catch { /* ignore */ }
-      }
-      // Then anything still hanging off fixture entities
-      for (const uid of createdEntityUids) {
-        try {
-          await pgPool.query(
-            `DELETE FROM facts WHERE lh_object_uid = $1 OR rh_object_uid = $1`,
-            [uid],
-          );
-        } catch { /* ignore */ }
-        if (redis) {
-          try {
-            await redis.del(`rlc:entity:${uid}:subtypes`);
-            await redis.del(`rlc:entity:${uid}:lineage`);
-            await redis.del(`rlc:entity:${uid}:facts`);
-          } catch { /* ignore */ }
-        }
-      }
-    }
     if (graphService) {
-      try { await (graphService as any)?.pool?.end?.(); } catch { /* ignore */ }
+      try { await (graphService as any)?.pgPool?.end?.(); } catch { /* ignore */ }
     }
     if (redis) {
       try { redis.disconnect(); } catch { /* ignore */ }
@@ -744,7 +676,6 @@ describe('Envelope aspect instance methods — E2E (#848)', () => {
     expect(newValueUid).toBeGreaterThan(0);
     expect(newValueUid).not.toBe(oldValueUid);
     expect(Number(raw.returnMap?.aspect)).toBe(quantAspectUid);
-    createdEntityUids.push(newValueUid);
 
     // Exactly one active 5025 fact remains — new value, UoM stamped
     const after = await activeFacts(quantAspectUid, VALUE_REL);
@@ -804,7 +735,6 @@ describe('Envelope aspect instance methods — E2E (#848)', () => {
 
     const bareValueUid = Number(raw.returnMap?.value);
     expect(bareValueUid).toBeGreaterThan(0);
-    createdEntityUids.push(bareValueUid);
 
     const after = await activeFacts(quantAspectUid, VALUE_REL);
     expect(after.length).toBe(1);
@@ -944,7 +874,6 @@ describe('Envelope aspect instance methods — E2E (#848)', () => {
     expect(raw.guardSkipped).toBeUndefined();
     const controlValueUid = Number(raw.returnMap?.value);
     expect(controlValueUid).toBeGreaterThan(0);
-    createdEntityUids.push(controlValueUid);
 
     const after = await activeFacts(quantAspectUid, VALUE_REL);
     expect(after.length).toBe(1);

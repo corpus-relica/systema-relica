@@ -13,6 +13,7 @@ import { LinearizationService } from '../../linearization/linearization.service'
 import { UIDService } from '../../uid/uid.service';
 import { TypeDetectorService } from '../resolution/type-detector';
 import { ResolvedResult } from '../resolution/resolution.types';
+import { e2ePool, e2eRedis } from '../../../test/e2e/harness';
 
 /**
  * End-to-end tests for DSL v2b parameterized relation UIDs (#688) against a
@@ -24,9 +25,7 @@ import { ResolvedResult } from '../resolution/resolution.types';
  * `ctx.params` — and that different invocations of the same method with
  * different UIDs produce facts with different `rel_type_uid`s.
  *
- * Requires running databases:
- *   - PostgreSQL on localhost:5432 (postgres/password)
- *   - Redis on localhost:6379 (password: redis)
+ * Runs on a per-file clone of the E2E template (`yarn test:e2e`, #1048).
  */
 describe('MethodRuntimeService parameterized $relUid — E2E', () => {
   let pgPool: Pool;
@@ -44,27 +43,13 @@ describe('MethodRuntimeService parameterized $relUid — E2E', () => {
   const PHYSICAL_OBJECT_UID = 730044;
   let collectionUid: number;
 
-  const createdEntityUids: number[] = [];
-  const createdFactUids: number[] = [];
-
   const uniqueName = (prefix: string) =>
     `${prefix}_param_rel_e2e_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 
   beforeAll(async () => {
-    pgPool = new Pool({
-      host: 'localhost',
-      port: 5432,
-      user: 'postgres',
-      password: 'password',
-      database: 'postgres',
-    });
+    pgPool = e2ePool();
 
-    redis = new Redis({
-      host: 'localhost',
-      port: 6379,
-      password: 'redis',
-      lazyConnect: true,
-    });
+    redis = e2eRedis({ lazyConnect: true });
 
     try {
       await pgPool.query('SELECT 1');
@@ -152,43 +137,11 @@ describe('MethodRuntimeService parameterized $relUid — E2E', () => {
     }
   }, 15000);
 
+  // No data cleanup: the spec runs on its own clone, dropped after the file.
   afterAll(async () => {
-    if (pgPool) {
-      if (createdFactUids.length > 0) {
-        try {
-          await pgPool.query(
-            `DELETE FROM facts WHERE fact_uid = ANY($1::bigint[])`,
-            [createdFactUids],
-          );
-        } catch {
-          /* ignore */
-        }
-      }
-      if (createdEntityUids.length > 0) {
-        for (const uid of createdEntityUids) {
-          try {
-            await pgPool.query(
-              `DELETE FROM facts WHERE lh_object_uid = $1 OR rh_object_uid = $1`,
-              [uid],
-            );
-          } catch {
-            /* ignore */
-          }
-          if (redis) {
-            try {
-              await redis.del(`rlc:entity:${uid}:subtypes`);
-              await redis.del(`rlc:entity:${uid}:lineage`);
-              await redis.del(`rlc:entity:${uid}:facts`);
-            } catch {
-              /* ignore */
-            }
-          }
-        }
-      }
-    }
     if (graphService) {
       try {
-        await (graphService as any)?.pool?.end?.();
+        await (graphService as any)?.pgPool?.end?.();
       } catch {
         /* ignore */
       }
@@ -254,9 +207,6 @@ $newEntity > $relUid > $kindRef`,
     expect(Number(row.rel_type_uid)).toBe(1225);
     expect(Number(row.rh_object_uid)).toBe(PHYSICAL_OBJECT_UID);
     expect(Number(row.collection_uid)).toBe(collectionUid);
-
-    createdFactUids.push(Number(row.fact_uid));
-    createdEntityUids.push(Number(row.lh_object_uid));
   }, 15000);
 
   it('different invocations of the same method with different $relUid values write facts with different rel_type_uids', async () => {
@@ -317,15 +267,6 @@ $newEntity > $relUid > $kindRef`,
     // Explicitly assert they're different rel UIDs on real DB rows
     expect(Number(firstRows.rows[0].rel_type_uid)).not.toBe(
       Number(secondRows.rows[0].rel_type_uid),
-    );
-
-    createdFactUids.push(
-      Number(firstRows.rows[0].fact_uid),
-      Number(secondRows.rows[0].fact_uid),
-    );
-    createdEntityUids.push(
-      Number(firstRows.rows[0].lh_object_uid),
-      Number(secondRows.rows[0].lh_object_uid),
     );
   }, 15000);
 

@@ -16,6 +16,11 @@ import { UIDService } from '../../../uid/uid.service';
 import { ConceptService } from '../../../concept/concept.service';
 import { TypeDetectorService } from '../../resolution/type-detector';
 import { ResolvedResult } from '../../resolution/resolution.types';
+import {
+  e2ePool,
+  e2eRedis,
+  mintIndividual,
+} from '../../../../test/e2e/harness';
 
 /**
  * End-to-end tests for aspect methods dispatched on State entities (#689).
@@ -33,9 +38,7 @@ import { ResolvedResult } from '../../resolution/resolution.types';
  *   4. The kind-agnostic DSL bodies actually create real facts in PG when
  *      $entityUid resolves to a state entity.
  *
- * Requires running databases:
- *   - PostgreSQL on localhost:5432 (postgres/password)
- *   - Redis on localhost:6379 (password: redis)
+ * Runs on a per-file clone of the E2E template (`yarn test:e2e`, #1048).
  */
 describe('Aspect methods on State entities — E2E (#689)', () => {
   let pgPool: Pool;
@@ -63,27 +66,13 @@ describe('Aspect methods on State entities — E2E (#689)', () => {
   let aspectKindUid: number;
   let qualificationUid: number;
 
-  const createdEntityUids: number[] = [];
-  const createdFactUids: number[] = [];
-
   const uniqueName = (prefix: string) =>
     `${prefix}_aspects_on_state_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 
   beforeAll(async () => {
-    pgPool = new Pool({
-      host: 'localhost',
-      port: 5432,
-      user: 'postgres',
-      password: 'password',
-      database: 'postgres',
-    });
+    pgPool = e2ePool();
 
-    redis = new Redis({
-      host: 'localhost',
-      port: 6379,
-      password: 'redis',
-      lazyConnect: true,
-    });
+    redis = e2eRedis({ lazyConnect: true });
 
     try {
       await pgPool.query('SELECT 1');
@@ -197,27 +186,13 @@ describe('Aspect methods on State entities — E2E (#689)', () => {
       // (790123). The runtime will detect it as an INDIVIDUAL of quintType
       // STATE, walk lineageOf(790123), and look up methods at 790123.
       stateInstanceName = uniqueName('TestState');
-      stateInstanceUid = (await uidService.reserveEntityUID(1))[0];
-      stateInstanceClassFactUid = (await uidService.reserveFactUID(1))[0];
-
-      await pgPool.query(
-        `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
-         VALUES ($1, $2, $3, 1225, 'is classified as a', $4, 'state', $5)`,
-        [
-          stateInstanceClassFactUid,
-          stateInstanceUid,
-          stateInstanceName,
-          STATE_UID,
+      ({ uid: stateInstanceUid, factUid: stateInstanceClassFactUid } =
+        await mintIndividual(factService, {
+          name: stateInstanceName,
+          kindUid: STATE_UID,
+          kindName: 'state',
           collectionUid,
-        ],
-      );
-      // Populate Redis facts cache so cleanup / cache invalidation works
-      await redis.sadd(
-        `rlc:entity:${stateInstanceUid}:facts`,
-        String(stateInstanceClassFactUid),
-      );
-      createdFactUids.push(stateInstanceClassFactUid);
-      createdEntityUids.push(stateInstanceUid);
+        }));
 
       servicesReady = true;
     } catch (err) {
@@ -228,43 +203,11 @@ describe('Aspect methods on State entities — E2E (#689)', () => {
     }
   }, 15000);
 
+  // No data cleanup: the spec runs on its own clone, dropped after the file.
   afterAll(async () => {
-    if (pgPool) {
-      if (createdFactUids.length > 0) {
-        try {
-          await pgPool.query(
-            `DELETE FROM facts WHERE fact_uid = ANY($1::bigint[])`,
-            [createdFactUids],
-          );
-        } catch {
-          /* ignore */
-        }
-      }
-      if (createdEntityUids.length > 0) {
-        for (const uid of createdEntityUids) {
-          try {
-            await pgPool.query(
-              `DELETE FROM facts WHERE lh_object_uid = $1 OR rh_object_uid = $1`,
-              [uid],
-            );
-          } catch {
-            /* ignore */
-          }
-          if (redis) {
-            try {
-              await redis.del(`rlc:entity:${uid}:subtypes`);
-              await redis.del(`rlc:entity:${uid}:lineage`);
-              await redis.del(`rlc:entity:${uid}:facts`);
-            } catch {
-              /* ignore */
-            }
-          }
-        }
-      }
-    }
     if (graphService) {
       try {
-        await (graphService as any)?.pool?.end?.();
+        await (graphService as any)?.pgPool?.end?.();
       } catch {
         /* ignore */
       }
@@ -314,10 +257,6 @@ describe('Aspect methods on State entities — E2E (#689)', () => {
       possessionFactUid = Number(posRow.fact_uid);
       createdAspectUid = Number(posRow.rh_object_uid);
 
-      // Track for cleanup
-      createdFactUids.push(possessionFactUid);
-      createdEntityUids.push(createdAspectUid);
-
       // Verify the aspect's classification (1225) and qualification (5020) facts also exist
       const aspectFacts = await pgPool.query(
         `SELECT fact_uid, rel_type_uid, rh_object_uid
@@ -340,11 +279,6 @@ describe('Aspect methods on State entities — E2E (#689)', () => {
       );
       expect(qualRow).toBeDefined();
       expect(Number(qualRow.rh_object_uid)).toBe(qualificationUid);
-
-      // Track these aspect facts for cleanup too
-      for (const r of aspectFacts.rows) {
-        createdFactUids.push(Number(r.fact_uid));
-      }
     }, 15000);
 
     it('getAspects on the state instance returns the aspect created above', async () => {
@@ -419,9 +353,6 @@ describe('Aspect methods on State entities — E2E (#689)', () => {
       expect(posRows.rows).toHaveLength(1);
 
       const aspectUid = Number(posRows.rows[0].rh_object_uid);
-      const possessionFactUid = Number(posRows.rows[0].fact_uid);
-      createdFactUids.push(possessionFactUid);
-      createdEntityUids.push(aspectUid);
 
       // The quantitative aspect should have a 5025 (scale-value) fact pointing at a value entity
       const valueRows = await pgPool.query(
@@ -429,8 +360,6 @@ describe('Aspect methods on State entities — E2E (#689)', () => {
         [aspectUid],
       );
       expect(valueRows.rows).toHaveLength(1);
-      const valueUid = Number(valueRows.rows[0].rh_object_uid);
-      createdEntityUids.push(valueUid);
     }, 15000);
   });
 });

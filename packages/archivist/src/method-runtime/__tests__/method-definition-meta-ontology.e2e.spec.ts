@@ -8,6 +8,7 @@ import { LinearizationService } from '../../linearization/linearization.service'
 import { TypeDetectorService } from '../resolution/type-detector';
 import { EntityNature, QuintessentialType } from '../resolution/resolution.types';
 import { METHOD_KIND_UID } from '../method-definition.constants';
+import { e2ePool, e2eRedis } from '../../../test/e2e/harness';
 
 /**
  * E2E verification that the "Relica method definition" kind entity exists
@@ -16,9 +17,7 @@ import { METHOD_KIND_UID } from '../method-definition.constants';
  * Resolves the kind UID dynamically from the graph since the seed allocates
  * UIDs at runtime.
  *
- * Requires running databases:
- *   - PostgreSQL on localhost:5432 (postgres/password)
- *   - Redis on localhost:6379 (password: redis)
+ * Runs on a per-file clone of the E2E template (`yarn test:e2e`, #1048).
  */
 describe('Relica method definition — meta-ontology E2E', () => {
   let pgPool: Pool;
@@ -28,20 +27,9 @@ describe('Relica method definition — meta-ontology E2E', () => {
   let methodDefKindUid: number;
 
   beforeAll(async () => {
-    pgPool = new Pool({
-      host: 'localhost',
-      port: 5432,
-      user: 'postgres',
-      password: 'password',
-      database: 'postgres',
-    });
+    pgPool = e2ePool();
 
-    redis = new Redis({
-      host: 'localhost',
-      port: 6379,
-      password: 'redis',
-      lazyConnect: true,
-    });
+    redis = e2eRedis({ lazyConnect: true });
 
     try {
       await pgPool.query('SELECT 1');

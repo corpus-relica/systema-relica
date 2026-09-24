@@ -1,0 +1,352 @@
+/**
+ * E2E database template (#1048).
+ *
+ * E2E specs never touch the dev database or dev Redis index. Each spec file
+ * runs against its own clone of a template:
+ *
+ * - Postgres: `relica_seeded`, a pg_dump/pg_restore of the dev database. The
+ *   dev database always has open connections, so it can't be used as a
+ *   CREATE DATABASE template directly. The template is locked against
+ *   connections (ALLOW_CONNECTIONS false) and cloned per spec file.
+ * - Redis: index TEMPLATE_REDIS_DB, a copy of the dev index taken at the same
+ *   time. It's copied into RUN_REDIS_DB for each spec file.
+ *
+ * Maintenance statements run on a small admin database (`relica_e2e`), never
+ * on the dev database. Only a template build reads dev.
+ *
+ * CLI: `yarn workspace @relica/archivist e2e:template [--status|--refresh|--bench]`
+ */
+import { createHash } from 'crypto';
+import { spawn } from 'child_process';
+import { readdirSync, readFileSync } from 'fs';
+import { join, resolve } from 'path';
+import { Client } from 'pg';
+import Redis from 'ioredis';
+
+export const TEMPLATE_DB = 'relica_seeded';
+export const CLONE_PREFIX = 'relica_test_';
+const BUILD_DB = 'relica_seeded_build';
+const ADMIN_DB = 'relica_e2e';
+
+export const TEMPLATE_REDIS_DB = 14;
+export const RUN_REDIS_DB = 15;
+const BUILD_REDIS_DB = 13;
+
+/** The dev database and Redis index a template build copies from. */
+const SOURCE_DB = process.env.E2E_SOURCE_DB || 'postgres';
+const SOURCE_REDIS_DB = Number(process.env.E2E_SOURCE_REDIS_DB || 0);
+
+const DATAPLEX = resolve(__dirname, '../../../dataplex');
+
+export interface TemplateMarker {
+  migrationsHash: string;
+  builtAt: string;
+  source: string;
+  facts: number;
+  maxFactUid: number;
+  redisKeys: number;
+}
+
+export const pgServer = () => ({
+  host: process.env.POSTGRES_HOST || 'localhost',
+  port: Number(process.env.POSTGRES_PORT || 5432),
+  user: process.env.POSTGRES_USER || 'postgres',
+  password: process.env.POSTGRES_PASSWORD || 'password',
+});
+
+export const redisUrl = () =>
+  process.env.E2E_REDIS_URL || 'redis://:redis@localhost:6379';
+
+function ident(name: string): string {
+  if (!/^[a-z0-9_]+$/.test(name)) {
+    throw new Error(`Refusing unsafe database name: ${name}`);
+  }
+  return `"${name}"`;
+}
+
+async function withClient<T>(
+  database: string,
+  fn: (client: Client) => Promise<T>,
+): Promise<T> {
+  const client = new Client({ ...pgServer(), database });
+  await client.connect();
+  try {
+    return await fn(client);
+  } finally {
+    await client.end();
+  }
+}
+
+async function databaseExists(client: Client, name: string) {
+  const { rowCount } = await client.query(
+    'SELECT 1 FROM pg_database WHERE datname = $1',
+    [name],
+  );
+  return (rowCount ?? 0) > 0;
+}
+
+/** Run `fn` on the admin database, creating it on first use. */
+export async function withAdmin<T>(
+  fn: (client: Client) => Promise<T>,
+): Promise<T> {
+  const exists = await withClient('template1', (client) =>
+    databaseExists(client, ADMIN_DB),
+  );
+  if (!exists) {
+    await withClient('template1', (client) =>
+      client.query(`CREATE DATABASE ${ident(ADMIN_DB)} TEMPLATE template0`),
+    );
+  }
+  return withClient(ADMIN_DB, fn);
+}
+
+/** Hash of the schema sources: a change forces a template rebuild. */
+export function migrationsHash(): string {
+  const files = [
+    join(DATAPLEX, 'init_scripts/postgres/init.sql'),
+    ...readdirSync(join(DATAPLEX, 'migrations'))
+      .filter((file) => file.endsWith('.sql'))
+      .sort()
+      .map((file) => join(DATAPLEX, 'migrations', file)),
+  ];
+  const hash = createHash('sha256');
+  for (const file of files) hash.update(readFileSync(file));
+  return hash.digest('hex').slice(0, 16);
+}
+
+export async function readMarker(): Promise<TemplateMarker | null> {
+  return withAdmin(async (client) => {
+    const { rows } = await client.query(
+      `SELECT shobj_description(oid, 'pg_database') AS marker
+         FROM pg_database WHERE datname = $1`,
+      [TEMPLATE_DB],
+    );
+    if (!rows[0]?.marker) return null;
+    try {
+      return JSON.parse(rows[0].marker);
+    } catch {
+      return null;
+    }
+  });
+}
+
+function run(command: string, env: Record<string, string>): Promise<void> {
+  return new Promise((resolvePromise, reject) => {
+    const child = spawn('bash', ['-c', `set -o pipefail; ${command}`], {
+      env: { ...process.env, ...env },
+      stdio: ['ignore', 'inherit', 'inherit'],
+    });
+    child.on('error', reject);
+    child.on('exit', (code) =>
+      code === 0
+        ? resolvePromise()
+        : reject(new Error(`Command failed (${code}): ${command}`)),
+    );
+  });
+}
+
+/** FLUSHDB `target`, then copy every key of `source` into it. */
+export async function copyRedisDb(
+  source: number,
+  target: number,
+): Promise<number> {
+  const redis = new Redis(redisUrl(), { db: source, lazyConnect: true });
+  await redis.connect();
+  try {
+    await redis.select(target);
+    await redis.flushdb();
+    await redis.select(source);
+
+    let cursor = '0';
+    let copied = 0;
+    do {
+      const [next, keys] = await redis.scan(cursor, 'COUNT', 2000);
+      cursor = next;
+      if (keys.length === 0) continue;
+      const pipeline = redis.pipeline();
+      for (const key of keys) pipeline.copy(key, key, 'DB', target, 'REPLACE');
+      const results = await pipeline.exec();
+      const failed = (results ?? []).find(([error]) => error);
+      if (failed) throw failed[0];
+      copied += keys.length;
+    } while (cursor !== '0');
+    return copied;
+  } finally {
+    redis.disconnect();
+  }
+}
+
+export async function flushRedisDb(db: number): Promise<void> {
+  const redis = new Redis(redisUrl(), { db, lazyConnect: true });
+  await redis.connect();
+  try {
+    await redis.flushdb();
+  } finally {
+    redis.disconnect();
+  }
+}
+
+/**
+ * Rebuild the template from the dev database and dev Redis index. The old
+ * template stays usable until the new one is complete; the marker is written
+ * last, so an interrupted build is simply rebuilt next time.
+ */
+export async function buildTemplate(): Promise<TemplateMarker> {
+  const server = pgServer();
+  const started = Date.now();
+
+  await withAdmin(async (client) => {
+    await client.query(
+      `DROP DATABASE IF EXISTS ${ident(BUILD_DB)} WITH (FORCE)`,
+    );
+    await client.query(`CREATE DATABASE ${ident(BUILD_DB)} TEMPLATE template0`);
+  });
+
+  const conn = `-h ${server.host} -p ${server.port} -U ${server.user}`;
+  await run(
+    `pg_dump ${conn} -Fc ${SOURCE_DB} | pg_restore ${conn} -d ${BUILD_DB} --no-owner --no-privileges --exit-on-error`,
+    { PGPASSWORD: server.password },
+  );
+
+  const { facts, maxFactUid } = await withClient(BUILD_DB, async (client) => {
+    const { rows } = await client.query(
+      'SELECT count(*)::int AS facts, coalesce(max(fact_uid), 0)::bigint AS max FROM facts',
+    );
+    return { facts: rows[0].facts, maxFactUid: Number(rows[0].max) };
+  });
+
+  const redisKeys = await copyRedisDb(SOURCE_REDIS_DB, BUILD_REDIS_DB);
+
+  const marker: TemplateMarker = {
+    migrationsHash: migrationsHash(),
+    builtAt: new Date().toISOString(),
+    source: `${SOURCE_DB} + redis db${SOURCE_REDIS_DB}`,
+    facts,
+    maxFactUid,
+    redisKeys,
+  };
+
+  await withAdmin(async (client) => {
+    await client.query(
+      `DROP DATABASE IF EXISTS ${ident(TEMPLATE_DB)} WITH (FORCE)`,
+    );
+    await client.query(
+      `ALTER DATABASE ${ident(BUILD_DB)} RENAME TO ${ident(TEMPLATE_DB)}`,
+    );
+    // Nothing may connect to the template: CREATE DATABASE ... TEMPLATE
+    // requires it to be idle, and a stray connection could write to it.
+    await client.query(
+      `ALTER DATABASE ${ident(TEMPLATE_DB)} WITH ALLOW_CONNECTIONS false IS_TEMPLATE true`,
+    );
+  });
+
+  const redis = new Redis(redisUrl(), { lazyConnect: true });
+  await redis.connect();
+  try {
+    await redis.swapdb(BUILD_REDIS_DB, TEMPLATE_REDIS_DB);
+    await redis.select(BUILD_REDIS_DB);
+    await redis.flushdb();
+  } finally {
+    redis.disconnect();
+  }
+
+  await withAdmin((client) =>
+    client.query(
+      `COMMENT ON DATABASE ${ident(TEMPLATE_DB)} IS ${client.escapeLiteral(JSON.stringify(marker))}`,
+    ),
+  );
+
+  console.log(
+    `[e2e] template ${TEMPLATE_DB} built in ${((Date.now() - started) / 1000).toFixed(1)}s ` +
+      `(${facts} facts, ${redisKeys} redis keys)`,
+  );
+  return marker;
+}
+
+/** Build the template if it's missing, stale, or `refresh` is set. */
+export async function ensureTemplate(refresh = false): Promise<TemplateMarker> {
+  const marker = await readMarker();
+  if (!refresh && marker && marker.migrationsHash === migrationsHash()) {
+    return marker;
+  }
+  console.log(
+    `[e2e] ${marker ? (refresh ? 'refreshing' : 'migrations changed; rebuilding') : 'building'} template ${TEMPLATE_DB}`,
+  );
+  return buildTemplate();
+}
+
+export async function createClone(name: string): Promise<void> {
+  await withAdmin((client) =>
+    client.query(
+      `CREATE DATABASE ${ident(name)} TEMPLATE ${ident(TEMPLATE_DB)}`,
+    ),
+  );
+}
+
+export async function dropClone(name: string): Promise<void> {
+  if (!name.startsWith(CLONE_PREFIX)) {
+    throw new Error(`Refusing to drop a database that isn't a clone: ${name}`);
+  }
+  await withAdmin((client) =>
+    client.query(`DROP DATABASE IF EXISTS ${ident(name)} WITH (FORCE)`),
+  );
+}
+
+/** Drop clones left behind by interrupted runs. */
+export async function sweepClones(): Promise<string[]> {
+  const names = await withAdmin(async (client) => {
+    const { rows } = await client.query(
+      `SELECT datname FROM pg_database WHERE datname LIKE $1`,
+      [`${CLONE_PREFIX}%`],
+    );
+    return rows.map((row) => row.datname as string);
+  });
+  for (const name of names) await dropClone(name);
+  return names;
+}
+
+async function main() {
+  const args = process.argv.slice(2);
+  if (args.includes('--status')) {
+    const marker = await readMarker();
+    const current = migrationsHash();
+    console.log(
+      JSON.stringify(
+        {
+          marker,
+          currentMigrationsHash: current,
+          fresh: !!marker && marker.migrationsHash === current,
+        },
+        null,
+        2,
+      ),
+    );
+    return;
+  }
+
+  await ensureTemplate(args.includes('--refresh'));
+
+  if (args.includes('--bench')) {
+    const name = `${CLONE_PREFIX}bench`;
+    for (let i = 0; i < 3; i++) {
+      const t0 = Date.now();
+      await createClone(name);
+      const t1 = Date.now();
+      const keys = await copyRedisDb(TEMPLATE_REDIS_DB, RUN_REDIS_DB);
+      const t2 = Date.now();
+      await dropClone(name);
+      await flushRedisDb(RUN_REDIS_DB);
+      const t3 = Date.now();
+      console.log(
+        `[e2e] bench ${i + 1}: clone ${t1 - t0}ms, redis copy ${t2 - t1}ms (${keys} keys), drop+flush ${t3 - t2}ms`,
+      );
+    }
+  }
+}
+
+if (require.main === module) {
+  main().catch((error) => {
+    console.error(error);
+    process.exit(1);
+  });
+}

@@ -18,6 +18,12 @@ import { UIDService } from '../../../uid/uid.service';
 import { ConceptService } from '../../../concept/concept.service';
 import { TypeDetectorService } from '../../resolution/type-detector';
 import { ResolvedResult } from '../../resolution/resolution.types';
+import {
+  e2ePool,
+  e2eRedis,
+  insertFacts,
+  mintKind,
+} from '../../../../test/e2e/harness';
 
 /**
  * Role-side readers — E2E (#871, 4th T2 child of #852)
@@ -51,9 +57,11 @@ import { ResolvedResult } from '../../resolution/resolution.types';
  *
  * Methods are LEFT DEFINED afterwards (the definitions are the deliverable).
  *
- * Requires running databases:
- *   - PostgreSQL on localhost:5432 (postgres/password)
- *   - Redis on localhost:6379 (password: redis)
+ * Runs on a per-file clone of the E2E template (`yarn test:e2e`, #1048).
+ *
+ * Since #1048 this spec runs on a throwaway clone of the database: the
+ * definitions it upserts are tested here but no longer reach the dev graph
+ * by running it. Deploying them is #1056.
  */
 describe('Role-side readers — E2E (#871)', () => {
   let pgPool: Pool;
@@ -90,9 +98,6 @@ describe('Role-side readers — E2E (#871)', () => {
   let role1FactUid: number;
   let role2FactUid: number;
 
-  const createdEntityUids: number[] = [];
-  const createdFactUids: number[] = [];
-
   const suffix = `rsr_e2e_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   const uniqueName = (prefix: string) => `${prefix}_${suffix}`;
 
@@ -101,17 +106,14 @@ describe('Role-side readers — E2E (#871)', () => {
     supertypeName: string,
     name: string,
   ): Promise<number> => {
-    const kindUid = (await uidService.reserveEntityUID(1))[0];
-    const factUid = (await uidService.reserveFactUID(1))[0];
-    await pgPool.query(
-      `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
-       VALUES ($1, $2, $3, 1146, 'is a specialization of', $4, $5, $6)`,
-      [factUid, kindUid, name, supertypeUid, supertypeName, collectionUid],
-    );
-    await redis.sadd(`rlc:entity:${kindUid}:facts`, String(factUid));
-    createdFactUids.push(factUid);
-    createdEntityUids.push(kindUid);
-    return kindUid;
+    // FactService maintains the kind's lineage and its ancestors' subtypes.
+    const { uid } = await mintKind(factService, {
+      name,
+      parentUid: supertypeUid,
+      parentName: supertypeName,
+      collectionUid,
+    });
+    return uid;
   };
 
   const insertFact = async (
@@ -122,16 +124,18 @@ describe('Role-side readers — E2E (#871)', () => {
     rhUid: number,
     rhName: string,
   ): Promise<number> => {
-    const factUid = (await uidService.reserveFactUID(1))[0];
-    await pgPool.query(
-      `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-      [factUid, lhUid, lhName, relUid, relName, rhUid, rhName, collectionUid],
-    );
-    await redis.sadd(`rlc:entity:${lhUid}:facts`, String(factUid));
-    await redis.sadd(`rlc:entity:${rhUid}:facts`, String(factUid));
-    createdFactUids.push(factUid);
-    return factUid;
+    const [row] = await insertFacts(factService, [
+      {
+        lh_object_uid: lhUid,
+        lh_object_name: lhName,
+        rel_type_uid: relUid,
+        rel_type_name: relName,
+        rh_object_uid: rhUid,
+        rh_object_name: rhName,
+        collection_uid: collectionUid,
+      },
+    ]);
+    return Number(row.fact_uid);
   };
 
   const GET_POSSIBLE_PLAYERS_DSL = [
@@ -148,19 +152,8 @@ describe('Role-side readers — E2E (#871)', () => {
   ].join('\n');
 
   beforeAll(async () => {
-    pgPool = new Pool({
-      host: 'localhost',
-      port: 5432,
-      user: 'postgres',
-      password: 'password',
-      database: 'postgres',
-    });
-    redis = new Redis({
-      host: 'localhost',
-      port: 6379,
-      password: 'redis',
-      lazyConnect: true,
-    });
+    pgPool = e2ePool();
+    redis = e2eRedis({ lazyConnect: true });
 
     try {
       await pgPool.query('SELECT 1');
@@ -407,44 +400,7 @@ describe('Role-side readers — E2E (#871)', () => {
         uniqueName('role2'),
       );
 
-      // Warm lineage caches (dispatch + spec-hierarchy walks)
-      const poLineage = await cacheService.lineageOf(PHYSICAL_OBJECT_UID);
-      const roleLineage = await cacheService.lineageOf(ROLE_ROOT_UID);
-      const relLineage = await cacheService.lineageOf(RELATION_ROOT_UID);
-      if (
-        poLineage.length === 0 ||
-        roleLineage.length === 0 ||
-        relLineage.length === 0
-      ) {
-        console.warn('Skipping E2E: base lineage caches not populated.');
-        return;
-      }
-      await cacheService.addToEntityLineageCache(role1, [
-        role1,
-        ...roleLineage,
-      ]);
-      await cacheService.addToEntityLineageCache(role2, [
-        role2,
-        ...roleLineage,
-      ]);
-      await cacheService.addToEntityLineageCache(lonelyRole, [
-        lonelyRole,
-        ...roleLineage,
-      ]);
-      await cacheService.addToEntityLineageCache(kindPlayer, [
-        kindPlayer,
-        ...poLineage,
-      ]);
-      await cacheService.addToEntityLineageCache(relR, [relR, ...relLineage]);
-      await cacheService.addToEntityLineageCache(relRsub, [
-        relRsub,
-        relR,
-        ...relLineage,
-      ]);
-      await cacheService.addToEntityLineageCache(relEmpty, [
-        relEmpty,
-        ...relLineage,
-      ]);
+      // FactService maintained the fixture kinds' lineage caches.
 
       servicesReady = true;
     } catch (err) {
@@ -455,43 +411,11 @@ describe('Role-side readers — E2E (#871)', () => {
     }
   }, 30000);
 
+  // No data cleanup: the spec runs on its own clone, dropped after the file.
   afterAll(async () => {
-    if (pgPool && createdFactUids.length > 0) {
-      try {
-        await pgPool.query(
-          `DELETE FROM facts WHERE fact_uid = ANY($1::bigint[])`,
-          [createdFactUids],
-        );
-      } catch {
-        /* ignore */
-      }
-    }
-    if (pgPool && createdEntityUids.length > 0) {
-      for (const uid of createdEntityUids) {
-        try {
-          await pgPool.query(
-            `DELETE FROM facts WHERE lh_object_uid = $1 OR rh_object_uid = $1`,
-            [uid],
-          );
-        } catch {
-          /* ignore */
-        }
-      }
-      if (redis) {
-        for (const uid of createdEntityUids) {
-          try {
-            await redis.del(`rlc:entity:${uid}:subtypes`);
-            await redis.del(`rlc:entity:${uid}:lineage`);
-            await redis.del(`rlc:entity:${uid}:facts`);
-          } catch {
-            /* ignore */
-          }
-        }
-      }
-    }
     if (graphService) {
       try {
-        await (graphService as any)?.pool?.end?.();
+        await (graphService as any)?.pgPool?.end?.();
       } catch {
         /* ignore */
       }

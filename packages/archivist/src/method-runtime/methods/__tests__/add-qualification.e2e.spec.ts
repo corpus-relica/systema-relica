@@ -17,6 +17,7 @@ import { UIDService } from '../../../uid/uid.service';
 import { ConceptService } from '../../../concept/concept.service';
 import { TypeDetectorService } from '../../resolution/type-detector';
 import { ResolvedResult } from '../../resolution/resolution.types';
+import { e2ePool, e2eRedis, mintKind } from '../../../../test/e2e/harness';
 
 /**
  * addQualification — E2E (#873, 6th T2 child of #852)
@@ -53,9 +54,11 @@ import { ResolvedResult } from '../../resolution/resolution.types';
  *
  * The method is LEFT DEFINED afterwards (the definition is the deliverable).
  *
- * Requires running databases:
- *   - PostgreSQL on localhost:5432 (postgres/password)
- *   - Redis on localhost:6379 (password: redis)
+ * Runs on a per-file clone of the E2E template (`yarn test:e2e`, #1048).
+ *
+ * Since #1048 this spec runs on a throwaway clone of the database: the
+ * definitions it upserts are tested here but no longer reach the dev graph
+ * by running it. Deploying them is #1056.
  */
 describe('addQualification — E2E (#873)', () => {
   let pgPool: Pool;
@@ -82,9 +85,6 @@ describe('addQualification — E2E (#873)', () => {
   let poP: number;
   let poPName: string;
 
-  const createdEntityUids: number[] = [];
-  const createdFactUids: number[] = [];
-
   const suffix = `addqual_e2e_${Date.now()}_${Math.random()
     .toString(36)
     .slice(2, 8)}`;
@@ -95,17 +95,13 @@ describe('addQualification — E2E (#873)', () => {
     supertypeName: string,
     name: string,
   ): Promise<number> => {
-    const kindUid = (await uidService.reserveEntityUID(1))[0];
-    const factUid = (await uidService.reserveFactUID(1))[0];
-    await pgPool.query(
-      `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
-       VALUES ($1, $2, $3, 1146, 'is a specialization of', $4, $5, $6)`,
-      [factUid, kindUid, name, supertypeUid, supertypeName, collectionUid],
-    );
-    await redis.sadd(`rlc:entity:${kindUid}:facts`, String(factUid));
-    createdFactUids.push(factUid);
-    createdEntityUids.push(kindUid);
-    return kindUid;
+    const { uid } = await mintKind(factService, {
+      name,
+      parentUid: supertypeUid,
+      parentName: supertypeName,
+      collectionUid,
+    });
+    return uid;
   };
 
   const ADD_QUALIFICATION_DSL = [
@@ -129,19 +125,8 @@ describe('addQualification — E2E (#873)', () => {
   ];
 
   beforeAll(async () => {
-    pgPool = new Pool({
-      host: 'localhost',
-      port: 5432,
-      user: 'postgres',
-      password: 'password',
-      database: 'postgres',
-    });
-    redis = new Redis({
-      host: 'localhost',
-      port: 6379,
-      password: 'redis',
-      lazyConnect: true,
-    });
+    pgPool = e2ePool();
+    redis = e2eRedis({ lazyConnect: true });
 
     try {
       await pgPool.query('SELECT 1');
@@ -269,24 +254,11 @@ describe('addQualification — E2E (#873)', () => {
         );
       }
 
-      // ----- Fixture graph -----
+      // ----- Fixture graph (FactService maintains the lineage caches) -----
       aspectAName = uniqueName('aspectA');
       aspectA = await createKind(ASPECT_ROOT_UID, 'aspect', aspectAName);
       poPName = uniqueName('poP');
       poP = await createKind(PHYSICAL_OBJECT_UID, 'physical object', poPName);
-
-      // Warm lineage caches (dispatch walks)
-      const aspectLineage = await cacheService.lineageOf(ASPECT_ROOT_UID);
-      const poLineage = await cacheService.lineageOf(PHYSICAL_OBJECT_UID);
-      if (aspectLineage.length === 0 || poLineage.length === 0) {
-        console.warn('Skipping E2E: base lineage caches not populated.');
-        return;
-      }
-      await cacheService.addToEntityLineageCache(aspectA, [
-        aspectA,
-        ...aspectLineage,
-      ]);
-      await cacheService.addToEntityLineageCache(poP, [poP, ...poLineage]);
 
       servicesReady = true;
     } catch (err) {
@@ -297,43 +269,8 @@ describe('addQualification — E2E (#873)', () => {
     }
   }, 30000);
 
+  // No data cleanup: the spec runs on its own clone, dropped after the file.
   afterAll(async () => {
-    if (pgPool && createdEntityUids.length > 0) {
-      // Fixture kinds + minted qualification entities: sweep every fact that
-      // touches them (the 1726 vocabulary facts have rh = aspectA, and each
-      // minted Q is defined solely by its 1726 fact, so this removes Q too).
-      for (const uid of createdEntityUids) {
-        try {
-          await pgPool.query(
-            `DELETE FROM facts WHERE lh_object_uid = $1 OR rh_object_uid = $1`,
-            [uid],
-          );
-        } catch {
-          /* ignore */
-        }
-      }
-      if (redis) {
-        for (const uid of createdEntityUids) {
-          try {
-            await redis.del(`rlc:entity:${uid}:subtypes`);
-            await redis.del(`rlc:entity:${uid}:lineage`);
-            await redis.del(`rlc:entity:${uid}:facts`);
-          } catch {
-            /* ignore */
-          }
-        }
-      }
-    }
-    if (pgPool && createdFactUids.length > 0) {
-      try {
-        await pgPool.query(
-          `DELETE FROM facts WHERE fact_uid = ANY($1::bigint[])`,
-          [createdFactUids],
-        );
-      } catch {
-        /* ignore */
-      }
-    }
     if (graphService) {
       try {
         await graphService.onModuleDestroy?.();
@@ -370,9 +307,7 @@ describe('addQualification — E2E (#873)', () => {
       null,
       collectionUid,
     );
-    const raw = resolved.raw ?? resolved;
-    for (const fu of raw?.createdFacts ?? []) createdFactUids.push(Number(fu));
-    return raw;
+    return resolved.raw ?? resolved;
   };
 
   const fetchFact = async (factUid: number) => {
@@ -401,7 +336,6 @@ describe('addQualification — E2E (#873)', () => {
     expect(Number(result.returnMap.qualification)).toBe(
       Number(fact.lh_object_uid),
     );
-    createdEntityUids.push(Number(fact.lh_object_uid)); // sweep the minted Q
   }, 20000);
 
   // ---- idempotency: same name is a no-op, same Q returned ----
@@ -412,7 +346,6 @@ describe('addQualification — E2E (#873)', () => {
     const first = await invoke(aspectA, 'addQualification', { name });
     expect(first.createdFacts).toHaveLength(1);
     const firstQ = Number(first.returnMap.qualification);
-    createdEntityUids.push(firstQ);
 
     const second = await invoke(aspectA, 'addQualification', { name });
     // guard skipped → no new fact, but the reused Q is still returned
@@ -438,7 +371,6 @@ describe('addQualification — E2E (#873)', () => {
     const fact = await fetchFact(Number(result.createdFacts[0]));
     expect(fact.lh_object_name).toBe(name);
     expect(Number(fact.rh_object_uid)).toBe(aspectA);
-    createdEntityUids.push(Number(fact.lh_object_uid));
   }, 20000);
 
   // ---- negative: aspect-exclusive mount (not on a physical object) ----
@@ -458,8 +390,6 @@ describe('addQualification — E2E (#873)', () => {
     const v2 = uniqueName('readback-cerulean');
     const r1 = await invoke(aspectA, 'addQualification', { name: v1 });
     const r2 = await invoke(aspectA, 'addQualification', { name: v2 });
-    createdEntityUids.push(Number(r1.returnMap.qualification));
-    createdEntityUids.push(Number(r2.returnMap.qualification));
 
     const rows = await pgPool.query(
       `SELECT lh_object_name FROM facts

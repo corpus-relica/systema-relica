@@ -14,6 +14,7 @@ import { CacheService } from '../../cache/cache.service';
 import { GellishBaseService } from '../../gellish-base/gellish-base.service';
 import { LinearizationService } from '../../linearization/linearization.service';
 import { UIDService } from '../../uid/uid.service';
+import { e2ePool, e2eRedis } from '../../../test/e2e/harness';
 
 /**
  * #1046 regression: a method dry-run leaves Postgres and Redis exactly as it
@@ -25,9 +26,7 @@ import { UIDService } from '../../uid/uid.service';
  * method-runtime.invoke.e2e.spec.ts). The test caller owns its collection
  * (defaultCollectionId = collectionUid), as delete scope requires (#1045).
  *
- * Requires running databases:
- *   - PostgreSQL on localhost:5432 (postgres/password)
- *   - Redis on localhost:6379 (password: redis)
+ * Runs on a per-file clone of the E2E template (`yarn test:e2e`, #1048).
  */
 describe('MethodRuntimeService.dryRunInvoke — E2E (#1046)', () => {
   let pgPool: Pool;
@@ -47,8 +46,6 @@ describe('MethodRuntimeService.dryRunInvoke — E2E (#1046)', () => {
   let bUid: number;
   let classBFact: number;
   let linkFact: number;
-
-  const seededEntityUids: number[] = [];
 
   const uniqueName = (prefix: string) =>
     `${prefix}_dryrun_e2e_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -104,7 +101,6 @@ describe('MethodRuntimeService.dryRunInvoke — E2E (#1046)', () => {
     const bName = uniqueName('B');
     const result: any = await invokeFor('e2e_dry_seed', { aName, bName });
     const map = result.raw.returnMap;
-    seededEntityUids.push(Number(map.a), Number(map.b));
     return {
       a: Number(map.a),
       b: Number(map.b),
@@ -114,19 +110,8 @@ describe('MethodRuntimeService.dryRunInvoke — E2E (#1046)', () => {
   };
 
   beforeAll(async () => {
-    pgPool = new Pool({
-      host: 'localhost',
-      port: 5432,
-      user: 'postgres',
-      password: 'password',
-      database: 'postgres',
-    });
-    redis = new Redis({
-      host: 'localhost',
-      port: 6379,
-      password: 'redis',
-      lazyConnect: true,
-    });
+    pgPool = e2ePool();
+    redis = e2eRedis({ lazyConnect: true });
 
     try {
       await pgPool.query('SELECT 1');
@@ -267,22 +252,8 @@ return $self`,
     }
   }, 30000);
 
+  // No data cleanup: the spec runs on its own clone, dropped after the file.
   afterAll(async () => {
-    for (const uid of seededEntityUids) {
-      try {
-        await pgPool.query(
-          'DELETE FROM facts WHERE lh_object_uid = $1 OR rh_object_uid = $1',
-          [uid],
-        );
-        await redis.del(
-          `rlc:entity:${uid}:facts`,
-          `rlc:entity:${uid}:lineage`,
-          `rlc:entity:${uid}:subtypes`,
-        );
-      } catch {
-        /* ignore */
-      }
-    }
     try {
       await graphService?.onModuleDestroy();
     } catch {

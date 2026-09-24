@@ -18,6 +18,13 @@ import { ConceptService } from '../../../concept/concept.service';
 import { TypeDetectorService } from '../../resolution/type-detector';
 import { ResolvedResult } from '../../resolution/resolution.types';
 import type { ParamDef, MethodReturnEntry } from '@relica/websocket-contracts';
+import {
+  e2ePool,
+  e2eRedis,
+  insertFacts,
+  mintIndividual,
+  mintKind,
+} from '../../../../test/e2e/harness';
 
 /**
  * Document version lifecycle — newVersion + version readers (#863)
@@ -42,9 +49,11 @@ import type { ParamDef, MethodReturnEntry } from '@relica/websocket-contracts';
  * → individual object) so any information individual can carry a status aspect.
  * The 4 wiring facts + the 3 method definitions are LEFT in the DB (deliverable).
  *
- * Requires running databases:
- *   - PostgreSQL on localhost:5432 (postgres/password)
- *   - Redis on localhost:6379 (password: redis)
+ * Runs on a per-file clone of the E2E template (`yarn test:e2e`, #1048).
+ *
+ * Since #1048 this spec runs on a throwaway clone of the database: the
+ * definitions it upserts are tested here but no longer reach the dev graph
+ * by running it. Deploying them is #1056.
  */
 
 const INFORMATION_UID = 970002; // method mount for the 3 lifecycle methods
@@ -204,9 +213,6 @@ describe('Document version lifecycle — E2E (#863)', () => {
   let slice1StatusAspectUid: number;
   let slice2StatusAspectUid: number;
 
-  const createdEntityUids: number[] = [];
-  const createdFactUids: number[] = [];
-
   const suffix = `env863_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   const uniqueName = (prefix: string) => `${prefix}_${suffix}`;
 
@@ -222,17 +228,13 @@ describe('Document version lifecycle — E2E (#863)', () => {
     parentKindName: string,
     name: string,
   ): Promise<number> => {
-    const kindUid = (await uidService.reserveEntityUID(1))[0];
-    const factUid = (await uidService.reserveFactUID(1))[0];
-    await pgPool.query(
-      `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
-       VALUES ($1, $2, $3, 1146, 'is a specialization of', $4, $5, $6)`,
-      [factUid, kindUid, name, parentKindUid, parentKindName, collectionUid],
-    );
-    await redis.sadd(`rlc:entity:${kindUid}:facts`, String(factUid));
-    createdFactUids.push(factUid);
-    createdEntityUids.push(kindUid);
-    return kindUid;
+    const { uid } = await mintKind(factService, {
+      name,
+      parentUid: parentKindUid,
+      parentName: parentKindName,
+      collectionUid,
+    });
+    return uid;
   };
 
   const createFact = async (
@@ -243,15 +245,18 @@ describe('Document version lifecycle — E2E (#863)', () => {
     rhUid: number,
     rhName: string,
   ): Promise<number> => {
-    const factUid = (await uidService.reserveFactUID(1))[0];
-    await pgPool.query(
-      `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-      [factUid, lhUid, lhName, relUid, relName, rhUid, rhName, collectionUid],
-    );
-    await redis.sadd(`rlc:entity:${lhUid}:facts`, String(factUid));
-    createdFactUids.push(factUid);
-    return factUid;
+    const [row] = await insertFacts(factService, [
+      {
+        lh_object_uid: lhUid,
+        lh_object_name: lhName,
+        rel_type_uid: relUid,
+        rel_type_name: relName,
+        rh_object_uid: rhUid,
+        rh_object_name: rhName,
+        collection_uid: collectionUid,
+      },
+    ]);
+    return Number(row.fact_uid);
   };
 
   const createIndividual = async (
@@ -259,17 +264,13 @@ describe('Document version lifecycle — E2E (#863)', () => {
     kindName: string,
     name: string,
   ): Promise<number> => {
-    const entityUid = (await uidService.reserveEntityUID(1))[0];
-    const factUid = (await uidService.reserveFactUID(1))[0];
-    await pgPool.query(
-      `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
-       VALUES ($1, $2, $3, 1225, 'is classified as a', $4, $5, $6)`,
-      [factUid, entityUid, name, kindUid, kindName, collectionUid],
-    );
-    await redis.sadd(`rlc:entity:${entityUid}:facts`, String(factUid));
-    createdFactUids.push(factUid);
-    createdEntityUids.push(entityUid);
-    return entityUid;
+    const { uid } = await mintIndividual(factService, {
+      name,
+      kindUid,
+      kindName,
+      collectionUid,
+    });
+    return uid;
   };
 
   const invokeOn = async (
@@ -283,11 +284,7 @@ describe('Document version lifecycle — E2E (#863)', () => {
       params,
       [collectionUid],
     );
-    const raw = unwrap(result);
-    if (Array.isArray(raw?.createdFacts)) {
-      createdFactUids.push(...raw.createdFacts.map(Number));
-    }
-    return raw;
+    return unwrap(result);
   };
 
   /** Define a lifecycle method on 970002 iff absent (defineMethod has no dedupe). */
@@ -331,20 +328,9 @@ describe('Document version lifecycle — E2E (#863)', () => {
   };
 
   beforeAll(async () => {
-    pgPool = new Pool({
-      host: 'localhost',
-      port: 5432,
-      user: 'postgres',
-      password: 'password',
-      database: 'postgres',
-    });
+    pgPool = e2ePool();
 
-    redis = new Redis({
-      host: 'localhost',
-      port: 6379,
-      password: 'redis',
-      lazyConnect: true,
-    });
+    redis = e2eRedis({ lazyConnect: true });
 
     try {
       await pgPool.query('SELECT 1');
@@ -452,26 +438,8 @@ describe('Document version lifecycle — E2E (#863)', () => {
       }
 
       // ----------------------------------------------------------------
-      // Warm the root lineage caches — dispatch walks the supertype chain.
-      // ----------------------------------------------------------------
-      const informationLineage = await cacheService.lineageOf(INFORMATION_UID);
-      const documentLineage = await cacheService.lineageOf(DOCUMENT_UID);
-      const aspectLineage = await cacheService.lineageOf(ASPECT_ROOT_UID);
-      const noteLineage = await cacheService.lineageOf(NOTE_UID);
-      const individualObjLineage = await cacheService.lineageOf(INDIVIDUAL_OBJECT_UID);
-      if (
-        informationLineage.length === 0 ||
-        documentLineage.length === 0 ||
-        aspectLineage.length === 0 ||
-        noteLineage.length === 0 ||
-        individualObjLineage.length === 0
-      ) {
-        console.warn('Skipping E2E: root lineage caches not populated.');
-        return;
-      }
-
-      // ----------------------------------------------------------------
       // Fixture ontology: a review-status aspect kind + two qualifications.
+      // FactService maintains their lineage caches.
       // ----------------------------------------------------------------
       reviewStatusKindUid = await createKind(
         ASPECT_ROOT_UID,
@@ -505,18 +473,6 @@ describe('Document version lifecycle — E2E (#863)', () => {
         uniqueName('review status'),
       );
 
-      await cacheService.addToEntityLineageCache(reviewStatusKindUid, [
-        reviewStatusKindUid,
-        ...aspectLineage,
-      ]);
-      for (const uid of [inProgressUid, underReviewUid]) {
-        await cacheService.addToEntityLineageCache(uid, [
-          uid,
-          reviewStatusKindUid,
-          ...aspectLineage,
-        ]);
-      }
-
       // The work: a document (490211) individual
       workUid = await createIndividual(
         DOCUMENT_UID,
@@ -530,37 +486,10 @@ describe('Document version lifecycle — E2E (#863)', () => {
     }
   }, 60000);
 
+  // No data cleanup: the spec runs on its own clone, dropped after the file.
   afterAll(async () => {
-    // NOTE: the three lifecycle method definitions (+ 2069 wiring on 970002)
-    // and the four Task-0 aspect mounts on 730067 are intentionally LEFT in
-    // the graph — they are the deliverable of #863.
-    if (pgPool && servicesReady) {
-      if (createdFactUids.length > 0) {
-        try {
-          await pgPool.query(
-            `DELETE FROM facts WHERE fact_uid = ANY($1::bigint[])`,
-            [createdFactUids],
-          );
-        } catch { /* ignore */ }
-      }
-      for (const uid of createdEntityUids) {
-        try {
-          await pgPool.query(
-            `DELETE FROM facts WHERE lh_object_uid = $1 OR rh_object_uid = $1`,
-            [uid],
-          );
-        } catch { /* ignore */ }
-        if (redis) {
-          try {
-            await redis.del(`rlc:entity:${uid}:subtypes`);
-            await redis.del(`rlc:entity:${uid}:lineage`);
-            await redis.del(`rlc:entity:${uid}:facts`);
-          } catch { /* ignore */ }
-        }
-      }
-    }
     if (graphService) {
-      try { await (graphService as any)?.pool?.end?.(); } catch { /* ignore */ }
+      try { await (graphService as any)?.pgPool?.end?.(); } catch { /* ignore */ }
     }
     if (redis) {
       try { redis.disconnect(); } catch { /* ignore */ }
@@ -587,7 +516,6 @@ describe('Document version lifecycle — E2E (#863)', () => {
 
     const aspectUid = Number(raw.returnMap?.aspect);
     expect(aspectUid).toBeGreaterThan(0);
-    createdEntityUids.push(aspectUid);
 
     // The status aspect was actually written: a 5020 fact to in-progress
     const qualFacts = await queryFacts(
@@ -619,7 +547,6 @@ describe('Document version lifecycle — E2E (#863)', () => {
 
     slice1Uid = Number(raw.returnMap?.newSlice);
     expect(slice1Uid).toBeGreaterThan(0);
-    createdEntityUids.push(slice1Uid);
 
     // newSlice is the first return key (non-destructured capture contract)
     expect(Object.keys(raw.returnMap)[0]).toBe('newSlice');
@@ -658,7 +585,6 @@ describe('Document version lifecycle — E2E (#863)', () => {
     });
     slice1StatusAspectUid = Number(raw.returnMap?.aspect);
     expect(slice1StatusAspectUid).toBeGreaterThan(0);
-    createdEntityUids.push(slice1StatusAspectUid);
 
     const qualFacts = await queryFacts(
       'lh_object_uid = $1 AND rel_type_uid = $2',
@@ -683,7 +609,6 @@ describe('Document version lifecycle — E2E (#863)', () => {
     slice2Uid = Number(raw.returnMap?.newSlice);
     expect(slice2Uid).toBeGreaterThan(0);
     expect(slice2Uid).not.toBe(slice1Uid);
-    createdEntityUids.push(slice2Uid);
 
     // Append-only: both inclusion facts present
     const inclusionRows = await queryFacts(
@@ -712,7 +637,6 @@ describe('Document version lifecycle — E2E (#863)', () => {
     });
     slice2StatusAspectUid = Number(raw.returnMap?.aspect);
     expect(slice2StatusAspectUid).toBeGreaterThan(0);
-    createdEntityUids.push(slice2StatusAspectUid);
 
     const qualFacts = await queryFacts(
       'lh_object_uid = $1 AND rel_type_uid = $2',

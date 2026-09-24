@@ -16,6 +16,12 @@ import { UIDService } from '../../../uid/uid.service';
 import { ConceptService } from '../../../concept/concept.service';
 import { TypeDetectorService } from '../../resolution/type-detector';
 import { ResolvedResult } from '../../resolution/resolution.types';
+import {
+  e2ePool,
+  e2eRedis,
+  mintIndividual,
+  mintKind,
+} from '../../../../test/e2e/harness';
 
 /**
  * End-to-end tests for causal write methods (#693):
@@ -28,9 +34,7 @@ import { ResolvedResult } from '../../resolution/resolution.types';
  *      Occurrence (193671) is a subtype of State (790123))
  *   3. `unrelateCause` deprecates the 1922 fact by UID
  *
- * Requires running databases:
- *   - PostgreSQL on localhost:5432 (postgres/password)
- *   - Redis on localhost:6379 (password: redis)
+ * Runs on a per-file clone of the E2E template (`yarn test:e2e`, #1048).
  */
 describe('Causal write methods — E2E (#693)', () => {
   let pgPool: Pool;
@@ -55,9 +59,6 @@ describe('Causal write methods — E2E (#693)', () => {
   let stateKindUid: number;
   let occurrenceKindUid: number;
 
-  const createdEntityUids: number[] = [];
-  const createdFactUids: number[] = [];
-
   const uniqueName = (prefix: string) =>
     `${prefix}_cause_e2e_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 
@@ -73,36 +74,19 @@ describe('Causal write methods — E2E (#693)', () => {
     kindName: string,
     name: string,
   ): Promise<number> => {
-    const entityUid = (await uidService.reserveEntityUID(1))[0];
-    const factUid = (await uidService.reserveFactUID(1))[0];
-
-    await pgPool.query(
-      `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
-       VALUES ($1, $2, $3, 1225, 'is classified as a', $4, $5, $6)`,
-      [factUid, entityUid, name, kindUid, kindName, collectionUid],
-    );
-    await redis.sadd(`rlc:entity:${entityUid}:facts`, String(factUid));
-
-    createdFactUids.push(factUid);
-    createdEntityUids.push(entityUid);
-    return entityUid;
+    const { uid } = await mintIndividual(factService, {
+      name,
+      kindUid,
+      kindName,
+      collectionUid,
+    });
+    return uid;
   };
 
   beforeAll(async () => {
-    pgPool = new Pool({
-      host: 'localhost',
-      port: 5432,
-      user: 'postgres',
-      password: 'password',
-      database: 'postgres',
-    });
+    pgPool = e2ePool();
 
-    redis = new Redis({
-      host: 'localhost',
-      port: 6379,
-      password: 'redis',
-      lazyConnect: true,
-    });
+    redis = e2eRedis({ lazyConnect: true });
 
     try {
       await pgPool.query('SELECT 1');
@@ -179,50 +163,22 @@ describe('Causal write methods — E2E (#693)', () => {
         typeDetector,
       );
 
-      // Provision a synthetic state kind
-      const stateKindName = uniqueName('TestStateKind');
-      stateKindUid = (await uidService.reserveEntityUID(1))[0];
-      const stateKindFactUid = (await uidService.reserveFactUID(1))[0];
-      await pgPool.query(
-        `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
-         VALUES ($1, $2, $3, 1146, 'is a specialization of', $4, 'state', $5)`,
-        [stateKindFactUid, stateKindUid, stateKindName, STATE_UID, collectionUid],
-      );
-      await redis.sadd(`rlc:entity:${stateKindUid}:facts`, String(stateKindFactUid));
-      createdFactUids.push(stateKindFactUid);
-      createdEntityUids.push(stateKindUid);
-
-      // Provision a synthetic occurrence kind
-      const occurrenceKindName = uniqueName('TestOccurrenceKind');
-      occurrenceKindUid = (await uidService.reserveEntityUID(1))[0];
-      const occurrenceKindFactUid = (await uidService.reserveFactUID(1))[0];
-      await pgPool.query(
-        `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
-         VALUES ($1, $2, $3, 1146, 'is a specialization of', $4, 'occurrence', $5)`,
-        [occurrenceKindFactUid, occurrenceKindUid, occurrenceKindName, OCCURRENCE_UID, collectionUid],
-      );
-      await redis.sadd(`rlc:entity:${occurrenceKindUid}:facts`, String(occurrenceKindFactUid));
-      createdFactUids.push(occurrenceKindFactUid);
-      createdEntityUids.push(occurrenceKindUid);
-
-      // Populate lineage caches so dispatch walks reach the right registrations.
-      // Note: for Scenario B (occurrence-as-effect) this is the load-bearing
-      // plumbing that proves `relateCause` on State is reachable from an
-      // occurrence entity — the lineage walk must include State (790123).
-      const stateLineage = await cacheService.lineageOf(STATE_UID);
-      const occurrenceLineage = await cacheService.lineageOf(OCCURRENCE_UID);
-      if (stateLineage.length === 0 || occurrenceLineage.length === 0) {
-        console.warn('Skipping E2E: lineage not in Redis cache.');
-        return;
-      }
-      await cacheService.addToEntityLineageCache(stateKindUid, [
-        stateKindUid,
-        ...stateLineage,
-      ]);
-      await cacheService.addToEntityLineageCache(occurrenceKindUid, [
-        occurrenceKindUid,
-        ...occurrenceLineage,
-      ]);
+      // Provision synthetic state and occurrence kinds. FactService maintains
+      // their lineage caches — for Scenario B (occurrence-as-effect) that is
+      // the load-bearing plumbing proving `relateCause` on State is reachable
+      // from an occurrence entity (the lineage walk must include State 790123).
+      ({ uid: stateKindUid } = await mintKind(factService, {
+        name: uniqueName('TestStateKind'),
+        parentUid: STATE_UID,
+        parentName: 'state',
+        collectionUid,
+      }));
+      ({ uid: occurrenceKindUid } = await mintKind(factService, {
+        name: uniqueName('TestOccurrenceKind'),
+        parentUid: OCCURRENCE_UID,
+        parentName: 'occurrence',
+        collectionUid,
+      }));
 
       servicesReady = true;
     } catch (err) {
@@ -230,36 +186,10 @@ describe('Causal write methods — E2E (#693)', () => {
     }
   }, 15000);
 
+  // No data cleanup: the spec runs on its own clone, dropped after the file.
   afterAll(async () => {
-    if (pgPool) {
-      if (createdFactUids.length > 0) {
-        try {
-          await pgPool.query(
-            `DELETE FROM facts WHERE fact_uid = ANY($1::bigint[])`,
-            [createdFactUids],
-          );
-        } catch { /* ignore */ }
-      }
-      if (createdEntityUids.length > 0) {
-        for (const uid of createdEntityUids) {
-          try {
-            await pgPool.query(
-              `DELETE FROM facts WHERE lh_object_uid = $1 OR rh_object_uid = $1`,
-              [uid],
-            );
-          } catch { /* ignore */ }
-          if (redis) {
-            try {
-              await redis.del(`rlc:entity:${uid}:subtypes`);
-              await redis.del(`rlc:entity:${uid}:lineage`);
-              await redis.del(`rlc:entity:${uid}:facts`);
-            } catch { /* ignore */ }
-          }
-        }
-      }
-    }
     if (graphService) {
-      try { await (graphService as any)?.pool?.end?.(); } catch { /* ignore */ }
+      try { await (graphService as any)?.pgPool?.end?.(); } catch { /* ignore */ }
     }
     if (redis) {
       try { redis.disconnect(); } catch { /* ignore */ }
@@ -290,7 +220,6 @@ describe('Causal write methods — E2E (#693)', () => {
       const raw = unwrap(result);
 
       expect(raw.createdFacts).toHaveLength(1);
-      createdFactUids.push(...raw.createdFacts);
 
       const rows = await queryFacts(
         'lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3',
@@ -327,7 +256,6 @@ describe('Causal write methods — E2E (#693)', () => {
       // If dispatch didn't walk up to State, the invoke would throw
       // (method not found for Occurrence) — getting here is itself evidence.
       expect(raw.createdFacts).toHaveLength(1);
-      createdFactUids.push(...raw.createdFacts);
 
       const rows = await queryFacts(
         'lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3',
@@ -357,7 +285,6 @@ describe('Causal write methods — E2E (#693)', () => {
       );
       const createRaw = unwrap(createResult);
       const factUid = Number(createRaw.createdFacts[0]);
-      createdFactUids.push(factUid);
 
       const beforeRows = await queryFacts('fact_uid = $1', [factUid]);
       expect(beforeRows).toHaveLength(1);

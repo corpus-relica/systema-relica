@@ -17,6 +17,7 @@ import { UIDService } from '../../../uid/uid.service';
 import { ConceptService } from '../../../concept/concept.service';
 import { TypeDetectorService } from '../../resolution/type-detector';
 import { ResolvedResult } from '../../resolution/resolution.types';
+import { e2ePool, e2eRedis, mintKind } from '../../../../test/e2e/harness';
 
 /**
  * End-to-end tests for defineRelationKind envelope method (#851).
@@ -39,9 +40,11 @@ import { ResolvedResult } from '../../resolution/resolution.types';
  *      dispatched from a dynamically created relation kind entity (inherited
  *      kind-targeted dispatch)
  *
- * Requires running databases:
- *   - PostgreSQL on localhost:5432 (postgres/password)
- *   - Redis on localhost:6379 (password: redis)
+ * Runs on a per-file clone of the E2E template (`yarn test:e2e`, #1048).
+ *
+ * Since #1048 this spec runs on a throwaway clone of the database: the
+ * definitions it upserts are tested here but no longer reach the dev graph
+ * by running it. Deploying them is #1056.
  */
 
 const METHOD_NAME = 'defineRelationKind';
@@ -162,9 +165,6 @@ describe('defineRelationKind envelope method — E2E (#851)', () => {
   // prove inherited kind-targeted dispatch from a dynamic relation kind.
   let bothRolesKindUid: number | undefined;
 
-  const createdEntityUids: number[] = [];
-  const createdFactUids: number[] = [];
-
   const uniqueName = (prefix: string) =>
     `${prefix}_defRelKind_e2e_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 
@@ -175,60 +175,25 @@ describe('defineRelationKind envelope method — E2E (#851)', () => {
     return res.rows;
   };
 
-  /** Provision a fresh kind under a seed parent (1146) and warm its lineage cache. */
+  /** Provision a fresh kind under a seed parent (1146); FactService maintains its lineage cache. */
   const createKindFixture = async (
     parentUid: number,
     parentName: string,
     name: string,
   ): Promise<number> => {
-    const entityUid = (await uidService.reserveEntityUID(1))[0];
-    const factUid = (await uidService.reserveFactUID(1))[0];
-
-    await pgPool.query(
-      `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
-       VALUES ($1, $2, $3, 1146, 'is a specialization of', $4, $5, $6)`,
-      [factUid, entityUid, name, parentUid, parentName, collectionUid],
-    );
-    await redis.sadd(`rlc:entity:${entityUid}:facts`, String(factUid));
-
-    const parentLineage = await cacheService.lineageOf(parentUid);
-    await cacheService.addToEntityLineageCache(entityUid, [
-      entityUid,
-      ...parentLineage,
-    ]);
-
-    createdFactUids.push(factUid);
-    createdEntityUids.push(entityUid);
-    return entityUid;
-  };
-
-  /**
-   * Track a kind created via defineRelationKind for afterAll cleanup.
-   *
-   * No manual lineage warming here: submitBinaryFacts → CacheService.appendFact
-   * already writes the lineage cache for every 1146 fact (via calculateLineage),
-   * in canonical closest-first order since the DEL+RPUSH fix that ships with
-   * this spec (#851). Double-writing from the test would only mask that path.
-   */
-  const trackCreatedKind = (kindUid: number) => {
-    createdEntityUids.push(kindUid);
+    const { uid } = await mintKind(factService, {
+      name,
+      parentUid,
+      parentName,
+      collectionUid,
+    });
+    return uid;
   };
 
   beforeAll(async () => {
-    pgPool = new Pool({
-      host: 'localhost',
-      port: 5432,
-      user: 'postgres',
-      password: 'password',
-      database: 'postgres',
-    });
+    pgPool = e2ePool();
 
-    redis = new Redis({
-      host: 'localhost',
-      port: 6379,
-      password: 'redis',
-      lazyConnect: true,
-    });
+    redis = e2eRedis({ lazyConnect: true });
 
     try {
       await pgPool.query('SELECT 1');
@@ -359,36 +324,10 @@ describe('defineRelationKind envelope method — E2E (#851)', () => {
     }
   }, 30000);
 
+  // No data cleanup: the spec runs on its own clone, dropped after the file.
   afterAll(async () => {
-    // NOTE: the defineRelationKind method definition + its 1727 wiring are
-    // intentionally LEFT in the graph — they are the deliverable of #851.
-    if (pgPool && servicesReady) {
-      if (createdFactUids.length > 0) {
-        try {
-          await pgPool.query(
-            `DELETE FROM facts WHERE fact_uid = ANY($1::bigint[])`,
-            [createdFactUids],
-          );
-        } catch { /* ignore */ }
-      }
-      for (const uid of createdEntityUids) {
-        try {
-          await pgPool.query(
-            `DELETE FROM facts WHERE lh_object_uid = $1 OR rh_object_uid = $1`,
-            [uid],
-          );
-        } catch { /* ignore */ }
-        if (redis) {
-          try {
-            await redis.del(`rlc:entity:${uid}:subtypes`);
-            await redis.del(`rlc:entity:${uid}:lineage`);
-            await redis.del(`rlc:entity:${uid}:facts`);
-          } catch { /* ignore */ }
-        }
-      }
-    }
     if (graphService) {
-      try { await (graphService as any)?.pool?.end?.(); } catch { /* ignore */ }
+      try { await (graphService as any)?.pgPool?.end?.(); } catch { /* ignore */ }
     }
     if (redis) {
       try { redis.disconnect(); } catch { /* ignore */ }
@@ -432,7 +371,6 @@ describe('defineRelationKind envelope method — E2E (#851)', () => {
       [collectionUid],
     );
     const raw = unwrap(result);
-    createdFactUids.push(...raw.createdFacts);
 
     // Exactly three facts: 1146 + 4731 + 4733
     expect(raw.createdFacts).toHaveLength(3);
@@ -442,7 +380,6 @@ describe('defineRelationKind envelope method — E2E (#851)', () => {
     expect(Object.keys(raw.returnMap)[0]).toBe('newKind');
     const newKindUid = raw.returnMap.newKind;
     expect(typeof newKindUid).toBe('number');
-    trackCreatedKind(newKindUid);
     bothRolesKindUid = newKindUid;
 
     // 1146 specialization with createKind-style definition text
@@ -497,14 +434,12 @@ describe('defineRelationKind envelope method — E2E (#851)', () => {
       [collectionUid],
     );
     const raw = unwrap(result);
-    createdFactUids.push(...raw.createdFacts);
 
     // Exactly two facts: 1146 + 4733 (no 4731)
     expect(raw.createdFacts).toHaveLength(2);
 
     const newKindUid = raw.returnMap.newKind;
     expect(typeof newKindUid).toBe('number');
-    trackCreatedKind(newKindUid);
 
     // Skipped role slot: no 4731 fact, no role1Fact key in returnMap
     const role1Rows = await queryFacts(
@@ -551,7 +486,6 @@ describe('defineRelationKind envelope method — E2E (#851)', () => {
       [collectionUid],
     );
     const raw = unwrap(result);
-    createdFactUids.push(...raw.createdFacts);
 
     // Exactly one fact: the 1146 specialization
     expect(raw.createdFacts).toHaveLength(1);
@@ -560,7 +494,6 @@ describe('defineRelationKind envelope method — E2E (#851)', () => {
     expect(Object.keys(raw.returnMap)).toEqual(['newKind']);
     const newKindUid = raw.returnMap.newKind;
     expect(typeof newKindUid).toBe('number');
-    trackCreatedKind(newKindUid);
 
     const specRows = await queryFacts(
       'lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3',

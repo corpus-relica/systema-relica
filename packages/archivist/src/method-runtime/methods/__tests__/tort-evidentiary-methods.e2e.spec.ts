@@ -18,6 +18,11 @@ import { ConceptService } from '../../../concept/concept.service';
 import { TypeDetectorService } from '../../resolution/type-detector';
 import { ResolvedResult } from '../../resolution/resolution.types';
 import type { ParamDef, MethodReturnEntry } from '@relica/websocket-contracts';
+import {
+  e2ePool,
+  e2eRedis,
+  mintIndividual,
+} from '../../../../test/e2e/harness';
 
 /**
  * Tort / evidentiary methods — inclusion, evidence, assertion composites (#979)
@@ -63,9 +68,11 @@ import type { ParamDef, MethodReturnEntry } from '@relica/websocket-contracts';
  * resolved UIDs, and ensureMethod updates-in-place when stored DSL differs
  * (#859 pattern) — so a reseed with shifted UIDs self-heals on the next run.
  *
- * Requires running databases:
- *   - PostgreSQL on localhost:5432 (postgres/password)
- *   - Redis on localhost:6379 (password: redis)
+ * Runs on a per-file clone of the E2E template (`yarn test:e2e`, #1048).
+ *
+ * Since #1048 this spec runs on a throwaway clone of the database: the
+ * definitions it upserts are tested here but no longer reach the dev graph
+ * by running it. Deploying them is #1056.
  */
 
 const INFORMATION_UID = 970002; // mount for the information-side methods
@@ -608,9 +615,6 @@ describe('Tort evidentiary methods — E2E (#979)', () => {
   let claimUid: number; // via assertClaim
   let elementUid: number; // via instantiateElement
 
-  const createdEntityUids: number[] = [];
-  const createdFactUids: number[] = [];
-
   const suffix = `tort979_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   const uniqueName = (prefix: string) => `${prefix}_${suffix}`;
 
@@ -634,17 +638,13 @@ describe('Tort evidentiary methods — E2E (#979)', () => {
     kindName: string,
     name: string,
   ): Promise<number> => {
-    const entityUid = (await uidService.reserveEntityUID(1))[0];
-    const factUid = (await uidService.reserveFactUID(1))[0];
-    await pgPool.query(
-      `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
-       VALUES ($1, $2, $3, 1225, 'is classified as a', $4, $5, $6)`,
-      [factUid, entityUid, name, kindUid, kindName, collectionUid],
-    );
-    await redis.sadd(`rlc:entity:${entityUid}:facts`, String(factUid));
-    createdFactUids.push(factUid);
-    createdEntityUids.push(entityUid);
-    return entityUid;
+    const { uid } = await mintIndividual(factService, {
+      name,
+      kindUid,
+      kindName,
+      collectionUid,
+    });
+    return uid;
   };
 
   const invokeOn = async (
@@ -659,11 +659,7 @@ describe('Tort evidentiary methods — E2E (#979)', () => {
       [collectionUid],
       collectionUid,
     );
-    const raw = unwrap(result);
-    if (Array.isArray(raw?.createdFacts)) {
-      createdFactUids.push(...raw.createdFacts.map(Number));
-    }
-    return raw;
+    return unwrap(result);
   };
 
   /**
@@ -703,20 +699,9 @@ describe('Tort evidentiary methods — E2E (#979)', () => {
   };
 
   beforeAll(async () => {
-    pgPool = new Pool({
-      host: 'localhost',
-      port: 5432,
-      user: 'postgres',
-      password: 'password',
-      database: 'postgres',
-    });
+    pgPool = e2ePool();
 
-    redis = new Redis({
-      host: 'localhost',
-      port: 6379,
-      password: 'redis',
-      lazyConnect: true,
-    });
+    redis = e2eRedis({ lazyConnect: true });
 
     try {
       await pgPool.query('SELECT 1');
@@ -874,36 +859,12 @@ describe('Tort evidentiary methods — E2E (#979)', () => {
     }
   }, 60000);
 
+  // No data cleanup: the spec runs on its own clone, dropped after the file.
   afterAll(async () => {
     // NOTE: the twelve method definitions (+ wiring on 970002/730044) are
     // intentionally LEFT in the graph — they are the deliverable of #979.
-    if (pgPool && servicesReady) {
-      if (createdFactUids.length > 0) {
-        try {
-          await pgPool.query(
-            `DELETE FROM facts WHERE fact_uid = ANY($1::bigint[])`,
-            [createdFactUids],
-          );
-        } catch { /* ignore */ }
-      }
-      for (const uid of createdEntityUids) {
-        try {
-          await pgPool.query(
-            `DELETE FROM facts WHERE lh_object_uid = $1 OR rh_object_uid = $1`,
-            [uid],
-          );
-        } catch { /* ignore */ }
-        if (redis) {
-          try {
-            await redis.del(`rlc:entity:${uid}:subtypes`);
-            await redis.del(`rlc:entity:${uid}:lineage`);
-            await redis.del(`rlc:entity:${uid}:facts`);
-          } catch { /* ignore */ }
-        }
-      }
-    }
     if (graphService) {
-      try { await (graphService as any)?.pool?.end?.(); } catch { /* ignore */ }
+      try { await (graphService as any)?.pgPool?.end?.(); } catch { /* ignore */ }
     }
     if (redis) {
       try { redis.disconnect(); } catch { /* ignore */ }
@@ -928,7 +889,6 @@ describe('Tort evidentiary methods — E2E (#979)', () => {
 
     finding1Uid = Number(raw.returnMap?.finding);
     expect(finding1Uid).toBeGreaterThan(0);
-    createdEntityUids.push(finding1Uid);
 
     // finding is the first return key (non-destructured capture contract)
     expect(Object.keys(raw.returnMap)[0]).toBe('finding');
@@ -967,7 +927,6 @@ describe('Tort evidentiary methods — E2E (#979)', () => {
 
     finding2Uid = Number(raw.returnMap?.finding);
     expect(finding2Uid).toBeGreaterThan(0);
-    createdEntityUids.push(finding2Uid);
     expect(raw.returnMap.aboutness).toBeUndefined();
 
     const aboutRows = await queryFacts(
@@ -1038,7 +997,6 @@ describe('Tort evidentiary methods — E2E (#979)', () => {
     const actUid = Number(raw.returnMap?.act);
     expect(claimUid).toBeGreaterThan(0);
     expect(actUid).toBeGreaterThan(0);
-    createdEntityUids.push(claimUid, actUid);
 
     // claim is the first return key (non-destructured capture contract)
     expect(Object.keys(raw.returnMap)[0]).toBe('claim');
@@ -1094,7 +1052,6 @@ describe('Tort evidentiary methods — E2E (#979)', () => {
 
     elementUid = Number(raw.returnMap?.element);
     expect(elementUid).toBeGreaterThan(0);
-    createdEntityUids.push(elementUid);
 
     const classRows = await queryFacts(
       'lh_object_uid = $1 AND rel_type_uid = $2',
@@ -1196,10 +1153,8 @@ describe('Tort evidentiary methods — E2E (#979)', () => {
 
     const occUid = Number(raw.returnMap?.occurrence);
     expect(occUid).toBeGreaterThan(0);
-    createdEntityUids.push(occUid);
     const periodUid = Number(raw.returnMap?.period);
     expect(periodUid).toBeGreaterThan(0);
-    createdEntityUids.push(periodUid);
 
     // classified as driving, performer self, participant vehicle
     const classRows = await queryFacts(
@@ -1237,7 +1192,6 @@ describe('Tort evidentiary methods — E2E (#979)', () => {
     const raw = await invokeOn(personUid, 'drove', { vehicleUid });
     const occUid = Number(raw.returnMap?.occurrence);
     expect(occUid).toBeGreaterThan(0);
-    createdEntityUids.push(occUid);
     expect(raw.returnMap?.period).toBeUndefined();
 
     const periodRows = await queryFacts(

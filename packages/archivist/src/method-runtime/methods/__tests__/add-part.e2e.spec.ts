@@ -16,6 +16,12 @@ import { UIDService } from '../../../uid/uid.service';
 import { ConceptService } from '../../../concept/concept.service';
 import { TypeDetectorService } from '../../resolution/type-detector';
 import { ResolvedResult } from '../../resolution/resolution.types';
+import {
+  e2ePool,
+  e2eRedis,
+  mintIndividual,
+  mintKind,
+} from '../../../../test/e2e/harness';
 
 describe('addPart compound method — E2E (#735)', () => {
   let pgPool: Pool;
@@ -40,9 +46,6 @@ describe('addPart compound method — E2E (#735)', () => {
   let wholeKindUid: number;
   let partKindUid: number;
 
-  const createdEntityUids: number[] = [];
-  const createdFactUids: number[] = [];
-
   const uniqueName = (prefix: string) =>
     `${prefix}_addPart_e2e_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 
@@ -58,36 +61,19 @@ describe('addPart compound method — E2E (#735)', () => {
     kindName: string,
     name: string,
   ): Promise<number> => {
-    const entityUid = (await uidService.reserveEntityUID(1))[0];
-    const factUid = (await uidService.reserveFactUID(1))[0];
-
-    await pgPool.query(
-      `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
-       VALUES ($1, $2, $3, 1225, 'is classified as a', $4, $5, $6)`,
-      [factUid, entityUid, name, kindUid, kindName, collectionUid],
-    );
-    await redis.sadd(`rlc:entity:${entityUid}:facts`, String(factUid));
-
-    createdFactUids.push(factUid);
-    createdEntityUids.push(entityUid);
-    return entityUid;
+    const { uid } = await mintIndividual(factService, {
+      name,
+      kindUid,
+      kindName,
+      collectionUid,
+    });
+    return uid;
   };
 
   beforeAll(async () => {
-    pgPool = new Pool({
-      host: 'localhost',
-      port: 5432,
-      user: 'postgres',
-      password: 'password',
-      database: 'postgres',
-    });
+    pgPool = e2ePool();
 
-    redis = new Redis({
-      host: 'localhost',
-      port: 6379,
-      password: 'redis',
-      lazyConnect: true,
-    });
+    redis = e2eRedis({ lazyConnect: true });
 
     try {
       await pgPool.query('SELECT 1');
@@ -164,46 +150,20 @@ describe('addPart compound method — E2E (#735)', () => {
         typeDetector,
       );
 
-      // Provision "whole" occurrence kind (specialization of 193671)
-      const wholeKindName = uniqueName('TestWholeOccKind');
-      wholeKindUid = (await uidService.reserveEntityUID(1))[0];
-      const wholeKindFactUid = (await uidService.reserveFactUID(1))[0];
-      await pgPool.query(
-        `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
-         VALUES ($1, $2, $3, 1146, 'is a specialization of', $4, 'occurrence', $5)`,
-        [wholeKindFactUid, wholeKindUid, wholeKindName, OCCURRENCE_UID, collectionUid],
-      );
-      await redis.sadd(`rlc:entity:${wholeKindUid}:facts`, String(wholeKindFactUid));
-      createdFactUids.push(wholeKindFactUid);
-      createdEntityUids.push(wholeKindUid);
-
-      // Provision "part" occurrence kind (also specialization of 193671)
-      const partKindName = uniqueName('TestPartOccKind');
-      partKindUid = (await uidService.reserveEntityUID(1))[0];
-      const partKindFactUid = (await uidService.reserveFactUID(1))[0];
-      await pgPool.query(
-        `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
-         VALUES ($1, $2, $3, 1146, 'is a specialization of', $4, 'occurrence', $5)`,
-        [partKindFactUid, partKindUid, partKindName, OCCURRENCE_UID, collectionUid],
-      );
-      await redis.sadd(`rlc:entity:${partKindUid}:facts`, String(partKindFactUid));
-      createdFactUids.push(partKindFactUid);
-      createdEntityUids.push(partKindUid);
-
-      // Populate lineage caches
-      const occurrenceLineage = await cacheService.lineageOf(OCCURRENCE_UID);
-      if (occurrenceLineage.length === 0) {
-        console.warn('Skipping E2E: Occurrence lineage not in Redis cache.');
-        return;
-      }
-      await cacheService.addToEntityLineageCache(wholeKindUid, [
-        wholeKindUid,
-        ...occurrenceLineage,
-      ]);
-      await cacheService.addToEntityLineageCache(partKindUid, [
-        partKindUid,
-        ...occurrenceLineage,
-      ]);
+      // "Whole" and "part" occurrence kinds (specializations of 193671).
+      // FactService maintains their lineage caches.
+      ({ uid: wholeKindUid } = await mintKind(factService, {
+        name: uniqueName('TestWholeOccKind'),
+        parentUid: OCCURRENCE_UID,
+        parentName: 'occurrence',
+        collectionUid,
+      }));
+      ({ uid: partKindUid } = await mintKind(factService, {
+        name: uniqueName('TestPartOccKind'),
+        parentUid: OCCURRENCE_UID,
+        parentName: 'occurrence',
+        collectionUid,
+      }));
 
       servicesReady = true;
     } catch (err) {
@@ -211,36 +171,10 @@ describe('addPart compound method — E2E (#735)', () => {
     }
   }, 15000);
 
+  // No data cleanup: the spec runs on its own clone, dropped after the file.
   afterAll(async () => {
-    if (pgPool) {
-      if (createdFactUids.length > 0) {
-        try {
-          await pgPool.query(
-            `DELETE FROM facts WHERE fact_uid = ANY($1::bigint[])`,
-            [createdFactUids],
-          );
-        } catch { /* ignore */ }
-      }
-      if (createdEntityUids.length > 0) {
-        for (const uid of createdEntityUids) {
-          try {
-            await pgPool.query(
-              `DELETE FROM facts WHERE lh_object_uid = $1 OR rh_object_uid = $1`,
-              [uid],
-            );
-          } catch { /* ignore */ }
-          if (redis) {
-            try {
-              await redis.del(`rlc:entity:${uid}:subtypes`);
-              await redis.del(`rlc:entity:${uid}:lineage`);
-              await redis.del(`rlc:entity:${uid}:facts`);
-            } catch { /* ignore */ }
-          }
-        }
-      }
-    }
     if (graphService) {
-      try { await (graphService as any)?.pool?.end?.(); } catch { /* ignore */ }
+      try { await (graphService as any)?.pgPool?.end?.(); } catch { /* ignore */ }
     }
     if (redis) {
       try { redis.disconnect(); } catch { /* ignore */ }
@@ -264,12 +198,10 @@ describe('addPart compound method — E2E (#735)', () => {
     const raw = unwrap(result);
 
     expect(raw.createdFacts.length).toBeGreaterThanOrEqual(2);
-    createdFactUids.push(...raw.createdFacts);
 
     const partUid = raw.returnMap?.part;
     expect(partUid).toBeDefined();
     expect(typeof partUid).toBe('number');
-    createdEntityUids.push(partUid);
 
     // returnMap includes compositionFact
     expect(raw.returnMap?.compositionFact).toBeDefined();
@@ -302,11 +234,9 @@ describe('addPart compound method — E2E (#735)', () => {
       [collectionUid],
     );
     const raw = unwrap(result);
-    createdFactUids.push(...raw.createdFacts);
 
     const partUid = raw.returnMap?.part;
     expect(partUid).toBeDefined();
-    createdEntityUids.push(partUid);
 
     // The returned UID should have a 1225 classification under partKindUid
     const rows = await queryFacts(

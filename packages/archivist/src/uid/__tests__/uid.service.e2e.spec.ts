@@ -2,6 +2,7 @@ import { Pool } from 'pg';
 import { ConfigService } from '@nestjs/config';
 import { GraphServicePg } from '../../graph/graph.service.pg';
 import { UIDService } from '../uid.service';
+import { e2ePool } from '../../../test/e2e/harness';
 
 /**
  * UID allocation — cross-instance safety (#926).
@@ -26,16 +27,8 @@ describe('UIDService — sequence-backed cross-instance allocation (#926)', () =
   let outOfBandInstance: UIDService; // constructed later — plays an E2E suite / tool
   let servicesReady = false;
 
-  const createdFactUids: number[] = [];
-
   beforeAll(async () => {
-    pgPool = new Pool({
-      host: 'localhost',
-      port: 5432,
-      user: 'postgres',
-      password: 'password',
-      database: 'postgres',
-    });
+    pgPool = e2ePool();
 
     try {
       await pgPool.query('SELECT 1');
@@ -62,22 +55,20 @@ describe('UIDService — sequence-backed cross-instance allocation (#926)', () =
     servicesReady = true;
   });
 
+  // No data cleanup: the spec runs on its own clone, dropped after the file.
   afterAll(async () => {
-    if (createdFactUids.length > 0) {
-      await pgPool.query(`DELETE FROM facts WHERE fact_uid = ANY($1)`, [
-        createdFactUids,
-      ]);
-    }
     await pgPool.end();
   });
 
+  // A raw write at a chosen fact_uid, deliberately bypassing FactService: it
+  // plays the out-of-band writer / surgical SQL patch that these tests are about.
   const insertMinimalFact = async (factUid: number, lhUid: number, rhUid: number) => {
     await pgPool.query(
+      // e2e-policy-exception: the out-of-band raw INSERT at a chosen fact_uid is the scenario under test (#926)
       `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name)
        VALUES ($1, $2, 'uid_e2e_lh', 1146, 'is a specialization of', $3, 'uid_e2e_rh')`,
       [factUid, lhUid, rhUid],
     );
-    createdFactUids.push(factUid);
   };
 
   it('two independent instances never allocate overlapping UIDs (interleaved batches)', async () => {

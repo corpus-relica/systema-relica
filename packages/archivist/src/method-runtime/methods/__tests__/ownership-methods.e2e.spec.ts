@@ -18,6 +18,12 @@ import { ConceptService } from '../../../concept/concept.service';
 import { TypeDetectorService } from '../../resolution/type-detector';
 import { ResolvedResult } from '../../resolution/resolution.types';
 import type { ParamDef, MethodReturnEntry } from '@relica/websocket-contracts';
+import {
+  e2ePool,
+  e2eRedis,
+  mintIndividual,
+  mintKind,
+} from '../../../../test/e2e/harness';
 
 /**
  * Ownership method set — owns / removeOwnership / getOwned / getOwner (#870)
@@ -35,9 +41,11 @@ import type { ParamDef, MethodReturnEntry } from '@relica/websocket-contracts';
  * The four definitions are authored via MethodAuthorService.defineMethod and
  * deliberately LEFT in the graph — the definitions ARE the deliverable of #870.
  *
- * Requires running databases:
- *   - PostgreSQL on localhost:5432 (postgres/password)
- *   - Redis on localhost:6379 (password: redis)
+ * Runs on a per-file clone of the E2E template (`yarn test:e2e`, #1048).
+ *
+ * Since #1048 this spec runs on a throwaway clone of the database: the
+ * definitions it upserts are tested here but no longer reach the dev graph
+ * by running it. Deploying them is #1056.
  */
 
 const ANYTHING_UID = 730000; // method mount (universal root)
@@ -182,9 +190,6 @@ describe('Ownership methods — E2E (#870)', () => {
   const ownedUids: number[] = []; // three owned individuals
   let lonelyUid: number; // an individual with no ownership facts either way
 
-  const createdEntityUids: number[] = [];
-  const createdFactUids: number[] = [];
-
   const suffix = `env870_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   const uniqueName = (prefix: string) => `${prefix}_${suffix}`;
 
@@ -195,17 +200,13 @@ describe('Ownership methods — E2E (#870)', () => {
     parentKindName: string,
     name: string,
   ): Promise<number> => {
-    const kindUid = (await uidService.reserveEntityUID(1))[0];
-    const factUid = (await uidService.reserveFactUID(1))[0];
-    await pgPool.query(
-      `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
-       VALUES ($1, $2, $3, 1146, 'is a specialization of', $4, $5, $6)`,
-      [factUid, kindUid, name, parentKindUid, parentKindName, collectionUid],
-    );
-    await redis.sadd(`rlc:entity:${kindUid}:facts`, String(factUid));
-    createdFactUids.push(factUid);
-    createdEntityUids.push(kindUid);
-    return kindUid;
+    const { uid } = await mintKind(factService, {
+      name,
+      parentUid: parentKindUid,
+      parentName: parentKindName,
+      collectionUid,
+    });
+    return uid;
   };
 
   const createIndividual = async (
@@ -213,17 +214,13 @@ describe('Ownership methods — E2E (#870)', () => {
     kindName: string,
     name: string,
   ): Promise<number> => {
-    const entityUid = (await uidService.reserveEntityUID(1))[0];
-    const factUid = (await uidService.reserveFactUID(1))[0];
-    await pgPool.query(
-      `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
-       VALUES ($1, $2, $3, 1225, 'is classified as a', $4, $5, $6)`,
-      [factUid, entityUid, name, kindUid, kindName, collectionUid],
-    );
-    await redis.sadd(`rlc:entity:${entityUid}:facts`, String(factUid));
-    createdFactUids.push(factUid);
-    createdEntityUids.push(entityUid);
-    return entityUid;
+    const { uid } = await mintIndividual(factService, {
+      name,
+      kindUid,
+      kindName,
+      collectionUid,
+    });
+    return uid;
   };
 
   const queryFacts = async (where: string, params: any[]): Promise<any[]> => {
@@ -249,11 +246,7 @@ describe('Ownership methods — E2E (#870)', () => {
       [collectionUid],
       collectionUid,
     );
-    const raw = unwrap(result);
-    if (Array.isArray(raw?.createdFacts)) {
-      createdFactUids.push(...raw.createdFacts.map(Number));
-    }
-    return raw;
+    return unwrap(result);
   };
 
   /** Define a method on 730000 iff absent (defineMethod has no dedupe). */
@@ -274,20 +267,9 @@ describe('Ownership methods — E2E (#870)', () => {
   };
 
   beforeAll(async () => {
-    pgPool = new Pool({
-      host: 'localhost',
-      port: 5432,
-      user: 'postgres',
-      password: 'password',
-      database: 'postgres',
-    });
+    pgPool = e2ePool();
 
-    redis = new Redis({
-      host: 'localhost',
-      port: 6379,
-      password: 'redis',
-      lazyConnect: true,
-    });
+    redis = e2eRedis({ lazyConnect: true });
 
     try {
       await pgPool.query('SELECT 1');
@@ -380,29 +362,15 @@ describe('Ownership methods — E2E (#870)', () => {
       }
 
       // ----------------------------------------------------------------
-      // Warm the physical-object lineage — dispatch walks the supertype
-      // chain up to the 730000 mount. lineageOf(730044) includes 730000.
-      // ----------------------------------------------------------------
-      const poLineage = await cacheService.lineageOf(PHYSICAL_OBJECT_UID);
-      if (poLineage.length === 0 || !poLineage.includes(ANYTHING_UID)) {
-        console.warn(
-          'Skipping E2E: physical-object lineage cache not populated or missing 730000.',
-        );
-        return;
-      }
-
-      // ----------------------------------------------------------------
       // Fixture: a physical-object kind, an owner, three owned, one lonely.
+      // FactService maintains the kind's lineage cache (dispatch walks it up
+      // to the 730000 mount).
       // ----------------------------------------------------------------
       poKindUid = await createKind(
         PHYSICAL_OBJECT_UID,
         'physical object',
         uniqueName('Asset'),
       );
-      await cacheService.addToEntityLineageCache(poKindUid, [
-        poKindUid,
-        ...poLineage,
-      ]);
 
       ownerUid = await createIndividual(
         poKindUid,
@@ -429,47 +397,12 @@ describe('Ownership methods — E2E (#870)', () => {
     }
   }, 60000);
 
+  // No data cleanup: the spec runs on its own clone, dropped after the file.
   afterAll(async () => {
     // NOTE: the four method definitions (+ 2069 wiring on 730000) are
     // intentionally LEFT in the graph — they are the deliverable of #870.
-    if (pgPool && servicesReady) {
-      if (createdFactUids.length > 0) {
-        try {
-          await pgPool.query(
-            `DELETE FROM facts WHERE fact_uid = ANY($1::bigint[])`,
-            [createdFactUids],
-          );
-        } catch { /* ignore */ }
-      }
-      // Belt-and-suspenders: remove any ownership facts among fixture entities
-      // (covers facts written by `owns` whose UID wasn't captured).
-      const fixtureUids = [ownerUid, ...ownedUids, lonelyUid].filter(Boolean);
-      if (fixtureUids.length > 0) {
-        try {
-          await pgPool.query(
-            `DELETE FROM facts WHERE rel_type_uid = $1 AND (lh_object_uid = ANY($2::bigint[]) OR rh_object_uid = ANY($2::bigint[]))`,
-            [OWNERSHIP_REL, fixtureUids],
-          );
-        } catch { /* ignore */ }
-      }
-      for (const uid of createdEntityUids) {
-        try {
-          await pgPool.query(
-            `DELETE FROM facts WHERE lh_object_uid = $1 OR rh_object_uid = $1`,
-            [uid],
-          );
-        } catch { /* ignore */ }
-        if (redis) {
-          try {
-            await redis.del(`rlc:entity:${uid}:subtypes`);
-            await redis.del(`rlc:entity:${uid}:lineage`);
-            await redis.del(`rlc:entity:${uid}:facts`);
-          } catch { /* ignore */ }
-        }
-      }
-    }
     if (graphService) {
-      try { await (graphService as any)?.pool?.end?.(); } catch { /* ignore */ }
+      try { await (graphService as any)?.pgPool?.end?.(); } catch { /* ignore */ }
     }
     if (redis) {
       try { redis.disconnect(); } catch { /* ignore */ }

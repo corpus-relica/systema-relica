@@ -16,6 +16,12 @@ import { UIDService } from '../../../uid/uid.service';
 import { ConceptService } from '../../../concept/concept.service';
 import { TypeDetectorService } from '../../resolution/type-detector';
 import { ResolvedResult } from '../../resolution/resolution.types';
+import {
+  e2ePool,
+  e2eRedis,
+  mintIndividual,
+  mintKind,
+} from '../../../../test/e2e/harness';
 
 describe('Directional causal write methods — E2E (#736)', () => {
   let pgPool: Pool;
@@ -41,8 +47,6 @@ describe('Directional causal write methods — E2E (#736)', () => {
   let stateKindUid: number;
   let occurrenceKindUid: number;
 
-  const createdEntityUids: number[] = [];
-  const createdFactUids: number[] = [];
 
   const uniqueName = (prefix: string) =>
     `${prefix}_causalDir_e2e_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -59,36 +63,19 @@ describe('Directional causal write methods — E2E (#736)', () => {
     kindName: string,
     name: string,
   ): Promise<number> => {
-    const entityUid = (await uidService.reserveEntityUID(1))[0];
-    const factUid = (await uidService.reserveFactUID(1))[0];
-
-    await pgPool.query(
-      `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
-       VALUES ($1, $2, $3, 1225, 'is classified as a', $4, $5, $6)`,
-      [factUid, entityUid, name, kindUid, kindName, collectionUid],
-    );
-    await redis.sadd(`rlc:entity:${entityUid}:facts`, String(factUid));
-
-    createdFactUids.push(factUid);
-    createdEntityUids.push(entityUid);
-    return entityUid;
+    const { uid } = await mintIndividual(factService, {
+      name,
+      kindUid,
+      kindName,
+      collectionUid,
+    });
+    return uid;
   };
 
   beforeAll(async () => {
-    pgPool = new Pool({
-      host: 'localhost',
-      port: 5432,
-      user: 'postgres',
-      password: 'password',
-      database: 'postgres',
-    });
+    pgPool = e2ePool();
 
-    redis = new Redis({
-      host: 'localhost',
-      port: 6379,
-      password: 'redis',
-      lazyConnect: true,
-    });
+    redis = e2eRedis({ lazyConnect: true });
 
     try {
       await pgPool.query('SELECT 1');
@@ -165,47 +152,20 @@ describe('Directional causal write methods — E2E (#736)', () => {
         typeDetector,
       );
 
-      // Provision state kind (specialization of 790123)
-      const stateKindName = uniqueName('TestStateKind');
-      stateKindUid = (await uidService.reserveEntityUID(1))[0];
-      const stateKindFactUid = (await uidService.reserveFactUID(1))[0];
-      await pgPool.query(
-        `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
-         VALUES ($1, $2, $3, 1146, 'is a specialization of', $4, 'state', $5)`,
-        [stateKindFactUid, stateKindUid, stateKindName, STATE_UID, collectionUid],
-      );
-      await redis.sadd(`rlc:entity:${stateKindUid}:facts`, String(stateKindFactUid));
-      createdFactUids.push(stateKindFactUid);
-      createdEntityUids.push(stateKindUid);
-
-      // Provision occurrence kind (specialization of 193671)
-      const occurrenceKindName = uniqueName('TestOccKind');
-      occurrenceKindUid = (await uidService.reserveEntityUID(1))[0];
-      const occurrenceKindFactUid = (await uidService.reserveFactUID(1))[0];
-      await pgPool.query(
-        `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
-         VALUES ($1, $2, $3, 1146, 'is a specialization of', $4, 'occurrence', $5)`,
-        [occurrenceKindFactUid, occurrenceKindUid, occurrenceKindName, OCCURRENCE_UID, collectionUid],
-      );
-      await redis.sadd(`rlc:entity:${occurrenceKindUid}:facts`, String(occurrenceKindFactUid));
-      createdFactUids.push(occurrenceKindFactUid);
-      createdEntityUids.push(occurrenceKindUid);
-
-      // Populate lineage caches
-      const stateLineage = await cacheService.lineageOf(STATE_UID);
-      const occurrenceLineage = await cacheService.lineageOf(OCCURRENCE_UID);
-      if (stateLineage.length === 0 || occurrenceLineage.length === 0) {
-        console.warn('Skipping E2E: lineage not in Redis cache.');
-        return;
-      }
-      await cacheService.addToEntityLineageCache(stateKindUid, [
-        stateKindUid,
-        ...stateLineage,
-      ]);
-      await cacheService.addToEntityLineageCache(occurrenceKindUid, [
-        occurrenceKindUid,
-        ...occurrenceLineage,
-      ]);
+      // State kind (⊂ 790123) and occurrence kind (⊂ 193671).
+      // FactService maintains their lineage caches.
+      ({ uid: stateKindUid } = await mintKind(factService, {
+        name: uniqueName('TestStateKind'),
+        parentUid: STATE_UID,
+        parentName: 'state',
+        collectionUid,
+      }));
+      ({ uid: occurrenceKindUid } = await mintKind(factService, {
+        name: uniqueName('TestOccKind'),
+        parentUid: OCCURRENCE_UID,
+        parentName: 'occurrence',
+        collectionUid,
+      }));
 
       servicesReady = true;
     } catch (err) {
@@ -213,36 +173,10 @@ describe('Directional causal write methods — E2E (#736)', () => {
     }
   }, 15000);
 
+  // No data cleanup: the spec runs on its own clone, dropped after the file.
   afterAll(async () => {
-    if (pgPool) {
-      if (createdFactUids.length > 0) {
-        try {
-          await pgPool.query(
-            `DELETE FROM facts WHERE fact_uid = ANY($1::bigint[])`,
-            [createdFactUids],
-          );
-        } catch { /* ignore */ }
-      }
-      if (createdEntityUids.length > 0) {
-        for (const uid of createdEntityUids) {
-          try {
-            await pgPool.query(
-              `DELETE FROM facts WHERE lh_object_uid = $1 OR rh_object_uid = $1`,
-              [uid],
-            );
-          } catch { /* ignore */ }
-          if (redis) {
-            try {
-              await redis.del(`rlc:entity:${uid}:subtypes`);
-              await redis.del(`rlc:entity:${uid}:lineage`);
-              await redis.del(`rlc:entity:${uid}:facts`);
-            } catch { /* ignore */ }
-          }
-        }
-      }
-    }
     if (graphService) {
-      try { await (graphService as any)?.pool?.end?.(); } catch { /* ignore */ }
+      try { await (graphService as any)?.pgPool?.end?.(); } catch { /* ignore */ }
     }
     if (redis) {
       try { redis.disconnect(); } catch { /* ignore */ }
@@ -268,7 +202,6 @@ describe('Directional causal write methods — E2E (#736)', () => {
       const raw = unwrap(result);
 
       expect(raw.createdFacts).toHaveLength(1);
-      createdFactUids.push(...raw.createdFacts);
 
       const rows = await queryFacts(
         'lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3',
@@ -294,7 +227,6 @@ describe('Directional causal write methods — E2E (#736)', () => {
       const raw = unwrap(result);
 
       expect(raw.createdFacts).toHaveLength(1);
-      createdFactUids.push(...raw.createdFacts);
 
       const rows = await queryFacts(
         'lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3',
@@ -320,7 +252,6 @@ describe('Directional causal write methods — E2E (#736)', () => {
       const raw = unwrap(result);
 
       expect(raw.createdFacts).toHaveLength(1);
-      createdFactUids.push(...raw.createdFacts);
 
       // Fact direction: occurrence on LH, state on RH (same as causeBeginOf)
       const rows = await queryFacts(
@@ -347,7 +278,6 @@ describe('Directional causal write methods — E2E (#736)', () => {
       const raw = unwrap(result);
 
       expect(raw.createdFacts).toHaveLength(1);
-      createdFactUids.push(...raw.createdFacts);
 
       // Fact direction: occurrence on LH, state on RH (same as causeEndOf)
       const rows = await queryFacts(

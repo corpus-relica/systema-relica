@@ -16,6 +16,13 @@ import { UIDService } from '../../../uid/uid.service';
 import { ConceptService } from '../../../concept/concept.service';
 import { TypeDetectorService } from '../../resolution/type-detector';
 import { ResolvedResult } from '../../resolution/resolution.types';
+import {
+  e2ePool,
+  e2eRedis,
+  insertFacts,
+  mintIndividual,
+  mintKind,
+} from '../../../../test/e2e/harness';
 
 describe('changeInto compound method — E2E (#733)', () => {
   let pgPool: Pool;
@@ -50,8 +57,6 @@ describe('changeInto compound method — E2E (#733)', () => {
   let toStateKindUid: number;
   let occurrenceKindUid: number;
 
-  const createdEntityUids: number[] = [];
-  const createdFactUids: number[] = [];
 
   const uniqueName = (prefix: string) =>
     `${prefix}_changeInto_e2e_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -68,53 +73,37 @@ describe('changeInto compound method — E2E (#733)', () => {
     kindName: string,
     name: string,
   ): Promise<number> => {
-    const entityUid = (await uidService.reserveEntityUID(1))[0];
-    const factUid = (await uidService.reserveFactUID(1))[0];
-
-    await pgPool.query(
-      `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
-       VALUES ($1, $2, $3, 1225, 'is classified as a', $4, $5, $6)`,
-      [factUid, entityUid, name, kindUid, kindName, collectionUid],
-    );
-    await redis.sadd(`rlc:entity:${entityUid}:facts`, String(factUid));
-
-    createdFactUids.push(factUid);
-    createdEntityUids.push(entityUid);
-    return entityUid;
+    const { uid } = await mintIndividual(factService, {
+      name,
+      kindUid,
+      kindName,
+      collectionUid,
+    });
+    return uid;
   };
 
   const createPOWithState = async (): Promise<{ poUid: number; stateUid: number }> => {
     const poUid = await createIndividual(poKindUid, 'physical object', uniqueName('PO'));
     const stateUid = await createIndividual(stateKindUid, 'state', uniqueName('FromState'));
 
-    const factUid = (await uidService.reserveFactUID(1))[0];
-    await pgPool.query(
-      `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
-       VALUES ($1, $2, $3, 5448, 'is in state', $4, $5, $6)`,
-      [factUid, poUid, 'PO', stateUid, 'FromState', collectionUid],
-    );
-    await redis.sadd(`rlc:entity:${poUid}:facts`, String(factUid));
-    await redis.sadd(`rlc:entity:${stateUid}:facts`, String(factUid));
-
-    createdFactUids.push(factUid);
+    await insertFacts(factService, [
+      {
+        lh_object_uid: poUid,
+        lh_object_name: 'PO',
+        rel_type_uid: IS_IN_STATE_REL,
+        rel_type_name: 'is in state',
+        rh_object_uid: stateUid,
+        rh_object_name: 'FromState',
+        collection_uid: collectionUid,
+      },
+    ]);
     return { poUid, stateUid };
   };
 
   beforeAll(async () => {
-    pgPool = new Pool({
-      host: 'localhost',
-      port: 5432,
-      user: 'postgres',
-      password: 'password',
-      database: 'postgres',
-    });
+    pgPool = e2ePool();
 
-    redis = new Redis({
-      host: 'localhost',
-      port: 6379,
-      password: 'redis',
-      lazyConnect: true,
-    });
+    redis = e2eRedis({ lazyConnect: true });
 
     try {
       await pgPool.query('SELECT 1');
@@ -191,82 +180,32 @@ describe('changeInto compound method — E2E (#733)', () => {
         typeDetector,
       );
 
-      // Provision PO kind (specialization of 730044)
-      const poKindName = uniqueName('TestPOKind');
-      poKindUid = (await uidService.reserveEntityUID(1))[0];
-      const poKindFactUid = (await uidService.reserveFactUID(1))[0];
-      await pgPool.query(
-        `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
-         VALUES ($1, $2, $3, 1146, 'is a specialization of', $4, 'physical object', $5)`,
-        [poKindFactUid, poKindUid, poKindName, PHYSICAL_OBJECT_UID, collectionUid],
-      );
-      await redis.sadd(`rlc:entity:${poKindUid}:facts`, String(poKindFactUid));
-      createdFactUids.push(poKindFactUid);
-      createdEntityUids.push(poKindUid);
-
-      // Provision state kind (specialization of 790123)
-      const stateKindName = uniqueName('TestFromStateKind');
-      stateKindUid = (await uidService.reserveEntityUID(1))[0];
-      const stateKindFactUid = (await uidService.reserveFactUID(1))[0];
-      await pgPool.query(
-        `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
-         VALUES ($1, $2, $3, 1146, 'is a specialization of', $4, 'state', $5)`,
-        [stateKindFactUid, stateKindUid, stateKindName, STATE_UID, collectionUid],
-      );
-      await redis.sadd(`rlc:entity:${stateKindUid}:facts`, String(stateKindFactUid));
-      createdFactUids.push(stateKindFactUid);
-      createdEntityUids.push(stateKindUid);
-
-      // Provision target state kind (different from source)
-      const toStateKindName = uniqueName('TestToStateKind');
-      toStateKindUid = (await uidService.reserveEntityUID(1))[0];
-      const toStateKindFactUid = (await uidService.reserveFactUID(1))[0];
-      await pgPool.query(
-        `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
-         VALUES ($1, $2, $3, 1146, 'is a specialization of', $4, 'state', $5)`,
-        [toStateKindFactUid, toStateKindUid, toStateKindName, STATE_UID, collectionUid],
-      );
-      await redis.sadd(`rlc:entity:${toStateKindUid}:facts`, String(toStateKindFactUid));
-      createdFactUids.push(toStateKindFactUid);
-      createdEntityUids.push(toStateKindUid);
-
-      // Provision occurrence kind (specialization of 193671)
-      const occKindName = uniqueName('TestOccKind');
-      occurrenceKindUid = (await uidService.reserveEntityUID(1))[0];
-      const occKindFactUid = (await uidService.reserveFactUID(1))[0];
-      await pgPool.query(
-        `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
-         VALUES ($1, $2, $3, 1146, 'is a specialization of', $4, 'occurrence', $5)`,
-        [occKindFactUid, occurrenceKindUid, occKindName, OCCURRENCE_UID, collectionUid],
-      );
-      await redis.sadd(`rlc:entity:${occurrenceKindUid}:facts`, String(occKindFactUid));
-      createdFactUids.push(occKindFactUid);
-      createdEntityUids.push(occurrenceKindUid);
-
-      // Populate lineage caches
-      const poLineage = await cacheService.lineageOf(PHYSICAL_OBJECT_UID);
-      const stateLineage = await cacheService.lineageOf(STATE_UID);
-      const occurrenceLineage = await cacheService.lineageOf(OCCURRENCE_UID);
-      if (poLineage.length === 0 || stateLineage.length === 0 || occurrenceLineage.length === 0) {
-        console.warn('Skipping E2E: PO, State, or Occurrence lineage not in Redis cache.');
-        return;
-      }
-      await cacheService.addToEntityLineageCache(poKindUid, [
-        poKindUid,
-        ...poLineage,
-      ]);
-      await cacheService.addToEntityLineageCache(stateKindUid, [
-        stateKindUid,
-        ...stateLineage,
-      ]);
-      await cacheService.addToEntityLineageCache(toStateKindUid, [
-        toStateKindUid,
-        ...stateLineage,
-      ]);
-      await cacheService.addToEntityLineageCache(occurrenceKindUid, [
-        occurrenceKindUid,
-        ...occurrenceLineage,
-      ]);
+      // PO kind (⊂ 730044), source and target state kinds (⊂ 790123) and
+      // occurrence kind (⊂ 193671). FactService maintains their lineage caches.
+      ({ uid: poKindUid } = await mintKind(factService, {
+        name: uniqueName('TestPOKind'),
+        parentUid: PHYSICAL_OBJECT_UID,
+        parentName: 'physical object',
+        collectionUid,
+      }));
+      ({ uid: stateKindUid } = await mintKind(factService, {
+        name: uniqueName('TestFromStateKind'),
+        parentUid: STATE_UID,
+        parentName: 'state',
+        collectionUid,
+      }));
+      ({ uid: toStateKindUid } = await mintKind(factService, {
+        name: uniqueName('TestToStateKind'),
+        parentUid: STATE_UID,
+        parentName: 'state',
+        collectionUid,
+      }));
+      ({ uid: occurrenceKindUid } = await mintKind(factService, {
+        name: uniqueName('TestOccKind'),
+        parentUid: OCCURRENCE_UID,
+        parentName: 'occurrence',
+        collectionUid,
+      }));
 
       servicesReady = true;
     } catch (err) {
@@ -274,36 +213,10 @@ describe('changeInto compound method — E2E (#733)', () => {
     }
   }, 15000);
 
+  // No data cleanup: the spec runs on its own clone, dropped after the file.
   afterAll(async () => {
-    if (pgPool) {
-      if (createdFactUids.length > 0) {
-        try {
-          await pgPool.query(
-            `DELETE FROM facts WHERE fact_uid = ANY($1::bigint[])`,
-            [createdFactUids],
-          );
-        } catch { /* ignore */ }
-      }
-      if (createdEntityUids.length > 0) {
-        for (const uid of createdEntityUids) {
-          try {
-            await pgPool.query(
-              `DELETE FROM facts WHERE lh_object_uid = $1 OR rh_object_uid = $1`,
-              [uid],
-            );
-          } catch { /* ignore */ }
-          if (redis) {
-            try {
-              await redis.del(`rlc:entity:${uid}:subtypes`);
-              await redis.del(`rlc:entity:${uid}:lineage`);
-              await redis.del(`rlc:entity:${uid}:facts`);
-            } catch { /* ignore */ }
-          }
-        }
-      }
-    }
     if (graphService) {
-      try { await (graphService as any)?.pool?.end?.(); } catch { /* ignore */ }
+      try { await (graphService as any)?.pgPool?.end?.(); } catch { /* ignore */ }
     }
     if (redis) {
       try { redis.disconnect(); } catch { /* ignore */ }
@@ -327,12 +240,10 @@ describe('changeInto compound method — E2E (#733)', () => {
     const raw = unwrap(result);
 
     expect(raw.createdFacts.length).toBeGreaterThanOrEqual(6);
-    createdFactUids.push(...raw.createdFacts);
 
     const newStateUid = raw.returnMap?.toState;
     expect(newStateUid).toBeDefined();
     expect(newStateUid).not.toBe(fromStateUid);
-    createdEntityUids.push(newStateUid);
 
     // returnMap includes fromState and viaOccurrence
     expect(raw.returnMap?.fromState).toBe(fromStateUid);
@@ -367,7 +278,6 @@ describe('changeInto compound method — E2E (#733)', () => {
     );
     expect(causeEndRows).toHaveLength(1);
     const viaOccUid = Number(causeEndRows[0].lh_object_uid);
-    createdEntityUids.push(viaOccUid);
 
     // 4671: viaOcc -> cause of begin of -> newState
     const causeBeginRows = await queryFacts(
@@ -390,17 +300,12 @@ describe('changeInto compound method — E2E (#733)', () => {
     const { stateUid: fromStateUid } = await createPOWithState();
 
     // Pre-establish an open period on fromState
-    const beginResult: any = await runtime.invoke(
+    await runtime.invoke(
       fromStateUid,
       'setOccurrenceBegin',
       { atMs: 1000000000000 },
       [collectionUid],
     );
-    const beginRaw = unwrap(beginResult);
-    createdFactUids.push(...beginRaw.createdFacts);
-    if (beginRaw.returnMap) {
-      createdEntityUids.push(...Object.values(beginRaw.returnMap).flat().filter((v): v is number => typeof v === 'number'));
-    }
 
     // Invoke changeInto with atMs
     const result: any = await runtime.invoke(
@@ -412,19 +317,16 @@ describe('changeInto compound method — E2E (#733)', () => {
     const raw = unwrap(result);
 
     expect(raw.createdFacts.length).toBeGreaterThanOrEqual(6);
-    createdFactUids.push(...raw.createdFacts);
 
     const newStateUid = raw.returnMap?.toState;
     expect(newStateUid).toBeDefined();
-    createdEntityUids.push(newStateUid);
 
-    // Track via-occurrence
+    // Via-occurrence
     const causeEndRows = await queryFacts(
       'rel_type_uid = $1 AND rh_object_uid = $2',
       [IS_CAUSE_OF_END_OF_REL, fromStateUid],
     );
     expect(causeEndRows).toHaveLength(1);
-    createdEntityUids.push(Number(causeEndRows[0].lh_object_uid));
 
     // fromState period should be closed (has 1281)
     const fromPeriodRows = await queryFacts(
@@ -433,7 +335,6 @@ describe('changeInto compound method — E2E (#733)', () => {
     );
     expect(fromPeriodRows.length).toBeGreaterThanOrEqual(1);
     const fromPeriodUid = Number(fromPeriodRows[0].rh_object_uid);
-    createdEntityUids.push(fromPeriodUid);
 
     const endRows = await queryFacts(
       'lh_object_uid = $1 AND rel_type_uid = $2',
@@ -448,7 +349,6 @@ describe('changeInto compound method — E2E (#733)', () => {
     );
     expect(newPeriodRows.length).toBeGreaterThanOrEqual(1);
     const newPeriodUid = Number(newPeriodRows[0].rh_object_uid);
-    createdEntityUids.push(newPeriodUid);
 
     const beginRows = await queryFacts(
       'lh_object_uid = $1 AND rel_type_uid = $2',
@@ -471,19 +371,16 @@ describe('changeInto compound method — E2E (#733)', () => {
     const raw = unwrap(result);
 
     expect(raw.createdFacts.length).toBeGreaterThanOrEqual(6);
-    createdFactUids.push(...raw.createdFacts);
 
     const newStateUid = raw.returnMap?.toState;
     expect(newStateUid).toBeDefined();
-    createdEntityUids.push(newStateUid);
 
-    // Track via-occurrence
+    // Via-occurrence
     const causeEndRows = await queryFacts(
       'rel_type_uid = $1 AND rh_object_uid = $2',
       [IS_CAUSE_OF_END_OF_REL, fromStateUid],
     );
     expect(causeEndRows).toHaveLength(1);
-    createdEntityUids.push(Number(causeEndRows[0].lh_object_uid));
 
     // fromState should have NO period (setOccurrenceEnd guard-skipped)
     const fromPeriodRows = await queryFacts(
@@ -498,7 +395,6 @@ describe('changeInto compound method — E2E (#733)', () => {
       [newStateUid, OCCURRED_DURING_REL],
     );
     expect(newPeriodRows.length).toBeGreaterThanOrEqual(1);
-    createdEntityUids.push(Number(newPeriodRows[0].rh_object_uid));
   });
 
   it('guard-skips when no PO occupies the state (no 5448 fact)', async () => {
@@ -535,11 +431,9 @@ describe('changeInto compound method — E2E (#733)', () => {
       [collectionUid],
     );
     const raw = unwrap(result);
-    createdFactUids.push(...raw.createdFacts);
 
     const returnedUid = raw.returnMap?.toState;
     expect(returnedUid).not.toBe(fromStateUid);
-    createdEntityUids.push(returnedUid);
 
     // The via-occurrence is a different UID
     const causeEndRows = await queryFacts(
@@ -547,7 +441,6 @@ describe('changeInto compound method — E2E (#733)', () => {
       [IS_CAUSE_OF_END_OF_REL, fromStateUid],
     );
     const viaOccUid = Number(causeEndRows[0].lh_object_uid);
-    createdEntityUids.push(viaOccUid);
     expect(returnedUid).not.toBe(viaOccUid);
 
     // Returned UID should be classified under toStateKindUid

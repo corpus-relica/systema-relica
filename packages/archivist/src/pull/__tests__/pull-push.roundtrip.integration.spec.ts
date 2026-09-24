@@ -4,7 +4,13 @@ import { PullService } from '../pull.service';
 import { PushService, PushFactDraft } from '../push.service';
 import { GraphServicePg } from '../../graph/graph.service.pg';
 import { UIDService } from '../../uid/uid.service';
+import { CacheService } from '../../cache/cache.service';
+import { FactService } from '../../fact/fact.service';
+import { GellishBaseService } from '../../gellish-base/gellish-base.service';
+import { LinearizationService } from '../../linearization/linearization.service';
 import { PullEntity, PullResult, PullScalar, PullSpec } from '../pull.types';
+import Redis from 'ioredis';
+import { e2eRedis, insertFacts } from '../../../test/e2e/harness';
 
 describe('Pull/Push roundtrip (integration)', () => {
   let testingModule: TestingModule;
@@ -12,10 +18,10 @@ describe('Pull/Push roundtrip (integration)', () => {
   let pushService: PushService;
   let graphService: GraphServicePg;
   let uidService: UIDService;
+  let redis: Redis;
+  let factService: FactService;
 
-  const insertedFactUids: number[] = [];
   let environmentReady = true;
-  const keepInsertedFacts = process.env.PULL_PUSH_KEEP_DATA === 'true';
 
   const testSuffix = Date.now() % 1000000;
   const rootUid = 950000000 + testSuffix;
@@ -27,8 +33,6 @@ describe('Pull/Push roundtrip (integration)', () => {
   const participantAlphaUid = rootUid + 10;
   const participantBetaUid = rootUid + 11;
   const informationUid = rootUid + 20;
-
-  const baseFactUid = 1900000000 + testSuffix;
 
   const rootName = `Integration Meeting ${testSuffix}`;
   const periodName = `Integration Period ${testSuffix}`;
@@ -81,9 +85,9 @@ describe('Pull/Push roundtrip (integration)', () => {
     },
   };
 
-  const seedFacts: Array<PushFactDraft & { rel_type_name: string }> = [
+  // Seed drafts, in order. The fact UIDs are assigned when they are stored.
+  const seedDrafts: Array<Partial<PushFactDraft> & { rel_type_name: string }> = [
     {
-      fact_uid: baseFactUid,
       lh_object_uid: rootUid,
       lh_object_name: rootName,
       rel_type_uid: 1225,
@@ -98,7 +102,6 @@ describe('Pull/Push roundtrip (integration)', () => {
       language: 'English',
     },
     {
-      fact_uid: baseFactUid + 1,
       lh_object_uid: rootUid,
       lh_object_name: rootName,
       rel_type_uid: 4872,
@@ -113,7 +116,6 @@ describe('Pull/Push roundtrip (integration)', () => {
       language: 'English',
     },
     {
-      fact_uid: baseFactUid + 2,
       lh_object_uid: periodUid,
       lh_object_name: periodName,
       rel_type_uid: 1384,
@@ -128,7 +130,6 @@ describe('Pull/Push roundtrip (integration)', () => {
       language: 'English',
     },
     {
-      fact_uid: baseFactUid + 3,
       lh_object_uid: startPointUid,
       lh_object_name: startPointName,
       rel_type_uid: 5025,
@@ -145,7 +146,6 @@ describe('Pull/Push roundtrip (integration)', () => {
       language: 'English',
     },
     {
-      fact_uid: baseFactUid + 4,
       lh_object_uid: periodUid,
       lh_object_name: periodName,
       rel_type_uid: 1281,
@@ -160,7 +160,6 @@ describe('Pull/Push roundtrip (integration)', () => {
       language: 'English',
     },
     {
-      fact_uid: baseFactUid + 5,
       lh_object_uid: endPointUid,
       lh_object_name: endPointName,
       rel_type_uid: 5025,
@@ -177,7 +176,6 @@ describe('Pull/Push roundtrip (integration)', () => {
       language: 'English',
     },
     {
-      fact_uid: baseFactUid + 6,
       lh_object_uid: rootUid,
       lh_object_name: rootName,
       rel_type_uid: 5644,
@@ -192,7 +190,6 @@ describe('Pull/Push roundtrip (integration)', () => {
       language: 'English',
     },
     {
-      fact_uid: baseFactUid + 7,
       lh_object_uid: rootUid,
       lh_object_name: rootName,
       rel_type_uid: 5644,
@@ -207,7 +204,6 @@ describe('Pull/Push roundtrip (integration)', () => {
       language: 'English',
     },
     {
-      fact_uid: baseFactUid + 8,
       lh_object_uid: rootUid,
       lh_object_name: rootName,
       rel_type_uid: 5586,
@@ -226,6 +222,10 @@ describe('Pull/Push roundtrip (integration)', () => {
   const sortByFactUid = (a: ComparableFact, b: ComparableFact) =>
     Number(a.fact_uid ?? 0) - Number(b.fact_uid ?? 0);
 
+  // The stored seed rows, in draft order (seedFacts[i] stores seedDrafts[i]).
+  let seedFacts: PushFactDraft[] = [];
+  const seedFactUid = (index: number) => Number(seedFacts[index].fact_uid);
+
   const getExpectedComparableFacts = () =>
     seedFacts.map(toComparableFact).sort(sortByFactUid);
 
@@ -239,66 +239,33 @@ describe('Pull/Push roundtrip (integration)', () => {
     [5586, 'has information'],
   ]);
 
-  const insertFactRow = async (
-    draft: PushFactDraft & { rel_type_name?: string },
-  ) => {
-    const relTypeUid = draft.rel_type_uid ?? null;
-    const relTypeName =
-      draft.rel_type_name ??
-      (relTypeUid ? relationNameFallback.get(relTypeUid) ?? null : null);
-
-    await graphService.execQuery(
-      `INSERT INTO facts (
-          fact_uid,
-          lh_object_uid,
-          lh_object_name,
-          rel_type_uid,
-          rel_type_name,
-          rh_object_uid,
-          rh_object_name,
-          uom_uid,
-          uom_name,
-          partial_definition,
-          full_definition,
-          collection_uid,
-          collection_name,
-          language_uid,
-          language,
-          created_at,
-          updated_at
-        ) VALUES (
-          $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,NOW(),NOW()
-        )
-        ON CONFLICT (fact_uid) DO NOTHING`,
-      [
-        draft.fact_uid,
-        draft.lh_object_uid,
-        draft.lh_object_name ?? null,
-        relTypeUid,
-        relTypeName,
-        draft.rh_object_uid ?? null,
-        draft.rh_object_name ?? null,
-        (draft as any).uom_uid ?? null,
-        draft.uom_name ?? null,
-        (draft as any).partial_definition ?? null,
-        (draft as any).full_definition ?? null,
-        (draft as any).collection_uid ?? null,
-        (draft as any).collection_name ?? null,
-        (draft as any).language_uid ?? null,
-        (draft as any).language ?? null,
-      ],
+  /**
+   * Store drafts through FactService; returns the stored rows in order. The
+   * service assigns the fact UIDs (a draft's own fact_uid is ignored).
+   */
+  const insertFactRows = (
+    drafts: Array<Partial<PushFactDraft> & { rel_type_name?: string }>,
+  ) =>
+    insertFacts(
+      factService,
+      drafts.map((draft: any) => ({
+        ...draft,
+        rel_type_name:
+          draft.rel_type_name ??
+          (draft.rel_type_uid
+            ? relationNameFallback.get(draft.rel_type_uid) ?? null
+            : null),
+      })),
     );
-  };
 
   beforeAll(async () => {
     testingModule = await Test.createTestingModule({
       imports: [ConfigModule.forRoot({ isGlobal: true })],
-      providers: [GraphServicePg, UIDService, PullService, PushService],
+      providers: [GraphServicePg, UIDService, PushService],
     }).compile();
 
     graphService = testingModule.get(GraphServicePg);
     uidService = testingModule.get(UIDService);
-    pullService = testingModule.get(PullService);
     pushService = testingModule.get(PushService);
 
     try {
@@ -314,40 +281,36 @@ describe('Pull/Push roundtrip (integration)', () => {
 
     await uidService.onModuleInit();
 
-    for (const fact of seedFacts) {
-      insertedFactUids.push(fact.fact_uid);
-      await insertFactRow(fact);
-    }
+    // PullService and FactService are built by hand (not in the testing
+    // module) so PushService keeps its optional dependencies unresolved.
+    redis = e2eRedis({ lazyConnect: true });
+    await redis.connect();
+    const linearizationService = new LinearizationService(graphService, null as any);
+    const cacheService = new CacheService(redis, linearizationService);
+    const gellishBaseService = new GellishBaseService(graphService, cacheService);
+    (linearizationService as any).gellishBaseService = gellishBaseService;
+    pullService = new PullService(graphService, cacheService, gellishBaseService);
+    factService = new FactService(
+      graphService,
+      gellishBaseService,
+      cacheService,
+      { deleteEntity: jest.fn() } as any,
+      uidService,
+      { canPlayRoleP: jest.fn().mockResolvedValue(true) } as any,
+      { executeQuery: jest.fn() } as any,
+    );
+
+    seedFacts = await insertFactRows(seedDrafts);
   });
 
-  // NOTE: Set PULL_PUSH_KEEP_DATA=true when running this spec to skip cleanup and
-  // inspect inserted facts in Postgres manually (e.g., via DBeaver). Remember to
-  // clean up afterwards to avoid polluting shared environments.
+  // No data cleanup: the spec runs on its own clone, dropped after the file.
   afterAll(async () => {
-    if (environmentReady && !keepInsertedFacts) {
-      try {
-        if (insertedFactUids.length) {
-          await graphService.execQuery(
-            'DELETE FROM facts WHERE fact_uid = ANY($1::bigint[])',
-            [insertedFactUids],
-          );
-        }
-      } catch (cleanupError) {
-        console.warn(
-          'Failed to clean up pull/push integration test data:',
-          cleanupError.message,
-        );
-      }
+    if (redis) {
+      try { redis.disconnect(); } catch { /* ignore */ }
     }
 
     if (testingModule) {
       await testingModule.close();
-    }
-
-    if (keepInsertedFacts && insertedFactUids.length) {
-      console.log(
-        `PULL_PUSH_KEEP_DATA=true detected. Retained ${insertedFactUids.length} fact(s) in Postgres for inspection.`,
-      );
     }
   });
 
@@ -368,12 +331,12 @@ describe('Pull/Push roundtrip (integration)', () => {
     const startPoint = period.start_point as PullEntity;
     expect(startPoint._uid).toBe(startPointUid);
     expect((startPoint.value as PullScalar).value).toBe('1704067200000');
-    expect((startPoint.value as PullScalar)._factUid).toBe(baseFactUid + 3);
+    expect((startPoint.value as PullScalar)._factUid).toBe(seedFactUid(3));
 
     const endPoint = period.end_point as PullEntity;
     expect(endPoint._uid).toBe(endPointUid);
     expect((endPoint.value as PullScalar).value).toBe('1704153600000');
-    expect((endPoint.value as PullScalar)._factUid).toBe(baseFactUid + 5);
+    expect((endPoint.value as PullScalar)._factUid).toBe(seedFactUid(5));
 
     const participants = pullResult.participants as PullEntity[];
     expect(Array.isArray(participants)).toBe(true);
@@ -520,10 +483,8 @@ describe('Pull/Push roundtrip (integration)', () => {
     const persistedRootUid = placeholderMapping.get(newPayload._uid!);
     expect(typeof persistedRootUid).toBe('number');
 
-    for (const draft of preparedDrafts) {
-      insertedFactUids.push(draft.fact_uid);
-      await insertFactRow(draft);
-    }
+    // FactService assigns its own fact UIDs; the entity UIDs are kept.
+    await insertFactRows(preparedDrafts);
 
     const persisted = await pullService.pull(
       persistedRootUid!,
@@ -588,7 +549,7 @@ describe('Pull/Push roundtrip (integration)', () => {
         f.rh_object_uid === periodUid,
     );
     expect(periodRelationFact).toBeDefined();
-    expect(periodRelationFact!.fact_uid).toBe(baseFactUid + 1); // Should match existing fact
+    expect(periodRelationFact!.fact_uid).toBe(seedFactUid(1)); // Should match existing fact
 
     const startPointRelationFact = facts.find(
       (f) =>
@@ -597,13 +558,13 @@ describe('Pull/Push roundtrip (integration)', () => {
         f.rh_object_uid === startPointUid,
     );
     expect(startPointRelationFact).toBeDefined();
-    expect(startPointRelationFact!.fact_uid).toBe(baseFactUid + 2); // Should match existing fact
+    expect(startPointRelationFact!.fact_uid).toBe(seedFactUid(2)); // Should match existing fact
 
     const startValueRelationFact = facts.find(
       (f) => f.lh_object_uid === startPointUid && f.rel_type_uid === 5025,
     );
     expect(startValueRelationFact).toBeDefined();
-    expect(startValueRelationFact!.fact_uid).toBe(baseFactUid + 3); // Should match existing fact
+    expect(startValueRelationFact!.fact_uid).toBe(seedFactUid(3)); // Should match existing fact
 
     const participantAlphaFact = facts.find(
       (f) =>
@@ -612,7 +573,7 @@ describe('Pull/Push roundtrip (integration)', () => {
         f.rh_object_uid === participantAlphaUid,
     );
     expect(participantAlphaFact).toBeDefined();
-    expect(participantAlphaFact!.fact_uid).toBe(baseFactUid + 6); // Should match existing fact
+    expect(participantAlphaFact!.fact_uid).toBe(seedFactUid(6)); // Should match existing fact
 
     const participantBetaFact = facts.find(
       (f) =>
@@ -621,7 +582,7 @@ describe('Pull/Push roundtrip (integration)', () => {
         f.rh_object_uid === participantBetaUid,
     );
     expect(participantBetaFact).toBeDefined();
-    expect(participantBetaFact!.fact_uid).toBe(baseFactUid + 7); // Should match existing fact
+    expect(participantBetaFact!.fact_uid).toBe(seedFactUid(7)); // Should match existing fact
 
     const informationFact = facts.find(
       (f) =>
@@ -630,7 +591,7 @@ describe('Pull/Push roundtrip (integration)', () => {
         f.rh_object_uid === informationUid,
     );
     expect(informationFact).toBeDefined();
-    expect(informationFact!.fact_uid).toBe(baseFactUid + 8); // Should match existing fact
+    expect(informationFact!.fact_uid).toBe(seedFactUid(8)); // Should match existing fact
 
     // Step 5: Verify NO placeholder fact_uids were created
     // With field-based lookup implemented for all fact types (including root classification),

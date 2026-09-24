@@ -13,6 +13,11 @@ import { CacheService } from '../../../cache/cache.service';
 import { GellishBaseService } from '../../../gellish-base/gellish-base.service';
 import { LinearizationService } from '../../../linearization/linearization.service';
 import { UIDService } from '../../../uid/uid.service';
+import {
+  e2ePool,
+  e2eRedis,
+  insertFacts,
+} from '../../../../test/e2e/harness';
 
 /**
  * End-to-end tests for removal methods (disconnect, removePart, takeOut).
@@ -21,9 +26,7 @@ import { UIDService } from '../../../uid/uid.service';
  * pipeline. Seeds facts via submitBinaryFacts, then invokes removal methods
  * and verifies deletion in both PostgreSQL and Redis.
  *
- * Requires running databases:
- *   - PostgreSQL on localhost:5432 (postgres/password)
- *   - Redis on localhost:6379 (password: redis)
+ * Runs on a per-file clone of the E2E template (`yarn test:e2e`, #1048).
  */
 describe('Removal methods — E2E', () => {
   let interpreter: MethodInterpreterService;
@@ -48,10 +51,6 @@ describe('Removal methods — E2E', () => {
   let instanceUid: number;       // an individual Physical Object
   let occurrenceUid: number;     // an individual Occurrence
   let collectionUid: number;
-
-  // Track seeded data for cleanup
-  const cleanupFactUids: number[] = [];
-  const cleanupEntityUids: number[] = [];
 
   /** Relation UIDs matching the create-side methods from #639 */
   const CONNECT_REL = 1487;
@@ -79,17 +78,20 @@ describe('Removal methods — E2E', () => {
     rhUid: number,
     rhName: string,
   ): Promise<number> => {
-    const factUid = (await uidService.reserveFactUID(1))[0];
-    await pgPool.query(
-      `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-      [factUid, lhUid, lhName, relTypeUid, relTypeName, rhUid, rhName, collectionUid],
-    );
-    // Also populate Redis cache so deleteFact can clean it up
-    await redis.sadd(`rlc:entity:${lhUid}:facts`, String(factUid));
-    await redis.sadd(`rlc:entity:${rhUid}:facts`, String(factUid));
-    cleanupFactUids.push(factUid);
-    return factUid;
+    // FactService also adds the fact to both endpoints' Redis facts sets,
+    // which deleteFact cleans up.
+    const [row] = await insertFacts(factService, [
+      {
+        lh_object_uid: lhUid,
+        lh_object_name: lhName,
+        rel_type_uid: relTypeUid,
+        rel_type_name: relTypeName,
+        rh_object_uid: rhUid,
+        rh_object_name: rhName,
+        collection_uid: collectionUid,
+      },
+    ]);
+    return Number(row.fact_uid);
   };
 
   const buildContext = (
@@ -111,20 +113,9 @@ describe('Removal methods — E2E', () => {
   });
 
   beforeAll(async () => {
-    pgPool = new Pool({
-      host: 'localhost',
-      port: 5432,
-      user: 'postgres',
-      password: 'password',
-      database: 'postgres',
-    });
+    pgPool = e2ePool();
 
-    redis = new Redis({
-      host: 'localhost',
-      port: 6379,
-      password: 'redis',
-      lazyConnect: true,
-    });
+    redis = e2eRedis({ lazyConnect: true });
 
     try {
       await pgPool.query('SELECT 1');
@@ -220,18 +211,10 @@ describe('Removal methods — E2E', () => {
     }
   }, 15000);
 
+  // No data cleanup: the spec runs on its own clone, dropped after the file.
   afterAll(async () => {
-    // Clean up any remaining seeded facts
-    if (pgPool && cleanupFactUids.length > 0) {
-      try {
-        await pgPool.query(
-          `DELETE FROM facts WHERE fact_uid = ANY($1::bigint[])`,
-          [cleanupFactUids],
-        );
-      } catch { /* ignore */ }
-    }
     if (graphService) {
-      try { await (graphService as any)?.pool?.end?.(); } catch { /* ignore */ }
+      try { await (graphService as any)?.pgPool?.end?.(); } catch { /* ignore */ }
     }
     if (redis) {
       try { redis.disconnect(); } catch { /* ignore */ }

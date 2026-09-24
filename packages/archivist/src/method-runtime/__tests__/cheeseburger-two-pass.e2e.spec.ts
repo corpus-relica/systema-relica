@@ -17,6 +17,13 @@ import { UIDService } from '../../uid/uid.service';
 import { ConceptService } from '../../concept/concept.service';
 import { TypeDetectorService } from '../resolution/type-detector';
 import { ResolvedResult } from '../resolution/resolution.types';
+import {
+  e2ePool,
+  e2eRedis,
+  insertFacts,
+  mintIndividual,
+  mintKind,
+} from '../../../test/e2e/harness';
 
 /**
  * Cheeseburger two-pass — E2E (#784, re-modeled #821)
@@ -90,11 +97,6 @@ describe('Cheeseburger two-pass — E2E (#784, re-modeled #821)', () => {
   let cheeseburgerUid: number;
   let personUid: number; // Gordon — a person, NOT a "chef"
 
-  // --- Tracking ---
-  const createdEntityUids: number[] = [];
-  const createdFactUids: number[] = [];
-  const createdMethodUids: number[] = [];
-
   const suffix = `cb_e2e_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   const uniqueName = (prefix: string) => `${prefix}_${suffix}`;
 
@@ -110,32 +112,31 @@ describe('Cheeseburger two-pass — E2E (#784, re-modeled #821)', () => {
     parentKindName: string,
     name: string,
   ): Promise<number> => {
-    const kindUid = (await uidService.reserveEntityUID(1))[0];
-    const factUid = (await uidService.reserveFactUID(1))[0];
-    await pgPool.query(
-      `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
-       VALUES ($1, $2, $3, 1146, 'is a specialization of', $4, $5, $6)`,
-      [factUid, kindUid, name, parentKindUid, parentKindName, collectionUid],
-    );
-    await redis.sadd(`rlc:entity:${kindUid}:facts`, String(factUid));
-    createdFactUids.push(factUid);
-    createdEntityUids.push(kindUid);
-    return kindUid;
+    const { uid } = await mintKind(factService, {
+      name,
+      parentUid: parentKindUid,
+      parentName: parentKindName,
+      collectionUid,
+    });
+    return uid;
   };
 
   // a plain fact (role requirement, capability, etc.) — not a specialization
   const createFact = async (
     lhUid: number, lhName: string, relUid: number, relName: string, rhUid: number, rhName: string,
   ): Promise<number> => {
-    const factUid = (await uidService.reserveFactUID(1))[0];
-    await pgPool.query(
-      `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-      [factUid, lhUid, lhName, relUid, relName, rhUid, rhName, collectionUid],
-    );
-    await redis.sadd(`rlc:entity:${lhUid}:facts`, String(factUid));
-    createdFactUids.push(factUid);
-    return factUid;
+    const [row] = await insertFacts(factService, [
+      {
+        lh_object_uid: lhUid,
+        lh_object_name: lhName,
+        rel_type_uid: relUid,
+        rel_type_name: relName,
+        rh_object_uid: rhUid,
+        rh_object_name: rhName,
+        collection_uid: collectionUid,
+      },
+    ]);
+    return Number(row.fact_uid);
   };
 
   const createIndividual = async (
@@ -143,34 +144,19 @@ describe('Cheeseburger two-pass — E2E (#784, re-modeled #821)', () => {
     kindName: string,
     name: string,
   ): Promise<number> => {
-    const entityUid = (await uidService.reserveEntityUID(1))[0];
-    const factUid = (await uidService.reserveFactUID(1))[0];
-    await pgPool.query(
-      `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
-       VALUES ($1, $2, $3, 1225, 'is classified as a', $4, $5, $6)`,
-      [factUid, entityUid, name, kindUid, kindName, collectionUid],
-    );
-    await redis.sadd(`rlc:entity:${entityUid}:facts`, String(factUid));
-    createdFactUids.push(factUid);
-    createdEntityUids.push(entityUid);
-    return entityUid;
+    const { uid } = await mintIndividual(factService, {
+      name,
+      kindUid,
+      kindName,
+      collectionUid,
+    });
+    return uid;
   };
 
   beforeAll(async () => {
-    pgPool = new Pool({
-      host: 'localhost',
-      port: 5432,
-      user: 'postgres',
-      password: 'password',
-      database: 'postgres',
-    });
+    pgPool = e2ePool();
 
-    redis = new Redis({
-      host: 'localhost',
-      port: 6379,
-      password: 'redis',
-      lazyConnect: true,
-    });
+    redis = e2eRedis({ lazyConnect: true });
 
     try {
       await pgPool.query('SELECT 1');
@@ -294,40 +280,14 @@ describe('Cheeseburger two-pass — E2E (#784, re-modeled #821)', () => {
       servingOccKindUid = await createKind(OCCURRENCE_UID, 'occurrence', uniqueName('Serving'));
       eatingOccKindUid = await createKind(OCCURRENCE_UID, 'occurrence', uniqueName('Eating'));
 
-      // Populate lineage caches
-      const poLineage = await cacheService.lineageOf(PHYSICAL_OBJECT_UID);
-      const stateLineage = await cacheService.lineageOf(STATE_UID);
-      const occLineage = await cacheService.lineageOf(OCCURRENCE_UID);
-      const actorLineage = await cacheService.lineageOf(ACTOR_UID);
-      const involvementLineage = await cacheService.lineageOf(INVOLVEMENT_UID);
-
-      if ([poLineage, stateLineage, occLineage, actorLineage, involvementLineage].some((l) => l.length === 0)) {
-        console.warn('Skipping E2E: lineage caches not populated.');
-        return;
-      }
-
-      for (const uid of [burgerPattyKindUid, cheeseKindUid, bunKindUid, cheeseburgerKindUid, personKindUid]) {
-        await cacheService.addToEntityLineageCache(uid, [uid, ...poLineage]);
-      }
-      for (const uid of [cookRoleUid, serverRoleUid, dinerRoleUid]) {
-        await cacheService.addToEntityLineageCache(uid, [uid, ...actorLineage]);
-      }
-      for (const uid of [invCookUid, invServerUid, invDinerUid]) {
-        await cacheService.addToEntityLineageCache(uid, [uid, ...involvementLineage]);
-      }
-      for (const uid of [cookedStateKindUid, assembledStateKindUid, eatenStateKindUid]) {
-        await cacheService.addToEntityLineageCache(uid, [uid, ...stateLineage]);
-      }
-      for (const uid of [cookingOccKindUid, assemblyOccKindUid, servingOccKindUid, eatingOccKindUid]) {
-        await cacheService.addToEntityLineageCache(uid, [uid, ...occLineage]);
-      }
+      // FactService maintains the lineage caches of the kinds above.
 
       // ----------------------------------------------------------------
       // Domain methods — kind/relation refs are interpolated directly
       // (the seed uses @{N} tokens for the same effect); only individuals
       // + the person are runtime params. Mirrors the seeded signatures.
       // ----------------------------------------------------------------
-      const cookResult = await authorService.defineMethod(
+      await authorService.defineMethod(
         'cook',
         burgerPattyKindUid,
         [
@@ -344,9 +304,8 @@ describe('Cheeseburger two-pass — E2E (#784, re-modeled #821)', () => {
           '  cookOcc: $cookOcc',
         ].join('\n'),
       );
-      createdMethodUids.push(cookResult.methodEntityUid);
 
-      const assembleResult = await authorService.defineMethod(
+      await authorService.defineMethod(
         'assembleBurger',
         cheeseburgerKindUid,
         [
@@ -373,9 +332,8 @@ describe('Cheeseburger two-pass — E2E (#784, re-modeled #821)', () => {
           '  asmOcc: $asmOcc',
         ].join('\n'),
       );
-      createdMethodUids.push(assembleResult.methodEntityUid);
 
-      const serveResult = await authorService.defineMethod(
+      await authorService.defineMethod(
         'serve',
         cheeseburgerKindUid,
         [
@@ -389,9 +347,8 @@ describe('Cheeseburger two-pass — E2E (#784, re-modeled #821)', () => {
           '  servOcc: $servOcc',
         ].join('\n'),
       );
-      createdMethodUids.push(serveResult.methodEntityUid);
 
-      const eatResult = await authorService.defineMethod(
+      await authorService.defineMethod(
         'eat',
         cheeseburgerKindUid,
         [
@@ -405,7 +362,6 @@ describe('Cheeseburger two-pass — E2E (#784, re-modeled #821)', () => {
           '  eatOcc: $eatOcc',
         ].join('\n'),
       );
-      createdMethodUids.push(eatResult.methodEntityUid);
 
       // ========================================
       // PASS 2 setup: Create individuals — Gordon is a PERSON, not a chef
@@ -422,43 +378,10 @@ describe('Cheeseburger two-pass — E2E (#784, re-modeled #821)', () => {
     }
   }, 60000);
 
+  // No data cleanup: the spec runs on its own clone, dropped after the file.
   afterAll(async () => {
-    if (servicesReady) {
-      for (const uid of createdMethodUids) {
-        try {
-          await authorService.removeDefinition(uid, null);
-        } catch { /* cleanup best-effort */ }
-      }
-    }
-    if (pgPool) {
-      if (createdEntityUids.length > 0) {
-        for (const uid of createdEntityUids) {
-          try {
-            await pgPool.query(
-              `DELETE FROM facts WHERE lh_object_uid = $1 OR rh_object_uid = $1`,
-              [uid],
-            );
-          } catch { /* ignore */ }
-          if (redis) {
-            try {
-              await redis.del(`rlc:entity:${uid}:subtypes`);
-              await redis.del(`rlc:entity:${uid}:lineage`);
-              await redis.del(`rlc:entity:${uid}:facts`);
-            } catch { /* ignore */ }
-          }
-        }
-      }
-      if (createdFactUids.length > 0) {
-        try {
-          await pgPool.query(
-            `DELETE FROM facts WHERE fact_uid = ANY($1::bigint[])`,
-            [createdFactUids],
-          );
-        } catch { /* ignore */ }
-      }
-    }
     if (graphService) {
-      try { await (graphService as any)?.pool?.end?.(); } catch { /* ignore */ }
+      try { await (graphService as any)?.pgPool?.end?.(); } catch { /* ignore */ }
     }
     if (redis) {
       try { redis.disconnect(); } catch { /* ignore */ }
@@ -487,11 +410,9 @@ describe('Cheeseburger two-pass — E2E (#784, re-modeled #821)', () => {
 
     const raw = unwrap(result);
     expect(raw.createdFacts.length).toBeGreaterThan(0);
-    createdFactUids.push(...raw.createdFacts);
 
     const cookOccUid = raw.returnMap?.cookOcc;
     expect(cookOccUid).toBeDefined();
-    createdEntityUids.push(cookOccUid);
 
     // cooking occurrence is classified under the cooking occ kind
     const occClassFacts = await queryFacts(
@@ -535,7 +456,6 @@ describe('Cheeseburger two-pass — E2E (#784, re-modeled #821)', () => {
     );
     expect(stateFacts.length).toBeGreaterThanOrEqual(1);
     const stateUid = Number(stateFacts[0].rh_object_uid);
-    createdEntityUids.push(stateUid);
 
     const stateClassFacts = await queryFacts(
       'lh_object_uid = $1 AND rel_type_uid = 1225 AND rh_object_uid = $2',
@@ -556,7 +476,6 @@ describe('Cheeseburger two-pass — E2E (#784, re-modeled #821)', () => {
 
     const raw = unwrap(result);
     expect(raw.createdFacts.length).toBeGreaterThan(0);
-    createdFactUids.push(...raw.createdFacts);
 
     // 3 part-of facts (1190) — each ingredient is part of the cheeseburger
     const partFacts = await queryFacts(
@@ -574,7 +493,6 @@ describe('Cheeseburger two-pass — E2E (#784, re-modeled #821)', () => {
     );
     expect(outputFacts.length).toBe(1);
     const asmOccUid = Number(outputFacts[0].lh_object_uid);
-    createdEntityUids.push(asmOccUid);
 
     // assembleBurger returns its occurrence (symmetric with cook/serve/eat)
     expect(raw.returnMap?.asmOcc).toBe(asmOccUid);
@@ -598,7 +516,6 @@ describe('Cheeseburger two-pass — E2E (#784, re-modeled #821)', () => {
     );
     expect(stateFacts.length).toBeGreaterThanOrEqual(1);
     const stateUid = Number(stateFacts[0].rh_object_uid);
-    createdEntityUids.push(stateUid);
 
     const stateClassFacts = await queryFacts(
       'lh_object_uid = $1 AND rel_type_uid = 1225 AND rh_object_uid = $2',
@@ -619,11 +536,9 @@ describe('Cheeseburger two-pass — E2E (#784, re-modeled #821)', () => {
 
     const raw = unwrap(result);
     expect(raw.createdFacts.length).toBeGreaterThan(0);
-    createdFactUids.push(...raw.createdFacts);
 
     const servOccUid = raw.returnMap?.servOcc;
     expect(servOccUid).toBeDefined();
-    createdEntityUids.push(servOccUid);
 
     // serving occurrence is classified under the serving occ kind
     const occClassFacts = await queryFacts(
@@ -666,11 +581,9 @@ describe('Cheeseburger two-pass — E2E (#784, re-modeled #821)', () => {
 
     const raw = unwrap(result);
     expect(raw.createdFacts.length).toBeGreaterThan(0);
-    createdFactUids.push(...raw.createdFacts);
 
     const eatOccUid = raw.returnMap?.eatOcc;
     expect(eatOccUid).toBeDefined();
-    createdEntityUids.push(eatOccUid);
 
     // eating occurrence causes end of the assembled state (4672)
     const causeEndFacts = await queryFacts(
@@ -692,7 +605,6 @@ describe('Cheeseburger two-pass — E2E (#784, re-modeled #821)', () => {
     );
     expect(causeBeginFacts.length).toBe(1);
     const eatenStateUid = Number(causeBeginFacts[0].rh_object_uid);
-    createdEntityUids.push(eatenStateUid);
 
     const eatenClass = await queryFacts(
       'lh_object_uid = $1 AND rel_type_uid = 1225 AND rh_object_uid = $2',

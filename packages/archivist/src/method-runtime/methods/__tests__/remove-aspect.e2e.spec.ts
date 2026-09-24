@@ -14,6 +14,7 @@ import { GellishBaseService } from '../../../gellish-base/gellish-base.service';
 import { LinearizationService } from '../../../linearization/linearization.service';
 import { UIDService } from '../../../uid/uid.service';
 import { ConceptService } from '../../../concept/concept.service';
+import { e2ePool, e2eRedis } from '../../../../test/e2e/harness';
 
 /**
  * End-to-end tests for removeAspect method.
@@ -21,9 +22,7 @@ import { ConceptService } from '../../../concept/concept.service';
  * Lifecycle tests: create an aspect via addQualifiedAspect / addQuantitativeAspect,
  * then remove it via removeAspect, verifying complete cleanup in PostgreSQL and Redis.
  *
- * Requires running databases:
- *   - PostgreSQL on localhost:5432 (postgres/password)
- *   - Redis on localhost:6379 (password: redis)
+ * Runs on a per-file clone of the E2E template (`yarn test:e2e`, #1048).
  */
 describe('removeAspect — E2E', () => {
   let interpreter: MethodInterpreterService;
@@ -48,9 +47,6 @@ describe('removeAspect — E2E', () => {
   // Known aspect kind + qualification UIDs (must exist in DB)
   let aspectKindUid: number;   // e.g. colour
   let qualificationUid: number; // e.g. green
-
-  const createdEntityUids: number[] = [];
-  const createdFactUids: number[] = [];
 
   const uniqueName = (prefix: string) =>
     `${prefix}_e2e_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -82,20 +78,9 @@ describe('removeAspect — E2E', () => {
   });
 
   beforeAll(async () => {
-    pgPool = new Pool({
-      host: 'localhost',
-      port: 5432,
-      user: 'postgres',
-      password: 'password',
-      database: 'postgres',
-    });
+    pgPool = e2ePool();
 
-    redis = new Redis({
-      host: 'localhost',
-      port: 6379,
-      password: 'redis',
-      lazyConnect: true,
-    });
+    redis = e2eRedis({ lazyConnect: true });
 
     try {
       await pgPool.query('SELECT 1');
@@ -199,39 +184,10 @@ describe('removeAspect — E2E', () => {
     }
   }, 15000);
 
+  // No data cleanup: the spec runs on its own clone, dropped after the file.
   afterAll(async () => {
-    // Clean up any remaining facts/entities from test runs
-    if (pgPool) {
-      if (createdFactUids.length > 0) {
-        try {
-          await pgPool.query(
-            `DELETE FROM facts WHERE fact_uid = ANY($1::bigint[])`,
-            [createdFactUids],
-          );
-        } catch { /* ignore */ }
-      }
-      if (createdEntityUids.length > 0) {
-        for (const uid of createdEntityUids) {
-          try {
-            await pgPool.query(
-              `DELETE FROM facts WHERE lh_object_uid = $1 OR rh_object_uid = $1`,
-              [uid],
-            );
-          } catch { /* ignore */ }
-        }
-        if (redis) {
-          for (const uid of createdEntityUids) {
-            try {
-              await redis.del(`rlc:entity:${uid}:subtypes`);
-              await redis.del(`rlc:entity:${uid}:lineage`);
-              await redis.del(`rlc:entity:${uid}:facts`);
-            } catch { /* ignore */ }
-          }
-        }
-      }
-    }
     if (graphService) {
-      try { await (graphService as any)?.pool?.end?.(); } catch { /* ignore */ }
+      try { await (graphService as any)?.pgPool?.end?.(); } catch { /* ignore */ }
     }
     if (redis) {
       try { redis.disconnect(); } catch { /* ignore */ }
@@ -260,12 +216,10 @@ describe('removeAspect — E2E', () => {
       expect(addResult.createdFacts!.length).toBe(3); // classification + qualification + relation
 
       const addedFactUids = addResult.createdFacts!;
-      createdFactUids.push(...addedFactUids);
 
       // Identify the aspect entity UID (LH of the classification fact — rel 1225)
       const classificationFact = await queryFacts('fact_uid = $1', [addedFactUids[0]]);
       const aspectUid = Number(classificationFact[0].lh_object_uid);
-      createdEntityUids.push(aspectUid);
 
       // Identify the 1727 relation fact UID (the last one created)
       const relationFactUid = addedFactUids[2];
@@ -318,16 +272,13 @@ describe('removeAspect — E2E', () => {
       expect(addResult.createdFacts!.length).toBe(4); // classification + value-classification + scale-value + relation
 
       const addedFactUids = addResult.createdFacts!;
-      createdFactUids.push(...addedFactUids);
 
       // Identify entities: aspect (LH of first fact), value (LH of second fact)
       const classificationFact = await queryFacts('fact_uid = $1', [addedFactUids[0]]);
       const aspectUid = Number(classificationFact[0].lh_object_uid);
-      createdEntityUids.push(aspectUid);
 
       const valueClassFact = await queryFacts('fact_uid = $1', [addedFactUids[1]]);
       const valueUid = Number(valueClassFact[0].lh_object_uid);
-      createdEntityUids.push(valueUid);
 
       // Identify the 1727 relation fact UID (the last one created)
       const relationFactUid = addedFactUids[3];

@@ -16,6 +16,12 @@ import { UIDService } from '../../../uid/uid.service';
 import { ConceptService } from '../../../concept/concept.service';
 import { TypeDetectorService } from '../../resolution/type-detector';
 import { ResolvedResult } from '../../resolution/resolution.types';
+import {
+  e2ePool,
+  e2eRedis,
+  mintIndividual,
+  mintKind,
+} from '../../../../test/e2e/harness';
 
 /**
  * End-to-end tests for subjectTo compound method (#732).
@@ -25,9 +31,7 @@ import { ResolvedResult } from '../../resolution/resolution.types';
  *   2. Explicit involvementRelUid: uses provided relation instead of default
  *   3. Returned UID is the new occurrence, classified under the given kind
  *
- * Requires running databases:
- *   - PostgreSQL on localhost:5432 (postgres/password)
- *   - Redis on localhost:6379 (password: redis)
+ * Runs on a per-file clone of the E2E template (`yarn test:e2e`, #1048).
  */
 describe('subjectTo compound method — E2E (#732)', () => {
   let pgPool: Pool;
@@ -53,9 +57,6 @@ describe('subjectTo compound method — E2E (#732)', () => {
   let occurrenceKindUid: number;
   let poKindUid: number;
 
-  const createdEntityUids: number[] = [];
-  const createdFactUids: number[] = [];
-
   const uniqueName = (prefix: string) =>
     `${prefix}_subjectTo_e2e_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 
@@ -71,36 +72,19 @@ describe('subjectTo compound method — E2E (#732)', () => {
     kindName: string,
     name: string,
   ): Promise<number> => {
-    const entityUid = (await uidService.reserveEntityUID(1))[0];
-    const factUid = (await uidService.reserveFactUID(1))[0];
-
-    await pgPool.query(
-      `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
-       VALUES ($1, $2, $3, 1225, 'is classified as a', $4, $5, $6)`,
-      [factUid, entityUid, name, kindUid, kindName, collectionUid],
-    );
-    await redis.sadd(`rlc:entity:${entityUid}:facts`, String(factUid));
-
-    createdFactUids.push(factUid);
-    createdEntityUids.push(entityUid);
-    return entityUid;
+    const { uid } = await mintIndividual(factService, {
+      name,
+      kindUid,
+      kindName,
+      collectionUid,
+    });
+    return uid;
   };
 
   beforeAll(async () => {
-    pgPool = new Pool({
-      host: 'localhost',
-      port: 5432,
-      user: 'postgres',
-      password: 'password',
-      database: 'postgres',
-    });
+    pgPool = e2ePool();
 
-    redis = new Redis({
-      host: 'localhost',
-      port: 6379,
-      password: 'redis',
-      lazyConnect: true,
-    });
+    redis = e2eRedis({ lazyConnect: true });
 
     try {
       await pgPool.query('SELECT 1');
@@ -177,47 +161,21 @@ describe('subjectTo compound method — E2E (#732)', () => {
         typeDetector,
       );
 
-      // Provision a synthetic occurrence kind specialization
-      const occKindName = uniqueName('TestOccKind');
-      occurrenceKindUid = (await uidService.reserveEntityUID(1))[0];
-      const occKindFactUid = (await uidService.reserveFactUID(1))[0];
-      await pgPool.query(
-        `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
-         VALUES ($1, $2, $3, 1146, 'is a specialization of', $4, 'occurrence', $5)`,
-        [occKindFactUid, occurrenceKindUid, occKindName, OCCURRENCE_UID, collectionUid],
-      );
-      await redis.sadd(`rlc:entity:${occurrenceKindUid}:facts`, String(occKindFactUid));
-      createdFactUids.push(occKindFactUid);
-      createdEntityUids.push(occurrenceKindUid);
-
-      // Provision a synthetic physical-object kind specialization
-      const poKindName = uniqueName('TestPOKind');
-      poKindUid = (await uidService.reserveEntityUID(1))[0];
-      const poKindFactUid = (await uidService.reserveFactUID(1))[0];
-      await pgPool.query(
-        `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
-         VALUES ($1, $2, $3, 1146, 'is a specialization of', $4, 'physical object', $5)`,
-        [poKindFactUid, poKindUid, poKindName, PHYSICAL_OBJECT_UID, collectionUid],
-      );
-      await redis.sadd(`rlc:entity:${poKindUid}:facts`, String(poKindFactUid));
-      createdFactUids.push(poKindFactUid);
-      createdEntityUids.push(poKindUid);
-
-      // Populate lineage caches so dispatch walks reach the right registrations
-      const occurrenceLineage = await cacheService.lineageOf(OCCURRENCE_UID);
-      const poLineage = await cacheService.lineageOf(PHYSICAL_OBJECT_UID);
-      if (occurrenceLineage.length === 0 || poLineage.length === 0) {
-        console.warn('Skipping E2E: Occurrence or Physical Object lineage not in Redis cache.');
-        return;
-      }
-      await cacheService.addToEntityLineageCache(occurrenceKindUid, [
-        occurrenceKindUid,
-        ...occurrenceLineage,
-      ]);
-      await cacheService.addToEntityLineageCache(poKindUid, [
-        poKindUid,
-        ...poLineage,
-      ]);
+      // Provision synthetic occurrence and physical-object kind
+      // specializations. FactService maintains their lineage caches so
+      // dispatch walks reach the right registrations.
+      ({ uid: occurrenceKindUid } = await mintKind(factService, {
+        name: uniqueName('TestOccKind'),
+        parentUid: OCCURRENCE_UID,
+        parentName: 'occurrence',
+        collectionUid,
+      }));
+      ({ uid: poKindUid } = await mintKind(factService, {
+        name: uniqueName('TestPOKind'),
+        parentUid: PHYSICAL_OBJECT_UID,
+        parentName: 'physical object',
+        collectionUid,
+      }));
 
       servicesReady = true;
     } catch (err) {
@@ -225,36 +183,10 @@ describe('subjectTo compound method — E2E (#732)', () => {
     }
   }, 15000);
 
+  // No data cleanup: the spec runs on its own clone, dropped after the file.
   afterAll(async () => {
-    if (pgPool) {
-      if (createdFactUids.length > 0) {
-        try {
-          await pgPool.query(
-            `DELETE FROM facts WHERE fact_uid = ANY($1::bigint[])`,
-            [createdFactUids],
-          );
-        } catch { /* ignore */ }
-      }
-      if (createdEntityUids.length > 0) {
-        for (const uid of createdEntityUids) {
-          try {
-            await pgPool.query(
-              `DELETE FROM facts WHERE lh_object_uid = $1 OR rh_object_uid = $1`,
-              [uid],
-            );
-          } catch { /* ignore */ }
-          if (redis) {
-            try {
-              await redis.del(`rlc:entity:${uid}:subtypes`);
-              await redis.del(`rlc:entity:${uid}:lineage`);
-              await redis.del(`rlc:entity:${uid}:facts`);
-            } catch { /* ignore */ }
-          }
-        }
-      }
-    }
     if (graphService) {
-      try { await (graphService as any)?.pool?.end?.(); } catch { /* ignore */ }
+      try { await (graphService as any)?.pgPool?.end?.(); } catch { /* ignore */ }
     }
     if (redis) {
       try { redis.disconnect(); } catch { /* ignore */ }
@@ -278,13 +210,11 @@ describe('subjectTo compound method — E2E (#732)', () => {
     const raw = unwrap(result);
 
     expect(raw.createdFacts.length).toBeGreaterThanOrEqual(2);
-    createdFactUids.push(...raw.createdFacts);
 
     // The return should include occurrence and involvementFact
     const occUid = raw.returnMap?.occurrence;
     expect(occUid).toBeDefined();
     expect(typeof occUid).toBe('number');
-    createdEntityUids.push(occUid);
 
     expect(raw.returnMap?.involvementFact).toBeDefined();
     expect(typeof raw.returnMap?.involvementFact).toBe('number');
@@ -319,11 +249,9 @@ describe('subjectTo compound method — E2E (#732)', () => {
     const raw = unwrap(result);
 
     expect(raw.createdFacts.length).toBeGreaterThanOrEqual(2);
-    createdFactUids.push(...raw.createdFacts);
 
     const occUid = raw.returnMap?.occurrence;
     expect(occUid).toBeDefined();
-    createdEntityUids.push(occUid);
 
     // Verify involvement uses the custom relation, NOT the default 5644
     const customRows = await queryFacts(
@@ -352,11 +280,9 @@ describe('subjectTo compound method — E2E (#732)', () => {
       [collectionUid],
     );
     const raw = unwrap(result);
-    createdFactUids.push(...raw.createdFacts);
 
     const occUid = raw.returnMap?.occurrence;
     expect(occUid).toBeDefined();
-    createdEntityUids.push(occUid);
 
     // The returned UID should have a 1225 classification under occurrenceKindUid
     const rows = await queryFacts(

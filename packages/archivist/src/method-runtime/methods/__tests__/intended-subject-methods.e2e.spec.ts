@@ -18,6 +18,12 @@ import { ConceptService } from '../../../concept/concept.service';
 import { TypeDetectorService } from '../../resolution/type-detector';
 import { ResolvedResult } from '../../resolution/resolution.types';
 import type { ParamDef, MethodReturnEntry } from '@relica/websocket-contracts';
+import {
+  e2ePool,
+  e2eRedis,
+  insertFacts,
+  mintIndividual,
+} from '../../../../test/e2e/harness';
 
 /**
  * Intended-subject methods — E2E (#1016)
@@ -52,9 +58,11 @@ import type { ParamDef, MethodReturnEntry } from '@relica/websocket-contracts';
  * intentionally LEFT IN THE DB: running this suite IS the deploy/reconcile
  * path (#1015/#859 precedent).
  *
- * Requires running databases:
- *   - PostgreSQL on localhost:5432 (postgres/password)
- *   - Redis on localhost:6379 (password: redis)
+ * Runs on a per-file clone of the E2E template (`yarn test:e2e`, #1048).
+ *
+ * Since #1048 this spec runs on a throwaway clone of the database: the
+ * definitions it upserts are tested here but no longer reach the dev graph
+ * by running it. Deploying them is #1056.
  */
 
 const STATE_KIND_UID = 790123; // mount kind (state) — occurrence ⊂ state
@@ -153,9 +161,6 @@ describe('Intended-subject methods — E2E (#1016)', () => {
   let subject2Uid: number; // second subject (accumulate semantics)
   let actualStateUid: number; // a state subject2 ACTUALLY occupies (5448)
 
-  const createdEntityUids: number[] = [];
-  const createdFactUids: number[] = [];
-
   const suffix = `is1016_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   const uniqueName = (prefix: string) => `${prefix}_${suffix}`;
 
@@ -174,20 +179,16 @@ describe('Intended-subject methods — E2E (#1016)', () => {
     kindName: string,
     name: string,
   ): Promise<number> => {
-    const entityUid = (await uidService.reserveEntityUID(1))[0];
-    const factUid = (await uidService.reserveFactUID(1))[0];
-    await pgPool.query(
-      `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
-       VALUES ($1, $2, $3, 1225, 'is classified as a', $4, $5, $6)`,
-      [factUid, entityUid, name, kindUid, kindName, collectionUid],
-    );
-    await redis.sadd(`rlc:entity:${entityUid}:facts`, String(factUid));
-    createdFactUids.push(factUid);
-    createdEntityUids.push(entityUid);
-    return entityUid;
+    const { uid } = await mintIndividual(factService, {
+      name,
+      kindUid,
+      kindName,
+      collectionUid,
+    });
+    return uid;
   };
 
-  /** Direct fact insert (fixture-only; bypasses the method runtime). */
+  /** Fixture fact insert through FactService (bypasses the method runtime). */
   const insertFact = async (
     lhUid: number,
     lhName: string,
@@ -196,16 +197,18 @@ describe('Intended-subject methods — E2E (#1016)', () => {
     rhUid: number,
     rhName: string,
   ): Promise<number> => {
-    const factUid = (await uidService.reserveFactUID(1))[0];
-    await pgPool.query(
-      `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-      [factUid, lhUid, lhName, relUid, relName, rhUid, rhName, collectionUid],
-    );
-    await redis.sadd(`rlc:entity:${lhUid}:facts`, String(factUid));
-    await redis.sadd(`rlc:entity:${rhUid}:facts`, String(factUid));
-    createdFactUids.push(factUid);
-    return factUid;
+    const [row] = await insertFacts(factService, [
+      {
+        lh_object_uid: lhUid,
+        lh_object_name: lhName,
+        rel_type_uid: relUid,
+        rel_type_name: relName,
+        rh_object_uid: rhUid,
+        rh_object_name: rhName,
+        collection_uid: collectionUid,
+      },
+    ]);
+    return Number(row.fact_uid);
   };
 
   /**
@@ -224,9 +227,8 @@ describe('Intended-subject methods — E2E (#1016)', () => {
   };
 
   /**
-   * Lookup-first mint of the relation kind. The mint IS a deliverable: its
-   * facts are never tracked for cleanup. defineRelationKind does not dedupe
-   * (#851), hence the lookup.
+   * Lookup-first mint of the relation kind. The mint IS a deliverable.
+   * defineRelationKind does not dedupe (#851), hence the lookup.
    */
   const ensureIntendedRel = async (): Promise<number> => {
     const rows = await queryFacts(
@@ -297,10 +299,7 @@ describe('Intended-subject methods — E2E (#1016)', () => {
       params,
       [collectionUid],
     );
-    const raw = unwrap(result);
-    if (raw?.createdFacts?.length)
-      createdFactUids.push(...raw.createdFacts.map(Number));
-    return raw;
+    return unwrap(result);
   };
 
   /** Rows `* > =intendedRel > goal` at the SQL level. */
@@ -313,19 +312,8 @@ describe('Intended-subject methods — E2E (#1016)', () => {
   };
 
   beforeAll(async () => {
-    pgPool = new Pool({
-      host: 'localhost',
-      port: 5432,
-      user: 'postgres',
-      password: 'password',
-      database: 'postgres',
-    });
-    redis = new Redis({
-      host: 'localhost',
-      port: 6379,
-      password: 'redis',
-      lazyConnect: true,
-    });
+    pgPool = e2ePool();
+    redis = e2eRedis({ lazyConnect: true });
 
     try {
       await pgPool.query('SELECT 1');
@@ -482,39 +470,16 @@ describe('Intended-subject methods — E2E (#1016)', () => {
     }
   }, 120000);
 
+  // No data cleanup: the spec runs on its own clone, dropped after the file.
   afterAll(async () => {
-    if (pgPool) {
-      if (createdFactUids.length > 0) {
-        try {
-          await pgPool.query(
-            `DELETE FROM facts WHERE fact_uid = ANY($1::bigint[])`,
-            [createdFactUids],
-          );
-        } catch {
-          /* ignore */
-        }
+    if (graphService) {
+      try {
+        await (graphService as any)?.pgPool?.end?.();
+      } catch {
+        /* ignore */
       }
-      for (const uid of createdEntityUids) {
-        try {
-          await pgPool.query(
-            `DELETE FROM facts WHERE lh_object_uid = $1 OR rh_object_uid = $1`,
-            [uid],
-          );
-        } catch {
-          /* ignore */
-        }
-        if (redis) {
-          try {
-            await redis.del(`rlc:entity:${uid}:subtypes`);
-            await redis.del(`rlc:entity:${uid}:lineage`);
-            await redis.del(`rlc:entity:${uid}:facts`);
-          } catch {
-            /* ignore */
-          }
-        }
-      }
-      await pgPool.end();
     }
+    if (pgPool) await pgPool.end();
     if (redis) redis.disconnect();
   });
 

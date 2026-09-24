@@ -18,6 +18,12 @@ import { ConceptService } from '../../../concept/concept.service';
 import { TypeDetectorService } from '../../resolution/type-detector';
 import { ResolvedResult } from '../../resolution/resolution.types';
 import type { ParamDef, MethodReturnEntry } from '@relica/websocket-contracts';
+import {
+  e2ePool,
+  e2eRedis,
+  insertFacts,
+  mintIndividual,
+} from '../../../../test/e2e/harness';
 
 /**
  * Graph-borne City methods — E2E (#929 + #938 + #943, city/media tranche)
@@ -64,9 +70,11 @@ import type { ParamDef, MethodReturnEntry } from '@relica/websocket-contracts';
  * re-running the suite re-resolves the fresh UIDs and updates the stale DSL
  * bodies.
  *
- * Requires running databases:
- *   - PostgreSQL on localhost:5432 (postgres/password)
- *   - Redis on localhost:6379 (password: redis)
+ * Runs on a per-file clone of the E2E template (`yarn test:e2e`, #1048).
+ *
+ * Since #1048 this spec runs on a throwaway clone of the database: the
+ * definitions it upserts are tested here but no longer reach the dev graph
+ * by running it. Deploying them is #1056.
  */
 
 const CITY_KIND_UID = 700008; // library-stable mount kind
@@ -346,13 +354,12 @@ describe('Graph-borne City methods — E2E (#929)', () => {
   const T2 = Date.UTC(2026, 6, 1, 18, 30, 0);
 
   // Unique quantitative values so findOrNew interning creates fresh value
-  // entities (cleanup safety — their 1726 facts arrive via createdFacts).
+  // entities.
   const vSeed = Date.now() % 100000;
 
   // Population observations (#938): REAL historical dates prove negative-epoch
   // handling (pre-1970 census timestamps in the backfill). The per-run offset
-  // keeps the interned time points DISJOINT from any live census points, so
-  // afterAll cleanup can never delete a point shared with real city data.
+  // keeps the interned time points DISJOINT from any live census points.
   const P_OFFSET = (vSeed + 1) * 1000;
   const P1_MS = Date.UTC(1950, 3, 1) + P_OFFSET; // negative epoch
   const P2_MS = Date.UTC(1960, 3, 1) + P_OFFSET; // negative epoch
@@ -379,8 +386,6 @@ describe('Graph-borne City methods — E2E (#929)', () => {
     precipitationMm: Number(`${vSeed}.27`),
   };
 
-  const createdEntityUids: number[] = [];
-  const createdFactUids: number[] = [];
 
   const suffix = `city929_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   const uniqueName = (prefix: string) => `${prefix}_${suffix}`;
@@ -413,29 +418,23 @@ describe('Graph-borne City methods — E2E (#929)', () => {
   const createFact = async (
     lhUid: number, lhName: string, relUid: number, relName: string, rhUid: number, rhName: string,
   ): Promise<number> => {
-    const factUid = (await uidService.reserveFactUID(1))[0];
-    await pgPool.query(
-      `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-      [factUid, lhUid, lhName, relUid, relName, rhUid, rhName, collectionUid],
-    );
-    await redis.sadd(`rlc:entity:${lhUid}:facts`, String(factUid));
-    createdFactUids.push(factUid);
-    return factUid;
+    const [row] = await insertFacts(factService, [
+      {
+        lh_object_uid: lhUid,
+        lh_object_name: lhName,
+        rel_type_uid: relUid,
+        rel_type_name: relName,
+        rh_object_uid: rhUid,
+        rh_object_name: rhName,
+        collection_uid: collectionUid,
+      },
+    ]);
+    return Number(row.fact_uid);
   };
 
   const createIndividual = async (kindUid: number, kindName: string, name: string): Promise<number> => {
-    const entityUid = (await uidService.reserveEntityUID(1))[0];
-    const factUid = (await uidService.reserveFactUID(1))[0];
-    await pgPool.query(
-      `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
-       VALUES ($1, $2, $3, 1225, 'is classified as a', $4, $5, $6)`,
-      [factUid, entityUid, name, kindUid, kindName, collectionUid],
-    );
-    await redis.sadd(`rlc:entity:${entityUid}:facts`, String(factUid));
-    createdFactUids.push(factUid);
-    createdEntityUids.push(entityUid);
-    return entityUid;
+    const { uid } = await mintIndividual(factService, { name, kindUid, kindName, collectionUid });
+    return uid;
   };
 
   /** Author-or-update on 700008 (update-if-different, #859 envelope pattern). */
@@ -469,9 +468,7 @@ describe('Graph-borne City methods — E2E (#929)', () => {
     params: Record<string, unknown> = {},
   ): Promise<any> => {
     const result: ResolvedResult = await runtime.invoke(entityUid, methodName, params, [collectionUid]);
-    const raw = unwrap(result);
-    if (raw?.createdFacts?.length) createdFactUids.push(...raw.createdFacts.map(Number));
-    return raw;
+    return unwrap(result);
   };
 
   const aspectsOf = async (stateUid: number): Promise<Map<number, { aspectUid: number; kindUid: number }>> => {
@@ -498,8 +495,8 @@ describe('Graph-borne City methods — E2E (#929)', () => {
   };
 
   beforeAll(async () => {
-    pgPool = new Pool({ host: 'localhost', port: 5432, user: 'postgres', password: 'password', database: 'postgres' });
-    redis = new Redis({ host: 'localhost', port: 6379, password: 'redis', lazyConnect: true });
+    pgPool = e2ePool();
+    redis = e2eRedis({ lazyConnect: true });
 
     try {
       await pgPool.query('SELECT 1');
@@ -644,27 +641,9 @@ describe('Graph-borne City methods — E2E (#929)', () => {
     }
   }, 120000);
 
+  // No data cleanup: the spec runs on its own clone, dropped after the file.
   afterAll(async () => {
-    if (pgPool) {
-      if (createdFactUids.length > 0) {
-        try {
-          await pgPool.query(`DELETE FROM facts WHERE fact_uid = ANY($1::bigint[])`, [createdFactUids]);
-        } catch { /* ignore */ }
-      }
-      for (const uid of createdEntityUids) {
-        try {
-          await pgPool.query(`DELETE FROM facts WHERE lh_object_uid = $1 OR rh_object_uid = $1`, [uid]);
-        } catch { /* ignore */ }
-        if (redis) {
-          try {
-            await redis.del(`rlc:entity:${uid}:subtypes`);
-            await redis.del(`rlc:entity:${uid}:lineage`);
-            await redis.del(`rlc:entity:${uid}:facts`);
-          } catch { /* ignore */ }
-        }
-      }
-      await pgPool.end();
-    }
+    if (pgPool) await pgPool.end();
     if (redis) redis.disconnect();
   });
 
@@ -786,7 +765,6 @@ describe('Graph-borne City methods — E2E (#929)', () => {
     popAspect1 = Number(r.returnMap?.population);
     expect(popState1).toBeGreaterThan(0);
     expect(popAspect1).toBeGreaterThan(0);
-    createdEntityUids.push(popState1, popAspect1);
 
     // occupancy + classification
     const occ = await queryFacts('lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3', [cityUid, STATE_REL, popState1]);
@@ -808,7 +786,6 @@ describe('Graph-borne City methods — E2E (#929)', () => {
     const anchor = await queryFacts('lh_object_uid = $1 AND rel_type_uid = $2', [popState1, PERIOD_REL]);
     expect(anchor.length).toBe(1);
     const periodUid = Number(anchor[0].rh_object_uid);
-    createdEntityUids.push(periodUid);
     expect(String(anchor[0].rh_object_name)).toBe(`period·${P1_MS}`);
     const begin = await queryFacts('lh_object_uid = $1 AND rel_type_uid = $2', [periodUid, PERIOD_BEGIN_REL]);
     expect(begin.length).toBe(1);
@@ -826,7 +803,6 @@ describe('Graph-borne City methods — E2E (#929)', () => {
     popAspect2 = Number(r.returnMap?.population);
     expect(popState2).toBeGreaterThan(0);
     expect(popState2).not.toBe(popState1);
-    createdEntityUids.push(popState2, popAspect2);
 
     // transition wiring: old > 1199 > new; ONE census occurrence 4672-ends old, 4671-begins new
     const chain = await queryFacts('lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3', [popState1, STATE_CHANGE_REL, popState2]);
@@ -837,7 +813,6 @@ describe('Graph-borne City methods — E2E (#929)', () => {
     expect(beginCause.length).toBe(1);
     expect(Number(endCause[0].lh_object_uid)).toBe(Number(beginCause[0].lh_object_uid));
     const occUid = Number(endCause[0].lh_object_uid);
-    createdEntityUids.push(occUid);
     const occCls = await queryFacts('lh_object_uid = $1 AND rel_type_uid = $2', [occUid, CLASSIFICATION_REL]);
     expect(occCls.map((f) => Number(f.rh_object_uid))).toContain(uids.census);
 
@@ -849,7 +824,6 @@ describe('Graph-borne City methods — E2E (#929)', () => {
     const anchor2 = await queryFacts('lh_object_uid = $1 AND rel_type_uid = $2', [popState2, PERIOD_REL]);
     expect(anchor2.length).toBe(1);
     const period2 = Number(anchor2[0].rh_object_uid);
-    createdEntityUids.push(period2);
     expect(String(anchor2[0].rh_object_name)).toBe(`period·${P2_MS}`);
     const begin2 = await queryFacts('lh_object_uid = $1 AND rel_type_uid = $2', [period2, PERIOD_BEGIN_REL]);
     expect(begin2.length).toBe(1);
@@ -896,7 +870,6 @@ describe('Graph-borne City methods — E2E (#929)', () => {
     });
     weatherState1 = Number(r.returnMap?.weatherState);
     expect(weatherState1).toBeGreaterThan(0);
-    createdEntityUids.push(weatherState1);
 
     // occupancy + classification
     const occ = await queryFacts('lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3', [cityUid, STATE_REL, weatherState1]);
@@ -946,7 +919,6 @@ describe('Graph-borne City methods — E2E (#929)', () => {
     weatherState2 = Number(r.returnMap?.weatherState);
     expect(weatherState2).toBeGreaterThan(0);
     expect(weatherState2).not.toBe(weatherState1);
-    createdEntityUids.push(weatherState2);
 
     // transition wiring: old > 1199 > new
     const chain = await queryFacts('lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3', [weatherState1, STATE_CHANGE_REL, weatherState2]);
@@ -959,7 +931,6 @@ describe('Graph-borne City methods — E2E (#929)', () => {
     expect(beginCause.length).toBe(1);
     expect(Number(endCause[0].lh_object_uid)).toBe(Number(beginCause[0].lh_object_uid));
     const occUid = Number(endCause[0].lh_object_uid);
-    createdEntityUids.push(occUid);
     const occCls = await queryFacts('lh_object_uid = $1 AND rel_type_uid = $2', [occUid, CLASSIFICATION_REL]);
     expect(occCls.map((f) => Number(f.rh_object_uid))).toContain(uids.weatherChange);
 
@@ -1003,9 +974,6 @@ describe('Graph-borne City methods — E2E (#929)', () => {
     popState3 = Number(r.returnMap?.demographicState);
     popAspect3 = Number(r.returnMap?.population);
     expect(popState3).toBeGreaterThan(0);
-    createdEntityUids.push(popState3, popAspect3);
-    const anchor3 = await queryFacts('lh_object_uid = $1 AND rel_type_uid = $2', [popState3, PERIOD_REL]);
-    if (anchor3.length) createdEntityUids.push(Number(anchor3[0].rh_object_uid));
 
     // the population chain extended from popState2 — NOT from a weather state
     const chain = await queryFacts('lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3', [popState2, STATE_CHANGE_REL, popState3]);
@@ -1016,7 +984,6 @@ describe('Graph-borne City methods — E2E (#929)', () => {
     // a census occurrence ended popState2; the current weather state is untouched
     const endCause = await queryFacts('rel_type_uid = $1 AND rh_object_uid = $2', [CAUSE_END_REL, popState2]);
     expect(endCause.length).toBe(1);
-    createdEntityUids.push(Number(endCause[0].lh_object_uid));
     const wEnd = await queryFacts('rel_type_uid = $1 AND rh_object_uid = $2', [CAUSE_END_REL, weatherState2]);
     expect(wEnd.length).toBe(0);
 

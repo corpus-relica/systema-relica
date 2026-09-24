@@ -16,6 +16,7 @@ import { UIDService } from '../../../uid/uid.service';
 import { ConceptService } from '../../../concept/concept.service';
 import { TypeDetectorService } from '../../resolution/type-detector';
 import { ResolvedResult } from '../../resolution/resolution.types';
+import { e2ePool, e2eRedis } from '../../../../test/e2e/harness';
 
 /**
  * E2E tests for canonical period-in-time write methods (#726):
@@ -25,9 +26,7 @@ import { ResolvedResult } from '../../resolution/resolution.types';
  * Exercises full dispatch through MethodRuntimeService.invoke including
  * nested invoke: create(...) and invoke: findOrCreatePoint(...).
  *
- * Requires running databases:
- *   - PostgreSQL on localhost:5432 (postgres/password)
- *   - Redis on localhost:6379 (password: redis)
+ * Runs on a per-file clone of the E2E template (`yarn test:e2e`, #1048).
  */
 describe('Canonical period write methods — E2E (#726)', () => {
   let pgPool: Pool;
@@ -48,9 +47,6 @@ describe('Canonical period write methods — E2E (#726)', () => {
 
   let collectionUid: number;
 
-  const createdEntityUids: number[] = [];
-  const createdFactUids: number[] = [];
-
   const unwrap = (result: any) => result?.raw ?? result;
 
   const queryFacts = async (where: string, params: any[]): Promise<any[]> => {
@@ -59,20 +55,9 @@ describe('Canonical period write methods — E2E (#726)', () => {
   };
 
   beforeAll(async () => {
-    pgPool = new Pool({
-      host: 'localhost',
-      port: 5432,
-      user: 'postgres',
-      password: 'password',
-      database: 'postgres',
-    });
+    pgPool = e2ePool();
 
-    redis = new Redis({
-      host: 'localhost',
-      port: 6379,
-      password: 'redis',
-      lazyConnect: true,
-    });
+    redis = e2eRedis({ lazyConnect: true });
 
     try {
       await pgPool.query('SELECT 1');
@@ -167,36 +152,10 @@ describe('Canonical period write methods — E2E (#726)', () => {
     }
   }, 15000);
 
+  // No data cleanup: the spec runs on its own clone, dropped after the file.
   afterAll(async () => {
-    if (pgPool) {
-      if (createdFactUids.length > 0) {
-        try {
-          await pgPool.query(
-            `DELETE FROM facts WHERE fact_uid = ANY($1::bigint[])`,
-            [createdFactUids],
-          );
-        } catch { /* ignore */ }
-      }
-      if (createdEntityUids.length > 0) {
-        for (const uid of createdEntityUids) {
-          try {
-            await pgPool.query(
-              `DELETE FROM facts WHERE lh_object_uid = $1 OR rh_object_uid = $1`,
-              [uid],
-            );
-          } catch { /* ignore */ }
-          if (redis) {
-            try {
-              await redis.del(`rlc:entity:${uid}:subtypes`);
-              await redis.del(`rlc:entity:${uid}:lineage`);
-              await redis.del(`rlc:entity:${uid}:facts`);
-            } catch { /* ignore */ }
-          }
-        }
-      }
-    }
     if (graphService) {
-      try { await (graphService as any)?.pool?.end?.(); } catch { /* ignore */ }
+      try { await (graphService as any)?.pgPool?.end?.(); } catch { /* ignore */ }
     }
     if (redis) {
       try { redis.disconnect(); } catch { /* ignore */ }
@@ -225,8 +184,6 @@ describe('Canonical period write methods — E2E (#726)', () => {
       expect(raw.returnMap.period).toBeDefined();
 
       const periodUid = Number(raw.returnMap.period);
-      createdEntityUids.push(periodUid);
-      createdFactUids.push(...raw.createdFacts);
 
       // Period classification: periodUid → 1225 → 2064 (period-in-time)
       const classFacts = await queryFacts(
@@ -242,7 +199,6 @@ describe('Canonical period write methods — E2E (#726)', () => {
       );
       expect(beginFacts).toHaveLength(1);
       const beginPointUid = Number(beginFacts[0].rh_object_uid);
-      createdEntityUids.push(beginPointUid);
 
       // Begin point classification: → 1225 → 550023 (point-in-time)
       const pointClass = await queryFacts(
@@ -258,7 +214,6 @@ describe('Canonical period write methods — E2E (#726)', () => {
       );
       expect(scaleFacts.length).toBeGreaterThanOrEqual(1);
       expect(scaleFacts[0].rh_object_name).toBe(String(beginMs));
-      createdEntityUids.push(Number(scaleFacts[0].rh_object_uid));
 
       // No end-point fact yet (period is open)
       const endFacts = await queryFacts(
@@ -286,38 +241,9 @@ describe('Canonical period write methods — E2E (#726)', () => {
       );
       const raw = unwrap(result);
       openPeriodUid = Number(raw.returnMap.period);
-      createdEntityUids.push(openPeriodUid);
-      createdFactUids.push(...raw.createdFacts);
-
-      // Seed Redis facts cache for the new period entity
-      const classFact = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = 1225',
-        [openPeriodUid],
-      );
-      if (classFact.length > 0) {
-        await redis.sadd(
-          `rlc:entity:${openPeriodUid}:facts`,
-          String(classFact[0].fact_uid),
-        );
-      }
-      const beginFact = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = 1384',
-        [openPeriodUid],
-      );
-      if (beginFact.length > 0) {
-        await redis.sadd(
-          `rlc:entity:${openPeriodUid}:facts`,
-          String(beginFact[0].fact_uid),
-        );
-        createdEntityUids.push(Number(beginFact[0].rh_object_uid));
-      }
-
-      // Populate lineage cache for the new period individual
-      const periodLineage = await cacheService.lineageOf(PERIOD_IN_TIME_UID);
-      await cacheService.addToEntityLineageCache(openPeriodUid, [
-        PERIOD_IN_TIME_UID,
-        ...periodLineage,
-      ]);
+      // The method's writes went through FactService, which maintains the
+      // period's facts cache; dispatch reads the kind's lineage, not the
+      // individual's.
     }, 20000);
 
     it('wires an end point onto an open period via 1281', async () => {
@@ -336,7 +262,6 @@ describe('Canonical period write methods — E2E (#726)', () => {
       expect(raw.createdFacts).toBeDefined();
       expect(raw.returnMap).toBeDefined();
       expect(Number(raw.returnMap.periodRef)).toBe(openPeriodUid);
-      createdFactUids.push(...raw.createdFacts);
 
       // End-point fact: periodUid → 1281 → some point entity
       const endFacts = await queryFacts(
@@ -345,7 +270,6 @@ describe('Canonical period write methods — E2E (#726)', () => {
       );
       expect(endFacts).toHaveLength(1);
       const endPointUid = Number(endFacts[0].rh_object_uid);
-      createdEntityUids.push(endPointUid);
 
       // End point classification: → 1225 → 550023 (point-in-time)
       const pointClass = await queryFacts(
@@ -361,7 +285,6 @@ describe('Canonical period write methods — E2E (#726)', () => {
       );
       expect(scaleFacts.length).toBeGreaterThanOrEqual(1);
       expect(scaleFacts[0].rh_object_name).toBe(String(endMs));
-      createdEntityUids.push(Number(scaleFacts[0].rh_object_uid));
     }, 20000);
 
     it('double-close returns guardSkipped with zero new facts', async () => {

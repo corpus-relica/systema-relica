@@ -9,6 +9,8 @@ import { CacheService } from '../../cache/cache.service';
 import { GellishBaseService } from '../../gellish-base/gellish-base.service';
 import { LinearizationService } from '../../linearization/linearization.service';
 import { UIDService } from '../../uid/uid.service';
+import { FactService } from '../../fact/fact.service';
+import { e2ePool, e2eRedis, insertFacts } from '../../../test/e2e/harness';
 
 /**
  * GEL exact-match modifier `=UID` — E2E (#891)
@@ -21,9 +23,7 @@ import { UIDService } from '../../uid/uid.service';
  * `deprecate:` loop deletes data (the #890 reanchorPoint bug) — `=` is the
  * opt-out for write paths.
  *
- * Requires running databases:
- *   - PostgreSQL on localhost:5432 (postgres/password)
- *   - Redis on localhost:6379 (password: redis)
+ * Runs on a per-file clone of the E2E template (`yarn test:e2e`, #1048).
  */
 describe('GEL exact-match modifier =UID — E2E (#891)', () => {
   let pgPool: Pool;
@@ -37,24 +37,11 @@ describe('GEL exact-match modifier =UID — E2E (#891)', () => {
   let occUid: number;
   let periodUid: number;
 
-  const createdFactUids: number[] = [];
-
   const suffix = `gel_exact_e2e_${Date.now()}`;
 
   beforeAll(async () => {
-    pgPool = new Pool({
-      host: 'localhost',
-      port: 5432,
-      user: 'postgres',
-      password: 'password',
-      database: 'postgres',
-    });
-    redis = new Redis({
-      host: 'localhost',
-      port: 6379,
-      password: 'redis',
-      lazyConnect: true,
-    });
+    pgPool = e2ePool();
+    redis = e2eRedis({ lazyConnect: true });
 
     try {
       await pgPool.query('SELECT 1');
@@ -102,23 +89,31 @@ describe('GEL exact-match modifier =UID — E2E (#891)', () => {
         processor,
       );
 
+      const factService = new FactService(
+        graphService,
+        gellishBaseService,
+        cacheService,
+        { deleteEntity: jest.fn() } as any,
+        uidService,
+        { canPlayRoleP: jest.fn().mockResolvedValue(true) } as any,
+        { executeQuery: jest.fn() } as any,
+      );
+
       // Fixture: an occurrence anchored ONLY via a 4872 period fact — the
       // exact live-data shape that made the #890 over-match reachable.
-      [occUid, periodUid] = await uidService.reserveEntityUID(2);
-      const [factUid] = await uidService.reserveFactUID(1);
-      await pgPool.query(
-        `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
-         VALUES ($1, $2, $3, 4872, 'occurrence during period', $4, $5, $6)`,
-        [
-          factUid,
-          occUid,
-          `occ_${suffix}`,
-          periodUid,
-          `period_${suffix}`,
-          collectionUid,
-        ],
-      );
-      createdFactUids.push(factUid);
+      const [fact] = await insertFacts(factService, [
+        {
+          lh_object_uid: 1,
+          lh_object_name: `occ_${suffix}`,
+          rel_type_uid: 4872,
+          rel_type_name: 'occurrence during period',
+          rh_object_uid: 2,
+          rh_object_name: `period_${suffix}`,
+          collection_uid: collectionUid,
+        },
+      ]);
+      occUid = Number(fact.lh_object_uid);
+      periodUid = Number(fact.rh_object_uid);
 
       servicesReady = true;
     } catch (err) {
@@ -129,19 +124,10 @@ describe('GEL exact-match modifier =UID — E2E (#891)', () => {
     }
   }, 30000);
 
+  // No data cleanup: the spec runs on its own clone, dropped after the file.
   afterAll(async () => {
-    if (pgPool && createdFactUids.length > 0) {
-      try {
-        await pgPool.query(
-          `DELETE FROM facts WHERE fact_uid = ANY($1::bigint[])`,
-          [createdFactUids],
-        );
-      } catch {
-        /* ignore */
-      }
-    }
     try {
-      await (graphService as any)?.pool?.end?.();
+      await (graphService as any)?.pgPool?.end?.();
     } catch {
       /* ignore */
     }

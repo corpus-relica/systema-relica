@@ -3,15 +3,15 @@ import {
   METHOD_KIND_UID,
   INSTANCE_METHOD_WIRING_REL_UID,
 } from '../method-definition.constants';
+import { e2ePool } from '../../../test/e2e/harness';
 
 /**
  * E2E verification that method definitions are populated in the knowledge graph.
  *
  * Resolves the "Relica method definition" kind UID dynamically from the graph.
  *
- * Requires:
- *   - PostgreSQL on localhost:5432 (postgres/password)
- *   - Methods seeded in graph
+ * Runs on a per-file clone of the E2E template (`yarn test:e2e`, #1048);
+ * requires methods seeded in the graph the template was built from.
  */
 describe('Seed method definitions — E2E verification', () => {
   let pgPool: Pool;
@@ -19,13 +19,7 @@ describe('Seed method definitions — E2E verification', () => {
   let methodDefKindUid: number;
 
   beforeAll(async () => {
-    pgPool = new Pool({
-      host: 'localhost',
-      port: 5432,
-      user: 'postgres',
-      password: 'password',
-      database: 'postgres',
-    });
+    pgPool = e2ePool();
 
     try {
       await pgPool.query('SELECT 1');

@@ -18,6 +18,11 @@ import { ConceptService } from '../../../concept/concept.service';
 import { TypeDetectorService } from '../../resolution/type-detector';
 import { ResolvedResult } from '../../resolution/resolution.types';
 import type { ParamDef, MethodReturnEntry } from '@relica/websocket-contracts';
+import {
+  e2ePool,
+  e2eRedis,
+  mintIndividual,
+} from '../../../../test/e2e/harness';
 
 /**
  * Intended-deadline methods — E2E (#1015)
@@ -53,9 +58,11 @@ import type { ParamDef, MethodReturnEntry } from '@relica/websocket-contracts';
  * update-if-different guard (#859 envelope pattern) and are intentionally
  * LEFT IN THE DB: running this suite IS the deploy/reconcile path.
  *
- * Requires running databases:
- *   - PostgreSQL on localhost:5432 (postgres/password)
- *   - Redis on localhost:6379 (password: redis)
+ * Runs on a per-file clone of the E2E template (`yarn test:e2e`, #1048).
+ *
+ * Since #1048 this spec runs on a throwaway clone of the database: the
+ * definitions it upserts are tested here but no longer reach the dev graph
+ * by running it. Deploying them is #1056.
  */
 
 const STATE_KIND_UID = 790123; // mount kind (state) — occurrence ⊂ state
@@ -208,15 +215,13 @@ describe('Intended-deadline methods — E2E (#1015)', () => {
   let taskUid: number; // classified under 193437 activity (occurrence lineage)
   let stateEntityUid: number; // classified under 790123 state directly
 
-  const createdEntityUids: number[] = [];
-  const createdFactUids: number[] = [];
 
   const suffix = `dl1015_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   const uniqueName = (prefix: string) => `${prefix}_${suffix}`;
 
-  // Per-run ms offset keeps interned points DISJOINT from any live data so
-  // cleanup can never delete a point shared with real deadlines (city-spec
-  // pattern). All values keep dueMs > fromMs unless a test inverts on purpose.
+  // Per-run ms offset keeps interned points DISJOINT from any live data
+  // (city-spec pattern). All values keep dueMs > fromMs unless a test inverts
+  // on purpose.
   const MS_OFFSET = (Date.now() % 100000) * 1000;
   const FROM1 = Date.UTC(2026, 8, 1, 9, 0, 0) + MS_OFFSET;
   const DUE1 = Date.UTC(2026, 8, 5, 17, 0, 0) + MS_OFFSET;
@@ -241,17 +246,13 @@ describe('Intended-deadline methods — E2E (#1015)', () => {
     kindName: string,
     name: string,
   ): Promise<number> => {
-    const entityUid = (await uidService.reserveEntityUID(1))[0];
-    const factUid = (await uidService.reserveFactUID(1))[0];
-    await pgPool.query(
-      `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
-       VALUES ($1, $2, $3, 1225, 'is classified as a', $4, $5, $6)`,
-      [factUid, entityUid, name, kindUid, kindName, collectionUid],
-    );
-    await redis.sadd(`rlc:entity:${entityUid}:facts`, String(factUid));
-    createdFactUids.push(factUid);
-    createdEntityUids.push(entityUid);
-    return entityUid;
+    const { uid } = await mintIndividual(factService, {
+      name,
+      kindUid,
+      kindName,
+      collectionUid,
+    });
+    return uid;
   };
 
   /** Author-or-update on 790123 (update-if-different, #859 envelope pattern). */
@@ -293,10 +294,7 @@ describe('Intended-deadline methods — E2E (#1015)', () => {
       [collectionUid],
       collectionUid,
     );
-    const raw = unwrap(result);
-    if (raw?.createdFacts?.length)
-      createdFactUids.push(...raw.createdFacts.map(Number));
-    return raw;
+    return unwrap(result);
   };
 
   /** The active 4871 rows of an entity (exact rel match at the SQL level). */
@@ -304,19 +302,8 @@ describe('Intended-deadline methods — E2E (#1015)', () => {
     queryFacts('lh_object_uid = $1 AND rel_type_uid = $2', [uid, DEADLINE_REL]);
 
   beforeAll(async () => {
-    pgPool = new Pool({
-      host: 'localhost',
-      port: 5432,
-      user: 'postgres',
-      password: 'password',
-      database: 'postgres',
-    });
-    redis = new Redis({
-      host: 'localhost',
-      port: 6379,
-      password: 'redis',
-      lazyConnect: true,
-    });
+    pgPool = e2ePool();
+    redis = e2eRedis({ lazyConnect: true });
 
     try {
       await pgPool.query('SELECT 1');
@@ -495,39 +482,9 @@ describe('Intended-deadline methods — E2E (#1015)', () => {
     }
   }, 120000);
 
+  // No data cleanup: the spec runs on its own clone, dropped after the file.
   afterAll(async () => {
-    if (pgPool) {
-      if (createdFactUids.length > 0) {
-        try {
-          await pgPool.query(
-            `DELETE FROM facts WHERE fact_uid = ANY($1::bigint[])`,
-            [createdFactUids],
-          );
-        } catch {
-          /* ignore */
-        }
-      }
-      for (const uid of createdEntityUids) {
-        try {
-          await pgPool.query(
-            `DELETE FROM facts WHERE lh_object_uid = $1 OR rh_object_uid = $1`,
-            [uid],
-          );
-        } catch {
-          /* ignore */
-        }
-        if (redis) {
-          try {
-            await redis.del(`rlc:entity:${uid}:subtypes`);
-            await redis.del(`rlc:entity:${uid}:lineage`);
-            await redis.del(`rlc:entity:${uid}:facts`);
-          } catch {
-            /* ignore */
-          }
-        }
-      }
-      await pgPool.end();
-    }
+    if (pgPool) await pgPool.end();
     if (redis) redis.disconnect();
   });
 
@@ -606,7 +563,6 @@ describe('Intended-deadline methods — E2E (#1015)', () => {
       duePoint1 = Number(r.returnMap?.duePoint);
       expect(period1).toBeGreaterThan(0);
       expect(duePoint1).toBeGreaterThan(0);
-      createdEntityUids.push(period1, duePoint1);
 
       // exactly one 4871 fact, pointing at the returned period
       const anchors = await deadlineFactsOf(taskUid);
@@ -628,7 +584,6 @@ describe('Intended-deadline methods — E2E (#1015)', () => {
       );
       expect(begin.length).toBe(1);
       beginPoint1 = Number(begin[0].rh_object_uid);
-      createdEntityUids.push(beginPoint1);
       const end = await queryFacts('lh_object_uid = $1 AND rel_type_uid = $2', [
         period1,
         PERIOD_END_REL,
@@ -675,7 +630,6 @@ describe('Intended-deadline methods — E2E (#1015)', () => {
       expect(period2).toBeGreaterThan(0);
       expect(period2).not.toBe(period1);
       expect(duePoint2).not.toBe(duePoint1);
-      createdEntityUids.push(period2, duePoint2);
 
       // exactly one ACTIVE 4871 fact; the old one is gone (hard delete today —
       // the #860 bitemporality knob lives in `deprecate:` itself)
@@ -744,7 +698,6 @@ describe('Intended-deadline methods — E2E (#1015)', () => {
         r.returnMap?.period ?? Object.values(r.returnMap ?? {})[0],
       );
       expect(occPeriod).toBeGreaterThan(0);
-      createdEntityUids.push(occPeriod);
 
       const deadlineAnchors = await deadlineFactsOf(taskUid);
       expect(deadlineAnchors.length).toBe(1);
@@ -787,7 +740,6 @@ describe('Intended-deadline methods — E2E (#1015)', () => {
         s.returnMap?.point ?? Object.values(s.returnMap ?? {})[0],
       );
       expect(pointUid).toBeGreaterThan(0);
-      createdEntityUids.push(pointUid);
 
       const deadlineAnchors = await deadlineFactsOf(taskUid);
       const deadlinePeriod = Number(deadlineAnchors[0].rh_object_uid);
@@ -821,7 +773,6 @@ describe('Intended-deadline methods — E2E (#1015)', () => {
       const period = Number(r.returnMap?.period);
       const duePoint = Number(r.returnMap?.duePoint);
       expect(period).toBeGreaterThan(0);
-      createdEntityUids.push(period, duePoint);
 
       const g = await invokeOn(stateEntityUid, 'getDeadline');
       expect((g.returnMap?.periods ?? []).map(Number)).toEqual([period]);

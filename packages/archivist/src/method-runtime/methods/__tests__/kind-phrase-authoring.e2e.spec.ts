@@ -17,6 +17,7 @@ import { UIDService } from '../../../uid/uid.service';
 import { ConceptService } from '../../../concept/concept.service';
 import { TypeDetectorService } from '../../resolution/type-detector';
 import { ResolvedResult } from '../../resolution/resolution.types';
+import { e2ePool, e2eRedis, mintKind } from '../../../../test/e2e/harness';
 
 /**
  * Kind phrase-authoring — E2E (#872, 5th T2 child of #852)
@@ -46,9 +47,11 @@ import { ResolvedResult } from '../../resolution/resolution.types';
  *
  * Methods are LEFT DEFINED afterwards (the definitions are the deliverable).
  *
- * Requires running databases:
- *   - PostgreSQL on localhost:5432 (postgres/password)
- *   - Redis on localhost:6379 (password: redis)
+ * Runs on a per-file clone of the E2E template (`yarn test:e2e`, #1048).
+ *
+ * Since #1048 this spec runs on a throwaway clone of the database: the
+ * definitions it upserts are tested here but no longer reach the dev graph
+ * by running it. Deploying them is #1056.
  */
 describe('Kind phrase-authoring — E2E (#872)', () => {
   let pgPool: Pool;
@@ -77,9 +80,6 @@ describe('Kind phrase-authoring — E2E (#872)', () => {
   let poP: number;
   let poPName: string;
 
-  const createdEntityUids: number[] = [];
-  const createdFactUids: number[] = [];
-
   const suffix = `kpa_e2e_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   const uniqueName = (prefix: string) => `${prefix}_${suffix}`;
 
@@ -88,17 +88,13 @@ describe('Kind phrase-authoring — E2E (#872)', () => {
     supertypeName: string,
     name: string,
   ): Promise<number> => {
-    const kindUid = (await uidService.reserveEntityUID(1))[0];
-    const factUid = (await uidService.reserveFactUID(1))[0];
-    await pgPool.query(
-      `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
-       VALUES ($1, $2, $3, 1146, 'is a specialization of', $4, $5, $6)`,
-      [factUid, kindUid, name, supertypeUid, supertypeName, collectionUid],
-    );
-    await redis.sadd(`rlc:entity:${kindUid}:facts`, String(factUid));
-    createdFactUids.push(factUid);
-    createdEntityUids.push(kindUid);
-    return kindUid;
+    const { uid } = await mintKind(factService, {
+      name,
+      parentUid: supertypeUid,
+      parentName: supertypeName,
+      collectionUid,
+    });
+    return uid;
   };
 
   // Duplicate-guarded (#892): the fact's identity is the phrase in
@@ -129,19 +125,8 @@ describe('Kind phrase-authoring — E2E (#872)', () => {
   ];
 
   beforeAll(async () => {
-    pgPool = new Pool({
-      host: 'localhost',
-      port: 5432,
-      user: 'postgres',
-      password: 'password',
-      database: 'postgres',
-    });
-    redis = new Redis({
-      host: 'localhost',
-      port: 6379,
-      password: 'redis',
-      lazyConnect: true,
-    });
+    pgPool = e2ePool();
+    redis = e2eRedis({ lazyConnect: true });
 
     try {
       await pgPool.query('SELECT 1');
@@ -289,16 +274,6 @@ describe('Kind phrase-authoring — E2E (#872)', () => {
       poPName = uniqueName('poP');
       poP = await createKind(PHYSICAL_OBJECT_UID, 'physical object', poPName);
 
-      // Warm lineage caches (dispatch walks)
-      const poLineage = await cacheService.lineageOf(PHYSICAL_OBJECT_UID);
-      const relLineage = await cacheService.lineageOf(RELATION_ROOT_UID);
-      if (poLineage.length === 0 || relLineage.length === 0) {
-        console.warn('Skipping E2E: base lineage caches not populated.');
-        return;
-      }
-      await cacheService.addToEntityLineageCache(relR, [relR, ...relLineage]);
-      await cacheService.addToEntityLineageCache(poP, [poP, ...poLineage]);
-
       servicesReady = true;
     } catch (err) {
       console.warn(
@@ -308,41 +283,8 @@ describe('Kind phrase-authoring — E2E (#872)', () => {
     }
   }, 30000);
 
+  // No data cleanup: the spec runs on its own clone, dropped after the file.
   afterAll(async () => {
-    if (pgPool && createdEntityUids.length > 0) {
-      // Self-referential 1981/1986 facts live on the fixture kinds, so the
-      // entity-based sweep also removes the phrases written by the methods.
-      for (const uid of createdEntityUids) {
-        try {
-          await pgPool.query(
-            `DELETE FROM facts WHERE lh_object_uid = $1 OR rh_object_uid = $1`,
-            [uid],
-          );
-        } catch {
-          /* ignore */
-        }
-      }
-      if (redis) {
-        for (const uid of createdEntityUids) {
-          try {
-            await redis.del(`rlc:entity:${uid}:subtypes`);
-            await redis.del(`rlc:entity:${uid}:lineage`);
-            await redis.del(`rlc:entity:${uid}:facts`);
-          } catch {
-            /* ignore */
-          }
-        }
-      }
-    }
-    if (pgPool && createdFactUids.length > 0) {
-      try {
-        await pgPool.query(`DELETE FROM facts WHERE fact_uid = ANY($1::bigint[])`, [
-          createdFactUids,
-        ]);
-      } catch {
-        /* ignore */
-      }
-    }
     if (graphService) {
       try {
         await graphService.onModuleDestroy?.();
@@ -379,9 +321,7 @@ describe('Kind phrase-authoring — E2E (#872)', () => {
       null,
       collectionUid,
     );
-    const raw = resolved.raw ?? resolved;
-    for (const fu of raw?.createdFacts ?? []) createdFactUids.push(Number(fu));
-    return raw;
+    return resolved.raw ?? resolved;
   };
 
   const fetchFact = async (factUid: number) => {

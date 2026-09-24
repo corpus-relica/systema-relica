@@ -16,6 +16,7 @@ import { UIDService } from '../../../uid/uid.service';
 import { ConceptService } from '../../../concept/concept.service';
 import { TypeDetectorService } from '../../resolution/type-detector';
 import { ResolvedResult } from '../../resolution/resolution.types';
+import { e2ePool, e2eRedis, mintKind } from '../../../../test/e2e/harness';
 
 /**
  * End-to-end tests for the Vantage-API anchor wrapper methods (#737):
@@ -26,9 +27,7 @@ import { ResolvedResult } from '../../resolution/resolution.types';
  *
  * Each wrapper is a thin delegation — produces identical facts to its target.
  *
- * Requires running databases:
- *   - PostgreSQL on localhost:5432 (postgres/password)
- *   - Redis on localhost:6379 (password: redis)
+ * Runs on a per-file clone of the E2E template (`yarn test:e2e`, #1048).
  */
 describe('Anchor wrapper methods — E2E (#737)', () => {
   let pgPool: Pool;
@@ -53,9 +52,6 @@ describe('Anchor wrapper methods — E2E (#737)', () => {
   let occurrenceKindUid: number;
   let occurrenceKindClassFactUid: number;
   let occurrenceKindName: string;
-
-  const createdEntityUids: number[] = [];
-  const createdFactUids: number[] = [];
 
   const uniqueName = (prefix: string) =>
     `${prefix}_anchor_e2e_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -84,30 +80,13 @@ describe('Anchor wrapper methods — E2E (#737)', () => {
       [collectionUid],
     );
     const raw = unwrap(res);
-    const uid = Number(raw.returnMap?.newEntity);
-    createdEntityUids.push(uid);
-    createdFactUids.push(...raw.createdFacts);
-
-    const classRow = await findClassificationFactByEntity(uid);
-    await redis.sadd(`rlc:entity:${uid}:facts`, String(classRow.fact_uid));
-    return uid;
+    return Number(raw.returnMap?.newEntity);
   };
 
   beforeAll(async () => {
-    pgPool = new Pool({
-      host: 'localhost',
-      port: 5432,
-      user: 'postgres',
-      password: 'password',
-      database: 'postgres',
-    });
+    pgPool = e2ePool();
 
-    redis = new Redis({
-      host: 'localhost',
-      port: 6379,
-      password: 'redis',
-      lazyConnect: true,
-    });
+    redis = e2eRedis({ lazyConnect: true });
 
     try {
       await pgPool.query('SELECT 1');
@@ -185,36 +164,14 @@ describe('Anchor wrapper methods — E2E (#737)', () => {
       );
 
       occurrenceKindName = uniqueName('TestAnchorKind');
-      occurrenceKindUid = (await uidService.reserveEntityUID(1))[0];
-      occurrenceKindClassFactUid = (await uidService.reserveFactUID(1))[0];
-
-      await pgPool.query(
-        `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
-         VALUES ($1, $2, $3, 1146, 'is a specialization of', $4, 'occurrence', $5)`,
-        [
-          occurrenceKindClassFactUid,
-          occurrenceKindUid,
-          occurrenceKindName,
-          OCCURRENCE_UID,
+      // FactService maintains the kind's lineage cache.
+      ({ uid: occurrenceKindUid, factUid: occurrenceKindClassFactUid } =
+        await mintKind(factService, {
+          name: occurrenceKindName,
+          parentUid: OCCURRENCE_UID,
+          parentName: 'occurrence',
           collectionUid,
-        ],
-      );
-      await redis.sadd(
-        `rlc:entity:${occurrenceKindUid}:facts`,
-        String(occurrenceKindClassFactUid),
-      );
-      createdFactUids.push(occurrenceKindClassFactUid);
-      createdEntityUids.push(occurrenceKindUid);
-
-      const occurrenceLineage = await cacheService.lineageOf(OCCURRENCE_UID);
-      if (occurrenceLineage.length === 0) {
-        console.warn('Skipping E2E: OCCURRENCE lineage not in Redis cache.');
-        return;
-      }
-      await cacheService.addToEntityLineageCache(occurrenceKindUid, [
-        occurrenceKindUid,
-        ...occurrenceLineage,
-      ]);
+        }));
 
       servicesReady = true;
     } catch (err) {
@@ -222,36 +179,10 @@ describe('Anchor wrapper methods — E2E (#737)', () => {
     }
   }, 15000);
 
+  // No data cleanup: the spec runs on its own clone, dropped after the file.
   afterAll(async () => {
-    if (pgPool) {
-      if (createdFactUids.length > 0) {
-        try {
-          await pgPool.query(
-            `DELETE FROM facts WHERE fact_uid = ANY($1::bigint[])`,
-            [createdFactUids],
-          );
-        } catch { /* ignore */ }
-      }
-      if (createdEntityUids.length > 0) {
-        for (const uid of createdEntityUids) {
-          try {
-            await pgPool.query(
-              `DELETE FROM facts WHERE lh_object_uid = $1 OR rh_object_uid = $1`,
-              [uid],
-            );
-          } catch { /* ignore */ }
-          if (redis) {
-            try {
-              await redis.del(`rlc:entity:${uid}:subtypes`);
-              await redis.del(`rlc:entity:${uid}:lineage`);
-              await redis.del(`rlc:entity:${uid}:facts`);
-            } catch { /* ignore */ }
-          }
-        }
-      }
-    }
     if (graphService) {
-      try { await (graphService as any)?.pool?.end?.(); } catch { /* ignore */ }
+      try { await (graphService as any)?.pgPool?.end?.(); } catch { /* ignore */ }
     }
     if (redis) {
       try { redis.disconnect(); } catch { /* ignore */ }
@@ -277,7 +208,6 @@ describe('Anchor wrapper methods — E2E (#737)', () => {
       const raw = unwrap(res);
 
       expect(raw.createdFacts).toHaveLength(4);
-      createdFactUids.push(...raw.createdFacts);
 
       // 4800 fact: occurrence → point
       const locRows = await queryFacts(
@@ -286,7 +216,6 @@ describe('Anchor wrapper methods — E2E (#737)', () => {
       );
       expect(locRows).toHaveLength(1);
       const pointUid = Number(locRows[0].rh_object_uid);
-      createdEntityUids.push(pointUid);
 
       // Point classified as point-in-time (550023)
       const pointClass = await findClassificationFactByEntity(pointUid);
@@ -319,7 +248,6 @@ describe('Anchor wrapper methods — E2E (#737)', () => {
       const raw = unwrap(res);
 
       expect(raw.createdFacts).toHaveLength(10);
-      createdFactUids.push(...raw.createdFacts);
 
       // 4872 fact: occurrence → period
       const duringRows = await queryFacts(
@@ -328,7 +256,6 @@ describe('Anchor wrapper methods — E2E (#737)', () => {
       );
       expect(duringRows).toHaveLength(1);
       const periodUid = Number(duringRows[0].rh_object_uid);
-      createdEntityUids.push(periodUid);
 
       // Period classified as period-in-time (2064)
       const periodClass = await findClassificationFactByEntity(periodUid);
@@ -341,7 +268,6 @@ describe('Anchor wrapper methods — E2E (#737)', () => {
       );
       expect(beginRows).toHaveLength(1);
       const beginPointUid = Number(beginRows[0].rh_object_uid);
-      createdEntityUids.push(beginPointUid);
 
       const endRows = await queryFacts(
         'lh_object_uid = $1 AND rel_type_uid = 1281',
@@ -350,7 +276,6 @@ describe('Anchor wrapper methods — E2E (#737)', () => {
       expect(endRows).toHaveLength(1);
       const endPointUid = Number(endRows[0].rh_object_uid);
       expect(endPointUid).not.toBe(beginPointUid);
-      createdEntityUids.push(endPointUid);
     }, 30000);
   });
 
@@ -370,7 +295,6 @@ describe('Anchor wrapper methods — E2E (#737)', () => {
       const raw = unwrap(res);
 
       expect(raw.createdFacts.length).toBeGreaterThanOrEqual(5);
-      createdFactUids.push(...raw.createdFacts);
 
       // 4872 fact exists
       const duringRows = await queryFacts(
@@ -379,7 +303,6 @@ describe('Anchor wrapper methods — E2E (#737)', () => {
       );
       expect(duringRows).toHaveLength(1);
       const periodUid = Number(duringRows[0].rh_object_uid);
-      createdEntityUids.push(periodUid);
 
       // Period has begin (1384) but no end (1281)
       const beginRows = await queryFacts(
@@ -387,7 +310,6 @@ describe('Anchor wrapper methods — E2E (#737)', () => {
         [periodUid],
       );
       expect(beginRows).toHaveLength(1);
-      createdEntityUids.push(Number(beginRows[0].rh_object_uid));
 
       const endRows = await queryFacts(
         'lh_object_uid = $1 AND rel_type_uid = 1281',
@@ -405,31 +327,18 @@ describe('Anchor wrapper methods — E2E (#737)', () => {
 
       // First open a period via anchorBegin
       const beginMs = Date.now();
-      const beginRes: any = await runtime.invoke(
+      await runtime.invoke(
         occUid,
         'anchorBegin',
         { atMs: beginMs },
         [collectionUid],
       );
-      const beginRaw = unwrap(beginRes);
-      createdFactUids.push(...beginRaw.createdFacts);
 
-      // Seed the period + related facts into Redis so setOccurrenceEnd can query
       const duringRows = await queryFacts(
         'lh_object_uid = $1 AND rel_type_uid = 4872',
         [occUid],
       );
       const periodUid = Number(duringRows[0].rh_object_uid);
-      createdEntityUids.push(periodUid);
-
-      // Seed all facts for the occurrence into Redis
-      const allOccFacts = await queryFacts(
-        'lh_object_uid = $1 OR rh_object_uid = $1',
-        [occUid],
-      );
-      for (const f of allOccFacts) {
-        await redis.sadd(`rlc:entity:${occUid}:facts`, String(f.fact_uid));
-      }
 
       // Now close via anchorEnd
       const endMs = beginMs + 3600_000;
@@ -442,7 +351,6 @@ describe('Anchor wrapper methods — E2E (#737)', () => {
       const endRaw = unwrap(endRes);
 
       expect(endRaw.createdFacts.length).toBeGreaterThanOrEqual(1);
-      createdFactUids.push(...endRaw.createdFacts);
 
       // Period now has both 1384 and 1281
       const endRows = await queryFacts(
@@ -450,8 +358,6 @@ describe('Anchor wrapper methods — E2E (#737)', () => {
         [periodUid],
       );
       expect(endRows).toHaveLength(1);
-      const endPointUid = Number(endRows[0].rh_object_uid);
-      createdEntityUids.push(endPointUid);
     }, 30000);
 
     it('guard-skips when occurrence has no open period', async () => {

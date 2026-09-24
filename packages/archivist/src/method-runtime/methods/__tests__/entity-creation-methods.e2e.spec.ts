@@ -13,6 +13,7 @@ import { CacheService } from '../../../cache/cache.service';
 import { GellishBaseService } from '../../../gellish-base/gellish-base.service';
 import { LinearizationService } from '../../../linearization/linearization.service';
 import { UIDService } from '../../../uid/uid.service';
+import { e2ePool, e2eRedis } from '../../../../test/e2e/harness';
 
 /**
  * End-to-end tests for createKind and create methods.
@@ -20,9 +21,7 @@ import { UIDService } from '../../../uid/uid.service';
  * Manually constructs the real FactService → PostgreSQL → CacheService → Redis
  * pipeline. Services not needed by submitBinaryFacts are stubbed.
  *
- * Requires running databases:
- *   - PostgreSQL on localhost:5432 (postgres/password)
- *   - Redis on localhost:6379 (password: redis)
+ * Runs on a per-file clone of the E2E template (`yarn test:e2e`, #1048).
  */
 describe('Entity creation methods — E2E', () => {
   let interpreter: MethodInterpreterService;
@@ -38,9 +37,6 @@ describe('Entity creation methods — E2E', () => {
   const PHYSICAL_OBJECT_UID = 730044;
   let instanceUid: number;
   let collectionUid: number;
-
-  const createdEntityUids: number[] = [];
-  const createdFactUids: number[] = [];
 
   const uniqueName = (prefix: string) =>
     `${prefix}_e2e_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -65,20 +61,9 @@ describe('Entity creation methods — E2E', () => {
   });
 
   beforeAll(async () => {
-    pgPool = new Pool({
-      host: 'localhost',
-      port: 5432,
-      user: 'postgres',
-      password: 'password',
-      database: 'postgres',
-    });
+    pgPool = e2ePool();
 
-    redis = new Redis({
-      host: 'localhost',
-      port: 6379,
-      password: 'redis',
-      lazyConnect: true,
-    });
+    redis = e2eRedis({ lazyConnect: true });
 
     try {
       await pgPool.query('SELECT 1');
@@ -153,37 +138,11 @@ describe('Entity creation methods — E2E', () => {
     }
   }, 15000);
 
+  // No data cleanup: the spec runs on its own clone, dropped after the file.
   afterAll(async () => {
-    if (pgPool && createdFactUids.length > 0) {
-      try {
-        await pgPool.query(
-          `DELETE FROM facts WHERE fact_uid = ANY($1::bigint[])`,
-          [createdFactUids],
-        );
-      } catch { /* ignore */ }
-    }
-    if (pgPool && createdEntityUids.length > 0) {
-      for (const uid of createdEntityUids) {
-        try {
-          await pgPool.query(
-            `DELETE FROM facts WHERE lh_object_uid = $1 OR rh_object_uid = $1`,
-            [uid],
-          );
-        } catch { /* ignore */ }
-      }
-      if (redis) {
-        for (const uid of createdEntityUids) {
-          try {
-            await redis.del(`rlc:entity:${uid}:subtypes`);
-            await redis.del(`rlc:entity:${uid}:lineage`);
-            await redis.del(`rlc:entity:${uid}:facts`);
-          } catch { /* ignore */ }
-        }
-      }
-    }
     // Close the GraphServicePg pool (separate from pgPool)
     if (graphService) {
-      try { await (graphService as any)?.pool?.end?.(); } catch { /* ignore */ }
+      try { await (graphService as any)?.pgPool?.end?.(); } catch { /* ignore */ }
     }
     if (redis) {
       try { redis.disconnect(); } catch { /* ignore */ }
@@ -225,7 +184,6 @@ describe('Entity creation methods — E2E', () => {
       expect(result.createdFacts!.length).toBe(1);
 
       const factUid = result.createdFacts![0];
-      createdFactUids.push(factUid);
 
       const facts = await queryFacts('fact_uid = $1', [factUid]);
       expect(facts).toHaveLength(1);
@@ -234,8 +192,6 @@ describe('Entity creation methods — E2E', () => {
       expect(Number(fact.rel_type_uid)).toBe(1146);
       expect(fact.lh_object_name).toBe(kindName);
       expect(Number(fact.rh_object_uid)).toBe(PHYSICAL_OBJECT_UID);
-
-      createdEntityUids.push(Number(fact.lh_object_uid));
     });
 
     it('should persist partial_definition and full_definition in PostgreSQL', async () => {
@@ -251,14 +207,11 @@ describe('Entity creation methods — E2E', () => {
 
       const result = await interpreter.execute(createKindDef.definition, ctx);
       const factUid = result.createdFacts![0];
-      createdFactUids.push(factUid);
 
       const facts = await queryFacts('fact_uid = $1', [factUid]);
       expect(facts).toHaveLength(1);
       expect(facts[0].partial_definition).toBe(description);
       expect(facts[0].full_definition).toBe(description);
-
-      createdEntityUids.push(Number(facts[0].lh_object_uid));
     });
 
     it('should update the Redis descendants cache for the supertype', async () => {
@@ -272,11 +225,9 @@ describe('Entity creation methods — E2E', () => {
 
       const result = await interpreter.execute(createKindDef.definition, ctx);
       const factUid = result.createdFacts![0];
-      createdFactUids.push(factUid);
 
       const facts = await queryFacts('fact_uid = $1', [factUid]);
       const newEntityUid = Number(facts[0].lh_object_uid);
-      createdEntityUids.push(newEntityUid);
 
       const descendants = await redis.smembers(
         `rlc:entity:${PHYSICAL_OBJECT_UID}:subtypes`,
@@ -318,7 +269,6 @@ describe('Entity creation methods — E2E', () => {
       expect(result.createdFacts!.length).toBe(1);
 
       const factUid = result.createdFacts![0];
-      createdFactUids.push(factUid);
 
       const facts = await queryFacts('fact_uid = $1', [factUid]);
       expect(facts).toHaveLength(1);
@@ -332,8 +282,6 @@ describe('Entity creation methods — E2E', () => {
       // carry no content (the insert path stores '' for unset text columns)
       expect(fact.partial_definition || null).toBeNull();
       expect(fact.full_definition || null).toBeNull();
-
-      createdEntityUids.push(Number(fact.lh_object_uid));
     });
 
     it('should persist partial_definition and full_definition when description is provided', async () => {
@@ -349,15 +297,12 @@ describe('Entity creation methods — E2E', () => {
 
       const result = await interpreter.execute(createDef.definition, ctx);
       const factUid = result.createdFacts![0];
-      createdFactUids.push(factUid);
 
       const facts = await queryFacts('fact_uid = $1', [factUid]);
       expect(facts).toHaveLength(1);
       expect(Number(facts[0].rel_type_uid)).toBe(1225);
       expect(facts[0].partial_definition).toBe(description);
       expect(facts[0].full_definition).toBe(description);
-
-      createdEntityUids.push(Number(facts[0].lh_object_uid));
     });
   });
 });

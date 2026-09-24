@@ -16,6 +16,12 @@ import { UIDService } from '../../../uid/uid.service';
 import { ConceptService } from '../../../concept/concept.service';
 import { TypeDetectorService } from '../../resolution/type-detector';
 import { ResolvedResult } from '../../resolution/resolution.types';
+import {
+  e2ePool,
+  e2eRedis,
+  mintIndividual,
+  mintKind,
+} from '../../../../test/e2e/harness';
 
 /**
  * End-to-end tests for dual-perspective involvement methods (#691):
@@ -31,9 +37,7 @@ import { ResolvedResult } from '../../resolution/resolution.types';
  *   3. Multiple involvement subtypes coexist on the same occurrence.
  *   4. Participant wrappers delegate correctly via invoke:.
  *
- * Requires running databases:
- *   - PostgreSQL on localhost:5432 (postgres/password)
- *   - Redis on localhost:6379 (password: redis)
+ * Runs on a per-file clone of the E2E template (`yarn test:e2e`, #1048).
  */
 describe('Dual-perspective involvement methods — E2E (#691)', () => {
   let pgPool: Pool;
@@ -60,9 +64,6 @@ describe('Dual-perspective involvement methods — E2E (#691)', () => {
   let occurrenceKindUid: number;
   let poKindUid: number;
 
-  const createdEntityUids: number[] = [];
-  const createdFactUids: number[] = [];
-
   const uniqueName = (prefix: string) =>
     `${prefix}_inv_e2e_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 
@@ -75,43 +76,26 @@ describe('Dual-perspective involvement methods — E2E (#691)', () => {
 
   /**
    * Seed a synthetic individual entity classified under a given kind.
-   * Returns the new entity UID; the 1225 classification fact is tracked for cleanup.
+   * Returns the new entity UID.
    */
   const createIndividual = async (
     kindUid: number,
     kindName: string,
     name: string,
   ): Promise<number> => {
-    const entityUid = (await uidService.reserveEntityUID(1))[0];
-    const factUid = (await uidService.reserveFactUID(1))[0];
-
-    await pgPool.query(
-      `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
-       VALUES ($1, $2, $3, 1225, 'is classified as a', $4, $5, $6)`,
-      [factUid, entityUid, name, kindUid, kindName, collectionUid],
-    );
-    await redis.sadd(`rlc:entity:${entityUid}:facts`, String(factUid));
-
-    createdFactUids.push(factUid);
-    createdEntityUids.push(entityUid);
-    return entityUid;
+    const { uid } = await mintIndividual(factService, {
+      name,
+      kindUid,
+      kindName,
+      collectionUid,
+    });
+    return uid;
   };
 
   beforeAll(async () => {
-    pgPool = new Pool({
-      host: 'localhost',
-      port: 5432,
-      user: 'postgres',
-      password: 'password',
-      database: 'postgres',
-    });
+    pgPool = e2ePool();
 
-    redis = new Redis({
-      host: 'localhost',
-      port: 6379,
-      password: 'redis',
-      lazyConnect: true,
-    });
+    redis = e2eRedis({ lazyConnect: true });
 
     try {
       await pgPool.query('SELECT 1');
@@ -188,47 +172,20 @@ describe('Dual-perspective involvement methods — E2E (#691)', () => {
         typeDetector,
       );
 
-      // Provision a synthetic occurrence kind specialization
-      const occKindName = uniqueName('TestOccurrenceKind');
-      occurrenceKindUid = (await uidService.reserveEntityUID(1))[0];
-      const occKindFactUid = (await uidService.reserveFactUID(1))[0];
-      await pgPool.query(
-        `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
-         VALUES ($1, $2, $3, 1146, 'is a specialization of', $4, 'occurrence', $5)`,
-        [occKindFactUid, occurrenceKindUid, occKindName, OCCURRENCE_UID, collectionUid],
-      );
-      await redis.sadd(`rlc:entity:${occurrenceKindUid}:facts`, String(occKindFactUid));
-      createdFactUids.push(occKindFactUid);
-      createdEntityUids.push(occurrenceKindUid);
-
-      // Provision a synthetic physical-object kind specialization
-      const poKindName = uniqueName('TestPOKind');
-      poKindUid = (await uidService.reserveEntityUID(1))[0];
-      const poKindFactUid = (await uidService.reserveFactUID(1))[0];
-      await pgPool.query(
-        `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
-         VALUES ($1, $2, $3, 1146, 'is a specialization of', $4, 'physical object', $5)`,
-        [poKindFactUid, poKindUid, poKindName, PHYSICAL_OBJECT_UID, collectionUid],
-      );
-      await redis.sadd(`rlc:entity:${poKindUid}:facts`, String(poKindFactUid));
-      createdFactUids.push(poKindFactUid);
-      createdEntityUids.push(poKindUid);
-
-      // Populate lineage caches so dispatch walks reach the right registrations
-      const occurrenceLineage = await cacheService.lineageOf(OCCURRENCE_UID);
-      const poLineage = await cacheService.lineageOf(PHYSICAL_OBJECT_UID);
-      if (occurrenceLineage.length === 0 || poLineage.length === 0) {
-        console.warn('Skipping E2E: Occurrence or Physical Object lineage not in Redis cache.');
-        return;
-      }
-      await cacheService.addToEntityLineageCache(occurrenceKindUid, [
-        occurrenceKindUid,
-        ...occurrenceLineage,
-      ]);
-      await cacheService.addToEntityLineageCache(poKindUid, [
-        poKindUid,
-        ...poLineage,
-      ]);
+      // Provision synthetic occurrence and physical-object kind
+      // specializations. FactService maintains their lineage caches.
+      ({ uid: occurrenceKindUid } = await mintKind(factService, {
+        name: uniqueName('TestOccurrenceKind'),
+        parentUid: OCCURRENCE_UID,
+        parentName: 'occurrence',
+        collectionUid,
+      }));
+      ({ uid: poKindUid } = await mintKind(factService, {
+        name: uniqueName('TestPOKind'),
+        parentUid: PHYSICAL_OBJECT_UID,
+        parentName: 'physical object',
+        collectionUid,
+      }));
 
       servicesReady = true;
     } catch (err) {
@@ -236,36 +193,10 @@ describe('Dual-perspective involvement methods — E2E (#691)', () => {
     }
   }, 15000);
 
+  // No data cleanup: the spec runs on its own clone, dropped after the file.
   afterAll(async () => {
-    if (pgPool) {
-      if (createdFactUids.length > 0) {
-        try {
-          await pgPool.query(
-            `DELETE FROM facts WHERE fact_uid = ANY($1::bigint[])`,
-            [createdFactUids],
-          );
-        } catch { /* ignore */ }
-      }
-      if (createdEntityUids.length > 0) {
-        for (const uid of createdEntityUids) {
-          try {
-            await pgPool.query(
-              `DELETE FROM facts WHERE lh_object_uid = $1 OR rh_object_uid = $1`,
-              [uid],
-            );
-          } catch { /* ignore */ }
-          if (redis) {
-            try {
-              await redis.del(`rlc:entity:${uid}:subtypes`);
-              await redis.del(`rlc:entity:${uid}:lineage`);
-              await redis.del(`rlc:entity:${uid}:facts`);
-            } catch { /* ignore */ }
-          }
-        }
-      }
-    }
     if (graphService) {
-      try { await (graphService as any)?.pool?.end?.(); } catch { /* ignore */ }
+      try { await (graphService as any)?.pgPool?.end?.(); } catch { /* ignore */ }
     }
     if (redis) {
       try { redis.disconnect(); } catch { /* ignore */ }
@@ -292,7 +223,6 @@ describe('Dual-perspective involvement methods — E2E (#691)', () => {
       const raw = unwrap(result);
 
       expect(raw.createdFacts).toHaveLength(1);
-      createdFactUids.push(...raw.createdFacts);
 
       // Verify the fact is: occUid → 5644 → poUid (regardless of which side invoked)
       const rows = await queryFacts(
@@ -326,7 +256,6 @@ describe('Dual-perspective involvement methods — E2E (#691)', () => {
       const raw = unwrap(result);
 
       expect(raw.createdFacts).toHaveLength(1);
-      createdFactUids.push(...raw.createdFacts);
 
       const rows = await queryFacts(
         'fact_uid = $1',
@@ -365,7 +294,6 @@ describe('Dual-perspective involvement methods — E2E (#691)', () => {
         );
         const raw = unwrap(result);
         expect(raw.createdFacts).toHaveLength(1);
-        createdFactUids.push(...raw.createdFacts);
       }
 
       // All three facts coexist on the same occurrence
@@ -404,7 +332,6 @@ describe('Dual-perspective involvement methods — E2E (#691)', () => {
       const addRaw = unwrap(addResult);
       expect(addRaw.createdFacts).toHaveLength(1);
       const addedFactUid = Number(addRaw.createdFacts[0]);
-      createdFactUids.push(addedFactUid);
 
       // Fact exists before removal
       const before = await queryFacts('fact_uid = $1', [addedFactUid]);
@@ -443,7 +370,6 @@ describe('Dual-perspective involvement methods — E2E (#691)', () => {
       );
       const addRaw = unwrap(addResult);
       const addedFactUid = Number(addRaw.createdFacts[0]);
-      createdFactUids.push(addedFactUid);
 
       // Remove via PO side — different signature (occurrenceUid instead of objectUid)
       const rmResult: any = await runtime.invoke(
@@ -480,7 +406,6 @@ describe('Dual-perspective involvement methods — E2E (#691)', () => {
 
       // Nested invoke facts should be merged into outer createdFacts
       expect(raw.createdFacts).toHaveLength(1);
-      createdFactUids.push(...raw.createdFacts);
 
       const rows = await queryFacts('fact_uid = $1', [raw.createdFacts[0]]);
       expect(rows).toHaveLength(1);
@@ -504,7 +429,6 @@ describe('Dual-perspective involvement methods — E2E (#691)', () => {
         collectionUid,
       );
       const addedFactUid = Number(unwrap(addRes).createdFacts[0]);
-      createdFactUids.push(addedFactUid);
 
       // Remove via the new participantUid-param signature
       const rmRes: any = await runtime.invoke(

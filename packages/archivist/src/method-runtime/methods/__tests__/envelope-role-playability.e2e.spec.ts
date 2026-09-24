@@ -17,6 +17,7 @@ import { UIDService } from '../../../uid/uid.service';
 import { ConceptService } from '../../../concept/concept.service';
 import { TypeDetectorService } from '../../resolution/type-detector';
 import { ResolvedResult } from '../../resolution/resolution.types';
+import { e2ePool, e2eRedis, mintKind } from '../../../../test/e2e/harness';
 
 /**
  * Envelope role kind-authoring — E2E (#850)
@@ -39,9 +40,11 @@ import { ResolvedResult } from '../../resolution/resolution.types';
  * defineMethod does not dedupe) and deliberately LEFT DEFINED afterwards:
  * the live DB is the source of truth for method definitions.
  *
- * Requires running databases:
- *   - PostgreSQL on localhost:5432 (postgres/password)
- *   - Redis on localhost:6379 (password: redis)
+ * Runs on a per-file clone of the E2E template (`yarn test:e2e`, #1048).
+ *
+ * Since #1048 this spec runs on a throwaway clone of the database: the
+ * definitions it upserts are tested here but no longer reach the dev graph
+ * by running it. Deploying them is #1056.
  */
 describe('Envelope role playability methods — E2E (#850)', () => {
   let pgPool: Pool;
@@ -69,9 +72,6 @@ describe('Envelope role playability methods — E2E (#850)', () => {
 
   // Cross-test state
   let playabilityFactUid: number;
-
-  const createdEntityUids: number[] = [];
-  const createdFactUids: number[] = [];
 
   const suffix = `rp_e2e_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   const uniqueName = (prefix: string) => `${prefix}_${suffix}`;
@@ -145,7 +145,7 @@ describe('Envelope role playability methods — E2E (#850)', () => {
   ];
 
   // ---------------------------------------------------------------
-  // Fixture helpers (direct inserts, mirrors cheeseburger-two-pass)
+  // Fixture helpers (through FactService, which maintains the caches)
   // ---------------------------------------------------------------
 
   const createKind = async (
@@ -153,34 +153,19 @@ describe('Envelope role playability methods — E2E (#850)', () => {
     supertypeName: string,
     name: string,
   ): Promise<number> => {
-    const kindUid = (await uidService.reserveEntityUID(1))[0];
-    const factUid = (await uidService.reserveFactUID(1))[0];
-    await pgPool.query(
-      `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
-       VALUES ($1, $2, $3, 1146, 'is a specialization of', $4, $5, $6)`,
-      [factUid, kindUid, name, supertypeUid, supertypeName, collectionUid],
-    );
-    await redis.sadd(`rlc:entity:${kindUid}:facts`, String(factUid));
-    createdFactUids.push(factUid);
-    createdEntityUids.push(kindUid);
-    return kindUid;
+    const { uid } = await mintKind(factService, {
+      name,
+      parentUid: supertypeUid,
+      parentName: supertypeName,
+      collectionUid,
+    });
+    return uid;
   };
 
   beforeAll(async () => {
-    pgPool = new Pool({
-      host: 'localhost',
-      port: 5432,
-      user: 'postgres',
-      password: 'password',
-      database: 'postgres',
-    });
+    pgPool = e2ePool();
 
-    redis = new Redis({
-      host: 'localhost',
-      port: 6379,
-      password: 'redis',
-      lazyConnect: true,
-    });
+    redis = e2eRedis({ lazyConnect: true });
 
     try {
       await pgPool.query('SELECT 1');
@@ -310,65 +295,17 @@ describe('Envelope role playability methods — E2E (#850)', () => {
         uniqueName('greeter'),
       );
 
-      // Warm lineage caches for the dynamically created kinds — method
-      // dispatch walks the supertype chain via the cache.
-      const poLineage = await cacheService.lineageOf(PHYSICAL_OBJECT_UID);
-      const roleLineage = await cacheService.lineageOf(ROLE_ROOT_UID);
-      if (poLineage.length === 0 || roleLineage.length === 0) {
-        console.warn('Skipping E2E: lineage caches not populated.');
-        return;
-      }
-      await cacheService.addToEntityLineageCache(playerKindUid, [playerKindUid, ...poLineage]);
-      await cacheService.addToEntityLineageCache(roleParentUid, [roleParentUid, ...roleLineage]);
-      await cacheService.addToEntityLineageCache(testRoleUid, [
-        testRoleUid,
-        roleParentUid,
-        ...roleLineage,
-      ]);
-
       servicesReady = true;
     } catch (err) {
       console.warn('Skipping E2E: service construction failed.', (err as Error).message);
     }
   }, 30000);
 
+  // No data cleanup: the spec runs on its own clone, dropped after the file.
   afterAll(async () => {
-    // Clean up fixture facts/entities. Method definitions are intentionally
-    // NOT removed — they are the deliverable (live-DB method catalog).
-    if (pgPool && createdFactUids.length > 0) {
-      try {
-        await pgPool.query(`DELETE FROM facts WHERE fact_uid = ANY($1::bigint[])`, [
-          createdFactUids,
-        ]);
-      } catch {
-        /* ignore */
-      }
-    }
-    if (pgPool && createdEntityUids.length > 0) {
-      for (const uid of createdEntityUids) {
-        try {
-          await pgPool.query(`DELETE FROM facts WHERE lh_object_uid = $1 OR rh_object_uid = $1`, [
-            uid,
-          ]);
-        } catch {
-          /* ignore */
-        }
-      }
-      if (redis) {
-        for (const uid of createdEntityUids) {
-          try {
-            await redis.del(`rlc:entity:${uid}:subtypes`);
-            await redis.del(`rlc:entity:${uid}:lineage`);
-            await redis.del(`rlc:entity:${uid}:facts`);
-          } catch {
-            /* ignore */
-          }
-        }
-      }
-    }
     if (graphService) {
       try {
-        await (graphService as any)?.pool?.end?.();
+        await (graphService as any)?.pgPool?.end?.();
       } catch {
         /* ignore */
       }

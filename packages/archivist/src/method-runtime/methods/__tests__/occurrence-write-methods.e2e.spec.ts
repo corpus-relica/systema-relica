@@ -16,6 +16,7 @@ import { UIDService } from '../../../uid/uid.service';
 import { ConceptService } from '../../../concept/concept.service';
 import { TypeDetectorService } from '../../resolution/type-detector';
 import { ResolvedResult } from '../../resolution/resolution.types';
+import { e2ePool, e2eRedis, mintKind } from '../../../../test/e2e/harness';
 
 /**
  * End-to-end tests for the three atomic occurrence write methods (#690):
@@ -32,9 +33,7 @@ import { ResolvedResult } from '../../resolution/resolution.types';
  * the outer method's `createdFacts` array, so `result.createdFacts.length`
  * reflects the full set of facts produced during the invocation (direct + nested).
  *
- * Requires running databases:
- *   - PostgreSQL on localhost:5432 (postgres/password)
- *   - Redis on localhost:6379 (password: redis)
+ * Runs on a per-file clone of the E2E template (`yarn test:e2e`, #1048).
  */
 describe('Atomic occurrence write methods — E2E (#690)', () => {
   let pgPool: Pool;
@@ -60,9 +59,6 @@ describe('Atomic occurrence write methods — E2E (#690)', () => {
   let occurrenceKindUid: number;
   let occurrenceKindClassFactUid: number;
   let occurrenceKindName: string;
-
-  const createdEntityUids: number[] = [];
-  const createdFactUids: number[] = [];
 
   const uniqueName = (prefix: string) =>
     `${prefix}_occ_e2e_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -140,20 +136,9 @@ describe('Atomic occurrence write methods — E2E (#690)', () => {
   };
 
   beforeAll(async () => {
-    pgPool = new Pool({
-      host: 'localhost',
-      port: 5432,
-      user: 'postgres',
-      password: 'password',
-      database: 'postgres',
-    });
+    pgPool = e2ePool();
 
-    redis = new Redis({
-      host: 'localhost',
-      port: 6379,
-      password: 'redis',
-      lazyConnect: true,
-    });
+    redis = e2eRedis({ lazyConnect: true });
 
     try {
       await pgPool.query('SELECT 1');
@@ -230,40 +215,19 @@ describe('Atomic occurrence write methods — E2E (#690)', () => {
         typeDetector,
       );
 
-      // Provision a synthetic occurrence kind (specialization of Occurrence 193671)
+      // Provision a synthetic occurrence kind (specialization of Occurrence 193671).
+      // FactService maintains its lineage cache, so MethodRuntimeService dispatch
+      // can walk [kindUid, 193671, ...ancestors] to find registered methods.
       occurrenceKindName = uniqueName('TestMeetingKind');
-      occurrenceKindUid = (await uidService.reserveEntityUID(1))[0];
-      occurrenceKindClassFactUid = (await uidService.reserveFactUID(1))[0];
-
-      await pgPool.query(
-        `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
-         VALUES ($1, $2, $3, 1146, 'is a specialization of', $4, 'occurrence', $5)`,
-        [
-          occurrenceKindClassFactUid,
-          occurrenceKindUid,
-          occurrenceKindName,
-          OCCURRENCE_UID,
+      ({ uid: occurrenceKindUid, factUid: occurrenceKindClassFactUid } = await mintKind(
+        factService,
+        {
+          name: occurrenceKindName,
+          parentUid: OCCURRENCE_UID,
+          parentName: 'occurrence',
           collectionUid,
-        ],
-      );
-      await redis.sadd(
-        `rlc:entity:${occurrenceKindUid}:facts`,
-        String(occurrenceKindClassFactUid),
-      );
-      createdFactUids.push(occurrenceKindClassFactUid);
-      createdEntityUids.push(occurrenceKindUid);
-
-      // Populate the lineage cache for our synthetic kind so MethodRuntimeService
-      // dispatch can walk [kindUid, 193671, ...ancestors] to find registered methods.
-      const occurrenceLineage = await cacheService.lineageOf(OCCURRENCE_UID);
-      if (occurrenceLineage.length === 0) {
-        console.warn('Skipping E2E: OCCURRENCE lineage not in Redis cache.');
-        return;
-      }
-      await cacheService.addToEntityLineageCache(occurrenceKindUid, [
-        occurrenceKindUid,
-        ...occurrenceLineage,
-      ]);
+        },
+      ));
 
       servicesReady = true;
     } catch (err) {
@@ -271,36 +235,10 @@ describe('Atomic occurrence write methods — E2E (#690)', () => {
     }
   }, 15000);
 
+  // No data cleanup: the spec runs on its own clone, dropped after the file.
   afterAll(async () => {
-    if (pgPool) {
-      if (createdFactUids.length > 0) {
-        try {
-          await pgPool.query(
-            `DELETE FROM facts WHERE fact_uid = ANY($1::bigint[])`,
-            [createdFactUids],
-          );
-        } catch { /* ignore */ }
-      }
-      if (createdEntityUids.length > 0) {
-        for (const uid of createdEntityUids) {
-          try {
-            await pgPool.query(
-              `DELETE FROM facts WHERE lh_object_uid = $1 OR rh_object_uid = $1`,
-              [uid],
-            );
-          } catch { /* ignore */ }
-          if (redis) {
-            try {
-              await redis.del(`rlc:entity:${uid}:subtypes`);
-              await redis.del(`rlc:entity:${uid}:lineage`);
-              await redis.del(`rlc:entity:${uid}:facts`);
-            } catch { /* ignore */ }
-          }
-        }
-      }
-    }
     if (graphService) {
-      try { await (graphService as any)?.pool?.end?.(); } catch { /* ignore */ }
+      try { await (graphService as any)?.pgPool?.end?.(); } catch { /* ignore */ }
     }
     if (redis) {
       try { redis.disconnect(); } catch { /* ignore */ }
@@ -329,8 +267,6 @@ describe('Atomic occurrence write methods — E2E (#690)', () => {
       expect(raw.createdFacts).toHaveLength(1);
       expect(raw.returnMap).toBeDefined();
       const occurrenceUid = Number(raw.returnMap?.newEntity);
-      createdEntityUids.push(occurrenceUid);
-      createdFactUids.push(...raw.createdFacts);
 
       // Verify the 1225 classification fact landed in PG
       const classRow = await queryFacts('fact_uid = $1', [raw.createdFacts[0]]);
@@ -357,16 +293,9 @@ describe('Atomic occurrence write methods — E2E (#690)', () => {
       );
       const createRaw = unwrap(createRes);
       const occurrenceUid = Number(createRaw.returnMap?.newEntity);
-      createdEntityUids.push(occurrenceUid);
 
-      // Seed Redis facts cache for the new occurrence so downstream reads work
       const classRow = await findClassificationFactByEntity(occurrenceUid);
       expect(classRow).not.toBeNull();
-      createdFactUids.push(Number(classRow.fact_uid));
-      await redis.sadd(
-        `rlc:entity:${occurrenceUid}:facts`,
-        String(classRow.fact_uid),
-      );
 
       const beginMs = Date.now();
       const endMs = beginMs + 3600_000;
@@ -386,7 +315,6 @@ describe('Atomic occurrence write methods — E2E (#690)', () => {
       //   closePeriod: findOrCreatePoint(end) [3] + 1281 [1] = 4
       //   setOccurrencePeriod direct: 4872 [1] = 1
       expect(periodRaw.createdFacts).toHaveLength(10);
-      createdFactUids.push(...periodRaw.createdFacts);
 
       // Verify occurred-during fact (4872) → period entity
       const duringRows = await queryFacts(
@@ -395,7 +323,6 @@ describe('Atomic occurrence write methods — E2E (#690)', () => {
       );
       expect(duringRows).toHaveLength(1);
       const periodUid = Number(duringRows[0].rh_object_uid);
-      createdEntityUids.push(periodUid);
 
       // Period classification (1225 → 2064) — created via nested invoke
       const periodClass = await queryFacts(
@@ -412,7 +339,6 @@ describe('Atomic occurrence write methods — E2E (#690)', () => {
       );
       expect(beginRows).toHaveLength(1);
       const startPointUid = Number(beginRows[0].rh_object_uid);
-      createdEntityUids.push(startPointUid);
 
       const endRows = await queryFacts(
         'lh_object_uid = $1 AND rel_type_uid = 1281',
@@ -421,7 +347,6 @@ describe('Atomic occurrence write methods — E2E (#690)', () => {
       expect(endRows).toHaveLength(1);
       const endPointUid = Number(endRows[0].rh_object_uid);
       expect(endPointUid).not.toBe(startPointUid);
-      createdEntityUids.push(endPointUid);
 
       // Start point classification (via nested invoke)
       const startClass = await queryFacts(
@@ -439,7 +364,6 @@ describe('Atomic occurrence write methods — E2E (#690)', () => {
       expect(startVal).toHaveLength(1);
       const startValueUid = Number(startVal[0].rh_object_uid);
       expect(startVal[0].rh_object_name).toBe(String(beginMs));
-      createdEntityUids.push(startValueUid);
 
       // Start value qualification (1726 → ms)
       const startQual = await queryFacts(
@@ -465,7 +389,6 @@ describe('Atomic occurrence write methods — E2E (#690)', () => {
       expect(endVal).toHaveLength(1);
       const endValueUid = Number(endVal[0].rh_object_uid);
       expect(endVal[0].rh_object_name).toBe(String(endMs));
-      createdEntityUids.push(endValueUid);
 
       // End value qualification
       const endQual = await queryFacts(
@@ -497,14 +420,6 @@ describe('Atomic occurrence write methods — E2E (#690)', () => {
       );
       const createRaw = unwrap(createRes);
       const occurrenceUid = Number(createRaw.returnMap?.newEntity);
-      createdEntityUids.push(occurrenceUid);
-
-      const classRow = await findClassificationFactByEntity(occurrenceUid);
-      createdFactUids.push(Number(classRow.fact_uid));
-      await redis.sadd(
-        `rlc:entity:${occurrenceUid}:facts`,
-        String(classRow.fact_uid),
-      );
 
       const beginMs = Date.now();
       const endMs = beginMs + 3600_000;
@@ -517,7 +432,6 @@ describe('Atomic occurrence write methods — E2E (#690)', () => {
         collectionUid,
       );
       const periodRaw = unwrap(periodRes);
-      createdFactUids.push(...periodRaw.createdFacts);
 
       // Extract the period UID from the 4872 fact
       const duringRows = await queryFacts(
@@ -525,7 +439,6 @@ describe('Atomic occurrence write methods — E2E (#690)', () => {
         [occurrenceUid],
       );
       const periodUid = Number(duringRows[0].rh_object_uid);
-      createdEntityUids.push(periodUid);
 
       // Verify period already has 1281 (pre-condition)
       const preEndRows = await queryFacts(
@@ -572,11 +485,6 @@ describe('Atomic occurrence write methods — E2E (#690)', () => {
       );
       const rawA = unwrap(resA);
       const occA = Number(rawA.returnMap?.newEntity);
-      createdEntityUids.push(occA);
-      createdFactUids.push(...rawA.createdFacts);
-
-      const classA = await findClassificationFactByEntity(occA);
-      await redis.sadd(`rlc:entity:${occA}:facts`, String(classA.fact_uid));
 
       const resB: any = await runtime.invoke(
         occurrenceKindUid,
@@ -587,11 +495,6 @@ describe('Atomic occurrence write methods — E2E (#690)', () => {
       );
       const rawB = unwrap(resB);
       const occB = Number(rawB.returnMap?.newEntity);
-      createdEntityUids.push(occB);
-      createdFactUids.push(...rawB.createdFacts);
-
-      const classB = await findClassificationFactByEntity(occB);
-      await redis.sadd(`rlc:entity:${occB}:facts`, String(classB.fact_uid));
 
       // occB.occursAfter(occA) → "B occurs after A"
       const seqRes: any = await runtime.invoke(
@@ -604,7 +507,6 @@ describe('Atomic occurrence write methods — E2E (#690)', () => {
       const seqRaw = unwrap(seqRes);
 
       expect(seqRaw.createdFacts).toHaveLength(1);
-      createdFactUids.push(...seqRaw.createdFacts);
 
       // Verify the 1388 fact: occB (LH) > 1388 > occA (RH)
       const seqRows = await queryFacts('fact_uid = $1', [seqRaw.createdFacts[0]]);
@@ -612,10 +514,6 @@ describe('Atomic occurrence write methods — E2E (#690)', () => {
       expect(Number(seqRows[0].lh_object_uid)).toBe(occB);
       expect(Number(seqRows[0].rel_type_uid)).toBe(1388);
       expect(Number(seqRows[0].rh_object_uid)).toBe(occA);
-
-      // Seed Redis with the 1388 fact for both entities
-      await redis.sadd(`rlc:entity:${occB}:facts`, String(seqRaw.createdFacts[0]));
-      await redis.sadd(`rlc:entity:${occA}:facts`, String(seqRaw.createdFacts[0]));
 
       // Read round-trip: getSuccessorOccurrences on occA → should find occB
       const succRes: any = await runtime.invoke(
@@ -659,11 +557,6 @@ describe('Atomic occurrence write methods — E2E (#690)', () => {
       );
       const rawA = unwrap(resA);
       const occA = Number(rawA.returnMap?.newEntity);
-      createdEntityUids.push(occA);
-      createdFactUids.push(...rawA.createdFacts);
-
-      const classA = await findClassificationFactByEntity(occA);
-      await redis.sadd(`rlc:entity:${occA}:facts`, String(classA.fact_uid));
 
       const resB: any = await runtime.invoke(
         occurrenceKindUid,
@@ -674,11 +567,6 @@ describe('Atomic occurrence write methods — E2E (#690)', () => {
       );
       const rawB = unwrap(resB);
       const occB = Number(rawB.returnMap?.newEntity);
-      createdEntityUids.push(occB);
-      createdFactUids.push(...rawB.createdFacts);
-
-      const classB = await findClassificationFactByEntity(occB);
-      await redis.sadd(`rlc:entity:${occB}:facts`, String(classB.fact_uid));
 
       // occA.isTriggeringOf(occB) → "A is triggering of B"
       const trigRes: any = await runtime.invoke(
@@ -691,7 +579,6 @@ describe('Atomic occurrence write methods — E2E (#690)', () => {
       const trigRaw = unwrap(trigRes);
 
       expect(trigRaw.createdFacts).toHaveLength(1);
-      createdFactUids.push(...trigRaw.createdFacts);
 
       // Verify: occA (LH, role-1 triggering) > 2026 > occB (RH, role-2 triggered)
       const rows = await queryFacts('fact_uid = $1', [trigRaw.createdFacts[0]]);
@@ -716,11 +603,6 @@ describe('Atomic occurrence write methods — E2E (#690)', () => {
       );
       const rawA = unwrap(resA);
       const occA = Number(rawA.returnMap?.newEntity);
-      createdEntityUids.push(occA);
-      createdFactUids.push(...rawA.createdFacts);
-
-      const classA = await findClassificationFactByEntity(occA);
-      await redis.sadd(`rlc:entity:${occA}:facts`, String(classA.fact_uid));
 
       const resB: any = await runtime.invoke(
         occurrenceKindUid,
@@ -731,11 +613,6 @@ describe('Atomic occurrence write methods — E2E (#690)', () => {
       );
       const rawB = unwrap(resB);
       const occB = Number(rawB.returnMap?.newEntity);
-      createdEntityUids.push(occB);
-      createdFactUids.push(...rawB.createdFacts);
-
-      const classB = await findClassificationFactByEntity(occB);
-      await redis.sadd(`rlc:entity:${occB}:facts`, String(classB.fact_uid));
 
       // occB.isTriggeredBy(occA) → "B is triggered by A"
       const trigRes: any = await runtime.invoke(
@@ -748,7 +625,6 @@ describe('Atomic occurrence write methods — E2E (#690)', () => {
       const trigRaw = unwrap(trigRes);
 
       expect(trigRaw.createdFacts).toHaveLength(1);
-      createdFactUids.push(...trigRaw.createdFacts);
 
       // Verify: occA (LH, role-1 triggering) > 2026 > occB (RH, role-2 triggered)
       const rows = await queryFacts('fact_uid = $1', [trigRaw.createdFacts[0]]);
@@ -773,13 +649,6 @@ describe('Atomic occurrence write methods — E2E (#690)', () => {
       );
       const createRaw = unwrap(createRes);
       const occurrenceUid = Number(createRaw.returnMap?.newEntity);
-      createdEntityUids.push(occurrenceUid);
-      const classRow = await findClassificationFactByEntity(occurrenceUid);
-      createdFactUids.push(Number(classRow.fact_uid));
-      await redis.sadd(
-        `rlc:entity:${occurrenceUid}:facts`,
-        String(classRow.fact_uid),
-      );
 
       const atMs = Date.now();
       const pointRes: any = await runtime.invoke(
@@ -794,7 +663,6 @@ describe('Atomic occurrence write methods — E2E (#690)', () => {
       // createdFacts = 4: 3 direct fact steps (1726 qualification, 5025 scale-value, 4800 location-in-time)
       // + 1 nested invoke: create classification (point)
       expect(pointRaw.createdFacts).toHaveLength(4);
-      createdFactUids.push(...pointRaw.createdFacts);
 
       // Occurrence → point (4800)
       const locationRows = await queryFacts(
@@ -803,7 +671,6 @@ describe('Atomic occurrence write methods — E2E (#690)', () => {
       );
       expect(locationRows).toHaveLength(1);
       const pointUid = Number(locationRows[0].rh_object_uid);
-      createdEntityUids.push(pointUid);
 
       // Point is classified as point-in-time (550023)
       const pointClassRow = await findClassificationFactByEntity(pointUid);
@@ -818,7 +685,6 @@ describe('Atomic occurrence write methods — E2E (#690)', () => {
       expect(scaleVal).toHaveLength(1);
       expect(scaleVal[0].rh_object_name).toBe(String(atMs));
       const valueUid = Number(scaleVal[0].rh_object_uid);
-      createdEntityUids.push(valueUid);
 
       // Value is qualified as time-unit (1726)
       const qual = await queryFacts(

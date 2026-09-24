@@ -17,6 +17,12 @@ import { UIDService } from '../../../uid/uid.service';
 import { ConceptService } from '../../../concept/concept.service';
 import { TypeDetectorService } from '../../resolution/type-detector';
 import { ResolvedResult } from '../../resolution/resolution.types';
+import {
+  e2ePool,
+  e2eRedis,
+  mintIndividual,
+  mintKind,
+} from '../../../../test/e2e/harness';
 
 /**
  * Dual-branch same-varname composite write — #925 capability probe.
@@ -35,7 +41,7 @@ import { ResolvedResult } from '../../resolution/resolution.types';
  * complementary branches targeting one var name. This spec is the E2E proof.
  *
  * The probe method is a THROWAWAY (#925 decision): defined on a test-created
- * PO kind (not 730044) and fully deleted in afterAll.
+ * PO kind (not 730044), on the spec's own clone (dropped after the file).
  */
 describe('dual-branch same-varname composite write — E2E probe (#925)', () => {
   let pgPool: Pool;
@@ -102,42 +108,24 @@ describe('dual-branch same-varname composite write — E2E probe (#925)', () => 
   let qualificationUid: number;
   let poUid: number;
 
-  const createdEntityUids: number[] = [];
-  const createdFactUids: number[] = [];
 
   const uniqueName = (prefix: string) =>
     `${prefix}_dualBranch_e2e_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 
   const unwrap = (result: any) => result?.raw ?? result;
 
-  const insertFact = async (
-    lhUid: number,
-    lhName: string,
-    relUid: number,
-    relName: string,
-    rhUid: number,
-    rhName: string,
-  ): Promise<number> => {
-    const factUid = (await uidService.reserveFactUID(1))[0];
-    await pgPool.query(
-      `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-      [factUid, lhUid, lhName, relUid, relName, rhUid, rhName, collectionUid],
-    );
-    await redis.sadd(`rlc:entity:${lhUid}:facts`, String(factUid));
-    createdFactUids.push(factUid);
-    return factUid;
-  };
-
   const createKind = async (
     name: string,
     supertypeUid: number,
     supertypeName: string,
   ): Promise<number> => {
-    const kindUid = (await uidService.reserveEntityUID(1))[0];
-    await insertFact(kindUid, name, 1146, 'is a specialization of', supertypeUid, supertypeName);
-    createdEntityUids.push(kindUid);
-    return kindUid;
+    const { uid } = await mintKind(factService, {
+      name,
+      parentUid: supertypeUid,
+      parentName: supertypeName,
+      collectionUid,
+    });
+    return uid;
   };
 
   const createIndividual = async (
@@ -145,14 +133,17 @@ describe('dual-branch same-varname composite write — E2E probe (#925)', () => 
     kindName: string,
     name: string,
   ): Promise<number> => {
-    const entityUid = (await uidService.reserveEntityUID(1))[0];
-    await insertFact(entityUid, name, 1225, 'is classified as a', kindUid, kindName);
-    createdEntityUids.push(entityUid);
-    return entityUid;
+    const { uid } = await mintIndividual(factService, {
+      name,
+      kindUid,
+      kindName,
+      collectionUid,
+    });
+    return uid;
   };
 
-  /** Invoke a method via the runtime, tracking created facts for cleanup. */
-  const invokeTracked = async (
+  /** Invoke a method via the runtime and return the raw MethodResult. */
+  const invokeRaw = async (
     entityUid: number,
     methodName: string,
     params: Record<string, unknown>,
@@ -160,14 +151,7 @@ describe('dual-branch same-varname composite write — E2E probe (#925)', () => 
     const result: any = await runtime.invoke(entityUid, methodName, params, [
       collectionUid,
     ]);
-    const raw = unwrap(result);
-    if (Array.isArray(raw?.createdFacts)) {
-      createdFactUids.push(...raw.createdFacts);
-    }
-    for (const value of Object.values(raw?.returnMap ?? {})) {
-      if (typeof value === 'number') createdEntityUids.push(value);
-    }
-    return raw;
+    return unwrap(result);
   };
 
   const factRows = async (relUid: number, lhUid?: number, rhUid?: number) => {
@@ -189,20 +173,9 @@ describe('dual-branch same-varname composite write — E2E probe (#925)', () => 
   };
 
   beforeAll(async () => {
-    pgPool = new Pool({
-      host: 'localhost',
-      port: 5432,
-      user: 'postgres',
-      password: 'password',
-      database: 'postgres',
-    });
+    pgPool = e2ePool();
 
-    redis = new Redis({
-      host: 'localhost',
-      port: 6379,
-      password: 'redis',
-      lazyConnect: true,
-    });
+    redis = e2eRedis({ lazyConnect: true });
 
     try {
       await pgPool.query('SELECT 1');
@@ -279,7 +252,7 @@ describe('dual-branch same-varname composite write — E2E probe (#925)', () => 
         typeDetector,
       );
 
-      // Provision throwaway kinds
+      // Provision throwaway kinds (FactService maintains their lineage caches)
       poKindUid = await createKind(uniqueName('TestPOKind'), PHYSICAL_OBJECT_UID, 'physical object');
       stateKindUid = await createKind(uniqueName('TestStateKind'), STATE_UID, 'state');
       occurrenceKindUid = await createKind(uniqueName('TestOccKind'), OCCURRENCE_UID, 'occurrence');
@@ -289,25 +262,6 @@ describe('dual-branch same-varname composite write — E2E probe (#925)', () => 
         'test aspect kind',
         uniqueName('TestQualification'),
       );
-
-      // Populate lineage caches — method dispatch walks the supertype chain
-      const poLineage = await cacheService.lineageOf(PHYSICAL_OBJECT_UID);
-      const stateLineage = await cacheService.lineageOf(STATE_UID);
-      const occurrenceLineage = await cacheService.lineageOf(OCCURRENCE_UID);
-      const aspectLineage = await cacheService.lineageOf(ASPECT_UID);
-      if (
-        poLineage.length === 0 ||
-        stateLineage.length === 0 ||
-        occurrenceLineage.length === 0 ||
-        aspectLineage.length === 0
-      ) {
-        console.warn('Skipping E2E: root lineage(s) not in Redis cache.');
-        return;
-      }
-      await cacheService.addToEntityLineageCache(poKindUid, [poKindUid, ...poLineage]);
-      await cacheService.addToEntityLineageCache(stateKindUid, [stateKindUid, ...stateLineage]);
-      await cacheService.addToEntityLineageCache(occurrenceKindUid, [occurrenceKindUid, ...occurrenceLineage]);
-      await cacheService.addToEntityLineageCache(aspectKindUid, [aspectKindUid, ...aspectLineage]);
 
       // Define the throwaway probe method on the TEST PO kind (not 730044)
       const defined = await authorService.defineMethod(
@@ -319,7 +273,6 @@ describe('dual-branch same-varname composite write — E2E probe (#925)', () => 
         '#925 probe: mint-or-transition dual-branch same-varname composite write. THROWAWAY.',
       );
       expect(defined.methodEntityUid).toBeGreaterThan(0);
-      createdEntityUids.push(defined.methodEntityUid);
 
       // One PO individual shared by the sequential first/second write tests
       poUid = await createIndividual(poKindUid, 'physical object', uniqueName('ProbePO'));
@@ -330,38 +283,10 @@ describe('dual-branch same-varname composite write — E2E probe (#925)', () => 
     }
   }, 20000);
 
+  // No data cleanup: the spec runs on its own clone, dropped after the file.
   afterAll(async () => {
-    // THROWAWAY probe: everything created here — including the method
-    // definition itself — is removed.
-    if (pgPool) {
-      if (createdFactUids.length > 0) {
-        try {
-          await pgPool.query(
-            `DELETE FROM facts WHERE fact_uid = ANY($1::bigint[])`,
-            [createdFactUids],
-          );
-        } catch { /* ignore */ }
-      }
-      if (createdEntityUids.length > 0) {
-        for (const uid of createdEntityUids) {
-          try {
-            await pgPool.query(
-              `DELETE FROM facts WHERE lh_object_uid = $1 OR rh_object_uid = $1`,
-              [uid],
-            );
-          } catch { /* ignore */ }
-          if (redis) {
-            try {
-              await redis.del(`rlc:entity:${uid}:subtypes`);
-              await redis.del(`rlc:entity:${uid}:lineage`);
-              await redis.del(`rlc:entity:${uid}:facts`);
-            } catch { /* ignore */ }
-          }
-        }
-      }
-    }
     if (graphService) {
-      try { await (graphService as any)?.pool?.end?.(); } catch { /* ignore */ }
+      try { await (graphService as any)?.pgPool?.end?.(); } catch { /* ignore */ }
     }
     if (redis) {
       try { redis.disconnect(); } catch { /* ignore */ }
@@ -384,7 +309,7 @@ describe('dual-branch same-varname composite write — E2E probe (#925)', () => 
   it('first write takes the MINT branch — enterState binding is visible to the post-branch aspect invoke', async () => {
     if (!servicesReady) return;
 
-    const raw = await invokeTracked(poUid, METHOD_NAME, {
+    const raw = await invokeRaw(poUid, METHOD_NAME, {
       stateKindUid,
       occurrenceKindUid,
       aspectKindUid,
@@ -412,7 +337,7 @@ describe('dual-branch same-varname composite write — E2E probe (#925)', () => 
     if (!servicesReady) return;
     expect(typeof firstStateUid).toBe('number');
 
-    const raw = await invokeTracked(poUid, METHOD_NAME, {
+    const raw = await invokeRaw(poUid, METHOD_NAME, {
       stateKindUid,
       occurrenceKindUid,
       aspectKindUid,

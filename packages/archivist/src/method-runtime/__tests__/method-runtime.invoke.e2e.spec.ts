@@ -16,6 +16,7 @@ import { LinearizationService } from '../../linearization/linearization.service'
 import { UIDService } from '../../uid/uid.service';
 import { TypeDetectorService } from '../resolution/type-detector';
 import { ResolvedResult, QuintessentialType, EntityNature } from '../resolution/resolution.types';
+import { e2ePool, e2eRedis } from '../../../test/e2e/harness';
 
 /**
  * End-to-end tests for `invoke:` call steps through the real
@@ -28,9 +29,7 @@ import { ResolvedResult, QuintessentialType, EntityNature } from '../resolution/
  * nested method — i.e. the runtime→interpreter→runtime cycle with real
  * data-layer side-effects works end-to-end.
  *
- * Requires running databases:
- *   - PostgreSQL on localhost:5432 (postgres/password)
- *   - Redis on localhost:6379 (password: redis)
+ * Runs on a per-file clone of the E2E template (`yarn test:e2e`, #1048).
  */
 describe('MethodRuntimeService invoke: — E2E', () => {
   let pgPool: Pool;
@@ -48,27 +47,13 @@ describe('MethodRuntimeService invoke: — E2E', () => {
   const PHYSICAL_OBJECT_UID = 730044;
   let collectionUid: number;
 
-  const createdEntityUids: number[] = [];
-  const createdFactUids: number[] = [];
-
   const uniqueName = (prefix: string) =>
     `${prefix}_invoke_e2e_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 
   beforeAll(async () => {
-    pgPool = new Pool({
-      host: 'localhost',
-      port: 5432,
-      user: 'postgres',
-      password: 'password',
-      database: 'postgres',
-    });
+    pgPool = e2ePool();
 
-    redis = new Redis({
-      host: 'localhost',
-      port: 6379,
-      password: 'redis',
-      lazyConnect: true,
-    });
+    redis = e2eRedis({ lazyConnect: true });
 
     try {
       await pgPool.query('SELECT 1');
@@ -149,43 +134,11 @@ describe('MethodRuntimeService invoke: — E2E', () => {
     }
   }, 15000);
 
+  // No data cleanup: the spec runs on its own clone, dropped after the file.
   afterAll(async () => {
-    if (pgPool) {
-      if (createdFactUids.length > 0) {
-        try {
-          await pgPool.query(
-            `DELETE FROM facts WHERE fact_uid = ANY($1::bigint[])`,
-            [createdFactUids],
-          );
-        } catch {
-          /* ignore */
-        }
-      }
-      if (createdEntityUids.length > 0) {
-        for (const uid of createdEntityUids) {
-          try {
-            await pgPool.query(
-              `DELETE FROM facts WHERE lh_object_uid = $1 OR rh_object_uid = $1`,
-              [uid],
-            );
-          } catch {
-            /* ignore */
-          }
-          if (redis) {
-            try {
-              await redis.del(`rlc:entity:${uid}:subtypes`);
-              await redis.del(`rlc:entity:${uid}:lineage`);
-              await redis.del(`rlc:entity:${uid}:facts`);
-            } catch {
-              /* ignore */
-            }
-          }
-        }
-      }
-    }
     if (graphService) {
       try {
-        await (graphService as any)?.pool?.end?.();
+        await (graphService as any)?.pgPool?.end?.();
       } catch {
         /* ignore */
       }
@@ -263,10 +216,6 @@ invoke: e2e_inv_inner($self, newName=$newName)`,
     expect(Number(row.rel_type_uid)).toBe(1225);
     expect(Number(row.rh_object_uid)).toBe(PHYSICAL_OBJECT_UID);
     expect(Number(row.collection_uid)).toBe(collectionUid);
-
-    // Track for cleanup
-    createdFactUids.push(Number(row.fact_uid));
-    createdEntityUids.push(Number(row.lh_object_uid));
   }, 15000);
 
   it('invokeWithFactDetails hydrates created-fact rows and does NOT delete the facts (#977)', async () => {
@@ -305,9 +254,6 @@ $newEntity > 1225 > $kindRef`,
     );
     expect(dbRows.rows).toHaveLength(1);
     expect(dbRows.rows[0].lh_object_name).toBe(newName);
-
-    createdFactUids.push(Number(row.fact_uid));
-    createdEntityUids.push(Number(row.lh_object_uid));
   }, 15000);
 
   it('outer method captures the inner method result and the captured ref references the real created entity', async () => {
@@ -405,12 +351,6 @@ $captured > 1981 > $self`,
     );
     expect(followupRows.rows).toHaveLength(1);
     expect(Number(followupRows.rows[0].rh_object_uid)).toBe(PHYSICAL_OBJECT_UID);
-
-    createdFactUids.push(
-      Number(classRows.rows[0].fact_uid),
-      Number(followupRows.rows[0].fact_uid),
-    );
-    createdEntityUids.push(newEntityUid);
   }, 15000);
 
   it('depth guard fires end-to-end against real DB services when a self-referencing method exceeds MAX_CALL_DEPTH', async () => {

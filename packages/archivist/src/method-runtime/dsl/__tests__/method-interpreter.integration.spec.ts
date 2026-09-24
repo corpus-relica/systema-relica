@@ -9,23 +9,29 @@ import { GellishToSQLConverter } from '../../../query/GellishToSQLConverter';
 import { QueryResultProcessor } from '../../../query/query-result-processor.service';
 import { GellishBaseService } from '../../../gellish-base/gellish-base.service';
 import { CacheService } from '../../../cache/cache.service';
+import { FactService } from '../../../fact/fact.service';
+import { LinearizationService } from '../../../linearization/linearization.service';
+import { UIDService } from '../../../uid/uid.service';
+import { e2eRedis, insertFacts } from '../../../../test/e2e/harness';
+import Redis from 'ioredis';
 
 /**
  * Integration tests for the method interpreter against a live PostgreSQL instance.
  *
- * Requires running services (via scripts/start-all-services.sh):
- *   - PostgreSQL on localhost:5432 (postgres/password)
+ * Runs on a per-file clone of the E2E template (`yarn test:e2e`, #1048).
  *
- * Uses GraphServicePg for raw SQL (seeding, querying, cleanup).
- * Builds a MethodContext that uses the real graphService for query execution
- * and real deleteFact via direct SQL, while using lightweight stubs for
- * services not exercised by the tested constructs.
+ * Seeds fixtures through FactService (the application write path) and reads
+ * with GraphServicePg. Builds a MethodContext that uses the real graphService
+ * for query execution and the real FactService.deleteFact, while using
+ * lightweight stubs for services not exercised by the tested constructs.
  *
- * Tests seed temporary data with high UIDs (19xx range) and clean up after.
+ * Tests seed temporary data with high entity UIDs (19xx range).
  */
 describe('MethodInterpreterService — live integration', () => {
   let testingModule: TestingModule;
   let graphService: GraphServicePg;
+  let redis: Redis;
+  let factService: FactService;
   let registry: MethodRegistry;
   let interpreter: MethodInterpreterService;
   let environmentReady = true;
@@ -46,18 +52,14 @@ describe('MethodInterpreterService — live integration', () => {
   const TEST_COLLECTION = 1900000020 + testSuffix;
   const TEST_COLLECTION_2 = 1900000021 + testSuffix;
 
-  // Track all seeded facts and entities for cleanup
-  const seededFactUids: number[] = [];
-  const seededEntityUids: number[] = [
-    TEST_ENTITY_A, TEST_ENTITY_B, TEST_ENTITY_C, TEST_KIND,
-  ];
-
   let factUidCounter = 1990000000 + testSuffix;
   const nextFactUid = () => ++factUidCounter;
 
-  /** Insert a minimal fact row for testing. */
+  /**
+   * Insert a minimal fact row for testing, through FactService. Returns the
+   * fact UID the service assigned.
+   */
   const seedFact = async (opts: {
-    factUid: number;
     lhUid: number;
     lhName: string;
     relTypeUid: number;
@@ -65,29 +67,22 @@ describe('MethodInterpreterService — live integration', () => {
     rhUid: number;
     rhName: string;
     collectionUid: number;
-  }) => {
-    await graphService.execQuery(
-      `INSERT INTO facts (
-        fact_uid, lh_object_uid, lh_object_name,
-        rel_type_uid, rel_type_name,
-        rh_object_uid, rh_object_name,
-        collection_uid, collection_name,
-        language_uid, language,
-        created_at, updated_at
-      ) VALUES (
-        $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW(), NOW()
-      )
-      ON CONFLICT (fact_uid) DO NOTHING`,
-      [
-        opts.factUid,
-        opts.lhUid, opts.lhName,
-        opts.relTypeUid, opts.relTypeName,
-        opts.rhUid, opts.rhName,
-        opts.collectionUid, 'Test Collection',
-        910066, 'English',
-      ],
-    );
-    seededFactUids.push(opts.factUid);
+  }): Promise<number> => {
+    const [row] = await insertFacts(factService, [
+      {
+        lh_object_uid: opts.lhUid,
+        lh_object_name: opts.lhName,
+        rel_type_uid: opts.relTypeUid,
+        rel_type_name: opts.relTypeName,
+        rh_object_uid: opts.rhUid,
+        rh_object_name: opts.rhName,
+        collection_uid: opts.collectionUid,
+        collection_name: 'Test Collection',
+        language_uid: 910066,
+        language: 'English',
+      },
+    ]);
+    return Number(row.fact_uid);
   };
 
   /** Check if a fact exists by UID. */
@@ -101,23 +96,15 @@ describe('MethodInterpreterService — live integration', () => {
 
   /**
    * Build a MethodContext with a real graphService (for query execution)
-   * and a real deleteFact (via SQL). Other services are stubbed.
+   * and the real FactService.deleteFact. Other services are stubbed.
    */
   const buildContext = (
     params: Record<string, unknown>,
     visibleCollections: number[] = [TEST_COLLECTION],
   ): MethodContext => {
-    // Real deleteFact: executes actual SQL DELETE
-    const realDeleteFact = async (uid: number) => {
-      const exists = await factExists(uid);
-      if (!exists) return false;
-
-      await graphService.execQuery(
-        'DELETE FROM facts WHERE fact_uid = $1',
-        [uid],
-      );
-      return { result: 'success', uid, deletedFact: { fact_uid: uid } };
-    };
+    // Real deleteFact, with internal (unscoped) authority: the tested
+    // constructs don't exercise delete scope.
+    const realDeleteFact = (uid: number) => factService.deleteFact(uid, null);
 
     return {
       factService: {
@@ -163,6 +150,24 @@ describe('MethodInterpreterService — live integration', () => {
     try {
       await graphService.execQuery('SELECT 1 AS health_check');
 
+      redis = e2eRedis({ lazyConnect: true });
+      await redis.connect();
+      const linearizationService = new LinearizationService(graphService, null as any);
+      const cacheService = new CacheService(redis, linearizationService);
+      const gellishBaseService = new GellishBaseService(graphService, cacheService);
+      (linearizationService as any).gellishBaseService = gellishBaseService;
+      const uidService = new UIDService(graphService);
+      await uidService.onModuleInit();
+      factService = new FactService(
+        graphService,
+        gellishBaseService,
+        cacheService,
+        { deleteEntity: jest.fn() } as any,
+        uidService,
+        { canPlayRoleP: jest.fn().mockResolvedValue(true) } as any,
+        { executeQuery: jest.fn() } as any,
+      );
+
       const [focpDef, opDef, cpDef] = await Promise.all([
         registry.lookup(POINT_IN_TIME_KIND_UID, 'findOrCreatePoint'),
         registry.lookup(PERIOD_IN_TIME_KIND_UID, 'openPeriod'),
@@ -180,23 +185,10 @@ describe('MethodInterpreterService — live integration', () => {
     }
   }, 15000);
 
+  // No data cleanup: the spec runs on its own clone, dropped after the file.
   afterAll(async () => {
-    if (environmentReady) {
-      // Clean up all seeded facts
-      for (const uid of seededFactUids) {
-        try {
-          await graphService.execQuery('DELETE FROM facts WHERE fact_uid = $1', [uid]);
-        } catch { /* ignore */ }
-      }
-      // Clean up any facts involving test entities
-      for (const uid of seededEntityUids) {
-        try {
-          await graphService.execQuery(
-            'DELETE FROM facts WHERE lh_object_uid = $1 OR rh_object_uid = $1',
-            [uid],
-          );
-        } catch { /* ignore */ }
-      }
+    if (redis) {
+      try { redis.disconnect(); } catch { /* ignore */ }
     }
     if (testingModule) {
       await testingModule.close();
@@ -211,9 +203,7 @@ describe('MethodInterpreterService — live integration', () => {
     it('should deprecate (delete) a seeded fact via the DSL', async () => {
       if (!environmentReady) return;
 
-      const testFactUid = nextFactUid();
-      await seedFact({
-        factUid: testFactUid,
+      const testFactUid = await seedFact({
         lhUid: TEST_ENTITY_A, lhName: 'Test Entity A',
         relTypeUid: 1225, relTypeName: 'is classified as a',
         rhUid: TEST_KIND, rhName: 'Test Kind',
@@ -262,26 +252,20 @@ describe('MethodInterpreterService — live integration', () => {
       //   Entity A --1260 (has as part)--> Entity B   (in TEST_COLLECTION)
       //   Entity A --1260 (has as part)--> Entity C   (in TEST_COLLECTION)
       //   Entity A --1225 (classified as)--> Test Kind (in TEST_COLLECTION_2)
-      queryFactA = nextFactUid();
-      queryFactB = nextFactUid();
-      queryFactC = nextFactUid();
 
-      await seedFact({
-        factUid: queryFactA,
+      queryFactA = await seedFact({
         lhUid: TEST_ENTITY_A, lhName: 'Test Entity A',
         relTypeUid: 1260, relTypeName: 'has as part',
         rhUid: TEST_ENTITY_B, rhName: 'Test Entity B',
         collectionUid: TEST_COLLECTION,
       });
-      await seedFact({
-        factUid: queryFactB,
+      queryFactB = await seedFact({
         lhUid: TEST_ENTITY_A, lhName: 'Test Entity A',
         relTypeUid: 1260, relTypeName: 'has as part',
         rhUid: TEST_ENTITY_C, rhName: 'Test Entity C',
         collectionUid: TEST_COLLECTION,
       });
-      await seedFact({
-        factUid: queryFactC,
+      queryFactC = await seedFact({
         lhUid: TEST_ENTITY_A, lhName: 'Test Entity A',
         relTypeUid: 1225, relTypeName: 'is classified as a',
         rhUid: TEST_KIND, rhName: 'Test Kind',
@@ -299,9 +283,7 @@ describe('MethodInterpreterService — live integration', () => {
         'deprecate: $dummyFact',
       ].join('\n');
 
-      const sacrificialFact = nextFactUid();
-      await seedFact({
-        factUid: sacrificialFact,
+      const sacrificialFact = await seedFact({
         lhUid: TEST_ENTITY_A, lhName: 'Test Entity A',
         relTypeUid: 5000, relTypeName: 'test relation',
         rhUid: TEST_ENTITY_B, rhName: 'Test Entity B',
@@ -338,9 +320,7 @@ describe('MethodInterpreterService — live integration', () => {
       if (!environmentReady) return;
 
       // "Find all entities that have Entity B as a part": * > 1260 > Entity B
-      const sacrificialFact = nextFactUid();
-      await seedFact({
-        factUid: sacrificialFact,
+      const sacrificialFact = await seedFact({
         lhUid: TEST_ENTITY_A, lhName: 'Test Entity A',
         relTypeUid: 5001, relTypeName: 'test relation 2',
         rhUid: TEST_ENTITY_B, rhName: 'Test Entity B',
@@ -370,9 +350,7 @@ describe('MethodInterpreterService — live integration', () => {
     it('should return empty array when query matches no facts', async () => {
       if (!environmentReady) return;
 
-      const sacrificialFact = nextFactUid();
-      await seedFact({
-        factUid: sacrificialFact,
+      const sacrificialFact = await seedFact({
         lhUid: TEST_ENTITY_A, lhName: 'Test Entity A',
         relTypeUid: 5002, relTypeName: 'test relation 3',
         rhUid: TEST_ENTITY_B, rhName: 'Test Entity B',
@@ -401,9 +379,7 @@ describe('MethodInterpreterService — live integration', () => {
 
       // queryFactC: Entity A --1225--> Test Kind is in TEST_COLLECTION_2
       // With only TEST_COLLECTION visible, the 1225 fact should be excluded
-      const sacrificialFact = nextFactUid();
-      await seedFact({
-        factUid: sacrificialFact,
+      const sacrificialFact = await seedFact({
         lhUid: TEST_ENTITY_A, lhName: 'Test Entity A',
         relTypeUid: 5003, relTypeName: 'test relation 4',
         rhUid: TEST_ENTITY_B, rhName: 'Test Entity B',
@@ -431,9 +407,7 @@ describe('MethodInterpreterService — live integration', () => {
     it('should include facts when their collection is in visibleCollections', async () => {
       if (!environmentReady) return;
 
-      const sacrificialFact = nextFactUid();
-      await seedFact({
-        factUid: sacrificialFact,
+      const sacrificialFact = await seedFact({
         lhUid: TEST_ENTITY_A, lhName: 'Test Entity A',
         relTypeUid: 5004, relTypeName: 'test relation 5',
         rhUid: TEST_ENTITY_B, rhName: 'Test Entity B',
@@ -470,9 +444,7 @@ describe('MethodInterpreterService — live integration', () => {
       if (!environmentReady) return;
 
       // Seed: Entity A --1487 (is located at)--> Entity B (in TEST_COLLECTION)
-      guardFact = nextFactUid();
-      await seedFact({
-        factUid: guardFact,
+      guardFact = await seedFact({
         lhUid: TEST_ENTITY_A, lhName: 'Test Entity A',
         relTypeUid: 1487, relTypeName: 'is located at',
         rhUid: TEST_ENTITY_B, rhName: 'Test Entity B',
@@ -484,9 +456,7 @@ describe('MethodInterpreterService — live integration', () => {
       if (!environmentReady) return;
 
       // Query finds the 1487 fact → guard passes → deprecate runs
-      const sacrificialFact = nextFactUid();
-      await seedFact({
-        factUid: sacrificialFact,
+      const sacrificialFact = await seedFact({
         lhUid: TEST_ENTITY_A, lhName: 'Test Entity A',
         relTypeUid: 5010, relTypeName: 'guard test rel',
         rhUid: TEST_ENTITY_B, rhName: 'Test Entity B',
@@ -515,9 +485,7 @@ describe('MethodInterpreterService — live integration', () => {
       if (!environmentReady) return;
 
       // Query for rel 99999 finds nothing → guard fails → deprecate skipped
-      const sacrificialFact = nextFactUid();
-      await seedFact({
-        factUid: sacrificialFact,
+      const sacrificialFact = await seedFact({
         lhUid: TEST_ENTITY_A, lhName: 'Test Entity A',
         relTypeUid: 5011, relTypeName: 'guard test rel 2',
         rhUid: TEST_ENTITY_B, rhName: 'Test Entity B',
@@ -547,9 +515,7 @@ describe('MethodInterpreterService — live integration', () => {
       if (!environmentReady) return;
 
       // Seed a "state" fact that we want to conditionally deprecate
-      const stateFact = nextFactUid();
-      await seedFact({
-        factUid: stateFact,
+      const stateFact = await seedFact({
         lhUid: TEST_ENTITY_A, lhName: 'Test Entity A',
         relTypeUid: 6100, relTypeName: 'has as state',
         rhUid: TEST_ENTITY_C, rhName: 'Old State',
@@ -576,9 +542,7 @@ describe('MethodInterpreterService — live integration', () => {
       expect(await factExists(stateFact)).toBe(false);
 
       // Case 2: Guard fails — state was already deleted, query returns empty
-      const anotherFact = nextFactUid();
-      await seedFact({
-        factUid: anotherFact,
+      const anotherFact = await seedFact({
         lhUid: TEST_ENTITY_A, lhName: 'Test Entity A',
         relTypeUid: 5012, relTypeName: 'guard test rel 3',
         rhUid: TEST_ENTITY_B, rhName: 'Test Entity B',
@@ -606,9 +570,7 @@ describe('MethodInterpreterService — live integration', () => {
     it('should execute steps when not_exists guard passes (query has no results)', async () => {
       if (!environmentReady) return;
 
-      const sacrificialFact = nextFactUid();
-      await seedFact({
-        factUid: sacrificialFact,
+      const sacrificialFact = await seedFact({
         lhUid: TEST_ENTITY_A, lhName: 'Test Entity A',
         relTypeUid: 5013, relTypeName: 'not_exists test rel',
         rhUid: TEST_ENTITY_B, rhName: 'Test Entity B',
@@ -637,9 +599,7 @@ describe('MethodInterpreterService — live integration', () => {
     it('should skip steps when not_exists guard fails (query has results)', async () => {
       if (!environmentReady) return;
 
-      const sacrificialFact = nextFactUid();
-      await seedFact({
-        factUid: sacrificialFact,
+      const sacrificialFact = await seedFact({
         lhUid: TEST_ENTITY_A, lhName: 'Test Entity A',
         relTypeUid: 5014, relTypeName: 'not_exists test rel 2',
         rhUid: TEST_ENTITY_B, rhName: 'Test Entity B',
@@ -682,15 +642,13 @@ describe('MethodInterpreterService — live integration', () => {
         { uid: TEST_KIND, name: 'Test Kind' },
       ];
       for (const target of targets) {
-        const fuid = nextFactUid();
-        factUids.push(fuid);
-        await seedFact({
-          factUid: fuid,
+        const fuid = await seedFact({
           lhUid: TEST_ENTITY_A, lhName: 'Test Entity A',
           relTypeUid: 7700, relTypeName: 'for_each test rel',
           rhUid: target.uid, rhName: target.name,
           collectionUid: TEST_COLLECTION,
         });
+        factUids.push(fuid);
       }
 
       // Verify all 3 facts exist
@@ -727,15 +685,13 @@ describe('MethodInterpreterService — live integration', () => {
         { uid: TEST_KIND, name: 'Test Kind' },
       ];
       for (const p of participants) {
-        const fuid = nextFactUid();
-        participantFacts.push(fuid);
-        await seedFact({
-          factUid: fuid,
+        const fuid = await seedFact({
           lhUid: TEST_ENTITY_A, lhName: 'Test Entity A',
           relTypeUid: 7701, relTypeName: 'for_each participant rel',
           rhUid: p.uid, rhName: p.name,
           collectionUid: TEST_COLLECTION,
         });
+        participantFacts.push(fuid);
       }
 
       // DSL: query participants, for_each create a rel-7702 fact from participant to Entity A
@@ -775,7 +731,7 @@ describe('MethodInterpreterService — live integration', () => {
 
       // Clean up the participant seed facts
       for (const fuid of participantFacts) {
-        await graphService.execQuery('DELETE FROM facts WHERE fact_uid = $1', [fuid]);
+        await factService.deleteFact(fuid, null);
       }
     });
 
@@ -807,17 +763,13 @@ describe('MethodInterpreterService — live integration', () => {
       if (!environmentReady) return;
 
       // Seed two facts: Entity A --8800--> Entity B and Entity C
-      const fact1 = nextFactUid();
-      const fact2 = nextFactUid();
-      await seedFact({
-        factUid: fact1,
+      const fact1 = await seedFact({
         lhUid: TEST_ENTITY_A, lhName: 'Test Entity A',
         relTypeUid: 8800, relTypeName: 'first() test rel',
         rhUid: TEST_ENTITY_B, rhName: 'Test Entity B',
         collectionUid: TEST_COLLECTION,
       });
-      await seedFact({
-        factUid: fact2,
+      const fact2 = await seedFact({
         lhUid: TEST_ENTITY_A, lhName: 'Test Entity A',
         relTypeUid: 8800, relTypeName: 'first() test rel',
         rhUid: TEST_ENTITY_C, rhName: 'Test Entity C',
@@ -848,9 +800,7 @@ describe('MethodInterpreterService — live integration', () => {
       if (!environmentReady) return;
 
       // Seed a sacrificial fact to verify it's NOT deleted
-      const sacrificialFact = nextFactUid();
-      await seedFact({
-        factUid: sacrificialFact,
+      const sacrificialFact = await seedFact({
         lhUid: TEST_ENTITY_A, lhName: 'Test Entity A',
         relTypeUid: 5015, relTypeName: 'first() guard test',
         rhUid: TEST_ENTITY_B, rhName: 'Test Entity B',
@@ -880,9 +830,7 @@ describe('MethodInterpreterService — live integration', () => {
       if (!environmentReady) return;
 
       // Seed: Entity A --8801--> Entity B
-      const seedFactUid = nextFactUid();
-      await seedFact({
-        factUid: seedFactUid,
+      const seedFactUid = await seedFact({
         lhUid: TEST_ENTITY_A, lhName: 'Test Entity A',
         relTypeUid: 8801, relTypeName: 'first() entity test',
         rhUid: TEST_ENTITY_B, rhName: 'Test Entity B',
@@ -891,9 +839,7 @@ describe('MethodInterpreterService — live integration', () => {
 
       // Use first() on the entity array from a destructured query
       // Dummy deprecate just to have an executable step
-      const dummyFact = nextFactUid();
-      await seedFact({
-        factUid: dummyFact,
+      const dummyFact = await seedFact({
         lhUid: TEST_ENTITY_A, lhName: 'Test Entity A',
         relTypeUid: 5016, relTypeName: 'dummy',
         rhUid: TEST_ENTITY_B, rhName: 'Test Entity B',
@@ -926,17 +872,13 @@ describe('MethodInterpreterService — live integration', () => {
     it('should extract last query result and use it in a subsequent deprecate', async () => {
       if (!environmentReady) return;
 
-      const fact1 = nextFactUid();
-      const fact2 = nextFactUid();
-      await seedFact({
-        factUid: fact1,
+      const fact1 = await seedFact({
         lhUid: TEST_ENTITY_A, lhName: 'Test Entity A',
         relTypeUid: 8810, relTypeName: 'last() test rel',
         rhUid: TEST_ENTITY_B, rhName: 'Test Entity B',
         collectionUid: TEST_COLLECTION,
       });
-      await seedFact({
-        factUid: fact2,
+      const fact2 = await seedFact({
         lhUid: TEST_ENTITY_A, lhName: 'Test Entity A',
         relTypeUid: 8810, relTypeName: 'last() test rel',
         rhUid: TEST_ENTITY_C, rhName: 'Test Entity C',
@@ -963,9 +905,7 @@ describe('MethodInterpreterService — live integration', () => {
     it('should skip guard when last() source is empty (no matching facts)', async () => {
       if (!environmentReady) return;
 
-      const sacrificialFact = nextFactUid();
-      await seedFact({
-        factUid: sacrificialFact,
+      const sacrificialFact = await seedFact({
         lhUid: TEST_ENTITY_A, lhName: 'Test Entity A',
         relTypeUid: 5017, relTypeName: 'last() guard test',
         rhUid: TEST_ENTITY_B, rhName: 'Test Entity B',
@@ -993,26 +933,20 @@ describe('MethodInterpreterService — live integration', () => {
     it('should extract last entity from destructured query', async () => {
       if (!environmentReady) return;
 
-      const seedFact1 = nextFactUid();
-      const seedFact2 = nextFactUid();
-      await seedFact({
-        factUid: seedFact1,
+      const seedFact1 = await seedFact({
         lhUid: TEST_ENTITY_A, lhName: 'Test Entity A',
         relTypeUid: 8811, relTypeName: 'last() entity test',
         rhUid: TEST_ENTITY_B, rhName: 'Test Entity B',
         collectionUid: TEST_COLLECTION,
       });
-      await seedFact({
-        factUid: seedFact2,
+      const seedFact2 = await seedFact({
         lhUid: TEST_ENTITY_A, lhName: 'Test Entity A',
         relTypeUid: 8811, relTypeName: 'last() entity test',
         rhUid: TEST_ENTITY_C, rhName: 'Test Entity C',
         collectionUid: TEST_COLLECTION,
       });
 
-      const dummyFact = nextFactUid();
-      await seedFact({
-        factUid: dummyFact,
+      const dummyFact = await seedFact({
         lhUid: TEST_ENTITY_A, lhName: 'Test Entity A',
         relTypeUid: 5018, relTypeName: 'dummy',
         rhUid: TEST_ENTITY_B, rhName: 'Test Entity B',
@@ -1079,11 +1013,8 @@ describe('MethodInterpreterService — live integration', () => {
       if (!environmentReady) return;
 
       // Seed a 5025 fact for the existing point so the query finds it
-      const existingValueFact = nextFactUid();
       const existingValueEntity = 1900000051 + testSuffix;
-      seededEntityUids.push(TEST_EXISTING_POINT, existingValueEntity);
       await seedFact({
-        factUid: existingValueFact,
         lhUid: TEST_EXISTING_POINT, lhName: '1686581422000·1000000023',
         relTypeUid: 5025, relTypeName: 'has as scale value',
         rhUid: existingValueEntity, rhName: '1686581422000',
@@ -1223,7 +1154,6 @@ describe('MethodInterpreterService — live integration', () => {
 
       // Period entity with NO existing 1281 fact → guard passes
       const periodUid = 1900000070 + testSuffix;
-      seededEntityUids.push(periodUid);
 
       const ctx = buildContext({ endMs: 1686581500000 });
       ctx.entityUid = periodUid;
@@ -1269,9 +1199,7 @@ describe('MethodInterpreterService — live integration', () => {
       // Seed a 1281 fact so the guard query finds it
       const periodUid = 1900000075 + testSuffix;
       const existingEndPoint = 1900000076 + testSuffix;
-      seededEntityUids.push(periodUid, existingEndPoint);
       await seedFact({
-        factUid: nextFactUid(),
         lhUid: periodUid, lhName: 'test period',
         relTypeUid: 1281, relTypeName: 'terminates at',
         rhUid: existingEndPoint, rhName: 'existing end point',
@@ -1321,33 +1249,32 @@ describe('MethodInterpreterService — live integration', () => {
 
     beforeAll(async () => {
       if (!environmentReady) return;
-      seededEntityUids.push(GEL_STATE_1, GEL_STATE_2, GEL_STATE_3);
 
       // Entity A has three states
       await seedFact({
-        factUid: nextFactUid(), lhUid: TEST_ENTITY_A, lhName: 'Entity A',
+        lhUid: TEST_ENTITY_A, lhName: 'Entity A',
         relTypeUid: GEL_REL_A, relTypeName: 'has as state',
         rhUid: GEL_STATE_1, rhName: 'State 1', collectionUid: TEST_COLLECTION,
       });
       await seedFact({
-        factUid: nextFactUid(), lhUid: TEST_ENTITY_A, lhName: 'Entity A',
+        lhUid: TEST_ENTITY_A, lhName: 'Entity A',
         relTypeUid: GEL_REL_A, relTypeName: 'has as state',
         rhUid: GEL_STATE_2, rhName: 'State 2', collectionUid: TEST_COLLECTION,
       });
       await seedFact({
-        factUid: nextFactUid(), lhUid: TEST_ENTITY_A, lhName: 'Entity A',
+        lhUid: TEST_ENTITY_A, lhName: 'Entity A',
         relTypeUid: GEL_REL_A, relTypeName: 'has as state',
         rhUid: GEL_STATE_3, rhName: 'State 3', collectionUid: TEST_COLLECTION,
       });
 
       // State 1 and State 2 have transitions; State 3 does not (terminal)
       await seedFact({
-        factUid: nextFactUid(), lhUid: GEL_STATE_1, lhName: 'State 1',
+        lhUid: GEL_STATE_1, lhName: 'State 1',
         relTypeUid: GEL_REL_B, relTypeName: 'has as next state',
         rhUid: GEL_STATE_2, rhName: 'State 2', collectionUid: TEST_COLLECTION,
       });
       await seedFact({
-        factUid: nextFactUid(), lhUid: GEL_STATE_2, lhName: 'State 2',
+        lhUid: GEL_STATE_2, lhName: 'State 2',
         relTypeUid: GEL_REL_B, relTypeName: 'has as next state',
         rhUid: GEL_STATE_3, rhName: 'State 3', collectionUid: TEST_COLLECTION,
       });
@@ -1390,9 +1317,8 @@ describe('MethodInterpreterService — live integration', () => {
       if (!environmentReady) return;
 
       // Add a transition from State 3 so none are terminal
-      const tempFact = nextFactUid();
-      await seedFact({
-        factUid: tempFact, lhUid: GEL_STATE_3, lhName: 'State 3',
+      const tempFact = await seedFact({
+        lhUid: GEL_STATE_3, lhName: 'State 3',
         relTypeUid: GEL_REL_B, relTypeName: 'has as next state',
         rhUid: GEL_STATE_1, rhName: 'State 1', collectionUid: TEST_COLLECTION,
       });
@@ -1418,7 +1344,7 @@ describe('MethodInterpreterService — live integration', () => {
         expect(result.createdFacts).toHaveLength(0);
       } finally {
         // Remove temp fact to restore state for other tests
-        await graphService.execQuery('DELETE FROM facts WHERE fact_uid = $1', [tempFact]);
+        await factService.deleteFact(tempFact, null);
       }
     });
 

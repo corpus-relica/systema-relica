@@ -17,6 +17,12 @@ import { UIDService } from '../../../uid/uid.service';
 import { ConceptService } from '../../../concept/concept.service';
 import { TypeDetectorService } from '../../resolution/type-detector';
 import { ResolvedResult } from '../../resolution/resolution.types';
+import {
+  e2ePool,
+  e2eRedis,
+  insertFacts,
+  mintKind,
+} from '../../../../test/e2e/harness';
 
 /**
  * reanchor{Begin,End,Point} — E2E (#883, T2 child of #852)
@@ -58,9 +64,11 @@ import { ResolvedResult } from '../../resolution/resolution.types';
  * Methods are LEFT DEFINED afterwards (the definition is the deliverable —
  * this spec is how they get authored into the live DB).
  *
- * Requires running databases:
- *   - PostgreSQL on localhost:5432 (postgres/password)
- *   - Redis on localhost:6379 (password: redis)
+ * Runs on a per-file clone of the E2E template (`yarn test:e2e`, #1048).
+ *
+ * Since #1048 this spec runs on a throwaway clone of the database: the
+ * definitions it upserts are tested here but no longer reach the dev graph
+ * by running it. Deploying them is #1056.
  */
 describe('reanchor{Begin,End,Point} — E2E (#883)', () => {
   let pgPool: Pool;
@@ -84,9 +92,6 @@ describe('reanchor{Begin,End,Point} — E2E (#883)', () => {
   let occurrenceKindUid: number;
   let occurrenceKindName: string;
 
-  const createdEntityUids: number[] = [];
-  const createdFactUids: number[] = [];
-
   const suffix = `reanchor_e2e_${Date.now()}_${Math.random()
     .toString(36)
     .slice(2, 8)}`;
@@ -108,18 +113,6 @@ describe('reanchor{Begin,End,Point} — E2E (#883)', () => {
     return rows[0] ?? null;
   };
 
-  // Seed every fact touching an entity into its Redis facts set (dispatch/cone
-  // reads; mirror anchor-methods.e2e). The GEL `query:` inside a method reads
-  // Postgres, but seeding keeps caches coherent for repeated invokes.
-  const seedRedisFacts = async (entityUid: number): Promise<void> => {
-    const all = await queryFacts('lh_object_uid = $1 OR rh_object_uid = $1', [
-      entityUid,
-    ]);
-    for (const f of all) {
-      await redis.sadd(`rlc:entity:${entityUid}:facts`, String(f.fact_uid));
-    }
-  };
-
   const createOccurrence = async (prefix: string): Promise<number> => {
     const name = uniqueName(prefix);
     const res: any = await runtime.invoke(
@@ -130,12 +123,7 @@ describe('reanchor{Begin,End,Point} — E2E (#883)', () => {
       collectionUid,
     );
     const raw = unwrap(res);
-    const uid = Number(raw.returnMap?.newEntity);
-    createdEntityUids.push(uid);
-    createdFactUids.push(...raw.createdFacts);
-    const classRow = await findClassificationFactByEntity(uid);
-    await redis.sadd(`rlc:entity:${uid}:facts`, String(classRow.fact_uid));
-    return uid;
+    return Number(raw.returnMap?.newEntity);
   };
 
   const invoke = async (
@@ -151,9 +139,7 @@ describe('reanchor{Begin,End,Point} — E2E (#883)', () => {
       collectionUid,
       collectionUid,
     );
-    const raw = unwrap(resolved);
-    for (const fu of raw?.createdFacts ?? []) createdFactUids.push(Number(fu));
-    return raw;
+    return unwrap(resolved);
   };
 
   // ---- the three authored DSLs (source of truth; mirrored into seed 099) ----
@@ -274,19 +260,8 @@ describe('reanchor{Begin,End,Point} — E2E (#883)', () => {
   };
 
   beforeAll(async () => {
-    pgPool = new Pool({
-      host: 'localhost',
-      port: 5432,
-      user: 'postgres',
-      password: 'password',
-      database: 'postgres',
-    });
-    redis = new Redis({
-      host: 'localhost',
-      port: 6379,
-      password: 'redis',
-      lazyConnect: true,
-    });
+    pgPool = e2ePool();
+    redis = e2eRedis({ lazyConnect: true });
 
     try {
       await pgPool.query('SELECT 1');
@@ -417,35 +392,13 @@ describe('reanchor{Begin,End,Point} — E2E (#883)', () => {
 
       // ----- Fixture: an occurrence kind under 193671 -----
       occurrenceKindName = uniqueName('TestReanchorKind');
-      occurrenceKindUid = (await uidService.reserveEntityUID(1))[0];
-      const kindClassFactUid = (await uidService.reserveFactUID(1))[0];
-      await pgPool.query(
-        `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
-         VALUES ($1, $2, $3, 1146, 'is a specialization of', $4, 'occurrence', $5)`,
-        [
-          kindClassFactUid,
-          occurrenceKindUid,
-          occurrenceKindName,
-          OCCURRENCE_UID,
-          collectionUid,
-        ],
-      );
-      await redis.sadd(
-        `rlc:entity:${occurrenceKindUid}:facts`,
-        String(kindClassFactUid),
-      );
-      createdFactUids.push(kindClassFactUid);
-      createdEntityUids.push(occurrenceKindUid);
-
-      const occurrenceLineage = await cacheService.lineageOf(OCCURRENCE_UID);
-      if (occurrenceLineage.length === 0) {
-        console.warn('Skipping E2E: OCCURRENCE lineage not in Redis cache.');
-        return;
-      }
-      await cacheService.addToEntityLineageCache(occurrenceKindUid, [
-        occurrenceKindUid,
-        ...occurrenceLineage,
-      ]);
+      // FactService maintains the kind's lineage cache.
+      ({ uid: occurrenceKindUid } = await mintKind(factService, {
+        name: occurrenceKindName,
+        parentUid: OCCURRENCE_UID,
+        parentName: 'occurrence',
+        collectionUid,
+      }));
 
       servicesReady = true;
     } catch (err) {
@@ -456,41 +409,11 @@ describe('reanchor{Begin,End,Point} — E2E (#883)', () => {
     }
   }, 30000);
 
+  // No data cleanup: the spec runs on its own clone, dropped after the file.
   afterAll(async () => {
-    if (pgPool && createdFactUids.length > 0) {
-      try {
-        await pgPool.query(
-          `DELETE FROM facts WHERE fact_uid = ANY($1::bigint[])`,
-          [createdFactUids],
-        );
-      } catch {
-        /* ignore */
-      }
-    }
-    if (pgPool && createdEntityUids.length > 0) {
-      for (const uid of createdEntityUids) {
-        try {
-          await pgPool.query(
-            `DELETE FROM facts WHERE lh_object_uid = $1 OR rh_object_uid = $1`,
-            [uid],
-          );
-        } catch {
-          /* ignore */
-        }
-        if (redis) {
-          try {
-            await redis.del(`rlc:entity:${uid}:subtypes`);
-            await redis.del(`rlc:entity:${uid}:lineage`);
-            await redis.del(`rlc:entity:${uid}:facts`);
-          } catch {
-            /* ignore */
-          }
-        }
-      }
-    }
     if (graphService) {
       try {
-        await (graphService as any)?.pool?.end?.();
+        await (graphService as any)?.pgPool?.end?.();
       } catch {
         /* ignore */
       }
@@ -544,15 +467,11 @@ describe('reanchor{Begin,End,Point} — E2E (#883)', () => {
     const occUid = await createOccurrence('Begin');
     const t1 = Date.now();
     await invoke(occUid, 'setOccurrenceBegin', { atMs: t1 });
-    await seedRedisFacts(occUid);
     const periodUid = await periodOf(occUid);
-    createdEntityUids.push(periodUid);
-    await seedRedisFacts(periodUid);
 
     const before = await anchorOf(periodUid, 1384);
     expect(before).not.toBeNull();
     const oldPoint = before!.pointUid;
-    createdEntityUids.push(oldPoint);
 
     const t2 = t1 + 3600_000;
     const res = await invoke(occUid, 'reanchorBegin', { atMs: t2 });
@@ -562,7 +481,6 @@ describe('reanchor{Begin,End,Point} — E2E (#883)', () => {
     expect(after).not.toBeNull();
     expect(after!.pointUid).not.toBe(oldPoint); // repointed
     expect(Number(res.returnMap.point)).toBe(after!.pointUid);
-    createdEntityUids.push(after!.pointUid);
 
     // exactly one begin fact remains (old was deprecated/deleted)
     const begins = await queryFacts(
@@ -583,17 +501,12 @@ describe('reanchor{Begin,End,Point} — E2E (#883)', () => {
     const occUid = await createOccurrence('End');
     const t1 = Date.now();
     await invoke(occUid, 'setOccurrenceBegin', { atMs: t1 });
-    await seedRedisFacts(occUid);
     const periodUid = await periodOf(occUid);
-    createdEntityUids.push(periodUid);
-    await seedRedisFacts(periodUid);
     await invoke(occUid, 'setOccurrenceEnd', { atMs: t1 + 1000 });
-    await seedRedisFacts(periodUid);
 
     const before = await anchorOf(periodUid, 1281);
     expect(before).not.toBeNull();
     const oldPoint = before!.pointUid;
-    createdEntityUids.push(oldPoint);
 
     const t3 = t1 + 7200_000;
     const res = await invoke(occUid, 'reanchorEnd', { atMs: t3 });
@@ -602,7 +515,6 @@ describe('reanchor{Begin,End,Point} — E2E (#883)', () => {
     const after = await anchorOf(periodUid, 1281);
     expect(after!.pointUid).not.toBe(oldPoint);
     expect(Number(res.returnMap.point)).toBe(after!.pointUid);
-    createdEntityUids.push(after!.pointUid);
 
     const ends = await queryFacts(
       'lh_object_uid = $1 AND rel_type_uid = 1281',
@@ -619,12 +531,10 @@ describe('reanchor{Begin,End,Point} — E2E (#883)', () => {
     const occUid = await createOccurrence('Point');
     const t1 = Date.now();
     await invoke(occUid, 'setOccurrencePoint', { atMs: t1 });
-    await seedRedisFacts(occUid);
 
     const before = await anchorOf(occUid, 4800);
     expect(before).not.toBeNull();
     const oldPoint = before!.pointUid;
-    createdEntityUids.push(oldPoint);
 
     const t2 = t1 + 3600_000;
     const res = await invoke(occUid, 'reanchorPoint', { atMs: t2 });
@@ -633,7 +543,6 @@ describe('reanchor{Begin,End,Point} — E2E (#883)', () => {
     const after = await anchorOf(occUid, 4800);
     expect(after!.pointUid).not.toBe(oldPoint);
     expect(Number(res.returnMap.point)).toBe(after!.pointUid);
-    createdEntityUids.push(after!.pointUid);
 
     // exactly one 4800 fact; NO period lifecycle introduced
     const points = await queryFacts(
@@ -667,22 +576,21 @@ describe('reanchor{Begin,End,Point} — E2E (#883)', () => {
       collectionUid,
     );
     const pRaw = unwrap(pRes);
-    createdFactUids.push(...(pRaw.createdFacts ?? []));
     const sharedPoint = Number(pRaw.returnMap.point ?? pRaw.returnMap);
-    createdEntityUids.push(sharedPoint);
 
     // Manually anchor BOTH A and B to the SAME interned point P (4800).
-    for (const occUid of [occA, occB]) {
-      const fu = (await uidService.reserveFactUID(1))[0];
-      await pgPool.query(
-        `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
-         VALUES ($1, $2, $3, 4800, 'is located in time at', $4, 'point', $5)`,
-        [fu, occUid, uniqueName('occ'), sharedPoint, collectionUid],
-      );
-      createdFactUids.push(fu);
-      await redis.sadd(`rlc:entity:${occUid}:facts`, String(fu));
-      await redis.sadd(`rlc:entity:${sharedPoint}:facts`, String(fu));
-    }
+    await insertFacts(
+      factService,
+      [occA, occB].map((occUid) => ({
+        lh_object_uid: occUid,
+        lh_object_name: uniqueName('occ'),
+        rel_type_uid: 4800,
+        rel_type_name: 'is located in time at',
+        rh_object_uid: sharedPoint,
+        rh_object_name: 'point',
+        collection_uid: collectionUid,
+      })),
+    );
 
     const bBefore = await anchorOf(occB, 4800);
     expect(bBefore!.pointUid).toBe(sharedPoint);
@@ -694,7 +602,6 @@ describe('reanchor{Begin,End,Point} — E2E (#883)', () => {
     // A moved off the shared point…
     const aAfter = await anchorOf(occA, 4800);
     expect(aAfter!.pointUid).not.toBe(sharedPoint);
-    createdEntityUids.push(aAfter!.pointUid);
 
     // …and B is COMPLETELY UNTOUCHED (same fact_uid, same point).
     const bAfter = await anchorOf(occB, 4800);
@@ -724,18 +631,19 @@ describe('reanchor{Begin,End,Point} — E2E (#883)', () => {
       collectionUid,
     );
     const pRaw = unwrap(pRes);
-    createdFactUids.push(...(pRaw.createdFacts ?? []));
     const point = Number(pRaw.returnMap.point ?? pRaw.returnMap);
-    createdEntityUids.push(point);
 
-    const fu = (await uidService.reserveFactUID(1))[0];
-    await pgPool.query(
-      `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
-       VALUES ($1, $2, $3, 4800, 'is located in time at', $4, 'point', $5)`,
-      [fu, occUid, uniqueName('occ'), point, collectionUid],
-    );
-    createdFactUids.push(fu);
-    await redis.sadd(`rlc:entity:${occUid}:facts`, String(fu));
+    await insertFacts(factService, [
+      {
+        lh_object_uid: occUid,
+        lh_object_name: uniqueName('occ'),
+        rel_type_uid: 4800,
+        rel_type_name: 'is located in time at',
+        rh_object_uid: point,
+        rh_object_name: 'point',
+        collection_uid: collectionUid,
+      },
+    ]);
 
     // Reanchor to the SAME time → findOrCreatePoint returns the same point.
     await invoke(occUid, 'reanchorPoint', { atMs: t });
@@ -773,16 +681,12 @@ describe('reanchor{Begin,End,Point} — E2E (#883)', () => {
     const occUid = await createOccurrence('PeriodSafe');
     const t1 = Date.now();
     await invoke(occUid, 'setOccurrenceBegin', { atMs: t1 });
-    await seedRedisFacts(occUid);
     const periodUid = await periodOf(occUid);
-    createdEntityUids.push(periodUid);
-    await seedRedisFacts(periodUid);
 
     const periodFactBefore = await anchorOf(occUid, 4872);
     expect(periodFactBefore).not.toBeNull();
     const beginBefore = await anchorOf(periodUid, 1384);
     expect(beginBefore).not.toBeNull();
-    createdEntityUids.push(beginBefore!.pointUid);
 
     const res = await invoke(occUid, 'reanchorPoint', { atMs: t1 + 3600_000 });
     expect(res.createdFacts ?? []).toHaveLength(0); // guard-skip, not corruption
@@ -810,20 +714,14 @@ describe('reanchor{Begin,End,Point} — E2E (#883)', () => {
     const occUid = await createOccurrence('Mixed');
     const t1 = Date.now();
     await invoke(occUid, 'setOccurrenceBegin', { atMs: t1 });
-    await seedRedisFacts(occUid);
     const periodUid = await periodOf(occUid);
-    createdEntityUids.push(periodUid);
-    await seedRedisFacts(periodUid);
     await invoke(occUid, 'setOccurrencePoint', { atMs: t1 });
-    await seedRedisFacts(occUid);
 
     const periodFactBefore = await anchorOf(occUid, 4872);
     expect(periodFactBefore).not.toBeNull();
     const pointBefore = await anchorOf(occUid, 4800);
     expect(pointBefore).not.toBeNull();
-    createdEntityUids.push(pointBefore!.pointUid);
     const beginBefore = await anchorOf(periodUid, 1384);
-    createdEntityUids.push(beginBefore!.pointUid);
 
     const res = await invoke(occUid, 'reanchorPoint', { atMs: t1 + 3600_000 });
     expect(res.createdFacts.length).toBeGreaterThanOrEqual(1);
@@ -832,7 +730,6 @@ describe('reanchor{Begin,End,Point} — E2E (#883)', () => {
     const pointAfter = await anchorOf(occUid, 4800);
     expect(pointAfter!.pointUid).not.toBe(pointBefore!.pointUid);
     expect(Number(res.returnMap.point)).toBe(pointAfter!.pointUid);
-    createdEntityUids.push(pointAfter!.pointUid);
     const points = await queryFacts(
       'lh_object_uid = $1 AND rel_type_uid = 4800',
       [occUid],
@@ -855,16 +752,18 @@ describe('reanchor{Begin,End,Point} — E2E (#883)', () => {
     ownerUid: number,
     periodUid: number,
   ): Promise<number> => {
-    const fu = (await uidService.reserveFactUID(1))[0];
-    await pgPool.query(
-      `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
-       VALUES ($1, $2, $3, 5082, 'is expected to occur during', $4, 'period', $5)`,
-      [fu, ownerUid, uniqueName('occ'), periodUid, collectionUid],
-    );
-    createdFactUids.push(fu);
-    await redis.sadd(`rlc:entity:${ownerUid}:facts`, String(fu));
-    await redis.sadd(`rlc:entity:${periodUid}:facts`, String(fu));
-    return fu;
+    const [row] = await insertFacts(factService, [
+      {
+        lh_object_uid: ownerUid,
+        lh_object_name: uniqueName('occ'),
+        rel_type_uid: 5082,
+        rel_type_name: 'is expected to occur during',
+        rh_object_uid: periodUid,
+        rh_object_name: 'period',
+        collection_uid: collectionUid,
+      },
+    ]);
+    return Number(row.fact_uid);
   };
 
   // helper: donor occurrence with a real 4872 period carrying a 1384 begin
@@ -876,13 +775,9 @@ describe('reanchor{Begin,End,Point} — E2E (#883)', () => {
   ): Promise<number> => {
     const occUid = await createOccurrence(prefix);
     await invoke(occUid, 'setOccurrenceBegin', { atMs: beginMs });
-    await seedRedisFacts(occUid);
     const periodUid = await periodOf(occUid);
-    createdEntityUids.push(periodUid);
-    await seedRedisFacts(periodUid);
     if (endMs !== undefined) {
       await invoke(occUid, 'setOccurrenceEnd', { atMs: endMs });
-      await seedRedisFacts(periodUid);
     }
     return periodUid;
   };
@@ -899,20 +794,15 @@ describe('reanchor{Begin,End,Point} — E2E (#883)', () => {
     const occUid = await createOccurrence('MixedBegin');
     const t1 = Date.now();
     await invoke(occUid, 'setOccurrenceBegin', { atMs: t1 });
-    await seedRedisFacts(occUid);
     const ownPeriod = await periodOf(occUid);
-    createdEntityUids.push(ownPeriod);
-    await seedRedisFacts(ownPeriod);
 
     const otherPeriod = await donorPeriod('DonorBegin', t1 + 1000);
     await plantExpectedPeriod(occUid, otherPeriod);
 
     const ownBeginBefore = await anchorOf(ownPeriod, 1384);
     expect(ownBeginBefore).not.toBeNull();
-    createdEntityUids.push(ownBeginBefore!.pointUid);
     const otherBeginBefore = await anchorOf(otherPeriod, 1384);
     expect(otherBeginBefore).not.toBeNull();
-    createdEntityUids.push(otherBeginBefore!.pointUid);
 
     const res = await invoke(occUid, 'reanchorBegin', { atMs: t1 + 3600_000 });
     expect(res.createdFacts.length).toBeGreaterThanOrEqual(1);
@@ -922,7 +812,6 @@ describe('reanchor{Begin,End,Point} — E2E (#883)', () => {
     expect(ownBeginAfter).not.toBeNull();
     expect(ownBeginAfter!.factUid).not.toBe(ownBeginBefore!.factUid);
     expect(Number(res.returnMap.point)).toBe(ownBeginAfter!.pointUid);
-    createdEntityUids.push(ownBeginAfter!.pointUid);
     const ownBegins = await queryFacts(
       'lh_object_uid = $1 AND rel_type_uid = 1384',
       [ownPeriod],
@@ -945,7 +834,6 @@ describe('reanchor{Begin,End,Point} — E2E (#883)', () => {
 
     const beginBefore = await anchorOf(otherPeriod, 1384);
     expect(beginBefore).not.toBeNull();
-    createdEntityUids.push(beginBefore!.pointUid);
 
     const res = await invoke(occUid, 'reanchorBegin', { atMs: t1 + 3600_000 });
     expect(res.createdFacts ?? []).toHaveLength(0); // guard-skip, not corruption
@@ -961,22 +849,16 @@ describe('reanchor{Begin,End,Point} — E2E (#883)', () => {
     const occUid = await createOccurrence('MixedEnd');
     const t1 = Date.now();
     await invoke(occUid, 'setOccurrenceBegin', { atMs: t1 });
-    await seedRedisFacts(occUid);
     const ownPeriod = await periodOf(occUid);
-    createdEntityUids.push(ownPeriod);
-    await seedRedisFacts(ownPeriod);
     await invoke(occUid, 'setOccurrenceEnd', { atMs: t1 + 1000 });
-    await seedRedisFacts(ownPeriod);
 
     const otherPeriod = await donorPeriod('DonorEnd', t1 + 2000, t1 + 3000);
     await plantExpectedPeriod(occUid, otherPeriod);
 
     const ownEndBefore = await anchorOf(ownPeriod, 1281);
     expect(ownEndBefore).not.toBeNull();
-    createdEntityUids.push(ownEndBefore!.pointUid);
     const otherEndBefore = await anchorOf(otherPeriod, 1281);
     expect(otherEndBefore).not.toBeNull();
-    createdEntityUids.push(otherEndBefore!.pointUid);
 
     const res = await invoke(occUid, 'reanchorEnd', { atMs: t1 + 7200_000 });
     expect(res.createdFacts.length).toBeGreaterThanOrEqual(1);
@@ -986,7 +868,6 @@ describe('reanchor{Begin,End,Point} — E2E (#883)', () => {
     expect(ownEndAfter).not.toBeNull();
     expect(ownEndAfter!.factUid).not.toBe(ownEndBefore!.factUid);
     expect(Number(res.returnMap.point)).toBe(ownEndAfter!.pointUid);
-    createdEntityUids.push(ownEndAfter!.pointUid);
     const ownEnds = await queryFacts(
       'lh_object_uid = $1 AND rel_type_uid = 1281',
       [ownPeriod],
@@ -1008,7 +889,6 @@ describe('reanchor{Begin,End,Point} — E2E (#883)', () => {
 
     const endBefore = await anchorOf(otherPeriod, 1281);
     expect(endBefore).not.toBeNull();
-    createdEntityUids.push(endBefore!.pointUid);
 
     const res = await invoke(occUid, 'reanchorEnd', { atMs: t1 + 3600_000 });
     expect(res.createdFacts ?? []).toHaveLength(0); // guard-skip, not corruption

@@ -16,6 +16,12 @@ import { UIDService } from '../../../uid/uid.service';
 import { ConceptService } from '../../../concept/concept.service';
 import { TypeDetectorService } from '../../resolution/type-detector';
 import { ResolvedResult } from '../../resolution/resolution.types';
+import {
+  e2ePool,
+  e2eRedis,
+  mintIndividual,
+  mintKind,
+} from '../../../../test/e2e/harness';
 
 describe('endState compound method — E2E (#739)', () => {
   let pgPool: Pool;
@@ -43,8 +49,6 @@ describe('endState compound method — E2E (#739)', () => {
   let stateKindUid: number;
   let occurrenceKindUid: number;
 
-  const createdEntityUids: number[] = [];
-  const createdFactUids: number[] = [];
 
   const uniqueName = (prefix: string) =>
     `${prefix}_endState_e2e_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -61,36 +65,19 @@ describe('endState compound method — E2E (#739)', () => {
     kindName: string,
     name: string,
   ): Promise<number> => {
-    const entityUid = (await uidService.reserveEntityUID(1))[0];
-    const factUid = (await uidService.reserveFactUID(1))[0];
-
-    await pgPool.query(
-      `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
-       VALUES ($1, $2, $3, 1225, 'is classified as a', $4, $5, $6)`,
-      [factUid, entityUid, name, kindUid, kindName, collectionUid],
-    );
-    await redis.sadd(`rlc:entity:${entityUid}:facts`, String(factUid));
-
-    createdFactUids.push(factUid);
-    createdEntityUids.push(entityUid);
-    return entityUid;
+    const { uid } = await mintIndividual(factService, {
+      name,
+      kindUid,
+      kindName,
+      collectionUid,
+    });
+    return uid;
   };
 
   beforeAll(async () => {
-    pgPool = new Pool({
-      host: 'localhost',
-      port: 5432,
-      user: 'postgres',
-      password: 'password',
-      database: 'postgres',
-    });
+    pgPool = e2ePool();
 
-    redis = new Redis({
-      host: 'localhost',
-      port: 6379,
-      password: 'redis',
-      lazyConnect: true,
-    });
+    redis = e2eRedis({ lazyConnect: true });
 
     try {
       await pgPool.query('SELECT 1');
@@ -167,47 +154,20 @@ describe('endState compound method — E2E (#739)', () => {
         typeDetector,
       );
 
-      // Provision a synthetic state kind (specialization of 790123)
-      const stateKindName = uniqueName('TestStateKind');
-      stateKindUid = (await uidService.reserveEntityUID(1))[0];
-      const stateKindFactUid = (await uidService.reserveFactUID(1))[0];
-      await pgPool.query(
-        `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
-         VALUES ($1, $2, $3, 1146, 'is a specialization of', $4, 'state', $5)`,
-        [stateKindFactUid, stateKindUid, stateKindName, STATE_UID, collectionUid],
-      );
-      await redis.sadd(`rlc:entity:${stateKindUid}:facts`, String(stateKindFactUid));
-      createdFactUids.push(stateKindFactUid);
-      createdEntityUids.push(stateKindUid);
-
-      // Provision a synthetic occurrence kind (specialization of 193671)
-      const occKindName = uniqueName('TestOccKind');
-      occurrenceKindUid = (await uidService.reserveEntityUID(1))[0];
-      const occKindFactUid = (await uidService.reserveFactUID(1))[0];
-      await pgPool.query(
-        `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
-         VALUES ($1, $2, $3, 1146, 'is a specialization of', $4, 'occurrence', $5)`,
-        [occKindFactUid, occurrenceKindUid, occKindName, OCCURRENCE_UID, collectionUid],
-      );
-      await redis.sadd(`rlc:entity:${occurrenceKindUid}:facts`, String(occKindFactUid));
-      createdFactUids.push(occKindFactUid);
-      createdEntityUids.push(occurrenceKindUid);
-
-      // Populate lineage caches
-      const stateLineage = await cacheService.lineageOf(STATE_UID);
-      const occurrenceLineage = await cacheService.lineageOf(OCCURRENCE_UID);
-      if (stateLineage.length === 0 || occurrenceLineage.length === 0) {
-        console.warn('Skipping E2E: State or Occurrence lineage not in Redis cache.');
-        return;
-      }
-      await cacheService.addToEntityLineageCache(stateKindUid, [
-        stateKindUid,
-        ...stateLineage,
-      ]);
-      await cacheService.addToEntityLineageCache(occurrenceKindUid, [
-        occurrenceKindUid,
-        ...occurrenceLineage,
-      ]);
+      // Synthetic state kind (⊂ 790123) and occurrence kind (⊂ 193671).
+      // FactService maintains their lineage caches.
+      ({ uid: stateKindUid } = await mintKind(factService, {
+        name: uniqueName('TestStateKind'),
+        parentUid: STATE_UID,
+        parentName: 'state',
+        collectionUid,
+      }));
+      ({ uid: occurrenceKindUid } = await mintKind(factService, {
+        name: uniqueName('TestOccKind'),
+        parentUid: OCCURRENCE_UID,
+        parentName: 'occurrence',
+        collectionUid,
+      }));
 
       servicesReady = true;
     } catch (err) {
@@ -215,36 +175,10 @@ describe('endState compound method — E2E (#739)', () => {
     }
   }, 15000);
 
+  // No data cleanup: the spec runs on its own clone, dropped after the file.
   afterAll(async () => {
-    if (pgPool) {
-      if (createdFactUids.length > 0) {
-        try {
-          await pgPool.query(
-            `DELETE FROM facts WHERE fact_uid = ANY($1::bigint[])`,
-            [createdFactUids],
-          );
-        } catch { /* ignore */ }
-      }
-      if (createdEntityUids.length > 0) {
-        for (const uid of createdEntityUids) {
-          try {
-            await pgPool.query(
-              `DELETE FROM facts WHERE lh_object_uid = $1 OR rh_object_uid = $1`,
-              [uid],
-            );
-          } catch { /* ignore */ }
-          if (redis) {
-            try {
-              await redis.del(`rlc:entity:${uid}:subtypes`);
-              await redis.del(`rlc:entity:${uid}:lineage`);
-              await redis.del(`rlc:entity:${uid}:facts`);
-            } catch { /* ignore */ }
-          }
-        }
-      }
-    }
     if (graphService) {
-      try { await (graphService as any)?.pool?.end?.(); } catch { /* ignore */ }
+      try { await (graphService as any)?.pgPool?.end?.(); } catch { /* ignore */ }
     }
     if (redis) {
       try { redis.disconnect(); } catch { /* ignore */ }
@@ -268,7 +202,6 @@ describe('endState compound method — E2E (#739)', () => {
     const raw = unwrap(result);
 
     expect(raw.createdFacts.length).toBeGreaterThanOrEqual(2);
-    createdFactUids.push(...raw.createdFacts);
 
     // Return should include state and viaOccurrence
     const returnedUid = raw.returnMap?.state;
@@ -283,7 +216,6 @@ describe('endState compound method — E2E (#739)', () => {
     );
     expect(causalRows).toHaveLength(1);
     const viaOccUid = Number(causalRows[0].lh_object_uid);
-    createdEntityUids.push(viaOccUid);
 
     // returnMap.viaOccurrence matches the DB-queried via-occurrence
     expect(raw.returnMap?.viaOccurrence).toBe(viaOccUid);
@@ -302,17 +234,12 @@ describe('endState compound method — E2E (#739)', () => {
     const stateUid = await createIndividual(stateKindUid, 'state', uniqueName('TimedState'));
 
     // Pre-establish an open period via setOccurrenceBegin
-    const beginResult: any = await runtime.invoke(
+    await runtime.invoke(
       stateUid,
       'setOccurrenceBegin',
       { atMs: 1000000000000 },
       [collectionUid],
     );
-    const beginRaw = unwrap(beginResult);
-    createdFactUids.push(...beginRaw.createdFacts);
-    if (beginRaw.returnMap) {
-      createdEntityUids.push(...Object.values(beginRaw.returnMap).flat().filter((v): v is number => typeof v === 'number'));
-    }
 
     // Now end the state with atMs
     const result: any = await runtime.invoke(
@@ -324,7 +251,6 @@ describe('endState compound method — E2E (#739)', () => {
     const raw = unwrap(result);
 
     expect(raw.createdFacts.length).toBeGreaterThanOrEqual(2);
-    createdFactUids.push(...raw.createdFacts);
 
     // Verify 4672 fact exists
     const causalRows = await queryFacts(
@@ -332,8 +258,6 @@ describe('endState compound method — E2E (#739)', () => {
       [IS_CAUSE_OF_END_OF_REL, stateUid],
     );
     expect(causalRows).toHaveLength(1);
-    const viaOccUid = Number(causalRows[0].lh_object_uid);
-    createdEntityUids.push(viaOccUid);
 
     // Verify the period was closed: find 4872 period, check it has 1281
     const periodRows = await queryFacts(
@@ -342,7 +266,6 @@ describe('endState compound method — E2E (#739)', () => {
     );
     expect(periodRows.length).toBeGreaterThanOrEqual(1);
     const periodUid = Number(periodRows[0].rh_object_uid);
-    createdEntityUids.push(periodUid);
 
     const endRows = await queryFacts(
       'lh_object_uid = $1 AND rel_type_uid = $2',
@@ -367,7 +290,6 @@ describe('endState compound method — E2E (#739)', () => {
     // Should still get at least 2 facts (create classification + 4672)
     // but setOccurrenceEnd guard-skips with 0 period facts
     expect(raw.createdFacts.length).toBeGreaterThanOrEqual(2);
-    createdFactUids.push(...raw.createdFacts);
 
     // 4672 fact should still exist
     const causalRows = await queryFacts(
@@ -375,8 +297,6 @@ describe('endState compound method — E2E (#739)', () => {
       [IS_CAUSE_OF_END_OF_REL, stateUid],
     );
     expect(causalRows).toHaveLength(1);
-    const viaOccUid = Number(causalRows[0].lh_object_uid);
-    createdEntityUids.push(viaOccUid);
 
     // No period should exist on this state (no 4872 fact)
     const periodRows = await queryFacts(
@@ -398,7 +318,6 @@ describe('endState compound method — E2E (#739)', () => {
       [collectionUid],
     );
     const raw = unwrap(result);
-    createdFactUids.push(...raw.createdFacts);
 
     const returnedUid = raw.returnMap?.state;
     expect(returnedUid).toBe(stateUid);
@@ -409,7 +328,6 @@ describe('endState compound method — E2E (#739)', () => {
       [IS_CAUSE_OF_END_OF_REL, stateUid],
     );
     const viaOccUid = Number(causalRows[0].lh_object_uid);
-    createdEntityUids.push(viaOccUid);
     expect(viaOccUid).not.toBe(stateUid);
   });
 });

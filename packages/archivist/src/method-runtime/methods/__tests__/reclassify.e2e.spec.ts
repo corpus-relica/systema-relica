@@ -19,6 +19,13 @@ import { EntityRetrievalService } from '../../../entity-retrieval/entity-retriev
 import { ValidationService } from '../../../validation/validation.service';
 import { TypeDetectorService } from '../../resolution/type-detector';
 import { ResolvedResult } from '../../resolution/resolution.types';
+import {
+  e2ePool,
+  e2eRedis,
+  insertFacts,
+  mintIndividual,
+  mintKind,
+} from '../../../../test/e2e/harness';
 
 /**
  * reclassify(newKindUid) — E2E (#868)
@@ -40,9 +47,11 @@ import { ResolvedResult } from '../../resolution/resolution.types';
  * This method is instance-wired (2069) to 730000 — any individual can be
  * reclassified. Left defined afterwards (live DB owns the definition).
  *
- * Requires running databases:
- *   - PostgreSQL on localhost:5432 (postgres/password)
- *   - Redis on localhost:6379 (password: redis)
+ * Runs on a per-file clone of the E2E template (`yarn test:e2e`, #1048).
+ *
+ * Since #1048 this spec runs on a throwaway clone of the database: the
+ * definitions it upserts are tested here but no longer reach the dev graph
+ * by running it. Deploying them is #1056.
  */
 describe('reclassify(newKindUid) — E2E (#868)', () => {
   let pgPool: Pool;
@@ -77,9 +86,6 @@ describe('reclassify(newKindUid) — E2E (#868)', () => {
   let relRName: string;
   let otherUid: number;
 
-  const createdEntityUids: number[] = [];
-  const createdFactUids: number[] = [];
-
   const suffix = `rc_e2e_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   const uniqueName = (prefix: string) => `${prefix}_${suffix}`;
 
@@ -88,17 +94,14 @@ describe('reclassify(newKindUid) — E2E (#868)', () => {
     supertypeName: string,
     name: string,
   ): Promise<number> => {
-    const kindUid = (await uidService.reserveEntityUID(1))[0];
-    const factUid = (await uidService.reserveFactUID(1))[0];
-    await pgPool.query(
-      `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
-       VALUES ($1, $2, $3, 1146, 'is a specialization of', $4, $5, $6)`,
-      [factUid, kindUid, name, supertypeUid, supertypeName, collectionUid],
-    );
-    await redis.sadd(`rlc:entity:${kindUid}:facts`, String(factUid));
-    createdFactUids.push(factUid);
-    createdEntityUids.push(kindUid);
-    return kindUid;
+    // FactService maintains the kind's lineage and its ancestors' subtypes.
+    const { uid } = await mintKind(factService, {
+      name,
+      parentUid: supertypeUid,
+      parentName: supertypeName,
+      collectionUid,
+    });
+    return uid;
   };
 
   const createIndividual = async (
@@ -106,16 +109,12 @@ describe('reclassify(newKindUid) — E2E (#868)', () => {
     kindName: string,
     name: string,
   ): Promise<number> => {
-    const uid = (await uidService.reserveEntityUID(1))[0];
-    const factUid = (await uidService.reserveFactUID(1))[0];
-    await pgPool.query(
-      `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
-       VALUES ($1, $2, $3, 1225, 'is classified as a', $4, $5, $6)`,
-      [factUid, uid, name, kindUid, kindName, collectionUid],
-    );
-    await redis.sadd(`rlc:entity:${uid}:facts`, String(factUid));
-    createdFactUids.push(factUid);
-    createdEntityUids.push(uid);
+    const { uid } = await mintIndividual(factService, {
+      name,
+      kindUid,
+      kindName,
+      collectionUid,
+    });
     return uid;
   };
 
@@ -131,25 +130,18 @@ describe('reclassify(newKindUid) — E2E (#868)', () => {
     rhName: string,
     coll?: number | null,
   ): Promise<number> => {
-    const factUid = (await uidService.reserveFactUID(1))[0];
-    await pgPool.query(
-      `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-      [
-        factUid,
-        lhUid,
-        lhName,
-        relUid,
-        relName,
-        rhUid,
-        rhName,
-        coll === undefined ? collectionUid : coll,
-      ],
-    );
-    await redis.sadd(`rlc:entity:${lhUid}:facts`, String(factUid));
-    await redis.sadd(`rlc:entity:${rhUid}:facts`, String(factUid));
-    createdFactUids.push(factUid);
-    return factUid;
+    const [row] = await insertFacts(factService, [
+      {
+        lh_object_uid: lhUid,
+        lh_object_name: lhName,
+        rel_type_uid: relUid,
+        rel_type_name: relName,
+        rh_object_uid: rhUid,
+        rh_object_name: rhName,
+        collection_uid: coll === undefined ? collectionUid : coll,
+      },
+    ]);
+    return Number(row.fact_uid);
   };
 
   const RECLASSIFY_DSL = [
@@ -168,19 +160,8 @@ describe('reclassify(newKindUid) — E2E (#868)', () => {
   ].join('\n');
 
   beforeAll(async () => {
-    pgPool = new Pool({
-      host: 'localhost',
-      port: 5432,
-      user: 'postgres',
-      password: 'password',
-      database: 'postgres',
-    });
-    redis = new Redis({
-      host: 'localhost',
-      port: 6379,
-      password: 'redis',
-      lazyConnect: true,
-    });
+    pgPool = e2ePool();
+    redis = e2eRedis({ lazyConnect: true });
 
     try {
       await pgPool.query('SELECT 1');
@@ -341,23 +322,9 @@ describe('reclassify(newKindUid) — E2E (#868)', () => {
       // other individual (kindA) fills role-2 of the participation fact
       otherUid = await createIndividual(kindA, uniqueName('KindA'), uniqueName('other'));
 
-      // Warm lineage caches (dispatch + spec-hierarchy walks)
-      const poLineage = await cacheService.lineageOf(PHYSICAL_OBJECT_UID);
-      const roleLineage = await cacheService.lineageOf(ROLE_ROOT_UID);
-      const relLineage = await cacheService.lineageOf(RELATION_ROOT_UID);
-      if (poLineage.length === 0 || roleLineage.length === 0 || relLineage.length === 0) {
-        console.warn('Skipping E2E: base lineage caches not populated.');
-        return;
-      }
-      await cacheService.addToEntityLineageCache(kindA, [kindA, ...poLineage]);
-      await cacheService.addToEntityLineageCache(kindA2, [kindA2, kindA, ...poLineage]);
-      await cacheService.addToEntityLineageCache(kindB, [kindB, ...poLineage]);
-      await cacheService.addToEntityLineageCache(role1, [role1, ...roleLineage]);
-      await cacheService.addToEntityLineageCache(role2, [role2, ...roleLineage]);
-      await cacheService.addToEntityLineageCache(relR, [relR, ...relLineage]);
-      // relR must be in the 2850 descendant cone or getAllRelatedFacts skips
-      // the `ind > relR > other` participation fact.
-      await cacheService.addDescendantTo(RELATION_ROOT_UID, relR);
+      // FactService maintained the fixture kinds' lineage caches and put relR
+      // in the 2850 descendant cone (getAllRelatedFacts needs it there to see
+      // the `ind > relR > other` participation fact).
 
       servicesReady = true;
     } catch (err) {
@@ -365,42 +332,11 @@ describe('reclassify(newKindUid) — E2E (#868)', () => {
     }
   }, 30000);
 
+  // No data cleanup: the spec runs on its own clone, dropped after the file.
   afterAll(async () => {
-    if (pgPool && createdFactUids.length > 0) {
-      try {
-        await pgPool.query(`DELETE FROM facts WHERE fact_uid = ANY($1::bigint[])`, [
-          createdFactUids,
-        ]);
-      } catch {
-        /* ignore */
-      }
-    }
-    if (pgPool && createdEntityUids.length > 0) {
-      for (const uid of createdEntityUids) {
-        try {
-          await pgPool.query(
-            `DELETE FROM facts WHERE lh_object_uid = $1 OR rh_object_uid = $1`,
-            [uid],
-          );
-        } catch {
-          /* ignore */
-        }
-      }
-      if (redis) {
-        for (const uid of createdEntityUids) {
-          try {
-            await redis.del(`rlc:entity:${uid}:subtypes`);
-            await redis.del(`rlc:entity:${uid}:lineage`);
-            await redis.del(`rlc:entity:${uid}:facts`);
-          } catch {
-            /* ignore */
-          }
-        }
-      }
-    }
     if (graphService) {
       try {
-        await (graphService as any)?.pool?.end?.();
+        await (graphService as any)?.pgPool?.end?.();
       } catch {
         /* ignore */
       }
@@ -440,7 +376,6 @@ describe('reclassify(newKindUid) — E2E (#868)', () => {
   // Fresh individual (kindA) with a participation fact `ind > relR > other`.
   const freshParticipant = async (label: string): Promise<number> => {
     const ind = await createIndividual(kindA, uniqueName('KindA'), uniqueName(label));
-    await cacheService.addToEntityLineageCache(ind, [kindA, ...(await cacheService.lineageOf(PHYSICAL_OBJECT_UID))]);
     await insertFact(ind, uniqueName(label), relR, relRName, otherUid, uniqueName('other'));
     return ind;
   };
@@ -499,11 +434,6 @@ describe('reclassify(newKindUid) — E2E (#868)', () => {
     const relS = await createKind(RELATION_ROOT_UID, 'relation', relSName);
     await insertFact(relS, relSName, REQ_ROLE1, 'requires role-1 as a', roleX, roleXName);
     await insertFact(relS, relSName, REQ_ROLE2, 'requires role-2 as a', roleX, roleXName);
-    const roleLineage = await cacheService.lineageOf(ROLE_ROOT_UID);
-    const relLineage = await cacheService.lineageOf(RELATION_ROOT_UID);
-    await cacheService.addToEntityLineageCache(roleX, [roleX, ...roleLineage]);
-    await cacheService.addToEntityLineageCache(relS, [relS, ...relLineage]);
-    await cacheService.addDescendantTo(RELATION_ROOT_UID, relS);
 
     const ind = await freshParticipant('indDelta'); // valid: ind > relR > other
     await insertFact(ind, uniqueName('indDelta'), relS, relSName, otherUid, uniqueName('other'));
@@ -537,10 +467,6 @@ describe('reclassify(newKindUid) — E2E (#868)', () => {
 
     const indName = uniqueName('indRh');
     const ind = await createIndividual(kindA, uniqueName('KindA'), indName);
-    await cacheService.addToEntityLineageCache(ind, [
-      kindA,
-      ...(await cacheService.lineageOf(PHYSICAL_OBJECT_UID)),
-    ]);
     // participation with ind on the RH: other > relR > ind (ind plays role-2)
     await insertFact(otherUid, uniqueName('other'), relR, relRName, ind, indName);
 
@@ -594,10 +520,6 @@ describe('reclassify(newKindUid) — E2E (#868)', () => {
 
       const indName = uniqueName('indHidden');
       const ind = await createIndividual(kindA, uniqueName('KindA'), indName);
-      await cacheService.addToEntityLineageCache(ind, [
-        kindA,
-        ...(await cacheService.lineageOf(PHYSICAL_OBJECT_UID)),
-      ]);
       // Participation fact lives in a collection the caller CANNOT see.
       const hiddenFactUid = await insertFact(
         ind,
@@ -681,10 +603,6 @@ describe('reclassify(newKindUid) — E2E (#868)', () => {
 
       const indName = uniqueName('indHiddenOk');
       const ind = await createIndividual(kindA, uniqueName('KindA'), indName);
-      await cacheService.addToEntityLineageCache(ind, [
-        kindA,
-        ...(await cacheService.lineageOf(PHYSICAL_OBJECT_UID)),
-      ]);
       await insertFact(
         ind,
         indName,
@@ -712,10 +630,6 @@ describe('reclassify(newKindUid) — E2E (#868)', () => {
 
       const indName = uniqueName('indNullColl');
       const ind = await createIndividual(kindA, uniqueName('KindA'), indName);
-      await cacheService.addToEntityLineageCache(ind, [
-        kindA,
-        ...(await cacheService.lineageOf(PHYSICAL_OBJECT_UID)),
-      ]);
       await insertFact(
         ind,
         indName,

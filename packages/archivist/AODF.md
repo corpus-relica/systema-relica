@@ -52,7 +52,16 @@
   - Entity Loading: EntityActions.LOAD_ENTITY for specific node retrieval
 - **State Management**: Stateful service with persistent Neo4j/PostgreSQL connections
 - **Error Handling**: NestJS exception filters with standardized error responses
-- **Testing Approach**: Jest unit tests with PostgreSQL test containers for integration tests
+- **Testing Approach** (#1048):
+  - `yarn test`: unit specs only. `*.e2e.spec.ts` / `*.integration.spec.ts` are excluded.
+  - `yarn test:e2e`: E2E and integration specs, serial (`--runInBand`, 512 MB heap). **Each spec file runs on its own throwaway clone** and never touches the dev database or the dev Redis index:
+    - Template: `relica_seeded`, a `pg_dump` of the dev DB, locked against connections, plus a copy of dev Redis db0 in index 14. It's rebuilt automatically when `dataplex` `init.sql`/`migrations/*.sql` change. Force a rebuild with `yarn e2e:template --refresh`; check it with `--status`.
+    - Per file: `CREATE DATABASE relica_test_* TEMPLATE relica_seeded`, and Redis index 15 re-copied from 14. Both are dropped after the file (about 0.5 s). A full run takes about 1 minute.
+    - One run at a time: an advisory lock on the `relica_e2e` admin DB. Clones left by an interrupted run are swept at the next start.
+  - Specs connect only through `test/e2e/harness.ts` (`e2ePool`/`e2eRedis`), which refuses anything but the file's clone.
+  - Specs create fixtures through `FactService.submitBinaryFacts` (`mintKind`/`mintIndividual`/`insertFacts`), so cache maintenance is exercised. No cleanup is needed.
+  - `src/__tests__/e2e-isolation-policy.spec.ts` rejects raw `INSERT/DELETE ... facts`, hand-written Redis keys, manual cache writes and connection literals in E2E specs.
+  - Key files: `test/jest-e2e.json`, `test/e2e/{template,global-setup,global-teardown,clone-environment,setup-file,harness}.ts`.
 - **Debugging Tips**:
   - Use pgAdmin or psql for database visualization and debugging
   - Enable query logging in GraphService for performance debugging

@@ -15,6 +15,7 @@ import { PullService } from '../../../pull/pull.service';
 import { MethodResolutionService } from '../method-resolution.service';
 import { TypeDetectorService } from '../type-detector';
 import { EntityNature, QuintessentialType } from '../resolution.types';
+import { e2ePool, e2eRedis } from '../../../../test/e2e/harness';
 
 /**
  * End-to-end tests for the method resolution layer.
@@ -22,9 +23,7 @@ import { EntityNature, QuintessentialType } from '../resolution.types';
  * Tests the full pipeline: method execution → type detection → canonical spec
  * selection → Pull hydration → verify against PostgreSQL rows + Redis cache.
  *
- * Requires running databases:
- *   - PostgreSQL on localhost:5432 (postgres/password)
- *   - Redis on localhost:6379 (password: redis)
+ * Runs on a per-file clone of the E2E template (`yarn test:e2e`, #1048).
  */
 describe('Method resolution — E2E', () => {
   let interpreter: MethodInterpreterService;
@@ -51,9 +50,6 @@ describe('Method resolution — E2E', () => {
   const OCCURRENCE_UID = 193671;
   let collectionUid: number;
   let instanceUid: number; // existing Physical Object individual
-
-  const createdEntityUids: number[] = [];
-  const createdFactUids: number[] = [];
 
   const uniqueName = (prefix: string) =>
     `${prefix}_e2e_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -82,20 +78,9 @@ describe('Method resolution — E2E', () => {
   });
 
   beforeAll(async () => {
-    pgPool = new Pool({
-      host: 'localhost',
-      port: 5432,
-      user: 'postgres',
-      password: 'password',
-      database: 'postgres',
-    });
+    pgPool = e2ePool();
 
-    redis = new Redis({
-      host: 'localhost',
-      port: 6379,
-      password: 'redis',
-      lazyConnect: true,
-    });
+    redis = e2eRedis({ lazyConnect: true });
 
     try {
       await pgPool.query('SELECT 1');
@@ -180,38 +165,10 @@ describe('Method resolution — E2E', () => {
     }
   }, 15000);
 
+  // No data cleanup: the spec runs on its own clone, dropped after the file.
   afterAll(async () => {
-    if (pgPool) {
-      if (createdFactUids.length > 0) {
-        try {
-          await pgPool.query(
-            `DELETE FROM facts WHERE fact_uid = ANY($1::bigint[])`,
-            [createdFactUids],
-          );
-        } catch { /* ignore */ }
-      }
-      if (createdEntityUids.length > 0) {
-        for (const uid of createdEntityUids) {
-          try {
-            await pgPool.query(
-              `DELETE FROM facts WHERE lh_object_uid = $1 OR rh_object_uid = $1`,
-              [uid],
-            );
-          } catch { /* ignore */ }
-        }
-        if (redis) {
-          for (const uid of createdEntityUids) {
-            try {
-              await redis.del(`rlc:entity:${uid}:subtypes`);
-              await redis.del(`rlc:entity:${uid}:lineage`);
-              await redis.del(`rlc:entity:${uid}:facts`);
-            } catch { /* ignore */ }
-          }
-        }
-      }
-    }
     if (graphService) {
-      try { await (graphService as any)?.pool?.end?.(); } catch { /* ignore */ }
+      try { await (graphService as any)?.pgPool?.end?.(); } catch { /* ignore */ }
     }
     if (redis) {
       try { redis.disconnect(); } catch { /* ignore */ }
@@ -268,10 +225,6 @@ describe('Method resolution — E2E', () => {
       expect(entity.nature).toBe(EntityNature.INDIVIDUAL);
       expect(entity.model._uid).toBeDefined();
 
-      // Track for cleanup
-      createdEntityUids.push(entity.uid);
-      createdFactUids.push(...(resolved.raw.createdFacts || []));
-
       // Verify PG: classification fact exists
       const classFacts = await queryFacts(
         'lh_object_uid = $1 AND rel_type_uid = 1225',
@@ -290,10 +243,6 @@ describe('Method resolution — E2E', () => {
       // Verify Redis: entity facts cache populated
       const redisFacts = await redis.smembers(`rlc:entity:${entity.uid}:facts`);
       expect(redisFacts.length).toBeGreaterThanOrEqual(1);
-
-      // Track value entity for cleanup
-      const valueUid = Number(valueFacts[0].rh_object_uid);
-      createdEntityUids.push(valueUid);
     });
   });
 
@@ -324,9 +273,6 @@ describe('Method resolution — E2E', () => {
       const entity = resolved.entities[0];
       expect(entity.nature).toBe(EntityNature.KIND);
       expect(entity.quintType).toBe(QuintessentialType.PHYSICAL_OBJECT);
-
-      createdEntityUids.push(entity.uid);
-      createdFactUids.push(...(resolved.raw.createdFacts || []));
 
       // Verify PG: specialization fact (1146)
       const specFacts = await queryFacts(
@@ -441,8 +387,6 @@ describe('Method resolution — E2E', () => {
       });
       const createResult = await interpreter.execute(addQuantitativeAspectDef.definition, createCtx);
       const aspectUid = createResult.entityUid!;
-      createdEntityUids.push(aspectUid);
-      createdFactUids.push(...(createResult.createdFacts || []));
 
       // Find the 1727 fact linking entity → aspect
       const aspectFacts = await queryFacts(
@@ -521,8 +465,6 @@ describe('Method resolution — E2E', () => {
       expect(factEnvelope.rel._uid).toBe(1487);
       expect(factEnvelope.rh._uid).toBe(targetUid);
 
-      createdFactUids.push(factEnvelope._factUid);
-
       // Verify PG: connection fact exists with correct relation
       const connectionFact = await queryFacts('fact_uid = $1', [factEnvelope._factUid]);
       expect(connectionFact).toHaveLength(1);
@@ -578,8 +520,6 @@ describe('Method resolution — E2E', () => {
       expect(factEnvelope.rel._uid).toBe(5644); // involvement relation
       expect(factEnvelope.lh._uid).toBe(occurrenceUid);
       expect(factEnvelope.rh._uid).toBe(instanceUid);
-
-      createdFactUids.push(factEnvelope._factUid);
 
       // Verify PG
       const pgFact = await queryFacts('fact_uid = $1', [factEnvelope._factUid]);

@@ -16,6 +16,12 @@ import { UIDService } from '../../../uid/uid.service';
 import { ConceptService } from '../../../concept/concept.service';
 import { TypeDetectorService } from '../../resolution/type-detector';
 import { ResolvedResult } from '../../resolution/resolution.types';
+import {
+  e2ePool,
+  e2eRedis,
+  mintIndividual,
+  mintKind,
+} from '../../../../test/e2e/harness';
 
 /**
  * End-to-end tests for temporal/causal read methods (#694).
@@ -29,9 +35,7 @@ import { ResolvedResult } from '../../resolution/resolution.types';
  *   - Multi-hop getPeriod against setOccurrencePeriod-created occurrence
  *   - Multi-hop getPoint against refactored setOccurrencePoint-created occurrence
  *
- * Requires running databases:
- *   - PostgreSQL on localhost:5432 (postgres/password)
- *   - Redis on localhost:6379 (password: redis)
+ * Runs on a per-file clone of the E2E template (`yarn test:e2e`, #1048).
  */
 describe('Temporal/causal read methods — E2E (#694)', () => {
   let pgPool: Pool;
@@ -58,9 +62,6 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
   let stateKindUid: number;
   let occurrenceKindUid: number;
 
-  const createdEntityUids: number[] = [];
-  const createdFactUids: number[] = [];
-
   const uniqueName = (prefix: string) =>
     `${prefix}_temporal_read_e2e_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 
@@ -76,36 +77,19 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
     kindName: string,
     name: string,
   ): Promise<number> => {
-    const entityUid = (await uidService.reserveEntityUID(1))[0];
-    const factUid = (await uidService.reserveFactUID(1))[0];
-
-    await pgPool.query(
-      `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
-       VALUES ($1, $2, $3, 1225, 'is classified as a', $4, $5, $6)`,
-      [factUid, entityUid, name, kindUid, kindName, collectionUid],
-    );
-    await redis.sadd(`rlc:entity:${entityUid}:facts`, String(factUid));
-
-    createdFactUids.push(factUid);
-    createdEntityUids.push(entityUid);
-    return entityUid;
+    const { uid } = await mintIndividual(factService, {
+      name,
+      kindUid,
+      kindName,
+      collectionUid,
+    });
+    return uid;
   };
 
   beforeAll(async () => {
-    pgPool = new Pool({
-      host: 'localhost',
-      port: 5432,
-      user: 'postgres',
-      password: 'password',
-      database: 'postgres',
-    });
+    pgPool = e2ePool();
 
-    redis = new Redis({
-      host: 'localhost',
-      port: 6379,
-      password: 'redis',
-      lazyConnect: true,
-    });
+    redis = e2eRedis({ lazyConnect: true });
 
     try {
       await pgPool.query('SELECT 1');
@@ -182,56 +166,25 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
         typeDetector,
       );
 
-      // Provision synthetic kinds
-      const poKindName = uniqueName('TestPOKind');
-      poKindUid = (await uidService.reserveEntityUID(1))[0];
-      const poKindFactUid = (await uidService.reserveFactUID(1))[0];
-      await pgPool.query(
-        `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
-         VALUES ($1, $2, $3, 1146, 'is a specialization of', $4, 'physical object', $5)`,
-        [poKindFactUid, poKindUid, poKindName, PHYSICAL_OBJECT_UID, collectionUid],
-      );
-      await redis.sadd(`rlc:entity:${poKindUid}:facts`, String(poKindFactUid));
-      createdFactUids.push(poKindFactUid);
-      createdEntityUids.push(poKindUid);
-
-      const stateKindName = uniqueName('TestStateKind');
-      stateKindUid = (await uidService.reserveEntityUID(1))[0];
-      const stateKindFactUid = (await uidService.reserveFactUID(1))[0];
-      await pgPool.query(
-        `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
-         VALUES ($1, $2, $3, 1146, 'is a specialization of', $4, 'state', $5)`,
-        [stateKindFactUid, stateKindUid, stateKindName, STATE_UID, collectionUid],
-      );
-      await redis.sadd(`rlc:entity:${stateKindUid}:facts`, String(stateKindFactUid));
-      createdFactUids.push(stateKindFactUid);
-      createdEntityUids.push(stateKindUid);
-
-      const occurrenceKindName = uniqueName('TestOccurrenceKind');
-      occurrenceKindUid = (await uidService.reserveEntityUID(1))[0];
-      const occurrenceKindFactUid = (await uidService.reserveFactUID(1))[0];
-      await pgPool.query(
-        `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
-         VALUES ($1, $2, $3, 1146, 'is a specialization of', $4, 'occurrence', $5)`,
-        [occurrenceKindFactUid, occurrenceKindUid, occurrenceKindName, OCCURRENCE_UID, collectionUid],
-      );
-      await redis.sadd(`rlc:entity:${occurrenceKindUid}:facts`, String(occurrenceKindFactUid));
-      createdFactUids.push(occurrenceKindFactUid);
-      createdEntityUids.push(occurrenceKindUid);
-
-      const poLineage = await cacheService.lineageOf(PHYSICAL_OBJECT_UID);
-      const stateLineage = await cacheService.lineageOf(STATE_UID);
-      const occurrenceLineage = await cacheService.lineageOf(OCCURRENCE_UID);
-      if (poLineage.length === 0 || stateLineage.length === 0 || occurrenceLineage.length === 0) {
-        console.warn('Skipping E2E: lineage not in Redis cache for one or more roots.');
-        return;
-      }
-      await cacheService.addToEntityLineageCache(poKindUid, [poKindUid, ...poLineage]);
-      await cacheService.addToEntityLineageCache(stateKindUid, [stateKindUid, ...stateLineage]);
-      await cacheService.addToEntityLineageCache(occurrenceKindUid, [
-        occurrenceKindUid,
-        ...occurrenceLineage,
-      ]);
+      // Provision synthetic kinds. FactService maintains their lineage caches.
+      ({ uid: poKindUid } = await mintKind(factService, {
+        name: uniqueName('TestPOKind'),
+        parentUid: PHYSICAL_OBJECT_UID,
+        parentName: 'physical object',
+        collectionUid,
+      }));
+      ({ uid: stateKindUid } = await mintKind(factService, {
+        name: uniqueName('TestStateKind'),
+        parentUid: STATE_UID,
+        parentName: 'state',
+        collectionUid,
+      }));
+      ({ uid: occurrenceKindUid } = await mintKind(factService, {
+        name: uniqueName('TestOccurrenceKind'),
+        parentUid: OCCURRENCE_UID,
+        parentName: 'occurrence',
+        collectionUid,
+      }));
 
       servicesReady = true;
     } catch (err) {
@@ -239,36 +192,10 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
     }
   }, 15000);
 
+  // No data cleanup: the spec runs on its own clone, dropped after the file.
   afterAll(async () => {
-    if (pgPool) {
-      if (createdFactUids.length > 0) {
-        try {
-          await pgPool.query(
-            `DELETE FROM facts WHERE fact_uid = ANY($1::bigint[])`,
-            [createdFactUids],
-          );
-        } catch { /* ignore */ }
-      }
-      if (createdEntityUids.length > 0) {
-        for (const uid of createdEntityUids) {
-          try {
-            await pgPool.query(
-              `DELETE FROM facts WHERE lh_object_uid = $1 OR rh_object_uid = $1`,
-              [uid],
-            );
-          } catch { /* ignore */ }
-          if (redis) {
-            try {
-              await redis.del(`rlc:entity:${uid}:subtypes`);
-              await redis.del(`rlc:entity:${uid}:lineage`);
-              await redis.del(`rlc:entity:${uid}:facts`);
-            } catch { /* ignore */ }
-          }
-        }
-      }
-    }
     if (graphService) {
-      try { await (graphService as any)?.pool?.end?.(); } catch { /* ignore */ }
+      try { await (graphService as any)?.pgPool?.end?.(); } catch { /* ignore */ }
     }
     if (redis) {
       try { redis.disconnect(); } catch { /* ignore */ }
@@ -290,15 +217,13 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
       const occUid = await createIndividual(occurrenceKindUid, 'occurrence', uniqueName('Cycle'));
       const PERFORMER_REL = 5644;
 
-      const addRes: any = await runtime.invoke(
+      await runtime.invoke(
         occUid,
         'addInvolvement',
         { objectUid: poUid, involvementRelUid: PERFORMER_REL },
         [collectionUid],
         collectionUid,
       );
-      const addRaw = unwrap(addRes);
-      createdFactUids.push(...addRaw.createdFacts);
 
       // Read from Occurrence side
       const occReadRes: any = await runtime.invoke(
@@ -343,8 +268,6 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
       );
       const enterRaw = unwrap(enterRes);
       const stateUid = Number(enterRaw.returnMap?.state);
-      createdEntityUids.push(stateUid);
-      createdFactUids.push(...enterRaw.createdFacts);
 
       // Read from PO side
       const statesRes: any = await runtime.invoke(
@@ -390,20 +313,17 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
         collectionUid,
       );
       const fromStateUid = Number(unwrap(fromRes).returnMap?.state);
-      createdEntityUids.push(fromStateUid);
-      createdFactUids.push(...unwrap(fromRes).createdFacts);
 
       // Create successor state and transition
       const toStateUid = await createIndividual(stateKindUid, 'state', uniqueName('S-next'));
 
-      const transRes: any = await runtime.invoke(
+      await runtime.invoke(
         fromStateUid,
         'transitionState',
         { toStateUid, viaOccurrenceUid: occUid },
         [collectionUid],
         collectionUid,
       );
-      createdFactUids.push(...unwrap(transRes).createdFacts);
 
       // getTransitionSuccessors from fromState → contains toState
       const succRes: any = await runtime.invoke(
@@ -447,14 +367,13 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
       );
 
       // Use relateCause (State-registered) on an occurrence entity — exercises supertype dispatch.
-      const linkRes: any = await runtime.invoke(
+      await runtime.invoke(
         effectOccUid,
         'relateCause',
         { causeUid: causeOccUid },
         [collectionUid],
         collectionUid,
       );
-      createdFactUids.push(...unwrap(linkRes).createdFacts);
 
       // getCauses on the occurrence effect entity must resolve to the State-registered method.
       const causesRes: any = await runtime.invoke(
@@ -503,9 +422,7 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
         collectionUid,
       );
       const periodRaw = unwrap(periodRes);
-      createdFactUids.push(...periodRaw.createdFacts);
       const periodUid = Number(periodRaw.returnMap?.period);
-      createdEntityUids.push(periodUid);
 
       const readRes: any = await runtime.invoke(occUid, 'getPeriod', {}, [collectionUid]);
       const readRaw = unwrap(readRes);
@@ -556,9 +473,7 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
         collectionUid,
       );
       const pointRaw = unwrap(pointRes);
-      createdFactUids.push(...pointRaw.createdFacts);
       const pointUid = Number(pointRaw.returnMap?.point);
-      createdEntityUids.push(pointUid);
 
       // Point should be classified as point-in-time
       const pointClass = await queryFacts(
@@ -592,8 +507,6 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
         [collectionUid],
         collectionUid,
       );
-      createdFactUids.push(...unwrap(periodRes).createdFacts);
-      createdEntityUids.push(Number(unwrap(periodRes).returnMap?.period));
 
       // With GEL routing (#762), query `occ > 4800 > ?` includes descendant
       // relations of 4800. Since 4872 (occurred during period) specializes

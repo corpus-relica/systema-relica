@@ -9,33 +9,23 @@ import { FactService } from '../../fact/fact.service';
 import { UIDService } from '../../uid/uid.service';
 import { MethodRegistry } from '../method-registry';
 import { MethodAuthorService } from '../method-author.service';
+import { e2ePool, e2eRedis } from '../../../test/e2e/harness';
 
 describe('Method authoring — E2E', () => {
   let pgPool: Pool;
   let redis: Redis;
   let graphService: GraphServicePg;
+  let gellishBaseService: GellishBaseService;
   let factService: FactService;
   let uidService: UIDService;
   let registry: MethodRegistry;
   let authorService: MethodAuthorService;
   let servicesReady = false;
-  let createdMethodUids: number[] = [];
 
   beforeAll(async () => {
-    pgPool = new Pool({
-      host: 'localhost',
-      port: 5432,
-      user: 'postgres',
-      password: 'password',
-      database: 'postgres',
-    });
+    pgPool = e2ePool();
 
-    redis = new Redis({
-      host: 'localhost',
-      port: 6379,
-      password: 'redis',
-      lazyConnect: true,
-    });
+    redis = e2eRedis({ lazyConnect: true });
 
     try {
       await pgPool.query('SELECT 1');
@@ -59,7 +49,7 @@ describe('Method authoring — E2E', () => {
 
       const linearizationService = new LinearizationService(graphService, null as any);
       const cacheService = new CacheService(redis, linearizationService);
-      const gellishBaseService = new GellishBaseService(graphService, cacheService);
+      gellishBaseService = new GellishBaseService(graphService, cacheService);
       (linearizationService as any).gellishBaseService = gellishBaseService;
 
       uidService = new UIDService(graphService);
@@ -90,14 +80,8 @@ describe('Method authoring — E2E', () => {
     }
   }, 30000);
 
+  // No data cleanup: the spec runs on its own clone, dropped after the file.
   afterAll(async () => {
-    if (createdMethodUids.length > 0 && servicesReady) {
-      for (const uid of createdMethodUids) {
-        try {
-          await authorService.removeDefinition(uid, null);
-        } catch { /* cleanup best-effort */ }
-      }
-    }
     if (redis) {
       try { await redis.quit(); } catch { /* ignore */ }
     }
@@ -119,8 +103,6 @@ describe('Method authoring — E2E', () => {
     expect(result.methodEntityUid).toBeGreaterThanOrEqual(1_000_000_000);
     expect(result.name).toBe('testAuthorMethod');
     expect(result.kindUid).toBe(730044);
-
-    createdMethodUids.push(result.methodEntityUid);
 
     const found = await registry.lookup(730044, 'testAuthorMethod');
     expect(found).toBeDefined();
@@ -152,8 +134,6 @@ describe('Method authoring — E2E', () => {
       'let $entity = invoke: nonExistentMethod($entityRef, kindUid=$kindUid)\nreturn $entity',
     );
 
-    createdMethodUids.push(result.methodEntityUid);
-
     expect(result.warnings).toBeDefined();
     expect(result.warnings).toContain(
       "invoke target 'nonExistentMethod' not found as a registered method",
@@ -169,7 +149,6 @@ describe('Method authoring — E2E', () => {
       [{ name: 'aspectKindUid', type: 'uid', required: true }],
       '$entityRef > 1727 > $aspectKindUid',
     );
-    createdMethodUids.push(created.methodEntityUid);
 
     const updated = await authorService.updateDefinition(created.methodEntityUid, {
       dsl: '$entityRef > 2069 > $aspectKindUid',
@@ -192,18 +171,16 @@ describe('Method authoring — E2E', () => {
       [],
       '$entityRef > 1727 > $entityRef',
     );
-    createdMethodUids.push(created.methodEntityUid);
 
     const existing = await registry.lookupByEntityUid(created.methodEntityUid);
     expect(existing).toBeDefined();
 
     const fd = JSON.parse(existing!.fullDefinition);
     fd.system = true;
-    await graphService.execQuery(
-      `UPDATE facts SET full_definition = $1
-       WHERE fact_uid = $2`,
-      [JSON.stringify(fd), existing!.factUid] as any,
-    );
+    await gellishBaseService.updateFact({
+      fact_uid: existing!.factUid,
+      full_definition: JSON.stringify(fd),
+    });
 
     await expect(
       authorService.updateDefinition(created.methodEntityUid, { dsl: '$entityRef > 2069 > $entityRef' }),
@@ -225,8 +202,6 @@ describe('Method authoring — E2E', () => {
 
     const found = await registry.lookup(730044, 'testRemoveMethod');
     expect(found).toBeUndefined();
-
-    // Don't add to createdMethodUids — already removed
   });
 
   it('removeDefinition rejects method with system flag', async () => {
@@ -242,23 +217,13 @@ describe('Method authoring — E2E', () => {
     const existing = await registry.lookupByEntityUid(created.methodEntityUid);
     const fd = JSON.parse(existing!.fullDefinition);
     fd.system = true;
-    await graphService.execQuery(
-      `UPDATE facts SET full_definition = $1
-       WHERE fact_uid = $2`,
-      [JSON.stringify(fd), existing!.factUid] as any,
-    );
+    await gellishBaseService.updateFact({
+      fact_uid: existing!.factUid,
+      full_definition: JSON.stringify(fd),
+    });
 
     await expect(
       authorService.removeDefinition(created.methodEntityUid, null),
     ).rejects.toThrow('Cannot remove system method');
-
-    // Clean up: remove flag so afterAll can delete it
-    fd.system = false;
-    await graphService.execQuery(
-      `UPDATE facts SET full_definition = $1
-       WHERE fact_uid = $2`,
-      [JSON.stringify(fd), existing!.factUid] as any,
-    );
-    createdMethodUids.push(created.methodEntityUid);
   });
 });

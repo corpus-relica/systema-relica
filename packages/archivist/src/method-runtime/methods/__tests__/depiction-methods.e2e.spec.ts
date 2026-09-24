@@ -18,6 +18,11 @@ import { ConceptService } from '../../../concept/concept.service';
 import { TypeDetectorService } from '../../resolution/type-detector';
 import { ResolvedResult } from '../../resolution/resolution.types';
 import type { ParamDef, MethodReturnEntry } from '@relica/websocket-contracts';
+import {
+  e2ePool,
+  e2eRedis,
+  mintIndividual,
+} from '../../../../test/e2e/harness';
 
 /**
  * Graph-borne depiction methods — E2E (#937, Capability B)
@@ -49,9 +54,11 @@ import type { ParamDef, MethodReturnEntry } from '@relica/websocket-contracts';
  * THE DB: running this suite IS the deploy/reconcile path. #928 mint UIDs are
  * resolved BY NAME (reseed-tolerant).
  *
- * Requires running databases:
- *   - PostgreSQL on localhost:5432 (postgres/password)
- *   - Redis on localhost:6379 (password: redis)
+ * Runs on a per-file clone of the E2E template (`yarn test:e2e`, #1048).
+ *
+ * Since #1048 this spec runs on a throwaway clone of the database: the
+ * definitions it upserts are tested here but no longer reach the dev graph
+ * by running it. Deploying them is #1056.
  */
 
 const ANYTHING_UID = 730000; // mount kind (library root)
@@ -184,8 +191,6 @@ describe('Graph-borne depiction methods — E2E (#937)', () => {
   let fileUid: number;
   let urlEntityUid: number;
 
-  const createdEntityUids: number[] = [];
-  const createdFactUids: number[] = [];
 
   const suffix = `dep937_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   const uniqueName = (prefix: string) => `${prefix}_${suffix}`;
@@ -208,17 +213,8 @@ describe('Graph-borne depiction methods — E2E (#937)', () => {
   };
 
   const createIndividual = async (kindUid: number, kindName: string, name: string): Promise<number> => {
-    const entityUid = (await uidService.reserveEntityUID(1))[0];
-    const factUid = (await uidService.reserveFactUID(1))[0];
-    await pgPool.query(
-      `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
-       VALUES ($1, $2, $3, 1225, 'is classified as a', $4, $5, $6)`,
-      [factUid, entityUid, name, kindUid, kindName, collectionUid],
-    );
-    await redis.sadd(`rlc:entity:${entityUid}:facts`, String(factUid));
-    createdFactUids.push(factUid);
-    createdEntityUids.push(entityUid);
-    return entityUid;
+    const { uid } = await mintIndividual(factService, { name, kindUid, kindName, collectionUid });
+    return uid;
   };
 
   /** Author-or-update on 730000 (update-if-different, #859 envelope pattern). */
@@ -252,14 +248,12 @@ describe('Graph-borne depiction methods — E2E (#937)', () => {
     params: Record<string, unknown> = {},
   ): Promise<any> => {
     const result: ResolvedResult = await runtime.invoke(entityUid, methodName, params, [collectionUid]);
-    const raw = unwrap(result);
-    if (raw?.createdFacts?.length) createdFactUids.push(...raw.createdFacts.map(Number));
-    return raw;
+    return unwrap(result);
   };
 
   beforeAll(async () => {
-    pgPool = new Pool({ host: 'localhost', port: 5432, user: 'postgres', password: 'password', database: 'postgres' });
-    redis = new Redis({ host: 'localhost', port: 6379, password: 'redis', lazyConnect: true });
+    pgPool = e2ePool();
+    redis = e2eRedis({ lazyConnect: true });
 
     try {
       await pgPool.query('SELECT 1');
@@ -368,27 +362,9 @@ describe('Graph-borne depiction methods — E2E (#937)', () => {
     }
   }, 120000);
 
+  // No data cleanup: the spec runs on its own clone, dropped after the file.
   afterAll(async () => {
-    if (pgPool) {
-      if (createdFactUids.length > 0) {
-        try {
-          await pgPool.query(`DELETE FROM facts WHERE fact_uid = ANY($1::bigint[])`, [createdFactUids]);
-        } catch { /* ignore */ }
-      }
-      for (const uid of createdEntityUids) {
-        try {
-          await pgPool.query(`DELETE FROM facts WHERE lh_object_uid = $1 OR rh_object_uid = $1`, [uid]);
-        } catch { /* ignore */ }
-        if (redis) {
-          try {
-            await redis.del(`rlc:entity:${uid}:subtypes`);
-            await redis.del(`rlc:entity:${uid}:lineage`);
-            await redis.del(`rlc:entity:${uid}:facts`);
-          } catch { /* ignore */ }
-        }
-      }
-      await pgPool.end();
-    }
+    if (pgPool) await pgPool.end();
     if (redis) redis.disconnect();
   });
 
@@ -468,8 +444,6 @@ describe('Graph-borne depiction methods — E2E (#937)', () => {
     // depicted-entity first: E > 1000004332 > image
     const link = await queryFacts('lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3', [entityA, uids.isDepictedIn, imageUid]);
     expect(link.length).toBe(1);
-
-    createdEntityUids.push(imageUid, fileUid, urlEntityUid);
   }, 60000);
 
   // ==================================================================

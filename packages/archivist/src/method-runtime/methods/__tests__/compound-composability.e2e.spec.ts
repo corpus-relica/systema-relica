@@ -16,6 +16,12 @@ import { UIDService } from '../../../uid/uid.service';
 import { ConceptService } from '../../../concept/concept.service';
 import { TypeDetectorService } from '../../resolution/type-detector';
 import { ResolvedResult } from '../../resolution/resolution.types';
+import {
+  e2ePool,
+  e2eRedis,
+  mintIndividual,
+  mintKind,
+} from '../../../../test/e2e/harness';
 
 describe('Compound method composability — E2E (#770)', () => {
   let pgPool: Pool;
@@ -45,8 +51,6 @@ describe('Compound method composability — E2E (#770)', () => {
   let stateKindUid: number;
   let occKindUid: number;
 
-  const createdEntityUids: number[] = [];
-  const createdFactUids: number[] = [];
 
   const uniqueName = (prefix: string) =>
     `${prefix}_compose_e2e_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -63,17 +67,13 @@ describe('Compound method composability — E2E (#770)', () => {
     kindName: string,
     name: string,
   ): Promise<number> => {
-    const entityUid = (await uidService.reserveEntityUID(1))[0];
-    const factUid = (await uidService.reserveFactUID(1))[0];
-    await pgPool.query(
-      `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
-       VALUES ($1, $2, $3, 1225, 'is classified as a', $4, $5, $6)`,
-      [factUid, entityUid, name, kindUid, kindName, collectionUid],
-    );
-    await redis.sadd(`rlc:entity:${entityUid}:facts`, String(factUid));
-    createdFactUids.push(factUid);
-    createdEntityUids.push(entityUid);
-    return entityUid;
+    const { uid } = await mintIndividual(factService, {
+      name,
+      kindUid,
+      kindName,
+      collectionUid,
+    });
+    return uid;
   };
 
   const createKind = async (
@@ -81,34 +81,19 @@ describe('Compound method composability — E2E (#770)', () => {
     parentKindName: string,
     name: string,
   ): Promise<number> => {
-    const kindUid = (await uidService.reserveEntityUID(1))[0];
-    const factUid = (await uidService.reserveFactUID(1))[0];
-    await pgPool.query(
-      `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name, collection_uid)
-       VALUES ($1, $2, $3, 1146, 'is a specialization of', $4, $5, $6)`,
-      [factUid, kindUid, name, parentKindUid, parentKindName, collectionUid],
-    );
-    await redis.sadd(`rlc:entity:${kindUid}:facts`, String(factUid));
-    createdFactUids.push(factUid);
-    createdEntityUids.push(kindUid);
-    return kindUid;
+    const { uid } = await mintKind(factService, {
+      name,
+      parentUid: parentKindUid,
+      parentName: parentKindName,
+      collectionUid,
+    });
+    return uid;
   };
 
   beforeAll(async () => {
-    pgPool = new Pool({
-      host: 'localhost',
-      port: 5432,
-      user: 'postgres',
-      password: 'password',
-      database: 'postgres',
-    });
+    pgPool = e2ePool();
 
-    redis = new Redis({
-      host: 'localhost',
-      port: 6379,
-      password: 'redis',
-      lazyConnect: true,
-    });
+    redis = e2eRedis({ lazyConnect: true });
 
     try {
       await pgPool.query('SELECT 1');
@@ -185,24 +170,10 @@ describe('Compound method composability — E2E (#770)', () => {
         typeDetector,
       );
 
-      // Create kind hierarchy
+      // Create kind hierarchy (FactService maintains the lineage caches)
       poKindUid = await createKind(PHYSICAL_OBJECT_UID, 'physical object', uniqueName('TestPOKind'));
       stateKindUid = await createKind(STATE_UID, 'state', uniqueName('TestStateKind'));
       occKindUid = await createKind(OCCURRENCE_UID, 'occurrence', uniqueName('TestOccKind'));
-
-      // Populate lineage caches
-      const poLineage = await cacheService.lineageOf(PHYSICAL_OBJECT_UID);
-      const stateLineage = await cacheService.lineageOf(STATE_UID);
-      const occLineage = await cacheService.lineageOf(OCCURRENCE_UID);
-
-      if (poLineage.length === 0 || stateLineage.length === 0 || occLineage.length === 0) {
-        console.warn('Skipping E2E: lineage caches not populated.');
-        return;
-      }
-
-      await cacheService.addToEntityLineageCache(poKindUid, [poKindUid, ...poLineage]);
-      await cacheService.addToEntityLineageCache(stateKindUid, [stateKindUid, ...stateLineage]);
-      await cacheService.addToEntityLineageCache(occKindUid, [occKindUid, ...occLineage]);
 
       servicesReady = true;
     } catch (err) {
@@ -210,36 +181,10 @@ describe('Compound method composability — E2E (#770)', () => {
     }
   }, 15000);
 
+  // No data cleanup: the spec runs on its own clone, dropped after the file.
   afterAll(async () => {
-    if (pgPool) {
-      if (createdFactUids.length > 0) {
-        try {
-          await pgPool.query(
-            `DELETE FROM facts WHERE fact_uid = ANY($1::bigint[])`,
-            [createdFactUids],
-          );
-        } catch { /* ignore */ }
-      }
-      if (createdEntityUids.length > 0) {
-        for (const uid of createdEntityUids) {
-          try {
-            await pgPool.query(
-              `DELETE FROM facts WHERE lh_object_uid = $1 OR rh_object_uid = $1`,
-              [uid],
-            );
-          } catch { /* ignore */ }
-          if (redis) {
-            try {
-              await redis.del(`rlc:entity:${uid}:subtypes`);
-              await redis.del(`rlc:entity:${uid}:lineage`);
-              await redis.del(`rlc:entity:${uid}:facts`);
-            } catch { /* ignore */ }
-          }
-        }
-      }
-    }
     if (graphService) {
-      try { await (graphService as any)?.pool?.end?.(); } catch { /* ignore */ }
+      try { await (graphService as any)?.pgPool?.end?.(); } catch { /* ignore */ }
     }
     if (redis) {
       try { redis.disconnect(); } catch { /* ignore */ }
@@ -262,7 +207,6 @@ describe('Compound method composability — E2E (#770)', () => {
       [collectionUid],
     );
     const raw = unwrap(result);
-    createdFactUids.push(...raw.createdFacts);
 
     expect(raw.returnMap?.part).toBe(existingPartUid);
 
@@ -290,10 +234,8 @@ describe('Compound method composability — E2E (#770)', () => {
       [collectionUid],
     );
     const enterRaw = unwrap(enterResult);
-    createdFactUids.push(...enterRaw.createdFacts);
     const initialStateUid = enterRaw.returnMap?.state;
     expect(initialStateUid).toBeDefined();
-    createdEntityUids.push(initialStateUid);
 
     // Now transition, reusing the existing occurrence
     const transResult: any = await runtime.invoke(
@@ -307,10 +249,8 @@ describe('Compound method composability — E2E (#770)', () => {
       [collectionUid],
     );
     const transRaw = unwrap(transResult);
-    createdFactUids.push(...transRaw.createdFacts);
     const newStateUid = transRaw.returnMap?.toState;
     expect(newStateUid).toBeDefined();
-    createdEntityUids.push(newStateUid);
 
     // transitionTo returns viaOccurrence and fromState via destructured capture
     expect(transRaw.returnMap?.viaOccurrence).toBe(existingOccUid);
@@ -351,9 +291,7 @@ describe('Compound method composability — E2E (#770)', () => {
       [collectionUid],
     );
     const enterRaw = unwrap(enterResult);
-    createdFactUids.push(...enterRaw.createdFacts);
     const initialStateUid = enterRaw.returnMap?.state;
-    createdEntityUids.push(initialStateUid);
 
     // Step 1: addPart — creates a sub-occurrence
     const addPartResult: any = await runtime.invoke(
@@ -363,11 +301,9 @@ describe('Compound method composability — E2E (#770)', () => {
       [collectionUid],
     );
     const addPartRaw = unwrap(addPartResult);
-    createdFactUids.push(...addPartRaw.createdFacts);
     const partUid = addPartRaw.returnMap?.part;
     expect(partUid).toBeDefined();
     expect(typeof partUid).toBe('number');
-    createdEntityUids.push(partUid);
 
     // addPart also returns compositionFact
     expect(addPartRaw.returnMap?.compositionFact).toBeDefined();
@@ -385,10 +321,8 @@ describe('Compound method composability — E2E (#770)', () => {
       [collectionUid],
     );
     const transRaw = unwrap(transResult);
-    createdFactUids.push(...transRaw.createdFacts);
     const newStateUid = transRaw.returnMap?.toState;
     expect(newStateUid).toBeDefined();
-    createdEntityUids.push(newStateUid);
 
     // transitionTo returns viaOccurrence (same as the partUid we passed)
     expect(transRaw.returnMap?.viaOccurrence).toBe(partUid);

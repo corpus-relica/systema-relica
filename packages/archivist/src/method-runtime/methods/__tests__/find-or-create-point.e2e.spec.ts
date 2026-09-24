@@ -13,13 +13,12 @@ import { CacheService } from '../../../cache/cache.service';
 import { GellishBaseService } from '../../../gellish-base/gellish-base.service';
 import { LinearizationService } from '../../../linearization/linearization.service';
 import { UIDService } from '../../../uid/uid.service';
+import { e2ePool, e2eRedis } from '../../../../test/e2e/harness';
 
 /**
  * E2E tests for findOrCreatePoint — full interpreter → PostgreSQL round-trip.
  *
- * Requires running databases:
- *   - PostgreSQL on localhost:5432 (postgres/password)
- *   - Redis on localhost:6379 (password: redis)
+ * Runs on a per-file clone of the E2E template (`yarn test:e2e`, #1048).
  */
 describe('findOrCreatePoint — E2E', () => {
   let interpreter: MethodInterpreterService;
@@ -39,9 +38,6 @@ describe('findOrCreatePoint — E2E', () => {
 
   let collectionUid: number;
   let entityUid: number;
-
-  const createdEntityUids: number[] = [];
-  const createdFactUids: number[] = [];
 
   const queryFacts = async (where: string, params: any[]): Promise<any[]> => {
     const result = await pgPool.query(`SELECT * FROM facts WHERE ${where}`, params);
@@ -63,20 +59,9 @@ describe('findOrCreatePoint — E2E', () => {
   });
 
   beforeAll(async () => {
-    pgPool = new Pool({
-      host: 'localhost',
-      port: 5432,
-      user: 'postgres',
-      password: 'password',
-      database: 'postgres',
-    });
+    pgPool = e2ePool();
 
-    redis = new Redis({
-      host: 'localhost',
-      port: 6379,
-      password: 'redis',
-      lazyConnect: true,
-    });
+    redis = e2eRedis({ lazyConnect: true });
 
     try {
       await pgPool.query('SELECT 1');
@@ -150,36 +135,10 @@ describe('findOrCreatePoint — E2E', () => {
     }
   }, 15000);
 
+  // No data cleanup: the spec runs on its own clone, dropped after the file.
   afterAll(async () => {
-    if (pgPool && createdFactUids.length > 0) {
-      try {
-        await pgPool.query(
-          `DELETE FROM facts WHERE fact_uid = ANY($1::bigint[])`,
-          [createdFactUids],
-        );
-      } catch { /* ignore */ }
-    }
-    if (pgPool && createdEntityUids.length > 0) {
-      for (const uid of createdEntityUids) {
-        try {
-          await pgPool.query(
-            `DELETE FROM facts WHERE lh_object_uid = $1 OR rh_object_uid = $1`,
-            [uid],
-          );
-        } catch { /* ignore */ }
-      }
-      if (redis) {
-        for (const uid of createdEntityUids) {
-          try {
-            await redis.del(`rlc:entity:${uid}:subtypes`);
-            await redis.del(`rlc:entity:${uid}:lineage`);
-            await redis.del(`rlc:entity:${uid}:facts`);
-          } catch { /* ignore */ }
-        }
-      }
-    }
     if (graphService) {
-      try { await (graphService as any)?.pool?.end?.(); } catch { /* ignore */ }
+      try { await (graphService as any)?.pgPool?.end?.(); } catch { /* ignore */ }
     }
     if (redis) {
       try { redis.disconnect(); } catch { /* ignore */ }
@@ -206,14 +165,9 @@ describe('findOrCreatePoint — E2E', () => {
     expect(result.createdFacts).toBeDefined();
     expect(result.createdFacts!.length).toBe(3);
 
-    for (const fuid of result.createdFacts!) {
-      createdFactUids.push(fuid);
-    }
-
     expect(result.returnMap).toBeDefined();
     expect(result.returnMap!.point).toBeDefined();
     const pointUid = result.returnMap!.point as number;
-    createdEntityUids.push(pointUid);
 
     // Verify classification fact: point → 1225 → point-in-time (550023)
     const classifyFacts = await queryFacts(
@@ -229,7 +183,6 @@ describe('findOrCreatePoint — E2E', () => {
     );
     expect(scaleFacts.length).toBeGreaterThanOrEqual(1);
     const valueEntityUid = Number(scaleFacts[0].rh_object_uid);
-    createdEntityUids.push(valueEntityUid);
 
     // Verify qualification fact: value → 1726 → time unit
     const qualFacts = await queryFacts(
@@ -253,18 +206,7 @@ describe('findOrCreatePoint — E2E', () => {
     const ctx1 = buildContext(params);
     const result1 = await interpreter.execute(findOrCreatePointDef.definition, ctx1);
     expect(result1.createdFacts!.length).toBe(3);
-    for (const fuid of result1.createdFacts!) createdFactUids.push(fuid);
     const pointUid = result1.returnMap!.point as number;
-    createdEntityUids.push(pointUid);
-
-    // Track the value entity for cleanup
-    const scaleFacts = await queryFacts(
-      'lh_object_uid = $1 AND rel_type_uid = 5025',
-      [pointUid],
-    );
-    if (scaleFacts.length > 0) {
-      createdEntityUids.push(Number(scaleFacts[0].rh_object_uid));
-    }
 
     // Second call — should reuse
     const ctx2 = buildContext(params);
@@ -288,9 +230,7 @@ describe('findOrCreatePoint — E2E', () => {
       unitName: 'time in milliseconds',
     });
     const resultA = await interpreter.execute(findOrCreatePointDef.definition, ctxA);
-    for (const fuid of resultA.createdFacts!) createdFactUids.push(fuid);
     const pointA = resultA.returnMap!.point as number;
-    createdEntityUids.push(pointA);
 
     const ctxB = buildContext({
       valueMs: valueB,
@@ -298,9 +238,7 @@ describe('findOrCreatePoint — E2E', () => {
       unitName: 'time in milliseconds',
     });
     const resultB = await interpreter.execute(findOrCreatePointDef.definition, ctxB);
-    for (const fuid of resultB.createdFacts!) createdFactUids.push(fuid);
     const pointB = resultB.returnMap!.point as number;
-    createdEntityUids.push(pointB);
 
     expect(pointA).not.toBe(pointB);
     expect(resultA.createdFacts!.length).toBe(3);
