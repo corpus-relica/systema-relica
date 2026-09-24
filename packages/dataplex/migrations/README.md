@@ -47,6 +47,39 @@ migration-first is always safe). Applies to BOTH develop and prod environments.
 psql -h localhost -p 5432 -U postgres -d postgres -f migrations/002_add_uid_sequences.sql
 ```
 
+## Migration 003: Library Taxonomy Closure (data)
+
+**File:** `003_library_taxonomy_closure.sql` (GENERATED; do not edit by hand)
+**Issue:** #1049 (RLC-639) - Library taxonomy gaps: 101 kinds with no supertype
+**Date:** 2026-09-24
+
+### What it does:
+- Roots every library taxonomy entity at 730000 "anything" (dev: 101 rootless
+  parents and 445 unreached entities → 0 / 0):
+  - 83 GELLISH NEW (Oct 2012) rows from domain files the seed never loaded,
+    verbatim with their Gellish fact UIDs;
+  - 60 curated rows (fact UIDs 1049000001..) for kinds no Gellish version defines;
+  - 14 Gellish collection classifications (1225 → 970178 collection of facts).
+- Makes 17 library collections public (1227 → 'public fact collections', looked
+  up by name), including 4 that already held hidden library facts.
+- The same rows are in `seed_xls/033_library taxonomy closure (#1049) -
+  Dictionary-Taxonomy.xlsx`, so a reseed produces the same library. Both files come
+  from one generator in `systema-relica-ctx/1049-library-taxonomy-gaps/`.
+- Idempotent: re-running adds nothing.
+
+### After applying (IMPORTANT):
+The rows are written with plain SQL, so the Redis taxonomy caches don't know about
+them. With Archivist running, reconcile the UIDs listed in the file header:
+
+```bash
+psql -h localhost -p 5432 -U postgres -d postgres -f migrations/003_library_taxonomy_closure.sql
+yarn workspace @relica/archivist taxonomy:reconcile <uids from the header>
+```
+
+Apply on each environment (dev, stage, prod). Stage auto-deploys on merge, but no
+code depends on these rows, so ordering isn't critical. Check the result with the
+taxonomy-cache-audit scripts (`library-structure.sql`: 0 rootless, 0 unreached).
+
 ## How to Apply Migrations
 
 ### Option 1: Using the migration script (Recommended)

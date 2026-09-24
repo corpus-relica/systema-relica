@@ -227,6 +227,17 @@ export async function buildTemplate(): Promise<TemplateMarker> {
   };
 
   await withAdmin(async (client) => {
+    // Postgres refuses to drop a database flagged IS_TEMPLATE, which every
+    // build sets below, so clear the flag on the old template first.
+    const { rowCount } = await client.query(
+      'SELECT 1 FROM pg_database WHERE datname = $1',
+      [TEMPLATE_DB],
+    );
+    if (rowCount) {
+      await client.query(
+        `ALTER DATABASE ${ident(TEMPLATE_DB)} WITH IS_TEMPLATE false`,
+      );
+    }
     await client.query(
       `DROP DATABASE IF EXISTS ${ident(TEMPLATE_DB)} WITH (FORCE)`,
     );
