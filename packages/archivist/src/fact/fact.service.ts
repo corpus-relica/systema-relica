@@ -16,6 +16,7 @@ import {
   allRelatedFactsQueryc,
   allRelatedFactsQueryd,
   deleteFactQuery,
+  entityHasFactsQuery,
   getFactsBatch,
   getFactsBatchOnRelationType,
   getFactsCount,
@@ -691,12 +692,14 @@ export class FactService {
    */
   deleteFact = async (uid, scope: DeleteScope | null) => {
     const client = await this.graphService.getClient();
+    let fact;
+    const orphans = [];
 
     try {
       await client.query('BEGIN');
 
       // Get fact details (write-path: use _internal to bypass collection scoping)
-      const fact = await this.gellishBaseService._getFactInternal(uid);
+      fact = await this.gellishBaseService._getFactInternal(uid);
 
       // Handle case where fact doesn't exist
       if (!fact) {
@@ -717,37 +720,17 @@ export class FactService {
 
       const { fact_uid, lh_object_uid, rh_object_uid } = fact;
 
-      // Check for facts involving these entities
-      const lhFactUIDs =
-        await this.cacheService.allFactsInvolvingEntity(lh_object_uid);
-      const rhFactUIDs =
-        await this.cacheService.allFactsInvolvingEntity(rh_object_uid);
-
-      // Update cache
-      await this.cacheService.removeFromFactsInvolvingEntity(
-        lh_object_uid,
-        fact_uid,
-      );
-      await this.cacheService.removeFromFactsInvolvingEntity(
-        rh_object_uid,
-        fact_uid,
-      );
-
-      // Delete the fact
       await client.query(deleteFactQuery, [fact_uid]);
 
-      // Check for orphaned entities and clean up
-      if (lhFactUIDs.length === 1 && lhFactUIDs[0] === uid) {
-        await this.cacheService.removeEntity(lh_object_uid);
-        // In PostgreSQL, entities don't need explicit deletion
-      }
-      if (rhFactUIDs.length === 1 && rhFactUIDs[0] === uid) {
-        await this.cacheService.removeEntity(rh_object_uid);
-        // In PostgreSQL, entities don't need explicit deletion
+      // Postgres, on this transaction, says which endpoints the delete left
+      // without facts (#1044). Their caches are cleared after COMMIT.
+      const endpoints = [...new Set([lh_object_uid, rh_object_uid])];
+      for (const entityUid of endpoints) {
+        const { rows } = await client.query(entityHasFactsQuery, [entityUid]);
+        if (!rows?.length) orphans.push(entityUid);
       }
 
       await client.query('COMMIT');
-      return { result: 'success', uid: uid, deletedFact: fact };
     } catch (error) {
       await client.query('ROLLBACK');
       if (error instanceof DeleteDeniedError) {
@@ -759,6 +742,11 @@ export class FactService {
     } finally {
       client.release();
     }
+
+    for (const entityUid of orphans) {
+      await this.cacheService.removeEntity(entityUid);
+    }
+    return { result: 'success', uid: uid, deletedFact: fact };
   };
 
   /**
@@ -903,14 +891,6 @@ export class FactService {
     }
 
     const returnFact = result[0];
-
-    // UPDATE CACHE
-    const uids = [returnFact.lh_object_uid, returnFact.rh_object_uid];
-    await Promise.all(
-      uids.map(async (uid) => {
-        await this.cacheService.updateFactsInvolvingEntity(uid);
-      }),
-    );
 
     return returnFact;
   };
@@ -1736,12 +1716,6 @@ export class FactService {
     }
 
     const newFact = result[0];
-
-    // Update cache
-    await Promise.all([
-      this.cacheService.updateFactsInvolvingEntity(lh_object_uid),
-      this.cacheService.updateFactsInvolvingEntity(rh_object_uid),
-    ]);
 
     return this.normalizeFactResult(newFact);
   }

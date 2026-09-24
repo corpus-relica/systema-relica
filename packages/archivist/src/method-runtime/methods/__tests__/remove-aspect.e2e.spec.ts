@@ -228,10 +228,6 @@ describe('removeAspect — E2E', () => {
       const aspectFactsBefore = await queryFactsByEntity(aspectUid);
       expect(aspectFactsBefore.length).toBeGreaterThanOrEqual(3);
 
-      // Verify Redis cache has entries for the aspect entity
-      const redisBefore = await redis.smembers(`rlc:entity:${aspectUid}:facts`);
-      expect(redisBefore.length).toBeGreaterThanOrEqual(3);
-
       // Step 2: Remove the aspect via removeAspect
       const removeCtx = buildContext({
         factUid: relationFactUid,
@@ -245,10 +241,6 @@ describe('removeAspect — E2E', () => {
       // Step 3: Verify all facts involving the aspect entity are gone from PG
       const aspectFactsAfter = await queryFactsByEntity(aspectUid);
       expect(aspectFactsAfter).toHaveLength(0);
-
-      // Step 4: Verify Redis cache is cleaned up for the aspect entity
-      const redisAfter = await redis.smembers(`rlc:entity:${aspectUid}:facts`);
-      expect(redisAfter).toHaveLength(0);
     });
   });
 
@@ -289,12 +281,6 @@ describe('removeAspect — E2E', () => {
       const valueFactsBefore = await queryFactsByEntity(valueUid);
       expect(valueFactsBefore.length).toBeGreaterThanOrEqual(1);
 
-      // Verify Redis cache has entries for both entities
-      const aspectRedisBefore = await redis.smembers(`rlc:entity:${aspectUid}:facts`);
-      expect(aspectRedisBefore.length).toBeGreaterThanOrEqual(3);
-      const valueRedisBefore = await redis.smembers(`rlc:entity:${valueUid}:facts`);
-      expect(valueRedisBefore.length).toBeGreaterThanOrEqual(1);
-
       // Step 2: Remove the aspect via removeAspect
       const removeCtx = buildContext({
         factUid: relationFactUid,
@@ -312,12 +298,6 @@ describe('removeAspect — E2E', () => {
       // Step 4: Verify all facts involving the value entity are gone from PG (orphan cleanup)
       const valueFactsAfter = await queryFactsByEntity(valueUid);
       expect(valueFactsAfter).toHaveLength(0);
-
-      // Step 5: Verify Redis cache is cleaned up for both entities
-      const aspectRedisAfter = await redis.smembers(`rlc:entity:${aspectUid}:facts`);
-      expect(aspectRedisAfter).toHaveLength(0);
-      const valueRedisAfter = await redis.smembers(`rlc:entity:${valueUid}:facts`);
-      expect(valueRedisAfter).toHaveLength(0);
     });
   });
 

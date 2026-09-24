@@ -471,6 +471,13 @@ export const deleteFactQuery = `
   DELETE FROM facts WHERE fact_uid = $1 RETURNING *
 `;
 
+// Does an entity still take part in any fact? (#1044)
+export const entityHasFactsQuery = `
+  SELECT 1 FROM facts
+  WHERE lh_object_uid = $1 OR rh_object_uid = $1
+  LIMIT 1
+`;
+
 // Delete entity - removes all facts involving this entity
 export const deleteEntityQuery = `
   DELETE FROM facts

@@ -170,16 +170,6 @@ export class KindService {
         supertypeUid,
       );
 
-      // Remove from facts cache of involved entities
-      await this.cacheService.removeFromFactsInvolvingEntity(
-        supertype.lh_object_uid,
-        supertype.fact_uid,
-      );
-      await this.cacheService.removeFromFactsInvolvingEntity(
-        supertype.rh_object_uid,
-        supertype.fact_uid,
-      );
-
       return result;
     } catch (error) {
       this.logger.error(`Error removing supertype: ${error.message}`);

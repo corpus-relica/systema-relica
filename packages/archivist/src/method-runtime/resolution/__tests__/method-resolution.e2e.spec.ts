@@ -239,10 +239,6 @@ describe('Method resolution — E2E', () => {
         [entity.uid],
       );
       expect(valueFacts).toHaveLength(1);
-
-      // Verify Redis: entity facts cache populated
-      const redisFacts = await redis.smembers(`rlc:entity:${entity.uid}:facts`);
-      expect(redisFacts.length).toBeGreaterThanOrEqual(1);
     });
   });
 
@@ -286,9 +282,10 @@ describe('Method resolution — E2E', () => {
       // Verify hydrated model has name
       expect(entity.model.name).toBeDefined();
 
-      // Verify Redis: lineage should be buildable (entity has specialization fact)
-      const redisFacts = await redis.smembers(`rlc:entity:${entity.uid}:facts`);
-      expect(redisFacts.length).toBeGreaterThanOrEqual(1);
+      // Verify Redis: the new kind's lineage is maintained
+      expect(await cacheService.lineageOf(entity.uid)).toContain(
+        PHYSICAL_OBJECT_UID,
+      );
     });
   });
 
@@ -416,10 +413,6 @@ describe('Method resolution — E2E', () => {
         [instanceUid, aspectUid],
       );
       expect(afterFacts).toHaveLength(0);
-
-      // Verify Redis: entity facts cache should no longer contain the deleted fact
-      const redisFacts = await redis.smembers(`rlc:entity:${instanceUid}:facts`);
-      expect(redisFacts).not.toContain(String(factUid));
     });
   });
 
@@ -475,10 +468,6 @@ describe('Method resolution — E2E', () => {
       // Verify fact envelope names match PG row
       expect(factEnvelope.lh.name).toBe(connectionFact[0].lh_object_name);
       expect(factEnvelope.rh.name).toBe(connectionFact[0].rh_object_name);
-
-      // Verify Redis: entity facts cache includes new fact
-      const redisFacts = await redis.smembers(`rlc:entity:${instanceUid}:facts`);
-      expect(redisFacts).toContain(String(factEnvelope._factUid));
     });
 
     it('should return resolved fact envelope for addInvolvement with occurrence/object/rel context', async () => {

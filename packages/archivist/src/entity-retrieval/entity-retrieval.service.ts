@@ -237,10 +237,6 @@ export class EntityRetrievalService {
 
       await client.query('COMMIT');
 
-      // Name-only change keeps fact structure valid, but the per-entity facts
-      // cache now holds stale name strings — clear it so reads re-materialize.
-      await this.cacheService.clearEntityFactsCacheComplete();
-
       this.logger.log(
         `Renamed entity ${entityUid}: ${updatedRowCount} fact slots updated`,
       );

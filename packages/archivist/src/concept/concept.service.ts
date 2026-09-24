@@ -1,7 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import {
   allFactsInvolvingEntity,
-  deleteFactQuery,
   deleteEntityQuery,
 } from '../graph/queries.pg';
 import { GraphServicePg } from '../graph/graph.service.pg';
@@ -39,43 +38,19 @@ export class ConceptService {
   /**
    * Delete an entity and every fact it takes part in. `scope` is the caller's
    * delete authority; `null` only for internal callers not acting for a user.
+   * The facts come from Postgres in one statement, which is atomic; the
+   * entity's caches are cleared after it succeeds (#1044).
    */
   async deleteEntity(uid, scope: DeleteScope | null) {
     if (scope !== null) await this.assertEntityDeletable(uid, scope);
 
-    // to delete an entity we need to delete all the facts involving the entity
-    // deeper still, not pictured here, if the entity is a relationship type
-    // we need to delete all the eddges that are of that relationship type
-    const factUIDs = await this.cacheService.allFactsInvolvingEntity(uid);
-    const facts = await Promise.all(
-      factUIDs.map(async (factUID) => {
-        return await this.gellishBaseService._getFactInternal(factUID);
-      }),
+    const deletedFacts = await this.graphService.execWriteQuery(
+      deleteEntityQuery,
+      [uid],
     );
-    console.log('FACT UIDS', factUIDs);
-    await Promise.all(
-      facts.map(async (fact) => {
-        console.log('FACT', fact);
-        await this.cacheService.removeFromFactsInvolvingEntity(
-          fact.lh_object_uid,
-          fact.fact_uid,
-        );
-        await this.cacheService.removeFromFactsInvolvingEntity(
-          fact.rh_object_uid,
-          fact.fact_uid,
-        );
-        await this.graphService.execWriteQuery(deleteFactQuery, [
-          fact.fact_uid,
-        ]);
-      }),
-    );
-
     await this.cacheService.removeEntity(uid);
 
-    // delete all the facts
-    await this.graphService.execWriteQuery(deleteEntityQuery, [uid]);
-
-    return { result: 'success', uid: uid, deletedFacts: facts };
+    return { result: 'success', uid: uid, deletedFacts };
   }
 
   /**

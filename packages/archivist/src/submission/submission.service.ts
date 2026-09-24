@@ -101,14 +101,6 @@ export class SubmissionService {
         collection_name: result[0].collection_name,
       };
 
-      // Update cache
-      const uids = [returnFact.lh_object_uid, returnFact.rh_object_uid];
-      await Promise.all(
-        uids.map(async (uid) => {
-          await this.cacheService.updateFactsInvolvingEntity(uid);
-        }),
-      );
-
       return {
         success: true,
         fact: returnFact,

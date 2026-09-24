@@ -102,64 +102,6 @@ describe("Cache Building Unit Tests", () => {
   });
 
   describe("Individual Cache Building Methods", () => {
-    describe("buildEntityFactsCache", () => {
-      it("should build entity facts cache successfully", async () => {
-        const consoleSpy = jest.spyOn(console, "log").mockImplementation();
-
-        const result = await service.buildEntityFactsCache();
-
-        expect(result).toBe(true);
-        expect(consoleSpy).toHaveBeenCalledWith(
-          "[Cache] Building entity facts cache...",
-        );
-        consoleSpy.mockRestore();
-      });
-
-      it("should handle cache building errors", async () => {
-        const _consoleSpy = jest.spyOn(console, "error").mockImplementation();
-
-        // Mock an error during cache building (simulate by rejecting a promise)
-        const originalSetTimeout = setTimeout;
-        global.setTimeout = jest.fn((callback, delay) => {
-          if (delay === 3000) {
-            // This is our simulated work - make it fail
-            return originalSetTimeout(() => {
-              (callback as any)(new Error("Cache build failed"));
-            }, 0);
-          }
-          return originalSetTimeout(callback as any, delay);
-        }) as any;
-
-        // Create a version that fails
-        const buildEntityFactsCache = async () => {
-          throw new Error("Simulated cache build failure");
-        };
-
-        service.buildEntityFactsCache = buildEntityFactsCache;
-
-        const result = await service.buildEntityFactsCache();
-
-        expect(result).toBe(false);
-        global.setTimeout = originalSetTimeout;
-      });
-
-      it("should simulate work for the expected duration", async () => {
-        const _start = Date.now();
-
-        // Mock setTimeout to resolve immediately for testing
-        const originalSetTimeout = setTimeout;
-        global.setTimeout = jest.fn((callback, delay) => {
-          expect(delay).toBe(3000); // Should simulate 3 seconds
-          return originalSetTimeout(callback as any, 0);
-        }) as any;
-
-        await service.buildEntityFactsCache();
-
-        expect(setTimeout).toHaveBeenCalledWith(expect.any(Function), 3000);
-        global.setTimeout = originalSetTimeout;
-      });
-    });
-
     describe("buildEntityLineageCache", () => {
       it("should build entity lineage cache successfully", async () => {
         const consoleSpy = jest.spyOn(console, "log").mockImplementation();
@@ -228,11 +170,6 @@ describe("Cache Building Unit Tests", () => {
       // Mock individual cache methods to track call order
       const buildOrderTracker: string[] = [];
 
-      service.buildEntityFactsCache = jest.fn().mockImplementation(async () => {
-        buildOrderTracker.push("facts");
-        return true;
-      });
-
       service.buildEntityLineageCache = jest
         .fn()
         .mockImplementation(async () => {
@@ -248,8 +185,7 @@ describe("Cache Building Unit Tests", () => {
       const result = await service.rebuildAllCaches();
 
       expect(result).toBe(true);
-      expect(buildOrderTracker).toEqual(["facts", "lineage", "subtypes"]);
-      expect(service.buildEntityFactsCache).toHaveBeenCalled();
+      expect(buildOrderTracker).toEqual(["lineage", "subtypes"]);
       expect(service.buildEntityLineageCache).toHaveBeenCalled();
       expect(service.buildSubtypesCache).toHaveBeenCalled();
 
@@ -273,8 +209,7 @@ describe("Cache Building Unit Tests", () => {
       expect(statusUpdates).toEqual(
         expect.arrayContaining([
           expect.objectContaining({ status: "rebuilding", progress: 0 }),
-          expect.objectContaining({ progress: 33 }),
-          expect.objectContaining({ progress: 66 }),
+          expect.objectContaining({ progress: 50 }),
           expect.objectContaining({ progress: 100 }),
           expect.objectContaining({ status: "complete", progress: 100 }),
         ]),
@@ -293,14 +228,14 @@ describe("Cache Building Unit Tests", () => {
     it("should handle rebuild failures", async () => {
       const consoleSpy = jest.spyOn(console, "error").mockImplementation();
 
-      service.buildEntityFactsCache = jest.fn().mockResolvedValue(false);
+      service.buildEntityLineageCache = jest.fn().mockResolvedValue(false);
 
       const result = await service.rebuildAllCaches();
 
       expect(result).toBe(false);
       expect(service.getRebuildStatus().status).toBe("error");
       expect(service.getRebuildStatus().error).toBe(
-        "Failed to build entity facts cache",
+        "Failed to build entity lineage cache",
       );
 
       consoleSpy.mockRestore();
@@ -309,7 +244,7 @@ describe("Cache Building Unit Tests", () => {
     it("should handle rebuild exceptions", async () => {
       const consoleSpy = jest.spyOn(console, "error").mockImplementation();
 
-      service.buildEntityFactsCache = jest
+      service.buildEntityLineageCache = jest
         .fn()
         .mockRejectedValue(new Error("Cache explosion"));
 
@@ -488,7 +423,7 @@ describe("Cache Building Unit Tests", () => {
 
       await service.rebuildAllCaches();
 
-      expect(progressUpdates).toEqual([0, 33, 66, 100]);
+      expect(progressUpdates).toEqual([0, 50, 100]);
     });
 
     it("should track detailed status messages", async () => {
@@ -508,7 +443,6 @@ describe("Cache Building Unit Tests", () => {
 
       expect(messageUpdates).toEqual([
         "Starting cache rebuild",
-        "Building entity facts cache",
         "Building entity lineage cache",
         "Building subtypes cache",
         "Cache rebuild completed successfully",
@@ -518,7 +452,6 @@ describe("Cache Building Unit Tests", () => {
 
   describe("Error Recovery", () => {
     it("should handle partial cache build failures gracefully", async () => {
-      service.buildEntityFactsCache = jest.fn().mockResolvedValue(true);
       service.buildEntityLineageCache = jest.fn().mockResolvedValue(false); // Fail lineage
       service.buildSubtypesCache = jest.fn().mockResolvedValue(true);
 
@@ -530,8 +463,7 @@ describe("Cache Building Unit Tests", () => {
         "Failed to build entity lineage cache",
       );
 
-      // Should have attempted facts but stopped at lineage
-      expect(service.buildEntityFactsCache).toHaveBeenCalled();
+      // Should have stopped at lineage
       expect(service.buildEntityLineageCache).toHaveBeenCalled();
       expect(service.buildSubtypesCache).not.toHaveBeenCalled();
     });

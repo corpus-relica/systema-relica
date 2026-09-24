@@ -169,10 +169,10 @@ describe("Setup State Machine", () => {
       service.send({ type: "SEEDING_COMPLETE" });
 
       expect(service.getSnapshot().value).toEqual({
-        building_caches: "building_facts_cache",
+        building_caches: "building_lineage_cache",
       });
       expect(service.getSnapshot().context.statusMessage).toBe(
-        "Building entity-facts cache...",
+        "Building entity-lineage cache...",
       );
     });
 
@@ -180,10 +180,10 @@ describe("Setup State Machine", () => {
       service.send({ type: "SEEDING_SKIPPED" });
 
       expect(service.getSnapshot().value).toEqual({
-        building_caches: "building_facts_cache",
+        building_caches: "building_lineage_cache",
       });
       expect(service.getSnapshot().context.statusMessage).toBe(
-        "Building entity-facts cache...",
+        "Building entity-lineage cache...",
       );
     });
 
@@ -217,26 +217,16 @@ describe("Setup State Machine", () => {
       service.send({ type: "SEEDING_COMPLETE" });
     });
 
-    it("should start with building_facts_cache substate", () => {
-      expect(service.getSnapshot().value).toEqual({
-        building_caches: "building_facts_cache",
-      });
-      expect(service.getSnapshot().context.statusMessage).toBe(
-        "Building entity-facts cache...",
-      );
-    });
-
-    it("should transition through cache building substates", () => {
-      // Facts cache complete
-      service.send({ type: "FACTS_CACHE_COMPLETE" });
+    it("should start with building_lineage_cache substate", () => {
       expect(service.getSnapshot().value).toEqual({
         building_caches: "building_lineage_cache",
       });
       expect(service.getSnapshot().context.statusMessage).toBe(
         "Building entity-lineage cache...",
       );
-      expect(service.getSnapshot().context.cacheResults.facts).toBe("success");
+    });
 
+    it("should transition through cache building substates", () => {
       // Lineage cache complete
       service.send({ type: "LINEAGE_CACHE_COMPLETE" });
       expect(service.getSnapshot().value).toEqual({
@@ -264,7 +254,6 @@ describe("Setup State Machine", () => {
 
     it("should transition to setup_complete after all caches are built", () => {
       // Complete all cache building steps
-      service.send({ type: "FACTS_CACHE_COMPLETE" });
       service.send({ type: "LINEAGE_CACHE_COMPLETE" });
       service.send({ type: "SUBTYPES_CACHE_COMPLETE" });
       service.send({ type: "CACHE_BUILD_COMPLETE" });
@@ -275,18 +264,7 @@ describe("Setup State Machine", () => {
       );
     });
 
-    it("should handle facts cache build errors", () => {
-      service.send({ type: "ERROR", errorMessage: "Facts cache build failed" });
-
-      expect(service.getSnapshot().value).toBe("error");
-      expect(service.getSnapshot().context.errorMessage).toBe(
-        "Facts cache build failed",
-      );
-      expect(service.getSnapshot().context.cacheResults.facts).toBe("failed");
-    });
-
     it("should handle lineage cache build errors", () => {
-      service.send({ type: "FACTS_CACHE_COMPLETE" });
       service.send({ type: "ERROR", errorMessage: "Lineage cache error" });
 
       expect(service.getSnapshot().value).toBe("error");
@@ -297,7 +275,6 @@ describe("Setup State Machine", () => {
     });
 
     it("should handle subtypes cache build errors", () => {
-      service.send({ type: "FACTS_CACHE_COMPLETE" });
       service.send({ type: "LINEAGE_CACHE_COMPLETE" });
       service.send({ type: "ERROR", errorMessage: "Subtypes cache error" });
 
@@ -315,9 +292,9 @@ describe("Setup State Machine", () => {
 
       expect(service.getSnapshot().value).toBe("error");
       expect(service.getSnapshot().context.errorMessage).toBe(
-        "Facts cache build failed",
+        "Lineage cache build failed",
       );
-      expect(service.getSnapshot().context.cacheResults.facts).toBe("failed");
+      expect(service.getSnapshot().context.cacheResults.lineage).toBe("failed");
     });
   });
 
@@ -362,7 +339,6 @@ describe("Setup State Machine", () => {
       });
       service.send({ type: "USER_CREATION_SUCCESS" });
       service.send({ type: "SEEDING_COMPLETE" });
-      service.send({ type: "FACTS_CACHE_COMPLETE" });
       service.send({ type: "LINEAGE_CACHE_COMPLETE" });
       service.send({ type: "SUBTYPES_CACHE_COMPLETE" });
       service.send({ type: "CACHE_BUILD_COMPLETE" });
@@ -371,7 +347,6 @@ describe("Setup State Machine", () => {
       expect(service.getSnapshot().status).toBe("done");
       expect(service.getSnapshot().context.masterUser).toBe("admin");
       expect(service.getSnapshot().context.cacheResults).toEqual({
-        facts: "success",
         lineage: "success",
         subtypes: "success",
       });
@@ -405,20 +380,13 @@ describe("Setup State Machine", () => {
       service.send({ type: "SEEDING_COMPLETE" });
 
       // Build caches one by one and check accumulation
-      service.send({ type: "FACTS_CACHE_COMPLETE" });
-      expect(service.getSnapshot().context.cacheResults).toEqual({
-        facts: "success",
-      });
-
       service.send({ type: "LINEAGE_CACHE_COMPLETE" });
       expect(service.getSnapshot().context.cacheResults).toEqual({
-        facts: "success",
         lineage: "success",
       });
 
       service.send({ type: "SUBTYPES_CACHE_COMPLETE" });
       expect(service.getSnapshot().context.cacheResults).toEqual({
-        facts: "success",
         lineage: "success",
         subtypes: "success",
       });

@@ -120,27 +120,6 @@ describe("CacheService", () => {
   });
 
   describe("Individual Cache Building", () => {
-    describe("buildEntityFactsCache", () => {
-      it("should build facts cache successfully", async () => {
-        const result = await service.buildEntityFactsCache();
-        expect(result).toBe(true);
-      });
-
-      it("should handle facts cache building errors", async () => {
-        // Mock an implementation that throws an error
-        const originalMethod = service.buildEntityFactsCache;
-        service.buildEntityFactsCache = jest
-          .fn()
-          .mockRejectedValue(new Error("Facts cache error"));
-
-        const result = await service.buildEntityFactsCache();
-        expect(result).toBe(false);
-
-        // Restore original method
-        service.buildEntityFactsCache = originalMethod;
-      });
-    });
-
     describe("buildEntityLineageCache", () => {
       it("should build lineage cache successfully", async () => {
         const result = await service.buildEntityLineageCache();
@@ -214,8 +193,7 @@ describe("CacheService", () => {
 
       const progressValues = statusUpdates.map((s) => s.progress);
       expect(progressValues).toContain(0); // Starting
-      expect(progressValues).toContain(33); // After facts cache
-      expect(progressValues).toContain(66); // After lineage cache
+      expect(progressValues).toContain(50); // After lineage cache
       expect(progressValues).toContain(100); // After completion
     });
 
@@ -232,22 +210,8 @@ describe("CacheService", () => {
       await firstRebuild;
     });
 
-    it("should handle facts cache build failure", async () => {
-      // Mock facts cache to fail
-      service.buildEntityFactsCache = jest.fn().mockResolvedValue(false);
-
-      const result = await service.rebuildAllCaches();
-
-      expect(result).toBe(false);
-
-      const status = service.getRebuildStatus();
-      expect(status.status).toBe("error");
-      expect(status.error).toBe("Failed to build entity facts cache");
-    });
-
     it("should handle lineage cache build failure", async () => {
-      // Mock lineage cache to fail after facts succeeds
-      service.buildEntityFactsCache = jest.fn().mockResolvedValue(true);
+      // Mock lineage cache to fail
       service.buildEntityLineageCache = jest.fn().mockResolvedValue(false);
 
       const result = await service.rebuildAllCaches();
@@ -261,7 +225,6 @@ describe("CacheService", () => {
 
     it("should handle subtypes cache build failure", async () => {
       // Mock subtypes cache to fail after others succeed
-      service.buildEntityFactsCache = jest.fn().mockResolvedValue(true);
       service.buildEntityLineageCache = jest.fn().mockResolvedValue(true);
       service.buildSubtypesCache = jest.fn().mockResolvedValue(false);
 
@@ -275,8 +238,8 @@ describe("CacheService", () => {
     });
 
     it("should handle exceptions during rebuild", async () => {
-      // Mock facts cache to throw an exception
-      service.buildEntityFactsCache = jest
+      // Mock lineage cache to throw an exception
+      service.buildEntityLineageCache = jest
         .fn()
         .mockRejectedValue(new Error("Critical error"));
 
@@ -398,7 +361,7 @@ describe("CacheService", () => {
   describe("Cache Building Simulation", () => {
     it("should simulate work with appropriate delays", async () => {
       const startTime = Date.now();
-      await service.buildEntityFactsCache();
+      await service.buildEntityLineageCache();
       const endTime = Date.now();
 
       // Should take at least 3 seconds (simulated work)
@@ -407,7 +370,6 @@ describe("CacheService", () => {
 
     it("should simulate different work durations for different caches", async () => {
       const promises = [
-        service.buildEntityFactsCache(),
         service.buildEntityLineageCache(),
         service.buildSubtypesCache(),
       ];
@@ -426,13 +388,12 @@ describe("CacheService", () => {
     it("should handle concurrent individual cache builds", async () => {
       // Individual cache builds should be able to run concurrently
       const promises = [
-        service.buildEntityFactsCache(),
         service.buildEntityLineageCache(),
         service.buildSubtypesCache(),
       ];
 
       const results = await Promise.all(promises);
-      expect(results).toEqual([true, true, true]);
+      expect(results).toEqual([true, true]);
     });
 
     it("should prevent multiple rebuild-all operations", async () => {

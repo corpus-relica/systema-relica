@@ -13,7 +13,6 @@ export interface SetupContext {
   seedFiles: string[];
   processedCsvFiles: string[];
   cacheResults: {
-    facts?: "success" | "failed";
     lineage?: "success" | "failed";
     subtypes?: "success" | "failed";
   };
@@ -31,7 +30,6 @@ export type SetupEvent =
   | { type: "USER_CREATION_ERROR"; errorMessage: string }
   | { type: "SEEDING_COMPLETE" }
   | { type: "SEEDING_SKIPPED" }
-  | { type: "FACTS_CACHE_COMPLETE" }
   | { type: "LINEAGE_CACHE_COMPLETE" }
   | { type: "SUBTYPES_CACHE_COMPLETE" }
   | { type: "CACHE_BUILD_COMPLETE" }
@@ -163,37 +161,8 @@ export const setupMachine = createMachine({
     },
 
     building_caches: {
-      initial: "building_facts_cache",
+      initial: "building_lineage_cache",
       states: {
-        building_facts_cache: {
-          entry: assign({
-            statusMessage: "Building entity-facts cache...",
-          }),
-          on: {
-            FACTS_CACHE_COMPLETE: {
-              target: "building_lineage_cache",
-              actions: assign({
-                statusMessage: "...finished building entity-facts cache.",
-                cacheResults: ({ context }) => ({
-                  ...context.cacheResults,
-                  facts: "success" as const,
-                }),
-              }),
-            },
-            ERROR: {
-              target: "#prism-setup.error",
-              actions: assign({
-                errorMessage: ({ event }) =>
-                  event.errorMessage || "Facts cache build failed",
-                cacheResults: ({ context }) => ({
-                  ...context.cacheResults,
-                  facts: "failed" as const,
-                }),
-              }),
-            },
-          },
-        },
-
         building_lineage_cache: {
           entry: assign({
             statusMessage: "Building entity-lineage cache...",

@@ -38,7 +38,6 @@ describe("WebSocket Integration Tests", () => {
   };
 
   const mockCacheService = {
-    buildEntityFactsCache: jest.fn(),
     buildEntityLineageCache: jest.fn(),
     buildSubtypesCache: jest.fn(),
     rebuildAllCaches: jest.fn(),
@@ -104,7 +103,6 @@ describe("WebSocket Integration Tests", () => {
       "/test/1.csv",
     ]);
 
-    mockCacheService.buildEntityFactsCache.mockResolvedValue(true);
     mockCacheService.buildEntityLineageCache.mockResolvedValue(true);
     mockCacheService.buildSubtypesCache.mockResolvedValue(true);
     mockCacheService.clearCache.mockResolvedValue({ success: true });
@@ -230,7 +228,6 @@ describe("WebSocket Integration Tests", () => {
       expect(cacheBuilding.length).toBeGreaterThan(0);
 
       const stages = cacheBuilding.map((b) => b.stage).filter(Boolean);
-      expect(stages).toContain("building_facts_cache");
       expect(stages).toContain("building_lineage_cache");
       expect(stages).toContain("building_subtypes_cache");
     });
@@ -413,15 +410,15 @@ describe("WebSocket Integration Tests", () => {
 
       // Should have captured progress through different cache building stages
       const stages = progressUpdates.map((u) => u.stage);
-      expect(stages).toContain("building_facts_cache");
+      expect(stages).toContain("building_lineage_cache");
 
       // Progress should increase through stages
-      const factsCacheProgress = progressUpdates
-        .filter((u) => u.stage === "building_facts_cache")
+      const lineageCacheProgress = progressUpdates
+        .filter((u) => u.stage === "building_lineage_cache")
         .map((u) => u.progress);
 
-      if (factsCacheProgress.length > 0) {
-        expect(Math.max(...factsCacheProgress)).toBeGreaterThanOrEqual(40);
+      if (lineageCacheProgress.length > 0) {
+        expect(Math.max(...lineageCacheProgress)).toBeGreaterThanOrEqual(40);
       }
     });
 

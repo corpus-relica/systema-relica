@@ -6,37 +6,12 @@ This document describes the cache management functionality in Prism, including p
 
 Prism maintains several Redis-based caches to optimize performance across the Systema Relica system:
 
-- **Entity Facts Cache**: Maps entities to their associated facts for fast lookup
 - **Entity Lineage Cache**: Stores inheritance hierarchies and type relationships  
 - **Subtypes Cache**: Maps types to all their subtypes for taxonomy queries
 
 These caches can be rebuilt through the WebSocket API when needed, such as during initial setup or for maintenance purposes.
 
 ## Cache Types
-
-### Entity Facts Cache
-
-**Purpose**: Provides fast access to facts associated with specific entities.
-
-**Structure**:
-```typescript
-{
-  entityUid: string,
-  facts: [
-    {
-      factUid: string,
-      relTypeUid: string,
-      rhObjectUid: string,
-      // Additional fact properties
-    }
-  ]
-}
-```
-
-**Use Cases**:
-- Retrieving all facts for an entity
-- Finding relationships of specific types
-- Optimizing entity detail queries
 
 ### Entity Lineage Cache
 
@@ -110,30 +85,16 @@ Cache rebuilds can be initiated through the WebSocket API:
 
 The cache rebuild follows a specific sequence:
 
-1. **Initialization** (0-10%)
-   - Clear existing cache entries
-   - Initialize Redis connections
-   - Prepare data structures
+1. **Entity Lineage Cache** (0-50%)
+   - Fetch hierarchy relationships (rel-type-uids 1146, 1726) from Archivist in batches
+   - Store each entity's ordered ancestors in `rlc:entity:<uid>:lineage`
 
-2. **Entity Facts Cache** (10-40%)
-   - Query facts from Archivist in batches
-   - Process each fact to extract entity relationships
-   - Store in Redis with optimized structure
+2. **Subtypes Cache** (50-100%)
+   - Fetch the same relationships
+   - Store each kind's descendants in `rlc:entity:<uid>:subtypes`
 
-3. **Entity Lineage Cache** (40-70%)
-   - Fetch hierarchy relationships (rel-type-uids 1146, 1726)
-   - Build bidirectional parent-child mappings
-   - Calculate transitive closures for ancestors/descendants
-
-4. **Subtypes Cache** (70-90%)
-   - Process lineage data to extract subtype relationships
-   - Build comprehensive subtype mappings
-   - Optimize for query performance
-
-5. **Finalization** (90-100%)
-   - Validate cache consistency
-   - Update metadata and timestamps
-   - Broadcast completion event
+There is no per-entity facts cache: which facts an entity takes part in is
+answered by Postgres (#1044).
 
 ### Progress Monitoring
 

@@ -58,62 +58,6 @@ export class CacheService {
     }
   }
 
-  async buildEntityFactsCache(): Promise<boolean> {
-    this.logger.log("[Cache] Building entity facts cache...");
-    try {
-      if (!this.archivistClient.isConnected()) {
-        throw new Error("Archivist service is not connected");
-      }
-
-      const BATCH_SIZE = 100; // Match Clojure implementation
-      let offset = 0;
-      let hasMore = true;
-      let totalFactsProcessed = 0;
-
-      while (hasMore) {
-        // Fetch batch of facts from Archivist using the batch endpoint
-        const batchResult = await this.archivistClient.getFactsBatch({
-          skip: offset,
-          range: BATCH_SIZE,
-        });
-
-        const facts = batchResult;
-
-        if (facts.length === 0) {
-          hasMore = false;
-          break;
-        }
-
-        // Process each fact to extract entity-fact relationships
-        for (const fact of facts) {
-          const { lh_object_uid, rh_object_uid, fact_uid } = fact;
-
-          if (lh_object_uid && rh_object_uid && fact_uid) {
-            // Add fact to both entities' facts cache
-            await this.addToEntityFactsCache(lh_object_uid, fact_uid);
-            await this.addToEntityFactsCache(rh_object_uid, fact_uid);
-            totalFactsProcessed++;
-          }
-        }
-
-        offset += BATCH_SIZE;
-
-        // If we got less than BATCH_SIZE, we've reached the end
-        if (facts.length < BATCH_SIZE) {
-          hasMore = false;
-        }
-      }
-
-      this.logger.log(
-        `Finished building entity facts cache. Total facts processed: ${totalFactsProcessed}`,
-      );
-      return true;
-    } catch (error) {
-      this.logger.error("Error building entity facts cache:", error);
-      return false;
-    }
-  }
-
   async buildEntityLineageCache(): Promise<boolean> {
     this.logger.log("[Cache] Building entity lineage cache...");
     try {
@@ -265,23 +209,15 @@ export class CacheService {
         error: undefined,
       });
 
-      // Build entity facts cache (0-33%)
-      this.updateRebuildStatus({ message: "Building entity facts cache" });
-      const factsResult = await this.buildEntityFactsCache();
-      if (!factsResult) {
-        throw new Error("Failed to build entity facts cache");
-      }
-      this.updateRebuildStatus({ progress: 33 });
-
-      // Build entity lineage cache (33-66%)
+      // Build entity lineage cache (0-50%)
       this.updateRebuildStatus({ message: "Building entity lineage cache" });
       const lineageResult = await this.buildEntityLineageCache();
       if (!lineageResult) {
         throw new Error("Failed to build entity lineage cache");
       }
-      this.updateRebuildStatus({ progress: 66 });
+      this.updateRebuildStatus({ progress: 50 });
 
-      // Build subtypes cache (66-100%)
+      // Build subtypes cache (50-100%)
       this.updateRebuildStatus({ message: "Building subtypes cache" });
       const subtypesResult = await this.buildSubtypesCache();
       if (!subtypesResult) {
@@ -312,24 +248,6 @@ export class CacheService {
   // =====================================================
   // REDIS CACHE STORAGE METHODS
   // =====================================================
-
-  /**
-   * Add a fact UID to an entity's facts cache
-   */
-  private async addToEntityFactsCache(
-    entityUid: number,
-    factUid: number,
-  ): Promise<void> {
-    try {
-      const key = `rlc:entity:${entityUid}:facts`;
-      await this.redisClient.sAdd(key, [factUid.toString()]);
-    } catch (error) {
-      this.logger.error(
-        `Error adding fact ${factUid} to entity ${entityUid} facts cache:`,
-        error,
-      );
-    }
-  }
 
   /**
    * Set lineage (ancestors) for an entity

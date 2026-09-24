@@ -16,7 +16,6 @@ import {
   mockCacheService,
   setupCacheMockDefaults,
   setupCacheForSuccessfulBuilding,
-  setupCacheForFactsBuildingError,
   setupCacheForLineageBuildingError,
   setupCacheForSubtypesBuildingError,
   setupCacheForBuildingException,
@@ -154,7 +153,6 @@ describe("SetupService", () => {
       // Verify all services were called
       expect(mockPostgresService.isDatabaseEmpty).toHaveBeenCalled();
       expect(mockBatchService.seedDatabase).toHaveBeenCalled();
-      expect(mockCacheService.buildEntityFactsCache).toHaveBeenCalled();
       expect(mockCacheService.buildEntityLineageCache).toHaveBeenCalled();
       expect(mockCacheService.buildSubtypesCache).toHaveBeenCalled();
     });
@@ -190,7 +188,7 @@ describe("SetupService", () => {
 
       // Should not call seeding or caching services
       expect(mockBatchService.seedDatabase).not.toHaveBeenCalled();
-      expect(mockCacheService.buildEntityFactsCache).not.toHaveBeenCalled();
+      expect(mockCacheService.buildEntityLineageCache).not.toHaveBeenCalled();
     });
   });
 
@@ -238,22 +236,6 @@ describe("SetupService", () => {
       expect(state.error).toContain("Seeding failed");
     });
 
-    it("should handle facts cache building errors", async () => {
-      setupPostgresForEmptyDatabase();
-      setupBatchForSuccessfulSeeding();
-      setupCacheForFactsBuildingError();
-
-      service.startSetup();
-      await new Promise((resolve) => setTimeout(resolve, 50));
-
-      service.submitCredentials("admin", "admin@test.com", "password123");
-      await new Promise((resolve) => setTimeout(resolve, 1200));
-
-      const state = service.getSetupState();
-      expect(state.status).toBe("error");
-      expect(state.error).toContain("Facts cache build failed");
-    });
-
     it("should handle lineage cache building errors", async () => {
       setupPostgresForEmptyDatabase();
       setupBatchForSuccessfulSeeding();
@@ -289,7 +271,7 @@ describe("SetupService", () => {
     it("should handle cache building exceptions", async () => {
       setupPostgresForEmptyDatabase();
       setupBatchForSuccessfulSeeding();
-      setupCacheForBuildingException("facts");
+      setupCacheForBuildingException("lineage");
 
       service.startSetup();
       await new Promise((resolve) => setTimeout(resolve, 50));
@@ -299,7 +281,7 @@ describe("SetupService", () => {
 
       const state = service.getSetupState();
       expect(state.status).toBe("error");
-      expect(state.error).toContain("facts cache building failed");
+      expect(state.error).toContain("lineage cache building failed");
     });
   });
 
@@ -407,11 +389,9 @@ describe("SetupService", () => {
 
       if (cachingBroadcast) {
         expect(cachingBroadcast.stage).toBeTruthy();
-        expect([
-          "building_facts_cache",
-          "building_lineage_cache",
-          "building_subtypes_cache",
-        ]).toContain(cachingBroadcast.stage);
+        expect(["building_lineage_cache", "building_subtypes_cache"]).toContain(
+          cachingBroadcast.stage,
+        );
       }
     });
 

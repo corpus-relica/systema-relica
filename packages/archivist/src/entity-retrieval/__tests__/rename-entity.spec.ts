@@ -40,9 +40,8 @@ describe('EntityRetrievalService.renameEntity (#833)', () => {
       release: jest.fn(),
     };
     mockGraphService = { getClient: jest.fn().mockResolvedValue(mockClient) };
-    mockCacheService = {
-      clearEntityFactsCacheComplete: jest.fn().mockResolvedValue(undefined),
-    };
+    // A rename touches no cache (#1044): any cache call would throw.
+    mockCacheService = {};
     service = new EntityRetrievalService(
       mockCacheService,
       mockGraphService,
@@ -69,9 +68,6 @@ describe('EntityRetrievalService.renameEntity (#833)', () => {
     expect(queries.some((q) => /COMMIT/.test(q.sql))).toBe(true);
     expect(queries.some((q) => /ROLLBACK/.test(q.sql))).toBe(false);
     expect(mockClient.release).toHaveBeenCalledTimes(1);
-    expect(mockCacheService.clearEntityFactsCacheComplete).toHaveBeenCalledTimes(
-      1,
-    );
 
     // Every targeted name column is covered exactly once
     for (const col of NAME_COLUMNS) {
@@ -136,8 +132,5 @@ describe('EntityRetrievalService.renameEntity (#833)', () => {
     expect(queries.some((q) => /ROLLBACK/.test(q.sql))).toBe(true);
     expect(queries.some((q) => /COMMIT/.test(q.sql))).toBe(false);
     expect(mockClient.release).toHaveBeenCalledTimes(1);
-    expect(
-      mockCacheService.clearEntityFactsCacheComplete,
-    ).not.toHaveBeenCalled();
   });
 });

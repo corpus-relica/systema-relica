@@ -66,41 +66,6 @@ export class CacheService {
     return inRolledBackScope() ? this.readOnlyRedis : this.redisClient;
   }
 
-  //----------------------------------------------------------------------- FACTS
-
-  async updateFactsInvolvingEntity(uid) {
-    // const result = await execQuery(allFactsInvolvingEntity, { uid });
-    // if (result.length === 0) return [];
-    // const facts = result.map((item) => {
-    //     return convertNeo4jNode(item.toObject().r).properties;
-    // });
-    // const factsKey = `rlc:db:YYYY:entity:${uid}:facts`;
-    // const uidsToAdd = [];
-    // for (let i = 0; i < facts.length; i++) {
-    //     const factUIDstr = facts[i].fact_uid + '';
-    //     const isMember = await client.SISMEMBER(factsKey, factUIDstr);
-    //     uidsToAdd.push(factUIDstr);
-    // }
-    // if (uidsToAdd.length > 0) {
-    //     await client.SADD(factsKey, uidsToAdd);
-    // }
-  }
-
-  async removeFromFactsInvolvingEntity(uid, factUID) {
-    const factsKey = `rlc:entity:${uid}:facts`;
-    await this.redis.srem(factsKey, factUID + '');
-  }
-
-  async allFactsInvolvingEntity(uid) {
-    const factsKey = `rlc:entity:${uid}:facts`;
-    let facts: any[] = await this.redis.smembers(factsKey);
-    facts = facts.map((fact) => parseInt(fact, 10));
-    if (facts && facts.length > 0) {
-      return facts;
-    }
-    return [];
-  }
-
   //----------------------------------------------------------------- DESCENDANTS
 
   async updateDescendantsInDB(nodeToDescendants: any) {
@@ -341,49 +306,6 @@ export class CacheService {
     await this.redis.set(minFreeFactUIDKey, '' + uid);
   }
 
-  //------------------------------------------------------------- RELATED FACTS
-
-  async clearEntityFactsCacheComplete() {
-    let cursor = 0; // Start with cursor as a number
-
-    do {
-      // Correct call format with cursor as a number and options as the second argument
-      const reply = await this.redis.scan(
-        cursor,
-        'MATCH',
-        'rlc:entity:*:facts',
-        'COUNT',
-        '100',
-      );
-
-      cursor = parseInt(reply[0]); // Assuming cursor should be a number according to the error messages
-
-      const keys = reply[1];
-
-      if (keys.length) {
-        await this.redis.del(keys);
-      }
-    } while (cursor !== 0); // Repeat until SCAN has iterated through the entire keyspace, checking cursor as a number
-  }
-
-  addToEntityFactsCache = async (entityUid: number, factUid: number) => {
-    try {
-      const ns = 'rlc:entity:' + entityUid + ':facts';
-      const factUidStr = factUid + '';
-      const isMember = await this.redis.sismember(ns, factUidStr);
-      if (isMember === 0) {
-        await this.redis.sadd(ns, factUidStr);
-      } else {
-        // console.log('already exists');
-      }
-    } catch (error) {
-      console.error(
-        `addToEntityFactsCache:Failed to update facts for entity ${entityUid}:`,
-        error,
-      );
-    }
-  };
-
   removeEntityFromLineageDescendants = async (euid: number, luid: number) => {
     console.log('REMLD');
     const lineage = await this.lineageOf(luid);
@@ -422,9 +344,6 @@ export class CacheService {
         }),
       );
     }
-    // add to facts cache regardless
-    await this.addToEntityFactsCache(fact.lh_object_uid, fact.fact_uid);
-    await this.addToEntityFactsCache(fact.rh_object_uid, fact.fact_uid);
   };
 
   //TODO: figure out if this should be recursive
@@ -444,10 +363,6 @@ export class CacheService {
     // remove from lineage cache
     const lineageKey = `rlc:entity:${uid}:lineage`;
     await this.redis.del(lineageKey);
-
-    // remove from facts cache
-    const factsKey = `rlc:entity:${uid}:facts`;
-    await this.redis.del(factsKey);
 
     // remove from prompt cache
     const promptKey = `rlc:${uid}:prompts:info`;

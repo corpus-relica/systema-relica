@@ -376,10 +376,10 @@ await cacheService.updateDescendantsInDB(nodeToDescendants);
 // Lineage caching
 const lineage = await cacheService.getEntityLineageCache(uid);
 await cacheService.addToEntityLineageCache(uid, lineage);
-
-// Fact caching
-await cacheService.addToEntityFactsCache(uid, factUid);
 ```
+
+There is no per-entity facts cache: the facts an entity takes part in come
+from Postgres (#1044).
 
 ### ValidationService
 

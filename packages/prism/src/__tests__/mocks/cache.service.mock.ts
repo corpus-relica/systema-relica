@@ -1,5 +1,4 @@
 export const mockCacheService = {
-  buildEntityFactsCache: jest.fn(),
   buildEntityLineageCache: jest.fn(),
   buildSubtypesCache: jest.fn(),
   rebuildAllCaches: jest.fn(),
@@ -10,7 +9,6 @@ export const mockCacheService = {
 
 // Default return values for common scenarios
 export const setupCacheMockDefaults = () => {
-  mockCacheService.buildEntityFactsCache.mockResolvedValue(true);
   mockCacheService.buildEntityLineageCache.mockResolvedValue(true);
   mockCacheService.buildSubtypesCache.mockResolvedValue(true);
   mockCacheService.rebuildAllCaches.mockResolvedValue(true);
@@ -24,41 +22,29 @@ export const setupCacheMockDefaults = () => {
 
 // Scenario-specific setups
 export const setupCacheForSuccessfulBuilding = () => {
-  mockCacheService.buildEntityFactsCache.mockResolvedValue(true);
   mockCacheService.buildEntityLineageCache.mockResolvedValue(true);
   mockCacheService.buildSubtypesCache.mockResolvedValue(true);
 };
 
-export const setupCacheForFactsBuildingError = () => {
-  mockCacheService.buildEntityFactsCache.mockResolvedValue(false);
-};
-
 export const setupCacheForLineageBuildingError = () => {
-  mockCacheService.buildEntityFactsCache.mockResolvedValue(true);
   mockCacheService.buildEntityLineageCache.mockResolvedValue(false);
 };
 
 export const setupCacheForSubtypesBuildingError = () => {
-  mockCacheService.buildEntityFactsCache.mockResolvedValue(true);
   mockCacheService.buildEntityLineageCache.mockResolvedValue(true);
   mockCacheService.buildSubtypesCache.mockResolvedValue(false);
 };
 
 export const setupCacheForBuildingException = (
-  stage: "facts" | "lineage" | "subtypes",
+  stage: "lineage" | "subtypes",
 ) => {
   const error = new Error(`${stage} cache building failed`);
 
   switch (stage) {
-    case "facts":
-      mockCacheService.buildEntityFactsCache.mockRejectedValue(error);
-      break;
     case "lineage":
-      mockCacheService.buildEntityFactsCache.mockResolvedValue(true);
       mockCacheService.buildEntityLineageCache.mockRejectedValue(error);
       break;
     case "subtypes":
-      mockCacheService.buildEntityFactsCache.mockResolvedValue(true);
       mockCacheService.buildEntityLineageCache.mockResolvedValue(true);
       mockCacheService.buildSubtypesCache.mockRejectedValue(error);
       break;

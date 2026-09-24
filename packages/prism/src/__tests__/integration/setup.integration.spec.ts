@@ -34,7 +34,6 @@ describe("Setup Integration Tests", () => {
   };
 
   const mockCacheService = {
-    buildEntityFactsCache: jest.fn(),
     buildEntityLineageCache: jest.fn(),
     buildSubtypesCache: jest.fn(),
     rebuildAllCaches: jest.fn(),
@@ -89,7 +88,6 @@ describe("Setup Integration Tests", () => {
       "/test/1.csv",
     ]);
 
-    mockCacheService.buildEntityFactsCache.mockResolvedValue(true);
     mockCacheService.buildEntityLineageCache.mockResolvedValue(true);
     mockCacheService.buildSubtypesCache.mockResolvedValue(true);
     mockCacheService.clearCache.mockResolvedValue({ success: true });
@@ -186,7 +184,6 @@ describe("Setup Integration Tests", () => {
       // Verify all services were called in correct order
       expect(mockPostgresService.isDatabaseEmpty).toHaveBeenCalled();
       expect(mockBatchService.seedDatabase).toHaveBeenCalled();
-      expect(mockCacheService.buildEntityFactsCache).toHaveBeenCalled();
       expect(mockCacheService.buildEntityLineageCache).toHaveBeenCalled();
       expect(mockCacheService.buildSubtypesCache).toHaveBeenCalled();
     });
@@ -203,7 +200,7 @@ describe("Setup Integration Tests", () => {
 
       // Should not call seeding or caching
       expect(mockBatchService.seedDatabase).not.toHaveBeenCalled();
-      expect(mockCacheService.buildEntityFactsCache).not.toHaveBeenCalled();
+      expect(mockCacheService.buildEntityLineageCache).not.toHaveBeenCalled();
     });
 
     it("should handle database check failures gracefully", async () => {
@@ -240,8 +237,8 @@ describe("Setup Integration Tests", () => {
     });
 
     it("should handle cache building failures at different stages", async () => {
-      // Test facts cache failure
-      mockCacheService.buildEntityFactsCache.mockResolvedValue(false);
+      // Test the first cache stage failing
+      mockCacheService.buildEntityLineageCache.mockResolvedValue(false);
 
       setupService.startSetup();
       await new Promise((resolve) => setTimeout(resolve, 100));
@@ -251,11 +248,10 @@ describe("Setup Integration Tests", () => {
 
       const state = setupService.getSetupState();
       expect(state.status).toBe("error");
-      expect(state.error).toContain("Facts cache build failed");
+      expect(state.error).toContain("Lineage cache build failed");
     });
 
     it("should handle lineage cache building failures", async () => {
-      mockCacheService.buildEntityFactsCache.mockResolvedValue(true);
       mockCacheService.buildEntityLineageCache.mockResolvedValue(false);
 
       setupService.startSetup();
@@ -270,7 +266,6 @@ describe("Setup Integration Tests", () => {
     });
 
     it("should handle subtypes cache building failures", async () => {
-      mockCacheService.buildEntityFactsCache.mockResolvedValue(true);
       mockCacheService.buildEntityLineageCache.mockResolvedValue(true);
       mockCacheService.buildSubtypesCache.mockResolvedValue(false);
 
@@ -438,11 +433,6 @@ describe("Setup Integration Tests", () => {
         return { success: true };
       });
 
-      mockCacheService.buildEntityFactsCache.mockImplementation(async () => {
-        callOrder.push("cache.buildEntityFactsCache");
-        return true;
-      });
-
       mockCacheService.buildEntityLineageCache.mockImplementation(async () => {
         callOrder.push("cache.buildEntityLineageCache");
         return true;
@@ -463,7 +453,6 @@ describe("Setup Integration Tests", () => {
       expect(callOrder).toEqual([
         "postgres.isDatabaseEmpty",
         "batch.seedDatabase",
-        "cache.buildEntityFactsCache",
         "cache.buildEntityLineageCache",
         "cache.buildSubtypesCache",
       ]);

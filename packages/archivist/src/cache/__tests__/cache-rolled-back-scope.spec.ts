@@ -48,7 +48,6 @@ describe('CacheService inside a rolled-back scope (#1046)', () => {
 
   it('skips the writes of entity and fact removal', async () => {
     await inScope(async () => {
-      await cache.removeFromFactsInvolvingEntity(5, 900);
       await cache.removeEntity(5);
       await cache.clearEntityLineageCacheComplete();
       await cache.setMinFreeFactUID(7);
@@ -58,17 +57,12 @@ describe('CacheService inside a rolled-back scope (#1046)', () => {
   });
 
   it('still reads the real cache', async () => {
-    const [lineage, descendants, facts] = await inScope(() =>
-      Promise.all([
-        cache.lineageOf(5),
-        cache.allDescendantsOf(4),
-        cache.allFactsInvolvingEntity(5),
-      ]),
+    const [lineage, descendants] = await inScope(() =>
+      Promise.all([cache.lineageOf(5), cache.allDescendantsOf(4)]),
     );
 
     expect(lineage).toEqual([5, 4, 730000]);
     expect(descendants).toEqual([11]);
-    expect(facts).toEqual([11]);
   });
 
   it('writes normally outside a scope', async () => {

@@ -263,18 +263,12 @@ return $self`,
     await pgPool?.end();
   }, 15000);
 
-  it('deprecate: leaves the fact and its cache entries, and reports the full row', async () => {
+  it('deprecate: leaves the fact, and reports the full row', async () => {
     if (!servicesReady) return;
 
     const result = await dryRun('e2e_dry_deprecate', { factUid: linkFact });
 
     expect(await factExists(linkFact)).toBe(true);
-    expect(
-      await redis.sismember(`rlc:entity:${aUid}:facts`, String(linkFact)),
-    ).toBe(1);
-    expect(
-      await redis.sismember(`rlc:entity:${bUid}:facts`, String(linkFact)),
-    ).toBe(1);
     expect(result.wouldDelete).toHaveLength(1);
     expect(result.wouldDelete[0]).toMatchObject({
       fact_uid: linkFact,
@@ -322,7 +316,6 @@ return $self`,
 
     expect(await factsNamed(kindName)).toBe(0);
     expect(await redis.exists(`rlc:entity:${newKind}:lineage`)).toBe(0);
-    expect(await redis.exists(`rlc:entity:${newKind}:facts`)).toBe(0);
     for (const ancestor of [PHYSICAL_OBJECT_UID, ...ancestors]) {
       expect(
         await redis.sismember(

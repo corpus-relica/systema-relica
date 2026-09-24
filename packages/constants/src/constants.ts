@@ -58,7 +58,6 @@ export const SETUP_STATES = {
   CREATING_ADMIN_USER: 'creating_admin_user',
   SEEDING_DB: 'seeding_db',
   BUILDING_CACHES: 'building_caches',
-  BUILDING_FACTS_CACHE: 'building_facts_cache',
   BUILDING_LINEAGE_CACHE: 'building_lineage_cache',
   BUILDING_SUBTYPES_CACHE: 'building_subtypes_cache',
   BUILDING_CACHES_COMPLETE: 'building_caches_complete',

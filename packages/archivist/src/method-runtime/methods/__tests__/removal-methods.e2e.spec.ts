@@ -367,38 +367,4 @@ describe('Removal methods — E2E', () => {
       ).rejects.toThrow(/not found for deprecation/);
     });
   });
-
-  // =====================================================================
-  // Cache cleanup — verify Redis entries removed
-  // =====================================================================
-
-  describe('cache cleanup', () => {
-    it('should remove the fact from Redis entity fact sets after deprecation', async () => {
-      if (!servicesReady) return;
-
-      const entityUid = instanceUid;
-      const targetUid = instanceUid;
-
-      const factUid = await seedFact(
-        entityUid,
-        'e2e_cache_lh',
-        CONNECT_REL,
-        'is connected to',
-        targetUid,
-        'e2e_cache_rh',
-      );
-
-      // Verify fact appears in Redis cache
-      const lhBefore = await redis.smembers(`rlc:entity:${entityUid}:facts`);
-      expect(lhBefore.map(Number)).toContain(factUid);
-
-      // Invoke removal
-      const ctx = buildContext(entityUid, PHYSICAL_OBJECT_UID, { factUid });
-      await interpreter.execute(disconnectDef.definition, ctx);
-
-      // Verify fact removed from Redis
-      const lhAfter = await redis.smembers(`rlc:entity:${entityUid}:facts`);
-      expect(lhAfter.map(Number)).not.toContain(factUid);
-    });
-  });
 });

@@ -31,7 +31,7 @@ const RULES: { name: string; pattern: RegExp }[] = [
   {
     name: 'hand-maintained cache (let FactService maintain it)',
     pattern:
-      /\bcacheService\.(addTo\w*|addDescendant\w*|remove\w*|clear\w*|set\w*|appendFact|updateFactsInvolvingEntity)\(/,
+      /\bcacheService\.(addTo\w*|addDescendant\w*|remove\w*|clear\w*|set\w*|appendFact)\(/,
   },
 ];
 

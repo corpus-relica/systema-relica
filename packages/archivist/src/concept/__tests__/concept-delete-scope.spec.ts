@@ -54,15 +54,11 @@ describe('ConceptService entity deletes — caller scope (#1045)', () => {
       }),
       execWriteQuery: jest.fn().mockResolvedValue([]),
     };
-    const cacheService = {
-      allFactsInvolvingEntity: jest.fn().mockResolvedValue([]),
-      removeFromFactsInvolvingEntity: jest.fn(),
-      removeEntity: jest.fn(),
-    };
+    const cacheService = { removeEntity: jest.fn() };
     service = new ConceptService(
       graphService as any,
       cacheService as any,
-      { _getFactInternal: jest.fn() } as any,
+      {} as any,
     );
   });
 
@@ -148,6 +144,47 @@ describe('ConceptService entity deletes — caller scope (#1045)', () => {
 
     await service.deleteEntities([41, 43], userScope);
     expect(entityDeletes()).toHaveLength(2);
+  });
+});
+
+describe('ConceptService.deleteEntity reads no facts cache (#1044)', () => {
+  const rows = [fact(1, 1225, OWN), fact(2, 1146, OWN)];
+  let log: string[];
+  let graphService: { execQuery: jest.Mock; execWriteQuery: jest.Mock };
+  let removeEntity: jest.Mock;
+  let service: ConceptService;
+
+  beforeEach(() => {
+    log = [];
+    graphService = {
+      execQuery: jest.fn(),
+      execWriteQuery: jest.fn(async (sql, params) => {
+        log.push(sql === deleteEntityQuery ? `DELETE ${params[0]}` : sql);
+        return rows;
+      }),
+    };
+    removeEntity = jest.fn(async (uid) => {
+      log.push(`removeEntity ${uid}`);
+    });
+    service = new ConceptService(
+      graphService as any,
+      { removeEntity } as any,
+      {} as any,
+    );
+  });
+
+  it('deletes every fact in one statement, then clears the entity’s caches', async () => {
+    const result = await service.deleteEntity(42, null);
+
+    expect(log).toEqual(['DELETE 42', 'removeEntity 42']);
+    expect(result).toEqual({ result: 'success', uid: 42, deletedFacts: rows });
+  });
+
+  it('leaves the caches alone when the delete fails', async () => {
+    graphService.execWriteQuery.mockRejectedValue(new Error('boom'));
+
+    await expect(service.deleteEntity(42, null)).rejects.toThrow('boom');
+    expect(removeEntity).not.toHaveBeenCalled();
   });
 });
 

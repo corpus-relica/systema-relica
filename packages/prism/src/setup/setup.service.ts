@@ -67,7 +67,7 @@ export class SetupService implements OnModuleInit {
       stateId = state[0] || "unknown";
       substate = state[1] || null;
     } else if (typeof state === "object" && state !== null) {
-      // Handle compound state objects like { building_caches: 'building_facts_cache' }
+      // Handle compound state objects like { building_caches: 'building_lineage_cache' }
       const keys = Object.keys(state);
       if (keys.length > 0) {
         stateId = keys[0];
@@ -98,8 +98,6 @@ export class SetupService implements OnModuleInit {
   ): string {
     if (substate) {
       switch (substate) {
-        case "building_facts_cache":
-          return "Building entity facts cache...";
         case "building_lineage_cache":
           return "Building entity lineage cache...";
         case "building_subtypes_cache":
@@ -169,12 +167,10 @@ export class SetupService implements OnModuleInit {
       case "building_caches": {
         if (substate) {
           switch (substate) {
-            case "building_facts_cache":
-              return 40;
             case "building_lineage_cache":
-              return 60;
+              return 40;
             case "building_subtypes_cache":
-              return 80;
+              return 65;
             case "building_caches_complete":
               return 90;
           }
@@ -839,9 +835,6 @@ export class SetupService implements OnModuleInit {
 
   private async handleCacheBuildingActivity(cacheState: string) {
     switch (cacheState) {
-      case "building_facts_cache":
-        await this.buildFactsCacheActivity();
-        break;
       case "building_lineage_cache":
         await this.buildLineageCacheActivity();
         break;
@@ -851,27 +844,6 @@ export class SetupService implements OnModuleInit {
       case "building_caches_complete":
         this.sendEvent({ type: "CACHE_BUILD_COMPLETE" });
         break;
-    }
-  }
-
-  private async buildFactsCacheActivity() {
-    console.log("[Activity] Building entity facts cache...");
-    try {
-      const success = await this.cacheService.buildEntityFactsCache();
-      if (success) {
-        this.sendEvent({ type: "FACTS_CACHE_COMPLETE" });
-      } else {
-        this.sendEvent({
-          type: "ERROR",
-          errorMessage: "Facts cache build failed",
-        });
-      }
-    } catch (error) {
-      console.error("Error building facts cache:", error);
-      this.sendEvent({
-        type: "ERROR",
-        errorMessage: `Facts cache build failed: ${error.message}`,
-      });
     }
   }
 
