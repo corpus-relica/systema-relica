@@ -114,19 +114,11 @@ export class FactHandlers {
     console.log('HANDLE FACT DELETE');
     console.log(data);
 
+    // FactService announces the deletion after COMMIT (#1050).
     const deleteResult = await this.factService.deleteFact(
       data.fact_uid,
       requireDeleteScope(data),
     );
-
-    // Broadcast fact deletion event to all connected clients (other services)
-    if (this.server && deleteResult) {
-      this.server.emit(FactEvents.DELETED, {
-        fact_uid: data.fact_uid,
-        deletedFact: { fact_uid: data.fact_uid }, // PostgreSQL returns boolean, provide minimal fact data
-        timestamp: Date.now(),
-      });
-    }
 
     return { fact_uid: data.fact_uid, success: deleteResult };
   }
@@ -537,15 +529,6 @@ export class FactHandlers {
       data.uids,
       requireDeleteScope(data),
     );
-
-    // Broadcast batch deletion event to all connected clients
-    if (this.server) {
-      this.server.emit(FactEvents.DELETED, {
-        fact_uids: data.uids,
-        deleteResult: result,
-        timestamp: Date.now(),
-      });
-    }
 
     this.logger.log(`✅ Successfully deleted ${data.uids.length} facts`);
     return result;

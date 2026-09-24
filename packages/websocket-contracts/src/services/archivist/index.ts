@@ -29,6 +29,9 @@ export * from './uids';
 // Taxonomy cache administration (#1047)
 export * from './taxonomy';
 
+// Deletion events (#1050)
+export * from './deletion-events';
+
 // Definition operations
 export * from './definition';
 

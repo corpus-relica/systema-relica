@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import {
   allFactsInvolvingEntity,
   deleteEntityQuery,
@@ -8,6 +8,7 @@ import { CacheService, taxonomyLhUids } from '../cache/cache.service';
 import { GellishBaseService } from '../gellish-base/gellish-base.service';
 import { DeleteScope } from '@relica/websocket-contracts';
 import { classifyDeleteAccess, DeleteDeniedError } from '../fact/delete-access';
+import { DeletionEventBus } from '../events/deletion-event-bus.service';
 
 @Injectable()
 export class ConceptService {
@@ -15,6 +16,9 @@ export class ConceptService {
     private readonly graphService: GraphServicePg,
     private readonly cacheService: CacheService,
     private readonly gellishBaseService: GellishBaseService,
+    // Optional so specs that build the service without it keep working;
+    // CoreModule always provides it.
+    @Optional() private readonly deletionEvents?: DeletionEventBus,
   ) {}
 
   /**
@@ -40,6 +44,8 @@ export class ConceptService {
    * delete authority; `null` only for internal callers not acting for a user.
    * The facts come from Postgres in one statement, which is atomic (#1044).
    * Its subtypes lose it as a parent, so they are reconciled with it (#1047).
+   * The deletion is announced as the entity's, facts included (#1050); its
+   * facts get no fact-deletion event of their own.
    */
   async deleteEntity(uid, scope: DeleteScope | null) {
     if (scope !== null) await this.assertEntityDeletable(uid, scope);
@@ -49,6 +55,7 @@ export class ConceptService {
       [uid],
     );
     await this.cacheService.reconcile([uid, ...taxonomyLhUids(deletedFacts)]);
+    this.deletionEvents?.entitiesDeleted([uid], deletedFacts);
 
     return { result: 'success', uid: uid, deletedFacts };
   }

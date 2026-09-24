@@ -13,6 +13,8 @@ import {
   FactEvents,
   ConceptEvents,
   type EnvironmentChangeOrigin,
+  type EntitiesDeletedEvent,
+  type FactsDeletedEvent,
 } from "@relica/websocket-contracts";
 import { BaseGateway } from "@relica/websocket-contracts/server";
 import { Server, Socket } from "socket.io";
@@ -39,78 +41,69 @@ export class ApertureGateway extends BaseGateway {
   }
 
   protected onGatewayInit(server: Server): void {
-    // Set up fact deletion event listener from Archivist
-    this.archivistClient.on(FactEvents.DELETED, async (eventData: any) => {
-      await this.handleFactDeleted(eventData);
-    });
-
-    // Set up entity deletion event listener from Archivist
-    this.archivistClient.on(ConceptEvents.DELETED, async (eventData: any) => {
-      await this.handleEntityDeleted(eventData);
-    });
+    // Archivist announces every committed deletion, whoever made it (#1050).
+    this.archivistClient.on(FactEvents.DELETED, (event: FactsDeletedEvent) =>
+      this.evictDeleted(event?.fact_uids ?? [], []),
+    );
+    this.archivistClient.on(
+      ConceptEvents.DELETED,
+      (event: EntitiesDeletedEvent) =>
+        this.evictDeleted(
+          (event?.deletedFacts ?? []).map((fact) => fact.fact_uid),
+          event?.uids ?? [],
+        ),
+    );
   }
 
-  // Cascade evictions, not requests. These fire because a fact or entity was
-  // deleted from the GRAPH, so they evict it from every environment holding
-  // it — there is no requesting actor, and so deliberately no `origin` (#995).
+  // Cascade evictions, not requests. These fire because facts or entities were
+  // deleted from the GRAPH, so they evict them from every environment holding
+  // them — there is no requesting actor, and so deliberately no `origin` (#995).
   // Neither `user` nor `agent` would be true.
-  private async handleFactDeleted(eventData: any): Promise<void> {
-    const { fact_uid, deletedFact } = eventData;
+  //
+  // Evictions run one at a time: each reads and rewrites whole environments,
+  // and a batch delete announces each fact separately, so two overlapping
+  // evictions would each save a copy still holding the other's fact.
+  private evictions: Promise<void> = Promise.resolve();
 
-    try {
-      // Find all environments that contain this fact
-      const affectedEnvironments =
-        await this.environmentService.findEnvironmentsWithFact(fact_uid);
-
-      for (const environment of affectedEnvironments) {
-        // Remove the fact from each environment
-        await this.environmentService.removeFacts(
-          environment.id,
-          environment.userId.toString(),
-          [fact_uid],
-        );
-
-        // Broadcast facts unloaded event for this environment
-        this.broadcastFactsUnloaded(
-          [fact_uid],
-          deletedFact
-            ? [deletedFact.lh_object_uid, deletedFact.rh_object_uid]
-            : [],
-          environment.userId,
-          environment.id,
-        );
-      }
-    } catch (error) {
-      this.logger.error("Error handling fact deletion event:", error);
+  private evictDeleted(
+    factUids: number[],
+    entityUids: number[],
+  ): Promise<void> {
+    if (factUids.length === 0 && entityUids.length === 0) {
+      return this.evictions;
     }
+    this.evictions = this.evictions.then(() =>
+      this.runEviction(factUids, entityUids),
+    );
+    return this.evictions;
   }
 
-  private async handleEntityDeleted(eventData: any): Promise<void> {
-    const { uid } = eventData;
-
+  private async runEviction(
+    factUids: number[],
+    entityUids: number[],
+  ): Promise<void> {
     try {
-      // Find all environments that contain this entity
-      const affectedEnvironments =
-        await this.environmentService.findEnvironmentsWithEntity(uid);
-
-      for (const environment of affectedEnvironments) {
-        // Remove the entity from each environment (removes all facts involving this entity)
-        const result = await this.environmentService.removeEntity(
-          environment.id,
-          environment.userId.toString(),
-          uid,
-        );
-
-        // Broadcast facts unloaded event for this environment
+      const evicted = await this.environmentService.evictDeleted(
+        factUids,
+        entityUids,
+      );
+      for (const {
+        environment,
+        removedFactUids,
+        orphanedEntityUids,
+      } of evicted) {
         this.broadcastFactsUnloaded(
-          result.removedFactUids,
-          [uid], // The deleted entity
+          removedFactUids,
+          orphanedEntityUids,
           environment.userId,
           environment.id,
         );
       }
     } catch (error) {
-      this.logger.error("Error handling entity deletion event:", error);
+      this.logger.error(
+        "Error evicting deleted facts from environments:",
+        error,
+      );
     }
   }
 

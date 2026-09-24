@@ -1,8 +1,9 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 
 import { CacheService, taxonomyLhUids } from '../cache/cache.service';
 import { GraphServicePg } from '../graph/graph.service.pg';
 import { FactService } from '../fact/fact.service';
+import { DeletionEventBus } from '../events/deletion-event-bus.service';
 
 @Injectable()
 export class EntityRetrievalService {
@@ -12,6 +13,9 @@ export class EntityRetrievalService {
     private readonly cacheService: CacheService,
     private readonly graphService: GraphServicePg,
     private readonly factService: FactService,
+    // Optional so specs that build the service without it keep working;
+    // CoreModule always provides it.
+    @Optional() private readonly deletionEvents?: DeletionEventBus,
   ) {}
 
   async getCollections(
@@ -331,6 +335,8 @@ export class EntityRetrievalService {
       // Step 3: Handle fact references based on strategy
       let factAction: 'cleared' | 'moved_to_default' | 'deleted';
       let taxonomyChanged: number[] = [];
+      // Every fact this teardown deletes, announced after COMMIT (#1050).
+      const deletedFacts: any[] = [];
 
       if (factHandling === 'move_to_default') {
         // Move facts to default collection (1049: "facts about concepts")
@@ -349,11 +355,12 @@ export class EntityRetrievalService {
         const deleteFactsQuery = `
           DELETE FROM facts
           WHERE collection_uid = $1
-          RETURNING lh_object_uid, rel_type_uid
+          RETURNING *
         `;
 
         const deleted = await client.query(deleteFactsQuery, [collectionUid]);
         taxonomyChanged = taxonomyLhUids(deleted.rows);
+        deletedFacts.push(...deleted.rows);
 
         // Also delete membership/registration facts referencing this collection entity.
         const deleteMembershipFactsQuery = `
@@ -362,8 +369,12 @@ export class EntityRetrievalService {
             (lh_object_uid = $1 AND rel_type_uid IN (1227, 4730))
             OR
             (rh_object_uid = $1 AND rel_type_uid IN (1227, 4730))
+          RETURNING *
         `;
-        await client.query(deleteMembershipFactsQuery, [collectionUid]);
+        const membership = await client.query(deleteMembershipFactsQuery, [
+          collectionUid,
+        ]);
+        deletedFacts.push(...membership.rows);
 
         factAction = 'deleted';
         this.logger.log(
@@ -385,17 +396,22 @@ export class EntityRetrievalService {
         );
       }
 
-      // Step 4: Delete collection entity (classification fact)
+      // Step 4: Delete collection entity (classification fact), in every mode
       const deleteCollectionQuery = `
         DELETE FROM facts
         WHERE lh_object_uid = $1 AND rel_type_uid = 1225
+        RETURNING *
       `;
 
-      await client.query(deleteCollectionQuery, [collectionUid]);
+      const classification = await client.query(deleteCollectionQuery, [
+        collectionUid,
+      ]);
+      deletedFacts.push(...classification.rows);
 
       // Commit the transaction
       await client.query('COMMIT');
       await this.cacheService.reconcile(taxonomyChanged);
+      this.deletionEvents?.factsDeleted(deletedFacts);
 
       this.logger.log(
         `Successfully deleted collection ${collectionUid}: ${affectedCount} facts ${factAction}`,

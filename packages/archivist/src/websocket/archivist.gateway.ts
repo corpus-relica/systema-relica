@@ -21,6 +21,8 @@ import {
   PushActions,
   UIDActions,
   TaxonomyActions,
+  FactEvents,
+  ConceptEvents,
 } from '@relica/websocket-contracts';
 import { BaseGateway } from '@relica/websocket-contracts/server';
 import { FactHandlers } from './handlers/fact.handlers';
@@ -34,6 +36,7 @@ import { ConceptHandlers } from './handlers/concept.handlers';
 import { UIDHandlers } from './handlers/uid.handlers';
 import { MethodHandlers } from './handlers/method.handlers';
 import { TaxonomyHandlers } from './handlers/taxonomy.handlers';
+import { DeletionEventBus } from '../events/deletion-event-bus.service';
 
 @WebSocketGateway(BaseGateway.createGatewayConfig())
 export class ArchivistGateway extends BaseGateway {
@@ -53,6 +56,7 @@ export class ArchivistGateway extends BaseGateway {
     private readonly uidHandlers: UIDHandlers,
     private readonly methodHandlers: MethodHandlers,
     private readonly taxonomyHandlers: TaxonomyHandlers,
+    private readonly deletionEvents: DeletionEventBus,
   ) {
     super('Archivist');
   }
@@ -60,7 +64,15 @@ export class ArchivistGateway extends BaseGateway {
   protected onGatewayInit(server: Server): void {
     // Set server reference on handlers that need to broadcast events
     this.factHandlers.setServer(server);
-    this.conceptHandlers.setServer(server);
+
+    // Services announce committed deletions; every connected service hears
+    // them (Aperture evicts the facts from environments) (#1050).
+    this.deletionEvents.onFactsDeleted((event) =>
+      server.emit(FactEvents.DELETED, event),
+    );
+    this.deletionEvents.onEntitiesDeleted((event) =>
+      server.emit(ConceptEvents.DELETED, event),
+    );
   }
 
   // =====================================================

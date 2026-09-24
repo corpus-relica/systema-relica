@@ -82,6 +82,14 @@
     - it removes keys nothing implies.
     - Entities with no C3 lineage are reported and get no key.
     - It takes about 24 s on dev-sized data. Not for routine repair; writes made during a run can be overwritten.
+- **Deletion events** (#1050): every committed deletion of facts is announced on `DeletionEventBus` (`src/events/`), which `ArchivistGateway` broadcasts to every connected service. Aperture uses them to evict the facts from user environments.
+  - The services announce, not the WS handlers, so every caller is covered (methods, unrelate, collection teardown, admin tools):
+    - `FactService.deleteFact` sends `FactEvents.DELETED` `{ fact_uids, deletedFacts }`. This covers DSL `deprecate:`, `unrelateByTriple`, `removeDefinition`, and WS single and batch delete. A batch sends one event per fact, since each fact commits on its own.
+    - `ConceptService.deleteEntity` sends `ConceptEvents.DELETED` `{ uids, deletedFacts }` with every fact the entity took part in. Those facts get no fact event of their own.
+    - `EntityRetrievalService.deleteCollection` sends one `FactEvents.DELETED` event with everything it deleted, in **every** `factHandling` mode, because each mode deletes the collection's 1225.
+  - Events are sent after COMMIT (next to the #1047 reconcile), never on rollback or denial, never inside a rolled-back scope (dry run), and never when nothing was deleted. A failing listener is logged, never thrown.
+  - They carry no `origin` (#995). The payload schemas are in `websocket-contracts` `services/archivist/deletion-events.ts`.
+  - A new delete path must announce on the bus after its COMMIT.
 - **Debugging Tips**:
   - Use pgAdmin or psql for database visualization and debugging
   - Enable query logging in GraphService for performance debugging

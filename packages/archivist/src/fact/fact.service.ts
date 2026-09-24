@@ -1,8 +1,9 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { Fact } from '@relica/types';
 import { UIDService } from '../uid/uid.service';
 import { GraphServicePg } from '../graph/graph.service.pg';
 import { QueryService } from '../query/query.service';
+import { DeletionEventBus } from '../events/deletion-event-bus.service';
 import { ConceptService } from '../concept/concept.service';
 
 import {
@@ -136,6 +137,9 @@ export class FactService {
     private readonly uidService: UIDService,
     private readonly validationService: ValidationService,
     private readonly queryService: QueryService,
+    // Optional so specs that build the service without it keep working;
+    // FactModule's factory always provides it.
+    @Optional() private readonly deletionEvents?: DeletionEventBus,
   ) {}
 
   isTempUIDP = (uid) => {
@@ -742,6 +746,7 @@ export class FactService {
 
     // After COMMIT and outside the try: the delete has happened (#1044).
     await this.cacheService.reconcile(taxonomyLhUids([fact]));
+    this.deletionEvents?.factsDeleted([fact]);
     return { result: 'success', uid: uid, deletedFact: fact };
   };
 

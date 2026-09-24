@@ -1,23 +1,16 @@
 import { Injectable } from '@nestjs/common';
-import { Socket, Server } from 'socket.io';
+import { Socket } from 'socket.io';
 import { ConceptService } from '../../concept/concept.service';
 import { ConceptMessage, WsResponse } from '../types/websocket.types';
 import {
   ConceptBatchDeleteMessage,
   ConceptDeleteMessage,
-  ConceptEvents,
 } from '@relica/websocket-contracts';
 import { requireDeleteScope } from '../../fact/delete-access';
 
 @Injectable()
 export class ConceptHandlers {
-  private server: Server;
-
   constructor(private readonly conceptService: ConceptService) {}
-
-  setServer(server: Server): void {
-    this.server = server;
-  }
 
   async handleConceptGet(
     data: ConceptMessage,
@@ -83,19 +76,8 @@ export class ConceptHandlers {
     data: ConceptDeleteMessage,
     client: Socket,
   ): Promise<WsResponse> {
-    const result = await this.conceptService.deleteEntity(
-      data.uid,
-      requireDeleteScope(data),
-    );
-
-    // Broadcast entity deletion event to all connected clients (other services)
-    if (this.server) {
-      this.server.emit(ConceptEvents.DELETED, {
-        uid: data.uid,
-        deletedEntity: result,
-        timestamp: Date.now(),
-      });
-    }
+    // ConceptService announces the deletion after COMMIT (#1050).
+    await this.conceptService.deleteEntity(data.uid, requireDeleteScope(data));
 
     return {
       event: 'concept:deleted',
@@ -107,19 +89,10 @@ export class ConceptHandlers {
     data: ConceptBatchDeleteMessage,
     client: Socket,
   ): Promise<WsResponse> {
-    const results = await this.conceptService.deleteEntities(
+    await this.conceptService.deleteEntities(
       data.uids,
       requireDeleteScope(data),
     );
-
-    // Broadcast entity deletion event to all connected clients (other services)
-    if (this.server) {
-      this.server.emit(ConceptEvents.DELETED, {
-        uids: data.uids,
-        deletedEntities: results,
-        timestamp: Date.now(),
-      });
-    }
 
     return {
       event: 'concepts:deleted',

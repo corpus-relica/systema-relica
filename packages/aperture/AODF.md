@@ -47,6 +47,10 @@
   - Search Integration: Load search results into environment with ApertureActions.SEARCH_LOAD_TEXT
   - Fact Collection Management: Track loaded facts per user environment for contextual exploration
 - **State Management**: Stateful service with PostgreSQL persistence of environment state
+- **Cascade eviction** (#1050): Archivist announces every committed deletion (`FactEvents.DELETED` `{ fact_uids, deletedFacts }`, `ConceptEvents.DELETED` `{ uids, deletedFacts }`), whoever deleted.
+  - `ApertureGateway` passes them to `EnvironmentService.evictDeleted(factUids, entityUids)`, which removes the facts, and every fact touching a deleted entity, from each environment holding them. It works from the environment's own stored facts.
+  - It then broadcasts `UNLOADED_FACTS` once per changed environment, with the removed facts and the entities no remaining fact refers to, and **no `origin`** (#995).
+  - Evictions run one at a time, so overlapping per-fact events can't re-save each other's facts.
 - **Error Handling**: NestJS exception filters with BaseGateway standardized error responses
 - **Testing Approach**: Unit tests with PostgreSQL test containers and mocked ArchivistSocketClient
 - **Debugging Tips**: 

@@ -290,4 +290,131 @@ describe('ApertureGateway', () => {
       expect(serverEmit).not.toHaveBeenCalled();
     });
   });
+
+  describe("deletion events (#1050)", () => {
+    // Archivist announces every committed deletion; Aperture evicts the facts
+    // from every environment holding them. These are cascade evictions: no
+    // actor asked for them, so they carry no origin (#995).
+    let listeners: Record<string, (event: any) => Promise<void>>;
+    let environmentService: { evictDeleted: jest.Mock };
+    let serverEmit: jest.Mock;
+    let gateway: ApertureGateway;
+
+    beforeEach(() => {
+      listeners = {};
+      environmentService = { evictDeleted: jest.fn().mockResolvedValue([]) };
+      const archivistClient = {
+        on: jest.fn((event, listener) => (listeners[event] = listener)),
+      };
+      gateway = new ApertureGateway(
+        environmentService as any,
+        archivistClient as any,
+      );
+      serverEmit = jest.fn();
+      (gateway as any).server = { emit: serverEmit };
+      (gateway as any).onGatewayInit({});
+    });
+
+    const evicted = (id: string, removed: number[], orphaned: number[]) => ({
+      environment: { id, userId: "42" },
+      removedFactUids: removed,
+      orphanedEntityUids: orphaned,
+    });
+
+    it("evicts the deleted facts of a fact event and broadcasts once per environment", async () => {
+      environmentService.evictDeleted.mockResolvedValue([
+        evicted("env-a", [10, 11], [3]),
+        evicted("env-b", [11], []),
+      ]);
+
+      await listeners["fact:deleted"]({
+        fact_uids: [10, 11],
+        deletedFacts: [],
+      });
+
+      expect(environmentService.evictDeleted).toHaveBeenCalledWith(
+        [10, 11],
+        [],
+      );
+      expect(serverEmit).toHaveBeenCalledTimes(2);
+      expect(serverEmit).toHaveBeenNthCalledWith(1, "aperture.facts/unloaded", {
+        factUids: [10, 11],
+        modelUids: [3],
+        userId: "42",
+        environmentId: "env-a",
+        origin: undefined,
+      });
+      expect(serverEmit).toHaveBeenNthCalledWith(
+        2,
+        "aperture.facts/unloaded",
+        expect.objectContaining({ factUids: [11], environmentId: "env-b" }),
+      );
+    });
+
+    it("evicts a deleted entity and the facts deleted with it", async () => {
+      await listeners["concept:deleted"]({
+        uids: [7],
+        deletedFacts: [
+          {
+            fact_uid: 20,
+            lh_object_uid: 7,
+            rel_type_uid: 1225,
+            rh_object_uid: 1,
+          },
+        ],
+      });
+
+      expect(environmentService.evictDeleted).toHaveBeenCalledWith([20], [7]);
+    });
+
+    it("does nothing for an event with nothing in it", async () => {
+      await listeners["fact:deleted"]({ fact_uids: [], deletedFacts: [] });
+      await listeners["concept:deleted"]({});
+
+      expect(environmentService.evictDeleted).not.toHaveBeenCalled();
+      expect(serverEmit).not.toHaveBeenCalled();
+    });
+
+    it("runs one eviction at a time", async () => {
+      const order: string[] = [];
+      let release: () => void;
+      environmentService.evictDeleted
+        .mockImplementationOnce(async () => {
+          order.push("first start");
+          await new Promise<void>((resolve) => (release = resolve));
+          order.push("first end");
+          return [];
+        })
+        .mockImplementationOnce(async () => {
+          order.push("second start");
+          return [];
+        });
+
+      const first = listeners["fact:deleted"]({
+        fact_uids: [1],
+        deletedFacts: [],
+      });
+      const second = listeners["fact:deleted"]({
+        fact_uids: [2],
+        deletedFacts: [],
+      });
+      await new Promise((resolve) => setImmediate(resolve));
+      release!();
+      await Promise.all([first, second]);
+
+      expect(order).toEqual(["first start", "first end", "second start"]);
+    });
+
+    it("keeps going after an eviction fails", async () => {
+      (gateway as any).logger = { error: jest.fn() };
+      environmentService.evictDeleted
+        .mockRejectedValueOnce(new Error("db down"))
+        .mockResolvedValueOnce([evicted("env-a", [2], [])]);
+
+      await listeners["fact:deleted"]({ fact_uids: [1], deletedFacts: [] });
+      await listeners["fact:deleted"]({ fact_uids: [2], deletedFacts: [] });
+
+      expect(serverEmit).toHaveBeenCalledTimes(1);
+    });
+  });
 });

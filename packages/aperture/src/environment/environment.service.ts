@@ -128,37 +128,6 @@ export class EnvironmentService {
     return this.update(id, userId, { facts: remainingFacts });
   }
 
-  async removeEntity(
-    id: string,
-    userId: string,
-    entityUid: number,
-  ): Promise<{ environment: Environment; removedFactUids: number[] }> {
-    const environment = await this.findOne(id, userId);
-
-    // Find all facts that involve this entity (either as left-hand or right-hand object)
-    const factsToRemove = environment.facts.filter(
-      (fact) =>
-        fact.lh_object_uid === entityUid || fact.rh_object_uid === entityUid,
-    );
-
-    const factUidsToRemove = factsToRemove.map((fact) => fact.fact_uid);
-
-    // Keep only facts that don't involve the deleted entity
-    const remainingFacts = environment.facts.filter(
-      (fact) =>
-        fact.lh_object_uid !== entityUid && fact.rh_object_uid !== entityUid,
-    );
-
-    const updatedEnvironment = await this.update(id, userId, {
-      facts: remainingFacts,
-    });
-
-    return {
-      environment: updatedEnvironment,
-      removedFactUids: factUidsToRemove,
-    };
-  }
-
   async clearFacts(id: string, userId: string): Promise<Environment> {
     return this.update(id, userId, { facts: [] });
   }
@@ -251,25 +220,60 @@ export class EnvironmentService {
     }
   }
 
-  async findEnvironmentsWithFact(factUid: number): Promise<Environment[]> {
-    // Find environments that contain the specified fact
-    const allEnvironments = await this.environmentRepository.find();
+  /**
+   * Evict deleted facts from every environment holding them (#1050): the given
+   * facts, and every fact touching one of the given entities. Returns one
+   * entry per environment that changed, with the facts removed and the
+   * entities no remaining fact of that environment refers to.
+   *
+   * Works from each environment's own stored facts: those are what it has
+   * loaded, whatever the deletion event carried.
+   */
+  async evictDeleted(
+    factUids: number[],
+    entityUids: number[] = [],
+  ): Promise<
+    {
+      environment: Environment;
+      removedFactUids: number[];
+      orphanedEntityUids: number[];
+    }[]
+  > {
+    const facts = new Set(factUids.map(Number));
+    const entities = new Set(entityUids.map(Number));
+    const deleted = (fact: any) =>
+      facts.has(Number(fact.fact_uid)) ||
+      entities.has(Number(fact.lh_object_uid)) ||
+      entities.has(Number(fact.rh_object_uid));
 
-    return allEnvironments.filter((environment) =>
-      environment.facts.some((fact) => fact.fact_uid === factUid),
-    );
-  }
+    const evicted = [];
+    for (const environment of await this.environmentRepository.find()) {
+      const removed = environment.facts.filter(deleted);
+      if (removed.length === 0) continue;
+      const remaining = environment.facts.filter((fact) => !deleted(fact));
 
-  async findEnvironmentsWithEntity(entityUid: number): Promise<Environment[]> {
-    // Find environments that contain the specified entity
-    const allEnvironments = await this.environmentRepository.find();
+      const stillReferenced = new Set<number>();
+      for (const fact of remaining) {
+        stillReferenced.add(Number(fact.lh_object_uid));
+        stillReferenced.add(Number(fact.rh_object_uid));
+      }
+      const orphaned = new Set<number>();
+      for (const fact of removed) {
+        for (const uid of [fact.lh_object_uid, fact.rh_object_uid].map(
+          Number,
+        )) {
+          if (!stillReferenced.has(uid)) orphaned.add(uid);
+        }
+      }
 
-    return allEnvironments.filter((environment) =>
-      environment.facts.some(
-        (fact) =>
-          fact.lh_object_uid === entityUid || fact.rh_object_uid === entityUid,
-      ),
-    );
+      environment.facts = remaining;
+      evicted.push({
+        environment: await this.environmentRepository.save(environment),
+        removedFactUids: removed.map((fact) => Number(fact.fact_uid)),
+        orphanedEntityUids: [...orphaned],
+      });
+    }
+    return evicted;
   }
 }
 

@@ -7,6 +7,7 @@ import { SubmissionService } from '../submission/submission.service';
 import { ConceptService } from '../concept/concept.service';
 import { GraphModule } from '../graph/graph.module';
 import { UIDModule } from '../uid/uid.module';
+import { DeletionEventBus } from '../events/deletion-event-bus.service';
 
 /**
  * CoreModule manages circular dependencies between core services.
@@ -25,6 +26,7 @@ import { UIDModule } from '../uid/uid.module';
     LinearizationService, // Also provide directly for services that import it by class name
     SubmissionService,
     ConceptService,
+    DeletionEventBus,
   ],
   exports: [
     CacheService,
@@ -34,6 +36,7 @@ import { UIDModule } from '../uid/uid.module';
     LinearizationService,
     SubmissionService,
     ConceptService,
+    DeletionEventBus,
   ],
 })
 export class CoreModule {}
