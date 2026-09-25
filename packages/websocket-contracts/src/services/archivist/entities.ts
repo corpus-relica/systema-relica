@@ -347,10 +347,15 @@ export type EntityCollectionDeleteResponse = z.infer<
  * across every UID-paired name column in the facts table (object / rel_type /
  * role / uom / context slots), strictly filtered to rows whose paired UID
  * equals entity_uid (so homonymous entities are untouched).
+ *
+ * `callerScope` describes the caller (#1074; Portal builds it from the
+ * session, never from the client) and Archivist applies the rules: every
+ * fact defining the entity must sit in a collection the caller may write.
  */
 export const EntityRenameMessageSchema = z.object({
   entity_uid: z.number().int().positive(),
   new_name: z.string().min(1),
+  callerScope: DeleteScopeSchema,
 });
 
 export type EntityRenameMessage = z.infer<typeof EntityRenameMessageSchema>;

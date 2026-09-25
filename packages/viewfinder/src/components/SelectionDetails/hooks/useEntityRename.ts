@@ -84,5 +84,8 @@ export const useEntityRenameMutation = (factUid: number | null) => {
   return {
     renameEntity: mutation.mutate,
     isRenaming: mutation.isPending,
+    // Archivist's refusal or denial (#1074), shown next to the field
+    renameError: mutation.error ? (mutation.error as Error).message : null,
+    resetRenameError: mutation.reset,
   };
 };

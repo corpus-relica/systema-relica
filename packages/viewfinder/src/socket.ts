@@ -184,7 +184,13 @@ class PortalWebSocketClient extends EventEmitter {
         if (response.success) {
           resolve(response.data);
         } else {
-          reject(new Error(response.error?.message || 'Request failed'));
+          // Portal's error responses carry the message as a plain string
+          // (toErrorResponse); older shapes nest it as `error.message`.
+          const error =
+            typeof response.error === "string"
+              ? response.error
+              : response.error?.message;
+          reject(new Error(error || "Request failed"));
         }
       });
     });

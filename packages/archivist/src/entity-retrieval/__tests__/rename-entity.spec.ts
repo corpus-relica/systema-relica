@@ -6,7 +6,8 @@ import { EntityRetrievalService } from '../entity-retrieval.service';
  * The pg client is mocked, so these verify the TRANSACTION SHAPE and the
  * load-bearing invariant: every UPDATE is filtered by a UID column = $1 (param
  * = the entity UID, NOT the old name string), which is what makes the rename
- * homonym-safe. No live DB required.
+ * homonym-safe. No live DB required. The caller rules (#1074) are covered by
+ * rename-entity-scope.spec.ts; these run as an internal (null-scope) caller.
  */
 describe('EntityRetrievalService.renameEntity (#833)', () => {
   const NAME_COLUMNS = [
@@ -35,7 +36,7 @@ describe('EntityRetrievalService.renameEntity (#833)', () => {
         queries.push({ sql, params: params ?? [] });
         if (queryImpl) return queryImpl(sql, params);
         if (/^\s*UPDATE/i.test(sql)) return Promise.resolve({ rowCount: 2 });
-        return Promise.resolve({});
+        return Promise.resolve({ rows: [] });
       }),
       release: jest.fn(),
     };
@@ -55,7 +56,7 @@ describe('EntityRetrievalService.renameEntity (#833)', () => {
   it('updates every UID-paired name column in one committed transaction', async () => {
     buildClient();
 
-    const res = await service.renameEntity(42, 'new name');
+    const res = await service.renameEntity(42, 'new name', null);
 
     expect(res.success).toBe(true);
     expect(res.entity_uid).toBe(42);
@@ -80,7 +81,7 @@ describe('EntityRetrievalService.renameEntity (#833)', () => {
   it('filters strictly by UID (homonym-safe) — never by the old name string', async () => {
     buildClient();
 
-    await service.renameEntity(99, 'X');
+    await service.renameEntity(99, 'X', null);
 
     for (const q of updateQueries()) {
       // filter param is the entity UID + the new name only — the old string
@@ -95,7 +96,7 @@ describe('EntityRetrievalService.renameEntity (#833)', () => {
   it('preserves authored phrases: the lh-name pass excludes self-referential 1981/1986 rows (#892)', async () => {
     buildClient();
 
-    await service.renameEntity(42, 'new name');
+    await service.renameEntity(42, 'new name', null);
 
     // The lh_object_name UPDATE must skip synonym/inverse-phrase facts — the
     // self-referential 1981/1986 shape (#872) stores the AUTHORED phrase in
@@ -122,10 +123,10 @@ describe('EntityRetrievalService.renameEntity (#833)', () => {
       if (/^\s*UPDATE/i.test(sql)) {
         return Promise.reject(new Error('boom'));
       }
-      return Promise.resolve({});
+      return Promise.resolve({ rows: [] });
     });
 
-    const res = await service.renameEntity(42, 'X');
+    const res = await service.renameEntity(42, 'X', null);
 
     expect(res.success).toBe(false);
     expect(res.error).toContain('boom');

@@ -1631,16 +1631,12 @@ export class PortalGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
+        // Authenticate before looking at the payload. The caller description
+        // comes from the session, never the client; Archivist decides who may
+        // rename (#1074).
+        const callerScope = this.requireDeleteScope(client, "rename entities");
         const clientData = this.requireAuth(client);
-        if (clientData.isGuest) {
-          throw WebSocketErrors.forbidden(
-            "Guest sessions cannot rename entities",
-          );
-        }
 
-        // Validate payload structure. Entity names are a global property, so —
-        // unlike fact writes — there is no collection-scope guard here (open
-        // gap: collection update got its rules in #1072, entity rename not yet).
         if (
           !payload.entity_uid ||
           typeof payload.entity_uid !== "number" ||
@@ -1662,12 +1658,15 @@ export class PortalGateway extends BaseGateway {
         }
 
         const newName = payload.new_name.trim();
-        const result = await this.archivistClient.renameEntity(
-          payload.entity_uid,
-          newName,
+        const result = await this.forwardDenial(() =>
+          this.archivistClient.renameEntity(
+            payload.entity_uid,
+            newName,
+            callerScope,
+          ),
         );
 
-        // Fan out to every tab in the environment so non-initiating clients
+        // Only a successful rename reaches here. Fan out to every tab in the environment so non-initiating clients
         // invalidate cached names and re-render live. The client extracts the
         // event payload as `message.data`, so wrap it accordingly.
         if (clientData.environmentId) {

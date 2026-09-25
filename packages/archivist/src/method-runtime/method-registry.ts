@@ -17,6 +17,8 @@ export class MethodRegistry {
   async resolveMethodDefKindUid(): Promise<number> {
     if (this.methodDefKindUid !== null) return this.methodDefKindUid;
 
+    // Found by NAME: entity rename refuses this kind until #1077
+    // (EntityRetrievalService.renameRefusal mirrors this predicate).
     const rows = await this.graphService.execQuery(
       `SELECT lh_object_uid FROM facts
        WHERE rel_type_uid = 1146

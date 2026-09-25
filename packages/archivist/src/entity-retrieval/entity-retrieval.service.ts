@@ -10,6 +10,15 @@ import { GraphServicePg } from '../graph/graph.service.pg';
 import { FactService } from '../fact/fact.service';
 import { DeletionEventBus } from '../events/deletion-event-bus.service';
 import { classifyDeleteAccess, DeleteDeniedError } from '../fact/delete-access';
+import { METHOD_KIND_UID } from '../method-runtime/method-definition.constants';
+
+/** Entity rename refusals (#1074); see `renameRefusal`. */
+export const RENAME_COLLECTION_REFUSAL =
+  'Collections are renamed through collection update, which also renames them on their facts';
+export const RENAME_METHOD_REFUSAL =
+  'Method definitions cannot be renamed yet: callers invoke them by name (#1077)';
+export const RENAME_SYSTEM_KIND_REFUSAL =
+  'System kinds cannot be renamed yet: the platform finds them by name (#1077)';
 
 @Injectable()
 export class EntityRetrievalService {
@@ -236,10 +245,23 @@ export class EntityRetrievalService {
    * column — but ONLY on rows whose paired UID equals `entityUid`. The update
    * is string-discovered yet strictly UID-filtered, so homonymous entities
    * (same name, different UID) are never touched. Runs in a single transaction.
+   *
+   * `scope` describes the caller (#1074; Portal builds it from the session);
+   * `null` is an internal caller and skips the caller rules. Checked before
+   * any write:
+   * - every fact defining the entity (1146/1225/1726, entity on the left)
+   *   must be in a collection the caller may write (`classifyDeleteAccess`:
+   *   own default, or visible for an admin; global = admin only); an entity
+   *   with no defining fact is refused. Denials are the opaque
+   *   UPDATE_DENIED_MESSAGE;
+   * - only then (so an unseen entity never reveals what it is),
+   *   `renameRefusal`: collection entities, method definitions and the system
+   *   kinds the platform finds by name are refused for everyone.
    */
   async renameEntity(
     entityUid: number,
     newName: string,
+    scope: DeleteScope | null,
   ): Promise<{
     success: boolean;
     entity_uid?: number;
@@ -281,6 +303,30 @@ export class EntityRetrievalService {
     try {
       await client.query('BEGIN');
 
+      const definingRows = (
+        await client.query(
+          `SELECT fact_uid, rel_type_uid, rh_object_uid, lh_object_name,
+                  collection_uid
+           FROM facts
+           WHERE lh_object_uid = $1 AND rel_type_uid IN (1146, 1225, 1726)`,
+          [entityUid],
+        )
+      ).rows;
+
+      if (
+        scope !== null &&
+        (definingRows.length === 0 ||
+          definingRows.some(
+            (row) =>
+              classifyDeleteAccess(row.collection_uid, scope) !== 'allowed',
+          ))
+      ) {
+        throw new Error(UPDATE_DENIED_MESSAGE);
+      }
+
+      const refusal = await this.renameRefusal(client, definingRows);
+      if (refusal) throw new Error(refusal);
+
       let updatedRowCount = 0;
       for (const { nameCol, uidCol, extraWhere } of renameTargets) {
         const res = await client.query(
@@ -317,6 +363,64 @@ export class EntityRetrievalService {
       // Always release the client
       client.release();
     }
+  }
+
+  /**
+   * Entities entity rename refuses for everyone, whatever the caller may
+   * write (#1074). `definingRows` are the entity's 1146/1225/1726 facts.
+   *
+   * - Collection entities are renamed through collection update (#1072),
+   *   which also rewrites `collection_name` on their facts.
+   * - Method definitions and the system kinds below are refused only because
+   *   the platform finds them by NAME. TEMPORARY: #1077 (identity by UID)
+   *   removes this guard. The system-kind predicates mirror the lookups
+   *   exactly — MethodRegistry.resolveMethodDefKindUid,
+   *   getPublicCollectionUids, SubmissionService.createPersonalCollection —
+   *   so change them together.
+   */
+  private async renameRefusal(
+    client: { query: (sql: string, params?: any[]) => Promise<any> },
+    definingRows: any[],
+  ): Promise<string | null> {
+    const isRow = (row: any, rel: number, rh: number, name: string) =>
+      Number(row.rel_type_uid) === rel &&
+      Number(row.rh_object_uid) === rh &&
+      row.lh_object_name === name;
+    if (
+      definingRows.some(
+        (row) =>
+          isRow(row, 1146, METHOD_KIND_UID, 'Relica method definition') ||
+          isRow(row, 1146, 970178, 'personal collection of facts') ||
+          isRow(row, 1225, 1330, 'public fact collections'),
+      )
+    ) {
+      return RENAME_SYSTEM_KIND_REFUSAL;
+    }
+
+    const classifiers = definingRows
+      .filter((row) => Number(row.rel_type_uid) === 1225)
+      .map((row) => Number(row.rh_object_uid));
+    if (classifiers.length === 0) return null;
+
+    const collectionKinds = new Set(
+      [970178, ...(await this.cacheService.allDescendantsOf(970178))].map(
+        Number,
+      ),
+    );
+    if (classifiers.some((uid) => collectionKinds.has(uid))) {
+      return RENAME_COLLECTION_REFUSAL;
+    }
+
+    const methodKinds = (
+      await client.query(
+        `SELECT 1 FROM facts
+         WHERE lh_object_uid = ANY($1::bigint[])
+           AND rel_type_uid = 1146 AND rh_object_uid = $2
+         LIMIT 1`,
+        [classifiers, METHOD_KIND_UID],
+      )
+    ).rows;
+    return methodKinds.length > 0 ? RENAME_METHOD_REFUSAL : null;
   }
 
   /**
@@ -496,6 +600,8 @@ export class EntityRetrievalService {
    * then retrieves all element-of (1227) relationships pointing to it.
    */
   async getPublicCollectionUids(): Promise<number[]> {
+    // Found by NAME: entity rename refuses this entity until #1077
+    // (renameRefusal mirrors this predicate).
     const query = `
       WITH public_coll AS (
         SELECT lh_object_uid

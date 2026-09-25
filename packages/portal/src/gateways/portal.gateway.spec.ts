@@ -1234,5 +1234,97 @@ describe("PortalGateway", () => {
         expect(response.error).toBe(UPDATE_DENIED);
       });
     });
+
+    describe("entity rename (#1074)", () => {
+      const UPDATE_DENIED =
+        "Update denied: your privileges do not permit this change";
+      let emit: jest.Mock;
+      const rename = (
+        client: any,
+        payload: any = { entity_uid: 42, new_name: " Gadget " },
+      ) =>
+        gateway.handleEntityRename(
+          client,
+          createMessage(payload, "rename", "entity:rename"),
+        );
+
+      beforeEach(() => {
+        emit = jest.fn();
+        gateway.server = { to: jest.fn(() => ({ emit })) } as any;
+        archivistClient.renameEntity = jest.fn().mockResolvedValue({
+          success: true,
+          entity_uid: 42,
+          new_name: "Gadget",
+        });
+      });
+
+      it("rejects unauthenticated sockets and guests without calling Archivist", async () => {
+        const anon = await rename(createClient("socket-ren-anon"));
+        const guestClient = createClient("socket-ren-guest");
+        setConnectedClient(guestClient, {
+          isGuest: true,
+          visibleCollections: [22],
+          defaultCollectionId: null,
+        });
+        const guest = await rename(guestClient);
+
+        expect(anon.error).toContain("Not authenticated");
+        expect(guest.error).toContain("Guest sessions cannot rename entities");
+        expect(archivistClient.renameEntity).not.toHaveBeenCalled();
+      });
+
+      it("forwards the trimmed name and the session scope, ignoring a payload scope", async () => {
+        const client = createClient("socket-ren-user");
+        setConnectedClient(client, { environmentId: "env-1" });
+
+        await rename(client, {
+          entity_uid: 42,
+          new_name: " Gadget ",
+          callerScope: {
+            visibleCollections: [999],
+            writableCollections: [999],
+            isAdmin: true,
+          },
+        });
+
+        expect(archivistClient.renameEntity).toHaveBeenCalledWith(
+          42,
+          "Gadget",
+          {
+            visibleCollections: [11, 22],
+            writableCollections: [11],
+            isAdmin: false,
+          },
+        );
+        expect(gateway.server.to).toHaveBeenCalledWith("env:env-1");
+        expect(emit).toHaveBeenCalledWith("entity:renamed", {
+          data: { entity_uid: 42, new_name: "Gadget" },
+        });
+      });
+
+      it("rejects a payload without a valid entity_uid", async () => {
+        const client = createClient("socket-ren-bad");
+        setConnectedClient(client);
+
+        const response = await rename(client, { new_name: "Gadget" });
+
+        expect(response.success).toBe(false);
+        expect(archivistClient.renameEntity).not.toHaveBeenCalled();
+      });
+
+      it("surfaces an Archivist denial as a forbidden error and broadcasts nothing", async () => {
+        const client = createClient("socket-ren-denied");
+        setConnectedClient(client, { environmentId: "env-1" });
+        (archivistClient.renameEntity as jest.Mock).mockRejectedValueOnce(
+          new Error(UPDATE_DENIED),
+        );
+
+        const response = await rename(client);
+
+        expect(response.success).toBe(false);
+        expect(response.error).toBe(UPDATE_DENIED);
+        expect(emit).not.toHaveBeenCalled();
+      });
+    });
   });
 });

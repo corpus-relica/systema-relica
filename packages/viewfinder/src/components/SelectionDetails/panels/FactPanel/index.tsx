@@ -37,6 +37,7 @@ import {
   useFactValidation,
   useRelatedFacts,
   useEntityRenameMutation,
+  useDefaultCollectionId,
   useFactReExpressMutation,
   useRelationNames,
   useRequiredRoles,
@@ -106,7 +107,9 @@ export const FactPanel: React.FC = () => {
   // LH-name (canonical name) inline edit state (#833)
   const [editingLhName, setEditingLhName] = useState(false);
   const [lhNameDraft, setLhNameDraft] = useState("");
-  const { renameEntity, isRenaming } = useEntityRenameMutation(factUid);
+  const { renameEntity, isRenaming, renameError, resetRenameError } =
+    useEntityRenameMutation(factUid);
+  const defaultCollectionId = useDefaultCollectionId();
 
   // Relation-name cycling (#832): step through the relation's surface forms —
   // the fact's current name + synonyms (1981) + inverse phrases (1986). Hooks
@@ -248,10 +251,18 @@ export const FactPanel: React.FC = () => {
   // Build fact as typed object for components
   const typedFact = fact as Fact;
 
-  // The LH entity name is editable only on naming/term facts (#833).
+  // The LH entity name is shown on naming/term facts (#833). The pencil
+  // mirrors Archivist's rename rule (#1074): the fact sits in the caller's
+  // own default collection, or the caller is an admin. Archivist still
+  // decides (every defining fact, collections, methods, system kinds).
   const isRenameable = RENAMEABLE_REL_TYPES.has(typedFact.rel_type_uid);
+  const canRename =
+    authStore.isAdmin ||
+    (defaultCollectionId !== null &&
+      Number(typedFact.collection_uid) === Number(defaultCollectionId));
 
   const handleStartLhNameEdit = () => {
+    resetRenameError();
     setLhNameDraft(typedFact.lh_object_name || "");
     setEditingLhName(true);
   };
@@ -550,14 +561,24 @@ export const FactPanel: React.FC = () => {
                     {typedFact.lh_object_name ||
                       `Entity ${typedFact.lh_object_uid}`}
                   </Typography>
-                  <IconButton
-                    size="small"
-                    onClick={handleStartLhNameEdit}
-                    title="Rename entity (updates everywhere this entity is named)"
-                  >
-                    <EditIcon fontSize="small" />
-                  </IconButton>
+                  {canRename && (
+                    <IconButton
+                      size="small"
+                      onClick={handleStartLhNameEdit}
+                      title="Rename entity (updates everywhere this entity is named)"
+                    >
+                      <EditIcon fontSize="small" />
+                    </IconButton>
+                  )}
                 </Stack>
+              )}
+              {renameError && (
+                <Typography
+                  variant="caption"
+                  sx={{ color: "error.main", mt: 0.5, display: "block" }}
+                >
+                  {renameError}
+                </Typography>
               )}
               {isRenaming && (
                 <Typography

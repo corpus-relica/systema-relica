@@ -78,3 +78,30 @@ describe("Archivist collection update client", () => {
     });
   });
 });
+
+describe("Archivist entity rename client", () => {
+  const client = Object.create(
+    ArchivistSocketClient.prototype
+  ) as ArchivistSocketClient;
+  const send = jest.fn();
+  const callerScope: DeleteScope = {
+    visibleCollections: [500],
+    writableCollections: [500],
+    isAdmin: false,
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    (client as any).sendRequestMessage = send;
+  });
+
+  it("forwards the uid, the new name and the scope", async () => {
+    await client.renameEntity(42, "gadget", callerScope);
+
+    expect(send).toHaveBeenCalledWith(EntityActions.RENAME, {
+      entity_uid: 42,
+      new_name: "gadget",
+      callerScope,
+    });
+  });
+});

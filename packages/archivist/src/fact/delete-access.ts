@@ -63,13 +63,14 @@ export function requireDeleteScope(payload: any): DeleteScope {
 }
 
 /**
- * Read the caller description off a collection-update payload (#1072). It
- * has the DeleteScope shape; a missing or malformed one is rejected.
+ * Read the caller description off a collection-update (#1072) or entity
+ * rename (#1074) payload. It has the DeleteScope shape; a missing or
+ * malformed one is rejected.
  */
 export function requireCallerScope(payload: any): DeleteScope {
   const parsed = DeleteScopeSchema.safeParse(payload?.callerScope);
   if (!parsed.success) {
-    throw new Error('callerScope is required for collection updates');
+    throw new Error('callerScope is required');
   }
   return parsed.data;
 }

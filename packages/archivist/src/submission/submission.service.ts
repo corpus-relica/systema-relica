@@ -369,7 +369,9 @@ export class SubmissionService {
     this.logger.log(`Creating personal collection: ${name}`);
 
     try {
-      // Look up the UID of "personal collection of facts" type
+      // Look up the UID of "personal collection of facts" type. Found by
+      // NAME: entity rename refuses this kind until #1077
+      // (EntityRetrievalService.renameRefusal mirrors this predicate).
       const typeResult = await this.graphService.execQuery(
         `SELECT lh_object_uid FROM facts
          WHERE lh_object_name = 'personal collection of facts'

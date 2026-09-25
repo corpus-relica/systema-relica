@@ -266,6 +266,9 @@ export class EntityHandlers {
       `🔍 Renaming entity ${data.entity_uid} -> "${data.new_name}"`,
     );
 
+    // The caller description Portal builds from the session (#1074)
+    const scope = requireCallerScope(data);
+
     // Validate the request data
     if (
       !data.entity_uid ||
@@ -287,6 +290,7 @@ export class EntityHandlers {
     const result = await this.entityRetrievalService.renameEntity(
       data.entity_uid,
       data.new_name.trim(),
+      scope,
     );
 
     if (!result.success) {

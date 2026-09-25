@@ -350,10 +350,17 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     return this.sendRequestMessage(EntityActions.COLLECTION_DELETE, payload);
   }
 
-  async renameEntity(entityUid: number, newName: string): Promise<any> {
+  // Renames an entity everywhere it is named. `callerScope` describes the
+  // caller; Archivist decides (#1074).
+  async renameEntity(
+    entityUid: number,
+    newName: string,
+    callerScope: DeleteScope
+  ): Promise<any> {
     return this.sendRequestMessage(EntityActions.RENAME, {
       entity_uid: entityUid,
       new_name: newName,
+      callerScope,
     });
   }
 

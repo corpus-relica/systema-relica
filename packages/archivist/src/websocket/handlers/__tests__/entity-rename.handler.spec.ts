@@ -1,4 +1,11 @@
+import { DeleteScope } from '@relica/websocket-contracts';
 import { EntityHandlers } from '../entity.handlers';
+
+const callerScope: DeleteScope = {
+  visibleCollections: [500],
+  writableCollections: [500],
+  isAdmin: false,
+};
 
 /**
  * Unit tests for EntityHandlers.handleEntityRename (#833).
@@ -28,11 +35,11 @@ describe('EntityHandlers.handleEntityRename (#833)', () => {
     });
 
     const res = await handlers.handleEntityRename(
-      { entity_uid: 42, new_name: '  Widget  ' },
+      { entity_uid: 42, new_name: '  Widget  ', callerScope },
       client,
     );
 
-    expect(renameEntity).toHaveBeenCalledWith(42, 'Widget');
+    expect(renameEntity).toHaveBeenCalledWith(42, 'Widget', callerScope);
     expect(res).toEqual({
       success: true,
       entity_uid: 42,
@@ -49,7 +56,10 @@ describe('EntityHandlers.handleEntityRename (#833)', () => {
     ['missing', undefined as any],
   ])('rejects a %s entity_uid', async (_label, entity_uid) => {
     await expect(
-      handlers.handleEntityRename({ entity_uid, new_name: 'X' } as any, client),
+      handlers.handleEntityRename(
+        { entity_uid, new_name: 'X', callerScope } as any,
+        client,
+      ),
     ).rejects.toThrow(/entity_uid/);
     expect(renameEntity).not.toHaveBeenCalled();
   });
@@ -60,7 +70,10 @@ describe('EntityHandlers.handleEntityRename (#833)', () => {
     ['missing', undefined as any],
   ])('rejects a %s new_name', async (_label, new_name) => {
     await expect(
-      handlers.handleEntityRename({ entity_uid: 42, new_name } as any, client),
+      handlers.handleEntityRename(
+        { entity_uid: 42, new_name, callerScope } as any,
+        client,
+      ),
     ).rejects.toThrow(/new_name/);
     expect(renameEntity).not.toHaveBeenCalled();
   });
@@ -69,7 +82,20 @@ describe('EntityHandlers.handleEntityRename (#833)', () => {
     renameEntity.mockResolvedValue({ success: false, error: 'db down' });
 
     await expect(
-      handlers.handleEntityRename({ entity_uid: 42, new_name: 'X' }, client),
+      handlers.handleEntityRename(
+        { entity_uid: 42, new_name: 'X', callerScope },
+        client,
+      ),
     ).rejects.toThrow('db down');
+  });
+
+  it('rejects a payload without callerScope before touching the service (#1074)', async () => {
+    await expect(
+      handlers.handleEntityRename(
+        { entity_uid: 42, new_name: 'X' } as any,
+        client,
+      ),
+    ).rejects.toThrow('callerScope is required');
+    expect(renameEntity).not.toHaveBeenCalled();
   });
 });
