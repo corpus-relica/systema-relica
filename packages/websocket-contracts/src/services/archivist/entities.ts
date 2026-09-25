@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { BaseRequestSchema, BaseResponseSchema } from "../../base";
+import { DeleteScopeSchema } from "./delete-scope";
 
 /** Maximum raw UID count, before deduplication; callers may chunk larger sets. */
 export const ENTITY_METADATA_BATCH_LIMIT = 500;
@@ -285,9 +286,17 @@ export type EntityCollectionUpdateResponse = z.infer<
 // ENTITY COLLECTION DELETE CONTRACT
 // =====================================================
 
+/**
+ * Delete a collection and every fact in it (#1061). Facts are always deleted:
+ * clearing them to NULL made them global (readable by every user), and moving
+ * them into 1049 made them public, so both published private facts.
+ *
+ * `deleteScope` describes the caller (Portal builds it from the session,
+ * Shutter describes itself for account teardown); Archivist applies the rules.
+ */
 export const EntityCollectionDeleteMessageSchema = z.object({
   uid: z.number(),
-  factHandling: z.enum(['clear', 'move_to_default', 'delete_facts']).default('clear'),
+  deleteScope: DeleteScopeSchema,
 });
 
 export type EntityCollectionDeleteMessage = z.infer<
@@ -312,7 +321,7 @@ export const EntityCollectionDeleteResponseSchema = BaseResponseSchema.extend({
     }),
     affectedFacts: z.object({
       count: z.number(),
-      action: z.enum(['cleared', 'moved_to_default', 'deleted']),
+      action: z.literal('deleted'),
     }),
     defaultCollectionCleared: z.boolean().optional(),
   }),

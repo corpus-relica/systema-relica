@@ -280,13 +280,15 @@ return:
       };
     };
 
-    it('delete_facts announces its facts and the collection classification in one event', async () => {
+    it('announces its facts and the collection classification in one event', async () => {
       const { collection, memberFacts } = await seedCollection();
       factEvents = [];
 
+      // internal caller: authorization is covered in
+      // delete-collection-scope.e2e.spec.ts (#1061)
       const result = await entityRetrieval.deleteCollection(
         collection.uid,
-        'delete_facts',
+        null,
       );
 
       expect(result.success).toBe(true);
@@ -294,18 +296,6 @@ return:
       expect([...factEvents[0].fact_uids].sort()).toEqual(
         [...memberFacts, collection.factUid].sort(),
       );
-    }, 20000);
-
-    it('clear announces the collection classification it deletes', async () => {
-      const { collection, memberFacts } = await seedCollection();
-      factEvents = [];
-
-      await entityRetrieval.deleteCollection(collection.uid, 'clear');
-
-      expect(factEvents.map((e) => e.fact_uids)).toEqual([
-        [collection.factUid],
-      ]);
-      for (const fact of memberFacts) expect(await factExists(fact)).toBe(true);
     }, 20000);
   });
 

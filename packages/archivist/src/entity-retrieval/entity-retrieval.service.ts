@@ -1,9 +1,14 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
+import {
+  DELETE_DENIED_MESSAGE,
+  DeleteScope,
+} from '@relica/websocket-contracts';
 
 import { CacheService, taxonomyLhUids } from '../cache/cache.service';
 import { GraphServicePg } from '../graph/graph.service.pg';
 import { FactService } from '../fact/fact.service';
 import { DeletionEventBus } from '../events/deletion-event-bus.service';
+import { classifyDeleteAccess, DeleteDeniedError } from '../fact/delete-access';
 
 @Injectable()
 export class EntityRetrievalService {
@@ -266,9 +271,34 @@ export class EntityRetrievalService {
     }
   }
 
+  /**
+   * Delete a collection and every fact in it (#1061).
+   *
+   * The rules live here, at the data (#1045); `scope` only describes the
+   * caller. Portal builds it from the session, Shutter describes itself as an
+   * admin that sees only the collection it tears down, and `null` means an
+   * in-process internal caller (never accepted over the wire).
+   *
+   * - a system collection: refused (policy, not identity);
+   * - a non-admin: refused before any lookup. There is no ownership record
+   *   for a non-default collection yet, and nobody may delete their own
+   *   default, so a non-admin can delete nothing;
+   * - an admin: only a collection they can see, and never their own default.
+   *   `writableCollections` is exactly the caller's default (`toDeleteScope`);
+   * - every row the delete touches outside the collection's own facts (its
+   *   1225 classification and 1227/4730 memberships, which can sit in other
+   *   collections or be global) must be deletable by the caller too.
+   *
+   * A denial is the opaque DELETE_DENIED_MESSAGE. An admin may learn that a
+   * collection does not exist ("Collection not found"), which Shutter's
+   * account teardown relies on to treat an already-gone collection as done.
+   *
+   * Facts are always deleted: clearing them to NULL made them global, readable
+   * by every user, and moving them into 1049 made them public.
+   */
   async deleteCollection(
     collectionUid: number,
-    factHandling: 'clear' | 'move_to_default' | 'delete_facts' = 'clear',
+    scope: DeleteScope | null,
   ): Promise<{
     success: boolean;
     deletedCollection?: {
@@ -277,14 +307,11 @@ export class EntityRetrievalService {
     };
     affectedFacts?: {
       count: number;
-      action: 'cleared' | 'moved_to_default' | 'deleted';
+      action: 'deleted';
     };
-    defaultCollectionCleared?: boolean;
     error?: string;
   }> {
-    this.logger.log(
-      `Deleting collection ${collectionUid} with fact handling: ${factHandling}`,
-    );
+    this.logger.log(`Deleting collection ${collectionUid}`);
 
     // System collection protection - prevent deletion of core collections
     const SYSTEM_COLLECTIONS = [1049, 970178]; // facts about concepts, collection of facts
@@ -296,116 +323,86 @@ export class EntityRetrievalService {
       };
     }
 
+    if (
+      scope !== null &&
+      (!scope.isAdmin ||
+        !scope.visibleCollections.includes(collectionUid) ||
+        scope.writableCollections.includes(collectionUid))
+    ) {
+      return { success: false, error: DELETE_DENIED_MESSAGE };
+    }
+
     // Start transaction for atomic deletion
     const client = await this.graphService.getClient();
 
     try {
       await client.query('BEGIN');
 
-      // Step 1: Get collection info before deletion
-      const getCollectionQuery = `
-        SELECT lh_object_name as name
-        FROM facts
-        WHERE lh_object_uid = $1 AND rel_type_uid = 1225
-      `;
+      // The collection's own classification, wherever it is stored
+      const classificationRows = (
+        await client.query(
+          `SELECT fact_uid, lh_object_name AS name, collection_uid
+           FROM facts
+           WHERE lh_object_uid = $1 AND rel_type_uid = 1225`,
+          [collectionUid],
+        )
+      ).rows;
 
-      const collectionResult = await client.query(getCollectionQuery, [
-        collectionUid,
-      ]);
-
-      if (collectionResult.rows.length === 0) {
+      if (classificationRows.length === 0) {
         throw new Error(`Collection not found for UID ${collectionUid}`);
       }
 
-      const collectionName = collectionResult.rows[0].name;
+      const collectionName = classificationRows[0].name;
 
-      // Step 2: Count affected facts
-      const countFactsQuery = `
-        SELECT COUNT(*) as "affectedCount"
-        FROM facts
-        WHERE collection_uid = $1
-      `;
+      // Membership/registration facts about the collection entity: not
+      // filtered by collection, so they are checked on their own collection.
+      const membershipRows = (
+        await client.query(
+          `SELECT fact_uid, collection_uid
+           FROM facts
+           WHERE (lh_object_uid = $1 OR rh_object_uid = $1)
+             AND rel_type_uid IN (1227, 4730)`,
+          [collectionUid],
+        )
+      ).rows;
 
-      const countResult = await client.query(countFactsQuery, [collectionUid]);
-      const affectedCount =
-        countResult.rows.length > 0
-          ? parseInt(countResult.rows[0].affectedCount) || 0
-          : 0;
+      // All or nothing, before any write. The collection's own facts need no
+      // check: their collection is the one verified above.
+      if (
+        [...classificationRows, ...membershipRows].some(
+          (row) =>
+            classifyDeleteAccess(row.collection_uid, scope) !== 'allowed',
+        )
+      ) {
+        throw new DeleteDeniedError();
+      }
 
-      // Step 3: Handle fact references based on strategy
-      let factAction: 'cleared' | 'moved_to_default' | 'deleted';
-      let taxonomyChanged: number[] = [];
       // Every fact this teardown deletes, announced after COMMIT (#1050).
       const deletedFacts: any[] = [];
 
-      if (factHandling === 'move_to_default') {
-        // Move facts to default collection (1049: "facts about concepts")
-        const moveFactsQuery = `
-          UPDATE facts
-          SET collection_uid = 1049,
-              collection_name = 'facts about concepts'
-          WHERE collection_uid = $1
-        `;
+      const deleted = await client.query(
+        `DELETE FROM facts WHERE collection_uid = $1 RETURNING *`,
+        [collectionUid],
+      );
+      const taxonomyChanged = taxonomyLhUids(deleted.rows);
+      deletedFacts.push(...deleted.rows);
 
-        await client.query(moveFactsQuery, [collectionUid]);
-        factAction = 'moved_to_default';
-        this.logger.log(`Moved ${affectedCount} facts to default collection`);
-      } else if (factHandling === 'delete_facts') {
-        // Hard-delete all facts in this collection.
-        const deleteFactsQuery = `
-          DELETE FROM facts
-          WHERE collection_uid = $1
-          RETURNING *
-        `;
+      const membership = await client.query(
+        `DELETE FROM facts
+         WHERE (lh_object_uid = $1 OR rh_object_uid = $1)
+           AND rel_type_uid IN (1227, 4730)
+         RETURNING *`,
+        [collectionUid],
+      );
+      deletedFacts.push(...membership.rows);
 
-        const deleted = await client.query(deleteFactsQuery, [collectionUid]);
-        taxonomyChanged = taxonomyLhUids(deleted.rows);
-        deletedFacts.push(...deleted.rows);
-
-        // Also delete membership/registration facts referencing this collection entity.
-        const deleteMembershipFactsQuery = `
-          DELETE FROM facts
-          WHERE
-            (lh_object_uid = $1 AND rel_type_uid IN (1227, 4730))
-            OR
-            (rh_object_uid = $1 AND rel_type_uid IN (1227, 4730))
-          RETURNING *
-        `;
-        const membership = await client.query(deleteMembershipFactsQuery, [
-          collectionUid,
-        ]);
-        deletedFacts.push(...membership.rows);
-
-        factAction = 'deleted';
-        this.logger.log(
-          `Deleted ${affectedCount} facts from collection ${collectionUid}`,
-        );
-      } else {
-        // Clear collection references from facts
-        const clearFactsQuery = `
-          UPDATE facts
-          SET collection_uid = NULL,
-              collection_name = NULL
-          WHERE collection_uid = $1
-        `;
-
-        await client.query(clearFactsQuery, [collectionUid]);
-        factAction = 'cleared';
-        this.logger.log(
-          `Cleared collection references from ${affectedCount} facts`,
-        );
-      }
-
-      // Step 4: Delete collection entity (classification fact), in every mode
-      const deleteCollectionQuery = `
-        DELETE FROM facts
-        WHERE lh_object_uid = $1 AND rel_type_uid = 1225
-        RETURNING *
-      `;
-
-      const classification = await client.query(deleteCollectionQuery, [
-        collectionUid,
-      ]);
+      // The collection entity itself (its classification fact)
+      const classification = await client.query(
+        `DELETE FROM facts
+         WHERE lh_object_uid = $1 AND rel_type_uid = 1225
+         RETURNING *`,
+        [collectionUid],
+      );
       deletedFacts.push(...classification.rows);
 
       // Commit the transaction
@@ -414,7 +411,7 @@ export class EntityRetrievalService {
       this.deletionEvents?.factsDeleted(deletedFacts);
 
       this.logger.log(
-        `Successfully deleted collection ${collectionUid}: ${affectedCount} facts ${factAction}`,
+        `Successfully deleted collection ${collectionUid} and its ${deleted.rows.length} facts`,
       );
 
       return {
@@ -424,10 +421,9 @@ export class EntityRetrievalService {
           name: collectionName,
         },
         affectedFacts: {
-          count: affectedCount,
-          action: factAction,
+          count: deleted.rows.length,
+          action: 'deleted',
         },
-        // Note: defaultCollectionCleared will be handled at the service layer
       };
     } catch (error) {
       // Rollback transaction on error

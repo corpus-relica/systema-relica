@@ -32,6 +32,7 @@ import FolderIcon from "@mui/icons-material/Folder";
 
 import { portalWs } from "../../socket";
 import { PortalUserActions, EntityActions, FactActions } from "@relica/websocket-contracts";
+import { observer } from "mobx-react-lite";
 import { useStores } from "../../context/RootStoreContext";
 import { authFetch } from "../../utils/authFetch";
 import CreateCollection from "./CreateCollection";
@@ -62,6 +63,8 @@ const Collections: React.FC = () => {
   
   // Collection preferences
   const [localDefaultCollectionId, setLocalDefaultCollectionId] = useState<number | null>(null);
+  // The saved default (localDefaultCollectionId is also the settings form's pending choice)
+  const [savedDefaultCollectionId, setSavedDefaultCollectionId] = useState<number | null>(null);
   const [isLoadingUserSettings, setIsLoadingUserSettings] = useState(false);
   
   // Search/filter
@@ -151,6 +154,7 @@ const Collections: React.FC = () => {
       if (response.ok) {
         const data = await response.json();
         setLocalDefaultCollectionId(data.default_collection_id);
+        setSavedDefaultCollectionId(data.default_collection_id);
       } else {
         console.warn("Failed to load user settings:", response.status);
       }
@@ -188,10 +192,10 @@ const Collections: React.FC = () => {
     try {
       console.log("Deleting collection:", collection);
       
-      // Send delete request via WebSocket with clear fact handling
-      const result = await portalWs.sendRequest(EntityActions.COLLECTION_DELETE, { 
+      // Deletes the collection and all its facts. Archivist decides who may
+      // (#1061): admins only, never their own default collection.
+      const result = await portalWs.sendRequest(EntityActions.COLLECTION_DELETE, {
         uid: collection.uid,
-        factHandling: 'clear' // Default to clearing collection references from facts
       });
       
       console.log("Collection delete result:", result);
@@ -199,20 +203,10 @@ const Collections: React.FC = () => {
       // Build success message with affected fact count
       let successMessage = `Collection "${collection.name}" deleted successfully`;
       if (result.affectedFacts && result.affectedFacts.count > 0) {
-        successMessage += ` (${result.affectedFacts.count} facts ${result.affectedFacts.action === 'cleared' ? 'cleared' : 'moved to default'})`;
+        successMessage += ` (${result.affectedFacts.count} facts deleted)`;
       }
       
       showSnackbar(successMessage, "success");
-      
-      // If the deleted collection was the default, notify the user
-      if (result.defaultCollectionCleared) {
-        // Clear local default collection state
-        setLocalDefaultCollectionId(null);
-        // Show additional notification about default collection being cleared
-        setTimeout(() => {
-          showSnackbar("Default collection setting has been cleared", "info");
-        }, 1000);
-      }
       
       refetchCollections();
       setDeleteDialogOpen(false);
@@ -224,6 +218,14 @@ const Collections: React.FC = () => {
       setIsDeletingCollection(false);
     }
   };
+
+  // Mirrors Archivist's collection-delete rules (#1061), which still decide:
+  // admins only, never a system collection, never your own default.
+  const SYSTEM_COLLECTIONS = [1049, 970178];
+  const canDeleteCollection = (collection: Collection) =>
+    authStore.isAdmin &&
+    !SYSTEM_COLLECTIONS.includes(Number(collection.uid)) &&
+    Number(collection.uid) !== Number(savedDefaultCollectionId);
 
   const confirmDeleteCollection = (collection: Collection) => {
     setCollectionToDelete(collection);
@@ -374,15 +376,17 @@ const Collections: React.FC = () => {
                         <EditIcon />
                       </IconButton>
                     </Tooltip>
-                    <Tooltip title="Delete collection">
-                      <IconButton
-                        edge="end"
-                        onClick={() => confirmDeleteCollection(collection)}
-                        color="error"
-                      >
-                        <DeleteIcon />
-                      </IconButton>
-                    </Tooltip>
+                    {canDeleteCollection(collection) && (
+                      <Tooltip title="Delete collection">
+                        <IconButton
+                          edge="end"
+                          onClick={() => confirmDeleteCollection(collection)}
+                          color="error"
+                        >
+                          <DeleteIcon />
+                        </IconButton>
+                      </Tooltip>
+                    )}
                   </ListItemSecondaryAction>
                 </ListItem>
                 {index < filteredCollections.length - 1 && <hr />}
@@ -553,21 +557,13 @@ const Collections: React.FC = () => {
                 This collection contains <strong>{collectionToDelete.factCount} facts</strong>.
               </Typography>
               <Typography variant="body2" sx={{ mt: 1 }}>
-                All facts will have their collection reference cleared. They will not be deleted but will no longer be associated with any collection.
-              </Typography>
-            </Alert>
-          )}
-          
-          {localDefaultCollectionId === collectionToDelete?.uid && (
-            <Alert severity="info" sx={{ mt: 2, mb: 2 }}>
-              <Typography variant="body2">
-                This is your default collection. Your default collection setting will be cleared if you delete it.
+                All of these facts will be deleted along with the collection.
               </Typography>
             </Alert>
           )}
           
           <Typography variant="body2" color="textSecondary" sx={{ mt: 2 }}>
-            This action cannot be undone. The collection will be permanently removed.
+            This action cannot be undone. The collection and its facts will be permanently removed.
           </Typography>
         </DialogContent>
         <DialogActions>
@@ -603,4 +599,4 @@ const Collections: React.FC = () => {
   );
 };
 
-export default Collections;
+export default observer(Collections);

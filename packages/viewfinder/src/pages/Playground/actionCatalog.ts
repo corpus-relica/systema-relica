@@ -768,7 +768,7 @@ const entityCollectionActions: ActionDef[] = [
     topic: "entity:collection-delete",
     service: "Archivist",
     group: "Collections",
-    description: "Delete a collection",
+    description: "Delete a collection and all its facts (admins only, never your own default)",
     payloadExample: { uid: 0 },
     payloadFields: [
       { name: "uid", type: "number", required: true, description: "Collection UID" },

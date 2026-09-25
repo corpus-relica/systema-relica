@@ -3,8 +3,10 @@ import { DeletionEventBus } from '../../events/deletion-event-bus.service';
 
 /**
  * #1050: a collection teardown announces every fact it deleted, once, after
- * COMMIT. Every mode deletes the collection's own classification (1225);
- * delete_facts also deletes the collection's facts and its membership facts.
+ * COMMIT: the collection's facts, its membership facts and its own
+ * classification (1225). Since #1061 a teardown always deletes the facts.
+ * Authorization is covered in delete-collection-scope.spec.ts; these run as
+ * an internal (`null` scope) caller.
  */
 describe('EntityRetrievalService.deleteCollection deletion event (#1050)', () => {
   const COLLECTION = 1_000_000_500;
@@ -24,8 +26,10 @@ describe('EntityRetrievalService.deleteCollection deletion event (#1050)', () =>
   let service: EntityRetrievalService;
 
   const respond = async (sql: string) => {
-    if (/^\s*SELECT lh_object_name/.test(sql)) return { rows: [{ name: 'c' }] };
-    if (/COUNT\(\*\)/.test(sql)) return { rows: [{ affectedCount: '2' }] };
+    if (/^\s*SELECT fact_uid, lh_object_name/.test(sql))
+      return { rows: [{ fact_uid: '1', name: 'c', collection_uid: null }] };
+    if (/^\s*SELECT fact_uid, collection_uid/.test(sql))
+      return { rows: membership };
     if (/DELETE FROM facts\s+WHERE collection_uid/.test(sql))
       return { rows: collectionFacts };
     if (/IN \(1227, 4730\)/.test(sql)) return { rows: membership };
@@ -56,20 +60,11 @@ describe('EntityRetrievalService.deleteCollection deletion event (#1050)', () =>
     );
   });
 
-  it.each(['clear', 'move_to_default'] as const)(
-    '%s: announces the collection classification it deleted',
-    async (mode) => {
-      const result = await service.deleteCollection(COLLECTION, mode);
+  it('announces the collection facts, memberships and classification in one event', async () => {
+    const result = await service.deleteCollection(COLLECTION, null);
 
-      expect(result.success).toBe(true);
-      expect(log).toEqual(['BEGIN', 'COMMIT', 'reconcile', 'event']);
-      expect(events).toHaveLength(1);
-      expect(events[0].fact_uids).toEqual([1]);
-    },
-  );
-
-  it('delete_facts: announces the collection facts, memberships and classification in one event', async () => {
-    await service.deleteCollection(COLLECTION, 'delete_facts');
+    expect(result.success).toBe(true);
+    expect(result.affectedFacts).toEqual({ count: 2, action: 'deleted' });
 
     expect(log).toEqual(['BEGIN', 'COMMIT', 'reconcile', 'event']);
     expect(events).toHaveLength(1);
@@ -89,7 +84,7 @@ describe('EntityRetrievalService.deleteCollection deletion event (#1050)', () =>
       return respond(sql);
     });
 
-    const result = await service.deleteCollection(COLLECTION, 'delete_facts');
+    const result = await service.deleteCollection(COLLECTION, null);
 
     expect(result.success).toBe(false);
     expect(log).toEqual(['BEGIN', 'ROLLBACK']);
@@ -102,7 +97,7 @@ describe('EntityRetrievalService.deleteCollection deletion event (#1050)', () =>
       return { rows: [] };
     });
 
-    const result = await service.deleteCollection(COLLECTION, 'clear');
+    const result = await service.deleteCollection(COLLECTION, null);
 
     expect(result.success).toBe(false);
     expect(events).toEqual([]);

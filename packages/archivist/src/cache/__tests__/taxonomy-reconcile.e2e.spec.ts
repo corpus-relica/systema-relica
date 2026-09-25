@@ -409,7 +409,7 @@ describe('taxonomy caches follow every write path — E2E (#1047)', () => {
 
       const result = await entityRetrieval.deleteCollection(
         collection.uid,
-        'delete_facts',
+        null,
       );
 
       expect(result.success).toBe(true);

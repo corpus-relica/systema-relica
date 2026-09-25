@@ -21,6 +21,7 @@ import { UserSettingsService } from "../user-settings/user-settings.service";
 import { ArchivistSocketClient } from "@relica/websocket-clients";
 import { ApertureSocketClient } from "@relica/websocket-clients";
 import { AdminGuard } from "../auth/admin.guard";
+import type { DeleteScope } from "@relica/websocket-contracts";
 
 export class CreateUserDto {
   @IsEmail()
@@ -41,6 +42,20 @@ export class CreateUserDto {
   @IsOptional()
   @IsBoolean()
   is_admin?: boolean;
+}
+
+/**
+ * Account teardown describes itself to Archivist as an admin that sees only
+ * the collection being removed, with no default of its own: the account's
+ * default collection is exactly what goes away (#1061). Archivist applies
+ * its collection-delete rules to this like any other caller.
+ */
+function accountTeardownScope(collectionUid: number): DeleteScope {
+  return {
+    visibleCollections: [collectionUid],
+    writableCollections: [],
+    isAdmin: true,
+  };
 }
 
 @ApiTags("Users")
@@ -179,10 +194,10 @@ export class UsersController {
       // Best-effort cleanup of created collection if user provisioning failed mid-way.
       if (defaultCollectionId != null && this.archivistClient.isConnected()) {
         try {
-          await this.archivistClient.deleteCollection({
-            uid: defaultCollectionId,
-            factHandling: "delete_facts",
-          });
+          await this.archivistClient.deleteCollection(
+            defaultCollectionId,
+            accountTeardownScope(defaultCollectionId),
+          );
         } catch (cleanupError) {
           this.logger.warn(
             `Failed to cleanup collection ${defaultCollectionId} after provisioning failure`,
@@ -230,31 +245,28 @@ export class UsersController {
       }
 
       try {
-        const deletionResult = await this.archivistClient.deleteCollection({
-          uid: defaultCollectionId,
-          factHandling: "delete_facts",
-        });
-
-        if (deletionResult?.success === false) {
-          const errorMessage =
-            deletionResult.error || "Unknown collection deletion error";
-
-          // Idempotent behavior: if collection already gone, allow user deletion.
-          if (!errorMessage.toLowerCase().includes("not found")) {
-            throw new Error(errorMessage);
-          }
-
-          this.logger.warn(
-            `Personal collection ${defaultCollectionId} not found during user deletion; continuing with user removal`,
+        await this.archivistClient.deleteCollection(
+          defaultCollectionId,
+          accountTeardownScope(defaultCollectionId),
+        );
+      } catch (error) {
+        // Idempotent behavior: if the collection is already gone, allow user
+        // deletion. The client rejects on any failure response, so "not
+        // found" arrives here as an error.
+        const alreadyGone =
+          error instanceof Error &&
+          error.message.toLowerCase().includes("not found");
+        if (!alreadyGone) {
+          this.logger.error(
+            `Failed deleting personal collection ${defaultCollectionId} for user ${userId}`,
+            error,
+          );
+          throw new InternalServerErrorException(
+            "Failed to delete personal collection; user was not deleted",
           );
         }
-      } catch (error) {
-        this.logger.error(
-          `Failed deleting personal collection ${defaultCollectionId} for user ${userId}`,
-          error,
-        );
-        throw new InternalServerErrorException(
-          "Failed to delete personal collection; user was not deleted",
+        this.logger.warn(
+          `Personal collection ${defaultCollectionId} not found during user deletion; continuing with user removal`,
         );
       }
     }

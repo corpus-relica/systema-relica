@@ -1675,32 +1675,22 @@ export class PortalGateway extends BaseGateway {
     @ConnectedSocket() client: Socket,
     @MessageBody() message: any,
   ) {
-    this.logger.log("[Portal] Conjure definition request received", {
-      messageId: message.id,
-    });
-
     return this.handleMessage(
       async (payload) => {
-        this.requireAuth(client);
-        // Validate payload structure
-        if (!payload.uid || typeof payload.uid !== "number") {
-          throw new Error("Collection UID is required and must be a number");
-        }
+        // Authenticate before looking at the payload
+        const deleteScope = this.requireDeleteScope(client);
 
-        if (
-          payload.factHandling &&
-          !["clear", "move_to_default", "delete_facts"].includes(
-            payload.factHandling,
-          )
-        ) {
-          throw new Error(
-            'Fact handling must be one of: "clear", "move_to_default", "delete_facts"',
+        if (!payload?.uid || typeof payload.uid !== "number") {
+          throw WebSocketErrors.validation(
+            "Collection UID is required and must be a number",
           );
         }
 
-        // Forward to Archivist for collection deletion
-        const result = await this.archivistClient.deleteCollection(payload);
-        return result;
+        // Archivist decides who may delete which collection (#1061); only
+        // the uid is taken from the payload
+        return this.forwardDelete(() =>
+          this.archivistClient.deleteCollection(payload.uid, deleteScope),
+        );
       },
       message,
       client,

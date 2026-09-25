@@ -22,6 +22,12 @@ describe("UsersController", () => {
   let apertureClient: jest.Mocked<Partial<ApertureSocketClient>>;
 
   const COLLECTION_UID = 5001;
+  // #1061: teardown describes itself as an admin that sees only this collection
+  const teardownScope = {
+    visibleCollections: [COLLECTION_UID],
+    writableCollections: [],
+    isAdmin: true,
+  };
   const PERSON_UID = 1000007777;
   const ENV_ID = "11111111-2222-3333-4444-555555555555";
 
@@ -119,10 +125,10 @@ describe("UsersController", () => {
 
       // Rollback cascade: delete_facts removes the person's classification
       // fact along with the collection — no person-specific cleanup exists.
-      expect(archivistClient.deleteCollection).toHaveBeenCalledWith({
-        uid: COLLECTION_UID,
-        factHandling: "delete_facts",
-      });
+      expect(archivistClient.deleteCollection).toHaveBeenCalledWith(
+        COLLECTION_UID,
+        teardownScope,
+      );
       expect(usersService.delete).toHaveBeenCalledWith(42);
     });
 
@@ -134,10 +140,10 @@ describe("UsersController", () => {
       await expect(controller.create(dto)).rejects.toThrow(
         InternalServerErrorException,
       );
-      expect(archivistClient.deleteCollection).toHaveBeenCalledWith({
-        uid: COLLECTION_UID,
-        factHandling: "delete_facts",
-      });
+      expect(archivistClient.deleteCollection).toHaveBeenCalledWith(
+        COLLECTION_UID,
+        teardownScope,
+      );
       expect(usersService.delete).toHaveBeenCalledWith(42);
     });
   });
@@ -156,10 +162,10 @@ describe("UsersController", () => {
 
       // The person entity exists only as facts in the personal collection
       // (MVP write model) — this cascade IS its physical deletion.
-      expect(archivistClient.deleteCollection).toHaveBeenCalledWith({
-        uid: COLLECTION_UID,
-        factHandling: "delete_facts",
-      });
+      expect(archivistClient.deleteCollection).toHaveBeenCalledWith(
+        COLLECTION_UID,
+        teardownScope,
+      );
       expect(usersService.delete).toHaveBeenCalledWith(42);
       expect(result.deleted_collection_id).toBe(COLLECTION_UID);
     });
@@ -174,6 +180,36 @@ describe("UsersController", () => {
 
       expect(archivistClient.deleteCollection).not.toHaveBeenCalled();
       expect(usersService.delete).toHaveBeenCalledWith(42);
+    });
+
+    it("continues when the collection is already gone (Archivist rejects with not found)", async () => {
+      (usersService.findById as jest.Mock).mockResolvedValue(createdUser);
+      (userSettingsService.getUserSettings as jest.Mock).mockResolvedValue({
+        default_collection_id: COLLECTION_UID,
+      });
+      (archivistClient.deleteCollection as jest.Mock).mockRejectedValue(
+        new Error(`Collection not found for UID ${COLLECTION_UID}`),
+      );
+
+      const result = await controller.delete(req, "42");
+
+      expect(usersService.delete).toHaveBeenCalledWith(42);
+      expect(result.deleted_collection_id).toBe(COLLECTION_UID);
+    });
+
+    it("keeps the user when the collection delete fails otherwise", async () => {
+      (usersService.findById as jest.Mock).mockResolvedValue(createdUser);
+      (userSettingsService.getUserSettings as jest.Mock).mockResolvedValue({
+        default_collection_id: COLLECTION_UID,
+      });
+      (archivistClient.deleteCollection as jest.Mock).mockRejectedValue(
+        new Error("Delete denied: your privileges do not permit this deletion"),
+      );
+
+      await expect(controller.delete(req, "42")).rejects.toThrow(
+        InternalServerErrorException,
+      );
+      expect(usersService.delete).not.toHaveBeenCalled();
     });
 
     it("404s on unknown user", async () => {

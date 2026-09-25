@@ -339,14 +339,11 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     );
   }
 
-  async deleteCollection(collectionData: {
-    uid: number;
-    factHandling?: "clear" | "move_to_default" | "delete_facts";
-  }): Promise<any> {
-    return this.sendRequestMessage(
-      EntityActions.COLLECTION_DELETE,
-      collectionData
-    );
+  // Deletes the collection and all its facts. `deleteScope` describes the
+  // caller; Archivist decides (#1061).
+  async deleteCollection(uid: number, deleteScope: DeleteScope): Promise<any> {
+    const payload = { uid, deleteScope };
+    return this.sendRequestMessage(EntityActions.COLLECTION_DELETE, payload);
   }
 
   async renameEntity(entityUid: number, newName: string): Promise<any> {

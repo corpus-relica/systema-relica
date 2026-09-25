@@ -2,11 +2,12 @@ import { ArchivistSocketClient } from "../ArchivistSocketClient";
 import {
   ConceptActions,
   DeleteScope,
+  EntityActions,
   FactActions,
   MethodActions,
 } from "@relica/websocket-contracts";
 
-// #1045: every delete forwards the caller's DeleteScope to Archivist.
+// #1045/#1061: every delete forwards the caller's DeleteScope to Archivist.
 describe("Archivist delete client", () => {
   const client = Object.create(
     ArchivistSocketClient.prototype
@@ -29,6 +30,7 @@ describe("Archivist delete client", () => {
     await client.deleteEntities([3, 4], deleteScope);
     await client.unrelateByTriple(5, 5935, 6, deleteScope);
     await client.removeMethodDefinition(7, deleteScope);
+    await client.deleteCollection(8, deleteScope);
 
     expect(send.mock.calls).toEqual([
       [FactActions.DELETE, { fact_uid: 1, deleteScope }],
@@ -39,6 +41,7 @@ describe("Archivist delete client", () => {
         { lh_object_uid: 5, rel_type_uid: 5935, rh_object_uid: 6, deleteScope },
       ],
       [MethodActions.REMOVE_DEFINITION, { methodEntityUid: 7, deleteScope }],
+      [EntityActions.COLLECTION_DELETE, { uid: 8, deleteScope }],
     ]);
   });
 });

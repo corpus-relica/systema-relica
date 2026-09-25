@@ -18,6 +18,7 @@ import {
 import { GellishBaseService } from '../../gellish-base/gellish-base.service';
 import { EntityRetrievalService } from '../../entity-retrieval/entity-retrieval.service';
 import { SubmissionService } from '../../submission/submission.service';
+import { requireDeleteScope } from '../../fact/delete-access';
 
 @Injectable()
 export class EntityHandlers {
@@ -303,27 +304,16 @@ export class EntityHandlers {
     @MessageBody() data: EntityCollectionDeleteMessage,
     @ConnectedSocket() client: Socket,
   ) {
-    this.logger.log(
-      `🔍 Deleting collection ${data.uid} with fact handling: ${data.factHandling}`,
-    );
+    this.logger.log(`🔍 Deleting collection ${data.uid}`);
 
     // Validate the request data
     if (!data.uid || typeof data.uid !== 'number') {
       throw new Error('Collection UID is required and must be a number');
     }
 
-    if (
-      data.factHandling &&
-      !['clear', 'move_to_default', 'delete_facts'].includes(data.factHandling)
-    ) {
-      throw new Error(
-        'Fact handling must be one of: "clear", "move_to_default", "delete_facts"',
-      );
-    }
-
     const result = await this.entityRetrievalService.deleteCollection(
       data.uid,
-      data.factHandling || 'clear',
+      requireDeleteScope(data),
     );
 
     if (!result.success) {
@@ -338,7 +328,6 @@ export class EntityHandlers {
       success: true,
       deletedCollection: result.deletedCollection,
       affectedFacts: result.affectedFacts,
-      defaultCollectionCleared: result.defaultCollectionCleared,
     };
   }
 }

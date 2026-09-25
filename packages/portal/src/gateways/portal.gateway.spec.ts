@@ -1075,5 +1075,79 @@ describe("PortalGateway", () => {
         expect(response.error).toBe(DENIED);
       }
     });
+
+    describe("collection delete (#1061)", () => {
+      const deleteCollection = (client: any, payload: any = { uid: 77 }) =>
+        gateway.handleEntityCollectionDelete(
+          client,
+          createMessage(payload, "del-coll", "entity:collection-delete"),
+        );
+
+      beforeEach(() => {
+        archivistClient.deleteCollection = jest.fn().mockResolvedValue({
+          success: true,
+          affectedFacts: { count: 2, action: "deleted" },
+        });
+      });
+
+      it("rejects unauthenticated sockets and guests without calling Archivist", async () => {
+        const anon = await deleteCollection(createClient("socket-coll-anon"));
+        const guestClient = createClient("socket-coll-guest");
+        setConnectedClient(guestClient, {
+          isGuest: true,
+          visibleCollections: [22],
+          defaultCollectionId: null,
+        });
+        const guest = await deleteCollection(guestClient);
+
+        expect(anon.error).toContain("Not authenticated");
+        expect(guest.error).toContain("Guest sessions cannot delete");
+        expect(archivistClient.deleteCollection).not.toHaveBeenCalled();
+      });
+
+      it("forwards the uid and the session scope, ignoring payload extras", async () => {
+        const client = createClient("socket-coll-user");
+        setConnectedClient(client);
+
+        await deleteCollection(client, {
+          uid: 77,
+          factHandling: "clear",
+          deleteScope: {
+            visibleCollections: [999],
+            writableCollections: [],
+            isAdmin: true,
+          },
+        });
+
+        expect(archivistClient.deleteCollection).toHaveBeenCalledWith(77, {
+          visibleCollections: [11, 22],
+          writableCollections: [11],
+          isAdmin: false,
+        });
+      });
+
+      it("rejects a payload without a numeric uid", async () => {
+        const client = createClient("socket-coll-bad");
+        setConnectedClient(client);
+
+        const response = await deleteCollection(client, { uid: "77" });
+
+        expect(response.success).toBe(false);
+        expect(archivistClient.deleteCollection).not.toHaveBeenCalled();
+      });
+
+      it("surfaces an Archivist denial as a forbidden error", async () => {
+        const client = createClient("socket-coll-denied");
+        setConnectedClient(client);
+        (archivistClient.deleteCollection as jest.Mock).mockRejectedValueOnce(
+          new Error(DENIED),
+        );
+
+        const response = await deleteCollection(client);
+
+        expect(response.success).toBe(false);
+        expect(response.error).toBe(DENIED);
+      });
+    });
   });
 });
