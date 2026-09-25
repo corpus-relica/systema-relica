@@ -1,31 +1,30 @@
 import { Pool } from 'pg';
 import Redis from 'ioredis';
 import { ConfigService } from '@nestjs/config';
-import { MethodRegistry } from '../../method-registry';
-import { MethodRuntimeService } from '../../method-runtime.service';
-import { MethodInterpreterService } from '../../dsl/method-interpreter.service';
-import { MethodAuthorService } from '../../method-author.service';
-import { QueryService } from '../../../query/query.service';
-import { GellishToSQLConverter } from '../../../query/GellishToSQLConverter';
-import { QueryResultProcessor } from '../../../query/query-result-processor.service';
-import { GraphServicePg } from '../../../graph/graph.service.pg';
-import { FactService } from '../../../fact/fact.service';
-import { CacheService } from '../../../cache/cache.service';
-import { GellishBaseService } from '../../../gellish-base/gellish-base.service';
-import { LinearizationService } from '../../../linearization/linearization.service';
-import { UIDService } from '../../../uid/uid.service';
-import { ConceptService } from '../../../concept/concept.service';
-import { TypeDetectorService } from '../../resolution/type-detector';
-import { ResolvedResult } from '../../resolution/resolution.types';
+import { MethodRegistry } from '../src/method-runtime/method-registry';
+import { MethodRuntimeService } from '../src/method-runtime/method-runtime.service';
+import { MethodInterpreterService } from '../src/method-runtime/dsl/method-interpreter.service';
+import { QueryService } from '../src/query/query.service';
+import { GellishToSQLConverter } from '../src/query/GellishToSQLConverter';
+import { QueryResultProcessor } from '../src/query/query-result-processor.service';
+import { GraphServicePg } from '../src/graph/graph.service.pg';
+import { FactService } from '../src/fact/fact.service';
+import { CacheService } from '../src/cache/cache.service';
+import { GellishBaseService } from '../src/gellish-base/gellish-base.service';
+import { LinearizationService } from '../src/linearization/linearization.service';
+import { UIDService } from '../src/uid/uid.service';
+import { ConceptService } from '../src/concept/concept.service';
+import { TypeDetectorService } from '../src/method-runtime/resolution/type-detector';
+import { ResolvedResult } from '../src/method-runtime/resolution/resolution.types';
 import {
   e2ePool,
   e2eRedis,
   insertFacts,
   mintKind,
-} from '../../../../test/e2e/harness';
+} from '../test/e2e/harness';
 
 /**
- * reanchor{Begin,End,Point} — E2E (#883, T2 child of #852)
+ * reanchor{Begin,End,Point} — content check (#883, T2 child of #852)
  *
  * Implements the #875 design (`systema-relica-ctx/reanchor-design-note.md`):
  * fix a wrong timestamp on an occurrence/state's temporal anchor WITHOUT
@@ -61,16 +60,16 @@ import {
  * one; the other's anchor is UNCHANGED. This is the whole reason for
  * re-intern-over-mutate.
  *
- * Methods are LEFT DEFINED afterwards (the definition is the deliverable —
- * this spec is how they get authored into the live DB).
+ * The anchor queries exact-match `=4872` / `=4800` (#891, #899), so the
+ * subtype cones (5082 expected period; 4872 under 4800) are never swept into
+ * the deprecate loop (Tests 7–12).
  *
- * Runs on a per-file clone of the E2E template (`yarn test:e2e`, #1048).
- *
- * Since #1048 this spec runs on a throwaway clone of the database: the
- * definitions it upserts are tested here but no longer reach the dev graph
- * by running it. Deploying them is #1056.
+ * Content check (#1056): checks these methods as stored on dev, on a
+ * throwaway clone of the dev snapshot
+ * (`yarn workspace @relica/archivist content:check`). It installs nothing,
+ * and fails if a method is missing. A failure is a finding about dev content.
  */
-describe('reanchor{Begin,End,Point} — E2E (#883)', () => {
+describe('reanchor{Begin,End,Point} — content check (#883)', () => {
   let pgPool: Pool;
   let redis: Redis;
   let graphService: GraphServicePg;
@@ -80,13 +79,17 @@ describe('reanchor{Begin,End,Point} — E2E (#883)', () => {
   let typeDetector: TypeDetectorService;
   let registry: MethodRegistry;
   let runtime: MethodRuntimeService;
-  let authorService: MethodAuthorService;
-  let servicesReady = false;
 
   const STATE_UID = 790123; // mount (2069 instance) — mirrors setOccurrenceBegin/End/Point
   const OCCURRENCE_UID = 193671; // ⊂ 790123
   const POINT_IN_TIME_UID = 550023;
   const MS_UNIT_UID = 1000000023;
+
+  const REQUIRED_METHODS = [
+    { kindUid: STATE_UID, name: 'reanchorBegin' },
+    { kindUid: STATE_UID, name: 'reanchorEnd' },
+    { kindUid: STATE_UID, name: 'reanchorPoint' },
+  ];
 
   let collectionUid: number;
   let occurrenceKindUid: number;
@@ -142,271 +145,104 @@ describe('reanchor{Begin,End,Point} — E2E (#883)', () => {
     return unwrap(resolved);
   };
 
-  // ---- the three authored DSLs (source of truth; mirrored into seed 099) ----
-
-  // NOTE (interpreter ordering, #883): resolveBindings has three passes —
-  // scalar refs → query bindings → first() bindings. So a `first()` result is
-  // NOT available as the LH of a *query* binding (that query runs in pass 2,
-  // before first() resolves in pass 3). We therefore use the non-destructured
-  // query result `$periods` (an array of period uids) DIRECTLY as the LH of the
-  // anchor query (resolveQueryUids fans out over queryResults arrays), and
-  // reserve `first($periods)` = `$period` only for the Phase-3 write step.
-  //
-  // NOTE (4872 cone over-match, #899): 4872 is NOT a leaf — 5078 "occurred
-  // during period", 5080 "required occurrence during period" and 5082
-  // "expected occurrence during period" all specialize it, and GEL expands a
-  // concrete rel UID to its subtype cone (#762). A bare `$entityRef > 4872 > *`
-  // therefore ALSO matched e.g. a 5082 expected-period fact (clarity2's
-  // definition-level writer emits 5082), so the for_each deprecate destroyed
-  // THAT period's 1384/1281 anchor while the rewrite went only to
-  // first($periods). The `$periods` source query now uses the exact-match
-  // modifier `=4872` (#891), matching the write path (setOccurrencePeriod
-  // writes exactly 4872) — same rationale as reanchorPoint's `=4800` below.
-  // The deprecate-target queries stay bare: 1384/1281 are leaf relations.
-  // (Residual, out of scope: with MULTIPLE genuine 4872 facts the
-  // deprecate-all/rewrite-first asymmetry remains — unreachable via
-  // setOccurrencePeriod today.)
-  const REANCHOR_BEGIN_DSL = [
-    'let $entityRef = $entityUid.$entityName',
-    `let $pointInTimeKind = ${POINT_IN_TIME_UID}`,
-    `let $timeUnitUid = ${MS_UNIT_UID}`,
-    'let $timeUnitName = str(time in milliseconds)',
-    'let $periods = query: $entityRef > =4872 > *',
-    'let $period = first($periods)',
-    'let [$oldFacts, $oldPoints] = query: $periods > 1384 > *',
-    'let $oldBegin = first($oldFacts)',
-    'guard: $oldBegin exists',
-    'let $point = invoke: findOrCreatePoint($pointInTimeKind, valueMs=$atMs, unitUid=$timeUnitUid, unitName=$timeUnitName)',
-    'for_each $oldFact, $oldPoint in $oldFacts, $oldPoints:',
-    '  deprecate: $oldFact',
-    '$period > 1384 > $point',
-    'return:',
-    '  point: $point',
-  ].join('\n');
-
-  const REANCHOR_END_DSL = [
-    'let $entityRef = $entityUid.$entityName',
-    `let $pointInTimeKind = ${POINT_IN_TIME_UID}`,
-    `let $timeUnitUid = ${MS_UNIT_UID}`,
-    'let $timeUnitName = str(time in milliseconds)',
-    'let $periods = query: $entityRef > =4872 > *',
-    'let $period = first($periods)',
-    'let [$oldFacts, $oldPoints] = query: $periods > 1281 > *',
-    'let $oldEnd = first($oldFacts)',
-    'guard: $oldEnd exists',
-    'let $point = invoke: findOrCreatePoint($pointInTimeKind, valueMs=$atMs, unitUid=$timeUnitUid, unitName=$timeUnitName)',
-    'for_each $oldFact, $oldPoint in $oldFacts, $oldPoints:',
-    '  deprecate: $oldFact',
-    '$period > 1281 > $point',
-    'return:',
-    '  point: $point',
-  ].join('\n');
-
-  // NOTE (4800 cone over-match, post-#883 fix, #891 retrofit): GEL expands a
-  // concrete rel UID to its subtype cone (#762), and 4872/4871/1785 all
-  // specialize 4800 — so a bare `$entityRef > 4800 > *` ALSO matched a 4872
-  // period-anchor fact, and the for_each deprecate DESTROYED the period
-  // linkage on a period-anchored entity (#890). The anchor query now uses the
-  // exact-match modifier `=4800` (#891): only facts using relation 4800
-  // itself match, so the method guard-skips on a period-anchored entity
-  // (Test 7) and a mixed-anchored entity moves only its direct point anchor
-  // (Test 8). (#890 originally shipped a `?1 > 1225 > 550023` classification
-  // correlation for the same effect; `=` says the intent directly.)
-  const REANCHOR_POINT_DSL = [
-    'let $entityRef = $entityUid.$entityName',
-    `let $pointInTimeKind = ${POINT_IN_TIME_UID}`,
-    `let $timeUnitUid = ${MS_UNIT_UID}`,
-    'let $timeUnitName = str(time in milliseconds)',
-    'let [$oldFacts, $oldPoints] = query:',
-    '  $entityRef > =4800 > ?1',
-    'let $oldPointFact = first($oldFacts)',
-    'guard: $oldPointFact exists',
-    'let $point = invoke: findOrCreatePoint($pointInTimeKind, valueMs=$atMs, unitUid=$timeUnitUid, unitName=$timeUnitName)',
-    'for_each $oldFact, $oldPoint in $oldFacts, $oldPoints:',
-    '  deprecate: $oldFact',
-    '$entityRef > 4800 > $point',
-    'return:',
-    '  point: $point',
-  ].join('\n');
-
-  const AT_MS_PARAM = [
-    {
-      name: 'atMs',
-      type: 'number',
-      required: true,
-      description: 'Corrected timestamp in ms epoch.',
-    },
-  ];
-  const POINT_RETURN = [
-    { key: 'point', description: 'The interned corrected point-in-time entity.' },
-  ];
-
-  const defineIfAbsent = async (
-    name: string,
-    dsl: string,
-    description: string,
-  ): Promise<void> => {
-    if (!(await registry.lookup(STATE_UID, name))) {
-      await authorService.defineMethod(
-        name,
-        STATE_UID,
-        AT_MS_PARAM as any,
-        dsl,
-        POINT_RETURN as any,
-        description,
-        false, // instance → 2069 (mirror setOccurrenceBegin/End/Point)
-      );
-    }
-  };
-
   beforeAll(async () => {
     pgPool = e2ePool();
     redis = e2eRedis({ lazyConnect: true });
 
-    try {
-      await pgPool.query('SELECT 1');
-    } catch (err) {
-      console.warn(
-        'Skipping E2E: PostgreSQL unavailable.',
-        (err as Error).message,
-      );
-      return;
-    }
-    try {
-      await redis.connect();
-      await redis.ping();
-    } catch (err) {
-      console.warn('Skipping E2E: Redis unavailable.', (err as Error).message);
-      return;
-    }
+    await pgPool.query('SELECT 1');
+    await redis.connect();
+    await redis.ping();
 
     const collRows = await pgPool.query(
       `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid IS NOT NULL AND collection_uid > 0 LIMIT 1`,
     );
     if (collRows.rows.length === 0) {
-      console.warn('Skipping E2E: no collection found.');
-      return;
+      throw new Error('Content check: no collection found in the dev snapshot');
     }
     collectionUid = Number(collRows.rows[0].collection_uid);
 
-    try {
-      const configService = new ConfigService();
-      graphService = new GraphServicePg(configService);
-      await graphService.execQuery('SELECT 1');
+    const configService = new ConfigService();
+    graphService = new GraphServicePg(configService);
+    await graphService.execQuery('SELECT 1');
 
-      const linearizationService = new LinearizationService(
-        graphService,
-        null as any,
-      );
-      cacheService = new CacheService(redis, linearizationService);
-      const gellishBaseService = new GellishBaseService(
-        graphService,
-        cacheService,
-      );
-      (linearizationService as any).gellishBaseService = gellishBaseService;
+    const linearizationService = new LinearizationService(
+      graphService,
+      null as any,
+    );
+    cacheService = new CacheService(redis, linearizationService);
+    const gellishBaseService = new GellishBaseService(
+      graphService,
+      cacheService,
+    );
+    (linearizationService as any).gellishBaseService = gellishBaseService;
 
-      uidService = new UIDService(graphService);
-      await uidService.onModuleInit();
+    uidService = new UIDService(graphService);
+    await uidService.onModuleInit();
 
-      const conceptStub = { deleteEntity: jest.fn() } as any;
-      factService = new FactService(
-        graphService,
-        gellishBaseService,
-        cacheService,
-        conceptStub,
-        uidService,
-        { canPlayRoleP: jest.fn().mockResolvedValue(true) } as any,
-        { executeQuery: jest.fn() } as any,
-      );
+    const conceptStub = { deleteEntity: jest.fn() } as any;
+    factService = new FactService(
+      graphService,
+      gellishBaseService,
+      cacheService,
+      conceptStub,
+      uidService,
+      { canPlayRoleP: jest.fn().mockResolvedValue(true) } as any,
+      { executeQuery: jest.fn() } as any,
+    );
 
-      const conceptService = new ConceptService(
-        graphService,
-        cacheService,
-        gellishBaseService,
-      );
-      typeDetector = new TypeDetectorService(graphService, cacheService);
-      const converter = new GellishToSQLConverter({} as any);
-      const processor = new QueryResultProcessor();
-      const queryService = new QueryService(
-        graphService,
-        gellishBaseService,
-        converter,
-        processor,
-      );
-      const interpreter = new MethodInterpreterService(queryService);
-      registry = new MethodRegistry(graphService);
+    const conceptService = new ConceptService(
+      graphService,
+      cacheService,
+      gellishBaseService,
+    );
+    typeDetector = new TypeDetectorService(graphService, cacheService);
+    const converter = new GellishToSQLConverter({} as any);
+    const processor = new QueryResultProcessor();
+    const queryService = new QueryService(
+      graphService,
+      gellishBaseService,
+      converter,
+      processor,
+    );
+    const interpreter = new MethodInterpreterService(queryService);
+    registry = new MethodRegistry(graphService);
 
-      const defKindUid = await registry.resolveMethodDefKindUid();
-      if (!defKindUid) {
-        console.warn('Skipping E2E: Relica method definition kind not found');
-        return;
+    for (const { kindUid, name } of REQUIRED_METHODS) {
+      if (!(await registry.lookup(kindUid, name))) {
+        throw new Error(
+          `Content check: method '${name}' is not defined on ${kindUid} in the dev snapshot`,
+        );
       }
-
-      const passthroughResolution = {
-        resolve: async (raw: any): Promise<ResolvedResult> => ({
-          type: 'passthrough',
-          raw,
-        }),
-      };
-
-      runtime = new MethodRuntimeService(
-        registry,
-        interpreter,
-        factService,
-        gellishBaseService,
-        cacheService,
-        conceptService as any,
-        graphService,
-        passthroughResolution as any,
-        typeDetector,
-      );
-
-      authorService = new MethodAuthorService(
-        registry,
-        factService,
-        uidService,
-        graphService,
-      );
-
-      // ----- Author the three reanchor aliases, instance (2069) on 790123 -----
-      await defineIfAbsent(
-        'reanchorBegin',
-        REANCHOR_BEGIN_DSL,
-        "Fix this occurrence/state's period BEGIN timestamp: deprecate the " +
-          'current 1384 anchor fact and rewrite it to the interned corrected ' +
-          'point (findOrCreatePoint). Re-intern, do not mutate the shared point.',
-      );
-      await defineIfAbsent(
-        'reanchorEnd',
-        REANCHOR_END_DSL,
-        "Fix this occurrence/state's period END timestamp: deprecate the " +
-          'current 1281 anchor fact and rewrite it to the interned corrected point.',
-      );
-      await defineIfAbsent(
-        'reanchorPoint',
-        REANCHOR_POINT_DSL,
-        "Fix this occurrence/state's direct-point (4800) timestamp: deprecate " +
-          'the current 4800 anchor fact and rewrite it to the interned corrected ' +
-          'point. Adds no period lifecycle (do-not-touch 4800 semantics).',
-      );
-
-      // ----- Fixture: an occurrence kind under 193671 -----
-      occurrenceKindName = uniqueName('TestReanchorKind');
-      // FactService maintains the kind's lineage cache.
-      ({ uid: occurrenceKindUid } = await mintKind(factService, {
-        name: occurrenceKindName,
-        parentUid: OCCURRENCE_UID,
-        parentName: 'occurrence',
-        collectionUid,
-      }));
-
-      servicesReady = true;
-    } catch (err) {
-      console.warn(
-        'Skipping E2E: service construction failed.',
-        (err as Error).message,
-      );
     }
+
+    const passthroughResolution = {
+      resolve: async (raw: any): Promise<ResolvedResult> => ({
+        type: 'passthrough',
+        raw,
+      }),
+    };
+
+    runtime = new MethodRuntimeService(
+      registry,
+      interpreter,
+      factService,
+      gellishBaseService,
+      cacheService,
+      conceptService as any,
+      graphService,
+      passthroughResolution as any,
+      typeDetector,
+    );
+
+    // ----- Fixture: an occurrence kind under 193671 -----
+    occurrenceKindName = uniqueName('TestReanchorKind');
+    // FactService maintains the kind's lineage cache.
+    ({ uid: occurrenceKindUid } = await mintKind(factService, {
+      name: occurrenceKindName,
+      parentUid: OCCURRENCE_UID,
+      parentName: 'occurrence',
+      collectionUid,
+    }));
   }, 30000);
 
   // No data cleanup: the spec runs on its own clone, dropped after the file.
@@ -463,7 +299,6 @@ describe('reanchor{Begin,End,Point} — E2E (#883)', () => {
   // Test 1 — reanchorBegin repoints the period's 1384
   // ---------------------------------------------------------------------------
   it('reanchorBegin deprecates the old 1384 fact and repoints begin to the corrected point', async () => {
-    if (!servicesReady) return;
     const occUid = await createOccurrence('Begin');
     const t1 = Date.now();
     await invoke(occUid, 'setOccurrenceBegin', { atMs: t1 });
@@ -497,7 +332,6 @@ describe('reanchor{Begin,End,Point} — E2E (#883)', () => {
   // Test 2 — reanchorEnd repoints the period's 1281
   // ---------------------------------------------------------------------------
   it('reanchorEnd deprecates the old 1281 fact and repoints end to the corrected point', async () => {
-    if (!servicesReady) return;
     const occUid = await createOccurrence('End');
     const t1 = Date.now();
     await invoke(occUid, 'setOccurrenceBegin', { atMs: t1 });
@@ -527,7 +361,6 @@ describe('reanchor{Begin,End,Point} — E2E (#883)', () => {
   // Test 3 — reanchorPoint repoints 4800, adds NO period lifecycle
   // ---------------------------------------------------------------------------
   it('reanchorPoint repoints the 4800 fact and adds no 4872/1384/1281 (do-not-touch 4800)', async () => {
-    if (!servicesReady) return;
     const occUid = await createOccurrence('Point');
     const t1 = Date.now();
     await invoke(occUid, 'setOccurrencePoint', { atMs: t1 });
@@ -562,7 +395,6 @@ describe('reanchor{Begin,End,Point} — E2E (#883)', () => {
   // reanchor one, the other is not dragged.
   // ---------------------------------------------------------------------------
   it('reanchoring one entity does NOT drag a sibling co-anchored to the same interned point', async () => {
-    if (!servicesReady) return;
     const occA = await createOccurrence('SharedA');
     const occB = await createOccurrence('SharedB');
 
@@ -618,7 +450,6 @@ describe('reanchor{Begin,End,Point} — E2E (#883)', () => {
   // one anchor to the SAME interned point (findOrCreatePoint reuse).
   // ---------------------------------------------------------------------------
   it('reanchorPoint to the current time is a semantic no-op (one anchor, same interned point)', async () => {
-    if (!servicesReady) return;
     const occUid = await createOccurrence('Idem');
 
     // Establish an interned anchor at T (via findOrCreatePoint + manual 4800).
@@ -662,7 +493,6 @@ describe('reanchor{Begin,End,Point} — E2E (#883)', () => {
   // setOccurrenceEnd).
   // ---------------------------------------------------------------------------
   it('guard-skips (0 facts) when the entity has no matching anchor', async () => {
-    if (!servicesReady) return;
     const occUid = await createOccurrence('NoAnchor');
     // no 4800, no period
     const rPoint = await invoke(occUid, 'reanchorPoint', { atMs: Date.now() });
@@ -677,7 +507,6 @@ describe('reanchor{Begin,End,Point} — E2E (#883)', () => {
   // cone) and must leave the period linkage untouched.
   // ---------------------------------------------------------------------------
   it('reanchorPoint on a period-anchored entity guard-skips — the 4872 period linkage survives', async () => {
-    if (!servicesReady) return;
     const occUid = await createOccurrence('PeriodSafe');
     const t1 = Date.now();
     await invoke(occUid, 'setOccurrenceBegin', { atMs: t1 });
@@ -710,7 +539,6 @@ describe('reanchor{Begin,End,Point} — E2E (#883)', () => {
   // and a 4872 period; reanchorPoint moves ONLY the 4800 anchor.
   // ---------------------------------------------------------------------------
   it('on a mixed-anchored entity reanchorPoint moves only the direct 4800 anchor; the 4872 fact survives', async () => {
-    if (!servicesReady) return;
     const occUid = await createOccurrence('Mixed');
     const t1 = Date.now();
     await invoke(occUid, 'setOccurrenceBegin', { atMs: t1 });
@@ -785,7 +613,6 @@ describe('reanchor{Begin,End,Point} — E2E (#883)', () => {
   // Test 9 — mixed Begin: occ with its own 4872 period AND a 5082 fact to a
   // DIFFERENT period; reanchorBegin moves only the 4872 period's 1384.
   it('reanchorBegin on a 4872+5082 mixed entity moves only the 4872 period begin; the 5082 period begin survives', async () => {
-    if (!servicesReady) return;
     // meaningfulness guard: 5082 must be in the Redis 4872 cone, or the bare
     // pre-fix query would never have over-matched and this test is vacuous
     const cone = await cacheService.allDescendantsOf(4872);
@@ -826,7 +653,6 @@ describe('reanchor{Begin,End,Point} — E2E (#883)', () => {
   // Test 10 — subtype-only Begin: occ whose ONLY period linkage is 5082;
   // reanchorBegin guard-skips and touches nothing.
   it('reanchorBegin on a 5082-only entity guard-skips — the expected period begin survives', async () => {
-    if (!servicesReady) return;
     const occUid = await createOccurrence('SubtypeOnlyBegin');
     const t1 = Date.now();
     const otherPeriod = await donorPeriod('DonorBeginSkip', t1);
@@ -845,7 +671,6 @@ describe('reanchor{Begin,End,Point} — E2E (#883)', () => {
 
   // Test 11 — mixed End: analog of Test 9 for the 1281 anchor.
   it('reanchorEnd on a 4872+5082 mixed entity moves only the 4872 period end; the 5082 period end survives', async () => {
-    if (!servicesReady) return;
     const occUid = await createOccurrence('MixedEnd');
     const t1 = Date.now();
     await invoke(occUid, 'setOccurrenceBegin', { atMs: t1 });
@@ -881,7 +706,6 @@ describe('reanchor{Begin,End,Point} — E2E (#883)', () => {
 
   // Test 12 — subtype-only End: analog of Test 10 for the 1281 anchor.
   it('reanchorEnd on a 5082-only entity guard-skips — the expected period end survives', async () => {
-    if (!servicesReady) return;
     const occUid = await createOccurrence('SubtypeOnlyEnd');
     const t1 = Date.now();
     const otherPeriod = await donorPeriod('DonorEndSkip', t1, t1 + 1000);

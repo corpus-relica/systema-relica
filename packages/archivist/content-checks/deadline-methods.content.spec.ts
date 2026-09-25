@@ -1,31 +1,25 @@
 import { Pool } from 'pg';
 import Redis from 'ioredis';
 import { ConfigService } from '@nestjs/config';
-import { MethodRegistry } from '../../method-registry';
-import { MethodRuntimeService } from '../../method-runtime.service';
-import { MethodInterpreterService } from '../../dsl/method-interpreter.service';
-import { MethodAuthorService } from '../../method-author.service';
-import { QueryService } from '../../../query/query.service';
-import { GellishToSQLConverter } from '../../../query/GellishToSQLConverter';
-import { QueryResultProcessor } from '../../../query/query-result-processor.service';
-import { GraphServicePg } from '../../../graph/graph.service.pg';
-import { FactService } from '../../../fact/fact.service';
-import { CacheService } from '../../../cache/cache.service';
-import { GellishBaseService } from '../../../gellish-base/gellish-base.service';
-import { LinearizationService } from '../../../linearization/linearization.service';
-import { UIDService } from '../../../uid/uid.service';
-import { ConceptService } from '../../../concept/concept.service';
-import { TypeDetectorService } from '../../resolution/type-detector';
-import { ResolvedResult } from '../../resolution/resolution.types';
-import type { ParamDef, MethodReturnEntry } from '@relica/websocket-contracts';
-import {
-  e2ePool,
-  e2eRedis,
-  mintIndividual,
-} from '../../../../test/e2e/harness';
+import { MethodRegistry } from '../src/method-runtime/method-registry';
+import { MethodRuntimeService } from '../src/method-runtime/method-runtime.service';
+import { MethodInterpreterService } from '../src/method-runtime/dsl/method-interpreter.service';
+import { QueryService } from '../src/query/query.service';
+import { GellishToSQLConverter } from '../src/query/GellishToSQLConverter';
+import { QueryResultProcessor } from '../src/query/query-result-processor.service';
+import { GraphServicePg } from '../src/graph/graph.service.pg';
+import { FactService } from '../src/fact/fact.service';
+import { CacheService } from '../src/cache/cache.service';
+import { GellishBaseService } from '../src/gellish-base/gellish-base.service';
+import { LinearizationService } from '../src/linearization/linearization.service';
+import { UIDService } from '../src/uid/uid.service';
+import { ConceptService } from '../src/concept/concept.service';
+import { TypeDetectorService } from '../src/method-runtime/resolution/type-detector';
+import { ResolvedResult } from '../src/method-runtime/resolution/resolution.types';
+import { e2ePool, e2eRedis, mintIndividual } from '../test/e2e/harness';
 
 /**
- * Intended-deadline methods — E2E (#1015)
+ * Intended-deadline methods — content check (#1015)
  *
  * Two instance methods (2069-wired at 790123 state) writing/reading rel 4871
  * "occurrence within period" — the INTENDED bound of an occurrence, distinct
@@ -54,15 +48,14 @@ import {
  * state (790123) per the settled quintessential nesting. The dual-kind test
  * below is the executable evidence for that claim.
  *
- * The definitions are authored via MethodAuthorService in beforeAll with an
- * update-if-different guard (#859 envelope pattern) and are intentionally
- * LEFT IN THE DB: running this suite IS the deploy/reconcile path.
+ * Also checks the #1015 getPoint fix: getPoint (193671) exact-matches `=4800`,
+ * so the 4800 cone (4872 actual extent, 4871 deadline, 1785) never leaks
+ * period anchors into its points (reanchorPoint's =4800 precedent).
  *
- * Runs on a per-file clone of the E2E template (`yarn test:e2e`, #1048).
- *
- * Since #1048 this spec runs on a throwaway clone of the database: the
- * definitions it upserts are tested here but no longer reach the dev graph
- * by running it. Deploying them is #1056.
+ * Content check (#1056): checks these methods as stored on dev, on a
+ * throwaway clone of the dev snapshot
+ * (`yarn workspace @relica/archivist content:check`). It installs nothing,
+ * and fails if a method is missing. A failure is a finding about dev content.
  */
 
 const STATE_KIND_UID = 790123; // mount kind (state) — occurrence ⊂ state
@@ -75,128 +68,19 @@ const PERIOD_BEGIN_REL = 1384;
 const PERIOD_END_REL = 1281;
 const VALUE_REL = 5025;
 
-const buildMethodSpecs = (): Array<{
-  name: string;
-  params: ParamDef[];
-  returns: MethodReturnEntry[];
-  description: string;
-  dsl: string;
-}> => [
-  {
-    name: 'setDeadline',
-    params: [
-      {
-        name: 'fromMs',
-        type: 'number',
-        required: true,
-        description: 'Start of the intended window (epoch ms)',
-      },
-      {
-        name: 'dueMs',
-        type: 'number',
-        required: true,
-        description:
-          'Due timestamp (epoch ms) — the period end point IS the due date',
-      },
-    ],
-    returns: [
-      {
-        key: 'period',
-        description:
-          'The interned deadline period [fromMs → dueMs] (4871-linked)',
-      },
-      {
-        key: 'duePoint',
-        description:
-          'The interned due point-in-time entity (the period 1281 end)',
-      },
-    ],
-    description:
-      "Set this occurrence/state's intended deadline: intern the period [fromMs → dueMs] (1384 begin / 1281 end, findOrCreatePoint interning), deprecate any existing active 4871 fact, and write `self > 4871 > period` (occurrence WITHIN period — the intended bound, never the actual 4872 extent). Replace-in-place: rescheduling deprecates the prior 4871 linkage (old period entities are left, points are interned/shared). Guard-skips leaving any existing deadline untouched when dueMs < fromMs. The old-fact query is exact-matched (=4871) so the cone can never sweep a 4872 actual-extent anchor into the deprecate loop (#889/#896).",
-    dsl: [
-      'let $entityRef = $entityUid.$entityName',
-      'let $periodInTimeKind = 2064',
-      'let $pointInTimeKind = 550023',
-      'let $timeUnitUid = 1000000023',
-      'let $timeUnitName = str(time in milliseconds)',
-      'let [$oldFacts, $oldPeriods] = query:',
-      `  $entityRef > =${DEADLINE_REL} > ?1`,
-      'guard: $dueMs gte $fromMs',
-      'let $period = invoke: openPeriod($periodInTimeKind, beginMs=$fromMs)',
-      'let $duePoint = invoke: findOrCreatePoint($pointInTimeKind, valueMs=$dueMs, unitUid=$timeUnitUid, unitName=$timeUnitName)',
-      `$period > ${PERIOD_END_REL} > $duePoint`,
-      'for_each $oldFact, $oldPeriod in $oldFacts, $oldPeriods:',
-      '  deprecate: $oldFact',
-      `$entityRef > ${DEADLINE_REL} > $period`,
-      'return:',
-      '  period: $period',
-      '  duePoint: $duePoint',
-    ].join('\n'),
-  },
-  {
-    name: 'getDeadline',
-    params: [],
-    returns: [
-      {
-        key: 'periods',
-        description:
-          'Deadline period UIDs (=4871 exact; ≤1 active by setDeadline invariant)',
-      },
-      {
-        key: 'duePoints',
-        description:
-          "Due point-in-time UIDs (the periods' 1281 ends) — the due date",
-      },
-      {
-        key: 'dueValues',
-        description:
-          'Due value entity UIDs (5025 of the due points); Number(name) is the epoch ms',
-      },
-    ],
-    description:
-      "Read this occurrence/state's intended deadline: the 4871 period (exact-matched — never the 4872 actual extent), its 1281 due point, and the point's 5025 value. Array legs mirror getPeriod's periods/endPoints/endValues for uniform client unwrapping; setDeadline keeps the active 4871 count at ≤1.",
-    dsl: [
-      'let $selfRef = $entityUid.$entityName',
-      `let $periods = query: $selfRef > =${DEADLINE_REL} > *`,
-      `let $duePoints = query: $periods > ${PERIOD_END_REL} > *`,
-      `let $dueValues = query: $duePoints > ${VALUE_REL} > *`,
-      'return:',
-      '  periods: $periods',
-      '  duePoints: $duePoints',
-      '  dueValues: $dueValues',
-    ].join('\n'),
-  },
+const DEADLINE_METHOD_NAMES = ['setDeadline', 'getDeadline'];
+
+const REQUIRED_METHODS = [
+  { kindUid: STATE_KIND_UID, name: 'setDeadline' },
+  { kindUid: STATE_KIND_UID, name: 'getDeadline' },
+  { kindUid: OCCURRENCE_KIND_UID, name: 'getPoint' },
+  // The period/point primitives setDeadline composes
+  { kindUid: 2064, name: 'openPeriod' },
+  { kindUid: 550023, name: 'findOrCreatePoint' },
+  { kindUid: STATE_KIND_UID, name: 'setOccurrencePeriod' },
 ];
 
-/**
- * #1015 required verification → fix: getPoint's query was BARE `4800`, so GEL
- * cone expansion (4872/4871/1785 ⊂ 4800) already returned 4872 actual-extent
- * periods as "points" (latent), and 4871 deadline facts make the leak
- * immediately reachable. `=4800` exact-matches — the reanchorPoint precedent
- * (#883/#890). Reconciled update-if-different in beforeAll: running this
- * suite IS the deploy path for the fix, same as for the new methods.
- */
-const GETPOINT_FIX = {
-  params: [] as ParamDef[],
-  returns: [
-    {
-      key: 'points',
-      description:
-        'Point-in-time entities linked via =4800 exact — the 4800 cone (4872/4871/1785) can never leak period anchors into the points (#1015)',
-    },
-    { key: 'values', description: 'Scale values of points via 5025' },
-  ] as MethodReturnEntry[],
-  description:
-    "Read this occurrence/state's direct point-in-time anchors: 4800 exact-matched (=4800), so period anchors written by the 4800 subtype cone (4872 actual extent, 4871 intended deadline, 1785) are never returned as points (#1015; reanchorPoint's =4800 precedent). Values leg reads the points' 5025 scale values.",
-  dsl: [
-    'let $occ = $entityUid.$entityName',
-    'let $points = query: $occ > =4800 > *',
-    'let $values = query: $points > 5025 > *',
-    'return $points, $values',
-  ].join('\n'),
-};
-
-describe('Intended-deadline methods — E2E (#1015)', () => {
+describe('Intended-deadline methods — content check (#1015)', () => {
   let pgPool: Pool;
   let redis: Redis;
   let graphService: GraphServicePg;
@@ -205,8 +89,6 @@ describe('Intended-deadline methods — E2E (#1015)', () => {
   let uidService: UIDService;
   let registry: MethodRegistry;
   let runtime: MethodRuntimeService;
-  let authorService: MethodAuthorService;
-  let servicesReady = false;
 
   let collectionUid: number;
   let activityName: string;
@@ -214,7 +96,6 @@ describe('Intended-deadline methods — E2E (#1015)', () => {
   // Fixture individuals
   let taskUid: number; // classified under 193437 activity (occurrence lineage)
   let stateEntityUid: number; // classified under 790123 state directly
-
 
   const suffix = `dl1015_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   const uniqueName = (prefix: string) => `${prefix}_${suffix}`;
@@ -255,33 +136,6 @@ describe('Intended-deadline methods — E2E (#1015)', () => {
     return uid;
   };
 
-  /** Author-or-update on 790123 (update-if-different, #859 envelope pattern). */
-  const ensureMethod = async (
-    spec: ReturnType<typeof buildMethodSpecs>[number],
-  ): Promise<void> => {
-    const existing = await registry.lookup(STATE_KIND_UID, spec.name);
-    if (existing) {
-      if (existing.definition !== spec.dsl && existing.entityUid) {
-        await authorService.updateDefinition(existing.entityUid, {
-          dsl: spec.dsl,
-          params: spec.params,
-          returns: spec.returns,
-          description: spec.description,
-        });
-      }
-      return;
-    }
-    await authorService.defineMethod(
-      spec.name,
-      STATE_KIND_UID,
-      spec.params,
-      spec.dsl,
-      spec.returns,
-      spec.description,
-      false, // instance-dispatched (2069-wired)
-    );
-  };
-
   const invokeOn = async (
     entityUid: number,
     methodName: string,
@@ -305,181 +159,114 @@ describe('Intended-deadline methods — E2E (#1015)', () => {
     pgPool = e2ePool();
     redis = e2eRedis({ lazyConnect: true });
 
-    try {
-      await pgPool.query('SELECT 1');
-    } catch (err) {
-      console.warn(
-        'Skipping E2E: PostgreSQL unavailable.',
-        (err as Error).message,
-      );
-      return;
-    }
-    try {
-      await redis.connect();
-      await redis.ping();
-    } catch (err) {
-      console.warn('Skipping E2E: Redis unavailable.', (err as Error).message);
-      return;
-    }
+    await pgPool.query('SELECT 1');
+    await redis.connect();
+    await redis.ping();
 
     const collRows = await pgPool.query(
       `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid IS NOT NULL AND collection_uid > 0 LIMIT 1`,
     );
     if (collRows.rows.length === 0) {
-      console.warn('Skipping E2E: no collection found.');
-      return;
+      throw new Error('Content check: no collection found in the dev snapshot');
     }
     collectionUid = Number(collRows.rows[0].collection_uid);
 
-    try {
-      const configService = new ConfigService();
-      graphService = new GraphServicePg(configService);
-      await graphService.execQuery('SELECT 1');
+    const configService = new ConfigService();
+    graphService = new GraphServicePg(configService);
+    await graphService.execQuery('SELECT 1');
 
-      const linearizationService = new LinearizationService(
-        graphService,
-        null as any,
-      );
-      cacheService = new CacheService(redis, linearizationService);
-      const gellishBaseService = new GellishBaseService(
-        graphService,
-        cacheService,
-      );
-      (linearizationService as any).gellishBaseService = gellishBaseService;
+    const linearizationService = new LinearizationService(
+      graphService,
+      null as any,
+    );
+    cacheService = new CacheService(redis, linearizationService);
+    const gellishBaseService = new GellishBaseService(
+      graphService,
+      cacheService,
+    );
+    (linearizationService as any).gellishBaseService = gellishBaseService;
 
-      uidService = new UIDService(graphService);
-      await uidService.onModuleInit();
+    uidService = new UIDService(graphService);
+    await uidService.onModuleInit();
 
-      factService = new FactService(
-        graphService,
-        gellishBaseService,
-        cacheService,
-        { deleteEntity: jest.fn() } as any,
-        uidService,
-        { canPlayRoleP: jest.fn().mockResolvedValue(true) } as any,
-        { executeQuery: jest.fn() } as any,
-      );
+    factService = new FactService(
+      graphService,
+      gellishBaseService,
+      cacheService,
+      { deleteEntity: jest.fn() } as any,
+      uidService,
+      { canPlayRoleP: jest.fn().mockResolvedValue(true) } as any,
+      { executeQuery: jest.fn() } as any,
+    );
 
-      const conceptService = new ConceptService(
-        graphService,
-        cacheService,
-        gellishBaseService,
-      );
-      const typeDetector = new TypeDetectorService(graphService, cacheService);
-      const converter = new GellishToSQLConverter({} as any);
-      const processor = new QueryResultProcessor();
-      const queryService = new QueryService(
-        graphService,
-        gellishBaseService,
-        converter,
-        processor,
-      );
-      const interpreter = new MethodInterpreterService(queryService);
-      registry = new MethodRegistry(graphService);
+    const conceptService = new ConceptService(
+      graphService,
+      cacheService,
+      gellishBaseService,
+    );
+    const typeDetector = new TypeDetectorService(graphService, cacheService);
+    const converter = new GellishToSQLConverter({} as any);
+    const processor = new QueryResultProcessor();
+    const queryService = new QueryService(
+      graphService,
+      gellishBaseService,
+      converter,
+      processor,
+    );
+    const interpreter = new MethodInterpreterService(queryService);
+    registry = new MethodRegistry(graphService);
 
-      const defKindUid = await registry.resolveMethodDefKindUid();
-      if (!defKindUid) {
-        console.warn('Skipping E2E: Relica method definition kind not found');
-        return;
-      }
-
-      const passthroughResolution = {
-        resolve: async (raw: any): Promise<ResolvedResult> => ({
-          type: 'passthrough',
-          raw,
-        }),
-      };
-
-      runtime = new MethodRuntimeService(
-        registry,
-        interpreter,
-        factService,
-        gellishBaseService,
-        cacheService,
-        conceptService as any,
-        graphService,
-        passthroughResolution as any,
-        typeDetector,
-      );
-
-      authorService = new MethodAuthorService(
-        registry,
-        factService,
-        uidService,
-        graphService,
-      );
-
-      // Library activity kind (the PKM task model) — resolve its display name
-      const actRows = await pgPool.query(
-        `SELECT lh_object_name FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = 1146 LIMIT 1`,
-        [ACTIVITY_KIND_UID],
-      );
-      if (actRows.rows.length === 0) {
-        console.warn(
-          `Skipping E2E: library activity kind ${ACTIVITY_KIND_UID} not found.`,
+    for (const { kindUid, name } of REQUIRED_METHODS) {
+      if (!(await registry.lookup(kindUid, name))) {
+        throw new Error(
+          `Content check: method '${name}' is not defined on ${kindUid} in the dev snapshot`,
         );
-        return;
       }
-      activityName = String(actRows.rows[0].lh_object_name);
-
-      // The period/point primitives setDeadline composes must exist
-      const primitiveLookups = await Promise.all([
-        registry.lookup(2064, 'openPeriod'),
-        registry.lookup(550023, 'findOrCreatePoint'),
-        registry.lookup(STATE_KIND_UID, 'setOccurrencePeriod'),
-      ]);
-      if (primitiveLookups.some((d) => !d)) {
-        console.warn(
-          'Skipping E2E: period/point primitives not found in graph.',
-        );
-        return;
-      }
-
-      // Author the two methods on 790123 (idempotent, left in DB — the
-      // definitions ARE the deliverable)
-      for (const spec of buildMethodSpecs()) {
-        await ensureMethod(spec);
-      }
-
-      // Reconcile the getPoint =4800 fix (update-if-different — the suite is
-      // the deploy path for this DSL correction too)
-      const getPointDef = await registry.lookup(
-        OCCURRENCE_KIND_UID,
-        'getPoint',
-      );
-      if (!getPointDef) {
-        console.warn('Skipping E2E: getPoint not found at 193671.');
-        return;
-      }
-      if (
-        getPointDef.definition !== GETPOINT_FIX.dsl &&
-        getPointDef.entityUid
-      ) {
-        await authorService.updateDefinition(getPointDef.entityUid, {
-          dsl: GETPOINT_FIX.dsl,
-          params: GETPOINT_FIX.params,
-          returns: GETPOINT_FIX.returns,
-          description: GETPOINT_FIX.description,
-        });
-      }
-
-      // Fixtures: an activity-classified task (occurrence lineage) and a
-      // state-classified individual (direct 790123 lineage)
-      taskUid = await createIndividual(
-        ACTIVITY_KIND_UID,
-        activityName,
-        uniqueName('TestTask'),
-      );
-      stateEntityUid = await createIndividual(
-        STATE_KIND_UID,
-        'state',
-        uniqueName('TestState'),
-      );
-
-      servicesReady = true;
-    } catch (err) {
-      console.warn('Skipping E2E: setup failed.', (err as Error).message);
     }
+
+    const passthroughResolution = {
+      resolve: async (raw: any): Promise<ResolvedResult> => ({
+        type: 'passthrough',
+        raw,
+      }),
+    };
+
+    runtime = new MethodRuntimeService(
+      registry,
+      interpreter,
+      factService,
+      gellishBaseService,
+      cacheService,
+      conceptService as any,
+      graphService,
+      passthroughResolution as any,
+      typeDetector,
+    );
+
+    // Library activity kind (the PKM task model) — resolve its display name
+    const actRows = await pgPool.query(
+      `SELECT lh_object_name FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = 1146 LIMIT 1`,
+      [ACTIVITY_KIND_UID],
+    );
+    if (actRows.rows.length === 0) {
+      throw new Error(
+        `Content check: library activity kind ${ACTIVITY_KIND_UID} not found in the dev snapshot`,
+      );
+    }
+    activityName = String(actRows.rows[0].lh_object_name);
+
+    // Fixtures: an activity-classified task (occurrence lineage) and a
+    // state-classified individual (direct 790123 lineage)
+    taskUid = await createIndividual(
+      ACTIVITY_KIND_UID,
+      activityName,
+      uniqueName('TestTask'),
+    );
+    stateEntityUid = await createIndividual(
+      STATE_KIND_UID,
+      'state',
+      uniqueName('TestState'),
+    );
   }, 120000);
 
   // No data cleanup: the spec runs on its own clone, dropped after the file.
@@ -488,44 +275,25 @@ describe('Intended-deadline methods — E2E (#1015)', () => {
     if (redis) redis.disconnect();
   });
 
-  const itIfReady = (name: string, fn: () => Promise<void>, timeout?: number) =>
-    it(
-      name,
-      async () => {
-        if (!servicesReady) {
-          console.warn(`skipped (services not ready): ${name}`);
-          return;
-        }
-        await fn();
-      },
-      timeout ?? 30000,
-    );
+  const itWithTimeout = (
+    name: string,
+    fn: () => Promise<void>,
+    timeout?: number,
+  ) => it(name, fn, timeout ?? 30000);
 
   // ==================================================================
-  // Authoring / registry
+  // Registry
   // ==================================================================
 
-  itIfReady('authors both methods on 790123, exactly once each', async () => {
-    for (const spec of buildMethodSpecs()) {
-      const def = await registry.lookup(STATE_KIND_UID, spec.name);
-      expect(def).toBeTruthy();
-      expect(def!.definition).toBe(spec.dsl);
-      const rows = await queryFacts(
-        `rel_type_uid = 1225 AND lh_object_name = $1 AND rh_object_name = 'Relica method definition'`,
-        [spec.name],
-      );
-      expect(rows.length).toBe(1);
-    }
-  });
-
-  itIfReady(
-    'ensureMethod is idempotent (re-run authors nothing new)',
+  itWithTimeout(
+    'both methods are defined on 790123, exactly once each',
     async () => {
-      for (const spec of buildMethodSpecs()) {
-        await ensureMethod(spec);
+      for (const name of DEADLINE_METHOD_NAMES) {
+        const def = await registry.lookup(STATE_KIND_UID, name);
+        expect(def).toBeTruthy();
         const rows = await queryFacts(
           `rel_type_uid = 1225 AND lh_object_name = $1 AND rh_object_name = 'Relica method definition'`,
-          [spec.name],
+          [name],
         );
         expect(rows.length).toBe(1);
       }
@@ -536,7 +304,7 @@ describe('Intended-deadline methods — E2E (#1015)', () => {
   // getDeadline — empty before any set
   // ==================================================================
 
-  itIfReady('getDeadline is empty before any deadline is set', async () => {
+  itWithTimeout('getDeadline is empty before any deadline is set', async () => {
     const r = await invokeOn(taskUid, 'getDeadline');
     expect(r.returnMap?.periods ?? []).toEqual([]);
     expect(r.returnMap?.duePoints ?? []).toEqual([]);
@@ -551,7 +319,7 @@ describe('Intended-deadline methods — E2E (#1015)', () => {
   let duePoint1: number;
   let beginPoint1: number;
 
-  itIfReady(
+  itWithTimeout(
     'setDeadline mints the deadline period [fromMs → dueMs] and getDeadline round-trips it',
     async () => {
       const r = await invokeOn(taskUid, 'setDeadline', {
@@ -614,7 +382,7 @@ describe('Intended-deadline methods — E2E (#1015)', () => {
   // Reschedule — replace in place
   // ==================================================================
 
-  itIfReady(
+  itWithTimeout(
     'setDeadline again deprecates the prior 4871 fact (reschedule replaces in place, points interned)',
     async () => {
       const before = await deadlineFactsOf(taskUid);
@@ -660,7 +428,7 @@ describe('Intended-deadline methods — E2E (#1015)', () => {
   // Guard — inverted range skips BEFORE the deprecate
   // ==================================================================
 
-  itIfReady(
+  itWithTimeout(
     'setDeadline guard-skips on dueMs < fromMs, leaving the existing deadline untouched',
     async () => {
       const before = await deadlineFactsOf(taskUid);
@@ -686,7 +454,7 @@ describe('Intended-deadline methods — E2E (#1015)', () => {
   // Non-interference — 4871 intended bound vs 4872 actual extent
   // ==================================================================
 
-  itIfReady(
+  itWithTimeout(
     'deadline and actual extent coexist without cross-talk (4871 ⊥ 4872 siblings)',
     async () => {
       // give the task an ACTUAL extent alongside its deadline
@@ -723,13 +491,9 @@ describe('Intended-deadline methods — E2E (#1015)', () => {
   // getPoint =4800 regression (#1015 required verification)
   // ==================================================================
 
-  itIfReady(
+  itWithTimeout(
     'getPoint (=4800 exact) returns only direct points — never 4871/4872 period anchors',
     async () => {
-      // stored definition is the fixed one (reconciled in beforeAll)
-      const def = await registry.lookup(OCCURRENCE_KIND_UID, 'getPoint');
-      expect(def?.definition).toBe(GETPOINT_FIX.dsl);
-
       // the task already carries a 4871 deadline AND a 4872 extent (tests above);
       // give it a direct 4800 point too
       const POINT_MS = Date.UTC(2026, 8, 2, 12, 0, 0) + MS_OFFSET;
@@ -762,7 +526,7 @@ describe('Intended-deadline methods — E2E (#1015)', () => {
   // Dual-kind dispatch — single 790123 wiring serves both lineages
   // ==================================================================
 
-  itIfReady(
+  itWithTimeout(
     'single 790123 wiring dispatches on a state-classified individual too',
     async () => {
       const r = await invokeOn(stateEntityUid, 'setDeadline', {

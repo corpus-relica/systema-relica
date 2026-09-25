@@ -1,32 +1,30 @@
 import { Pool } from 'pg';
 import Redis from 'ioredis';
 import { ConfigService } from '@nestjs/config';
-import { MethodRegistry } from '../../method-registry';
-import { MethodRuntimeService } from '../../method-runtime.service';
-import { MethodInterpreterService } from '../../dsl/method-interpreter.service';
-import { MethodAuthorService } from '../../method-author.service';
-import { QueryService } from '../../../query/query.service';
-import { GellishToSQLConverter } from '../../../query/GellishToSQLConverter';
-import { QueryResultProcessor } from '../../../query/query-result-processor.service';
-import { GraphServicePg } from '../../../graph/graph.service.pg';
-import { FactService } from '../../../fact/fact.service';
-import { CacheService } from '../../../cache/cache.service';
-import { GellishBaseService } from '../../../gellish-base/gellish-base.service';
-import { LinearizationService } from '../../../linearization/linearization.service';
-import { UIDService } from '../../../uid/uid.service';
-import { ConceptService } from '../../../concept/concept.service';
-import { TypeDetectorService } from '../../resolution/type-detector';
-import { ResolvedResult } from '../../resolution/resolution.types';
-import type { ParamDef, MethodReturnEntry } from '@relica/websocket-contracts';
+import { MethodRegistry } from '../src/method-runtime/method-registry';
+import { MethodRuntimeService } from '../src/method-runtime/method-runtime.service';
+import { MethodInterpreterService } from '../src/method-runtime/dsl/method-interpreter.service';
+import { QueryService } from '../src/query/query.service';
+import { GellishToSQLConverter } from '../src/query/GellishToSQLConverter';
+import { QueryResultProcessor } from '../src/query/query-result-processor.service';
+import { GraphServicePg } from '../src/graph/graph.service.pg';
+import { FactService } from '../src/fact/fact.service';
+import { CacheService } from '../src/cache/cache.service';
+import { GellishBaseService } from '../src/gellish-base/gellish-base.service';
+import { LinearizationService } from '../src/linearization/linearization.service';
+import { UIDService } from '../src/uid/uid.service';
+import { ConceptService } from '../src/concept/concept.service';
+import { TypeDetectorService } from '../src/method-runtime/resolution/type-detector';
+import { ResolvedResult } from '../src/method-runtime/resolution/resolution.types';
 import {
   e2ePool,
   e2eRedis,
   insertFacts,
   mintIndividual,
-} from '../../../../test/e2e/harness';
+} from '../test/e2e/harness';
 
 /**
- * Graph-borne City methods — E2E (#929 + #938 + #943, city/media tranche)
+ * Graph-borne City methods — content check (#929 + #938 + #943, city/media tranche)
  *
  * Eight instance methods (2069-wired) on kind 700008 (city). These methods OWN
  * the current/head resolution rules — cron (sightcone #447) and the view layer
@@ -63,18 +61,13 @@ import {
  * demographic states (#761 limitation — recordWeather was re-routed in #938
  * for the same reason).
  *
- * The definitions are authored via MethodAuthorService in beforeAll with an
- * update-if-different guard (#859 envelope pattern) and are intentionally LEFT
- * IN THE DB: running this suite IS the deploy/reconcile path. Every #928/#929/
- * #938 mint UID is resolved BY NAME here — after a destructive reseed,
- * re-running the suite re-resolves the fresh UIDs and updates the stale DSL
- * bodies.
+ * Every #928/#929/#938 mint UID the assertions and fixtures use is resolved
+ * BY NAME, so the check survives a destructive reseed.
  *
- * Runs on a per-file clone of the E2E template (`yarn test:e2e`, #1048).
- *
- * Since #1048 this spec runs on a throwaway clone of the database: the
- * definitions it upserts are tested here but no longer reach the dev graph
- * by running it. Deploying them is #1056.
+ * Content check (#1056): checks these methods as stored on dev, on a
+ * throwaway clone of the dev snapshot (`yarn workspace @relica/archivist
+ * content:check`). It installs nothing, and fails if a method is missing. A
+ * failure is a finding about dev content.
  */
 
 const CITY_KIND_UID = 700008; // library-stable mount kind
@@ -121,202 +114,29 @@ interface MintUids {
   uomPersons: number;
 }
 
-/**
- * The eight method definitions (single source of truth for #929/#938/#943). returnMap
- * keys and params[].name strings are wire API for sightcone SC1/SC2 — pinned
- * by the assertions below.
- */
-const buildMethodSpecs = (
-  u: MintUids,
-): Array<{
-  name: string;
-  params: ParamDef[];
-  returns: MethodReturnEntry[];
-  description: string;
-  dsl: string;
-}> => [
-  {
-    name: 'getLandmarks',
-    params: [],
-    returns: [{ key: 'landmarks', description: 'Landmark entity UIDs of this city (having-as-landmark, city-first)' }],
-    description: "Read this city's landmarks through the narrowed 4668 relation (having as landmark).",
-    dsl: [
-      'let $selfRef = $entityUid.$entityName',
-      `let $landmarks = query: $selfRef > ${u.havingAsLandmark} > *`,
-      'return:',
-      '  landmarks: $landmarks',
-    ].join('\n'),
-  },
-  {
-    name: 'getCurrentWeather',
-    params: [],
-    returns: [{ key: 'currentWeather', description: 'Current weather state UIDs (0/1/N) — weather states not ended by 4672' }],
-    description: "Read this city's current weather state(s): weather-state individuals occupied via 5448 whose end has no 4672 cause. Owns the current-state rule — do not reconstruct downstream.",
-    dsl: [
-      'let $selfRef = $entityUid.$entityName',
-      'let $currentWeather = query:',
-      `  ?1 > ${CLASSIFICATION_REL} > ${u.weatherState}`,
-      `  $selfRef > ${STATE_REL} > ?1`,
-      `  !? > ${CAUSE_END_REL} > ?1`,
-      'return:',
-      '  currentWeather: $currentWeather',
-    ].join('\n'),
-  },
-  {
-    name: 'getHistoricalWeather',
-    params: [],
-    returns: [{ key: 'weatherStates', description: 'All weather state UIDs of this city; the 1199 chain supplies ordering' }],
-    description: "Read this city's full weather-state history (all weather states occupied via 5448). Consumers order by walking the 1199 transition chain.",
-    dsl: [
-      'let $selfRef = $entityUid.$entityName',
-      'let $weatherStates = query:',
-      `  ?1 > ${CLASSIFICATION_REL} > ${u.weatherState}`,
-      `  $selfRef > ${STATE_REL} > ?1`,
-      'return:',
-      '  weatherStates: $weatherStates',
-    ].join('\n'),
-  },
-  {
-    name: 'getPopulation',
-    params: [],
-    returns: [{ key: 'population', description: "Current resident-population aspect UID: the aspect possessed by the city's open demographic state (state with no 4672 ender); 0/1 array" }],
-    description: "Read this city's current resident population: the resident-population aspect possessed (1727) by the city's current demographic state — the demographic state (5448) not ended by any 4672 cause. Owns the current-state rule — do not reconstruct downstream (#938 state architecture; replaces the pre-#938 1393-head model).",
-    dsl: [
-      'let $selfRef = $entityUid.$entityName',
-      'let $population = query:',
-      `  ?1 > ${CLASSIFICATION_REL} > ${u.demographicState}`,
-      `  $selfRef > ${STATE_REL} > ?1`,
-      `  !? > ${CAUSE_END_REL} > ?1`,
-      `  ?1 > =${POSSESSION_REL} > ?2`,
-      `  ?2 > ${CLASSIFICATION_REL} > ${u.residentPopulation}`,
-      'return:',
-      '  population: $population',
-    ].join('\n'),
-  },
-  {
-    name: 'getPopulationHistory',
-    params: [],
-    returns: [
-      { key: 'populations', description: 'All resident-population aspect UIDs across the demographic-state series (unordered; pair via possessions/anchors)' },
-      { key: 'possessions', description: '1727 fact refs (demographic state → population aspect) — join to anchors on the state side' },
-      { key: 'anchors', description: '4872 fact refs (demographic state → period); period names carry the begin epoch-ms (`period·{ms}`), open period = current' },
-    ],
-    description: "Read this city's full population history (#938 state architecture): every demographic state's resident-population aspect, plus the pairing facts — possessions (state→aspect, 1727) and anchors (state→period, 4872). Consumers join the two fact sets on the state and read the x-axis from the period (begin point / name).",
-    dsl: [
-      'let $selfRef = $entityUid.$entityName',
-      'let [$possessionFacts, $populations] = query:',
-      `  ?1 > ${CLASSIFICATION_REL} > ${u.demographicState}`,
-      `  $selfRef > ${STATE_REL} > ?1`,
-      // =1727 exact: the 1727 cone contains 4800/4872, so an expanded match
-      // would sweep the states' period anchors into the aspect results (#896)
-      `  ?1 > =${POSSESSION_REL} > ?2`,
-      'let [$anchorFacts, $periods] = query:',
-      `  ?1 > ${CLASSIFICATION_REL} > ${u.demographicState}`,
-      `  $selfRef > ${STATE_REL} > ?1`,
-      `  ?1 > ${PERIOD_REL} > ?3`,
-      'return:',
-      '  populations: $populations',
-      '  possessions: $possessionFacts',
-      '  anchors: $anchorFacts',
-    ].join('\n'),
-  },
-  {
-    name: 'recordPopulation',
-    params: [
-      { name: 'value', type: 'number', required: true, description: 'Resident population count (persons)' },
-      { name: 'atMs', type: 'number', required: true, description: 'Observation timestamp (epoch ms; e.g. decennial census reference date) — begins the new demographic state / times the transition' },
-    ],
-    returns: [
-      { key: 'demographicState', description: 'The newly created demographic state' },
-      { key: 'population', description: 'The resident-population aspect attached to the new state' },
-    ],
-    description: 'Record a population observation (#938): resolves the current demographic state, mints the first state (enterStateAt) or transitions from the current one via changeInto dispatched ON the kind-filtered current state (census occurrence, 1199 + 4671/4672; prior open period closed at atMs), then attaches the quantified resident-population aspect. Owns transition/timing semantics — backfill scripts and cron must not reconstruct them. Uses changeInto (not transitionTo) because transitionTo terminal resolution is kind-unfiltered (#761).',
-    dsl: [
-      'let $selfRef = $entityUid.$entityName',
-      'let $currentStates = query:',
-      `  ?1 > ${CLASSIFICATION_REL} > ${u.demographicState}`,
-      `  $selfRef > ${STATE_REL} > ?1`,
-      `  !? > ${CAUSE_END_REL} > ?1`,
-      'let $currentState = first($currentStates)',
-      'if: $currentState not_exists',
-      `  let $newState = invoke: enterStateAt($selfRef, stateKindUid=${u.demographicState}, beginAtMs=$atMs)`,
-      'if: $currentState exists',
-      `  let { toState: $newState } = invoke: changeInto($currentState, toStateKindUid=${u.demographicState}, viaOccurrenceKindUid=${u.census}, atMs=$atMs)`,
-      `let $pop = invoke: addQuantitativeAspect($newState, aspectKindUid=${u.residentPopulation}, valueStr=$value, unit=${u.uomPersons})`,
-      'return:',
-      '  demographicState: $newState',
-      '  population: $pop',
-    ].join('\n'),
-  },
-  {
-    name: 'recordWeather',
-    params: [
-      { name: 'skyQualificationUid', type: 'uid', required: true, description: 'Sky-condition qualification entity (1726 vocabulary of sky condition: clear / partly cloudy / overcast)' },
-      { name: 'phenomenaUids', type: 'uid[]', required: true, description: 'Weather-phenomenon qualification entities (1726 vocabulary: fog/drizzle/rain/showers/thunderstorm); may be empty' },
-      { name: 'atMs', type: 'number', required: true, description: 'Observation timestamp (epoch ms) — begins the new state / times the transition' },
-      { name: 'temperatureF', type: 'number', required: true, description: 'Air temperature, °F' },
-      { name: 'apparentTemperatureF', type: 'number', required: true, description: 'Apparent ("feels like") temperature, °F' },
-      { name: 'relativeHumidityPct', type: 'number', required: true, description: 'Relative humidity, %' },
-      { name: 'windSpeedMph', type: 'number', required: true, description: 'Wind speed, mph' },
-      { name: 'windDirectionDeg', type: 'number', required: true, description: 'Wind direction, degrees' },
-      { name: 'surfacePressureHpa', type: 'number', required: true, description: 'Surface pressure, hPa' },
-      { name: 'precipitationMm', type: 'number', required: true, description: 'Precipitation accumulation, mm' },
-    ],
-    returns: [{ key: 'weatherState', description: 'The newly created weather state carrying the complete aspect snapshot' }],
-    description: 'Record a complete weather observation: resolves the current weather state, mints the first state (enterStateAt) or transitions from the current one via changeInto dispatched ON the kind-filtered current state (weather-change occurrence, 1199 + 4671/4672), then attaches the full aspect snapshot (sky condition, 0..N phenomena, 7 quantified values). One complete snapshot per invocation. Owns transition/timing semantics — cron must not reconstruct them. Uses changeInto (not transitionTo) so weather transitions stay kind-local when the city also occupies demographic states (#938).',
-    dsl: [
-      'let $selfRef = $entityUid.$entityName',
-      'let $currentStates = query:',
-      `  ?1 > ${CLASSIFICATION_REL} > ${u.weatherState}`,
-      `  $selfRef > ${STATE_REL} > ?1`,
-      `  !? > ${CAUSE_END_REL} > ?1`,
-      'let $currentState = first($currentStates)',
-      'if: $currentState not_exists',
-      `  let $newState = invoke: enterStateAt($selfRef, stateKindUid=${u.weatherState}, beginAtMs=$atMs)`,
-      'if: $currentState exists',
-      `  let { toState: $newState } = invoke: changeInto($currentState, toStateKindUid=${u.weatherState}, viaOccurrenceKindUid=${u.weatherChange}, atMs=$atMs)`,
-      `let $sky = invoke: addQualifiedAspect($newState, aspectKindUid=${u.skyCondition}, qualificationUid=$skyQualificationUid)`,
-      'for_each $p in $phenomenaUids:',
-      `  let $ph = invoke: addQualifiedAspect($newState, aspectKindUid=${u.weatherPhenomenon}, qualificationUid=$p)`,
-      `let $t = invoke: addQuantitativeAspect($newState, aspectKindUid=${TEMPERATURE_UID}, valueStr=$temperatureF, unit=${u.uomDegF})`,
-      `let $at = invoke: addQuantitativeAspect($newState, aspectKindUid=${u.apparentTemperature}, valueStr=$apparentTemperatureF, unit=${u.uomDegF})`,
-      `let $rh = invoke: addQuantitativeAspect($newState, aspectKindUid=${RELATIVE_HUMIDITY_UID}, valueStr=$relativeHumidityPct, unit=${u.uomPercent})`,
-      `let $ws = invoke: addQuantitativeAspect($newState, aspectKindUid=${WIND_SPEED_UID}, valueStr=$windSpeedMph, unit=${u.uomMph})`,
-      `let $wd = invoke: addQuantitativeAspect($newState, aspectKindUid=${WIND_DIRECTION_UID}, valueStr=$windDirectionDeg, unit=${u.uomDegAngle})`,
-      `let $sp = invoke: addQuantitativeAspect($newState, aspectKindUid=${ATMOSPHERIC_PRESSURE_UID}, valueStr=$surfacePressureHpa, unit=${u.uomHpa})`,
-      `let $pr = invoke: addQuantitativeAspect($newState, aspectKindUid=${u.precipitationAccumulation}, valueStr=$precipitationMm, unit=${u.uomMm})`,
-      'return:',
-      '  weatherState: $newState',
-    ].join('\n'),
-  },
-  {
-    name: 'getCoordinates',
-    params: [],
-    returns: [
-      { key: 'latitude', description: 'Latitude 5025 quantification fact ref (0/1): lh = the latitude aspect, rh = the value entity whose name is the signed decimal degrees; uom degree (angle)' },
-      { key: 'longitude', description: 'Longitude 5025 quantification fact ref (0/1): lh = the longitude aspect, rh = the value entity whose name is the signed decimal degrees; uom degree (angle)' },
-    ],
-    description: "Read this city's geographic coordinates (#943): the 5025 quantification facts of its latitude/longitude aspects (1727-possessed, 1225 ⊂ 553060/553059; City Hall reference points, signed decimal degrees at full precision, uom degree (angle)). Fact-ref currency: lh is the aspect, rh the value — Number(rh.name) is the coordinate. A city missing a coordinate returns an empty array for that key; consumers must skip it loudly, never poll NaN.",
-    dsl: [
-      'let $selfRef = $entityUid.$entityName',
-      'let [$latFacts, $latValues] = query:',
-      // =1727 exact: the 1727 cone contains 4800/4872 (#938) — insurance here
-      // (cities carry no direct temporal anchors today), load-bearing tomorrow
-      `  $selfRef > =${POSSESSION_REL} > ?1`,
-      `  ?1 > ${CLASSIFICATION_REL} > ${LATITUDE_UID}`,
-      `  ?1 > =${VALUE_REL} > ?2`,
-      'let [$lonFacts, $lonValues] = query:',
-      `  $selfRef > =${POSSESSION_REL} > ?1`,
-      `  ?1 > ${CLASSIFICATION_REL} > ${LONGITUDE_UID}`,
-      `  ?1 > =${VALUE_REL} > ?2`,
-      'return:',
-      '  latitude: $latFacts',
-      '  longitude: $lonFacts',
-    ].join('\n'),
-  },
+/** The eight City methods under check (2069-wired on 700008). */
+const CITY_METHOD_NAMES = [
+  'getLandmarks',
+  'getCurrentWeather',
+  'getHistoricalWeather',
+  'getPopulation',
+  'getPopulationHistory',
+  'recordPopulation',
+  'recordWeather',
+  'getCoordinates',
 ];
 
-describe('Graph-borne City methods — E2E (#929)', () => {
+/**
+ * Methods that must exist on dev: the eight City methods, plus the state
+ * write primitives the record methods compose.
+ */
+const REQUIRED_METHODS: Array<{ kindUid: number; name: string }> = [
+  ...CITY_METHOD_NAMES.map((name) => ({ kindUid: CITY_KIND_UID, name })),
+  { kindUid: 730044, name: 'enterStateAt' },
+  { kindUid: 790123, name: 'changeInto' },
+];
+
+describe('Graph-borne City methods — content check (#929)', () => {
   let pgPool: Pool;
   let redis: Redis;
   let graphService: GraphServicePg;
@@ -325,12 +145,9 @@ describe('Graph-borne City methods — E2E (#929)', () => {
   let uidService: UIDService;
   let registry: MethodRegistry;
   let runtime: MethodRuntimeService;
-  let authorService: MethodAuthorService;
-  let servicesReady = false;
 
   let collectionUid: number;
   let uids: MintUids;
-  let methodSpecs: ReturnType<typeof buildMethodSpecs>;
 
   // Qualification vocabulary (resolved by name via 1726)
   let clearUid: number;
@@ -437,31 +254,6 @@ describe('Graph-borne City methods — E2E (#929)', () => {
     return uid;
   };
 
-  /** Author-or-update on 700008 (update-if-different, #859 envelope pattern). */
-  const ensureMethod = async (spec: ReturnType<typeof buildMethodSpecs>[number]): Promise<void> => {
-    const existing = await registry.lookup(CITY_KIND_UID, spec.name);
-    if (existing) {
-      if (existing.definition !== spec.dsl && existing.entityUid) {
-        await authorService.updateDefinition(existing.entityUid, {
-          dsl: spec.dsl,
-          params: spec.params,
-          returns: spec.returns,
-          description: spec.description,
-        });
-      }
-      return;
-    }
-    await authorService.defineMethod(
-      spec.name,
-      CITY_KIND_UID,
-      spec.params,
-      spec.dsl,
-      spec.returns,
-      spec.description,
-      false, // instance-dispatched (2069-wired)
-    );
-  };
-
   const invokeOn = async (
     entityUid: number,
     methodName: string,
@@ -498,147 +290,114 @@ describe('Graph-borne City methods — E2E (#929)', () => {
     pgPool = e2ePool();
     redis = e2eRedis({ lazyConnect: true });
 
-    try {
-      await pgPool.query('SELECT 1');
-    } catch (err) {
-      console.warn('Skipping E2E: PostgreSQL unavailable.', (err as Error).message);
-      return;
-    }
-    try {
-      await redis.connect();
-      await redis.ping();
-    } catch (err) {
-      console.warn('Skipping E2E: Redis unavailable.', (err as Error).message);
-      return;
-    }
+    await pgPool.query('SELECT 1');
+    await redis.connect();
+    await redis.ping();
 
     const collRows = await pgPool.query(
       `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid IS NOT NULL AND collection_uid > 0 LIMIT 1`,
     );
     if (collRows.rows.length === 0) {
-      console.warn('Skipping E2E: no collection found.');
-      return;
+      throw new Error('Content check: no collection found in the dev snapshot');
     }
     collectionUid = Number(collRows.rows[0].collection_uid);
 
-    try {
-      const configService = new ConfigService();
-      graphService = new GraphServicePg(configService);
-      await graphService.execQuery('SELECT 1');
+    const configService = new ConfigService();
+    graphService = new GraphServicePg(configService);
+    await graphService.execQuery('SELECT 1');
 
-      const linearizationService = new LinearizationService(graphService, null as any);
-      cacheService = new CacheService(redis, linearizationService);
-      const gellishBaseService = new GellishBaseService(graphService, cacheService);
-      (linearizationService as any).gellishBaseService = gellishBaseService;
+    const linearizationService = new LinearizationService(graphService, null as any);
+    cacheService = new CacheService(redis, linearizationService);
+    const gellishBaseService = new GellishBaseService(graphService, cacheService);
+    (linearizationService as any).gellishBaseService = gellishBaseService;
 
-      uidService = new UIDService(graphService);
-      await uidService.onModuleInit();
+    uidService = new UIDService(graphService);
+    await uidService.onModuleInit();
 
-      factService = new FactService(
-        graphService,
-        gellishBaseService,
-        cacheService,
-        { deleteEntity: jest.fn() } as any,
-        uidService,
-        { canPlayRoleP: jest.fn().mockResolvedValue(true) } as any,
-        { executeQuery: jest.fn() } as any,
-      );
+    factService = new FactService(
+      graphService,
+      gellishBaseService,
+      cacheService,
+      { deleteEntity: jest.fn() } as any,
+      uidService,
+      { canPlayRoleP: jest.fn().mockResolvedValue(true) } as any,
+      { executeQuery: jest.fn() } as any,
+    );
 
-      const conceptService = new ConceptService(graphService, cacheService, gellishBaseService);
-      const typeDetector = new TypeDetectorService(graphService, cacheService);
-      const converter = new GellishToSQLConverter({} as any);
-      const processor = new QueryResultProcessor();
-      const queryService = new QueryService(graphService, gellishBaseService, converter, processor);
-      const interpreter = new MethodInterpreterService(queryService);
-      registry = new MethodRegistry(graphService);
+    const conceptService = new ConceptService(graphService, cacheService, gellishBaseService);
+    const typeDetector = new TypeDetectorService(graphService, cacheService);
+    const converter = new GellishToSQLConverter({} as any);
+    const processor = new QueryResultProcessor();
+    const queryService = new QueryService(graphService, gellishBaseService, converter, processor);
+    const interpreter = new MethodInterpreterService(queryService);
+    registry = new MethodRegistry(graphService);
 
-      const defKindUid = await registry.resolveMethodDefKindUid();
-      if (!defKindUid) {
-        console.warn('Skipping E2E: Relica method definition kind not found');
-        return;
-      }
-
-      const passthroughResolution = {
-        resolve: async (raw: any): Promise<ResolvedResult> => ({ type: 'passthrough', raw }),
-      };
-
-      runtime = new MethodRuntimeService(
-        registry,
-        interpreter,
-        factService,
-        gellishBaseService,
-        cacheService,
-        conceptService as any,
-        graphService,
-        passthroughResolution as any,
-        typeDetector,
-      );
-
-      authorService = new MethodAuthorService(registry, factService, uidService, graphService);
-
-      // ----------------------------------------------------------------
-      // Resolve every mint UID by name (#928 + #929 — reseed-tolerant).
-      // ----------------------------------------------------------------
-      uids = {
-        havingAsLandmark: await resolveKind('having as landmark', 4668),
-        weatherState: await resolveKind('weather state', 790123),
-        skyCondition: await resolveKind('sky condition', 551008),
-        weatherPhenomenon: await resolveKind('weather phenomenon', 551008),
-        residentPopulation: await resolveKind('resident population', 551004),
-        weatherChange: await resolveKind('weather change', 192550),
-        apparentTemperature: await resolveKind('apparent temperature', TEMPERATURE_UID),
-        precipitationAccumulation: await resolveKind('precipitation accumulation', 551004),
-        demographicState: await resolveKind('demographic state', 790123),
-        census: await resolveKind('census', 193424),
-        uomDegF: await resolveKind('degree Fahrenheit', 5467),
-        uomPercent: await resolveKind('percent', 5467),
-        uomMph: await resolveKind('mile per hour', 5467),
-        uomHpa: await resolveKind('hectopascal', 5467),
-        uomMm: await resolveKind('millimetre', 5467),
-        uomDegAngle: await resolveKind('degree (angle)', 5467),
-        uomPersons: await resolveKind('persons', 5467),
-      };
-      clearUid = await resolveQualification('clear', uids.skyCondition);
-      partlyCloudyUid = await resolveQualification('partly cloudy', uids.skyCondition);
-      fogUid = await resolveQualification('fog', uids.weatherPhenomenon);
-      drizzleUid = await resolveQualification('drizzle', uids.weatherPhenomenon);
-
-      // The state/aspect write primitives the record methods compose must exist
-      const primitiveLookups = await Promise.all([
-        registry.lookup(730044, 'enterStateAt'),
-        registry.lookup(790123, 'changeInto'),
-      ]);
-      if (primitiveLookups.some((d) => !d)) {
-        console.warn('Skipping E2E: state write primitives not found in graph.');
-        return;
-      }
-
-      // ----------------------------------------------------------------
-      // Author the six City methods on 700008 (idempotent, left in DB —
-      // the definitions ARE the deliverable).
-      // ----------------------------------------------------------------
-      methodSpecs = buildMethodSpecs(uids);
-      for (const spec of methodSpecs) {
-        await ensureMethod(spec);
-      }
-
-      // ----------------------------------------------------------------
-      // Fixture: a throwaway city with one landmark. Weather states AND
-      // demographic states are created BY recordWeather/recordPopulation
-      // in the tests (both write paths are themselves under test — #938).
-      // ----------------------------------------------------------------
-      cityUid = await createIndividual(CITY_KIND_UID, 'city', uniqueName('TestCity'));
-      landmarkUid = await createIndividual(LAKE_KIND_UID, 'lake', uniqueName('TestLake'));
-      await createFact(
-        cityUid, uniqueName('TestCity'),
-        uids.havingAsLandmark, 'having as landmark',
-        landmarkUid, uniqueName('TestLake'),
-      );
-
-      servicesReady = true;
-    } catch (err) {
-      console.warn('Skipping E2E: setup failed.', (err as Error).message);
+    const defKindUid = await registry.resolveMethodDefKindUid();
+    if (!defKindUid) {
+      throw new Error('Content check: Relica method definition kind not found in the dev snapshot');
     }
+
+    const passthroughResolution = {
+      resolve: async (raw: any): Promise<ResolvedResult> => ({ type: 'passthrough', raw }),
+    };
+
+    runtime = new MethodRuntimeService(
+      registry,
+      interpreter,
+      factService,
+      gellishBaseService,
+      cacheService,
+      conceptService as any,
+      graphService,
+      passthroughResolution as any,
+      typeDetector,
+    );
+
+    for (const { kindUid, name } of REQUIRED_METHODS) {
+      if (!(await registry.lookup(kindUid, name))) {
+        throw new Error(`Content check: method '${name}' is not defined on ${kindUid} in the dev snapshot`);
+      }
+    }
+
+    // ----------------------------------------------------------------
+    // Resolve every mint UID by name (#928 + #929 — reseed-tolerant).
+    // ----------------------------------------------------------------
+    uids = {
+      havingAsLandmark: await resolveKind('having as landmark', 4668),
+      weatherState: await resolveKind('weather state', 790123),
+      skyCondition: await resolveKind('sky condition', 551008),
+      weatherPhenomenon: await resolveKind('weather phenomenon', 551008),
+      residentPopulation: await resolveKind('resident population', 551004),
+      weatherChange: await resolveKind('weather change', 192550),
+      apparentTemperature: await resolveKind('apparent temperature', TEMPERATURE_UID),
+      precipitationAccumulation: await resolveKind('precipitation accumulation', 551004),
+      demographicState: await resolveKind('demographic state', 790123),
+      census: await resolveKind('census', 193424),
+      uomDegF: await resolveKind('degree Fahrenheit', 5467),
+      uomPercent: await resolveKind('percent', 5467),
+      uomMph: await resolveKind('mile per hour', 5467),
+      uomHpa: await resolveKind('hectopascal', 5467),
+      uomMm: await resolveKind('millimetre', 5467),
+      uomDegAngle: await resolveKind('degree (angle)', 5467),
+      uomPersons: await resolveKind('persons', 5467),
+    };
+    clearUid = await resolveQualification('clear', uids.skyCondition);
+    partlyCloudyUid = await resolveQualification('partly cloudy', uids.skyCondition);
+    fogUid = await resolveQualification('fog', uids.weatherPhenomenon);
+    drizzleUid = await resolveQualification('drizzle', uids.weatherPhenomenon);
+
+    // ----------------------------------------------------------------
+    // Fixture: a throwaway city with one landmark. Weather states AND
+    // demographic states are created BY recordWeather/recordPopulation
+    // in the tests (both write paths are themselves under test — #938).
+    // ----------------------------------------------------------------
+    cityUid = await createIndividual(CITY_KIND_UID, 'city', uniqueName('TestCity'));
+    landmarkUid = await createIndividual(LAKE_KIND_UID, 'lake', uniqueName('TestLake'));
+    await createFact(
+      cityUid, uniqueName('TestCity'),
+      uids.havingAsLandmark, 'having as landmark',
+      landmarkUid, uniqueName('TestLake'),
+    );
   }, 120000);
 
   // No data cleanup: the spec runs on its own clone, dropped after the file.
@@ -647,39 +406,21 @@ describe('Graph-borne City methods — E2E (#929)', () => {
     if (redis) redis.disconnect();
   });
 
-  const itIfReady = (name: string, fn: () => Promise<void>, timeout?: number) =>
-    it(name, async () => {
-      if (!servicesReady) {
-        console.warn(`skipped (services not ready): ${name}`);
-        return;
-      }
-      await fn();
-    }, timeout ?? 30000);
+  const itWithTimeout = (name: string, fn: () => Promise<void>, timeout?: number) =>
+    it(name, fn, timeout ?? 30000);
 
   // ==================================================================
-  // Authoring / registry
+  // Registry
   // ==================================================================
 
-  itIfReady('authors all eight methods on 700008, exactly once each', async () => {
-    for (const spec of buildMethodSpecs(uids)) {
-      const def = await registry.lookup(CITY_KIND_UID, spec.name);
+  itWithTimeout('defines all eight methods on 700008, exactly once each', async () => {
+    for (const name of CITY_METHOD_NAMES) {
+      const def = await registry.lookup(CITY_KIND_UID, name);
       expect(def).toBeTruthy();
-      expect(def!.definition).toBe(spec.dsl);
       // exactly one definition row per name (defineMethod has no dedupe)
       const rows = await queryFacts(
         `rel_type_uid = 1225 AND lh_object_name = $1 AND rh_object_name = 'Relica method definition'`,
-        [spec.name],
-      );
-      expect(rows.length).toBe(1);
-    }
-  });
-
-  itIfReady('ensureMethod is idempotent (re-run authors nothing new)', async () => {
-    for (const spec of buildMethodSpecs(uids)) {
-      await ensureMethod(spec);
-      const rows = await queryFacts(
-        `rel_type_uid = 1225 AND lh_object_name = $1 AND rh_object_name = 'Relica method definition'`,
-        [spec.name],
+        [name],
       );
       expect(rows.length).toBe(1);
     }
@@ -689,7 +430,7 @@ describe('Graph-borne City methods — E2E (#929)', () => {
   // Read methods (Task 3)
   // ==================================================================
 
-  itIfReady('getLandmarks returns the city landmarks', async () => {
+  itWithTimeout('getLandmarks returns the city landmarks', async () => {
     const r = await invokeOn(cityUid, 'getLandmarks');
     expect(r.returnMap?.landmarks).toEqual([landmarkUid]);
   });
@@ -698,7 +439,7 @@ describe('Graph-borne City methods — E2E (#929)', () => {
   // getCoordinates — #943 graph-borne registry
   // ==================================================================
 
-  itIfReady('getCoordinates returns full-precision City Hall coordinates for the seeded cities', async () => {
+  itWithTimeout('getCoordinates returns full-precision City Hall coordinates for the seeded cities', async () => {
     // Values are the wire contract with sightcone's city-registry.ts (#458) —
     // byte-identical strings, NOT toBeCloseTo: full precision IS the point (#943).
     const SEEDED = [
@@ -740,13 +481,13 @@ describe('Graph-borne City methods — E2E (#929)', () => {
     }
   }, 60000);
 
-  itIfReady('getCoordinates is empty on a city without coordinates (skip-loudly contract)', async () => {
+  itWithTimeout('getCoordinates is empty on a city without coordinates (skip-loudly contract)', async () => {
     const r = await invokeOn(cityUid, 'getCoordinates');
     expect(r.returnMap?.latitude ?? []).toEqual([]);
     expect(r.returnMap?.longitude ?? []).toEqual([]);
   });
 
-  itIfReady('population readers are empty before any record', async () => {
+  itWithTimeout('population readers are empty before any record', async () => {
     const head = await invokeOn(cityUid, 'getPopulation');
     expect(head.returnMap?.population ?? []).toEqual([]);
     const hist = await invokeOn(cityUid, 'getPopulationHistory');
@@ -759,7 +500,7 @@ describe('Graph-borne City methods — E2E (#929)', () => {
   // recordPopulation — #938 state architecture
   // ==================================================================
 
-  itIfReady('recordPopulation mints the first demographic state with an open period (negative epoch)', async () => {
+  itWithTimeout('recordPopulation mints the first demographic state with an open period (negative epoch)', async () => {
     const r = await invokeOn(cityUid, 'recordPopulation', { value: POP1, atMs: P1_MS });
     popState1 = Number(r.returnMap?.demographicState);
     popAspect1 = Number(r.returnMap?.population);
@@ -797,7 +538,7 @@ describe('Graph-borne City methods — E2E (#929)', () => {
     expect(head.returnMap?.population).toEqual([popAspect1]);
   }, 60000);
 
-  itIfReady('recordPopulation transitions via a census occurrence, closes the prior period on an interned point', async () => {
+  itWithTimeout('recordPopulation transitions via a census occurrence, closes the prior period on an interned point', async () => {
     const r = await invokeOn(cityUid, 'recordPopulation', { value: POP2, atMs: P2_MS });
     popState2 = Number(r.returnMap?.demographicState);
     popAspect2 = Number(r.returnMap?.population);
@@ -850,7 +591,7 @@ describe('Graph-borne City methods — E2E (#929)', () => {
     expect(anchorMap.get(popState2)).toBe(period2);
   }, 60000);
 
-  itIfReady('weather readers are empty before any record (and blind to demographic states)', async () => {
+  itWithTimeout('weather readers are empty before any record (and blind to demographic states)', async () => {
     const cur = await invokeOn(cityUid, 'getCurrentWeather');
     expect(cur.returnMap?.currentWeather ?? []).toEqual([]);
     const hist = await invokeOn(cityUid, 'getHistoricalWeather');
@@ -861,7 +602,7 @@ describe('Graph-borne City methods — E2E (#929)', () => {
   // recordWeather — mint branch (Task 5) + current semantics (Task 4)
   // ==================================================================
 
-  itIfReady('recordWeather mints the first weather state with the complete snapshot (empty phenomena)', async () => {
+  itWithTimeout('recordWeather mints the first weather state with the complete snapshot (empty phenomena)', async () => {
     const r = await invokeOn(cityUid, 'recordWeather', {
       skyQualificationUid: clearUid,
       phenomenaUids: [],
@@ -909,7 +650,7 @@ describe('Graph-borne City methods — E2E (#929)', () => {
     expect(cur.returnMap?.currentWeather).toEqual([weatherState1]);
   }, 60000);
 
-  itIfReady('recordWeather transitions from the current state (1199 + 4671/4672) and re-snapshots (2 phenomena)', async () => {
+  itWithTimeout('recordWeather transitions from the current state (1199 + 4671/4672) and re-snapshots (2 phenomena)', async () => {
     const r = await invokeOn(cityUid, 'recordWeather', {
       skyQualificationUid: partlyCloudyUid,
       phenomenaUids: [fogUid, drizzleUid],
@@ -951,7 +692,7 @@ describe('Graph-borne City methods — E2E (#929)', () => {
     expect(Number(t!.value)).toBeCloseTo(OBS2.temperatureF, 2);
   }, 60000);
 
-  itIfReady('current/head semantics: ended state excluded, history keeps both, 1199 supplies ordering', async () => {
+  itWithTimeout('current/head semantics: ended state excluded, history keeps both, 1199 supplies ordering', async () => {
     const cur = await invokeOn(cityUid, 'getCurrentWeather');
     expect(cur.returnMap?.currentWeather).toEqual([weatherState2]);
 
@@ -968,7 +709,7 @@ describe('Graph-borne City methods — E2E (#929)', () => {
   // changeInto instead of transitionTo)
   // ==================================================================
 
-  itIfReady('series coexist: population transition stays kind-local with live weather states present', async () => {
+  itWithTimeout('series coexist: population transition stays kind-local with live weather states present', async () => {
     // The city now occupies BOTH series: weatherState2 (current) + popState2 (current).
     const r = await invokeOn(cityUid, 'recordPopulation', { value: POP3, atMs: P3_MS });
     popState3 = Number(r.returnMap?.demographicState);

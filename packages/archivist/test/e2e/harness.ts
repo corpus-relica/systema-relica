@@ -153,3 +153,95 @@ export async function mintIndividual(
   ]);
   return minted(row);
 }
+
+/**
+ * Fixture methods and kinds (#1056). A platform test may write throwaway
+ * methods to its clone to exercise the runtime; they are scaffolding, not
+ * content, so they follow these rules:
+ * - defined inside the test, for the test: a minimal DSL exercising one
+ *   feature (or an existing native key / assert validator, which are platform
+ *   code), never a realistic domain method or a shared deployable module;
+ * - named `fx_…`, so they can't collide with, or be mistaken for, a real
+ *   method in the clone;
+ * - mounted on a kind the test mints under a quintessential root, never on
+ *   the root itself;
+ * - no teardown: the clone is dropped after the file.
+ * Whether a real method (`requalify`, …) behaves is a content check
+ * (`content-checks/`), not a platform test.
+ */
+export const FIXTURE_PREFIX = 'fx_';
+
+function requireFixtureName(name: string): void {
+  if (!name.startsWith(FIXTURE_PREFIX)) {
+    throw new Error(
+      `Fixture names start with '${FIXTURE_PREFIX}', got '${name}'`,
+    );
+  }
+}
+
+/** A throwaway kind under `parentUid` (a quintessential root or a fixture kind). */
+export async function mintFixtureKind(
+  factService: FactWriter,
+  kind: {
+    name: string;
+    parentUid: number;
+    parentName?: string;
+    collectionUid?: number;
+  },
+): Promise<number> {
+  requireFixtureName(kind.name);
+  const { uid } = await mintKind(factService, kind);
+  return uid;
+}
+
+interface FixtureAuthor {
+  defineMethod: (...args: any[]) => Promise<{ methodEntityUid: number }>;
+  defineNativeMethod: (...args: any[]) => Promise<{ methodEntityUid: number }>;
+}
+
+/**
+ * A throwaway method on a fixture kind: `dsl` for a DSL method, or `native`
+ * naming an existing NATIVE_READERS key. Instance-wired (2069) unless
+ * `isStatic` (1727). Returns the method entity UID.
+ */
+export async function defineFixtureMethod(
+  author: FixtureAuthor,
+  method: {
+    name: string;
+    kindUid: number;
+    params?: unknown[];
+    returns?: unknown[];
+    dsl?: string;
+    native?: string;
+    isStatic?: boolean;
+  },
+): Promise<number> {
+  requireFixtureName(method.name);
+  const { name, kindUid, params = [], returns, dsl, native, isStatic } = method;
+  if ((dsl === undefined) === (native === undefined)) {
+    throw new Error(
+      `Fixture method '${name}' needs exactly one of dsl or native`,
+    );
+  }
+  const { methodEntityUid } =
+    dsl !== undefined
+      ? await author.defineMethod(
+          name,
+          kindUid,
+          params,
+          dsl,
+          returns,
+          'fixture',
+          isStatic,
+        )
+      : await author.defineNativeMethod(
+          name,
+          kindUid,
+          params,
+          native,
+          returns,
+          'fixture',
+          isStatic,
+        );
+  return methodEntityUid;
+}

@@ -1,26 +1,25 @@
 import { Pool } from 'pg';
 import Redis from 'ioredis';
 import { ConfigService } from '@nestjs/config';
-import { MethodRegistry } from '../../method-registry';
-import { MethodRuntimeService } from '../../method-runtime.service';
-import { MethodInterpreterService } from '../../dsl/method-interpreter.service';
-import { MethodAuthorService } from '../../method-author.service';
-import { QueryService } from '../../../query/query.service';
-import { GellishToSQLConverter } from '../../../query/GellishToSQLConverter';
-import { QueryResultProcessor } from '../../../query/query-result-processor.service';
-import { GraphServicePg } from '../../../graph/graph.service.pg';
-import { FactService } from '../../../fact/fact.service';
-import { CacheService } from '../../../cache/cache.service';
-import { GellishBaseService } from '../../../gellish-base/gellish-base.service';
-import { LinearizationService } from '../../../linearization/linearization.service';
-import { UIDService } from '../../../uid/uid.service';
-import { ConceptService } from '../../../concept/concept.service';
-import { TypeDetectorService } from '../../resolution/type-detector';
-import { ResolvedResult } from '../../resolution/resolution.types';
-import { e2ePool, e2eRedis, mintKind } from '../../../../test/e2e/harness';
+import { MethodRegistry } from '../src/method-runtime/method-registry';
+import { MethodRuntimeService } from '../src/method-runtime/method-runtime.service';
+import { MethodInterpreterService } from '../src/method-runtime/dsl/method-interpreter.service';
+import { QueryService } from '../src/query/query.service';
+import { GellishToSQLConverter } from '../src/query/GellishToSQLConverter';
+import { QueryResultProcessor } from '../src/query/query-result-processor.service';
+import { GraphServicePg } from '../src/graph/graph.service.pg';
+import { FactService } from '../src/fact/fact.service';
+import { CacheService } from '../src/cache/cache.service';
+import { GellishBaseService } from '../src/gellish-base/gellish-base.service';
+import { LinearizationService } from '../src/linearization/linearization.service';
+import { UIDService } from '../src/uid/uid.service';
+import { ConceptService } from '../src/concept/concept.service';
+import { TypeDetectorService } from '../src/method-runtime/resolution/type-detector';
+import { ResolvedResult } from '../src/method-runtime/resolution/resolution.types';
+import { e2ePool, e2eRedis, mintKind } from '../test/e2e/harness';
 
 /**
- * Kind phrase-authoring — E2E (#872, 5th T2 child of #852)
+ * Kind phrase-authoring — content check (#872, 5th T2 child of #852)
  *
  * Two write methods, both invoked ON KIND entities → wired 1727 (static),
  * dispatched via the 1146 chain:
@@ -38,22 +37,21 @@ import { e2ePool, e2eRedis, mintKind } from '../../../../test/e2e/harness';
  * `rh_object_name` (per queries.pg.ts:349/357 + gellish-base:616-618). The DSL
  * expresses this via the #872 `[lhName=$phrase]` bracket-metadata primitive,
  * which overrides `lh_object_name` from the `$phrase` param while `$self`'s
- * resolved name supplies the forward phrase in rh.
+ * resolved name supplies the forward phrase in rh. Both are duplicate-guarded
+ * (#892) with the query-side [lhName=$phrase] filter: the same phrase is a
+ * no-op, a different phrase is written.
  *
  * Fixture:
  *   relR  ⊂ 2850    (relation kind)
  *   poP   ⊂ 730044  (physical object kind — a NON-relation, exercises the
  *                    730000 mount and the addInversePhrase negative case)
  *
- * Methods are LEFT DEFINED afterwards (the definitions are the deliverable).
- *
- * Runs on a per-file clone of the E2E template (`yarn test:e2e`, #1048).
- *
- * Since #1048 this spec runs on a throwaway clone of the database: the
- * definitions it upserts are tested here but no longer reach the dev graph
- * by running it. Deploying them is #1056.
+ * Content check (#1056): checks these methods as stored on dev, on a
+ * throwaway clone of the dev snapshot
+ * (`yarn workspace @relica/archivist content:check`). It installs nothing,
+ * and fails if a method is missing. A failure is a finding about dev content.
  */
-describe('Kind phrase-authoring — E2E (#872)', () => {
+describe('Kind phrase-authoring — content check (#872)', () => {
   let pgPool: Pool;
   let redis: Redis;
   let graphService: GraphServicePg;
@@ -63,14 +61,17 @@ describe('Kind phrase-authoring — E2E (#872)', () => {
   let typeDetector: TypeDetectorService;
   let registry: MethodRegistry;
   let runtime: MethodRuntimeService;
-  let authorService: MethodAuthorService;
-  let servicesReady = false;
 
   const PHYSICAL_OBJECT_UID = 730044;
   const RELATION_ROOT_UID = 2850;
   const ANYTHING_UID = 730000;
   const INVERSE_PHRASE_REL = 1986;
   const SYNONYM_REL = 1981;
+
+  const REQUIRED_METHODS = [
+    { kindUid: RELATION_ROOT_UID, name: 'addInversePhrase' },
+    { kindUid: ANYTHING_UID, name: 'addSynonym' },
+  ];
 
   let collectionUid: number;
 
@@ -97,190 +98,105 @@ describe('Kind phrase-authoring — E2E (#872)', () => {
     return uid;
   };
 
-  // Duplicate-guarded (#892): the fact's identity is the phrase in
-  // lh_object_name, so the guard needs the query-side [lhName=$phrase] filter
-  // — a bare `$self > rel > $self` not_exists guard would wrongly block a
-  // second, DIFFERENT phrase. Same phrase → no-op; new phrase → written.
-  const ADD_INVERSE_PHRASE_DSL = [
-    'let $self = $entityUid.$entityName',
-    `let $existing = query: $self > ${INVERSE_PHRASE_REL} > $self [lhName=$phrase]`,
-    'if: $existing not_exists',
-    `  $self > ${INVERSE_PHRASE_REL} > $self [lhName=$phrase]`,
-  ].join('\n');
-
-  const ADD_SYNONYM_DSL = [
-    'let $self = $entityUid.$entityName',
-    `let $existing = query: $self > ${SYNONYM_REL} > $self [lhName=$phrase]`,
-    'if: $existing not_exists',
-    `  $self > ${SYNONYM_REL} > $self [lhName=$phrase]`,
-  ].join('\n');
-
-  const PHRASE_PARAM = [
-    {
-      name: 'phrase',
-      type: 'string',
-      required: true,
-      description: 'The phrase to record.',
-    },
-  ];
-
   beforeAll(async () => {
     pgPool = e2ePool();
     redis = e2eRedis({ lazyConnect: true });
 
-    try {
-      await pgPool.query('SELECT 1');
-    } catch (err) {
-      console.warn(
-        'Skipping E2E: PostgreSQL unavailable.',
-        (err as Error).message,
-      );
-      return;
-    }
-    try {
-      await redis.connect();
-      await redis.ping();
-    } catch (err) {
-      console.warn('Skipping E2E: Redis unavailable.', (err as Error).message);
-      return;
-    }
+    await pgPool.query('SELECT 1');
+    await redis.connect();
+    await redis.ping();
 
     const collRows = await pgPool.query(
       `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid IS NOT NULL AND collection_uid > 0 LIMIT 1`,
     );
     if (collRows.rows.length === 0) {
-      console.warn('Skipping E2E: no collection found.');
-      return;
+      throw new Error('Content check: no collection found in the dev snapshot');
     }
     collectionUid = Number(collRows.rows[0].collection_uid);
 
-    try {
-      const configService = new ConfigService();
-      graphService = new GraphServicePg(configService);
-      await graphService.execQuery('SELECT 1');
+    const configService = new ConfigService();
+    graphService = new GraphServicePg(configService);
+    await graphService.execQuery('SELECT 1');
 
-      const linearizationService = new LinearizationService(
-        graphService,
-        null as any,
-      );
-      cacheService = new CacheService(redis, linearizationService);
-      const gellishBaseService = new GellishBaseService(
-        graphService,
-        cacheService,
-      );
-      (linearizationService as any).gellishBaseService = gellishBaseService;
+    const linearizationService = new LinearizationService(
+      graphService,
+      null as any,
+    );
+    cacheService = new CacheService(redis, linearizationService);
+    const gellishBaseService = new GellishBaseService(
+      graphService,
+      cacheService,
+    );
+    (linearizationService as any).gellishBaseService = gellishBaseService;
 
-      uidService = new UIDService(graphService);
-      await uidService.onModuleInit();
+    uidService = new UIDService(graphService);
+    await uidService.onModuleInit();
 
-      // Write methods, but only lateral (1981/1986) facts on the target kind —
-      // stub validation (as #854/#869/#870/#871) rather than wiring the
-      // FactService↔Validation cycle.
-      const conceptStub = { deleteEntity: jest.fn() } as any;
-      factService = new FactService(
-        graphService,
-        gellishBaseService,
-        cacheService,
-        conceptStub,
-        uidService,
-        { canPlayRoleP: jest.fn().mockResolvedValue(true) } as any,
-        { executeQuery: jest.fn() } as any,
-      );
+    // Write methods, but only lateral (1981/1986) facts on the target kind —
+    // stub validation (as #854/#869/#870/#871) rather than wiring the
+    // FactService↔Validation cycle.
+    const conceptStub = { deleteEntity: jest.fn() } as any;
+    factService = new FactService(
+      graphService,
+      gellishBaseService,
+      cacheService,
+      conceptStub,
+      uidService,
+      { canPlayRoleP: jest.fn().mockResolvedValue(true) } as any,
+      { executeQuery: jest.fn() } as any,
+    );
 
-      const conceptService = new ConceptService(
-        graphService,
-        cacheService,
-        gellishBaseService,
-      );
-      typeDetector = new TypeDetectorService(graphService, cacheService);
-      const converter = new GellishToSQLConverter({} as any);
-      const processor = new QueryResultProcessor();
-      const queryService = new QueryService(
-        graphService,
-        gellishBaseService,
-        converter,
-        processor,
-      );
-      const interpreter = new MethodInterpreterService(queryService);
-      registry = new MethodRegistry(graphService);
+    const conceptService = new ConceptService(
+      graphService,
+      cacheService,
+      gellishBaseService,
+    );
+    typeDetector = new TypeDetectorService(graphService, cacheService);
+    const converter = new GellishToSQLConverter({} as any);
+    const processor = new QueryResultProcessor();
+    const queryService = new QueryService(
+      graphService,
+      gellishBaseService,
+      converter,
+      processor,
+    );
+    const interpreter = new MethodInterpreterService(queryService);
+    registry = new MethodRegistry(graphService);
 
-      const defKindUid = await registry.resolveMethodDefKindUid();
-      if (!defKindUid) {
-        console.warn('Skipping E2E: Relica method definition kind not found');
-        return;
-      }
-
-      // Passthrough resolution — invoke() returns the raw MethodResult
-      // (createdFacts + empty returnMap), which we assert against the DB.
-      const passthroughResolution = {
-        resolve: async (raw: any): Promise<ResolvedResult> => ({
-          type: 'passthrough',
-          raw,
-        }),
-      };
-
-      runtime = new MethodRuntimeService(
-        registry,
-        interpreter,
-        factService,
-        gellishBaseService,
-        cacheService,
-        conceptService as any,
-        graphService,
-        passthroughResolution as any,
-        typeDetector,
-      );
-
-      authorService = new MethodAuthorService(
-        registry,
-        factService,
-        uidService,
-        graphService,
-      );
-
-      // ----- Author the two methods (idempotent), both 1727 (static) -----
-      // addInversePhrase — relation-exclusive, on 2850
-      if (!(await registry.lookup(RELATION_ROOT_UID, 'addInversePhrase'))) {
-        await authorService.defineMethod(
-          'addInversePhrase',
-          RELATION_ROOT_UID,
-          PHRASE_PARAM as any,
-          ADD_INVERSE_PHRASE_DSL,
-          undefined,
-          'Record an inverse phrase (1986) for this relation kind. Written as a ' +
-            'self-referential fact with the phrase in lh_object_name and the ' +
-            'forward/canonical phrase in rh_object_name.',
-          true, // static → 1727 (the kind itself has this method)
+    for (const { kindUid, name } of REQUIRED_METHODS) {
+      if (!(await registry.lookup(kindUid, name))) {
+        throw new Error(
+          `Content check: method '${name}' is not defined on ${kindUid} in the dev snapshot`,
         );
       }
-      // addSynonym — universal, on 730000 (anything)
-      if (!(await registry.lookup(ANYTHING_UID, 'addSynonym'))) {
-        await authorService.defineMethod(
-          'addSynonym',
-          ANYTHING_UID,
-          PHRASE_PARAM as any,
-          ADD_SYNONYM_DSL,
-          undefined,
-          'Record a synonym term (1981) for this kind. Written as a ' +
-            'self-referential fact with the synonym in lh_object_name and the ' +
-            'forward/canonical name in rh_object_name.',
-          true,
-        );
-      }
-
-      // ----- Fixture graph -----
-      relRName = uniqueName('relR');
-      relR = await createKind(RELATION_ROOT_UID, 'relation', relRName);
-      poPName = uniqueName('poP');
-      poP = await createKind(PHYSICAL_OBJECT_UID, 'physical object', poPName);
-
-      servicesReady = true;
-    } catch (err) {
-      console.warn(
-        'Skipping E2E: service construction failed.',
-        (err as Error).message,
-      );
     }
+
+    // Passthrough resolution — invoke() returns the raw MethodResult
+    // (createdFacts + empty returnMap), which we assert against the DB.
+    const passthroughResolution = {
+      resolve: async (raw: any): Promise<ResolvedResult> => ({
+        type: 'passthrough',
+        raw,
+      }),
+    };
+
+    runtime = new MethodRuntimeService(
+      registry,
+      interpreter,
+      factService,
+      gellishBaseService,
+      cacheService,
+      conceptService as any,
+      graphService,
+      passthroughResolution as any,
+      typeDetector,
+    );
+
+    // ----- Fixture graph -----
+    relRName = uniqueName('relR');
+    relR = await createKind(RELATION_ROOT_UID, 'relation', relRName);
+    poPName = uniqueName('poP');
+    poP = await createKind(PHYSICAL_OBJECT_UID, 'physical object', poPName);
   }, 30000);
 
   // No data cleanup: the spec runs on its own clone, dropped after the file.
@@ -336,7 +252,6 @@ describe('Kind phrase-authoring — E2E (#872)', () => {
   // ---- addInversePhrase (relation kind, 2850) ----
 
   it('addInversePhrase writes a self-referential 1986 fact with the phrase in lh_object_name', async () => {
-    if (!servicesReady) return;
     const phrase = uniqueName('is an inverse-test of');
     const result = await invoke(relR, 'addInversePhrase', { phrase });
 
@@ -352,7 +267,6 @@ describe('Kind phrase-authoring — E2E (#872)', () => {
   // ---- addSynonym on a relation kind (dispatched from 730000) ----
 
   it('addSynonym writes a self-referential 1981 fact on a relation kind', async () => {
-    if (!servicesReady) return;
     const phrase = uniqueName('rel-synonym-test');
     const result = await invoke(relR, 'addSynonym', { phrase });
 
@@ -368,7 +282,6 @@ describe('Kind phrase-authoring — E2E (#872)', () => {
   // ---- addSynonym on a NON-relation kind (proves the 730000 mount) ----
 
   it('addSynonym dispatches on a non-relation kind (physical object) via the 730000 mount', async () => {
-    if (!servicesReady) return;
     const phrase = uniqueName('po-synonym-test');
     const result = await invoke(poP, 'addSynonym', { phrase });
 
@@ -384,7 +297,6 @@ describe('Kind phrase-authoring — E2E (#872)', () => {
   // ---- negative: addInversePhrase is relation-only (not on 730000) ----
 
   it('addInversePhrase does NOT dispatch on a non-relation kind (relation-only mount)', async () => {
-    if (!servicesReady) return;
     await expect(
       invoke(poP, 'addInversePhrase', { phrase: uniqueName('nope') }),
     ).rejects.toThrow(/No method "addInversePhrase"/);
@@ -393,7 +305,6 @@ describe('Kind phrase-authoring — E2E (#872)', () => {
   // ---- duplicate-safety (#892): [lhName=$phrase] query filter guard ----
 
   it('addInversePhrase is duplicate-safe: same phrase no-ops, different phrase still writes', async () => {
-    if (!servicesReady) return;
     const phrase = uniqueName('dup-inverse of');
     const first = await invoke(relR, 'addInversePhrase', { phrase });
     expect(first.createdFacts).toHaveLength(1);
@@ -418,7 +329,6 @@ describe('Kind phrase-authoring — E2E (#872)', () => {
   }, 20000);
 
   it('addSynonym is duplicate-safe: same phrase no-ops, different phrase still writes', async () => {
-    if (!servicesReady) return;
     const phrase = uniqueName('dup-synonym');
     const first = await invoke(poP, 'addSynonym', { phrase });
     expect(first.createdFacts).toHaveLength(1);
@@ -442,7 +352,6 @@ describe('Kind phrase-authoring — E2E (#872)', () => {
   // ---- read-back through the canonical readers ----
 
   it('the written phrases are surfaced by getInverses / getSynonyms', async () => {
-    if (!servicesReady) return;
     const inversePhrase = uniqueName('readback-inverse');
     const synonymPhrase = uniqueName('readback-synonym');
     await invoke(relR, 'addInversePhrase', { phrase: inversePhrase });

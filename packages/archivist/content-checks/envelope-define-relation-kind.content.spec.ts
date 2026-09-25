@@ -1,26 +1,25 @@
 import { Pool } from 'pg';
 import Redis from 'ioredis';
 import { ConfigService } from '@nestjs/config';
-import { MethodRegistry } from '../../method-registry';
-import { MethodRuntimeService } from '../../method-runtime.service';
-import { MethodAuthorService } from '../../method-author.service';
-import { MethodInterpreterService } from '../../dsl/method-interpreter.service';
-import { QueryService } from '../../../query/query.service';
-import { GellishToSQLConverter } from '../../../query/GellishToSQLConverter';
-import { QueryResultProcessor } from '../../../query/query-result-processor.service';
-import { GraphServicePg } from '../../../graph/graph.service.pg';
-import { FactService } from '../../../fact/fact.service';
-import { CacheService } from '../../../cache/cache.service';
-import { GellishBaseService } from '../../../gellish-base/gellish-base.service';
-import { LinearizationService } from '../../../linearization/linearization.service';
-import { UIDService } from '../../../uid/uid.service';
-import { ConceptService } from '../../../concept/concept.service';
-import { TypeDetectorService } from '../../resolution/type-detector';
-import { ResolvedResult } from '../../resolution/resolution.types';
-import { e2ePool, e2eRedis, mintKind } from '../../../../test/e2e/harness';
+import { MethodRegistry } from '../src/method-runtime/method-registry';
+import { MethodRuntimeService } from '../src/method-runtime/method-runtime.service';
+import { MethodInterpreterService } from '../src/method-runtime/dsl/method-interpreter.service';
+import { QueryService } from '../src/query/query.service';
+import { GellishToSQLConverter } from '../src/query/GellishToSQLConverter';
+import { QueryResultProcessor } from '../src/query/query-result-processor.service';
+import { GraphServicePg } from '../src/graph/graph.service.pg';
+import { FactService } from '../src/fact/fact.service';
+import { CacheService } from '../src/cache/cache.service';
+import { GellishBaseService } from '../src/gellish-base/gellish-base.service';
+import { LinearizationService } from '../src/linearization/linearization.service';
+import { UIDService } from '../src/uid/uid.service';
+import { ConceptService } from '../src/concept/concept.service';
+import { TypeDetectorService } from '../src/method-runtime/resolution/type-detector';
+import { ResolvedResult } from '../src/method-runtime/resolution/resolution.types';
+import { e2ePool, e2eRedis, mintKind } from '../test/e2e/harness';
 
 /**
- * End-to-end tests for defineRelationKind envelope method (#851).
+ * Content check for the defineRelationKind envelope method (#851).
  *
  * defineRelationKind(name, supertypeUid, role1Uid?, role2Uid?, definition?)
  * — kind-targeted (isStatic → 1727-wired) on the relation root 2850. Creates
@@ -40,11 +39,10 @@ import { e2ePool, e2eRedis, mintKind } from '../../../../test/e2e/harness';
  *      dispatched from a dynamically created relation kind entity (inherited
  *      kind-targeted dispatch)
  *
- * Runs on a per-file clone of the E2E template (`yarn test:e2e`, #1048).
- *
- * Since #1048 this spec runs on a throwaway clone of the database: the
- * definitions it upserts are tested here but no longer reach the dev graph
- * by running it. Deploying them is #1056.
+ * Content check (#1056): checks this method as stored on dev, on a
+ * throwaway clone of the dev snapshot
+ * (`yarn workspace @relica/archivist content:check`). It installs nothing,
+ * and fails if a method is missing. A failure is a finding about dev content.
  */
 
 const METHOD_NAME = 'defineRelationKind';
@@ -58,89 +56,9 @@ const REQUIRED_ROLE1_REL = 4731;
 const REQUIRED_ROLE2_REL = 4733;
 const STATIC_METHOD_WIRING_REL = 1727;
 
-const METHOD_DSL = [
-  'let $newKind = new($name)',
-  'let $supertypeRef = $supertypeUid.$supertypeName',
-  'let $role1Ref = $role1Uid.$role1Name?',
-  'let $role2Ref = $role2Uid.$role2Name?',
-  '$newKind > 1146 > $supertypeRef [definition=$definition]',
-  'if: $role1Uid exists',
-  '  let $role1Fact = $newKind > 4731 > $role1Ref',
-  'if: $role2Uid exists',
-  '  let $role2Fact = $newKind > 4733 > $role2Ref',
-  'return:',
-  '  newKind: $newKind',
-  '  role1Fact: $role1Fact',
-  '  role2Fact: $role2Fact',
-].join('\n');
+const REQUIRED_METHODS = [{ kindUid: RELATION_ROOT_UID, name: METHOD_NAME }];
 
-const METHOD_PARAMS = [
-  {
-    name: 'name',
-    type: 'string',
-    required: true,
-    description: 'Name of the new relation kind',
-  },
-  {
-    name: 'supertypeUid',
-    type: 'number',
-    required: true,
-    description:
-      'UID of the supertype relation kind — must be the relation root (2850) or a subtype of it (documented constraint, not enforced at runtime)',
-  },
-  {
-    name: 'role1Uid',
-    type: 'number',
-    required: false,
-    description:
-      'UID of the required role-1 kind (wired via 4731). Must be a subtype of role (160170); declare the GENERAL role — specificity comes from relation subtyping, filler classification, or per-fact role slots (documented constraint, not enforced at runtime)',
-  },
-  {
-    name: 'role2Uid',
-    type: 'number',
-    required: false,
-    description:
-      'UID of the required role-2 kind (wired via 4733). Must be a subtype of role (160170); declare the GENERAL role (documented constraint, not enforced at runtime)',
-  },
-  {
-    name: 'definition',
-    type: 'string',
-    required: false,
-    description:
-      'Definition text stored on the 1146 specialization fact (partial_definition/full_definition), matching createKind semantics',
-  },
-] as any[];
-
-const METHOD_RETURNS = [
-  {
-    key: 'newKind',
-    description:
-      'The created relation kind entity (first entry — this is what non-destructured callers capture)',
-  },
-  {
-    key: 'role1Fact',
-    description:
-      'Fact UID of the 4731 role-1 requirement (present only when role1Uid was provided)',
-  },
-  {
-    key: 'role2Fact',
-    description:
-      'Fact UID of the 4733 role-2 requirement (present only when role2Uid was provided)',
-  },
-] as any[];
-
-const METHOD_DESCRIPTION =
-  'Create a new relation kind under the relation root (2850) and wire its required roles in one move: ' +
-  '1146 specialization to supertypeUid (with optional definition text) plus optional 4731 (requires role-1 as a) ' +
-  'and 4733 (requires role-2 as a) facts. Declare roles GENERAL — specificity comes from relation subtyping, ' +
-  'filler classification, or per-fact role slots; do not point 4731/4733 at over-specific roles. ' +
-  'NOTE: involvement subtypes (under 4767) declare their PLAYER role on role-2 (4733) and inherit the occurrence ' +
-  'role-1 from the parent — the runtime stores involvement facts as occurrence > rel > player (#821). ' +
-  'Required roles resolve independently on the 1146 walk (closest-first), so omitted roles inherit from the ' +
-  'nearest ancestor that declares them. Dedupe is the caller’s responsibility (matching createKind): ' +
-  'calling twice with the same name creates a second kind.';
-
-describe('defineRelationKind envelope method — E2E (#851)', () => {
+describe('defineRelationKind envelope method — content check (#851)', () => {
   let pgPool: Pool;
   let redis: Redis;
   let graphService: GraphServicePg;
@@ -152,9 +70,7 @@ describe('defineRelationKind envelope method — E2E (#851)', () => {
   let interpreter: MethodInterpreterService;
   let registry: MethodRegistry;
   let runtime: MethodRuntimeService;
-  let authorService: MethodAuthorService;
   let uidService: UIDService;
-  let servicesReady = false;
 
   let collectionUid: number;
   let roleKind1Uid: number;
@@ -195,133 +111,100 @@ describe('defineRelationKind envelope method — E2E (#851)', () => {
 
     redis = e2eRedis({ lazyConnect: true });
 
-    try {
-      await pgPool.query('SELECT 1');
-    } catch (err) {
-      console.warn('Skipping E2E: PostgreSQL unavailable.', (err as Error).message);
-      return;
-    }
-
-    try {
-      await redis.connect();
-      await redis.ping();
-    } catch (err) {
-      console.warn('Skipping E2E: Redis unavailable.', (err as Error).message);
-      return;
-    }
+    await pgPool.query('SELECT 1');
+    await redis.connect();
+    await redis.ping();
 
     const collRows = await pgPool.query(
       `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid IS NOT NULL AND collection_uid > 0 LIMIT 1`,
     );
     if (collRows.rows.length === 0) {
-      console.warn('Skipping E2E: no collection found.');
-      return;
+      throw new Error('Content check: no collection found in the dev snapshot');
     }
     collectionUid = Number(collRows.rows[0].collection_uid);
 
-    try {
-      const configService = new ConfigService();
-      graphService = new GraphServicePg(configService);
-      await graphService.execQuery('SELECT 1');
+    const configService = new ConfigService();
+    graphService = new GraphServicePg(configService);
+    await graphService.execQuery('SELECT 1');
 
-      const linearizationService = new LinearizationService(graphService, null as any);
-      cacheService = new CacheService(redis, linearizationService);
-      gellishBaseService = new GellishBaseService(graphService, cacheService);
-      (linearizationService as any).gellishBaseService = gellishBaseService;
+    const linearizationService = new LinearizationService(graphService, null as any);
+    cacheService = new CacheService(redis, linearizationService);
+    gellishBaseService = new GellishBaseService(graphService, cacheService);
+    (linearizationService as any).gellishBaseService = gellishBaseService;
 
-      uidService = new UIDService(graphService);
-      await uidService.onModuleInit();
+    uidService = new UIDService(graphService);
+    await uidService.onModuleInit();
 
-      factService = new FactService(
-        graphService,
-        gellishBaseService,
-        cacheService,
-        { deleteEntity: jest.fn() } as any,
-        uidService,
-        { canPlayRoleP: jest.fn().mockResolvedValue(true) } as any,
-        { executeQuery: jest.fn() } as any,
-      );
+    factService = new FactService(
+      graphService,
+      gellishBaseService,
+      cacheService,
+      { deleteEntity: jest.fn() } as any,
+      uidService,
+      { canPlayRoleP: jest.fn().mockResolvedValue(true) } as any,
+      { executeQuery: jest.fn() } as any,
+    );
 
-      conceptService = new ConceptService(graphService, cacheService, gellishBaseService);
-      typeDetector = new TypeDetectorService(graphService, cacheService);
-      const converter = new GellishToSQLConverter({} as any);
-      const processor = new QueryResultProcessor();
-      const queryService = new QueryService(graphService, gellishBaseService, converter, processor);
-      interpreter = new MethodInterpreterService(queryService);
-      registry = new MethodRegistry(graphService);
-      authorService = new MethodAuthorService(registry, factService, uidService, graphService);
+    conceptService = new ConceptService(graphService, cacheService, gellishBaseService);
+    typeDetector = new TypeDetectorService(graphService, cacheService);
+    const converter = new GellishToSQLConverter({} as any);
+    const processor = new QueryResultProcessor();
+    const queryService = new QueryService(graphService, gellishBaseService, converter, processor);
+    interpreter = new MethodInterpreterService(queryService);
+    registry = new MethodRegistry(graphService);
 
-      const passthroughResolution = {
-        resolve: async (raw: any): Promise<ResolvedResult> => ({
-          type: 'passthrough',
-          raw,
-        }),
-      };
-
-      runtime = new MethodRuntimeService(
-        registry,
-        interpreter,
-        factService,
-        gellishBaseService,
-        cacheService,
-        conceptService as any,
-        graphService,
-        passthroughResolution as any,
-        typeDetector,
-      );
-
-      // Dispatch on 2850 walks its cached lineage — bail if the seed cache is cold.
-      relationRootLineage = await cacheService.lineageOf(RELATION_ROOT_UID);
-      const roleRootLineage = await cacheService.lineageOf(ROLE_ROOT_UID);
-      const involvementLineage = await cacheService.lineageOf(INVOLVEMENT_REL_UID);
-      if (
-        relationRootLineage.length === 0 ||
-        roleRootLineage.length === 0 ||
-        involvementLineage.length === 0
-      ) {
-        console.warn('Skipping E2E: relation/role/involvement lineage not in Redis cache.');
-        return;
-      }
-
-      // Define the method — guarded lookup first (defineMethod does NOT dedupe).
-      // Left defined after the run (deliverable of #851). If a prior run left an
-      // older body behind, refresh it so the test always exercises the current DSL.
-      const existing = await registry.lookup(RELATION_ROOT_UID, METHOD_NAME);
-      if (!existing) {
-        await authorService.defineMethod(
-          METHOD_NAME,
-          RELATION_ROOT_UID,
-          METHOD_PARAMS,
-          METHOD_DSL,
-          METHOD_RETURNS,
-          METHOD_DESCRIPTION,
-          true, // isStatic → 1727 wiring (kind-targeted, per #851)
+    for (const { kindUid, name } of REQUIRED_METHODS) {
+      if (!(await registry.lookup(kindUid, name))) {
+        throw new Error(
+          `Content check: method '${name}' is not defined on ${kindUid} in the dev snapshot`,
         );
-      } else if (existing.definition !== METHOD_DSL) {
-        await authorService.updateDefinition(existing.entityUid!, {
-          dsl: METHOD_DSL,
-          params: METHOD_PARAMS,
-          returns: METHOD_RETURNS,
-          description: METHOD_DESCRIPTION,
-        });
       }
-
-      // Fixture: two fresh role kinds under the role root (160170)
-      roleKind1Uid = await createKindFixture(
-        ROLE_ROOT_UID,
-        'role',
-        uniqueName('TestRole1'),
-      );
-      roleKind2Uid = await createKindFixture(
-        ROLE_ROOT_UID,
-        'role',
-        uniqueName('TestRole2'),
-      );
-
-      servicesReady = true;
-    } catch (err) {
-      console.warn('Skipping E2E: service construction failed.', (err as Error).message);
     }
+
+    const passthroughResolution = {
+      resolve: async (raw: any): Promise<ResolvedResult> => ({
+        type: 'passthrough',
+        raw,
+      }),
+    };
+
+    runtime = new MethodRuntimeService(
+      registry,
+      interpreter,
+      factService,
+      gellishBaseService,
+      cacheService,
+      conceptService as any,
+      graphService,
+      passthroughResolution as any,
+      typeDetector,
+    );
+
+    // Dispatch on 2850 walks its cached lineage — fail if the seed cache is cold.
+    relationRootLineage = await cacheService.lineageOf(RELATION_ROOT_UID);
+    const roleRootLineage = await cacheService.lineageOf(ROLE_ROOT_UID);
+    const involvementLineage = await cacheService.lineageOf(INVOLVEMENT_REL_UID);
+    if (
+      relationRootLineage.length === 0 ||
+      roleRootLineage.length === 0 ||
+      involvementLineage.length === 0
+    ) {
+      throw new Error(
+        'Content check: relation/role/involvement lineage not in Redis cache',
+      );
+    }
+
+    // Fixture: two fresh role kinds under the role root (160170)
+    roleKind1Uid = await createKindFixture(
+      ROLE_ROOT_UID,
+      'role',
+      uniqueName('TestRole1'),
+    );
+    roleKind2Uid = await createKindFixture(
+      ROLE_ROOT_UID,
+      'role',
+      uniqueName('TestRole2'),
+    );
   }, 30000);
 
   // No data cleanup: the spec runs on its own clone, dropped after the file.
@@ -338,8 +221,6 @@ describe('defineRelationKind envelope method — E2E (#851)', () => {
   }, 15000);
 
   it('is 1727-wired (kind-targeted) to the relation root 2850', async () => {
-    if (!servicesReady) return;
-
     const wiringRows = await queryFacts(
       'lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_name = $3',
       [RELATION_ROOT_UID, STATIC_METHOD_WIRING_REL, METHOD_NAME],
@@ -348,12 +229,9 @@ describe('defineRelationKind envelope method — E2E (#851)', () => {
 
     const found = await registry.lookup(RELATION_ROOT_UID, METHOD_NAME);
     expect(found).toBeDefined();
-    expect(found!.definition).toBe(METHOD_DSL);
   });
 
   it('both-roles variant: creates 1146 + 4731 + 4733 atomically, returnMap keyed newKind-first, getRequiredRoles sees both', async () => {
-    if (!servicesReady) return;
-
     const kindName = uniqueName('WorksOn');
     const definitionText =
       'A relation indicating that the role-1 player works on the role-2 filler';
@@ -419,8 +297,6 @@ describe('defineRelationKind envelope method — E2E (#851)', () => {
   });
 
   it('role2-only variant (involvement-subtype shape, #821): only 4733 created, role-1 inherited from 4767', async () => {
-    if (!servicesReady) return;
-
     const kindName = uniqueName('IsCookIn');
 
     const result: any = await runtime.invoke(
@@ -469,7 +345,6 @@ describe('defineRelationKind envelope method — E2E (#851)', () => {
   });
 
   it('no-roles variant: plain createKind equivalence, dispatched from a dynamic relation kind entity', async () => {
-    if (!servicesReady) return;
     if (bothRolesKindUid === undefined) return;
 
     const kindName = uniqueName('WorksOnSubtype');

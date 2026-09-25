@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from 'fs';
+import { existsSync, readdirSync, readFileSync } from 'fs';
 import { join, relative } from 'path';
 
 /**
@@ -11,10 +11,14 @@ import { join, relative } from 'path';
  * - Redis keys and caches are never written by hand, so specs exercise the
  *   cache maintenance they depend on.
  *
+ * The content checks (#1056, `content-checks/`) run on the same clones and
+ * follow the same rules.
+ *
  * A line may opt out with an `e2e-policy-exception: <reason>` comment on the
  * same line or the line above.
  */
-const SRC = join(__dirname, '..');
+const PACKAGE = join(__dirname, '..', '..');
+const ROOTS = [join(PACKAGE, 'src'), join(PACKAGE, 'content-checks')];
 
 const RULES: { name: string; pattern: RegExp }[] = [
   {
@@ -37,13 +41,14 @@ const RULES: { name: string; pattern: RegExp }[] = [
 const EXCEPTION = /e2e-policy-exception:\s*\S/;
 
 function e2eSpecs(dir: string): string[] {
+  if (!existsSync(dir)) return [];
   return readdirSync(dir, { recursive: true, encoding: 'utf8' })
-    .filter((file) => /\.(e2e|integration)\.spec\.ts$/.test(file))
+    .filter((file) => /\.(e2e|integration|content)\.spec\.ts$/.test(file))
     .map((file) => join(dir, file));
 }
 
 describe('E2E isolation policy (#1048)', () => {
-  const specs = e2eSpecs(SRC);
+  const specs = ROOTS.flatMap(e2eSpecs);
 
   it('finds the E2E specs', () => {
     expect(specs.length).toBeGreaterThan(40);
@@ -56,7 +61,7 @@ describe('E2E isolation policy (#1048)', () => {
       lines.forEach((line, i) => {
         if (!pattern.test(line)) return;
         if (EXCEPTION.test(line) || EXCEPTION.test(lines[i - 1] ?? '')) return;
-        violations.push(`${relative(SRC, file)}:${i + 1}: ${line.trim()}`);
+        violations.push(`${relative(PACKAGE, file)}:${i + 1}: ${line.trim()}`);
       });
     }
     expect(violations).toEqual([]);

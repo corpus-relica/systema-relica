@@ -1,33 +1,31 @@
 import { Pool } from 'pg';
 import Redis from 'ioredis';
 import { ConfigService } from '@nestjs/config';
-import { MethodRegistry } from '../../method-registry';
-import { MethodRuntimeService } from '../../method-runtime.service';
-import { MethodInterpreterService } from '../../dsl/method-interpreter.service';
-import { MethodAuthorService } from '../../method-author.service';
-import { QueryService } from '../../../query/query.service';
-import { GellishToSQLConverter } from '../../../query/GellishToSQLConverter';
-import { QueryResultProcessor } from '../../../query/query-result-processor.service';
-import { GraphServicePg } from '../../../graph/graph.service.pg';
-import { FactService } from '../../../fact/fact.service';
-import { CacheService } from '../../../cache/cache.service';
-import { GellishBaseService } from '../../../gellish-base/gellish-base.service';
-import { LinearizationService } from '../../../linearization/linearization.service';
-import { UIDService } from '../../../uid/uid.service';
-import { ConceptService } from '../../../concept/concept.service';
-import { TypeDetectorService } from '../../resolution/type-detector';
-import { ResolvedResult } from '../../resolution/resolution.types';
-import type { ParamDef, MethodReturnEntry } from '@relica/websocket-contracts';
+import { MethodRegistry } from '../src/method-runtime/method-registry';
+import { MethodRuntimeService } from '../src/method-runtime/method-runtime.service';
+import { MethodInterpreterService } from '../src/method-runtime/dsl/method-interpreter.service';
+import { QueryService } from '../src/query/query.service';
+import { GellishToSQLConverter } from '../src/query/GellishToSQLConverter';
+import { QueryResultProcessor } from '../src/query/query-result-processor.service';
+import { GraphServicePg } from '../src/graph/graph.service.pg';
+import { FactService } from '../src/fact/fact.service';
+import { CacheService } from '../src/cache/cache.service';
+import { GellishBaseService } from '../src/gellish-base/gellish-base.service';
+import { LinearizationService } from '../src/linearization/linearization.service';
+import { UIDService } from '../src/uid/uid.service';
+import { ConceptService } from '../src/concept/concept.service';
+import { TypeDetectorService } from '../src/method-runtime/resolution/type-detector';
+import { ResolvedResult } from '../src/method-runtime/resolution/resolution.types';
 import {
   e2ePool,
   e2eRedis,
   insertFacts,
   mintIndividual,
   mintKind,
-} from '../../../../test/e2e/harness';
+} from '../test/e2e/harness';
 
 /**
- * Envelope aspect instance methods — E2E (#848)
+ * Envelope aspect instance methods — content check (#848)
  *
  * Five instance methods (2069-wired) dispatching on the aspect root 790229,
  * closing the T1 aspect gap of the quintessential envelope (spec §4/§9):
@@ -38,15 +36,14 @@ import {
  *   getQualification()                  — current 5020 target
  *   getValue()                          — current 5025 value (+ fact for UoM)
  *
- * The definitions are authored via MethodAuthorService in beforeAll (guarded
- * by a registry lookup — defineMethod does not dedupe) and are intentionally
- * LEFT IN THE DB after the run: the seeded definitions are the target state.
+ * requalify and setValue are validate-then-swap (#859): an invalid target or
+ * a non-numeric value guard-skips BEFORE the deprecate loop, leaving the
+ * existing value untouched.
  *
- * Runs on a per-file clone of the E2E template (`yarn test:e2e`, #1048).
- *
- * Since #1048 this spec runs on a throwaway clone of the database: the
- * definitions it upserts are tested here but no longer reach the dev graph
- * by running it. Deploying them is #1056.
+ * Content check (#1056): checks these methods as stored on dev, on a
+ * throwaway clone of the dev snapshot (`yarn workspace @relica/archivist
+ * content:check`). It installs nothing, and fails if a method is missing. A
+ * failure is a finding about dev content.
  */
 
 const ASPECT_ROOT_UID = 790229;
@@ -54,162 +51,29 @@ const PHYSICAL_OBJECT_UID = 730044;
 const ANYTHING_UID = 730000;
 const QUALIFICATION_REL = 5020; // is qualified as
 const VALUE_REL = 5025; // has on scale a value
-const POSSESSION_REL = 1727; // has as aspect
 const QUALIFICATION_OF_REL = 1726; // is a qualification of
 const SCALAR_KIND_RATIONAL_2DEC = 928234;
 
-/**
- * The five method definitions (single source of truth for this issue).
- * returnMap keys and params[].name strings are wire API — pinned by the
- * assertions below.
- */
-const METHOD_SPECS: Array<{
-  name: string;
-  params: ParamDef[];
-  returns: MethodReturnEntry[];
-  description: string;
-  dsl: string;
-}> = [
-  {
-    name: 'requalify',
-    params: [
-      {
-        name: 'qualificationUid',
-        type: 'number',
-        required: true,
-        description: 'UID of the new qualification (kind-side) that replaces the current 5020 target',
-      },
-    ],
-    returns: [
-      { key: 'qualification', description: 'The new qualification entity' },
-      { key: 'aspect', description: 'The requalified aspect entity (self)' },
-    ],
-    description:
-      'Replace this aspect\'s qualitative value in place: deprecate the existing 5020 "is qualified as" fact(s) and write a new one to the given qualification. The target must be a 1726 qualification of the aspect\'s classified kind — an invalid target guard-skips, leaving the existing value untouched (#859). Exactly one active 5020 fact remains.',
-    // Validate-then-swap (#859): the correlated block query joins the aspect's
-    // 1225 classification with the target's 1726 nature on ?1 — empty means
-    // the target is not a qualifier of this aspect's kind, and the guard
-    // aborts BEFORE the deprecate loop can destroy the good value.
-    dsl: [
-      'let $entityRef = $entityUid.$entityName',
-      'let $qualificationRef = $qualificationUid.$qualificationName',
-      'let $validTarget = query:',
-      '  $entityRef > 1225 > ?1',
-      `  $qualificationRef > ${QUALIFICATION_OF_REL} > ?1`,
-      'guard: $validTarget exists',
-      `let [$oldQualFacts, $oldQuals] = query: $entityRef > ${QUALIFICATION_REL} > *`,
-      'for_each $oldQualFact, $oldQual in $oldQualFacts, $oldQuals:',
-      '  deprecate: $oldQualFact',
-      `$entityRef > ${QUALIFICATION_REL} > $qualificationRef`,
-      'return:',
-      '  qualification: $qualificationRef',
-      '  aspect: $entityRef',
-    ].join('\n'),
-  },
-  {
-    name: 'setValue',
-    params: [
-      {
-        name: 'valueStr',
-        type: 'string',
-        required: true,
-        description: 'String representation of the new value',
-      },
-      {
-        name: 'unit',
-        type: 'number',
-        required: false,
-        description: 'Unit of measure UID',
-      },
-      {
-        name: 'unitName',
-        type: 'string',
-        required: false,
-        description: 'Unit of measure name',
-      },
-    ],
-    returns: [
-      { key: 'value', description: 'The (interned) scalar value entity' },
-      { key: 'aspect', description: 'The revalued aspect entity (self)' },
-    ],
-    description:
-      'Replace this aspect\'s quantitative value in place: deprecate the existing 5025 "has on scale a value" fact(s) and write a new one (value + UoM), interning the value entity by name under the rational scalar kind (928234). A non-numeric value guard-skips, leaving the existing value untouched (#859). Exactly one active 5025 fact remains.',
-    // Validate-then-swap (#859): the numeric guard tests the RAW $valueStr
-    // param and aborts BEFORE the deprecate loop when it isn't scalar-
-    // coercible. The findOrNew temp UID is never persisted on skip (no fact
-    // step references it), so no garbage entity is written either.
-    dsl: [
-      'let $entityRef = $entityUid.$entityName',
-      `let $scalarKindRef = ${SCALAR_KIND_RATIONAL_2DEC}`,
-      `let $value = findOrNew($valueStr, ${QUALIFICATION_OF_REL}, $scalarKindRef)`,
-      'let $uomRef = $unit.$unitName?',
-      `let $valueClass = query: $value > ${QUALIFICATION_OF_REL} > *`,
-      `let [$oldValFacts, $oldValues] = query: $entityRef > ${VALUE_REL} > *`,
-      'guard: $valueStr numeric',
-      'for_each $oldValFact, $oldValue in $oldValFacts, $oldValues:',
-      '  deprecate: $oldValFact',
-      'if: $valueClass not_exists',
-      `  $value > ${QUALIFICATION_OF_REL} > $scalarKindRef`,
-      `$entityRef > ${VALUE_REL} > $value [uom=$uomRef]`,
-      'return:',
-      '  value: $value',
-      '  aspect: $entityRef',
-    ].join('\n'),
-  },
-  {
-    name: 'getPossessor',
-    params: [],
-    returns: [
-      { key: 'possessor', description: 'The entity this aspect belongs to (reverse 1727 read)' },
-    ],
-    description:
-      'Read the possessor of this aspect: the entity on the LH side of the 1727 "has as aspect" fact pointing at this aspect.',
-    dsl: [
-      'let $entityRef = $entityUid.$entityName',
-      `let $possessors = query: * > ${POSSESSION_REL} > $entityRef`,
-      'let $possessorRef = first($possessors)',
-      'return:',
-      '  possessor: $possessorRef',
-    ].join('\n'),
-  },
-  {
-    name: 'getQualification',
-    params: [],
-    returns: [
-      { key: 'qualification', description: 'The current 5020 qualification target of this aspect' },
-    ],
-    description:
-      'Read this aspect\'s current qualitative value: the RH side of its 5020 "is qualified as" fact.',
-    dsl: [
-      'let $entityRef = $entityUid.$entityName',
-      `let $qualifications = query: $entityRef > ${QUALIFICATION_REL} > *`,
-      'let $qualificationRef = first($qualifications)',
-      'return:',
-      '  qualification: $qualificationRef',
-    ].join('\n'),
-  },
-  {
-    name: 'getValue',
-    params: [],
-    returns: [
-      { key: 'value', description: 'The scalar value entity (its name is the value string)' },
-      { key: 'valueFact', description: 'The 5025 valuation fact UID — carries uom_uid/uom_name' },
-    ],
-    description:
-      'Read this aspect\'s current quantitative value: the value entity on the RH side of its 5025 "has on scale a value" fact, plus the fact itself (for the unit of measure).',
-    dsl: [
-      'let $entityRef = $entityUid.$entityName',
-      `let [$valFacts, $vals] = query: $entityRef > ${VALUE_REL} > *`,
-      'let $valueRef = first($vals)',
-      'let $valueFactRef = first($valFacts)',
-      'return:',
-      '  value: $valueRef',
-      '  valueFact: $valueFactRef',
-    ].join('\n'),
-  },
+/** The five aspect instance methods under check (2069-wired on 790229). */
+const ASPECT_METHOD_NAMES = [
+  'requalify',
+  'setValue',
+  'getPossessor',
+  'getQualification',
+  'getValue',
 ];
 
-describe('Envelope aspect instance methods — E2E (#848)', () => {
+/**
+ * Methods that must exist on dev: the five aspect instance methods, plus the
+ * possessor-side attach methods (730044) that build the fixture aspects.
+ */
+const REQUIRED_METHODS: Array<{ kindUid: number; name: string }> = [
+  ...ASPECT_METHOD_NAMES.map((name) => ({ kindUid: ASPECT_ROOT_UID, name })),
+  { kindUid: PHYSICAL_OBJECT_UID, name: 'addQualifiedAspect' },
+  { kindUid: PHYSICAL_OBJECT_UID, name: 'addQuantitativeAspect' },
+];
+
+describe('Envelope aspect instance methods — content check (#848)', () => {
   let pgPool: Pool;
   let redis: Redis;
   let graphService: GraphServicePg;
@@ -218,8 +82,6 @@ describe('Envelope aspect instance methods — E2E (#848)', () => {
   let uidService: UIDService;
   let registry: MethodRegistry;
   let runtime: MethodRuntimeService;
-  let authorService: MethodAuthorService;
-  let servicesReady = false;
 
   let collectionUid: number;
 
@@ -294,36 +156,6 @@ describe('Envelope aspect instance methods — E2E (#848)', () => {
     return uid;
   };
 
-  /**
-   * Define a method on the aspect root iff it doesn't exist yet (defineMethod
-   * has no dedupe), or UPDATE it in place when the stored DSL differs from the
-   * spec (#859): skip-if-exists silently left a stale — and, pre-#859,
-   * data-destroying — definition live in an already-seeded DB.
-   */
-  const ensureMethod = async (spec: (typeof METHOD_SPECS)[number]): Promise<void> => {
-    const existing = await registry.lookup(ASPECT_ROOT_UID, spec.name);
-    if (existing) {
-      if (existing.definition !== spec.dsl && existing.entityUid) {
-        await authorService.updateDefinition(existing.entityUid, {
-          dsl: spec.dsl,
-          params: spec.params,
-          returns: spec.returns,
-          description: spec.description,
-        });
-      }
-      return;
-    }
-    await authorService.defineMethod(
-      spec.name,
-      ASPECT_ROOT_UID,
-      spec.params,
-      spec.dsl,
-      spec.returns,
-      spec.description,
-      false, // instance-dispatched (2069-wired)
-    );
-  };
-
   const invokeOn = async (
     entityUid: number,
     methodName: string,
@@ -347,161 +179,127 @@ describe('Envelope aspect instance methods — E2E (#848)', () => {
 
     redis = e2eRedis({ lazyConnect: true });
 
-    try {
-      await pgPool.query('SELECT 1');
-    } catch (err) {
-      console.warn('Skipping E2E: PostgreSQL unavailable.', (err as Error).message);
-      return;
-    }
+    await pgPool.query('SELECT 1');
 
-    try {
-      await redis.connect();
-      await redis.ping();
-    } catch (err) {
-      console.warn('Skipping E2E: Redis unavailable.', (err as Error).message);
-      return;
-    }
+    await redis.connect();
+    await redis.ping();
 
     const collRows = await pgPool.query(
       `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid IS NOT NULL AND collection_uid > 0 LIMIT 1`,
     );
     if (collRows.rows.length === 0) {
-      console.warn('Skipping E2E: no collection found.');
-      return;
+      throw new Error('Content check: no collection found in the dev snapshot');
     }
     collectionUid = Number(collRows.rows[0].collection_uid);
 
-    try {
-      const configService = new ConfigService();
-      graphService = new GraphServicePg(configService);
-      await graphService.execQuery('SELECT 1');
+    const configService = new ConfigService();
+    graphService = new GraphServicePg(configService);
+    await graphService.execQuery('SELECT 1');
 
-      const linearizationService = new LinearizationService(graphService, null as any);
-      cacheService = new CacheService(redis, linearizationService);
-      const gellishBaseService = new GellishBaseService(graphService, cacheService);
-      (linearizationService as any).gellishBaseService = gellishBaseService;
+    const linearizationService = new LinearizationService(graphService, null as any);
+    cacheService = new CacheService(redis, linearizationService);
+    const gellishBaseService = new GellishBaseService(graphService, cacheService);
+    (linearizationService as any).gellishBaseService = gellishBaseService;
 
-      uidService = new UIDService(graphService);
-      await uidService.onModuleInit();
+    uidService = new UIDService(graphService);
+    await uidService.onModuleInit();
 
-      factService = new FactService(
-        graphService,
-        gellishBaseService,
-        cacheService,
-        { deleteEntity: jest.fn() } as any,
-        uidService,
-        { canPlayRoleP: jest.fn().mockResolvedValue(true) } as any,
-        { executeQuery: jest.fn() } as any,
-      );
+    factService = new FactService(
+      graphService,
+      gellishBaseService,
+      cacheService,
+      { deleteEntity: jest.fn() } as any,
+      uidService,
+      { canPlayRoleP: jest.fn().mockResolvedValue(true) } as any,
+      { executeQuery: jest.fn() } as any,
+    );
 
-      const conceptService = new ConceptService(graphService, cacheService, gellishBaseService);
-      const typeDetector = new TypeDetectorService(graphService, cacheService);
-      const converter = new GellishToSQLConverter({} as any);
-      const processor = new QueryResultProcessor();
-      const queryService = new QueryService(graphService, gellishBaseService, converter, processor);
-      const interpreter = new MethodInterpreterService(queryService);
-      registry = new MethodRegistry(graphService);
+    const conceptService = new ConceptService(graphService, cacheService, gellishBaseService);
+    const typeDetector = new TypeDetectorService(graphService, cacheService);
+    const converter = new GellishToSQLConverter({} as any);
+    const processor = new QueryResultProcessor();
+    const queryService = new QueryService(graphService, gellishBaseService, converter, processor);
+    const interpreter = new MethodInterpreterService(queryService);
+    registry = new MethodRegistry(graphService);
 
-      const defKindUid = await registry.resolveMethodDefKindUid();
-      if (!defKindUid) {
-        console.warn('Skipping E2E: Relica method definition kind not found');
-        return;
+    const defKindUid = await registry.resolveMethodDefKindUid();
+    if (!defKindUid) {
+      throw new Error('Content check: Relica method definition kind not found in the dev snapshot');
+    }
+
+    const passthroughResolution = {
+      resolve: async (raw: any): Promise<ResolvedResult> => ({
+        type: 'passthrough',
+        raw,
+      }),
+    };
+
+    runtime = new MethodRuntimeService(
+      registry,
+      interpreter,
+      factService,
+      gellishBaseService,
+      cacheService,
+      conceptService as any,
+      graphService,
+      passthroughResolution as any,
+      typeDetector,
+    );
+
+    for (const { kindUid, name } of REQUIRED_METHODS) {
+      if (!(await registry.lookup(kindUid, name))) {
+        throw new Error(`Content check: method '${name}' is not defined on ${kindUid} in the dev snapshot`);
       }
+    }
 
-      const passthroughResolution = {
-        resolve: async (raw: any): Promise<ResolvedResult> => ({
-          type: 'passthrough',
-          raw,
-        }),
-      };
+    // ----------------------------------------------------------------
+    // Fixture ontology: a PO kind, two aspect kinds, a qualification
+    // vocabulary and a UoM entity.
+    // ----------------------------------------------------------------
+    widgetKindUid = await createKind(PHYSICAL_OBJECT_UID, 'physical object', uniqueName('Widget'));
+    priorityKindUid = await createKind(ASPECT_ROOT_UID, 'aspect', uniqueName('priority'));
+    temperatureKindUid = await createKind(ASPECT_ROOT_UID, 'aspect', uniqueName('temperature'));
 
-      runtime = new MethodRuntimeService(
-        registry,
-        interpreter,
-        factService,
-        gellishBaseService,
-        cacheService,
-        conceptService as any,
-        graphService,
-        passthroughResolution as any,
-        typeDetector,
-      );
+    // Qualification vocabulary: high/low ⊂ priority, wired via 1726
+    highUid = await createKind(priorityKindUid, uniqueName('priority'), uniqueName('high'));
+    lowUid = await createKind(priorityKindUid, uniqueName('priority'), uniqueName('low'));
+    await createFact(highUid, uniqueName('high'), QUALIFICATION_OF_REL, 'is a qualification of', priorityKindUid, uniqueName('priority'));
+    await createFact(lowUid, uniqueName('low'), QUALIFICATION_OF_REL, 'is a qualification of', priorityKindUid, uniqueName('priority'));
 
-      authorService = new MethodAuthorService(registry, factService, uidService, graphService);
+    // UoM entity (only stamped into uom_uid/uom_name — lineage irrelevant)
+    unitName = uniqueName('degreeC');
+    unitUid = await createKind(ANYTHING_UID, 'anything', unitName);
 
-      // The possessor-side attach methods must exist (seeded on 730044)
-      const attachLookups = await Promise.all([
-        registry.lookup(PHYSICAL_OBJECT_UID, 'addQualifiedAspect'),
-        registry.lookup(PHYSICAL_OBJECT_UID, 'addQuantitativeAspect'),
-      ]);
-      if (attachLookups.some((d) => !d)) {
-        console.warn('Skipping E2E: possessor-side aspect methods not found in graph.');
-        return;
-      }
+    // ----------------------------------------------------------------
+    // Fixture individuals: a widget with one qualified and one
+    // quantified aspect, attached via the possessor-side methods.
+    // ----------------------------------------------------------------
+    widgetUid = await createIndividual(widgetKindUid, uniqueName('Widget'), uniqueName('TheWidget'));
 
-      // ----------------------------------------------------------------
-      // Define the five aspect instance methods on 790229 (idempotent).
-      // Deliberately left in the DB — the definitions ARE the deliverable.
-      // ----------------------------------------------------------------
-      for (const spec of METHOD_SPECS) {
-        await ensureMethod(spec);
-      }
+    const qualResult = await invokeOn(widgetUid, 'addQualifiedAspect', {
+      aspectKindUid: priorityKindUid,
+      qualificationUid: highUid,
+    });
+    qualifiedAspectUid = Number(qualResult.returnMap?.aspect);
+    if (!qualifiedAspectUid) {
+      throw new Error('Content check: addQualifiedAspect returned no aspect');
+    }
 
-      // ----------------------------------------------------------------
-      // Fixture ontology: a PO kind, two aspect kinds, a qualification
-      // vocabulary and a UoM entity.
-      // ----------------------------------------------------------------
-      widgetKindUid = await createKind(PHYSICAL_OBJECT_UID, 'physical object', uniqueName('Widget'));
-      priorityKindUid = await createKind(ASPECT_ROOT_UID, 'aspect', uniqueName('priority'));
-      temperatureKindUid = await createKind(ASPECT_ROOT_UID, 'aspect', uniqueName('temperature'));
+    // Unique value strings so findOrNew interning never touches
+    // pre-existing shared value entities (cleanup safety).
+    initialValueStr = `${Date.now()}.10`;
+    newValueStr = `${Date.now()}.55`;
 
-      // Qualification vocabulary: high/low ⊂ priority, wired via 1726
-      highUid = await createKind(priorityKindUid, uniqueName('priority'), uniqueName('high'));
-      lowUid = await createKind(priorityKindUid, uniqueName('priority'), uniqueName('low'));
-      await createFact(highUid, uniqueName('high'), QUALIFICATION_OF_REL, 'is a qualification of', priorityKindUid, uniqueName('priority'));
-      await createFact(lowUid, uniqueName('low'), QUALIFICATION_OF_REL, 'is a qualification of', priorityKindUid, uniqueName('priority'));
-
-      // UoM entity (only stamped into uom_uid/uom_name — lineage irrelevant)
-      unitName = uniqueName('degreeC');
-      unitUid = await createKind(ANYTHING_UID, 'anything', unitName);
-
-      // ----------------------------------------------------------------
-      // Fixture individuals: a widget with one qualified and one
-      // quantified aspect, attached via the possessor-side methods.
-      // ----------------------------------------------------------------
-      widgetUid = await createIndividual(widgetKindUid, uniqueName('Widget'), uniqueName('TheWidget'));
-
-      const qualResult = await invokeOn(widgetUid, 'addQualifiedAspect', {
-        aspectKindUid: priorityKindUid,
-        qualificationUid: highUid,
-      });
-      qualifiedAspectUid = Number(qualResult.returnMap?.aspect);
-      if (!qualifiedAspectUid) {
-        console.warn('Skipping E2E: addQualifiedAspect returned no aspect.');
-        return;
-      }
-
-      // Unique value strings so findOrNew interning never touches
-      // pre-existing shared value entities (cleanup safety).
-      initialValueStr = `${Date.now()}.10`;
-      newValueStr = `${Date.now()}.55`;
-
-      const quantResult = await invokeOn(widgetUid, 'addQuantitativeAspect', {
-        aspectKindUid: temperatureKindUid,
-        valueStr: initialValueStr,
-        scalarKind: SCALAR_KIND_RATIONAL_2DEC,
-        unit: unitUid,
-        unitName,
-      });
-      quantAspectUid = Number(quantResult.returnMap?.aspect);
-      if (!quantAspectUid) {
-        console.warn('Skipping E2E: addQuantitativeAspect returned no aspect.');
-        return;
-      }
-
-      servicesReady = true;
-    } catch (err) {
-      console.warn('Skipping E2E: setup failed.', (err as Error).message);
+    const quantResult = await invokeOn(widgetUid, 'addQuantitativeAspect', {
+      aspectKindUid: temperatureKindUid,
+      valueStr: initialValueStr,
+      scalarKind: SCALAR_KIND_RATIONAL_2DEC,
+      unit: unitUid,
+      unitName,
+    });
+    quantAspectUid = Number(quantResult.returnMap?.aspect);
+    if (!quantAspectUid) {
+      throw new Error('Content check: addQuantitativeAspect returned no aspect');
     }
   }, 60000);
 
@@ -523,8 +321,6 @@ describe('Envelope aspect instance methods — E2E (#848)', () => {
   // =====================================================================
 
   it('dispatches on an aspect individual via the nearest-root lineage walk', async () => {
-    if (!servicesReady) return;
-
     // getPossessor is wired on 790229 only; the aspect individual is
     // classified under a dynamically created kind ⊂ 790229.
     const raw = await invokeOn(qualifiedAspectUid, 'getPossessor');
@@ -533,12 +329,10 @@ describe('Envelope aspect instance methods — E2E (#848)', () => {
   }, 30000);
 
   it('lists the five methods for an aspect individual (inherited from 790229)', async () => {
-    if (!servicesReady) return;
-
     const methods = await runtime.listMethods(qualifiedAspectUid, [collectionUid]);
     const names = methods.map((m: any) => m.name);
-    for (const spec of METHOD_SPECS) {
-      expect(names).toContain(spec.name);
+    for (const name of ASPECT_METHOD_NAMES) {
+      expect(names).toContain(name);
     }
   }, 30000);
 
@@ -547,15 +341,11 @@ describe('Envelope aspect instance methods — E2E (#848)', () => {
   // =====================================================================
 
   it('getQualification returns the current 5020 target', async () => {
-    if (!servicesReady) return;
-
     const raw = await invokeOn(qualifiedAspectUid, 'getQualification');
     expect(Number(raw.returnMap?.qualification)).toBe(highUid);
   }, 30000);
 
   it('getValue returns the value entity and the 5025 fact (value + UoM)', async () => {
-    if (!servicesReady) return;
-
     const raw = await invokeOn(quantAspectUid, 'getValue');
     expect(raw.returnMap).toBeDefined();
 
@@ -584,15 +374,11 @@ describe('Envelope aspect instance methods — E2E (#848)', () => {
   }, 30000);
 
   it('getPossessor works for the quantified aspect too', async () => {
-    if (!servicesReady) return;
-
     const raw = await invokeOn(quantAspectUid, 'getPossessor');
     expect(Number(raw.returnMap?.possessor)).toBe(widgetUid);
   }, 30000);
 
   it('getQualification on an unqualified aspect returns no qualification key', async () => {
-    if (!servicesReady) return;
-
     // The quantitative aspect has no 5020 fact
     const raw = await invokeOn(quantAspectUid, 'getQualification');
     expect(raw.returnMap?.qualification).toBeUndefined();
@@ -603,8 +389,6 @@ describe('Envelope aspect instance methods — E2E (#848)', () => {
   // =====================================================================
 
   it('requalify replaces the 5020 target in place, leaving exactly one active fact', async () => {
-    if (!servicesReady) return;
-
     const before = await activeFacts(qualifiedAspectUid, QUALIFICATION_REL);
     expect(before.length).toBe(1);
     const oldFactUid = Number(before[0].fact_uid);
@@ -640,8 +424,6 @@ describe('Envelope aspect instance methods — E2E (#848)', () => {
   }, 30000);
 
   it('requalify is idempotent-safe: requalifying to the same target still leaves exactly one fact', async () => {
-    if (!servicesReady) return;
-
     const raw = await invokeOn(qualifiedAspectUid, 'requalify', {
       qualificationUid: lowUid,
     });
@@ -658,8 +440,6 @@ describe('Envelope aspect instance methods — E2E (#848)', () => {
   // =====================================================================
 
   it('setValue replaces the 5025 valuation fact (value + UoM), leaving exactly one active fact', async () => {
-    if (!servicesReady) return;
-
     const before = await activeFacts(quantAspectUid, VALUE_REL);
     expect(before.length).toBe(1);
     const oldFactUid = Number(before[0].fact_uid);
@@ -699,8 +479,6 @@ describe('Envelope aspect instance methods — E2E (#848)', () => {
   }, 30000);
 
   it('setValue with the same value string interns the value entity and does not duplicate its classification', async () => {
-    if (!servicesReady) return;
-
     const before = await activeFacts(quantAspectUid, VALUE_REL);
     expect(before.length).toBe(1);
     const valueUid = Number(before[0].rh_object_uid);
@@ -726,8 +504,6 @@ describe('Envelope aspect instance methods — E2E (#848)', () => {
   }, 30000);
 
   it('setValue without a unit writes the valuation fact with no UoM', async () => {
-    if (!servicesReady) return;
-
     const bareValueStr = `${Date.now()}.77`;
     const raw = await invokeOn(quantAspectUid, 'setValue', {
       valueStr: bareValueStr,
@@ -748,8 +524,6 @@ describe('Envelope aspect instance methods — E2E (#848)', () => {
   // =====================================================================
 
   it('requalify to a target that is not a qualification of the aspect\'s kind guard-skips, preserving the existing value (#859)', async () => {
-    if (!servicesReady) return;
-
     const before = await activeFacts(qualifiedAspectUid, QUALIFICATION_REL);
     expect(before.length).toBe(1);
     const goodFactUid = Number(before[0].fact_uid);
@@ -772,8 +546,6 @@ describe('Envelope aspect instance methods — E2E (#848)', () => {
   }, 30000);
 
   it('requalify to a qualifier of a DIFFERENT aspect kind guard-skips too (#859)', async () => {
-    if (!servicesReady) return;
-
     const before = await activeFacts(qualifiedAspectUid, QUALIFICATION_REL);
     expect(before.length).toBe(1);
     const goodFactUid = Number(before[0].fact_uid);
@@ -800,8 +572,6 @@ describe('Envelope aspect instance methods — E2E (#848)', () => {
   }, 30000);
 
   it('requalify to a still-valid target keeps working after the guard (control)', async () => {
-    if (!servicesReady) return;
-
     const raw = await invokeOn(qualifiedAspectUid, 'requalify', {
       qualificationUid: highUid,
     });
@@ -816,8 +586,6 @@ describe('Envelope aspect instance methods — E2E (#848)', () => {
   }, 30000);
 
   it('setValue with a non-numeric value guard-skips, preserving the existing valuation (#859)', async () => {
-    if (!servicesReady) return;
-
     const before = await activeFacts(quantAspectUid, VALUE_REL);
     expect(before.length).toBe(1);
     const goodFactUid = Number(before[0].fact_uid);
@@ -847,8 +615,6 @@ describe('Envelope aspect instance methods — E2E (#848)', () => {
   }, 30000);
 
   it('setValue with an empty value guard-skips too (#859)', async () => {
-    if (!servicesReady) return;
-
     const before = await activeFacts(quantAspectUid, VALUE_REL);
     expect(before.length).toBe(1);
     const goodFactUid = Number(before[0].fact_uid);
@@ -864,8 +630,6 @@ describe('Envelope aspect instance methods — E2E (#848)', () => {
   }, 30000);
 
   it('setValue with a numeric value keeps working after the guard (control)', async () => {
-    if (!servicesReady) return;
-
     const controlValueStr = `${Date.now()}.99`;
     const raw = await invokeOn(quantAspectUid, 'setValue', {
       valueStr: controlValueStr,

@@ -1,26 +1,25 @@
 import { Pool } from 'pg';
 import Redis from 'ioredis';
 import { ConfigService } from '@nestjs/config';
-import { MethodRegistry } from '../../method-registry';
-import { MethodRuntimeService } from '../../method-runtime.service';
-import { MethodInterpreterService } from '../../dsl/method-interpreter.service';
-import { MethodAuthorService } from '../../method-author.service';
-import { QueryService } from '../../../query/query.service';
-import { GellishToSQLConverter } from '../../../query/GellishToSQLConverter';
-import { QueryResultProcessor } from '../../../query/query-result-processor.service';
-import { GraphServicePg } from '../../../graph/graph.service.pg';
-import { FactService } from '../../../fact/fact.service';
-import { CacheService } from '../../../cache/cache.service';
-import { GellishBaseService } from '../../../gellish-base/gellish-base.service';
-import { LinearizationService } from '../../../linearization/linearization.service';
-import { UIDService } from '../../../uid/uid.service';
-import { ConceptService } from '../../../concept/concept.service';
-import { TypeDetectorService } from '../../resolution/type-detector';
-import { ResolvedResult } from '../../resolution/resolution.types';
-import { e2ePool, e2eRedis, mintKind } from '../../../../test/e2e/harness';
+import { MethodRegistry } from '../src/method-runtime/method-registry';
+import { MethodRuntimeService } from '../src/method-runtime/method-runtime.service';
+import { MethodInterpreterService } from '../src/method-runtime/dsl/method-interpreter.service';
+import { QueryService } from '../src/query/query.service';
+import { GellishToSQLConverter } from '../src/query/GellishToSQLConverter';
+import { QueryResultProcessor } from '../src/query/query-result-processor.service';
+import { GraphServicePg } from '../src/graph/graph.service.pg';
+import { FactService } from '../src/fact/fact.service';
+import { CacheService } from '../src/cache/cache.service';
+import { GellishBaseService } from '../src/gellish-base/gellish-base.service';
+import { LinearizationService } from '../src/linearization/linearization.service';
+import { UIDService } from '../src/uid/uid.service';
+import { ConceptService } from '../src/concept/concept.service';
+import { TypeDetectorService } from '../src/method-runtime/resolution/type-detector';
+import { ResolvedResult } from '../src/method-runtime/resolution/resolution.types';
+import { e2ePool, e2eRedis, mintKind } from '../test/e2e/harness';
 
 /**
- * addQualification — E2E (#873, 6th T2 child of #852)
+ * addQualification — content check (#873, 6th T2 child of #852)
  *
  * `addQualification(name)` authors a qualitative value into an aspect kind's
  * vocabulary via rel 1726 ("is a qualification of"). Kind-wired 1727 (static)
@@ -52,15 +51,12 @@ import { e2ePool, e2eRedis, mintKind } from '../../../../test/e2e/harness';
  *   aspectA ⊂ 790229  (aspect kind — the vocabulary owner)
  *   poP     ⊂ 730044  (physical object kind — non-aspect, negative case)
  *
- * The method is LEFT DEFINED afterwards (the definition is the deliverable).
- *
- * Runs on a per-file clone of the E2E template (`yarn test:e2e`, #1048).
- *
- * Since #1048 this spec runs on a throwaway clone of the database: the
- * definitions it upserts are tested here but no longer reach the dev graph
- * by running it. Deploying them is #1056.
+ * Content check (#1056): checks this method as stored on dev, on a
+ * throwaway clone of the dev snapshot
+ * (`yarn workspace @relica/archivist content:check`). It installs nothing,
+ * and fails if a method is missing. A failure is a finding about dev content.
  */
-describe('addQualification — E2E (#873)', () => {
+describe('addQualification — content check (#873)', () => {
   let pgPool: Pool;
   let redis: Redis;
   let graphService: GraphServicePg;
@@ -70,12 +66,14 @@ describe('addQualification — E2E (#873)', () => {
   let typeDetector: TypeDetectorService;
   let registry: MethodRegistry;
   let runtime: MethodRuntimeService;
-  let authorService: MethodAuthorService;
-  let servicesReady = false;
 
   const ASPECT_ROOT_UID = 790229;
   const PHYSICAL_OBJECT_UID = 730044;
   const QUALIFICATION_REL = 1726;
+
+  const REQUIRED_METHODS = [
+    { kindUid: ASPECT_ROOT_UID, name: 'addQualification' },
+  ];
 
   let collectionUid: number;
 
@@ -104,169 +102,105 @@ describe('addQualification — E2E (#873)', () => {
     return uid;
   };
 
-  const ADD_QUALIFICATION_DSL = [
-    'let $self = $entityUid.$entityName',
-    `let $q = findOrNew($name, ${QUALIFICATION_REL}, $self)`,
-    `let $existing = query: $q > ${QUALIFICATION_REL} > $self`,
-    'if: $existing not_exists',
-    `  let $f = $q > ${QUALIFICATION_REL} > $self`,
-    'return:',
-    '  qualification: $q',
-  ].join('\n');
-
-  const NAME_PARAM = [
-    {
-      name: 'name',
-      type: 'string',
-      required: true,
-      description:
-        "The qualification value name to add to this aspect kind's vocabulary.",
-    },
-  ];
-
   beforeAll(async () => {
     pgPool = e2ePool();
     redis = e2eRedis({ lazyConnect: true });
 
-    try {
-      await pgPool.query('SELECT 1');
-    } catch (err) {
-      console.warn(
-        'Skipping E2E: PostgreSQL unavailable.',
-        (err as Error).message,
-      );
-      return;
-    }
-    try {
-      await redis.connect();
-      await redis.ping();
-    } catch (err) {
-      console.warn('Skipping E2E: Redis unavailable.', (err as Error).message);
-      return;
-    }
+    await pgPool.query('SELECT 1');
+    await redis.connect();
+    await redis.ping();
 
     const collRows = await pgPool.query(
       `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid IS NOT NULL AND collection_uid > 0 LIMIT 1`,
     );
     if (collRows.rows.length === 0) {
-      console.warn('Skipping E2E: no collection found.');
-      return;
+      throw new Error('Content check: no collection found in the dev snapshot');
     }
     collectionUid = Number(collRows.rows[0].collection_uid);
 
-    try {
-      const configService = new ConfigService();
-      graphService = new GraphServicePg(configService);
-      await graphService.execQuery('SELECT 1');
+    const configService = new ConfigService();
+    graphService = new GraphServicePg(configService);
+    await graphService.execQuery('SELECT 1');
 
-      const linearizationService = new LinearizationService(
-        graphService,
-        null as any,
-      );
-      cacheService = new CacheService(redis, linearizationService);
-      const gellishBaseService = new GellishBaseService(
-        graphService,
-        cacheService,
-      );
-      (linearizationService as any).gellishBaseService = gellishBaseService;
+    const linearizationService = new LinearizationService(
+      graphService,
+      null as any,
+    );
+    cacheService = new CacheService(redis, linearizationService);
+    const gellishBaseService = new GellishBaseService(
+      graphService,
+      cacheService,
+    );
+    (linearizationService as any).gellishBaseService = gellishBaseService;
 
-      uidService = new UIDService(graphService);
-      await uidService.onModuleInit();
+    uidService = new UIDService(graphService);
+    await uidService.onModuleInit();
 
-      // Only lateral (1726) + minted-entity facts on throwaway fixtures — stub
-      // validation (as #854/#869/#870/#871/#872) rather than wiring the
-      // FactService↔Validation cycle.
-      const conceptStub = { deleteEntity: jest.fn() } as any;
-      factService = new FactService(
-        graphService,
-        gellishBaseService,
-        cacheService,
-        conceptStub,
-        uidService,
-        { canPlayRoleP: jest.fn().mockResolvedValue(true) } as any,
-        { executeQuery: jest.fn() } as any,
-      );
+    // Only lateral (1726) + minted-entity facts on throwaway fixtures — stub
+    // validation (as #854/#869/#870/#871/#872) rather than wiring the
+    // FactService↔Validation cycle.
+    const conceptStub = { deleteEntity: jest.fn() } as any;
+    factService = new FactService(
+      graphService,
+      gellishBaseService,
+      cacheService,
+      conceptStub,
+      uidService,
+      { canPlayRoleP: jest.fn().mockResolvedValue(true) } as any,
+      { executeQuery: jest.fn() } as any,
+    );
 
-      const conceptService = new ConceptService(
-        graphService,
-        cacheService,
-        gellishBaseService,
-      );
-      typeDetector = new TypeDetectorService(graphService, cacheService);
-      const converter = new GellishToSQLConverter({} as any);
-      const processor = new QueryResultProcessor();
-      const queryService = new QueryService(
-        graphService,
-        gellishBaseService,
-        converter,
-        processor,
-      );
-      const interpreter = new MethodInterpreterService(queryService);
-      registry = new MethodRegistry(graphService);
+    const conceptService = new ConceptService(
+      graphService,
+      cacheService,
+      gellishBaseService,
+    );
+    typeDetector = new TypeDetectorService(graphService, cacheService);
+    const converter = new GellishToSQLConverter({} as any);
+    const processor = new QueryResultProcessor();
+    const queryService = new QueryService(
+      graphService,
+      gellishBaseService,
+      converter,
+      processor,
+    );
+    const interpreter = new MethodInterpreterService(queryService);
+    registry = new MethodRegistry(graphService);
 
-      const defKindUid = await registry.resolveMethodDefKindUid();
-      if (!defKindUid) {
-        console.warn('Skipping E2E: Relica method definition kind not found');
-        return;
-      }
-
-      // Passthrough resolution — invoke() returns the raw MethodResult
-      // ({ createdFacts, returnMap }), which we assert against the DB.
-      const passthroughResolution = {
-        resolve: async (raw: any): Promise<ResolvedResult> => ({
-          type: 'passthrough',
-          raw,
-        }),
-      };
-
-      runtime = new MethodRuntimeService(
-        registry,
-        interpreter,
-        factService,
-        gellishBaseService,
-        cacheService,
-        conceptService as any,
-        graphService,
-        passthroughResolution as any,
-        typeDetector,
-      );
-
-      authorService = new MethodAuthorService(
-        registry,
-        factService,
-        uidService,
-        graphService,
-      );
-
-      // ----- Author addQualification (idempotent), static (1727) on 790229 -----
-      if (!(await registry.lookup(ASPECT_ROOT_UID, 'addQualification'))) {
-        await authorService.defineMethod(
-          'addQualification',
-          ASPECT_ROOT_UID,
-          NAME_PARAM as any,
-          ADD_QUALIFICATION_DSL,
-          undefined,
-          "Add a qualitative value to this aspect kind's vocabulary: mint (or " +
-            'reuse) a qualification entity named `name` and wire it `Q > 1726 > ' +
-            'self` (qualifier-first). Idempotent — a repeat call with the same ' +
-            'name is a no-op (findOrNew intern + not_exists guard).',
-          true, // static → 1727 (the kind itself has this method)
+    for (const { kindUid, name } of REQUIRED_METHODS) {
+      if (!(await registry.lookup(kindUid, name))) {
+        throw new Error(
+          `Content check: method '${name}' is not defined on ${kindUid} in the dev snapshot`,
         );
       }
-
-      // ----- Fixture graph (FactService maintains the lineage caches) -----
-      aspectAName = uniqueName('aspectA');
-      aspectA = await createKind(ASPECT_ROOT_UID, 'aspect', aspectAName);
-      poPName = uniqueName('poP');
-      poP = await createKind(PHYSICAL_OBJECT_UID, 'physical object', poPName);
-
-      servicesReady = true;
-    } catch (err) {
-      console.warn(
-        'Skipping E2E: service construction failed.',
-        (err as Error).message,
-      );
     }
+
+    // Passthrough resolution — invoke() returns the raw MethodResult
+    // ({ createdFacts, returnMap }), which we assert against the DB.
+    const passthroughResolution = {
+      resolve: async (raw: any): Promise<ResolvedResult> => ({
+        type: 'passthrough',
+        raw,
+      }),
+    };
+
+    runtime = new MethodRuntimeService(
+      registry,
+      interpreter,
+      factService,
+      gellishBaseService,
+      cacheService,
+      conceptService as any,
+      graphService,
+      passthroughResolution as any,
+      typeDetector,
+    );
+
+    // ----- Fixture graph (FactService maintains the lineage caches) -----
+    aspectAName = uniqueName('aspectA');
+    aspectA = await createKind(ASPECT_ROOT_UID, 'aspect', aspectAName);
+    poPName = uniqueName('poP');
+    poP = await createKind(PHYSICAL_OBJECT_UID, 'physical object', poPName);
   }, 30000);
 
   // No data cleanup: the spec runs on its own clone, dropped after the file.
@@ -322,7 +256,6 @@ describe('addQualification — E2E (#873)', () => {
   // ---- create a qualification (aspect kind, 790229) ----
 
   it('addQualification mints a Q and writes Q > 1726 > aspectKind (qualifier-first)', async () => {
-    if (!servicesReady) return;
     const name = uniqueName('teal');
     const result = await invoke(aspectA, 'addQualification', { name });
 
@@ -341,7 +274,6 @@ describe('addQualification — E2E (#873)', () => {
   // ---- idempotency: same name is a no-op, same Q returned ----
 
   it('addQualification is idempotent — repeat name writes 0 facts and returns the same Q', async () => {
-    if (!servicesReady) return;
     const name = uniqueName('crimson');
     const first = await invoke(aspectA, 'addQualification', { name });
     expect(first.createdFacts).toHaveLength(1);
@@ -364,7 +296,6 @@ describe('addQualification — E2E (#873)', () => {
   // ---- a distinct name mints a distinct qualification ----
 
   it('a distinct name mints a distinct qualification entity + fact', async () => {
-    if (!servicesReady) return;
     const name = uniqueName('amber');
     const result = await invoke(aspectA, 'addQualification', { name });
     expect(result.createdFacts).toHaveLength(1);
@@ -376,7 +307,6 @@ describe('addQualification — E2E (#873)', () => {
   // ---- negative: aspect-exclusive mount (not on a physical object) ----
 
   it('addQualification does NOT dispatch on a non-aspect kind (aspect-only mount)', async () => {
-    if (!servicesReady) return;
     await expect(
       invoke(poP, 'addQualification', { name: uniqueName('nope') }),
     ).rejects.toThrow(/No method "addQualification"/);
@@ -385,7 +315,6 @@ describe('addQualification — E2E (#873)', () => {
   // ---- read-back: the aspect kind's vocabulary contains the added values ----
 
   it("the added values appear in the aspect kind's 1726 vocabulary", async () => {
-    if (!servicesReady) return;
     const v1 = uniqueName('readback-viridian');
     const v2 = uniqueName('readback-cerulean');
     const r1 = await invoke(aspectA, 'addQualification', { name: v1 });

@@ -2793,6 +2793,73 @@ return $results
       expect(results).toContain(300);
     });
 
+    it('should return both halves of a destructured query binding (#938)', async () => {
+      // Destructured halves live in `collections`, not queryResults: the
+      // fact-uid half returns fact refs (graph currency), the entity half UIDs.
+      const definition = `
+let $entity = $entityUid.$entityName
+let [$factUids, $targets] = query: $entity > 1487 > *
+return $factUids, $targets
+`.trim();
+
+      mockCtx.params = { entityUid: 100, entityName: 'Entity A' };
+      mockQueryExecute.mockResolvedValueOnce(
+        gelResult([
+          {
+            fact_uid: 8101,
+            lh_object_uid: 100,
+            lh_object_name: 'Entity A',
+            rh_object_uid: 200,
+            rh_object_name: 'Entity B',
+          },
+          {
+            fact_uid: 8102,
+            lh_object_uid: 100,
+            lh_object_name: 'Entity A',
+            rh_object_uid: 300,
+            rh_object_name: 'Entity C',
+          },
+        ]),
+      );
+
+      const result = await interpreter.execute(definition, mockCtx);
+      expect(result.returnMap).toEqual({
+        factUids: [8101, 8102],
+        targets: [200, 300],
+      });
+    });
+
+    it('cannot use a first() result as a query LH: queries resolve before first() (#883)', async () => {
+      // Bindings resolve in three passes: scalar refs, then query: bindings,
+      // then first()/last(). A query whose LH is a first() result runs while
+      // that ref is still unbound. Fan out over the query array instead, and
+      // keep first() for guards, fact steps and invokes.
+      const definition = `
+let $entity = $entityUid.$entityName
+let $periods = query: $entity > 4872 > *
+let $period = first($periods)
+let $ends = query: $period > 1281 > *
+return $ends
+`.trim();
+
+      mockCtx.params = { entityUid: 100, entityName: 'Entity A' };
+      mockQueryExecute.mockResolvedValueOnce(
+        gelResult([
+          {
+            fact_uid: 8201,
+            lh_object_uid: 100,
+            lh_object_name: 'Entity A',
+            rh_object_uid: 400,
+            rh_object_name: 'Period',
+          },
+        ]),
+      );
+
+      await expect(interpreter.execute(definition, mockCtx)).rejects.toThrow(
+        /Expected numeric UID for query pattern ref \$period, got undefined/,
+      );
+    });
+
     it('should return empty returnMap from empty query results', async () => {
       const definition = `
 let $entity = $entityUid.$entityName

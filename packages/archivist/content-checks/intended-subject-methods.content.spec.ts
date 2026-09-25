@@ -1,37 +1,35 @@
 import { Pool } from 'pg';
 import Redis from 'ioredis';
 import { ConfigService } from '@nestjs/config';
-import { MethodRegistry } from '../../method-registry';
-import { MethodRuntimeService } from '../../method-runtime.service';
-import { MethodInterpreterService } from '../../dsl/method-interpreter.service';
-import { MethodAuthorService } from '../../method-author.service';
-import { QueryService } from '../../../query/query.service';
-import { GellishToSQLConverter } from '../../../query/GellishToSQLConverter';
-import { QueryResultProcessor } from '../../../query/query-result-processor.service';
-import { GraphServicePg } from '../../../graph/graph.service.pg';
-import { FactService } from '../../../fact/fact.service';
-import { CacheService } from '../../../cache/cache.service';
-import { GellishBaseService } from '../../../gellish-base/gellish-base.service';
-import { LinearizationService } from '../../../linearization/linearization.service';
-import { UIDService } from '../../../uid/uid.service';
-import { ConceptService } from '../../../concept/concept.service';
-import { TypeDetectorService } from '../../resolution/type-detector';
-import { ResolvedResult } from '../../resolution/resolution.types';
-import type { ParamDef, MethodReturnEntry } from '@relica/websocket-contracts';
+import { MethodRegistry } from '../src/method-runtime/method-registry';
+import { MethodRuntimeService } from '../src/method-runtime/method-runtime.service';
+import { MethodInterpreterService } from '../src/method-runtime/dsl/method-interpreter.service';
+import { QueryService } from '../src/query/query.service';
+import { GellishToSQLConverter } from '../src/query/GellishToSQLConverter';
+import { QueryResultProcessor } from '../src/query/query-result-processor.service';
+import { GraphServicePg } from '../src/graph/graph.service.pg';
+import { FactService } from '../src/fact/fact.service';
+import { CacheService } from '../src/cache/cache.service';
+import { GellishBaseService } from '../src/gellish-base/gellish-base.service';
+import { LinearizationService } from '../src/linearization/linearization.service';
+import { UIDService } from '../src/uid/uid.service';
+import { ConceptService } from '../src/concept/concept.service';
+import { TypeDetectorService } from '../src/method-runtime/resolution/type-detector';
+import { ResolvedResult } from '../src/method-runtime/resolution/resolution.types';
 import {
   e2ePool,
   e2eRedis,
   insertFacts,
   mintIndividual,
-} from '../../../../test/e2e/harness';
+} from '../test/e2e/harness';
 
 /**
- * Intended-subject methods — E2E (#1016)
+ * Intended-subject methods — content check (#1016)
  *
  * A goal is a STATE individual bearing an intention, created deliberately
  * WITHOUT 5448 "being in state" occupancy — the subject is not in the desired
- * state yet. This suite (1) mints the relation kind that links a goal to its
- * concerned subject and (2) authors the writer/reader pair on 790123 state.
+ * state yet. This check covers (1) the relation kind that links a goal to its
+ * concerned subject and (2) the writer/reader pair on 790123 state.
  *
  *   `intended being in state` ⊂ 4658 "binary relation between individual
  *   things" — a SIBLING of 5448, NOT a subtype, so every 5448 cone read
@@ -50,25 +48,18 @@ import {
  *     5448 itself, so a bare (cone) read at any 4658-family relation would
  *     sweep siblings; `=` everywhere, reader AND dup-guard.
  *
- * The relation UID is runtime-minted (lookup-first, `defineRelationKind` #851
- * on a miss), so the DSL is built by a function of the resolved UID; re-runs
- * resolve the same UID and `ensureMethod`'s DSL comparison stays stable.
+ * The relation kind's UID is a dev allocation, so it is resolved by name +
+ * parent (1146 → 4658); the check fails if it is missing.
  *
- * The mint and both method definitions are authored in beforeAll and are
- * intentionally LEFT IN THE DB: running this suite IS the deploy/reconcile
- * path (#1015/#859 precedent).
- *
- * Runs on a per-file clone of the E2E template (`yarn test:e2e`, #1048).
- *
- * Since #1048 this spec runs on a throwaway clone of the database: the
- * definitions it upserts are tested here but no longer reach the dev graph
- * by running it. Deploying them is #1056.
+ * Content check (#1056): checks these methods as stored on dev, on a
+ * throwaway clone of the dev snapshot (`yarn workspace @relica/archivist
+ * content:check`). It installs nothing, and fails if a method is missing. A
+ * failure is a finding about dev content.
  */
 
 const STATE_KIND_UID = 790123; // mount kind (state) — occurrence ⊂ state
 const ACTIVITY_KIND_UID = 193437; // occurrence-lineage fixture kind
 const PHYSICAL_OBJECT_UID = 730044; // subject fixture kind
-const RELATION_ROOT_UID = 2850; // defineRelationKind's 1727 mount
 
 const BINARY_INDIVIDUAL_REL = 4658; // binary relation between individual things
 const BEING_IN_STATE_REL = 5448; // actual occupancy — the sibling to stay clear of
@@ -80,64 +71,17 @@ const INTENDED_REL_NAME = 'intended being in state';
 const INTENDED_REL_DEFINITION =
   'indicates that the relator is intended (but not asserted) to be in a state; the state is the objective to be achieved or avoided.';
 
-const buildMethodSpecs = (
-  intendedRel: number,
-): Array<{
-  name: string;
-  params: ParamDef[];
-  returns: MethodReturnEntry[];
-  description: string;
-  dsl: string;
-}> => [
-  {
-    name: 'setIntendedSubject',
-    params: [
-      {
-        name: 'subjectUid',
-        type: 'uid',
-        required: true,
-        description:
-          'The individual this goal state is about (the intended adopter of the state)',
-      },
-    ],
-    returns: [
-      {
-        key: 'subject',
-        description: 'The subject entity linked to this goal state',
-      },
-    ],
-    description: `Link this goal state to its concerned subject: writes \`subject > ${intendedRel} > self\` (adopter-first, matching 5448 storage) under \`intended being in state\` — a SIBLING of 5448 under 4658, so no 5448 occupancy is asserted and current-state reads stay clean. Duplicate-safe: the exact triple is checked with =${intendedRel} (never the 4658 cone) and re-linking the same subject is a no-op. Accumulates: a goal may carry several subjects.`,
-    dsl: [
-      'let $selfRef = $entityUid.$entityName',
-      'let $subjectRef = $subjectUid.$subjectName',
-      `let $existing = query: $subjectRef > =${intendedRel} > $selfRef`,
-      'if: $existing not_exists',
-      `  let $f = $subjectRef > ${intendedRel} > $selfRef`,
-      'return:',
-      '  subject: $subjectRef',
-    ].join('\n'),
-  },
-  {
-    name: 'getIntendedSubject',
-    params: [],
-    returns: [
-      {
-        key: 'subjects',
-        description:
-          'Subject entity UIDs linked to this goal state via =intended-being-in-state (exact; 0/1/N)',
-      },
-    ],
-    description: `Read the subjects this goal state is about: \`* > =${intendedRel} > self\`, EXACT-matched — the 4658 cone (15+ siblings incl. 5448 "being in state") is never swept, so actual occupancies are never reported as intentions.`,
-    dsl: [
-      'let $selfRef = $entityUid.$entityName',
-      `let $subjects = query: * > =${intendedRel} > $selfRef`,
-      'return:',
-      '  subjects: $subjects',
-    ].join('\n'),
-  },
+/**
+ * Methods that must exist on dev: the writer/reader pair on 790123, plus the
+ * state-side reader used for the non-interference check.
+ */
+const REQUIRED_METHODS: Array<{ kindUid: number; name: string }> = [
+  { kindUid: STATE_KIND_UID, name: 'setIntendedSubject' },
+  { kindUid: STATE_KIND_UID, name: 'getIntendedSubject' },
+  { kindUid: PHYSICAL_OBJECT_UID, name: 'getCurrentStates' },
 ];
 
-describe('Intended-subject methods — E2E (#1016)', () => {
+describe('Intended-subject methods — content check (#1016)', () => {
   let pgPool: Pool;
   let redis: Redis;
   let graphService: GraphServicePg;
@@ -147,12 +91,10 @@ describe('Intended-subject methods — E2E (#1016)', () => {
   let uidService: UIDService;
   let registry: MethodRegistry;
   let runtime: MethodRuntimeService;
-  let authorService: MethodAuthorService;
-  let servicesReady = false;
 
   let collectionUid: number;
   let mintCollectionUid: number; // where the relation kind lands (vocabulary home)
-  let intendedRel: number; // runtime-resolved (lookup-first mint)
+  let intendedRel: number; // resolved by name + parent
 
   // Fixture individuals
   let goalUid: number; // state-classified goal (direct 790123), NO 5448 occupancy
@@ -213,9 +155,9 @@ describe('Intended-subject methods — E2E (#1016)', () => {
 
   /**
    * The harness's `collectionUid` is an arbitrary pick (#943 lore) — fine for
-   * fixtures, wrong for a deliverable kind. Minted vocabulary lives in the
-   * operator's facts collection (#1010 precedent); its UID is seed-allocated,
-   * so resolve by name (both apostrophe spellings are live).
+   * fixtures, wrong for vocabulary. Minted vocabulary lives in the operator's
+   * facts collection (#1010 precedent); its UID is seed-allocated, so resolve
+   * by name (both apostrophe spellings are live).
    */
   const resolveMintCollection = async (): Promise<number> => {
     const res = await pgPool.query(
@@ -226,66 +168,18 @@ describe('Intended-subject methods — E2E (#1016)', () => {
     return res.rows.length ? Number(res.rows[0].collection_uid) : collectionUid;
   };
 
-  /**
-   * Lookup-first mint of the relation kind. The mint IS a deliverable.
-   * defineRelationKind does not dedupe (#851), hence the lookup.
-   */
-  const ensureIntendedRel = async (): Promise<number> => {
-    const rows = await queryFacts(
-      'rel_type_uid = 1146 AND lh_object_name = $1 AND rh_object_uid = $2',
+  /** The relation kind, looked up by name + parent (1146 → 4658). */
+  const resolveIntendedRel = async (): Promise<number> => {
+    const res = await pgPool.query(
+      'SELECT lh_object_uid FROM facts WHERE rel_type_uid = 1146 AND lh_object_name = $1 AND rh_object_uid = $2 LIMIT 1',
       [INTENDED_REL_NAME, BINARY_INDIVIDUAL_REL],
     );
-    if (rows.length > 0) return Number(rows[0].lh_object_uid);
-
-    const result: ResolvedResult = await runtime.invoke(
-      RELATION_ROOT_UID,
-      'defineRelationKind',
-      {
-        name: INTENDED_REL_NAME,
-        supertypeUid: BINARY_INDIVIDUAL_REL,
-        role1Uid: ADOPTER_OF_STATE_ROLE,
-        role2Uid: OBJECTIVE_ROLE,
-        definition: INTENDED_REL_DEFINITION,
-      },
-      [collectionUid, mintCollectionUid],
-      null,
-      mintCollectionUid,
-    );
-    const raw = unwrap(result);
-    const newKind = Number(raw?.returnMap?.newKind);
-    if (!(newKind > 0)) {
+    if (res.rows.length === 0) {
       throw new Error(
-        `defineRelationKind returned no newKind: ${JSON.stringify(raw?.returnMap)}`,
+        `Content check: relation kind '${INTENDED_REL_NAME}' ⊂ ${BINARY_INDIVIDUAL_REL} is not defined in the dev snapshot`,
       );
     }
-    return newKind;
-  };
-
-  /** Author-or-update on 790123 (update-if-different, #859 envelope pattern). */
-  const ensureMethod = async (
-    spec: ReturnType<typeof buildMethodSpecs>[number],
-  ): Promise<void> => {
-    const existing = await registry.lookup(STATE_KIND_UID, spec.name);
-    if (existing) {
-      if (existing.definition !== spec.dsl && existing.entityUid) {
-        await authorService.updateDefinition(existing.entityUid, {
-          dsl: spec.dsl,
-          params: spec.params,
-          returns: spec.returns,
-          description: spec.description,
-        });
-      }
-      return;
-    }
-    await authorService.defineMethod(
-      spec.name,
-      STATE_KIND_UID,
-      spec.params,
-      spec.dsl,
-      spec.returns,
-      spec.description,
-      false, // instance-dispatched (2069-wired)
-    );
+    return Number(res.rows[0].lh_object_uid);
   };
 
   const invokeOn = async (
@@ -315,159 +209,124 @@ describe('Intended-subject methods — E2E (#1016)', () => {
     pgPool = e2ePool();
     redis = e2eRedis({ lazyConnect: true });
 
-    try {
-      await pgPool.query('SELECT 1');
-    } catch (err) {
-      console.warn(
-        'Skipping E2E: PostgreSQL unavailable.',
-        (err as Error).message,
-      );
-      return;
-    }
-    try {
-      await redis.connect();
-      await redis.ping();
-    } catch (err) {
-      console.warn('Skipping E2E: Redis unavailable.', (err as Error).message);
-      return;
-    }
+    await pgPool.query('SELECT 1');
+    await redis.connect();
+    await redis.ping();
 
     const collRows = await pgPool.query(
       `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid IS NOT NULL AND collection_uid > 0 LIMIT 1`,
     );
     if (collRows.rows.length === 0) {
-      console.warn('Skipping E2E: no collection found.');
-      return;
+      throw new Error('Content check: no collection found in the dev snapshot');
     }
     collectionUid = Number(collRows.rows[0].collection_uid);
 
-    try {
-      const configService = new ConfigService();
-      graphService = new GraphServicePg(configService);
-      await graphService.execQuery('SELECT 1');
+    const configService = new ConfigService();
+    graphService = new GraphServicePg(configService);
+    await graphService.execQuery('SELECT 1');
 
-      const linearizationService = new LinearizationService(
-        graphService,
-        null as any,
+    const linearizationService = new LinearizationService(
+      graphService,
+      null as any,
+    );
+    cacheService = new CacheService(redis, linearizationService);
+    gellishBaseService = new GellishBaseService(graphService, cacheService);
+    (linearizationService as any).gellishBaseService = gellishBaseService;
+
+    uidService = new UIDService(graphService);
+    await uidService.onModuleInit();
+
+    factService = new FactService(
+      graphService,
+      gellishBaseService,
+      cacheService,
+      { deleteEntity: jest.fn() } as any,
+      uidService,
+      { canPlayRoleP: jest.fn().mockResolvedValue(true) } as any,
+      { executeQuery: jest.fn() } as any,
+    );
+
+    const conceptService = new ConceptService(
+      graphService,
+      cacheService,
+      gellishBaseService,
+    );
+    const typeDetector = new TypeDetectorService(graphService, cacheService);
+    const converter = new GellishToSQLConverter({} as any);
+    const processor = new QueryResultProcessor();
+    const queryService = new QueryService(
+      graphService,
+      gellishBaseService,
+      converter,
+      processor,
+    );
+    const interpreter = new MethodInterpreterService(queryService);
+    registry = new MethodRegistry(graphService);
+
+    const defKindUid = await registry.resolveMethodDefKindUid();
+    if (!defKindUid) {
+      throw new Error(
+        'Content check: Relica method definition kind not found in the dev snapshot',
       );
-      cacheService = new CacheService(redis, linearizationService);
-      gellishBaseService = new GellishBaseService(graphService, cacheService);
-      (linearizationService as any).gellishBaseService = gellishBaseService;
-
-      uidService = new UIDService(graphService);
-      await uidService.onModuleInit();
-
-      factService = new FactService(
-        graphService,
-        gellishBaseService,
-        cacheService,
-        { deleteEntity: jest.fn() } as any,
-        uidService,
-        { canPlayRoleP: jest.fn().mockResolvedValue(true) } as any,
-        { executeQuery: jest.fn() } as any,
-      );
-
-      const conceptService = new ConceptService(
-        graphService,
-        cacheService,
-        gellishBaseService,
-      );
-      const typeDetector = new TypeDetectorService(graphService, cacheService);
-      const converter = new GellishToSQLConverter({} as any);
-      const processor = new QueryResultProcessor();
-      const queryService = new QueryService(
-        graphService,
-        gellishBaseService,
-        converter,
-        processor,
-      );
-      const interpreter = new MethodInterpreterService(queryService);
-      registry = new MethodRegistry(graphService);
-
-      const defKindUid = await registry.resolveMethodDefKindUid();
-      if (!defKindUid) {
-        console.warn('Skipping E2E: Relica method definition kind not found');
-        return;
-      }
-
-      const passthroughResolution = {
-        resolve: async (raw: any): Promise<ResolvedResult> => ({
-          type: 'passthrough',
-          raw,
-        }),
-      };
-
-      runtime = new MethodRuntimeService(
-        registry,
-        interpreter,
-        factService,
-        gellishBaseService,
-        cacheService,
-        conceptService as any,
-        graphService,
-        passthroughResolution as any,
-        typeDetector,
-      );
-
-      authorService = new MethodAuthorService(
-        registry,
-        factService,
-        uidService,
-        graphService,
-      );
-
-      // The mint primitive and the state-side reader used for non-interference
-      const primitiveLookups = await Promise.all([
-        registry.lookup(RELATION_ROOT_UID, 'defineRelationKind'),
-        registry.lookup(PHYSICAL_OBJECT_UID, 'getCurrentStates'),
-      ]);
-      if (primitiveLookups.some((d) => !d)) {
-        console.warn(
-          'Skipping E2E: defineRelationKind / getCurrentStates not found in graph.',
-        );
-        return;
-      }
-
-      // Deliverable 1: the relation kind (lookup-first, left in DB)
-      mintCollectionUid = await resolveMintCollection();
-      intendedRel = await ensureIntendedRel();
-
-      // Deliverable 2: the two methods on 790123 (idempotent, left in DB)
-      for (const spec of buildMethodSpecs(intendedRel)) {
-        await ensureMethod(spec);
-      }
-
-      // Fixtures
-      goalUid = await createIndividual(
-        STATE_KIND_UID,
-        'state',
-        uniqueName('RoofFixedGoal'),
-      );
-      occGoalUid = await createIndividual(
-        ACTIVITY_KIND_UID,
-        'activity',
-        uniqueName('OccGoal'),
-      );
-      subjectUid = await createIndividual(
-        PHYSICAL_OBJECT_UID,
-        'physical object',
-        uniqueName('Roof'),
-      );
-      subject2Uid = await createIndividual(
-        PHYSICAL_OBJECT_UID,
-        'physical object',
-        uniqueName('Gutter'),
-      );
-      actualStateUid = await createIndividual(
-        STATE_KIND_UID,
-        'state',
-        uniqueName('GutterCloggedState'),
-      );
-
-      servicesReady = true;
-    } catch (err) {
-      console.warn('Skipping E2E: setup failed.', (err as Error).message);
     }
+
+    const passthroughResolution = {
+      resolve: async (raw: any): Promise<ResolvedResult> => ({
+        type: 'passthrough',
+        raw,
+      }),
+    };
+
+    runtime = new MethodRuntimeService(
+      registry,
+      interpreter,
+      factService,
+      gellishBaseService,
+      cacheService,
+      conceptService as any,
+      graphService,
+      passthroughResolution as any,
+      typeDetector,
+    );
+
+    for (const { kindUid, name } of REQUIRED_METHODS) {
+      if (!(await registry.lookup(kindUid, name))) {
+        throw new Error(
+          `Content check: method '${name}' is not defined on ${kindUid} in the dev snapshot`,
+        );
+      }
+    }
+
+    // The relation kind and the collection it should live in
+    mintCollectionUid = await resolveMintCollection();
+    intendedRel = await resolveIntendedRel();
+
+    // Fixtures
+    goalUid = await createIndividual(
+      STATE_KIND_UID,
+      'state',
+      uniqueName('RoofFixedGoal'),
+    );
+    occGoalUid = await createIndividual(
+      ACTIVITY_KIND_UID,
+      'activity',
+      uniqueName('OccGoal'),
+    );
+    subjectUid = await createIndividual(
+      PHYSICAL_OBJECT_UID,
+      'physical object',
+      uniqueName('Roof'),
+    );
+    subject2Uid = await createIndividual(
+      PHYSICAL_OBJECT_UID,
+      'physical object',
+      uniqueName('Gutter'),
+    );
+    actualStateUid = await createIndividual(
+      STATE_KIND_UID,
+      'state',
+      uniqueName('GutterCloggedState'),
+    );
   }, 120000);
 
   // No data cleanup: the spec runs on its own clone, dropped after the file.
@@ -483,25 +342,18 @@ describe('Intended-subject methods — E2E (#1016)', () => {
     if (redis) redis.disconnect();
   });
 
-  const itIfReady = (name: string, fn: () => Promise<void>, timeout?: number) =>
-    it(
-      name,
-      async () => {
-        if (!servicesReady) {
-          console.warn(`skipped (services not ready): ${name}`);
-          return;
-        }
-        await fn();
-      },
-      timeout ?? 30000,
-    );
+  const itWithTimeout = (
+    name: string,
+    fn: () => Promise<void>,
+    timeout?: number,
+  ) => it(name, fn, timeout ?? 30000);
 
   // ==================================================================
-  // Relation kind — mint correctness
+  // Relation kind — definition correctness
   // ==================================================================
 
-  itIfReady(
-    'mints `intended being in state` ⊂ 4658 with 4731→5450 / 4733→5114 and the definition on the 1146 fact',
+  itWithTimeout(
+    'defines `intended being in state` ⊂ 4658 with 4731→5450 / 4733→5114 and the definition on the 1146 fact',
     async () => {
       expect(intendedRel).toBeGreaterThan(0);
 
@@ -544,11 +396,9 @@ describe('Intended-subject methods — E2E (#1016)', () => {
     },
   );
 
-  itIfReady(
-    'mint is idempotent: re-running the lookup-first mint resolves the same UID and creates nothing',
+  itWithTimeout(
+    'defines `intended being in state` ⊂ 4658 exactly once',
     async () => {
-      const again = await ensureIntendedRel();
-      expect(again).toBe(intendedRel);
       const rows = await queryFacts(
         'rel_type_uid = 1146 AND lh_object_name = $1 AND rh_object_uid = $2',
         [INTENDED_REL_NAME, BINARY_INDIVIDUAL_REL],
@@ -558,37 +408,25 @@ describe('Intended-subject methods — E2E (#1016)', () => {
   );
 
   // ==================================================================
-  // Authoring / registry
+  // Registry
   // ==================================================================
 
-  itIfReady('authors both methods on 790123, exactly once each', async () => {
-    for (const spec of buildMethodSpecs(intendedRel)) {
-      const def = await registry.lookup(STATE_KIND_UID, spec.name);
-      expect(def).toBeTruthy();
-      expect(def!.definition).toBe(spec.dsl);
-      const rows = await queryFacts(
-        `rel_type_uid = 1225 AND lh_object_name = $1 AND rh_object_name = 'Relica method definition'`,
-        [spec.name],
-      );
-      expect(rows.length).toBe(1);
-      const wiring = await queryFacts(
-        'rel_type_uid = 2069 AND lh_object_uid = $1 AND rh_object_name = $2',
-        [STATE_KIND_UID, spec.name],
-      );
-      expect(wiring.length).toBe(1);
-    }
-  });
-
-  itIfReady(
-    'ensureMethod is idempotent (re-run authors nothing new)',
+  itWithTimeout(
+    'defines both methods on 790123, exactly once each',
     async () => {
-      for (const spec of buildMethodSpecs(intendedRel)) {
-        await ensureMethod(spec);
+      for (const name of ['setIntendedSubject', 'getIntendedSubject']) {
+        const def = await registry.lookup(STATE_KIND_UID, name);
+        expect(def).toBeTruthy();
         const rows = await queryFacts(
           `rel_type_uid = 1225 AND lh_object_name = $1 AND rh_object_name = 'Relica method definition'`,
-          [spec.name],
+          [name],
         );
         expect(rows.length).toBe(1);
+        const wiring = await queryFacts(
+          'rel_type_uid = 2069 AND lh_object_uid = $1 AND rh_object_name = $2',
+          [STATE_KIND_UID, name],
+        );
+        expect(wiring.length).toBe(1);
       }
     },
   );
@@ -597,7 +435,7 @@ describe('Intended-subject methods — E2E (#1016)', () => {
   // getIntendedSubject — empty before any set
   // ==================================================================
 
-  itIfReady(
+  itWithTimeout(
     'getIntendedSubject is empty before any subject is set',
     async () => {
       expect(await subjectsOf(goalUid)).toEqual([]);
@@ -608,7 +446,7 @@ describe('Intended-subject methods — E2E (#1016)', () => {
   // setIntendedSubject — write adopter-first, no 5448, round-trip
   // ==================================================================
 
-  itIfReady(
+  itWithTimeout(
     'setIntendedSubject writes `subject > rel > goal` (adopter-first), asserts NO 5448 occupancy, returns the subject',
     async () => {
       const r = await invokeOn(goalUid, 'setIntendedSubject', {
@@ -642,7 +480,7 @@ describe('Intended-subject methods — E2E (#1016)', () => {
     60000,
   );
 
-  itIfReady(
+  itWithTimeout(
     'setIntendedSubject is duplicate-safe: re-linking the same subject is a no-op',
     async () => {
       const r = await invokeOn(goalUid, 'setIntendedSubject', {
@@ -657,7 +495,7 @@ describe('Intended-subject methods — E2E (#1016)', () => {
     },
   );
 
-  itIfReady(
+  itWithTimeout(
     'setIntendedSubject accumulates: a second subject adds a second fact and the reader returns both',
     async () => {
       const r = await invokeOn(goalUid, 'setIntendedSubject', {
@@ -680,7 +518,7 @@ describe('Intended-subject methods — E2E (#1016)', () => {
   // Non-interference — intended (new rel) ⊥ actual (5448) siblings
   // ==================================================================
 
-  itIfReady(
+  itWithTimeout(
     'intended-subject and actual-occupancy facts coexist without cross-talk (sibling ⊥ 5448)',
     async () => {
       // subject2 ACTUALLY occupies a different state, and — to make the sweep
@@ -737,7 +575,7 @@ describe('Intended-subject methods — E2E (#1016)', () => {
   // Dual-kind dispatch — single 790123 wiring serves both lineages
   // ==================================================================
 
-  itIfReady(
+  itWithTimeout(
     'single 790123 wiring dispatches on an occurrence-classified individual too',
     async () => {
       expect(await subjectsOf(occGoalUid)).toEqual([]);
