@@ -756,11 +756,12 @@ const entityCollectionActions: ActionDef[] = [
     topic: "entity:collection-update",
     service: "Archivist",
     group: "Collections",
-    description: "Update a collection",
-    payloadExample: { uid: 0, updates: { name: "Updated Name" } },
+    description: "Rename / redescribe a collection (your own default, or any visible one if admin; never a system collection)",
+    payloadExample: { uid: 0, name: "Updated Name" },
     payloadFields: [
       { name: "uid", type: "number", required: true, description: "Collection UID" },
-      { name: "updates", type: "object", required: true, description: "Fields to update" },
+      { name: "name", type: "string", required: true, description: "New name" },
+      { name: "description", type: "string", required: false },
     ],
   },
   {

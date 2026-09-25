@@ -31,3 +31,10 @@ export type DeleteScope = z.infer<typeof DeleteScopeSchema>;
  */
 export const DELETE_DENIED_MESSAGE =
   "Delete denied: your privileges do not permit this deletion";
+
+/**
+ * The single message for every collection-update denial (#1072), opaque in
+ * the same way as DELETE_DENIED_MESSAGE. Portal matches on it to answer 403.
+ */
+export const UPDATE_DENIED_MESSAGE =
+  "Update denied: your privileges do not permit this change";

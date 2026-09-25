@@ -18,7 +18,10 @@ import {
 import { GellishBaseService } from '../../gellish-base/gellish-base.service';
 import { EntityRetrievalService } from '../../entity-retrieval/entity-retrieval.service';
 import { SubmissionService } from '../../submission/submission.service';
-import { requireDeleteScope } from '../../fact/delete-access';
+import {
+  requireCallerScope,
+  requireDeleteScope,
+} from '../../fact/delete-access';
 
 @Injectable()
 export class EntityHandlers {
@@ -207,6 +210,8 @@ export class EntityHandlers {
       `🔍 Updating collection ${data.uid} with name: ${data.name}`,
     );
 
+    const scope = requireCallerScope(data);
+
     // Validate the request data
     if (!data.uid || typeof data.uid !== 'number') {
       throw new Error('Collection UID is required and must be a number');
@@ -230,6 +235,7 @@ export class EntityHandlers {
       data.uid,
       data.name.trim(),
       data.description?.trim() || undefined,
+      scope,
     );
 
     if (!result.success) {

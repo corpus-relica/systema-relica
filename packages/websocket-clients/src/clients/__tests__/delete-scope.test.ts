@@ -45,3 +45,36 @@ describe("Archivist delete client", () => {
     ]);
   });
 });
+
+// #1072: collection update forwards the caller's scope, and only the fields
+// Archivist reads.
+describe("Archivist collection update client", () => {
+  const client = Object.create(
+    ArchivistSocketClient.prototype
+  ) as ArchivistSocketClient;
+  const send = jest.fn();
+  const callerScope: DeleteScope = {
+    visibleCollections: [500],
+    writableCollections: [500],
+    isAdmin: false,
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    (client as any).sendRequestMessage = send;
+  });
+
+  it("forwards uid, name, description and the scope", async () => {
+    await client.updateCollection(
+      { uid: 500, name: "n", description: "d", extra: 1 } as any,
+      callerScope
+    );
+
+    expect(send).toHaveBeenCalledWith(EntityActions.COLLECTION_UPDATE, {
+      uid: 500,
+      name: "n",
+      description: "d",
+      callerScope,
+    });
+  });
+});

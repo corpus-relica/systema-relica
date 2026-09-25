@@ -227,6 +227,13 @@ const Collections: React.FC = () => {
     !SYSTEM_COLLECTIONS.includes(Number(collection.uid)) &&
     Number(collection.uid) !== Number(savedDefaultCollectionId);
 
+  // Mirrors Archivist's collection-update rules (#1072), which still decide:
+  // never a system collection; your own default, or any visible one if admin.
+  const canEditCollection = (collection: Collection) =>
+    !SYSTEM_COLLECTIONS.includes(Number(collection.uid)) &&
+    (authStore.isAdmin ||
+      Number(collection.uid) === Number(savedDefaultCollectionId));
+
   const confirmDeleteCollection = (collection: Collection) => {
     setCollectionToDelete(collection);
     setDeleteDialogOpen(true);
@@ -368,14 +375,16 @@ const Collections: React.FC = () => {
                     }
                   />
                   <ListItemSecondaryAction>
-                    <Tooltip title="Edit collection">
-                      <IconButton
-                        edge="end"
-                        onClick={() => handleEditCollection(collection)}
-                      >
-                        <EditIcon />
-                      </IconButton>
-                    </Tooltip>
+                    {canEditCollection(collection) && (
+                      <Tooltip title="Edit collection">
+                        <IconButton
+                          edge="end"
+                          onClick={() => handleEditCollection(collection)}
+                        >
+                          <EditIcon />
+                        </IconButton>
+                      </Tooltip>
+                    )}
                     {canDeleteCollection(collection) && (
                       <Tooltip title="Delete collection">
                         <IconButton

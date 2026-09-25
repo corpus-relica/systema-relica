@@ -1149,5 +1149,90 @@ describe("PortalGateway", () => {
         expect(response.error).toBe(DENIED);
       });
     });
+
+    describe("collection update (#1072)", () => {
+      const UPDATE_DENIED =
+        "Update denied: your privileges do not permit this change";
+      const updateCollection = (
+        client: any,
+        payload: any = { uid: 77, name: "Renamed" },
+      ) =>
+        gateway.handleEntityCollectionUpdate(
+          client,
+          createMessage(payload, "upd-coll", "entity:collection-update"),
+        );
+
+      beforeEach(() => {
+        archivistClient.updateCollection = jest.fn().mockResolvedValue({
+          success: true,
+          collection: { uid: 77, name: "Renamed", updatedFactCount: 2 },
+        });
+      });
+
+      it("rejects unauthenticated sockets and guests without calling Archivist", async () => {
+        const anon = await updateCollection(createClient("socket-upd-anon"));
+        const guestClient = createClient("socket-upd-guest");
+        setConnectedClient(guestClient, {
+          isGuest: true,
+          visibleCollections: [22],
+          defaultCollectionId: null,
+        });
+        const guest = await updateCollection(guestClient);
+
+        expect(anon.error).toContain("Not authenticated");
+        expect(guest.error).toContain(
+          "Guest sessions cannot update collections",
+        );
+        expect(archivistClient.updateCollection).not.toHaveBeenCalled();
+      });
+
+      it("forwards the fields and the session scope, ignoring payload extras", async () => {
+        const client = createClient("socket-upd-user");
+        setConnectedClient(client);
+
+        await updateCollection(client, {
+          uid: 77,
+          name: "Renamed",
+          description: "d",
+          callerScope: {
+            visibleCollections: [999],
+            writableCollections: [999],
+            isAdmin: true,
+          },
+        });
+
+        expect(archivistClient.updateCollection).toHaveBeenCalledWith(
+          { uid: 77, name: "Renamed", description: "d" },
+          {
+            visibleCollections: [11, 22],
+            writableCollections: [11],
+            isAdmin: false,
+          },
+        );
+      });
+
+      it("rejects a payload without a name", async () => {
+        const client = createClient("socket-upd-bad");
+        setConnectedClient(client);
+
+        const response = await updateCollection(client, { uid: 77 });
+
+        expect(response.success).toBe(false);
+        expect(archivistClient.updateCollection).not.toHaveBeenCalled();
+      });
+
+      it("surfaces an Archivist denial as a forbidden error", async () => {
+        const client = createClient("socket-upd-denied");
+        setConnectedClient(client);
+        (archivistClient.updateCollection as jest.Mock).mockRejectedValueOnce(
+          new Error(UPDATE_DENIED),
+        );
+
+        const response = await updateCollection(client);
+
+        expect(response.success).toBe(false);
+        expect(response.error).toBe(UPDATE_DENIED);
+      });
+    });
   });
 });

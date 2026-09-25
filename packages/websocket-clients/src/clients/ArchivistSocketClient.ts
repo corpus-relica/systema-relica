@@ -328,15 +328,19 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     return this.sendRequestMessage(TaxonomyActions.REBUILD_STATUS, {});
   }
 
-  async updateCollection(collectionData: {
-    uid: number;
-    name: string;
-    description?: string;
-  }): Promise<any> {
-    return this.sendRequestMessage(
-      EntityActions.COLLECTION_UPDATE,
-      collectionData
-    );
+  // Renames / redescribes a collection. `callerScope` describes the caller;
+  // Archivist decides (#1072).
+  async updateCollection(
+    collectionData: { uid: number; name: string; description?: string },
+    callerScope: DeleteScope
+  ): Promise<any> {
+    const { uid, name, description } = collectionData;
+    return this.sendRequestMessage(EntityActions.COLLECTION_UPDATE, {
+      uid,
+      name,
+      description,
+      callerScope,
+    });
   }
 
   // Deletes the collection and all its facts. `deleteScope` describes the

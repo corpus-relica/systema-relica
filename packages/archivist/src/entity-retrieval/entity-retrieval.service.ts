@@ -2,6 +2,7 @@ import { Injectable, Logger, Optional } from '@nestjs/common';
 import {
   DELETE_DENIED_MESSAGE,
   DeleteScope,
+  UPDATE_DENIED_MESSAGE,
 } from '@relica/websocket-contracts';
 
 import { CacheService, taxonomyLhUids } from '../cache/cache.service';
@@ -92,10 +93,25 @@ export class EntityRetrievalService {
     }
   }
 
+  /**
+   * Rename / redescribe a collection (#1072). `scope` describes the caller
+   * (Portal builds it from the session); `null` is an internal caller.
+   *
+   * The rules, all checked before any write:
+   * - system collections are refused for everyone;
+   * - a caller may rename their own default collection (its only writable
+   *   collection), an admin any collection they can see: exactly
+   *   `classifyDeleteAccess` on the collection itself. Unlike deleting,
+   *   renaming loses nothing, so a caller's own default is allowed;
+   * - the collection's 1225 can be stored elsewhere or be global, so it is
+   *   checked on its own stored collection too.
+   * Every denial is the one opaque UPDATE_DENIED_MESSAGE.
+   */
   async updateCollection(
     collectionUid: number,
     newName: string,
-    newDescription?: string,
+    newDescription: string | undefined,
+    scope: DeleteScope | null,
   ): Promise<{
     success: boolean;
     collection?: {
@@ -110,11 +126,43 @@ export class EntityRetrievalService {
       `Updating collection ${collectionUid} with name: ${newName}`,
     );
 
+    const SYSTEM_COLLECTIONS = [1049, 970178]; // facts about concepts, collection of facts
+    if (SYSTEM_COLLECTIONS.includes(collectionUid)) {
+      return {
+        success: false,
+        error:
+          'Cannot rename system collections. System collections are protected to maintain data integrity.',
+      };
+    }
+
+    if (classifyDeleteAccess(collectionUid, scope) !== 'allowed') {
+      return { success: false, error: UPDATE_DENIED_MESSAGE };
+    }
+
     // Start transaction for atomic updates
     const client = await this.graphService.getClient();
 
     try {
       await client.query('BEGIN');
+
+      // The collection's own classification, wherever it is stored
+      const classificationRows = (
+        await client.query(
+          `SELECT fact_uid, collection_uid
+           FROM facts
+           WHERE lh_object_uid = $1 AND rel_type_uid = 1225`,
+          [collectionUid],
+        )
+      ).rows;
+
+      if (
+        classificationRows.some(
+          (row) =>
+            classifyDeleteAccess(row.collection_uid, scope) !== 'allowed',
+        )
+      ) {
+        throw new Error(UPDATE_DENIED_MESSAGE);
+      }
 
       // Step 1: Update collection entity (classification fact)
       const updateCollectionQuery = `

@@ -45,6 +45,7 @@ import {
   MethodActions,
   DELETE_DENIED_MESSAGE,
   DeleteScope,
+  UPDATE_DENIED_MESSAGE,
 } from "@relica/websocket-contracts";
 import {
   BaseGateway,
@@ -231,13 +232,14 @@ export class PortalGateway extends BaseGateway {
   }
 
   /**
-   * Delete authority for this socket (#1045): authenticated, not a guest,
-   * scope taken from the session and never from the payload.
+   * The caller's scope for this socket (#1045 deletes, #1072 collection
+   * updates): authenticated, not a guest, taken from the session and never
+   * from the payload. Archivist applies the rules.
    */
-  private requireDeleteScope(client: Socket): DeleteScope {
+  private requireDeleteScope(client: Socket, action = "delete"): DeleteScope {
     const clientData = this.requireAuth(client);
     if (clientData.isGuest) {
-      throw WebSocketErrors.forbidden("Guest sessions cannot delete");
+      throw WebSocketErrors.forbidden(`Guest sessions cannot ${action}`);
     }
     return toDeleteScope({
       visibleCollections: this.requireVisibleCollections(clientData),
@@ -246,13 +248,17 @@ export class PortalGateway extends BaseGateway {
     });
   }
 
-  /** Surface Archivist's opaque delete denial as a forbidden error. */
-  private async forwardDelete<T>(call: () => Promise<T>): Promise<T> {
+  /** Surface Archivist's opaque delete/update denial as a forbidden error. */
+  private async forwardDenial<T>(call: () => Promise<T>): Promise<T> {
     try {
       return await call();
     } catch (error) {
-      if (error instanceof Error && error.message === DELETE_DENIED_MESSAGE) {
-        throw WebSocketErrors.forbidden(DELETE_DENIED_MESSAGE);
+      if (
+        error instanceof Error &&
+        (error.message === DELETE_DENIED_MESSAGE ||
+          error.message === UPDATE_DENIED_MESSAGE)
+      ) {
+        throw WebSocketErrors.forbidden(error.message);
       }
       throw error;
     }
@@ -871,7 +877,7 @@ export class PortalGateway extends BaseGateway {
         const uid = payload.uid;
 
         // Archivist enforces the scope against every fact the delete removes
-        const result = await this.forwardDelete(() =>
+        const result = await this.forwardDenial(() =>
           this.archivistClient.deleteEntity(Number(uid), deleteScope),
         );
 
@@ -909,7 +915,7 @@ export class PortalGateway extends BaseGateway {
         const factUid = payload.uid;
 
         // Archivist enforces the scope against the fact's stored collection
-        const result = await this.forwardDelete(() =>
+        const result = await this.forwardDenial(() =>
           this.archivistClient.deleteFact(Number(factUid), deleteScope),
         );
 
@@ -1584,8 +1590,12 @@ export class PortalGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        this.requireAuth(client);
-        // Validate payload structure
+        // Authenticate before looking at the payload; Archivist decides who
+        // may rename what (#1072)
+        const callerScope = this.requireDeleteScope(
+          client,
+          "update collections",
+        );
         if (!payload.uid || typeof payload.uid !== "number") {
           throw new Error("Collection UID is required and must be a number");
         }
@@ -1600,9 +1610,14 @@ export class PortalGateway extends BaseGateway {
           );
         }
 
-        // Forward to Archivist for collection update
-        const result = await this.archivistClient.updateCollection(payload);
-        return result;
+        // Only the fields Archivist reads; never a client-supplied scope
+        const { uid, name, description } = payload;
+        return this.forwardDenial(() =>
+          this.archivistClient.updateCollection(
+            { uid, name, description },
+            callerScope,
+          ),
+        );
       },
       message,
       client,
@@ -1624,8 +1639,8 @@ export class PortalGateway extends BaseGateway {
         }
 
         // Validate payload structure. Entity names are a global property, so —
-        // unlike fact writes — there is no collection-scope guard here (mirrors
-        // handleEntityCollectionUpdate).
+        // unlike fact writes — there is no collection-scope guard here (open
+        // gap: collection update got its rules in #1072, entity rename not yet).
         if (
           !payload.entity_uid ||
           typeof payload.entity_uid !== "number" ||
@@ -1688,7 +1703,7 @@ export class PortalGateway extends BaseGateway {
 
         // Archivist decides who may delete which collection (#1061); only
         // the uid is taken from the payload
-        return this.forwardDelete(() =>
+        return this.forwardDenial(() =>
           this.archivistClient.deleteCollection(payload.uid, deleteScope),
         );
       },
@@ -2621,7 +2636,7 @@ export class PortalGateway extends BaseGateway {
         this.logger.debug(
           `Portal routing METHOD_REMOVE_DEFINITION to Archivist: ${payload.methodEntityUid}`,
         );
-        return this.forwardDelete(() =>
+        return this.forwardDenial(() =>
           this.archivistClient.removeMethodDefinition(
             payload.methodEntityUid,
             deleteScope,

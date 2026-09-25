@@ -248,10 +248,17 @@ export type EntityCollectionCreateResponse = z.infer<
 // ENTITY COLLECTION UPDATE CONTRACT
 // =====================================================
 
+/**
+ * Rename / redescribe a collection (#1072). `callerScope` describes the
+ * caller (Portal builds it from the session, never from the client) and
+ * Archivist applies the rules: a caller may rename their own default
+ * collection, an admin any collection they can see.
+ */
 export const EntityCollectionUpdateMessageSchema = z.object({
   uid: z.number(),
   name: z.string().min(1),
   description: z.string().optional(),
+  callerScope: DeleteScopeSchema,
 });
 
 export type EntityCollectionUpdateMessage = z.infer<
