@@ -8,6 +8,11 @@
  *   pm2 logs
  *   pm2 monit
  *
+ * Logs: merge_logs keeps each app on one file per stream
+ * (~/.pm2/logs/<app>-out.log, <app>-error.log). Without it PM2 suffixes the
+ * process id, and since every deploy recreates the apps (new ids), each deploy
+ * left a new set of files that pm2-logrotate never touches (#1085).
+ *
  * Prerequisites:
  *   - Databases running (yarn start:databases)
  *   - Services built (yarn build)
@@ -30,6 +35,7 @@ module.exports = {
       instances: 1,
       autorestart: true,
       watch: false,
+      merge_logs: true,
       max_memory_restart: '512M',
       env: {
         NODE_ENV: 'production',
@@ -55,6 +61,7 @@ module.exports = {
       instances: 1,
       autorestart: true,
       watch: false,
+      merge_logs: true,
       max_memory_restart: '512M',
       env: {
         NODE_ENV: 'production',
@@ -76,6 +83,7 @@ module.exports = {
       instances: 1,
       autorestart: true,
       watch: false,
+      merge_logs: true,
       max_memory_restart: '512M',
       env: {
         NODE_ENV: 'production',
@@ -103,6 +111,7 @@ module.exports = {
       instances: 1,
       autorestart: true,
       watch: false,
+      merge_logs: true,
       max_memory_restart: '256M',
       env: {
         NODE_ENV: 'production',
@@ -128,6 +137,7 @@ module.exports = {
       instances: 1,
       autorestart: true,
       watch: false,
+      merge_logs: true,
       max_memory_restart: '2G',
       env: {
         NODE_ENV: 'production',
@@ -161,6 +171,7 @@ module.exports = {
       instances: 1,
       autorestart: true,
       watch: false,
+      merge_logs: true,
       max_memory_restart: '512M',
       env: {
         NODE_ENV: 'production',
@@ -192,6 +203,7 @@ module.exports = {
       instances: 1,
       autorestart: true,
       watch: false,
+      merge_logs: true,
       max_memory_restart: '1G',
       env: {
         PORT: 3006,
