@@ -91,11 +91,17 @@ class EnvironmentTracker:
 
     @staticmethod
     def _unwrap(message: Any) -> Dict[str, Any]:
-        """Portal forwards as `{payload: {...}}`; tolerate a bare body too."""
+        """The event body, however Portal wrapped it.
+
+        Aperture's events are forwarded as `{payload: {...}}`; the gateway's
+        own broadcasts (rename, fact update) as `{data: {...}}`, which is what
+        Viewfinder unwraps. Tolerate a bare body too.
+        """
         if isinstance(message, dict):
-            inner = message.get("payload")
-            if isinstance(inner, dict):
-                return inner
+            for key in ("payload", "data"):
+                inner = message.get(key)
+                if isinstance(inner, dict):
+                    return inner
             return message
         return {}
 
@@ -146,7 +152,10 @@ class EnvironmentTracker:
 
     async def _on_entity_selected(self, message: Any) -> None:
         body = self._unwrap(message)
-        self.selected_entity_uid = body.get("entityUid")
+        # Aperture sends `uid`. `entityUid` was what this read first, and it
+        # never matched: every live selection landed as None, unnoticed only
+        # because the recovery offset crashed the handler before it got here.
+        self.selected_entity_uid = body.get("uid", body.get("entityUid"))
         self._record(
             "selected_entity",
             uid=self.selected_entity_uid,
@@ -160,7 +169,10 @@ class EnvironmentTracker:
 
     async def _on_fact_selected(self, message: Any) -> None:
         body = self._unwrap(message)
-        self.selected_fact_uid = body.get("factUid") or body.get("fact_uid")
+        # Aperture sends `uid`, as for an entity selection.
+        self.selected_fact_uid = (
+            body.get("uid") or body.get("factUid") or body.get("fact_uid")
+        )
         self._record(
             "selected_fact",
             uid=self.selected_fact_uid,
@@ -174,7 +186,13 @@ class EnvironmentTracker:
 
     async def _on_renamed(self, message: Any) -> None:
         body = self._unwrap(message)
-        name = body.get("name") or body.get("newName") or str(body.get("uid", "?"))
+        # Portal broadcasts `{data: {entity_uid, new_name}}`.
+        name = (
+            body.get("new_name")
+            or body.get("name")
+            or body.get("newName")
+            or str(body.get("entity_uid", body.get("uid", "?")))
+        )
         self._record("renamed", name=name, origin=body.get("origin"))
 
     async def _on_fact_updated(self, message: Any) -> None:

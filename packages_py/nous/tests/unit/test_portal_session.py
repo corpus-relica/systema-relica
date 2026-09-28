@@ -278,6 +278,72 @@ class TestConnection:
             await session.ensure_authenticated("jwt-1")
 
 
+class TestPushedEvents:
+    """Portal's gateway runs socket.io connection state recovery, which
+    appends a replay offset to every broadcast. python-socketio passes it
+    through as a second argument; before it was dropped, every environment
+    event crashed the tracker's one-argument handlers with TypeError, silently,
+    on the socket's own task. Dispatched through python-socketio's real event
+    path, not a double — the double is what would hide this."""
+
+    # Aperture's shapes (aperture.gateway.ts), wrapped as Portal forwards them.
+    ENTITY_SELECTED = {
+        "payload": {"uid": 1000000081, "userId": 7, "environmentId": "12", "origin": "agent"}
+    }
+    FACTS_LOADED = {
+        "payload": {
+            "facts": [{"fact_uid": 7, "lh_object_uid": 1, "rel_type_uid": 1225, "rh_object_uid": 2}],
+            "environmentId": "12",
+            "origin": "agent",
+        }
+    }
+
+    @staticmethod
+    def tracked():
+        from src.environment import EnvironmentTracker
+
+        session = PortalSession("7", url="http://portal.test")
+        tracker = EnvironmentTracker(environment_id="12")
+        tracker.subscribe(session)
+        return session, tracker
+
+    async def test_an_event_carrying_a_recovery_offset_reaches_the_tracker(self):
+        session, tracker = self.tracked()
+
+        # Exactly what the live Portal sends: the body, then the offset.
+        await session.sio._trigger_event("system:selectedEntity", "/", self.ENTITY_SELECTED, "Q3b3ZIs")
+        await session.sio._trigger_event("system:loadedFacts", "/", self.FACTS_LOADED, "Q3b3ZIt")
+
+        assert tracker.selected_entity_uid == 1000000081
+        assert 7 in tracker.facts
+
+    async def test_the_origin_survives_so_changes_stay_attributed(self):
+        session, tracker = self.tracked()
+        marker = tracker.checkpoint()
+
+        await session.sio._trigger_event("system:loadedFacts", "/", self.FACTS_LOADED, "Q3b3ZIt")
+
+        [batch] = tracker.diff_since(marker).loaded
+        assert batch.by_agent
+
+    async def test_an_event_without_an_offset_still_arrives(self):
+        # A Portal with recovery off, or an event socket.io does not buffer.
+        session, tracker = self.tracked()
+
+        await session.sio._trigger_event("system:selectedEntity", "/", self.ENTITY_SELECTED)
+
+        assert tracker.selected_entity_uid == 1000000081
+
+    async def test_a_plain_function_handler_works_too(self):
+        session = PortalSession("7", url="http://portal.test")
+        seen = []
+        session.on("entity:renamed", seen.append)
+
+        await session.sio._trigger_event("entity:renamed", "/", {"data": {"new_name": "x"}}, "off")
+
+        assert seen == [{"data": {"new_name": "x"}}]
+
+
 class TestSessionManager:
     async def test_one_session_per_user(self, monkeypatch):
         built = []

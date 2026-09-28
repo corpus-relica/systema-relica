@@ -277,8 +277,25 @@ class PortalSession:
         Portal joins this socket to `env:<environmentId>` during auth and
         forwards the whole Aperture change stream there, so environment events
         arrive without any subscribe call of our own.
+
+        **The handler gets the event body and nothing else.** Portal's gateway
+        runs socket.io connection state recovery (`DEFAULT_CONFIG` in
+        websocket-contracts' base gateway), which appends a replay offset to
+        every broadcast as a final argument — a short random string. The
+        JavaScript client strips it; python-socketio has no recovery support
+        and hands it through. A one-argument handler then raised TypeError on
+        every environment event, on the socket's own task where nothing
+        surfaced it, and the tracker never saw a live change: reconcile healed
+        the contents each turn, but without the `origin` that attributes them.
+        Dropped here because every Portal event arrives through this method.
         """
-        self.sio.on(event, handler)
+
+        async def deliver(body: Any = None, *_recovery_offset: Any) -> None:
+            result = handler(body)
+            if asyncio.iscoroutine(result):
+                await result
+
+        self.sio.on(event, deliver)
 
 
 class PortalSessionManager:

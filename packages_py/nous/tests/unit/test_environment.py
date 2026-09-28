@@ -192,6 +192,45 @@ class TestEventTracking:
 
 
 @pytest.mark.asyncio
+class TestTheShapesPortalActuallySends:
+    """Taken from the emitters, not invented: Aperture's events as Portal
+    forwards them (`{payload: ...}`, aperture.gateway.ts), and the gateway's
+    own broadcasts (`{data: ...}`, portal.gateway.ts). The handlers were first
+    written against guessed keys — `entityUid`, `factUid`, `newName` — which
+    no emitter sends; it went unnoticed because the recovery offset crashed
+    every handler before it read anything."""
+
+    async def test_an_entity_selection_carries_uid(self, tracker):
+        await tracker._on_entity_selected(
+            {"payload": {"uid": 730044, "userId": 7, "environmentId": "12", "origin": "agent"}}
+        )
+        assert tracker.selected_entity_uid == 730044
+
+    async def test_a_fact_selection_carries_uid(self, tracker):
+        await tracker._on_fact_selected(
+            {"payload": {"uid": 2000000144, "userId": 7, "environmentId": "12"}}
+        )
+        assert tracker.selected_fact_uid == 2000000144
+
+    async def test_a_rename_is_wrapped_in_data(self, tracker):
+        marker = tracker.checkpoint()
+
+        await tracker._on_renamed({"data": {"entity_uid": 42, "new_name": "Jack London Square"}})
+
+        assert tracker.diff_since(marker).renamed == ["Jack London Square"]
+
+    async def test_a_load_carries_facts_and_origin(self, tracker):
+        marker = tracker.checkpoint()
+
+        await tracker._on_loaded(
+            {"payload": {"facts": cone_facts(2), "userId": 7, "environmentId": "12", "origin": "agent"}}
+        )
+
+        [batch] = tracker.diff_since(marker).loaded
+        assert batch.by_agent and len(batch.facts) == 2
+
+
+@pytest.mark.asyncio
 class TestSubscription:
     async def test_every_forwarded_event_is_subscribed(self, tracker):
         session = MagicMock()

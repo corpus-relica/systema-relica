@@ -63,6 +63,19 @@ Practical consequences when working here:
       *generating a definition* move the user's screen as a side effect. Add a
       new tool to the right one (#995).
   - EnvironmentTracker + EnvironmentDiff + projection: src/environment/
+    - **Portal events carry an extra argument.** Portal's gateway runs socket.io
+      connection state recovery (`DEFAULT_CONFIG`, websocket-contracts base
+      gateway), which appends a replay offset to every broadcast. The JS client
+      strips it; python-socketio has no recovery support and passes it on, so
+      `PortalSession.on` delivers only the first argument. Before that, every
+      environment handler raised TypeError on the socket's own task — silent —
+      and the tracker only ever learned of changes through reconcile, without
+      their `origin`.
+    - The handlers read the keys the emitters actually send: Aperture's
+      selection events carry `uid` (not `entityUid`/`factUid`), the gateway's
+      rename broadcast is `{data: {entity_uid, new_name}}`. Tests in
+      `test_environment.py::TestTheShapesPortalActuallySends` are taken from
+      the emitters; keep them that way.
   - DefinitionGenerator: src/services/definition_generator.py
   - Health: src/server/health.py
   - **Agent** (#989): src/agent/
