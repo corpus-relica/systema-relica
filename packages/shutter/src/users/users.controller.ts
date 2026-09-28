@@ -58,6 +58,20 @@ function accountTeardownScope(collectionUid: number): DeleteScope {
   };
 }
 
+/**
+ * The signup person mint describes itself to Archivist as the new account
+ * writing into its own fresh collection (#1102): the one collection it can
+ * see and write, no admin authority. Archivist applies its create rules to
+ * this like any other caller.
+ */
+function accountProvisioningScope(collectionUid: number): DeleteScope {
+  return {
+    visibleCollections: [collectionUid],
+    writableCollections: [collectionUid],
+    isAdmin: false,
+  };
+}
+
 @ApiTags("Users")
 @Controller("api/users")
 export class UsersController {
@@ -138,7 +152,7 @@ export class UsersController {
         displayName,
         `person; holder of platform account ${createUserDto.username}`,
         defaultCollectionId,
-        `${createUserDto.username}'s Facts`,
+        accountProvisioningScope(defaultCollectionId),
       );
       const personUid: number | null =
         mintResult?.lh_object_uid ?? mintResult?.fact?.lh_object_uid ?? null;

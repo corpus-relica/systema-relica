@@ -1,13 +1,17 @@
 import {
+  BadRequestException,
   ForbiddenException,
   Injectable,
   Logger,
   ServiceUnavailableException,
+  UnauthorizedException,
 } from "@nestjs/common";
 import { ArchivistSocketClient } from "@relica/websocket-clients";
 import {
+  CREATE_DENIED_MESSAGE,
   DELETE_DENIED_MESSAGE,
   DeleteScope,
+  UPDATE_DENIED_MESSAGE,
 } from "@relica/websocket-contracts";
 import { ShutterRestClientService } from "./shutter-rest-client.service";
 
@@ -43,15 +47,99 @@ export function toDeleteScope(session: {
   };
 }
 
+/** Archivist's opaque denials (#1045, #1072, #1102); each maps to 403. */
+export const DENIAL_MESSAGES: readonly string[] = [
+  DELETE_DENIED_MESSAGE,
+  UPDATE_DENIED_MESSAGE,
+  CREATE_DENIED_MESSAGE,
+];
+
 /**
- * REST: turn Archivist's opaque delete denial into a 403 carrying the same
+ * REST: turn one of Archivist's opaque denials into a 403 carrying the same
  * generic message. Anything else is rethrown unchanged.
  */
-export function rethrowDeleteDenial(error: unknown): never {
-  if (error instanceof Error && error.message === DELETE_DENIED_MESSAGE) {
-    throw new ForbiddenException(DELETE_DENIED_MESSAGE);
+export function rethrowDenial(error: unknown): never {
+  if (error instanceof Error && DENIAL_MESSAGES.includes(error.message)) {
+    throw new ForbiddenException(error.message);
   }
   throw error;
+}
+
+/** A fact create refused before it reaches Archivist (#1102). */
+export class FactCreateRefusal extends Error {
+  constructor(
+    message: string,
+    readonly reason: "badRequest" | "unauthorized",
+  ) {
+    super(message);
+    this.name = "FactCreateRefusal";
+  }
+}
+
+/**
+ * Describe the caller on a fact they create (#1102), in place. Archivist
+ * decides where they may write, from the caller scope (toDeleteScope);
+ * Portal only fills what the session knows:
+ * - author: the session's username, whatever the client sent. No username
+ *   (a guest, or a token minted before the claim existed) refuses the write
+ *   rather than fall back to the email, which a public collection would show
+ *   to everyone.
+ * - collection_uid: absent means the caller's default. One that is present
+ *   but not a number is refused; it used to become global.
+ * - collection_name, callerScope, deleteScope: dropped. Archivist names the
+ *   collection from its uid, and the scope comes from the session only.
+ */
+export function describeFactCreate(
+  fact: Record<string, any>,
+  session: { username?: string | null; defaultCollectionId?: number | null },
+): void {
+  if (!session.username) {
+    throw new FactCreateRefusal(
+      "Your session has no username; sign in again to write facts",
+      "unauthorized",
+    );
+  }
+  fact.author = session.username;
+
+  const absent =
+    fact.collection_uid === undefined ||
+    fact.collection_uid === null ||
+    fact.collection_uid === "";
+  if (absent) {
+    if (session.defaultCollectionId != null) {
+      fact.collection_uid = Number(session.defaultCollectionId);
+    }
+  } else {
+    const collectionUid = Number(fact.collection_uid);
+    if (!Number.isFinite(collectionUid)) {
+      throw new FactCreateRefusal(
+        "collection_uid must be a collection UID",
+        "badRequest",
+      );
+    }
+    fact.collection_uid = collectionUid;
+  }
+
+  delete fact.collection_name;
+  delete fact.callerScope;
+  delete fact.deleteScope;
+}
+
+/** REST: describeFactCreate, with its refusals as HTTP errors. */
+export function describeFactCreateForRest(
+  fact: Record<string, any>,
+  session: { username?: string | null; defaultCollectionId?: number | null },
+): void {
+  try {
+    describeFactCreate(fact, session);
+  } catch (error) {
+    if (error instanceof FactCreateRefusal) {
+      throw error.reason === "unauthorized"
+        ? new UnauthorizedException(error.message)
+        : new BadRequestException(error.message);
+    }
+    throw error;
+  }
 }
 
 @Injectable()
@@ -123,7 +211,8 @@ export class CollectionScopeService {
   }
 
   /**
-   * Validate and enforce collection access for a write operation.
+   * Validate and enforce collection access for an UPDATE (#1051 owns the
+   * update rule). Creates go through describeFactCreate instead (#1102).
    * Mirrors the WebSocket gateway's enforceWriteCollectionAccess() logic.
    *
    * - Auto-fills fact.collection_uid from defaultCollectionId when absent

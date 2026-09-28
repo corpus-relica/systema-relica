@@ -450,13 +450,24 @@ describe('SessionHandlers', () => {
         event: { type: 'NEXT' },
       });
 
+      const callerScope = {
+        visibleCollections: [500001],
+        writableCollections: [500001],
+        isAdmin: false,
+      };
       const result = await handlers.handleSessionCommit(fakeClient, {
         sessionId: init.sessionId,
         collectionUid: 500001,
         collectionName: 'Test Collection',
+        callerScope,
+        author: 'hugo',
       });
 
       expect(result).not.toHaveProperty('error');
+      // Portal's description of the caller reaches Archivist (#1102)
+      expect(archivistService.createFactBatch.mock.calls[0][1]).toEqual(
+        callerScope,
+      );
       const resp = result as {
         sessionId: string;
         persistedFacts: any[];
@@ -482,6 +493,7 @@ describe('SessionHandlers', () => {
         expect(fact.rh_object_uid).toBeGreaterThan(0);
         expect(fact.collection_uid).toBe(500001);
         expect(fact.collection_name).toBe('Test Collection');
+        expect(fact.author).toBe('hugo');
       }
     });
 

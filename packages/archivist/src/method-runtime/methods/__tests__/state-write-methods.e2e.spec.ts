@@ -229,6 +229,7 @@ describe('State write methods — E2E (#692)', () => {
         'enterState',
         { stateKindUid },
         [collectionUid],
+        collectionUid,
       );
       const raw = unwrap(result);
 
@@ -276,6 +277,7 @@ describe('State write methods — E2E (#692)', () => {
         'enterStateAt',
         { stateKindUid, beginAtMs: beginMs },
         [collectionUid],
+        collectionUid,
       );
       const raw = unwrap(result);
 
@@ -326,6 +328,7 @@ describe('State write methods — E2E (#692)', () => {
         'setOccurrenceBegin',
         { atMs: t0 },
         [collectionUid],
+        collectionUid,
       );
       const beginRaw = unwrap(beginRes);
 
@@ -357,6 +360,7 @@ describe('State write methods — E2E (#692)', () => {
         'setOccurrenceEnd',
         { atMs: t1 },
         [collectionUid],
+        collectionUid,
       );
       const endRaw = unwrap(endRes);
 
@@ -396,6 +400,7 @@ describe('State write methods — E2E (#692)', () => {
         'setOccurrenceEnd',
         { atMs: Date.now() },
         [collectionUid],
+        collectionUid,
       );
       const raw = unwrap(result);
 
@@ -424,6 +429,7 @@ describe('State write methods — E2E (#692)', () => {
         'setOccurrenceBegin',
         { atMs: sharedMs },
         [collectionUid],
+        collectionUid,
       );
       const rawA = unwrap(resA);
       expect(rawA.createdFacts).toHaveLength(6);
@@ -434,6 +440,7 @@ describe('State write methods — E2E (#692)', () => {
         'setOccurrenceBegin',
         { atMs: sharedMs },
         [collectionUid],
+        collectionUid,
       );
       const rawB = unwrap(resB);
       expect(rawB.createdFacts).toHaveLength(3);
@@ -500,6 +507,7 @@ describe('State write methods — E2E (#692)', () => {
         'transitionState',
         { toStateUid, viaOccurrenceUid },
         [collectionUid],
+        collectionUid,
       );
       const raw = unwrap(result);
 
@@ -558,6 +566,7 @@ describe('State write methods — E2E (#692)', () => {
         'transitionState',
         { toStateUid, viaOccurrenceUid, atMs: transitionMs },
         [collectionUid],
+        collectionUid,
       );
       const raw = unwrap(result);
 
@@ -600,6 +609,7 @@ describe('State write methods — E2E (#692)', () => {
         'enterStateAt',
         { stateKindUid, beginAtMs: t0 },
         [collectionUid],
+        collectionUid,
       );
       const enter1Raw = unwrap(enter1Res);
       const s1Uid = Number(enter1Raw.returnMap.state);
@@ -610,6 +620,7 @@ describe('State write methods — E2E (#692)', () => {
         'enterStateAt',
         { stateKindUid, beginAtMs: t1 },
         [collectionUid],
+        collectionUid,
       );
       const enter2Raw = unwrap(enter2Res);
       const s2Uid = Number(enter2Raw.returnMap.state);
@@ -627,6 +638,7 @@ describe('State write methods — E2E (#692)', () => {
         'transitionState',
         { toStateUid: s2Uid, viaOccurrenceUid, atMs: t1 },
         [collectionUid],
+        collectionUid,
       );
       const transRaw = unwrap(transRes);
       // 3 structural + 1 (closePeriod on s1: 1281 only, t1 point interned) + 3 (setOccurrenceBegin on s2: openPeriod reuses t1 point) = 7
@@ -714,6 +726,7 @@ describe('State write methods — E2E (#692)', () => {
         'exitState',
         {},
         [collectionUid],
+        collectionUid,
       );
       const raw = unwrap(result);
 
@@ -733,6 +746,7 @@ describe('State write methods — E2E (#692)', () => {
         'setOccurrenceBegin',
         { atMs: beginMs },
         [collectionUid],
+        collectionUid,
       );
       const beginRaw = unwrap(beginRes);
 
@@ -741,6 +755,7 @@ describe('State write methods — E2E (#692)', () => {
         'exitState',
         { atMs },
         [collectionUid],
+        collectionUid,
       );
       const raw = unwrap(result);
 
@@ -790,6 +805,7 @@ describe('State write methods — E2E (#692)', () => {
         'exitState',
         { viaOccurrenceUid },
         [collectionUid],
+        collectionUid,
       );
       const raw = unwrap(result);
 
@@ -828,6 +844,7 @@ describe('State write methods — E2E (#692)', () => {
         'setOccurrenceBegin',
         { atMs: beginMs },
         [collectionUid],
+        collectionUid,
       );
       const beginRaw = unwrap(beginRes);
 
@@ -836,6 +853,7 @@ describe('State write methods — E2E (#692)', () => {
         'exitState',
         { atMs, viaOccurrenceUid },
         [collectionUid],
+        collectionUid,
       );
       const raw = unwrap(result);
 

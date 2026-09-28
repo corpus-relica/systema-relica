@@ -72,8 +72,9 @@ export class AuthService {
       expires_in: expiresIn,
       user: {
         id: userId,
-        username:
-          validationResult.user.username || validationResult.user.email || "",
+        // Never the email: the username is stamped as the author of facts,
+        // and an email there would be readable by everyone (#1102).
+        username: validationResult.user.username || "",
         email: validationResult.user.email || "",
         is_admin:
           validationResult.user.admin ?? validationResult.user.is_admin ?? false,

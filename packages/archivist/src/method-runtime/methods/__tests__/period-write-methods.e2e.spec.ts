@@ -176,6 +176,7 @@ describe('Canonical period write methods — E2E (#726)', () => {
         'openPeriod',
         { beginMs },
         [collectionUid],
+        collectionUid,
       );
       const raw = unwrap(result);
 
@@ -238,6 +239,7 @@ describe('Canonical period write methods — E2E (#726)', () => {
         'openPeriod',
         { beginMs },
         [collectionUid],
+        collectionUid,
       );
       const raw = unwrap(result);
       openPeriodUid = Number(raw.returnMap.period);
@@ -256,6 +258,7 @@ describe('Canonical period write methods — E2E (#726)', () => {
         'closePeriod',
         { endMs },
         [collectionUid],
+        collectionUid,
       );
       const raw = unwrap(result);
 
@@ -297,6 +300,7 @@ describe('Canonical period write methods — E2E (#726)', () => {
         'closePeriod',
         { endMs: endMs2 },
         [collectionUid],
+        collectionUid,
       );
       const raw = unwrap(result);
 

@@ -4,6 +4,7 @@ import { Socket } from 'socket.io';
 import { PullService } from '../../pull/pull.service';
 import { PushService } from '../../pull/push.service';
 import { PullSpec } from '../../pull/pull.types';
+import { requireCallerScope } from '../../fact/delete-access';
 
 interface PullFetchPayload {
   rootUid: number;
@@ -74,7 +75,11 @@ export class PullHandlers {
     return result;
   }
 
-  async handlePushPersist(payload: { drafts: any[] }, _client: Socket) {
+  async handlePushPersist(
+    payload: { drafts: any[]; callerScope?: unknown },
+    _client: Socket,
+  ) {
+    const scope = requireCallerScope(payload);
     const { drafts } = payload ?? {};
 
     if (!drafts || !Array.isArray(drafts)) {
@@ -92,7 +97,7 @@ export class PullHandlers {
       await this.pushService.prepareDraftsForPersist(drafts);
 
     // Persist the prepared drafts with upsert logic
-    const result = await this.pushService.persist(preparedDrafts);
+    const result = await this.pushService.persist(preparedDrafts, scope);
 
     return result;
   }

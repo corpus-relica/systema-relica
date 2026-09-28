@@ -57,7 +57,11 @@ export interface FactDraft {
 }
 
 interface FactWriter {
-  submitBinaryFacts: (facts: FactDraft[]) => Promise<{ facts: any[] }>;
+  // `null` scope: fixtures are internal writes, not a caller's (#1102).
+  submitBinaryFacts: (
+    facts: FactDraft[],
+    scope: null,
+  ) => Promise<{ facts: any[] }>;
 }
 
 /**
@@ -69,7 +73,7 @@ export async function insertFacts(
   factService: FactWriter,
   drafts: FactDraft[],
 ): Promise<any[]> {
-  const { facts } = await factService.submitBinaryFacts(drafts);
+  const { facts } = await factService.submitBinaryFacts(drafts, null);
   // Fact UIDs are reserved in draft order from one ascending sequence.
   return [...facts].sort((a, b) => Number(a.fact_uid) - Number(b.fact_uid));
 }

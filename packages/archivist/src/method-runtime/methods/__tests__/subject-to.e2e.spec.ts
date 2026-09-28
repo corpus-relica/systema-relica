@@ -206,6 +206,7 @@ describe('subjectTo compound method — E2E (#732)', () => {
       'subjectTo',
       { occurrenceKindUid },
       [collectionUid],
+      collectionUid,
     );
     const raw = unwrap(result);
 
@@ -245,6 +246,7 @@ describe('subjectTo compound method — E2E (#732)', () => {
       'subjectTo',
       { occurrenceKindUid, involvementRelUid: customInvolvementRelUid },
       [collectionUid],
+      collectionUid,
     );
     const raw = unwrap(result);
 
@@ -278,6 +280,7 @@ describe('subjectTo compound method — E2E (#732)', () => {
       'subjectTo',
       { occurrenceKindUid },
       [collectionUid],
+      collectionUid,
     );
     const raw = unwrap(result);
 

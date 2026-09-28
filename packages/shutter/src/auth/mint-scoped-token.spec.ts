@@ -85,6 +85,20 @@ describe("AuthService.mintScopedToken", () => {
     expect(claims).not.toHaveProperty("environmentId");
   });
 
+  it("includes username when provided", async () => {
+    await authService.mintScopedToken({ ...basePayload, username: "alice" });
+
+    const [claims] = jwtService.signAsync.mock.calls[0];
+    expect(claims.username).toBe("alice");
+  });
+
+  it("omits username when not provided", async () => {
+    await authService.mintScopedToken(basePayload);
+
+    const [claims] = jwtService.signAsync.mock.calls[0];
+    expect(claims).not.toHaveProperty("username");
+  });
+
   it("includes personUid when provided", async () => {
     const payload = { ...basePayload, personUid: 1000000081 };
 

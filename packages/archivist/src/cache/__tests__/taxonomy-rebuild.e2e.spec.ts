@@ -149,12 +149,12 @@ describe('taxonomy cache administration — E2E (#1047)', () => {
       const a = await kind('A', root);
       const b = await kind('B', root);
       const diamond = await kind('Diamond', a);
-      await factService.relateByTriple(diamond, SPECIALIZATION, b);
+      await factService.relateByTriple(diamond, SPECIALIZATION, b, undefined, null);
       const leaf = await kind('Leaf', diamond);
       // A specialization cycle has no C3 lineage.
       const cycleA = await kind('CycleA', root);
       const cycleB = await kind('CycleB', cycleA);
-      await factService.relateByTriple(cycleA, SPECIALIZATION, cycleB);
+      await factService.relateByTriple(cycleA, SPECIALIZATION, cycleB, undefined, null);
 
       const minted = [root, a, b, diamond, leaf];
       const writePathState = await snapshot(minted);

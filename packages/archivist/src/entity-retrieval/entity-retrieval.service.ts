@@ -33,9 +33,15 @@ export class EntityRetrievalService {
     @Optional() private readonly deletionEvents?: DeletionEventBus,
   ) {}
 
+  /**
+   * With a caller scope, each collection carries `writable`: whether that
+   * caller may write facts to it, by the create rule (#1102). The Modelling
+   * collection dropdown lists only those, so the rule stays here.
+   */
   async getCollections(
     includeCounts: boolean = false,
     visibleCollections?: number[],
+    callerScope?: DeleteScope,
   ) {
     const foo = await this.cacheService.allDescendantsOf(970178); // 970187 : collection of facts
     foo.push(970178);
@@ -64,6 +70,10 @@ export class EntityRetrievalService {
             uid: f.lh_object_uid,
             description: f.partial_definition || f.full_definition,
           };
+          if (callerScope) {
+            collection.writable =
+              classifyDeleteAccess(f.lh_object_uid, callerScope) === 'allowed';
+          }
 
           // Include fact count if requested
           if (includeCounts) {

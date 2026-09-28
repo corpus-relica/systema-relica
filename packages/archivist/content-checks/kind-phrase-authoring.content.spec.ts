@@ -234,7 +234,7 @@ describe('Kind phrase-authoring — content check (#872)', () => {
       methodName,
       params,
       [collectionUid],
-      null,
+      collectionUid, // the caller owns it, so writes are allowed (#1102)
       collectionUid,
     );
     return resolved.raw ?? resolved;

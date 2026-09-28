@@ -139,6 +139,7 @@ describe('Occurrence composition readers — content check (#869)', () => {
       methodName,
       params,
       [collectionUid],
+      collectionUid,
     );
     return unwrap(result);
   };

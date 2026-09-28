@@ -131,7 +131,7 @@ describe('Graph-borne depiction methods — content check (#937)', () => {
     methodName: string,
     params: Record<string, unknown> = {},
   ): Promise<any> => {
-    const result: ResolvedResult = await runtime.invoke(entityUid, methodName, params, [collectionUid]);
+    const result: ResolvedResult = await runtime.invoke(entityUid, methodName, params, [collectionUid], collectionUid);
     return unwrap(result);
   };
 

@@ -654,30 +654,153 @@ describe("PortalGateway", () => {
     expect(archivistClient.executeQuery).not.toHaveBeenCalled();
   });
 
-  it("assigns default collection_uid for create-fact when omitted", async () => {
-    const client = createClient("socket-create-default");
-    setConnectedClient(client, {
+  // =====================================================
+  // #1102: Portal describes the caller of a create; Archivist decides
+  // =====================================================
+
+  describe("fact creates (#1102)", () => {
+    const CREATE_DENIED =
+      "Write denied: your privileges do not permit adding facts to this collection";
+    const callerScope = {
       visibleCollections: [500, 600],
-      defaultCollectionId: 500,
-      isGuest: false,
+      writableCollections: [500],
+      isAdmin: false,
+    };
+    const withUser = (client: any, overrides: Record<string, any> = {}) =>
+      setConnectedClient(client, {
+        username: "hugo",
+        visibleCollections: [500, 600],
+        defaultCollectionId: 500,
+        isGuest: false,
+        ...overrides,
+      });
+
+    it("fills the default collection, stamps the username, and sends the caller's scope", async () => {
+      const client = createClient("socket-create-default");
+      withUser(client);
+
+      const payload = {
+        lh_object_uid: 1,
+        rel_type_uid: 1146,
+        rh_object_uid: 2,
+        author: "someone else",
+        collection_name: "Everyone's Facts",
+        callerScope: {
+          visibleCollections: [1],
+          writableCollections: [1],
+          isAdmin: true,
+        },
+      };
+
+      const response = await gateway.handleFactCreate(
+        client as any,
+        createMessage(payload, "fact-create-1", "fact/create"),
+      );
+
+      expect(response.success).toBe(true);
+      const [sent] = (archivistClient.createFact as jest.Mock).mock.calls[0];
+      expect(sent).toMatchObject({
+        collection_uid: 500,
+        author: "hugo",
+        callerScope,
+      });
+      expect(sent).not.toHaveProperty("collection_name");
     });
 
-    const payload: Record<string, any> = {
-      relation_uid: 123,
-      subject_uid: 1,
-      object_uid: 2,
-    };
+    it("refuses a session without a username rather than stamp the email", async () => {
+      const client = createClient("socket-create-no-username");
+      withUser(client, { username: undefined });
 
-    const response = await gateway.handleFactCreate(
-      client as any,
-      createMessage(payload, "fact-create-1", "fact/create"),
-    );
+      const response = await gateway.handleFactSubmitFact(
+        client as any,
+        createMessage({ collection_uid: 500 }, "fact-submit-1", "fact/submit"),
+      );
 
-    expect(response.success).toBe(true);
-    expect(payload.collection_uid).toBe(500);
-    expect(archivistClient.createFact).toHaveBeenCalledWith(
-      expect.objectContaining({ collection_uid: 500 }),
-    );
+      expect(response.success).toBe(false);
+      expect(response.error).toContain("sign in again");
+      expect(archivistClient.submitFact).not.toHaveBeenCalled();
+    });
+
+    it("refuses a collection_uid that is not a number instead of writing global", async () => {
+      const client = createClient("socket-create-nan");
+      withUser(client);
+
+      const response = await gateway.handleFactCreate(
+        client as any,
+        createMessage(
+          { collection_uid: "abc" },
+          "fact-create-nan",
+          "fact/create",
+        ),
+      );
+
+      expect(response.success).toBe(false);
+      expect(response.error).toContain(
+        "collection_uid must be a collection UID",
+      );
+      expect(archivistClient.createFact).not.toHaveBeenCalled();
+    });
+
+    it("answers Archivist's create denial as forbidden", async () => {
+      const client = createClient("socket-create-denied");
+      withUser(client);
+      (archivistClient.createFact as jest.Mock).mockRejectedValueOnce(
+        new Error(CREATE_DENIED),
+      );
+
+      const response = await gateway.handleFactCreate(
+        client as any,
+        createMessage({ collection_uid: 600 }, "fact-create-2", "fact/create"),
+      );
+
+      expect(response.success).toBe(false);
+      expect(response.error).toBe(CREATE_DENIED);
+    });
+
+    it("sends a batch as {facts, callerScope}, even when it arrived as a bare array", async () => {
+      const client = createClient("socket-batch");
+      withUser(client);
+
+      await gateway.handleFactSubmitBatch(
+        client as any,
+        createMessage(
+          [{ relation_uid: 1 }, { relation_uid: 2, collection_uid: 600 }],
+          "batch-1",
+          "fact/submit-batch",
+        ),
+      );
+
+      expect(archivistClient.submitFactBatch).toHaveBeenCalledWith({
+        facts: [
+          expect.objectContaining({ collection_uid: 500, author: "hugo" }),
+          expect.objectContaining({ collection_uid: 600, author: "hugo" }),
+        ],
+        callerScope,
+      });
+    });
+
+    it("hands persist-facts to Clarity2 with the caller's scope", async () => {
+      const client = createClient("socket-persist");
+      withUser(client);
+
+      await gateway.persistFacts(
+        client as any,
+        createMessage(
+          {
+            facts: [{ relation_uid: 1, author: "anonymous" }],
+            options: { x: 1 },
+          },
+          "persist-1",
+          "clarity/persist-facts",
+        ),
+      );
+
+      expect(clarityClient.persistFacts).toHaveBeenCalledWith(
+        [expect.objectContaining({ collection_uid: 500, author: "hugo" })],
+        callerScope,
+        { x: 1 },
+      );
+    });
   });
 
   it("blocks guest sessions from write operations", async () => {
@@ -700,55 +823,6 @@ describe("PortalGateway", () => {
     expect(response.success).toBe(false);
     expect(response.error).toContain("Guest sessions cannot write facts");
     expect(archivistClient.createFact).not.toHaveBeenCalled();
-  });
-
-  it("blocks writes to collection_uids outside visibility scope", async () => {
-    const client = createClient("socket-create-denied");
-    setConnectedClient(client, {
-      isGuest: false,
-      visibleCollections: [500],
-      defaultCollectionId: 500,
-    });
-
-    const response = await gateway.handleFactCreate(
-      client as any,
-      createMessage({ collection_uid: 999 }, "fact-create-2", "fact/create"),
-    );
-
-    expect(response.success).toBe(false);
-    expect(response.error).toContain(
-      "Write access denied for collection_uid 999",
-    );
-    expect(archivistClient.createFact).not.toHaveBeenCalled();
-  });
-
-  it("enforces collection visibility for each fact in submit-batch", async () => {
-    const client = createClient("socket-batch-denied");
-    setConnectedClient(client, {
-      isGuest: false,
-      visibleCollections: [11],
-      defaultCollectionId: 11,
-    });
-
-    const response = await gateway.handleFactSubmitBatch(
-      client as any,
-      createMessage(
-        {
-          facts: [
-            { relation_uid: 1, collection_uid: 11 },
-            { relation_uid: 2, collection_uid: 12 },
-          ],
-        },
-        "batch-1",
-        "fact/submit-batch",
-      ),
-    );
-
-    expect(response.success).toBe(false);
-    expect(response.error).toContain(
-      "Write access denied for collection_uid 12",
-    );
-    expect(archivistClient.submitFactBatch).not.toHaveBeenCalled();
   });
 
   // =====================================================
@@ -880,32 +954,6 @@ describe("PortalGateway", () => {
       "No visible collections resolved for this session",
     );
     expect(archivistClient.getEntityCollections).not.toHaveBeenCalled();
-  });
-
-  it("enforces collection visibility for clarity persist-facts payloads", async () => {
-    const client = createClient("socket-persist-denied");
-    setConnectedClient(client, {
-      isGuest: false,
-      visibleCollections: [50],
-      defaultCollectionId: 50,
-    });
-
-    const response = await gateway.persistFacts(
-      client as any,
-      createMessage(
-        {
-          facts: [{ relation_uid: 1, collection_uid: 51 }],
-        },
-        "persist-1",
-        "clarity/persist-facts",
-      ),
-    );
-
-    expect(response.success).toBe(false);
-    expect(response.error).toContain(
-      "Write access denied for collection_uid 51",
-    );
-    expect(clarityClient.persistFacts).not.toHaveBeenCalled();
   });
 
   // =====================================================

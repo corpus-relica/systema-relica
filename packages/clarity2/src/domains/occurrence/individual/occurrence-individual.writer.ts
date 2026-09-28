@@ -1,4 +1,5 @@
 import { Injectable, Logger } from "@nestjs/common";
+import type { DeleteScope } from "@relica/websocket-contracts";
 import { FactGenerator } from "../../../types/interfaces/fact-generator.interface";
 import { IndividualBaseService } from "../../../foundation/core/individual/individual-base.service";
 import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
@@ -200,6 +201,7 @@ export class OccurrenceIndividualWriter implements FactGenerator {
    */
   async createIndividualOccurrence(
     model: Partial<IndividualOccurrence>,
+    callerScope: DeleteScope,
   ): Promise<IndividualOccurrence> {
     try {
       this.logger.debug(`Creating individual occurrence: ${model.name}`);
@@ -234,7 +236,7 @@ export class OccurrenceIndividualWriter implements FactGenerator {
 
       // Submit facts to Archivist
       if (facts.length > 0) {
-        await this.archivistService.createFactBatch(facts);
+        await this.archivistService.createFactBatch(facts, callerScope);
       }
 
       return completeModel;
@@ -276,7 +278,6 @@ export class OccurrenceIndividualWriter implements FactGenerator {
           collection_name: collectionName,
           partial_definition: "",
           full_definition: `${model.name} is an individual occurrence`,
-          language_uid: OCCURRENCE_DEFAULTS.LANGUAGE_UID,
           approval_status: OCCURRENCE_DEFAULTS.APPROVAL_STATUS,
         });
       }
@@ -319,7 +320,6 @@ export class OccurrenceIndividualWriter implements FactGenerator {
           partial_definition: `${model.name} occurs during ${nameMap.get(temporalUid) || temporalName}`,
           collection_uid: collectionUid,
           collection_name: collectionName,
-          language_uid: OCCURRENCE_DEFAULTS.LANGUAGE_UID,
           approval_status: OCCURRENCE_DEFAULTS.APPROVAL_STATUS,
         });
       }
@@ -360,7 +360,6 @@ export class OccurrenceIndividualWriter implements FactGenerator {
           partial_definition: `${model.name} has as place of occurrence ${nameMap.get(spatialUid) || spatialName}`,
           collection_uid: collectionUid,
           collection_name: collectionName,
-          language_uid: OCCURRENCE_DEFAULTS.LANGUAGE_UID,
           approval_status: OCCURRENCE_DEFAULTS.APPROVAL_STATUS,
         });
       }
@@ -418,7 +417,6 @@ export class OccurrenceIndividualWriter implements FactGenerator {
             partial_definition: `${model.name} ${relationNameResolved} ${entityName}`,
             collection_uid: collectionUid,
             collection_name: collectionName,
-            language_uid: OCCURRENCE_DEFAULTS.LANGUAGE_UID,
             approval_status: OCCURRENCE_DEFAULTS.APPROVAL_STATUS,
           });
         }

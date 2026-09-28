@@ -13,6 +13,7 @@ import type {
   StepViewModel,
 } from '@relica/types';
 import type { Fact } from '@relica/types';
+import type { DeleteScope } from '../archivist/delete-scope';
 
 // ---------------------------------------------------------------------------
 // Session action constants
@@ -179,6 +180,10 @@ export interface SessionCommitRequest {
   sessionId: string;
   collectionUid: number;
   collectionName: string;
+  /** Portal's description of the caller, for Archivist to decide (#1102). */
+  callerScope?: DeleteScope;
+  /** The session's username, stamped on the committed facts (#1102). */
+  author?: string;
 }
 
 export interface SessionCommitResponse {

@@ -194,6 +194,7 @@ describe('addPart compound method — E2E (#735)', () => {
       'addPart',
       { partKindUid },
       [collectionUid],
+      collectionUid,
     );
     const raw = unwrap(result);
 
@@ -232,6 +233,7 @@ describe('addPart compound method — E2E (#735)', () => {
       'addPart',
       { partKindUid },
       [collectionUid],
+      collectionUid,
     );
     const raw = unwrap(result);
 

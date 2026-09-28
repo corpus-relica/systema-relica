@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { BaseRequestSchema, BaseResponseSchema } from '../../base';
+import { DeleteScopeSchema } from './delete-scope';
 
 /**
  * Pull API request payload schema.
@@ -73,6 +74,8 @@ export type PushScaffoldResponse = z.infer<typeof PushScaffoldResponseSchema>;
  */
 export const PushPersistMessageSchema = z.object({
   drafts: z.array(z.any()), // Array of PushFactDraft objects
+  // Portal's description of the caller (#1102), checked for new facts.
+  callerScope: DeleteScopeSchema,
 });
 
 export type PushPersistMessage = z.infer<typeof PushPersistMessageSchema>;

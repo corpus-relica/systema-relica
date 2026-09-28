@@ -1,0 +1,336 @@
+import { Test, TestingModule } from '@nestjs/testing';
+import {
+  CREATE_DENIED_MESSAGE,
+  DeleteScope,
+} from '@relica/websocket-contracts';
+import { FactService } from '../fact.service';
+import { GraphServicePg } from '../../graph/graph.service.pg';
+import { CacheService } from '../../cache/cache.service';
+import { UIDService } from '../../uid/uid.service';
+import { QueryService } from '../../query/query.service';
+import { ConceptService } from '../../concept/concept.service';
+import { GellishBaseService } from '../../gellish-base/gellish-base.service';
+import { ValidationService } from '../../validation/validation.service';
+import { assertCreateAccess } from '../create-access';
+import { FactHandlers } from '../../websocket/handlers/fact.handlers';
+import { PullHandlers } from '../../websocket/handlers/pull.handlers';
+import { PushService } from '../../pull/push.service';
+import { EntityRetrievalService } from '../../entity-retrieval/entity-retrieval.service';
+
+/**
+ * #1102: fact creates enforce the caller's scope at the mutation, with the
+ * delete rule: a user writes only to their own default collection; an admin
+ * to any collection they can see, and global.
+ *
+ * Own collection 500 is writable; public collection 600 is visible only;
+ * collection 700 is unseen.
+ */
+const OWN = 500;
+const PUBLIC = 600;
+const HIDDEN = 700;
+
+const userScope: DeleteScope = {
+  visibleCollections: [OWN, PUBLIC],
+  writableCollections: [OWN],
+  isAdmin: false,
+};
+const adminScope: DeleteScope = { ...userScope, isAdmin: true };
+
+const draft = (collection_uid: any, extra: Record<string, any> = {}) => ({
+  lh_object_uid: 1001,
+  rel_type_uid: 5935,
+  rh_object_uid: 1002,
+  collection_uid,
+  ...extra,
+});
+
+describe('assertCreateAccess', () => {
+  it('lets a user write to their own collection only', () => {
+    expect(() => assertCreateAccess([draft(OWN)], userScope)).not.toThrow();
+    for (const collection of [PUBLIC, HIDDEN, 0, null, undefined]) {
+      expect(() => assertCreateAccess([draft(collection)], userScope)).toThrow(
+        CREATE_DENIED_MESSAGE,
+      );
+    }
+  });
+
+  it('lets an admin write to what they can see, and global', () => {
+    for (const collection of [OWN, PUBLIC, 0, null]) {
+      expect(() =>
+        assertCreateAccess([draft(collection)], adminScope),
+      ).not.toThrow();
+    }
+  });
+
+  it('refuses an unseen collection, even for admins, with the same message', () => {
+    expect(() => assertCreateAccess([draft(HIDDEN)], adminScope)).toThrow(
+      CREATE_DENIED_MESSAGE,
+    );
+  });
+
+  it('allows anything for an internal (null) scope', () => {
+    expect(() => assertCreateAccess([draft(HIDDEN)], null)).not.toThrow();
+  });
+});
+
+describe('FactService creates — caller scope (#1102)', () => {
+  let factService: FactService;
+  let client: { query: jest.Mock; release: jest.Mock };
+  let graphService: {
+    getClient: jest.Mock;
+    execQuery: jest.Mock;
+    execWriteQuery: jest.Mock;
+  };
+  let uidService: { reserveEntityUID: jest.Mock; reserveFactUID: jest.Mock };
+
+  const insertParams = () =>
+    client.query.mock.calls.find(([sql]) => String(sql).includes('INSERT'))[1];
+
+  beforeEach(async () => {
+    client = {
+      query: jest.fn(async (sql: string) =>
+        String(sql).includes('INSERT')
+          ? { rows: [{ fact_uid: 2000000001, rel_type_uid: 5935 }] }
+          : {},
+      ),
+      release: jest.fn(),
+    };
+    graphService = {
+      getClient: jest.fn().mockResolvedValue(client),
+      execQuery: jest.fn().mockResolvedValue([]),
+      execWriteQuery: jest.fn().mockResolvedValue([{ fact_uid: 2000000001 }]),
+    };
+    uidService = {
+      reserveEntityUID: jest.fn(async (n: number) =>
+        Array.from({ length: n }, (_, i) => 1900000000 + i),
+      ),
+      reserveFactUID: jest.fn(async (n: number) =>
+        Array.from({ length: n }, (_, i) => 2000000001 + i),
+      ),
+    };
+
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        FactService,
+        { provide: GraphServicePg, useValue: graphService },
+        { provide: CacheService, useValue: { reconcile: jest.fn() } },
+        { provide: UIDService, useValue: uidService },
+        { provide: QueryService, useValue: {} },
+        { provide: ConceptService, useValue: {} },
+        {
+          provide: GellishBaseService,
+          useValue: {
+            getNames: jest.fn(async (uid: number) =>
+              uid === OWN ? ["Hugo's Facts"] : [],
+            ),
+          },
+        },
+        { provide: ValidationService, useValue: {} },
+      ],
+    }).compile();
+
+    factService = module.get(FactService);
+  });
+
+  it('refuses a batch with one unwritable fact before reserving or writing anything', async () => {
+    await expect(
+      factService.submitBinaryFacts([draft(OWN), draft(PUBLIC)], userScope),
+    ).rejects.toThrow(CREATE_DENIED_MESSAGE);
+
+    expect(uidService.reserveFactUID).not.toHaveBeenCalled();
+    expect(graphService.getClient).not.toHaveBeenCalled();
+  });
+
+  it('refuses a single global fact for a user before reserving', async () => {
+    await expect(
+      factService.submitBinaryFact(draft(0), userScope),
+    ).rejects.toThrow(CREATE_DENIED_MESSAGE);
+
+    expect(uidService.reserveFactUID).not.toHaveBeenCalled();
+    expect(graphService.execWriteQuery).not.toHaveBeenCalled();
+  });
+
+  it('refuses relateByTriple before looking anything up', async () => {
+    await expect(
+      factService.relateByTriple(
+        1001,
+        5935,
+        1002,
+        { collection_uid: PUBLIC } as any,
+        userScope,
+      ),
+    ).rejects.toThrow(CREATE_DENIED_MESSAGE);
+
+    expect(graphService.execQuery).not.toHaveBeenCalled();
+  });
+
+  it('relateByTriple finds an existing triple only where the caller can see it', async () => {
+    await factService
+      .relateByTriple(
+        1001,
+        5935,
+        1002,
+        { collection_uid: OWN } as any,
+        userScope,
+      )
+      .catch(() => undefined); // the rest of the create is not under test
+
+    const [sql, params] = graphService.execQuery.mock.calls[0];
+    expect(sql).toContain('collection_uid = ANY($4)');
+    expect(params[3]).toEqual([OWN, PUBLIC]);
+  });
+
+  it('stores the collection name from the uid, ignoring the caller’s', async () => {
+    await factService.submitBinaryFacts(
+      [draft(OWN, { collection_name: 'Everyone’s Facts' })],
+      userScope,
+    );
+
+    expect(insertParams()[10]).toBe("Hugo's Facts");
+  });
+
+  it('writes English when the fact names no language', async () => {
+    await factService.submitBinaryFacts([draft(OWN)], userScope);
+
+    expect(insertParams().slice(11, 13)).toEqual([910036, 'English']);
+  });
+
+  it('keeps a language the fact names', async () => {
+    await factService.submitBinaryFacts(
+      [draft(OWN, { language_uid: 910037, language: 'Dutch' })],
+      userScope,
+    );
+
+    expect(insertParams().slice(11, 13)).toEqual([910037, 'Dutch']);
+  });
+
+  it('writes anywhere for an internal (null) caller', async () => {
+    await factService.submitBinaryFacts([draft(HIDDEN)], null);
+
+    expect(insertParams()[9]).toBe(HIDDEN);
+  });
+});
+
+describe('FactHandlers creates — caller scope on the wire (#1102)', () => {
+  let factService: {
+    validateFact: jest.Mock;
+    validateFacts: jest.Mock;
+    submitBinaryFact: jest.Mock;
+    submitBinaryFacts: jest.Mock;
+    relateByTriple: jest.Mock;
+  };
+  let handlers: FactHandlers;
+
+  beforeEach(() => {
+    factService = {
+      validateFact: jest.fn().mockResolvedValue({ valid: true }),
+      validateFacts: jest.fn().mockResolvedValue({ valid: true }),
+      submitBinaryFact: jest.fn().mockResolvedValue({ fact_uid: 1 }),
+      submitBinaryFacts: jest.fn().mockResolvedValue({ facts: [] }),
+      relateByTriple: jest.fn().mockResolvedValue({ fact_uid: 1 }),
+    };
+    handlers = new FactHandlers(
+      factService as any,
+      { getNames: jest.fn().mockResolvedValue(['x']) } as any,
+    );
+  });
+
+  it.each([
+    ['a bare array', [draft(OWN)]],
+    ['a batch without a scope', { facts: [draft(OWN)] }],
+  ])('refuses %s', async (_, payload) => {
+    await expect(
+      handlers.handleFactSubmitBatch(payload, {} as any),
+    ).rejects.toThrow('callerScope is required');
+    expect(factService.submitBinaryFacts).not.toHaveBeenCalled();
+  });
+
+  it('refuses an unwritable batch before validating it', async () => {
+    await expect(
+      handlers.handleFactSubmitBatch(
+        { facts: [draft(PUBLIC)], callerScope: userScope },
+        {} as any,
+      ),
+    ).rejects.toThrow(CREATE_DENIED_MESSAGE);
+    expect(factService.validateFacts).not.toHaveBeenCalled();
+  });
+
+  it('passes the scope on, and not as a fact field', async () => {
+    await handlers.handleFactSubmitFact(
+      { ...draft(OWN), callerScope: userScope } as any,
+      {} as any,
+    );
+
+    const [fact, scope] = factService.submitBinaryFact.mock.calls[0];
+    expect(scope).toEqual(userScope);
+    expect(fact).not.toHaveProperty('callerScope');
+  });
+
+  it('requires a scope on fact:create and relateByTriple', async () => {
+    await expect(
+      handlers.handleFactCreate(draft(OWN) as any, {} as any),
+    ).rejects.toThrow('callerScope is required');
+    await expect(
+      handlers.handleRelateByTriple(draft(OWN), {} as any),
+    ).rejects.toThrow('callerScope is required');
+  });
+});
+
+describe('push:persist creates — caller scope (#1102)', () => {
+  it('requires a scope on the wire', async () => {
+    const handlers = new PullHandlers({} as any, {} as any);
+
+    await expect(
+      handlers.handlePushPersist({ drafts: [draft(OWN)] }, {} as any),
+    ).rejects.toThrow('callerScope is required');
+  });
+
+  it('refuses an unwritable new fact before writing any', async () => {
+    const factService = { submitBinaryFact: jest.fn(), upsertFact: jest.fn() };
+    const push = new PushService({} as any, factService as any);
+
+    await expect(
+      push.persist(
+        [
+          { ...draft(OWN), fact_uid: 2000000001, isNew: true },
+          { ...draft(PUBLIC), fact_uid: 2000000002, isNew: true },
+        ],
+        userScope,
+      ),
+    ).rejects.toThrow(CREATE_DENIED_MESSAGE);
+    expect(factService.submitBinaryFact).not.toHaveBeenCalled();
+  });
+});
+
+describe('collections list — writable by the create rule (#1102)', () => {
+  const service = () =>
+    new EntityRetrievalService(
+      { allDescendantsOf: jest.fn().mockResolvedValue([]) } as any,
+      {
+        execQuery: jest.fn().mockResolvedValue([
+          { lh_object_uid: OWN, lh_object_name: 'Own' },
+          { lh_object_uid: PUBLIC, lh_object_name: 'Public' },
+        ]),
+      } as any,
+      {} as any,
+    );
+
+  it('marks what the caller may write to', async () => {
+    const collections = await service().getCollections(
+      false,
+      [OWN, PUBLIC],
+      userScope,
+    );
+
+    expect(collections.map((c) => [c.uid, c.writable])).toEqual([
+      [OWN, true],
+      [PUBLIC, false],
+    ]);
+  });
+
+  it('marks nothing without a caller', async () => {
+    const collections = await service().getCollections(false, [OWN, PUBLIC]);
+
+    expect(collections[0]).not.toHaveProperty('writable');
+  });
+});

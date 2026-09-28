@@ -157,11 +157,14 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     return this.sendRequestMessage(FactActions.GET_FACTS_RELATING_ENTITIES, payload);
   }
 
+  // callerScope: who is writing, for Archivist to decide (#1102). The kind
+  // is global unless a collection is given.
   async createKind(
     parentUID: number,
     parentName: string,
     name: string,
-    definition: string
+    definition: string,
+    callerScope: DeleteScope
   ): Promise<any> {
     const payload = {
       lh_object_uid: 1, // temporary UID will be assigned by system
@@ -171,17 +174,20 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
       rh_object_name: parentName,
       rel_type_name: "is a specialization of",
       full_definition: definition,
+      callerScope,
     };
     return this.sendRequestMessage(FactActions.CREATE, payload);
   }
 
+  // callerScope: who is writing, for Archivist to decide (#1102); Archivist
+  // names the collection from its uid. A null collection is global.
   async createIndividual(
     kindUID: number,
     kindName: string,
     name: string,
     definition: string,
-    collectionUid?: number,
-    collectionName?: string
+    collectionUid: number | null,
+    callerScope: DeleteScope
   ): Promise<any> {
     const payload: Record<string, unknown> = {
       lh_object_uid: 1, // temporary UID will be assigned by system
@@ -194,13 +200,9 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
       // description surfaces read partial_definition (model views), so
       // populate BOTH columns from the same definition text
       partial_definition: definition,
+      collection_uid: collectionUid,
+      callerScope,
     };
-    if (collectionUid != null) {
-      payload.collection_uid = collectionUid;
-      if (collectionName != null) {
-        payload.collection_name = collectionName;
-      }
-    }
     return this.sendRequestMessage(FactActions.CREATE, payload);
   }
 
@@ -270,11 +272,14 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     return this.sendRequestMessage(EntityActions.BATCH_RESOLVE, payload);
   }
 
+  // callerScope: optional; with it each collection says whether that caller
+  // may write to it (#1102).
   async getEntityCollections(
     includeCounts: boolean = true,
     visibleCollections: number[],
+    callerScope?: DeleteScope,
   ): Promise<any> {
-    const payload = { includeCounts, visibleCollections };
+    const payload = { includeCounts, visibleCollections, callerScope };
     return this.sendRequestMessage(EntityActions.COLLECTIONS_GET, payload);
   }
 
@@ -707,8 +712,8 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
   // PERSIST API OPERATIONS (Persists scaffolded facts)
   // =====================================================
 
-  async persistFacts(drafts: any[]): Promise<any> {
-    const message = { drafts };
+  async persistFacts(drafts: any[], callerScope: DeleteScope): Promise<any> {
+    const message = { drafts, callerScope };
     return this.sendRequestMessage(PushActions.PERSIST, message);
   }
 

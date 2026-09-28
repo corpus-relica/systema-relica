@@ -96,6 +96,8 @@ export class ShutterRestClientService {
           valid: true,
           user: {
             userId: response.data.user_id,
+            // Stamped as the author of this token's facts (#1102)
+            username: response.data.username,
             tokenType: "api",
             tokenId: response.data.token_id,
           },
@@ -149,6 +151,7 @@ export class ShutterRestClientService {
   async mintScopedToken(payload: {
     sub: string;
     userId: number;
+    username?: string;
     email: string;
     admin: boolean;
     defaultCollectionId: number;

@@ -32,6 +32,7 @@ import {
 } from '../cache/cache.service';
 import { DeleteScope } from '@relica/websocket-contracts';
 import { classifyDeleteAccess, DeleteDeniedError } from './delete-access';
+import { assertCreateAccess, DEFAULT_LANGUAGE } from './create-access';
 import { ValidationService } from '../validation/validation.service';
 
 export interface ExportFilterCriteria {
@@ -114,9 +115,9 @@ export class FactService {
       normalized.approval_status = undefined;
     }
 
-    // Handle language_uid - default to 910036 (English) if null
+    // Handle language_uid - default to English if null
     if (normalized.language_uid === null) {
-      normalized.language_uid = 910036;
+      normalized.language_uid = DEFAULT_LANGUAGE.uid;
     }
     if (normalized.language === null) {
       normalized.language = undefined;
@@ -782,28 +783,23 @@ export class FactService {
     return results;
   };
 
-  submitBinaryFact = async (fact) => {
+  /**
+   * `scope` describes the caller (#1102): Portal builds it from the session,
+   * and `null` is for internal callers only. Checked before anything is
+   * reserved or written.
+   */
+  submitBinaryFact = async (fact, scope: DeleteScope | null) => {
+    assertCreateAccess([fact], scope);
+
     const [lh_object_uid, rh_object_uid] =
       await this.uidService.reserveEntityUID(2);
     const [fact_uid] = await this.uidService.reserveFactUID(1);
 
     let finalFact = Object.assign({}, fact, { fact_uid });
-
-    // Handle collection_uid and collection_name resolution
-    if (finalFact.collection_uid && !finalFact.collection_name) {
-      try {
-        const names = await this.gellishBaseService.getNames(
-          finalFact.collection_uid,
-        );
-        if (names && names.length > 0) {
-          finalFact.collection_name = names[0];
-        }
-      } catch (error) {
-        this.logger.warn(
-          `Failed to resolve collection_name for collection_uid ${finalFact.collection_uid}: ${error.message}`,
-        );
-      }
-    }
+    finalFact.collection_name = await this.collectionNameOf(
+      finalFact.collection_uid,
+    );
+    Object.assign(finalFact, this.languageOf(finalFact));
 
     // Handle rel_type_name resolution
     if (finalFact.rel_type_uid && finalFact.rel_type_uid > 99 && !finalFact.rel_type_name) {
@@ -897,7 +893,10 @@ export class FactService {
     return returnFact;
   };
 
-  submitBinaryFacts = async (facts) => {
+  /** See submitBinaryFact for `scope`; the whole batch is checked first. */
+  submitBinaryFacts = async (facts, scope: DeleteScope | null) => {
+    assertCreateAccess(facts, scope);
+
     this.logger.log(`/////  submitBinaryFacts  /////`);
     this.logger.log(facts);
 
@@ -951,24 +950,15 @@ export class FactService {
     console.log('$$$$$$$$$$$$$$$$$ -- Updating cache with new facts...');
     console.log(resolvedFacts);
 
-    // Resolve collection names for facts that have collection_uid but no collection_name
-    const factsWithCollectionNames = await Promise.all(
-      resolvedFacts.map(async (fact) => {
-        if (fact.collection_uid && !fact.collection_name) {
-          try {
-            const names = await this.gellishBaseService.getNames(
-              fact.collection_uid,
-            );
-            if (names && names.length > 0) {
-              return Object.assign({}, fact, { collection_name: names[0] });
-            }
-          } catch (error) {
-            this.logger.warn(
-              `Failed to resolve collection_name for collection_uid ${fact.collection_uid}: ${error.message}`,
-            );
-          }
-        }
-        return fact;
+    const collectionNames = new Map<number, string>();
+    for (const uid of new Set(
+      resolvedFacts.map((fact) => Number(fact.collection_uid ?? 0)),
+    )) {
+      collectionNames.set(uid, await this.collectionNameOf(uid));
+    }
+    const factsWithCollectionNames = resolvedFacts.map((fact) =>
+      Object.assign({}, fact, this.languageOf(fact), {
+        collection_name: collectionNames.get(Number(fact.collection_uid ?? 0)),
       }),
     );
 
@@ -1067,6 +1057,31 @@ export class FactService {
       client.release();
     }
   };
+
+  /**
+   * A new fact's collection name always comes from its uid; a name the
+   * caller sent is ignored (#1102).
+   */
+  private async collectionNameOf(collectionUid: unknown): Promise<string> {
+    const uid = Number(collectionUid ?? 0);
+    if (!uid) return '';
+    try {
+      const names = await this.gellishBaseService.getNames(uid);
+      return names?.[0] ?? '';
+    } catch (error) {
+      this.logger.warn(
+        `Failed to resolve collection_name for collection_uid ${uid}: ${error.message}`,
+      );
+      return '';
+    }
+  }
+
+  /** A fact written without a language is English (#1102). */
+  private languageOf(fact: any): { language_uid: number; language: string } {
+    return fact.language_uid
+      ? { language_uid: fact.language_uid, language: fact.language || '' }
+      : { language_uid: DEFAULT_LANGUAGE.uid, language: DEFAULT_LANGUAGE.name };
+  }
 
   // Validation methods using existing ValidationService
   validateFact = async (
@@ -1556,15 +1571,29 @@ export class FactService {
     lh_object_uid: number,
     rel_type_uid: number,
     rh_object_uid: number,
-    additionalFields?: Partial<Fact>,
+    additionalFields: Partial<Fact> | undefined,
+    scope: DeleteScope | null,
   ): Promise<Fact> {
-    // Check if fact already exists with this triple
+    // The caller's scope (#1102) is checked against the target collection
+    // before anything is looked up.
+    assertCreateAccess(
+      [{ collection_uid: additionalFields?.collection_uid }],
+      scope,
+    );
+
+    // Check if fact already exists with this triple, where the caller can
+    // see it (#1102): one in an unseen collection is neither returned nor
+    // revealed, and the caller's own fact is written instead. A null scope
+    // (internal callers only) looks everywhere.
     const existingFactQuery = `
       SELECT *
       FROM facts
       WHERE lh_object_uid = $1
         AND rel_type_uid = $2
         AND rh_object_uid = $3
+        AND ($4::bigint[] IS NULL
+          OR collection_uid = ANY($4)
+          OR collection_uid IS NULL)
       LIMIT 1
     `;
 
@@ -1572,6 +1601,7 @@ export class FactService {
       lh_object_uid,
       rel_type_uid,
       rh_object_uid,
+      scope ? scope.visibleCollections : null,
     ]);
 
     if (existingFact && existingFact.length > 0) {
@@ -1650,15 +1680,10 @@ export class FactService {
       ...additionalFields, // Client-provided values override defaults
     };
 
-    // Resolve collection_name from collection_uid when missing
-    if (finalFact.collection_uid && !finalFact.collection_name) {
-      const collNames = await this.gellishBaseService.getNames(
-        Number(finalFact.collection_uid),
-      );
-      if (collNames.length > 0) {
-        finalFact.collection_name = collNames[0];
-      }
-    }
+    finalFact.collection_name = await this.collectionNameOf(
+      finalFact.collection_uid,
+    );
+    Object.assign(finalFact, this.languageOf(finalFact));
 
     // Ensure timestamps default to current ISO date when not provided or empty
     if (!finalFact.effective_from) {

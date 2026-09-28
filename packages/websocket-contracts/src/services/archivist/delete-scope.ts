@@ -38,3 +38,13 @@ export const DELETE_DENIED_MESSAGE =
  */
 export const UPDATE_DENIED_MESSAGE =
   "Update denied: your privileges do not permit this change";
+
+/**
+ * The single message for every fact-create denial (#1102): a collection the
+ * caller may not write to and one they cannot see answer alike. The same
+ * caller description decides creates as deletes: a user writes only to their
+ * own default collection; an admin to any collection they can see, and
+ * global. Portal matches on it to answer 403.
+ */
+export const CREATE_DENIED_MESSAGE =
+  "Write denied: your privileges do not permit adding facts to this collection";

@@ -27,7 +27,6 @@ export const OCCURRENCE_MODEL_TYPES = {
 export const OCCURRENCE_DEFAULTS = {
   COLLECTION_UID: 500001,
   COLLECTION_NAME: "Generated Occurrences",
-  LANGUAGE_UID: "910036", // English
   APPROVAL_STATUS: "proposed",
   START_UID: 9000000, // High number for new entities
 } as const;

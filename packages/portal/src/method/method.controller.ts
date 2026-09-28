@@ -27,7 +27,7 @@ import {
 import { User } from "../shared/decorators/user.decorator";
 import { CollectionScopeInterceptor } from "../shared/interceptors/collection-scope.interceptor";
 import {
-  rethrowDeleteDenial,
+  rethrowDenial,
   toDeleteScope,
 } from "../shared/services/collection-scope.service";
 import { AuthenticatedRequest } from "../shared/middleware/auth.middleware";
@@ -108,15 +108,19 @@ export class MethodController {
     const visibleCollections = user?.visibleCollections || [];
     const defaultCollectionId = user?.defaultCollectionId ?? null;
     try {
-      return await this.methodService.invokeMethod(
-        body.entityUid,
-        body.methodName,
-        body.params ?? {},
-        visibleCollections,
-        defaultCollectionId,
-        body.collectionUid,
-        user?.isAdmin === true,
-      );
+      // Archivist's denials (a write or delete the caller may not make,
+      // #1045/#1102) answer 403, not 422.
+      return await this.methodService
+        .invokeMethod(
+          body.entityUid,
+          body.methodName,
+          body.params ?? {},
+          visibleCollections,
+          defaultCollectionId,
+          body.collectionUid,
+          user?.isAdmin === true,
+        )
+        .catch(rethrowDenial);
     } catch (error) {
       if (error instanceof HttpException) throw error;
       const message = error instanceof Error ? error.message : String(error);
@@ -155,16 +159,18 @@ export class MethodController {
     const visibleCollections = user?.visibleCollections || [];
     const defaultCollectionId = user?.defaultCollectionId ?? null;
     try {
-      const result = await this.methodService.dryRunInvokeMethod(
-        body.entityUid,
-        body.methodName,
-        body.params ?? {},
-        visibleCollections,
-        defaultCollectionId,
-        body.collectionUid,
-        (body as any).dsl,
-        user?.isAdmin === true,
-      );
+      const result = await this.methodService
+        .dryRunInvokeMethod(
+          body.entityUid,
+          body.methodName,
+          body.params ?? {},
+          visibleCollections,
+          defaultCollectionId,
+          body.collectionUid,
+          (body as any).dsl,
+          user?.isAdmin === true,
+        )
+        .catch(rethrowDenial);
       return { success: true, data: result };
     } catch (error) {
       if (error instanceof HttpException) throw error;
@@ -249,7 +255,7 @@ export class MethodController {
     try {
       const result = await this.methodService
         .removeMethodDefinition(uid, toDeleteScope(user ?? {}))
-        .catch(rethrowDeleteDenial);
+        .catch(rethrowDenial);
       return { success: true, data: result };
     } catch (error) {
       if (error instanceof HttpException) throw error;

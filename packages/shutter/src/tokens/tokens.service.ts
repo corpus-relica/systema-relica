@@ -85,7 +85,12 @@ export class TokensService {
 
   async validateToken(
     token: string,
-  ): Promise<{ valid: boolean; userId?: number; tokenId?: number }> {
+  ): Promise<{
+    valid: boolean;
+    userId?: number;
+    tokenId?: number;
+    username?: string;
+  }> {
     if (!token.startsWith("srt_")) {
       return { valid: false };
     }
@@ -103,6 +108,8 @@ export class TokensService {
           valid: true,
           userId: accessToken.userId,
           tokenId: accessToken.id,
+          // Stamped as the author of the token holder's facts (#1102)
+          username: accessToken.user?.username,
         };
       }
     }

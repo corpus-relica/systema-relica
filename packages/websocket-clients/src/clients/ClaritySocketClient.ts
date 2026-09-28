@@ -1,7 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { BaseWebSocketClient } from "./BaseWebSocketClient";
-import { ClarityActions } from "@relica/websocket-contracts";
+import { ClarityActions, DeleteScope } from "@relica/websocket-contracts";
 
 @Injectable()
 export class ClaritySocketClient extends BaseWebSocketClient {
@@ -112,8 +112,14 @@ export class ClaritySocketClient extends BaseWebSocketClient {
     return this.sendRequestMessage(ClarityActions.CREATE_MODEL, payload);
   }
 
-  async persistFacts(facts: any[], options?: any): Promise<any> {
-    const payload = { facts, options };
+  // callerScope: Portal's description of the caller, which Clarity2 hands
+  // on to Archivist with the facts (#1102).
+  async persistFacts(
+    facts: any[],
+    callerScope: DeleteScope,
+    options?: any,
+  ): Promise<any> {
+    const payload = { facts, options, callerScope };
     return this.sendRequestMessage(ClarityActions.PERSIST_FACTS, payload);
   }
 
@@ -137,9 +143,10 @@ export class ClaritySocketClient extends BaseWebSocketClient {
    * @param drafts Array of fact drafts to persist
    * @returns Object with created, updated, and failed facts
    */
-  async persistDrafts(drafts: any[]): Promise<any> {
+  async persistDrafts(drafts: any[], callerScope: DeleteScope): Promise<any> {
     return this.sendRequestMessage(ClarityActions.PERSIST_DRAFTS, {
       drafts,
+      callerScope,
     });
   }
 
@@ -166,15 +173,20 @@ export class ClaritySocketClient extends BaseWebSocketClient {
     });
   }
 
+  // author and callerScope come from Portal's session (#1102).
   async sessionCommit(
     sessionId: string,
     collectionUid: number,
     collectionName: string,
+    callerScope: DeleteScope,
+    author: string,
   ): Promise<any> {
     return this.sendRequestMessage(ClarityActions.SESSION_COMMIT, {
       sessionId,
       collectionUid,
       collectionName,
+      callerScope,
+      author,
     });
   }
 

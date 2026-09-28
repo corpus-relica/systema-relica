@@ -198,6 +198,7 @@ describe('endState compound method — E2E (#739)', () => {
       'endState',
       { viaOccurrenceKindUid: occurrenceKindUid },
       [collectionUid],
+      collectionUid,
     );
     const raw = unwrap(result);
 
@@ -239,6 +240,7 @@ describe('endState compound method — E2E (#739)', () => {
       'setOccurrenceBegin',
       { atMs: 1000000000000 },
       [collectionUid],
+      collectionUid,
     );
 
     // Now end the state with atMs
@@ -247,6 +249,7 @@ describe('endState compound method — E2E (#739)', () => {
       'endState',
       { viaOccurrenceKindUid: occurrenceKindUid, atMs: 1000000060000 },
       [collectionUid],
+      collectionUid,
     );
     const raw = unwrap(result);
 
@@ -284,6 +287,7 @@ describe('endState compound method — E2E (#739)', () => {
       'endState',
       { viaOccurrenceKindUid: occurrenceKindUid, atMs: 1000000120000 },
       [collectionUid],
+      collectionUid,
     );
     const raw = unwrap(result);
 
@@ -316,6 +320,7 @@ describe('endState compound method — E2E (#739)', () => {
       'endState',
       { viaOccurrenceKindUid: occurrenceKindUid },
       [collectionUid],
+      collectionUid,
     );
     const raw = unwrap(result);
 

@@ -119,6 +119,7 @@ export class ScopedTokenService {
     const mintPayload: {
       sub: string;
       userId: number;
+      username?: string;
       email: string;
       admin: boolean;
       defaultCollectionId: number;
@@ -133,6 +134,11 @@ export class ScopedTokenService {
       defaultCollectionId,
       visibleCollections,
     };
+
+    // The author stamped on the caller's facts (#1102).
+    if (user.username) {
+      mintPayload.username = user.username;
+    }
 
     if (environmentId != null) {
       mintPayload.environmentId = environmentId as unknown as number;

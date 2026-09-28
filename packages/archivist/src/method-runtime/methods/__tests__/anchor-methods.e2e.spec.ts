@@ -78,6 +78,7 @@ describe('Anchor wrapper methods — E2E (#737)', () => {
       'createOccurrence',
       { name, kindUid: occurrenceKindUid },
       [collectionUid],
+      collectionUid,
     );
     const raw = unwrap(res);
     return Number(raw.returnMap?.newEntity);
@@ -204,6 +205,7 @@ describe('Anchor wrapper methods — E2E (#737)', () => {
         'anchorAtPoint',
         { atMs },
         [collectionUid],
+        collectionUid,
       );
       const raw = unwrap(res);
 
@@ -244,6 +246,7 @@ describe('Anchor wrapper methods — E2E (#737)', () => {
         'anchorWithPeriod',
         { beginMs, endMs },
         [collectionUid],
+        collectionUid,
       );
       const raw = unwrap(res);
 
@@ -291,6 +294,7 @@ describe('Anchor wrapper methods — E2E (#737)', () => {
         'anchorBegin',
         { atMs },
         [collectionUid],
+        collectionUid,
       );
       const raw = unwrap(res);
 
@@ -332,6 +336,7 @@ describe('Anchor wrapper methods — E2E (#737)', () => {
         'anchorBegin',
         { atMs: beginMs },
         [collectionUid],
+        collectionUid,
       );
 
       const duringRows = await queryFacts(
@@ -347,6 +352,7 @@ describe('Anchor wrapper methods — E2E (#737)', () => {
         'anchorEnd',
         { atMs: endMs },
         [collectionUid],
+        collectionUid,
       );
       const endRaw = unwrap(endRes);
 
@@ -370,6 +376,7 @@ describe('Anchor wrapper methods — E2E (#737)', () => {
         'anchorEnd',
         { atMs: Date.now() },
         [collectionUid],
+        collectionUid,
       );
       const raw = unwrap(res);
 

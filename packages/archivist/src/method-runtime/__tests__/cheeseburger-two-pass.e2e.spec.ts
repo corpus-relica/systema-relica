@@ -406,6 +406,7 @@ describe('Cheeseburger two-pass — E2E (#784, re-modeled #821)', () => {
       'cook',
       { personUid, atMs },
       [collectionUid],
+      collectionUid,
     );
 
     const raw = unwrap(result);
@@ -472,6 +473,7 @@ describe('Cheeseburger two-pass — E2E (#784, re-modeled #821)', () => {
       'assembleBurger',
       { pattyUid, cheeseUid, bunUid, personUid },
       [collectionUid],
+      collectionUid,
     );
 
     const raw = unwrap(result);
@@ -532,6 +534,7 @@ describe('Cheeseburger two-pass — E2E (#784, re-modeled #821)', () => {
       'serve',
       { personUid },
       [collectionUid],
+      collectionUid,
     );
 
     const raw = unwrap(result);
@@ -577,6 +580,7 @@ describe('Cheeseburger two-pass — E2E (#784, re-modeled #821)', () => {
       'eat',
       { personUid },
       [collectionUid],
+      collectionUid,
     );
 
     const raw = unwrap(result);

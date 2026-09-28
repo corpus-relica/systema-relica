@@ -18,7 +18,12 @@ import {
 } from "@nestjs/swagger";
 import { User } from "../shared/decorators/user.decorator";
 import { CollectionScopeInterceptor } from "../shared/interceptors/collection-scope.interceptor";
-import { CollectionScopeService } from "../shared/services/collection-scope.service";
+import {
+  CollectionScopeService,
+  describeFactCreateForRest,
+  rethrowDenial,
+  toDeleteScope,
+} from "../shared/services/collection-scope.service";
 import { AuthenticatedRequest } from "../shared/middleware/auth.middleware";
 import { ModelService } from "./model.service";
 
@@ -815,18 +820,26 @@ export class ModelController {
       throw new BadRequestException("Drafts array cannot be empty");
     }
 
-    // Enforce collection access on each draft fact
     const visibleCollections = user?.visibleCollections || [];
     const defaultCollectionId = user?.defaultCollectionId ?? null;
     for (const draft of drafts) {
-      this.collectionScopeService.enforceWriteAccess(
-        draft,
-        visibleCollections,
-        defaultCollectionId,
-      );
+      const isNew = draft?.fact_uid >= 1 && draft?.fact_uid <= 99;
+      if (isNew) {
+        // A new fact: Portal describes the caller, Archivist decides (#1102).
+        describeFactCreateForRest(draft, user);
+      } else {
+        // An update keeps the existing check (updates are #1051).
+        this.collectionScopeService.enforceWriteAccess(
+          draft,
+          visibleCollections,
+          defaultCollectionId,
+        );
+      }
     }
 
-    const clarityResponse = await this.modelService.persistDrafts(drafts);
+    const clarityResponse = await this.modelService
+      .persistDrafts(drafts, toDeleteScope(user))
+      .catch(rethrowDenial);
     const result = clarityResponse?.data ?? clarityResponse;
 
     return {

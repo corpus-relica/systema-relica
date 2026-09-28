@@ -77,11 +77,19 @@ interface ResolvedRef {
  */
 
 /**
- * The invoking user's delete scope (#1045): `delete:` and `deprecate:` steps
- * may remove only what the user could delete directly (own default
- * collection, or any visible collection for admins; never an unseen one).
+ * The author of every fact a method writes (#1102, operator decision): the
+ * method wrote it, not the invoking user, whose scope still decides where.
  */
-function deleteScopeOf(ctx: MethodContext): DeleteScope {
+export const METHOD_AUTHOR = 'system';
+
+/**
+ * The invoking user's scope. `delete:` and `deprecate:` steps may remove
+ * only what the user could delete directly (#1045), and fact steps may write
+ * only where the user could write directly (#1102): their own default
+ * collection, or any visible collection (and global) for admins; never an
+ * unseen one. A `[collection=…]` override is checked the same way.
+ */
+function callerScopeOf(ctx: MethodContext): DeleteScope {
   return {
     visibleCollections: ctx.visibleCollections,
     writableCollections:
@@ -147,7 +155,10 @@ export class MethodInterpreterService {
 
       // Snapshot pending facts before clearing (needed for temp→real UID mapping)
       const submittedFacts = [...pendingFacts];
-      const result = await ctx.factService.submitBinaryFacts(pendingFacts);
+      const result = await ctx.factService.submitBinaryFacts(
+        pendingFacts,
+        callerScopeOf(ctx),
+      );
       const returnedFacts = result.facts;
 
       // Note: pg returns bigint columns as strings — coerce to numbers
@@ -228,6 +239,7 @@ export class MethodInterpreterService {
           rh_object_uid: rh.uid,
           rh_object_name: rh.name,
           collection_uid: collectionUid,
+          author: METHOD_AUTHOR,
         };
 
         // Expand bracket metadata
@@ -274,7 +286,7 @@ export class MethodInterpreterService {
 
         const deleteResult = await ctx.factService.deleteFact(
           factUid,
-          deleteScopeOf(ctx),
+          callerScopeOf(ctx),
         );
         if (deleteResult === false) {
           throw new Error(
@@ -359,7 +371,7 @@ export class MethodInterpreterService {
 
         const deleteResult = await ctx.conceptService.deleteEntity(
           entityUid,
-          deleteScopeOf(ctx),
+          callerScopeOf(ctx),
         );
         if (!deleteResult || deleteResult.result !== 'success') {
           throw new Error(
@@ -405,6 +417,7 @@ export class MethodInterpreterService {
           rh_object_uid: rh.uid,
           rh_object_name: rh.name,
           collection_uid: collectionUid,
+          author: METHOD_AUTHOR,
         };
 
         // Expand bracket metadata (same as regular fact step)
@@ -598,25 +611,12 @@ export class MethodInterpreterService {
   }
 
   /**
-   * Resolve which collection_uid to stamp on created facts.
-   * Priority: explicit caller override → user's default → first visible → null.
-   * Validates the chosen collection is in the user's visible set.
+   * Resolve which collection_uid to stamp on created facts: the caller's
+   * override, else their default. Whether they may write there is decided
+   * when the facts are written, from the caller's scope (#1102).
    */
   private resolveCollectionUid(ctx: MethodContext): number | null {
-    const { collectionUid, defaultCollectionId, visibleCollections } = ctx;
-
-    const chosen: number | null | undefined =
-      collectionUid ?? defaultCollectionId ?? visibleCollections[0] ?? null;
-
-    if (chosen != null && chosen !== 0 && visibleCollections.length > 0) {
-      if (!visibleCollections.includes(chosen)) {
-        throw new Error(
-          `Collection ${chosen} is not in the set of visible collections [${visibleCollections.join(', ')}]`,
-        );
-      }
-    }
-
-    return chosen ?? null;
+    return ctx.collectionUid ?? ctx.defaultCollectionId ?? null;
   }
 
   /**

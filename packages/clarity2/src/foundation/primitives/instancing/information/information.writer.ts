@@ -106,7 +106,6 @@ export class InformationWriter implements FactGenerator {
       collection_name: collectionName,
       partial_definition: "",
       full_definition: informationValue,
-      language_uid: "910036", // English
       approval_status: "proposed",
     };
 

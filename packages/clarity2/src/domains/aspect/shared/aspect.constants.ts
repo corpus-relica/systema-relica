@@ -25,6 +25,5 @@ export const ASPECT_MODEL_TYPES = {
 export const ASPECT_DEFAULTS = {
   COLLECTION_UID: 500001,
   COLLECTION_NAME: "Default Collection",
-  LANGUAGE_UID: "910036", // English
   APPROVAL_STATUS: "proposed",
 } as const;

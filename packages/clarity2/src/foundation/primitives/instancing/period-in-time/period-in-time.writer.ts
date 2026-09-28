@@ -62,16 +62,12 @@ export class PeriodInTimeWriter {
       const formattedDate = date.toISOString().slice(0, 10);
 
       return {
-        language_uid: "910036",
-        language: "English",
         fact_uid: null,
         approval_status: "proposed",
         effective_from: formattedDate,
         latest_update: formattedDate,
-        author: "anonymous",
         reference: "Corpus Relica Generalis",
         collection_uid: model.meta.collection,
-        collection_name: "marc's facts", //TODO: fix this, will require moving NameResolver to somewhere more accessible to foundation Module
       };
     };
 

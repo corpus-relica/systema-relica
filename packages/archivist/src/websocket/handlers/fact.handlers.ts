@@ -16,7 +16,11 @@ import {
   FactDeleteMessage,
 } from '@relica/websocket-contracts';
 import { Fact } from '@relica/types';
-import { requireDeleteScope } from '../../fact/delete-access';
+import {
+  requireCallerScope,
+  requireDeleteScope,
+} from '../../fact/delete-access';
+import { assertCreateAccess } from '../../fact/create-access';
 
 @Injectable()
 export class FactHandlers {
@@ -33,8 +37,11 @@ export class FactHandlers {
   }
 
   async handleFactCreate(data: FactCreateMessage, client: Socket) {
+    const scope = requireCallerScope(data);
+    const { callerScope, ...fact } = data as any;
+
     // Service returns the raw fact row directly (throws on failure)
-    const result = await this.factService.submitBinaryFact(data);
+    const result = await this.factService.submitBinaryFact(fact, scope);
 
     return result;
   }
@@ -245,13 +252,17 @@ export class FactHandlers {
 
   // Single fact submission with validation
   async handleFactSubmitFact(data: Fact, client: Socket) {
+    const scope = requireCallerScope(data);
+    const { callerScope, ...fact } = data as any;
+    assertCreateAccess([fact], scope);
+
     // Validate the fact before submission
-    const validation = await this.factService.validateFact(data);
+    const validation = await this.factService.validateFact(fact);
     if (!validation.valid) {
       throw new Error(`Fact validation failed: ${validation.message}`);
     }
 
-    const result = await this.factService.submitBinaryFact(data);
+    const result = await this.factService.submitBinaryFact(fact, scope);
 
     return result;
   }
@@ -259,16 +270,14 @@ export class FactHandlers {
   // Batch fact submission with validation
   // async handleFactSubmitBatch(data: FactSubmitBatchMessage, client: Socket) {
   async handleFactSubmitBatch(data: any, client: Socket) {
-    // const { facts } = data;
-    const facts = (() => {
-      if (Array.isArray(data)) {
-        return data;
-      } else if (data.facts && Array.isArray(data.facts)) {
-        return data.facts;
-      } else {
-        throw new Error('Invalid batch data format');
-      }
-    })();
+    // `{facts, callerScope}`: a bare array carries no caller, so it is refused.
+    const scope = requireCallerScope(data);
+    const facts = data?.facts;
+    if (!Array.isArray(facts)) {
+      throw new Error('Invalid batch data format');
+    }
+    // Refused before validation, which would otherwise describe the facts.
+    assertCreateAccess(facts, scope);
 
     // Fill in missing names from UIDs where possible
     // This helps with validation and user feedback
@@ -328,7 +337,7 @@ export class FactHandlers {
       };
     }
 
-    const result = await this.factService.submitBinaryFacts(facts);
+    const result = await this.factService.submitBinaryFacts(facts, scope);
 
     return result;
   }
@@ -549,14 +558,21 @@ export class FactHandlers {
   }
 
   async handleRelateByTriple(payload: any, client: Socket) {
-    const { lh_object_uid, rel_type_uid, rh_object_uid, ...additionalFields } =
-      payload;
+    const scope = requireCallerScope(payload);
+    const {
+      lh_object_uid,
+      rel_type_uid,
+      rh_object_uid,
+      callerScope,
+      ...additionalFields
+    } = payload;
 
     const fact = await this.factService.relateByTriple(
       lh_object_uid,
       rel_type_uid,
       rh_object_uid,
       additionalFields,
+      scope,
     );
 
     return { success: true, fact };

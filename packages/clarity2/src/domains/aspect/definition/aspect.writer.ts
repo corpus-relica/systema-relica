@@ -110,7 +110,6 @@ export class AspectWriter implements FactGenerator {
                 collection_name: collectionName,
                 partial_definition: definition,
                 full_definition: definition,
-                language_uid: ASPECT_DEFAULTS.LANGUAGE_UID,
                 approval_status: ASPECT_DEFAULTS.APPROVAL_STATUS,
               });
             } else {
@@ -125,7 +124,6 @@ export class AspectWriter implements FactGenerator {
                 collection_name: collectionName,
                 partial_definition: definition,
                 full_definition: definition,
-                language_uid: ASPECT_DEFAULTS.LANGUAGE_UID,
                 approval_status: ASPECT_DEFAULTS.APPROVAL_STATUS,
               });
             }
@@ -161,7 +159,6 @@ export class AspectWriter implements FactGenerator {
             partial_definition: `${individualModel.name} is classified as a ${classifierName}`,
             collection_uid: collectionUid,
             collection_name: collectionName,
-            language_uid: ASPECT_DEFAULTS.LANGUAGE_UID,
             approval_status: ASPECT_DEFAULTS.APPROVAL_STATUS,
           });
         }
@@ -191,7 +188,6 @@ export class AspectWriter implements FactGenerator {
             partial_definition: `${possessorName} has as aspect ${individualModel.name}`,
             collection_uid: collectionUid,
             collection_name: collectionName,
-            language_uid: ASPECT_DEFAULTS.LANGUAGE_UID,
             approval_status: ASPECT_DEFAULTS.APPROVAL_STATUS,
           });
         }
@@ -212,7 +208,6 @@ export class AspectWriter implements FactGenerator {
           partial_definition: `${individualModel.name} is quantified as ${individualModel.qualification_value}`,
           collection_uid: collectionUid,
           collection_name: collectionName,
-          language_uid: ASPECT_DEFAULTS.LANGUAGE_UID,
           approval_status: ASPECT_DEFAULTS.APPROVAL_STATUS,
         });
       }
@@ -255,7 +250,6 @@ export class AspectWriter implements FactGenerator {
             partial_definition: `'${synonym}' is a synonym of '${model.name}'`,
             collection_uid: collectionUid,
             collection_name: collectionName,
-            language_uid: ASPECT_DEFAULTS.LANGUAGE_UID,
             approval_status: ASPECT_DEFAULTS.APPROVAL_STATUS,
           });
         }
@@ -275,7 +269,6 @@ export class AspectWriter implements FactGenerator {
             partial_definition: `'${abbreviation}' is an abbreviation of '${model.name}'`,
             collection_uid: collectionUid,
             collection_name: collectionName,
-            language_uid: ASPECT_DEFAULTS.LANGUAGE_UID,
             approval_status: ASPECT_DEFAULTS.APPROVAL_STATUS,
           });
         }
@@ -295,7 +288,6 @@ export class AspectWriter implements FactGenerator {
             partial_definition: `'${code}' is a code for '${model.name}'`,
             collection_uid: collectionUid,
             collection_name: collectionName,
-            language_uid: ASPECT_DEFAULTS.LANGUAGE_UID,
             approval_status: ASPECT_DEFAULTS.APPROVAL_STATUS,
           });
         }
@@ -315,7 +307,6 @@ export class AspectWriter implements FactGenerator {
             partial_definition: `'${inverse}' is an inverse of '${model.name}'`,
             collection_uid: collectionUid,
             collection_name: collectionName,
-            language_uid: ASPECT_DEFAULTS.LANGUAGE_UID,
             approval_status: ASPECT_DEFAULTS.APPROVAL_STATUS,
           });
         }

@@ -28,7 +28,8 @@ import { User } from "../shared/decorators/user.decorator";
 import { CollectionScopeInterceptor } from "../shared/interceptors/collection-scope.interceptor";
 import {
   CollectionScopeService,
-  rethrowDeleteDenial,
+  describeFactCreateForRest,
+  rethrowDenial,
   toDeleteScope,
 } from "../shared/services/collection-scope.service";
 import { AuthenticatedRequest } from "../shared/middleware/auth.middleware";
@@ -582,43 +583,25 @@ export class FactsController {
   ) {
     try {
       const facts = body?.facts;
-      if (!facts || typeof facts !== "object") {
-        throw new BadRequestException("Valid model data is required");
+      if (!Array.isArray(facts) || facts.length === 0) {
+        throw new BadRequestException("A non-empty facts array is required");
       }
 
-      // Enforce collection access on each fact in the batch
-      const visibleCollections = user?.visibleCollections || [];
-      const defaultCollectionId = user?.defaultCollectionId ?? null;
-      if (Array.isArray(facts)) {
-        for (const fact of facts) {
-          this.collectionScopeService.enforceWriteAccess(
-            fact,
-            visibleCollections,
-            defaultCollectionId,
-          );
-        }
+      // Portal describes the caller; Archivist decides where they may write
+      // (#1102).
+      for (const fact of facts) {
+        describeFactCreateForRest(fact, user);
       }
 
-      // Inject author from authenticated user into each fact if not explicitly set
-      const enrichedFacts = Array.isArray(facts)
-        ? facts.map((fact: any) => ({
-            ...fact,
-            author: fact.author || user?.email || null,
-          }))
-        : facts;
+      const result = await this.archivistClient
+        .submitFactBatch({ facts, callerScope: toDeleteScope(user) })
+        .catch(rethrowDenial);
 
-      const result = await this.archivistClient.submitFactBatch(enrichedFacts);
-
-      // return {
-      //   success: true,
-      //   // facts: result.facts || [],
-      //   // summary: result.summary || null,
-      // };
       return result;
     } catch (error) {
       console.error(`Error previewing model:`, JSON.stringify(error, null, 2));
 
-      if (error instanceof BadRequestException) {
+      if (error instanceof HttpException) {
         throw error;
       }
 
@@ -858,15 +841,9 @@ export class FactsController {
         );
       }
 
-      // Enforce collection access BEFORE destructuring so collection_uid
-      // stamped by enforceWriteAccess is included in additionalFields.
-      const visibleCollections = user?.visibleCollections || [];
-      const defaultCollectionId = user?.defaultCollectionId ?? null;
-      this.collectionScopeService.enforceWriteAccess(
-        body,
-        visibleCollections,
-        defaultCollectionId,
-      );
+      // Describe the caller BEFORE destructuring so the author and
+      // collection it fills are included in additionalFields (#1102).
+      describeFactCreateForRest(body, user);
 
       const {
         lh_object_uid,
@@ -875,17 +852,12 @@ export class FactsController {
         ...additionalFields
       } = body;
 
-      // Inject author from authenticated user if not explicitly provided
-      if (!additionalFields.author && user?.email) {
-        additionalFields.author = user.email;
-      }
-
-      const result = await this.archivistClient.relateByTriple(
-        lh_object_uid,
-        rel_type_uid,
-        rh_object_uid,
-        additionalFields,
-      );
+      const result = await this.archivistClient
+        .relateByTriple(lh_object_uid, rel_type_uid, rh_object_uid, {
+          ...additionalFields,
+          callerScope: toDeleteScope(user),
+        })
+        .catch(rethrowDenial);
 
       // Extract the actual fact from Archivist's wrapped response
       return {
@@ -893,7 +865,7 @@ export class FactsController {
         fact: result.fact,
       };
     } catch (error) {
-      if (error instanceof BadRequestException) {
+      if (error instanceof HttpException) {
         throw error;
       }
       return {
@@ -1086,7 +1058,7 @@ export class FactsController {
           rh_object_uid,
           toDeleteScope(user ?? {}),
         )
-        .catch(rethrowDeleteDenial);
+        .catch(rethrowDenial);
 
       return result;
     } catch (error) {

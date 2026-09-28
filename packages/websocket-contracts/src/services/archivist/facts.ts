@@ -150,7 +150,9 @@ export type FactQueryMessage = z.infer<typeof FactQueryMessageSchema>;
 export const FactCreateRequestSchema = BaseRequestSchema.extend({
   service: z.literal("archivist"),
   action: z.literal("fact:create"),
-  payload: FactCreateMessageSchema,
+  // callerScope: Portal's description of the caller (#1102); Archivist
+  // decides which collections they may write to.
+  payload: FactCreateMessageSchema.extend({ callerScope: DeleteScopeSchema }),
 });
 
 export type FactCreateRequest = z.infer<typeof FactCreateRequestSchema>;
@@ -405,7 +407,7 @@ export const FactSchema = z.object({
 export const FactSubmitFactRequestSchema = BaseRequestSchema.extend({
   service: z.literal("archivist"),
   action: z.literal("fact:submitFact"),
-  payload: FactSchema,
+  payload: FactSchema.extend({ callerScope: DeleteScopeSchema }),
 });
 
 export type FactSubmitFactRequest = z.infer<typeof FactSubmitFactRequestSchema>;
@@ -453,6 +455,8 @@ export type FactValidationError = z.infer<typeof FactValidationErrorSchema>;
  */
 export const FactSubmitBatchMessageSchema = z.object({
   facts: z.array(FactSchema),
+  // Portal's description of the caller (#1102); one scope covers the batch.
+  callerScope: DeleteScopeSchema,
 });
 
 export type FactSubmitBatchMessage = z.infer<
@@ -643,7 +647,7 @@ export type FactTripleMessage = z.infer<typeof FactTripleMessageSchema>;
 export const FactRelateByTripleRequestSchema = BaseRequestSchema.extend({
   service: z.literal("archivist"),
   action: z.literal("fact:relateByTriple"),
-  payload: FactTripleMessageSchema,
+  payload: FactTripleMessageSchema.extend({ callerScope: DeleteScopeSchema }),
 });
 
 export type FactRelateByTripleRequest = z.infer<typeof FactRelateByTripleRequestSchema>;

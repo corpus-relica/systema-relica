@@ -154,7 +154,6 @@ export class OccurrenceWriter implements FactGenerator {
           collection_name: collectionName,
           partial_definition: model.definitions?.[0] || "",
           full_definition: model.definitions?.[0] || "",
-          language_uid: OCCURRENCE_DEFAULTS.LANGUAGE_UID,
           approval_status: OCCURRENCE_DEFAULTS.APPROVAL_STATUS,
         });
       }
@@ -178,7 +177,6 @@ export class OccurrenceWriter implements FactGenerator {
         partial_definition: `${model.name} is by definition qualified as ${aspectName}`,
         collection_uid: collectionUid,
         collection_name: collectionName,
-        language_uid: OCCURRENCE_DEFAULTS.LANGUAGE_UID,
         approval_status: OCCURRENCE_DEFAULTS.APPROVAL_STATUS,
       });
     }
@@ -201,7 +199,6 @@ export class OccurrenceWriter implements FactGenerator {
         partial_definition: `${compName} is by definition a possible part of a ${model.name}`,
         collection_uid: collectionUid,
         collection_name: collectionName,
-        language_uid: OCCURRENCE_DEFAULTS.LANGUAGE_UID,
         approval_status: OCCURRENCE_DEFAULTS.APPROVAL_STATUS,
       });
     }
@@ -228,7 +225,6 @@ export class OccurrenceWriter implements FactGenerator {
           partial_definition: `${entityName} ${relationName} ${model.name}`,
           collection_uid: collectionUid,
           collection_name: collectionName,
-          language_uid: OCCURRENCE_DEFAULTS.LANGUAGE_UID,
           approval_status: OCCURRENCE_DEFAULTS.APPROVAL_STATUS,
         });
       }
@@ -254,7 +250,6 @@ export class OccurrenceWriter implements FactGenerator {
           partial_definition: `${entityName} ${relationName} ${model.name}`,
           collection_uid: collectionUid,
           collection_name: collectionName,
-          language_uid: OCCURRENCE_DEFAULTS.LANGUAGE_UID,
           approval_status: OCCURRENCE_DEFAULTS.APPROVAL_STATUS,
         });
       }
@@ -309,7 +304,6 @@ export class OccurrenceWriter implements FactGenerator {
           collection_uid: collectionUid,
           collection_name: collectionName,
           partial_definition: `${model.name} is classified as a ${classifierName}`,
-          language_uid: OCCURRENCE_DEFAULTS.LANGUAGE_UID,
           approval_status: OCCURRENCE_DEFAULTS.APPROVAL_STATUS,
         });
       }
@@ -329,7 +323,6 @@ export class OccurrenceWriter implements FactGenerator {
         collection_uid: collectionUid,
         collection_name: collectionName,
         partial_definition: `${model.name} occurs during ${periodName || ''}`,
-        language_uid: OCCURRENCE_DEFAULTS.LANGUAGE_UID,
         approval_status: OCCURRENCE_DEFAULTS.APPROVAL_STATUS,
       });
     }
@@ -348,7 +341,6 @@ export class OccurrenceWriter implements FactGenerator {
         collection_uid: collectionUid,
         collection_name: collectionName,
         partial_definition: `${model.name} takes place in ${placeName || ''}`,
-        language_uid: OCCURRENCE_DEFAULTS.LANGUAGE_UID,
         approval_status: OCCURRENCE_DEFAULTS.APPROVAL_STATUS,
       });
     }
@@ -387,7 +379,6 @@ export class OccurrenceWriter implements FactGenerator {
             partial_definition: `'${synonym}' is a synonym of '${model.name}'`,
             collection_uid: collectionUid,
             collection_name: collectionName,
-            language_uid: OCCURRENCE_DEFAULTS.LANGUAGE_UID,
             approval_status: OCCURRENCE_DEFAULTS.APPROVAL_STATUS,
           });
         }
@@ -407,7 +398,6 @@ export class OccurrenceWriter implements FactGenerator {
             partial_definition: `'${abbreviation}' is an abbreviation of '${model.name}'`,
             collection_uid: collectionUid,
             collection_name: collectionName,
-            language_uid: OCCURRENCE_DEFAULTS.LANGUAGE_UID,
             approval_status: OCCURRENCE_DEFAULTS.APPROVAL_STATUS,
           });
         }
@@ -427,7 +417,6 @@ export class OccurrenceWriter implements FactGenerator {
             partial_definition: `'${code}' is a code for '${model.name}'`,
             collection_uid: collectionUid,
             collection_name: collectionName,
-            language_uid: OCCURRENCE_DEFAULTS.LANGUAGE_UID,
             approval_status: OCCURRENCE_DEFAULTS.APPROVAL_STATUS,
           });
         }
@@ -447,7 +436,6 @@ export class OccurrenceWriter implements FactGenerator {
             partial_definition: `'${inverse}' is an inverse of '${model.name}'`,
             collection_uid: collectionUid,
             collection_name: collectionName,
-            language_uid: OCCURRENCE_DEFAULTS.LANGUAGE_UID,
             approval_status: OCCURRENCE_DEFAULTS.APPROVAL_STATUS,
           });
         }

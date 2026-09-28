@@ -141,7 +141,7 @@ describe('taxonomy caches follow every write path — E2E (#1047)', () => {
         lh_object_name: uniqueName('Single'),
         rel_type_uid: SPECIALIZATION,
         rh_object_uid: root,
-      });
+      }, null);
       const uid = Number(created.lh_object_uid);
 
       expect(await cache.lineageOf(uid)).toEqual([
@@ -158,7 +158,7 @@ describe('taxonomy caches follow every write path — E2E (#1047)', () => {
       const b = await kind('B', root);
       const child = await kind('Child', a);
 
-      await factService.relateByTriple(child, SPECIALIZATION, b);
+      await factService.relateByTriple(child, SPECIALIZATION, b, undefined, null);
 
       const lineage = await cache.lineageOf(child);
       expect(lineage.slice(0, 4)).toEqual([child, a, b, root]);
@@ -174,10 +174,10 @@ describe('taxonomy caches follow every write path — E2E (#1047)', () => {
 
       // shallow first, then deep
       const first = await kind('First', shallow);
-      await factService.relateByTriple(first, SPECIALIZATION, deep);
+      await factService.relateByTriple(first, SPECIALIZATION, deep, undefined, null);
       // deep first, then shallow
       const second = await kind('Second', deep);
-      await factService.relateByTriple(second, SPECIALIZATION, shallow);
+      await factService.relateByTriple(second, SPECIALIZATION, shallow, undefined, null);
 
       const tail = [deep, mid, shallow, root];
       expect((await cache.lineageOf(first)).slice(0, 5)).toEqual([
@@ -198,7 +198,7 @@ describe('taxonomy caches follow every write path — E2E (#1047)', () => {
 
       // the deeper aspect parent first, then the physical-object one
       const child = await kind('Child', deepAspect);
-      await factService.relateByTriple(child, SPECIALIZATION, shallowPhysical);
+      await factService.relateByTriple(child, SPECIALIZATION, shallowPhysical, undefined, null);
 
       const lineage = await cache.lineageOf(child);
       expect(lineage.slice(0, 2)).toEqual([child, shallowPhysical]);
@@ -265,7 +265,7 @@ describe('taxonomy caches follow every write path — E2E (#1047)', () => {
       const leaf = await kind('Leaf', b);
       const extra = await kind('Extra', root);
 
-      await factService.relateByTriple(a, SPECIALIZATION, extra);
+      await factService.relateByTriple(a, SPECIALIZATION, extra, undefined, null);
 
       expect(await cache.lineageOf(leaf)).toContain(extra);
       expect((await cache.allDescendantsOf(extra)).sort()).toEqual(
@@ -310,7 +310,7 @@ describe('taxonomy caches follow every write path — E2E (#1047)', () => {
       const a = await kind('A', root);
       const b = await kind('B', root);
       const child = await kind('Child', a);
-      await factService.relateByTriple(child, SPECIALIZATION, b);
+      await factService.relateByTriple(child, SPECIALIZATION, b, undefined, null);
 
       await factService.deleteFact(await taxonomyFact(child, b), null);
 
@@ -356,7 +356,7 @@ describe('taxonomy caches follow every write path — E2E (#1047)', () => {
       const a = await kind('A', root);
       const b = await kind('B', root);
       const child = await kind('Child', a);
-      await factService.relateByTriple(child, SPECIALIZATION, b);
+      await factService.relateByTriple(child, SPECIALIZATION, b, undefined, null);
 
       const result = await factService.unrelateByTriple(
         child,

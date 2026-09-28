@@ -95,9 +95,13 @@ describe('getCurrentStates envelope method — content check (#849)', () => {
     methodName: string,
     params: Record<string, unknown>,
   ): Promise<any> => {
-    const result: any = await runtime.invoke(entityUid, methodName, params, [
-      collectionUid,
-    ]);
+    const result: any = await runtime.invoke(
+      entityUid,
+      methodName,
+      params,
+      [collectionUid],
+      collectionUid, // the caller owns it, so writes are allowed (#1102)
+    );
     return unwrap(result);
   };
 

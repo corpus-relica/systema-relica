@@ -353,8 +353,13 @@ export class DefinitionReadHandlers {
         throw new Error("Drafts array cannot be empty");
       }
 
-      // Use the archivistService to persist the fact drafts
-      const result = await this.archivistService.persistFacts(drafts);
+      // Use the archivistService to persist the fact drafts, with Portal's
+      // description of the caller (#1102)
+      const callerScope = message?.payload?.callerScope ?? message?.callerScope;
+      const result = await this.archivistService.persistFacts(
+        drafts,
+        callerScope,
+      );
       return this.createSuccessResponse(message.id, result);
     } catch (error) {
       this.logger.error(

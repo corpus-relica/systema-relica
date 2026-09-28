@@ -148,9 +148,13 @@ describe('dual-branch same-varname composite write — E2E probe (#925)', () => 
     methodName: string,
     params: Record<string, unknown>,
   ): Promise<any> => {
-    const result: any = await runtime.invoke(entityUid, methodName, params, [
+    const result: any = await runtime.invoke(
+      entityUid,
+      methodName,
+      params,
+      [collectionUid],
       collectionUid,
-    ]);
+    );
     return unwrap(result);
   };
 

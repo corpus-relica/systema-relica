@@ -3,6 +3,7 @@ import {
   ClaritySocketClient,
   ArchivistSocketClient,
 } from "@relica/websocket-clients";
+import { DeleteScope } from "@relica/websocket-contracts";
 
 @Injectable()
 export class ModelService {
@@ -161,10 +162,10 @@ export class ModelService {
     }
   }
 
-  async persistDrafts(drafts: any[]) {
+  async persistDrafts(drafts: any[], callerScope: DeleteScope) {
     try {
       this.logger.debug(`Persisting ${drafts.length} fact drafts`);
-      return await this.clarityClient.persistDrafts(drafts);
+      return await this.clarityClient.persistDrafts(drafts, callerScope);
     } catch (error) {
       this.logger.error(`Failed to persist drafts:`, error);
       throw error;

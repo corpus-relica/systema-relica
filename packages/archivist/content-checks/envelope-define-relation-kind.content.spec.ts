@@ -247,6 +247,7 @@ describe('defineRelationKind envelope method — content check (#851)', () => {
         definition: definitionText,
       },
       [collectionUid],
+      collectionUid,
     );
     const raw = unwrap(result);
 
@@ -308,6 +309,7 @@ describe('defineRelationKind envelope method — content check (#851)', () => {
         role2Uid: roleKind2Uid,
       },
       [collectionUid],
+      collectionUid,
     );
     const raw = unwrap(result);
 
@@ -359,6 +361,7 @@ describe('defineRelationKind envelope method — content check (#851)', () => {
         supertypeUid: bothRolesKindUid,
       },
       [collectionUid],
+      collectionUid,
     );
     const raw = unwrap(result);
 

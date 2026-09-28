@@ -70,7 +70,9 @@ export class MethodAuthorService {
       },
     ];
 
-    await this.factService.submitBinaryFacts(facts);
+    // Method definitions are global platform content, written unscoped
+    // (#1102 left who may define methods to a follow-up).
+    await this.factService.submitBinaryFacts(facts, null);
 
     this.logger.log(
       `Defined method '${name}' (entity ${methodEntityUid}) on kind ${kindUid}`,
@@ -132,7 +134,9 @@ export class MethodAuthorService {
       },
     ];
 
-    await this.factService.submitBinaryFacts(facts);
+    // Method definitions are global platform content, written unscoped
+    // (#1102 left who may define methods to a follow-up).
+    await this.factService.submitBinaryFacts(facts, null);
 
     this.logger.log(
       `Defined native method '${name}' (entity ${methodEntityUid}, reader '${nativeName}') on kind ${kindUid}`,

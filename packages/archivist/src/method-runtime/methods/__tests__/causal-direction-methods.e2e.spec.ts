@@ -198,6 +198,7 @@ describe('Directional causal write methods — E2E (#736)', () => {
         'causeBeginOf',
         { stateUid },
         [collectionUid],
+        collectionUid,
       );
       const raw = unwrap(result);
 
@@ -223,6 +224,7 @@ describe('Directional causal write methods — E2E (#736)', () => {
         'causeEndOf',
         { stateUid },
         [collectionUid],
+        collectionUid,
       );
       const raw = unwrap(result);
 
@@ -248,6 +250,7 @@ describe('Directional causal write methods — E2E (#736)', () => {
         'causedByBegin',
         { occurrenceUid: occUid },
         [collectionUid],
+        collectionUid,
       );
       const raw = unwrap(result);
 
@@ -274,6 +277,7 @@ describe('Directional causal write methods — E2E (#736)', () => {
         'causedByEnd',
         { occurrenceUid: occUid },
         [collectionUid],
+        collectionUid,
       );
       const raw = unwrap(result);
 

@@ -30,7 +30,7 @@ import { EntitiesService } from "./entities.service";
 import { User } from "../shared/decorators/user.decorator";
 import { CollectionScopeInterceptor } from "../shared/interceptors/collection-scope.interceptor";
 import {
-  rethrowDeleteDenial,
+  rethrowDenial,
   toDeleteScope,
 } from "../shared/services/collection-scope.service";
 import { AuthenticatedRequest } from "../shared/middleware/auth.middleware";
@@ -362,7 +362,7 @@ export class EntitiesController {
 
       const result = await this.entitiesService
         .deleteEntities(body.uids, toDeleteScope(user ?? {}))
-        .catch(rethrowDeleteDenial);
+        .catch(rethrowDenial);
 
       return {
         success: true,

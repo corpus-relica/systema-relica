@@ -30,8 +30,6 @@ const formattedDate = date.toISOString().slice(0, 10);
 
 export const baseFact = {
   // sequence: 0,
-  language_uid: "910036",
-  language: "English",
   // lh_context_uid: 0,
   // lh_context_name: "undetermined",
   lh_object_uid: "",
@@ -52,7 +50,6 @@ export const baseFact = {
   // successor_uid: 0,
   effective_from: formattedDate,
   latest_update: formattedDate,
-  author: "anonymous",
   reference: "Corpus Relica Generalis",
   // collection_uid: 999999,
   // collection_name: "Systema Relica",

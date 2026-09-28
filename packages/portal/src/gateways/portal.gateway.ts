@@ -43,9 +43,7 @@ import {
   UnloadSubtypesConeRequestSchema,
   ValidateQueryRequestSchema,
   MethodActions,
-  DELETE_DENIED_MESSAGE,
   DeleteScope,
-  UPDATE_DENIED_MESSAGE,
 } from "@relica/websocket-contracts";
 import type { EnvironmentChangeOrigin } from "@relica/websocket-contracts";
 import {
@@ -58,6 +56,9 @@ import { NousWebSocketClientService } from "../shared/services/nous-websocket-cl
 import { PrismWebSocketClientService } from "../shared/services/prism-websocket-client.service";
 import {
   CollectionScopeService,
+  DENIAL_MESSAGES,
+  describeFactCreate,
+  FactCreateRefusal,
   toDeleteScope,
 } from "../shared/services/collection-scope.service";
 import { ShutterRestClientService } from "../shared/services/shutter-rest-client.service";
@@ -77,6 +78,12 @@ const USER_ORIGIN: EnvironmentChangeOrigin = "user";
 
 interface ConnectedClient {
   userId: string;
+  /**
+   * The token's username claim, stamped as the author of this session's
+   * facts (#1102). Undefined for guests and for tokens minted before the
+   * claim existed; writes then refuse rather than fall back to the email.
+   */
+  username?: string;
   environmentId?: string;
   socketToken?: string;
   isGuest?: boolean;
@@ -262,22 +269,48 @@ export class PortalGateway extends BaseGateway {
     });
   }
 
-  /** Surface Archivist's opaque delete/update denial as a forbidden error. */
+  /** Surface Archivist's opaque delete/update/create denial as forbidden. */
   private async forwardDenial<T>(call: () => Promise<T>): Promise<T> {
     try {
       return await call();
     } catch (error) {
-      if (
-        error instanceof Error &&
-        (error.message === DELETE_DENIED_MESSAGE ||
-          error.message === UPDATE_DENIED_MESSAGE)
-      ) {
+      if (error instanceof Error && DENIAL_MESSAGES.includes(error.message)) {
         throw WebSocketErrors.forbidden(error.message);
       }
       throw error;
     }
   }
 
+  /**
+   * The caller of a fact create (#1102): their scope for Archivist to decide
+   * with, and each fact described in place (author = the session's
+   * username, an absent collection = their default). Guests are refused.
+   */
+  private describeCreate(client: Socket, facts: any[]): DeleteScope {
+    const callerScope = this.requireDeleteScope(client, "write facts");
+    const clientData = this.requireAuth(client);
+    for (const fact of facts) {
+      if (!fact || typeof fact !== "object") {
+        throw WebSocketErrors.badRequest("Each fact must be an object");
+      }
+      try {
+        describeFactCreate(fact, clientData);
+      } catch (error) {
+        if (error instanceof FactCreateRefusal) {
+          throw error.reason === "unauthorized"
+            ? WebSocketErrors.unauthorized(error.message)
+            : WebSocketErrors.badRequest(error.message);
+        }
+        throw error;
+      }
+    }
+    return callerScope;
+  }
+
+  /**
+   * The update check (fact:update; the update rule is #1051). Creates go
+   * through describeCreate and Archivist's create rule instead (#1102).
+   */
   private enforceWriteCollectionAccess(
     fact: any,
     clientData: ConnectedClient,
@@ -413,6 +446,9 @@ export class PortalGateway extends BaseGateway {
 
         this.connectedClients.set(client.id, {
           userId: authResult.userId,
+          username: isGuestSession
+            ? undefined
+            : authResult.user?.username || undefined,
           environmentId,
           socketToken,
           isGuest: isGuestSession,
@@ -1500,12 +1536,12 @@ export class PortalGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        const clientData = this.requireAuth(client);
-        this.enforceWriteCollectionAccess(payload, clientData);
+        const callerScope = this.describeCreate(client, [payload]);
 
         // Forward to Archivist for unvalidated fact creation
-        const result = await this.archivistClient.createFact(payload);
-        return result;
+        return this.forwardDenial(() =>
+          this.archivistClient.createFact({ ...payload, callerScope }),
+        );
       },
       message,
       client,
@@ -1519,12 +1555,12 @@ export class PortalGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        const clientData = this.requireAuth(client);
-        this.enforceWriteCollectionAccess(payload, clientData);
+        const callerScope = this.describeCreate(client, [payload]);
 
         // Forward to Archivist for validated fact creation
-        const result = await this.archivistClient.submitFact(payload);
-        return result;
+        return this.forwardDenial(() =>
+          this.archivistClient.submitFact({ ...payload, callerScope }),
+        );
       },
       message,
       client,
@@ -1538,19 +1574,18 @@ export class PortalGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        const clientData = this.requireAuth(client);
+        this.requireAuth(client);
         const facts = Array.isArray(payload) ? payload : payload?.facts;
         if (!Array.isArray(facts) || facts.length === 0) {
           throw WebSocketErrors.badRequest("Facts array is required");
         }
 
-        for (const fact of facts) {
-          this.enforceWriteCollectionAccess(fact, clientData);
-        }
+        const callerScope = this.describeCreate(client, facts);
 
         // Forward to Archivist for validated batch fact creation
-        const result = await this.archivistClient.submitFactBatch(payload);
-        return result;
+        return this.forwardDenial(() =>
+          this.archivistClient.submitFactBatch({ facts, callerScope }),
+        );
       },
       message,
       client,
@@ -1583,11 +1618,26 @@ export class PortalGateway extends BaseGateway {
       async (payload) => {
         const clientData = this.requireAuth(client);
         const visibleCollections = this.requireVisibleCollections(clientData);
+        // Archivist marks what this caller may write to; Portal marks their
+        // default, from the session (#1102).
         const result = await this.archivistClient.getEntityCollections(
           true,
           visibleCollections,
+          toDeleteScope({
+            visibleCollections,
+            defaultCollectionId: clientData.defaultCollectionId,
+            isAdmin: clientData.isAdmin,
+          }),
         );
-        return result;
+        return Array.isArray(result)
+          ? result.map((collection: any) => ({
+              ...collection,
+              isDefault:
+                clientData.defaultCollectionId != null &&
+                Number(collection.uid) ===
+                  Number(clientData.defaultCollectionId),
+            }))
+          : result;
       },
       message,
       client,
@@ -2254,17 +2304,12 @@ export class PortalGateway extends BaseGateway {
         }
 
         this.requireAuth(client);
-        this.logger.debug(`Portal routing create model request`);
 
-        // Forward to Clarity service
-        const clarityResponse = await this.clarityClient.createModel(
-          model,
-          payload?.options,
+        // Its writers carry no caller, so Archivist would refuse every
+        // write (#1102); #1107 removes it.
+        throw WebSocketErrors.badRequest(
+          "modelling/create is retired: preview with modelling/preview and write with modelling/persist-facts",
         );
-
-        this.logger.debug(`Portal received create response from Clarity`);
-
-        return clarityResponse;
       },
       message,
       client,
@@ -2287,19 +2332,15 @@ export class PortalGateway extends BaseGateway {
           throw new Error("Facts array is required");
         }
 
-        const clientData = this.requireAuth(client);
-        for (const fact of facts) {
-          this.enforceWriteCollectionAccess(fact, clientData);
-        }
+        const callerScope = this.describeCreate(client, facts);
 
         this.logger.debug(
           `Portal routing persist facts request for ${facts.length} facts`,
         );
 
-        // Forward to Clarity service
-        const clarityResponse = await this.clarityClient.persistFacts(
-          facts,
-          payload?.options,
+        // Forward to Clarity service, which hands the scope to Archivist
+        const clarityResponse = await this.forwardDenial(() =>
+          this.clarityClient.persistFacts(facts, callerScope, payload?.options),
         );
 
         this.logger.debug(`Portal received persist response from Clarity`);
@@ -2482,12 +2523,21 @@ export class PortalGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        this.requireAuth(client);
+        // The session's facts are Clarity2's, so describe a stand-in for
+        // the collection and author they will be written with (#1102).
+        const target: Record<string, any> = {
+          collection_uid: payload?.collectionUid,
+        };
+        const callerScope = this.describeCreate(client, [target]);
         this.logger.debug("Portal routing SESSION_COMMIT to Clarity service");
-        return this.clarityClient.sessionCommit(
-          payload.sessionId,
-          payload.collectionUid,
-          payload.collectionName,
+        return this.forwardDenial(() =>
+          this.clarityClient.sessionCommit(
+            payload.sessionId,
+            target.collection_uid,
+            "",
+            callerScope,
+            target.author,
+          ),
         );
       },
       message,
@@ -2532,14 +2582,18 @@ export class PortalGateway extends BaseGateway {
         this.logger.debug(
           `Portal routing METHOD_INVOKE to Archivist: ${payload.methodName}`,
         );
-        return this.archivistClient.invokeMethod(
-          payload.entityUid,
-          payload.methodName,
-          payload.params || {},
-          visibleCollections,
-          clientData.defaultCollectionId,
-          payload.collectionUid,
-          clientData.isAdmin === true,
+        // Archivist writes the method's facts with this caller's scope and
+        // refuses a collection they may not write to (#1102).
+        return this.forwardDenial(() =>
+          this.archivistClient.invokeMethod(
+            payload.entityUid,
+            payload.methodName,
+            payload.params || {},
+            visibleCollections,
+            clientData.defaultCollectionId,
+            payload.collectionUid,
+            clientData.isAdmin === true,
+          ),
         );
       },
       message,

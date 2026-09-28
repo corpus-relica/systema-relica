@@ -55,7 +55,8 @@ describe('Entity creation methods — E2E', () => {
     entityUid: instanceUid,
     kindUid: PHYSICAL_OBJECT_UID,
     visibleCollections: [collectionUid],
-    defaultCollectionId: null,
+    // The caller owns the collection, so its writes are allowed (#1102).
+    defaultCollectionId: collectionUid,
     collectionUid,
     params,
   });

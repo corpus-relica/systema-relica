@@ -9,6 +9,7 @@ module.exports = {
     '<rootDir>/src/components/Chat/__tests__/entityLinks.test.ts',
     '<rootDir>/src/utils/__tests__/batchRejection.test.ts',
     '<rootDir>/src/pages/Modelling/CreateTemporalEntity/__tests__/validateAndSubmitTemporalEntityMutation.test.ts',
+    '<rootDir>/src/pages/Modelling/__tests__/writableCollections.test.ts',
   ],
   transform: {
     '^.+\\.tsx?$': [

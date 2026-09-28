@@ -236,6 +236,7 @@ describe('transitionTo compound method — E2E (#734, #761)', () => {
       'transitionTo',
       { toStateKindUid, viaOccurrenceKindUid: occurrenceKindUid },
       [collectionUid],
+      collectionUid,
     );
     const raw = unwrap(result);
 
@@ -306,6 +307,7 @@ describe('transitionTo compound method — E2E (#734, #761)', () => {
       'setOccurrenceBegin',
       { atMs: 1000000000000 },
       [collectionUid],
+      collectionUid,
     );
 
     // Invoke transitionTo on the PO with atMs
@@ -314,6 +316,7 @@ describe('transitionTo compound method — E2E (#734, #761)', () => {
       'transitionTo',
       { toStateKindUid, viaOccurrenceKindUid: occurrenceKindUid, atMs: 1000000060000 },
       [collectionUid],
+      collectionUid,
     );
     const raw = unwrap(result);
 
@@ -373,6 +376,7 @@ describe('transitionTo compound method — E2E (#734, #761)', () => {
       'transitionTo',
       { toStateKindUid, viaOccurrenceKindUid: occurrenceKindUid },
       [collectionUid],
+      collectionUid,
     );
     const raw = unwrap(result);
 
@@ -390,6 +394,7 @@ describe('transitionTo compound method — E2E (#734, #761)', () => {
       'transitionTo',
       { toStateKindUid, viaOccurrenceKindUid: occurrenceKindUid },
       [collectionUid],
+      collectionUid,
     );
     const raw = unwrap(result);
 
@@ -449,6 +454,7 @@ describe('transitionTo compound method — E2E (#734, #761)', () => {
       'transitionTo',
       { toStateKindUid, viaOccurrenceKindUid: occurrenceKindUid },
       [collectionUid],
+      collectionUid,
     );
     const raw = unwrap(result);
 

@@ -133,6 +133,8 @@ export class DefinitionWriteHandlers {
     try {
       const facts = message?.payload?.facts || message?.facts;
       const options = message?.payload?.options || message?.options || {};
+      // Portal's description of the caller, handed on to Archivist (#1102)
+      const callerScope = message?.payload?.callerScope ?? message?.callerScope;
 
       if (!facts || !Array.isArray(facts) || facts.length === 0) {
         throw new Error("Facts array is required for PERSIST_FACTS");
@@ -149,6 +151,7 @@ export class DefinitionWriteHandlers {
       const result = await this.factOrchestrationService.persistFacts(
         facts,
         options,
+        callerScope,
       );
 
       // Emit success event to all connected clients

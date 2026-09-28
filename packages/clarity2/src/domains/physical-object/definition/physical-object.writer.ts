@@ -353,7 +353,6 @@ export class PhysicalObjectWriter implements FactGenerator {
             partial_definition: `'${synonym}' is a synonym of '${model.name}'`,
             collection_uid: options.collection?.uid,
             collection_name: options.collection?.name,
-            language_uid: PHYSICAL_OBJECT_DEFAULTS.LANGUAGE_UID,
             approval_status: PHYSICAL_OBJECT_DEFAULTS.APPROVAL_STATUS,
           });
         }
@@ -374,7 +373,6 @@ export class PhysicalObjectWriter implements FactGenerator {
             partial_definition: `'${abbreviation}' is an abbreviation of '${model.name}'`,
             collection_uid: options.collection?.uid,
             collection_name: options.collection?.name,
-            language_uid: PHYSICAL_OBJECT_DEFAULTS.LANGUAGE_UID,
             approval_status: PHYSICAL_OBJECT_DEFAULTS.APPROVAL_STATUS,
           });
         }
@@ -395,7 +393,6 @@ export class PhysicalObjectWriter implements FactGenerator {
             partial_definition: `'${code}' is a code for '${model.name}'`,
             collection_uid: options.collection?.uid,
             collection_name: options.collection?.name,
-            language_uid: PHYSICAL_OBJECT_DEFAULTS.LANGUAGE_UID,
             approval_status: PHYSICAL_OBJECT_DEFAULTS.APPROVAL_STATUS,
           });
         }
@@ -416,7 +413,6 @@ export class PhysicalObjectWriter implements FactGenerator {
             partial_definition: `'${inverse}' is an inverse of '${model.name}'`,
             collection_uid: options.collection?.uid,
             collection_name: options.collection?.name,
-            language_uid: PHYSICAL_OBJECT_DEFAULTS.LANGUAGE_UID,
             approval_status: PHYSICAL_OBJECT_DEFAULTS.APPROVAL_STATUS,
           });
         }
@@ -574,7 +570,6 @@ export class PhysicalObjectWriter implements FactGenerator {
             partial_definition: `${individualModel.name} has as aspect ${aspectName}`,
             collection_uid: options.collection?.uid,
             collection_name: options.collection?.name,
-            language_uid: PHYSICAL_OBJECT_DEFAULTS.LANGUAGE_UID,
             approval_status: PHYSICAL_OBJECT_DEFAULTS.APPROVAL_STATUS,
           });
         }
@@ -659,7 +654,6 @@ export class PhysicalObjectWriter implements FactGenerator {
             partial_definition: `${individualModel.name} is involved in ${invName}`,
             collection_uid: options.collection?.uid,
             collection_name: options.collection?.name,
-            language_uid: PHYSICAL_OBJECT_DEFAULTS.LANGUAGE_UID,
             approval_status: PHYSICAL_OBJECT_DEFAULTS.APPROVAL_STATUS,
           });
         }
@@ -729,7 +723,6 @@ export class PhysicalObjectWriter implements FactGenerator {
             partial_definition: `${individualModel.name} can have a role as a ${roleName}`,
             collection_uid: options.collection?.uid,
             collection_name: options.collection?.name,
-            language_uid: PHYSICAL_OBJECT_DEFAULTS.LANGUAGE_UID,
             approval_status: PHYSICAL_OBJECT_DEFAULTS.APPROVAL_STATUS,
           });
         }

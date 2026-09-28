@@ -6,6 +6,8 @@ import { GraphServicePg } from '../graph/graph.service.pg';
 import { GellishBaseService } from '../gellish-base/gellish-base.service';
 
 import { parsePullSpec } from './pull.parse';
+import { DeleteScope } from '@relica/websocket-contracts';
+import { assertCreateAccess } from '../fact/create-access';
 
 import {
   FactRow,
@@ -100,6 +102,7 @@ export class PushService {
    */
   async persist(
     draftsWithFlags: Array<PushFactDraft & { isNew: boolean }>,
+    scope: DeleteScope | null,
   ): Promise<{
     created: any[];
     updated: any[];
@@ -128,6 +131,13 @@ export class PushService {
       }
     }
 
+    // Every new fact is checked before any is written (#1102); a denial
+    // throws instead of landing in `failed` next to partial writes.
+    assertCreateAccess(
+      draftsWithFlags.filter((draft) => draft.isNew),
+      scope,
+    );
+
     const created: any[] = [];
     const updated: any[] = [];
     const failed: Array<{ fact: PushFactDraft; error: string }> = [];
@@ -138,6 +148,7 @@ export class PushService {
           // New fact - use create
           const result = await this.factService.submitBinaryFact(
             draft as FactRow,
+            scope,
           );
           created.push(result);
         } else {

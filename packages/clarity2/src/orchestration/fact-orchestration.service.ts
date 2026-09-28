@@ -1,4 +1,5 @@
 import { Injectable, Logger, Optional } from "@nestjs/common";
+import type { DeleteScope } from "@relica/websocket-contracts";
 import { ArchivistService } from "../foundation/core/archivist/archivist.service";
 import { ModelTypeDetectorService } from "../validation/model-type-detector.service";
 import { ModelValidationService } from "../validation/model-validation.service";
@@ -231,6 +232,7 @@ export class FactOrchestrationService {
       [key: string]: any;
     }>,
     options: { collection?: string; returnFullFacts?: boolean } = {},
+    callerScope: DeleteScope,
   ): Promise<{
     facts: any[];
     factIds: number[];
@@ -240,7 +242,10 @@ export class FactOrchestrationService {
 
     try {
       // Use batch persistence for better performance
-      const response = await this.archivistService.createFactBatch(facts);
+      const response = await this.archivistService.createFactBatch(
+        facts,
+        callerScope,
+      );
 
       if (!response || !response.facts) {
         throw new Error("Failed to persist facts: No response from Archivist");

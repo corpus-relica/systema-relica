@@ -101,13 +101,10 @@ export class DateWriter implements FactGenerator {
     const formattedDate = date.toISOString().slice(0, 10);
 
     const baseFact: Partial<Fact> = {
-      language_uid: "910036",
-      language: "English",
       fact_uid: null,
       approval_status: "proposed",
       effective_from: formattedDate,
       latest_update: formattedDate,
-      author: "anonymous",
       reference: "Corpus Relica Generalis",
       collection_uid: options?.collection?.uid || model.collection?.uid,
       collection_name: options?.collection?.name || model.collection?.name,

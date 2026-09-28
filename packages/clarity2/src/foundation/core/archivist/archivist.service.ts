@@ -1,6 +1,9 @@
 import { Injectable, Logger, Inject } from "@nestjs/common";
 import { ArchivistSocketClient } from "@relica/websocket-clients";
-import type { FactValidationError } from "@relica/websocket-contracts";
+import type {
+  DeleteScope,
+  FactValidationError,
+} from "@relica/websocket-contracts";
 
 /**
  * Archivist answers a rejected batch as data, `{success: false, message,
@@ -359,9 +362,15 @@ export class ArchivistService {
       collection_name?: string;
       [key: string]: any;
     }>,
+    // Portal's description of the caller; Archivist decides where they may
+    // write (#1102).
+    callerScope: DeleteScope,
   ): Promise<any> {
     try {
-      const response = await this.archivistClient.submitFactBatch(facts);
+      const response = await this.archivistClient.submitFactBatch({
+        facts,
+        callerScope,
+      });
 
       if (!response) {
         throw new Error("Failed to create fact batch in Archivist");
@@ -459,11 +468,14 @@ export class ArchivistService {
     }
   }
 
-  async persistFacts(drafts: any[]): Promise<any> {
+  async persistFacts(drafts: any[], callerScope: DeleteScope): Promise<any> {
     this.logger.debug(`Persisting ${drafts.length} fact drafts`);
 
     try {
-      const response = await this.archivistClient.persistFacts(drafts);
+      const response = await this.archivistClient.persistFacts(
+        drafts,
+        callerScope,
+      );
       return response;
     } catch (error) {
       this.logger.error(`Failed to persist facts`, error);

@@ -178,7 +178,13 @@ export type EntityTypeGetResponse = z.infer<typeof EntityTypeGetResponseSchema>;
 // ENTITY COLLECTIONS GET CONTRACT
 // =====================================================
 
-export const EntityCollectionsGetMessageSchema = z.object({});
+export const EntityCollectionsGetMessageSchema = z.object({
+  includeCounts: z.boolean().optional(),
+  visibleCollections: z.array(z.number()).optional(),
+  // With a caller description, each collection says whether that caller may
+  // write facts to it, by Archivist's create rule (#1102).
+  callerScope: DeleteScopeSchema.optional(),
+});
 
 export type EntityCollectionsGetMessage = z.infer<
   typeof EntityCollectionsGetMessageSchema
@@ -200,6 +206,9 @@ export const EntityCollectionsGetResponseSchema = BaseResponseSchema.extend({
       z.object({
         name: z.string(),
         uid: z.number(),
+        writable: z.boolean().optional(),
+        // Marked by Portal from the session: the caller's default (#1102)
+        isDefault: z.boolean().optional(),
       })
     )
     .optional(),

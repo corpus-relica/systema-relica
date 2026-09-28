@@ -110,7 +110,6 @@ export class RoleWriter implements FactGenerator {
             collection_name: collectionName,
             partial_definition: definition,
             full_definition: definition,
-            language_uid: ROLE_DEFAULTS.LANGUAGE_UID,
             approval_status: ROLE_DEFAULTS.APPROVAL_STATUS,
           });
         }
@@ -136,7 +135,6 @@ export class RoleWriter implements FactGenerator {
         partial_definition: `${playerName} can by definition have a role as a ${model.name}`,
         collection_uid: collectionUid,
         collection_name: collectionName,
-        language_uid: ROLE_DEFAULTS.LANGUAGE_UID,
         approval_status: ROLE_DEFAULTS.APPROVAL_STATUS,
       });
     }
@@ -160,7 +158,6 @@ export class RoleWriter implements FactGenerator {
         partial_definition: `${playerName} can have a role as a ${model.name}`,
         collection_uid: collectionUid,
         collection_name: collectionName,
-        language_uid: ROLE_DEFAULTS.LANGUAGE_UID,
         approval_status: ROLE_DEFAULTS.APPROVAL_STATUS,
       });
     }
@@ -192,7 +189,6 @@ export class RoleWriter implements FactGenerator {
         partial_definition: `${relationName} ${relTypeName} ${model.name}`,
         collection_uid: collectionUid,
         collection_name: collectionName,
-        language_uid: ROLE_DEFAULTS.LANGUAGE_UID,
         approval_status: ROLE_DEFAULTS.APPROVAL_STATUS,
       });
     }
@@ -234,7 +230,6 @@ export class RoleWriter implements FactGenerator {
             partial_definition: `'${synonym}' is a synonym of '${model.name}'`,
             collection_uid: collectionUid,
             collection_name: collectionName,
-            language_uid: ROLE_DEFAULTS.LANGUAGE_UID,
             approval_status: ROLE_DEFAULTS.APPROVAL_STATUS,
           });
         }
@@ -254,7 +249,6 @@ export class RoleWriter implements FactGenerator {
             partial_definition: `'${abbreviation}' is an abbreviation of '${model.name}'`,
             collection_uid: collectionUid,
             collection_name: collectionName,
-            language_uid: ROLE_DEFAULTS.LANGUAGE_UID,
             approval_status: ROLE_DEFAULTS.APPROVAL_STATUS,
           });
         }
@@ -274,7 +268,6 @@ export class RoleWriter implements FactGenerator {
             partial_definition: `'${code}' is a code for '${model.name}'`,
             collection_uid: collectionUid,
             collection_name: collectionName,
-            language_uid: ROLE_DEFAULTS.LANGUAGE_UID,
             approval_status: ROLE_DEFAULTS.APPROVAL_STATUS,
           });
         }
@@ -294,7 +287,6 @@ export class RoleWriter implements FactGenerator {
             partial_definition: `'${inverse}' is an inverse of '${model.name}'`,
             collection_uid: collectionUid,
             collection_name: collectionName,
-            language_uid: ROLE_DEFAULTS.LANGUAGE_UID,
             approval_status: ROLE_DEFAULTS.APPROVAL_STATUS,
           });
         }

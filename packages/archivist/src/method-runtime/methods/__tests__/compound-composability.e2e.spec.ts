@@ -205,6 +205,7 @@ describe('Compound method composability — E2E (#770)', () => {
       'addPart',
       { partKindUid: occKindUid, partUid: existingPartUid },
       [collectionUid],
+      collectionUid,
     );
     const raw = unwrap(result);
 
@@ -232,6 +233,7 @@ describe('Compound method composability — E2E (#770)', () => {
       'enterState',
       { stateKindUid },
       [collectionUid],
+      collectionUid,
     );
     const enterRaw = unwrap(enterResult);
     const initialStateUid = enterRaw.returnMap?.state;
@@ -247,6 +249,7 @@ describe('Compound method composability — E2E (#770)', () => {
         viaOccurrenceUid: existingOccUid,
       },
       [collectionUid],
+      collectionUid,
     );
     const transRaw = unwrap(transResult);
     const newStateUid = transRaw.returnMap?.toState;
@@ -289,6 +292,7 @@ describe('Compound method composability — E2E (#770)', () => {
       'enterState',
       { stateKindUid },
       [collectionUid],
+      collectionUid,
     );
     const enterRaw = unwrap(enterResult);
     const initialStateUid = enterRaw.returnMap?.state;
@@ -299,6 +303,7 @@ describe('Compound method composability — E2E (#770)', () => {
       'addPart',
       { partKindUid: occKindUid },
       [collectionUid],
+      collectionUid,
     );
     const addPartRaw = unwrap(addPartResult);
     const partUid = addPartRaw.returnMap?.part;
@@ -319,6 +324,7 @@ describe('Compound method composability — E2E (#770)', () => {
         viaOccurrenceUid: partUid,
       },
       [collectionUid],
+      collectionUid,
     );
     const transRaw = unwrap(transResult);
     const newStateUid = transRaw.returnMap?.toState;

@@ -16,6 +16,9 @@ export interface LoginDto {
 export interface MintScopedTokenDto {
   sub: string;
   userId: number;
+  // Stamped as the author of the caller's facts (#1102); never the email,
+  // which would be readable by everyone in a public collection.
+  username?: string;
   email: string;
   admin: boolean;
   defaultCollectionId: number;
@@ -206,6 +209,10 @@ export class AuthService {
       defaultCollectionId: payload.defaultCollectionId,
       visibleCollections: payload.visibleCollections,
     };
+
+    if (payload.username) {
+      claims.username = payload.username;
+    }
 
     if (payload.environmentId != null) {
       claims.environmentId = payload.environmentId;

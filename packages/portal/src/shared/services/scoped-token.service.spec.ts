@@ -220,6 +220,23 @@ describe("ScopedTokenService", () => {
       expect(payload.environmentId).toBe("env-b");
     });
 
+    it("should mint the username Shutter returned, for author stamping (#1102)", async () => {
+      await service.enrichAuthResponse({
+        ...mockShutterResponse,
+        user: { ...mockShutterResponse.user, username: "alice" },
+      });
+
+      const payload = shutterClient.mintScopedToken.mock.calls[0][0];
+      expect(payload.username).toBe("alice");
+    });
+
+    it("should omit the username rather than substitute the email", async () => {
+      await service.enrichAuthResponse(mockShutterResponse);
+
+      const payload = shutterClient.mintScopedToken.mock.calls[0][0];
+      expect(payload).not.toHaveProperty("username");
+    });
+
     it("should include personUid when scope resolution provides it (#1019)", async () => {
       collectionScopeService.resolveForJwt.mockResolvedValue({
         visibleCollections: [100, 101, 102],

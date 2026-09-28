@@ -86,13 +86,19 @@ describe("UsersController", () => {
     it("mints a person individual into the fresh personal collection", async () => {
       await controller.create(dto);
 
+      // The mint describes itself as the new account writing into its own
+      // collection, so Archivist's create rule allows it (#1102).
       expect(archivistClient.createIndividual).toHaveBeenCalledWith(
         990010,
         "person",
         "Ada Lovelace",
         "person; holder of platform account ada",
         COLLECTION_UID,
-        "ada's Facts",
+        {
+          visibleCollections: [COLLECTION_UID],
+          writableCollections: [COLLECTION_UID],
+          isAdmin: false,
+        },
       );
     });
 

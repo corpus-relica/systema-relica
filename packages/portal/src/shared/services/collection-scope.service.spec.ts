@@ -1,6 +1,15 @@
-import { ForbiddenException } from "@nestjs/common";
+import {
+  BadRequestException,
+  ForbiddenException,
+  UnauthorizedException,
+} from "@nestjs/common";
+import { CREATE_DENIED_MESSAGE } from "@relica/websocket-contracts";
 import {
   CollectionScopeService,
+  describeFactCreate,
+  describeFactCreateForRest,
+  FactCreateRefusal,
+  rethrowDenial,
   toDeleteScope,
 } from "./collection-scope.service";
 
@@ -280,5 +289,74 @@ describe("toDeleteScope (#1045)", () => {
       visibleCollections: [11, 22],
       writableCollections: [11],
     });
+  });
+});
+
+describe("describeFactCreate (#1102)", () => {
+  const session = { username: "hugo", defaultCollectionId: 500 };
+
+  it("stamps the session's username over whatever the client sent", () => {
+    const fact: Record<string, any> = { author: "anonymous" };
+    describeFactCreate(fact, session);
+    expect(fact.author).toBe("hugo");
+  });
+
+  it("refuses a session without a username", () => {
+    expect(() =>
+      describeFactCreate({}, { username: undefined, defaultCollectionId: 500 }),
+    ).toThrow(FactCreateRefusal);
+  });
+
+  it.each([undefined, null, ""])(
+    "fills an absent collection (%j) with the caller's default",
+    (collection_uid) => {
+      const fact: Record<string, any> = { collection_uid };
+      describeFactCreate(fact, session);
+      expect(fact.collection_uid).toBe(500);
+    },
+  );
+
+  it("keeps an explicit collection, including 0, for Archivist to decide", () => {
+    for (const [given, stored] of [
+      ["600", 600],
+      [0, 0],
+    ] as const) {
+      const fact: Record<string, any> = { collection_uid: given };
+      describeFactCreate(fact, session);
+      expect(fact.collection_uid).toBe(stored);
+    }
+  });
+
+  it("refuses a collection that is not a number; it used to become global", () => {
+    expect(() =>
+      describeFactCreate({ collection_uid: "abc" }, session),
+    ).toThrow("collection_uid must be a collection UID");
+  });
+
+  it("drops the client's collection name and any scope it claims", () => {
+    const fact: Record<string, any> = {
+      collection_name: "Everyone's Facts",
+      callerScope: {},
+      deleteScope: {},
+    };
+    describeFactCreate(fact, session);
+    expect(fact).not.toHaveProperty("collection_name");
+    expect(fact).not.toHaveProperty("callerScope");
+    expect(fact).not.toHaveProperty("deleteScope");
+  });
+
+  it("answers REST refusals as 401 and 400", () => {
+    expect(() => describeFactCreateForRest({}, { username: "" })).toThrow(
+      UnauthorizedException,
+    );
+    expect(() =>
+      describeFactCreateForRest({ collection_uid: "x" }, session),
+    ).toThrow(BadRequestException);
+  });
+
+  it("answers Archivist's create denial as 403", () => {
+    expect(() => rethrowDenial(new Error(CREATE_DENIED_MESSAGE))).toThrow(
+      ForbiddenException,
+    );
   });
 });

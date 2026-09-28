@@ -196,6 +196,7 @@ invoke: e2e_inv_inner($self, newName=$newName)`,
       'e2e_inv_outer',
       { newName },
       [collectionUid],
+      collectionUid,
     );
 
     // Query the DB directly for the classification fact the inner should
@@ -238,6 +239,7 @@ $newEntity > 1225 > $kindRef`,
       'e2e_inv_details',
       { newName },
       [collectionUid],
+      collectionUid,
     );
 
     // createdFactRows must be hydrated fact rows, not bare UIDs
@@ -330,6 +332,7 @@ $captured > 1981 > $self`,
       'e2e_inv_outer_cap',
       { newName },
       [collectionUid],
+      collectionUid,
     );
 
     // Assert the inner's classification fact exists
@@ -366,7 +369,7 @@ invoke: e2e_inv_recurse($self)`,
     registry.register(recursiveMethod);
 
     await expect(
-      runtime.invoke(PHYSICAL_OBJECT_UID, 'e2e_inv_recurse', {}, [collectionUid]),
+      runtime.invoke(PHYSICAL_OBJECT_UID, 'e2e_inv_recurse', {}, [collectionUid], collectionUid),
     ).rejects.toThrow(
       new RegExp(
         `Method call depth exceeded \\(limit=${MAX_CALL_DEPTH}\\)\\. ` +

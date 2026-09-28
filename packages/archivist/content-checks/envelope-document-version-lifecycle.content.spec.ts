@@ -179,6 +179,7 @@ describe('Document version lifecycle — content check (#863)', () => {
       methodName,
       params,
       [collectionUid],
+      collectionUid,
     );
     return unwrap(result);
   };

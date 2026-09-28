@@ -189,6 +189,7 @@ $newEntity > $relUid > $kindRef`,
       'e2e_param_rel_create',
       { newName, relUid: 1225 },
       [collectionUid],
+      collectionUid,
     );
 
     // Query Postgres directly for the fact
@@ -232,6 +233,7 @@ $newEntity > $relUid > $kindRef`,
       'e2e_param_rel_twice',
       { newName: nameA, relUid: 1225 },
       [collectionUid],
+      collectionUid,
     );
 
     // Second invocation: 1146 "is a specialization of" (supertype rel) —
@@ -244,6 +246,7 @@ $newEntity > $relUid > $kindRef`,
       'e2e_param_rel_twice',
       { newName: nameB, relUid: 1146 },
       [collectionUid],
+      collectionUid,
     );
 
     const firstRows = await pgPool.query(

@@ -192,6 +192,7 @@ describe('Intended-subject methods — content check (#1016)', () => {
       methodName,
       params,
       [collectionUid],
+      collectionUid,
     );
     return unwrap(result);
   };

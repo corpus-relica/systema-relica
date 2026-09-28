@@ -52,7 +52,6 @@ export const PHYSICAL_OBJECT_RELATION_UIDS = {
 
 // Default metadata values for generated facts
 export const PHYSICAL_OBJECT_DEFAULTS = {
-  LANGUAGE_UID: "910036",
   APPROVAL_STATUS: "proposed",
 } as const;
 

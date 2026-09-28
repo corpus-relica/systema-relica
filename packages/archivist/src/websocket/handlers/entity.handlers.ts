@@ -106,15 +106,23 @@ export class EntityHandlers {
   @SubscribeMessage(EntityActions.COLLECTIONS_GET)
   async handleEntityCollectionsGet(
     @MessageBody()
-    data: { includeCounts?: boolean; visibleCollections?: number[] },
+    data: {
+      includeCounts?: boolean;
+      visibleCollections?: number[];
+      callerScope?: unknown;
+    },
     @ConnectedSocket() client: Socket,
   ) {
     this.logger.log('🔍 Getting entity collections', {
       includeCounts: data?.includeCounts,
     });
+    // Optional: when present it must be well-formed (#1102)
+    const callerScope =
+      data?.callerScope === undefined ? undefined : requireCallerScope(data);
     const collections = await this.entityRetrievalService.getCollections(
       data?.includeCounts,
       data?.visibleCollections,
+      callerScope,
     );
     this.logger.log(
       `✅ Successfully retrieved ${collections.length} collections`,

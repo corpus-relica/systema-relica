@@ -106,7 +106,6 @@ export class RelationWriter implements FactGenerator {
                 collection_name: collectionName,
                 partial_definition: definition,
                 full_definition: definition,
-                language_uid: RELATION_DEFAULTS.LANGUAGE_UID,
                 approval_status: RELATION_DEFAULTS.APPROVAL_STATUS,
               });
             }
@@ -128,7 +127,6 @@ export class RelationWriter implements FactGenerator {
             partial_definition: `${kindModel.name} requires a role-1 as a ${resolvedRole1Name}`,
             collection_uid: collectionUid,
             collection_name: collectionName,
-            language_uid: RELATION_DEFAULTS.LANGUAGE_UID,
             approval_status: RELATION_DEFAULTS.APPROVAL_STATUS,
           });
         }
@@ -148,7 +146,6 @@ export class RelationWriter implements FactGenerator {
             partial_definition: `${kindModel.name} requires a role-2 as a ${resolvedRole2Name}`,
             collection_uid: collectionUid,
             collection_name: collectionName,
-            language_uid: RELATION_DEFAULTS.LANGUAGE_UID,
             approval_status: RELATION_DEFAULTS.APPROVAL_STATUS,
           });
         }
@@ -178,7 +175,6 @@ export class RelationWriter implements FactGenerator {
               partial_definition: `${individualModel.name} is classified as a ${classifierName}`,
               collection_uid: collectionUid,
               collection_name: collectionName,
-              language_uid: RELATION_DEFAULTS.LANGUAGE_UID,
               approval_status: RELATION_DEFAULTS.APPROVAL_STATUS,
             });
           }
@@ -229,7 +225,6 @@ export class RelationWriter implements FactGenerator {
             partial_definition: `'${synonym}' is a synonym of '${model.name}'`,
             collection_uid: collectionUid,
             collection_name: collectionName,
-            language_uid: RELATION_DEFAULTS.LANGUAGE_UID,
             approval_status: RELATION_DEFAULTS.APPROVAL_STATUS,
           });
         }
@@ -249,7 +244,6 @@ export class RelationWriter implements FactGenerator {
             partial_definition: `'${abbreviation}' is an abbreviation of '${model.name}'`,
             collection_uid: collectionUid,
             collection_name: collectionName,
-            language_uid: RELATION_DEFAULTS.LANGUAGE_UID,
             approval_status: RELATION_DEFAULTS.APPROVAL_STATUS,
           });
         }
@@ -269,7 +263,6 @@ export class RelationWriter implements FactGenerator {
             partial_definition: `'${code}' is a code for '${model.name}'`,
             collection_uid: collectionUid,
             collection_name: collectionName,
-            language_uid: RELATION_DEFAULTS.LANGUAGE_UID,
             approval_status: RELATION_DEFAULTS.APPROVAL_STATUS,
           });
         }
@@ -289,7 +282,6 @@ export class RelationWriter implements FactGenerator {
             partial_definition: `'${inverse}' is an inverse of '${model.name}'`,
             collection_uid: collectionUid,
             collection_name: collectionName,
-            language_uid: RELATION_DEFAULTS.LANGUAGE_UID,
             approval_status: RELATION_DEFAULTS.APPROVAL_STATUS,
           });
         }
@@ -328,7 +320,6 @@ export class RelationWriter implements FactGenerator {
       partial_definition: model.definition || "",
       full_definition:
         `is a ${model.supertype.lh_object_name} ${model.definition || ""}`.trim(),
-      language_uid: RELATION_DEFAULTS.LANGUAGE_UID,
       approval_status: RELATION_DEFAULTS.APPROVAL_STATUS,
     });
 
@@ -387,7 +378,6 @@ export class RelationWriter implements FactGenerator {
           model.collection?.name ||
           RELATION_DEFAULTS.COLLECTION_NAME,
         partial_definition: model.realizedRequiredRole1Definition || "",
-        language_uid: RELATION_DEFAULTS.LANGUAGE_UID,
         approval_status: RELATION_DEFAULTS.APPROVAL_STATUS,
       });
 
@@ -462,7 +452,6 @@ export class RelationWriter implements FactGenerator {
           model.collection?.name ||
           RELATION_DEFAULTS.COLLECTION_NAME,
         partial_definition: model.realizedRequiredRole2Definition || "",
-        language_uid: RELATION_DEFAULTS.LANGUAGE_UID,
         approval_status: RELATION_DEFAULTS.APPROVAL_STATUS,
       });
 
@@ -552,7 +541,6 @@ export class RelationWriter implements FactGenerator {
           model.collection?.name ||
           RELATION_DEFAULTS.COLLECTION_NAME,
         partial_definition: model.conceptualRequiredRole1Definition || "",
-        language_uid: RELATION_DEFAULTS.LANGUAGE_UID,
         approval_status: RELATION_DEFAULTS.APPROVAL_STATUS,
       });
 
@@ -627,7 +615,6 @@ export class RelationWriter implements FactGenerator {
           model.collection?.name ||
           RELATION_DEFAULTS.COLLECTION_NAME,
         partial_definition: model.conceptualRequiredRole2Definition || "",
-        language_uid: RELATION_DEFAULTS.LANGUAGE_UID,
         approval_status: RELATION_DEFAULTS.APPROVAL_STATUS,
       });
 
@@ -692,7 +679,6 @@ export class RelationWriter implements FactGenerator {
           model.collection?.name ||
           RELATION_DEFAULTS.COLLECTION_NAME,
         partial_definition: "",
-        language_uid: RELATION_DEFAULTS.LANGUAGE_UID,
         approval_status: RELATION_DEFAULTS.APPROVAL_STATUS,
       });
     }
@@ -734,7 +720,6 @@ export class RelationWriter implements FactGenerator {
       collection_name:
         options?.collection?.name || RELATION_DEFAULTS.COLLECTION_NAME,
       partial_definition: "",
-      language_uid: RELATION_DEFAULTS.LANGUAGE_UID,
       approval_status: RELATION_DEFAULTS.APPROVAL_STATUS,
     };
   }
@@ -761,7 +746,6 @@ export class RelationWriter implements FactGenerator {
       collection_name:
         options?.collection?.name || RELATION_DEFAULTS.COLLECTION_NAME,
       partial_definition: "",
-      language_uid: RELATION_DEFAULTS.LANGUAGE_UID,
       approval_status: RELATION_DEFAULTS.APPROVAL_STATUS,
     };
   }

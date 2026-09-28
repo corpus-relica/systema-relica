@@ -424,7 +424,7 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
       const periodRaw = unwrap(periodRes);
       const periodUid = Number(periodRaw.returnMap?.period);
 
-      const readRes: any = await runtime.invoke(occUid, 'getPeriod', {}, [collectionUid]);
+      const readRes: any = await runtime.invoke(occUid, 'getPeriod', {}, [collectionUid], collectionUid);
       const readRaw = unwrap(readRes);
 
       // Multi-key returnMap: periods, startPoints, startValues, endPoints, endValues
@@ -443,7 +443,7 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
         uniqueName('NoTimeEvent'),
       );
 
-      const readRes: any = await runtime.invoke(occUid, 'getPeriod', {}, [collectionUid]);
+      const readRes: any = await runtime.invoke(occUid, 'getPeriod', {}, [collectionUid], collectionUid);
       const readRaw = unwrap(readRes);
       // All query-result keys present but with empty arrays (no matching facts)
       expect(Object.values(readRaw.returnMap ?? {}).flat()).toHaveLength(0);
@@ -482,7 +482,7 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
       );
       expect(Number(pointClass[0].rh_object_uid)).toBe(POINT_IN_TIME_UID);
 
-      const readRes: any = await runtime.invoke(occUid, 'getPoint', {}, [collectionUid]);
+      const readRes: any = await runtime.invoke(occUid, 'getPoint', {}, [collectionUid], collectionUid);
       const readRaw = unwrap(readRes);
 
       expect(readRaw.returnMap?.points).toContain(pointUid);
@@ -511,7 +511,7 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
       // With GEL routing (#762), query `occ > 4800 > ?` includes descendant
       // relations of 4800. Since 4872 (occurred during period) specializes
       // 4800 (location in time), getPoint now finds the period anchor.
-      const readRes: any = await runtime.invoke(occUid, 'getPoint', {}, [collectionUid]);
+      const readRes: any = await runtime.invoke(occUid, 'getPoint', {}, [collectionUid], collectionUid);
       const readRaw = unwrap(readRes);
       expect(Object.values(readRaw.returnMap ?? {}).flat().length).toBeGreaterThan(0);
     }, 15000);

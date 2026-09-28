@@ -6,6 +6,11 @@ const FACTS = [
   { lh_object_uid: 1, rel_type_uid: 1146, rh_object_uid: 2 },
   { lh_object_uid: 3, rel_type_uid: 1225, rh_object_uid: 4 },
 ];
+const SCOPE = {
+  visibleCollections: [7],
+  writableCollections: [7],
+  isAdmin: false,
+};
 
 function serviceAnswering(response: any) {
   const client = {
@@ -20,9 +25,9 @@ describe("ArchivistService.createFactBatch", () => {
       facts: [{ fact_uid: 2000000001 }, { fact_uid: 2000000002 }],
     };
 
-    await expect(serviceAnswering(answer).createFactBatch(FACTS)).resolves.toBe(
-      answer,
-    );
+    await expect(
+      serviceAnswering(answer).createFactBatch(FACTS, SCOPE),
+    ).resolves.toBe(answer);
   });
 
   it("throws with the reason for each rejected fact", async () => {
@@ -42,7 +47,7 @@ describe("ArchivistService.createFactBatch", () => {
       ],
     });
 
-    await expect(service.createFactBatch(FACTS)).rejects.toThrow(
+    await expect(service.createFactBatch(FACTS, SCOPE)).rejects.toThrow(
       "Batch validation failed: 1 of 2 facts failed validation\n" +
         "fact 2 (my widget / is classified as a / 4): rh object has no name",
     );
@@ -55,21 +60,37 @@ describe("ArchivistService.createFactBatch", () => {
       validationErrors: [],
     });
 
-    await expect(service.createFactBatch(FACTS)).rejects.toThrow(
+    await expect(service.createFactBatch(FACTS, SCOPE)).rejects.toThrow(
       "Batch validation failed: Validation error: connection reset",
     );
   });
 
   it("throws a string error", async () => {
     await expect(
-      serviceAnswering({ error: "Archivist is down" }).createFactBatch(FACTS),
+      serviceAnswering({ error: "Archivist is down" }).createFactBatch(
+        FACTS,
+        SCOPE,
+      ),
     ).rejects.toThrow("Archivist is down");
   });
 
   it("throws when there is no answer", async () => {
     await expect(
-      serviceAnswering(undefined).createFactBatch(FACTS),
+      serviceAnswering(undefined).createFactBatch(FACTS, SCOPE),
     ).rejects.toThrow("Failed to create fact batch in Archivist");
+  });
+});
+
+describe("ArchivistService.createFactBatch caller scope (#1102)", () => {
+  it("sends the facts with Portal's description of the caller", async () => {
+    const client = { submitFactBatch: jest.fn(async () => ({ facts: [] })) };
+
+    await new ArchivistService(client as any).createFactBatch(FACTS, SCOPE);
+
+    expect(client.submitFactBatch).toHaveBeenCalledWith({
+      facts: FACTS,
+      callerScope: SCOPE,
+    });
   });
 });
 

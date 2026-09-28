@@ -102,7 +102,6 @@ export class CollectionWriter implements FactGenerator {
         collectionDescription || `${collectionName} is a collection`,
       full_definition:
         `${collectionName} is a collection of facts ${collectionDescription ? `(${collectionDescription})` : ""}`.trim(),
-      language_uid: "910036", // English
       approval_status: "proposed",
     };
 

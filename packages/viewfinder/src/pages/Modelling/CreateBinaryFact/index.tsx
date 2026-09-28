@@ -124,12 +124,9 @@ const CreateBinaryFactV2 = (props: any) => {
         collection_uid: collection?.uid,
         collection_name: collection?.name,
         // Standard fact metadata
-        language_uid: "910036",
-        language: "English",
         approval_status: "proposed",
         effective_from: new Date().toISOString().slice(0, 10),
         latest_update: new Date().toISOString().slice(0, 10),
-        author: "anonymous",
         reference: "Corpus Relica Generalis",
       };
 

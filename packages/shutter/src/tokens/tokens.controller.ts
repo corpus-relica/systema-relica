@@ -96,6 +96,7 @@ export class TokensController {
       valid: true,
       user_id: validation.userId,
       token_id: validation.tokenId,
+      username: validation.username,
     };
   }
 }

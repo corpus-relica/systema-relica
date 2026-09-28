@@ -39,6 +39,7 @@ export function mapDraftFactsToFacts(
   uidMap: Map<number, number>,
   collectionUid: number,
   collectionName: string,
+  author?: string,
 ) {
   const remap = (uid: number) => uidMap.get(uid) ?? uid;
 
@@ -53,6 +54,7 @@ export function mapDraftFactsToFacts(
     full_definition: (f as any).full_definition,
     collection_uid: collectionUid,
     collection_name: collectionName,
+    ...(author ? { author } : {}),
   }));
 }
 
@@ -118,9 +120,8 @@ export class SessionHandlers {
     message: any,
   ): Promise<SessionCommitResponse | { error: string }> {
     try {
-      const { sessionId, collectionUid, collectionName } = p(
-        message,
-      ) as SessionCommitRequest;
+      const { sessionId, collectionUid, collectionName, callerScope, author } =
+        p(message) as SessionCommitRequest;
 
       // 1. Validate draft subgraph before attempting persist
       const validationIssues = this.runtime.validateSession(sessionId);
@@ -152,10 +153,15 @@ export class SessionHandlers {
         uidMap,
         collectionUid,
         collectionName,
+        author,
       );
 
-      // 5. Persist to Archivist
-      const result = await this.archivistService.createFactBatch(factsToCreate);
+      // 5. Persist to Archivist, which decides from Portal's description of
+      //    the caller where they may write (#1102)
+      const result = await this.archivistService.createFactBatch(
+        factsToCreate,
+        callerScope,
+      );
 
       // 6. Transition session to committed and clean up
       await this.runtime.commit(sessionId, collectionUid, collectionName);

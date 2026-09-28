@@ -53,7 +53,8 @@ describe('findOrCreatePoint — E2E', () => {
     entityUid,
     kindUid: ANYTHING_UID,
     visibleCollections: [collectionUid],
-    defaultCollectionId: null,
+    // The caller owns the collection, so its writes are allowed (#1102).
+    defaultCollectionId: collectionUid,
     collectionUid,
     params,
   });

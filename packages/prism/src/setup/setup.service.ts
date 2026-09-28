@@ -8,7 +8,20 @@ import {
   ApertureSocketClient,
   ArchivistSocketClient,
 } from "@relica/websocket-clients";
+import type { DeleteScope } from "@relica/websocket-contracts";
 import { Actor } from "xstate";
+
+/**
+ * System setup writes the global system entities (the personal-collection
+ * kind, "public fact collections" and the public-membership facts). It
+ * describes itself to Archivist as an admin that sees no collection, so the
+ * create rule (#1102) lets it write global facts and nothing else.
+ */
+const SYSTEM_SETUP_SCOPE: DeleteScope = {
+  visibleCollections: [],
+  writableCollections: [],
+  isAdmin: true,
+};
 
 @Injectable()
 export class SetupService implements OnModuleInit {
@@ -549,6 +562,7 @@ export class SetupService implements OnModuleInit {
       "collection of facts",
       "personal collection of facts",
       "A specialization of collection of facts for personal user collections",
+      SYSTEM_SETUP_SCOPE,
     );
 
     const uid = result?.lh_object_uid ?? result?.fact?.lh_object_uid;
@@ -588,6 +602,8 @@ export class SetupService implements OnModuleInit {
       "collection of individual things",
       "public fact collections",
       "The collection-of-collections containing all publicly visible ontology fact collections",
+      null,
+      SYSTEM_SETUP_SCOPE,
     );
 
     const uid = result?.lh_object_uid ?? result?.fact?.lh_object_uid;
@@ -679,6 +695,7 @@ export class SetupService implements OnModuleInit {
           collection_name: null,
           partial_definition: `${collName} is a publicly visible fact collection`,
           full_definition: `${collName} is a publicly visible fact collection`,
+          callerScope: SYSTEM_SETUP_SCOPE,
         });
         created++;
       } catch (error) {

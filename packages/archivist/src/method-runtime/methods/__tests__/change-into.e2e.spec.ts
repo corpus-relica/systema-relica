@@ -236,6 +236,7 @@ describe('changeInto compound method — E2E (#733)', () => {
       'changeInto',
       { toStateKindUid, viaOccurrenceKindUid: occurrenceKindUid },
       [collectionUid],
+      collectionUid,
     );
     const raw = unwrap(result);
 
@@ -305,6 +306,7 @@ describe('changeInto compound method — E2E (#733)', () => {
       'setOccurrenceBegin',
       { atMs: 1000000000000 },
       [collectionUid],
+      collectionUid,
     );
 
     // Invoke changeInto with atMs
@@ -313,6 +315,7 @@ describe('changeInto compound method — E2E (#733)', () => {
       'changeInto',
       { toStateKindUid, viaOccurrenceKindUid: occurrenceKindUid, atMs: 1000000060000 },
       [collectionUid],
+      collectionUid,
     );
     const raw = unwrap(result);
 
@@ -367,6 +370,7 @@ describe('changeInto compound method — E2E (#733)', () => {
       'changeInto',
       { toStateKindUid, viaOccurrenceKindUid: occurrenceKindUid, atMs: 1000000120000 },
       [collectionUid],
+      collectionUid,
     );
     const raw = unwrap(result);
 
@@ -412,6 +416,7 @@ describe('changeInto compound method — E2E (#733)', () => {
       'changeInto',
       { toStateKindUid, viaOccurrenceKindUid: occurrenceKindUid },
       [collectionUid],
+      collectionUid,
     );
     const raw = unwrap(result);
 
@@ -429,6 +434,7 @@ describe('changeInto compound method — E2E (#733)', () => {
       'changeInto',
       { toStateKindUid, viaOccurrenceKindUid: occurrenceKindUid },
       [collectionUid],
+      collectionUid,
     );
     const raw = unwrap(result);
 

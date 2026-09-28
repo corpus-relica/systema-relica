@@ -12,7 +12,10 @@ import { portalWs } from "../../socket";
 import { EntityActions } from "@relica/websocket-contracts";
 import { useStores } from "../../context/RootStoreContext";
 import { useFactSearchUIFunctions } from "../../hooks/useFactSearchUIFunctions";
-import { getDefaultCollectionForFact } from "../../utils/defaultCollectionUtils";
+import {
+  initialCollection,
+  writableCollectionsOf,
+} from "./writableCollections";
 // ------------------------------------------------------------
 // Import new forms
 import KindOfPhysicalObjectForm from "./kinds/KindOfPhysicalObjectForm";
@@ -47,7 +50,9 @@ import Modal from "@mui/material/Modal";
 
 export default function BasicSelect() {
   const [form, setForm] = useState("");
-  const [collection, setCollection] = useState({ uid: 0, name: "None" });
+  // uid 0 = nothing chosen yet; the forms only ever write to a collection
+  // the caller may write to, never global (#1102)
+  const [collection, setCollection] = useState({ uid: 0, name: "" });
   const [open, setOpen] = useState(false);
   const [sfv, setSfv] = useState<(key: string, res: any) => void>(() => {});
   const [filter, setFilter] = useState<number>(0);
@@ -82,36 +87,15 @@ export default function BasicSelect() {
     },
   });
 
-  // Load default collection when collections are available
+  // Only the collections this caller may write to (#1102)
+  const writableCollections = writableCollectionsOf(collectionItems);
+
+  // Preselect the caller's default once the list arrives
   useEffect(() => {
-    const loadDefaultCollection = async () => {
-      if (!collectionItems || !rootStore.authStore.userId) return;
-
-      try {
-        const defaultCollection = await getDefaultCollectionForFact(
-          rootStore.authStore.userId,
-          rootStore.environmentId
-        );
-
-        if (defaultCollection) {
-          console.log("Setting default collection:", defaultCollection);
-          setCollection({
-            uid: defaultCollection.uid,
-            name: defaultCollection.name,
-          });
-        } else {
-          console.log(
-            "No default collection configured or collection not found"
-          );
-        }
-      } catch (error) {
-        console.error("Error loading default collection:", error);
-        // Keep current collection selection (fallback gracefully)
-      }
-    };
-
-    loadDefaultCollection();
-  }, [collectionItems, rootStore.authStore.userId, rootStore.environmentId]);
+    if (collection.uid !== 0) return;
+    const initial = initialCollection(writableCollections);
+    if (initial) setCollection({ uid: initial.uid, name: initial.name });
+  }, [collectionItems]);
 
   // console.log("COLLECTION ITEMS:");
   // console.log(collectionItems);
@@ -124,13 +108,9 @@ export default function BasicSelect() {
   };
 
   const handleCollectionChange = (event: SelectChangeEvent) => {
-    const uid = event.target.value;
-    if (uid === 0) {
-      setCollection({ uid: 0, name: "None" });
-      return;
-    }
-    const name = collectionItems.find((item: any) => item.uid === uid).name;
-    setCollection({ uid: event.target.value, name: name });
+    const uid = Number(event.target.value);
+    const chosen = writableCollections.find((item) => item.uid === uid);
+    if (chosen) setCollection({ uid: chosen.uid, name: chosen.name });
   };
 
   const handleOpen = (key: string, setFieldValue: any, filter: number = 0, textFilter: string = "") => {
@@ -533,24 +513,26 @@ export default function BasicSelect() {
                   label="Collection of Facts"
                   onChange={handleCollectionChange}
                 >
-                  {collectionItems &&
-                    collectionItems
-                      .concat([{ name: "None", uid: 0 }])
-                      .map((item: any) => (
-                        <MenuItem key={item.uid} value={item.uid}>
-                          {item.name}
-                        </MenuItem>
-                      ))}
+                  {writableCollections.map((item) => (
+                    <MenuItem key={item.uid} value={item.uid + ""}>
+                      {item.name}
+                    </MenuItem>
+                  ))}
                 </Select>
               </FormControl>
             </Box>
           </CardContent>
         </Card>
 
-        {form && (
+        {form && collection.uid !== 0 && (
           <Card>
             <CardContent>{element}</CardContent>
           </Card>
+        )}
+        {form && collectionItems && writableCollections.length === 0 && (
+          <Typography color="error">
+            There is no collection you can write facts to.
+          </Typography>
         )}
       </Box>
     </>

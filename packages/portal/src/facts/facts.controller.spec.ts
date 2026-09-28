@@ -356,3 +356,92 @@ describe("FactsController — POST /fact/unrelate", () => {
     expect(error.message).toBe(DENIED);
   });
 });
+
+describe("FactsController — creates describe the caller (#1102)", () => {
+  let controller: FactsController;
+  let archivistClient: {
+    submitFactBatch: jest.Mock;
+    relateByTriple: jest.Mock;
+  };
+
+  const user = {
+    userId: "7",
+    username: "hugo",
+    email: "hugo@example.com",
+    visibleCollections: [500, 600],
+    defaultCollectionId: 500,
+    isAdmin: false,
+  } as any;
+  const callerScope = {
+    visibleCollections: [500, 600],
+    writableCollections: [500],
+    isAdmin: false,
+  };
+
+  beforeEach(async () => {
+    archivistClient = {
+      submitFactBatch: jest.fn().mockResolvedValue({ facts: [] }),
+      relateByTriple: jest.fn().mockResolvedValue({ fact: { fact_uid: 1 } }),
+    };
+
+    const module: TestingModule = await Test.createTestingModule({
+      controllers: [FactsController],
+      providers: [
+        { provide: FactsService, useValue: {} },
+        { provide: ArchivistSocketClient, useValue: archivistClient },
+        { provide: CollectionScopeService, useValue: {} },
+      ],
+    }).compile();
+
+    controller = module.get(FactsController);
+  });
+
+  it("submit-batch stamps the username, not the email, and sends the caller's scope", async () => {
+    await controller.submitBatch(user, {
+      facts: [{ lh_object_uid: 1, rel_type_uid: 1146, rh_object_uid: 2 }],
+    });
+
+    expect(archivistClient.submitFactBatch).toHaveBeenCalledWith({
+      facts: [expect.objectContaining({ author: "hugo", collection_uid: 500 })],
+      callerScope,
+    });
+  });
+
+  it("submit-batch answers Archivist's denial with 403", async () => {
+    archivistClient.submitFactBatch.mockRejectedValueOnce(
+      new Error(
+        "Write denied: your privileges do not permit adding facts to this collection",
+      ),
+    );
+
+    await expect(
+      controller.submitBatch(user, {
+        facts: [{ lh_object_uid: 1, rel_type_uid: 1146, rh_object_uid: 2 }],
+      }),
+    ).rejects.toThrow(ForbiddenException);
+  });
+
+  it("relate stamps the username and sends the caller's scope", async () => {
+    await controller.relateFacts(user, {
+      lh_object_uid: 1,
+      rel_type_uid: 5935,
+      rh_object_uid: 2,
+    });
+
+    expect(archivistClient.relateByTriple).toHaveBeenCalledWith(1, 5935, 2, {
+      author: "hugo",
+      collection_uid: 500,
+      callerScope,
+    });
+  });
+
+  it("refuses a caller without a username", async () => {
+    await expect(
+      controller.submitBatch(
+        { ...user, username: undefined },
+        { facts: [{ lh_object_uid: 1 }] },
+      ),
+    ).rejects.toThrow("sign in again");
+    expect(archivistClient.submitFactBatch).not.toHaveBeenCalled();
+  });
+});
