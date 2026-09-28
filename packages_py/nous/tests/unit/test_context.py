@@ -3,8 +3,9 @@
 #989's header was deliberately tiny — selection always on, bulk contents never
 injected, an agent that wanted them could call a tool. **#995 reverses that**
 (ADR-027): the environment is the agent's working memory, and one it must make
-a round trip to read is not one. Full contents on the first turn, literal diffs
-after.
+a round trip to read is not one. #995 sent full contents on the first turn and
+literal diffs after; the current shape sends the current contents every turn
+(up to a cutoff) with a short, attributed diff alongside.
 
 So the tests below that used to guard *smallness* now guard the opposite, and
 say why. What survives unchanged is deixis — the selection is still always on,
@@ -13,7 +14,7 @@ because "what is this?" is still unanswerable without it.
 
 import pytest
 
-from src.agent.context import TurnContext
+from src.agent.context import MAX_INLINE_FACTS, TurnContext
 from src.environment import EnvironmentTracker
 
 
@@ -103,17 +104,37 @@ class TestTheBaseline:
         assert "50 facts are loaded" in header
         assert "Environment: 50 facts loaded" in header
 
-    async def test_contents_are_sent_once_then_diffs(self, tracker):
+    async def test_the_current_contents_are_sent_every_turn(self, tracker):
+        # Reverses #995's "contents once, then diffs". From diffs the model has
+        # to replay every change since the baseline to know what is loaded,
+        # which it does unreliably over a long conversation; shown the current
+        # contents it just reads them. Earlier copies are cut to one line by
+        # the shortening hook, so only the latest is in view.
         turn = TurnContext(tracker)
         await tracker._on_loaded({"payload": {"facts": cone_facts(3)}})
 
         first = turn.header()
+        await tracker._on_unloaded({"payload": {"factUids": [1]}})
         second = turn.header()
 
         assert "Your working memory" in first
-        # The baseline is not re-sent every turn; that is what the diffs are
-        # for, and repeating it would grow the prompt without adding anything.
-        assert "Your working memory" not in second
+        assert "Your working memory" in second
+        assert "2 facts are loaded" in second
+        # The unloaded fact is gone from the current contents (the diff above
+        # them still says it was unloaded, and by whom).
+        contents = second.split("## Your working memory")[1]
+        assert "[fact 1]" in first and "[fact 1]" not in contents
+        assert "1 facts were unloaded" in second
+
+    async def test_the_first_turn_has_no_what_changed_section(self, tracker):
+        # There is no "since the user's last message" on the first turn.
+        await tracker._on_loaded({"payload": {"facts": cone_facts(3)}})
+        turn = TurnContext(tracker)
+
+        first = turn.header()
+        second = turn.header()
+
+        assert "What changed" not in first
         assert "What changed" in second
 
 
@@ -122,7 +143,8 @@ class TestChangeReporting:
     async def test_a_cone_load_is_reported_literally(self, tracker):
         # #989 asserted "900000" was absent here — no individual facts
         # enumerated. #995 requires exactly the opposite: the agent has to be
-        # able to reason over what it just loaded.
+        # able to reason over what it just loaded. Past the inline cutoff the
+        # contents are not shown, so the diff is where the rows are.
         turn = TurnContext(tracker)
         turn.header()  # consume the baseline
 
@@ -132,6 +154,23 @@ class TestChangeReporting:
         assert "312 facts" in header
         assert "subtypes of 'physical object'" in header  # label survives
         assert "900000" in header  # rows do too
+
+    async def test_a_small_change_is_named_not_listed_twice(self, tracker):
+        # Under the cutoff the rows are already in the current contents; the
+        # diff only has to say who did what, and what it was about.
+        turn = TurnContext(tracker)
+        turn.header()
+
+        await tracker._on_loaded(
+            {"payload": {"facts": cone_facts(2), "origin": "agent"}}
+        )
+        header = turn.header()
+
+        changed = header.split("## What changed")[1].split("## Your working memory")[0]
+        assert "You loaded 2 facts" in changed
+        assert "about" in changed and "(900000)" in changed
+        assert "[fact 1]" not in changed  # no row listing here
+        assert header.count("[fact 1]") == 1  # only in the contents
 
     async def test_nothing_changed_is_stated_rather_than_omitted(self, tracker):
         # Silence would leave the agent guessing whether it simply was not
@@ -192,20 +231,31 @@ class TestSizeAndScope:
     async def test_scope_line_is_omitted_without_a_scope(self, tracker):
         assert "Collections you can see" not in TurnContext(tracker).header()
 
-    async def test_the_header_grows_with_the_environment(self, tracker):
+    async def test_the_header_grows_with_the_environment_up_to_the_cutoff(
+        self, tracker
+    ):
         # #989 asserted the inverse — under 400 characters, six lines, never
-        # growing. That was the justification for fetching bulk facts by tool.
-        # #995 accepts the cost knowingly: there is NO size cap, and the guard
-        # against a cone exhausting the context window is doctrine in the tool
-        # descriptions rather than a limit here. A cap would make legitimate
-        # taxonomy work impossible, and the failure it prevents is a degraded
-        # conversation, not a disclosure or a data loss.
+        # growing. #995 made the environment working memory, so the contents
+        # are in the header: it grows with what is loaded.
+        await tracker._on_loaded({"payload": {"facts": cone_facts(MAX_INLINE_FACTS)}})
+
+        header = TurnContext(tracker).header(FakeScope())
+
+        assert len(header.splitlines()) > MAX_INLINE_FACTS
+
+    async def test_past_the_cutoff_the_header_points_to_the_tool(self, tracker):
+        # Now that the contents are sent every turn, their size is paid every
+        # turn. Past the cutoff (a cone load, typically) the count is stated
+        # and the model reads the contents on demand. Loading is still not
+        # capped — only what is written out in every message.
         await tracker._on_loaded({"payload": {"facts": cone_facts(1000)}})
         await tracker._on_entity_selected({"payload": {"entityUid": 730044}})
 
         header = TurnContext(tracker).header(FakeScope())
 
-        assert len(header.splitlines()) > 1000
+        assert "1000 facts are loaded, too many to list here" in header
+        assert "get_environment_facts" in header
+        assert len(header.splitlines()) < 20
 
     async def test_the_selection_lines_stay_at_the_top(self, tracker):
         # Deixis is unchanged and still leads: whatever else the header

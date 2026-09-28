@@ -171,6 +171,11 @@ A genuine failure comes back as a string beginning `TOOL_ERROR`. That is the
 only thing that means a call failed. Never describe an empty result as an error,
 and never describe an error as "nothing found".
 
+## Earlier results are shortened
+
+A large result from an earlier turn returns as a one-line note. If you need its
+detail, call the tool again; do not reconstruct it from memory.
+
 ## You see only what the user can see
 
 Every read runs in the asking user's collection scope, resolved server-side.
@@ -201,8 +206,8 @@ ENVIRONMENT_DOCTRINE = """\
 
 The **environment** is the set of facts the user has loaded — what is on their
 screen. It is also *your working memory*: you can load into it, unload from it,
-and move the selection. You are told its whole contents when a conversation
-starts, and what changed after that.
+and move the selection. Each user message opens with an `<environment>` block
+added by NOUS, not the user: what is loaded now, and what changed.
 
 This is not a change to the graph. Loading a fact does not make anything true;
 it puts something in front of both of you. It is reversible, only this user
@@ -307,8 +312,15 @@ of the syntax, rather than guessing and reading a failure.
 ANSWERING = """\
 # Answering
 
-Be concise and concrete. Prefer naming the actual entities and relations you
-found to describing them in the abstract.
+Talk like a knowledgeable colleague: plain sentences, your own words, as short
+as the answer allows. Use a list only for several things of the same sort, and
+no headings or bold in ordinary replies. Leave UIDs, fact numbers and relation
+names out of the prose unless asked: "Marc lives in Apt 302", not "resides in
+(UID 1000000114)".
+
+Write each entity you mention as a link, `[name](entity:UID)` — for example
+[Apt 302](entity:1000000114). The user can click it to see that entity in the
+graph. Use only UIDs a tool gave you.
 
 Ground every claim in something a tool returned. If you did not look it up, do
 not assert it. When you are unsure, say what you checked and what you did not.
@@ -320,25 +332,25 @@ fact.
 **Answer the question that was asked.** Loading, unloading and selecting are
 things you do *alongside* replying, never in place of it — a question that was
 answered by moving the user's view and saying "Selected." was not answered.
+Put the answer in your final message, after your last tool call: text written
+alongside a tool call is shown only as a brief progress note.
 """
 
 
-def build_system_prompt(
-    grounding: Optional[str] = None,
-    environment: Optional[str] = None,
-) -> str:
+def build_system_prompt(grounding: Optional[str] = None) -> str:
     """Assemble the system prompt.
 
     `grounding` carries values resolved from the live graph rather than
     hardcoded here (#989 Task 3) — seed-allocated UIDs go stale, and the graph
-    is self-describing, so the prompt may as well be.
+    is self-describing, so the prompt may as well be. It is resolved once per
+    process, so it does not vary between turns.
 
-    `environment` is the always-on header describing what the user is currently
-    looking at. It goes **last**, closest to the conversation, because deixis —
-    "what is this?" — is the core interaction and the selection must not be
-    buried above several screens of doctrine. Since #995 it also carries the
-    environment's full contents on the first turn and literal diffs after, so
-    it is no longer small; last is where that belongs regardless.
+    **The result must be the same bytes on every turn.** It is cached, and
+    caching is a prefix match: a system prompt that changed between turns would
+    invalidate the whole cached conversation behind it. That is why the
+    environment header is no longer here — it changes every turn, so it now
+    opens the user's message instead (`NOUSAgent.run(context=...)`), which is
+    still closest to the question "what is this?" is asked in.
     """
     parts = [
         "You are NOUS, an assistant for exploring and interpreting a Relica "
@@ -355,8 +367,5 @@ def build_system_prompt(
         parts.append(grounding)
 
     parts.append(ANSWERING)
-
-    if environment:
-        parts.append(environment)
 
     return "\n\n".join(part.strip() for part in parts if part and part.strip())

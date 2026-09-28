@@ -77,6 +77,15 @@ class TestSummaries:
     def test_an_empty_result_is_not_an_error(self):
         assert summarize(result({"facts": [], "totalCount": 0})) == "0 results"
 
+    def test_entity_links_in_a_thought_read_as_names(self):
+        # The final answer renders `[name](entity:UID)` as a link; a progress
+        # line is plain text, where the markup would show raw.
+        step = AgentStep(
+            kind="thought",
+            text="Found [Marc's kitchen](entity:1000000127) as part of [Apt 302](entity:1000000114).",
+        )
+        assert summarize(step) == "Found Marc's kitchen as part of Apt 302."
+
 
 class TestArgumentRendering:
     def test_long_strings_are_clipped(self):

@@ -15,21 +15,38 @@ Streaming is `astream(stream_mode="updates")` rather than `ainvoke`. Per-step
 progress events are impossible otherwise, and wall-clock here is dominated by
 tool round-trips — seeing which query ran is more informative than watching
 tokens arrive.
+
+What each call costs is shaped here too, because every model call re-sends
+everything before it:
+
+  * The system prompt is byte-identical on every turn and carries a cache
+    marker. What changes per turn — the environment — rides at the front of the
+    user's message instead, where it invalidates nothing before it.
+  * Earlier turns reach the model shortened (`results.make_shrink_hook`), so a
+    large result is paid for in the turn that read it and not in every turn
+    after.
+  * Token usage is totalled per turn and logged, cache reads and writes
+    separately — the only way to see whether caching is actually working.
 """
 
 import logging
 from dataclasses import dataclass, field
-from typing import Any, Awaitable, Callable, Dict, List, Optional
+from typing import Any, Awaitable, Callable, Dict, List, Optional, Union
 
-from langchain_core.messages import AIMessage, ToolMessage
+from langchain_core.messages import AIMessage, SystemMessage, ToolMessage
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.prebuilt import create_react_agent
 
 from ..tools import ToolContext, ToolRegistry
-from .model import build_model
+from .model import build_model, cache_control as configured_cache_control
+from .results import environment_block, make_shrink_hook
 from .tool_bridge import bind_tools
 
 logger = logging.getLogger(__name__)
+
+# "Work out the cache marker from the configured model", as distinct from an
+# explicit None, which means "no marker".
+_FROM_CONFIG = object()
 
 # How many graph steps one turn may take before it is cut off.
 #
@@ -67,9 +84,64 @@ class AgentStep:
 
 
 @dataclass
+class TurnUsage:
+    """Tokens one turn cost, summed over its model calls.
+
+    `input_tokens` is everything the model read, cached or not — LangChain adds
+    Anthropic's cache reads and writes back into it — so the uncached remainder
+    is what is left after taking both out. Those three bill at different rates
+    (writes above the base price, reads at a fraction of it), which is why they
+    are kept apart rather than summed into one number.
+    """
+
+    model_calls: int = 0
+    input_tokens: int = 0
+    cache_read_tokens: int = 0
+    cache_write_tokens: int = 0
+    output_tokens: int = 0
+
+    @property
+    def uncached_input_tokens(self) -> int:
+        return max(
+            self.input_tokens - self.cache_read_tokens - self.cache_write_tokens, 0
+        )
+
+    def add(self, usage: Optional[Dict[str, Any]]) -> None:
+        """Count one model call's `usage_metadata`. Tolerates it being absent."""
+        if not usage:
+            return
+        details = usage.get("input_token_details") or {}
+        # LangChain reports a write either as `cache_creation` or split by
+        # lifetime, zeroing the generic key when it splits — so the sum counts
+        # each write once.
+        writes = sum(
+            details.get(key) or 0
+            for key in (
+                "cache_creation",
+                "ephemeral_5m_input_tokens",
+                "ephemeral_1h_input_tokens",
+            )
+        )
+        self.model_calls += 1
+        self.input_tokens += usage.get("input_tokens") or 0
+        self.cache_read_tokens += details.get("cache_read") or 0
+        self.cache_write_tokens += writes
+        self.output_tokens += usage.get("output_tokens") or 0
+
+    def render(self) -> str:
+        return (
+            f"{self.model_calls} model calls; input {self.input_tokens:,} tokens "
+            f"(cache read {self.cache_read_tokens:,}, cache write "
+            f"{self.cache_write_tokens:,}, uncached {self.uncached_input_tokens:,}); "
+            f"output {self.output_tokens:,}"
+        )
+
+
+@dataclass
 class AgentTurn:
     answer: str
     steps: List[AgentStep] = field(default_factory=list)
+    usage: TurnUsage = field(default_factory=TurnUsage)
 
 
 class NOUSAgent:
@@ -77,9 +149,9 @@ class NOUSAgent:
 
     The model and checkpointer live for the process; **tools are bound per
     turn**, because they carry the asking user's credential. The graph is
-    therefore assembled per turn too, which is cheap — and it is what lets the
-    system prompt carry a fresh environment header each time while the
-    checkpointer keeps the conversation.
+    therefore assembled per turn too, which is cheap. The tool list and system
+    prompt it is assembled from come out byte-identical every time, which is
+    what lets them be cached across turns and users.
     """
 
     def __init__(
@@ -88,11 +160,46 @@ class NOUSAgent:
         model: Any = None,
         checkpointer: Any = None,
         recursion_limit: int = DEFAULT_RECURSION_LIMIT,
+        cache_control: Any = _FROM_CONFIG,
     ):
         self.registry = registry
         self.model = model if model is not None else build_model()
         self.checkpointer = checkpointer if checkpointer is not None else MemorySaver()
         self.recursion_limit = recursion_limit
+        # The marker for the system prompt. Taken from the configured model
+        # rather than from `model`, which tests replace with a double.
+        self.cache_control = (
+            configured_cache_control() if cache_control is _FROM_CONFIG else cache_control
+        )
+
+    def _system_prompt(self, text: str) -> Union[str, SystemMessage]:
+        """The system prompt, carrying the cache marker when there is one.
+
+        The explicit marker gives the prefix every conversation shares (tools
+        plus system prompt, ~6k tokens) a read point of its own, independent of
+        whatever happens later in any one conversation.
+        """
+        if not self.cache_control:
+            return text
+        return SystemMessage(
+            content=[{"type": "text", "text": text, "cache_control": self.cache_control}]
+        )
+
+    @staticmethod
+    def _user_message(message: str, context: Optional[str]) -> Dict[str, Any]:
+        """The user's message, with this turn's environment context in front.
+
+        In the message rather than the system prompt because it changes every
+        turn: anything that changes in the system prompt invalidates the cached
+        conversation after it, whereas here it only adds to the end. Wrapped so
+        the model can tell what NOUS added from what the user typed.
+        """
+        if not context:
+            return {"role": "user", "content": message}
+        return {
+            "role": "user",
+            "content": [environment_block(context), {"type": "text", "text": message}],
+        }
 
     async def run(
         self,
@@ -102,8 +209,14 @@ class NOUSAgent:
         system_prompt: str,
         on_step: Optional[Callable[[AgentStep], Awaitable[None]]] = None,
         interrupt_before: Optional[List[str]] = None,
+        context: Optional[str] = None,
     ) -> AgentTurn:
         """Answer `message` as the holder of `ctx`.
+
+        `system_prompt` must be the same text on every turn — it is cached.
+        `context` is this turn's environment header; it travels with the user's
+        message and stays in the conversation, so later turns' diffs are read
+        against a baseline the model can still see.
 
         `interrupt_before` is the seam. It is unused while the toolset is
         read-only, but the checkpointer it depends on is already in place and
@@ -113,9 +226,10 @@ class NOUSAgent:
         graph = create_react_agent(
             self.model,
             bind_tools(self.registry, ctx),
-            prompt=system_prompt,
+            prompt=self._system_prompt(system_prompt),
             checkpointer=self.checkpointer,
             interrupt_before=interrupt_before,
+            pre_model_hook=make_shrink_hook(self.cache_control),
         )
 
         config = {
@@ -127,7 +241,7 @@ class NOUSAgent:
         answer: Optional[str] = None
 
         async for update in graph.astream(
-            {"messages": [{"role": "user", "content": message}]},
+            {"messages": [self._user_message(message, context)]},
             config,
             stream_mode="updates",
         ):
@@ -139,6 +253,8 @@ class NOUSAgent:
                     continue
 
                 for msg in node_output.get("messages") or []:
+                    if isinstance(msg, AIMessage):
+                        turn.usage.add(getattr(msg, "usage_metadata", None))
                     step_or_answer = self._read(msg)
                     for step in step_or_answer.steps:
                         turn.steps.append(step)
@@ -148,6 +264,9 @@ class NOUSAgent:
                         answer = step_or_answer.answer
 
         turn.answer = answer if answer else NO_ANSWER
+
+        # Counts only, never content — this line is safe to leave on.
+        logger.info("Turn usage (thread=%s): %s", thread_id, turn.usage.render())
 
         if not answer:
             logger.warning(

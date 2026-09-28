@@ -89,6 +89,29 @@ def characterize(facts: List[Dict[str, Any]]) -> Optional[str]:
     return untargeted
 
 
+# How many entities a batch summary names before it just counts the rest.
+_MAX_NAMED = 5
+
+
+def _about(facts: List[Dict[str, Any]]) -> str:
+    """ " about A (uid), B (uid) and 3 more", or "" when the facts name nothing."""
+    seen = set()
+    named: List[str] = []
+    for fact in facts:
+        for side in ("lh", "rh"):
+            uid = fact.get(f"{side}_object_uid")
+            if uid is None or uid in seen:
+                continue
+            seen.add(uid)
+            named.append(f"{fact.get(f'{side}_object_name')} ({uid})")
+    if not named:
+        return ""
+    text = ", ".join(named[:_MAX_NAMED])
+    if len(named) > _MAX_NAMED:
+        text += f" and {len(named) - _MAX_NAMED} more"
+    return f" about {text}"
+
+
 @dataclass
 class _Batch:
     """One load or unload, with who caused it."""
@@ -195,13 +218,18 @@ class EnvironmentDiff:
 
         return f"{'; '.join(parts)}. {self.total_facts} facts loaded in total."
 
-    def render(self) -> str:
+    def render(self, enumerate_facts: bool = True) -> str:
         """The diff as the agent reads it: labelled, attributed, enumerated.
 
         Attribution leads each batch because the agent must not report its own
         loads back to the user as though the user had made them — it is one of
         #995's acceptance criteria, and the model can only honour it if the
         distinction reaches it.
+
+        `enumerate_facts=False` names what each batch was about instead of
+        listing its rows. For when the full current contents are shown
+        alongside: there the diff's job is only to say who changed what, and
+        the rows would be a second copy of what is already on the page.
         """
         if self.empty:
             return "No changes to the environment."
@@ -211,13 +239,19 @@ class EnvironmentDiff:
         for batch in self.loaded:
             label = f" ({batch.description})" if batch.description else ""
             what = f"{len(batch.facts)} facts{label}"
-            lines.append(f"{_who(batch.origin, 'loaded', what)}:")
-            lines.extend(f"  {render(f)}" for f in batch.facts)
+            if enumerate_facts:
+                lines.append(f"{_who(batch.origin, 'loaded', what)}:")
+                lines.extend(f"  {render(f)}" for f in batch.facts)
+            else:
+                lines.append(f"{_who(batch.origin, 'loaded', what)}{_about(batch.facts)}.")
 
         for batch in self.unloaded:
             what = f"{len(batch.facts)} facts"
-            lines.append(f"{_who(batch.origin, 'unloaded', what)}:")
-            lines.extend(f"  {render(f)}" for f in batch.facts)
+            if enumerate_facts:
+                lines.append(f"{_who(batch.origin, 'unloaded', what)}:")
+                lines.extend(f"  {render(f)}" for f in batch.facts)
+            else:
+                lines.append(f"{_who(batch.origin, 'unloaded', what)}{_about(batch.facts)}.")
 
         if self.selected_entity is not None:
             lines.append(

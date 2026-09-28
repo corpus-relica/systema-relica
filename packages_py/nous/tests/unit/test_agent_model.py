@@ -10,11 +10,14 @@ import os
 import pytest
 
 from src.agent.model import (
+    CACHE_TTL_ENV_VAR,
     DEFAULT_AGENT_MODEL,
     MODEL_ENV_VAR,
     TRACING_ENV_VAR,
     agent_model_name,
+    cache_control,
     configure_tracing,
+    model_provider,
     tracing_enabled,
 )
 
@@ -25,6 +28,7 @@ def clean_env(monkeypatch):
     for var in (
         MODEL_ENV_VAR,
         TRACING_ENV_VAR,
+        CACHE_TTL_ENV_VAR,
         "LANGCHAIN_TRACING_V2",
         "LANGSMITH_TRACING",
         "LANGCHAIN_API_KEY",
@@ -130,3 +134,54 @@ class TestTemperature:
         model_module.build_model()
 
         assert "temperature" not in captured
+
+
+def built_kwargs(monkeypatch):
+    """What `build_model` hands to `init_chat_model`."""
+    import src.agent.model as model_module
+
+    captured = {}
+
+    def fake_init(name, **kwargs):
+        captured.update(kwargs)
+        return object()
+
+    monkeypatch.setattr(model_module, "init_chat_model", fake_init)
+    model_module.build_model()
+    return captured
+
+
+class TestPromptCaching:
+    """Every model call re-sends the tools, the system prompt and the whole
+    conversation. Caching reprices what was sent before to about a tenth —
+    and it is an Anthropic field, so it must never reach another provider."""
+
+    def test_on_for_the_default_model(self):
+        assert cache_control() == {"type": "ephemeral"}
+
+    def test_a_one_hour_lifetime_is_opt_in(self, monkeypatch):
+        monkeypatch.setenv(CACHE_TTL_ENV_VAR, "1h")
+        assert cache_control() == {"type": "ephemeral", "ttl": "1h"}
+
+    def test_a_nonsense_lifetime_falls_back_to_five_minutes(self, monkeypatch, caplog):
+        monkeypatch.setenv(CACHE_TTL_ENV_VAR, "forever")
+        assert cache_control() == {"type": "ephemeral"}
+        assert any(CACHE_TTL_ENV_VAR in r.getMessage() for r in caplog.records)
+
+    def test_off_for_other_providers(self, monkeypatch):
+        monkeypatch.setenv(MODEL_ENV_VAR, "groq:moonshotai/kimi-k2-instruct")
+        assert cache_control() is None
+
+    def test_a_bare_claude_name_counts_as_anthropic(self):
+        # `init_chat_model` infers the provider from a bare `claude-…` name.
+        assert model_provider("claude-haiku-4-5") == "anthropic"
+        assert model_provider("openai:gpt-5.4-mini") == "openai"
+
+    def test_build_model_asks_for_automatic_caching(self, monkeypatch):
+        kwargs = built_kwargs(monkeypatch)
+        assert kwargs["model_kwargs"]["cache_control"] == {"type": "ephemeral"}
+
+    def test_build_model_sends_no_marker_to_other_providers(self, monkeypatch):
+        monkeypatch.setenv(MODEL_ENV_VAR, "groq:moonshotai/kimi-k2-instruct")
+        kwargs = built_kwargs(monkeypatch)
+        assert "cache_control" not in (kwargs.get("model_kwargs") or {})

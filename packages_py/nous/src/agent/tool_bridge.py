@@ -7,6 +7,10 @@ toolset bound to a longer-lived context would answer one user's question in
 another user's collection scope. That is the exact cross-user read the whole
 #987/#988/#989 chain exists to prevent, so the short lifetime is the safety
 property, not an inefficiency to optimize away.
+
+Results are compacted here, at the one place they cross into the model's
+context, and nowhere earlier: the registry still hands full rows to everything
+else that reads through it (grounding, the definition generator).
 """
 
 import logging
@@ -16,23 +20,15 @@ from langchain_core.tools import StructuredTool
 
 from ..tools import Tool, ToolContext, ToolRegistry
 from ..transport.errors import PortalError
+from .results import TOOL_ERROR_PREFIX, compact
 
 logger = logging.getLogger(__name__)
-
-# Marks a failed tool call in the string handed back to the model.
-#
-# Failure has to be visibly different from an empty result. Under
-# collection-scoping default-deny an unscoped or unauthorized read SUCCEEDS and
-# returns nothing, so "[]" and "that broke" are otherwise indistinguishable —
-# and a model told nothing went wrong will confidently report that the graph
-# contains nothing. #982 diagnosed exactly that failure, one layer down.
-TOOL_ERROR_PREFIX = "TOOL_ERROR"
 
 
 def _bind_one(tool: Tool, registry: ToolRegistry, ctx: ToolContext) -> StructuredTool:
     async def call(**arguments):
         try:
-            return await registry.invoke(tool.name, ctx, arguments)
+            return compact(await registry.invoke(tool.name, ctx, arguments))
         except PortalError as exc:
             # Surfaced to the model rather than raised: a failed read is
             # frequently recoverable (a different tool, a narrower query), and

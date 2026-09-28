@@ -136,10 +136,6 @@ async def main():
             grounding = await grounding_resolver.get(tools, ctx)
 
             turn_context = turn_context_for(user_id, tracker)
-            system_prompt = build_system_prompt(
-                grounding=grounding.render(),
-                environment=turn_context.header(session.scope),
-            )
 
             turn = await agent().run(
                 ctx=ctx,
@@ -147,7 +143,10 @@ async def main():
                 # Threaded per user, matching how sessions and trackers are
                 # keyed — this is what carries conversation history.
                 thread_id=str(user_id),
-                system_prompt=system_prompt,
+                # The same text every turn, so it stays cached; what changes
+                # per turn travels with the message as `context` instead.
+                system_prompt=build_system_prompt(grounding=grounding.render()),
+                context=turn_context.header(session.scope),
                 on_step=ProgressEmitter(
                     nous_socketio_server, client_id, request_id
                 ),

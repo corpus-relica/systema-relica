@@ -139,10 +139,8 @@ class Asker:
             ctx=self.ctx,
             message=question,
             thread_id="golden",
-            system_prompt=build_system_prompt(
-                grounding=grounding.render(),
-                environment=self.turn_context.header(),
-            ),
+            system_prompt=build_system_prompt(grounding=grounding.render()),
+            context=self.turn_context.header(),
             on_step=record,
         )
         self.steps = turn.steps

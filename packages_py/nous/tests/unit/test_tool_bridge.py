@@ -93,6 +93,66 @@ class TestContextIsolation:
         assert not any("jwt" in vars(t) for t in registry.all())
 
 
+class TestResultsAreCompacted:
+    """Fact rows are cut to what they mean at the one place they enter the
+    model's context — about 1.3 KB a row down to the triple plus any optional
+    meaning. The registry itself still returns full rows."""
+
+    ROW = {
+        "fact_uid": 2000002112,
+        "lh_object_uid": 1000003765,
+        "lh_object_name": "San Francisco",
+        "rel_type_uid": 1225,
+        "rel_type_name": "is classified as a",
+        "rh_object_uid": 700008,
+        "rh_object_name": "city",
+        "partial_definition": "a city in California",
+        "full_definition": "",
+        "uom_uid": None,
+        "author": "someone@example.com",
+        "collection_uid": 1000000000,
+        "collection_name": "Marc's Facts",
+        "approval_status": "accepted",
+        "effective_from": "2026-03-30T17:27:53.773Z",
+        "lh_cardinalities": "",
+    }
+
+    async def test_fact_rows_reach_the_model_compacted(self):
+        async def related(ctx, **kwargs):
+            return {"facts": [dict(self.ROW)], "totalCount": 1}
+
+        bound = bind_tools(ToolRegistry([make_tool(handler=related)]), ctx_for())[0]
+
+        result = await bound.ainvoke({"searchTerm": "x"})
+
+        [fact] = result["facts"]
+        assert fact == {
+            "fact_uid": 2000002112,
+            "lh_object_uid": 1000003765,
+            "lh_object_name": "San Francisco",
+            "rel_type_uid": 1225,
+            "rel_type_name": "is classified as a",
+            "rh_object_uid": 700008,
+            "rh_object_name": "city",
+            "partial_definition": "a city in California",
+        }
+        # Counts and other non-row fields pass through untouched.
+        assert result["totalCount"] == 1
+
+    async def test_the_registry_itself_still_returns_full_rows(self):
+        # Grounding and the definition generator read through the registry,
+        # not the bridge, and must keep every column.
+        async def related(ctx, **kwargs):
+            return {"facts": [dict(self.ROW)]}
+
+        registry = ToolRegistry([make_tool(handler=related)])
+        bind_tools(registry, ctx_for())
+
+        raw = await registry.invoke("search_text", ctx_for(), {"searchTerm": "x"})
+
+        assert raw["facts"][0]["author"] == "someone@example.com"
+
+
 class TestFailureIsVisible:
     async def test_a_portal_error_is_returned_marked_not_raised(self):
         async def boom(ctx, **kwargs):
@@ -134,6 +194,14 @@ class TestFailureIsVisible:
         assert empty_result == []
         assert TOOL_ERROR_PREFIX not in str(empty_result)
         assert TOOL_ERROR_PREFIX in error_result
+
+    async def test_an_empty_result_survives_compaction_as_empty(self):
+        async def empty(ctx, **kwargs):
+            return {"facts": [], "totalCount": 0}
+
+        bound = bind_tools(ToolRegistry([make_tool(handler=empty)]), ctx_for())[0]
+
+        assert await bound.ainvoke({"searchTerm": "x"}) == {"facts": [], "totalCount": 0}
 
     async def test_failures_are_logged_not_only_handed_to_the_model(self, caplog):
         async def boom(ctx, **kwargs):

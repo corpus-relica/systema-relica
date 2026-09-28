@@ -14,6 +14,7 @@ having summarized the environment diff in the first place.
 
 import json
 import logging
+import re
 import time
 from typing import Any, Dict, Optional
 
@@ -33,6 +34,16 @@ MAX_ARG_VALUE = 120
 # model routes answer `models`/`entities`. Anything not listed still gets a
 # length if it is a list.
 _COUNT_KEYS = ("facts", "cone", "results", "models", "entities", "methods", "items")
+
+
+# `[name](entity:UID)` — how the agent writes entities (prompt.py, Answering).
+# The final answer renders these as links; a progress line is plain text, so
+# there it is just the name.
+_ENTITY_LINK = re.compile(r"\[([^\]]+)\]\(entity:\d+\)")
+
+
+def _plain(text: str) -> str:
+    return _ENTITY_LINK.sub(r"\1", text)
 
 
 def _truncate(text: str, limit: int) -> str:
@@ -119,7 +130,7 @@ def summarize(step: AgentStep) -> str:
         noun = "result" if count == 1 else "results"
         return f"{count} {noun}"
 
-    return _truncate(step.text or "", MAX_SUMMARY)
+    return _truncate(_plain(step.text or ""), MAX_SUMMARY)
 
 
 def to_event(step: AgentStep, request_id: str, sequence: int) -> Dict[str, Any]:

@@ -9,7 +9,7 @@ what the golden questions are for.
 import pytest
 from unittest.mock import MagicMock
 
-from langchain_core.messages import AIMessage, ToolMessage
+from langchain_core.messages import AIMessage, SystemMessage, ToolMessage
 
 from src.agent.agent import NO_ANSWER, AgentStep, NOUSAgent
 from src.tools import Tool, ToolContext, ToolRegistry
@@ -37,8 +37,10 @@ def make_registry():
     )
 
 
-def agent():
-    return NOUSAgent(registry=make_registry(), model=MagicMock(), checkpointer=MagicMock())
+def agent(**kwargs):
+    return NOUSAgent(
+        registry=make_registry(), model=MagicMock(), checkpointer=MagicMock(), **kwargs
+    )
 
 
 def read(msg):
@@ -213,7 +215,9 @@ class TestRun:
         # interrupt into a loop built without one is the expensive version.
         captured = {}
 
-        def fake_create(model, tools, prompt=None, checkpointer=None, interrupt_before=None):
+        def fake_create(
+            model, tools, prompt=None, checkpointer=None, interrupt_before=None, pre_model_hook=None
+        ):
             captured["interrupt_before"] = interrupt_before
             captured["checkpointer"] = checkpointer
             graph = MagicMock()
@@ -245,17 +249,194 @@ class TestRun:
         assert captured["checkpointer"] is not None
 
 
-async def _run_with(updates, on_step=None, astream=None, thread_id="t"):
-    """Run a turn against a scripted stream."""
+class TestWhatEachCallCosts:
+    """The cost shape: a cached, unchanging system prompt; the per-turn
+    environment on the user's message; earlier turns shortened by a hook."""
+
+    MARKER = {"type": "ephemeral"}
+
+    async def test_the_system_prompt_carries_the_cache_marker(self):
+        captured = {}
+
+        await _run_with([], captured=captured, cache_control=self.MARKER)
+
+        prompt = captured["prompt"]
+        assert isinstance(prompt, SystemMessage)
+        [block] = prompt.content
+        assert block["text"] == "sys"
+        assert block["cache_control"] == self.MARKER
+
+    async def test_without_a_marker_the_prompt_is_plain_text(self):
+        # Every non-Anthropic provider: the marker is an Anthropic field.
+        captured = {}
+
+        await _run_with([], captured=captured, cache_control=None)
+
+        assert captured["prompt"] == "sys"
+
+    async def test_the_environment_opens_the_user_message(self):
+        captured = {}
+
+        await _run_with([], captured=captured, context="# Right now\nSelected entity: 42")
+
+        [message] = captured["payload"]["messages"]
+        environment, question = message["content"]
+        # Marked as NOUS's, so the model can tell it from what the user typed.
+        assert environment["text"].startswith("<environment>")
+        assert "Selected entity: 42" in environment["text"]
+        assert question["text"] == "what is this?"
+
+    async def test_the_system_prompt_is_the_same_whatever_the_environment(self):
+        # The whole point of moving the header: nothing per-turn may reach the
+        # cached prefix, or every turn re-pays the conversation behind it.
+        first, second = {}, {}
+
+        await _run_with([], captured=first, context="Environment: 3 facts loaded")
+        await _run_with([], captured=second, context="Environment: 900 facts loaded")
+
+        assert first["prompt"] == second["prompt"]
+        assert first["payload"] != second["payload"]
+
+    async def test_earlier_turns_are_shortened_by_the_hook(self):
+        # The hook is built per turn with the agent's cache marker, so the
+        # previous turn's end carries it (results.shrink_earlier_turns).
+        from langchain_core.messages import HumanMessage
+
+        captured = {}
+
+        await _run_with([], captured=captured, cache_control=self.MARKER)
+
+        hook = captured["pre_model_hook"]
+        history = [
+            HumanMessage(content="first"),
+            AIMessage(content="an answer"),
+            HumanMessage(content="second"),
+        ]
+        shown = hook({"messages": history})["llm_input_messages"]
+        assert shown[1].content[-1]["cache_control"] == self.MARKER
+
+
+class TestUsage:
+    @staticmethod
+    def ai(usage, **kwargs):
+        return AIMessage(content=kwargs.pop("content", "done"), usage_metadata=usage, **kwargs)
+
+    async def test_usage_is_totalled_over_the_turn(self):
+        updates = [
+            {
+                "agent": {
+                    "messages": [
+                        self.ai(
+                            {
+                                "input_tokens": 7000,
+                                "output_tokens": 120,
+                                "total_tokens": 7120,
+                                "input_token_details": {"cache_read": 0, "cache_creation": 6000},
+                            },
+                            content="",
+                            tool_calls=[{"name": "t", "args": {}, "id": "c1"}],
+                        )
+                    ]
+                }
+            },
+            {"tools": {"messages": [ToolMessage(content="ok", tool_call_id="c1", name="t")]}},
+            {
+                "agent": {
+                    "messages": [
+                        self.ai(
+                            {
+                                "input_tokens": 7500,
+                                "output_tokens": 300,
+                                "total_tokens": 7800,
+                                "input_token_details": {
+                                    "cache_read": 7000,
+                                    "cache_creation": 0,
+                                    "ephemeral_5m_input_tokens": 400,
+                                },
+                            }
+                        )
+                    ]
+                }
+            },
+        ]
+
+        turn = await _run_with(updates)
+
+        usage = turn.usage
+        assert usage.model_calls == 2
+        assert usage.input_tokens == 14500
+        assert usage.cache_read_tokens == 7000
+        # Counted once whichever way LangChain reports the write.
+        assert usage.cache_write_tokens == 6400
+        assert usage.uncached_input_tokens == 1100
+        assert usage.output_tokens == 420
+
+    async def test_it_is_logged_as_counts_only(self, caplog):
+        import logging
+
+        caplog.set_level(logging.INFO, logger="src.agent.agent")
+        updates = [
+            {
+                "agent": {
+                    "messages": [
+                        self.ai(
+                            {
+                                "input_tokens": 100,
+                                "output_tokens": 5,
+                                "total_tokens": 105,
+                                "input_token_details": {"cache_read": 60},
+                            },
+                            content="a secret answer",
+                        )
+                    ]
+                }
+            }
+        ]
+
+        await _run_with(updates, thread_id="user-7")
+
+        [line] = [r.getMessage() for r in caplog.records if "Turn usage" in r.getMessage()]
+        assert "thread=user-7" in line
+        assert "cache read 60" in line
+        # Safe to leave on: the conversation itself never reaches the log.
+        assert "a secret answer" not in line
+
+    async def test_a_model_that_reports_no_usage_does_not_break_the_turn(self):
+        turn = await _run_with([{"agent": {"messages": [AIMessage(content="done")]}}])
+
+        assert turn.answer == "done"
+        assert turn.usage.model_calls == 0
+
+
+async def _run_with(
+    updates,
+    on_step=None,
+    astream=None,
+    thread_id="t",
+    captured=None,
+    context=None,
+    **agent_kwargs,
+):
+    """Run a turn against a scripted stream.
+
+    `captured`, when given, receives what the graph was built and run with.
+    """
     import src.agent.agent as agent_module
+
+    captured = captured if captured is not None else {}
 
     if astream is None:
 
         async def astream(payload, config, stream_mode=None):
+            captured["payload"] = payload
             for update in updates:
                 yield update
 
-    def fake_create(model, tools, prompt=None, checkpointer=None, interrupt_before=None):
+    def fake_create(
+        model, tools, prompt=None, checkpointer=None, interrupt_before=None, pre_model_hook=None
+    ):
+        captured["prompt"] = prompt
+        captured["pre_model_hook"] = pre_model_hook
         graph = MagicMock()
         graph.astream = astream
         return graph
@@ -263,12 +444,13 @@ async def _run_with(updates, on_step=None, astream=None, thread_id="t"):
     original = agent_module.create_react_agent
     agent_module.create_react_agent = fake_create
     try:
-        return await agent().run(
+        return await agent(**agent_kwargs).run(
             ctx=ToolContext(rest=MagicMock(), jwt="jwt"),
             message="what is this?",
             thread_id=thread_id,
             system_prompt="sys",
             on_step=on_step,
+            context=context,
         )
     finally:
         agent_module.create_react_agent = original

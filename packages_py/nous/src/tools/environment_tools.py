@@ -32,6 +32,37 @@ UIDS_PARAM = {
 }
 
 
+def without_environment(result: Any) -> Any:
+    """A change's result with the whole-environment copy replaced by a count.
+
+    Aperture answers every load and unload with the environment as it stands
+    afterwards — all of it, not just what changed. Handed to the model, that
+    is a second full copy of its working memory in every later call of the
+    turn, on top of the one in the user's message, and it grows with the
+    environment. What the agent needs from a change is what the change did
+    (`facts`, kept) and how big the environment now is (the count); the next
+    message carries the current contents, and `get_environment_facts` reads
+    them mid-turn. Viewfinder and other Portal callers still get the full
+    response: this trims only what NOUS hands its model.
+    """
+    if not isinstance(result, dict):
+        return result
+    trimmed = {
+        key: without_environment(value) if key == "data" else value
+        for key, value in result.items()
+        if key != "environment"
+    }
+    environment = result.get("environment")
+    if isinstance(environment, dict):
+        facts = environment.get("facts")
+        trimmed["environmentFactCount"] = len(facts) if isinstance(facts, list) else None
+    return trimmed
+
+
+async def _change(ctx: ToolContext, path: str, body: Dict[str, Any]) -> Any:
+    return without_environment(await ctx.rest.post(path, ctx.jwt, json=body))
+
+
 # --------------------------------------------------------------------------
 # Loading
 # --------------------------------------------------------------------------
@@ -50,9 +81,7 @@ UIDS_PARAM = {
     required=["uid"],
 )
 async def load_entity(ctx: ToolContext, uid: int) -> Any:
-    return await ctx.rest.post(
-        "/environment/load-entity", ctx.jwt, json={"uid": uid}
-    )
+    return await _change(ctx, "/environment/load-entity", {"uid": uid})
 
 
 @tool(
@@ -67,9 +96,7 @@ async def load_entity(ctx: ToolContext, uid: int) -> Any:
     required=["uids"],
 )
 async def load_entities(ctx: ToolContext, uids: List[int]) -> Any:
-    return await ctx.rest.post(
-        "/environment/load-entities", ctx.jwt, json={"uids": uids}
-    )
+    return await _change(ctx, "/environment/load-entities", {"uids": uids})
 
 
 @tool(
@@ -87,9 +114,7 @@ async def load_entities(ctx: ToolContext, uids: List[int]) -> Any:
     required=["uid"],
 )
 async def load_all_related_facts(ctx: ToolContext, uid: int) -> Any:
-    return await ctx.rest.post(
-        "/environment/load-all-related-facts", ctx.jwt, json={"uid": uid}
-    )
+    return await _change(ctx, "/environment/load-all-related-facts", {"uid": uid})
 
 
 @tool(
@@ -106,9 +131,7 @@ async def load_all_related_facts(ctx: ToolContext, uid: int) -> Any:
     required=["uid"],
 )
 async def load_subtypes_cone(ctx: ToolContext, uid: int) -> Any:
-    return await ctx.rest.post(
-        "/environment/load-subtypes-cone", ctx.jwt, json={"uid": uid}
-    )
+    return await _change(ctx, "/environment/load-subtypes-cone", {"uid": uid})
 
 
 # --------------------------------------------------------------------------
@@ -127,9 +150,7 @@ async def load_subtypes_cone(ctx: ToolContext, uid: int) -> Any:
     required=["uid"],
 )
 async def unload_entity(ctx: ToolContext, uid: int) -> Any:
-    return await ctx.rest.post(
-        "/environment/unload-entity", ctx.jwt, json={"uid": uid}
-    )
+    return await _change(ctx, "/environment/unload-entity", {"uid": uid})
 
 
 @tool(
@@ -143,9 +164,7 @@ async def unload_entity(ctx: ToolContext, uid: int) -> Any:
     required=["uids"],
 )
 async def unload_entities(ctx: ToolContext, uids: List[int]) -> Any:
-    return await ctx.rest.post(
-        "/environment/unload-entities", ctx.jwt, json={"uids": uids}
-    )
+    return await _change(ctx, "/environment/unload-entities", {"uids": uids})
 
 
 # --------------------------------------------------------------------------
@@ -166,9 +185,7 @@ async def unload_entities(ctx: ToolContext, uids: List[int]) -> Any:
     required=["uid"],
 )
 async def select_entity(ctx: ToolContext, uid: int) -> Any:
-    return await ctx.rest.post(
-        "/environment/select-entity", ctx.jwt, json={"uid": uid}
-    )
+    return await _change(ctx, "/environment/select-entity", {"uid": uid})
 
 
 @tool(
@@ -187,9 +204,7 @@ async def select_entity(ctx: ToolContext, uid: int) -> Any:
     required=["uid"],
 )
 async def select_fact(ctx: ToolContext, uid: int) -> Any:
-    return await ctx.rest.post(
-        "/environment/select-fact", ctx.jwt, json={"uid": uid}
-    )
+    return await _change(ctx, "/environment/select-fact", {"uid": uid})
 
 
 # --------------------------------------------------------------------------
@@ -210,7 +225,7 @@ async def select_fact(ctx: ToolContext, uid: int) -> Any:
     required=[],
 )
 async def clear_environment(ctx: ToolContext) -> Any:
-    return await ctx.rest.post("/environment/clear", ctx.jwt, json={})
+    return await _change(ctx, "/environment/clear", {})
 
 
 ENVIRONMENT_TOOLS = [

@@ -1,12 +1,65 @@
 import React from 'react';
 import { Paper, Box } from '@mui/material';
-import ReactMarkdown from 'react-markdown';
+import ReactMarkdown, { defaultUrlTransform, type Components } from 'react-markdown';
+import { portalSocket } from '../../socket';
+import { useStores } from '../../context/RootStoreContext';
+import { entityUidFromHref, focusEntityMessages } from './entityLinks';
 
 interface AssistantMessageProps {
   content: string;
 }
 
+// react-markdown blanks any href whose scheme it does not know, as a guard
+// against `javascript:` links. `entity:` is ours, and names a graph entity.
+const urlTransform = (url: string) =>
+  entityUidFromHref(url) !== null ? url : defaultUrlTransform(url);
+
+const entityLinkStyle: React.CSSProperties = {
+  color: '#90CAF9',
+  cursor: 'pointer',
+  textDecoration: 'underline',
+};
+
 const AssistantMessage = ({ content }: AssistantMessageProps) => {
+  const rootStore: any = useStores();
+
+  // `[name](entity:UID)` becomes a link that shows the entity in the graph.
+  const components: Components = {
+    a: ({ href, children, node, ...rest }) => {
+      const uid = entityUidFromHref(href);
+      if (uid === null) {
+        return <a href={href} {...rest}>{children}</a>;
+      }
+      const focus = () => {
+        const messages = focusEntityMessages(
+          uid,
+          rootStore.authStore.userId,
+          rootStore.environmentId,
+        );
+        for (const [action, payload] of messages) {
+          portalSocket.send(action, payload);
+        }
+      };
+      return (
+        <span
+          role="button"
+          tabIndex={0}
+          title="Show in the graph"
+          style={entityLinkStyle}
+          onClick={focus}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+              event.preventDefault();
+              focus();
+            }
+          }}
+        >
+          {children}
+        </span>
+      );
+    },
+  };
+
   return (
     <Paper
       sx={{
@@ -99,7 +152,7 @@ const AssistantMessage = ({ content }: AssistantMessageProps) => {
           }
         }}
       >
-        <ReactMarkdown>
+        <ReactMarkdown components={components} urlTransform={urlTransform}>
           {content}
         </ReactMarkdown>
       </Box>

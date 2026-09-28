@@ -313,11 +313,11 @@ from ..environment.projection import FACT_FIELDS as _FACT_FIELDS
     name="get_environment_facts",
     description=(
         "List the facts currently loaded in the user's environment — what they "
-        "are looking at on screen right now. Use when the user refers to what "
-        "is visible ('these', 'what's loaded', 'what am I looking at'), or "
-        "when you need the surrounding context rather than one entity's "
-        "details. The selected entity and the environment's size are already "
-        "in your context; this is for the contents."
+        "are looking at on screen right now. The <environment> block in each "
+        "user message already lists them when there are few enough; use this "
+        "when that block says there are too many to list, or to see the "
+        "environment again after you have loaded or unloaded something in "
+        "this turn (the block only updates with the user's next message)."
     ),
     properties={},
     required=[],

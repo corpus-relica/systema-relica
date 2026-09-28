@@ -84,22 +84,58 @@ Practical consequences when working here:
       from `AIMessage.text`, never `.content` (on Anthropic that is a list of
       block dicts). `interrupt_before` is threaded but unused — the seam for
       human-approved writes, which need a checkpointer that is already here.
+      Puts the explicit cache marker on the system prompt, the environment
+      header at the front of the user's message (`run(context=...)`), and
+      logs one `Turn usage (thread=…)` line per turn: model calls, cache
+      read / cache write / uncached input, output. Counts only, no content.
     - `model.py` — `NOUS_AGENT_MODEL` (default `anthropic:claude-sonnet-5`).
       Temperature is UNSET by default: current Anthropic models reject it with
       HTTP 400. LangSmith is off unless `NOUS_LANGSMITH_TRACING` is set, and
       the off case is written explicitly because traces carry conversation
-      content off the machine.
+      content off the machine. **Prompt caching** is on for Anthropic models
+      only: the request-level automatic marker (via `model_kwargs`), plus the
+      explicit system-prompt marker placed in `agent.py`. Five-minute
+      lifetime; `NOUS_CACHE_TTL=1h` for one hour (writes cost 2x instead of
+      1.25x — worth it only if users often pause 5–60 minutes between
+      messages).
     - `prompt.py` — brief semantic grounding, heavy operational doctrine. The
-      UID rule leads and carries its reason.
+      UID rule leads and carries its reason. **Must come out byte-identical
+      on every turn** — it is cached, and a changed system prompt invalidates
+      the whole cached conversation behind it. Nothing per-turn goes in it.
+    - `results.py` — what the model is shown of a tool result. `compact` cuts
+      Portal fact rows (36 columns, ~1.3 KB) to the triple plus any optional
+      meaning (definitions, unit, roles, context, intention, remarks), applied
+      in `tool_bridge.py` only, so grounding and the definition generator
+      still get full rows. `make_shrink_hook` (the graph's `pre_model_hook`)
+      shows the model earlier turns' large results as one line naming their
+      entities and UIDs, cuts earlier `<environment>` blocks to one line (the
+      latest message has the current one), and drops earlier turns' thinking
+      blocks — required, because shortening edits the history and Fable 5.1 /
+      Opus 5.5 reject a replayed thinking block whose history changed. It also
+      puts a cache marker on the previous turn's last message: shortening
+      rewrites that turn at each boundary, so without a read point just before
+      it every turn would re-write the whole history. It never writes state:
+      the checkpoint keeps every result in full.
+    - `tools/environment_tools.py` — `without_environment` replaces the whole
+      environment Aperture returns from every load/unload with
+      `environmentFactCount`, keeping `facts` (what the change did). Otherwise
+      each change put a second full copy of working memory into every later
+      call of the turn. Portal's response to other callers is unchanged.
     - `grounding.py` — corpus-specific values read from the live graph on the
       FIRST CREDENTIALED TURN and cached (ADR-026 leaves nothing to read with
       at boot). Degrades to constants on failure.
-    - `context.py` — **full distilled environment contents on the first turn of
-      a thread, literal diffs after** (#995 reversed #989's ~50-token header and
-      its summarized diffs). Always emits `Environment: N facts loaded`.
-      Bounding is DOCTRINAL, not mechanical: there is no size cap, by decision
-      (ADR-027 §4), so the guard against context exhaustion is prompt prose in
-      `prompt.py` and nothing else.
+    - `context.py` — **the current environment contents, every turn**, up to
+      `MAX_INLINE_FACTS` (300); above it, the count and a pointer to
+      `get_environment_facts`. From the second turn on, a short attributed
+      diff ("You loaded 4 facts about …") — rows listed only when the contents
+      are not. Always emits `Environment: N facts loaded` and the selection.
+      Sent as an `<environment>` block at the front of the user's message, not
+      in the system prompt, so it never invalidates the cached prefix. This
+      revises #995's "full contents once, literal diffs after": from diffs the
+      model has to replay every change since the baseline to know what is
+      loaded, which it does unreliably over a long conversation. The 300-fact
+      cutoff limits what is *written into every message*, not what can be
+      loaded — ADR-027 §4's "no size cap" still holds for loading.
     - `tool_bridge.py` — registry -> LangChain, bound PER TURN because the
       context carries the caller's credential.
     - `progress.py` — steps -> `ChatProgressEventSchema`. `summary` is a
@@ -168,6 +204,7 @@ Practical consequences when working here:
   - `PORTAL_URL`: the only service NOUS addresses (default: http://localhost:2204)
   - `OPENAI_API_KEY`: used by the definition generator
   - `GROQ_API_KEY` / `ANTHROPIC_API_KEY`: LLM provider keys (agent, #989)
+  - `NOUS_CACHE_TTL`: prompt-cache lifetime for Anthropic models, `5m` (default) or `1h`
   - `SMOKE_USERNAME` / `SMOKE_PASSWORD`: credentials for the live smoke tests
 - **Python env**: use the local venv — **`./venv/bin/python -m pytest`**. The
   conda env CLAUDE.md names (`nous-systema-relica`) exists but has no

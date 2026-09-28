@@ -14,7 +14,7 @@ from .model import (
     configure_tracing,
     tracing_enabled,
 )
-from .agent import NO_ANSWER, AgentStep, AgentTurn, NOUSAgent
+from .agent import NO_ANSWER, AgentStep, AgentTurn, NOUSAgent, TurnUsage
 from .context import TurnContext
 from .grounding import (
     QUINTESSENTIAL_ROOTS,
@@ -44,6 +44,7 @@ __all__ = [
     "NOUSAgent",
     "AgentStep",
     "AgentTurn",
+    "TurnUsage",
     "NO_ANSWER",
     "TurnContext",
     "ProgressEmitter",

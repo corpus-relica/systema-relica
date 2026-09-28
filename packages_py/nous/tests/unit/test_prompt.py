@@ -140,12 +140,30 @@ class TestAssembly:
         prompt = build_system_prompt(grounding="method definition kind: 1000000767")
         assert "1000000767" in prompt
 
-    def test_environment_header_goes_last(self):
-        # Closest to the conversation. Deixis ("what is this?") is the core
-        # interaction, so the current selection must not sit buried above
-        # several screens of doctrine.
-        prompt = build_system_prompt(environment="Selected: 730044 physical object")
-        assert prompt.rstrip().endswith("Selected: 730044 physical object")
+    def test_it_takes_nothing_that_changes_per_turn(self):
+        # The prompt is cached, and caching is a prefix match: anything that
+        # varied between turns here would invalidate the whole conversation
+        # cached behind it. The environment header used to be a parameter; it
+        # now travels with the user's message. Grounding is resolved once per
+        # process, so it is the only input left.
+        import inspect
+
+        assert list(inspect.signature(build_system_prompt).parameters) == ["grounding"]
+
+    def test_it_is_the_same_bytes_every_time(self):
+        assert build_system_prompt(grounding="g") == build_system_prompt(grounding="g")
+
+    def test_it_tells_the_model_where_the_environment_now_is(self):
+        # Otherwise a block at the top of the user's message reads as
+        # something the user wrote.
+        assert "<environment>" in ENVIRONMENT_DOCTRINE
+        assert says(ENVIRONMENT_DOCTRINE, "added by NOUS, not the user")
+
+    def test_it_says_earlier_results_are_shortened(self):
+        # With the reason to act on it: call again rather than reconstruct —
+        # a reconstructed result is exactly where a fabricated UID comes from.
+        assert says(OPERATIONAL_DOCTRINE, "Earlier results are shortened")
+        assert says(OPERATIONAL_DOCTRINE, "call the tool again")
 
     def test_omitted_sections_leave_no_blank_gaps(self):
         prompt = build_system_prompt()
@@ -154,8 +172,11 @@ class TestAssembly:
     def test_it_stays_within_a_sane_budget(self):
         # Not a style preference: this is prepended to every single turn, and
         # it competes for context with the graph data the agent actually
-        # needs to reason over.
-        assert len(build_system_prompt()) < 12_000
+        # needs to reason over. Raised from 12,000 for the voice and entity
+        # link guidance in Answering: the prompt is now cached, so each turn
+        # re-reads it at about a tenth of the price, but the context it takes
+        # is the same, so the budget stays.
+        assert len(build_system_prompt()) < 13_000
 
 
 class TestEnvironmentDoctrine:
@@ -201,6 +222,26 @@ class TestEnvironmentDoctrine:
         assert says(ENVIRONMENT_DOCTRINE, "never instead of it")
         assert says(ENVIRONMENT_DOCTRINE, "loading is not an answer")
         assert says(ENVIRONMENT_DOCTRINE, "still answer the question")
+
+    def test_answering_asks_for_a_conversational_voice(self):
+        # Answers read as lists of UIDs and fact numbers without it.
+        assert says(ANSWERING, "plain sentences")
+        assert says(ANSWERING, "Leave UIDs, fact numbers and relation names out of the prose")
+
+    def test_answering_writes_entities_as_clickable_links(self):
+        # Viewfinder renders `entity:` links as "show in the graph" (its
+        # components/Chat/entityLinks.ts); the UID rides in the link, not the
+        # sentence. The format must match what Viewfinder parses.
+        assert "`[name](entity:UID)`" in ANSWERING
+        assert says(ANSWERING, "Use only UIDs a tool gave you")
+
+    def test_the_answer_goes_in_the_final_message(self):
+        # Found live: asked "tell me about marc", the agent wrote the whole
+        # description next to its load call — which the chat shows only as a
+        # truncated progress note — and then replied "I've loaded and selected
+        # Marc-Philippe". The answer existed; the user never saw it.
+        assert says(ANSWERING, "Put the answer in your final message, after your last tool call")
+        assert says(ANSWERING, "shown only as a brief progress note")
 
     def test_answering_repeats_the_rule(self):
         # Stated twice on purpose, in the two sections a model is most likely

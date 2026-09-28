@@ -1,6 +1,10 @@
-"""What the user is looking at right now, as prompt.
+"""What the user is looking at right now, as context for the model.
 
-**This reverses #989's shape, deliberately.** #989 kept the header to about
+The header opens the user's message each turn (`NOUSAgent.run(context=...)`),
+not the system prompt: it changes every turn, and the system prompt is cached,
+so it has to stay the same bytes.
+
+**#989's shape, reversed deliberately.** #989 kept the header to about
 fifty tokens — selection always on, bulk contents never injected, an agent that
 wanted them could ask (`get_environment_facts`). The reasoning was that
 environments routinely hold hundreds of facts and pasting them into every turn
@@ -12,12 +16,17 @@ memory it has to make a tool call to read is not one, and the tool call is a
 round trip on every turn that needs to know what is loaded — which, for a graph
 assistant, is most of them.
 
-The shape is now the one `EnvironmentTracker` already used internally:
+**And #995's first shape, revised.** #995 sent the full contents once, on the
+first turn, and literal diffs after. That asked the model to replay every
+change since the baseline to know what was loaded, which models do unreliably
+over a long conversation. Now:
 
-  * **Full contents** on the first turn of a conversation — the baseline.
-  * **Literal diffs** after — what moved, enumerated, and who moved it.
-  * `get_environment_facts` survives as **resync**, for when the agent wants to
-    re-read the whole thing mid-conversation.
+  * **The current contents, every turn**, up to `MAX_INLINE_FACTS`. Earlier
+    turns' copies are cut to one line by the shortening hook, so only the
+    latest is in view, and with caching the re-send is cheap.
+  * **Above the cutoff, a count** and a pointer to `get_environment_facts`.
+  * **A short diff from the second turn on**, for attribution only: rows are
+    listed only when the contents are not.
 
 Attribution is load-bearing rather than decorative: the agent must not report
 its own loads back as though the user had made them, and it can only avoid that
@@ -25,6 +34,13 @@ if the difference reaches it.
 """
 
 from typing import Any, Optional
+
+# Above this many facts the environment is not written out in full. About 25k
+# tokens of rendered facts: small enough to re-send every turn at little cost,
+# large enough for any working set a person assembles by hand. A cone load is
+# the usual way past it, and past it the model is better served by reading on
+# demand than by carrying the whole of it in every call.
+MAX_INLINE_FACTS = 300
 
 
 class TurnContext:
@@ -39,21 +55,33 @@ class TurnContext:
     def __init__(self, tracker):
         self.tracker = tracker
         self._marker = tracker.checkpoint()
-        # Whether this conversation has been given the baseline yet. One
-        # TurnContext per user per process; a NOUS restart drops it, and the
-        # next turn re-sends the contents. That is correct rather than
-        # wasteful — the conversation state is deliberately non-durable
-        # (MemorySaver, #989), so a restarted agent genuinely does not know
-        # what is loaded.
-        self._sent_contents = False
+        # Whether this conversation has had a turn yet. On the first there is
+        # no "since the user's last message" to report. One TurnContext per
+        # user per process; a NOUS restart drops it along with the conversation
+        # (MemorySaver is deliberately non-durable, #989).
+        self._started = False
 
     def header(self, scope: Optional[Any] = None) -> str:
-        """The environment header for this turn, advancing the checkpoint."""
+        """The environment header for this turn, advancing the checkpoint.
+
+        **The current contents, every turn**, rather than a baseline once and
+        diffs after. A model has no memory between calls: from diffs it has to
+        replay every change since the baseline to know what is loaded, which
+        is exactly where it goes wrong — a removal ten messages back, a fact
+        added, removed and added again. Shown the current contents, it just
+        reads them. The shortening hook (`results.shrink_hook`) cuts earlier
+        turns' copies to one line, so only the latest is ever in view.
+
+        The diff stays, shorter, because attribution does not come from a
+        snapshot: the agent must not report its own loads as the user's.
+        """
         diff = self.tracker.diff_since(self._marker)
         # Advance only after reading: everything up to here has now been
         # reported, and reporting it twice would have the agent announce the
         # same cone load on every subsequent turn.
         self._marker = self.tracker.checkpoint()
+        total = len(self.tracker.facts)
+        show_contents = total <= MAX_INLINE_FACTS
 
         lines = ["# Right now"]
 
@@ -77,18 +105,27 @@ class TurnContext:
             visible = getattr(scope, "visible_collections", None) or []
             lines.append(f"Collections you can see: {len(visible)}")
 
-        if not self._sent_contents:
-            # The baseline, once. Everything after this is a delta against it.
-            lines.append("")
-            lines.append("## Your working memory")
-            lines.append(self.tracker.render_contents())
-            self._sent_contents = True
-        else:
+        if self._started:
             lines.append("")
             lines.append("## What changed since the user's last message")
             # Always stated, even when nothing moved. Silence would leave the
             # agent to guess whether it simply was not told, and "did anything
-            # change?" is a question users ask directly.
-            lines.append(diff.render())
+            # change?" is a question users ask directly. Rows are listed only
+            # when the contents below are not: otherwise they are a second copy.
+            lines.append(diff.render(enumerate_facts=not show_contents))
+        self._started = True
+
+        lines.append("")
+        # "As of this message": the agent's own loads during the turn land in
+        # the next message's copy, and the tool results say what they changed.
+        lines.append("## Your working memory (as of this message)")
+        if show_contents:
+            lines.append(self.tracker.render_contents())
+        else:
+            lines.append(
+                f"{total} facts are loaded, too many to list here. Call "
+                f"get_environment_facts to read them, or suggest unloading "
+                f"what is no longer needed."
+            )
 
         return "\n".join(lines)

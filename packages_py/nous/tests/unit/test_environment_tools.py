@@ -118,6 +118,53 @@ class TestTransport:
         assert rest.post.await_args.args[1] == "jwt-abc"
 
 
+class TestResultsCarryTheChangeNotTheEnvironment:
+    """Aperture answers every load and unload with the whole environment as it
+    stands afterwards. Handed to the model, that is a second full copy of its
+    working memory in every later call of the turn."""
+
+    APERTURE_ANSWER = {
+        "success": True,
+        "facts": [{"fact_uid": 5, "lh_object_uid": 1, "rel_type_uid": 1190, "rh_object_uid": 2}],
+        "environment": {
+            "id": "env-1",
+            "facts": [{"fact_uid": i} for i in range(77)],
+            "selectedEntityId": "1",
+        },
+    }
+
+    @pytest.mark.asyncio
+    async def test_all_nine_drop_the_environment_and_keep_a_count(self, ctx, rest):
+        rest.post = AsyncMock(return_value=dict(self.APERTURE_ANSWER))
+        registry = build_agent_registry()
+
+        for name in EXPECTED_ENVIRONMENT:
+            tool = registry.get(name)
+            args = {key: ([1] if spec.get("type") == "array" else 1)
+                    for key, spec in tool.parameters["properties"].items()}
+            result = await registry.invoke(name, ctx, args)
+
+            assert "environment" not in result, name
+            assert result["environmentFactCount"] == 77, name
+            # What the change itself did is kept.
+            assert result["facts"] == self.APERTURE_ANSWER["facts"], name
+            assert result["success"] is True
+
+    def test_a_nested_answer_is_trimmed_too(self):
+        from src.tools.environment_tools import without_environment
+
+        trimmed = without_environment({"success": True, "data": dict(self.APERTURE_ANSWER)})
+
+        assert "environment" not in trimmed["data"]
+        assert trimmed["data"]["environmentFactCount"] == 77
+
+    def test_an_answer_without_an_environment_passes_through(self):
+        from src.tools.environment_tools import without_environment
+
+        assert without_environment({"selectedEntity": "42"}) == {"selectedEntity": "42"}
+        assert without_environment("TOOL_ERROR: x") == "TOOL_ERROR: x"
+
+
 class TestDoctrine:
     # The prose IS the guard against a cone eating the context window — there
     # is no size cap, by decision (ADR-027 §4). If it stops saying so, nothing

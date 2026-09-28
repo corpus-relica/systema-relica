@@ -1,4 +1,5 @@
-"""Which model the agent runs on, and whether traces leave the machine.
+"""Which model the agent runs on, whether its prompts are cached, and whether
+traces leave the machine.
 
 Both of these were previously decided in `src/agent/nous_agent.py`, which #988
 deleted along with the rest of the legacy agent. The model default is not
@@ -9,7 +10,7 @@ cosmetic.
 
 import logging
 import os
-from typing import Any, Optional
+from typing import Any, Dict, Optional
 
 from langchain.chat_models import init_chat_model
 
@@ -52,12 +53,55 @@ TEMPERATURE_ENV_VAR = "NOUS_AGENT_TEMPERATURE"
 # actively forces the LangSmith variables off unless it is set.
 TRACING_ENV_VAR = "NOUS_LANGSMITH_TRACING"
 
+# Prompt caching, Anthropic only.
+#
+# Every model call in a turn re-sends the tool list, the system prompt and the
+# whole conversation so far. Uncached, all of it bills at the full input price
+# on every step; cached, whatever was sent before bills at about a tenth. Two
+# markers do it: an explicit one on the system prompt, so the prefix every user
+# shares has a read point of its own, and the request-level automatic one,
+# which moves to the end of the conversation as it grows.
+#
+# The lifetime defaults to five minutes, which covers the steps within a turn.
+# `NOUS_CACHE_TTL=1h` keeps a conversation warm across longer pauses between a
+# user's messages, at twice the price for each write instead of 1.25 times.
+CACHE_TTL_ENV_VAR = "NOUS_CACHE_TTL"
+
 _TRUTHY = {"1", "true", "yes", "on"}
 
 
 def agent_model_name() -> str:
     """The configured model spec."""
     return os.getenv(MODEL_ENV_VAR) or DEFAULT_AGENT_MODEL
+
+
+def model_provider(name: Optional[str] = None) -> str:
+    """The provider part of a model spec, as `init_chat_model` reads it."""
+    name = name if name is not None else agent_model_name()
+    if ":" in name:
+        return name.split(":", 1)[0].strip().lower()
+    # `init_chat_model` infers Anthropic from a bare `claude-…` name.
+    return "anthropic" if name.startswith("claude") else ""
+
+
+def cache_control(name: Optional[str] = None) -> Optional[Dict[str, str]]:
+    """The cache marker for the configured model, or None where it has none.
+
+    None for every other provider: the marker is an Anthropic request field,
+    and another provider would reject or misread it.
+    """
+    if model_provider(name) != "anthropic":
+        return None
+
+    marker = {"type": "ephemeral"}
+    ttl = (os.getenv(CACHE_TTL_ENV_VAR) or "").strip().lower()
+    if ttl == "1h":
+        marker["ttl"] = "1h"
+    elif ttl not in ("", "5m"):
+        logger.warning(
+            "%s=%r is not 5m or 1h; using the five-minute cache", CACHE_TTL_ENV_VAR, ttl
+        )
+    return marker
 
 
 def tracing_enabled() -> bool:
@@ -121,5 +165,17 @@ def build_model(**kwargs: Any):
     if temperature is not None and "temperature" not in kwargs:
         kwargs["temperature"] = temperature
 
-    logger.info("Agent model: %s", name)
+    # The request-level automatic marker. The explicit one on the system
+    # prompt is placed by the agent, which is where the prompt is assembled.
+    marker = cache_control(name)
+    if marker is not None:
+        model_kwargs = dict(kwargs.get("model_kwargs") or {})
+        model_kwargs.setdefault("cache_control", marker)
+        kwargs["model_kwargs"] = model_kwargs
+
+    logger.info(
+        "Agent model: %s (prompt caching %s)",
+        name,
+        f"on, {marker.get('ttl', '5m')}" if marker else "off",
+    )
     return init_chat_model(name, **kwargs)

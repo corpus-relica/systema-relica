@@ -61,12 +61,16 @@ def wired(monkeypatch):
 
     captured = {}
 
-    def fake_create(model, tools, prompt=None, checkpointer=None, interrupt_before=None):
+    def fake_create(
+        model, tools, prompt=None, checkpointer=None, interrupt_before=None, pre_model_hook=None
+    ):
         captured["prompt"] = prompt
+        captured.setdefault("prompts", []).append(prompt)
         captured["tools"] = tools
 
         async def astream(payload, config, stream_mode=None):
             captured["config"] = config
+            captured["payload"] = payload
             yield {
                 "agent": {
                     "messages": [
@@ -120,6 +124,13 @@ def wired(monkeypatch):
     return main, server, captured
 
 
+def system_text(prompt):
+    """The system prompt's text, whether or not it carries a cache marker."""
+    if isinstance(prompt, str):
+        return prompt
+    return "".join(block["text"] for block in prompt.content)
+
+
 async def run_turn(main, message="what is this?", jwt="jwt-abc", request_id="req-1"):
     handler = {}
 
@@ -161,19 +172,46 @@ class TestASuccessfulTurn:
         # The result is summarized, never dumped.
         assert events[1]["summary"] == "47 results"
 
-    async def test_the_environment_header_reaches_the_prompt(self, wired):
+    async def test_the_environment_header_reaches_the_users_message(self, wired):
         main, _, captured = wired
 
         await run_turn(main)
 
-        prompt = captured["prompt"]
+        [message] = captured["payload"]["messages"]
+        environment, question = message["content"]
         # The selection is what makes "what is this?" answerable at all, and it
         # was recovered from reconcile's camelCase key.
-        assert "730044" in prompt
-        assert '"this" refers to' in prompt
-        assert "Collections you can see: 36" in prompt
-        # And the doctrine is still there with it.
-        assert "Never fabricate a UID" in prompt
+        assert "730044" in environment["text"]
+        assert '"this" refers to' in environment["text"]
+        assert "Collections you can see: 36" in environment["text"]
+        assert question["text"] == "what is this?"
+
+    async def test_the_system_prompt_carries_the_doctrine_and_no_environment(
+        self, wired
+    ):
+        main, _, captured = wired
+
+        await run_turn(main)
+
+        text = system_text(captured["prompt"])
+        assert "Never fabricate a UID" in text
+        # Per-turn state in the cached prefix would invalidate everything
+        # behind it on every turn.
+        assert "Collections you can see" not in text
+        assert "# Right now" not in text
+
+    async def test_the_system_prompt_is_identical_on_every_turn(self, wired):
+        main, _, captured = wired
+
+        await run_turn(main, message="what is this?")
+        await run_turn(main, message="and its parent?")
+
+        first, second = captured["prompts"]
+        assert system_text(first) == system_text(second)
+        # While the message does change: the second turn carries a diff, not
+        # the first turn's full contents.
+        [message] = captured["payload"]["messages"]
+        assert "What changed since the user's last message" in message["content"][0]["text"]
 
     async def test_the_conversation_is_threaded_per_user(self, wired):
         main, _, captured = wired
