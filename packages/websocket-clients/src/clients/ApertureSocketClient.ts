@@ -106,8 +106,12 @@ export class ApertureSocketClient extends BaseWebSocketClient {
     return this.sendRequestMessage(ApertureActions.SELECT_FACT, payload);
   }
 
-  async deselectEntity(userId: string, environmentId: string): Promise<any> {
-    const payload = { userId, environmentId };
+  async deselectEntity(
+    userId: string,
+    environmentId: string,
+    origin?: EnvironmentChangeOrigin,
+  ): Promise<any> {
+    const payload = { userId, environmentId, origin };
     return this.sendRequestMessage(ApertureActions.ENTITY_DESELECT, payload);
   }
 
@@ -211,13 +215,15 @@ export class ApertureSocketClient extends BaseWebSocketClient {
     userId: number,
     uid: number,
     environmentId?: number,
-    visibleCollections?: number[]
+    visibleCollections?: number[],
+    origin?: EnvironmentChangeOrigin,
   ): Promise<any> {
     const payload = {
       userId,
       uid,
       environmentId,
       visibleCollections,
+      origin,
     };
     return this.sendRequestMessage(
       ApertureActions.SPECIALIZATION_LOAD,
@@ -284,12 +290,14 @@ export class ApertureSocketClient extends BaseWebSocketClient {
     uid: number,
     environmentId?: number,
     visibleCollections?: number[],
+    origin?: EnvironmentChangeOrigin,
   ): Promise<any> {
     const payload = {
       userId,
       uid,
       environmentId,
       visibleCollections,
+      origin,
     };
     return this.sendRequestMessage(
       ApertureActions.SUBTYPE_UNLOAD_CONE,
@@ -477,13 +485,15 @@ export class ApertureSocketClient extends BaseWebSocketClient {
     userId: number,
     environmentId: string,
     factUid: number,
-    visibleCollections?: number[]
+    visibleCollections?: number[],
+    origin?: EnvironmentChangeOrigin,
   ): Promise<any> {
     const payload = {
       userId,
       factUid,
       environmentId,
       visibleCollections,
+      origin,
     };
     return this.sendRequestMessage(
       ApertureActions.RELATION_INSTANCE_LOAD,

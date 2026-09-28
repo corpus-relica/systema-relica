@@ -1327,4 +1327,49 @@ describe("PortalGateway", () => {
       });
     });
   });
+
+  // Every environment change made through this socket is a person acting in
+  // Viewfinder, and Portal says so: origin "user", stamped by Portal and never
+  // read from the payload — the mirror of the agent's REST routes, which stamp
+  // "agent". Before this, Viewfinder's changes carried no origin at all, which
+  // consumers must read as unknown, not as the user.
+  describe("environment changes are attributed to the user", () => {
+    // Each payload also claims origin "agent": a client must not be able to
+    // label its changes as someone else's.
+    const cases: Array<[string, string, Record<string, any>]> = [
+      ["handleSelectEntity", "selectEntity", { userId: 7, environmentId: "env-1", uid: 42 }],
+      ["handleSelectFact", "selectFact", { userId: 7, environmentId: "env-1", uid: 2000000001 }],
+      ["handleSelectNone", "selectNone", {}],
+      ["handleLoadSpecializationHierarchy", "loadSpecializationHierarchy", { uid: 42, userId: 7 }],
+      ["handleGetSpecializationHierarchy", "loadSpecializationHierarchy", { uid: 42 }],
+      ["handleLoadEntity", "loadEntity", { uid: 42 }],
+      ["handleClearEntities", "clearEnvironmentEntities", { userId: 7, environmentId: "env-1" }],
+      ["handleLoadAllRelatedFacts", "loadAllRelatedFacts", { uid: 42 }],
+      ["handleLoadFactInstance", "loadFactInstance", { factUid: 2000000001 }],
+      ["handleLoadSubtypesCone", "loadSubtypesCone", { uid: 42, userId: 7, environmentId: "env-1" }],
+      ["handleUnloadEntity", "unloadEntity", { uid: 42, userId: 7 }],
+      ["handleUnloadSubtypesCone", "unloadSubtypesCone", { uid: 42, userId: 7 }],
+      ["handleLoadEntities", "loadMultipleEntities", { uids: [42, 43], userId: 7 }],
+      ["handleUnloadEntities", "unloadMultipleEntities", { uids: [42, 43], userId: 7, environmentId: "env-1" }],
+    ];
+
+    it.each(cases)("%s stamps origin user", async (handler, method, payload) => {
+      const client = createClient(`socket-${handler}`);
+      setConnectedClient(client, { environmentId: "env-1" });
+      apertureClient[method] = jest
+        .fn()
+        .mockResolvedValue({ success: true, facts: [], factUids: [] });
+
+      const response = await (gateway as any)[handler](
+        client as any,
+        createMessage({ ...payload, origin: "agent" }, `msg-${handler}`),
+      );
+
+      expect(response.success).toBe(true);
+      const mock = apertureClient[method] as jest.Mock;
+      expect(mock).toHaveBeenCalledTimes(1);
+      const args = mock.mock.calls[0];
+      expect(args[args.length - 1]).toBe("user");
+    });
+  });
 });

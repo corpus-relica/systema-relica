@@ -151,10 +151,10 @@ class TestChangeReporting:
         first = turn.header()
         second = turn.header()
 
-        assert "loaded 8 facts" in first
+        assert "8 facts (subtypes of 'physical object') were loaded" in first
         # The checkpoint advances after reading; otherwise the agent would
         # announce the same cone load for the rest of the conversation.
-        assert "loaded 8 facts" not in second
+        assert "8 facts (subtypes of 'physical object') were loaded" not in second
         assert "No changes" in second
 
     async def test_changes_after_a_turn_are_reported_on_the_next(self, tracker):
@@ -163,7 +163,7 @@ class TestChangeReporting:
 
         await tracker._on_loaded({"payload": {"facts": cone_facts(3)}})
 
-        assert "loaded 3 facts" in turn.header()
+        assert "3 facts (subtypes of 'physical object') were loaded" in turn.header()
 
     async def test_the_agents_own_changes_are_attributed_to_it(self, tracker):
         # Acceptance criterion: the agent must not report its own loads back as

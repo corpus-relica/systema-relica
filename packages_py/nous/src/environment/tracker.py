@@ -326,14 +326,14 @@ class EnvironmentTracker:
                     diff.unloaded.append(_Batch(facts=facts, origin=origin))
             elif kind == "selected_entity":
                 diff.selected_entity = detail.get("uid")
-                diff.selected_entity_by_agent = origin == "agent"
+                diff.selected_entity_origin = origin
                 diff.deselected_entity = False
             elif kind == "deselected_entity":
                 diff.selected_entity = None
                 diff.deselected_entity = True
             elif kind == "selected_fact":
                 diff.selected_fact = detail.get("uid")
-                diff.selected_fact_by_agent = origin == "agent"
+                diff.selected_fact_origin = origin
                 diff.deselected_fact = False
             elif kind == "deselected_fact":
                 diff.selected_fact = None

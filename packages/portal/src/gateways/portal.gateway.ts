@@ -47,6 +47,7 @@ import {
   DeleteScope,
   UPDATE_DENIED_MESSAGE,
 } from "@relica/websocket-contracts";
+import type { EnvironmentChangeOrigin } from "@relica/websocket-contracts";
 import {
   BaseGateway,
   WebSocketErrors,
@@ -60,6 +61,19 @@ import {
   toDeleteScope,
 } from "../shared/services/collection-scope.service";
 import { ShutterRestClientService } from "../shared/services/shutter-rest-client.service";
+
+/**
+ * The `origin` of every environment change made through this socket.
+ *
+ * The socket is the person's path: Viewfinder sends `PortalUserActions`, while
+ * the agent changes the environment only over REST, where
+ * `EnvironmentManagementService` stamps `"agent"` (ADR-027 §5 keeps the agent
+ * off this socket). Stamped here and never read from the payload, the same rule
+ * as the agent's side, so no client can label its changes as someone else's.
+ * Without it Viewfinder's changes arrived with no origin, which reads as
+ * unknown — indistinguishable from a reconcile repair or a deletion eviction.
+ */
+const USER_ORIGIN: EnvironmentChangeOrigin = "user";
 
 interface ConnectedClient {
   userId: string;
@@ -511,6 +525,7 @@ export class PortalGateway extends BaseGateway {
           Number(clientData.userId),
           clientData.environmentId,
           payload.uid,
+          USER_ORIGIN,
         );
 
         return { message: "Entity selected" };
@@ -541,6 +556,7 @@ export class PortalGateway extends BaseGateway {
           Number(clientData.userId),
           clientData.environmentId,
           payload.uid,
+          USER_ORIGIN,
         );
 
         return { message: "Fact selected" };
@@ -562,6 +578,7 @@ export class PortalGateway extends BaseGateway {
         await this.apertureClient.selectNone(
           Number(clientData.userId),
           clientData.environmentId,
+          USER_ORIGIN,
         );
 
         return { message: "Entity deselected" };
@@ -594,6 +611,7 @@ export class PortalGateway extends BaseGateway {
           payload.uid.toString(),
           clientData.userId,
           visibleCollections,
+          USER_ORIGIN,
         );
 
         if (!result) {
@@ -632,6 +650,7 @@ export class PortalGateway extends BaseGateway {
           Number(uid),
           clientData.environmentId,
           visibleCollections,
+          USER_ORIGIN,
         );
 
         if (!result) {
@@ -668,6 +687,7 @@ export class PortalGateway extends BaseGateway {
         const result = await this.apertureClient.clearEnvironmentEntities(
           clientData.userId,
           clientData.environmentId,
+          USER_ORIGIN,
         );
 
         if (!result) {
@@ -704,6 +724,7 @@ export class PortalGateway extends BaseGateway {
           clientData.environmentId,
           payload.uid,
           visibleCollections,
+          USER_ORIGIN,
         );
         return result;
       },
@@ -727,6 +748,7 @@ export class PortalGateway extends BaseGateway {
           clientData.environmentId,
           Number(payload.factUid),
           visibleCollections,
+          USER_ORIGIN,
         );
         return result;
       },
@@ -760,6 +782,7 @@ export class PortalGateway extends BaseGateway {
           uid,
           clientData.environmentId,
           visibleCollections,
+          USER_ORIGIN,
         );
 
         if (!result) {
@@ -799,6 +822,7 @@ export class PortalGateway extends BaseGateway {
           Number(clientData.userId),
           uid,
           clientData.environmentId,
+          USER_ORIGIN,
         );
 
         if (!result) {
@@ -841,6 +865,7 @@ export class PortalGateway extends BaseGateway {
             ? Number(clientData.environmentId)
             : undefined,
           visibleCollections,
+          USER_ORIGIN,
         );
 
         if (!result) {
@@ -961,6 +986,7 @@ export class PortalGateway extends BaseGateway {
           uids,
           clientData.environmentId,
           visibleCollections,
+          USER_ORIGIN,
         );
 
         if (!result) {
@@ -1003,6 +1029,7 @@ export class PortalGateway extends BaseGateway {
           Number(clientData.userId),
           uids.map((uid) => Number(uid)),
           clientData.environmentId,
+          USER_ORIGIN,
         );
         if (!result) {
           throw new Error(
@@ -1041,6 +1068,7 @@ export class PortalGateway extends BaseGateway {
           payload.uid.toString(),
           clientData.userId,
           visibleCollections,
+          USER_ORIGIN,
         );
 
         if (!result) {

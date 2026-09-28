@@ -130,11 +130,13 @@ Practical consequences when working here:
   select entity and fact, clear) hit `POST /environment/*` on Portal. No
   approval for any of them, `clear_environment` included — they change one
   user's working set, not shared knowledge.
-  - **Provenance.** Portal hardcodes `origin: "agent"` on these routes; a caller
-    cannot mislabel itself. An **absent** `origin` means unknown/legacy, NOT
-    `user` — cascade evictions (a fact deleted from the graph) carry none,
-    because no actor requested them. Anything consuming origin must badge on
-    `=== "agent"` and treat absence as unattributed.
+  - **Provenance.** Portal hardcodes `origin: "agent"` on these routes and
+    `"user"` on the `PortalUserActions` socket handlers Viewfinder uses; a
+    caller cannot mislabel itself. An **absent** `origin` means unknown, NOT
+    `user` — cascade evictions (a fact deleted from the graph) and reconcile
+    repairs carry none, because no actor requested them. The diff says it
+    three ways: "You loaded…", "The user loaded…", "…were loaded, by whom is
+    not recorded". Anything badging agent activity must key on `=== "agent"`.
   - **`load_entity` loads DEFINITIVE facts only** (1146/1225/1726), so working
     memory fills with classifications, not relationships: the agent can load
     exactly the right entities and still not traverse between them.

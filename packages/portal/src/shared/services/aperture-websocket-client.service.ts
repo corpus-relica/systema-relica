@@ -166,10 +166,15 @@ export class ApertureWebSocketClientService implements OnModuleInit {
     return result.data || result;
   }
 
-  async selectNone(userId: number, environmentId: string): Promise<any> {
+  async selectNone(
+    userId: number,
+    environmentId: string,
+    origin?: EnvironmentChangeOrigin,
+  ): Promise<any> {
     const result = await this.apertureClient.deselectEntity(
       userId.toString(),
       environmentId,
+      origin,
     );
     if (!result.success && result.error) {
       throw new Error(result.error.message || "Failed to deselect entities");
@@ -200,12 +205,14 @@ export class ApertureWebSocketClientService implements OnModuleInit {
     uid: string,
     userId: string,
     visibleCollections?: number[],
+    origin?: EnvironmentChangeOrigin,
   ): Promise<any> {
     const result = await this.apertureClient.loadSpecializationHierarchy(
       Number(userId),
       Number(uid),
       undefined,
       visibleCollections,
+      origin,
     );
     if (!result.success && result.error) {
       throw new Error(
@@ -259,12 +266,14 @@ export class ApertureWebSocketClientService implements OnModuleInit {
     environmentId: string,
     factUid: number,
     visibleCollections?: number[],
+    origin?: EnvironmentChangeOrigin,
   ): Promise<any> {
     const result = await this.apertureClient.loadFactInstance(
       Number(userId),
       environmentId,
       Number(factUid),
       visibleCollections,
+      origin,
     );
     if (!result.success && result.error) {
       throw new Error(result.error.message || "Failed to load fact instance");
@@ -335,12 +344,14 @@ export class ApertureWebSocketClientService implements OnModuleInit {
     uid: number,
     environmentId?: number,
     visibleCollections?: number[],
+    origin?: EnvironmentChangeOrigin,
   ): Promise<any> {
     const result = await this.apertureClient.unloadSubtypesCone(
       userId,
       uid,
       environmentId,
       visibleCollections,
+      origin,
     );
     if (!result.success && result.error) {
       throw new Error(result.error.message || "Failed to unload subtypes cone");

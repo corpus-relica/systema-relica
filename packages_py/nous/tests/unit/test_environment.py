@@ -427,7 +427,7 @@ class TestLiteralDiffs:
 
         rendered = tracker.diff_since(marker).render()
 
-        assert "unloaded 2 facts" in rendered
+        assert "2 facts were unloaded" in rendered
         assert "kind 0 (900000)" in rendered
 
     async def test_load_then_unload_in_one_window_nets_out(self, tracker):
@@ -466,12 +466,38 @@ class TestOrigin:
 
         assert tracker.diff_since(start).render().startswith("You loaded")
 
-    async def test_a_load_without_an_origin_belongs_to_the_user(self, tracker):
-        # Absent means the user — every client but the agent sends nothing.
+    async def test_a_user_load_is_attributed_to_the_user(self, tracker):
+        # Portal stamps "user" on every change made through Viewfinder's
+        # socket, as it stamps "agent" on the agent's REST routes.
+        start = tracker.checkpoint()
+        await tracker._on_loaded(wrapped({"facts": cone_facts(2), "origin": "user"}))
+
+        assert tracker.diff_since(start).render().startswith("The user loaded 2 facts")
+
+    async def test_a_load_without_an_origin_is_attributed_to_no_one(self, tracker):
+        # An absent origin is unknown, never the user: a reconcile repair, an
+        # eviction after a deletion. #995 first read absence as the user, which
+        # was only ever true because Viewfinder sent nothing.
         start = tracker.checkpoint()
         await tracker._on_loaded(wrapped({"facts": cone_facts(2)}))
 
-        assert tracker.diff_since(start).render().startswith("The user loaded")
+        rendered = tracker.diff_since(start).render()
+        assert rendered.startswith("2 facts (subtypes of 'physical object') were loaded")
+        assert "by whom is not recorded" in rendered
+        assert "The user" not in rendered and "You " not in rendered
+
+    async def test_a_user_selection_is_attributed_to_the_user(self, tracker):
+        start = tracker.checkpoint()
+        await tracker._on_entity_selected(wrapped({"uid": 730044, "origin": "user"}))
+
+        assert "The user selected entity 730044." in tracker.diff_since(start).render()
+
+    async def test_an_unattributed_selection_names_no_one(self, tracker):
+        start = tracker.checkpoint()
+        await tracker._on_entity_selected(wrapped({"uid": 730044}))
+
+        rendered = tracker.diff_since(start).render()
+        assert "Entity 730044 was selected, by whom is not recorded." in rendered
 
     async def test_selection_carries_its_origin(self, tracker):
         start = tracker.checkpoint()
@@ -493,4 +519,5 @@ class TestOrigin:
         await tracker.reconcile(rest, "jwt")
 
         rendered = tracker.diff_since(marker).render()
-        assert "The user loaded" in rendered  # not "You loaded"
+        assert "by whom is not recorded" in rendered
+        assert "The user loaded" not in rendered and "You loaded" not in rendered

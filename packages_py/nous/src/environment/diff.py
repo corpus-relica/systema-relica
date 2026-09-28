@@ -102,6 +102,24 @@ class _Batch:
         return self.origin == "agent"
 
 
+def _who(origin: Optional[str], done: str, what: str, plural: bool = True) -> str:
+    """ "You loaded 3 facts", "The user loaded 3 facts", or, with no origin,
+    "3 facts were loaded, by whom is not recorded".
+
+    Three ways, not two. Portal stamps "agent" on the agent's routes and
+    "user" on Viewfinder's; a change with neither — a reconcile repairing a
+    gap in the event stream, an eviction because a fact was deleted from the
+    graph — has no actor to name, and naming one would put words in someone's
+    mouth.
+    """
+    if origin == "agent":
+        return f"You {done} {what}"
+    if origin == "user":
+        return f"The user {done} {what}"
+    sentence = f"{what} {'were' if plural else 'was'} {done}, by whom is not recorded"
+    return sentence[:1].upper() + sentence[1:]
+
+
 @dataclass
 class EnvironmentDiff:
     """What changed in the user's environment since a checkpoint."""
@@ -109,14 +127,22 @@ class EnvironmentDiff:
     loaded: List[_Batch] = field(default_factory=list)
     unloaded: List[_Batch] = field(default_factory=list)
     selected_entity: Optional[int] = None
-    selected_entity_by_agent: bool = False
+    selected_entity_origin: Optional[str] = None
     deselected_entity: bool = False
     selected_fact: Optional[int] = None
-    selected_fact_by_agent: bool = False
+    selected_fact_origin: Optional[str] = None
     deselected_fact: bool = False
     renamed: List[str] = field(default_factory=list)
     updated_facts: int = 0
     total_facts: int = 0
+
+    @property
+    def selected_entity_by_agent(self) -> bool:
+        return self.selected_entity_origin == "agent"
+
+    @property
+    def selected_fact_by_agent(self) -> bool:
+        return self.selected_fact_origin == "agent"
 
     @property
     def facts_loaded(self) -> int:
@@ -183,25 +209,27 @@ class EnvironmentDiff:
         lines: List[str] = []
 
         for batch in self.loaded:
-            who = "You loaded" if batch.by_agent else "The user loaded"
             label = f" ({batch.description})" if batch.description else ""
-            lines.append(f"{who} {len(batch.facts)} facts{label}:")
+            what = f"{len(batch.facts)} facts{label}"
+            lines.append(f"{_who(batch.origin, 'loaded', what)}:")
             lines.extend(f"  {render(f)}" for f in batch.facts)
 
         for batch in self.unloaded:
-            who = "You unloaded" if batch.by_agent else "The user unloaded"
-            lines.append(f"{who} {len(batch.facts)} facts:")
+            what = f"{len(batch.facts)} facts"
+            lines.append(f"{_who(batch.origin, 'unloaded', what)}:")
             lines.extend(f"  {render(f)}" for f in batch.facts)
 
         if self.selected_entity is not None:
-            who = "You selected" if self.selected_entity_by_agent else "The user selected"
-            lines.append(f"{who} entity {self.selected_entity}.")
+            lines.append(
+                f"{_who(self.selected_entity_origin, 'selected', f'entity {self.selected_entity}', plural=False)}."
+            )
         elif self.deselected_entity:
             lines.append("The entity selection was cleared.")
 
         if self.selected_fact is not None:
-            who = "You selected" if self.selected_fact_by_agent else "The user selected"
-            lines.append(f"{who} fact {self.selected_fact}.")
+            lines.append(
+                f"{_who(self.selected_fact_origin, 'selected', f'fact {self.selected_fact}', plural=False)}."
+            )
         elif self.deselected_fact:
             lines.append("The fact selection was cleared.")
 

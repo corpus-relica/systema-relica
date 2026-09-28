@@ -86,6 +86,11 @@ export const ApertureEvents = {
  * unknown or legacy; it is not evidence that a user initiated the change.
  * Consumers that surface agent activity should react only to an explicit
  * `"agent"` value.
+ *
+ * Portal stamps it, and never takes it from a client's payload: `"agent"` on
+ * the agent's REST routes (`EnvironmentManagementService`), `"user"` on the
+ * `PortalUserActions` socket handlers Viewfinder uses. What still arrives
+ * without one — a deletion eviction, a reconcile repair — has no actor.
  */
 export const EnvironmentChangeOriginSchema = z.enum(["user", "agent"]);
 export type EnvironmentChangeOrigin = z.infer<
