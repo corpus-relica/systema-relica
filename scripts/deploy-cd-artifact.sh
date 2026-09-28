@@ -137,6 +137,35 @@ echo "  Previous release: ${PREVIOUS_SHA:-<none>}"
 echo ""
 
 # =============================================================================
+# NOUS Python environment
+# =============================================================================
+# The artifact carries NOUS's source but no virtualenv, and the system python3
+# lacks its packages (#1093). Keep one venv in $SHARED_DIR so it survives
+# release pruning, and reinstall only when requirements.txt changes. A failure
+# warns instead of aborting the deploy: NOUS is auxiliary, and the rest of the
+# release must still go out.
+
+NOUS_VENV="$SHARED_DIR/nous-venv"
+NOUS_REQ="$RELEASE_DIR/packages_py/nous/requirements.txt"
+
+echo ">> NOUS Python environment"
+if [ -f "$NOUS_REQ" ]; then
+  REQ_HASH=$(sha256sum "$NOUS_REQ" | cut -d' ' -f1)
+  if [ "$(cat "$NOUS_VENV/.requirements.sha256" 2>/dev/null || true)" = "$REQ_HASH" ] \
+     && [ -x "$NOUS_VENV/bin/python" ]; then
+    echo "  $NOUS_VENV up to date"
+  elif { [ -x "$NOUS_VENV/bin/python" ] || python3 -m venv "$NOUS_VENV"; } \
+     && "$NOUS_VENV/bin/pip" install -q --upgrade pip \
+     && "$NOUS_VENV/bin/pip" install -q -r "$NOUS_REQ"; then
+    echo "$REQ_HASH" > "$NOUS_VENV/.requirements.sha256"
+    echo "  Installed NOUS requirements into $NOUS_VENV"
+  else
+    echo "  WARNING: NOUS requirements install failed; NOUS may not start"
+  fi
+fi
+echo ""
+
+# =============================================================================
 # Check databases are already running
 # =============================================================================
 # Databases are provisioned once per droplet (ADR-020, ADR-024) and stay up
@@ -205,6 +234,11 @@ for app in "${SR_APPS[@]}"; do
     pm2 delete "$app" >/dev/null
   fi
 done
+
+# ecosystem.config.js runs NOUS with $NOUS_PYTHON (falls back to python3).
+if [ -x "$NOUS_VENV/bin/python" ]; then
+  export NOUS_PYTHON="$NOUS_VENV/bin/python"
+fi
 
 echo "  start ecosystem.config.js from $CURRENT_LINK"
 pm2 start ecosystem.config.js

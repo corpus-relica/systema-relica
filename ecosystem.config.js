@@ -198,7 +198,9 @@ module.exports = {
     {
       name: 'nous',
       script: 'main.py',
-      interpreter: 'python3',
+      // On the droplets the deploy exports NOUS_PYTHON (its persistent venv,
+      // #1093); the system python3 lacks NOUS's packages.
+      interpreter: process.env.NOUS_PYTHON || 'python3',
       cwd: './packages_py/nous',
       instances: 1,
       autorestart: true,

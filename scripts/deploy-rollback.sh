@@ -91,6 +91,13 @@ for app in "${SR_APPS[@]}"; do
   fi
 done
 
+# Same NOUS interpreter as deploy-cd-artifact.sh (#1093). The venv holds the
+# newest release's requirements; a rollback across a requirements change may
+# need a manual pip install.
+if [ -x "$DEPLOY_ROOT/shared/nous-venv/bin/python" ]; then
+  export NOUS_PYTHON="$DEPLOY_ROOT/shared/nous-venv/bin/python"
+fi
+
 echo "  start ecosystem.config.js from $CURRENT_LINK"
 pm2 start ecosystem.config.js
 
