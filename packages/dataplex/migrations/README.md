@@ -78,7 +78,39 @@ yarn workspace @relica/archivist taxonomy:reconcile <uids from the header>
 
 Apply on each environment (dev, stage, prod). Stage auto-deploys on merge, but no
 code depends on these rows, so ordering isn't critical. Check the result with the
-taxonomy-cache-audit scripts (`library-structure.sql`: 0 rootless, 0 unreached).
+taxonomy-cache-audit scripts (`kinds-not-reaching-730000-anything.sql`, formerly
+`library-structure.sql`: every count 0).
+
+## Migration 004: Library Taxonomy Closure, Kinds Classified Under But Never Defined (data)
+
+**File:** `004_library_taxonomy_closure_classified_but_never_defined.sql` (GENERATED; do not edit by hand)
+**Issue:** #1070 (RLC-651) - Library gap missed by #1049: seeded individuals classified as kinds nothing defines
+**Date:** 2026-09-28
+
+### What it does:
+- Defines the two kinds that `seed_xls/099` classifies individuals as but that
+  nothing defined (no supertype, so no lineage and no category): 670189
+  automobile (Bianca) and 40153 road (Juniper St). #1049 only started from kinds
+  that already had a supertype fact, so it never saw them.
+  - 11 GELLISH NEW (Oct 2012) rows, verbatim with their Gellish fact UIDs:
+    automobile → car → vehicle → conveyance → transport equipment item →
+    equipment item; road → civil item → artefact; road → road traffic facility →
+    traffic facility → transport facility → facility.
+  - 2 Gellish collection classifications (1225 → 970178) for 132042 "facts about
+    transport equipment" and 132040 "facts about rotating equipment", where the
+    automobile rows live in the source.
+- Makes those 2 collections public (1227 → 'public fact collections', looked up
+  by name).
+- Road ends up physical object + role (the library files facility under role);
+  accepted, see `1049-library-taxonomy-gaps/crosscat-accepted.md`.
+- The same rows are in `seed_xls/034_library taxonomy closure (#1070) -
+  Dictionary-Taxonomy.xlsx`; same generator as 003 (`--run 1070`).
+- Idempotent: re-running adds nothing.
+
+### After applying (IMPORTANT):
+Same as 003: with Archivist running, reconcile the UIDs listed in the file header,
+then check `kinds-not-reaching-730000-anything.sql` (every count 0, including
+`kinds_classified_under_but_never_defined`). Apply on each environment.
 
 ## How to Apply Migrations
 
