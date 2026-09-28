@@ -6,7 +6,23 @@ import {
   countTextSearchQuery,
   uidSearchQuery,
   countUIDSearchQuery,
+  individualsOfKindsQuery,
+  countIndividualsOfKindsQuery,
 } from '../graph/queries.pg';
+import { SearchFilter, SearchFilterSchema } from '@relica/websocket-contracts';
+
+const ANYTHING_UID = 730000;
+
+/** A search filter from the wire, or an error naming what's wrong. */
+export function parseSearchFilter(filter: unknown): SearchFilter {
+  const parsed = SearchFilterSchema.safeParse(filter);
+  if (!parsed.success) {
+    throw new Error(
+      'Invalid search filter: expected { type: "constraint" | "individuals-of", uid: positive integer }',
+    );
+  }
+  return parsed.data;
+}
 
 @Injectable()
 export class SearchService {
@@ -18,22 +34,36 @@ export class SearchService {
   ) {}
 
   /**
-   * General text search across all entity types
+   * General text search across all entity types. A filter restricts it to a
+   * kind (#1104): `constraint` lists the kind itself and its subtypes;
+   * `individuals-of` lists the individuals classified under the kind or any
+   * of its subtypes.
    */
   async searchGeneral(
     searchTerm: string,
     collectionUID: number,
     page = 1,
     pageSize = 10,
-    filter = null,
+    filter: unknown = null,
     exactMatch = false,
     visibleCollections?: number[],
   ) {
-    let descendants = [];
-    if (filter) {
-      descendants = await this.cacheService.allDescendantsOf(
-        parseInt(filter.uid),
-      );
+    let cone: number[] = [];
+    if (filter != null) {
+      const { type, uid } = parseSearchFilter(filter);
+      if (type === 'individuals-of') {
+        return this.searchIndividualsOfKind(
+          searchTerm,
+          uid,
+          collectionUID,
+          page,
+          pageSize,
+          visibleCollections,
+        );
+      }
+      // Never empty, so a kind without subtypes restricts to itself instead
+      // of lifting the constraint.
+      cone = await this.kindCone(uid);
     }
 
     return this.executeSearch(
@@ -41,7 +71,7 @@ export class SearchService {
       countTextSearchQuery,
       searchTerm,
       [1146, 1726, 1981, 1225], // All entity types
-      descendants,
+      cone,
       collectionUID,
       page,
       pageSize,
@@ -176,6 +206,55 @@ export class SearchService {
       false,
       visibleCollections,
     );
+  }
+
+  /**
+   * Individuals classified (1225) under `kindUid` or any of its subtypes
+   * (#1104), one row each: their classification fact, so the picked entity
+   * is `lh_object_uid`. 730000 "anything" means every individual. Lists
+   * nothing without a scope, and an empty term lists them all.
+   */
+  async searchIndividualsOfKind(
+    searchTerm: string,
+    kindUid: number,
+    collectionUID: number,
+    page = 1,
+    pageSize = 10,
+    visibleCollections?: number[],
+  ) {
+    if (!visibleCollections?.length) {
+      return { facts: [], totalCount: 0 };
+    }
+
+    const kinds =
+      kindUid === ANYTHING_UID ? null : await this.kindCone(kindUid);
+    const filters = [
+      kinds,
+      searchTerm ?? '',
+      collectionUID ? String(collectionUID) : '',
+      visibleCollections,
+    ];
+
+    const rows = await this.graphService.execQuery(individualsOfKindsQuery, [
+      ...filters,
+      (page - 1) * pageSize,
+      pageSize,
+    ]);
+    const countResult = await this.graphService.execQuery(
+      countIndividualsOfKindsQuery,
+      filters,
+    );
+
+    return {
+      facts: rows.map((row) => this.graphService.transformResult(row)),
+      totalCount: countResult[0]?.total ?? 0,
+    };
+  }
+
+  /** The kind itself and every subtype (the Redis cone excludes the root). */
+  private async kindCone(kindUid: number): Promise<number[]> {
+    const descendants = await this.cacheService.allDescendantsOf(kindUid);
+    return [kindUid, ...descendants.filter((uid) => uid !== kindUid)];
   }
 
   /**

@@ -1,0 +1,38 @@
+import { SearchFilterSchema, SearchMessageSchema } from '../search';
+import { ExecuteSearchRequestSchema } from '../../portal/user-actions';
+
+describe('SearchFilterSchema (#1104)', () => {
+  it.each(['constraint', 'individuals-of'])('accepts a %s filter', (type) => {
+    expect(SearchFilterSchema.safeParse({ type, uid: 730044 }).success).toBe(true);
+  });
+
+  it.each([
+    ['an unknown type', { type: 'subtypes', uid: 730044 }],
+    ['a string uid', { type: 'constraint', uid: '730044' }],
+    ['a zero uid', { type: 'constraint', uid: 0 }],
+    ['a fractional uid', { type: 'individuals-of', uid: 1.5 }],
+    ['a missing uid', { type: 'individuals-of' }],
+    ['a bare string', 'constraint'],
+  ])('refuses %s', (_label, filter) => {
+    expect(SearchFilterSchema.safeParse(filter).success).toBe(false);
+  });
+
+  it('is optional on the Archivist search message and the Portal request', () => {
+    expect(
+      SearchMessageSchema.safeParse({ searchTerm: 'car', visibleCollections: [1] }).success,
+    ).toBe(true);
+    expect(
+      ExecuteSearchRequestSchema.safeParse({ userId: 1, searchTerm: '' }).success,
+    ).toBe(true);
+  });
+
+  it('refuses a malformed filter on the Portal request', () => {
+    expect(
+      ExecuteSearchRequestSchema.safeParse({
+        userId: 1,
+        searchTerm: 'car',
+        filter: { type: 'constraint', uid: 'x' },
+      }).success,
+    ).toBe(false);
+  });
+});

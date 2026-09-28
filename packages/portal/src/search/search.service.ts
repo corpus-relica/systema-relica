@@ -1,5 +1,6 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { ArchivistSocketClient } from "@relica/websocket-clients";
+import { SearchFilter } from "@relica/websocket-contracts";
 
 @Injectable()
 export class SearchService {
@@ -13,7 +14,7 @@ export class SearchService {
     collectionUID?: number,
     limit?: number,
     offset?: number,
-    filter?: string,
+    filter?: SearchFilter,
   ) {
     try {
       return await this.archivistClient.searchText(

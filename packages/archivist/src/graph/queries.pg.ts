@@ -104,6 +104,36 @@ export const textSearchQuery = `
   OFFSET $6 LIMIT $7
 `;
 
+// Individuals classified (1225) under any of the kinds $1 (NULL = any kind),
+// one row each: their lowest-UID matching classification fact (#1104).
+// Positional: $1 kinds, $2 search term, $3 collection ('' = any),
+// $4 visible collections, $5 skip, $6 page size.
+export const individualsOfKindsQuery = `
+  SELECT * FROM (
+    SELECT DISTINCT ON (f.lh_object_uid) f.*
+    FROM facts f
+    WHERE f.rel_type_uid = 1225
+      AND ($1::bigint[] IS NULL OR f.rh_object_uid = ANY($1::bigint[]))
+      AND lower(COALESCE(f.lh_object_name, '')) LIKE lower('%' || $2 || '%')
+      AND ($3 = '' OR f.collection_uid::text = $3)
+      AND (f.collection_uid = ANY($4::bigint[]) OR f.collection_uid IS NULL)
+    ORDER BY f.lh_object_uid, f.fact_uid
+  ) individuals
+  ORDER BY individuals.lh_object_name, individuals.lh_object_uid
+  OFFSET $5 LIMIT $6
+`;
+
+// Count for individualsOfKindsQuery: $1-$4 as there.
+export const countIndividualsOfKindsQuery = `
+  SELECT COUNT(DISTINCT f.lh_object_uid) AS total
+  FROM facts f
+  WHERE f.rel_type_uid = 1225
+    AND ($1::bigint[] IS NULL OR f.rh_object_uid = ANY($1::bigint[]))
+    AND lower(COALESCE(f.lh_object_name, '')) LIKE lower('%' || $2 || '%')
+    AND ($3 = '' OR f.collection_uid::text = $3)
+    AND (f.collection_uid = ANY($4::bigint[]) OR f.collection_uid IS NULL)
+`;
+
 // Count for text search
 export const countTextSearchQuery = `
   SELECT COUNT(*) as total

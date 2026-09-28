@@ -6,6 +6,19 @@ import { BaseRequestSchema, BaseResponseSchema } from '../../base';
 // =====================================================
 
 /**
+ * What a picker restricted to a kind lists (#1104):
+ * - `constraint`: the kind itself and its subtypes;
+ * - `individuals-of`: the individuals classified (1225) under the kind or any
+ *   of its subtypes. 730000 "anything" means every individual.
+ */
+export const SearchFilterSchema = z.object({
+  type: z.enum(['constraint', 'individuals-of']),
+  uid: z.number().int().positive(),
+});
+
+export type SearchFilter = z.infer<typeof SearchFilterSchema>;
+
+/**
  * Search message data structure
  */
 export const SearchMessageSchema = z.object({
@@ -13,7 +26,7 @@ export const SearchMessageSchema = z.object({
   collectionUID: z.number().optional(),
   page: z.number().optional(),
   pageSize: z.number().optional(),
-  filter: z.any().optional(),
+  filter: SearchFilterSchema.optional(),
   visibleCollections: z.array(z.number()),
 });
 

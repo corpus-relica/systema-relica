@@ -18,7 +18,9 @@ interface FactTableProps {
   };
   initialQuery?: string;
   showModeToggle?: boolean;
-  mode?: "search" | "query" | "constrained";
+  // "constrained" lists a kind and its subtypes; "individuals" lists the
+  // individuals classified under the kind or any of its subtypes (#1104).
+  mode?: "search" | "query" | "constrained" | "individuals";
   constraintUID?: number;
   constraintLabel?: string;
   height?: string | number;
@@ -69,8 +71,8 @@ const FactTable: React.FC<FactTableProps> = ({
 }) => {
   // Validate constrained mode setup
   React.useEffect(() => {
-    if (mode === "constrained" && !constraintUID) {
-      console.warn("FactTable: constraintUID is required when mode is 'constrained'");
+    if ((mode === "constrained" || mode === "individuals") && !constraintUID) {
+      console.warn(`FactTable: constraintUID is required when mode is '${mode}'`);
     }
   }, [mode, constraintUID]);
 

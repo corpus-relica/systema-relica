@@ -886,6 +886,79 @@ describe("PortalGateway", () => {
     });
   });
 
+  describe("execute search (#1104)", () => {
+    const search = (client: any, payload: any, id = "search-1") =>
+      gateway.handleExecuteSearch(
+        client as any,
+        createMessage(payload, id, "user:executeSearch"),
+      );
+
+    it("forwards an individuals filter with the session's collections", async () => {
+      const client = createClient("socket-search");
+      setConnectedClient(client, { visibleCollections: [500, 1049] });
+      const filter = { type: "individuals-of", uid: 730044 };
+
+      const response = await search(client, {
+        userId: 7,
+        searchTerm: "",
+        page: 2,
+        pageSize: 25,
+        filter,
+        visibleCollections: [1],
+      });
+
+      expect(response.success).toBe(true);
+      expect(archivistClient.searchText).toHaveBeenCalledWith(
+        "",
+        [500, 1049],
+        undefined,
+        25,
+        2,
+        filter,
+      );
+    });
+
+    it("refuses a malformed filter without searching", async () => {
+      const client = createClient("socket-search-bad");
+      setConnectedClient(client);
+
+      const response = await search(client, {
+        userId: 7,
+        searchTerm: "car",
+        filter: { type: "constraint", uid: "730044" },
+      });
+
+      expect(response.success).toBe(false);
+      expect(response.error).toContain("Invalid payload format");
+      expect(archivistClient.searchText).not.toHaveBeenCalled();
+    });
+
+    it("answers an unauthenticated socket with an auth failure, not a schema error", async () => {
+      const client = createClient("socket-search-anon");
+
+      const response = await search(client, { searchTerm: 42 });
+
+      expect(response.success).toBe(false);
+      expect(response.error).toContain("Not authenticated");
+      expect(archivistClient.searchText).not.toHaveBeenCalled();
+    });
+
+    it("refuses a session with no visible collections", async () => {
+      const client = createClient("socket-search-empty");
+      setConnectedClient(client, { visibleCollections: [] });
+
+      const response = await search(client, {
+        userId: 7,
+        searchTerm: "car",
+        filter: { type: "individuals-of", uid: 730044 },
+      });
+
+      expect(response.success).toBe(false);
+      expect(response.error).toContain("No visible collections");
+      expect(archivistClient.searchText).not.toHaveBeenCalled();
+    });
+  });
+
   it("blocks guest sessions from write operations", async () => {
     const client = createClient("socket-guest-write");
     setConnectedClient(client, {

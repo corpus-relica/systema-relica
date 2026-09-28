@@ -13,6 +13,7 @@ import {
   ApiQuery,
 } from "@nestjs/swagger";
 import { SearchService } from "./search.service";
+import { parseSearchFilterParam } from "./search-filter";
 import { User } from "../shared/decorators/user.decorator";
 import { CollectionScopeInterceptor } from "../shared/interceptors/collection-scope.interceptor";
 import { AuthenticatedRequest } from "../shared/middleware/auth.middleware";
@@ -47,7 +48,8 @@ export class SearchController {
   })
   @ApiQuery({
     name: "filter",
-    description: "Filter criteria for search",
+    description:
+      'Restrict to a kind: { type: "constraint" (the kind and its subtypes) | "individuals-of" (their individuals), uid }',
     required: false,
   })
   @ApiResponse({
@@ -61,12 +63,13 @@ export class SearchController {
     @Query("collectionUID") collectionUID?: number | string,
     @Query("page") page?: number | string,
     @Query("pageSize") pageSize?: number | string,
-    @Query("filter") searchFilter?: string,
+    @Query("filter") searchFilter?: unknown,
   ) {
     try {
       if (!searchTerm) {
         throw new BadRequestException("query parameter is required");
       }
+      const filter = parseSearchFilterParam(searchFilter);
 
       const visibleCollections = (user?.visibleCollections || [])
         .map((uid) => Number(uid))
@@ -92,7 +95,7 @@ export class SearchController {
         scopedCollectionUid,
         limitNum,
         safePageNum,
-        searchFilter,
+        filter,
       );
       return results;
     } catch (error) {

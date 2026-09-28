@@ -15,20 +15,25 @@ import TextField from "@mui/material/TextField";
 import Box from "@mui/material/Box";
 import Chip from "@mui/material/Chip";
 
+// Lists a kind and its subtypes, or in "individuals" mode the individuals
+// classified under the kind or any of its subtypes (#1104).
 const ConstrainedMode: React.FC = observer(() => {
   const rootStore = useStores();
-  const { pageSize, constraintUID, constraintLabel } = rootStore;
+  const { pageSize, constraintUID, constraintLabel, mode } = rootStore;
+  const individuals = mode === "individuals";
   const [searchTerm, setSearchTerm] = useState(rootStore.initialQuery);
   const debouncedSearchTerm = useDebounce(searchTerm, 250);
   const [page, setPage] = useState(1);
 
-  // Create constraint filter object for the existing filter system
-  const constraintFilter = constraintUID ? { type: "constraint", uid: constraintUID } : undefined;
+  const constraintFilter = constraintUID
+    ? { type: individuals ? "individuals-of" : "constraint", uid: constraintUID }
+    : undefined;
 
   const { data: { facts, totalCount } = { facts: [], totalCount: 0 } } = useQuery({
-    queryKey: ["constrained-search", debouncedSearchTerm, page, constraintUID],
+    queryKey: ["constrained-search", mode, debouncedSearchTerm, page, constraintUID],
     queryFn: () => {
-      if (searchTerm !== "") {
+      // Individuals can be browsed before typing; kinds wait for a term.
+      if (searchTerm !== "" || individuals) {
         // Use injected search function if available, fallback to direct axios
         if (rootStore.executeSearch) {
           return rootStore.executeSearch(debouncedSearchTerm, {
@@ -114,7 +119,7 @@ const ConstrainedMode: React.FC = observer(() => {
           value={searchTerm}
           onChange={handleSearchChange}
           onKeyPress={handleKeyPress}
-          placeholder="Search..."
+          placeholder={individuals ? "Search individuals..." : "Search..."}
           InputProps={{
             endAdornment: (
               <IconButton>

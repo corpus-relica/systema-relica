@@ -16,6 +16,7 @@ import {
   initialCollection,
   writableCollectionsOf,
 } from "./writableCollections";
+import { PickerKind, PickerOptions, pickerSettings } from "./pickerSettings";
 // ------------------------------------------------------------
 // Import new forms
 import KindOfPhysicalObjectForm from "./kinds/KindOfPhysicalObjectForm";
@@ -56,6 +57,7 @@ export default function BasicSelect() {
   const [open, setOpen] = useState(false);
   const [sfv, setSfv] = useState<(key: string, res: any) => void>(() => {});
   const [filter, setFilter] = useState<number>(0);
+  const [picker, setPicker] = useState<PickerKind>("kinds");
   const [filterText, setFilterText] = useState<string>("");
   const [openKey, setOpenKey] = useState("");
 
@@ -113,8 +115,17 @@ export default function BasicSelect() {
     if (chosen) setCollection({ uid: chosen.uid, name: chosen.name });
   };
 
-  const handleOpen = (key: string, setFieldValue: any, filter: number = 0, textFilter: string = "") => {
-    filter !== 730000 ? setFilter(filter) : setFilter(0);
+  // `filter` restricts the picker to a kind; by default it lists the kind and
+  // its subtypes, with `{ picker: "individuals" }` their individuals (#1104).
+  const handleOpen = (
+    key: string,
+    setFieldValue: any,
+    filter: number = 0,
+    textFilter: string = "",
+    options: PickerOptions = {},
+  ) => {
+    setFilter(filter);
+    setPicker(options.picker ?? "kinds");
     setFilterText(textFilter);
     setSfv(() => (key, res) => {
       setFieldValue(key, res);
@@ -127,6 +138,7 @@ export default function BasicSelect() {
     console.log(res);
 
     setFilter(0);
+    setPicker("kinds");
     setFilterText("");
     if (
       res &&
@@ -372,13 +384,8 @@ export default function BasicSelect() {
           }}
         >
           <XXX
-            mode={filter ? "constrained" : "search"}
-            constraintUID={filter || undefined}
-            constraintLabel={
-              filter ? `Constrained to UID: ${filter}` : undefined
-            }
+            {...pickerSettings(filter, picker)}
             initialQuery={filterText}
-            showModeToggle={!filter}
             callback={(res: any) => {
               handleClose(res);
             }}

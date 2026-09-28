@@ -6,7 +6,7 @@ export class RootStore {
   filter: { uid: number; type: string } | undefined;
   initialQuery = "";
   queryResult = { facts: [], vars: [], groundingFacts: [] };
-  mode: "search" | "query" | "constrained" = "search";
+  mode: "search" | "query" | "constrained" | "individuals" = "search";
   constraintUID?: number;
   constraintLabel?: string;
   pageSize: 10 | 20 | 50 | 100 = 50;

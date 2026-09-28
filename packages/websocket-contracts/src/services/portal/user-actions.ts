@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { TextSearchSchema } from "../archivist/query";
+import { SearchFilterSchema } from "../archivist/search";
 
 // User action constants - actions sent FROM viewfinder TO portal
 export const PortalUserActions = {
@@ -143,7 +144,7 @@ export const ExecuteSearchRequestSchema = z.object({
   searchTerm: z.string(),
   page: z.number().optional().default(1),
   pageSize: z.number().optional().default(50),
-  filter: z.any().optional(),
+  filter: SearchFilterSchema.optional(),
 });
 
 export const ExecuteUidSearchRequestSchema = z.object({

@@ -1249,7 +1249,8 @@ export class PortalGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        // Validate payload
+        const clientData = this.requireAuth(client);
+
         const validation = ExecuteSearchRequestSchema.safeParse(payload);
         if (!validation.success) {
           throw WebSocketErrors.validation(
@@ -1257,7 +1258,6 @@ export class PortalGateway extends BaseGateway {
           );
         }
 
-        const clientData = this.requireAuth(client);
         const visibleCollections = this.requireVisibleCollections(clientData);
 
         // Forward to Archivist for search execution with tenant isolation
@@ -1267,7 +1267,7 @@ export class PortalGateway extends BaseGateway {
           undefined, // collectionUID - single-collection filter
           payload.pageSize, // limit
           payload.page || 1, // page (not offset!)
-          payload.filter,
+          validation.data.filter, // a kind or individuals picker (#1104)
         );
 
         return result;

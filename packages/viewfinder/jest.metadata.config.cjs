@@ -10,6 +10,7 @@ module.exports = {
     '<rootDir>/src/utils/__tests__/batchRejection.test.ts',
     '<rootDir>/src/pages/Modelling/CreateTemporalEntity/__tests__/validateAndSubmitTemporalEntityMutation.test.ts',
     '<rootDir>/src/pages/Modelling/__tests__/writableCollections.test.ts',
+    '<rootDir>/src/pages/Modelling/__tests__/pickerSettings.test.ts',
   ],
   transform: {
     '^.+\\.tsx?$': [

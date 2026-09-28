@@ -23,6 +23,7 @@ import {
   PushActions,
   MethodActions,
   DeleteScope,
+  SearchFilter,
 } from "@relica/websocket-contracts";
 
 @Injectable()
@@ -418,7 +419,7 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     collectionUID?: number,
     limit?: number,
     page?: number,
-    searchFilter?: string,
+    searchFilter?: SearchFilter,
   ): Promise<any> {
     const payload = {
       searchTerm: query,

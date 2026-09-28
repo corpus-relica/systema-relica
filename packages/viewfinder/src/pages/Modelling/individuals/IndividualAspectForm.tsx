@@ -22,6 +22,7 @@ import {
   MultiEntitySelector,
 } from "../shared/BaseFormComponents";
 import Table from "../ui/Table";
+import { PickerOptions } from "../pickerSettings";
 
 /**
  * Form for creating Individual Aspect instances
@@ -29,7 +30,13 @@ import Table from "../ui/Table";
  */
 
 interface IndividualAspectFormProps {
-  handleOpen: (key: string, setFieldValue: any, filter?: number) => void;
+  handleOpen: (
+    key: string,
+    setFieldValue: any,
+    filter?: number,
+    textFilter?: string,
+    options?: PickerOptions,
+  ) => void;
   handleClose: (res: any) => void;
   collection: { uid: number; name: string };
 }
@@ -249,7 +256,7 @@ const IndividualAspectForm: React.FC<IndividualAspectFormProps> = ({
                             possessed_by_names: newNames,
                           });
                         }
-                      }, 730044)}
+                      }, 730044, "", { picker: "individuals" })}
                       onAdd={() => {
                         setFieldValue("possessed_by", [...values.possessed_by, null]);
                         setFieldValue("possessed_by_names", [...values.possessed_by_names, ""]);
