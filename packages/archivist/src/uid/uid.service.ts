@@ -6,7 +6,7 @@ import { GraphServicePg } from '../graph/graph.service.pg';
  * Manages unique ID generation for facts and entities.
  *
  * Allocation is backed by Postgres sequences (fact_uid_seq / entity_uid_seq,
- * created by dataplex migration 002) rather than in-memory counters, so every
+ * created by db migration 002) rather than in-memory counters, so every
  * writer against the same database — the live Archivist, E2E suites that
  * construct their own UIDService, tooling — draws from a single authority and
  * out-of-band writes can never stale a running process (#926).
@@ -32,7 +32,7 @@ export class UIDService implements OnModuleInit {
     // Belt-and-braces: push the sequences forward past any facts written while
     // this process (or the sequences themselves) didn't exist — e.g. a restored
     // dump or a surgical INSERT done with Archivist down. Never moves backward.
-    // Fails loudly if the sequences are missing (run dataplex migration 002).
+    // Fails loudly if the sequences are missing (run db migration 002).
     await this.syncWithDatabase();
 
     const [factNext, entityNext] = await Promise.all([

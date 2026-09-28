@@ -36,7 +36,7 @@ const BUILD_REDIS_DB = 13;
 const SOURCE_DB = process.env.E2E_SOURCE_DB || 'postgres';
 const SOURCE_REDIS_DB = Number(process.env.E2E_SOURCE_REDIS_DB || 0);
 
-const DATAPLEX = resolve(__dirname, '../../../dataplex');
+const SCHEMA_DIR = resolve(__dirname, '../../../../db');
 
 export interface TemplateMarker {
   migrationsHash: string;
@@ -103,11 +103,11 @@ export async function withAdmin<T>(
 /** Hash of the schema sources: a change forces a template rebuild. */
 export function migrationsHash(): string {
   const files = [
-    join(DATAPLEX, 'init_scripts/postgres/init.sql'),
-    ...readdirSync(join(DATAPLEX, 'migrations'))
+    join(SCHEMA_DIR, 'init.sql'),
+    ...readdirSync(join(SCHEMA_DIR, 'migrations'))
       .filter((file) => file.endsWith('.sql'))
       .sort()
-      .map((file) => join(DATAPLEX, 'migrations', file)),
+      .map((file) => join(SCHEMA_DIR, 'migrations', file)),
   ];
   const hash = createHash('sha256');
   for (const file of files) hash.update(readFileSync(file));

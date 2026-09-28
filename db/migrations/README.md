@@ -36,7 +36,7 @@ CREATE TABLE public.access_tokens (
 - Creates `fact_uid_seq` (2,000,000,001..2,999,999,999) and `entity_uid_seq`
   (1,000,000,001..1,999,999,999) — the single allocation authority for UIDs
 - Seeds both sequences forward to the current DB max (never backward; idempotent)
-- Fresh bootstraps get the sequences from `init_scripts/postgres/init.sql` instead
+- Fresh bootstraps get the sequences from `db/init.sql` instead
 
 ### Deploy ordering (IMPORTANT):
 Apply this migration to an environment's database BEFORE deploying the Archivist
@@ -146,39 +146,29 @@ and the drift audit. Apply on each environment.
 
 ## How to Apply Migrations
 
-### Option 1: Using the migration script (Recommended)
+Nothing applies migrations automatically: apply each one by hand, in order, on every
+environment (dev, stage, prod). Every migration is written to be idempotent, so a
+second run changes nothing. A **schema** migration also edits `db/init.sql`, so a
+fresh database bootstrapped from it already has the change (`db/init.sql` runs only
+on an empty volume, from the root `docker-compose.yml`; the droplet databases were
+provisioned once and don't use it).
+
+### Local dev
 ```bash
-cd packages/dataplex
-./run_access_token_migration.sh
+docker exec -i postgres psql -U postgres -d postgres < db/migrations/NNN_name.sql
 ```
 
-### Option 2: Manual execution
+### Stage / prod droplets
+The deploy artifact does not include `db/`, so copy the file over first (the
+Postgres container is named `postgres` on both droplets):
 ```bash
-psql -h localhost -p 5432 -U postgres -d postgres -f migrations/001_add_access_tokens_table.sql
+scp db/migrations/NNN_name.sql root@<droplet>:/tmp/
+ssh root@<droplet> 'docker exec -i postgres psql -U postgres -d postgres < /tmp/NNN_name.sql'
 ```
 
-### Option 3: Using environment variables
-```bash
-export POSTGRES_HOST=localhost
-export POSTGRES_PORT=5432
-export POSTGRES_DB=your_database
-export POSTGRES_USER=your_user
-export PGPASSWORD=your_password
+Stage deploys on every develop-ts merge, so apply a migration that the new code
+depends on to stage before (or right after) merging. Follow each migration's
+"After applying" section (e.g. `taxonomy:reconcile`, audits).
 
-./run_access_token_migration.sh
-```
-
-## Checking Migration Status
-
-To verify if migrations have been applied:
-```bash
-cd packages/dataplex
-./check_access_token_migration.sh
-```
-
-## Notes
-
-- The migration script is idempotent - it can be run multiple times safely
-- It will skip creation if the table already exists
-- All scripts use environment variables for database connection parameters
-- Default values match the typical development setup (localhost:5432, postgres/postgres)
+The Archivist E2E template hashes `db/init.sql` + `db/migrations/*.sql` and rebuilds
+itself when any of them changes.

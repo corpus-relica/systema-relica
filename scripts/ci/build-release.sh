@@ -99,7 +99,7 @@ cp ecosystem.config.js "$RELEASE_DIR/"
 # Nginx templates
 cp -r config "$RELEASE_DIR/"
 
-# Note: docker-compose.yml, docker/, and packages/dataplex/init_scripts/ are
+# Note: docker-compose.yml, docker/, and db/ are
 # intentionally NOT shipped. Databases are provisioned once per droplet and
 # the deploy script does not invoke `docker compose up`. Shipping the compose
 # file per release would let docker compose create a fresh project per
@@ -152,7 +152,6 @@ TS_PACKAGES=(
   prism
   portal
   viewfinder
-  dataplex
 )
 
 for pkg in "${TS_PACKAGES[@]}"; do

@@ -12,7 +12,7 @@ import { e2ePool } from '../../../test/e2e/harness';
  * writers, making every live fact write 422 with facts_pkey violations until
  * restart ("E2Es pass while live writes fail").
  *
- * Allocation is now backed by Postgres sequences (dataplex migration 002), so
+ * Allocation is now backed by Postgres sequences (db migration 002), so
  * these tests model the failing scenario directly: multiple independently
  * constructed UIDService instances against the same live database — exactly
  * an E2E-suite process running alongside the tmux Archivist — must never
@@ -36,7 +36,7 @@ describe('UIDService — sequence-backed cross-instance allocation (#926)', () =
       await pgPool.query(`SELECT last_value FROM entity_uid_seq`);
     } catch (err) {
       console.warn(
-        'Skipping E2E: PostgreSQL or UID sequences unavailable (run dataplex migration 002).',
+        'Skipping E2E: PostgreSQL or UID sequences unavailable (run db migration 002).',
         (err as Error).message,
       );
       return;

@@ -23,7 +23,6 @@ secrets/
 seed_csv/
 seed_csv_bak/
 seed_xls_bak/
-packages/dataplex/data_bak/
 
 # Claude Code agent worktrees (local, ephemeral)
 .claude/worktrees/
@@ -55,7 +54,6 @@ temp.*
 SCRATCHPAD.md
 
 # Neo4j database files
-packages/dataplex/neo4j/
 **/neo4j/databases/
 **/neo4j/transactions/
 **/neo4j/dbms/
