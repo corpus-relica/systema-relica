@@ -58,13 +58,15 @@ psql -h localhost -p 5432 -U postgres -d postgres -f migrations/002_add_uid_sequ
   parents and 445 unreached entities → 0 / 0):
   - 83 GELLISH NEW (Oct 2012) rows from domain files the seed never loaded,
     verbatim with their Gellish fact UIDs;
-  - 60 curated rows (fact UIDs 1049000001..) for kinds no Gellish version defines;
+  - 60 curated rows (fact UIDs 1049000001..) for kinds no Gellish version defines
+    (those UIDs are in the entity range; 005 renumbers them, #1096);
   - 14 Gellish collection classifications (1225 → 970178 collection of facts).
 - Makes 17 library collections public (1227 → 'public fact collections', looked
   up by name), including 4 that already held hidden library facts.
 - The same rows are in `seed_xls/033_library taxonomy closure (#1049) -
   Dictionary-Taxonomy.xlsx`, so a reseed produces the same library. Both files come
-  from one generator in `systema-relica-ctx/1049-library-taxonomy-gaps/`.
+  from one generator in `systema-relica-ctx/1049-library-taxonomy-gaps/`. Since
+  #1096 the 48 Relica-authored curated rows are in `seed_xls/900_…` instead (see 005).
 - Idempotent: re-running adds nothing.
 
 ### After applying (IMPORTANT):
@@ -111,6 +113,36 @@ taxonomy-cache-audit scripts (`kinds-not-reaching-730000-anything.sql`, formerly
 Same as 003: with Archivist running, reconcile the UIDs listed in the file header,
 then check `kinds-not-reaching-730000-anything.sql` (every count 0, including
 `kinds_classified_under_but_never_defined`). Apply on each environment.
+
+## Migration 005: Renumber #1049's Curated Fact UIDs (data)
+
+**File:** `005_renumber_1049_curated_fact_uids.sql`
+**Issue:** #1096 (RLC-667) - Move #1049's curated library facts out of the entity UID range
+**Date:** 2026-09-28
+
+### What it does:
+- 003 gave its 60 curated rows invented fact UIDs 1049000001–1049000060, which
+  is the **entity** range (1B–2B). Relica facts are 2B–3B and Gellish UIDs < 1B,
+  kept apart only by convention; `TypeDetector` checks facts first, so an entity
+  allocated there would resolve as the fact.
+- Renumbers them in place (nothing references a fact UID; no FK):
+  - 12 are the same fact as a Gellish row (2008 or 2020 version) whose UID is
+    free in our DB: they take that Gellish fact UID;
+  - 48 are Relica-authored: `nextval('fact_uid_seq')`.
+- Refuses and rolls back if a target Gellish UID holds a different fact, if a
+  band row holds an unexpected fact, or if an Aperture environment holds a band
+  fact. Ends by checking that no fact UID is outside < 1B and 2B–3B.
+- Seeds: `seed_xls/033_…` now carries the 12 with their Gellish UIDs, and the 48
+  moved to `seed_xls/900_library taxonomy closure, Relica-authored (#1049) -
+  Dictionary-Taxonomy.xlsx` as placeholders. It sorts after 199, so a reseed
+  numbers them after every 099/199 mint and no seed-minted UID shifts. Seed and
+  live UIDs for the 48 differ, as for any Relica-written fact.
+- Idempotent: a second run finds no band rows and changes nothing.
+
+### After applying:
+No cache work: none of the 60 kinds has a second supertype, so no lineage order
+changes. Check with `fact-uids-outside-gellish-and-relica-ranges.sql` (total 0)
+and the drift audit. Apply on each environment.
 
 ## How to Apply Migrations
 
