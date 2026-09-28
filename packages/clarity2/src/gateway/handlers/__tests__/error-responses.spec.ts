@@ -43,7 +43,7 @@ describe("Clarity2 error responses", () => {
 
     const response: any = await handlers.handlePreviewModel(client, {
       id: "m1",
-      payload: { model: { name: "widget" } },
+      payload: { model: { name: "widget" }, visibleCollections: [500] },
     });
 
     expect(response.success).toBe(false);

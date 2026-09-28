@@ -197,6 +197,8 @@ export interface ClarityIndividualEvent {
 }
 
 // Modelling operation contracts (Phase 1 - Foundation & Infrastructure)
+// What a client sends. Portal adds the session's visibleCollections when it
+// forwards the request to Clarity2 (#1103); a client's own claim is ignored.
 export interface PreviewModelRequest {
   model: any; // Generic model data - will be typed more specifically as we implement generators
 }

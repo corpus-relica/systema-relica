@@ -803,6 +803,89 @@ describe("PortalGateway", () => {
     });
   });
 
+  describe("model preview (#1103)", () => {
+    const model = { nature: "kind", name: "sports car", supertypes: [40018] };
+
+    it("sends the session's collections, whatever the payload claims", async () => {
+      const client = createClient("socket-preview");
+      setConnectedClient(client, { visibleCollections: [500, 1049] });
+      clarityClient.previewModel = jest
+        .fn()
+        .mockResolvedValue({ preview: { facts: [] } });
+
+      const response = await gateway.previewModel(
+        client as any,
+        createMessage(
+          {
+            model: { ...model, visibleCollections: [1] },
+            visibleCollections: [2],
+          },
+          "preview-1",
+          "modelling/preview",
+        ),
+      );
+
+      expect(response.success).toBe(true);
+      expect(clarityClient.previewModel).toHaveBeenCalledWith(
+        { ...model, visibleCollections: [1] },
+        [500, 1049],
+      );
+    });
+
+    it("lets a guest preview with the public collections", async () => {
+      const client = createClient("socket-preview-guest");
+      setConnectedClient(client, {
+        isGuest: true,
+        visibleCollections: [1049],
+        defaultCollectionId: null,
+      });
+      clarityClient.previewModel = jest
+        .fn()
+        .mockResolvedValue({ preview: { facts: [] } });
+
+      const response = await gateway.previewModel(
+        client as any,
+        createMessage({ model }, "preview-2", "modelling/preview"),
+      );
+
+      expect(response.success).toBe(true);
+      expect(clarityClient.previewModel).toHaveBeenCalledWith(model, [1049]);
+    });
+
+    it("refuses a session with no visible collections", async () => {
+      const client = createClient("socket-preview-empty");
+      setConnectedClient(client, { visibleCollections: [] });
+      clarityClient.previewModel = jest.fn();
+
+      const response = await gateway.previewModel(
+        client as any,
+        createMessage({ model }, "preview-3", "modelling/preview"),
+      );
+
+      expect(response.success).toBe(false);
+      expect(response.error).toContain("No visible collections");
+      expect(clarityClient.previewModel).not.toHaveBeenCalled();
+    });
+
+    it("passes on Clarity2's unresolved-entity message", async () => {
+      const client = createClient("socket-preview-unresolved");
+      setConnectedClient(client);
+      const message =
+        "Can't use entity 1900000001: it doesn't exist or isn't visible to you";
+      clarityClient.previewModel = jest
+        .fn()
+        .mockRejectedValue(new Error(message));
+
+      const response = await gateway.previewModel(
+        client as any,
+        createMessage({ model }, "preview-4", "modelling/preview"),
+      );
+
+      expect(response.success).toBe(false);
+      expect(response.error).toContain(message);
+    });
+  });
+
   it("blocks guest sessions from write operations", async () => {
     const client = createClient("socket-guest-write");
     setConnectedClient(client, {
@@ -934,9 +1017,15 @@ describe("PortalGateway", () => {
     );
 
     expect(response.success).toBe(true);
+    // and the caller's scope, so Archivist marks what they may write (#1102)
     expect(archivistClient.getEntityCollections).toHaveBeenCalledWith(
       true,
       [101, 202],
+      {
+        visibleCollections: [101, 202],
+        writableCollections: [11],
+        isAdmin: false,
+      },
     );
   });
 

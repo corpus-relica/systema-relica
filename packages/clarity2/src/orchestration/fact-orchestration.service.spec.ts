@@ -134,7 +134,7 @@ describe("FactOrchestrationService", () => {
         { partial_definition: "test fact" },
       ] as any);
 
-      const result = await service.previewModel(model);
+      const result = await service.previewModel(model, [500]);
 
       expect(temporalGenerator.validateModel).toHaveBeenCalledWith(model, {
         allowPartial: true,
@@ -143,6 +143,7 @@ describe("FactOrchestrationService", () => {
         preview: true,
         allowPartial: true,
         collection: undefined,
+        visibleCollections: [500],
       });
       expect(result.modelType).toBe("temporal-entity");
       expect(result.facts).toHaveLength(1);
@@ -164,7 +165,7 @@ describe("FactOrchestrationService", () => {
         warnings: [],
       });
 
-      const result = await service.previewModel(model);
+      const result = await service.previewModel(model, [500]);
 
       expect(result.modelType).toBe("kind-of-physical-object");
       expect(result.facts).toHaveLength(2); // Stub facts

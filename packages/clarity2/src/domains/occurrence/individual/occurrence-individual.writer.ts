@@ -68,7 +68,10 @@ export class OccurrenceIndividualWriter implements FactGenerator {
     // Batch resolve all names upfront (if enabled in options)
     const nameMap =
       options.resolveNames !== false
-        ? await this.resolveNames(uidsToResolve)
+        ? await this.nameReader.resolveNames(
+            uidsToResolve,
+            options?.visibleCollections,
+          )
         : new Map<number, string>();
 
     // Validate the model first
@@ -166,31 +169,6 @@ export class OccurrenceIndividualWriter implements FactGenerator {
 
     // Return deduplicated array
     return [...new Set(uids)];
-  }
-
-  /**
-   * Batch resolve entity names from UIDs
-   */
-  private async resolveNames(uids: number[]): Promise<Map<number, string>> {
-    if (!uids || uids.length === 0) {
-      return new Map();
-    }
-
-    try {
-      this.logger.debug(`Resolving names for ${uids.length} UIDs`);
-      const response = await this.nameReader.getNameBatch(uids, []);
-      const nameMap = new Map<number, string>();
-
-      response.names.forEach((item) => {
-        nameMap.set(item.uid, item.name);
-      });
-
-      this.logger.debug(`Successfully resolved ${nameMap.size} names`);
-      return nameMap;
-    } catch (error) {
-      this.logger.warn("Failed to resolve names, using placeholders", error);
-      return new Map();
-    }
   }
 
   /**

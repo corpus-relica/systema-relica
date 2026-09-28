@@ -38,6 +38,9 @@ export interface FactGenerationOptions {
   allowPartial: boolean;
   collection?: { uid: number; name: string };
   resolveNames?: boolean; // When true, resolve entity names from UIDs
+  // The caller's collections, from Portal's session (#1103): the writers look
+  // up entity names in them and refuse to look up without them
+  visibleCollections?: number[];
 }
 
 export interface ValidationOptions {

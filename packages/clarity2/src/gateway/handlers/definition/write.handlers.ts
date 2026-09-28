@@ -5,6 +5,25 @@ import { ModelValidator } from "../../../orchestration/definition/validation/mod
 import { FactOrchestrationService } from "../../../orchestration/fact-orchestration.service";
 
 /**
+ * The caller's collections, which Portal sends from the session with every
+ * preview (#1103). The writers look up entity names in them, so a preview
+ * without them is refused rather than run with none.
+ */
+export function requirePreviewScope(payload: any): number[] {
+  const scope = payload?.visibleCollections;
+  if (
+    !Array.isArray(scope) ||
+    scope.length === 0 ||
+    !scope.every((uid) => typeof uid === "number" && Number.isFinite(uid))
+  ) {
+    throw new Error(
+      "PREVIEW_MODEL needs the caller's visible collections from Portal",
+    );
+  }
+  return scope;
+}
+
+/**
  * Write Handlers for Definition Order
  *
  * Handles all write operations for the definition knowledge order.
@@ -30,6 +49,7 @@ export class DefinitionWriteHandlers {
       if (!model) {
         throw new Error("Model is required for PREVIEW_MODEL");
       }
+      const visibleCollections = requirePreviewScope(message?.payload);
 
       // Validate the model
       const validationResult = await this.modelValidator.validateModel(model);
@@ -41,7 +61,10 @@ export class DefinitionWriteHandlers {
       }
 
       // Generate facts preview using orchestration service
-      const preview = await this.factOrchestrationService.previewModel(model);
+      const preview = await this.factOrchestrationService.previewModel(
+        model,
+        visibleCollections,
+      );
 
       console.log("PREVIEW MODEL:");
       console.table(preview.facts, [

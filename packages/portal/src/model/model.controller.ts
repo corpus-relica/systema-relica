@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  ForbiddenException,
   Get,
   Post,
   Param,
@@ -454,7 +455,20 @@ export class ModelController {
     status: 500,
     description: "Internal server error",
   })
-  async previewModel(@User() user: any, @Body() body: { model: any }) {
+  @UseInterceptors(CollectionScopeInterceptor)
+  async previewModel(
+    @User() user: AuthenticatedRequest["user"],
+    @Body() body: { model: any },
+  ) {
+    // The writers name referenced entities from the caller's collections,
+    // resolved from the token (#1103)
+    const visibleCollections = user?.visibleCollections || [];
+    if (visibleCollections.length === 0) {
+      throw new ForbiddenException(
+        "No visible collections resolved for this session",
+      );
+    }
+
     try {
       console.log("PRVIEW MODEL REQUEST RECEIVED:", body);
       const model = body?.model;
@@ -464,7 +478,10 @@ export class ModelController {
 
       console.log(`Previewing model for user:`, user?.userId || "anonymous");
 
-      const result = await this.modelService.previewModel(model);
+      const result = await this.modelService.previewModel(
+        model,
+        visibleCollections,
+      );
 
       // return {
       //   success: true,

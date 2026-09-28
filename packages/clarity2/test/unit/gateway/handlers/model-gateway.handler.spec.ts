@@ -324,6 +324,7 @@ describe("ModelGatewayHandler", () => {
             nature: "quality",
             name: "Red Color",
           },
+          visibleCollections: [500],
         },
       };
 
@@ -353,6 +354,7 @@ describe("ModelGatewayHandler", () => {
 
       expect(orchestrationService.previewModel).toHaveBeenCalledWith(
         requestData.payload.model,
+        [500],
       );
       expect(response.success).toBe(true);
       expect(response.data.preview).toEqual(previewResult);

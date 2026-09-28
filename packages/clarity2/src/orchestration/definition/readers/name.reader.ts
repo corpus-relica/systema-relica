@@ -1,5 +1,6 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
+import { resolveEntityNames } from "./entity-names";
 
 /**
  * NameReader - Orchestrates name retrieval operations
@@ -12,6 +13,19 @@ export class NameReader {
   private readonly logger = new Logger(NameReader.name);
 
   constructor(private readonly archivistService: ArchivistService) {}
+
+  /**
+   * Names for the writers, in the caller's collections (#1103). Unlike
+   * getNameBatch, which answers the name endpoint with "Entity N"
+   * placeholders, this throws UnresolvedEntityError for a UID the caller
+   * can't see and refuses a missing scope.
+   */
+  resolveNames(
+    uids: unknown[],
+    visibleCollections: number[] | undefined,
+  ): Promise<Map<number, string>> {
+    return resolveEntityNames(this.archivistService, uids, visibleCollections);
+  }
 
   /**
    * Get name for a single entity UID

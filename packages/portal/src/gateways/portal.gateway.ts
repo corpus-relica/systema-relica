@@ -2272,11 +2272,18 @@ export class PortalGateway extends BaseGateway {
           throw new Error("Model data is required");
         }
 
-        this.requireAuth(client);
+        // The writers name referenced entities from the caller's collections,
+        // resolved from the session; anything the payload claims is ignored
+        // (#1103)
+        const clientData = this.requireAuth(client);
+        const visibleCollections = this.requireVisibleCollections(clientData);
         this.logger.debug(`Portal routing preview model request`);
 
         // Forward to Clarity service
-        const clarityResponse = await this.clarityClient.previewModel(model);
+        const clarityResponse = await this.clarityClient.previewModel(
+          model,
+          visibleCollections,
+        );
 
         this.logger.debug(`Portal received preview response from Clarity`);
 

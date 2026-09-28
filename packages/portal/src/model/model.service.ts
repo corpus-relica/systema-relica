@@ -87,11 +87,14 @@ export class ModelService {
     }
   }
 
-  async previewModel(model: any) {
+  async previewModel(model: any, visibleCollections: number[]) {
     try {
       this.logger.debug(`Previewing semantic model`);
 
-      const result = await this.clarityClient.previewModel(model);
+      const result = await this.clarityClient.previewModel(
+        model,
+        visibleCollections,
+      );
 
       this.logger.debug(
         `Preview generated with ${result?.facts?.length || 0} facts`,

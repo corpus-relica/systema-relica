@@ -108,7 +108,10 @@ export class FactOrchestrationService {
    * Preview model - generate fact previews without persistence
    * Refactored to use strategy pattern with generators
    */
-  async previewModel(model: any): Promise<ModelPreview> {
+  async previewModel(
+    model: any,
+    visibleCollections: number[],
+  ): Promise<ModelPreview> {
     this.logger.debug("Generating model preview");
 
     // Detect model type
@@ -124,6 +127,7 @@ export class FactOrchestrationService {
         preview: true,
         allowPartial: true,
         collection: model.collection,
+        visibleCollections,
       });
 
       return {

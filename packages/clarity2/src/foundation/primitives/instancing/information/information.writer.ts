@@ -1,6 +1,7 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { FactGenerator } from "../../../../types/interfaces/fact-generator.interface";
 import { ArchivistService } from "../../../core/archivist/archivist.service";
+import { resolveEntityNames } from "../../../../orchestration/definition/readers/entity-names";
 
 import {
   Fact,
@@ -75,11 +76,15 @@ export class InformationWriter implements FactGenerator {
     // Collect all UIDs that need name resolution
     const uidsToResolve = this.collectUidsForResolution(model);
 
-    // Batch resolve all names upfront (if enabled in options)
-    const visibleCollections: number[] = model.visibleCollections || [];
+    // Batch resolve all names upfront (if enabled in options), in the
+    // caller's collections from the session, never the model's (#1103)
     const nameMap =
       options.resolveNames !== false
-        ? await this.resolveNames(uidsToResolve, visibleCollections)
+        ? await resolveEntityNames(
+            this.archivistService,
+            uidsToResolve,
+            options?.visibleCollections,
+          )
         : new Map<number, string>();
 
     const facts: Fact[] = [];
@@ -120,115 +125,6 @@ export class InformationWriter implements FactGenerator {
     return facts;
   }
 
-  async getName(uid: number, visibleCollections: number[]): Promise<{ uid: number; name: string }> {
-    if (!uid || typeof uid !== "number") {
-      throw new Error("Valid UID is required");
-    }
-
-    this.logger.debug(`Getting name for UID: ${uid}`);
-
-    try {
-      const response = await this.archivistService.getDefinitiveFacts(uid, visibleCollections);
-
-      if (!response || response.length === 0) {
-        return { uid, name: `Entity ${uid}` };
-      }
-
-      // Extract name from the definitive facts
-      const facts = Array.isArray(response) ? response : [response];
-
-      // Look for lh_object_name in any fact
-      for (const fact of facts) {
-        if (fact.lh_object_name && fact.lh_object_name.trim() !== "") {
-          return { uid, name: fact.lh_object_name };
-        }
-      }
-
-      return { uid, name: `Entity ${uid}` };
-    } catch (error) {
-      this.logger.error(`Failed to get name for UID: ${uid}`, error);
-      return { uid, name: `Entity ${uid}` };
-    }
-  }
-
-  /**
-   * Get names for multiple entity UIDs
-   */
-  async getNameBatch(
-    uids: number[],
-    visibleCollections: number[],
-  ): Promise<{ names: { uid: number; name: string }[] }> {
-    if (!Array.isArray(uids) || uids.length === 0) {
-      throw new Error("Valid UIDs array is required");
-    }
-
-    // Validate all UIDs are numbers
-    const validUIDs = uids.filter(
-      (uid) => typeof uid === "number" && !isNaN(uid),
-    );
-    if (validUIDs.length !== uids.length) {
-      throw new Error("All UIDs must be valid numbers");
-    }
-
-    this.logger.debug(`Getting names for ${uids.length} UIDs`);
-
-    try {
-      // Use the new batch endpoint from Archivist
-      const response =
-        await this.archivistService.getDefinitiveFactsBatch(validUIDs, visibleCollections);
-
-      if (!response) {
-        // Fallback to individual calls if batch fails
-        this.logger.warn(
-          "Batch request failed, falling back to individual calls",
-        );
-        const results = await Promise.all(
-          validUIDs.map(async (uid) => this.getName(uid, visibleCollections)),
-        );
-        return { names: results };
-      }
-
-      // Process batch results - response is directly the array from archivist
-      const batchResults = Array.isArray(response) ? response : [response];
-      const nameResults: { uid: number; name: string }[] = [];
-
-      for (const uid of validUIDs) {
-        const batchResult = batchResults.find((result) => result.uid === uid);
-
-        if (
-          !batchResult ||
-          !batchResult.facts ||
-          batchResult.facts.length === 0
-        ) {
-          nameResults.push({ uid, name: `Entity ${uid}` });
-          continue;
-        }
-
-        // Extract lh_object_name from facts
-        let extractedName = `Entity ${uid}`;
-
-        for (const fact of batchResult.facts) {
-          if (fact.lh_object_name && fact.lh_object_name.trim() !== "") {
-            extractedName = fact.lh_object_name;
-            break;
-          }
-        }
-
-        nameResults.push({ uid, name: extractedName });
-      }
-
-      return { names: nameResults };
-    } catch (error) {
-      this.logger.error(`Failed to get names for UIDs: ${uids}`, error);
-
-      // Return fallback names
-      const fallbackNames = validUIDs.map((uid) => ({
-        uid,
-        name: `Entity ${uid}`,
-      }));
-      return { names: fallbackNames };
-    }
-  }
   /**
    * Collect all UIDs that need name resolution from the model
    */
@@ -246,30 +142,5 @@ export class InformationWriter implements FactGenerator {
 
     // Return deduplicated array
     return [...new Set(uids)];
-  }
-
-  /**
-   * Batch resolve entity names from UIDs
-   */
-  private async resolveNames(uids: number[], visibleCollections: number[]): Promise<Map<number, string>> {
-    if (!uids || uids.length === 0) {
-      return new Map();
-    }
-
-    try {
-      this.logger.debug(`Resolving names for ${uids.length} UIDs`);
-      const response = await this.getNameBatch(uids, visibleCollections);
-      const nameMap = new Map<number, string>();
-
-      response.names.forEach((item) => {
-        nameMap.set(item.uid, item.name);
-      });
-
-      this.logger.debug(`Successfully resolved ${nameMap.size} names`);
-      return nameMap;
-    } catch (error) {
-      this.logger.warn("Failed to resolve names, using placeholders", error);
-      return new Map();
-    }
   }
 }

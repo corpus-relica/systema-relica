@@ -102,8 +102,10 @@ export class ClaritySocketClient extends BaseWebSocketClient {
   // MODELLING OPERATIONS (Phase 1 - Foundation)
   // =====================================================
 
-  async previewModel(model: any): Promise<any> {
-    const payload = { model };
+  // visibleCollections: the caller's collections from the session, which the
+  // writers use to look up entity names (#1103). Never a client's claim.
+  async previewModel(model: any, visibleCollections: number[]): Promise<any> {
+    const payload = { model, visibleCollections };
     return this.sendRequestMessage(ClarityActions.PREVIEW_MODEL, payload);
   }
 
