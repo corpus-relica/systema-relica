@@ -300,6 +300,12 @@ const IndividualAspectForm: React.FC<IndividualAspectFormProps> = ({
                         {submitError || "Failed to create individual. Please try again."}
                       </Alert>
                     )}
+
+                    {previewError && (
+                      <Alert severity="warning" sx={{ mb: 2 }}>
+                        Preview failed: {previewError}
+                      </Alert>
+                    )}
                   </Paper>
                 </Stack>
               </Form>

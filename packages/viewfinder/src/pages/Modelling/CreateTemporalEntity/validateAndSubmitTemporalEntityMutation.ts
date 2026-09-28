@@ -1,5 +1,6 @@
 import { portalWs } from "../../../socket";
 import { FactActions } from "@relica/websocket-contracts";
+import { throwIfBatchRejected } from "../../../utils/batchRejection";
 
 // Data transformation utility
 const normalizeFactData = (fact: any) => {
@@ -85,6 +86,7 @@ export default (facts: any[], setSubmissionStatus?: any) => ({
         const result = await portalWs.sendRequest(FactActions.SUBMIT_BATCH, {
           facts: normalizedFacts,
         });
+        throwIfBatchRejected(result);
 
         console.log("Temporal entity fact submission successful:", result);
         return result;

@@ -194,25 +194,21 @@ export class DefinitionWriteHandlers {
       id: messageId,
       type: "response",
       success: false,
-      error: {
-        message: error.message,
-        stack: error.stack,
-      },
+      // A string, as the contract's toErrorResponse sends: BaseWebSocketClient
+      // does new Error(response.error), so an object arrives as "[object Object]"
+      error: error.message,
     };
   }
 
   /**
    * Create a validation error response
    */
-  private createValidationErrorResponse(messageId: string, errors: any[]) {
+  private createValidationErrorResponse(messageId: string, errors: string[]) {
     return {
       id: messageId,
       type: "response",
       success: false,
-      error: {
-        message: "Validation failed",
-        validationErrors: errors,
-      },
+      error: ["Validation failed:", ...errors].join("\n"),
     };
   }
 }

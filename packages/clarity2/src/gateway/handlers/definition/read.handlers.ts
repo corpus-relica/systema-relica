@@ -385,10 +385,9 @@ export class DefinitionReadHandlers {
       id: messageId,
       type: "response",
       success: false,
-      error: {
-        message: error.message,
-        stack: error.stack,
-      },
+      // A string, as the contract's toErrorResponse sends: BaseWebSocketClient
+      // does new Error(response.error), so an object arrives as "[object Object]"
+      error: error.message,
     };
   }
 }

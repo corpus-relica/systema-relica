@@ -58,6 +58,7 @@ const QualifyInformation = (props: any) => {
     previewFacts,
     isSubmitting,
     submitError,
+    previewError,
     generatePreview,
     submitModel,
     clearErrors,
@@ -365,6 +366,12 @@ const QualifyInformation = (props: any) => {
                     <Alert severity="error" sx={{ mb: 2 }}>
                       {submitError ||
                         "Failed to qualify information. Please try again."}
+                    </Alert>
+                  )}
+
+                  {previewError && (
+                    <Alert severity="warning" sx={{ mb: 2 }}>
+                      Preview failed: {previewError}
                     </Alert>
                   )}
                 </Form>

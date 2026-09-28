@@ -270,7 +270,9 @@ export class FactOrchestrationService {
         `Failed to persist facts: ${error.message}`,
         error.stack,
       );
-      throw new Error(`Fact persistence failed: ${error.message}`);
+      // Rethrown as is: the message is Archivist's reason for each rejected
+      // fact, and the form shows it verbatim (#1101)
+      throw error;
     }
   }
 

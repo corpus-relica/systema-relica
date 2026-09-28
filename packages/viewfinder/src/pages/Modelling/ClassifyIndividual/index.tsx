@@ -55,6 +55,7 @@ const ClassifyIndividualV2 = (props: any) => {
     previewFacts,
     isSubmitting,
     submitError,
+    previewError,
     generatePreview,
     submitModel,
     clearErrors,
@@ -278,6 +279,12 @@ const ClassifyIndividualV2 = (props: any) => {
                   <Alert severity="error" sx={{ mb: 2 }}>
                     {submitError ||
                       "Failed to classify individual. Please try again."}
+                  </Alert>
+                )}
+
+                {previewError && (
+                  <Alert severity="warning" sx={{ mb: 2 }}>
+                    Preview failed: {previewError}
                   </Alert>
                 )}
               </Form>

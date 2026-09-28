@@ -48,6 +48,7 @@ const CreateDateV2 = (props: any) => {
     previewFacts,
     isSubmitting,
     submitError,
+    previewError,
     generatePreview,
     submitModel,
     clearErrors,
@@ -193,6 +194,12 @@ const CreateDateV2 = (props: any) => {
                 {(submissionStatus === "error" || submitError) && (
                   <Alert severity="error" sx={{ mb: 2 }}>
                     {submitError || "Failed to create date. Please try again."}
+                  </Alert>
+                )}
+
+                {previewError && (
+                  <Alert severity="warning" sx={{ mb: 2 }}>
+                    Preview failed: {previewError}
                   </Alert>
                 )}
 

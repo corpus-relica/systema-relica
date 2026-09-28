@@ -1,6 +1,7 @@
 import { useState, useCallback } from "react";
 import { portalWs } from "../socket";
 import { FactActions, type FactValidationError } from "@relica/websocket-contracts";
+import { describeBatchRejection } from "../utils/batchRejection";
 
 /**
  * Hook for direct fact submission to Archivist
@@ -64,22 +65,12 @@ export const useDirectFactSubmission = () => {
         { facts }
       );
 
-      // Check for structured validation errors (returned as data, not thrown)
+      // A rejection comes back as data, not thrown. An empty validationErrors
+      // means the validator itself failed; Archivist's message says why.
       const data = result.data ?? result;
-      if (data.success === false && data.validationErrors?.length > 0) {
-        setValidationErrors(data.validationErrors);
-        const summary = data.validationErrors
-          .map((e: FactValidationError) =>
-            `[${e.index}] ${e.message}`
-          )
-          .join('; ');
-        const error = `${data.message}: ${summary}`;
-        setSubmitError(error);
-        throw new Error(error);
-      }
-
-      if (result.success === false) {
-        const error = result.error || "Failed to submit facts";
+      if (data.success === false) {
+        setValidationErrors(data.validationErrors ?? []);
+        const error = describeBatchRejection(data);
         setSubmitError(error);
         throw new Error(error);
       }

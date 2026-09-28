@@ -1,5 +1,31 @@
 import { Injectable, Logger, Inject } from "@nestjs/common";
 import { ArchivistSocketClient } from "@relica/websocket-clients";
+import type { FactValidationError } from "@relica/websocket-contracts";
+
+/**
+ * Archivist answers a rejected batch as data, `{success: false, message,
+ * validationErrors}`, not as an error response (#1101). This turns it into
+ * one line per rejected fact; with no per-fact errors (the validator itself
+ * threw), Archivist's message is the reason.
+ */
+export function describeBatchRejection(response: {
+  message?: string;
+  validationErrors?: FactValidationError[];
+}): string {
+  const errors = response.validationErrors ?? [];
+  if (errors.length === 0) {
+    return response.message || "Archivist rejected the batch";
+  }
+  return [
+    response.message || "Batch validation failed",
+    ...errors.map((e) => {
+      const lh = e.lh_object_name || e.lh_object_uid;
+      const rel = e.rel_type_name || e.rel_type_uid;
+      const rh = e.rh_object_name || e.rh_object_uid;
+      return `fact ${e.index + 1} (${lh} / ${rel} / ${rh}): ${e.message}`;
+    }),
+  ].join("\n");
+}
 
 // Real WebSocket client integration - port from archivist_api.clj
 @Injectable()
@@ -337,10 +363,18 @@ export class ArchivistService {
     try {
       const response = await this.archivistClient.submitFactBatch(facts);
 
-      if (!response || response.error) {
+      if (!response) {
+        throw new Error("Failed to create fact batch in Archivist");
+      }
+      if (response.success === false) {
+        throw new Error(describeBatchRejection(response));
+      }
+      if (response.error) {
         throw new Error(
-          response?.error?.message ||
-            "Failed to create fact batch in Archivist",
+          typeof response.error === "string"
+            ? response.error
+            : response.error.message ||
+              "Failed to create fact batch in Archivist",
         );
       }
 

@@ -291,6 +291,10 @@ const CreateTemporalEntity = (props: any) => {
       setErrorMessage("");
       setTimeout(() => setSubmissionStatus("none"), 3000);
     },
+    onError: (error: Error) => {
+      setSubmissionStatus("error");
+      setErrorMessage(error.message);
+    },
   });
 
   return (

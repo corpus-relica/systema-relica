@@ -244,6 +244,11 @@ function buildComponents(p: typeof DARK | typeof LIGHT, mode: 'dark' | 'light') 
           fontSize: '0.75rem',
           borderRadius: 5,
         },
+        // Server errors list one reason per line, e.g. each fact Archivist
+        // rejected (#1101); JSX text is unaffected
+        message: {
+          whiteSpace: 'pre-line',
+        },
       },
     },
     MuiToggleButton: {
