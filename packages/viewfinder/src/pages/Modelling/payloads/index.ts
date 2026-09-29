@@ -1,0 +1,57 @@
+import type {
+  CollectionRef,
+  ModellingModelType,
+  ModellingPayload,
+  PayloadOf,
+} from "@relica/types";
+import type { KindOfAspectFormValues } from "./kindOfAspect";
+import { kindOfAspectInitialValues, kindOfAspectPayload } from "./kindOfAspect";
+
+/**
+ * The Modelling forms that send a shared payload (#1106): each one's form
+ * values, initial values and mapper. The mapper's result is typed with the
+ * payload from `@relica/types`, which Clarity2's writer reads too, so a
+ * field spelt differently on either side fails to compile.
+ *
+ * A form whose payload is added to `@relica/types` fails to compile here
+ * until it has an entry.
+ */
+export interface FormValuesByModelType {
+  "kind-of-aspect": KindOfAspectFormValues;
+}
+
+export type FormValuesOf<K extends ModellingModelType> =
+  FormValuesByModelType[K];
+
+interface FormPayload<K extends ModellingModelType> {
+  initialValues: (collection: CollectionRef) => FormValuesOf<K>;
+  toPayload: (values: FormValuesOf<K>) => PayloadOf<K>;
+  /**
+   * Form fields the payload deliberately doesn't carry, each with the reason.
+   * A field that is neither read by `toPayload` nor listed here fails the
+   * payload tests.
+   */
+  notSent: Partial<Record<keyof FormValuesOf<K>, string>>;
+}
+
+export const FORM_PAYLOADS: { [K in ModellingModelType]: FormPayload<K> } = {
+  "kind-of-aspect": {
+    initialValues: kindOfAspectInitialValues,
+    toPayload: kindOfAspectPayload,
+    notSent: {},
+  },
+};
+
+export const hasFormPayload = (
+  modelType: string
+): modelType is ModellingModelType =>
+  Object.prototype.hasOwnProperty.call(FORM_PAYLOADS, modelType);
+
+/** The payload for an adopted form's values. */
+export const toFormPayload = (
+  modelType: ModellingModelType,
+  values: unknown
+): ModellingPayload =>
+  (FORM_PAYLOADS[modelType].toPayload as (v: unknown) => ModellingPayload)(
+    values
+  );

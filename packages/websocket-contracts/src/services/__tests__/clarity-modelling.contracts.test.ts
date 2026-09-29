@@ -6,6 +6,7 @@ import {
   CreateModelRequest,
   CreateModelResponse
 } from '../clarity';
+import type { PayloadOf } from '@relica/types';
 
 describe('Clarity Modelling Contracts', () => {
   describe('Action Constants', () => {
@@ -30,6 +31,25 @@ describe('Clarity Modelling Contracts', () => {
 
       expect(request.model).toBeDefined();
       expect(request.model.type).toBe('point-in-time');
+    });
+
+    it('carries an adopted form\'s shared payload (#1106)', () => {
+      const model: PayloadOf<'kind-of-aspect'> = {
+        modelType: 'kind-of-aspect',
+        uid: 1,
+        name: 'hue',
+        nature: 'kind',
+        category: 'aspect',
+        type: 'standard',
+        definitions: ['a colour attribute'],
+        supertypes: [790229],
+        supertypeNames: ['aspect'],
+        alt_names: { synonyms: [], abbrevs: [], codes: [], inverses: [] },
+        meta: { collection: { uid: 1000000000, name: "Marc's Facts" } }
+      };
+      const request: PreviewModelRequest = { model };
+
+      expect(request.model.modelType).toBe('kind-of-aspect');
     });
 
     it('should accept generic model data', () => {

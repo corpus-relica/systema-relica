@@ -3,18 +3,21 @@ import { portalWs } from "../socket";
 import { ClarityActions } from "@relica/websocket-contracts";
 import type {
   KindOfPhysicalObject,
-  KindOfAspect,
   KindOfRole,
   KindOfRelation,
   KindOfOccurrence,
+  ModellingModelType,
 } from "@relica/types";
 import {
   PREVIEW_DEBOUNCE_MS,
   StagedPreview,
+  SubmitGate,
   modelKey,
   rejectionsOf,
   submitGate,
 } from "./modellingPreview";
+import type { FormValuesOf } from "../pages/Modelling/payloads";
+import { hasFormPayload, toFormPayload } from "../pages/Modelling/payloads";
 
 /**
  * Reusable hook for Clarity2 modelling operations
@@ -28,7 +31,7 @@ import {
  * @param modelType - The type of model being created/previewed
  * @returns Object with preview state and operations
  */
-export const useClarity2Modelling = (modelType: string) => {
+const useModelling = (modelType: string) => {
   const [preview, setPreview] = useState<any>(null);
   const [staged, setStagedState] = useState<StagedPreview | null>(null);
   // A preview is scheduled or in flight.
@@ -281,11 +284,41 @@ export const useClarity2Modelling = (modelType: string) => {
   };
 };
 
+type ModellingHook<Values> = Omit<
+  ReturnType<typeof useModelling>,
+  "generatePreview" | "canSubmit" | "submitModel"
+> & {
+  generatePreview: (values: Values) => Promise<any[]>;
+  canSubmit: (values: Values) => SubmitGate;
+  submitModel: (values: Values) => Promise<any>;
+};
+
+/**
+ * A form that sends a shared payload (#1106) gets its values typed; the
+ * others keep `any` until they adopt one.
+ */
+export function useClarity2Modelling<K extends ModellingModelType>(
+  modelType: K
+): ModellingHook<FormValuesOf<K>>;
+export function useClarity2Modelling(modelType: string): ModellingHook<any>;
+export function useClarity2Modelling(modelType: string) {
+  return useModelling(modelType);
+}
+
 /**
  * Map form values to quintessential semantic model structure
  * Direct mapping to @relica/types schema structures
  */
-export const mapFormToModel = (values: any, type: string) => {
+export const mapFormToModel = (values: any, type: string) =>
+  hasFormPayload(type)
+    ? toFormPayload(type, values)
+    : legacyFormToModel(values, type);
+
+/**
+ * The forms that don't send a shared payload yet. Each form's issue in #1100
+ * moves its case to `pages/Modelling/payloads` (#1106).
+ */
+const legacyFormToModel = (values: any, type: string) => {
   switch (type) {
     case "binary-fact":
       return {
@@ -492,27 +525,6 @@ export const mapFormToModel = (values: any, type: string) => {
         meta: {
           collection: values.collection,
         },
-      };
-
-    case "kind-of-aspect":
-      return {
-        modelType: type,
-        uid: values.uid,
-        name: values.name,
-        nature: "kind" as const,
-        category: "aspect" as const,
-        definitions: values.definitions || [],
-        supertypes: values.supertypes || [],
-        supertypeNames: values.supertypeNames || [],
-        type: values.type || "standard",
-        alt_names: {
-          synonyms: values.synonyms || [],
-          abbrevs: values.abbreviations || [],
-          codes: values.codes || [],
-          inverses: values.inverses || [],
-        },
-        collection: values.collection,
-        meta: { collection: values.collection },
       };
 
     case "individual-aspect":

@@ -114,7 +114,7 @@ export function factCheckNote(
     };
   }
   if (factCheck.valid !== false) return null;
-  const errors = [...rejectionsOf(factCheck).values()];
+  const errors = Array.from(rejectionsOf(factCheck).values());
   return {
     severity: "error",
     // One line per rejected fact, as a rejected submit reads (#1101).

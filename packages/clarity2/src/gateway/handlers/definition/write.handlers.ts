@@ -1,5 +1,6 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { Socket } from "socket.io";
+import { checkModellingPayload } from "@relica/types";
 import { FactWriter } from "../../../orchestration/definition/writers/fact.writer";
 import { ModelValidator } from "../../../orchestration/definition/validation/model.validator";
 import { FactOrchestrationService } from "../../../orchestration/fact-orchestration.service";
@@ -21,6 +22,22 @@ export function requirePreviewScope(payload: any): number[] {
     );
   }
   return scope;
+}
+
+/**
+ * A model whose `modelType` names an adopted form payload must have that
+ * payload's shape (#1106): the writers read it as typed. Returns one line
+ * per problem, or null when the shape is right or the tag names no schema.
+ * Shape only: what a form must fill in is ModelValidator's business.
+ */
+export function payloadShapeErrors(model: unknown): string[] | null {
+  const check = checkModellingPayload(model);
+  if (check.status !== "invalid") return null;
+  const { modelType } = model as { modelType: string };
+  return [
+    `The model doesn't match the ${modelType} payload:`,
+    ...check.problems,
+  ];
 }
 
 /**
@@ -50,6 +67,11 @@ export class DefinitionWriteHandlers {
         throw new Error("Model is required for PREVIEW_MODEL");
       }
       const visibleCollections = requirePreviewScope(message?.payload);
+
+      const shapeErrors = payloadShapeErrors(model);
+      if (shapeErrors) {
+        return this.createValidationErrorResponse(message.id, shapeErrors);
+      }
 
       // Validate the model
       const validationResult = await this.modelValidator.validateModel(model);
@@ -107,6 +129,11 @@ export class DefinitionWriteHandlers {
       const model = message?.payload?.model || message?.model;
       if (!model) {
         throw new Error("Model is required for CREATE_MODEL");
+      }
+
+      const shapeErrors = payloadShapeErrors(model);
+      if (shapeErrors) {
+        return this.createValidationErrorResponse(message.id, shapeErrors);
       }
 
       // Validate the model

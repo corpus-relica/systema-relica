@@ -264,6 +264,15 @@ FactActions.SUBMIT_BATCH: 'facts/submit-batch'
 
 `modelling/preview` answers `{ preview: { modelType, facts, validation, factCheck? }, validation }`. After generating the facts, `FactOrchestrationService.previewModel` asks Archivist what a submit of them would be told (`ArchivistService.checkFacts` → `fact:validateBatch`, nothing written) and attaches it as `preview.factCheck`: `status: "checked" | "unavailable"`, with `validationErrors` indexed into `preview.facts`. Clarity2 copies none of Archivist's checks, and a check that can't run never fails the preview (Archivist still decides at submit). Viewfinder's `useClarity2Modelling` stages the latest preview with the model it came from and submits only while it matches the form and Archivist accepts it.
 
+### Form payloads (#1106)
+
+A Modelling form's model travels from Viewfinder's mapper to the Clarity2 writer with a shared shape: one strict zod schema per form in `@relica/types` `src/modelling/`, keyed by its `modelType` tag in `MODELLING_PAYLOAD_SCHEMAS` (`PayloadOf<K>`, `ModellingPayload`). Adopted so far: `kind-of-aspect`.
+
+- **Clarity2 refuses a mismatch.** `payloadShapeErrors` (`write.handlers.ts`) runs `checkModellingPayload` on preview and create, before `ModelValidator`. A model whose tag names a schema but doesn't match it (unknown, missing or mistyped field) gets a validation error naming each field. A tag without a schema is left alone. It's keyed on the tag, never on detection: Qualify Information's `qualitative-aspect` model is detected as `kind-of-aspect` and stays unchecked until it adopts a payload.
+- **Shape only.** Schemas check names and types. What a form must fill in belongs to the per-kind validators.
+- **Writers read adopted payloads as typed** (`AspectWriter.kindOfAspectFacts`); the tag alone routes them there, since the handler has already checked the shape.
+- **The collection travels as `meta.collection {uid, name}`.** `meta` holds what applies to every fact the form writes.
+
 ### Message Flow
 
 ```
@@ -295,6 +304,21 @@ export class NewDomainReaderService {
 4. Add orchestration routing
 5. Create gateway handlers
 6. Add tests
+
+### Adding a form payload (#1106)
+
+Each Modelling form issue in #1100 moves its form onto a shared payload:
+
+1. **`@relica/types`:**
+   - Add `src/modelling/<form>.ts` with a `z.strictObject` whose `modelType` is a literal, plus `meta: ModellingMetaSchema`, and register it in `MODELLING_PAYLOAD_SCHEMAS`.
+   - Add cases to `__type-tests__/payloads.ts`.
+   - Run `yarn workspace @relica/types type-check`, then `yarn workspace @relica/types build`.
+2. **Viewfinder:**
+   - Add `pages/Modelling/payloads/<form>.ts` with the form values type, `initialValues` and `toPayload`, and an entry in `FORM_PAYLOADS` (it fails to compile until there is one). List any field the payload deliberately doesn't carry in `notSent`, with the reason.
+   - Add a filled-in sample to `payloads.test.ts` `FILLED`.
+   - The form uses the initial values and its values type. `useClarity2Modelling("<modelType>")` then types its handlers, and the form's case leaves `legacyFormToModel`.
+3. **Clarity2:** the writer takes `PayloadOf<"<modelType>">` on a typed path (no `as any`). Add a spec pinning the facts, with a `@ts-expect-error` misspelt payload.
+4. **Restart:** Clarity2, Portal and Viewfinder read the built `@relica/types`, so restart them after the build (nest doesn't watch `node_modules`).
 
 ### Using Temporal Primitives
 

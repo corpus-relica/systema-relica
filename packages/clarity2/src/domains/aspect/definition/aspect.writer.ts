@@ -6,7 +6,7 @@ import {
   FactGenerationOptions,
   ModelType,
 } from "../shared/aspect.types";
-import { KindOfAspect, IndividualAspect } from "@relica/types";
+import { KindOfAspect, IndividualAspect, PayloadOf } from "@relica/types";
 import {
   ASPECT_RELATION_UIDS,
   ASPECT_MODEL_TYPES,
@@ -14,6 +14,17 @@ import {
 } from "../shared/aspect.constants";
 import { AspectValidator } from "../shared/aspect.validator";
 import { NameReader } from "../../../orchestration/definition/readers/name.reader";
+
+type KindOfAspectPayload = PayloadOf<"kind-of-aspect">;
+
+/**
+ * The Kind of Aspect form's payload (#1106). Clarity2 refuses a model with
+ * this tag whose shape doesn't match it before any writer runs, so the tag
+ * is enough here. Legacy `aspect` and Qualify Information's
+ * `qualitative-aspect` models take the untyped path until they adopt one.
+ */
+const isKindOfAspectPayload = (model: unknown): model is KindOfAspectPayload =>
+  (model as { modelType?: unknown })?.modelType === "kind-of-aspect";
 
 /**
  * Aspect Writer
@@ -58,7 +69,7 @@ export class AspectWriter implements FactGenerator {
   }
 
   async generateFacts(
-    model: KindOfAspect | IndividualAspect,
+    model: KindOfAspectPayload | KindOfAspect | IndividualAspect,
     options?: FactGenerationOptions,
   ): Promise<Fact[]> {
     this.logger.debug("Generating aspect facts", { modelName: model.name, nature: model.nature });
@@ -74,6 +85,14 @@ export class AspectWriter implements FactGenerator {
             options?.visibleCollections,
           )
         : new Map<number, string>();
+
+    if (isKindOfAspectPayload(model)) {
+      const facts = this.kindOfAspectFacts(model, nameMap);
+      this.logger.debug(
+        `Generated ${facts.length} facts for aspect: ${model.name}`,
+      );
+      return facts;
+    }
 
     const facts: Fact[] = [];
 
@@ -93,46 +112,19 @@ export class AspectWriter implements FactGenerator {
       const supertypeNames = (model as any).supertypeNames || [];
 
       // Generate specialization facts for each supertype
-      if (kindModel.supertypes?.length) {
-        for (let i = 0; i < kindModel.supertypes.length; i++) {
-          const supertypeUid = kindModel.supertypes[i];
-          const supertypeName =
-            supertypeNames[i] || nameMap.get(supertypeUid) || `Entity ${supertypeUid}`;
-
-          for (const definition of kindModel.definitions || []) {
-            //@ts-ignore
-            if (kindModel.type === "qualitative") {
-              facts.push({
-                lh_object_uid: kindModel.uid,
-                lh_object_name: kindModel.name,
-                rel_type_uid: 1726,
-                rel_type_name: "is a qualification of",
-                rh_object_uid: supertypeUid,
-                rh_object_name: supertypeName,
-                collection_uid: collectionUid,
-                collection_name: collectionName,
-                partial_definition: definition,
-                full_definition: definition,
-                approval_status: ASPECT_DEFAULTS.APPROVAL_STATUS,
-              });
-            } else {
-              facts.push({
-                lh_object_uid: kindModel.uid,
-                lh_object_name: kindModel.name,
-                rel_type_uid: ASPECT_RELATION_UIDS.SPECIALIZATION_UID,
-                rel_type_name: "is a specialization of",
-                rh_object_uid: supertypeUid,
-                rh_object_name: supertypeName,
-                collection_uid: collectionUid,
-                collection_name: collectionName,
-                partial_definition: definition,
-                full_definition: definition,
-                approval_status: ASPECT_DEFAULTS.APPROVAL_STATUS,
-              });
-            }
-          }
-        }
-      }
+      facts.push(
+        ...this.supertypeFacts(
+          kindModel,
+          (kindModel.supertypes || []).map((uid, i) => ({
+            uid,
+            name: supertypeNames[i] || nameMap.get(uid) || `Entity ${uid}`,
+          })),
+          kindModel.definitions || [],
+          (model as any).type === "qualitative",
+          collectionUid,
+          collectionName,
+        ),
+      );
 
       // Generate alternative name facts
       facts.push(...this.generateAlternativeNameFacts(kindModel, collectionUid, collectionName));
@@ -226,10 +218,77 @@ export class AspectWriter implements FactGenerator {
   }
 
   /**
+   * The Kind of Aspect form's payload (#1106), read as typed. The facts go to
+   * `meta.collection`; `supertypeNames[i]` names `supertypes[i]`.
+   */
+  private kindOfAspectFacts(
+    payload: KindOfAspectPayload,
+    nameMap: Map<number, string>,
+  ): Fact[] {
+    const { collection } = payload.meta;
+    const supertypes = payload.supertypes.map((uid, i) => ({
+      uid,
+      name: payload.supertypeNames[i] || nameMap.get(uid) || `Entity ${uid}`,
+    }));
+    return [
+      ...this.supertypeFacts(
+        payload,
+        supertypes,
+        payload.definitions,
+        payload.type === "qualitative",
+        collection.uid,
+        collection.name,
+      ),
+      ...this.generateAlternativeNameFacts(
+        payload,
+        collection.uid,
+        collection.name,
+      ),
+    ];
+  }
+
+  /**
+   * One fact per supertype and definition: 1146 (is a specialization of),
+   * or 1726 (is a qualification of) for a qualitative aspect.
+   */
+  private supertypeFacts(
+    subject: { uid: number; name: string },
+    supertypes: { uid: number; name: string }[],
+    definitions: string[],
+    qualitative: boolean,
+    collectionUid: number,
+    collectionName: string,
+  ): Fact[] {
+    const facts: Fact[] = [];
+    for (const supertype of supertypes) {
+      for (const definition of definitions) {
+        facts.push({
+          lh_object_uid: subject.uid,
+          lh_object_name: subject.name,
+          rel_type_uid: qualitative
+            ? 1726
+            : ASPECT_RELATION_UIDS.SPECIALIZATION_UID,
+          rel_type_name: qualitative
+            ? "is a qualification of"
+            : "is a specialization of",
+          rh_object_uid: supertype.uid,
+          rh_object_name: supertype.name,
+          collection_uid: collectionUid,
+          collection_name: collectionName,
+          partial_definition: definition,
+          full_definition: definition,
+          approval_status: ASPECT_DEFAULTS.APPROVAL_STATUS,
+        });
+      }
+    }
+    return facts;
+  }
+
+  /**
    * Generate facts for alternative names (synonyms, abbreviations, codes, inverses)
    */
   private generateAlternativeNameFacts(
-    model: KindOfAspect | IndividualAspect,
+    model: Pick<KindOfAspect, "uid" | "name" | "alt_names">,
     collectionUid: number,
     collectionName: string,
   ): Fact[] {
@@ -323,7 +382,7 @@ export class AspectWriter implements FactGenerator {
    * Collect all UIDs that need name resolution from the model
    */
   private collectUidsForResolution(
-    model: KindOfAspect | IndividualAspect,
+    model: KindOfAspectPayload | KindOfAspect | IndividualAspect,
   ): number[] {
     const uids: number[] = [];
 

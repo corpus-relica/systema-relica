@@ -224,3 +224,6 @@ export * from './write-path';
 // Export Quintessential Semantic Model Schemas and Types
 // This is part of Phase 1 - adding Zod schemas alongside existing interfaces
 export * from './schemas/quintessential';
+
+// Export Modelling form payloads (#1106)
+export * from './modelling';

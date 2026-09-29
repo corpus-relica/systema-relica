@@ -1,0 +1,68 @@
+/**
+ * Modelling form payloads (#1106): one shape per form, shared by the form's
+ * mapper (Viewfinder), the preview contract (websocket-contracts) and the
+ * Clarity2 writer, so a field-name mismatch is a compile error.
+ *
+ * A form adopts the pattern by adding its schema to MODELLING_PAYLOAD_SCHEMAS
+ * (see "Adding a form payload" in packages/clarity2/AODF.md).
+ */
+import { KindOfAspectPayloadSchema } from "./kind-of-aspect";
+import type { z } from "zod";
+
+export * from "./common";
+export * from "./kind-of-aspect";
+
+/** Every adopted payload schema, keyed by its `modelType` tag. */
+export const MODELLING_PAYLOAD_SCHEMAS = {
+  "kind-of-aspect": KindOfAspectPayloadSchema,
+} as const;
+
+export type ModellingModelType = keyof typeof MODELLING_PAYLOAD_SCHEMAS;
+
+export type PayloadOf<K extends ModellingModelType> = z.infer<
+  (typeof MODELLING_PAYLOAD_SCHEMAS)[K]
+>;
+
+/** The adopted payloads, as a union discriminated by `modelType`. */
+export type ModellingPayload = {
+  [K in ModellingModelType]: PayloadOf<K>;
+}[ModellingModelType];
+
+export const isModellingModelType = (
+  modelType: unknown
+): modelType is ModellingModelType =>
+  typeof modelType === "string" &&
+  Object.prototype.hasOwnProperty.call(MODELLING_PAYLOAD_SCHEMAS, modelType);
+
+/**
+ * `unchecked`: no schema for this `modelType` (yet).
+ * `invalid`: one line per problem, each naming the field it is about.
+ */
+export type ModellingPayloadCheck =
+  | { status: "unchecked" }
+  | { status: "valid" }
+  | { status: "invalid"; problems: string[] };
+
+/**
+ * Checks a model against the schema its `modelType` tag names. Keyed on the
+ * tag, never on what the model looks like: a model the tag doesn't name is
+ * left alone.
+ */
+export function checkModellingPayload(model: unknown): ModellingPayloadCheck {
+  const modelType =
+    typeof model === "object" && model !== null
+      ? (model as { modelType?: unknown }).modelType
+      : undefined;
+  if (!isModellingModelType(modelType)) return { status: "unchecked" };
+
+  const result = MODELLING_PAYLOAD_SCHEMAS[modelType].safeParse(model);
+  if (result.success) return { status: "valid" };
+
+  return {
+    status: "invalid",
+    problems: result.error.issues.map((issue) => {
+      const path = issue.path.map(String).join(".");
+      return path ? `${path}: ${issue.message}` : issue.message;
+    }),
+  };
+}

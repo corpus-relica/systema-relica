@@ -421,6 +421,10 @@ See existing contracts for reference patterns:
 - **Base Types**: `src/base.ts` - Foundation message types with Zod schemas
 - **Validation Utilities**: `src/validation.ts` - Runtime validation patterns
 
+## 🧩 Modelling form payloads
+
+`PreviewModelRequest.model` (`modelling/preview`) is either an adopted form's shared payload or an unadopted model. The payload schemas live in `@relica/types` (`src/modelling/`, keyed by `modelType`), which Viewfinder's mappers and Clarity2's writers both use. Clarity2 refuses an adopted payload whose shape doesn't match. See "Form payloads" and "Adding a form payload" in `packages/clarity2/AODF.md` (#1106).
+
 ## 🔗 Related Documentation
 
 - [WebSocket API Documentation](WEBSOCKET_API_DOCS.md) - Comprehensive API reference for all services

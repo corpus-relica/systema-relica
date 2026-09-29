@@ -34,6 +34,8 @@ import { EntitySelector, AlternativeNamesSection } from "../shared/BaseFormCompo
 import Table from "../ui/Table";
 import PreviewCheckNote from "../ui/PreviewCheckNote";
 import AutoPreview from "../ui/AutoPreview";
+import type { KindOfAspectFormValues } from "../payloads/kindOfAspect";
+import { kindOfAspectInitialValues } from "../payloads/kindOfAspect";
 
 /**
  * Form for creating Kind of Aspect definitions
@@ -84,21 +86,7 @@ const KindOfAspectForm: React.FC<KindOfAspectFormProps> = ({
     clearErrors,
   } = useClarity2Modelling("kind-of-aspect");
 
-  const initialValues = {
-    uid: 1,
-    name: "",
-    nature: "kind" as const,
-    category: "aspect" as const,
-    type: "standard" as "standard" | "qualitative",
-    definitions: [""],
-    supertypes: [790229], // Default to "aspect"
-    supertypeNames: ["aspect"],
-    synonyms: [],
-    abbreviations: [],
-    codes: [],
-    inverses: [],
-    collection: collection,
-  };
+  const initialValues = kindOfAspectInitialValues(collection);
 
   const [submissionStatus, setSubmissionStatus] = useState<"none" | "success" | "error">("none");
 
@@ -114,7 +102,7 @@ const KindOfAspectForm: React.FC<KindOfAspectFormProps> = ({
     return { hasAltNames };
   };
 
-  const handleSubmit = async (values: any) => {
+  const handleSubmit = async (values: KindOfAspectFormValues) => {
     try {
       clearErrors();
       setSubmissionStatus("none");
@@ -127,7 +115,7 @@ const KindOfAspectForm: React.FC<KindOfAspectFormProps> = ({
     }
   };
 
-  const handlePreviewUpdate = async (values: any) => {
+  const handlePreviewUpdate = async (values: KindOfAspectFormValues) => {
     try {
       await generatePreview(values);
     } catch (error) {
@@ -214,8 +202,10 @@ const KindOfAspectForm: React.FC<KindOfAspectFormProps> = ({
                             row
                             value={values.type}
                             onChange={(e) => {
-                              setFieldValue("type", e.target.value);
-                              handlePreviewUpdate({ ...values, type: e.target.value });
+                              const type = e.target
+                                .value as KindOfAspectFormValues["type"];
+                              setFieldValue("type", type);
+                              handlePreviewUpdate({ ...values, type });
                             }}
                           >
                             <FormControlLabel value="standard" control={<Radio size="small" />} label="Standard Kind" />

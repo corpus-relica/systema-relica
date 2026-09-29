@@ -2,6 +2,7 @@
 // Semantic modeling operations - matches Clojure implementation
 
 import type { FactValidationError } from './archivist/facts';
+import type { ModellingPayload } from '@relica/types';
 
 // Re-export session event contracts (clarity/ subdirectory)
 export * from './clarity/session-events';
@@ -201,8 +202,22 @@ export interface ClarityIndividualEvent {
 // Modelling operation contracts (Phase 1 - Foundation & Infrastructure)
 // What a client sends. Portal adds the session's visibleCollections when it
 // forwards the request to Clarity2 (#1103); a client's own claim is ignored.
+/**
+ * A model from a form that has not adopted a shared payload yet (#1106).
+ * Clarity2 checks nothing about its shape.
+ */
+export interface UnadoptedModellingModel {
+  modelType?: string;
+  [key: string]: unknown;
+}
+
 export interface PreviewModelRequest {
-  model: any; // Generic model data - will be typed more specifically as we implement generators
+  /**
+   * An adopted form sends its shared payload (`@relica/types` modelling).
+   * Clarity2 refuses one that doesn't match the schema its `modelType`
+   * names; other models are unchecked until their form adopts one.
+   */
+  model: ModellingPayload | UnadoptedModellingModel;
 }
 
 export interface ModelValidationSummary {
