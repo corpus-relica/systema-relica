@@ -2294,35 +2294,6 @@ export class PortalGateway extends BaseGateway {
     );
   }
 
-  // Create model with fact persistence
-  @SubscribeMessage(ClarityActions.CREATE_MODEL)
-  async createModel(
-    @ConnectedSocket() client: Socket,
-    @MessageBody() message: any,
-  ) {
-    return this.handleMessage(
-      async (payload) => {
-        this.logger.debug("Portal routing CREATE_MODEL to Clarity service");
-
-        // Validate payload
-        const model = payload?.model;
-        if (!model) {
-          throw new Error("Model data is required");
-        }
-
-        this.requireAuth(client);
-
-        // Its writers carry no caller, so Archivist would refuse every
-        // write (#1102); #1107 removes it.
-        throw WebSocketErrors.badRequest(
-          "modelling/create is retired: preview with modelling/preview and write with modelling/persist-facts",
-        );
-      },
-      message,
-      client,
-    );
-  }
-
   // Persist pre-generated facts directly without regeneration
   @SubscribeMessage(ClarityActions.PERSIST_FACTS)
   async persistFacts(

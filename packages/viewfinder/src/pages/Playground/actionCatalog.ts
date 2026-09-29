@@ -652,18 +652,6 @@ const clarityModellingActions: ActionDef[] = [
     ],
   },
   {
-    id: "CREATE_MODEL",
-    topic: "modelling/create",
-    service: "Clarity2",
-    group: "Modelling",
-    description: "Create a new entity from a model (generates and persists facts)",
-    payloadExample: { modelType: "kind-of-physical-object", model: {} },
-    payloadFields: [
-      { name: "modelType", type: "string", required: true, description: "Model type identifier" },
-      { name: "model", type: "object", required: true, description: "Model data" },
-    ],
-  },
-  {
     id: "PERSIST_FACTS",
     topic: "modelling/persist-facts",
     service: "Clarity2",

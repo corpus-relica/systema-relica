@@ -43,7 +43,6 @@ export const ClarityActions = {
 
   // Modelling operations (Phase 1 - Foundation & Infrastructure)
   PREVIEW_MODEL: 'modelling/preview',
-  CREATE_MODEL: 'modelling/create', // @deprecated Use PERSIST_FACTS instead - will be removed in future version
   PERSIST_FACTS: 'modelling/persist-facts', // Direct persistence of pre-generated facts from preview
 
   // Session-based write-path (SCION.core + DraftModel architecture)
@@ -250,23 +249,6 @@ export interface PreviewModelResponse extends BaseResponse {
   data?: {
     preview: ModelPreview;
     validation?: ModelValidationSummary;
-  };
-}
-
-export interface CreateModelRequest {
-  model: any; // Generic model data - will be typed more specifically as we implement generators
-  options?: {
-    skipValidation?: boolean;
-    collection?: string;
-  };
-}
-
-export interface CreateModelResponse extends BaseResponse {
-  data?: {
-    modelType: string;
-    factIds?: number[]; // UIDs of created facts
-    modelId?: number; // Primary model entity UID
-    collection?: string;
   };
 }
 

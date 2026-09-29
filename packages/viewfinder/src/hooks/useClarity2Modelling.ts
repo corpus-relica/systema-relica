@@ -320,15 +320,6 @@ export const mapFormToModel = (values: any, type: string) =>
  */
 const legacyFormToModel = (values: any, type: string) => {
   switch (type) {
-    case "binary-fact":
-      return {
-        modelType: "binary-fact",
-        lh_object: values.lh_object,
-        rel_type: values.rel_type,
-        rh_object: values.rh_object,
-        collection: values.collection,
-      };
-
     case "classification":
       return {
         modelType: "classification",
@@ -343,51 +334,6 @@ const legacyFormToModel = (values: any, type: string) => {
       return {
         modelType: "date",
         dateValue: values.date,
-        collection: values.collection,
-      };
-
-    case "collection":
-      return {
-        modelType: "collection",
-        name: values.name,
-        description: values.description,
-        collection: values.collection,
-      };
-
-    case "aspect":
-      // Map to KindOfAspect schema structure
-      return {
-        modelType: "aspect",
-        uid: values.uid || 1,
-        name: values.name,
-        nature: "kind" as const,
-        category: "aspect" as const,
-        definitions: values.definition ? [values.definition] : [],
-        supertypes: values.supertype?.lh_object_uid
-          ? [values.supertype.lh_object_uid]
-          : [],
-        // Additional form fields for processing
-        possessors: values.possessors || [],
-        qualifications: values.qualifications || [],
-        collection: values.collection,
-      };
-
-    case "role":
-      // Map to KindOfRole schema structure
-      return {
-        modelType: "role",
-        uid: values.uid || 1,
-        name: values.name,
-        nature: "kind" as const,
-        category: "role" as const,
-        definitions: values.definition ? [values.definition] : [],
-        supertypes: values.supertype?.lh_object_uid
-          ? [values.supertype.lh_object_uid]
-          : [],
-        // Additional form fields for processing
-        definitiveRolePlayers: values.definitiveRolePlayers || [],
-        possibleRolePlayers: values.possibleRolePlayers || [],
-        requiringRelations: values.requiringRelations || [],
         collection: values.collection,
       };
 
@@ -628,80 +574,6 @@ const legacyFormToModel = (values: any, type: string) => {
         meta: { collection: values.collection?.uid || values.collection },
       };
 
-    case "individual-role":
-      return {
-        modelType: type,
-        uid: values.uid,
-        name: values.name,
-        nature: "individual" as const,
-        category: "role" as const,
-        classifiers: values.classifiers || [],
-        classifierNames: values.classifierNames || [],
-        alt_names: {
-          synonyms: values.synonyms || [],
-          abbrevs: values.abbreviations || [],
-          codes: values.codes || [],
-          inverses: values.inverses || [],
-        },
-        meta: { collection: values.collection },
-      };
-
-    case "individual-relation":
-      return {
-        modelType: type,
-        uid: values.uid,
-        name: values.name,
-        nature: "individual" as const,
-        category: "relation" as const,
-        classifiers: values.classifiers || [],
-        classifierNames: values.classifierNames || [],
-        lh_object: values.lh_object || null,
-        role1: values.role1 || null,
-        rel_type: values.rel_type || null,
-        rh_object: values.rh_object || null,
-        role2: values.role2 || null,
-
-        // Alternative names
-        alt_names: {
-          synonyms: values.synonyms || [],
-          abbrevs: values.abbreviations || [],
-          codes: values.codes || [],
-          inverses: values.inverses || [],
-        },
-
-        meta: {
-          collection: values.collection,
-        },
-      };
-
-    case "physical-object":
-      // Handle legacy physical object format for backward compatibility
-      return {
-        modelType: type,
-        uid: values.uid,
-        name: values.name,
-        nature: type.includes("individual")
-          ? ("individual" as const)
-          : ("kind" as const),
-        category: "physical-object" as const,
-        definitions: values.definition ? [values.definition] : [],
-        supertypes: values.supertype?.lh_object_uid
-          ? [values.supertype.lh_object_uid]
-          : [],
-        // Legacy fields maintained for processing
-        languageUid: values.languageUid,
-        language: values.language,
-        languageCommunityUid: values.languageCommunityUid,
-        languageCommunity: values.languageCommunity,
-        synonyms: values.synonyms || [],
-        abbreviations: values.abbreviations || [],
-        codes: values.codes || [],
-        intrinsicAspects: values.intrinsicAspects || [],
-        func: values.func,
-        part: values.part,
-        collection: values.collection,
-      };
-
     case "kind-of-relation":
       // Map to KindOfRelation schema structure with new fields
       return {
@@ -757,39 +629,6 @@ const legacyFormToModel = (values: any, type: string) => {
         conceptualRequiredRole2RolePlayer:
           values.conceptualRequiredRole2RolePlayer,
         conceptualRelation: values.conceptualRelation,
-        collection: values.collection,
-      };
-
-    case "relation":
-      // Generic relation - determine nature from context
-      return {
-        modelType: type,
-        uid: values.uid,
-        name: values.name,
-        nature: values.nature || ("kind" as const),
-        category: "relation" as const,
-        definitions: values.definition ? [values.definition] : [],
-        supertypes: values.supertype?.lh_object_uid
-          ? [values.supertype.lh_object_uid]
-          : [],
-        collection: values.collection,
-      };
-
-    case "occurrence":
-      // Generic occurrence - determine nature from context
-      return {
-        modelType: type,
-        uid: values.uid,
-        name: values.name,
-        nature: values.nature || ("kind" as const),
-        category: "occurrence" as const,
-        definitions: values.definition ? [values.definition] : [],
-        supertypes: values.supertype?.lh_object_uid
-          ? [values.supertype.lh_object_uid]
-          : [],
-        involvements: values.involvements || [],
-        temporalContext: values.temporalContext,
-        locationContext: values.locationContext,
         collection: values.collection,
       };
 

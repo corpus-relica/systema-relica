@@ -6,7 +6,7 @@ import {
   FactGenerationOptions,
   RelationModel, // Import the deprecated type for helper methods
 } from "../shared/relation.types";
-import { KindOfRelation, IndividualRelation } from "@relica/types";
+import { KindOfRelation } from "@relica/types";
 import {
   RELATION_RELATION_UIDS,
   RELATION_MODEL_TYPES,
@@ -37,17 +37,11 @@ export class RelationWriter implements FactGenerator {
   ) {}
 
   canHandle(modelType: string): boolean {
-    return (
-      modelType === RELATION_MODEL_TYPES.KIND_OF_RELATION ||
-      modelType === RELATION_MODEL_TYPES.INDIVIDUAL_RELATION
-    );
+    return modelType === RELATION_MODEL_TYPES.KIND_OF_RELATION;
   }
 
   getSupportedTypes(): string[] {
-    return [
-      RELATION_MODEL_TYPES.KIND_OF_RELATION,
-      RELATION_MODEL_TYPES.INDIVIDUAL_RELATION,
-    ];
+    return [RELATION_MODEL_TYPES.KIND_OF_RELATION];
   }
 
   validateModel(model: unknown): ValidationResult {
@@ -55,7 +49,7 @@ export class RelationWriter implements FactGenerator {
   }
 
   async generateFacts(
-    model: KindOfRelation | IndividualRelation,
+    model: KindOfRelation,
     options?: FactGenerationOptions,
   ): Promise<Fact[]> {
     this.logger.debug(`Generating facts for relation model: ${model.name}`);
@@ -156,36 +150,6 @@ export class RelationWriter implements FactGenerator {
         // Generate alternative name facts
         facts.push(...this.generateAlternativeNameFacts(kindModel, collectionUid, collectionName));
       }
-      // Handle IndividualRelation
-      else if (model.nature === "individual") {
-        const individualModel = model as IndividualRelation;
-        const classifierNames = (model as any).classifierNames || [];
-
-        // Generate classification facts
-        if (individualModel.classifiers?.length) {
-          for (let i = 0; i < individualModel.classifiers.length; i++) {
-            const classifierUid = individualModel.classifiers[i];
-            const classifierName =
-              classifierNames[i] || nameMap.get(classifierUid) || `Entity ${classifierUid}`;
-
-            facts.push({
-              lh_object_uid: individualModel.uid,
-              lh_object_name: individualModel.name,
-              rel_type_uid: 1225, // is classified as a
-              rel_type_name: "is classified as a",
-              rh_object_uid: classifierUid,
-              rh_object_name: classifierName,
-              partial_definition: `${individualModel.name} is classified as a ${classifierName}`,
-              collection_uid: collectionUid,
-              collection_name: collectionName,
-              approval_status: RELATION_DEFAULTS.APPROVAL_STATUS,
-            });
-          }
-        }
-
-        // Generate alternative name facts
-        facts.push(...this.generateAlternativeNameFacts(individualModel, collectionUid, collectionName));
-      }
 
       this.logger.debug(
         `Generated ${facts.length} facts for relation: ${model.name}`,
@@ -204,7 +168,7 @@ export class RelationWriter implements FactGenerator {
    * Generate facts for alternative names (synonyms, abbreviations, codes, inverses)
    */
   private generateAlternativeNameFacts(
-    model: KindOfRelation | IndividualRelation,
+    model: KindOfRelation,
     collectionUid: number,
     collectionName: string,
   ): Fact[] {
@@ -757,7 +721,7 @@ export class RelationWriter implements FactGenerator {
    * Collect all UIDs that need name resolution from the model
    */
   private collectUidsForResolution(
-    model: KindOfRelation | IndividualRelation,
+    model: KindOfRelation,
   ): number[] {
     const uids: number[] = [];
 
@@ -769,16 +733,6 @@ export class RelationWriter implements FactGenerator {
       const extended = model as any;
       if (extended.required_role1) uids.push(extended.required_role1);
       if (extended.required_role2) uids.push(extended.required_role2);
-    } else if (model.nature === "individual") {
-      const individualModel = model as IndividualRelation;
-      // Collect from classifiers
-      uids.push(...(individualModel.classifiers || []));
-      // Collect from role players
-      // if (individualModel.role_players?.length) {
-      //   for (const rolePlayer of individualModel.role_players) {
-      //     uids.push(rolePlayer.roleUid);
-      //   }
-      // }
     }
 
     // Return unique UIDs

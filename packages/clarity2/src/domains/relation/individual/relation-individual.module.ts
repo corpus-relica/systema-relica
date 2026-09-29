@@ -1,7 +1,6 @@
 import { Module } from "@nestjs/common";
 import { CoreModule } from "../../../foundation/core/core.module";
 import { RelationIndividualReader } from "./relation-individual.reader";
-import { RelationIndividualWriter } from "./relation-individual.writer";
 import { RelationValidator } from "../shared/relation.validator";
 
 /**
@@ -15,7 +14,6 @@ import { RelationValidator } from "../shared/relation.validator";
   imports: [CoreModule],
   providers: [
     RelationIndividualReader,
-    RelationIndividualWriter,
     RelationValidator, // Shared validator works for both kinds and individuals
     {
       provide: "ARCHIVIST_CLIENT",
@@ -26,10 +24,6 @@ import { RelationValidator } from "../shared/relation.validator";
       },
     },
   ],
-  exports: [
-    RelationIndividualReader,
-    RelationIndividualWriter,
-    RelationValidator,
-  ],
+  exports: [RelationIndividualReader, RelationValidator],
 })
 export class RelationIndividualModule {}

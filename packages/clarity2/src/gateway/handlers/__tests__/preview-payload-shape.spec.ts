@@ -17,13 +17,11 @@ function handlers() {
   };
   const orchestration = {
     previewModel: jest.fn(async () => ({ facts: [] })),
-    createModel: jest.fn(async () => ({ modelType: "x", factIds: [] })),
   };
   return {
     modelValidator,
     orchestration,
     handlers: new DefinitionWriteHandlers(
-      {} as any,
       modelValidator as any,
       orchestration as any,
     ),
@@ -115,19 +113,5 @@ describe("Clarity2 preview payload shape", () => {
     expect(orchestration.previewModel).toHaveBeenCalledWith(model, [
       1000000000,
     ]);
-  });
-
-  it("refuses the same on the deprecated create", async () => {
-    const { handlers: h, orchestration } = handlers();
-    const { definitions, ...rest } = kindOfAspect;
-
-    const response: any = await h.handleCreateModel({} as any, {
-      id: "m2",
-      payload: { model: { ...rest, definition: definitions } },
-    });
-
-    expect(response.success).toBe(false);
-    expect(response.error).toContain('"definition"');
-    expect(orchestration.createModel).not.toHaveBeenCalled();
   });
 });

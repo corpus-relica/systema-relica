@@ -109,11 +109,6 @@ export class ClaritySocketClient extends BaseWebSocketClient {
     return this.sendRequestMessage(ClarityActions.PREVIEW_MODEL, payload);
   }
 
-  async createModel(model: any, options?: any): Promise<any> {
-    const payload = { model, options };
-    return this.sendRequestMessage(ClarityActions.CREATE_MODEL, payload);
-  }
-
   // callerScope: Portal's description of the caller, which Clarity2 hands
   // on to Archivist with the facts (#1102).
   async persistFacts(

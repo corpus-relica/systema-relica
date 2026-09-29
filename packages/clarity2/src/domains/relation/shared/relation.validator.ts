@@ -6,11 +6,7 @@
 import { Injectable } from "@nestjs/common";
 import { ValidationResult } from "./relation.types";
 
-import {
-  RelationModelSchema,
-  KindOfRelationSchema,
-  IndividualRelationSchema,
-} from "@relica/types";
+import { RelationModelSchema, KindOfRelationSchema } from "@relica/types";
 import { ZodError } from "zod";
 
 @Injectable()
@@ -39,25 +35,6 @@ export class RelationValidator {
    */
   validateKindOfRelation(model: unknown): ValidationResult {
     const result = KindOfRelationSchema.safeParse(model);
-
-    if (result.success) {
-      return {
-        valid: true,
-        errors: [],
-        warnings: [],
-        missingFields: [],
-        suggestions: this.generateSuggestions(),
-      };
-    }
-
-    return this.processZodResult(result.error);
-  }
-
-  /**
-   * Validate an individual relation
-   */
-  validateIndividualRelation(model: unknown): ValidationResult {
-    const result = IndividualRelationSchema.safeParse(model);
 
     if (result.success) {
       return {

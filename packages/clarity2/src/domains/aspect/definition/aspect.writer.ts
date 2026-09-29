@@ -4,7 +4,6 @@ import {
   Fact,
   ValidationResult,
   FactGenerationOptions,
-  ModelType,
 } from "../shared/aspect.types";
 import { KindOfAspect, IndividualAspect, PayloadOf } from "@relica/types";
 import {
@@ -48,8 +47,6 @@ export class AspectWriter implements FactGenerator {
 
   canHandle(modelType: string): boolean {
     return (
-      modelType === ModelType.ASPECT ||
-      modelType === ASPECT_MODEL_TYPES.ASPECT ||
       modelType === ASPECT_MODEL_TYPES.KIND_OF_ASPECT ||
       modelType === ASPECT_MODEL_TYPES.INDIVIDUAL_ASPECT
     );
@@ -57,8 +54,6 @@ export class AspectWriter implements FactGenerator {
 
   getSupportedTypes(): string[] {
     return [
-      ModelType.ASPECT,
-      ASPECT_MODEL_TYPES.ASPECT,
       ASPECT_MODEL_TYPES.KIND_OF_ASPECT,
       ASPECT_MODEL_TYPES.INDIVIDUAL_ASPECT,
     ];

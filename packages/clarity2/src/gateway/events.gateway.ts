@@ -124,11 +124,6 @@ export class EventsGateway
     return this.writeHandlers.handlePreviewModel(client, message);
   }
 
-  @SubscribeMessage(ClarityActions.CREATE_MODEL)
-  async createModel(client: Socket, message: any) {
-    return this.writeHandlers.handleCreateModel(client, message);
-  }
-
   @SubscribeMessage(ClarityActions.PERSIST_FACTS)
   async persistFacts(client: Socket, message: any) {
     return this.writeHandlers.handlePersistFacts(client, message);

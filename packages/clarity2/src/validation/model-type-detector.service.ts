@@ -32,8 +32,6 @@ export class ModelTypeDetectorService {
         ModelType.CLASSIFICATION,
         ModelType.DATE,
         ModelType.COLLECTION,
-        ModelType.ASPECT,
-        ModelType.ROLE,
       ];
       if (simpleTypes.includes(model.modelType as ModelType)) {
         this.logger.debug(`Detected simple model type: ${model.modelType}`);
@@ -90,14 +88,10 @@ export class ModelTypeDetectorService {
         "realizedRequiredRole1" in model ||
         "conceptualRequiredRole1" in model)
     ) {
-      // This is likely a relation definition form
-      if (model.uid && typeof model.uid === "number" && model.uid > 1) {
-        this.logger.debug("Detected individual relation from form structure");
-        return ModelType.INDIVIDUAL_RELATION;
-      } else {
-        this.logger.debug("Detected kind of relation from form structure");
-        return ModelType.KIND_OF_RELATION;
-      }
+      // A relation definition form; individual relations are not modelled
+      // as entities (#1107)
+      this.logger.debug("Detected kind of relation from form structure");
+      return ModelType.KIND_OF_RELATION;
     }
 
     // Check for occurrence form structure (Phase 4)
@@ -159,7 +153,6 @@ export class ModelTypeDetectorService {
         "kind-of-occurrence": ModelType.KIND_OF_OCCURRENCE,
         "individual-physical-object": ModelType.INDIVIDUAL_PHYSICAL_OBJECT,
         "individual-aspect": ModelType.INDIVIDUAL_ASPECT,
-        "individual-relation": ModelType.INDIVIDUAL_RELATION,
         "individual-occurrence": ModelType.INDIVIDUAL_OCCURRENCE,
         "individual-anything": ModelType.INDIVIDUAL_ANYTHING,
       };

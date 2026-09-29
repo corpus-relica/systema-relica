@@ -16,8 +16,6 @@ export const RELATION_RELATION_UIDS = {
 // Model type identifiers
 export const RELATION_MODEL_TYPES = {
   KIND_OF_RELATION: "kind-of-relation",
-  INDIVIDUAL_RELATION: "individual-relation",
-  RELATION: "relation",
 } as const;
 
 // Default values

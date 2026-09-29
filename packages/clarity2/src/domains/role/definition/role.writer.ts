@@ -4,7 +4,6 @@ import {
   Fact,
   ValidationResult,
   FactGenerationOptions,
-  ModelType,
 } from "../shared/role.types";
 import { KindOfRole } from "@relica/types";
 import {
@@ -36,19 +35,11 @@ export class RoleWriter implements FactGenerator {
   ) {}
 
   canHandle(modelType: string): boolean {
-    return (
-      modelType === ModelType.ROLE ||
-      modelType === ROLE_MODEL_TYPES.ROLE ||
-      modelType === ROLE_MODEL_TYPES.KIND_OF_ROLE
-    );
+    return modelType === ROLE_MODEL_TYPES.KIND_OF_ROLE;
   }
 
   getSupportedTypes(): string[] {
-    return [
-      ModelType.ROLE,
-      ROLE_MODEL_TYPES.ROLE,
-      ROLE_MODEL_TYPES.KIND_OF_ROLE,
-    ];
+    return [ROLE_MODEL_TYPES.KIND_OF_ROLE];
   }
 
   validateModel(model: unknown): ValidationResult {

@@ -16,8 +16,6 @@ export const ROLE_RELATION_UIDS = {
 // Model type identifiers
 export const ROLE_MODEL_TYPES = {
   KIND_OF_ROLE: "kind-of-role",
-  INDIVIDUAL_ROLE: "individual-role",
-  ROLE: "role",
 } as const;
 
 // Default values

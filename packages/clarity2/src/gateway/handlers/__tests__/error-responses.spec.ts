@@ -25,7 +25,6 @@ function writeHandlers(overrides: {
       overrides.persistFacts ?? (async () => ({ facts: [], factIds: [] })),
   };
   return new DefinitionWriteHandlers(
-    {} as any,
     modelValidator as any,
     orchestration as any,
   );

@@ -176,13 +176,16 @@ interface DomainStructure {
 
 ```typescript
 // Example orchestration flow
-FactOrchestrationService.createModel(model):
+FactOrchestrationService.previewModel(model, visibleCollections):
   1. Detect model type (physical-object, occurrence, etc.)
   2. Validate model structure
   3. Route to appropriate domain writer
   4. Handle temporal primitives if needed
-  5. Coordinate fact generation
-  6. Return unified result
+  5. Generate the facts (nothing is written)
+  6. Ask Archivist to check them (factCheck, #1105)
+
+FactOrchestrationService.persistFacts(facts, callerScope):
+  writes the previewed facts through Archivist
 ```
 
 ### Gateway Layer
@@ -191,8 +194,8 @@ FactOrchestrationService.createModel(model):
 
 ```typescript
 // Gateway handles WebSocket messages
-@SubscribeMessage(ClarityActions.CREATE_MODEL)
-handleCreateModel(client: Socket, data: CreateModelRequest):
+@SubscribeMessage(ClarityActions.PREVIEW_MODEL)
+handlePreviewModel(client: Socket, data: PreviewModelRequest):
   1. Validate against WebSocket contract
   2. Call orchestration service
   3. Format response per contract
@@ -243,22 +246,20 @@ class OccurrenceWriterService {
 All WebSocket operations defined in `@relica/websocket-contracts`:
 
 ```typescript
-// Model operations
-ClarityActions.CREATE_MODEL: 'model/create'
-ClarityActions.GET_MODEL: 'model/get'
-ClarityActions.UPDATE_MODEL: 'model/update'
-ClarityActions.DELETE_MODEL: 'model/delete'
-ClarityActions.VALIDATE_MODEL: 'model/validate'
-ClarityActions.PREVIEW_MODEL: 'model/preview'
+// Model reads
+ClarityActions.MODEL_GET: 'clarity/model-get'
+ClarityActions.MODEL_GET_BATCH: 'clarity/model-get-batch'
 
-// Batch operations
-ClarityActions.CREATE_MODEL_BATCH: 'model/create-batch'
-ClarityActions.GET_MODEL_BATCH: 'model/get-batch'
+// Modelling forms: preview, then persist exactly the previewed facts
+ClarityActions.PREVIEW_MODEL: 'modelling/preview'
+ClarityActions.PERSIST_FACTS: 'modelling/persist-facts'
 
-// Fact operations  
-FactActions.SUBMIT_FACT: 'facts/submit-fact'
-FactActions.SUBMIT_BATCH: 'facts/submit-batch'
+// Fact operations (Archivist)
+FactActions.SUBMIT_FACT: 'fact:submitFact'
+FactActions.SUBMIT_BATCH: 'fact:submitBatch'
 ```
+
+There is no create action: `modelling/create` was a stub that persisted nothing, and #1107 removed it.
 
 ### Preview fact check (#1105)
 
@@ -268,7 +269,7 @@ FactActions.SUBMIT_BATCH: 'facts/submit-batch'
 
 A Modelling form's model travels from Viewfinder's mapper to the Clarity2 writer with a shared shape: one strict zod schema per form in `@relica/types` `src/modelling/`, keyed by its `modelType` tag in `MODELLING_PAYLOAD_SCHEMAS` (`PayloadOf<K>`, `ModellingPayload`). Adopted so far: `kind-of-aspect`.
 
-- **Clarity2 refuses a mismatch.** `payloadShapeErrors` (`write.handlers.ts`) runs `checkModellingPayload` on preview and create, before `ModelValidator`. A model whose tag names a schema but doesn't match it (unknown, missing or mistyped field) gets a validation error naming each field. A tag without a schema is left alone. It's keyed on the tag, never on detection: Qualify Information's `qualitative-aspect` model is detected as `kind-of-aspect` and stays unchecked until it adopts a payload.
+- **Clarity2 refuses a mismatch.** `payloadShapeErrors` (`write.handlers.ts`) runs `checkModellingPayload` on preview, before `ModelValidator`. A model whose tag names a schema but doesn't match it (unknown, missing or mistyped field) gets a validation error naming each field. A tag without a schema is left alone. It's keyed on the tag, never on detection: Qualify Information's `qualitative-aspect` model is detected as `kind-of-aspect` and stays unchecked until it adopts a payload.
 - **Shape only.** Schemas check names and types. What a form must fill in belongs to the per-kind validators.
 - **Writers read adopted payloads as typed** (`AspectWriter.kindOfAspectFacts`); the tag alone routes them there, since the handler has already checked the shape.
 - **The collection travels as `meta.collection {uid, name}`.** `meta` holds what applies to every fact the form writes.

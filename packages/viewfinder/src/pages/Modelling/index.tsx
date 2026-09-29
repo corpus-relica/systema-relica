@@ -26,21 +26,14 @@ import KindOfRelationForm from "./kinds/KindOfRelationForm";
 import KindOfOccurrenceForm from "./kinds/KindOfOccurrenceForm";
 import IndividualPhysicalObjectForm from "./individuals/IndividualPhysicalObjectForm";
 import IndividualAspectForm from "./individuals/IndividualAspectForm";
-import IndividualRoleForm from "./individuals/IndividualRoleForm";
-import IndividualRelationForm from "./individuals/IndividualRelationForm";
 import IndividualOccurrenceForm from "./individuals/IndividualOccurrenceForm";
 
-// Legacy forms
+// Other forms
 import CreateTemporalEntity from "./CreateTemporalEntity";
 import CreateBinaryFact from "./CreateBinaryFact";
 import ClassifyIndividual from "./ClassifyIndividual";
 import QualifyInformation from "./QualifyInformation";
 import CreateDate from "./CreateDate";
-import CreateAspect from "./CreateAspect";
-import CreateRole from "./CreateRole";
-import PhysicalObject from "./definition";
-import CreateRelation from "./CreateRelation";
-import CreateOccurrence from "./CreateOccurrence";
 
 // Qualification management
 import QualifyAspect from "./QualifyAspect";
@@ -227,74 +220,9 @@ export default function BasicSelect() {
         />
       );
       break;
-    case "individual-role":
-      element = (
-        <IndividualRoleForm
-          handleOpen={handleOpen}
-          handleClose={handleClose}
-          collection={collection}
-        />
-      );
-      break;
-    case "individual-relation":
-      element = (
-        <IndividualRelationForm
-          handleOpen={handleOpen}
-          handleClose={handleClose}
-          collection={collection}
-        />
-      );
-      break;
     case "individual-occurrence":
       element = (
         <IndividualOccurrenceForm
-          handleOpen={handleOpen}
-          handleClose={handleClose}
-          collection={collection}
-        />
-      );
-      break;
-    
-    // Legacy forms
-    case "dmpo":
-      element = (
-        <PhysicalObject
-          handleOpen={handleOpen}
-          handleClose={handleClose}
-          collection={collection}
-        />
-      );
-      break;
-    case "create aspect":
-      element = (
-        <CreateAspect
-          handleOpen={handleOpen}
-          handleClose={handleClose}
-          collection={collection}
-        />
-      );
-      break;
-    case "create role":
-      element = (
-        <CreateRole
-          handleOpen={handleOpen}
-          handleClose={handleClose}
-          collection={collection}
-        />
-      );
-      break;
-    case "create relation":
-      element = (
-        <CreateRelation
-          handleOpen={handleOpen}
-          handleClose={handleClose}
-          collection={collection}
-        />
-      );
-      break;
-    case "create occurrence":
-      element = (
-        <CreateOccurrence
           handleOpen={handleOpen}
           handleClose={handleClose}
           collection={collection}
@@ -459,32 +387,8 @@ export default function BasicSelect() {
                   <MenuItem value={"individual-aspect"}>
                     Individual Aspect
                   </MenuItem>
-                  <MenuItem value={"individual-role"}>
-                    Individual Role (Rare)
-                  </MenuItem>
-                  <MenuItem value={"individual-relation"}>
-                    Individual Relation
-                  </MenuItem>
                   <MenuItem value={"individual-occurrence"}>
                     Individual Occurrence
-                  </MenuItem>
-                  
-                  <Divider />
-                  
-                  {/* Legacy Forms */}
-                  <MenuItem disabled style={{ opacity: 1 }}>
-                    <Typography variant="caption" color="text.secondary">
-                      — Legacy Forms —
-                    </Typography>
-                  </MenuItem>
-                  <MenuItem value={"dmpo"}>
-                    Definition Model - Physical Object
-                  </MenuItem>
-                  <MenuItem value={"create aspect"}>Create Aspect</MenuItem>
-                  <MenuItem value={"create role"}>Create Role</MenuItem>
-                  <MenuItem value={"create relation"}>Create Relation</MenuItem>
-                  <MenuItem value={"create occurrence"}>
-                    Create Occurrence
                   </MenuItem>
                   <Divider />
                   <MenuItem value={"classify individual"}>

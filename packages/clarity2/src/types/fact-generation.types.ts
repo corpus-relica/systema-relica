@@ -57,18 +57,6 @@ export interface ModelPreview {
   factCheck?: PreviewFactCheck;
 }
 
-export interface ModelCreationResult {
-  modelType: string;
-  factIds: number[];
-  modelId?: number;
-  collection?: string;
-}
-
-export interface CreateOptions {
-  skipValidation?: boolean;
-  collection?: string;
-}
-
 // Model Type Enums
 export enum ModelType {
   INFORMATION = "information",
@@ -80,7 +68,6 @@ export enum ModelType {
   KIND_OF_OCCURRENCE = "kind-of-occurrence",
   INDIVIDUAL_PHYSICAL_OBJECT = "individual-physical-object",
   INDIVIDUAL_ASPECT = "individual-aspect",
-  INDIVIDUAL_RELATION = "individual-relation",
   INDIVIDUAL_OCCURRENCE = "individual-occurrence",
   INDIVIDUAL_ANYTHING = "individual-anything",
   // Simple model types for Phase 3
@@ -88,8 +75,6 @@ export enum ModelType {
   CLASSIFICATION = "classification",
   DATE = "date",
   COLLECTION = "collection",
-  ASPECT = "aspect",
-  ROLE = "role",
 }
 
 export enum TemporalType {

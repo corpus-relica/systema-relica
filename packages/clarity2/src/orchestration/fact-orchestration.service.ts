@@ -19,8 +19,6 @@ import { OccurrenceIndividualWriter } from "../domains/occurrence/individual/occ
 
 import {
   ModelPreview,
-  ModelCreationResult,
-  CreateOptions,
   ModelType,
   FactGenerationOptions,
 } from "../types/fact-generation.types";
@@ -170,65 +168,6 @@ export class FactOrchestrationService {
     return {
       ...preview,
       factCheck: await this.archivistService.checkFacts(preview.facts),
-    };
-  }
-
-  /**
-   * Create model - validate and persist facts
-   * Refactored to use strategy pattern with generators
-   * @deprecated Use persistFacts() instead for direct fact persistence without regeneration
-   * This method regenerates facts unnecessarily - kept for backward compatibility
-   */
-  async createModel(
-    model: any,
-    options: CreateOptions = {},
-  ): Promise<ModelCreationResult> {
-    this.logger.debug("Creating model with persistence", { options });
-
-    // Detect model type
-    const modelType = this.typeDetector.detectModelType(model);
-
-    // Validate unless explicitly skipped
-    if (!options.skipValidation) {
-      const generator = this.findGenerator(modelType);
-
-      if (generator) {
-        // Use specialized validation
-        const validation = generator.validateModel(model, {
-          allowPartial: false,
-        });
-        if (!validation.valid) {
-          throw new Error(
-            `Model validation failed: ${validation.errors.join(", ")}`,
-          );
-        }
-      } else {
-        // Use general validation
-        const validation = this.validator.validateModel(model, {
-          allowPartial: false,
-        });
-        if (!validation.valid) {
-          throw new Error(
-            `Model validation failed: ${validation.errors.join(", ")}`,
-          );
-        }
-      }
-    }
-
-    // Route to appropriate fact generator
-    const result = await this.routeToFactGenerator(modelType, model, options);
-
-    this.logger.debug(`Model created successfully`, {
-      modelType,
-      factCount: result.factIds.length,
-      modelId: result.modelId,
-    });
-
-    return {
-      modelType: modelType,
-      factIds: result.factIds,
-      modelId: result.modelId,
-      collection: options.collection || result.collection,
     };
   }
 
@@ -430,36 +369,5 @@ export class FactOrchestrationService {
           },
         ];
     }
-  }
-
-  /**
-   * Route to appropriate fact generator (stub implementation)
-   * Future: Replace with actual fact generation logic
-   */
-  private async routeToFactGenerator(
-    modelType: ModelType,
-    model: any,
-    options: any,
-  ): Promise<{ factIds: number[]; modelId?: number; collection?: string }> {
-    this.logger.debug(`Routing to fact generator for model type: ${modelType}`);
-
-    // Return stub implementation for now
-    const stubFactIds = [
-      Math.floor(Math.random() * 1000000) + 500000,
-      Math.floor(Math.random() * 1000000) + 500000,
-    ];
-
-    const stubModelId = Math.floor(Math.random() * 1000000) + 100000;
-
-    this.logger.debug(`Generated stub facts for ${modelType}`, {
-      factIds: stubFactIds,
-      modelId: stubModelId,
-    });
-
-    return {
-      factIds: stubFactIds,
-      modelId: stubModelId,
-      collection: options.collection || "Generated Models",
-    };
   }
 }

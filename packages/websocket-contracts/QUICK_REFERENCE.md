@@ -90,7 +90,6 @@ import { ClarityActions } from '@relica/websocket-contracts';
 
 // Model operations
 ClarityActions.MODEL_GET            // 'model/get'
-ClarityActions.MODEL_CREATE         // 'model/create'
 ClarityActions.MODEL_UPDATE         // 'model/update'
 
 // Kind operations

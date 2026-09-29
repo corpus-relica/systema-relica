@@ -19,7 +19,6 @@ function handlers(previewModel: (...args: any[]) => Promise<any>) {
     modelValidator,
     orchestration,
     handlers: new DefinitionWriteHandlers(
-      {} as any,
       modelValidator as any,
       orchestration as any,
     ),

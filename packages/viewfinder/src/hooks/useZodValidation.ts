@@ -172,38 +172,3 @@ export function useZodValidation<T>({
     getFormikErrors,
   };
 }
-
-/**
- * Helper function to extract first error message from formatted errors
- */
-export function getFirstErrorMessage<T>(
-  errors: z.ZodFormattedError<T> | null,
-  fieldPath?: string
-): string | undefined {
-  if (!errors) return undefined;
-
-  if (fieldPath) {
-    // Navigate to specific field error
-    const pathParts = fieldPath.split('.');
-    let current: any = errors;
-    
-    for (const part of pathParts) {
-      if (current[part]) {
-        current = current[part];
-      } else {
-        return undefined;
-      }
-    }
-    
-    if (current._errors && current._errors.length > 0) {
-      return current._errors[0];
-    }
-  } else {
-    // Return first root error
-    if (errors._errors && errors._errors.length > 0) {
-      return errors._errors[0];
-    }
-  }
-
-  return undefined;
-}

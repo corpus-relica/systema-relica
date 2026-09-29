@@ -1,7 +1,6 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { Socket } from "socket.io";
 import { checkModellingPayload } from "@relica/types";
-import { FactWriter } from "../../../orchestration/definition/writers/fact.writer";
 import { ModelValidator } from "../../../orchestration/definition/validation/model.validator";
 import { FactOrchestrationService } from "../../../orchestration/fact-orchestration.service";
 
@@ -51,7 +50,6 @@ export class DefinitionWriteHandlers {
   private readonly logger = new Logger(DefinitionWriteHandlers.name);
 
   constructor(
-    private readonly factWriter: FactWriter,
     private readonly modelValidator: ModelValidator,
     private readonly factOrchestrationService: FactOrchestrationService,
   ) {}
@@ -109,65 +107,6 @@ export class DefinitionWriteHandlers {
     } catch (error) {
       this.logger.error(
         `Error in handlePreviewModel: ${error.message}`,
-        error.stack,
-      );
-      return this.createErrorResponse(message.id, error);
-    }
-  }
-
-  /**
-   * Handle CREATE_MODEL request
-   * Validates and persists a model
-   */
-  async handleCreateModel(client: Socket, message: any) {
-    try {
-      // Log deprecation warning
-      this.logger.warn(
-        "CREATE_MODEL action is deprecated. Use PERSIST_FACTS instead for direct fact persistence without regeneration.",
-      );
-
-      const model = message?.payload?.model || message?.model;
-      if (!model) {
-        throw new Error("Model is required for CREATE_MODEL");
-      }
-
-      const shapeErrors = payloadShapeErrors(model);
-      if (shapeErrors) {
-        return this.createValidationErrorResponse(message.id, shapeErrors);
-      }
-
-      // Validate the model
-      const validationResult = await this.modelValidator.validateModel(model);
-      if (!validationResult.valid) {
-        return this.createValidationErrorResponse(
-          message.id,
-          validationResult.errors,
-        );
-      }
-
-      // Create the model using orchestration service
-      const result = await this.factOrchestrationService.createModel(model);
-
-      // Emit success event to all connected clients
-      if (result.modelId) {
-        client.broadcast.emit("model:created", {
-          uid: result.modelId,
-          modelType: result.modelType,
-          factIds: result.factIds,
-          collection: result.collection,
-        });
-      }
-
-      return this.createSuccessResponse(message.id, {
-        uid: result.modelId,
-        modelType: result.modelType,
-        factIds: result.factIds,
-        collection: result.collection,
-        validation: validationResult,
-      });
-    } catch (error) {
-      this.logger.error(
-        `Error in handleCreateModel: ${error.message}`,
         error.stack,
       );
       return this.createErrorResponse(message.id, error);

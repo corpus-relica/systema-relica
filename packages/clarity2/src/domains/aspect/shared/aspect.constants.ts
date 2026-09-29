@@ -18,7 +18,6 @@ export const ASPECT_RELATION_UIDS = {
 export const ASPECT_MODEL_TYPES = {
   KIND_OF_ASPECT: "kind-of-aspect",
   INDIVIDUAL_ASPECT: "individual-aspect",
-  ASPECT: "aspect",
 } as const;
 
 // Default values
