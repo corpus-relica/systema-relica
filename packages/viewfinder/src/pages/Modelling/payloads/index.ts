@@ -11,6 +11,11 @@ import {
   kindOfPhysicalObjectInitialValues,
   kindOfPhysicalObjectPayload,
 } from "./kindOfPhysicalObject";
+import type { KindOfRelationFormValues } from "./kindOfRelation";
+import {
+  kindOfRelationInitialValues,
+  kindOfRelationPayload,
+} from "./kindOfRelation";
 import type { KindOfRoleFormValues } from "./kindOfRole";
 import { kindOfRoleInitialValues, kindOfRolePayload } from "./kindOfRole";
 
@@ -26,6 +31,7 @@ import { kindOfRoleInitialValues, kindOfRolePayload } from "./kindOfRole";
 export interface FormValuesByModelType {
   "kind-of-aspect": KindOfAspectFormValues;
   "kind-of-physical-object": KindOfPhysicalObjectFormValues;
+  "kind-of-relation": KindOfRelationFormValues;
   "kind-of-role": KindOfRoleFormValues;
 }
 
@@ -62,6 +68,16 @@ export const FORM_PAYLOADS: { [K in ModellingModelType]: FormPayload<K> } = {
         "display only: Clarity2 names entities from the DB (#1103)",
       defining_roles_names:
         "display only: Clarity2 names entities from the DB (#1103)",
+    },
+  },
+  "kind-of-relation": {
+    initialValues: kindOfRelationInitialValues,
+    toPayload: kindOfRelationPayload,
+    notSent: {
+      supertypeNames:
+        "display only: Clarity2 names entities from the DB (#1103)",
+      role1Name: "display only: Clarity2 names entities from the DB (#1103)",
+      role2Name: "display only: Clarity2 names entities from the DB (#1103)",
     },
   },
   "kind-of-role": {

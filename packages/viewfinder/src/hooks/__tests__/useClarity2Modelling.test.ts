@@ -9,6 +9,7 @@ import {
   rejectionsOf,
   submitGate,
   validationNote,
+  validationWarningNote,
   detailsOf,
 } from "../modellingPreview";
 import { kindOfAspectInitialValues } from "../../pages/Modelling/payloads/kindOfAspect";
@@ -190,6 +191,32 @@ describe("the note on Clarity2's check (#1110)", () => {
       severity: "error",
       text: "Before submitting:\n• Pick a supertype.\n• The kind needs a name.",
     });
+  });
+});
+
+describe("the note on what Clarity2 only suggests (#1113)", () => {
+  it("lists the warnings, whether or not the model passes", () => {
+    expect(validationWarningNote(undefined)).toBeNull();
+    expect(
+      validationWarningNote({ valid: true, errors: [], warnings: [] })
+    ).toBeNull();
+    expect(
+      validationWarningNote({
+        valid: true,
+        errors: [],
+        warnings: ['No "Reads as" phrase.'],
+      })
+    ).toEqual({
+      severity: "warning",
+      text: 'Not required, but:\n• No "Reads as" phrase.',
+    });
+    expect(
+      validationWarningNote({
+        valid: false,
+        errors: ["Pick a supertype."],
+        warnings: ["No inverse."],
+      })?.text
+    ).toBe("Not required, but:\n• No inverse.");
   });
 });
 

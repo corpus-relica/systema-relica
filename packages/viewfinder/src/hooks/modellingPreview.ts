@@ -163,6 +163,21 @@ export function validationNote(
 }
 
 /**
+ * What Clarity2 suggests without refusing (#1113), one line each, e.g. a
+ * relation with no reading phrase. It never holds Submit back.
+ */
+export function validationWarningNote(
+  validation?: ModelValidationSummary
+): { severity: "warning"; text: string } | null {
+  const warnings = validation?.warnings ?? [];
+  if (!warnings.length) return null;
+  return {
+    severity: "warning",
+    text: ["Not required, but:", ...warnings.map((w) => `• ${w}`)].join("\n"),
+  };
+}
+
+/**
  * A fact's fields beyond its triple, in the order the details list them.
  * Only the ones a row fills in are shown (#1110).
  */

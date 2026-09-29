@@ -485,64 +485,6 @@ const legacyFormToModel = (values: any, type: string) => {
         meta: { collection: values.collection?.uid || values.collection },
       };
 
-    case "kind-of-relation":
-      // Map to KindOfRelation schema structure with new fields
-      return {
-        modelType: type,
-        uid: values.uid,
-        name: values.name,
-        nature: "kind" as const,
-        category: "relation" as const,
-        definitions: values.definitions || [],
-        supertypes: values.supertypes || [],
-        supertypeNames: values.supertypeNames || [],
-        required_role1: values.required_role1 || null,
-        required_role1_name: values.required_role1_name || null,
-        required_role2: values.required_role2 || null,
-        required_role2_name: values.required_role2_name || null,
-        alt_names: {
-          synonyms: values.synonyms || [],
-          abbrevs: values.abbreviations || [],
-          codes: values.codes || [],
-          inverses: values.inverses || [],
-        },
-
-        meta: {
-          collection: values.collection,
-        },
-
-        // Legacy fields for backward compatibility if needed
-        isRealized: values.isRealized || false,
-        realizedRequiredRole1: values.realizedRequiredRole1,
-        realizedRequiredRole1Name: values.realizedRequiredRole1Name,
-        realizedRequiredRole1Definition: values.realizedRequiredRole1Definition,
-        realizedRequiredRole1Supertype: values.realizedRequiredRole1Supertype,
-        realizedRequiredRole1RolePlayer: values.realizedRequiredRole1RolePlayer,
-        realizedRequiredRole2: values.realizedRequiredRole2,
-        realizedRequiredRole2Name: values.realizedRequiredRole2Name,
-        realizedRequiredRole2Definition: values.realizedRequiredRole2Definition,
-        realizedRequiredRole2Supertype: values.realizedRequiredRole2Supertype,
-        realizedRequiredRole2RolePlayer: values.realizedRequiredRole2RolePlayer,
-        conceptualRequiredRole1: values.conceptualRequiredRole1,
-        conceptualRequiredRole1Name: values.conceptualRequiredRole1Name,
-        conceptualRequiredRole1Definition:
-          values.conceptualRequiredRole1Definition,
-        conceptualRequiredRole1Supertype:
-          values.conceptualRequiredRole1Supertype,
-        conceptualRequiredRole1RolePlayer:
-          values.conceptualRequiredRole1RolePlayer,
-        conceptualRequiredRole2: values.conceptualRequiredRole2,
-        conceptualRequiredRole2Name: values.conceptualRequiredRole2Name,
-        conceptualRequiredRole2Definition:
-          values.conceptualRequiredRole2Definition,
-        conceptualRequiredRole2Supertype:
-          values.conceptualRequiredRole2Supertype,
-        conceptualRequiredRole2RolePlayer:
-          values.conceptualRequiredRole2RolePlayer,
-        conceptualRelation: values.conceptualRelation,
-        collection: values.collection,
-      };
-
     default:
       // Fallback for unknown types - pass through as-is
       return {

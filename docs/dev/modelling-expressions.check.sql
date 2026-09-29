@@ -29,6 +29,7 @@ expected_relation(uid, name, supertypes, role1, role2, phrase) AS (VALUES
   (1983, 'code for a term for an object', '1980', '910124 code@1983', '4552 something denoted by a base term@1980', NULL),
   (1986, 'inverse for a term for an object', '1980', '5615 something denoted by an inverse term@1986', '4552 something denoted by a base term@1980', NULL),
   (2069, 'conceptual possession of an aspect by an individual thing', '4698', '4705 conceptual possessor@2069', '4620 conceptually possessed@2069', NULL),
+  (2850, 'relation', '2852', '4729 relator@2850', '4824 related@2850', NULL),
   (4648, 'conceptual involvement in an occurrence', '4900', '4766 conceptual involving occurrence@4648', '4765 conceptually involved in an occurrence@4648', 'can involve a'),
   (4671, 'cause of begin of state', '1922', '3941 cause@1922', '3940 caused@1922', NULL),
   (4672, 'cause of end of state', '1922', '3941 cause@1922', '3940 caused@1922', NULL),
@@ -73,7 +74,9 @@ expected_kind(uid, name, supertypes) AS (VALUES
   (790229, 'aspect', '730067'),
   (730044, 'physical object', '1394'),
   (193671, 'occurrence', '790123'),
-  (4289, 'intrinsic aspect', '4821')
+  (4289, 'intrinsic aspect', '4821'),
+  (4729, 'relator', '160170'),
+  (4824, 'related', '160170')
 ),
 chain(rel, anc, lvl, path) AS (
   SELECT uid::bigint, uid::bigint, 0, ARRAY[uid::bigint] FROM expected_relation

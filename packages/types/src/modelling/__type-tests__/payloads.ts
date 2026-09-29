@@ -221,3 +221,51 @@ export const roleInverses: PayloadOf<"kind-of-role"> = {
     inverses: [],
   },
 };
+
+// Kind of Relation (#1113):
+const korel: PayloadOf<"kind-of-relation"> = {
+  modelType: "kind-of-relation",
+  uid: 1,
+  name: "involvement as inspector",
+  nature: "kind",
+  category: "relation",
+  definitions: [
+    "that indicates that the performer checks the result against a specification",
+  ],
+  supertypes: [4761],
+  role1: 0,
+  role2: 640043,
+  phrases: { forward: ["has as inspector"], inverse: ["is inspector in"] },
+  meta: { collection: { uid: 1000000000, name: "Marc's Facts" } },
+};
+
+// One role per side (#1113 D2):
+export const relationRoles: PayloadOf<"kind-of-relation"> = {
+  ...korel,
+  // @ts-expect-error `role2` is one UID
+  role2: [640043],
+};
+
+// A relation's alternative names are its phrases (#1113 D6):
+export const relationAltNames: PayloadOf<"kind-of-relation"> = {
+  ...korel,
+  // @ts-expect-error a synonym is a forward phrase
+  alt_names: { synonyms: [], abbrevs: [], codes: [] },
+};
+
+// The legacy form's role fields are gone:
+export const relationLegacyRoles: PayloadOf<"kind-of-relation"> = {
+  ...korel,
+  // @ts-expect-error `role1`, not `required_role1`
+  required_role1: 5529,
+};
+
+// Phrases name their direction:
+export const relationPhraseSides: PayloadOf<"kind-of-relation"> = {
+  ...korel,
+  phrases: {
+    forward: [],
+    // @ts-expect-error `inverse`, not `backward`
+    backward: ["is inspector in"],
+  },
+};

@@ -448,7 +448,7 @@ describe("physical object writer: Kind of Physical Object payload", () => {
     ]);
   });
 
-  it("writes alternative names to meta.collection", async () => {
+  it("writes alternative names to meta.collection, with no definition (#1113)", async () => {
     const { writer } = setup();
     const facts = await writer.generateFacts(
       {
@@ -467,6 +467,7 @@ describe("physical object writer: Kind of Physical Object payload", () => {
       lh_object_uid: 1,
       lh_object_name: "crimson car",
       rh_object_uid: 1,
+      partial_definition: "",
       collection_uid: COLLECTION.uid,
       collection_name: COLLECTION.name,
     });

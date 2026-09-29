@@ -64,6 +64,18 @@ const FILLED: { [K in ModellingModelType]: object } = {
     codes: [],
     inverses: [],
   },
+  "kind-of-relation": {
+    name: "involvement as inspector",
+    supertypes: [4761, 5687],
+    supertypeNames: ["involvement as performer", "involvement as mechanism"],
+    definitions: ["that checks the result", "that uses an instrument"],
+    role1: 0,
+    role1Name: "",
+    role2: 640043,
+    role2Name: "inspector",
+    forwardPhrases: ["has as inspector", "inspection involvement"],
+    inversePhrases: ["is inspector in"],
+  },
   "kind-of-role": {
     name: "welding inspector",
     supertypes: [990202, 990128],
@@ -211,6 +223,46 @@ describe("Kind of Role payload (#1112)", () => {
     expect(payload).not.toHaveProperty("possible_role_players");
     expect(payload).not.toHaveProperty("playerName");
     expect(payload).not.toHaveProperty("requiringRelationNames");
+  });
+});
+
+describe("Kind of Relation payload (#1113)", () => {
+  const { initialValues, toPayload } = FORM_PAYLOADS["kind-of-relation"];
+  const values = {
+    ...initialValues(COLLECTION),
+    ...FILLED["kind-of-relation"],
+  };
+
+  it("starts under relation, keeping both inherited roles and with no phrases", () => {
+    const payload = toPayload(initialValues(COLLECTION));
+
+    expect(payload.supertypes).toEqual([2850]);
+    expect(payload.role1).toBe(0);
+    expect(payload.role2).toBe(0);
+    expect(payload.phrases).toEqual({ forward: [], inverse: [] });
+  });
+
+  it("sends each supertype with its own definition, the roles and the phrases", () => {
+    const payload = toPayload(values as any);
+
+    expect(payload.supertypes).toEqual([4761, 5687]);
+    expect(payload.definitions).toEqual([
+      "that checks the result",
+      "that uses an instrument",
+    ]);
+    expect([payload.role1, payload.role2]).toEqual([0, 640043]);
+    expect(payload.phrases).toEqual({
+      forward: ["has as inspector", "inspection involvement"],
+      inverse: ["is inspector in"],
+    });
+  });
+
+  it("sends no alternative names beyond the phrases, and no display names", () => {
+    const payload = toPayload(values as any) as Record<string, any>;
+
+    expect(payload).not.toHaveProperty("alt_names");
+    expect(payload).not.toHaveProperty("required_role1");
+    expect(payload).not.toHaveProperty("role2Name");
   });
 });
 

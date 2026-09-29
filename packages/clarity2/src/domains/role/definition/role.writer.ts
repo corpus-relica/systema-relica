@@ -195,7 +195,6 @@ export class RoleWriter implements FactGenerator {
         if (!alias) continue;
         facts.push(
           fact({ uid: role.uid, name: alias }, rel, role, {
-            partial_definition: `'${alias}' ${rel.phrase} '${role.name}'`,
             approval_status: ROLE_DEFAULTS.APPROVAL_STATUS,
           }),
         );

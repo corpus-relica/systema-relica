@@ -162,8 +162,8 @@ interface DomainStructure {
 - **Writer**: `RoleWriter` writes Define Kind of Role's `kind-of-role` payload only (#1112): 1146 per supertype, the player (5343), the possessor for a role of an aspect (5738), requiring relations (4731/4733), alternative names. An untagged role model is refused
 
 #### Relation Domain
-- **Purpose**: Binary and n-ary relationships
-- **Operations**: Relation creation, validation, traversal
+- **Purpose**: Kinds of relation: their roles and how their facts read
+- **Writer**: `RelationWriter` writes Define Kind of Relation's `kind-of-relation` payload only (#1113): 1146 per supertype, the roles it narrows (4731/4733), its reading phrases (1981 forward, 1986 inverse), which are its only alternative names. An untagged relation model is refused
 
 #### Occurrence Domain
 - **Purpose**: Events, activities, and happenings
@@ -267,14 +267,15 @@ There is no create action: `modelling/create` was a stub that persisted nothing,
 
 ### Form payloads (#1106)
 
-A Modelling form's model travels from Viewfinder's mapper to the Clarity2 writer with a shared shape: one strict zod schema per form in `@relica/types` `src/modelling/`, keyed by its `modelType` tag in `MODELLING_PAYLOAD_SCHEMAS` (`PayloadOf<K>`, `ModellingPayload`). Adopted so far: `kind-of-aspect`, `kind-of-physical-object` (#1110).
+A Modelling form's model travels from Viewfinder's mapper to the Clarity2 writer with a shared shape: one strict zod schema per form in `@relica/types` `src/modelling/`, keyed by its `modelType` tag in `MODELLING_PAYLOAD_SCHEMAS` (`PayloadOf<K>`, `ModellingPayload`). Adopted so far: `kind-of-aspect`, `kind-of-physical-object` (#1110), `kind-of-role` (#1112), `kind-of-relation` (#1113).
 
 - **Clarity2 refuses a mismatch.** `payloadShapeErrors` (`write.handlers.ts`) runs `checkModellingPayload` on preview, before `ModelValidator`. A model whose tag names a schema but doesn't match it (unknown, missing or mistyped field) gets a validation error naming each field. A tag without a schema is left alone. It's keyed on the tag, never on detection: Qualify Information's `qualitative-aspect` model is detected as `kind-of-aspect` and stays unchecked until it adopts a payload.
 - **Shape only.** Schemas check names and types. What a form must fill in belongs to the form's content checks (next point).
 - **Content checks reach the form (#1110).** The preview carries Clarity2's verdict in `preview.validation`. For a form in Viewfinder's `FORM_PAYLOADS`, the form lists the errors and Submit stays shut until they're fixed; other forms' verdicts are ignored, because their validators predate the payloads.
   - A writer whose checks need Archivist (a pick's category, say) implements `checkModel(model, { visibleCollections })`, which the preview calls instead of `validateModel`.
-  - Keep the rules a pure function in the domain validator (`PhysicalObjectValidator.checkKindOfPhysicalObject`, `AspectValidator.checkKindOfAspect`, `RoleValidator.checkKindOfRole`), fed by one scoped `ArchivistService.getEntitiesMetadata` call and the names from `NameReader.resolveNames`.
-  - Never let the old quintessential validator answer for a payload: it rejects every payload, because `meta.collection` is an object. Adopting a payload means giving the writer `checkModel` for it (Kind of Aspect's since #1111, Kind of Role's since #1112).
+  - Keep the rules a pure function in the domain validator (`PhysicalObjectValidator.checkKindOfPhysicalObject`, `AspectValidator.checkKindOfAspect`, `RoleValidator.checkKindOfRole`, `RelationValidator.checkKindOfRelation`), fed by one scoped `ArchivistService.getEntitiesMetadata` call and the names from `NameReader.resolveNames`. Kind of Relation's also gets the roles each supertype passes down (`getRequiredRoleKinds`) and each picked role's ancestors (`getAncestors`).
+  - `warnings` are shown on the form but never hold Submit back; only `errors` do (#1113).
+  - Never let the old quintessential validator answer for a payload: it rejects every payload, because `meta.collection` is an object. Adopting a payload means giving the writer `checkModel` for it (Kind of Aspect's since #1111, Kind of Role's since #1112, Kind of Relation's since #1113).
 - **Writers read adopted payloads as typed** (`AspectWriter.kindOfAspectFacts`); the tag alone routes them there, since the handler has already checked the shape.
 - **The kind writers share `domains/kind-definition.ts`**: the library's definition split (`definitionOf`: partial = the "that …" clause, full = "is a/an <supertype> " + it), `article`, and the temp-UID budget (`MAX_TEMP_UID`).
 - **The collection travels as `meta.collection {uid, name}`.** `meta` holds what applies to every fact the form writes.

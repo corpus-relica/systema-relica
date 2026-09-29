@@ -85,7 +85,7 @@ describe("aspect writer: Kind of Aspect payload (#1111)", () => {
         lh: [1, "degree of ripeness"],
         rel: [1981, "is a synonym of"],
         rh: [1, "ripeness"],
-        partial: "'degree of ripeness' is a synonym of 'ripeness'",
+        partial: "",
         full: undefined,
       },
       {

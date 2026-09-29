@@ -39,6 +39,16 @@ export const NonRelationAltNamesSchema = ModellingAltNamesSchema.omit({
 });
 
 /**
+ * How a fact with a relation reads (#1113): forward phrases (1981, "has as
+ * inspector") and inverse phrases (1986, "is inspector in"). They are a
+ * relation's alternative names.
+ */
+export const RelationPhrasesSchema = z.strictObject({
+  forward: z.array(z.string()),
+  inverse: z.array(z.string()),
+});
+
+/**
  * A value a form adds to an aspect kind (`value > 1726 > aspect kind`): its
  * name and its definition clause ("that …"), empty for none.
  */
@@ -60,5 +70,6 @@ export type CollectionRef = z.infer<typeof CollectionRefSchema>;
 export type ModellingMeta = z.infer<typeof ModellingMetaSchema>;
 export type ModellingAltNames = z.infer<typeof ModellingAltNamesSchema>;
 export type NonRelationAltNames = z.infer<typeof NonRelationAltNamesSchema>;
+export type RelationPhrases = z.infer<typeof RelationPhrasesSchema>;
 export type NewValue = z.infer<typeof NewValueSchema>;
 export type Cardinality = z.infer<typeof CardinalitySchema>;

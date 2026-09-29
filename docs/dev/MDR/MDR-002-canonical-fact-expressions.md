@@ -106,6 +106,13 @@ The table's "Kind-level relations" section has the triples.
 16. **A role of an aspect of something is made on this form:** `NEW > 1146 > 4289 intrinsic aspect`, `aspect kind > 5343 > NEW`, `possessor > 5738 > NEW`. It is the shape of 10 without a value. Why: "pipe diameter" is a possessed aspect, a role (Part 7 §8), and the library's "line width" has this shape.
 17. **Requiring relations stay on the form:** `relation > 4731/4733 > NEW`. Why: the facts are right. They are risky only because Archivist uses one role per side and reads role rules from every collection; #1150 fixes that.
 
+## Addendum: a kind of relation (#1113, 2026-09-29)
+
+18. **A relation's reading phrases belong to its definition:** `'phrase' > 1981 > NEW` (forward, read from the role-1 player to the role-2 player) and `'phrase' > 1986 > NEW` (inverse), stored as alternative names are. Define Kind of Relation asks for them in their own fields; they're optional, with a warning when missing. Why: a fact is read with its relation's phrase (`rel_type_name`), and the Gellish texts insist on both (Part 7 §15); 764 of the library's 1,522 relations have both.
+19. **A new relation declares a role only to narrow the one it inherits:** `NEW > 4731/4733 > role`, where the role is a subtype of the role each supertype passes down on that side. Declaring the inherited role itself is refused. Why: a relation inherits both roles from its supertype (Part 7 §15), and the library narrows in 691 of its 833 cases; the epic's "a relation declares both roles" is stricter than Gellish and is dropped. Picking the role only; creating one on the form is #1152.
+20. **Name facts carry no definition.** The 1981/1982/1983/1986 facts every kind form writes leave both definition columns empty. Why: the generated sentence ("'x' is a synonym of 'y'") only restated the fact, and the library leaves those columns empty (1,951 of its 1,965 relation phrases). This reverses #1111's decision to keep it; Kind of Occurrence follows in #1114.
+21. **A relation's alternative names are its phrases.** Define Kind of Relation has no synonyms, abbreviations or codes of its own. Why: a synonym of a relation is a forward phrase, the same 1981 fact (the library has noun ones too, like "conceptual association", which go in the same place), and abbreviations and codes don't apply to relations (the library has 3 and 1).
+
 ## Related
 
 - [modelling-expressions.md](../modelling-expressions.md): the reference table

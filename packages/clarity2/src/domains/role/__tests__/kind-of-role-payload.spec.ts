@@ -119,7 +119,7 @@ describe("role writer: Kind of Role payload (#1112)", () => {
         lh: [1, "weld inspector"],
         rel: [1981, "is a synonym of"],
         rh: [1, "welding inspector"],
-        partial: "'weld inspector' is a synonym of 'welding inspector'",
+        partial: "",
         full: undefined,
       },
     ]);

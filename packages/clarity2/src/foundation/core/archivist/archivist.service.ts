@@ -173,6 +173,27 @@ export class ArchivistService {
   }
 
   /**
+   * A kind's ancestors on the taxonomy spine (the cached lineage), as far as
+   * the caller's collections show their specialization facts; the kind itself
+   * is left out (#1113). Errors propagate.
+   */
+  async getAncestors(
+    uid: number,
+    visibleCollections: number[],
+  ): Promise<number[]> {
+    const result = await this.archivistClient.getSpecializationHierarchy(
+      uid,
+      visibleCollections,
+    );
+    const hierarchy = result?.data ?? result;
+    return [
+      ...new Set<number>(
+        (hierarchy?.concepts ?? []).map((c: { uid: unknown }) => Number(c.uid)),
+      ),
+    ].filter((ancestor) => ancestor !== uid);
+  }
+
+  /**
    * The names of an aspect kind's values (its 1726 qualifications) in the
    * caller's collections. Errors propagate (#1110).
    */
@@ -577,6 +598,19 @@ export class ArchivistService {
   async getRequiredRoles(
     uid: number,
   ): Promise<{ role1: number | null; role2: number | null }> {
+    const { role1, role2 } = await this.getRequiredRoleKinds(uid);
+    return { role1: role1?.uid ?? null, role2: role2?.uid ?? null };
+  }
+
+  /**
+   * The same, with each role's name: the roles a relation kind requires, or
+   * passes down to a new subtype of it (#1113). Unscoped, as the required
+   * roles are (see the Portal route).
+   */
+  async getRequiredRoleKinds(uid: number): Promise<{
+    role1: { uid: number; name: string } | null;
+    role2: { uid: number; name: string } | null;
+  }> {
     this.logger.debug(`Getting required roles for relation UID: ${uid}`);
 
     try {
@@ -584,10 +618,9 @@ export class ArchivistService {
       // sendRequestMessage may resolve the raw handler payload or a { data }
       // envelope — tolerate both.
       const data = response?.data ?? response;
-      return {
-        role1: data?.role1?.uid ?? null,
-        role2: data?.role2?.uid ?? null,
-      };
+      const role = (r?: { uid?: unknown; name?: unknown } | null) =>
+        r?.uid ? { uid: Number(r.uid), name: String(r.name ?? "") } : null;
+      return { role1: role(data?.role1), role2: role(data?.role2) };
     } catch (error) {
       this.logger.error(`Failed to get required roles for UID: ${uid}`, error);
       return { role1: null, role2: null };
