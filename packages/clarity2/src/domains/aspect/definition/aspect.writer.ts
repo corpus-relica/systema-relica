@@ -60,6 +60,13 @@ export class AspectWriter implements FactGenerator {
   }
 
   validateModel(model: unknown): ValidationResult {
+    // The quintessential schema rejects the payload (its `meta.collection`
+    // is an object), and a form with a shared payload now keeps Submit shut
+    // on this verdict (#1110). The payload's shape was checked before any
+    // writer runs; its content checks are #1111's.
+    if (isKindOfAspectPayload(model)) {
+      return { valid: true, errors: [], warnings: [] };
+    }
     return this.validator.validateModel(model);
   }
 

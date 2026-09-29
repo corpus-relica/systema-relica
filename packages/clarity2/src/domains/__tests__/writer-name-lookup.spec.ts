@@ -43,12 +43,21 @@ describe("physical-object writer", () => {
       new NameReader(archivist as any),
       archivist as any,
     );
+  // The Kind of Physical Object payload (#1110).
   const sportsCar = {
-    nature: "kind",
+    modelType: "kind-of-physical-object",
     uid: 1,
     name: "sports car",
+    nature: "kind",
+    category: "physical-object",
     supertypes: [40018],
-    definitions: ["a car built for speed"],
+    definitions: ["that is built for speed"],
+    defining_aspects: [],
+    defining_components: [],
+    intended_functions: [],
+    defining_roles: [],
+    alt_names: { synonyms: [], abbrevs: [], codes: [], inverses: [] },
+    meta: { collection: { uid: 1000006985, name: "benson's Facts" } },
   } as any;
 
   it("names a UID-only supertype from the caller's collections", async () => {

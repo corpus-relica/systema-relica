@@ -16,23 +16,24 @@ const DefinitionField = (props: any) => {
     values: any,
     setFieldValue: (field: string, value: any) => void
   ) => {
-    const name = _.get(values, termName);
+    const term = _.get(values, termName);
     const st = _.get(values, supertype);
 
-    if (name && st?.lh_object_uid) {
+    if (term && st?.lh_object_uid) {
       try {
         const completion = await conjureDefinitionViaWebSocket(
           st.lh_object_uid,
-          name
+          term
         );
-        setFieldValue(name, completion);
+        // The definition field, not a field named after the term (#1110).
+        if (completion) setFieldValue(name, completion);
       } catch (error) {
         console.error("Failed to generate definition:", error);
         // Could show a toast notification here
       }
     } else {
       console.warn("Missing required fields for definition generation:", {
-        name,
+        term,
         supertypeUID: st?.lh_object_uid,
       });
     }

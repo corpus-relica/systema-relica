@@ -86,18 +86,21 @@ export const conjureDefinition = async (
   return response.data;
 };
 
+/**
+ * NOUS's suggested definition for a new kind under `supertypeUID`: the
+ * discriminator clause ("that …", #1110), or "" when it has none.
+ */
 export const conjureDefinitionViaWebSocket = async (
   supertypeUID: number,
   newKindName: string
-) => {
+): Promise<string> => {
   try {
     const result = await portalWs.sendRequest(NOUSActions.CONJURE_DEFINITION, {
       supertypeUID,
       newKindName,
     });
 
-    // Return just the definition string for compatibility with existing code
-    return result.definition || result;
+    return typeof result?.definition === "string" ? result.definition : "";
   } catch (error) {
     console.error("Failed to conjure definition via WebSocket:", error);
     throw error;

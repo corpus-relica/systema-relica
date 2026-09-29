@@ -6,6 +6,7 @@ Generates semantic definitions for new concepts based on supertype hierarchy
 """
 
 import os
+import re
 import logging
 from typing import Dict, Any, List, Optional
 import openai
@@ -14,6 +15,48 @@ from ..tools import ToolContext, build_registry
 from ..transport import PortalRestClient
 
 logger = logging.getLogger(__name__)
+
+# How a stored discriminator clause may begin (library partial definitions).
+_CLAUSE_STARTS = ("that ", "of which ", "intended ")
+
+
+def to_clause(text: str) -> str:
+    """
+    The discriminator clause of a generated definition, as the Modelling forms
+    store it in partial_definition (#1110): "that is intended for ...",
+    "of which its colour is red". The form writes the full definition itself
+    ("is a <supertype> " + the clause).
+
+    The model tends to echo its whole prompt line ("red car : is a
+    specialization of : vehicle :: is a vehicle that is painted red"), and
+    sometimes names a different supertype there, so everything up to the
+    clause is dropped.
+    """
+    clause = text.strip().strip('"').strip()
+    if "::" in clause:
+        clause = clause.split("::")[-1].strip()
+    lowered = clause.lower()
+    if re.match(r"^(is\s+an?|an?)\s", lowered):
+        for marker in (" that ", " of which ", " which ", " intended "):
+            i = lowered.find(marker)
+            if i != -1:
+                clause = clause[i + 1 :]
+                break
+    if clause.lower().startswith("which "):
+        clause = "that " + clause[len("which ") :]
+    if clause and not clause.lower().startswith(_CLAUSE_STARTS):
+        clause = "that " + clause
+    return clause.strip()
+
+
+def supertype_name_of(hierarchy: Dict[str, Any], supertype_uid: int) -> str:
+    """The picked supertype's own name: the fact that specializes it, found by
+    UID, not by position in the hierarchy."""
+    facts = (hierarchy or {}).get("facts") or []
+    for fact in facts:
+        if fact.get("lh_object_uid") == supertype_uid:
+            return fact.get("lh_object_name") or "anything"
+    return facts[0].get("lh_object_name", "anything") if facts else "anything"
 
 
 class DefinitionGenerator:
@@ -46,11 +89,12 @@ class DefinitionGenerator:
                 collection-scoped like every other read
 
         Returns:
-            Generated definition string
+            The discriminator clause ("that ..."), or "" when there is no
+            suggestion: the form then says so instead of inserting boilerplate
         """
         if not self.openai_client:
-            logger.warning("OpenAI client not available, returning fallback definition")
-            return f"A {new_kind_name} is a specialized type of concept that has specific characteristics and properties."
+            logger.warning("OpenAI client not available, no definition suggested")
+            return ""
 
         try:
             # Get specialization hierarchy through Portal, as the caller
@@ -59,16 +103,17 @@ class DefinitionGenerator:
             # Build context string from hierarchy
             hierarchy_context = self._build_hierarchy_context(hierarchy)
             
-            # Generate definition using OpenAI
-            definition = await self._generate_with_openai(hierarchy_context, new_kind_name, hierarchy)
-            
+            supertype_name = supertype_name_of(hierarchy, supertype_uid)
+            definition = await self._generate_with_openai(
+                hierarchy_context, new_kind_name, supertype_name
+            )
+
             logger.info(f"Successfully generated definition for {new_kind_name}")
-            return definition.strip()
-            
+            return to_clause(definition)
+
         except Exception as e:
             logger.error(f"Error generating definition: {e}")
-            # Return a fallback definition
-            return f"A {new_kind_name} is a specialized type that requires further definition."
+            return ""
 
     async def _get_specialization_hierarchy(
         self, supertype_uid: int, jwt: str = None
@@ -118,46 +163,33 @@ class DefinitionGenerator:
         
         return "\n".join(context_lines)
 
-    async def _generate_with_openai(self, hierarchy_context: str, new_kind_name: str, hierarchy: Dict[str, Any]) -> str:
-        """Generate definition using OpenAI GPT"""
-        
-        # Get the immediate supertype name from hierarchy
-        print("GENERATE WITH OPEN AI !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!")
-        supertype_name = "anything"  # default fallback
-        if hierarchy.get("facts") and len(hierarchy["facts"]) > 0:
-            supertype_name = hierarchy["facts"][0].get("lh_object_name", "anything")
-        
+    async def _generate_with_openai(
+        self, hierarchy_context: str, new_kind_name: str, supertype_name: str
+    ) -> str:
+        """Generate the discriminator clause using OpenAI GPT"""
         system_prompt = f"""
 You are an expert in ontology and concept hierarchies. You've been given a hierarchical structure of concepts, each defined in the format:
 
 [Specific Concept] : is a specialization of : [General Concept] :: [Definition]
 
-Your task is to generate a logical and consistent definition for a new concept that follows this pattern. The definition should:
+Your task is to define a new concept that follows this pattern. The definition should:
 1. Be consistent with the existing hierarchy
 2. Add specific characteristics that distinguish it from its parent concept
 3. Be concise but informative
 4. Use similar language and style as the existing definitions
-  - should be a sentance fragment
-  - should start with something like 'that is"
 
 Here's the hierarchy for context:
 
 {hierarchy_context}
 
-Now, complete the following new entry in the same style:
-
-[New Concept] : is a specialization of : [Parent Concept] :: is a [ParentConcept] that [specific characteristics or properties of the new concept]
-
-Complete the definition, starting after the double colon (::).
+Reply with ONLY the clause that completes "is a {supertype_name} ...": a sentence fragment starting with "that", e.g. "that is intended for ...". Do not repeat the concept names or the words "is a {supertype_name}".
 """
 
         user_prompt = f"{new_kind_name} : is a specialization of : {supertype_name} :: is a {supertype_name} that"
 
-        print('@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@')
-        print(f"Generating definition for {new_kind_name} with supertype {supertype_name}")
-        print(f"System prompt: {system_prompt}")
-        print(f"User prompt: {user_prompt}")
-        print('@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@')
+        logger.debug(
+            "Generating definition for %s with supertype %s", new_kind_name, supertype_name
+        )
 
         try:
             response = await self.openai_client.chat.completions.create(

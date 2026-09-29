@@ -71,6 +71,31 @@ The table lists them with their owners.
 - **5138 location stays located-first**, against its inherited role definitions, by existing convention. It is the one documented orientation exception.
 - **The table can go stale.** The check query is the guard, and it must be updated with the page.
 
+## Addendum: the definition model of a kind (#1110, 2026-09-28)
+
+Decided while reviewing Define Kind of Physical Object against the Gellish Modelling Method (Part 1 §5, Part 2 §3, Part 3A §3.1):
+
+8. **The kind forms are definition forms.** A kind form writes only what is true by definition for every member. "Can" facts (possible aspects, parts, connections, involvements, roles, players) are knowledge; they go through Create Binary Fact. Why: the method keeps definition and knowledge apart, "because people who use the dictionary should not be confronted with facts that are not by definition the case" (Part 1 §5). A kind form only creates a kind, and knowledge mostly concerns existing kinds.
+9. **Definitions are stored as the library stores them:**
+   - `partial_definition` is the discriminator clause ("that is intended for …", "of which its colour is red");
+   - `full_definition` is "is a/an <supertype> " + that clause, per 1146 fact.
+
+   Why: all 13,301 library specializations with both columns filled have them different; Relica wrote the same text in both. `createKind` follows in #1144.
+10. **A defining aspect value goes through the kind's own possessed aspect:**
+    - `A > 1146 > 4289 intrinsic aspect`;
+    - `kind > 5738 > A`;
+    - `conceptual aspect > 5343 > A`;
+    - `A > 5283 > value`.
+
+    Why: "red qualifies the possessed aspect 'colour of red rose' and does not qualify the red rose directly" (Part 2 §3.5), and the library's "line width" has this shape. The 2010 texts' 5317 is 5738 in this dictionary.
+
+    A value the aspect doesn't have yet is added in the same submit, `value > 1726 > aspect kind`, rather than limiting the form to aspects that already have values: the method defines a missing value as part of the definition ("the concept values … need to be defined in the dictionary", Part 2 §3.5).
+11. **The supertype gets its discriminating aspect**, `supertype > 5652 > conceptual aspect`, written once. Why: "the discriminating aspect shall be specified for the supertype" (Part 2 §3.5).
+12. **Defining parts carry counts on both sides**, as the method writes them: `lh_cardinalities` = parts per whole, `rh_cardinalities` = wholes per part.
+13. **An intended function is `occurrence kind > 5536 > kind`**, occurrence first, as 5536's roles require. The texts' 4717 "has as an intended function a" is an intended *role* (⊂ 4714) in this dictionary.
+
+The table's "Kind-level relations" section has the triples.
+
 ## Related
 
 - [modelling-expressions.md](../modelling-expressions.md): the reference table

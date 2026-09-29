@@ -56,3 +56,89 @@ export type Nope = PayloadOf<"kind-of-nothing">;
 // The union narrows on `modelType`:
 export const definitionsOf = (p: ModellingPayload): string[] =>
   p.modelType === "kind-of-aspect" ? p.definitions : [];
+
+// Kind of Physical Object (#1110):
+const kpo: PayloadOf<"kind-of-physical-object"> = {
+  modelType: "kind-of-physical-object",
+  uid: 1,
+  name: "red car",
+  nature: "kind",
+  category: "physical-object",
+  definitions: ["of which its colour is red"],
+  supertypes: [670024],
+  defining_aspects: [
+    {
+      name: "colour of a red car",
+      aspect: 550003,
+      value: 551759,
+      newValue: null,
+    },
+  ],
+  defining_components: [
+    {
+      part: 1000006814,
+      perWhole: { min: 1, max: 1 },
+      perPart: { min: 0, max: "n" },
+    },
+  ],
+  intended_functions: [193426],
+  defining_roles: [],
+  alt_names: { synonyms: [], abbrevs: [], codes: [], inverses: [] },
+  meta: { collection: { uid: 1000000000, name: "Marc's Facts" } },
+};
+
+// Rows are strict too:
+export const rowUnknownKey: PayloadOf<"kind-of-physical-object"> = {
+  ...kpo,
+  defining_aspects: [
+    {
+      name: "colour of a red car",
+      aspect: 550003,
+      value: 551759,
+      newValue: null,
+      // @ts-expect-error a row names its entities by UID only
+      valueName: "red",
+    },
+  ],
+};
+
+// An unbounded maximum is "n", nothing else:
+export const wrongMax: PayloadOf<"kind-of-physical-object"> = {
+  ...kpo,
+  defining_components: [
+    {
+      part: 1000006814,
+      perWhole: null,
+      // @ts-expect-error "many" is not a maximum
+      perPart: { min: 0, max: "many" },
+    },
+  ],
+};
+
+// A count is null when not given, never left out:
+export const countLeftOut: PayloadOf<"kind-of-physical-object"> = {
+  ...kpo,
+  // @ts-expect-error `perPart` is missing
+  defining_components: [{ part: 1000006814, perWhole: null }],
+};
+
+// The possible (knowledge) fields are gone:
+export const possibleField: PayloadOf<"kind-of-physical-object"> = {
+  ...kpo,
+  // @ts-expect-error kind forms send definitions only (#1110)
+  possible_roles: [160170],
+};
+
+// A new value comes with its definition, even an empty one:
+export const newValueWithoutDefinition: PayloadOf<"kind-of-physical-object"> = {
+  ...kpo,
+  defining_aspects: [
+    {
+      name: "colour of a teal car",
+      aspect: 550003,
+      value: 0,
+      // @ts-expect-error `definition` is missing
+      newValue: { name: "teal" },
+    },
+  ],
+};

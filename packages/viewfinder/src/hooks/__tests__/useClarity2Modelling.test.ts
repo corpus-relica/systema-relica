@@ -8,7 +8,10 @@ import {
   modelKey,
   rejectionsOf,
   submitGate,
+  validationNote,
+  detailsOf,
 } from "../modellingPreview";
+import { kindOfAspectInitialValues } from "../../pages/Modelling/payloads/kindOfAspect";
 import { portalWs } from "../../socket";
 
 jest.mock("../../socket", () => ({ portalWs: { sendRequest: jest.fn() } }));
@@ -117,6 +120,76 @@ describe("modelling preview helpers", () => {
       }).ok
     ).toBe(false);
     expect(gate({ status: "unavailable", validationErrors: [] }).ok).toBe(true);
+  });
+
+  it("keeps the gate shut while Clarity2 lists things to fix (#1110)", () => {
+    const gate = (validation: any) =>
+      submitGate({
+        currentKey: "k",
+        pending: false,
+        staged: { seq: 1, key: "k", facts: [{}], validation },
+      });
+
+    expect(
+      gate({ valid: false, errors: ["Pick a supertype.", "Give it a name."] })
+    ).toEqual({ ok: false, reason: "The form has 2 things to fix" });
+    expect(gate({ valid: false, errors: ["Pick a supertype."] })).toEqual({
+      ok: false,
+      reason: "The form has 1 thing to fix",
+    });
+    expect(gate({ valid: true, errors: [] }).ok).toBe(true);
+    expect(gate(undefined).ok).toBe(true);
+  });
+});
+
+describe("a preview row's details (#1110)", () => {
+  it("lists only the fields the fact fills in, beyond its triple", () => {
+    expect(
+      detailsOf({
+        lh_object_uid: 1000006814,
+        lh_object_name: "Roof",
+        rel_type_uid: 5519,
+        rh_object_uid: 1,
+        partial_definition: "",
+        full_definition: undefined,
+        lh_cardinalities: "1,1",
+        rh_cardinalities: "0,1",
+        collection_name: "benson's Facts",
+        author: null,
+      })
+    ).toEqual([
+      ["Left-hand cardinality", "1,1"],
+      ["Right-hand cardinality", "0,1"],
+      ["Collection", "benson's Facts"],
+    ]);
+  });
+
+  it("gives both definitions of a specialization", () => {
+    expect(
+      detailsOf({
+        partial_definition: "of which its colour is red",
+        full_definition: "is a car of which its colour is red",
+      })
+    ).toEqual([
+      ["Definition", "of which its colour is red"],
+      ["Full definition", "is a car of which its colour is red"],
+    ]);
+  });
+});
+
+describe("the note on Clarity2's check (#1110)", () => {
+  it("lists what to fix, and says nothing when the model passes", () => {
+    expect(validationNote(undefined)).toBeNull();
+    expect(validationNote({ valid: true, errors: [] })).toBeNull();
+    expect(
+      validationNote({
+        valid: false,
+        errors: ["Pick a supertype.", "The kind needs a name."],
+      })
+    ).toEqual({
+      severity: "error",
+      text: "Before submitting:\n• Pick a supertype.\n• The kind needs a name.",
+    });
   });
 });
 
@@ -332,6 +405,57 @@ describe("useClarity2Modelling", () => {
       ).rejects.toThrow("Archivist rejects");
     });
     expect(calls).toHaveLength(1);
+  });
+
+  it("keeps Submit shut on Clarity2's verdict, for a form with a shared payload (#1110)", async () => {
+    const calls = deferredRequests();
+    const { result } = renderHook(() => useClarity2Modelling("kind-of-aspect"));
+    const hue = {
+      ...kindOfAspectInitialValues({ uid: 500, name: "mine" }),
+      name: "hue",
+    };
+    const verdict = { valid: false, errors: ["Give the definition."] };
+
+    act(() => {
+      result.current.generatePreview(hue);
+    });
+    await debounce();
+    calls[0].resolve({
+      success: true,
+      data: {
+        preview: { facts: [{ rel_type_uid: 1146 }], validation: verdict },
+      },
+    });
+    await settle();
+
+    expect(result.current.validation).toEqual(verdict);
+    expect(result.current.canSubmit(hue)).toEqual({
+      ok: false,
+      reason: "The form has 1 thing to fix",
+    });
+  });
+
+  it("ignores Clarity2's verdict for a form without one (its validators predate the payloads)", async () => {
+    const calls = deferredRequests();
+    const { result } = renderHook(() => useClarity2Modelling("date"));
+
+    act(() => {
+      result.current.generatePreview(values("2026-09-28"));
+    });
+    await debounce();
+    calls[0].resolve({
+      success: true,
+      data: {
+        preview: {
+          facts: factsFor("2026-09-28"),
+          validation: { valid: false, errors: ["old schema says no"] },
+        },
+      },
+    });
+    await settle();
+
+    expect(result.current.validation).toBeUndefined();
+    expect(result.current.canSubmit(values("2026-09-28")).ok).toBe(true);
   });
 
   it("resolves a superseded call with no facts", async () => {

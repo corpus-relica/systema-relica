@@ -120,7 +120,9 @@ export class FactOrchestrationService {
 
     if (generator) {
       // Use specialized generator
-      const validation = generator.validateModel(model, { allowPartial: true });
+      const validation = generator.checkModel
+        ? await generator.checkModel(model, { visibleCollections })
+        : generator.validateModel(model, { allowPartial: true });
       const facts = await generator.generateFacts(model, {
         preview: true,
         allowPartial: true,

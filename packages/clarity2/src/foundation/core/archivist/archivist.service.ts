@@ -152,6 +152,64 @@ export class ArchivistService {
     }
   }
 
+  /**
+   * Each entity's nature (kind, individual, qualification) and category, as
+   * the caller's collections define it (#1022). Errors propagate (#1110).
+   */
+  async getEntitiesMetadata(
+    uids: number[],
+    visibleCollections: number[],
+  ): Promise<Map<number, { nature: string; category: string }>> {
+    const result = await this.archivistClient.getEntitiesMetadata(
+      uids,
+      visibleCollections,
+    );
+    return new Map(
+      result.entities.map((e) => [
+        e.uid,
+        { nature: e.nature, category: e.category },
+      ]),
+    );
+  }
+
+  /**
+   * The names of an aspect kind's values (its 1726 qualifications) in the
+   * caller's collections. Errors propagate (#1110).
+   */
+  async getQualificationNames(
+    uid: number,
+    visibleCollections: number[],
+  ): Promise<string[]> {
+    const facts = await this.archivistClient.getQualifications(
+      uid,
+      visibleCollections,
+    );
+    return (Array.isArray(facts) ? facts : [])
+      .map((fact: any) => fact.lh_object_name)
+      .filter((name: unknown): name is string => typeof name === "string");
+  }
+
+  /**
+   * The facts `uid > relTypeUid > *` in the caller's collections, with
+   * exactly that relation (not its subtypes). Unlike getRelatedFacts, an
+   * Archivist error propagates: a writer deciding whether to write a fact
+   * must not read a failed lookup as "absent" (#1110).
+   */
+  async getFactsWithExactRelation(
+    uid: number,
+    relTypeUid: number,
+    visibleCollections: number[],
+  ): Promise<any[]> {
+    const response = await this.archivistClient.getRelatedOnUIDSubtypeCone(
+      uid,
+      relTypeUid,
+      visibleCollections,
+    );
+    return (Array.isArray(response) ? response : []).filter(
+      (fact: any) => fact.rel_type_uid === relTypeUid,
+    );
+  }
+
   // Bidirectional: facts where uid is EITHER lh or rh object. Needed for
   // relations whose canonical direction puts uid on the RH side (e.g. 4996
   // carrier-first: carrier > 4996 > information) — getRelatedFacts above is

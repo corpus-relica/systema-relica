@@ -105,3 +105,38 @@ describe("Clarity2 preview fact check (#1105)", () => {
     expect(preview.factCheck).toBeUndefined();
   });
 });
+
+// #1110: a writer that can check a model's content against Archivist does so
+// in the caller's collections, and its verdict is the preview's validation.
+describe("Clarity2 preview content checks (#1110)", () => {
+  it("takes the writer's checkModel verdict over validateModel", async () => {
+    const verdict = {
+      valid: false,
+      errors: ["Pick a supertype."],
+      warnings: [],
+    };
+    const generator = {
+      canHandle: () => true,
+      validateModel: jest.fn(() => ({ valid: true, errors: [], warnings: [] })),
+      checkModel: jest.fn(async () => verdict),
+      generateFacts: async () => facts,
+    };
+    const service = new FactOrchestrationService(
+      new ArchivistService({
+        validateFactBatch: async () => ({ valid: true, validationErrors: [] }),
+      } as any),
+      { detectModelType: () => "kind-of-physical-object" } as any,
+      {} as any,
+      generator as any,
+    );
+
+    const preview = await service.previewModel({ name: "red car" }, [500]);
+
+    expect(generator.checkModel).toHaveBeenCalledWith(
+      { name: "red car" },
+      { visibleCollections: [500] },
+    );
+    expect(generator.validateModel).not.toHaveBeenCalled();
+    expect(preview.validation).toEqual(verdict);
+  });
+});

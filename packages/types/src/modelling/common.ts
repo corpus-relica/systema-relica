@@ -30,6 +30,16 @@ export const ModellingAltNamesSchema = z.strictObject({
   inverses: z.array(z.string()),
 });
 
+/**
+ * A simultaneous cardinality: how many at the same time, as in the Gellish
+ * cardinality columns ("min,max"). `max: "n"` is unbounded.
+ */
+export const CardinalitySchema = z.strictObject({
+  min: z.number(),
+  max: z.union([z.number(), z.literal("n")]),
+});
+
 export type CollectionRef = z.infer<typeof CollectionRefSchema>;
 export type ModellingMeta = z.infer<typeof ModellingMetaSchema>;
 export type ModellingAltNames = z.infer<typeof ModellingAltNamesSchema>;
+export type Cardinality = z.infer<typeof CardinalitySchema>;

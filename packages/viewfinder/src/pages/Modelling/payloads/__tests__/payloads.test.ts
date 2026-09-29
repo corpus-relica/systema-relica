@@ -28,6 +28,40 @@ const FILLED: { [K in ModellingModelType]: object } = {
     codes: ["H"],
     inverses: [],
   },
+  "kind-of-physical-object": {
+    name: "red car",
+    definitions: ["of which its colour is red"],
+    supertypes: [670024],
+    supertypeNames: ["car"],
+    defining_aspects: [
+      {
+        aspect: 550003,
+        aspectName: "colour",
+        value: 551759,
+        valueName: "red",
+        name: "",
+        newValue: null,
+      },
+    ],
+    defining_components: [
+      {
+        part: 1000006814,
+        partName: "Roof",
+        perWholeMin: "1",
+        perWholeMax: "1",
+        perPartMin: "0",
+        perPartMax: "n",
+      },
+    ],
+    intended_functions: [193426],
+    intended_functions_names: ["transport"],
+    defining_roles: [],
+    defining_roles_names: [],
+    synonyms: ["crimson car"],
+    abbreviations: [],
+    codes: [],
+    inverses: [],
+  },
 };
 
 const PROBE = { __probe__: true };
@@ -89,6 +123,95 @@ describe.each(Object.keys(FORM_PAYLOADS) as ModellingModelType[])(
     });
   }
 );
+
+describe("Kind of Physical Object payload (#1110)", () => {
+  const { initialValues, toPayload } = FORM_PAYLOADS["kind-of-physical-object"];
+  const filled = {
+    ...initialValues(COLLECTION),
+    ...(FILLED["kind-of-physical-object"] as any),
+  };
+
+  it("names an unnamed defining aspect after its aspect and the kind", () => {
+    expect(toPayload(filled).defining_aspects).toEqual([
+      {
+        name: "colour of a red car",
+        aspect: 550003,
+        value: 551759,
+        newValue: null,
+      },
+    ]);
+    const named = {
+      ...filled,
+      defining_aspects: [
+        { ...filled.defining_aspects[0], name: " body colour " },
+      ],
+    };
+    expect(toPayload(named).defining_aspects[0].name).toBe("body colour");
+  });
+
+  it("sends a value the form adds, with its definition", () => {
+    const adding = {
+      ...filled,
+      defining_aspects: [
+        {
+          ...filled.defining_aspects[0],
+          value: 0,
+          valueName: "teal",
+          newValue: {
+            name: "teal",
+            definition: "that is between blue and green",
+          },
+        },
+      ],
+    };
+    expect(toPayload(adding).defining_aspects).toEqual([
+      {
+        name: "colour of a red car",
+        aspect: 550003,
+        value: 0,
+        newValue: {
+          name: "teal",
+          definition: "that is between blue and green",
+        },
+      },
+    ]);
+  });
+
+  it("sends a part's counts as typed, with n or nothing for no maximum", () => {
+    const counts = (row: object) =>
+      toPayload({
+        ...filled,
+        defining_components: [{ ...filled.defining_components[0], ...row }],
+      }).defining_components[0];
+
+    expect(counts({})).toEqual({
+      part: 1000006814,
+      perWhole: { min: 1, max: 1 },
+      perPart: { min: 0, max: "n" },
+    });
+    expect(
+      counts({
+        perWholeMin: "2",
+        perWholeMax: "",
+        perPartMin: "",
+        perPartMax: "",
+      })
+    ).toMatchObject({ perWhole: { min: 2, max: "n" }, perPart: null });
+    expect(() => counts({ perWholeMax: "many" })).toThrow('"n"');
+  });
+
+  it("sends empty picks as 0, for Clarity2 to report", () => {
+    const withEmpty = {
+      ...filled,
+      intended_functions: [0],
+      defining_roles: [0],
+    };
+    expect(toPayload(withEmpty)).toMatchObject({
+      intended_functions: [0],
+      defining_roles: [0],
+    });
+  });
+});
 
 describe("forms without a shared payload", () => {
   it("keep their untyped mapping", () => {

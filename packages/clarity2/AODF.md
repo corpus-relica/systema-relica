@@ -267,10 +267,14 @@ There is no create action: `modelling/create` was a stub that persisted nothing,
 
 ### Form payloads (#1106)
 
-A Modelling form's model travels from Viewfinder's mapper to the Clarity2 writer with a shared shape: one strict zod schema per form in `@relica/types` `src/modelling/`, keyed by its `modelType` tag in `MODELLING_PAYLOAD_SCHEMAS` (`PayloadOf<K>`, `ModellingPayload`). Adopted so far: `kind-of-aspect`.
+A Modelling form's model travels from Viewfinder's mapper to the Clarity2 writer with a shared shape: one strict zod schema per form in `@relica/types` `src/modelling/`, keyed by its `modelType` tag in `MODELLING_PAYLOAD_SCHEMAS` (`PayloadOf<K>`, `ModellingPayload`). Adopted so far: `kind-of-aspect`, `kind-of-physical-object` (#1110).
 
 - **Clarity2 refuses a mismatch.** `payloadShapeErrors` (`write.handlers.ts`) runs `checkModellingPayload` on preview, before `ModelValidator`. A model whose tag names a schema but doesn't match it (unknown, missing or mistyped field) gets a validation error naming each field. A tag without a schema is left alone. It's keyed on the tag, never on detection: Qualify Information's `qualitative-aspect` model is detected as `kind-of-aspect` and stays unchecked until it adopts a payload.
-- **Shape only.** Schemas check names and types. What a form must fill in belongs to the per-kind validators.
+- **Shape only.** Schemas check names and types. What a form must fill in belongs to the form's content checks (next point).
+- **Content checks reach the form (#1110).** The preview carries Clarity2's verdict in `preview.validation`. For a form in Viewfinder's `FORM_PAYLOADS`, the form lists the errors and Submit stays shut until they're fixed; other forms' verdicts are ignored, because their validators predate the payloads.
+  - A writer whose checks need Archivist (a pick's category, say) implements `checkModel(model, { visibleCollections })`, which the preview calls instead of `validateModel`.
+  - Keep the rules a pure function in the domain validator (`PhysicalObjectValidator.checkKindOfPhysicalObject`), fed by one scoped `ArchivistService.getEntitiesMetadata` call and the names from `NameReader.resolveNames`.
+  - Never let the old quintessential validator answer for a payload: it rejects every payload, because `meta.collection` is an object. `AspectWriter.validateModel` answers valid for its payload until #1111 gives it checks.
 - **Writers read adopted payloads as typed** (`AspectWriter.kindOfAspectFacts`); the tag alone routes them there, since the handler has already checked the shape.
 - **The collection travels as `meta.collection {uid, name}`.** `meta` holds what applies to every fact the form writes.
 - **What a writer emits is fixed by [`docs/dev/modelling-expressions.md`](../../docs/dev/modelling-expressions.md) (#1108).** It gives the exact triple, relation UID and orientation for each construct, and the graph methods write the same ones ([MDR-002](../../docs/dev/MDR/MDR-002-canonical-fact-expressions.md)). The table also lists each form's known differences and the issue that fixes them.
@@ -319,7 +323,8 @@ Each Modelling form issue in #1100 moves its form onto a shared payload:
    - Add `pages/Modelling/payloads/<form>.ts` with the form values type, `initialValues` and `toPayload`, and an entry in `FORM_PAYLOADS` (it fails to compile until there is one). List any field the payload deliberately doesn't carry in `notSent`, with the reason.
    - Add a filled-in sample to `payloads.test.ts` `FILLED`.
    - The form uses the initial values and its values type. `useClarity2Modelling("<modelType>")` then types its handlers, and the form's case leaves `legacyFormToModel`.
-3. **Clarity2:** the writer takes `PayloadOf<"<modelType>">` on a typed path (no `as any`). Add a spec pinning the facts, with a `@ts-expect-error` misspelt payload. The facts it pins are the ones in `docs/dev/modelling-expressions.md`; update the table's form column when a form's difference is fixed.
+   - The form passes the hook's `validation` to `PreviewCheckNote`, so Clarity2's verdict shows next to Archivist's.
+3. **Clarity2:** the writer takes `PayloadOf<"<modelType>">` on a typed path (no `as any`). Add a spec pinning the facts, with a `@ts-expect-error` misspelt payload. If the writer's other model type is `any` (the quintessential types are), give the untyped branch a real type (`PhysicalObjectWriter`'s `UntaggedModel`) or the misspelt payload still compiles. Give the form its content checks (see "Content checks reach the form"). The facts it pins are the ones in `docs/dev/modelling-expressions.md`; update the table's form column when a form's difference is fixed.
 4. **Restart:** Clarity2, Portal and Viewfinder read the built `@relica/types`, so restart them after the build (nest doesn't watch `node_modules`).
 
 ### Using Temporal Primitives

@@ -89,6 +89,14 @@ describe("aspect writer: Kind of Aspect payload", () => {
     ]);
   });
 
+  it("answers a valid verdict for its payload (content checks are #1111's)", () => {
+    expect(writer().validateModel(payload)).toEqual({
+      valid: true,
+      errors: [],
+      warnings: [],
+    });
+  });
+
   it("writes a qualitative aspect as a qualification (1726)", async () => {
     const facts = await writer().generateFacts(
       { ...payload, type: "qualitative" },

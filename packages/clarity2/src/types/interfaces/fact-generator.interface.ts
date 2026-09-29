@@ -27,6 +27,22 @@ export interface FactGenerator {
   };
 
   /**
+   * Check the model's content before previewing it, when the check needs
+   * Archivist (e.g. the category of a picked entity). A writer that has it
+   * is asked this instead of validateModel. The verdict travels with the
+   * preview, and a form with a shared payload keeps Submit shut while it
+   * lists errors (#1110).
+   */
+  checkModel?(
+    model: any,
+    options: { visibleCollections?: number[] },
+  ): Promise<{
+    valid: boolean;
+    errors: string[];
+    warnings: string[];
+  }>;
+
+  /**
    * Get supported model types
    */
   getSupportedTypes(): string[];

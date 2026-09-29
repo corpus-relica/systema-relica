@@ -13,9 +13,12 @@ a confident definition grounded in nothing.
 import pytest
 from unittest.mock import AsyncMock, MagicMock
 
-from src.services.definition_generator import DefinitionGenerator
+from src.services.definition_generator import (
+    DefinitionGenerator,
+    supertype_name_of,
+    to_clause,
+)
 
-pytestmark = pytest.mark.asyncio
 
 HIERARCHY = {
     "facts": [
@@ -44,6 +47,7 @@ def generator(hierarchy_result=None, raises=None):
     return gen
 
 
+@pytest.mark.asyncio
 class TestHierarchyRead:
     async def test_reads_through_the_tool_layer(self):
         gen = generator(HIERARCHY)
@@ -73,6 +77,7 @@ class TestHierarchyRead:
         assert "archivist_client" not in source
 
 
+@pytest.mark.asyncio
 class TestNoInventedHierarchy:
     async def test_a_failed_read_returns_nothing_not_fiction(self):
         # The old fallback returned made-up facts ("physical object : thing"),
@@ -95,15 +100,16 @@ class TestNoInventedHierarchy:
         )
 
 
+@pytest.mark.asyncio
 class TestEndToEnd:
-    async def test_without_an_llm_it_degrades_honestly(self):
+    async def test_without_an_llm_it_suggests_nothing(self):
         gen = generator(HIERARCHY)
 
         definition = await gen.generate_definition(730044, "hot hatch", "jwt")
 
-        # No OpenAI client configured, so the documented fallback stands in —
-        # what matters is that it does not raise and does not invent ontology.
-        assert "hot hatch" in definition
+        # No OpenAI client configured: no suggestion, rather than boilerplate
+        # the form would insert as a definition (#1110). It does not raise.
+        assert definition == ""
 
     async def test_the_hierarchy_becomes_prompt_context(self):
         gen = generator(HIERARCHY)
@@ -112,3 +118,52 @@ class TestEndToEnd:
 
         assert "hatchback : is a specialization of : car" in context
         assert "a car with a rear door that opens upward" in context
+
+
+class TestTheClause:
+    """#1110: the form stores the clause ("that ..."); it writes "is a <supertype>"
+    itself, so the suggestion must be the clause alone."""
+
+    def test_drops_an_echoed_prompt_line_and_its_supertype(self):
+        # What gpt-4o-mini answered live for "red car" under car: the whole
+        # prompt line, with the wrong supertype.
+        echoed = (
+            "red car : is a specialization of : vehicle :: is a vehicle that is "
+            "painted in the color red."
+        )
+        assert to_clause(echoed) == "that is painted in the color red."
+
+    def test_keeps_a_clause_as_it_is(self):
+        assert to_clause("that is intended for fighting fires") == (
+            "that is intended for fighting fires"
+        )
+        assert to_clause("of which its colour is red") == "of which its colour is red"
+
+    def test_completes_a_continuation_after_that(self):
+        assert to_clause("is painted red") == "that is painted red"
+
+    def test_turns_which_into_that(self):
+        assert to_clause("is a car which is painted red") == "that is painted red"
+
+    def test_strips_quotes_and_an_article_led_restatement(self):
+        assert to_clause('"an intrinsic aspect that is the colour of a car"') == (
+            "that is the colour of a car"
+        )
+
+    def test_empty_stays_empty(self):
+        assert to_clause("  ") == ""
+
+
+class TestTheSupertypeName:
+    def test_is_found_by_uid_not_position(self):
+        hierarchy = {
+            "facts": [
+                {"lh_object_uid": 670122, "lh_object_name": "vehicle"},
+                {"lh_object_uid": 670024, "lh_object_name": "car"},
+            ]
+        }
+        assert supertype_name_of(hierarchy, 670024) == "car"
+
+    def test_falls_back_to_the_first_fact_then_anything(self):
+        assert supertype_name_of(HIERARCHY, 730044) == "hatchback"
+        assert supertype_name_of({"facts": []}, 730044) == "anything"

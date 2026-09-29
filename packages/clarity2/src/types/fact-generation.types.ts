@@ -17,6 +17,10 @@ export interface Fact {
   full_definition?: string;
   uom_uid?: number;
   uom_name?: string;
+  // Simultaneous cardinalities, "min,max" (max may be "n"): how many LH
+  // members go with one RH member at the same time, and the reverse.
+  lh_cardinalities?: string;
+  rh_cardinalities?: string;
   language_uid?: string;
   language?: string;
   approval_status?: string;

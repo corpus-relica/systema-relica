@@ -3,52 +3,67 @@
  * Contains all UIDs and magic numbers used in physical object operations
  */
 
-// Core relation UIDs for physical objects
+// Relation UIDs the individual writer and the readers use. The kind's
+// definition model is KIND_DEFINITION_RELATIONS below (#1110).
 export const PHYSICAL_OBJECT_RELATION_UIDS = {
-  // Base relations
-  ASPECT_UID: 1727, // "has as aspect" (individual)
-  CAN_HAVE_ASPECT_UID: 2069, // "can have as aspect a" (kind)
-  INVOLVEMENT_UID: 4648, // "can involve a" (kind)
-  IS_INVOLVED_IN_UID: 4767, // "is involved in" (individual)
-  IS_PART_OF_UID: 1190, // "is part of"
+  // Individual relations
+  IS_INVOLVED_IN_UID: 4767, // "involvement in an occurrence" ("is involved in")
+  IS_PART_OF_UID: 1190, // "assembly relation of a part in a whole individual physical object" ("is a part of")
   CONNECTION_UID: 1487, // "connection relation" (individual)
-  CAN_BE_CONNECTED_UID: 1407, // "can be connected to a" (kind)
+  CLASSIFICATION_UID: 1225, // "is classified as a"
+  HAS_ASPECT_UID: 1727, // "possession of an aspect by an individual thing" ("has as aspect")
 
-  // Kind-specific relation UIDs (used by reader for querying)
+  // Kind relations the reader queries
   QUAL_ASP_REL_TYPE_UID: 2070, // "by definition being a possessor of a qualitative aspect"
   QUANT_ASP_REL_TYPE_UID: 5848, // "by definition being possessor of a qualitative intrinsic aspect"
   INTRN_ASP_REL_TYPE_UID: 5738, // "by definition being possessor of an intrinsic aspect"
-  CAN_HAVE_ROLE_REL_TYPE_UID: 4714, // "can have a role as a"
+  CAN_HAVE_ROLE_REL_TYPE_UID: 4714, // "conceptual playing of a role" ("can have a role as a")
 
-  // Definition and naming relations
-  SPECIALIZATION_UID: 1146, // "is a specialization of"
+  // Naming relations
   SYNONYM_UID: 1981, // "is a synonym of"
   CODE_UID: 1983, // "is a code for"
   ABBREVIATION_UID: 1982, // "is an abbreviation of"
   INVERSE_UID: 1986, // "is an inverse of"
-
-  // Composition relations
-  POSSIBLE_PART_UID: 5519, // "is by definition a possible part of a"
-  CONCEPTUAL_COMPOSITION_UID: 1261, // "can have as part a"
-
-  // Function relations
-  INTENDED_FUNCTION_UID: 5536, // "has by definition as intended function a"
-
-  // Intrinsic aspect relations
-  HAS_INTRINSIC_ASPECT_UID: 5848, // "has by definition as intrinsic aspect a"
-  IS_INTRINSIC_ASPECT_UID: 5848, // "is by definition an intrinsic aspect of a"
-  DISTINGUISHING_ASPECT_UID: 5652, // "has subtypes that have as discriminating aspect a"
-  IS_INTRINSIC_UID: 5817, // "is by definition an intrinsic"
-  QUALIFIED_AS_UID: 5283, // "is by definition qualified as"
-  QUALITATIVE_SUBTYPE_UID: 1726, // "is a qualitative subtype of"
-
-  // Additional aspect and classification relations
-  CLASSIFICATION_UID: 1225, // "is classified as a"
-  POSSIBLE_ASPECT_UID: 1727, // "can have as aspect a"
-  REQUIRED_ASPECT_UID: 4931, // "shall have as aspect a"
-  HAS_ASPECT_UID: 1727, // "has as aspect"
-  HAS_FUNCTION_UID: 5526, // "has as function a"
 } as const;
+
+/**
+ * The definition model of a kind of physical object (#1110): each relation
+ * with the DB phrase the Kind of Physical Object form writes, role-1 on the
+ * left. See docs/dev/modelling-expressions.md and MDR-002.
+ */
+export const KIND_DEFINITION_RELATIONS = {
+  SPECIALIZATION: { uid: 1146, phrase: "is a specialization of" },
+  // A value the form adds to an aspect kind (value > 1726 > aspect kind).
+  QUALIFICATION: { uid: 1726, phrase: "is a qualification of" },
+  DISCRIMINATING_ASPECT: {
+    uid: 5652,
+    phrase: "has subtypes that have as discriminating aspect a",
+  },
+  INTRINSIC_ASPECT: {
+    uid: 5738,
+    phrase: "has by definition as possible intrinsic aspect a",
+  },
+  ROLE_BY_DEFINITION: {
+    uid: 5343,
+    phrase: "can by definition have a role as a",
+  },
+  // Written possessed-aspect first, as the method and the library do.
+  QUALIFIED_BY_DEFINITION: {
+    uid: 5283,
+    phrase: "is by definition qualified as",
+  },
+  PART_BY_DEFINITION: {
+    uid: 5519,
+    phrase: "is by definition a possible part of a",
+  },
+  INTENDED_FUNCTION: {
+    uid: 5536,
+    phrase: "is by definition intended to be suitable for a",
+  },
+} as const;
+
+/** "intrinsic aspect" (⊂ role): the supertype of a kind's possessed aspects. */
+export const INTRINSIC_ASPECT_UID = 4289;
 
 // Default metadata values for generated facts
 export const PHYSICAL_OBJECT_DEFAULTS = {

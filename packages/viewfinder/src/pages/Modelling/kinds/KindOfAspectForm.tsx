@@ -77,6 +77,7 @@ const KindOfAspectForm: React.FC<KindOfAspectFormProps> = ({
     canSubmit,
     rejections,
     factCheck,
+    validation,
     generatePreview,
     submitModel,
     isPreviewLoading,
@@ -376,7 +377,7 @@ const KindOfAspectForm: React.FC<KindOfAspectFormProps> = ({
                 {submitError || "Failed to create. Please try again."}
               </Alert>
             )}
-            <PreviewCheckNote factCheck={factCheck} />
+            <PreviewCheckNote factCheck={factCheck} validation={validation} />
             {previewError && (
               <Alert severity="warning">Preview failed: {previewError}</Alert>
             )}

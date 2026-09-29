@@ -1,22 +1,38 @@
 import React from "react";
-import { Alert } from "@mui/material";
-import type { PreviewFactCheck } from "@relica/websocket-contracts";
-import { factCheckNote } from "../../../hooks/modellingPreview";
+import { Alert, Stack } from "@mui/material";
+import type {
+  ModelValidationSummary,
+  PreviewFactCheck,
+} from "@relica/websocket-contracts";
+import { factCheckNote, validationNote } from "../../../hooks/modellingPreview";
 
 /**
- * Archivist's verdict on the preview, in one line (#1105): its rejections,
- * its own failure, or that it couldn't check. Nothing when it accepted.
+ * The verdicts on the preview: what Clarity2 says to fix in the model
+ * (#1110, forms with a shared payload), then Archivist's rejections, its
+ * own failure, or that it couldn't check (#1105). Nothing when both accept.
  */
 export default function PreviewCheckNote({
   factCheck,
+  validation,
 }: {
   factCheck?: PreviewFactCheck;
+  validation?: ModelValidationSummary;
 }) {
-  const note = factCheckNote(factCheck);
-  if (!note) return null;
+  const notes = [validationNote(validation), factCheckNote(factCheck)].flatMap(
+    (note) => (note ? [note] : [])
+  );
+  if (!notes.length) return null;
   return (
-    <Alert severity={note.severity} sx={{ whiteSpace: "pre-line" }}>
-      {note.text}
-    </Alert>
+    <Stack spacing={1}>
+      {notes.map((note) => (
+        <Alert
+          key={note.text}
+          severity={note.severity}
+          sx={{ whiteSpace: "pre-line" }}
+        >
+          {note.text}
+        </Alert>
+      ))}
+    </Stack>
   );
 }

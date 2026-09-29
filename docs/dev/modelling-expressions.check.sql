@@ -9,7 +9,7 @@
 
 WITH RECURSIVE
 expected_relation(uid, name, supertypes, role1, role2, phrase) AS (VALUES
-  (1146, 'specialization relation between kinds of things', '5052', '3818 subtype@1146', '3817 supertype@1146', NULL),
+  (1146, 'specialization relation between kinds of things', '5052', '3818 subtype@1146', '3817 supertype@1146', 'is a specialization of'),
   (1199, 'change of a state', '1334', '3930 prestate@1199', '3929 poststate@1199', NULL),
   (1225, 'classification of an individual thing', '4719', '3821 classified individual thing@1225', '3822 classifier for an individual thing@1225', NULL),
   (1254, 'composition of an occurrence', '1260', '3998 partial occurrence@1254', '3997 whole occurrence@1254', NULL),
@@ -49,15 +49,16 @@ expected_relation(uid, name, supertypes, role1, role2, phrase) AS (VALUES
   (5082, 'expected occurrence during period', '4872', '4859 occurring@4872', '640126 occurrence period@4872', NULL),
   (5083, 'involvement as place of occurrence', '4767', '4773 involver@4767', '5084 place of occurrence@5083', 'has as place of occurrence'),
   (5138, 'being located in a physical object', '4668', '5137 reference location@4668', '5361 located@4668', NULL),
-  (5283, 'by definition being a qualification of an intrinsic aspect', '4987', '4903 conceptual compliancy criterion@4902', '4951 conceptually compliant@4902', NULL),
-  (5343, 'by definition being a role of an individual thing', '4714', '2078 conceptual player of a role@4714', '2077 conceptually played role@4714', NULL),
+  (5283, 'by definition being a qualification of an intrinsic aspect', '4987', '4903 conceptual compliancy criterion@4902', '4951 conceptually compliant@4902', 'is by definition qualified as'),
+  (5343, 'by definition being a role of an individual thing', '4714', '2078 conceptual player of a role@4714', '2077 conceptually played role@4714', 'can by definition have a role as a'),
   (5444, 'inclusion of information', '4658', '5442 includer@5444', '5443 included@5444', NULL),
   (5448, 'being in state', '4658', '5450 adopter of state@5448', '5451 adopted state@5448', NULL),
-  (5519, 'by definition being an assembly of an individual thing', '1191', '5491 conceptual part@1191', '3832 conceptual assembled whole@1191', NULL),
-  (5536, 'by definition being an intended function for a physical object', '5689', '4766 conceptual involving occurrence@4648', '5690 conceptual mechanism@5689', NULL),
+  (5519, 'by definition being an assembly of an individual thing', '1191', '5491 conceptual part@1191', '3832 conceptual assembled whole@1191', 'is by definition a possible part of a'),
+  (5536, 'by definition being an intended function for a physical object', '5689', '4766 conceptual involving occurrence@4648', '5690 conceptual mechanism@5689', 'is by definition intended to be suitable for a'),
   (5644, 'involvement as participant', '4767', '4773 involver@4767', '640118 participant@5644', NULL),
   (5652, 'conceptual possession of a discriminating aspect', '2069', '4705 conceptual possessor@2069', '4620 conceptually possessed@2069', 'has subtypes that have as discriminating aspect a'),
-  (5737, 'by definition equality between a magnitude of an aspect and number on scale', '5279', '4390 conceptually quantified characteristic@1791', '4949 conceptual quantifier of a characteristic@1791', NULL)
+  (5737, 'by definition equality between a magnitude of an aspect and number on scale', '5279', '4390 conceptually quantified characteristic@1791', '4949 conceptual quantifier of a characteristic@1791', NULL),
+  (5738, 'by definition being possessor of an intrinsic aspect', '5282', '4705 conceptual possessor@2069', '4620 conceptually possessed@2069', 'has by definition as possible intrinsic aspect a')
 ),
 expected_kind(uid, name, supertypes) AS (VALUES
   (928234, 'rational number with two decimals', '920008'),
@@ -71,7 +72,8 @@ expected_kind(uid, name, supertypes) AS (VALUES
   (970002, 'information', '790229'),
   (790229, 'aspect', '730067'),
   (730044, 'physical object', '1394'),
-  (193671, 'occurrence', '790123')
+  (193671, 'occurrence', '790123'),
+  (4289, 'intrinsic aspect', '4821')
 ),
 chain(rel, anc, lvl, path) AS (
   SELECT uid::bigint, uid::bigint, 0, ARRAY[uid::bigint] FROM expected_relation

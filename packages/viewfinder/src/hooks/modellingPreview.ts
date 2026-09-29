@@ -1,5 +1,6 @@
 import type {
   FactValidationError,
+  ModelValidationSummary,
   PreviewFactCheck,
 } from "@relica/websocket-contracts";
 import { describeBatchRejection } from "../utils/batchRejection";
@@ -14,13 +15,15 @@ export const PREVIEW_DEBOUNCE_MS = 400;
 
 /**
  * A preview as it was staged: the facts a submit would write, the model they
- * were generated from (as a key), and Archivist's verdict on them.
+ * were generated from (as a key), Archivist's verdict on them, and, for a
+ * form with a shared payload, Clarity2's verdict on the model (#1110).
  */
 export interface StagedPreview {
   seq: number;
   key: string;
   facts: any[];
   factCheck?: PreviewFactCheck;
+  validation?: ModelValidationSummary;
 }
 
 /**
@@ -58,9 +61,9 @@ export interface SubmitGate {
 
 /**
  * Whether Submit writes exactly what is on screen: nothing is waiting on a
- * preview, the staged preview was made from the current values, and
- * Archivist doesn't reject it. An unavailable check doesn't block: Archivist
- * still decides at submit.
+ * preview, the staged preview was made from the current values, Clarity2
+ * finds nothing to fix in the model, and Archivist doesn't reject it. An
+ * unavailable check doesn't block: Archivist still decides at submit.
  */
 export function submitGate(state: {
   currentKey: string | null;
@@ -75,6 +78,18 @@ export function submitGate(state: {
   }
   if (pending || !staged || staged.key !== currentKey) {
     return { ok: false, reason: "Waiting for the preview of these values" };
+  }
+  if (staged.validation?.valid === false) {
+    const count = staged.validation.errors?.length ?? 0;
+    return {
+      ok: false,
+      reason:
+        count === 0
+          ? "Clarity2 doesn't accept these values"
+          : count === 1
+          ? "The form has 1 thing to fix"
+          : `The form has ${count} things to fix`,
+    };
   }
   if (staged.facts.length === 0) {
     return { ok: false, reason: "The preview has no facts to write" };
@@ -128,4 +143,52 @@ export function factCheckNote(
             factCheck.message ?? "no reason given"
           }`,
   };
+}
+
+/**
+ * What Clarity2 says to fix before Submit (#1110), one line each. Nothing
+ * when the model passes.
+ */
+export function validationNote(
+  validation?: ModelValidationSummary
+): { severity: "error"; text: string } | null {
+  if (!validation || validation.valid !== false) return null;
+  const errors = validation.errors ?? [];
+  return {
+    severity: "error",
+    text: errors.length
+      ? ["Before submitting:", ...errors.map((e) => `• ${e}`)].join("\n")
+      : "Clarity2 doesn't accept these values.",
+  };
+}
+
+/**
+ * A fact's fields beyond its triple, in the order the details list them.
+ * Only the ones a row fills in are shown (#1110).
+ */
+const DETAIL_FIELDS: Array<[string, string]> = [
+  ["partial_definition", "Definition"],
+  ["full_definition", "Full definition"],
+  ["lh_cardinalities", "Left-hand cardinality"],
+  ["rh_cardinalities", "Right-hand cardinality"],
+  ["lh_role_name", "Left-hand role"],
+  ["rh_role_name", "Right-hand role"],
+  ["uom_name", "Unit"],
+  ["collection_name", "Collection"],
+  ["approval_status", "Status"],
+  ["author", "Author"],
+  ["effective_from", "Effective from"],
+  ["latest_update", "Updated"],
+  ["reference", "Reference"],
+  ["remarks", "Remarks"],
+];
+
+const filled = (value: unknown) =>
+  value !== undefined && value !== null && String(value).trim() !== "";
+
+/** The row's filled-in fields beyond its triple, as label/value pairs. */
+export function detailsOf(row: any): Array<[string, string]> {
+  return DETAIL_FIELDS.filter(([field]) => filled(row?.[field])).map(
+    ([field, label]) => [label, String(row[field])]
+  );
 }
