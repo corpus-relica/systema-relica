@@ -40,6 +40,8 @@ import {
   TupleSelector 
 } from "../shared/BaseFormComponents";
 import Table from "../ui/Table";
+import PreviewCheckNote from "../ui/PreviewCheckNote";
+import AutoPreview from "../ui/AutoPreview";
 
 // Compact characteristic section component (reused from other forms)
 const CharacteristicSection = ({
@@ -170,6 +172,9 @@ const KindOfOccurrenceForm: React.FC<KindOfOccurrenceFormProps> = ({
 
   const {
     previewFacts,
+    canSubmit,
+    rejections,
+    factCheck,
     generatePreview,
     submitModel,
     isPreviewLoading,
@@ -307,6 +312,7 @@ const KindOfOccurrenceForm: React.FC<KindOfOccurrenceFormProps> = ({
 
           return (
             <Form>
+              <AutoPreview generatePreview={generatePreview} />
               <Grid container spacing={3}>
                 {/* Left Column - Main Form */}
                 <Grid item xs={12} lg={6}>
@@ -676,7 +682,11 @@ const KindOfOccurrenceForm: React.FC<KindOfOccurrenceFormProps> = ({
                         </Box>
                       ) : (
                         <Box sx={{ maxHeight: "300px", overflow: "auto" }}>
-                          <Table rows={previewFacts} height={280} />
+                          <Table
+                            rows={previewFacts}
+                            height={280}
+                            rejections={rejections}
+                          />
                         </Box>
                       )}
                     </Paper>
@@ -687,7 +697,11 @@ const KindOfOccurrenceForm: React.FC<KindOfOccurrenceFormProps> = ({
                       variant="contained"
                       size="large"
                       fullWidth
-                      disabled={isSubmitting || !values.name || !values.definitions[0]}
+                      disabled={
+                        !canSubmit(values).ok ||
+                        !values.name ||
+                        !values.definitions[0]
+                      }
                       startIcon={
                         isSubmitting ? (
                           <CircularProgress size={20} color="inherit" />
@@ -708,6 +722,7 @@ const KindOfOccurrenceForm: React.FC<KindOfOccurrenceFormProps> = ({
                         {submitError || "Failed to create. Please try again."}
                       </Alert>
                     )}
+                    <PreviewCheckNote factCheck={factCheck} />
                     {previewError && (
                       <Alert severity="warning">Preview failed: {previewError}</Alert>
                     )}

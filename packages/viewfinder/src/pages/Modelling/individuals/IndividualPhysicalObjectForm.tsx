@@ -28,6 +28,8 @@ import {
   MultiEntitySelector,
 } from "../shared/BaseFormComponents";
 import Table from "../ui/Table";
+import PreviewCheckNote from "../ui/PreviewCheckNote";
+import AutoPreview from "../ui/AutoPreview";
 
 /**
  * Form for creating Individual Physical Object instances
@@ -61,6 +63,9 @@ const IndividualPhysicalObjectForm: React.FC<IndividualPhysicalObjectFormProps> 
 
   const {
     previewFacts,
+    canSubmit,
+    rejections,
+    factCheck,
     generatePreview,
     submitModel,
     isPreviewLoading,
@@ -145,6 +150,7 @@ const IndividualPhysicalObjectForm: React.FC<IndividualPhysicalObjectFormProps> 
       >
         {({ values, setFieldValue, errors, touched }) => (
           <Form>
+            <AutoPreview generatePreview={generatePreview} />
             <Grid container spacing={3}>
               {/* Left Column - Main Form */}
               <Grid item xs={12} lg={6}>
@@ -437,7 +443,11 @@ const IndividualPhysicalObjectForm: React.FC<IndividualPhysicalObjectFormProps> 
                       </Box>
                     ) : (
                       <Box sx={{ maxHeight: "300px", overflow: "auto" }}>
-                        <Table rows={previewFacts} height={280} />
+                        <Table
+                          rows={previewFacts}
+                          height={280}
+                          rejections={rejections}
+                        />
                       </Box>
                     )}
                   </Paper>
@@ -448,7 +458,11 @@ const IndividualPhysicalObjectForm: React.FC<IndividualPhysicalObjectFormProps> 
                     variant="contained"
                     size="large"
                     fullWidth
-                    disabled={isSubmitting || !values.name || values.classifiers.length === 0}
+                    disabled={
+                      !canSubmit(values).ok ||
+                      !values.name ||
+                      values.classifiers.length === 0
+                    }
                     startIcon={
                       isSubmitting ? (
                         <CircularProgress size={20} color="inherit" />
@@ -475,6 +489,7 @@ const IndividualPhysicalObjectForm: React.FC<IndividualPhysicalObjectFormProps> 
                     </Alert>
                   )}
 
+                  <PreviewCheckNote factCheck={factCheck} />
                   {previewError && (
                     <Alert severity="warning">
                       Preview generation failed: {previewError}

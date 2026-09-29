@@ -22,6 +22,8 @@ import {
   MultiEntitySelector,
 } from "../shared/BaseFormComponents";
 import Table from "../ui/Table";
+import PreviewCheckNote from "../ui/PreviewCheckNote";
+import AutoPreview from "../ui/AutoPreview";
 import { PickerOptions } from "../pickerSettings";
 
 /**
@@ -63,6 +65,9 @@ const IndividualAspectForm: React.FC<IndividualAspectFormProps> = ({
 
   const {
     previewFacts,
+    canSubmit,
+    rejections,
+    factCheck,
     generatePreview,
     submitModel,
     isPreviewLoading,
@@ -143,6 +148,7 @@ const IndividualAspectForm: React.FC<IndividualAspectFormProps> = ({
           >
             {({ values, setFieldValue, errors, touched }) => (
               <Form>
+                <AutoPreview generatePreview={generatePreview} />
                 <Stack spacing={3}>
                   {/* Core Properties */}
                   <Paper sx={{ p: 3 }}>
@@ -289,7 +295,11 @@ const IndividualAspectForm: React.FC<IndividualAspectFormProps> = ({
                       type="submit"
                       variant="contained"
                       size="large"
-                      disabled={isSubmitting || !values.name || values.classifiers.length === 0}
+                      disabled={
+                        !canSubmit(values).ok ||
+                        !values.name ||
+                        values.classifiers.length === 0
+                      }
                       startIcon={isSubmitting ? <CircularProgress size={20} /> : <AutoAwesomeIcon />}
                       sx={{ mb: 2 }}
                     >
@@ -308,6 +318,7 @@ const IndividualAspectForm: React.FC<IndividualAspectFormProps> = ({
                       </Alert>
                     )}
 
+                    <PreviewCheckNote factCheck={factCheck} />
                     {previewError && (
                       <Alert severity="warning" sx={{ mb: 2 }}>
                         Preview failed: {previewError}
@@ -334,7 +345,11 @@ const IndividualAspectForm: React.FC<IndividualAspectFormProps> = ({
               </Box>
             ) : (
               <Box sx={{ maxHeight: "70vh", overflow: "auto" }}>
-                <Table rows={previewFacts} height={400} />
+                <Table
+                  rows={previewFacts}
+                  height={400}
+                  rejections={rejections}
+                />
               </Box>
             )}
           </Paper>

@@ -12,6 +12,7 @@ import {
   TextField,
 } from "@mui/material";
 import Table from "../ui/Table";
+import PreviewCheckNote from "../ui/PreviewCheckNote";
 import { useClarity2Modelling } from "../../../hooks/useClarity2Modelling";
 import DefinitionField from "../ui/DefinitionField";
 
@@ -53,6 +54,9 @@ const ClassifyIndividualV2 = (props: any) => {
   // Single hook instance manages all state
   const {
     previewFacts,
+    canSubmit,
+    rejections,
+    factCheck,
     isSubmitting,
     submitError,
     previewError,
@@ -251,7 +255,7 @@ const ClassifyIndividualV2 = (props: any) => {
                   <Button
                     type="submit"
                     variant="contained"
-                    disabled={isSubmitting || previewFacts.length === 0}
+                    disabled={!canSubmit(values).ok}
                     startIcon={
                       isSubmitting ? <CircularProgress size={20} /> : undefined
                     }
@@ -282,6 +286,7 @@ const ClassifyIndividualV2 = (props: any) => {
                   </Alert>
                 )}
 
+                <PreviewCheckNote factCheck={factCheck} />
                 {previewError && (
                   <Alert severity="warning" sx={{ mb: 2 }}>
                     Preview failed: {previewError}
@@ -297,7 +302,7 @@ const ClassifyIndividualV2 = (props: any) => {
             <Typography variant="h6" gutterBottom>
               Classification Fact Preview (Real-time via Clarity2)
             </Typography>
-            <Table rows={previewFacts} height={250} />
+            <Table rows={previewFacts} height={250} rejections={rejections} />
           </Paper>
         </Grid>
       </Grid>

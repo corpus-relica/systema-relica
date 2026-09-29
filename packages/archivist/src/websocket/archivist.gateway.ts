@@ -536,6 +536,18 @@ export class ArchivistGateway extends BaseGateway {
     );
   }
 
+  @SubscribeMessage(FactActions.VALIDATE_BATCH)
+  async handleFactValidateBatch(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) => this.factHandlers.handleFactValidateBatch(payload, client),
+      message,
+      client,
+    );
+  }
+
   @SubscribeMessage('fact:getMetadataUniqueValues')
   async handleGetFactMetadataUniqueValues(
     @ConnectedSocket() client: Socket,

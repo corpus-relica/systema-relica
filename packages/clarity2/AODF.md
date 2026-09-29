@@ -260,6 +260,10 @@ FactActions.SUBMIT_FACT: 'facts/submit-fact'
 FactActions.SUBMIT_BATCH: 'facts/submit-batch'
 ```
 
+### Preview fact check (#1105)
+
+`modelling/preview` answers `{ preview: { modelType, facts, validation, factCheck? }, validation }`. After generating the facts, `FactOrchestrationService.previewModel` asks Archivist what a submit of them would be told (`ArchivistService.checkFacts` → `fact:validateBatch`, nothing written) and attaches it as `preview.factCheck`: `status: "checked" | "unavailable"`, with `validationErrors` indexed into `preview.facts`. Clarity2 copies none of Archivist's checks, and a check that can't run never fails the preview (Archivist still decides at submit). Viewfinder's `useClarity2Modelling` stages the latest preview with the model it came from and submits only while it matches the form and Archivist accepts it.
+
 ### Message Flow
 
 ```

@@ -1,6 +1,8 @@
 // Clarity WebSocket Service Contracts
 // Semantic modeling operations - matches Clojure implementation
 
+import type { FactValidationError } from './archivist/facts';
+
 // Re-export session event contracts (clarity/ subdirectory)
 export * from './clarity/session-events';
 
@@ -203,15 +205,36 @@ export interface PreviewModelRequest {
   model: any; // Generic model data - will be typed more specifically as we implement generators
 }
 
+export interface ModelValidationSummary {
+  valid: boolean;
+  errors?: string[];
+  warnings?: string[];
+}
+
+/**
+ * Archivist's verdict on a preview's facts (#1105): what fact:submitBatch
+ * would say about them, from fact:validateBatch. `validationErrors[].index`
+ * points into `preview.facts`. `unavailable` means the check could not run
+ * (Archivist still decides at submit).
+ */
+export interface PreviewFactCheck {
+  status: 'checked' | 'unavailable';
+  valid?: boolean;
+  message?: string;
+  validationErrors: FactValidationError[];
+}
+
+export interface ModelPreview {
+  modelType: string; // Detected model type (temporal-entity, physical-object, etc.)
+  facts: any[]; // The facts a submit would persist
+  validation?: ModelValidationSummary;
+  factCheck?: PreviewFactCheck;
+}
+
 export interface PreviewModelResponse extends BaseResponse {
   data?: {
-    modelType: string; // Detected model type (temporal-entity, physical-object, etc.)
-    facts?: any[]; // Generated fact previews (stubs for Phase 1)
-    validation?: {
-      valid: boolean;
-      errors?: string[];
-      warnings?: string[];
-    };
+    preview: ModelPreview;
+    validation?: ModelValidationSummary;
   };
 }
 

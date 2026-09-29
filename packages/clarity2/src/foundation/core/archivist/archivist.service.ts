@@ -3,6 +3,7 @@ import { ArchivistSocketClient } from "@relica/websocket-clients";
 import type {
   DeleteScope,
   FactValidationError,
+  PreviewFactCheck,
 } from "@relica/websocket-contracts";
 
 /**
@@ -344,6 +345,34 @@ export class ArchivistService {
     } catch (error) {
       this.logger.error(`Failed to create fact: ${error.message}`, error);
       throw error;
+    }
+  }
+
+  /**
+   * Archivist's verdict on facts, without writing them (#1105): what
+   * createFactBatch would be told about the same facts. Never throws: if the
+   * check can't run, the status is "unavailable", and Archivist still decides
+   * at submit.
+   */
+  async checkFacts(facts: any[]): Promise<PreviewFactCheck> {
+    try {
+      const result = await this.archivistClient.validateFactBatch(facts);
+      if (typeof result?.valid !== "boolean") {
+        throw new Error("Archivist returned no verdict");
+      }
+      return {
+        status: "checked",
+        valid: result.valid,
+        message: result.message,
+        validationErrors: result.validationErrors ?? [],
+      };
+    } catch (error) {
+      this.logger.warn(`Fact check unavailable: ${error.message}`);
+      return {
+        status: "unavailable",
+        message: error.message,
+        validationErrors: [],
+      };
     }
   }
 

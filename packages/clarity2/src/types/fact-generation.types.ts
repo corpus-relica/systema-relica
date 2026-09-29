@@ -1,6 +1,8 @@
 // Fact Generation Types
 // Extracted from modelling.service.ts for better organization and reusability
 
+import type { PreviewFactCheck } from "@relica/websocket-contracts";
+
 export interface Fact {
   lh_object_uid: number;
   lh_object_name?: string;
@@ -51,6 +53,8 @@ export interface ModelPreview {
   modelType: string;
   facts: Fact[];
   validation: ValidationResult;
+  // Archivist's verdict on `facts`, without writing them (#1105).
+  factCheck?: PreviewFactCheck;
 }
 
 export interface ModelCreationResult {

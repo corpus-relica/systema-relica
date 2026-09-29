@@ -42,6 +42,8 @@ import {
   TupleSelector,
 } from "../shared/BaseFormComponents";
 import Table from "../ui/Table";
+import PreviewCheckNote from "../ui/PreviewCheckNote";
+import AutoPreview from "../ui/AutoPreview";
 
 // Compact characteristic section component (reused from other forms)
 const CharacteristicSection = ({
@@ -182,6 +184,9 @@ const IndividualOccurrenceForm: React.FC<IndividualOccurrenceFormProps> = ({
 
   const {
     previewFacts,
+    canSubmit,
+    rejections,
+    factCheck,
     generatePreview,
     submitModel,
     isPreviewLoading,
@@ -329,6 +334,7 @@ const IndividualOccurrenceForm: React.FC<IndividualOccurrenceFormProps> = ({
 
           return (
             <Form>
+              <AutoPreview generatePreview={generatePreview} />
               <Grid container spacing={3}>
                 {/* Left Column - Main Form */}
                 <Grid item xs={12} lg={6}>
@@ -965,7 +971,11 @@ const IndividualOccurrenceForm: React.FC<IndividualOccurrenceFormProps> = ({
                         </Box>
                       ) : (
                         <Box sx={{ maxHeight: "300px", overflow: "auto" }}>
-                          <Table rows={previewFacts} height={280} />
+                          <Table
+                            rows={previewFacts}
+                            height={280}
+                            rejections={rejections}
+                          />
                         </Box>
                       )}
                     </Paper>
@@ -977,7 +987,9 @@ const IndividualOccurrenceForm: React.FC<IndividualOccurrenceFormProps> = ({
                       size="large"
                       fullWidth
                       disabled={
-                        isSubmitting || !values.name || !values.classifiers[0]
+                        !canSubmit(values).ok ||
+                        !values.name ||
+                        !values.classifiers[0]
                       }
                       startIcon={
                         isSubmitting ? (
@@ -1001,6 +1013,7 @@ const IndividualOccurrenceForm: React.FC<IndividualOccurrenceFormProps> = ({
                         {submitError || "Failed to create. Please try again."}
                       </Alert>
                     )}
+                    <PreviewCheckNote factCheck={factCheck} />
                     {previewError && (
                       <Alert severity="warning">
                         Preview failed: {previewError}

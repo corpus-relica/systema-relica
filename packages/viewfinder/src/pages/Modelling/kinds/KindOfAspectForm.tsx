@@ -32,6 +32,8 @@ import { useClarity2Modelling } from "../../../hooks/useClarity2Modelling";
 import { useZodValidation } from "../../../hooks/useZodValidation";
 import { EntitySelector, AlternativeNamesSection } from "../shared/BaseFormComponents";
 import Table from "../ui/Table";
+import PreviewCheckNote from "../ui/PreviewCheckNote";
+import AutoPreview from "../ui/AutoPreview";
 
 /**
  * Form for creating Kind of Aspect definitions
@@ -70,6 +72,9 @@ const KindOfAspectForm: React.FC<KindOfAspectFormProps> = ({
 
   const {
     previewFacts,
+    canSubmit,
+    rejections,
+    factCheck,
     generatePreview,
     submitModel,
     isPreviewLoading,
@@ -154,6 +159,7 @@ const KindOfAspectForm: React.FC<KindOfAspectFormProps> = ({
 
           return (
             <Form>
+              <AutoPreview generatePreview={generatePreview} />
               <Grid container spacing={3}>
                 <Grid item xs={12} lg={6}>
                 <Stack spacing={2}>
@@ -340,7 +346,11 @@ const KindOfAspectForm: React.FC<KindOfAspectFormProps> = ({
                 </Box>
               ) : (
                 <Box sx={{ maxHeight: "300px", overflow: "auto" }}>
-                  <Table rows={previewFacts} height={280} />
+                  <Table
+                    rows={previewFacts}
+                    height={280}
+                    rejections={rejections}
+                  />
                 </Box>
               )}
             </Paper>
@@ -351,7 +361,11 @@ const KindOfAspectForm: React.FC<KindOfAspectFormProps> = ({
               variant="contained"
               size="large"
               fullWidth
-              disabled={isSubmitting || !values.name || !values.definitions[0]}
+              disabled={
+                !canSubmit(values).ok ||
+                !values.name ||
+                !values.definitions[0]
+              }
               startIcon={
                 isSubmitting ? (
                   <CircularProgress size={20} color="inherit" />
@@ -372,6 +386,7 @@ const KindOfAspectForm: React.FC<KindOfAspectFormProps> = ({
                 {submitError || "Failed to create. Please try again."}
               </Alert>
             )}
+            <PreviewCheckNote factCheck={factCheck} />
             {previewError && (
               <Alert severity="warning">Preview failed: {previewError}</Alert>
             )}

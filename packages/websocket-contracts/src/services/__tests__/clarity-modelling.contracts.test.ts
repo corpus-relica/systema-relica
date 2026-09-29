@@ -51,27 +51,30 @@ describe('Clarity Modelling Contracts', () => {
       const response: PreviewModelResponse = {
         success: true,
         data: {
-          modelType: 'temporal-entity',
-          facts: [
-            {
-              lh_object_uid: null,
-              rel_type_uid: 1225,
-              rh_object_uid: 12345,
-              partial_definition: 'Classification fact'
+          preview: {
+            modelType: 'temporal-entity',
+            facts: [
+              {
+                lh_object_uid: null,
+                rel_type_uid: 1225,
+                rh_object_uid: 12345,
+                partial_definition: 'Classification fact'
+              }
+            ],
+            validation: {
+              valid: true,
+              errors: [],
+              warnings: []
             }
-          ],
-          validation: {
-            valid: true,
-            errors: [],
-            warnings: []
-          }
+          },
+          validation: { valid: true }
         }
       };
 
       expect(response.success).toBe(true);
-      expect(response.data?.modelType).toBe('temporal-entity');
-      expect(response.data?.facts).toHaveLength(1);
-      expect(response.data?.validation?.valid).toBe(true);
+      expect(response.data?.preview.modelType).toBe('temporal-entity');
+      expect(response.data?.preview.facts).toHaveLength(1);
+      expect(response.data?.preview.validation?.valid).toBe(true);
     });
 
     it('should structure error preview response', () => {
@@ -91,19 +94,41 @@ describe('Clarity Modelling Contracts', () => {
       const response: PreviewModelResponse = {
         success: true,
         data: {
-          modelType: 'temporal-entity',
-          facts: [],
-          validation: {
-            valid: false,
-            errors: ['Point-in-time entities require timestamp or date'],
-            warnings: ['Model should have a name for identification']
+          preview: {
+            modelType: 'temporal-entity',
+            facts: [],
+            validation: {
+              valid: false,
+              errors: ['Point-in-time entities require timestamp or date'],
+              warnings: ['Model should have a name for identification']
+            }
           }
         }
       };
 
-      expect(response.data?.validation?.valid).toBe(false);
-      expect(response.data?.validation?.errors).toHaveLength(1);
-      expect(response.data?.validation?.warnings).toHaveLength(1);
+      expect(response.data?.preview.validation?.valid).toBe(false);
+      expect(response.data?.preview.validation?.errors).toHaveLength(1);
+      expect(response.data?.preview.validation?.warnings).toHaveLength(1);
+    });
+
+    it('carries Archivist\'s verdict on the facts (#1105)', () => {
+      const response: PreviewModelResponse = {
+        success: true,
+        data: {
+          preview: {
+            modelType: 'kind-of-aspect',
+            facts: [{ lh_object_uid: 1, rel_type_uid: 1146, rh_object_uid: 790229 }],
+            factCheck: {
+              status: 'checked',
+              valid: false,
+              message: 'Batch validation failed: 1 of 1 facts invalid',
+              validationErrors: [{ index: 0, field: 'rh', message: 'name mismatch' }]
+            }
+          }
+        }
+      };
+
+      expect(response.data?.preview.factCheck?.validationErrors[0].index).toBe(0);
     });
   });
 
@@ -194,9 +219,11 @@ describe('Clarity Modelling Contracts', () => {
       const previewResponse: PreviewModelResponse = {
         success: true,
         data: {
-          modelType: 'test',
-          facts: [],
-          validation: { valid: true, errors: [], warnings: [] }
+          preview: {
+            modelType: 'test',
+            facts: [],
+            validation: { valid: true, errors: [], warnings: [] }
+          }
         }
       };
 

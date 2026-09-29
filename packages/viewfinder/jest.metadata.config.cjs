@@ -11,6 +11,7 @@ module.exports = {
     '<rootDir>/src/pages/Modelling/CreateTemporalEntity/__tests__/validateAndSubmitTemporalEntityMutation.test.ts',
     '<rootDir>/src/pages/Modelling/__tests__/writableCollections.test.ts',
     '<rootDir>/src/pages/Modelling/__tests__/pickerSettings.test.ts',
+    '<rootDir>/src/hooks/__tests__/useClarity2Modelling.test.ts',
   ],
   transform: {
     '^.+\\.tsx?$': [

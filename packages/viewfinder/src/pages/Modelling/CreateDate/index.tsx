@@ -10,6 +10,7 @@ import {
   TextField,
 } from "@mui/material";
 import Table from "../ui/Table";
+import PreviewCheckNote from "../ui/PreviewCheckNote";
 import { useClarity2Modelling } from "../../../hooks/useClarity2Modelling";
 
 import { Formik, Field, Form } from "formik";
@@ -46,6 +47,9 @@ const CreateDateV2 = (props: any) => {
   // Single hook instance manages all state
   const {
     previewFacts,
+    canSubmit,
+    rejections,
+    factCheck,
     isSubmitting,
     submitError,
     previewError,
@@ -169,7 +173,7 @@ const CreateDateV2 = (props: any) => {
                   <Button
                     type="submit"
                     variant="contained"
-                    disabled={isSubmitting || previewFacts.length === 0}
+                    disabled={!canSubmit(values).ok}
                     startIcon={
                       isSubmitting ? <CircularProgress size={20} /> : undefined
                     }
@@ -197,6 +201,7 @@ const CreateDateV2 = (props: any) => {
                   </Alert>
                 )}
 
+                <PreviewCheckNote factCheck={factCheck} />
                 {previewError && (
                   <Alert severity="warning" sx={{ mb: 2 }}>
                     Preview failed: {previewError}
@@ -222,7 +227,7 @@ const CreateDateV2 = (props: any) => {
               Date entities are classified as 'date' (UID: 550571) with
               automatic UID generation.
             </Typography>
-            <Table rows={previewFacts} height={250} />
+            <Table rows={previewFacts} height={250} rejections={rejections} />
           </Paper>
         </Grid>
       </Grid>

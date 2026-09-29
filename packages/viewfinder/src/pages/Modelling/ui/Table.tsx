@@ -1,4 +1,4 @@
-import React, { useState, useRef } from "react";
+import React, { useState, useRef, useMemo } from "react";
 import { AgGridReact } from "ag-grid-react"; // React Data Grid Component
 import {
   IconButton,
@@ -13,16 +13,27 @@ import {
 import { ViewColumn as ViewColumnIcon } from "@mui/icons-material";
 import "ag-grid-community/styles/ag-grid.css"; // Mandatory CSS required by the grid
 import "ag-grid-community/styles/ag-theme-balham.css"; // Optional Theme applied to the grid
+import type { FactValidationError } from "@relica/websocket-contracts";
+import { PREVIEW_INDEX } from "../../../hooks/modellingPreview";
 
 interface DenseTableProps {
   rows: any[];
   height?: number;
+  // Archivist's rejections by index into `rows` (#1105): those rows are
+  // tinted, and the Archivist column and tooltips give the reason.
+  rejections?: Map<number, FactValidationError>;
 }
+
+const REJECTED_BACKGROUND = "rgba(211, 47, 47, 0.14)";
 
 const UID_WIDTH = 70; // Fixed width for UID columns
 const NAME_WIDTH = 160; // Fixed width for Name columns
 
-export default function DenseTable({ rows, height = 500 }: DenseTableProps) {
+export default function DenseTable({
+  rows,
+  height = 500,
+  rejections,
+}: DenseTableProps) {
   const mainGridRef = useRef<any>(null);
   const metaGridRef = useRef<any>(null);
   const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null);
@@ -115,6 +126,40 @@ export default function DenseTable({ rows, height = 500 }: DenseTableProps) {
       },
     },
   ];
+
+  // Rows carry their preview index on a copy, so marks survive sorting.
+  const indexedRows = useMemo(
+    () => rows.map((row, index) => ({ ...row, [PREVIEW_INDEX]: index })),
+    [rows]
+  );
+  const reasonOf = (data: any): string | undefined =>
+    rejections?.get(data?.[PREVIEW_INDEX])?.message;
+  const markedMainColumns = mainColumns.map((col: any) => ({
+    ...col,
+    cellStyle: (params: any) =>
+      reasonOf(params.data)
+        ? { ...col.cellStyle, backgroundColor: REJECTED_BACKGROUND }
+        : col.cellStyle,
+    tooltipValueGetter: (params: any) =>
+      reasonOf(params.data) ??
+      (col.tooltipField ? params.data?.[col.tooltipField] : undefined),
+  }));
+  const archivistColumn = {
+    headerName: "Archivist",
+    colId: "archivist",
+    width: 260,
+    hide: !rejections?.size,
+    valueGetter: (params: any) => reasonOf(params.data) ?? "",
+    tooltipValueGetter: (params: any) => reasonOf(params.data),
+    cellStyle: (params: any) =>
+      reasonOf(params.data)
+        ? {
+            backgroundColor: REJECTED_BACKGROUND,
+            textOverflow: "ellipsis",
+            overflow: "hidden",
+          }
+        : undefined,
+  };
 
   // Metadata panel columns (with visibility toggles)
   const [metaColumns, setMetaColumns] = useState([
@@ -249,8 +294,8 @@ export default function DenseTable({ rows, height = 500 }: DenseTableProps) {
         >
           <AgGridReact
             ref={mainGridRef}
-            rowData={rows}
-            columnDefs={mainColumns}
+            rowData={indexedRows}
+            columnDefs={markedMainColumns}
             defaultColDef={{
               sortable: true,
               filter: true,
@@ -422,8 +467,8 @@ export default function DenseTable({ rows, height = 500 }: DenseTableProps) {
         >
           <AgGridReact
             ref={metaGridRef}
-            rowData={rows}
-            columnDefs={metaColumns}
+            rowData={indexedRows}
+            columnDefs={[archivistColumn, ...metaColumns]}
             defaultColDef={defaultColDef}
             tooltipShowDelay={0}
             tooltipMouseTrack={true}

@@ -130,11 +130,11 @@ export class FactOrchestrationService {
         visibleCollections,
       });
 
-      return {
+      return this.withFactCheck({
         modelType: modelType,
         facts,
         validation,
-      };
+      });
     } else {
       // Fallback to stub facts for unsupported types
       const validation = this.validator.validateModel(model, {
@@ -152,12 +152,25 @@ export class FactOrchestrationService {
       }
       console.log(facts);
 
-      return {
+      return this.withFactCheck({
         modelType: modelType,
         facts,
         validation,
-      };
+      });
     }
+  }
+
+  /**
+   * Ask Archivist what a submit of these facts would be told, without writing
+   * them (#1105). Clarity2 copies none of Archivist's checks; the preview
+   * carries both its own validation and Archivist's verdict.
+   */
+  private async withFactCheck(preview: ModelPreview): Promise<ModelPreview> {
+    if (!preview.facts?.length) return preview;
+    return {
+      ...preview,
+      factCheck: await this.archivistService.checkFacts(preview.facts),
+    };
   }
 
   /**

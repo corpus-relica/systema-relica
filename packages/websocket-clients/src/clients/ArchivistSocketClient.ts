@@ -24,6 +24,7 @@ import {
   MethodActions,
   DeleteScope,
   SearchFilter,
+  FactValidateBatchResult,
 } from "@relica/websocket-contracts";
 
 @Injectable()
@@ -531,6 +532,14 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
 
   async submitFactBatch(batchData: any): Promise<any> {
     return this.sendRequestMessage(FactActions.SUBMIT_BATCH, batchData);
+  }
+
+  /**
+   * What submitFactBatch would say about these facts, without writing them
+   * (#1105). A rejection resolves as `{ valid: false, … }`; it doesn't throw.
+   */
+  async validateFactBatch(facts: any[]): Promise<FactValidateBatchResult> {
+    return this.sendRequestMessage(FactActions.VALIDATE_BATCH, { facts });
   }
 
   // =====================================================

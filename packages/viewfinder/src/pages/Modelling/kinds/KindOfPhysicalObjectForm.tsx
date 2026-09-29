@@ -40,6 +40,8 @@ import {
   MultiEntitySelector,
 } from "../shared/BaseFormComponents";
 import Table from "../ui/Table";
+import PreviewCheckNote from "../ui/PreviewCheckNote";
+import AutoPreview from "../ui/AutoPreview";
 
 // Compact characteristic section component
 const CharacteristicSection = ({
@@ -183,6 +185,9 @@ const KindOfPhysicalObjectForm: React.FC<KindOfPhysicalObjectFormProps> = ({
 
   const {
     previewFacts,
+    canSubmit,
+    rejections,
+    factCheck,
     generatePreview,
     submitModel,
     isPreviewLoading,
@@ -315,6 +320,7 @@ const KindOfPhysicalObjectForm: React.FC<KindOfPhysicalObjectFormProps> = ({
 
           return (
             <Form>
+              <AutoPreview generatePreview={generatePreview} />
               <Grid container spacing={3}>
                 {/* Left Column - Main Form */}
                 <Grid item xs={12} lg={6}>
@@ -780,7 +786,11 @@ const KindOfPhysicalObjectForm: React.FC<KindOfPhysicalObjectFormProps> = ({
                         </Box>
                       ) : (
                         <Box sx={{ maxHeight: "300px", overflow: "auto" }}>
-                          <Table rows={previewFacts} height={280} />
+                          <Table
+                            rows={previewFacts}
+                            height={280}
+                            rejections={rejections}
+                          />
                         </Box>
                       )}
                     </Paper>
@@ -792,7 +802,9 @@ const KindOfPhysicalObjectForm: React.FC<KindOfPhysicalObjectFormProps> = ({
                       size="large"
                       fullWidth
                       disabled={
-                        isSubmitting || !values.name || !values.definitions[0]
+                        !canSubmit(values).ok ||
+                        !values.name ||
+                        !values.definitions[0]
                       }
                       startIcon={
                         isSubmitting ? (
@@ -814,6 +826,7 @@ const KindOfPhysicalObjectForm: React.FC<KindOfPhysicalObjectFormProps> = ({
                         {submitError || "Failed to create. Please try again."}
                       </Alert>
                     )}
+                    <PreviewCheckNote factCheck={factCheck} />
                     {previewError && (
                       <Alert severity="warning">
                         Preview failed: {previewError}

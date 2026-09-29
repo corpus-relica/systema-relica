@@ -487,6 +487,57 @@ export type FactSubmitBatchResponse = z.infer<
 >;
 
 // =====================================================
+// FACT VALIDATE BATCH CONTRACT (#1105)
+// =====================================================
+
+/**
+ * A dry run of fact:submitBatch's check: the same name fill-in and the same
+ * validation, with nothing written and no UID reserved. Facts may carry
+ * temporary UIDs (new entities) and need no fact_uid yet. No caller scope:
+ * who may write where is decided at submit.
+ */
+export const FactValidateBatchMessageSchema = z.object({
+  facts: z.array(FactSchema.partial({ fact_uid: true })),
+});
+
+export type FactValidateBatchMessage = z.infer<
+  typeof FactValidateBatchMessageSchema
+>;
+
+export const FactValidateBatchRequestSchema = BaseRequestSchema.extend({
+  service: z.literal("archivist"),
+  action: z.literal("fact:validateBatch"),
+  payload: FactValidateBatchMessageSchema,
+});
+
+export type FactValidateBatchRequest = z.infer<
+  typeof FactValidateBatchRequestSchema
+>;
+
+/**
+ * What fact:submitBatch would say about the same facts. `validationErrors`
+ * index into the facts sent; an empty list with `valid: false` means the
+ * validator itself failed, and `message` says why.
+ */
+export const FactValidateBatchResultSchema = z.object({
+  valid: z.boolean(),
+  message: z.string().optional(),
+  validationErrors: z.array(FactValidationErrorSchema),
+});
+
+export type FactValidateBatchResult = z.infer<
+  typeof FactValidateBatchResultSchema
+>;
+
+export const FactValidateBatchResponseSchema = BaseResponseSchema.extend({
+  data: FactValidateBatchResultSchema.optional(),
+});
+
+export type FactValidateBatchResponse = z.infer<
+  typeof FactValidateBatchResponseSchema
+>;
+
+// =====================================================
 // FACT GET DEFINITIVE BATCH CONTRACT
 // =====================================================
 
@@ -761,6 +812,7 @@ export const FactActions = {
   COUNT: "fact:count",
   SUBMIT_FACT: "fact:submitFact",
   SUBMIT_BATCH: "fact:submitBatch",
+  VALIDATE_BATCH: "fact:validateBatch",
   GET_CLASSIFICATION_FACT: "fact:getClassificationFact",
   GET_CLASSIFICATION_FACTS: "fact:getClassificationFacts",
   GET_SPECIALIZATION_HIERARCHY: "fact:getSpecializationHierarchy",

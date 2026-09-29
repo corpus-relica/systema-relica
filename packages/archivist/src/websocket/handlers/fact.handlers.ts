@@ -14,6 +14,7 @@ import {
   FactRelatedSubtypesConeQueryMessage,
   FactBatchDeleteMessage,
   FactDeleteMessage,
+  FactValidateBatchResult,
 } from '@relica/websocket-contracts';
 import { Fact } from '@relica/types';
 import {
@@ -279,8 +280,72 @@ export class FactHandlers {
     // Refused before validation, which would otherwise describe the facts.
     assertCreateAccess(facts, scope);
 
-    // Fill in missing names from UIDs where possible
-    // This helps with validation and user feedback
+    const check = await this.checkBatch(facts);
+    this.logger.log(
+      `🔍 Validating batch of ${facts.length} facts before submission`,
+    );
+    if (!check.valid) {
+      if (check.validationErrors.length > 0) {
+        this.logger.warn(
+          `Batch validation failed: ${check.validationErrors.length} errors:\n` +
+            check.validationErrors
+              .map(
+                (e) =>
+                  `  [${e.index}] lh: "${e.lh_object_name}" (${e.lh_object_uid}) → rel: ${e.rel_type_uid} "${e.rel_type_name}" → rh: "${e.rh_object_name}" (${e.rh_object_uid})\n      Error: ${e.message}`,
+              )
+              .join('\n'),
+        );
+      }
+      return {
+        success: false,
+        message: check.message,
+        validationErrors: check.validationErrors,
+      };
+    }
+
+    const result = await this.factService.submitBinaryFacts(facts, scope);
+
+    return result;
+  }
+
+  // Dry run of fact:submitBatch's check (#1105): the same name fill-in and
+  // validation, on copies of the facts. Nothing is written and no UID is
+  // reserved; temporary UIDs are fine. No caller scope: who may write where
+  // is decided at submit. A rejection is data, like submitBatch's.
+  async handleFactValidateBatch(
+    data: any,
+    client: Socket,
+  ): Promise<FactValidateBatchResult> {
+    const facts = data?.facts;
+    if (!Array.isArray(facts)) {
+      throw new Error('Invalid batch data format');
+    }
+    return this.checkBatch(facts.map((fact) => ({ ...fact })));
+  }
+
+  /**
+   * The check fact:submitBatch runs before writing, shared with the
+   * fact:validateBatch dry run so the two always agree (#1105): fill in
+   * missing names from UIDs (in place, on the facts given), then validate
+   * every fact. Errors index into `facts`.
+   */
+  private async checkBatch(facts: any[]): Promise<FactValidateBatchResult> {
+    await this.fillMissingNames(facts);
+    const validation = await this.factService.validateFacts(facts);
+    if (validation.valid) {
+      return { valid: true, validationErrors: [] };
+    }
+    return {
+      valid: false,
+      message: `Batch validation failed: ${validation.message}`,
+      validationErrors: (validation.errors ??
+        []) as FactValidateBatchResult['validationErrors'],
+    };
+  }
+
+  // Fill in missing names from UIDs where possible
+  // This helps with validation and user feedback
+  private async fillMissingNames(facts: any[]): Promise<void> {
     for (const fact of facts) {
       const {
         lh_object_uid,
@@ -312,34 +377,6 @@ export class FactHandlers {
         }
       }
     }
-
-    // Validate the facts before submission
-    const validation = await this.factService.validateFacts(facts);
-    this.logger.log(
-      `🔍 Validating batch of ${facts.length} facts before submission`,
-    );
-    if (!validation.valid) {
-      if (validation.errors) {
-        this.logger.warn(
-          `Batch validation failed: ${validation.errors.length} errors:\n` +
-            validation.errors
-              .map(
-                (e) =>
-                  `  [${e.index}] lh: "${e.lh_object_name}" (${e.lh_object_uid}) → rel: ${e.rel_type_uid} "${e.rel_type_name}" → rh: "${e.rh_object_name}" (${e.rh_object_uid})\n      Error: ${e.message}`,
-              )
-              .join('\n'),
-        );
-      }
-      return {
-        success: false,
-        message: `Batch validation failed: ${validation.message}`,
-        validationErrors: validation.errors ?? [],
-      };
-    }
-
-    const result = await this.factService.submitBinaryFacts(facts, scope);
-
-    return result;
   }
 
   // Export filtering methods
