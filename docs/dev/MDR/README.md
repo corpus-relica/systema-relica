@@ -81,19 +81,21 @@ Each MDR contains:
 
 | Number | Title | Type | Status | Date | Tags |
 |--------|-------|------|--------|------|------|
-| 001 | {First MDR when created} | {Type} | {Status} | {Date} | {Tags} |
+| 001 | [Point-in-time representation using UNIX timestamps](MDR-001-point-in-time-unix-timestamps.md) | Technical-Semantic | Decided | 2025-08-03 | time, point in time |
+| 002 | [Canonical fact expressions shared by the forms and the methods](MDR-002-canonical-fact-expressions.md) | Pure-Semantic | Decided | 2026-09-28 | orientation, modelling forms, methods |
 
 ## Common Modelling Patterns
 
 ### Documented Patterns
-- {Pattern name}: MDR-{number}
-- {Pattern name}: MDR-{number}
+- Point in time as epoch milliseconds: MDR-001
+- One expression per construct for forms and methods (see [modelling-expressions.md](../modelling-expressions.md)): MDR-002
 
 ### Gellish Relation Types Frequently Used
 - 1146: `is a kind of` (specialization)
 - 1190: `is a part of` (composition)
-- 1225: `has aspect` (property)
-- {Add more as documented in MDRs}
+- 1225: `is classified as a` (classification of an individual)
+- 1727: `has as aspect` (possession of an aspect)
+- The full list, with orientation and required roles: [modelling-expressions.md](../modelling-expressions.md)
 
 ## References
 

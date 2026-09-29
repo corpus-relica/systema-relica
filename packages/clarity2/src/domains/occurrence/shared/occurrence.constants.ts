@@ -12,8 +12,8 @@ export const OCCURRENCE_RELATION_UIDS = {
   CAN_BY_DEFINITION_HAVE_ROLE_AS_A_UID: 5343, // "can by definition have a role as a"
   LOCATION_IN_TIME_UID: 4800, // "location in time"
   INVOLVEMENT_IN_OCCURRENCE_UID: 4767, // "involvement in an occurrence"
-  OCCURS_DURING_UID: 1741, // "occurs during" or similar temporal relation
-  TAKES_PLACE_IN_UID: 1260, // "takes place in" or similar spatial relation
+  PERIOD_OF_OCCURRENCE_UID: 4872, // "occurrence during period": occurrence > 4872 > period
+  PLACE_OF_OCCURRENCE_UID: 5083, // "involvement as place of occurrence": occurrence > 5083 > place
 } as const;
 
 // Model type identifiers

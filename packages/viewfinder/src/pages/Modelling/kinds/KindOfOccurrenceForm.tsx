@@ -620,7 +620,7 @@ const KindOfOccurrenceForm: React.FC<KindOfOccurrenceFormProps> = ({
                               description="Optional participants and their relations"
                             />
 
-                            {/* Note: Period/Place of Occurrence are instance-level relations (4872/5082),
+                            {/* Note: Period/Place of Occurrence are instance-level relations (4872/5083),
                                 not applicable to kind-of-occurrence. See individual occurrence form. */}
                           </Stack>
                         </Box>

@@ -291,7 +291,7 @@ export class OccurrenceIndividualWriter implements FactGenerator {
         facts.push({
           lh_object_uid: occurrenceUid,
           lh_object_name: model.name,
-          rel_type_uid: 4872, //OCCURRENCE_RELATION_UIDS.LOCATION_IN_TIME_UID,
+          rel_type_uid: OCCURRENCE_RELATION_UIDS.PERIOD_OF_OCCURRENCE_UID,
           rel_type_name: "occurs during",
           rh_object_uid: temporalUid,
           rh_object_name: nameMap.get(temporalUid) || temporalName,
@@ -331,7 +331,7 @@ export class OccurrenceIndividualWriter implements FactGenerator {
         facts.push({
           lh_object_uid: occurrenceUid,
           lh_object_name: model.name,
-          rel_type_uid: 5083, //OCCURRENCE_RELATION_UIDS.LOCATION_IN_TIME_UID,
+          rel_type_uid: OCCURRENCE_RELATION_UIDS.PLACE_OF_OCCURRENCE_UID,
           rel_type_name: "has as place of occurrence",
           rh_object_uid: spatialUid,
           rh_object_name: nameMap.get(spatialUid) || spatialName,

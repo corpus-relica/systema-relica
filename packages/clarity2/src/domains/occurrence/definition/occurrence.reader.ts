@@ -108,7 +108,7 @@ export class OccurrenceReader {
       };
 
       // TODO: Query for temporal context (location_in_time)
-      // This would involve querying for facts with rel_type_uid = OCCURS_DURING_UID
+      // This would involve querying for facts with rel_type_uid = PERIOD_OF_OCCURRENCE_UID
 
       // TODO: Query for involved entities
       // This would involve querying for facts with rel_type_uid = INVOLVES_UID

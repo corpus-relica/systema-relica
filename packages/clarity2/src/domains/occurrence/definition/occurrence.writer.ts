@@ -25,8 +25,8 @@ import { NameReader } from "../../../orchestration/definition/readers/name.reade
  *
  * Handles occurrence definition fact generation including:
  * - Core occurrence definition facts (1146: specialization)
- * - Temporal context facts (1741: occurs during, etc.)
- * - Location context facts (1260: takes place in, etc.)
+ * - Period of occurrence (4872: occurs during)
+ * - Place of occurrence (5083: has as place of occurrence)
  */
 @Injectable()
 export class OccurrenceWriter implements FactGenerator {
@@ -258,7 +258,7 @@ export class OccurrenceWriter implements FactGenerator {
       }
     }
 
-    // Note: period/place of occurrence are instance-level relations (4872/5082),
+    // Note: period/place of occurrence are instance-level relations (4872/5083),
     // not applicable to kind-of-occurrence. See individual-occurrence path.
 
     // Generate alternative name facts
@@ -319,7 +319,7 @@ export class OccurrenceWriter implements FactGenerator {
       facts.push({
         lh_object_uid: occurrenceUid,
         lh_object_name: model.name,
-        rel_type_uid: OCCURRENCE_RELATION_UIDS.OCCURS_DURING_UID,
+        rel_type_uid: OCCURRENCE_RELATION_UIDS.PERIOD_OF_OCCURRENCE_UID,
         rel_type_name: "occurs during",
         rh_object_uid: periodUid,
         rh_object_name: periodName || nameMap.get(periodUid) || `Entity ${periodUid}`,
@@ -337,13 +337,13 @@ export class OccurrenceWriter implements FactGenerator {
       facts.push({
         lh_object_uid: occurrenceUid,
         lh_object_name: model.name,
-        rel_type_uid: OCCURRENCE_RELATION_UIDS.TAKES_PLACE_IN_UID,
-        rel_type_name: "takes place in",
+        rel_type_uid: OCCURRENCE_RELATION_UIDS.PLACE_OF_OCCURRENCE_UID,
+        rel_type_name: "has as place of occurrence",
         rh_object_uid: placeUid,
         rh_object_name: placeName || nameMap.get(placeUid) || `Entity ${placeUid}`,
         collection_uid: collectionUid,
         collection_name: collectionName,
-        partial_definition: `${model.name} takes place in ${placeName || ''}`,
+        partial_definition: `${model.name} has as place of occurrence ${placeName || ""}`,
         approval_status: OCCURRENCE_DEFAULTS.APPROVAL_STATUS,
       });
     }

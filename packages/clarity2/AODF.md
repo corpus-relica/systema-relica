@@ -273,6 +273,7 @@ A Modelling form's model travels from Viewfinder's mapper to the Clarity2 writer
 - **Shape only.** Schemas check names and types. What a form must fill in belongs to the per-kind validators.
 - **Writers read adopted payloads as typed** (`AspectWriter.kindOfAspectFacts`); the tag alone routes them there, since the handler has already checked the shape.
 - **The collection travels as `meta.collection {uid, name}`.** `meta` holds what applies to every fact the form writes.
+- **What a writer emits is fixed by [`docs/dev/modelling-expressions.md`](../../docs/dev/modelling-expressions.md) (#1108).** It gives the exact triple, relation UID and orientation for each construct, and the graph methods write the same ones ([MDR-002](../../docs/dev/MDR/MDR-002-canonical-fact-expressions.md)). The table also lists each form's known differences and the issue that fixes them.
 
 ### Message Flow
 
@@ -318,7 +319,7 @@ Each Modelling form issue in #1100 moves its form onto a shared payload:
    - Add `pages/Modelling/payloads/<form>.ts` with the form values type, `initialValues` and `toPayload`, and an entry in `FORM_PAYLOADS` (it fails to compile until there is one). List any field the payload deliberately doesn't carry in `notSent`, with the reason.
    - Add a filled-in sample to `payloads.test.ts` `FILLED`.
    - The form uses the initial values and its values type. `useClarity2Modelling("<modelType>")` then types its handlers, and the form's case leaves `legacyFormToModel`.
-3. **Clarity2:** the writer takes `PayloadOf<"<modelType>">` on a typed path (no `as any`). Add a spec pinning the facts, with a `@ts-expect-error` misspelt payload.
+3. **Clarity2:** the writer takes `PayloadOf<"<modelType>">` on a typed path (no `as any`). Add a spec pinning the facts, with a `@ts-expect-error` misspelt payload. The facts it pins are the ones in `docs/dev/modelling-expressions.md`; update the table's form column when a form's difference is fixed.
 4. **Restart:** Clarity2, Portal and Viewfinder read the built `@relica/types`, so restart them after the build (nest doesn't watch `node_modules`).
 
 ### Using Temporal Primitives

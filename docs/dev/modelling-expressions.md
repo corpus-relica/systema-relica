@@ -1,0 +1,170 @@
+# Modelling expressions: the facts forms and methods write
+
+The reference for #1100 (the modelling suite). For each construct it gives the exact triples, relation UIDs and orientation. It also says which graph methods and which Viewfinder forms write each construct, and whether they agree. Every form issue (#1110–#1126) checks its fact spec against this page.
+
+The decisions behind it are recorded in [MDR-002](MDR/MDR-002-canonical-fact-expressions.md). Points in time are epoch milliseconds, per [MDR-001](MDR/MDR-001-point-in-time-unix-timestamps.md).
+
+## Rules
+
+- **The method's shape is canonical when it agrees with the role definitions.** Where no method exists, the role definitions decide, and the form issue records the choice.
+- **Orientation comes from the relation's required roles** (4731 role-1 on the left, 4733 role-2 on the right), never from how its phrase reads. See [Checking orientation](#checking-orientation). There is one documented exception: 5138.
+- **Exact UIDs.** A form writes one relation UID, never "a relation or any of its subtypes". A reader that must not sweep subtypes uses GEL `=UID`.
+- **Individual forms never write kind-level relations** (4714, 5343, 1261, 2069, …). Roles are never instantiated, and relations are facts, not entities.
+- **Every new entity is grounded in the same write**: a 1225 classification or a 1146 supertype.
+- **`rel_type_name` is one of the relation's own phrases** (its 1981 forward phrase for the stored orientation). Methods currently leave it empty (#1109).
+
+**Legend:**
+- `NEW` is the entity the form creates; `$self` is the entity a method is invoked on.
+- A triple is written `LH > UID > RH`.
+- `@X` means the role is inherited from ancestor relation X, the closest one up the 1146 chain that declares it.
+- Status:
+  - ✅: forms and methods agree;
+  - ❌: a form differs, and the owner issue fixes it;
+  - ⚠️: a method problem, with its owner issue;
+  - —: nothing writes it yet.
+
+## Definitions
+
+| Construct | Canonical triple | Relation (DB name) · roles | Methods | Forms | Status |
+|---|---|---|---|---|---|
+| Supertype of a kind | `NEW > 1146 > supertype`, the definition text in both `partial_definition` and `full_definition` | 1146 specialization relation between kinds of things · 3818 subtype / 3817 supertype | `createKind`, `defineRelationKind` (`[definition=]` fills both columns) | Kind PO, Aspect, Role, Relation, Occurrence | ✅ Kind of Occurrence writes only the first definition (#1114) |
+| Classification of an individual | `NEW > 1225 > kind`, the description in both definition columns when given | 1225 classification of an individual thing · 3821 classified individual thing / 3822 classifier for an individual thing | `create` | Individual PO, Aspect, Occurrence; Classify Individual; Create Date | ❌ The individual forms write a generated "X is classified as a K" into `partial_definition` only (#1117–#1119). Model views read `partial_definition`, so a description must go in both |
+| Qualitative subtype (qualification) | `value > 1726 > kind`, dup-guarded | 1726 qualification of a concept · 4328 qualifier / 4329 nature | `addQualification` (static, on aspect 790229) | Kind of Aspect (qualitative), Qualify Aspect, Qualify Information | ✅ Qualify Aspect has no dup guard (#1122) |
+| Alternative names | `$self > 1981 > $self`, the phrase in `lh_object_name`; likewise 1982 abbreviation, 1983 code, 1986 inverse | 1981 synonym · 1982 abbreviation · 1983 code · 1986 inverse for a term for an object · role-2 4552 @1980 | `addSynonym`, `addInversePhrase` (dup-guarded via `[lhName=]`) | every kind writer | ✅ |
+
+## Aspects of individuals
+
+A qualified or quantified aspect is its own individual:
+- it is classified under the aspect kind;
+- it is possessed by its owner;
+- it has one value.
+
+`addQualifiedAspect` and `addQuantitativeAspect` name it `"<possessor>-<aspect kind>"`.
+
+| Construct | Canonical triple | Relation · roles | Methods | Forms | Status |
+|---|---|---|---|---|---|
+| Possession | `possessor > 1727 > aspect` | 1727 possession of an aspect by an individual thing · 4290 possessor of an aspect / 4289 intrinsic aspect | `addQualifiedAspect`, `addQuantitativeAspect` | Individual Aspect (possessed by), Individual PO (aspects) | ✅ The 1727 cone contains 4800/4871/4872, so readers use `=1727` |
+| Aspect's kind | `aspect > 1225 > aspect kind` | 1225 | both methods above | Individual Aspect | ✅ |
+| Qualitative value | `aspect > 5020 > qualification`, where `qualification > 1726 > aspect kind` | 5020 equality of an aspect to a qualitative aspect ("is qualified as") · 3846 classified aspect @1287 / 4854 qualifying aspect @4703 | `addQualifiedAspect`, `requalify` (which requires the 1726) | none | — Individual Aspect can't express it (#1118) |
+| Quantitative value | `aspect > 5025 > value` with `uom` on this fact; `value > 1726 > 928234`, the value interned by its text | 5025 equality between magnitude of an aspect and number on scale · 2046 quantified aspect @2044 / 2045 quantifier @2044 | `addQuantitativeAspect`, `setValue` | Individual Aspect | ❌ Individual Aspect writes `NEW > 5737 > null` (5737 is the "by definition" equality), drops the unit, and turns 0 into null (#1118). ⚠️ `addQuantitativeAspect` has no dup guard on the 1726 (#1138) |
+
+- 928234 is "rational number with two decimals" (⊂ 920008 rational number); see D2 in MDR-002.
+- A value is stored as given: neither method takes a `scalarKind`, so nothing rounds it.
+
+## Information
+
+| Construct | Canonical triple | Relation · roles | Methods | Forms | Status |
+|---|---|---|---|---|---|
+| Aboutness | `subject > 1273 > information`, or the narrower `subject > 5046 > information` | 1273 information about an individual thing ("is described by information") · 4174 about / 4173 informer @5586. 5046 inclusion of information about an individual thing (⊂ 1273, "is described in") | `describes` (5046, dup-guarded), `assertFinding` (1273) | none | — #1116/#1121 choose what their forms offer. Both are subject-first |
+| Presentation on a carrier | `carrier > 4996 > information` | 4996 presentation of information on physical object · 4998 presenter of information / 4997 presented information | `presentOn` (dup-guarded), `addDepiction` (`file > 4996 > image`) | none | — |
+| Inclusion | `includer > 5444 > included` | 5444 inclusion of information · 5442 includer / 5443 included | `include` (`=5444` dup guard), `newVersion`, `assertFinding` | none | — |
+| Version succession | `newer > 1393 > older`; a work includes each slice (5444), and the slice nobody succeeds is the current one | 1393 version association between objects ("is a next version of") · 4477 version / 4476 original | `newVersion` | none | — |
+| Qualification of an information kind | `value > 1726 > information kind` | 1726 | `addQualification` (static, on aspect; information ⊂ aspect) | Qualify Information | ✅ shape (#1123 owns its collection bug) |
+
+## Occurrences
+
+| Construct | Canonical triple | Relation · roles | Methods | Forms | Status |
+|---|---|---|---|---|---|
+| Involvement of an individual | `occurrence > R > involved`, where R is an exact relation in the 4767 cone: 5644 participant, 4761 performer, 4785 input, 4786 output, … | 4767 involvement in an occurrence · 4773 involver / 4546 involved. Each subtype declares its own player on role-2, e.g. 5644 → 640118 participant | `addInvolvement`, `addParticipant` (5644), `subjectTo`, `drove` | Individual PO (involvements), Individual Occurrence (involved) | ❌ Individual PO writes `NEW-PO > 4767 > occurrence`, reversed and the bare supertype (#1117). ❌ Individual Occurrence drops `involved` (#1119). ⚠️ `addInvolvement` is also mounted on physical object 730044, and invoked there it writes PO-first (#792) |
+| Involvement of a kind | `occurrence kind > R > kind`, where R is in the 4648 cone ("can involve a") | 4648 conceptual involvement in an occurrence · 4766 conceptual involving occurrence / 4765 conceptually involved in an occurrence | none | Kind of Occurrence (defining/possible involvements), Kind PO (possible involvements) | ❌ Kind of Occurrence writes `X > R > NEW`, reversed, and its defining and possible lists write identical facts (#1114). ✅ Kind PO's `occurrence > 4648 > NEW` is right, but its picker offers physical objects instead of occurrences (#1110) |
+| Period of occurrence (actual extent) | `occurrence > 4872 > period` | 4872 occurrence during period ("occurs during") · 4859 occurring / 640126 occurrence period | `setOccurrenceBegin`, `setOccurrencePeriod`, `enterStateAt` (for states) | Individual Occurrence | ✅ since #1108 (it was 1741 "purpose of segregation") |
+| Deadline (intended bound) | `occurrence > 4871 > period` | 4871 occurrence within period · 5210 occurred / 640128 time frame of occurrence | `setDeadline` | none | — Readers of 4871 and 4872 use `=` (siblings under 4800) |
+| Point of occurrence | `thing > 4800 > point` | 4800 location in time · 4330 possessor of time aspect / 4331 intrinsic time aspect | `setOccurrencePoint`, `reanchorPoint` | none | ⚠️ `setOccurrencePoint` mints its own point instead of interning it (see [Point in time](#temporal)) |
+| Place of occurrence | `occurrence > 5083 > place` | 5083 involvement as place of occurrence ("has as place of occurrence", ⊂ 4767) · 4773 involver @4767 / 5084 place of occurrence | none | Individual Occurrence | ✅ since #1108 (it was 1260). 5082 is not a place: it is "expected occurrence during period", under 4872 |
+| Composition | `part > 1254 > whole occurrence` | 1254 composition of an occurrence · 3998 partial occurrence / 3997 whole occurrence | `addPart` | Individual Occurrence (components, composed) | ❌ dropped (#1119) |
+| Sequence | `predecessor > 1388 > successor` | 1388 temporal sequence of an occurrence ("occurs before") · 3979 temporal predecessor / 3980 temporal successor | `occursBefore`, `occursAfter` | Individual Occurrence (previous, next) | ❌ dropped (#1119) |
+
+The Individual Occurrence form is written by `OccurrenceWriter` (registered before `OccurrenceIndividualWriter`, and it accepts both natures). That writer is why `involved`, the components and the sequence are dropped (#1119).
+
+A physical object's location is a different construct from an occurrence's place: `located > 5138 > location`. 5138's inherited roles put the location first, but all its facts store the located thing first, by convention; don't "fix" either side. The method is `locate`.
+
+## States
+
+**An individual state is exactly what `enterState` writes.** `enterState` is the only place a state is created; every other state method calls it.
+
+| Construct | Canonical triple | Relation · roles | Methods | Forms | Status |
+|---|---|---|---|---|---|
+| Entering a state | `state > 1225 > state kind` (via `create`, named `"<object> - <state kind>"`), then `object > 5448 > state` | 5448 being in state · 5450 adopter of state (playable by physical objects only) / 5451 adopted state | `enterState`, `enterStateAt` (adds `state > 4872 > period`) | none | — #1120 writes exactly these facts |
+| Change of state | `from state > 1199 > to state`; `occurrence > 4672 > from state`; `occurrence > 4671 > to state` | 1199 change of a state · 3930 prestate / 3929 poststate. 4671 / 4672 cause of begin / end of state · 3941 cause @1922 / 3940 caused @1922 | `changeInto` (and `transitionTo`, which calls it) | none | — |
+| Kind of state | `NEW > 1146 > state kind` (a descendant of 790123 state) | 1146 | `createKind` | none | — #1115 |
+
+Information can't have states: only a physical object can play role 5450. Information uses version slices and status aspects instead (see [Information](#information)).
+
+## Temporal
+
+| Construct | Canonical triples | Methods | Forms | Status |
+|---|---|---|---|---|
+| Point in time (D1) | `point > 1225 > 550023` (point in time); `value > 1726 > 1000000023` (time in milliseconds); `point > 5025 > value`, with no uom | `findOrCreatePoint` (used by `openPeriod`, `closePeriod`, `setDeadline` and `reanchorPoint`) | Create Temporal Entity | ❌ Its uom 1000000306 and value kind 1000000348 don't exist on dev, and the points aren't interned (#1126). ⚠️ `setOccurrencePoint` mints `"<entity> - point in time"` per call (#1139) |
+| Period in time | `period > 1225 > 2064` (period in time), named `"period·<begin ms>"`; `period > 1384 > begin point`; `period > 1281 > end point` | `openPeriod`, `closePeriod` | Create Temporal Entity | ✅ shape. Its points: #1126 |
+| Date (D3) | `YYYYMMDD > 1225 > 550571` (date), where the entity's UID is the date itself, e.g. 19780514 | none | Create Date | ✅ The name format is #1125's call |
+
+**Point in time (D1):**
+- The point is interned by the name `"<ms>·1000000023"`, and the value by the name `"<ms>"`.
+- Relations: 1384 start point of period in time (3917 starting period in time / 3918 start point in time); 1281 end point of period in time (3915 ending period in time / 3916 end point in time).
+- Dates and millisecond points are separate conventions; nothing converts between them.
+
+## Kind-level relations
+
+These relations are written only by kind forms, and only a few have a method.
+
+| Construct | Canonical triple | Relation · roles | Methods | Forms | Status |
+|---|---|---|---|---|---|
+| Required roles of a relation kind | `relation kind > 4731 > role kind`, `relation kind > 4733 > role kind` | 4731 / 4733 conceptual first / second required role for members of a subtype of relation · 4806 conceptual requirer of a role in relation @4732 / 4620 conceptually possessed @2069 | `defineRelationKind` | Kind of Relation, Kind of Role (requiring relations) | ✅ Declare the general role; specificity comes from the filler's classification or a relation subtype |
+| Possible role | `player kind > 4714 > role kind` | 4714 conceptual playing of a role by an individual thing · 2078 conceptual player of a role / 2077 conceptually played role | `canPlayRole` (checks the role ⊂ 160170) | Kind PO (possible roles), Kind of Role (possible players) | ✅ ❌ Individual PO writes 4714 on an individual (#1117) |
+| Role by definition | `player kind > 5343 > role kind` | 5343 by definition being a role of an individual thing (⊂ 4714) · @4714 | none | Kind PO (defining roles), Kind of Role (defined players) | ✅ |
+| Possible aspect | `kind > 2069 > aspect kind` | 2069 conceptual possession of an aspect by an individual thing · 4705 conceptual possessor / 4620 conceptually possessed | none (2069 also wires methods to kinds) | Kind PO (possible aspects) | ✅ |
+| Possible component | `part kind > 1261 > whole kind` | 1261 conceptual composition relation of an individual thing · 3829 conceptual component / 3830 conceptual whole | none | Kind PO (possible components) | ✅ |
+| Component by definition | `part kind > 5519 > whole kind` | 5519 by definition being an assembly of an individual thing (⊂ 1191, physical objects) · 5491 conceptual part @1191 / 3832 conceptual assembled whole @1191 | none | Kind PO (defining components), Kind of Occurrence (defining components) | ✅ for Kind PO. ❌ Kind of Occurrence uses a physical-object assembly relation (#1114) |
+| Possible connection | `kind > 1407 > kind` | 1407 conceptual connection relation · 4038 conceptually connected from / 4039 conceptually connected to | none | Kind PO (possible connections) | ✅ |
+
+**Flagged for the Kind PO and Kind of Occurrence issues** (no method; the form issue decides):
+- **5283, "by definition being a qualification of an intrinsic aspect".** Kind PO and Kind of Occurrence write `NEW > 5283 > aspect`.
+  - Its roles are 4903 conceptual compliancy criterion / 4951 conceptually compliant @4902.
+  - The live facts put the aspect first.
+  - The modelling-session procedure goes through a possessed aspect instead (`kind > 5317 > aspect`, then `aspect > 5283 > qualification`).
+  - Owners: #1110, #1114.
+- **5536, "by definition being an intended function".** Kind PO writes `NEW-PO > 5536 > X`, but role-1 is 4766, the involving occurrence (@4648). Owner: #1110.
+- **5652, "has subtypes that have as discriminating aspect a".** Kind PO writes it on the supertype, which is not the entity being created, and it can write `rh 0`. Owner: #1110.
+
+## Method-side problems
+
+These are recorded here and fixed in their own issues:
+
+| Problem | Owner |
+|---|---|
+| `addQuantitativeAspect` writes `value > 1726 > 928234` without a dup guard. `setValue` has one; on dev, the 89 values quantities use carry 123 such facts, 34 of them duplicates ("0" has 14) | #1138 |
+| `setOccurrencePoint` mints a new point per call, not the interned point (D1) | #1139 |
+| `addInvolvement` is mounted on physical object 730044 as well as occurrence; invoked on a physical object it writes the object first | #792 |
+| `setOccurrenceEnd` reads `$self > 4872 > *` without `=`, so the 4872 cone would match 5078/5080/5082 (0 facts today) | #1140 |
+| Data: 4 values reached by 5020 are 1146 subtypes of the aspect kind, not 1726 qualifications, so `requalify` can't replace them; 17 periods (15 with a begin and end) are the period of nothing; 11 `testSystemFlag` test methods | #1141 |
+| Method facts leave `rel_type_name` and other name columns empty | #1109 |
+
+## Checking orientation
+
+This lists each relation's required roles, closest-first up the 1146 chain, and the ancestor that declares them (read-only):
+
+```sql
+WITH RECURSIVE r(uid) AS (VALUES (5083::bigint) /* , … */),
+chain(rel, anc, lvl, path) AS (
+  SELECT uid, uid, 0, ARRAY[uid] FROM r
+  UNION ALL SELECT c.rel, f.rh_object_uid, c.lvl + 1, c.path || f.rh_object_uid FROM chain c
+  JOIN facts f ON f.lh_object_uid = c.anc AND f.rel_type_uid = 1146 AND f.rh_object_uid <> c.anc
+  WHERE c.lvl < 30 AND NOT f.rh_object_uid = ANY(c.path))
+SELECT DISTINCT ON (c.rel, f.rel_type_uid) c.rel, f.rel_type_uid AS slot, f.rh_object_uid AS role,
+       f.rh_object_name, c.anc AS declared_on
+FROM chain c JOIN facts f ON f.lh_object_uid = c.anc AND f.rel_type_uid IN (4731, 4733)
+ORDER BY c.rel, f.rel_type_uid, c.lvl, f.fact_uid;
+```
+
+Role-1 (4731) is the left-hand side and role-2 (4733) the right-hand side. A relation's phrases are self-referential 1981/1986 facts (`rel > 1981 > rel`, phrase in `lh_object_name`).
+
+[`modelling-expressions.check.sql`](modelling-expressions.check.sql) checks every relation on this page (UID, DB name, both roles and where they're declared) against the database. It prints only mismatches, so no rows means the page is current:
+
+```sh
+docker exec -i postgres psql -U postgres -d postgres < docs/dev/modelling-expressions.check.sql
+```
+
+## Related
+
+- Clarity2 `AODF.md`, "Form payloads": the payload each form sends.
+- `systema-relica-ctx/quintessential-envelope-spec.md` §10 (the context repo): the storage orientation of the method envelope.

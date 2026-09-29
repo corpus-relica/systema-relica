@@ -160,9 +160,9 @@ let $latest = last($queryResults)`}</Code>
               Pattern-match the graph. Use <Kw>*</Kw> as a wildcard on one side.
               Relation can be a numeric UID or <Kw>$paramName</Kw>.
             </P>
-            <Code>{`let $parts = query: $entityRef > 1260 > *
+            <Code>{`let $parts = query: * > 1190 > $entityRef
 let $kinds = query: * > 1225 > $kindRef
-let [$factUids, $entities] = query: $entityRef > 1260 > *`}</Code>
+let [$factUids, $entities] = query: * > 1190 > $entityRef`}</Code>
             <P>Destructured form splits results into parallel arrays: fact UIDs and entity refs.</P>
           </Sub>
 
@@ -173,7 +173,7 @@ let [$factUids, $entities] = query: $entityRef > 1260 > *`}</Code>
             </P>
             <Code>{`let $states = query:
   $entityRef > 5448 > ?1
-  ?1 > 1146 > $stateKindRef
+  ?1 > 1225 > $stateKindRef
   !?1 > 1199 > ?2`}</Code>
             <P>
               Negated lines (<Kw>!</Kw>) filter out rows matching the pattern.
@@ -202,7 +202,7 @@ $aspect > 5025 > $value [uom=$uomRef]   # with bracket metadata`}</Code>
           <Sub title="Fact Capture">
             <P>Create a fact and capture its fact_uid into a variable.</P>
             <Code>{`let $f = $entityRef > 1487 > $targetRef
-let $compFact = $whole > 1190 > $part [uom=$uomRef]`}</Code>
+let $compFact = $part > 1190 > $whole`}</Code>
           </Sub>
 
           <Sub title="guard:">
@@ -302,7 +302,7 @@ return $entity`}</Code>
 
           <Sub title="Get Parts (read method)">
             <Code>{`let $entityRef = $entityUid.$entityName
-let $parts = query: $entityRef > 1260 > *
+let $parts = query: * > 1190 > $entityRef
 return $parts`}</Code>
           </Sub>
 
@@ -316,14 +316,13 @@ let $terminalStates = query:
 let $fromState = first($terminalStates)
 if: $fromState exists
   invoke: exitState($entityRef)
-$entityRef > 5448 > $toState
 return:
   toState: $toState`}</Code>
           </Sub>
 
           <Sub title="Bulk Remove with For-Each">
             <Code>{`let $entityRef = $entityUid.$entityName
-let [$factUids, $entities] = query: $entityRef > 1260 > *
+let [$factUids, $entities] = query: * > =1190 > $entityRef
 for_each $f in $factUids:
   deprecate: $f`}</Code>
           </Sub>
@@ -351,18 +350,18 @@ for_each $f in $factUids:
             <tbody>
               <tr><td>1146</td><td>is a specialization of</td><td>Kind → parent kind</td></tr>
               <tr><td>1225</td><td>is classified as a</td><td>Individual → kind</td></tr>
-              <tr><td>1260</td><td>has as part</td><td>Whole → part composition</td></tr>
-              <tr><td>1487</td><td>is involved in</td><td>Entity → occurrence involvement</td></tr>
-              <tr><td>1726</td><td>has scalar value type</td><td>Value → scalar kind</td></tr>
+              <tr><td>1190</td><td>is a part of</td><td>Part → whole physical object</td></tr>
+              <tr><td>4767</td><td>is involving</td><td>Occurrence → involved thing</td></tr>
+              <tr><td>1726</td><td>is a qualification of</td><td>Value → aspect kind or scale</td></tr>
               <tr><td>1727</td><td>has aspect</td><td>Entity → aspect</td></tr>
               <tr><td>1199</td><td>is changed into</td><td>State transition</td></tr>
-              <tr><td>5020</td><td>is qualified by</td><td>Aspect → qualifier</td></tr>
-              <tr><td>5025</td><td>has quantitative aspect</td><td>Entity → quantity (with UOM)</td></tr>
+              <tr><td>5020</td><td>is qualified as</td><td>Aspect → qualitative value</td></tr>
+              <tr><td>5025</td><td>has on scale as value</td><td>Aspect → value (with UOM)</td></tr>
               <tr><td>5448</td><td>is in state</td><td>Entity → adopted state</td></tr>
-              <tr><td>4671</td><td>cause of begin of</td><td>Temporal causal begin</td></tr>
-              <tr><td>4672</td><td>cause of end of</td><td>Temporal causal end</td></tr>
+              <tr><td>4671</td><td>is the cause of begin of</td><td>Temporal causal begin</td></tr>
+              <tr><td>4672</td><td>is the cause of end of</td><td>Temporal causal end</td></tr>
               <tr><td>4800</td><td>location in time</td><td>Point-in-time anchoring</td></tr>
-              <tr><td>4872</td><td>occurred during</td><td>Period-in-time anchoring</td></tr>
+              <tr><td>4872</td><td>occurs during</td><td>Occurrence → period</td></tr>
             </tbody>
           </Box>
         </Section>

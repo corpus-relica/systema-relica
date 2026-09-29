@@ -1,0 +1,124 @@
+-- Checks docs/dev/modelling-expressions.md against the database (#1108).
+-- Read-only. Prints only mismatches: no rows means every relation and kind the
+-- page cites still has the name, supertype, required roles and phrase it says.
+--
+--   docker exec -i postgres psql -U postgres -d postgres < docs/dev/modelling-expressions.check.sql
+--
+-- A role is "<uid> <name>@<relation that declares it>", found closest-first up
+-- the 1146 chain. When the page changes, change the expectations here too.
+
+WITH RECURSIVE
+expected_relation(uid, name, supertypes, role1, role2, phrase) AS (VALUES
+  (1146, 'specialization relation between kinds of things', '5052', '3818 subtype@1146', '3817 supertype@1146', NULL),
+  (1199, 'change of a state', '1334', '3930 prestate@1199', '3929 poststate@1199', NULL),
+  (1225, 'classification of an individual thing', '4719', '3821 classified individual thing@1225', '3822 classifier for an individual thing@1225', NULL),
+  (1254, 'composition of an occurrence', '1260', '3998 partial occurrence@1254', '3997 whole occurrence@1254', NULL),
+  (1260, 'composition relation of an individual thing', '1334', '3824 part@1260', '3823 whole@1260', NULL),
+  (1261, 'conceptual composition relation of an individual thing', '1231', '3829 conceptual component@1261', '3830 conceptual whole@1261', NULL),
+  (1273, 'information about an individual thing', '5586', '4174 about@1273', '4173 informer@5586', 'is described by information'),
+  (1281, 'end point of period in time', '4679', '3915 ending period in time@1281', '3916 end point in time@1281', NULL),
+  (1384, 'start point of period in time', '4679', '3917 starting period in time@1384', '3918 start point in time@1384', NULL),
+  (1388, 'temporal sequence of an occurrence', '5703,5815', '3979 temporal predecessor@1388', '3980 temporal successor@1388', 'occurs before'),
+  (1393, 'version association between objects', '1334', '4477 version@1393', '4476 original@1393', 'is a next version of'),
+  (1407, 'conceptual connection relation', '1231', '4038 conceptually connected from@1407', '4039 conceptually connected to@1407', NULL),
+  (1726, 'qualification of a concept', '1146', '4328 qualifier@1726', '4329 nature@1726', NULL),
+  (1727, 'possession of an aspect by an individual thing', '4658', '4290 possessor of an aspect@1727', '4289 intrinsic aspect@1727', NULL),
+  (1741, 'purpose of segregation', '4889', '640081 means@4889', '4897 intended relation as purpose@4889', NULL),
+  (1981, 'synonym for a term for an object', '1980', '5605 something denoted by a synonym@1981', '4552 something denoted by a base term@1980', NULL),
+  (1982, 'abbreviation for a term for an object', '1980', '5606 something denoted by an abbreviation@1982', '4552 something denoted by a base term@1980', NULL),
+  (1983, 'code for a term for an object', '1980', '910124 code@1983', '4552 something denoted by a base term@1980', NULL),
+  (1986, 'inverse for a term for an object', '1980', '5615 something denoted by an inverse term@1986', '4552 something denoted by a base term@1980', NULL),
+  (2069, 'conceptual possession of an aspect by an individual thing', '4698', '4705 conceptual possessor@2069', '4620 conceptually possessed@2069', NULL),
+  (4648, 'conceptual involvement in an occurrence', '4900', '4766 conceptual involving occurrence@4648', '4765 conceptually involved in an occurrence@4648', 'can involve a'),
+  (4671, 'cause of begin of state', '1922', '3941 cause@1922', '3940 caused@1922', NULL),
+  (4672, 'cause of end of state', '1922', '3941 cause@1922', '3940 caused@1922', NULL),
+  (4714, 'conceptual playing of a role by an individual thing', '2069', '2078 conceptual player of a role@4714', '2077 conceptually played role@4714', NULL),
+  (4731, 'conceptual first required role for members of a subtype of relation', '4732', '4806 conceptual requirer of a role in relation@4732', '4620 conceptually possessed@2069', NULL),
+  (4733, 'conceptual second required role for members of a subtype of relation', '4732', '4806 conceptual requirer of a role in relation@4732', '4620 conceptually possessed@2069', NULL),
+  (4761, 'involvement as performer', '5687', '5529 being performed@4761', '640020 performer@4761', NULL),
+  (4767, 'involvement in an occurrence', '4961', '4773 involver@4767', '4546 involved@4767', NULL),
+  (4785, 'involvement as input', '4767', '4773 involver@4767', '640016 input@4785', NULL),
+  (4786, 'involvement as output', '4767', '5533 generating process@4786', '640019 output@4786', NULL),
+  (4800, 'location in time', '1727', '4330 possessor of time aspect@4800', '4331 intrinsic time aspect@4800', NULL),
+  (4871, 'occurrence within period', '4800', '5210 occurred@4871', '640128 time frame of occurrence@4871', NULL),
+  (4872, 'occurrence during period', '4800', '4859 occurring@4872', '640126 occurrence period@4872', 'occurs during'),
+  (4996, 'presentation of information on physical object', '4719', '4998 presenter of information@4996', '4997 presented information@4996', NULL),
+  (5020, 'equality of an aspect to a qualitative aspect', '4703', '3846 classified aspect@1287', '4854 qualifying aspect@4703', 'is qualified as'),
+  (5025, 'equality between magnitude of an aspect and number on scale', '5786', '2046 quantified aspect@2044', '2045 quantifier@2044', NULL),
+  (5046, 'inclusion of information about an individual thing', '1273', '4174 about@1273', '4173 informer@5586', 'is described in'),
+  (5082, 'expected occurrence during period', '4872', '4859 occurring@4872', '640126 occurrence period@4872', NULL),
+  (5083, 'involvement as place of occurrence', '4767', '4773 involver@4767', '5084 place of occurrence@5083', 'has as place of occurrence'),
+  (5138, 'being located in a physical object', '4668', '5137 reference location@4668', '5361 located@4668', NULL),
+  (5283, 'by definition being a qualification of an intrinsic aspect', '4987', '4903 conceptual compliancy criterion@4902', '4951 conceptually compliant@4902', NULL),
+  (5343, 'by definition being a role of an individual thing', '4714', '2078 conceptual player of a role@4714', '2077 conceptually played role@4714', NULL),
+  (5444, 'inclusion of information', '4658', '5442 includer@5444', '5443 included@5444', NULL),
+  (5448, 'being in state', '4658', '5450 adopter of state@5448', '5451 adopted state@5448', NULL),
+  (5519, 'by definition being an assembly of an individual thing', '1191', '5491 conceptual part@1191', '3832 conceptual assembled whole@1191', NULL),
+  (5536, 'by definition being an intended function for a physical object', '5689', '4766 conceptual involving occurrence@4648', '5690 conceptual mechanism@5689', NULL),
+  (5644, 'involvement as participant', '4767', '4773 involver@4767', '640118 participant@5644', NULL),
+  (5652, 'conceptual possession of a discriminating aspect', '2069', '4705 conceptual possessor@2069', '4620 conceptually possessed@2069', 'has subtypes that have as discriminating aspect a'),
+  (5737, 'by definition equality between a magnitude of an aspect and number on scale', '5279', '4390 conceptually quantified characteristic@1791', '4949 conceptual quantifier of a characteristic@1791', NULL)
+),
+expected_kind(uid, name, supertypes) AS (VALUES
+  (928234, 'rational number with two decimals', '920008'),
+  (920008, 'rational number', '910132'),
+  (1000000023, 'time in milliseconds', '4690'),
+  (550023, 'point in time', '1358'),
+  (2064, 'period in time', '1358'),
+  (550571, 'date', '2064'),
+  (790123, 'state', '5517'),
+  (160170, 'role', '790229'),
+  (970002, 'information', '790229'),
+  (790229, 'aspect', '730067'),
+  (730044, 'physical object', '1394'),
+  (193671, 'occurrence', '790123')
+),
+chain(rel, anc, lvl, path) AS (
+  SELECT uid::bigint, uid::bigint, 0, ARRAY[uid::bigint] FROM expected_relation
+  UNION ALL
+  SELECT c.rel, f.rh_object_uid, c.lvl + 1, c.path || f.rh_object_uid
+  FROM chain c
+  JOIN facts f ON f.lh_object_uid = c.anc AND f.rel_type_uid = 1146 AND f.rh_object_uid <> c.anc
+  WHERE c.lvl < 30 AND NOT f.rh_object_uid = ANY(c.path)
+),
+roles AS (
+  SELECT DISTINCT ON (c.rel, f.rel_type_uid)
+    c.rel, f.rel_type_uid AS slot, f.rh_object_uid || ' ' || f.rh_object_name || '@' || c.anc AS role
+  FROM chain c
+  JOIN facts f ON f.lh_object_uid = c.anc AND f.rel_type_uid IN (4731, 4733)
+  ORDER BY c.rel, f.rel_type_uid, c.lvl, f.fact_uid
+),
+defined AS (
+  SELECT f.lh_object_uid AS uid,
+    string_agg(DISTINCT f.lh_object_name, ' | ' ORDER BY f.lh_object_name) AS name,
+    string_agg(DISTINCT f.rh_object_uid::text, ',' ORDER BY f.rh_object_uid::text) AS supertypes
+  FROM facts f
+  WHERE f.rel_type_uid = 1146
+    AND f.lh_object_uid IN (SELECT uid FROM expected_relation UNION SELECT uid FROM expected_kind)
+  GROUP BY f.lh_object_uid
+),
+actual_relation AS (
+  SELECT e.uid, d.name, d.supertypes, r1.role AS role1, r2.role AS role2,
+    CASE WHEN e.phrase IS NULL OR EXISTS (
+      SELECT 1 FROM facts f
+      WHERE f.lh_object_uid = e.uid AND f.rh_object_uid = e.uid
+        AND f.rel_type_uid = 1981 AND f.lh_object_name = e.phrase
+    ) THEN e.phrase ELSE '(no such 1981 phrase)' END AS phrase
+  FROM expected_relation e
+  LEFT JOIN defined d ON d.uid = e.uid
+  LEFT JOIN roles r1 ON r1.rel = e.uid AND r1.slot = 4731
+  LEFT JOIN roles r2 ON r2.rel = e.uid AND r2.slot = 4733
+)
+SELECT 'relation' AS what, e.uid,
+  concat_ws(' · ', e.name, e.supertypes, e.role1, e.role2, e.phrase) AS expected,
+  concat_ws(' · ', a.name, a.supertypes, a.role1, a.role2, a.phrase) AS actual
+FROM expected_relation e JOIN actual_relation a ON a.uid = e.uid
+WHERE (e.name, e.supertypes, e.role1, e.role2, e.phrase)
+  IS DISTINCT FROM (a.name, a.supertypes, a.role1, a.role2, a.phrase)
+UNION ALL
+SELECT 'kind', e.uid,
+  concat_ws(' · ', e.name, e.supertypes),
+  concat_ws(' · ', d.name, d.supertypes)
+FROM expected_kind e LEFT JOIN defined d ON d.uid = e.uid
+WHERE (e.name, e.supertypes) IS DISTINCT FROM (d.name, d.supertypes)
+ORDER BY 1, 2;

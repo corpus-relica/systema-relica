@@ -423,7 +423,7 @@ See existing contracts for reference patterns:
 
 ## 🧩 Modelling form payloads
 
-`PreviewModelRequest.model` (`modelling/preview`) is either an adopted form's shared payload or an unadopted model. The payload schemas live in `@relica/types` (`src/modelling/`, keyed by `modelType`), which Viewfinder's mappers and Clarity2's writers both use. Clarity2 refuses an adopted payload whose shape doesn't match. See "Form payloads" and "Adding a form payload" in `packages/clarity2/AODF.md` (#1106).
+`PreviewModelRequest.model` (`modelling/preview`) is either an adopted form's shared payload or an unadopted model. The payload schemas live in `@relica/types` (`src/modelling/`, keyed by `modelType`), which Viewfinder's mappers and Clarity2's writers both use. Clarity2 refuses an adopted payload whose shape doesn't match. See "Form payloads" and "Adding a form payload" in `packages/clarity2/AODF.md` (#1106). The facts each form's writer emits are in [`docs/dev/modelling-expressions.md`](../../docs/dev/modelling-expressions.md) (#1108).
 
 ## 🔗 Related Documentation
 
