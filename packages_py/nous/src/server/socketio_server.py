@@ -329,6 +329,8 @@ class NOUSSocketIOServer:
         """Handle definition generation requests"""
         supertype_uid = payload.get("supertypeUID")
         new_kind_name = payload.get("newKindName")
+        # A supertype the form is still defining (#1111), under supertypeUID.
+        new_supertype = payload.get("newSupertype")
         # The caller's credential (#988). Definition generation reads the
         # supertype's hierarchy through Portal, which needs an identity to read
         # as — the read is collection-scoped like every other.
@@ -343,7 +345,7 @@ class NOUSSocketIOServer:
             # Use the definition generation handler if available
             if hasattr(self, "_definition_generator"):
                 definition = await self._definition_generator(
-                    supertype_uid, new_kind_name, jwt
+                    supertype_uid, new_kind_name, jwt, new_supertype
                 )
                 
                 return {

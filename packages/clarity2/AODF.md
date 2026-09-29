@@ -273,9 +273,10 @@ A Modelling form's model travels from Viewfinder's mapper to the Clarity2 writer
 - **Shape only.** Schemas check names and types. What a form must fill in belongs to the form's content checks (next point).
 - **Content checks reach the form (#1110).** The preview carries Clarity2's verdict in `preview.validation`. For a form in Viewfinder's `FORM_PAYLOADS`, the form lists the errors and Submit stays shut until they're fixed; other forms' verdicts are ignored, because their validators predate the payloads.
   - A writer whose checks need Archivist (a pick's category, say) implements `checkModel(model, { visibleCollections })`, which the preview calls instead of `validateModel`.
-  - Keep the rules a pure function in the domain validator (`PhysicalObjectValidator.checkKindOfPhysicalObject`), fed by one scoped `ArchivistService.getEntitiesMetadata` call and the names from `NameReader.resolveNames`.
-  - Never let the old quintessential validator answer for a payload: it rejects every payload, because `meta.collection` is an object. `AspectWriter.validateModel` answers valid for its payload until #1111 gives it checks.
+  - Keep the rules a pure function in the domain validator (`PhysicalObjectValidator.checkKindOfPhysicalObject`, `AspectValidator.checkKindOfAspect`), fed by one scoped `ArchivistService.getEntitiesMetadata` call and the names from `NameReader.resolveNames`.
+  - Never let the old quintessential validator answer for a payload: it rejects every payload, because `meta.collection` is an object. Adopting a payload means giving the writer `checkModel` for it (Kind of Aspect's since #1111).
 - **Writers read adopted payloads as typed** (`AspectWriter.kindOfAspectFacts`); the tag alone routes them there, since the handler has already checked the shape.
+- **The kind writers share `domains/kind-definition.ts`**: the library's definition split (`definitionOf`: partial = the "that …" clause, full = "is a/an <supertype> " + it), `article`, and the temp-UID budget (`MAX_TEMP_UID`).
 - **The collection travels as `meta.collection {uid, name}`.** `meta` holds what applies to every fact the form writes.
 - **What a writer emits is fixed by [`docs/dev/modelling-expressions.md`](../../docs/dev/modelling-expressions.md) (#1108).** It gives the exact triple, relation UID and orientation for each construct, and the graph methods write the same ones ([MDR-002](../../docs/dev/MDR/MDR-002-canonical-fact-expressions.md)). The table also lists each form's known differences and the issue that fixes them.
 

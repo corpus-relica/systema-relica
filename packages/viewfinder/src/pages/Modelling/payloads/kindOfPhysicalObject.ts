@@ -1,4 +1,5 @@
 import type { Cardinality, CollectionRef, PayloadOf } from "@relica/types";
+import { article } from "./definitions";
 
 /**
  * A defining aspect as the form edits it: the aspect kind and its value, with
@@ -74,8 +75,7 @@ export const kindOfPhysicalObjectInitialValues = (
   collection,
 });
 
-/** "a" or "an" before a name. */
-export const article = (name: string) => (/^[aeiou]/i.test(name) ? "an" : "a");
+export { article };
 
 /** The suggested name of a kind's own aspect: "colour of a red car". */
 export const suggestedAspectName = (aspectName: string, kindName: string) =>

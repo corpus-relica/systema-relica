@@ -13,10 +13,12 @@ a confident definition grounded in nothing.
 import pytest
 from unittest.mock import AsyncMock, MagicMock
 
+from src.server.socketio_server import NOUSSocketIOServer
 from src.services.definition_generator import (
     DefinitionGenerator,
     supertype_name_of,
     to_clause,
+    with_new_supertype,
 )
 
 
@@ -167,3 +169,101 @@ class TestTheSupertypeName:
     def test_falls_back_to_the_first_fact_then_anything(self):
         assert supertype_name_of(HIERARCHY, 730044) == "hatchback"
         assert supertype_name_of({"facts": []}, 730044) == "anything"
+
+
+QUALITY_HIERARCHY = {
+    "facts": [
+        {
+            "lh_object_uid": 551008,
+            "lh_object_name": "quality",
+            "rh_object_name": "characteristic",
+            "partial_definition": "that can be qualified",
+        },
+    ]
+}
+
+RIPENESS = {
+    "name": "ripeness",
+    "definition": "that indicates how far a fruit has developed",
+}
+
+
+class TestANewSupertype:
+    """#1111: a value of an aspect kind the form is still defining. The
+    aspect isn't in the DB, so the form sends its name and definition, and
+    the hierarchy is read for the supertype it sits under."""
+
+    def test_its_line_goes_above_the_hierarchy(self):
+        context = with_new_supertype(
+            "quality : is a specialization of : characteristic :: x",
+            RIPENESS,
+            "quality",
+        )
+
+        assert context.splitlines() == [
+            "ripeness : is a specialization of : quality :: "
+            "that indicates how far a fruit has developed",
+            "quality : is a specialization of : characteristic :: x",
+        ]
+
+    def test_without_a_definition_or_a_hierarchy(self):
+        context = with_new_supertype(
+            "No hierarchy context available.",
+            {"name": "ripeness", "definition": " "},
+            "quality",
+        )
+
+        assert context == (
+            "ripeness : is a specialization of : quality :: "
+            "no definition available"
+        )
+
+    @pytest.mark.asyncio
+    async def test_the_suggestion_is_asked_under_it(self):
+        gen = generator(QUALITY_HIERARCHY)
+        gen.openai_client = MagicMock()
+        gen._generate_with_openai = AsyncMock(
+            return_value="that is not yet ready to eat"
+        )
+
+        clause = await gen.generate_definition(551008, "unripe", "jwt", RIPENESS)
+
+        assert clause == "that is not yet ready to eat"
+        gen.tools.invoke.assert_awaited_once()
+        context, name, supertype = gen._generate_with_openai.await_args.args
+        assert name == "unripe"
+        assert supertype == "ripeness"
+        assert context.splitlines()[0].startswith(
+            "ripeness : is a specialization of : quality ::"
+        )
+
+    @pytest.mark.asyncio
+    async def test_without_one_the_picked_supertype_is_used(self):
+        gen = generator(QUALITY_HIERARCHY)
+        gen.openai_client = MagicMock()
+        gen._generate_with_openai = AsyncMock(return_value="that is sweet")
+
+        await gen.generate_definition(551008, "sweetness", "jwt")
+
+        assert gen._generate_with_openai.await_args.args[2] == "quality"
+
+    @pytest.mark.asyncio
+    async def test_the_server_passes_it_on(self):
+        server = NOUSSocketIOServer()
+        generate = AsyncMock(return_value="that is not yet ready to eat")
+        server.set_definition_generator(generate)
+
+        result = await server.handle_conjure_definition(
+            {
+                "supertypeUID": 551008,
+                "newKindName": "unripe",
+                "newSupertype": RIPENESS,
+                "auth": {"jwt": "header.payload.signature"},
+            },
+            "sid-1",
+        )
+
+        generate.assert_awaited_once_with(
+            551008, "unripe", "header.payload.signature", RIPENESS
+        )
+        assert result["definition"] == "that is not yet ready to eat"

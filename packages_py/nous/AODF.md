@@ -77,6 +77,11 @@ Practical consequences when working here:
       `test_environment.py::TestTheShapesPortalActuallySends` are taken from
       the emitters; keep them that way.
   - DefinitionGenerator: src/services/definition_generator.py
+    - Returns only the "that …" clause under the picked supertype, or "" when
+      it has no suggestion (#1110). With `newSupertype {name, definition}`
+      (#1111), the concept goes under a supertype the form is still defining:
+      the hierarchy is read for `supertypeUID`, and the new supertype is added
+      above it as a context line (`with_new_supertype`).
   - Health: src/server/health.py
   - **Agent** (#989): src/agent/
     - `agent.py` — the LangGraph loop. `astream(stream_mode="updates")`, NOT

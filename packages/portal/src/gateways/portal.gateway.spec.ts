@@ -579,6 +579,34 @@ describe("PortalGateway", () => {
       730044,
       "hot hatch",
       "header.payload.signature",
+      undefined,
+    );
+  });
+
+  // #1111: a value of an aspect kind the form is still defining. The aspect
+  // isn't in the DB yet, so the form sends its name and definition.
+  it("forwards a supertype the form is still defining on conjure-definition", async () => {
+    const client = createClient("socket-conjure-new");
+    setConnectedClient(client, { jwt: "header.payload.signature" });
+    const ripeness = {
+      name: "ripeness",
+      definition: "that indicates how far a fruit has developed",
+    };
+
+    await gateway.handleConjureDefinition(
+      client as any,
+      createMessage(
+        { supertypeUID: 551008, newKindName: "unripe", newSupertype: ripeness },
+        "conjure-new",
+        "conjure-definition",
+      ),
+    );
+
+    expect(nousClient.conjureDefinition).toHaveBeenCalledWith(
+      551008,
+      "unripe",
+      "header.payload.signature",
+      ripeness,
     );
   });
 

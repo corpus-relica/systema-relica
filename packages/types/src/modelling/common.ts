@@ -31,6 +31,23 @@ export const ModellingAltNamesSchema = z.strictObject({
 });
 
 /**
+ * Synonyms, abbreviations and codes: the alternative names of anything that
+ * isn't a relation. Inverse phrases (1986) belong to relations (#1111).
+ */
+export const NonRelationAltNamesSchema = ModellingAltNamesSchema.omit({
+  inverses: true,
+});
+
+/**
+ * A value a form adds to an aspect kind (`value > 1726 > aspect kind`): its
+ * name and its definition clause ("that …"), empty for none.
+ */
+export const NewValueSchema = z.strictObject({
+  name: z.string(),
+  definition: z.string(),
+});
+
+/**
  * A simultaneous cardinality: how many at the same time, as in the Gellish
  * cardinality columns ("min,max"). `max: "n"` is unbounded.
  */
@@ -42,4 +59,6 @@ export const CardinalitySchema = z.strictObject({
 export type CollectionRef = z.infer<typeof CollectionRefSchema>;
 export type ModellingMeta = z.infer<typeof ModellingMetaSchema>;
 export type ModellingAltNames = z.infer<typeof ModellingAltNamesSchema>;
+export type NonRelationAltNames = z.infer<typeof NonRelationAltNamesSchema>;
+export type NewValue = z.infer<typeof NewValueSchema>;
 export type Cardinality = z.infer<typeof CardinalitySchema>;

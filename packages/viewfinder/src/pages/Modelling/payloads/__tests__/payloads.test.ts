@@ -18,15 +18,17 @@ const COLLECTION = { uid: 1000000000, name: "Marc's Facts" };
 /** A filled-in form per adopted payload, beyond its initial values. */
 const FILLED: { [K in ModellingModelType]: object } = {
   "kind-of-aspect": {
-    name: "hue",
-    type: "qualitative",
-    definitions: ["a colour attribute"],
-    supertypes: [1000000123],
-    supertypeNames: ["colour"],
-    synonyms: ["tint"],
-    abbreviations: ["h"],
-    codes: ["H"],
-    inverses: [],
+    name: "ripeness",
+    supertypes: [551008, 551004],
+    supertypeNames: ["quality", "property"],
+    definitions: ["that indicates how ready a fruit is", "that can be seen"],
+    values: [
+      { name: "unripe", definition: "that is not yet ready to eat" },
+      { name: "ripe", definition: "" },
+    ],
+    synonyms: ["degree of ripeness"],
+    abbreviations: ["rp"],
+    codes: ["R"],
   },
   "kind-of-physical-object": {
     name: "red car",
@@ -123,6 +125,37 @@ describe.each(Object.keys(FORM_PAYLOADS) as ModellingModelType[])(
     });
   }
 );
+
+describe("Kind of Aspect payload (#1111)", () => {
+  const { initialValues, toPayload } = FORM_PAYLOADS["kind-of-aspect"];
+  const values = { ...initialValues(COLLECTION), ...FILLED["kind-of-aspect"] };
+
+  it("sends each supertype with its own definition, and the values as typed", () => {
+    const payload = toPayload(values as any);
+
+    expect(payload.supertypes).toEqual([551008, 551004]);
+    expect(payload.definitions).toEqual([
+      "that indicates how ready a fruit is",
+      "that can be seen",
+    ]);
+    expect(payload.values).toEqual([
+      { name: "unripe", definition: "that is not yet ready to eat" },
+      { name: "ripe", definition: "" },
+    ]);
+  });
+
+  it("sends no inverses, no type and no display names", () => {
+    const payload = toPayload(values as any) as Record<string, any>;
+
+    expect(payload.alt_names).toEqual({
+      synonyms: ["degree of ripeness"],
+      abbrevs: ["rp"],
+      codes: ["R"],
+    });
+    expect(payload).not.toHaveProperty("type");
+    expect(payload).not.toHaveProperty("supertypeNames");
+  });
+});
 
 describe("Kind of Physical Object payload (#1110)", () => {
   const { initialValues, toPayload } = FORM_PAYLOADS["kind-of-physical-object"];

@@ -1,19 +1,20 @@
-import type { CollectionRef, PayloadOf } from "@relica/types";
+import type { CollectionRef, NewValue, PayloadOf } from "@relica/types";
 
-/** What the Define Kind of Aspect form edits. */
+/** What the Define Kind of Aspect form edits (#1111). */
 export interface KindOfAspectFormValues {
   uid: number;
   name: string;
   nature: "kind";
   category: "aspect";
-  type: "standard" | "qualitative";
-  definitions: string[];
+  /** `definitions[i]` is the "that …" clause under `supertypes[i]`. */
   supertypes: number[];
   supertypeNames: string[];
+  definitions: string[];
+  /** Values of the new aspect kind, each with an optional definition. */
+  values: NewValue[];
   synonyms: string[];
   abbreviations: string[];
   codes: string[];
-  inverses: string[];
   collection: CollectionRef;
 }
 
@@ -24,14 +25,13 @@ export const kindOfAspectInitialValues = (
   name: "",
   nature: "kind",
   category: "aspect",
-  type: "standard",
-  definitions: [""],
   supertypes: [790229], // "aspect"
   supertypeNames: ["aspect"],
+  definitions: [""],
+  values: [],
   synonyms: [],
   abbreviations: [],
   codes: [],
-  inverses: [],
   collection,
 });
 
@@ -43,15 +43,16 @@ export const kindOfAspectPayload = (
   name: values.name,
   nature: values.nature,
   category: values.category,
-  type: values.type,
   definitions: values.definitions,
   supertypes: values.supertypes,
-  supertypeNames: values.supertypeNames,
+  values: values.values.map((v) => ({
+    name: v.name,
+    definition: v.definition,
+  })),
   alt_names: {
     synonyms: values.synonyms,
     abbrevs: values.abbreviations,
     codes: values.codes,
-    inverses: values.inverses,
   },
   meta: {
     collection: { uid: values.collection.uid, name: values.collection.name },

@@ -3,6 +3,7 @@ import {
   CardinalitySchema,
   ModellingAltNamesSchema,
   ModellingMetaSchema,
+  NewValueSchema,
 } from "./common";
 
 /**
@@ -33,9 +34,7 @@ export const KindOfPhysicalObjectPayloadSchema = z.strictObject({
       name: z.string(),
       aspect: z.number(),
       value: z.number(),
-      newValue: z
-        .strictObject({ name: z.string(), definition: z.string() })
-        .nullable(),
+      newValue: NewValueSchema.nullable(),
     })
   ),
   defining_components: z.array(

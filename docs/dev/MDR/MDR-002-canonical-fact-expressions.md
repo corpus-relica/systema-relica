@@ -96,6 +96,10 @@ Decided while reviewing Define Kind of Physical Object against the Gellish Model
 
 The table's "Kind-level relations" section has the triples.
 
+## Addendum: a kind of aspect (#1111, 2026-09-29)
+
+14. **A kind form never makes the new entity a value.** Define Kind of Aspect writes `NEW > 1146 > aspect kind`, the definition split as in 9; its "qualitative" type, which wrote `NEW > 1726 > aspect`, is gone. The new aspect's values are added with it: `value > 1726 > NEW`, each with an optional definition split on the aspect's name ("is a ripeness that …"). Why: values are qualifications, not subtypes, and an aspect kind is defined by its text (aspects can't have aspects, Part 7 §9).
+
 ## Related
 
 - [modelling-expressions.md](../modelling-expressions.md): the reference table

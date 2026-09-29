@@ -22,6 +22,13 @@ import {
 } from "../shared/physical-object.constants";
 import { PhysicalObjectValidator } from "../shared/physical-object.validator";
 import { NameReader } from "../../../orchestration/definition/readers/name.reader";
+import {
+  MAX_TEMP_UID,
+  Named,
+  Relation,
+  article,
+  definitionOf,
+} from "../../kind-definition";
 
 type KindOfPhysicalObjectPayload = PayloadOf<"kind-of-physical-object">;
 
@@ -51,30 +58,6 @@ type AltNamesSubject = {
     abbrevs?: string[];
     codes?: string[];
     inverses?: string[];
-  };
-};
-
-// Temporary UIDs run from 1 to 99; Archivist allocates real ones at Submit.
-const MAX_TEMP_UID = 99;
-
-type Named = { uid: number; name: string };
-type Relation = { uid: number; phrase: string };
-
-/** "a" or "an" before a name, as the library's full definitions have it. */
-const article = (name: string) => (/^[aeiou]/i.test(name) ? "an" : "a");
-
-/**
- * The library stores a definition in two parts (#1110): the discriminator
- * clause ("that …") as the partial definition, and "is a <supertype> " + the
- * clause as the full one.
- */
-const definitionOf = (supertypeName: string, clause: string) => {
-  const partial = clause.trim();
-  return {
-    partial_definition: partial,
-    full_definition: partial
-      ? `is ${article(supertypeName)} ${supertypeName} ${partial}`
-      : "",
   };
 };
 

@@ -88,16 +88,20 @@ export const conjureDefinition = async (
 
 /**
  * NOUS's suggested definition for a new kind under `supertypeUID`: the
- * discriminator clause ("that …", #1110), or "" when it has none.
+ * discriminator clause ("that …", #1110), or "" when it has none. With
+ * `newSupertype`, the kind goes under a supertype the form is still defining,
+ * which sits under `supertypeUID` (#1111).
  */
 export const conjureDefinitionViaWebSocket = async (
   supertypeUID: number,
-  newKindName: string
+  newKindName: string,
+  newSupertype?: { name: string; definition: string }
 ): Promise<string> => {
   try {
     const result = await portalWs.sendRequest(NOUSActions.CONJURE_DEFINITION, {
       supertypeUID,
       newKindName,
+      ...(newSupertype && { newSupertype }),
     });
 
     return typeof result?.definition === "string" ? result.definition : "";

@@ -244,12 +244,14 @@ export class NousWebSocketClientService implements OnModuleInit {
     supertypeUID: number,
     newKindName: string,
     jwt?: string,
+    newSupertype?: { name: string; definition: string },
   ): Promise<any> {
     try {
       const result = await this.nousClient.conjureDefinition(
         supertypeUID,
         newKindName,
         jwt,
+        newSupertype,
       );
       return result;
     } catch (error) {

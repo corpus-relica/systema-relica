@@ -34,11 +34,10 @@ const kindOfAspect: PayloadOf<"kind-of-aspect"> = {
   name: "hue",
   nature: "kind",
   category: "aspect",
-  type: "standard",
   definitions: ["a colour attribute"],
   supertypes: [790229],
-  supertypeNames: ["aspect"],
-  alt_names: { synonyms: [], abbrevs: [], codes: [], inverses: [] },
+  values: [],
+  alt_names: { synonyms: [], abbrevs: [], codes: [] },
   meta: { collection: { uid: 1000000000, name: "Marc's Facts" } },
 };
 

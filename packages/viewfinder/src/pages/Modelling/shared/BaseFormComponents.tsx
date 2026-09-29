@@ -83,12 +83,15 @@ interface AlternativeNamesProps {
   values: any;
   setFieldValue: (field: string, value: any) => void;
   onUpdate?: (updatedValues: any) => void;
+  /** Inverse phrases belong to relations; false hides them (#1111). */
+  inverses?: boolean;
 }
 
 export const AlternativeNamesSection: React.FC<AlternativeNamesProps> = ({
   values,
   setFieldValue,
   onUpdate,
+  inverses = true,
 }) => (
   <Paper sx={{ p: 3 }}>
     <Typography variant="h6" gutterBottom>
@@ -96,7 +99,7 @@ export const AlternativeNamesSection: React.FC<AlternativeNamesProps> = ({
     </Typography>
     <Grid container spacing={3}>
       {/* Synonyms */}
-      <Grid item xs={12} sm={6} md={3}>
+      <Grid item xs={12} sm={6} md={inverses ? 3 : 4}>
         <Typography variant="subtitle2" gutterBottom>
           Synonyms
         </Typography>
@@ -142,7 +145,7 @@ export const AlternativeNamesSection: React.FC<AlternativeNamesProps> = ({
       </Grid>
 
       {/* Abbreviations */}
-      <Grid item xs={12} sm={6} md={3}>
+      <Grid item xs={12} sm={6} md={inverses ? 3 : 4}>
         <Typography variant="subtitle2" gutterBottom>
           Abbreviations
         </Typography>
@@ -188,7 +191,7 @@ export const AlternativeNamesSection: React.FC<AlternativeNamesProps> = ({
       </Grid>
 
       {/* Codes */}
-      <Grid item xs={12} sm={6} md={3}>
+      <Grid item xs={12} sm={6} md={inverses ? 3 : 4}>
         <Typography variant="subtitle2" gutterBottom>
           Codes
         </Typography>
@@ -234,50 +237,59 @@ export const AlternativeNamesSection: React.FC<AlternativeNamesProps> = ({
       </Grid>
 
       {/* Inverses */}
-      <Grid item xs={12} sm={6} md={3}>
-        <Typography variant="subtitle2" gutterBottom>
-          Inverses
-        </Typography>
-        <FieldArray name="inverses">
-          {({ push, remove }) => (
-            <Box>
-              <Stack spacing={1} sx={{ mb: 2 }}>
-                {(values.inverses || []).map((inverse: string, index: number) => (
-                  <Box key={index} sx={{ display: "flex", gap: 1 }}>
-                    <TextField
-                      size="small"
-                      value={inverse}
-                      onChange={(e) => {
-                        const newInverses = [...(values.inverses || [])];
-                        newInverses[index] = e.target.value;
-                        setFieldValue("inverses", newInverses);
-                        onUpdate?.({ ...values, inverses: newInverses });
-                      }}
-                      placeholder="Enter inverse"
-                      fullWidth
-                    />
-                    <IconButton size="small" onClick={() => {
-                      const updated = (values.inverses || []).filter((_: any, i: number) => i !== index);
-                      remove(index);
-                      onUpdate?.({ ...values, inverses: updated });
-                    }}>
-                      <DeleteIcon fontSize="small" />
-                    </IconButton>
-                  </Box>
-                ))}
-              </Stack>
-              <Button
-                size="small"
-                startIcon={<AddIcon />}
-                onClick={() => push("")}
-                variant="outlined"
-              >
-                Add Inverse
-              </Button>
-            </Box>
-          )}
-        </FieldArray>
-      </Grid>
+      {inverses && (
+        <Grid item xs={12} sm={6} md={3}>
+          <Typography variant="subtitle2" gutterBottom>
+            Inverses
+          </Typography>
+          <FieldArray name="inverses">
+            {({ push, remove }) => (
+              <Box>
+                <Stack spacing={1} sx={{ mb: 2 }}>
+                  {(values.inverses || []).map(
+                    (inverse: string, index: number) => (
+                      <Box key={index} sx={{ display: "flex", gap: 1 }}>
+                        <TextField
+                          size="small"
+                          value={inverse}
+                          onChange={(e) => {
+                            const newInverses = [...(values.inverses || [])];
+                            newInverses[index] = e.target.value;
+                            setFieldValue("inverses", newInverses);
+                            onUpdate?.({ ...values, inverses: newInverses });
+                          }}
+                          placeholder="Enter inverse"
+                          fullWidth
+                        />
+                        <IconButton
+                          size="small"
+                          onClick={() => {
+                            const updated = (values.inverses || []).filter(
+                              (_: any, i: number) => i !== index
+                            );
+                            remove(index);
+                            onUpdate?.({ ...values, inverses: updated });
+                          }}
+                        >
+                          <DeleteIcon fontSize="small" />
+                        </IconButton>
+                      </Box>
+                    )
+                  )}
+                </Stack>
+                <Button
+                  size="small"
+                  startIcon={<AddIcon />}
+                  onClick={() => push("")}
+                  variant="outlined"
+                >
+                  Add Inverse
+                </Button>
+              </Box>
+            )}
+          </FieldArray>
+        </Grid>
+      )}
     </Grid>
   </Paper>
 );

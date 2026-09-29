@@ -10,9 +10,17 @@ import {
   ASPECT_RELATION_UIDS,
   ASPECT_MODEL_TYPES,
   ASPECT_DEFAULTS,
+  KIND_OF_ASPECT_RELATIONS,
 } from "../shared/aspect.constants";
 import { AspectValidator } from "../shared/aspect.validator";
 import { NameReader } from "../../../orchestration/definition/readers/name.reader";
+import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
+import {
+  MAX_TEMP_UID,
+  Named,
+  Relation,
+  definitionOf,
+} from "../../kind-definition";
 
 type KindOfAspectPayload = PayloadOf<"kind-of-aspect">;
 
@@ -30,10 +38,11 @@ const isKindOfAspectPayload = (model: unknown): model is KindOfAspectPayload =>
  * Handles fact generation for aspect models
  * Renamed from AspectGenerationService as part of domains-first refactoring
  *
- * Generates facts for aspects including:
- * - Specialization facts (1146): aspect -> is specialization of -> supertype
- * - Qualification facts (1726): qualification -> is qualification of -> aspect
- * - Possessor facts (2069): possessor -> can have as aspect a -> aspect
+ * A kind of aspect is written from the Kind of Aspect form's payload (#1111,
+ * docs/dev/modelling-expressions.md): its specializations (1146), its
+ * alternative names and the values the form adds (1726). Untyped models take
+ * the legacy path: Individual Aspect (#1118) and Qualify Information, whose
+ * `type: "qualitative"` model writes 1726 (#1123).
  */
 @Injectable()
 export class AspectWriter implements FactGenerator {
@@ -43,6 +52,7 @@ export class AspectWriter implements FactGenerator {
   constructor(
     private readonly validator: AspectValidator,
     private readonly nameReader: NameReader,
+    private readonly archivistService: ArchivistService,
   ) {}
 
   canHandle(modelType: string): boolean {
@@ -60,14 +70,31 @@ export class AspectWriter implements FactGenerator {
   }
 
   validateModel(model: unknown): ValidationResult {
-    // The quintessential schema rejects the payload (its `meta.collection`
-    // is an object), and a form with a shared payload now keeps Submit shut
-    // on this verdict (#1110). The payload's shape was checked before any
-    // writer runs; its content checks are #1111's.
-    if (isKindOfAspectPayload(model)) {
-      return { valid: true, errors: [], warnings: [] };
-    }
     return this.validator.validateModel(model);
+  }
+
+  /**
+   * The Kind of Aspect checks (#1111), with each supertype's category and
+   * name from the caller's collections. Untyped models keep validateModel.
+   */
+  async checkModel(
+    model: unknown,
+    options: { visibleCollections?: number[] },
+  ): Promise<ValidationResult> {
+    if (!isKindOfAspectPayload(model)) return this.validateModel(model);
+
+    const uids = [...new Set(model.supertypes.filter(Boolean))];
+    const names = await this.nameReader.resolveNames(
+      uids,
+      options.visibleCollections,
+    );
+    const metadata = uids.length
+      ? await this.archivistService.getEntitiesMetadata(
+          uids,
+          options.visibleCollections ?? [],
+        )
+      : new Map<number, { nature: string; category: string }>();
+    return this.validator.checkKindOfAspect(model, { metadata, names });
   }
 
   async generateFacts(
@@ -75,6 +102,21 @@ export class AspectWriter implements FactGenerator {
     options?: FactGenerationOptions,
   ): Promise<Fact[]> {
     this.logger.debug("Generating aspect facts", { modelName: model.name, nature: model.nature });
+
+    if (isKindOfAspectPayload(model)) {
+      const nameMap =
+        options?.resolveNames !== false
+          ? await this.nameReader.resolveNames(
+              [...new Set(model.supertypes.filter(Boolean))],
+              options?.visibleCollections,
+            )
+          : new Map<number, string>();
+      const facts = this.kindOfAspectFacts(model, nameMap);
+      this.logger.debug(
+        `Generated ${facts.length} facts for aspect: ${model.name}`,
+      );
+      return facts;
+    }
 
     // Collect all UIDs that need name resolution
     const uidsToResolve = this.collectUidsForResolution(model);
@@ -87,14 +129,6 @@ export class AspectWriter implements FactGenerator {
             options?.visibleCollections,
           )
         : new Map<number, string>();
-
-    if (isKindOfAspectPayload(model)) {
-      const facts = this.kindOfAspectFacts(model, nameMap);
-      this.logger.debug(
-        `Generated ${facts.length} facts for aspect: ${model.name}`,
-      );
-      return facts;
-    }
 
     const facts: Fact[] = [];
 
@@ -220,33 +254,87 @@ export class AspectWriter implements FactGenerator {
   }
 
   /**
-   * The Kind of Aspect form's payload (#1106), read as typed. The facts go to
-   * `meta.collection`; `supertypeNames[i]` names `supertypes[i]`.
+   * A new kind of aspect (#1111), in this order: its specializations, its
+   * alternative names, and the values the form adds, with temp UIDs after
+   * the kind's in row order. Rows left empty are skipped; the form's checks
+   * report them.
    */
   private kindOfAspectFacts(
     payload: KindOfAspectPayload,
     nameMap: Map<number, string>,
   ): Fact[] {
     const { collection } = payload.meta;
-    const supertypes = payload.supertypes.map((uid, i) => ({
+    const R = KIND_OF_ASPECT_RELATIONS;
+
+    const supertypes = payload.supertypes
+      .map((uid, i) => ({ uid, clause: payload.definitions[i] ?? "" }))
+      .filter((s) => s.uid);
+    const values = payload.values.filter((v) => v.name.trim());
+
+    if (payload.uid + values.length > MAX_TEMP_UID) {
+      throw new Error(
+        `A kind of aspect can have at most ${MAX_TEMP_UID - payload.uid} new values in one submit`,
+      );
+    }
+
+    const named = (uid: number): Named => ({
       uid,
-      name: payload.supertypeNames[i] || nameMap.get(uid) || `Entity ${uid}`,
-    }));
-    return [
-      ...this.supertypeFacts(
-        payload,
-        supertypes,
-        payload.definitions,
-        payload.type === "qualitative",
-        collection.uid,
-        collection.name,
-      ),
+      name: nameMap.get(uid) || `Entity ${uid}`,
+    });
+    const fact = (
+      lh: Named,
+      rel: Relation,
+      rh: Named,
+      extra: Partial<Fact> = {},
+    ): Fact => ({
+      lh_object_uid: lh.uid,
+      lh_object_name: lh.name,
+      rel_type_uid: rel.uid,
+      rel_type_name: rel.phrase,
+      rh_object_uid: rh.uid,
+      rh_object_name: rh.name,
+      partial_definition: "",
+      collection_uid: collection.uid,
+      collection_name: collection.name,
+      ...extra,
+    });
+
+    const aspect: Named = { uid: payload.uid, name: payload.name };
+    const facts: Fact[] = [];
+
+    for (const { uid, clause } of supertypes) {
+      const supertype = named(uid);
+      facts.push(
+        fact(
+          aspect,
+          R.SPECIALIZATION,
+          supertype,
+          definitionOf(supertype.name, clause),
+        ),
+      );
+    }
+
+    facts.push(
       ...this.generateAlternativeNameFacts(
         payload,
         collection.uid,
         collection.name,
       ),
-    ];
+    );
+
+    values.forEach((v, i) => {
+      const value: Named = { uid: payload.uid + 1 + i, name: v.name.trim() };
+      facts.push(
+        fact(
+          value,
+          R.QUALIFICATION,
+          aspect,
+          definitionOf(aspect.name, v.definition),
+        ),
+      );
+    });
+
+    return facts;
   }
 
   /**

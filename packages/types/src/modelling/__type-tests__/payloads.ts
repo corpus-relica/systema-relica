@@ -12,11 +12,10 @@ const valid: PayloadOf<"kind-of-aspect"> = {
   name: "hue",
   nature: "kind",
   category: "aspect",
-  type: "standard",
-  definitions: ["a colour attribute"],
+  definitions: ["that is a colour attribute"],
   supertypes: [790229],
-  supertypeNames: ["aspect"],
-  alt_names: { synonyms: [], abbrevs: [], codes: [], inverses: [] },
+  values: [{ name: "reddish", definition: "" }],
+  alt_names: { synonyms: [], abbrevs: [], codes: [] },
   meta: { collection: { uid: 1000000000, name: "Marc's Facts" } },
 };
 
@@ -48,6 +47,37 @@ export const readsUnknown = (p: PayloadOf<"kind-of-aspect">) => p.definition;
 export const topLevelCollection = (p: PayloadOf<"kind-of-aspect">) =>
   // @ts-expect-error there is no top-level `collection`
   p.collection;
+
+// Kind of Aspect's "qualitative" type and the display names are gone (#1111):
+export const aspectType: PayloadOf<"kind-of-aspect"> = {
+  ...valid,
+  // @ts-expect-error a kind of aspect is always a subtype; values go in `values`
+  type: "qualitative",
+};
+export const aspectSupertypeNames: PayloadOf<"kind-of-aspect"> = {
+  ...valid,
+  // @ts-expect-error Clarity2 names the supertypes from the DB (#1103)
+  supertypeNames: ["aspect"],
+};
+
+// Inverse phrases belong to relations:
+export const aspectInverses: PayloadOf<"kind-of-aspect"> = {
+  ...valid,
+  alt_names: {
+    synonyms: [],
+    abbrevs: [],
+    codes: [],
+    // @ts-expect-error a kind of aspect has no inverses
+    inverses: [],
+  },
+};
+
+// A value comes with its definition, even an empty one:
+export const valueWithoutDefinition: PayloadOf<"kind-of-aspect"> = {
+  ...valid,
+  // @ts-expect-error `definition` is missing
+  values: [{ name: "reddish" }],
+};
 
 // A model type without a schema:
 // @ts-expect-error "kind-of-nothing" is not an adopted model type

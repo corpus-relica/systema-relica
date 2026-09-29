@@ -59,6 +59,23 @@ def supertype_name_of(hierarchy: Dict[str, Any], supertype_uid: int) -> str:
     return facts[0].get("lh_object_name", "anything") if facts else "anything"
 
 
+def with_new_supertype(
+    context: str, new_supertype: Dict[str, Any], under: str
+) -> str:
+    """The hierarchy context plus a supertype the form is still defining
+    (#1111), e.g. a new aspect kind whose values want definitions. It isn't
+    in the DB yet, so its line is added here, above the hierarchy of the
+    supertype it sits under."""
+    definition = (new_supertype.get("definition") or "").strip()
+    line = (
+        f"{new_supertype['name']} : is a specialization of : {under} :: "
+        f"{definition or 'no definition available'}"
+    )
+    if not context or context == "No hierarchy context available.":
+        return line
+    return f"{line}\n{context}"
+
+
 class DefinitionGenerator:
     """Service for generating semantic definitions"""
 
@@ -77,7 +94,11 @@ class DefinitionGenerator:
         self.tools = build_registry()
 
     async def generate_definition(
-        self, supertype_uid: int, new_kind_name: str, jwt: str = None
+        self,
+        supertype_uid: int,
+        new_kind_name: str,
+        jwt: str = None,
+        new_supertype: Optional[Dict[str, Any]] = None,
     ) -> str:
         """
         Generate a definition for a new concept based on its supertype hierarchy.
@@ -87,6 +108,9 @@ class DefinitionGenerator:
             new_kind_name: Name of the new concept to define
             jwt: the requesting user's credential; the hierarchy read is
                 collection-scoped like every other read
+            new_supertype: a supertype the form is still defining (#1111),
+                ``{"name", "definition"}``: it sits directly under
+                ``supertype_uid``, and the new concept is defined under it
 
         Returns:
             The discriminator clause ("that ..."), or "" when there is no
@@ -104,6 +128,11 @@ class DefinitionGenerator:
             hierarchy_context = self._build_hierarchy_context(hierarchy)
             
             supertype_name = supertype_name_of(hierarchy, supertype_uid)
+            if new_supertype and (new_supertype.get("name") or "").strip():
+                hierarchy_context = with_new_supertype(
+                    hierarchy_context, new_supertype, supertype_name
+                )
+                supertype_name = new_supertype["name"].strip()
             definition = await self._generate_with_openai(
                 hierarchy_context, new_kind_name, supertype_name
             )

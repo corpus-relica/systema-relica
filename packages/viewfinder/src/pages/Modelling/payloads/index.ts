@@ -44,7 +44,10 @@ export const FORM_PAYLOADS: { [K in ModellingModelType]: FormPayload<K> } = {
   "kind-of-aspect": {
     initialValues: kindOfAspectInitialValues,
     toPayload: kindOfAspectPayload,
-    notSent: {},
+    notSent: {
+      supertypeNames:
+        "display only: Clarity2 names entities from the DB (#1103)",
+    },
   },
   "kind-of-physical-object": {
     initialValues: kindOfPhysicalObjectInitialValues,

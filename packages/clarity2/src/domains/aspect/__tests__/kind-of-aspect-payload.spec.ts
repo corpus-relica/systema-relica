@@ -4,36 +4,53 @@ import type { PayloadOf } from "@relica/types";
 import { NameReader } from "../../../orchestration/definition/readers/name.reader";
 import { AspectWriter } from "../definition/aspect.writer";
 
-// #1106: the aspect writer reads the Kind of Aspect form's shared payload as
-// typed, and writes the same facts the untyped path wrote for it.
+// #1111: the Kind of Aspect form's payload becomes the new aspect kind's
+// definition: one specialization per supertype (the library's partial/full
+// split), its alternative names, and the values the form adds (1726).
 
-const COLLECTION = { uid: 1000000000, name: "Marc's Facts" };
+const COLLECTION = { uid: 1000006985, name: "benson's Facts" };
+const QUALITY = 551008;
+const PROPERTY = 551004;
 
+const NAMES: Record<number, string> = {
+  [QUALITY]: "quality",
+  [PROPERTY]: "property",
+  790229: "aspect",
+};
+
+// The form's sample (docs/dev/modelling-expressions.md, #1111 fact spec).
 const payload: PayloadOf<"kind-of-aspect"> = {
   modelType: "kind-of-aspect",
   uid: 1,
-  name: "hue",
+  name: "ripeness",
   nature: "kind",
   category: "aspect",
-  type: "standard",
-  definitions: ["a colour attribute"],
-  supertypes: [790229],
-  supertypeNames: ["aspect"],
-  alt_names: { synonyms: ["tint"], abbrevs: [], codes: ["H"], inverses: [] },
+  definitions: [
+    "that indicates how far a fruit has developed towards being ready to eat",
+  ],
+  supertypes: [QUALITY],
+  values: [
+    { name: "unripe", definition: "that is not yet ready to eat" },
+    { name: "ripe", definition: "" },
+  ],
+  alt_names: { synonyms: ["degree of ripeness"], abbrevs: [], codes: [] },
   meta: { collection: COLLECTION },
 };
 
+const lookups: number[][] = [];
 const writer = () =>
   new AspectWriter(
     {} as any,
     new NameReader({
-      getDefinitiveFactsBatch: jest.fn(async (uids: number[]) =>
-        uids.map((uid) => ({
+      getDefinitiveFactsBatch: jest.fn(async (uids: number[]) => {
+        lookups.push(uids);
+        return uids.map((uid) => ({
           uid,
-          facts: [{ lh_object_name: `name of ${uid}` }],
-        })),
-      ),
+          facts: [{ lh_object_name: NAMES[uid] ?? `name of ${uid}` }],
+        }));
+      }),
     } as any),
+    {} as any,
   );
 
 const options = {
@@ -42,90 +59,159 @@ const options = {
   visibleCollections: [COLLECTION.uid],
 };
 
-const triples = (facts: any[]) =>
-  facts.map((f) => [
-    f.lh_object_uid,
-    f.lh_object_name,
-    f.rel_type_uid,
-    f.rh_object_uid,
-    f.rh_object_name,
-    f.collection_uid,
-    f.collection_name,
-    f.partial_definition,
-  ]);
+const rows = (facts: any[]) =>
+  facts.map((f) => ({
+    lh: [f.lh_object_uid, f.lh_object_name],
+    rel: [f.rel_type_uid, f.rel_type_name],
+    rh: [f.rh_object_uid, f.rh_object_name],
+    partial: f.partial_definition,
+    full: f.full_definition,
+  }));
 
-describe("aspect writer: Kind of Aspect payload", () => {
-  it("writes the supertype and alternative names to meta.collection", async () => {
+describe("aspect writer: Kind of Aspect payload (#1111)", () => {
+  it("writes the sample's facts: the specialization, the synonym and the values", async () => {
     const facts = await writer().generateFacts(payload, options);
 
-    expect(triples(facts)).toEqual([
-      [
-        1,
-        "hue",
-        1146,
-        790229,
-        "aspect",
-        ...Object.values(COLLECTION),
-        "a colour attribute",
-      ],
-      [
-        1,
-        "tint",
-        1981,
-        1,
-        "hue",
-        ...Object.values(COLLECTION),
-        "'tint' is a synonym of 'hue'",
-      ],
-      [
-        1,
-        "H",
-        1983,
-        1,
-        "hue",
-        ...Object.values(COLLECTION),
-        "'H' is a code for 'hue'",
-      ],
+    expect(rows(facts)).toEqual([
+      {
+        lh: [1, "ripeness"],
+        rel: [1146, "is a specialization of"],
+        rh: [QUALITY, "quality"],
+        partial:
+          "that indicates how far a fruit has developed towards being ready to eat",
+        full: "is a quality that indicates how far a fruit has developed towards being ready to eat",
+      },
+      {
+        lh: [1, "degree of ripeness"],
+        rel: [1981, "is a synonym of"],
+        rh: [1, "ripeness"],
+        partial: "'degree of ripeness' is a synonym of 'ripeness'",
+        full: undefined,
+      },
+      {
+        lh: [2, "unripe"],
+        rel: [1726, "is a qualification of"],
+        rh: [1, "ripeness"],
+        partial: "that is not yet ready to eat",
+        full: "is a ripeness that is not yet ready to eat",
+      },
+      {
+        lh: [3, "ripe"],
+        rel: [1726, "is a qualification of"],
+        rh: [1, "ripeness"],
+        partial: "",
+        full: "",
+      },
+    ]);
+    for (const fact of facts) {
+      expect(fact).toMatchObject({
+        collection_uid: COLLECTION.uid,
+        collection_name: COLLECTION.name,
+      });
+    }
+  });
+
+  it("marks only the alternative names as proposed, as Kind of Physical Object does", async () => {
+    const facts = await writer().generateFacts(payload, options);
+
+    expect(facts.map((f) => f.approval_status)).toEqual([
+      undefined,
+      "proposed",
+      undefined,
+      undefined,
     ]);
   });
 
-  it("answers a valid verdict for its payload (content checks are #1111's)", () => {
-    expect(writer().validateModel(payload)).toEqual({
-      valid: true,
-      errors: [],
-      warnings: [],
-    });
-  });
-
-  it("writes a qualitative aspect as a qualification (1726)", async () => {
+  it("writes one specialization per supertype, each with its own definition", async () => {
     const facts = await writer().generateFacts(
-      { ...payload, type: "qualitative" },
+      {
+        ...payload,
+        supertypes: [QUALITY, PROPERTY],
+        definitions: ["that is about fruit", "that can be observed"],
+        values: [],
+        alt_names: { synonyms: [], abbrevs: [], codes: [] },
+      },
       options,
     );
 
-    expect(facts[0]).toMatchObject({
-      rel_type_uid: 1726,
-      rel_type_name: "is a qualification of",
-      rh_object_uid: 790229,
-    });
+    expect(rows(facts)).toEqual([
+      {
+        lh: [1, "ripeness"],
+        rel: [1146, "is a specialization of"],
+        rh: [QUALITY, "quality"],
+        partial: "that is about fruit",
+        full: "is a quality that is about fruit",
+      },
+      {
+        lh: [1, "ripeness"],
+        rel: [1146, "is a specialization of"],
+        rh: [PROPERTY, "property"],
+        partial: "that can be observed",
+        full: "is a property that can be observed",
+      },
+    ]);
   });
 
-  it("names a supertype the payload leaves unnamed from the caller's collections", async () => {
+  it("skips empty rows and looks up only the picked supertypes", async () => {
+    lookups.length = 0;
     const facts = await writer().generateFacts(
-      { ...payload, supertypeNames: [] },
+      {
+        ...payload,
+        supertypes: [QUALITY, 0],
+        definitions: ["that is about fruit", ""],
+        values: [
+          { name: " ", definition: "that is nothing" },
+          { name: "ripe", definition: "" },
+        ],
+        alt_names: { synonyms: [""], abbrevs: [], codes: [] },
+      },
       options,
     );
 
-    expect(facts[0]).toMatchObject({ rh_object_name: "name of 790229" });
+    expect(lookups).toEqual([[QUALITY]]);
+    expect(rows(facts).map((r) => [r.lh, r.rel[0], r.rh[0]])).toEqual([
+      [[1, "ripeness"], 1146, QUALITY],
+      [[2, "ripe"], 1726, 1],
+    ]);
   });
 
-  it("writes what the untyped path writes for the same fields", async () => {
-    const { modelType, ...untagged } = payload;
+  it("refuses more values than there are temporary UIDs", async () => {
+    const values = Array.from({ length: 99 }, (_, i) => ({
+      name: `value ${i}`,
+      definition: "",
+    }));
 
-    const typed = await writer().generateFacts(payload, options);
-    const untyped = await writer().generateFacts(untagged as any, options);
+    await expect(
+      writer().generateFacts({ ...payload, values }, options),
+    ).rejects.toThrow("at most 98 new values");
+  });
+});
 
-    expect(typed).toEqual(untyped);
+describe("aspect writer: untyped kinds (Qualify Information, #1123)", () => {
+  it("still writes a qualitative model's supertype as a qualification (1726)", async () => {
+    const facts = await writer().generateFacts(
+      {
+        uid: 1,
+        name: "confidential",
+        nature: "kind",
+        category: "aspect",
+        type: "qualitative",
+        supertypes: [790229],
+        definitions: ["a sensitivity level"],
+        meta: { collection: COLLECTION },
+      } as any,
+      options,
+    );
+
+    expect(facts).toEqual([
+      expect.objectContaining({
+        lh_object_uid: 1,
+        rel_type_uid: 1726,
+        rh_object_uid: 790229,
+        rh_object_name: "aspect",
+        partial_definition: "a sensitivity level",
+      }),
+    ]);
   });
 });
 

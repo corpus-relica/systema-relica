@@ -77,6 +77,15 @@ export const ConjureDefinitionRequestSchema = z.object({
   supertypeUID: z.number().min(1, 'Supertype UID must be a positive number'),
   newKindName: z.string().min(1, 'New kind name is required'),
   /**
+   * A supertype the caller is still defining, not in the DB yet (#1111): it
+   * sits directly under `supertypeUID`, and the suggestion is for
+   * `newKindName` under it, e.g. a value of a new aspect kind. Its
+   * definition is the "that …" clause, empty when not given yet.
+   */
+  newSupertype: z
+    .object({ name: z.string().min(1), definition: z.string() })
+    .optional(),
+  /**
    * The caller's own credential (#988). Definition generation reads the
    * supertype's specialization hierarchy, and once that read goes through
    * Portal instead of straight at Archivist it needs an identity to read as.

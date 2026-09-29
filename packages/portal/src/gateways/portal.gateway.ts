@@ -1813,6 +1813,7 @@ export class PortalGateway extends BaseGateway {
           payload.supertypeUID,
           payload.newKindName,
           clientData.jwt,
+          payload.newSupertype,
         );
         return result;
       },

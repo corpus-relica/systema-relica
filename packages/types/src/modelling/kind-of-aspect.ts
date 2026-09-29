@@ -1,11 +1,19 @@
 import { z } from "zod";
-import { ModellingAltNamesSchema, ModellingMetaSchema } from "./common";
+import {
+  ModellingMetaSchema,
+  NewValueSchema,
+  NonRelationAltNamesSchema,
+} from "./common";
 
 /**
- * Define Kind of Aspect (Viewfinder `KindOfAspectForm`).
+ * Define Kind of Aspect (Viewfinder `KindOfAspectForm`, #1111): a new
+ * subtype of an aspect kind. The facts it becomes are in
+ * docs/dev/modelling-expressions.md; names come from the DB at preview.
  *
- * `type: "qualitative"` writes each supertype as 1726 (is a qualification of)
- * instead of 1146. `supertypeNames[i]` names `supertypes[i]`.
+ * - `definitions[i]` is the discriminator clause ("that …") of the
+ *   specialization of `supertypes[i]`.
+ * - Each of `values` becomes a new qualification of the new aspect kind,
+ *   with an optional definition clause.
  */
 export const KindOfAspectPayloadSchema = z.strictObject({
   modelType: z.literal("kind-of-aspect"),
@@ -13,11 +21,10 @@ export const KindOfAspectPayloadSchema = z.strictObject({
   name: z.string(),
   nature: z.literal("kind"),
   category: z.literal("aspect"),
-  type: z.enum(["standard", "qualitative"]),
   definitions: z.array(z.string()),
   supertypes: z.array(z.number()),
-  supertypeNames: z.array(z.string()),
-  alt_names: ModellingAltNamesSchema,
+  values: z.array(NewValueSchema),
+  alt_names: NonRelationAltNamesSchema,
   meta: ModellingMetaSchema,
 });
 

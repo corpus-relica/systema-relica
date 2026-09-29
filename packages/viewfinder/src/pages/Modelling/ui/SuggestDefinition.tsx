@@ -13,29 +13,45 @@ import { conjureDefinitionViaWebSocket } from "../../../CCClient";
  * discriminator clause ("that …") under the picked supertype, which the form
  * stores as the partial definition. Shared by the kind forms; put it in the
  * definition field's `InputProps.endAdornment`.
+ *
+ * `newSupertype` is a supertype the form is still defining (#1111), e.g. the
+ * new aspect kind whose values are being defined; `supertypeUid` is then
+ * the picked supertype it sits under.
  */
 export default function SuggestDefinition({
   supertypeUid,
   kindName,
+  newSupertype,
   onSuggest,
   onNote,
 }: {
   supertypeUid: number;
   kindName: string;
+  newSupertype?: { name: string; definition: string };
   /** Receives the proposed clause. */
   onSuggest: (clause: string) => void;
   /** Receives why nothing was proposed, or null when something was. */
   onNote: (note: string | null) => void;
 }) {
   const [busy, setBusy] = useState(false);
-  const ready = Boolean(supertypeUid) && kindName.trim() !== "";
+  const ready =
+    Boolean(supertypeUid) &&
+    kindName.trim() !== "" &&
+    (!newSupertype || newSupertype.name.trim() !== "");
 
   const suggest = async () => {
     setBusy(true);
     onNote(null);
     try {
       const clause = (
-        await conjureDefinitionViaWebSocket(supertypeUid, kindName.trim())
+        await conjureDefinitionViaWebSocket(
+          supertypeUid,
+          kindName.trim(),
+          newSupertype && {
+            name: newSupertype.name.trim(),
+            definition: newSupertype.definition.trim(),
+          }
+        )
       ).trim();
       if (clause) onSuggest(clause);
       else onNote("NOUS has no suggestion for this one");

@@ -95,6 +95,7 @@ describe("aspect writer", () => {
     const writer = new AspectWriter(
       {} as any,
       new NameReader(archivist as any),
+      archivist as any,
     );
 
     const facts = await writer.generateFacts(

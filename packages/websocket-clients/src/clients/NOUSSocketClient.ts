@@ -136,10 +136,12 @@ export class NOUSSocketClient extends BaseWebSocketClient {
     supertypeUID: number,
     newKindName: string,
     jwt?: string,
+    newSupertype?: { name: string; definition: string },
   ): Promise<any> {
     const payload = {
       supertypeUID,
       newKindName,
+      ...(newSupertype ? { newSupertype } : {}),
       ...(jwt ? { auth: { jwt } } : {}),
     };
 
