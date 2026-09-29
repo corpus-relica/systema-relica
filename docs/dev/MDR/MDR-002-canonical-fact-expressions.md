@@ -100,6 +100,12 @@ The table's "Kind-level relations" section has the triples.
 
 14. **A kind form never makes the new entity a value.** Define Kind of Aspect writes `NEW > 1146 > aspect kind`, the definition split as in 9; its "qualitative" type, which wrote `NEW > 1726 > aspect`, is gone. The new aspect's values are added with it: `value > 1726 > NEW`, each with an optional definition split on the aspect's name ("is a ripeness that …"). Why: values are qualifications, not subtypes, and an aspect kind is defined by its text (aspects can't have aspects, Part 7 §9).
 
+## Addendum: a kind of role (#1112, 2026-09-29)
+
+15. **A role's player is the "by definition" fact: one, optional.** Define Kind of Role writes `player > 5343 > NEW`. The "can" fact 4714 is knowledge (8); knowledge-modelling forms will write it later (#1100). Why: kind forms stay definition forms. One player, because two would say every member is both. The library rarely states it (24 of 1,522 roles), and Archivist's player check doesn't read 5343 yet (#1150).
+16. **A role of an aspect of something is made on this form:** `NEW > 1146 > 4289 intrinsic aspect`, `aspect kind > 5343 > NEW`, `possessor > 5738 > NEW`. It is the shape of 10 without a value. Why: "pipe diameter" is a possessed aspect, a role (Part 7 §8), and the library's "line width" has this shape.
+17. **Requiring relations stay on the form:** `relation > 4731/4733 > NEW`. Why: the facts are right. They are risky only because Archivist uses one role per side and reads role rules from every collection; #1150 fixes that.
+
 ## Related
 
 - [modelling-expressions.md](../modelling-expressions.md): the reference table

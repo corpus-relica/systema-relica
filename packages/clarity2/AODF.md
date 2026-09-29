@@ -158,8 +158,8 @@ interface DomainStructure {
 - **Operations**: Create/retrieve aspect models and classifications
 
 #### Role Domain
-- **Purpose**: Manages roles and involvements
-- **Operations**: Role assignment, involvement tracking
+- **Purpose**: Kinds of role: what plays them, what requires them
+- **Writer**: `RoleWriter` writes Define Kind of Role's `kind-of-role` payload only (#1112): 1146 per supertype, the player (5343), the possessor for a role of an aspect (5738), requiring relations (4731/4733), alternative names. An untagged role model is refused
 
 #### Relation Domain
 - **Purpose**: Binary and n-ary relationships
@@ -273,8 +273,8 @@ A Modelling form's model travels from Viewfinder's mapper to the Clarity2 writer
 - **Shape only.** Schemas check names and types. What a form must fill in belongs to the form's content checks (next point).
 - **Content checks reach the form (#1110).** The preview carries Clarity2's verdict in `preview.validation`. For a form in Viewfinder's `FORM_PAYLOADS`, the form lists the errors and Submit stays shut until they're fixed; other forms' verdicts are ignored, because their validators predate the payloads.
   - A writer whose checks need Archivist (a pick's category, say) implements `checkModel(model, { visibleCollections })`, which the preview calls instead of `validateModel`.
-  - Keep the rules a pure function in the domain validator (`PhysicalObjectValidator.checkKindOfPhysicalObject`, `AspectValidator.checkKindOfAspect`), fed by one scoped `ArchivistService.getEntitiesMetadata` call and the names from `NameReader.resolveNames`.
-  - Never let the old quintessential validator answer for a payload: it rejects every payload, because `meta.collection` is an object. Adopting a payload means giving the writer `checkModel` for it (Kind of Aspect's since #1111).
+  - Keep the rules a pure function in the domain validator (`PhysicalObjectValidator.checkKindOfPhysicalObject`, `AspectValidator.checkKindOfAspect`, `RoleValidator.checkKindOfRole`), fed by one scoped `ArchivistService.getEntitiesMetadata` call and the names from `NameReader.resolveNames`.
+  - Never let the old quintessential validator answer for a payload: it rejects every payload, because `meta.collection` is an object. Adopting a payload means giving the writer `checkModel` for it (Kind of Aspect's since #1111, Kind of Role's since #1112).
 - **Writers read adopted payloads as typed** (`AspectWriter.kindOfAspectFacts`); the tag alone routes them there, since the handler has already checked the shape.
 - **The kind writers share `domains/kind-definition.ts`**: the library's definition split (`definitionOf`: partial = the "that …" clause, full = "is a/an <supertype> " + it), `article`, and the temp-UID budget (`MAX_TEMP_UID`).
 - **The collection travels as `meta.collection {uid, name}`.** `meta` holds what applies to every fact the form writes.

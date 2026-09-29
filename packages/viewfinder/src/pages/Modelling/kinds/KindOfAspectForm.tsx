@@ -304,7 +304,7 @@ const KindOfAspectForm: React.FC<KindOfAspectFormProps> = ({
                                 error={meta.touched && !!meta.error}
                                 helperText={
                                   (meta.touched && meta.error) ||
-                                  "A kind of aspect, e.g. 'internal diameter'. 'Pipe diameter' is different: it isn't a kind of diameter but a role, the diameter in its role as an aspect of a pipe. It isn't made here."
+                                  "A kind of aspect, e.g. 'internal diameter'. 'Pipe diameter' is different: it isn't a kind of diameter but a role, the diameter in its role as an aspect of a pipe. Make it with Define Kind of Role."
                                 }
                               />
                             )}

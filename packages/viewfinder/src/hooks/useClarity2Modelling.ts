@@ -432,33 +432,6 @@ const legacyFormToModel = (values: any, type: string) => {
         meta: { collection: values.collection },
       };
 
-    case "kind-of-role":
-      return {
-        modelType: type,
-        uid: values.uid,
-        name: values.name,
-        nature: "kind" as const,
-        category: "role" as const,
-        definitions: values.definitions || [],
-        supertypes: values.supertypes || [],
-        supertypeNames: values.supertypeNames || [],
-        requiring_relations: values.requiring_relations || [],
-        requiring_relations_names: values.requiring_relations_names || [],
-        requiring_relations_positions: values.requiring_relations_positions || [],
-        defined_role_players: values.defined_role_players || [],
-        defined_role_players_names: values.defined_role_players_names || [],
-        possible_role_players: values.possible_role_players || [],
-        possible_role_players_names: values.possible_role_players_names || [],
-        alt_names: {
-          synonyms: values.synonyms || [],
-          abbrevs: values.abbreviations || [],
-          codes: values.codes || [],
-          inverses: values.inverses || [],
-        },
-        collection: values.collection,
-        meta: { collection: values.collection },
-      };
-
     case "kind-of-occurrence":
       return {
         modelType: type,

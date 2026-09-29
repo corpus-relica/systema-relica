@@ -8,16 +8,19 @@
  */
 import { KindOfAspectPayloadSchema } from "./kind-of-aspect";
 import { KindOfPhysicalObjectPayloadSchema } from "./kind-of-physical-object";
+import { KindOfRolePayloadSchema } from "./kind-of-role";
 import type { z } from "zod";
 
 export * from "./common";
 export * from "./kind-of-aspect";
 export * from "./kind-of-physical-object";
+export * from "./kind-of-role";
 
 /** Every adopted payload schema, keyed by its `modelType` tag. */
 export const MODELLING_PAYLOAD_SCHEMAS = {
   "kind-of-aspect": KindOfAspectPayloadSchema,
   "kind-of-physical-object": KindOfPhysicalObjectPayloadSchema,
+  "kind-of-role": KindOfRolePayloadSchema,
 } as const;
 
 export type ModellingModelType = keyof typeof MODELLING_PAYLOAD_SCHEMAS;

@@ -64,6 +64,21 @@ const FILLED: { [K in ModellingModelType]: object } = {
     codes: [],
     inverses: [],
   },
+  "kind-of-role": {
+    name: "welding inspector",
+    supertypes: [990202, 990128],
+    supertypeNames: ["role of a person", "organizational position"],
+    definitions: ["that checks welds", "that a company fills"],
+    player: 990010,
+    playerName: "person",
+    possessor: 0,
+    possessorName: "",
+    requiring_relations: [{ relation: 4761, position: "role-2" }],
+    requiringRelationNames: ["involvement as performer"],
+    synonyms: ["weld inspector"],
+    abbreviations: ["WI"],
+    codes: [],
+  },
 };
 
 const PROBE = { __probe__: true };
@@ -154,6 +169,48 @@ describe("Kind of Aspect payload (#1111)", () => {
     });
     expect(payload).not.toHaveProperty("type");
     expect(payload).not.toHaveProperty("supertypeNames");
+  });
+});
+
+describe("Kind of Role payload (#1112)", () => {
+  const { initialValues, toPayload } = FORM_PAYLOADS["kind-of-role"];
+  const values = { ...initialValues(COLLECTION), ...FILLED["kind-of-role"] };
+
+  it("starts under role, with no player, possessor or requiring relation", () => {
+    const payload = toPayload(initialValues(COLLECTION));
+
+    expect(payload.supertypes).toEqual([160170]);
+    expect(payload.player).toBe(0);
+    expect(payload.possessor).toBe(0);
+    expect(payload.requiring_relations).toEqual([]);
+  });
+
+  it("sends each supertype with its own definition, the player and the requiring relations", () => {
+    const payload = toPayload(values as any);
+
+    expect(payload.supertypes).toEqual([990202, 990128]);
+    expect(payload.definitions).toEqual([
+      "that checks welds",
+      "that a company fills",
+    ]);
+    expect(payload.player).toBe(990010);
+    expect(payload.possessor).toBe(0);
+    expect(payload.requiring_relations).toEqual([
+      { relation: 4761, position: "role-2" },
+    ]);
+  });
+
+  it("sends no inverses, no possible players and no display names", () => {
+    const payload = toPayload(values as any) as Record<string, any>;
+
+    expect(payload.alt_names).toEqual({
+      synonyms: ["weld inspector"],
+      abbrevs: ["WI"],
+      codes: [],
+    });
+    expect(payload).not.toHaveProperty("possible_role_players");
+    expect(payload).not.toHaveProperty("playerName");
+    expect(payload).not.toHaveProperty("requiringRelationNames");
   });
 });
 

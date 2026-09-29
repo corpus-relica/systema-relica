@@ -5,25 +5,55 @@ import {
   ValidationResult,
   FactGenerationOptions,
 } from "../shared/role.types";
-import { KindOfRole } from "@relica/types";
+import { PayloadOf } from "@relica/types";
 import {
-  ROLE_RELATION_UIDS,
+  KIND_OF_ROLE_RELATIONS,
+  ROLE_ALT_NAME_RELATIONS,
   ROLE_MODEL_TYPES,
   ROLE_DEFAULTS,
 } from "../shared/role.constants";
 import { RoleValidator } from "../shared/role.validator";
 import { NameReader } from "../../../orchestration/definition/readers/name.reader";
+import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
+import { Named, Relation, definitionOf } from "../../kind-definition";
+
+type KindOfRolePayload = PayloadOf<"kind-of-role">;
+
+/** A model without a payload tag (detected as a kind of role). */
+type UntaggedModel = { modelType?: never; [key: string]: unknown };
+
+/**
+ * The Kind of Role form's payload (#1106). Clarity2 refuses a model with this
+ * tag whose shape doesn't match it before any writer runs, so the tag is
+ * enough here.
+ */
+const isKindOfRolePayload = (model: unknown): model is KindOfRolePayload =>
+  (model as { modelType?: unknown })?.modelType === "kind-of-role";
+
+/** The existing entities a payload names; the new role is not one of them. */
+export const pickedEntities = (payload: KindOfRolePayload): number[] => [
+  ...new Set(
+    [
+      ...payload.supertypes,
+      payload.player,
+      payload.possessor,
+      ...payload.requiring_relations.map((r) => r.relation),
+    ].filter(Boolean),
+  ),
+];
 
 /**
  * Role Writer
- * Handles fact generation for role models
- * Renamed from RoleGenerationService as part of domains-first refactoring
  *
- * Generates facts for roles including:
- * - Specialization facts (1146): role -> is specialization of -> supertype
- * - Definitive role player facts (5343): player -> can by definition have a role as a -> role
- * - Possible role player facts (4714): player -> can have a role as a -> role
- * - Requiring relation facts (4731/4733): relation -> requires a role-1/role-2 as a -> role
+ * A kind of role is written from the Kind of Role form's payload (#1112,
+ * docs/dev/modelling-expressions.md), with the new role on the RH of every
+ * fact but its own:
+ * - its specializations (1146), with the library's definition split;
+ * - the kind that by definition plays it (5343);
+ * - its possessor, for a role of an aspect (5738);
+ * - the relations that require it (4731/4733);
+ * - its synonyms, abbreviations and codes.
+ * The Kind of Role form is the only source of role models.
  */
 @Injectable()
 export class RoleWriter implements FactGenerator {
@@ -32,6 +62,7 @@ export class RoleWriter implements FactGenerator {
   constructor(
     private readonly validator: RoleValidator,
     private readonly nameReader: NameReader,
+    private readonly archivistService: ArchivistService,
   ) {}
 
   canHandle(modelType: string): boolean {
@@ -46,150 +77,49 @@ export class RoleWriter implements FactGenerator {
     return this.validator.validateModel(model);
   }
 
+  /**
+   * The Kind of Role checks (#1112), with each picked entity's nature,
+   * category and name from the caller's collections. Untagged models keep
+   * validateModel.
+   */
+  async checkModel(
+    model: unknown,
+    options: { visibleCollections?: number[] },
+  ): Promise<ValidationResult> {
+    if (!isKindOfRolePayload(model)) return this.validateModel(model);
+
+    const uids = pickedEntities(model);
+    const names = await this.nameReader.resolveNames(
+      uids,
+      options.visibleCollections,
+    );
+    const metadata = uids.length
+      ? await this.archivistService.getEntitiesMetadata(
+          uids,
+          options.visibleCollections ?? [],
+        )
+      : new Map<number, { nature: string; category: string }>();
+    return this.validator.checkKindOfRole(model, { metadata, names });
+  }
+
   async generateFacts(
-    model: KindOfRole,
+    model: KindOfRolePayload | UntaggedModel,
     options?: FactGenerationOptions,
   ): Promise<Fact[]> {
-    this.logger.debug("Generating role facts", { modelName: model.name, nature: model.nature });
+    if (!isKindOfRolePayload(model)) {
+      throw new Error(
+        "A kind of role is written from the Kind of Role form's payload (modelType kind-of-role)",
+      );
+    }
 
-    // Collect all UIDs that need name resolution
-    const uidsToResolve = this.collectUidsForResolution(model);
-
-    // Batch resolve all names upfront (if enabled in options)
     const nameMap =
       options?.resolveNames !== false
         ? await this.nameReader.resolveNames(
-            uidsToResolve,
+            pickedEntities(model),
             options?.visibleCollections,
           )
         : new Map<number, string>();
-
-    const facts: Fact[] = [];
-
-    // KindOfRole only has 'kind' nature since there's no IndividualRole in the schema
-    if (model.nature !== "kind") {
-      this.logger.warn("Role model has unexpected nature:", model.nature);
-      return facts;
-    }
-
-    // Extract collection from model.meta (form sends { uid, name } object)
-    const metaCollection = (model as any).meta?.collection;
-    const collectionUid: number =
-      typeof metaCollection === 'object' ? metaCollection?.uid :
-      typeof metaCollection === 'number' ? metaCollection :
-      options?.collection?.uid || ROLE_DEFAULTS.COLLECTION_UID;
-    const collectionName: string =
-      typeof metaCollection === 'object' ? metaCollection?.name :
-      options?.collection?.name || ROLE_DEFAULTS.COLLECTION_NAME;
-
-    // Use passed-in names from form when available
-    const supertypeNames = (model as any).supertypeNames || [];
-
-    // Generate specialization facts for each supertype
-    if (model.supertypes?.length) {
-      for (let i = 0; i < model.supertypes.length; i++) {
-        const supertypeUid = model.supertypes[i];
-        const supertypeName =
-          supertypeNames[i] || nameMap.get(supertypeUid) || `Entity ${supertypeUid}`;
-
-        for (const definition of model.definitions || []) {
-          facts.push({
-            lh_object_uid: model.uid,
-            lh_object_name: model.name,
-            rel_type_uid: ROLE_RELATION_UIDS.SPECIALIZATION_UID,
-            rel_type_name: "is a specialization of",
-            rh_object_uid: supertypeUid,
-            rh_object_name: supertypeName,
-            collection_uid: collectionUid,
-            collection_name: collectionName,
-            partial_definition: definition,
-            full_definition: definition,
-            approval_status: ROLE_DEFAULTS.APPROVAL_STATUS,
-          });
-        }
-      }
-    }
-
-    // Generate defined role player facts (5343: can by definition have a role as a)
-    const definedRolePlayers = (model as any).defined_role_players || [];
-    const definedRolePlayersNames = (model as any).defined_role_players_names || [];
-    for (let i = 0; i < definedRolePlayers.length; i++) {
-      const playerUid = definedRolePlayers[i];
-      if (!playerUid) continue;
-      const playerName =
-        definedRolePlayersNames[i] || nameMap.get(playerUid) || `Entity ${playerUid}`;
-
-      facts.push({
-        lh_object_uid: playerUid,
-        lh_object_name: playerName,
-        rel_type_uid: ROLE_RELATION_UIDS.CAN_BY_DEFINITION_HAVE_ROLE_AS_A_UID,
-        rel_type_name: "can by definition have a role as a",
-        rh_object_uid: model.uid,
-        rh_object_name: model.name,
-        partial_definition: `${playerName} can by definition have a role as a ${model.name}`,
-        collection_uid: collectionUid,
-        collection_name: collectionName,
-        approval_status: ROLE_DEFAULTS.APPROVAL_STATUS,
-      });
-    }
-
-    // Generate possible role player facts (4714: can have a role as a)
-    const possibleRolePlayers = (model as any).possible_role_players || [];
-    const possibleRolePlayersNames = (model as any).possible_role_players_names || [];
-    for (let i = 0; i < possibleRolePlayers.length; i++) {
-      const playerUid = possibleRolePlayers[i];
-      if (!playerUid) continue;
-      const playerName =
-        possibleRolePlayersNames[i] || nameMap.get(playerUid) || `Entity ${playerUid}`;
-
-      facts.push({
-        lh_object_uid: playerUid,
-        lh_object_name: playerName,
-        rel_type_uid: ROLE_RELATION_UIDS.CAN_HAVE_ROLE_AS_A_UID,
-        rel_type_name: "can have a role as a",
-        rh_object_uid: model.uid,
-        rh_object_name: model.name,
-        partial_definition: `${playerName} can have a role as a ${model.name}`,
-        collection_uid: collectionUid,
-        collection_name: collectionName,
-        approval_status: ROLE_DEFAULTS.APPROVAL_STATUS,
-      });
-    }
-
-    // Generate requiring relation facts (4731: requires a role-1 as a / 4733: requires a role-2 as a)
-    const requiringRelations = (model as any).requiring_relations || [];
-    const requiringRelationsNames = (model as any).requiring_relations_names || [];
-    const requiringRelationsPositions = (model as any).requiring_relations_positions || [];
-    for (let i = 0; i < requiringRelations.length; i++) {
-      const relationUid = requiringRelations[i];
-      if (!relationUid) continue;
-      const relationName =
-        requiringRelationsNames[i] || nameMap.get(relationUid) || `Entity ${relationUid}`;
-      const isRole2 = requiringRelationsPositions[i] === "role-2";
-      const relTypeUid = isRole2
-        ? ROLE_RELATION_UIDS.REQUIRES_ROLE_2_AS_A_UID
-        : ROLE_RELATION_UIDS.REQUIRES_ROLE_1_AS_A_UID;
-      const relTypeName = isRole2
-        ? "requires a role-2 as a"
-        : "requires a role-1 as a";
-
-      facts.push({
-        lh_object_uid: relationUid,
-        lh_object_name: relationName,
-        rel_type_uid: relTypeUid,
-        rel_type_name: relTypeName,
-        rh_object_uid: model.uid,
-        rh_object_name: model.name,
-        partial_definition: `${relationName} ${relTypeName} ${model.name}`,
-        collection_uid: collectionUid,
-        collection_name: collectionName,
-        approval_status: ROLE_DEFAULTS.APPROVAL_STATUS,
-      });
-    }
-
-    // Generate alternative name facts
-    facts.push(...this.generateAlternativeNameFacts(model, collectionUid, collectionName));
-
+    const facts = this.kindOfRoleFacts(model, nameMap);
     this.logger.debug(
       `Generated ${facts.length} facts for role: ${model.name}`,
     );
@@ -197,124 +127,81 @@ export class RoleWriter implements FactGenerator {
   }
 
   /**
-   * Generate facts for alternative names (synonyms, abbreviations, codes, inverses)
+   * A new kind of role, in this order: its specializations, its player, its
+   * possessor, the relations that require it, and its alternative names.
+   * Rows left empty are skipped; the form's checks report them.
    */
-  private generateAlternativeNameFacts(
-    model: KindOfRole,
-    collectionUid: number,
-    collectionName: string,
+  private kindOfRoleFacts(
+    payload: KindOfRolePayload,
+    nameMap: Map<number, string>,
   ): Fact[] {
+    const { collection } = payload.meta;
+    const R = KIND_OF_ROLE_RELATIONS;
+
+    const named = (uid: number): Named => ({
+      uid,
+      name: nameMap.get(uid) || `Entity ${uid}`,
+    });
+    const fact = (
+      lh: Named,
+      rel: Relation,
+      rh: Named,
+      extra: Partial<Fact> = {},
+    ): Fact => ({
+      lh_object_uid: lh.uid,
+      lh_object_name: lh.name,
+      rel_type_uid: rel.uid,
+      rel_type_name: rel.phrase,
+      rh_object_uid: rh.uid,
+      rh_object_name: rh.name,
+      partial_definition: "",
+      collection_uid: collection.uid,
+      collection_name: collection.name,
+      ...extra,
+    });
+
+    const role: Named = { uid: payload.uid, name: payload.name.trim() };
     const facts: Fact[] = [];
-    const alt_names = model.alt_names;
 
-    if (!model.uid || !model.name || !alt_names) {
-      return facts;
+    payload.supertypes.forEach((uid, i) => {
+      if (!uid) return;
+      const supertype = named(uid);
+      facts.push(
+        fact(
+          role,
+          R.SPECIALIZATION,
+          supertype,
+          definitionOf(supertype.name, payload.definitions[i] ?? ""),
+        ),
+      );
+    });
+
+    if (payload.player) facts.push(fact(named(payload.player), R.PLAYER, role));
+    if (payload.possessor) {
+      facts.push(fact(named(payload.possessor), R.POSSESSOR, role));
     }
 
-    if (alt_names.synonyms?.length) {
-      for (const synonym of alt_names.synonyms) {
-        if (synonym.trim()) {
-          facts.push({
-            lh_object_uid: model.uid,
-            lh_object_name: synonym,
-            rel_type_uid: 1981,
-            rel_type_name: "is a synonym of",
-            rh_object_uid: model.uid,
-            rh_object_name: model.name,
-            partial_definition: `'${synonym}' is a synonym of '${model.name}'`,
-            collection_uid: collectionUid,
-            collection_name: collectionName,
-            approval_status: ROLE_DEFAULTS.APPROVAL_STATUS,
-          });
-        }
-      }
+    for (const { relation, position } of payload.requiring_relations) {
+      if (!relation) continue;
+      const rel = position === "role-1" ? R.REQUIRES_ROLE_1 : R.REQUIRES_ROLE_2;
+      facts.push(fact(named(relation), rel, role));
     }
 
-    if (alt_names.abbrevs?.length) {
-      for (const abbreviation of alt_names.abbrevs) {
-        if (abbreviation.trim()) {
-          facts.push({
-            lh_object_uid: model.uid,
-            lh_object_name: abbreviation,
-            rel_type_uid: 1982,
-            rel_type_name: "is an abbreviation of",
-            rh_object_uid: model.uid,
-            rh_object_name: model.name,
-            partial_definition: `'${abbreviation}' is an abbreviation of '${model.name}'`,
-            collection_uid: collectionUid,
-            collection_name: collectionName,
+    for (const [key, rel] of Object.entries(ROLE_ALT_NAME_RELATIONS)) {
+      for (const altName of payload.alt_names[
+        key as keyof typeof ROLE_ALT_NAME_RELATIONS
+      ]) {
+        const alias = altName.trim();
+        if (!alias) continue;
+        facts.push(
+          fact({ uid: role.uid, name: alias }, rel, role, {
+            partial_definition: `'${alias}' ${rel.phrase} '${role.name}'`,
             approval_status: ROLE_DEFAULTS.APPROVAL_STATUS,
-          });
-        }
-      }
-    }
-
-    if (alt_names.codes?.length) {
-      for (const code of alt_names.codes) {
-        if (code.trim()) {
-          facts.push({
-            lh_object_uid: model.uid,
-            lh_object_name: code,
-            rel_type_uid: 1983,
-            rel_type_name: "is a code for",
-            rh_object_uid: model.uid,
-            rh_object_name: model.name,
-            partial_definition: `'${code}' is a code for '${model.name}'`,
-            collection_uid: collectionUid,
-            collection_name: collectionName,
-            approval_status: ROLE_DEFAULTS.APPROVAL_STATUS,
-          });
-        }
-      }
-    }
-
-    if (alt_names.inverses?.length) {
-      for (const inverse of alt_names.inverses) {
-        if (inverse.trim()) {
-          facts.push({
-            lh_object_uid: model.uid,
-            lh_object_name: inverse,
-            rel_type_uid: 1986,
-            rel_type_name: "is an inverse of",
-            rh_object_uid: model.uid,
-            rh_object_name: model.name,
-            partial_definition: `'${inverse}' is an inverse of '${model.name}'`,
-            collection_uid: collectionUid,
-            collection_name: collectionName,
-            approval_status: ROLE_DEFAULTS.APPROVAL_STATUS,
-          });
-        }
+          }),
+        );
       }
     }
 
     return facts;
   }
-
-  /**
-   * Collect all UIDs that need name resolution from the model
-   */
-  private collectUidsForResolution(model: KindOfRole): number[] {
-    const uids: number[] = [];
-
-    // Collect from supertypes
-    if (model.supertypes) {
-      uids.push(...model.supertypes);
-    }
-
-    // Collect from role players and requiring relations
-    const extended = model as any;
-    if (extended.defined_role_players?.length) {
-      uids.push(...extended.defined_role_players.filter((u: any) => typeof u === 'number' && u > 0));
-    }
-    if (extended.possible_role_players?.length) {
-      uids.push(...extended.possible_role_players.filter((u: any) => typeof u === 'number' && u > 0));
-    }
-    if (extended.requiring_relations?.length) {
-      uids.push(...extended.requiring_relations.filter((u: any) => typeof u === 'number' && u > 0));
-    }
-
-    // Return unique UIDs
-    return [...new Set(uids)];
-  }
-
 }

@@ -172,3 +172,52 @@ export const newValueWithoutDefinition: PayloadOf<"kind-of-physical-object"> = {
     },
   ],
 };
+
+// Kind of Role (#1112):
+const kor: PayloadOf<"kind-of-role"> = {
+  modelType: "kind-of-role",
+  uid: 1,
+  name: "welding inspector",
+  nature: "kind",
+  category: "role",
+  definitions: ["that checks welds against their specification"],
+  supertypes: [990202],
+  player: 990010,
+  possessor: 0,
+  requiring_relations: [{ relation: 4761, position: "role-2" }],
+  alt_names: { synonyms: ["weld inspector"], abbrevs: [], codes: [] },
+  meta: { collection: { uid: 1000000000, name: "Marc's Facts" } },
+};
+
+// One player, not a list (#1112 D2):
+export const rolePlayers: PayloadOf<"kind-of-role"> = {
+  ...kor,
+  // @ts-expect-error `player` is one UID
+  player: [990010],
+};
+
+// The possible (knowledge) players are gone (#1112 D1):
+export const rolePossiblePlayers: PayloadOf<"kind-of-role"> = {
+  ...kor,
+  // @ts-expect-error kind forms send definitions only
+  possible_role_players: [730044],
+};
+
+// A requiring relation names its side as role-1 or role-2:
+export const roleSide: PayloadOf<"kind-of-role"> = {
+  ...kor,
+  // @ts-expect-error "second" is not a side
+  requiring_relations: [{ relation: 4761, position: "second" }],
+};
+
+// Inverse phrases belong to relations:
+export const roleInverses: PayloadOf<"kind-of-role"> = {
+  ...kor,
+  alt_names: {
+    synonyms: [],
+    abbrevs: [],
+    codes: [],
+    // @ts-expect-error a kind of role has no inverses
+    inverses: [],
+  },
+};
