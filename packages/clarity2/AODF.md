@@ -12,7 +12,7 @@ Domains-first semantic modeling service implementing the Gellish Ontological Mod
 
 ## Purpose & Scope
 
-Clarity2 provides semantic model operations and entity classification using a domains-first architecture. The service organizes functionality by semantic domains (physical-object, aspect, role, relation, occurrence, state) with temporal entities implemented as instancing primitives rather than separate domains.
+Clarity2 provides semantic model operations and entity classification using a domains-first architecture. The service organizes functionality by semantic domains (physical-object, aspect, role, relation, occurrence, state, information) with temporal entities implemented as instancing primitives rather than separate domains.
 
 ### Architectural Principles
 - **Domains-First Structure**: Clear separation by semantic domain, not technical layers
@@ -67,9 +67,13 @@ packages/clarity2/
 │   │   │   └── definition/
 │   │   │       ├── occurrence-reader.service.ts
 │   │   │       └── occurrence-writer.service.ts  # Uses temporal primitives
-│   │   └── state/
-│   │       ├── definition/                # state.writer.ts (no reader yet, #1155)
-│   │       └── shared/                    # state.validator.ts, state.constants.ts
+│   │   ├── state/
+│   │   │   ├── definition/                # state.writer.ts (no reader yet, #1155)
+│   │   │   └── shared/                    # state.validator.ts, state.constants.ts
+│   │   └── information/
+│   │       ├── definition/                # information.reader.ts, kind-of-information.writer.ts
+│   │       ├── individual/                # information-individual.reader.ts
+│   │       └── shared/                    # information.validator.ts, information.constants.ts
 │   │
 │   ├── orchestration/                   # Service coordination
 │   │   ├── orchestration.module.ts
@@ -178,6 +182,11 @@ interface DomainStructure {
 - **Writer**: `StateWriter` writes Define Kind of State's `kind-of-state` payload only (#1115): 1146 per supertype, defining aspects (shared with Kind of Physical Object, `domains/defining-aspect.ts`), alternative names. An untagged model is refused
 - **No reader yet**: `ModelReader` has no state case, so `get_model` on a state kind or individual answers "Unknown … category: state" (#1155)
 
+#### Information Domain
+- **Purpose**: Kinds of information (970002 ⊂ aspect, its own category since #866): documents, data sets, records, procedures
+- **Readers**: `InformationReader` and `InformationIndividualReader` (#885): versions, the current version, carriers, status
+- **Writer**: `KindOfInformationWriter` writes Define Kind of Information's `kind-of-information` payload only (#1116): 1146 per supertype, defining aspects (shared with Kind of Physical Object, `domains/defining-aspect.ts`), alternative names, and what it is about by definition, subject first (`subject > 5620 > NEW`, "can by definition be described by"; the library stores its 5620 facts the other way round, #1146). An untagged model is refused. Not the individual `InformationWriter` (`foundation/primitives/instancing/information`)
+
 ### Orchestration Layer
 
 **Purpose**: Coordinates operations across domains
@@ -275,18 +284,18 @@ There is no create action: `modelling/create` was a stub that persisted nothing,
 
 ### Form payloads (#1106)
 
-A Modelling form's model travels from Viewfinder's mapper to the Clarity2 writer with a shared shape: one strict zod schema per form in `@relica/types` `src/modelling/`, keyed by its `modelType` tag in `MODELLING_PAYLOAD_SCHEMAS` (`PayloadOf<K>`, `ModellingPayload`). Adopted so far: `kind-of-aspect`, `kind-of-physical-object` (#1110), `kind-of-role` (#1112), `kind-of-relation` (#1113), `kind-of-occurrence` (#1114), `kind-of-state` (#1115).
+A Modelling form's model travels from Viewfinder's mapper to the Clarity2 writer with a shared shape: one strict zod schema per form in `@relica/types` `src/modelling/`, keyed by its `modelType` tag in `MODELLING_PAYLOAD_SCHEMAS` (`PayloadOf<K>`, `ModellingPayload`). Adopted so far: `kind-of-aspect`, `kind-of-physical-object` (#1110), `kind-of-role` (#1112), `kind-of-relation` (#1113), `kind-of-occurrence` (#1114), `kind-of-state` (#1115), `kind-of-information` (#1116).
 
 - **Clarity2 refuses a mismatch.** `payloadShapeErrors` (`write.handlers.ts`) runs `checkModellingPayload` on preview, before `ModelValidator`. A model whose tag names a schema but doesn't match it (unknown, missing or mistyped field) gets a validation error naming each field. A tag without a schema is left alone. It's keyed on the tag, never on detection: Qualify Information's `qualitative-aspect` model is detected as `kind-of-aspect` and stays unchecked until it adopts a payload.
 - **Shape only.** Schemas check names and types. What a form must fill in belongs to the form's content checks (next point).
 - **Content checks reach the form (#1110).** The preview carries Clarity2's verdict in `preview.validation`. For a form in Viewfinder's `FORM_PAYLOADS`, the form lists the errors and Submit stays shut until they're fixed; other forms' verdicts are ignored, because their validators predate the payloads.
   - A writer whose checks need Archivist (a pick's category, say) implements `checkModel(model, { visibleCollections })`, which the preview calls instead of `validateModel`.
-  - Keep the rules a pure function in the domain validator (`PhysicalObjectValidator.checkKindOfPhysicalObject`, `AspectValidator.checkKindOfAspect`, `RoleValidator.checkKindOfRole`, `RelationValidator.checkKindOfRelation`, `OccurrenceValidator.checkKindOfOccurrence`, `StateValidator.checkKindOfState`), fed by one scoped `ArchivistService.getEntitiesMetadata` call and the names from `NameReader.resolveNames`. Kind of Relation's also gets the roles each supertype passes down (`getRequiredRoleKinds`) and each picked role's ancestors (`getAncestors`).
+  - Keep the rules a pure function in the domain validator (`PhysicalObjectValidator.checkKindOfPhysicalObject`, `AspectValidator.checkKindOfAspect`, `RoleValidator.checkKindOfRole`, `RelationValidator.checkKindOfRelation`, `OccurrenceValidator.checkKindOfOccurrence`, `StateValidator.checkKindOfState`, `InformationValidator.checkKindOfInformation`), fed by one scoped `ArchivistService.getEntitiesMetadata` call and the names from `NameReader.resolveNames`. Kind of Relation's also gets the roles each supertype passes down (`getRequiredRoleKinds`) and each picked role's ancestors (`getAncestors`).
   - `warnings` are shown on the form but never hold Submit back; only `errors` do (#1113).
-  - Never let the old quintessential validator answer for a payload: it rejects every payload, because `meta.collection` is an object. Adopting a payload means giving the writer `checkModel` for it (Kind of Aspect's since #1111, Kind of Role's since #1112, Kind of Relation's since #1113, Kind of Occurrence's since #1114, Kind of State's since #1115).
+  - Never let the old quintessential validator answer for a payload: it rejects every payload, because `meta.collection` is an object. Adopting a payload means giving the writer `checkModel` for it (Kind of Aspect's since #1111, Kind of Role's since #1112, Kind of Relation's since #1113, Kind of Occurrence's since #1114, Kind of State's since #1115, Kind of Information's since #1116).
 - **Writers read adopted payloads as typed** (`AspectWriter.kindOfAspectFacts`); the tag alone routes them there, since the handler has already checked the shape.
 - **The kind writers share `domains/kind-definition.ts`**: the library's definition split (`definitionOf`: partial = the "that …" clause, full = "is a/an <supertype> " + it), `article`, and the temp-UID budget (`MAX_TEMP_UID`).
-- **Defining aspects are written and checked in `domains/defining-aspect.ts`** (Kind of Physical Object, Kind of Occurrence #1114 and Kind of State #1115): the possessed-aspect facts, the supertype's 5652, a new value's 1726, and their checks (`definingAspectErrors`). Change them there, so the forms can't drift.
+- **Defining aspects are written and checked in `domains/defining-aspect.ts`** (Kind of Physical Object, Kind of Occurrence #1114, Kind of State #1115 and Kind of Information #1116): the possessed-aspect facts, the supertype's 5652, a new value's 1726, and their checks (`definingAspectErrors`). Change them there, so the forms can't drift.
 - **The collection travels as `meta.collection {uid, name}`.** `meta` holds what applies to every fact the form writes.
 - **What a writer emits is fixed by [`docs/dev/modelling-expressions.md`](../../docs/dev/modelling-expressions.md) (#1108).** It gives the exact triple, relation UID and orientation for each construct, and the graph methods write the same ones ([MDR-002](../../docs/dev/MDR/MDR-002-canonical-fact-expressions.md)). The table also lists each form's known differences and the issue that fixes them.
 

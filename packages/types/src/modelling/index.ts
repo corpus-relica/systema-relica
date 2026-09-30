@@ -7,6 +7,7 @@
  * (see "Adding a form payload" in packages/clarity2/AODF.md).
  */
 import { KindOfAspectPayloadSchema } from "./kind-of-aspect";
+import { KindOfInformationPayloadSchema } from "./kind-of-information";
 import { KindOfOccurrencePayloadSchema } from "./kind-of-occurrence";
 import { KindOfPhysicalObjectPayloadSchema } from "./kind-of-physical-object";
 import { KindOfRelationPayloadSchema } from "./kind-of-relation";
@@ -16,6 +17,7 @@ import type { z } from "zod";
 
 export * from "./common";
 export * from "./kind-of-aspect";
+export * from "./kind-of-information";
 export * from "./kind-of-occurrence";
 export * from "./kind-of-physical-object";
 export * from "./kind-of-relation";
@@ -25,6 +27,7 @@ export * from "./kind-of-state";
 /** Every adopted payload schema, keyed by its `modelType` tag. */
 export const MODELLING_PAYLOAD_SCHEMAS = {
   "kind-of-aspect": KindOfAspectPayloadSchema,
+  "kind-of-information": KindOfInformationPayloadSchema,
   "kind-of-occurrence": KindOfOccurrencePayloadSchema,
   "kind-of-physical-object": KindOfPhysicalObjectPayloadSchema,
   "kind-of-relation": KindOfRelationPayloadSchema,

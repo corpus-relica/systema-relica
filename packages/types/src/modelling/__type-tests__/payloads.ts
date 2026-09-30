@@ -371,3 +371,49 @@ export const stateCategory: PayloadOf<"kind-of-state"> = {
   // @ts-expect-error an occurrence has its own form (#1115 D3)
   category: "occurrence",
 };
+
+// Kind of Information (#1116):
+const koi: PayloadOf<"kind-of-information"> = {
+  modelType: "kind-of-information",
+  uid: 1,
+  name: "confidential report",
+  nature: "kind",
+  category: "information",
+  definitions: ["that may be read only by the people it is addressed to"],
+  supertypes: [490220],
+  about: [191535],
+  defining_aspects: [
+    {
+      name: "confidentiality of a confidential report",
+      aspect: 790826,
+      value: 0,
+      newValue: { name: "confidential", definition: "" },
+    },
+  ],
+  alt_names: { synonyms: [], abbrevs: [], codes: [] },
+  meta: { collection: { uid: 1000000000, name: "Marc's Facts" } },
+};
+
+// Values of an information kind are Qualify Information's (#1123):
+export const informationValues: PayloadOf<"kind-of-information"> = {
+  ...koi,
+  // @ts-expect-error no values list on a kind of information
+  values: [],
+};
+
+// Inverse phrases belong to relations:
+export const informationInverses: PayloadOf<"kind-of-information"> = {
+  ...koi,
+  alt_names: {
+    ...koi.alt_names,
+    // @ts-expect-error a kind of information has no inverses
+    inverses: [],
+  },
+};
+
+// The subjects are UIDs; their names aren't sent:
+export const informationAboutNames: PayloadOf<"kind-of-information"> = {
+  ...koi,
+  // @ts-expect-error `about` holds UIDs
+  about: ["incident"],
+};

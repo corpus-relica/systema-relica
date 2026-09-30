@@ -2,9 +2,9 @@ import type { DefiningAspect } from "@relica/types";
 import { article } from "./definitions";
 
 /**
- * A defining aspect as the kind forms edit it (#1110, #1114, #1115): the
- * aspect kind and its value, with their names for display, and the name of
- * the kind's own aspect ("colour of a red car"). An empty name means the
+ * A defining aspect as the kind forms edit it (#1110, #1114, #1115, #1116):
+ * the aspect kind and its value, with their names for display, and the name
+ * of the kind's own aspect ("colour of a red car"). An empty name means the
  * suggested one. `newValue` is a value the form adds to the aspect kind
  * instead of picking one.
  */

@@ -77,7 +77,7 @@ describe("Kind of Aspect checks", () => {
       }).errors,
     ).toEqual([
       "intrinsic aspect is a kind of role, not of aspect, so it can't be the supertype.",
-      "information is a kind of information, not of aspect, so it can't be the supertype.",
+      "information is a kind of information; a new kind of information is made with Define Kind of Information.",
       "red is a value, not a kind of aspect, so it can't be the supertype.",
       "car is not a kind of aspect, so it can't be the supertype.",
     ]);

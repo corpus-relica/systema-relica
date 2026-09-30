@@ -32,7 +32,7 @@ function supertypeProblem(
     return `${name} is a kind of role, not of aspect, so it can't be the supertype.`;
   }
   if (m?.nature === "kind" && m.category === "information") {
-    return `${name} is a kind of information, not of aspect, so it can't be the supertype.`;
+    return `${name} is a kind of information; a new kind of information is made with Define Kind of Information.`;
   }
   return `${name} is not a kind of aspect, so it can't be the supertype.`;
 }

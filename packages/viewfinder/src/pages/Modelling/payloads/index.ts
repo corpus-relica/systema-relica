@@ -6,6 +6,11 @@ import type {
 } from "@relica/types";
 import type { KindOfAspectFormValues } from "./kindOfAspect";
 import { kindOfAspectInitialValues, kindOfAspectPayload } from "./kindOfAspect";
+import type { KindOfInformationFormValues } from "./kindOfInformation";
+import {
+  kindOfInformationInitialValues,
+  kindOfInformationPayload,
+} from "./kindOfInformation";
 import type { KindOfOccurrenceFormValues } from "./kindOfOccurrence";
 import {
   kindOfOccurrenceInitialValues,
@@ -37,6 +42,7 @@ import { kindOfStateInitialValues, kindOfStatePayload } from "./kindOfState";
  */
 export interface FormValuesByModelType {
   "kind-of-aspect": KindOfAspectFormValues;
+  "kind-of-information": KindOfInformationFormValues;
   "kind-of-occurrence": KindOfOccurrenceFormValues;
   "kind-of-physical-object": KindOfPhysicalObjectFormValues;
   "kind-of-relation": KindOfRelationFormValues;
@@ -65,6 +71,15 @@ export const FORM_PAYLOADS: { [K in ModellingModelType]: FormPayload<K> } = {
     notSent: {
       supertypeNames:
         "display only: Clarity2 names entities from the DB (#1103)",
+    },
+  },
+  "kind-of-information": {
+    initialValues: kindOfInformationInitialValues,
+    toPayload: kindOfInformationPayload,
+    notSent: {
+      supertypeNames:
+        "display only: Clarity2 names entities from the DB (#1103)",
+      aboutNames: "display only: Clarity2 names entities from the DB (#1103)",
     },
   },
   "kind-of-occurrence": {

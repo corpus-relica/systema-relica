@@ -30,6 +30,30 @@ const FILLED: { [K in ModellingModelType]: object } = {
     abbreviations: ["rp"],
     codes: ["R"],
   },
+  "kind-of-information": {
+    name: "confidential incident report",
+    supertypes: [490220, 910003],
+    supertypeNames: ["report", "record"],
+    definitions: [
+      "that describes an incident: what happened, and what was done about it",
+      "of an incident",
+    ],
+    about: [191535],
+    aboutNames: ["incident"],
+    defining_aspects: [
+      {
+        aspect: 790826,
+        aspectName: "confidentiality",
+        value: 0,
+        valueName: "",
+        name: "",
+        newValue: { name: "confidential", definition: "" },
+      },
+    ],
+    synonyms: ["incident record"],
+    abbreviations: [],
+    codes: ["IR-C"],
+  },
   "kind-of-occurrence": {
     name: "hydraulic lifting",
     supertypes: [193904, 194407],
@@ -398,6 +422,51 @@ describe("Kind of State payload (#1115)", () => {
     });
     expect(JSON.stringify(payload)).not.toMatch(
       /supertypeNames|aspectName|valueName|inverses|"values"/
+    );
+  });
+});
+
+describe("Kind of Information payload (#1116)", () => {
+  const { initialValues, toPayload } = FORM_PAYLOADS["kind-of-information"];
+  const values = {
+    ...initialValues(COLLECTION),
+    ...(FILLED["kind-of-information"] as any),
+  };
+
+  it("starts under information, about nothing, with nothing defined by definition", () => {
+    const initial = toPayload(initialValues(COLLECTION));
+    expect(initial.supertypes).toEqual([970002]);
+    expect(initial.about).toEqual([]);
+    expect(initial.defining_aspects).toEqual([]);
+  });
+
+  it("sends each supertype with its own definition, what it is about and the named aspect", () => {
+    const payload = toPayload(values);
+    expect(payload.supertypes).toEqual([490220, 910003]);
+    expect(payload.definitions).toEqual([
+      "that describes an incident: what happened, and what was done about it",
+      "of an incident",
+    ]);
+    expect(payload.about).toEqual([191535]);
+    expect(payload.defining_aspects).toEqual([
+      {
+        name: "confidentiality of a confidential incident report",
+        aspect: 790826,
+        value: 0,
+        newValue: { name: "confidential", definition: "" },
+      },
+    ]);
+  });
+
+  it("sends the other names, and no inverses, values or display names", () => {
+    const payload = toPayload(values);
+    expect(payload.alt_names).toEqual({
+      synonyms: ["incident record"],
+      abbrevs: [],
+      codes: ["IR-C"],
+    });
+    expect(JSON.stringify(payload)).not.toMatch(
+      /supertypeNames|aboutNames|aspectName|valueName|inverses|"values"/
     );
   });
 });

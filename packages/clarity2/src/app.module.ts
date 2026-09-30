@@ -16,7 +16,7 @@ import { WorkflowModule } from "./workflow/workflow.module";
     // Foundation layer
     FoundationModule,
     // Domain modules
-    DomainsModule, // All 6 domains (physical-object, aspect, role, relation, occurrence, state)
+    DomainsModule, // All 7 domains (physical-object, aspect, role, relation, occurrence, state, information)
     // Gateway layer (API)
     GatewayModule, // Refactored WebSocket gateway with handler delegation
     // Cross-cutting modules

@@ -201,6 +201,7 @@ export class TypeDetector {
         "kind-of-relation": ModelType.KIND_OF_RELATION,
         "kind-of-occurrence": ModelType.KIND_OF_OCCURRENCE,
         "kind-of-state": ModelType.KIND_OF_STATE,
+        "kind-of-information": ModelType.KIND_OF_INFORMATION,
         "individual-physical-object": ModelType.INDIVIDUAL_PHYSICAL_OBJECT,
         "individual-aspect": ModelType.INDIVIDUAL_ASPECT,
         "individual-occurrence": ModelType.INDIVIDUAL_OCCURRENCE,

@@ -1,7 +1,8 @@
 /**
  * A kind's defining aspects: "every red car's colour is red" (#1110). Kind
- * of Physical Object, Kind of Occurrence (#1114) and Kind of State (#1115)
- * write and check them here, so the forms can't drift apart. The facts are in
+ * of Physical Object, Kind of Occurrence (#1114), Kind of State (#1115) and
+ * Kind of Information (#1116) write and check them here, so the forms can't
+ * drift apart. The facts are in
  * docs/dev/modelling-expressions.md ("The definition model of a kind of
  * physical object").
  */
