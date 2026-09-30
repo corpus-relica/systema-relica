@@ -11,8 +11,9 @@ from src.config import *
 from src.server import nous_socketio_server
 from src.server.health import register_health_routes
 from src.services.definition_generator import definition_generator
+from src.services.session_suggester import SessionSuggester, SuggestionError
 from src.environment import EnvironmentTracker
-from src.tools import ToolContext, build_agent_registry
+from src.tools import ToolContext, build_agent_registry, build_registry
 from src.transport import PortalRestClient, PortalSessionManager
 from src.agent import (
     NOUSAgent,
@@ -53,6 +54,40 @@ def agent() -> NOUSAgent:
     if _agent is None:
         _agent = NOUSAgent(registry=tools)
     return _agent
+
+
+# Modelling session proposals (#1170). Its own registry, reads only: a
+# suggestion must not write to the graph or move the person's screen, so it
+# does not get the agent's environment tools. Lazy for the same reason as the
+# agent.
+_session_suggester = None
+
+
+def session_suggester() -> SessionSuggester:
+    global _session_suggester
+    if _session_suggester is None:
+        _session_suggester = SessionSuggester(registry=build_registry())
+    return _session_suggester
+
+
+async def handle_session_suggest(user_id, session_id, view_model, jwt):
+    """Proposals for a modelling session's current step, read as its owner.
+
+    The credential rides in the ToolContext for this run only; the model never
+    sees it and nothing keeps it.
+    """
+    ctx = ToolContext(rest=portal_rest, jwt=jwt, user_id=str(user_id))
+    try:
+        return await session_suggester().suggest(view_model, ctx)
+    except SuggestionError:
+        raise
+    except Exception as e:
+        logger.error(
+            f"Suggesting for session '{session_id}' failed: {e}", exc_info=True
+        )
+        raise SuggestionError(
+            f"NOUS could not suggest anything for this step: {e}"
+        ) from e
 
 
 async def environment_for(user_id: str, session) -> EnvironmentTracker:
@@ -167,6 +202,9 @@ async def main():
 
     # Register async handler with Socket.IO server
     nous_socketio_server.set_nous_handler(handle_user_input)
+
+    # Modelling session proposals (#1170)
+    nous_socketio_server.set_session_suggester(handle_session_suggest)
 
     # Register definition generator with Socket.IO server
     nous_socketio_server.set_definition_generator(

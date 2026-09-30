@@ -6,7 +6,9 @@ export const NOUSActions = {
   AI_GENERATE_RESPONSE: 'generate-response',
   SYSTEM_PING: 'ping',
   CHAT_CLEAR_HISTORY: 'nous.chat/clear-history',
-  CONJURE_DEFINITION: 'conjure-definition'
+  CONJURE_DEFINITION: 'conjure-definition',
+  /** Proposals for a modelling session's current step (#1170). */
+  SESSION_SUGGEST: 'nous.session/suggest'
 } as const;
 
 // NOUS WebSocket Events - server emission events
@@ -17,7 +19,9 @@ export const NOUSEvents = {
   CHAT_PROGRESS: 'nous.chat/progress',
   AI_RESPONSE: 'nous.ai/response',
   AI_ERROR: 'nous.ai/error',
-  CONNECTION_STATUS: 'connection'
+  CONNECTION_STATUS: 'connection',
+  /** The answer to SESSION_SUGGEST, routed by requestId (#1170). */
+  SESSION_SUGGESTIONS: 'nous.session/suggestions'
 } as const;
 
 /**
@@ -96,6 +100,22 @@ export const ConjureDefinitionRequestSchema = z.object({
   auth: NOUSCallerAuthSchema.optional()
 });
 
+/**
+ * Proposals for a modelling session's current step (#1170). Portal reads the
+ * view model from Clarity2 as the session's owner and sends it here; NOUS
+ * reads the graph as that user (`auth`) and answers asynchronously with
+ * SESSION_SUGGESTIONS carrying the same `requestId`. It proposes; it sets
+ * nothing.
+ */
+export const NOUSSessionSuggestRequestSchema = z.object({
+  requestId: z.string().min(1),
+  userId: z.string().min(1),
+  sessionId: z.string().min(1),
+  /** The session's StepViewModel (@relica/types), as Clarity2 returned it. */
+  viewModel: z.record(z.unknown()),
+  auth: NOUSCallerAuthSchema
+});
+
 // Response Schemas
 export const ChatResponseSchema = z.object({
   response: z.string(),
@@ -156,6 +176,14 @@ export const ChatProgressEventSchema = z.object({
   timestamp: z.number()
 });
 
+/** NOUS's answer to SESSION_SUGGEST: `suggestions` (StepSuggestions) or `error`. */
+export const NOUSSessionSuggestionsEventSchema = z.object({
+  requestId: z.string(),
+  sessionId: z.string(),
+  suggestions: z.record(z.unknown()).optional(),
+  error: z.string().optional()
+});
+
 export const AIResponseSchema = z.object({
   response: z.string(),
   metadata: z.object({
@@ -196,6 +224,8 @@ export const ErrorResponseSchema = z.object({
 export type NOUSCallerAuth = z.infer<typeof NOUSCallerAuthSchema>;
 export type ChatErrorEvent = z.infer<typeof ChatErrorEventSchema>;
 export type ChatProgressEvent = z.infer<typeof ChatProgressEventSchema>;
+export type NOUSSessionSuggestRequest = z.infer<typeof NOUSSessionSuggestRequestSchema>;
+export type NOUSSessionSuggestionsEvent = z.infer<typeof NOUSSessionSuggestionsEventSchema>;
 export type ProcessChatInputRequest = z.infer<typeof ProcessChatInputRequestSchema>;
 export type GenerateResponseRequest = z.infer<typeof GenerateResponseRequestSchema>;
 export type PingRequest = z.infer<typeof PingRequestSchema>;

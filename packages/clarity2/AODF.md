@@ -307,6 +307,28 @@ Client → Portal → Clarity2 Gateway → Orchestration → Domain → Foundati
                      └──────────── Response ←──────────────────────┘
 ```
 
+## Modelling Sessions (#1157, ADR-028)
+
+A person defines one new concept step by step; child procedures define what it needs along the way. Code: `src/workflow/`; lifecycle: `src/workflow/WRITE_PATH_SEMANTICS.md`.
+
+| Piece | File | What it does |
+|---|---|---|
+| Procedures | `workflow/session/procedures/*.steps.ts` | DNKPO, DNKA, DNKR, DNKRel, DNKO: steps whose fields fill a #1106 payload (`payloadPath`) |
+| Statechart | `session-machine.ts` | SCION: running → pending_commit → committed / aborted; frame logic in the transitions |
+| Runtime | `modelling-runtime.ts` | init / apply / get / list / commit / abort, owner-only, one request per session at a time |
+| Store | `session-store.ts` | Sessions as plain data, 24 h idle expiry: `FileSessionStore` (one JSON file each in `RELICA_CLARITY2_SESSION_DIR`, default `<tmpdir>/relica-clarity2-sessions`; survives restarts, one process only) in the service, `InMemorySessionStore` in tests; Aperture store is #1178 |
+| Drafts | `draft-model-session.ts` | A child's new kind; pruned when nothing refers to it |
+| Payloads | `payload-builder.ts` | A frame's fields as its payload |
+| Commit boundary | `materialize.ts` | Draft UIDs → temps, children first, one batch, through the forms' writers |
+| Draft scope | `foundation/core/drafts/draft-scope.ts` | Names and categories of drafts for the writers' lookups |
+| Suggestions | `semantic-query.service.ts` | Named queries (discriminating aspects, roles of the supertypes), scoped |
+
+**Rules**
+- A session writes only through the forms' writers (`FactOrchestrationService.writeModel`); never add fact patterns to a procedure. `procedure-specs.spec.ts` builds every procedure's payload with every field filled and parses it with the strict payload schema.
+- Every read takes the caller's read context from Portal; `ArchivistKGDelegate` queries nothing with an empty scope (#990).
+- A new lookup a writer makes on an entity must consult the draft scope (`draftAt`, `withoutDrafts`), or a session's draft reads as unknown.
+- Adding a procedure: a `ProcedureDefinition` in `procedures/`, registered in `procedures/index.ts`, on an existing payload type; the contract spec covers it.
+
 ## Development Patterns
 
 ### Adding New Domain

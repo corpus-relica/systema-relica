@@ -130,22 +130,9 @@ export class FactOrchestrationService {
     const generator = this.findGenerator(modelType);
 
     if (generator) {
-      // Use specialized generator
-      const validation = generator.checkModel
-        ? await generator.checkModel(model, { visibleCollections })
-        : generator.validateModel(model, { allowPartial: true });
-      const facts = await generator.generateFacts(model, {
-        preview: true,
-        allowPartial: true,
-        collection: model.collection,
-        visibleCollections,
-      });
-
-      return this.withFactCheck({
-        modelType: modelType,
-        facts,
-        validation,
-      });
+      return this.withFactCheck(
+        await this.writeModel(model, visibleCollections),
+      );
     } else {
       // Fallback to stub facts for unsupported types
       const validation = this.validator.validateModel(model, {
@@ -169,6 +156,33 @@ export class FactOrchestrationService {
         validation,
       });
     }
+  }
+
+  /**
+   * A model's checks and facts through its writer, without asking Archivist
+   * for its verdict: the form preview adds that, and a modelling session
+   * asks once for all its payloads together (#1162). Throws when no writer
+   * handles the model.
+   */
+  async writeModel(
+    model: any,
+    visibleCollections: number[],
+  ): Promise<ModelPreview> {
+    const modelType = this.typeDetector.detectModelType(model);
+    const generator = this.findGenerator(modelType);
+    if (!generator) {
+      throw new Error(`No writer handles a ${modelType} model`);
+    }
+    const validation = generator.checkModel
+      ? await generator.checkModel(model, { visibleCollections })
+      : generator.validateModel(model, { allowPartial: true });
+    const facts = await generator.generateFacts(model, {
+      preview: true,
+      allowPartial: true,
+      collection: model.collection,
+      visibleCollections,
+    });
+    return { modelType, facts, validation };
   }
 
   /**

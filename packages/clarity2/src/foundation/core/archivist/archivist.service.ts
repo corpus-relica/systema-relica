@@ -1,3 +1,4 @@
+import { draftAt, withoutDrafts } from "../drafts/draft-scope";
 import { Injectable, Logger, Inject } from "@nestjs/common";
 import { ArchivistSocketClient } from "@relica/websocket-clients";
 import type {
@@ -160,16 +161,30 @@ export class ArchivistService {
     uids: number[],
     visibleCollections: number[],
   ): Promise<Map<number, { nature: string; category: string }>> {
-    const result = await this.archivistClient.getEntitiesMetadata(
-      uids,
-      visibleCollections,
-    );
-    return new Map(
+    // A session's drafts (#1163) are answered from the call's draft scope.
+    const stored = withoutDrafts(uids);
+    const result = stored.length
+      ? await this.archivistClient.getEntitiesMetadata(
+          stored,
+          visibleCollections,
+        )
+      : { entities: [] };
+    const metadata = new Map<number, { nature: string; category: string }>(
       result.entities.map((e) => [
         e.uid,
         { nature: e.nature, category: e.category },
       ]),
     );
+    for (const uid of uids) {
+      const draft = draftAt(uid);
+      if (draft) {
+        metadata.set(uid, {
+          nature: draft.nature ?? "kind",
+          category: draft.category,
+        });
+      }
+    }
+    return metadata;
   }
 
   /**
@@ -181,6 +196,16 @@ export class ArchivistService {
     uid: number,
     visibleCollections: number[],
   ): Promise<number[]> {
+    // A draft (#1163): its own supertypes and theirs.
+    const draft = draftAt(uid);
+    if (draft) {
+      const above = await Promise.all(
+        (draft.supertypes ?? []).map((s) =>
+          this.getAncestors(s, visibleCollections),
+        ),
+      );
+      return [...new Set([...(draft.supertypes ?? []), ...above.flat()])];
+    }
     const result = await this.archivistClient.getSpecializationHierarchy(
       uid,
       visibleCollections,
@@ -201,6 +226,8 @@ export class ArchivistService {
     uid: number,
     visibleCollections: number[],
   ): Promise<string[]> {
+    // A draft aspect kind (#1163) has no values yet.
+    if (draftAt(uid)) return [];
     const facts = await this.archivistClient.getQualifications(
       uid,
       visibleCollections,
@@ -221,6 +248,8 @@ export class ArchivistService {
     relTypeUid: number,
     visibleCollections: number[],
   ): Promise<any[]> {
+    // A draft (#1163) has no facts yet.
+    if (draftAt(uid)) return [];
     const response = await this.archivistClient.getRelatedOnUIDSubtypeCone(
       uid,
       relTypeUid,

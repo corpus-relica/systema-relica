@@ -1,237 +1,179 @@
 /**
- * DNKPO — Define New Kind of Physical Object
+ * DNKPO — Define New Kind of Physical Object (#1164).
  *
- * Ported from the Reflex workflow `newPhysicalObjectWorkflow` in
- * definitions/workflow-defs.ts + definitions/step-specs.ts.
- *
- * Steps:
- *   1. Base definition (name + supertype)
- *   2. Synonyms, abbreviations, codes (skippable)
- *   3. Distinguishing qualitative aspect — 5283 (skippable, child-procedure)
- *   4. Discriminating conceptual aspect — 5652 (skippable)
- *   5. Intended function (skippable)
- *   6. Defining components (skippable, terminal, recursive child-procedure)
+ * Fills the Kind of Physical Object payload (#1110), so a session writes what
+ * the Kind of Physical Object form writes. Intent review (2026-09-30): see
+ * the comment on #1164.
  */
+import type { ProcedureDefinition } from "../../types/session-model.types";
+import {
+  ROOTS,
+  defineNew,
+  definingAspectsStep,
+  drafts,
+  emptyMeta,
+  entityList,
+  finalizeDefiningAspects,
+  otherNamesStep,
+  searchKinds,
+  whatItIsStep,
+} from "./shared";
 
-import type { StepSpec } from '@relica/types';
+export const DNKPO_PROCEDURE_ID = "DNKPO";
 
-export const DNKPO_PROCEDURE_ID = 'DNKPO';
-
-export const DNKPO_STEPS: StepSpec[] = [
-  // -----------------------------------------------------------------------
-  // Step 1: Base Definition
-  // -----------------------------------------------------------------------
-  {
-    id: 'dnkpo-base-definition',
-    label: 'Base Definition',
-    description:
-      'Choose a supertype and name the new physical object concept',
-    fields: [
-      {
-        id: 'name',
-        label: 'New Concept Name',
-        required: true,
-        sources: [{ kind: 'context' }],
-      },
-      {
-        id: 'supertype',
-        label: 'Supertype Concept',
-        required: true,
-        sources: [
-          {
-            kind: 'knowledge-graph',
-            gelQuery:
-              '?1.Supertype Concept > 1146.is a specialization of > 730044.physical object',
-            matchVar: 1,
-          },
-        ],
-      },
-      {
-        id: 'definition',
-        label: 'Partial Definition',
-        required: false,
-        sources: [{ kind: 'context' }],
-      },
-    ],
-    createPatterns: ['?subject 1146 ?supertype'],
-  },
-
-  // -----------------------------------------------------------------------
-  // Step 2: Synonyms, Abbreviations, Codes
-  // -----------------------------------------------------------------------
-  {
-    id: 'dnkpo-synonyms',
-    label: 'Synonyms & Codes',
-    description: 'Define synonyms, codes, and abbreviations for the new concept',
-    skippable: true,
-    fields: [
-      {
-        id: 'synonym',
-        label: 'Synonym',
-        required: false,
-        sources: [{ kind: 'context' }],
-      },
-      {
-        id: 'abbreviation',
-        label: 'Abbreviation',
-        required: false,
-        sources: [{ kind: 'context' }],
-      },
-      {
-        id: 'code',
-        label: 'Code',
-        required: false,
-        sources: [{ kind: 'context' }],
-      },
-    ],
-    createPatterns: [
-      '?synonym 1981 ?subject',
-      '?abbreviation 1982 ?subject',
-      '?code 1983 ?subject',
-    ],
-  },
-
-  // -----------------------------------------------------------------------
-  // Step 3: Distinguishing Qualitative Aspect (5283)
-  // -----------------------------------------------------------------------
-  {
-    id: 'dnkpo-qualitative-aspect',
-    label: 'Qualitative Aspect',
-    description:
-      'Specify the distinguishing qualitative aspect of the new concept',
-    skippable: true,
-    fields: [
-      {
-        id: 'qualitative-aspect',
-        label: 'Qualitative Aspect',
-        required: false,
-        sources: [
-          {
-            kind: 'knowledge-graph',
-            gelQuery: [
-              '?1.Supertype Concept > 1146.is a specialization of > 730000.anything',
-              '?2.Conceptual Aspect > 1146.is a specialization of > 790229.aspect',
-              '?1.Supertype Concept > 5652.has subtypes that have as discriminating aspect a > ?2.Conceptual Aspect',
-              '?3.qualitative aspect > 1726.is a qualitative subtype of > ?2.Conceptual Aspect',
-            ].join('\n'),
-            matchVar: 3,
-            captureFields: { 'conceptual-aspect': 'rh_object' },
-          },
-          {
-            kind: 'child-procedure',
-            procedureId: 'DNQualAsp',
-            returnField: 'qualitative-aspect',
-          },
-        ],
-      },
-      {
-        id: 'conceptual-aspect',
-        label: 'Conceptual Aspect',
-        required: false,
-        sources: [{ kind: 'context' }],
-      },
-    ],
-    derivedFields: {
-      'possessed-aspect': { template: '{conceptual-aspect} of {subject}' },
+export const DNKPO: ProcedureDefinition = {
+  id: DNKPO_PROCEDURE_ID,
+  label: "Define Kind of Physical Object",
+  description:
+    "A new kind of physical object: what it is a special case of, what sets it apart, its parts, what it is for and the roles it plays.",
+  category: "physical-object",
+  payloadType: "kind-of-physical-object",
+  rootable: true,
+  steps: [
+    whatItIsStep({
+      id: "dnkpo-what",
+      kindLabel: "kind of physical object",
+      root: ROOTS.physicalObject,
+      rootLabel: "kinds of physical object",
+      example:
+        "An e-bike is a bicycle that has an electric motor to assist pedalling.",
+    }),
+    otherNamesStep({ id: "dnkpo-names" }),
+    definingAspectsStep("dnkpo-aspects"),
+    {
+      id: "dnkpo-parts",
+      label: "Its parts",
+      description:
+        "The parts every one of these has by definition, with how many if it matters. A part that has no kind yet can be defined here.",
+      skippable: true,
+      fields: [
+        {
+          id: "defining-components",
+          label: "Parts",
+          required: false,
+          payloadPath: "defining_components",
+          sources: [],
+          columns: [
+            {
+              id: "part",
+              label: "Part",
+              required: true,
+              description: "The kind of part, e.g. battery.",
+              valueType: "entity",
+              payloadPath: "part",
+              sources: [
+                searchKinds(ROOTS.physicalObject, "kinds of physical object"),
+                drafts("physical-object"),
+                defineNew(
+                  "DNKPO",
+                  "Define a new kind of physical object",
+                  "{new} is by definition a possible part of a {parent}"
+                ),
+              ],
+            },
+            {
+              id: "per-whole",
+              label: "How many per whole",
+              required: false,
+              description:
+                'How many of these parts one whole has: min and max ("n" for no maximum).',
+              valueType: "cardinality",
+              payloadPath: "perWhole",
+              sources: [{ kind: "context" }],
+            },
+            {
+              id: "per-part",
+              label: "Wholes per part",
+              required: false,
+              description:
+                "How many wholes one part belongs to at the same time.",
+              valueType: "cardinality",
+              payloadPath: "perPart",
+              sources: [{ kind: "context" }],
+            },
+          ],
+        },
+      ],
     },
-    createPatterns: [
-      '?subject 5317 ?possessed-aspect',
-      '?possessed-aspect 5283 ?qualitative-aspect',
-    ],
-  },
-
-  // -----------------------------------------------------------------------
-  // Step 4: Discriminating Conceptual Aspect (5652)
-  // -----------------------------------------------------------------------
-  {
-    id: 'dnkpo-discriminating-aspect',
-    label: 'Discriminating Aspect',
-    description:
-      'Specify which conceptual aspect discriminates subtypes of the supertype',
-    skippable: true,
-    fields: [
-      {
-        id: 'conceptual-aspect',
-        label: 'Conceptual Aspect',
-        required: false,
-        sources: [
-          {
-            kind: 'knowledge-graph',
-            gelQuery:
-              '?1.Conceptual Aspect > 1146.is a specialization of > 790229.aspect',
-            matchVar: 1,
-          },
-          {
-            kind: 'child-procedure',
-            procedureId: 'DNConcAsp',
-            returnField: 'conceptual-aspect',
-          },
-        ],
-      },
-    ],
-    createPatterns: ['?subject 5652 ?conceptual-aspect'],
-  },
-
-  // -----------------------------------------------------------------------
-  // Step 5: Intended Function
-  // -----------------------------------------------------------------------
-  {
-    id: 'dnkpo-intended-function',
-    label: 'Intended Function',
-    description: 'Specify the intended function of the new concept',
-    skippable: true,
-    fields: [
-      {
-        id: 'function',
-        label: 'Function',
-        required: false,
-        sources: [
-          {
-            kind: 'knowledge-graph',
-            gelQuery: [
-              '?1.Supertype Concept > 1146.is a specialization of > 730000.anything',
-              '?2.Function > 1146.is a specialization of > 193671.occurrence',
-            ].join('\n'),
-            matchVar: 2,
-          },
-        ],
-      },
-    ],
-    createPatterns: ['?subject 5536 ?function'],
-  },
-
-  // -----------------------------------------------------------------------
-  // Step 6: Defining Components (terminal)
-  // -----------------------------------------------------------------------
-  {
-    id: 'dnkpo-components',
-    label: 'Defining Components',
-    description:
-      'Specify the defining component(s) of the new physical object concept',
-    skippable: true,
-    terminal: true,
-    fields: [
-      {
-        id: 'part-object',
-        label: 'Part Object',
-        required: false,
-        sources: [
-          {
-            kind: 'knowledge-graph',
-            gelQuery: [
-              '?1.Supertype Concept > 1146.is a specialization of > 730044.physical object',
-              '?3.Part Object > 1146.is a specialization of > 730044.physical object',
-            ].join('\n'),
-            matchVar: 3,
-          },
-          {
-            kind: 'child-procedure',
-            procedureId: 'DNKPO',
-            returnField: 'name',
-          },
-        ],
-      },
-    ],
-    createPatterns: ['?subject 5519 ?part-object'],
-  },
-];
+    {
+      id: "dnkpo-functions",
+      label: "What it is for",
+      description:
+        "The kinds of occurrence it is by definition intended for, e.g. transport.",
+      skippable: true,
+      fields: [
+        entityList({
+          id: "intended-functions",
+          label: "Intended functions",
+          description:
+            "Kinds of occurrence (activities, processes) it is made for.",
+          payloadPath: "intended_functions",
+          sources: [
+            searchKinds(ROOTS.occurrence, "kinds of occurrence"),
+            drafts("occurrence"),
+            defineNew(
+              "DNKO",
+              "Define a new kind of occurrence",
+              "{parent} is by definition intended to be suitable for a {new}"
+            ),
+          ],
+        }),
+      ],
+    },
+    {
+      id: "dnkpo-roles",
+      label: "Roles it plays",
+      description:
+        "The roles every one of these can play by definition, e.g. vehicle in a transport.",
+      skippable: true,
+      terminal: true,
+      fields: [
+        entityList({
+          id: "defining-roles",
+          label: "Roles",
+          description: "Kinds of role.",
+          payloadPath: "defining_roles",
+          sources: [
+            { kind: "suggestions", query: "roles-of-supertypes" },
+            searchKinds(ROOTS.role, "kinds of role"),
+            drafts("role"),
+            defineNew(
+              "DNKR",
+              "Define a new kind of role",
+              "{parent} can by definition have a role as a {new}"
+            ),
+          ],
+        }),
+      ],
+    },
+  ],
+  emptyPayload: () => ({
+    modelType: "kind-of-physical-object",
+    uid: 0,
+    name: "",
+    nature: "kind",
+    category: "physical-object",
+    definitions: [],
+    supertypes: [],
+    defining_aspects: [],
+    defining_components: [],
+    intended_functions: [],
+    defining_roles: [],
+    alt_names: { synonyms: [], abbrevs: [], codes: [], inverses: [] },
+    meta: emptyMeta(),
+  }),
+  finalizePayload: (payload, context) => ({
+    ...payload,
+    defining_aspects: finalizeDefiningAspects(
+      payload.defining_aspects,
+      context
+    ),
+    defining_components: (payload.defining_components ?? []).map(
+      (row: any) => ({
+        part: row.part ?? 0,
+        perWhole: row.perWhole ?? null,
+        perPart: row.perPart ?? null,
+      })
+    ),
+  }),
+};

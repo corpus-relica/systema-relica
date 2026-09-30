@@ -172,4 +172,19 @@ export class EventsGateway
   async sessionAbort(client: Socket, message: any) {
     return this.sessionHandlers.handleSessionAbort(client, message);
   }
+
+  @SubscribeMessage(ClarityActions.SESSION_GET)
+  async sessionGet(client: Socket, message: any) {
+    return this.sessionHandlers.handleSessionGet(client, message);
+  }
+
+  @SubscribeMessage(ClarityActions.SESSION_LIST)
+  async sessionList(client: Socket, message: any) {
+    return this.sessionHandlers.handleSessionList(client, message);
+  }
+
+  @SubscribeMessage(ClarityActions.SESSION_LIST_PROCEDURES)
+  async sessionListProcedures(client: Socket, message: any) {
+    return this.sessionHandlers.handleSessionListProcedures(client, message);
+  }
 }

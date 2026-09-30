@@ -45,7 +45,10 @@ import {
   MethodActions,
   DeleteScope,
 } from "@relica/websocket-contracts";
-import type { EnvironmentChangeOrigin } from "@relica/websocket-contracts";
+import type {
+  EnvironmentChangeOrigin,
+  SessionCaller,
+} from "@relica/websocket-contracts";
 import {
   BaseGateway,
   WebSocketErrors,
@@ -2453,8 +2456,56 @@ export class PortalGateway extends BaseGateway {
   }
 
   // =====================================================
-  // SESSION OPERATIONS (SCION.core + DraftModel)
+  // MODELLING SESSIONS (#1157)
   // =====================================================
+
+  /**
+   * Who is asking and what they may read (#990, #1159), from the session and
+   * never from the payload. Guests can't model, and a session without
+   * collections can't start or go on (#991): it could read nothing.
+   */
+  private sessionCaller(client: Socket): SessionCaller {
+    const clientData = this.requireAuth(client);
+    if (clientData.isGuest) {
+      throw WebSocketErrors.forbidden("Guest sessions cannot model");
+    }
+    return {
+      actor: { userId: String(clientData.userId), kind: "user" },
+      readContext: {
+        visibleCollections: this.requireVisibleCollections(clientData),
+      },
+    };
+  }
+
+  /**
+   * The session's new state, to every socket of its owner (#1161): another
+   * tab, or later an agent's changes, show up without asking. Never to anyone
+   * else.
+   */
+  private pushSessionState(userId: string, sessionId: string, viewModel: any) {
+    for (const [socketId, connected] of this.connectedClients) {
+      if (String(connected.userId) === userId) {
+        this.server
+          .to(socketId)
+          .emit(ClarityActions.SESSION_STATE, { data: { sessionId, viewModel } });
+      }
+    }
+  }
+
+  @SubscribeMessage(ClarityActions.SESSION_LIST_PROCEDURES)
+  async sessionListProcedures(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async () => {
+        this.requireAuth(client);
+        return this.clarityClient.sessionListProcedures();
+      },
+      message,
+      client,
+    );
+  }
 
   @SubscribeMessage(ClarityActions.SESSION_INIT)
   async sessionInit(
@@ -2463,13 +2514,14 @@ export class PortalGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        this.requireAuth(client);
-        this.logger.debug("Portal routing SESSION_INIT to Clarity service");
-        return this.clarityClient.sessionInit(
-          payload.procedureId,
-          payload.initialContext,
-          payload.visibleCollections,
+        const caller = this.sessionCaller(client);
+        const result = await this.clarityClient.sessionInit(
+          payload?.procedureId,
+          payload?.prefill,
+          caller,
         );
+        this.pushSessionState(caller.actor.userId, result.sessionId, result.viewModel);
+        return result;
       },
       message,
       client,
@@ -2483,13 +2535,40 @@ export class PortalGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        this.requireAuth(client);
-        this.logger.debug("Portal routing SESSION_EVENT to Clarity service");
-        return this.clarityClient.sessionEvent(
-          payload.sessionId,
-          payload.event,
+        const caller = this.sessionCaller(client);
+        const result = await this.clarityClient.sessionEvent(
+          payload?.sessionId,
+          payload?.event,
+          caller,
         );
+        this.pushSessionState(caller.actor.userId, result.sessionId, result.viewModel);
+        return result;
       },
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(ClarityActions.SESSION_GET)
+  async sessionGet(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) =>
+        this.clarityClient.sessionGet(payload?.sessionId, this.sessionCaller(client)),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(ClarityActions.SESSION_LIST)
+  async sessionList(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async () => this.clarityClient.sessionList(this.sessionCaller(client)),
       message,
       client,
     );
@@ -2502,22 +2581,27 @@ export class PortalGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        // The session's facts are Clarity2's, so describe a stand-in for
-        // the collection and author they will be written with (#1102).
+        const caller = this.sessionCaller(client);
+        // The facts are Clarity2's, so describe a stand-in for the collection
+        // and author they will be written with (#1102): an absent collection
+        // is the caller's default, and Archivist decides where they may write.
         const target: Record<string, any> = {
           collection_uid: payload?.collectionUid,
         };
         const callerScope = this.describeCreate(client, [target]);
-        this.logger.debug("Portal routing SESSION_COMMIT to Clarity service");
-        return this.forwardDenial(() =>
-          this.clarityClient.sessionCommit(
-            payload.sessionId,
-            target.collection_uid,
-            "",
+        const result = await this.forwardDenial(() =>
+          this.clarityClient.sessionCommit({
+            sessionId: payload?.sessionId,
+            previewKey: payload?.previewKey,
+            collectionUid: Number(target.collection_uid),
             callerScope,
-            target.author,
-          ),
+            author: target.author,
+            ...caller,
+          }),
         );
+        // The session is gone: tell the owner's other tabs.
+        this.pushSessionState(caller.actor.userId, payload?.sessionId, null);
+        return result;
       },
       message,
       client,
@@ -2531,9 +2615,54 @@ export class PortalGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        this.requireAuth(client);
-        this.logger.debug("Portal routing SESSION_ABORT to Clarity service");
-        return this.clarityClient.sessionAbort(payload.sessionId);
+        const caller = this.sessionCaller(client);
+        const result = await this.clarityClient.sessionAbort(
+          payload?.sessionId,
+          caller,
+        );
+        this.pushSessionState(caller.actor.userId, payload?.sessionId, null);
+        return result;
+      },
+      message,
+      client,
+    );
+  }
+
+  /**
+   * Ask the agent for proposals for the session's current step (#1170).
+   * Portal reads the session as its owner (Clarity2 refuses anyone else) and
+   * hands NOUS the view model with the owner's credential, so NOUS reads the
+   * graph as them. It proposes only: nothing is set and nothing is written.
+   * The proposals come back as SESSION_SUGGESTIONS to this socket alone.
+   */
+  @SubscribeMessage(ClarityActions.SESSION_SUGGEST)
+  async sessionSuggest(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const caller = this.sessionCaller(client);
+        const clientData = this.requireAuth(client);
+        if (!clientData.jwt) {
+          throw WebSocketErrors.forbidden(
+            "Suggestions require an authenticated user session",
+          );
+        }
+        const { viewModel } = await this.clarityClient.sessionGet(
+          payload?.sessionId,
+          caller,
+        );
+        const requestId = randomUUID();
+        this.nousClient.registerPendingRequest(requestId, client.id);
+        await this.nousClient.suggestForSession({
+          requestId,
+          userId: caller.actor.userId,
+          sessionId: payload?.sessionId,
+          viewModel: viewModel as any,
+          auth: { jwt: clientData.jwt },
+        });
+        return { requestId };
       },
       message,
       client,

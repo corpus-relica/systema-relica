@@ -3,6 +3,8 @@ import { NOUSSocketClient } from "@relica/websocket-clients";
 import {
   NOUSEvents,
   PortalSystemEvents,
+  SessionActions,
+  type NOUSSessionSuggestRequest,
   type AIResponse,
   type PongResponse,
   type ChatReceiptAcknowledgment,
@@ -47,6 +49,15 @@ export class NousWebSocketClientService implements OnModuleInit {
       );
     });
 
+    // A modelling session's proposals (#1170) belong to the session's owner
+    // alone: routed like a chat reply, and dropped rather than broadcast when
+    // there is no route, since they describe one person's session.
+    this.nousClient.on(NOUSEvents.SESSION_SUGGESTIONS, (payload) => {
+      this.emitToRequester(SessionActions.SUGGESTIONS, payload?.data, {
+        dropIfUnroutable: true,
+      });
+    });
+
     // Service health, not a per-user answer — genuinely everyone's business.
     // Note the payload is NOT wrapped in `.data` on this event, unlike the
     // chat events, so forwarding `payload.data` here sent undefined.
@@ -84,7 +95,10 @@ export class NousWebSocketClientService implements OnModuleInit {
   private emitToRequester(
     event: string,
     data: any,
-    { consume = true }: { consume?: boolean } = {},
+    {
+      consume = true,
+      dropIfUnroutable = false,
+    }: { consume?: boolean; dropIfUnroutable?: boolean } = {},
   ): void {
     if (!this.portalGateway) {
       this.logger.warn("PortalGateway not set, cannot forward event");
@@ -100,7 +114,7 @@ export class NousWebSocketClientService implements OnModuleInit {
       // events keep the loud fallback because losing a user's answer entirely
       // is worse than over-delivering it; an unroutable progress line is
       // simply dropped.
-      if (!consume) {
+      if (!consume || dropIfUnroutable) {
         this.logger.debug(
           `NOUS progress event carried no routable correlation (requestId=${
             requestId ?? "none"
@@ -193,6 +207,25 @@ export class NousWebSocketClientService implements OnModuleInit {
       this.logger.error("Failed to process chat input:", error);
       throw new Error(
         error instanceof Error ? error.message : "Failed to process chat input",
+      );
+    }
+  }
+
+  /**
+   * Ask NOUS for proposals for a session's current step (#1170). Only the
+   * receipt comes back; the proposals arrive as nous.session/suggestions and
+   * go to the socket registered for `requestId`.
+   */
+  async suggestForSession(
+    request: NOUSSessionSuggestRequest,
+  ): Promise<ChatReceiptAcknowledgment> {
+    try {
+      return await this.nousClient.suggestForSession(request);
+    } catch (error) {
+      this.pendingRequests.delete(request.requestId);
+      this.logger.error("Failed to ask NOUS for suggestions:", error);
+      throw new Error(
+        error instanceof Error ? error.message : "Failed to ask NOUS for suggestions",
       );
     }
   }

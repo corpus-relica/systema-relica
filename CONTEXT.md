@@ -97,27 +97,39 @@ environment's contents afterwards, so nothing can later say who loaded a given f
 
 ### Modelling session
 A guided authoring flow owned by Clarity2, driven step by step against a
-[[procedure]]. Nothing reaches the graph until the session is **committed**; until
-then, its output is drafts. Aborting discards everything.
+[[procedure]]: one person (or later an agent acting for them) defines one new concept,
+defining what it needs along the way in child procedures. Nothing reaches the graph
+until the session is **committed**; until then, its output is [[draft entity|drafts]]
+and a preview. Aborting discards everything. A session belongs to the user who
+started it (ADR-028).
 
 The draft/commit split is the platform's existing human-approval gate for writes —
-any agent-assisted authoring should reuse it rather than inventing a second one.
+any agent-assisted authoring should reuse it rather than inventing a second one. An
+agent's part is to propose ([[proposal]]); the person sets values and commits.
 
 ### Procedure
-A named, versioned specification of the steps required to author one kind of thing
-(a kind of physical object, a kind of relation, a kind of role, and so on). The unit
-a [[modelling session]] is instantiated from.
+The steps for defining one kind of thing (a kind of physical object, aspect, role,
+relation, occurrence). Its fields fill the #1106 modelling payload of that kind, and the
+Modelling forms' writers turn the payload into facts: a procedure writes no facts of
+its own (ADR-028). The unit a [[modelling session]] is started from.
 
-### Draft fact
-A fact proposed inside a [[modelling session]] but not yet persisted. Carries a
-provisional identity that is rewritten to a real one at commit.
+### Draft entity
+Something a [[modelling session]] is defining that is not in the graph yet: the
+session's own subject, or a child procedure's new kind. Carries a provisional
+(negative) identity that becomes a temporary UID in the commit batch and a real one
+when Archivist writes it. Other drafts and the parent refer to it by that identity.
+
+### Proposal
+A value an agent suggests for a field of a [[modelling session]]'s current step, with
+its confidence and reasons (#1170). It sets nothing: accepting it is the person's own
+change, which records the proposal it came from.
 
 ### Write vocabulary
 One of the distinct means by which knowledge enters the graph. The system has three,
 and they are not interchangeable:
 
-1. **Procedure-driven authoring** — via a [[modelling session]]; currently limited to
-   defining new *kinds*.
+1. **Procedure-driven authoring** — via a [[modelling session]]; defining new
+   *kinds*, written by the same writers as the Modelling forms.
 2. **Method invocation** — executing a graph-borne method, which writes facts as a
    side effect of its definition.
 3. **Direct API writes** — submitting facts or triples straight to the write surface.

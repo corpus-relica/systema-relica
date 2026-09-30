@@ -45,12 +45,17 @@ export const ClarityActions = {
   PREVIEW_MODEL: 'modelling/preview',
   PERSIST_FACTS: 'modelling/persist-facts', // Direct persistence of pre-generated facts from preview
 
-  // Session-based write-path (SCION.core + DraftModel architecture)
+  // Modelling sessions (#1157); the same strings as SessionActions
   SESSION_INIT: 'modelling/session-init',
   SESSION_EVENT: 'modelling/session-event',
   SESSION_STATE: 'modelling/session-state',
+  SESSION_GET: 'modelling/session-get',
+  SESSION_LIST: 'modelling/session-list',
+  SESSION_LIST_PROCEDURES: 'modelling/session-list-procedures',
   SESSION_COMMIT: 'modelling/session-commit',
   SESSION_ABORT: 'modelling/session-abort',
+  SESSION_SUGGEST: 'modelling/session-suggest',
+  SESSION_SUGGESTIONS: 'modelling/session-suggestions',
 } as const;
 
 export type ClarityActionType = typeof ClarityActions[keyof typeof ClarityActions];

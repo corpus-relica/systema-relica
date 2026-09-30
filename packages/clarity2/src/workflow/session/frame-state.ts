@@ -1,136 +1,75 @@
-import type { EntityRef } from '@relica/types';
-import type { FieldValue, ProcedureFrame } from '../types/session-model.types';
+import type {
+  EntityRef,
+  FieldSpec,
+  FieldValueData,
+  StepSpec,
+} from "@relica/types";
+import type { ProcedureFrame } from "../types/session-model.types";
 
-const FIELD_KEY_SEPARATOR = '::';
+/**
+ * Field values of a frame, keyed by step and field: field ids repeat across
+ * steps (#1161), so a value always belongs to the step it was set on.
+ */
+const SEPARATOR = "::";
 
-export function makeFieldKey(stepId: string, fieldId: string): string {
-  return `${stepId}${FIELD_KEY_SEPARATOR}${fieldId}`;
-}
+export const fieldKey = (stepId: string, fieldId: string) =>
+  `${stepId}${SEPARATOR}${fieldId}`;
 
 export function getFieldValue(
   frame: ProcedureFrame,
   fieldId: string,
-  stepId = frame.currentStepId,
-): FieldValue | undefined {
-  return (
-    frame.fieldValues[makeFieldKey(stepId, fieldId)] ??
-    frame.fieldValues[fieldId]
-  );
+  stepId = frame.currentStepId
+): FieldValueData | undefined {
+  return frame.fieldValues[fieldKey(stepId, fieldId)]?.value;
 }
 
 export function setFieldValue(
   frame: ProcedureFrame,
   fieldId: string,
-  fieldValue: FieldValue,
-  stepId = frame.currentStepId,
+  value: FieldValueData,
+  stepId = frame.currentStepId
 ): void {
-  frame.fieldValues[makeFieldKey(stepId, fieldId)] = fieldValue;
+  frame.fieldValues[fieldKey(stepId, fieldId)] = { value };
 }
 
-export function deleteFieldValue(
-  frame: ProcedureFrame,
-  fieldId: string,
-  stepId = frame.currentStepId,
-): void {
-  delete frame.fieldValues[makeFieldKey(stepId, fieldId)];
-}
-
-export function deleteStepValues(
-  frame: ProcedureFrame,
-  stepIds: string[],
-): void {
-  if (stepIds.length === 0) {
-    return;
-  }
-
-  const prefixes = stepIds.map((stepId) => `${stepId}${FIELD_KEY_SEPARATOR}`);
+export function deleteStepValues(frame: ProcedureFrame, stepId: string): void {
+  const prefix = `${stepId}${SEPARATOR}`;
   for (const key of Object.keys(frame.fieldValues)) {
-    if (prefixes.some((prefix) => key.startsWith(prefix))) {
-      delete frame.fieldValues[key];
-    }
+    if (key.startsWith(prefix)) delete frame.fieldValues[key];
   }
 }
 
-export function findLatestFieldValue(
-  frame: ProcedureFrame,
-  fieldId: string,
-  stepIds: string[],
-): FieldValue | undefined {
-  for (let i = stepIds.length - 1; i >= 0; i--) {
-    const value = getFieldValue(frame, fieldId, stepIds[i]);
-    if (value?.value !== undefined) {
-      return value;
-    }
-  }
-  return undefined;
+/** The empty value of a field: [] for a list, null for one value. */
+export const emptyValue = (field: FieldSpec): FieldValueData =>
+  field.many || field.columns ? [] : null;
+
+/** Is an entity reference (rather than text, a cardinality or null). */
+export const isEntityRef = (value: unknown): value is EntityRef =>
+  !!value &&
+  typeof value === "object" &&
+  !Array.isArray(value) &&
+  typeof (value as EntityRef).uid === "number" &&
+  typeof (value as EntityRef).name === "string";
+
+/** Is this value empty for a required-field check? */
+export function isEmptyValue(value: FieldValueData | undefined): boolean {
+  if (value === null || value === undefined) return true;
+  if (typeof value === "string") return value.trim() === "";
+  if (Array.isArray(value)) return value.length === 0;
+  if (isEntityRef(value)) return !value.uid;
+  return false;
 }
 
-export function collectProducedFrameIdsFromFrame(
-  frame: ProcedureFrame,
-): string[] {
-  const produced = new Set<string>();
-  for (const fieldValue of Object.values(frame.fieldValues)) {
-    for (const frameId of fieldValue.producedByFrameIds ?? []) {
-      produced.add(frameId);
-    }
+/** Every entity reference in a value, rows and lists included. */
+export function entityRefsIn(value: unknown): EntityRef[] {
+  if (isEntityRef(value)) return [value];
+  if (Array.isArray(value)) return value.flatMap(entityRefsIn);
+  if (value && typeof value === "object") {
+    return Object.values(value).flatMap(entityRefsIn);
   }
-  return Array.from(produced);
+  return [];
 }
 
-export function collectPreservedDraftUids(
-  frames: ProcedureFrame[],
-): Set<number> {
-  const uids = new Set<number>();
-
-  for (const frame of frames) {
-    maybeAddDraftUid(uids, frame.subject);
-    for (const fieldValue of Object.values(frame.fieldValues)) {
-      maybeAddDraftUid(uids, fieldValue.value);
-    }
-  }
-
-  return uids;
-}
-
-export function scrubInvalidatedDraftRefs(
-  frames: ProcedureFrame[],
-  invalidatedDraftUids: Set<number>,
-): void {
-  if (invalidatedDraftUids.size === 0) {
-    return;
-  }
-
-  for (const frame of frames) {
-    if (isInvalidatedDraftRef(frame.subject, invalidatedDraftUids)) {
-      frame.subject = undefined;
-    }
-
-    for (const [key, fieldValue] of Object.entries(frame.fieldValues)) {
-      if (isInvalidatedDraftRef(fieldValue.value, invalidatedDraftUids)) {
-        delete frame.fieldValues[key];
-      }
-    }
-  }
-}
-
-function maybeAddDraftUid(
-  uids: Set<number>,
-  value: EntityRef | string | null | undefined,
-): void {
-  if (!value || typeof value === 'string') {
-    return;
-  }
-  if (value.isDraft) {
-    uids.add(value.uid);
-  }
-}
-
-function isInvalidatedDraftRef(
-  value: EntityRef | string | null | undefined,
-  invalidatedDraftUids: Set<number>,
-): boolean {
-  return !!value &&
-    typeof value !== 'string' &&
-    value.isDraft &&
-    invalidatedDraftUids.has(value.uid);
-}
+/** The field of a step, or undefined. */
+export const fieldOf = (step: StepSpec, fieldId: string) =>
+  step.fields.find((field) => field.id === fieldId);

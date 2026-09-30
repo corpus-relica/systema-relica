@@ -1,6 +1,7 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
 import { resolveEntityNames } from "./entity-names";
+import { currentDrafts } from "../../../foundation/core/drafts/draft-scope";
 
 /**
  * NameReader - Orchestrates name retrieval operations
@@ -20,11 +21,21 @@ export class NameReader {
    * placeholders, this throws UnresolvedEntityError for a UID the caller
    * can't see and refuses a missing scope.
    */
-  resolveNames(
+  async resolveNames(
     uids: unknown[],
     visibleCollections: number[] | undefined,
   ): Promise<Map<number, string>> {
-    return resolveEntityNames(this.archivistService, uids, visibleCollections);
+    const names = await resolveEntityNames(
+      this.archivistService,
+      uids,
+      visibleCollections,
+    );
+    // A session's drafts (#1163) have temporary UIDs Archivist can't name;
+    // their names come with the call.
+    for (const [uid, draft] of currentDrafts() ?? []) {
+      if (uids.includes(uid)) names.set(uid, draft.name);
+    }
+    return names;
   }
 
   /**

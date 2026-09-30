@@ -37,6 +37,7 @@ describe("NOUSSocketClient event relay", () => {
         NOUSEvents.CHAT_RESPONSE,
         NOUSEvents.CHAT_ERROR,
         NOUSEvents.CHAT_PROGRESS,
+        NOUSEvents.SESSION_SUGGESTIONS,
         NOUSEvents.AI_RESPONSE,
         NOUSEvents.AI_ERROR,
         NOUSEvents.CONNECTION_STATUS,

@@ -399,6 +399,28 @@ class PortalWebSocketClient extends EventEmitter {
   getAuthenticationStatus(): boolean {
     return this.isAuthenticated;
   }
+
+  /**
+   * Resolves once the socket is connected and authenticated: at once if it
+   * already is, else on the next "system:clientRegistered" (what both sign-in
+   * paths emit; "authenticated" is only the legacy message path's). Rejects
+   * after `timeoutMs` with the same message a request sent too early gets.
+   */
+  whenAuthenticated(timeoutMs = 15_000): Promise<void> {
+    if (this.isConnected() && this.isAuthenticated) return Promise.resolve();
+    return new Promise((resolve, reject) => {
+      const done = () => {
+        window.clearTimeout(timer);
+        this.off("system:clientRegistered", done);
+        resolve();
+      };
+      const timer = window.setTimeout(() => {
+        this.off("system:clientRegistered", done);
+        reject(new Error("Socket.IO not connected"));
+      }, timeoutMs);
+      this.on("system:clientRegistered", done);
+    });
+  }
 }
 
 export const portalWs = new PortalWebSocketClient();

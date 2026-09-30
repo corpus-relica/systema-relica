@@ -1,167 +1,128 @@
-# Write-Path Behavioural Semantics
+# Modelling Session Semantics
 
-This document describes the runtime semantics of the SCION.core + DraftModel write-path architecture that are not fully expressible in TypeScript types alone.
+How a modelling session behaves (#1157, ADR-028), beyond what the types say.
 
-For type definitions see:
-- `@relica/types` → `write-path.ts` (public wire contract)
-- `@relica/websocket-contracts` → `clarity/session-events.ts` (session events)
-- `./types/session-model.types.ts` (internal runtime interfaces)
+Types:
+- `@relica/types` `write-path.ts`: the view model, field specs, preview, proposals
+- `@relica/websocket-contracts` `clarity/session-events.ts`: requests and events
+- `./types/session-model.types.ts`: the runtime's own records
 
-## Session Lifecycle
+## Lifecycle
 
 ```
-SessionInit(procedureId) → StepViewModel
-  ↓
-  loop:
-    SessionEvent(SET_FIELD | NEXT | SKIP | PUSH_CHILD | BACK)
-      → StepViewModel (updated)
-  ↓
-  SessionCommit(collectionUid) → Fact[]   (persist to KG)
-  — or —
-  SessionAbort()                          (discard everything)
+INIT(procedureId, prefill?)            → view model
+  loop: SET_FIELD | NEXT | SKIP | PUSH_CHILD | BACK | EDIT_DRAFT → view model (also pushed as STATE)
+NEXT on the root's last step           → pending-commit (preview refreshed)
+COMMIT(previewKey, collectionUid)      → facts written; the session is gone
+ABORT                                  → the session is gone
 ```
 
-A session is a single unit of work. It starts with `SessionInit`, evolves through a sequence of `SessionEvent` messages, and terminates with either `SessionCommit` (facts persisted) or `SessionAbort` (everything discarded).
+Every request carries the caller Portal describes from the session: `actor`
+(`userId`, `user` or `agent`) and `readContext` (visible collections). A session
+belongs to the user who started it; for anyone else it doesn't exist ("Session not
+found", the same answer as for an unknown or expired session). A caller with no
+visible collections is refused: nothing is read with an empty scope.
 
-## Event Semantics
+Every failure is a rejected request with a reason.
+
+## Fields and payloads
+
+Each step's fields fill the procedure's #1106 payload at their `payloadPath`:
+
+- an entity becomes its UID (a draft's is negative until commit);
+- text is trimmed text;
+- a list is an array; a row field is an array of objects keyed by each column's
+  `payloadPath`;
+- a skipped step contributes nothing.
+
+The procedure's `finalizePayload` fills what follows from the rest (a defining aspect's
+default name "colour of an e-bike"; a typed value becoming a new value). The writers
+decide what the payload means.
+
+Values are keyed by step and field (`stepId::fieldId`): field ids repeat across steps.
+
+## Events
 
 ### SET_FIELD
-
-Sets the value of a field in the active frame.
-
-- If the field has downstream dependencies (e.g. another field's candidates depend on this field's value), the server re-resolves those fields and returns an updated `StepViewModel`.
-- Setting a field to `null` clears it.
-- Setting a field whose value was previously produced by a child procedure (PUSH_CHILD → RETURN) to a different value invalidates the child's contributions (see Frame Invalidation below).
+Sets a field of the current step to a value of the shape its spec takes (one value, a
+list, a list of rows). A field not on the step, or a list for a single value, is
+refused. The preview is marked stale; it refreshes at the next step change.
 
 ### NEXT
-
-Advances from the current step to the next step in the active procedure.
-
-**Validation contract:**
-1. All fields with `FieldSpec.required === true` must have a non-null value.
-2. No `ValidationIssue` with `severity: 'error'` may exist on the active frame.
-3. If validation fails, the server returns the **same** StepViewModel with `validationIssues` populated. No state transition occurs.
-4. If validation passes, the server emits any `createPatterns` as DraftFacts, advances to the next step, and returns the new StepViewModel.
-5. `ValidationIssue` with `severity: 'warning'` does NOT block NEXT — warnings are informational.
+Rows of the step left wholly empty (an added row never filled in) are dropped first.
+Refused while a required field of the step is empty, or a row lacks a required cell
+("Parts, row 2: Part is required"): the view model lists which. On
+the last step of a child frame, the child returns (below); on the last step of the
+root, the session waits to be committed.
 
 ### SKIP
-
-Skips the current step without emitting its `createPatterns`.
-
-- Only valid when `StepSpec.skippable === true`.
-- The server silently advances to the next step.
-- If the step is not skippable, the server returns an error.
+Only on a skippable step. What the step held is dropped. On a last step it finishes
+the frame like NEXT.
 
 ### PUSH_CHILD
+"Define new" for a field (or a cell of a row field: `target.row`, `target.column`)
+whose sources offer that child procedure. A draft entity is created for the child,
+named `name` when given, and the child frame starts on its first step. The source's
+`reading` becomes the child's `purpose` in the view model: what the field states
+about the new entity ("toilet is by definition intended to be suitable for a using
+the bathroom"; `{row.<column>}` reads a cell of the row, e.g. the involvement picked).
 
-Pushes a child procedure frame onto the stack.
+A child may pick a draft still being defined further up the stack, in a field that
+takes its category (never the frame's own subject). It is offered with
+`inProgress` and a rationale quoting the purpose: the parent already relates to the
+child that way, so it is picked only to state something else (e.g. that every using
+the bathroom involves a toilet, which "intended to be suitable for" does not say).
 
-1. A new `ProcedureFrame` is created with `parentReturn` pointing to the active frame's `fieldId`.
-2. If `seedContext` is provided, its values are pre-populated into the child frame's field values.
-3. The server returns a StepViewModel with the child's first step as the active step, and the stack now includes both parent and child frames.
-
-### RETURN
-
-Emitted by the runtime when a child procedure reaches its terminal step and the user commits (NEXT on a terminal step in a child frame).
-
-1. The child frame is popped from the stack.
-2. `returnValue` is injected into the parent frame at `parentReturn.returnTargetFieldId`.
-3. DraftEntities and DraftFacts created by the child frame (identified by `createdByFrameId`) are retained in the DraftModelSession.
-4. The parent frame becomes active again and is re-resolved with the injected value.
-
-If the child is discarded (BACK past the first child step), `returnValue` is `null`, the parent field is left empty, and the child's draft contributions are removed.
+### RETURN (runtime-internal)
+When a child finishes, its payload is kept with its draft, and the draft is put where
+it was asked for: the field, the end of a list, or the row's cell (a new row when no
+row was given). The parent resumes on that step.
 
 ### BACK
+Goes back one step and keeps the values: going back to look is not changing your mind.
+On a child's first step it discards the child (a reopened draft is left as it was).
+On the root's first step it does nothing. From pending-commit it returns to the last
+step.
 
-Navigates to the previous step within the active frame.
+### EDIT_DRAFT
+Reopens a finished draft (`uid`) to change it, also from pending-commit: its procedure
+runs again from the first step with the values it had (kept with the draft when it
+finished). Finishing it replaces the draft's payload and returns to the step it was
+opened from; its entity stays wherever it is used. Refused for a draft already open on
+the stack (the root included) or not finished.
 
-- If the active frame has a previous step, the server moves to it.
-- If the active frame is on its first step **and** it is a child frame, the child frame is popped (discarded) and the parent frame becomes active. No return value is injected.
-- If the active frame is on its first step **and** it is the root frame, the event is a no-op (or returns an error, TBD).
+## Drafts
 
-## Child Return Semantics
+A draft lives while something refers to it: a frame defining it, a field value, or
+another live draft's payload. After every change the rest are dropped, so discarding a
+child, going back past it, or overwriting the value it filled needs nothing else.
 
-The full lifecycle of a child procedure:
+## Preview and commit
 
-```
-Parent step N has field F with source { kind: 'child-procedure' }
-  ↓
-User sends PUSH_CHILD { fieldId: 'F', procedureId: 'ChildProc' }
-  ↓
-Child frame pushed, child step 1 renders
-  ↓
-User fills child fields via SET_FIELD, advances via NEXT
-  ↓
-Child reaches terminal step, user sends NEXT
-  ↓
-Runtime emits RETURN { childFrameId, returnValue: EntityRef }
-  ↓
-Parent field F receives returnValue
-Parent frame re-renders with F populated
-Child's DraftEntities/DraftFacts retained
+The preview writes every payload (completed children first, each after the drafts it
+refers to and otherwise in the order they finished, then the stack from the innermost
+frame out; a reopened draft counts once, as its frame) through the forms' writers:
 
-— OR (discard path) —
+- each draft gets a temporary UID (1–99) in one batch; a writer numbers its own new
+  entities after its payload's, so each payload starts where the last one ended;
+  when a payload refers to a draft written after it (a child picking its parent), a
+  first pass measures each payload's numbers and a second writes with all known;
+- the writers know the drafts' names and categories through the draft scope;
+- a new value a new aspect kind already has (typed again in the parent) reuses it;
+- the same triple from two payloads is written once;
+- Clarity2's checks and Archivist's dry run give the verdict.
 
-User sends BACK on child's first step
-  ↓
-Child frame popped, no returnValue injected
-Child's DraftEntities/DraftFacts removed from DraftModelSession
-Parent field F remains empty
-```
+The preview's `key` is a hash of the payloads. COMMIT sends the key the person
+reviewed; it is refused when the session is not waiting to be committed, when the
+key no longer matches, or while the checks list errors. The batch goes to Archivist
+with the caller's scope and author (#1102); a rejection keeps the session waiting,
+with Archivist's reasons.
 
-## Frame Invalidation Semantics
+## Storage
 
-Frame invalidation ensures draft consistency when the user's navigation would create contradictions between frames.
-
-**When invalidation occurs:**
-
-1. **BACK past a child-produced value**: If field F in the parent frame received its value from a child procedure (PUSH_CHILD → RETURN), and the user navigates BACK to a step before F, the child frame's contributions are invalidated:
-   - All `DraftEntity` records with `createdByFrameId === childFrameId` are removed.
-   - All `DraftFact` records with `createdByFrameId === childFrameId` are removed.
-   - The parent's field F is cleared.
-
-2. **SET_FIELD overwriting a child-produced value**: If field F was populated by a RETURN event, and the user sends SET_FIELD to change F to a different value, the same invalidation occurs — the child's contributions are removed.
-
-3. **Cascading invalidation**: If child A's contributions included an entity that child B (a sibling or nested child) referenced, invalidating A's frame also invalidates B's references. The runtime must check for and handle cascading invalidation.
-
-4. **Adopted draft work is preserved selectively**: if a draft entity produced by a child subtree is still referenced elsewhere in the live frame stack when the original parent field is overwritten or backed past, the runtime preserves the connected draft component needed to keep that surviving reference valid, rather than preserving the entire child frame wholesale. Unrelated sibling draft output from the same child frame is still invalidated.
-
-5. **Fact-level adoption also preserves draft entities**: if a draft entity from an invalidated frame is still referenced by a fact that belongs to some other frame, that entity and the connected draft component needed to support it are preserved even if no field in the live frame stack directly holds its `EntityRef`.
-
-**Invalidation is eager:** It happens immediately when the triggering event is processed, not lazily when the session commits.
-
-## Merged KG + Draft Query Semantics
-
-When resolving candidates for a field via `SemanticQueryService.queryCandidates()`:
-
-1. Run the GEL query against the knowledge graph.
-2. Query the DraftModelSession for draft entities that match the query's type constraints.
-3. Merge both result sets into a single `EntityRef[]`, with draft entities marked via `isDraft: true`.
-4. The frontend can distinguish draft candidates (showing them as "just defined" or similar).
-
-This ensures that an entity defined in a parent frame or sibling step is immediately available as a candidate in subsequent steps or child procedures. Without this merge, the user could not reference their own in-progress work.
-
-## StepViewModel Contract
-
-The `StepViewModel` is the single response type for all session state changes. After any `SessionEvent`, the server returns a complete, self-contained view model. The frontend does not maintain session state locally — it renders whatever the server sends.
-
-Key properties:
-- `stack`: Outermost (root) frame first, innermost (active) frame last.
-- `activeFrame`: Always equals `stack[stack.length - 1]`.
-- `resolvedFields`: Fully resolved for the current step — includes current values, candidates, and validation issues.
-- `draftFacts` / `draftEntities`: Accumulated across all frames, not just the active one.
-- `status`: Reflects the overall session state, not individual step state.
-
-## Transport Envelope Decision
-
-The session request/response types (`SessionInitResponse`, `SessionEventResponse`,
-etc.) are **bare payloads** — they do not use the existing `{ success, data, error }`
-envelope that the current `PortalWebSocketClient.sendRequest()` path expects.
-
-This is intentional. The new write-path contracts are transport-agnostic. The
-adapter layer in #555/#556 decides whether to wrap them in the existing Socket.IO
-acknowledgement envelope, use a new REST transport, or something else entirely.
-The contracts should not encode assumptions about a specific transport shape.
-
-If #555/#556 chooses to reuse the existing Socket.IO client, the adapter must
-wrap responses in the `{ success: true, data: ... }` envelope before sending.
+A session is plain data in a `SessionStore`: a JSON file per session in
+`RELICA_CLARITY2_SESSION_DIR` (default `<tmpdir>/relica-clarity2-sessions`), so a
+Clarity2 restart keeps it, until the store moves to Aperture (#1178); 24 h without a
+change and it is gone. Session ids name the files, so only UUID-shaped ids are read. The statechart is restored from its SCION snapshot for each request, and
+requests to one session run one at a time. Each change records its actor and, for an
+accepted agent proposal, the proposal's id.

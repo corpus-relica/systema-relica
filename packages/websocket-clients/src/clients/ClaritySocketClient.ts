@@ -1,7 +1,21 @@
 import { Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { BaseWebSocketClient } from "./BaseWebSocketClient";
-import { ClarityActions, DeleteScope } from "@relica/websocket-contracts";
+import {
+  ClarityActions,
+  DeleteScope,
+  type ClientSessionEvent,
+  type SessionAbortResponse,
+  type SessionCaller,
+  type SessionCommitForward,
+  type SessionCommitResponse,
+  type SessionEventResponse,
+  type SessionGetResponse,
+  type SessionInitResponse,
+  type SessionListProceduresResponse,
+  type SessionListResponse,
+  type SessionPrefill,
+} from "@relica/websocket-contracts";
 
 @Injectable()
 export class ClaritySocketClient extends BaseWebSocketClient {
@@ -148,48 +162,67 @@ export class ClaritySocketClient extends BaseWebSocketClient {
   }
 
   // =====================================================
-  // SESSION OPERATIONS (SCION.core + DraftModel)
+  // MODELLING SESSIONS (#1157)
   // =====================================================
+  // `caller` is Portal's description of who is asking and what they may read
+  // (#990, #1159), taken from the session, never from a client.
 
   async sessionInit(
     procedureId: string,
-    initialContext?: Record<string, any>,
-    visibleCollections?: number[],
-  ): Promise<any> {
+    prefill: SessionPrefill | undefined,
+    caller: SessionCaller,
+  ): Promise<SessionInitResponse> {
     return this.sendRequestMessage(ClarityActions.SESSION_INIT, {
       procedureId,
-      initialContext,
-      visibleCollections,
+      prefill,
+      ...caller,
     });
   }
 
-  async sessionEvent(sessionId: string, event: any): Promise<any> {
+  async sessionEvent(
+    sessionId: string,
+    event: ClientSessionEvent,
+    caller: SessionCaller,
+  ): Promise<SessionEventResponse> {
     return this.sendRequestMessage(ClarityActions.SESSION_EVENT, {
       sessionId,
       event,
+      ...caller,
     });
   }
 
-  // author and callerScope come from Portal's session (#1102).
-  async sessionCommit(
+  async sessionGet(
     sessionId: string,
-    collectionUid: number,
-    collectionName: string,
-    callerScope: DeleteScope,
-    author: string,
-  ): Promise<any> {
-    return this.sendRequestMessage(ClarityActions.SESSION_COMMIT, {
+    caller: SessionCaller,
+  ): Promise<SessionGetResponse> {
+    return this.sendRequestMessage(ClarityActions.SESSION_GET, {
       sessionId,
-      collectionUid,
-      collectionName,
-      callerScope,
-      author,
+      ...caller,
     });
   }
 
-  async sessionAbort(sessionId: string): Promise<any> {
+  async sessionList(caller: SessionCaller): Promise<SessionListResponse> {
+    return this.sendRequestMessage(ClarityActions.SESSION_LIST, { ...caller });
+  }
+
+  async sessionListProcedures(): Promise<SessionListProceduresResponse> {
+    return this.sendRequestMessage(ClarityActions.SESSION_LIST_PROCEDURES, {});
+  }
+
+  // callerScope and author come from Portal's session (#1102).
+  async sessionCommit(
+    forward: SessionCommitForward,
+  ): Promise<SessionCommitResponse> {
+    return this.sendRequestMessage(ClarityActions.SESSION_COMMIT, forward);
+  }
+
+  async sessionAbort(
+    sessionId: string,
+    caller: SessionCaller,
+  ): Promise<SessionAbortResponse> {
     return this.sendRequestMessage(ClarityActions.SESSION_ABORT, {
       sessionId,
+      ...caller,
     });
   }
 }

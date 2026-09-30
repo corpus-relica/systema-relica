@@ -8,10 +8,15 @@ Compatible with NestJS Socket.IO clients
 import asyncio
 import logging
 import socketio
-from typing import Dict, Any, Optional
+from typing import Dict, Any, Optional, Set
 import time
 
 logger = logging.getLogger(__name__)
+
+# Modelling session proposals (#1170): websocket-contracts NOUSActions.
+# SESSION_SUGGEST and NOUSEvents.SESSION_SUGGESTIONS.
+SESSION_SUGGEST = "nous.session/suggest"
+SESSION_SUGGESTIONS = "nous.session/suggestions"
 
 
 class NOUSSocketIOServer:
@@ -29,6 +34,10 @@ class NOUSSocketIOServer:
         # Message handler registry
         self.message_handlers: Dict[str, Any] = {}
 
+        # Suggestion runs answered after their receipt (#1170). Held so the
+        # event loop does not drop a running task it only weakly references.
+        self._suggestion_tasks: Set[asyncio.Task] = set()
+
         # Register event handlers
         self.sio.on("connect", self.handle_connect)
         self.sio.on("disconnect", self.handle_disconnect)
@@ -40,6 +49,7 @@ class NOUSSocketIOServer:
         self.sio.on("process-chat-input", self.handle_process_chat_input_direct)
         self.sio.on("generate-response", self.handle_generate_response_direct)
         self.sio.on("conjure-definition", self.handle_conjure_definition_direct)
+        self.sio.on(SESSION_SUGGEST, self.handle_session_suggest_direct)
 
         # Register standard handlers for backwards compatibility
         # self.register_handler('ping', self.handle_ping)
@@ -372,6 +382,95 @@ class NOUSSocketIOServer:
             logger.error(f"Error generating definition: {e}")
             raise
 
+    async def handle_session_suggest_direct(self, sid: str, data):
+        """Proposals for a modelling session's current step (#1170).
+
+        Answers with a receipt at once and the proposals later, as
+        SESSION_SUGGESTIONS carrying the request's `requestId` — a suggestion
+        run reads the graph for up to two minutes, and Portal gives a request
+        thirty seconds. A request that cannot be answered at all (no
+        correlation id, no credential, no view model) is refused in the
+        receipt instead, since there would be nothing to route an answer by or
+        nothing to read as.
+        """
+        if sid not in self.connected_clients:
+            logger.warning(f"Direct {SESSION_SUGGEST} from unknown client {sid}, ignoring")
+            return self._receipt(False, "Client not connected")
+
+        payload = data.get("payload") if isinstance(data, dict) else None
+        if not isinstance(payload, dict):
+            payload = {}
+        request_id = payload.get("requestId")
+        session_id = payload.get("sessionId")
+        user_id = payload.get("userId")
+        view_model = payload.get("viewModel")
+        # The session owner's credential: the run reads the graph as them.
+        # Never logged or kept beyond the run.
+        jwt = (payload.get("auth") or {}).get("jwt")
+
+        if not request_id or not session_id:
+            return self._receipt(False, "A suggestion request needs a requestId and a sessionId")
+        if not isinstance(view_model, dict):
+            return self._receipt(False, "A suggestion request needs the session's view model")
+        if not jwt:
+            return self._receipt(False, "Suggestions need an authenticated user session")
+        if not hasattr(self, "_session_suggester"):
+            return self._receipt(False, "NOUS has no session suggester")
+
+        logger.info(f"Suggesting for session {session_id} (request {request_id})")
+        task = asyncio.create_task(
+            self._answer_session_suggest(sid, request_id, session_id, user_id, view_model, jwt)
+        )
+        self._suggestion_tasks.add(task)
+        task.add_done_callback(self._suggestion_tasks.discard)
+        return self._receipt(True, "Suggestion request received and processing")
+
+    async def _answer_session_suggest(
+        self, sid, request_id, session_id, user_id, view_model, jwt
+    ):
+        try:
+            suggestions = await self._session_suggester(
+                user_id=user_id, session_id=session_id, view_model=view_model, jwt=jwt
+            )
+            await self.send_session_suggestions(
+                sid, request_id, session_id, suggestions=suggestions
+            )
+        except Exception as e:
+            # The suggester words its own failures for the person.
+            await self.send_session_suggestions(sid, request_id, session_id, error=str(e))
+
+    async def send_session_suggestions(
+        self,
+        client_id: str,
+        request_id: str,
+        session_id: str,
+        suggestions: Optional[Dict[str, Any]] = None,
+        error: Optional[str] = None,
+    ):
+        """Send a session's proposals, or why there are none, to Portal, which
+        routes them by `requestId` to the owner's socket alone."""
+        payload: Dict[str, Any] = {"requestId": request_id, "sessionId": session_id}
+        if error is not None:
+            payload["error"] = error
+        else:
+            payload["suggestions"] = suggestions
+        await self.send_to_client(client_id, SESSION_SUGGESTIONS, payload)
+        if error is not None:
+            logger.warning(f"Sent a suggestion error for session {session_id}: {error}")
+
+    @staticmethod
+    def _receipt(success: bool, message: str) -> Dict[str, Any]:
+        """The receipt Portal's request waits for. A refusal also carries
+        `error`, which is what Portal's client rejects the request with."""
+        receipt: Dict[str, Any] = {
+            "success": success,
+            "message": message,
+            "timestamp": asyncio.get_event_loop().time(),
+        }
+        if not success:
+            receipt["error"] = message
+        return receipt
+
     async def broadcast(self, event: str, data: Dict[str, Any]):
         """Broadcast message to all connected clients"""
         # Create JSON broadcast event
@@ -406,6 +505,12 @@ class NOUSSocketIOServer:
         """Set the NOUS user input handler"""
         self._nous_user_input_handler = handler
         logger.info("NOUS user input handler registered with Socket.IO server")
+
+    def set_session_suggester(self, suggester):
+        """Set the modelling session suggester (#1170): called with
+        `user_id, session_id, view_model, jwt`, returns StepSuggestions."""
+        self._session_suggester = suggester
+        logger.info("Session suggester registered with Socket.IO server")
 
     def set_definition_generator(self, generator):
         """Set the definition generation handler"""

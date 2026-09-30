@@ -5,6 +5,7 @@ import {
   NOUSActions,
   NOUSEvents,
   ProcessChatInputRequest,
+  NOUSSessionSuggestRequest,
   GenerateResponseRequest,
   PingRequest,
   AIResponse,
@@ -38,6 +39,11 @@ export class NOUSSocketClient extends BaseWebSocketClient {
     // this reason. Any new NOUS event needs a line here too.
     this.socket.on(NOUSEvents.CHAT_PROGRESS, (payload) => {
       this.emitToHandlers(NOUSEvents.CHAT_PROGRESS, payload);
+    });
+
+    // Proposals for a modelling session's step (#1170), routed by requestId.
+    this.socket.on(NOUSEvents.SESSION_SUGGESTIONS, (payload) => {
+      this.emitToHandlers(NOUSEvents.SESSION_SUGGESTIONS, payload);
     });
 
     this.socket.on(NOUSEvents.AI_RESPONSE, (payload) => {
@@ -74,6 +80,17 @@ export class NOUSSocketClient extends BaseWebSocketClient {
     options: ProcessChatInputRequest
   ): Promise<ChatReceiptAcknowledgment> {
     return this.sendRequestMessage(NOUSActions.CHAT_PROCESS_INPUT, options);
+  }
+
+  /**
+   * Ask for proposals for a modelling session's current step (#1170). Only
+   * the receipt comes back here; the proposals arrive later as
+   * nous.session/suggestions with the same `requestId`.
+   */
+  async suggestForSession(
+    request: NOUSSessionSuggestRequest
+  ): Promise<ChatReceiptAcknowledgment> {
+    return this.sendRequestMessage(NOUSActions.SESSION_SUGGEST, request);
   }
 
   /**

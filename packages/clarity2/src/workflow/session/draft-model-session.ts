@@ -1,286 +1,165 @@
-import { randomUUID } from 'crypto';
-import type { DraftEntity, DraftFact, ValidationIssue } from '@relica/types';
-import type { DraftModelSession as IDraftModelSession } from '../types/session-model.types';
+import type {
+  DraftEntity,
+  ModellingModelType,
+  ModellingPayload,
+} from "@relica/types";
+import type {
+  DraftModelState,
+  DraftRecord,
+  ProcedureFrame,
+} from "../types/session-model.types";
 
 /**
- * MVP implementation of the DraftModelSession interface.
+ * The entities a session is defining (#1163): the root frame's subject and
+ * each child procedure's new entity. A draft has a negative UID of the
+ * session's own; its payload is kept once its procedure is done, and it
+ * becomes a real entity only at commit.
  *
- * A mutable in-memory subgraph for a single modelling session. Owns temp UID
- * allocation, draft entities, draft facts, and frame-based provenance.
+ * A draft lives while something refers to it: a frame on the stack defining
+ * it, a field value, or another live draft's payload. `prune` drops the rest,
+ * so going back past a child, discarding it, or overwriting the field it
+ * filled needs no bookkeeping of its own.
  *
- * This is a plain class (not NestJS injectable) — instantiated per-session
- * by ModellingRuntime (#552).
- *
- * @see WRITE_PATH_SEMANTICS.md for behavioural semantics
+ * Operates on plain data (`DraftModelState`) so the session can be saved.
  */
-export class DraftModelSession implements IDraftModelSession {
-  readonly sessionId: string;
+export class DraftModelSession {
+  constructor(private readonly state: DraftModelState) {}
 
-  private _uidCounter = 0;
-  private _entities = new Map<number, DraftEntity>();
-  private _facts = new Map<string, DraftFact>();
-
-  constructor(sessionId?: string) {
-    this.sessionId = sessionId ?? randomUUID();
+  static empty(): DraftModelState {
+    return { uidCounter: 0, completedCounter: 0, records: [] };
   }
 
-  // ---------------------------------------------------------------------------
-  // UID allocation
-  // ---------------------------------------------------------------------------
+  get records(): DraftRecord[] {
+    return this.state.records;
+  }
 
-  /**
-   * Allocate a new session-scoped temp UID.
-   *
-   * Uses negative integers (-1, -2, -3, ...) so draft UIDs are trivially
-   * distinguishable from KG UIDs (always positive). The authoritative
-   * contract-level discriminator remains EntityRef.isDraft.
-   */
+  /** Allocate a draft UID: -1, -2, … never a real (positive) one. */
   allocateUid(): number {
-    return --this._uidCounter;
+    this.state.uidCounter -= 1;
+    return this.state.uidCounter;
   }
 
-  // ---------------------------------------------------------------------------
-  // Entity management
-  // ---------------------------------------------------------------------------
-
-  get draftEntities(): DraftEntity[] {
-    return Array.from(this._entities.values());
+  /** Start a draft for a frame that is about to define it. */
+  create(input: {
+    name: string;
+    category: string;
+    procedureId: string;
+    payloadType: ModellingModelType;
+    createdByFrameId: string;
+  }): DraftRecord {
+    const record: DraftRecord = {
+      uid: this.allocateUid(),
+      complete: false,
+      ...input,
+    };
+    this.state.records.push(record);
+    return record;
   }
 
-  addEntity(entity: DraftEntity): void {
-    this._entities.set(entity.uid, entity);
+  get(uid: number): DraftRecord | undefined {
+    return this.state.records.find((record) => record.uid === uid);
   }
 
-  // ---------------------------------------------------------------------------
-  // Fact management
-  // ---------------------------------------------------------------------------
-
-  get draftFacts(): DraftFact[] {
-    return Array.from(this._facts.values());
-  }
-
-  /**
-   * Add draft facts, upserting by draftId.
-   *
-   * If a fact with the same draftId already exists it is replaced. This
-   * handles re-emitting createPatterns when a step is revisited.
-   */
-  addFacts(facts: DraftFact[]): void {
-    for (const fact of facts) {
-      this._facts.set(fact.draftId, fact);
-    }
+  rename(uid: number, name: string): void {
+    const record = this.get(uid);
+    if (record) record.name = name;
   }
 
   /**
-   * Read all draft facts where lh_object_uid or rh_object_uid matches.
+   * Its procedure is done: keep its payload, and the frame's values so it
+   * can be reopened. Done again after an edit, it keeps its first place.
    */
-  getFactsBySubject(uid: number): DraftFact[] {
-    const results: DraftFact[] = [];
-    for (const fact of this._facts.values()) {
-      if (fact.lh_object_uid === uid || fact.rh_object_uid === uid) {
-        results.push(fact);
-      }
-    }
-    return results;
-  }
-
-  // ---------------------------------------------------------------------------
-  // Frame invalidation
-  // ---------------------------------------------------------------------------
-
-  /**
-   * Remove draft entities and facts created by the given frames.
-   *
-   * Preservation is selective: if some draft entity from the targeted frames
-   * is still referenced elsewhere in the live frame stack, or by a fact
-   * outside the targeted frames, the connected draft component needed to keep
-   * that entity valid is retained while unrelated sibling output is removed.
-   */
-  invalidateFrames(
-    frameIds: string[],
-    preservedDraftUids: Set<number> = new Set(),
-  ): Set<number> {
-    const frameIdSet = new Set(frameIds);
-    const removedEntityUids = new Set<number>();
-    const targetedEntityUids = new Set<number>();
-    const targetFacts: DraftFact[] = [];
-    const keepEntityUids = new Set<number>();
-
-    for (const entity of this._entities.values()) {
-      if (frameIdSet.has(entity.createdByFrameId)) {
-        targetedEntityUids.add(entity.uid);
-      }
-    }
-
-    for (const fact of this._facts.values()) {
-      if (frameIdSet.has(fact.createdByFrameId)) {
-        targetFacts.push(fact);
-      }
-    }
-
-    for (const uid of preservedDraftUids) {
-      if (targetedEntityUids.has(uid)) {
-        keepEntityUids.add(uid);
-      }
-    }
-
-    for (const fact of this._facts.values()) {
-      if (frameIdSet.has(fact.createdByFrameId)) {
-        continue;
-      }
-      if (targetedEntityUids.has(fact.lh_object_uid)) {
-        keepEntityUids.add(fact.lh_object_uid);
-      }
-      if (targetedEntityUids.has(fact.rh_object_uid)) {
-        keepEntityUids.add(fact.rh_object_uid);
-      }
-    }
-
-    let changed = true;
-    while (changed) {
-      changed = false;
-      for (const fact of targetFacts) {
-        const lhsKept = keepEntityUids.has(fact.lh_object_uid);
-        const rhsKept = keepEntityUids.has(fact.rh_object_uid);
-        if (!lhsKept && !rhsKept) {
-          continue;
-        }
-        if (targetedEntityUids.has(fact.lh_object_uid) && !lhsKept) {
-          keepEntityUids.add(fact.lh_object_uid);
-          changed = true;
-        }
-        if (targetedEntityUids.has(fact.rh_object_uid) && !rhsKept) {
-          keepEntityUids.add(fact.rh_object_uid);
-          changed = true;
-        }
-      }
-    }
-
-    for (const [uid, entity] of this._entities) {
-      if (frameIdSet.has(entity.createdByFrameId) && !keepEntityUids.has(uid)) {
-        removedEntityUids.add(uid);
-        this._entities.delete(uid);
-      }
-    }
-
-    for (const [draftId, fact] of this._facts) {
-      if (!frameIdSet.has(fact.createdByFrameId)) {
-        continue;
-      }
-      const preserveFact =
-        keepEntityUids.has(fact.lh_object_uid) ||
-        keepEntityUids.has(fact.rh_object_uid);
-      if (!preserveFact) {
-        this._facts.delete(draftId);
-      }
-    }
-
-    return removedEntityUids;
-  }
-
-  // ---------------------------------------------------------------------------
-  // Step invalidation
-  // ---------------------------------------------------------------------------
-
-  /**
-   * Remove draft facts whose draftId starts with `frameId:stepId:` for
-   * each given stepId, and remove any draft entities referenced only by
-   * those facts.
-   */
-  invalidateSteps(
-    frameId: string,
-    stepIds: string[],
-    preservedDraftUids: Set<number> = new Set(),
+  complete(
+    uid: number,
+    payload: ModellingPayload,
+    frameValues?: Pick<ProcedureFrame, "fieldValues" | "skippedStepIds">
   ): void {
-    const prefixes = stepIds.map((sid) => `${frameId}:${sid}:`);
-    const removedEntityUids = new Set<number>();
-
-    // Remove matching facts and track entity UIDs they reference
-    for (const [draftId, fact] of this._facts) {
-      if (prefixes.some((p) => draftId.startsWith(p))) {
-        removedEntityUids.add(fact.lh_object_uid);
-        removedEntityUids.add(fact.rh_object_uid);
-        this._facts.delete(draftId);
-      }
-    }
-
-    // Only remove entities that are no longer referenced by any remaining fact
-    for (const uid of removedEntityUids) {
-      if (uid >= 0) continue; // only draft UIDs (negative)
-      if (preservedDraftUids.has(uid)) continue;
-      const stillReferenced = Array.from(this._facts.values()).some(
-        (f) => f.lh_object_uid === uid || f.rh_object_uid === uid,
-      );
-      if (!stillReferenced) {
-        this._entities.delete(uid);
-      }
+    const record = this.get(uid);
+    if (!record) throw new Error(`Unknown draft ${uid}`);
+    record.payload = payload;
+    record.complete = true;
+    if (frameValues) record.frameValues = structuredClone(frameValues);
+    if (record.completedSeq === undefined) {
+      this.state.completedCounter += 1;
+      record.completedSeq = this.state.completedCounter;
     }
   }
-
-  // ---------------------------------------------------------------------------
-  // Validation
-  // ---------------------------------------------------------------------------
 
   /**
-   * Validate the draft subgraph for structural integrity.
-   *
-   * Checks:
-   *   - At least one draft fact exists (non-empty session)
-   *   - All negative UIDs in facts reference known draft entities
-   *   - No self-referencing facts (lh_object_uid === rh_object_uid)
-   *
-   * Collection assignment is NOT checked here — it is injected at the
-   * handler level during persist and validated there.
+   * Completed drafts, each after the drafts its payload refers to (a reopened
+   * draft can come to use one that finished after it), otherwise in the
+   * order they finished. `except`: drafts whose payload is being redone.
    */
-  validate(): ValidationIssue[] {
-    const issues: ValidationIssue[] = [];
-
-    if (this._facts.size === 0) {
-      issues.push({
-        severity: 'error',
-        code: 'EMPTY_SESSION',
-        message: 'Session has no draft facts to persist',
-      });
-      return issues;
-    }
-
-    for (const fact of this._facts.values()) {
-      if (fact.lh_object_uid < 0 && !this._entities.has(fact.lh_object_uid)) {
-        issues.push({
-          severity: 'error',
-          code: 'ORPHANED_ENTITY_REF',
-          message: `Draft fact "${fact.draftId}" references unknown draft entity ${fact.lh_object_uid} (lh)`,
-        });
+  completed(except: ReadonlySet<number> = new Set()): DraftRecord[] {
+    const done = this.state.records
+      .filter(
+        (record) => record.complete && record.payload && !except.has(record.uid)
+      )
+      .sort((a, b) => (a.completedSeq ?? 0) - (b.completedSeq ?? 0));
+    const byUid = new Map(done.map((record) => [record.uid, record]));
+    const ordered: DraftRecord[] = [];
+    const placed = new Set<number>();
+    const visiting = new Set<number>();
+    const place = (record: DraftRecord) => {
+      if (placed.has(record.uid) || visiting.has(record.uid)) return;
+      visiting.add(record.uid);
+      for (const ref of draftUidsIn(record.payload)) {
+        const child = byUid.get(ref);
+        if (child && child.uid !== record.uid) place(child);
       }
-      if (fact.rh_object_uid < 0 && !this._entities.has(fact.rh_object_uid)) {
-        issues.push({
-          severity: 'error',
-          code: 'ORPHANED_ENTITY_REF',
-          message: `Draft fact "${fact.draftId}" references unknown draft entity ${fact.rh_object_uid} (rh)`,
-        });
-      }
-      if (fact.lh_object_uid === fact.rh_object_uid) {
-        issues.push({
-          severity: 'error',
-          code: 'SELF_REFERENCING_FACT',
-          message: `Draft fact "${fact.draftId}" has lh === rh (${fact.lh_object_uid})`,
-        });
-      }
-    }
-
-    return issues;
+      visiting.delete(record.uid);
+      placed.add(record.uid);
+      ordered.push(record);
+    };
+    done.forEach(place);
+    return ordered;
   }
-
-  // ---------------------------------------------------------------------------
-  // Session lifecycle
-  // ---------------------------------------------------------------------------
 
   /**
-   * Reset the entire session — clear all drafts and reset UID counter.
+   * Drop every draft that nothing live refers to. `roots` are the draft UIDs
+   * the frames refer to (their subjects and field values); a kept draft keeps
+   * the drafts its own payload refers to. Returns the UIDs dropped.
    */
-  reset(): void {
-    this._entities.clear();
-    this._facts.clear();
-    this._uidCounter = 0;
+  prune(roots: Iterable<number>): number[] {
+    const live = new Set<number>();
+    const visit = (uid: number) => {
+      if (live.has(uid)) return;
+      const record = this.get(uid);
+      if (!record) return;
+      live.add(uid);
+      for (const ref of draftUidsIn(record.payload)) visit(ref);
+    };
+    for (const uid of roots) visit(uid);
+    const dropped = this.state.records
+      .filter((record) => !live.has(record.uid))
+      .map((record) => record.uid);
+    this.state.records = this.state.records.filter((record) =>
+      live.has(record.uid)
+    );
+    return dropped;
   }
+
+  /** The wire view: no payloads. */
+  summaries(): DraftEntity[] {
+    return this.state.records.map(
+      ({ uid, name, category, procedureId, createdByFrameId, complete }) => ({
+        uid,
+        name,
+        category,
+        procedureId,
+        createdByFrameId,
+        complete,
+      })
+    );
+  }
+}
+
+/** Every negative number in a value: the draft UIDs it refers to. */
+export function draftUidsIn(value: unknown): number[] {
+  if (typeof value === "number") return value < 0 ? [value] : [];
+  if (Array.isArray(value)) return value.flatMap(draftUidsIn);
+  if (value && typeof value === "object") {
+    return Object.values(value).flatMap(draftUidsIn);
+  }
+  return [];
 }

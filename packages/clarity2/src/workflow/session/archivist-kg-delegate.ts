@@ -1,56 +1,49 @@
-import { Injectable, Inject } from '@nestjs/common';
-import type { EntityRef } from '@relica/types';
-import { ArchivistSocketClient } from '@relica/websocket-clients';
-import type { KGQueryDelegate } from './semantic-query.service';
+import { Injectable, Inject } from "@nestjs/common";
+import type { EntityRef, ReadContext } from "@relica/types";
+import { ArchivistSocketClient } from "@relica/websocket-clients";
+import type { KGQueryDelegate } from "./semantic-query.service";
 
 /**
- * Bridges SemanticQueryService to Archivist's KG query endpoint.
- *
- * Joins GEL patterns into a single query string, executes via the
- * Archivist WebSocket client, and maps the resolved variable to EntityRef[].
+ * Runs a session's GEL lookups on Archivist, in the caller's collections
+ * (#990). No collections means no query and no results: an empty scope is
+ * never passed on as "no filter", which the SQL would read as the internal
+ * bypass and answer with everything.
  */
 @Injectable()
 export class ArchivistKGDelegate implements KGQueryDelegate {
   constructor(
-    @Inject('ARCHIVIST_CLIENT')
-    private readonly archivistClient: ArchivistSocketClient,
+    @Inject("ARCHIVIST_CLIENT")
+    private readonly archivistClient: ArchivistSocketClient
   ) {}
 
   async executeGEL(
     patterns: string[],
     matchVar: number,
-    visibleCollections: number[] = [],
+    readContext: ReadContext
   ): Promise<EntityRef[]> {
-    const query = patterns.join('\n');
-    // Pass undefined instead of [] to avoid default-deny collection scoping
-    const collections = visibleCollections.length > 0 ? visibleCollections : undefined;
+    const visibleCollections = readContext?.visibleCollections ?? [];
+    if (visibleCollections.length === 0) return [];
+
     const result = await this.archivistClient.executeQuery(
-      query,
-      collections as any,
+      patterns.join("\n"),
+      visibleCollections as any
     );
-
-    // Find the resolved variable matching matchVar
     const resolvedVar = result?.vars?.find(
-      (v: { uid: number }) => v.uid === matchVar,
+      (v: { uid: number }) => v.uid === matchVar
     );
+    if (!resolvedVar?.possibleValues) return [];
 
-    if (!resolvedVar?.possibleValues) {
-      return [];
-    }
-
-    // possibleValues may be raw UIDs or {uid,name} objects — build a
-    // uid→name lookup from returned facts to cover the raw-UID case.
-    const nameMap = new Map<number, string>();
+    // possibleValues are UIDs or {uid, name}; name the bare UIDs from the facts.
+    const names = new Map<number, string>();
     for (const f of result.facts ?? []) {
-      nameMap.set(f.lh_object_uid, f.lh_object_name);
-      nameMap.set(f.rh_object_uid, f.rh_object_name);
+      names.set(f.lh_object_uid, f.lh_object_name);
+      names.set(f.rh_object_uid, f.rh_object_name);
     }
-
-    return resolvedVar.possibleValues.map((pv: number | { uid: number; name: string }) => {
-      if (typeof pv === 'number') {
-        return { uid: pv, name: nameMap.get(pv) ?? `entity-${pv}`, isDraft: false };
-      }
-      return { uid: pv.uid, name: pv.name, isDraft: false };
-    });
+    return resolvedVar.possibleValues.map(
+      (pv: number | { uid: number; name: string }) =>
+        typeof pv === "number"
+          ? { uid: pv, name: names.get(pv) ?? `entity-${pv}`, isDraft: false }
+          : { uid: pv.uid, name: pv.name, isDraft: false }
+    );
   }
 }

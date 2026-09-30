@@ -13,6 +13,7 @@
   - NOUSActions.AI_GENERATE_RESPONSE -> src/server/socketio_server.py:handle_generate_response_direct (line 251)
   - NOUSActions.SYSTEM_PING -> src/server/socketio_server.py:handle_ping_direct (line 214)
   - NOUSActions.CONJURE_DEFINITION -> src/server/socketio_server.py:handle_conjure_definition_direct (line 262)
+  - NOUSActions.SESSION_SUGGEST -> src/server/socketio_server.py:handle_session_suggest_direct (line 385); answers later with NOUSEvents.SESSION_SUGGESTIONS (#1170)
   - NOUSActions.CHAT_CLEAR_HISTORY -> (handler not implemented)
 - **REST Endpoints**: `GET /health` only (#988). Everything else is Socket.IO.
 - **Dependencies**: **Portal, and nothing else** (ADR-026, #988). LangChain/LangGraph for the agent.
@@ -82,6 +83,31 @@ Practical consequences when working here:
       (#1111), the concept goes under a supertype the form is still defining:
       the hierarchy is read for `supertypeUID`, and the new supertype is added
       above it as a context line (`with_new_supertype`).
+  - SessionSuggester: src/services/session_suggester.py (#1170)
+    - Proposals for a Clarity2 modelling session's CURRENT STEP: entity values
+      (with confidence, reasons, up to three alternatives), "define new" hints
+      and plain explanations of the step's terms. **It proposes only**: the
+      person accepts a proposal with their own SET_FIELD in Clarity2.
+    - Portal sends `nous.session/suggest {requestId, userId, sessionId,
+      viewModel, auth}`; the handler returns a receipt at once (Portal waits
+      30 s, a run may take 120 s) and emits `nous.session/suggestions
+      {requestId, sessionId, suggestions | error}` later. A request without a
+      requestId, view model or credential is refused in the receipt.
+    - One short LangGraph ReAct run per request on `build_registry()` — reads
+      only, no environment tools, so a suggestion cannot write to the graph
+      or move the person's screen. Recursion limit 30, timeout 120 s. Its own
+      system prompt (`build_suggester_prompt()`, the same bytes every request,
+      so it caches); the step travels in the user message (`render_step`).
+    - The answer is JSON and is checked, not trusted: a proposed UID must have
+      come back from a tool during THIS run or be listed by the step itself
+      (candidate, current value, choice, search root; drafts only where the
+      field takes drafts), and the graph's name replaces the model's; for a
+      "kinds under X" search the proposed kind's lineage must contain X
+      (`keep_within_constraints`, kept when the lineage cannot be read);
+      field ids, row cells, choices, cardinalities and hint procedures must be
+      the step's own; confidence is clamped to 0..1; ids are `<stepId>-<n>`.
+      A definition proposal goes through `to_clause` like the ✨ button's.
+    - Failures reach the person as `error`, in plain words (`SuggestionError`).
   - Health: src/server/health.py
   - **Agent** (#989): src/agent/
     - `agent.py` — the LangGraph loop. `astream(stream_mode="updates")`, NOT
@@ -150,6 +176,7 @@ Practical consequences when working here:
   - generate-response -> src/server/socketio_server.py:handle_generate_response_direct (line 251)
   - ping -> src/server/socketio_server.py:handle_ping_direct (line 214)
   - conjure-definition -> src/server/socketio_server.py:handle_conjure_definition_direct (line 262)
+  - nous.session/suggest -> src/server/socketio_server.py:handle_session_suggest_direct (line 385)
 - **Database Models**: No direct models (accesses data via service clients)
 - **Types/Interfaces**: 
   - NOUSActions, NOUSEvents in websocket-contracts/src/services/nous.ts

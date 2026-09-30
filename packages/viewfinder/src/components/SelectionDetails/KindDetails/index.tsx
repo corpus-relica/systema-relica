@@ -39,7 +39,6 @@ import { useEntityFacts } from "../hooks/useEntityFacts";
 import Specialization from "../display/Specialization.js";
 import Definition from "../display/Definition.js";
 import PossibleRole from "../display/PossibleRole.js";
-import WorkflowFactsVisualizer from "../../../pages/Modelling/session/DraftFactsVisualizer";
 
 import PhysicalObjectKindDetails from "./PhysicalObject.js";
 import AspectKindDetails from "./Aspect.js";

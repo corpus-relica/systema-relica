@@ -1,0 +1,67 @@
+import { Box, Button, Modal } from "@mui/material";
+import FactSearchUI from "@relica/fact-search-ui";
+import type { EntityRef } from "@relica/types";
+import { portalWs } from "../../../socket";
+import { useStores } from "../../../context/RootStoreContext";
+import { useFactSearchUIFunctions } from "../../../hooks/useFactSearchUIFunctions";
+import { pickerSettings } from "../pickerSettings";
+import { picked } from "../ui/FormParts";
+
+/**
+ * The search a session field opens (#1169): the fact-search picker, limited
+ * to the kinds under `constraintUid` (the kind included, #1104). Whatever is
+ * picked comes back as an entity reference.
+ */
+export function EntityPickerModal({
+  open,
+  constraintUid,
+  initialQuery,
+  individuals = false,
+  onPick,
+  onClose,
+}: {
+  open: boolean;
+  constraintUid?: number;
+  initialQuery?: string;
+  individuals?: boolean;
+  onPick: (entity: EntityRef) => void;
+  onClose: () => void;
+}) {
+  const rootStore = useStores();
+  const {
+    executeSearch,
+    executeUidSearch,
+    getCollections,
+    executeQuery,
+    validateQuery,
+  } = useFactSearchUIFunctions(portalWs);
+
+  return (
+    <Modal open={open} onClose={onClose}>
+      <Box sx={{ bgcolor: "gray", border: "2px solid #000", p: 2 }}>
+        {open && (
+          <FactSearchUI
+            {...pickerSettings(
+              constraintUid ?? 0,
+              individuals ? "individuals" : "kinds"
+            )}
+            filter={undefined}
+            initialQuery={initialQuery ?? ""}
+            callback={(result: any) => {
+              const entity = picked(result);
+              if (entity) onPick({ ...entity, isDraft: false });
+              onClose();
+            }}
+            token={rootStore.authStore.token}
+            executeSearch={executeSearch}
+            executeUidSearch={executeUidSearch}
+            getCollections={getCollections}
+            executeQuery={executeQuery}
+            validateQuery={validateQuery}
+          />
+        )}
+        <Button onClick={onClose}>Close</Button>
+      </Box>
+    </Modal>
+  );
+}
