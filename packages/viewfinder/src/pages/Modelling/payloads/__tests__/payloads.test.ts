@@ -113,6 +113,28 @@ const FILLED: { [K in ModellingModelType]: object } = {
     abbreviations: ["WI"],
     codes: [],
   },
+  "kind-of-state": {
+    name: "overheated state",
+    supertypes: [790552, 790123],
+    supertypeNames: ["thermal state", "state"],
+    definitions: [
+      "in which a thing is hotter than it is designed to be",
+      "that a thing should not be in",
+    ],
+    defining_aspects: [
+      {
+        aspect: 550038,
+        aspectName: "temperature",
+        value: 589197,
+        valueName: "hot",
+        name: "",
+        newValue: null,
+      },
+    ],
+    synonyms: ["overheating"],
+    abbreviations: [],
+    codes: ["OH"],
+  },
 };
 
 const PROBE = { __probe__: true };
@@ -333,6 +355,49 @@ describe("Kind of Occurrence payload (#1114)", () => {
     });
     expect(JSON.stringify(payload)).not.toMatch(
       /supertypeNames|kindName|aspectName|valueName|inverses|possible/
+    );
+  });
+});
+
+describe("Kind of State payload (#1115)", () => {
+  const { initialValues, toPayload } = FORM_PAYLOADS["kind-of-state"];
+  const values = {
+    ...initialValues(COLLECTION),
+    ...(FILLED["kind-of-state"] as any),
+  };
+
+  it("starts under state, with nothing defined by definition", () => {
+    const initial = toPayload(initialValues(COLLECTION));
+    expect(initial.supertypes).toEqual([790123]);
+    expect(initial.defining_aspects).toEqual([]);
+  });
+
+  it("sends each supertype with its own definition and the named aspect", () => {
+    const payload = toPayload(values);
+    expect(payload.supertypes).toEqual([790552, 790123]);
+    expect(payload.definitions).toEqual([
+      "in which a thing is hotter than it is designed to be",
+      "that a thing should not be in",
+    ]);
+    expect(payload.defining_aspects).toEqual([
+      {
+        name: "temperature of an overheated state",
+        aspect: 550038,
+        value: 589197,
+        newValue: null,
+      },
+    ]);
+  });
+
+  it("sends the other names, and no inverses, values or display names", () => {
+    const payload = toPayload(values);
+    expect(payload.alt_names).toEqual({
+      synonyms: ["overheating"],
+      abbrevs: [],
+      codes: ["OH"],
+    });
+    expect(JSON.stringify(payload)).not.toMatch(
+      /supertypeNames|aspectName|valueName|inverses|"values"/
     );
   });
 });

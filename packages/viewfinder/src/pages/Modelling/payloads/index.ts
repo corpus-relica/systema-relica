@@ -23,6 +23,8 @@ import {
 } from "./kindOfRelation";
 import type { KindOfRoleFormValues } from "./kindOfRole";
 import { kindOfRoleInitialValues, kindOfRolePayload } from "./kindOfRole";
+import type { KindOfStateFormValues } from "./kindOfState";
+import { kindOfStateInitialValues, kindOfStatePayload } from "./kindOfState";
 
 /**
  * The Modelling forms that send a shared payload (#1106): each one's form
@@ -39,6 +41,7 @@ export interface FormValuesByModelType {
   "kind-of-physical-object": KindOfPhysicalObjectFormValues;
   "kind-of-relation": KindOfRelationFormValues;
   "kind-of-role": KindOfRoleFormValues;
+  "kind-of-state": KindOfStateFormValues;
 }
 
 export type FormValuesOf<K extends ModellingModelType> =
@@ -104,6 +107,14 @@ export const FORM_PAYLOADS: { [K in ModellingModelType]: FormPayload<K> } = {
       possessorName:
         "display only: Clarity2 names entities from the DB (#1103)",
       requiringRelationNames:
+        "display only: Clarity2 names entities from the DB (#1103)",
+    },
+  },
+  "kind-of-state": {
+    initialValues: kindOfStateInitialValues,
+    toPayload: kindOfStatePayload,
+    notSent: {
+      supertypeNames:
         "display only: Clarity2 names entities from the DB (#1103)",
     },
   },

@@ -24,6 +24,7 @@ import KindOfAspectForm from "./kinds/KindOfAspectForm";
 import KindOfRoleForm from "./kinds/KindOfRoleForm";
 import KindOfRelationForm from "./kinds/KindOfRelationForm";
 import KindOfOccurrenceForm from "./kinds/KindOfOccurrenceForm";
+import KindOfStateForm from "./kinds/KindOfStateForm";
 import IndividualPhysicalObjectForm from "./individuals/IndividualPhysicalObjectForm";
 import IndividualAspectForm from "./individuals/IndividualAspectForm";
 import IndividualOccurrenceForm from "./individuals/IndividualOccurrenceForm";
@@ -194,6 +195,15 @@ export default function BasicSelect() {
     case "kind-occurrence":
       element = (
         <KindOfOccurrenceForm
+          handleOpen={handleOpen}
+          handleClose={handleClose}
+          collection={collection}
+        />
+      );
+      break;
+    case "kind-state":
+      element = (
+        <KindOfStateForm
           handleOpen={handleOpen}
           handleClose={handleClose}
           collection={collection}
@@ -372,6 +382,7 @@ export default function BasicSelect() {
                   <MenuItem value={"kind-occurrence"}>
                     Kind of Occurrence
                   </MenuItem>
+                  <MenuItem value={"kind-state"}>Kind of State</MenuItem>
                   
                   <Divider />
                   

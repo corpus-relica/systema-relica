@@ -194,9 +194,9 @@ const NewValueDefinition = ({
 };
 
 /**
- * Defining aspects (#1110, #1114): an aspect kind and its value; the form
- * creates the kind's own aspect ("colour of a red car") with the name given,
- * or the suggested one.
+ * Defining aspects (#1110, #1114, #1115): an aspect kind and its value;
+ * the form creates the kind's own aspect ("colour of a red car") with the
+ * name given, or the suggested one.
  */
 const DefiningAspects = ({
   rows,

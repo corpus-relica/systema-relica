@@ -79,6 +79,7 @@ expected_kind(uid, name, supertypes) AS (VALUES
   (2064, 'period in time', '1358'),
   (550571, 'date', '2064'),
   (790123, 'state', '5517'),
+  (192806, 'to occur', '790123'),
   (160170, 'role', '790229'),
   (970002, 'information', '790229'),
   (790229, 'aspect', '730067'),

@@ -151,6 +151,7 @@ export class ModelTypeDetectorService {
         "kind-of-role": ModelType.KIND_OF_ROLE,
         "kind-of-relation": ModelType.KIND_OF_RELATION,
         "kind-of-occurrence": ModelType.KIND_OF_OCCURRENCE,
+        "kind-of-state": ModelType.KIND_OF_STATE,
         "individual-physical-object": ModelType.INDIVIDUAL_PHYSICAL_OBJECT,
         "individual-aspect": ModelType.INDIVIDUAL_ASPECT,
         "individual-occurrence": ModelType.INDIVIDUAL_OCCURRENCE,

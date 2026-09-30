@@ -120,6 +120,12 @@ The table's "Kind-level relations" section has the triples.
 24. **A kind of occurrence's defining aspect is 10's shape**, written and checked by the same Clarity2 code as Kind of Physical Object's (`domains/defining-aspect.ts`). The old `NEW > 5283 > aspect` on the kind is gone.
 25. **A kind of occurrence has two more name forms:** `'noun' > 1984 > NEW` ("turn" is a noun form of "turning") and `'active' > 1985 > NEW` ("acceptance testing" is an active form of "acceptance test"), stored as alternative names are, with no definition (20). Why: they are the library's own name forms for kinds of occurrence (⊂ 1980 alias; 52 noun forms and 452 active forms, against 241 synonyms). The infinitive (5668, "to buy") is a relation between kinds, not an alias, and isn't offered.
 
+## Addendum: a kind of state (#1115, 2026-09-29)
+
+26. **A kind of state is a subtype of a state kind that isn't an occurrence.** `NEW > 1146 > supertype`, one per supertype, with the split definition. Why: an occurrence is a kind of state in Gellish, but it has its own form and reports "occurrence" first, so Kind of State refuses it. The library's verbs under "to occur" (192806) are state kinds and are accepted. `enterState` needs nothing more: it classifies the new state by the kind (1225).
+27. **A kind of state's defining aspect is 10's shape**, written and checked by the same Clarity2 code as Kind of Physical Object's and Kind of Occurrence's (24): "every overheated state's temperature is hot". Why: "Static states are states that are described by aspects with values that do not change over time" (Gellish Modelling Method, Part 5 §7); each state has its own aspects (Part 5 §3, "cold S1" and "heated S1"). A state is an individual object (⊂ 730067), which may possess aspects. The library has none on a state kind.
+28. **A state you can be in is its own kind, defined by an aspect value**, not a value of a state kind: "open door state" ⊂ door state, position = open, with `door state > 5652 > position` on the supertype. Why: `enterState` takes a kind, and our state kinds are subtypes ("running", "fixed"). The texts' other route, values of a state kind like qualities (Part 6 §8.3.2: `liquid > 1726 > phase`; the library's 52 values on state kinds), isn't on the form.
+
 ## Related
 
 - [modelling-expressions.md](../modelling-expressions.md): the reference table

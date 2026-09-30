@@ -70,6 +70,7 @@ export enum ModelType {
   KIND_OF_ROLE = "kind-of-role",
   KIND_OF_RELATION = "kind-of-relation",
   KIND_OF_OCCURRENCE = "kind-of-occurrence",
+  KIND_OF_STATE = "kind-of-state",
   INDIVIDUAL_PHYSICAL_OBJECT = "individual-physical-object",
   INDIVIDUAL_ASPECT = "individual-aspect",
   INDIVIDUAL_OCCURRENCE = "individual-occurrence",

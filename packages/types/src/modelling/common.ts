@@ -72,7 +72,8 @@ export const NewValueSchema = z.strictObject({
  * A defining aspect of a kind (#1110): a new possessed aspect called `name`,
  * whose nature is the `aspect` kind and whose value is `value`, or a value
  * the form adds: `newValue`, a new qualification of the aspect kind. Used by
- * Kind of Physical Object and Kind of Occurrence (#1114).
+ * Kind of Physical Object, Kind of Occurrence (#1114) and Kind of State
+ * (#1115).
  */
 export const DefiningAspectSchema = z.strictObject({
   name: z.string(),

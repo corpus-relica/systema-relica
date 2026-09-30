@@ -30,7 +30,7 @@ import { RequirementsOrchestrationModule } from "./requirements/requirements-orc
     // Core modules
     FoundationModule,
     ValidationModule,
-    DomainsModule, // All domain modules (physical-object, aspect, role, relation, occurrence)
+    DomainsModule, // All domain modules (physical-object, aspect, role, relation, occurrence, state)
   ],
   providers: [
     FactOrchestrationService, // Maintain backward compatibility

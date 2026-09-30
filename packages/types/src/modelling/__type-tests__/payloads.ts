@@ -326,3 +326,48 @@ export const occurrenceInverses: PayloadOf<"kind-of-occurrence"> = {
     inverses: [],
   },
 };
+
+// Kind of State (#1115):
+const kos: PayloadOf<"kind-of-state"> = {
+  modelType: "kind-of-state",
+  uid: 1,
+  name: "overheated state",
+  nature: "kind",
+  category: "state",
+  definitions: ["in which a thing is hotter than it is designed to be"],
+  supertypes: [790552],
+  defining_aspects: [
+    {
+      name: "temperature of an overheated state",
+      aspect: 550038,
+      value: 589197,
+      newValue: null,
+    },
+  ],
+  alt_names: { synonyms: [], abbrevs: [], codes: [] },
+  meta: { collection: { uid: 1000000000, name: "Marc's Facts" } },
+};
+
+// A state kind's values are defining aspects, not a values list (#1115 D2):
+export const stateValues: PayloadOf<"kind-of-state"> = {
+  ...kos,
+  // @ts-expect-error no values list on a kind of state
+  values: [],
+};
+
+// Inverse phrases belong to relations:
+export const stateInverses: PayloadOf<"kind-of-state"> = {
+  ...kos,
+  alt_names: {
+    ...kos.alt_names,
+    // @ts-expect-error a kind of state has no inverses
+    inverses: [],
+  },
+};
+
+// The category is fixed:
+export const stateCategory: PayloadOf<"kind-of-state"> = {
+  ...kos,
+  // @ts-expect-error an occurrence has its own form (#1115 D3)
+  category: "occurrence",
+};
