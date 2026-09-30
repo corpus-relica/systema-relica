@@ -12,6 +12,7 @@ import {
 import { ValidationResult } from "./physical-object.types";
 import { ZodError } from "zod";
 import type { Cardinality, PayloadOf } from "@relica/types";
+import { definingAspectErrors } from "../../defining-aspect";
 
 /** What's wrong with a count ("min,max", max may be "n"), if anything. */
 function cardinalityProblem({ min, max }: Cardinality): string | null {
@@ -70,31 +71,13 @@ export class PhysicalObjectValidator {
       }
     });
 
-    payload.defining_aspects.forEach((row, i) => {
-      const which = `Defining aspect ${i + 1}`;
-      if (!row.aspect) errors.push(`${which}: pick the aspect.`);
-      else if (!is(row.aspect, "aspect")) {
-        errors.push(`${which}: ${nameOf(row.aspect)} is not a kind of aspect.`);
-      }
-      if (row.newValue) {
-        const name = row.newValue.name.trim();
-        const taken = (picked.valuesOf?.get(row.aspect) ?? []).some(
-          (existing) => existing.trim().toLowerCase() === name.toLowerCase(),
-        );
-        if (!name) errors.push(`${which}: give the new value a name.`);
-        else if (taken) {
-          errors.push(
-            `${which}: ${nameOf(row.aspect)} already has a value called "${name}"; pick it instead.`,
-          );
-        }
-      } else if (!row.value) errors.push(`${which}: pick its value.`);
-      else if (!is(row.value, "aspect", "qualification")) {
-        errors.push(
-          `${which}: ${nameOf(row.value)} is not a value (a qualification of an aspect).`,
-        );
-      }
-      if (!row.name.trim()) errors.push(`${which}: give it a name.`);
-    });
+    errors.push(
+      ...definingAspectErrors(payload.defining_aspects, {
+        is,
+        nameOf,
+        valuesOf: picked.valuesOf,
+      }),
+    );
 
     payload.defining_components.forEach((row, i) => {
       const which = `Defining part ${i + 1}`;

@@ -167,8 +167,8 @@ interface DomainStructure {
 
 #### Occurrence Domain
 - **Purpose**: Events, activities, and happenings
-- **Temporal Integration**: Uses point-in-time and period-in-time primitives
-- **Operations**: Event creation with temporal references
+- **Writer**: `OccurrenceWriter` writes Define Kind of Occurrence's `kind-of-occurrence` payload (#1114): 1146 per supertype, defining aspects (shared with Kind of Physical Object, `domains/defining-aspect.ts`), defining involvements occurrence first with the phrase that reads that way (`DEFINING_INVOLVEMENTS` in `@relica/types`), alternative names including noun forms (1984) and active forms (1985). An untagged kind is refused
+- **Individuals**: the same writer still takes the Individual Occurrence form's untyped model (1225, period 4872, place 5083), ahead of the unreachable `OccurrenceIndividualWriter` (#1119)
 
 ### Orchestration Layer
 
@@ -267,17 +267,18 @@ There is no create action: `modelling/create` was a stub that persisted nothing,
 
 ### Form payloads (#1106)
 
-A Modelling form's model travels from Viewfinder's mapper to the Clarity2 writer with a shared shape: one strict zod schema per form in `@relica/types` `src/modelling/`, keyed by its `modelType` tag in `MODELLING_PAYLOAD_SCHEMAS` (`PayloadOf<K>`, `ModellingPayload`). Adopted so far: `kind-of-aspect`, `kind-of-physical-object` (#1110), `kind-of-role` (#1112), `kind-of-relation` (#1113).
+A Modelling form's model travels from Viewfinder's mapper to the Clarity2 writer with a shared shape: one strict zod schema per form in `@relica/types` `src/modelling/`, keyed by its `modelType` tag in `MODELLING_PAYLOAD_SCHEMAS` (`PayloadOf<K>`, `ModellingPayload`). Adopted so far: `kind-of-aspect`, `kind-of-physical-object` (#1110), `kind-of-role` (#1112), `kind-of-relation` (#1113), `kind-of-occurrence` (#1114).
 
 - **Clarity2 refuses a mismatch.** `payloadShapeErrors` (`write.handlers.ts`) runs `checkModellingPayload` on preview, before `ModelValidator`. A model whose tag names a schema but doesn't match it (unknown, missing or mistyped field) gets a validation error naming each field. A tag without a schema is left alone. It's keyed on the tag, never on detection: Qualify Information's `qualitative-aspect` model is detected as `kind-of-aspect` and stays unchecked until it adopts a payload.
 - **Shape only.** Schemas check names and types. What a form must fill in belongs to the form's content checks (next point).
 - **Content checks reach the form (#1110).** The preview carries Clarity2's verdict in `preview.validation`. For a form in Viewfinder's `FORM_PAYLOADS`, the form lists the errors and Submit stays shut until they're fixed; other forms' verdicts are ignored, because their validators predate the payloads.
   - A writer whose checks need Archivist (a pick's category, say) implements `checkModel(model, { visibleCollections })`, which the preview calls instead of `validateModel`.
-  - Keep the rules a pure function in the domain validator (`PhysicalObjectValidator.checkKindOfPhysicalObject`, `AspectValidator.checkKindOfAspect`, `RoleValidator.checkKindOfRole`, `RelationValidator.checkKindOfRelation`), fed by one scoped `ArchivistService.getEntitiesMetadata` call and the names from `NameReader.resolveNames`. Kind of Relation's also gets the roles each supertype passes down (`getRequiredRoleKinds`) and each picked role's ancestors (`getAncestors`).
+  - Keep the rules a pure function in the domain validator (`PhysicalObjectValidator.checkKindOfPhysicalObject`, `AspectValidator.checkKindOfAspect`, `RoleValidator.checkKindOfRole`, `RelationValidator.checkKindOfRelation`, `OccurrenceValidator.checkKindOfOccurrence`), fed by one scoped `ArchivistService.getEntitiesMetadata` call and the names from `NameReader.resolveNames`. Kind of Relation's also gets the roles each supertype passes down (`getRequiredRoleKinds`) and each picked role's ancestors (`getAncestors`).
   - `warnings` are shown on the form but never hold Submit back; only `errors` do (#1113).
-  - Never let the old quintessential validator answer for a payload: it rejects every payload, because `meta.collection` is an object. Adopting a payload means giving the writer `checkModel` for it (Kind of Aspect's since #1111, Kind of Role's since #1112, Kind of Relation's since #1113).
+  - Never let the old quintessential validator answer for a payload: it rejects every payload, because `meta.collection` is an object. Adopting a payload means giving the writer `checkModel` for it (Kind of Aspect's since #1111, Kind of Role's since #1112, Kind of Relation's since #1113, Kind of Occurrence's since #1114).
 - **Writers read adopted payloads as typed** (`AspectWriter.kindOfAspectFacts`); the tag alone routes them there, since the handler has already checked the shape.
 - **The kind writers share `domains/kind-definition.ts`**: the library's definition split (`definitionOf`: partial = the "that …" clause, full = "is a/an <supertype> " + it), `article`, and the temp-UID budget (`MAX_TEMP_UID`).
+- **Defining aspects are written and checked in `domains/defining-aspect.ts`** (Kind of Physical Object and Kind of Occurrence, #1114): the possessed-aspect facts, the supertype's 5652, a new value's 1726, and their checks (`definingAspectErrors`). Change them there, so the two forms can't drift.
 - **The collection travels as `meta.collection {uid, name}`.** `meta` holds what applies to every fact the form writes.
 - **What a writer emits is fixed by [`docs/dev/modelling-expressions.md`](../../docs/dev/modelling-expressions.md) (#1108).** It gives the exact triple, relation UID and orientation for each construct, and the graph methods write the same ones ([MDR-002](../../docs/dev/MDR/MDR-002-canonical-fact-expressions.md)). The table also lists each form's known differences and the issue that fixes them.
 

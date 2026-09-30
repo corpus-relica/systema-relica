@@ -269,3 +269,60 @@ export const relationPhraseSides: PayloadOf<"kind-of-relation"> = {
     backward: ["is inspector in"],
   },
 };
+
+// Kind of Occurrence (#1114):
+const koo: PayloadOf<"kind-of-occurrence"> = {
+  modelType: "kind-of-occurrence",
+  uid: 1,
+  name: "car washing",
+  nature: "kind",
+  category: "occurrence",
+  definitions: ["that removes dirt from a car"],
+  supertypes: [194407],
+  defining_aspects: [],
+  defining_involvements: [{ relation: 5530, kind: 670024 }],
+  alt_names: {
+    synonyms: [],
+    abbrevs: [],
+    codes: [],
+    noun_forms: ["car wash"],
+    active_forms: [],
+  },
+  meta: { collection: { uid: 1000000000, name: "Marc's Facts" } },
+};
+
+// An involvement is a row, not the legacy [entity, relation, names] tuple:
+export const occurrenceTuple: PayloadOf<"kind-of-occurrence"> = {
+  ...koo,
+  // @ts-expect-error a row is { relation, kind }
+  defining_involvements: [[670024, 5530, "car", "concerning"]],
+};
+
+// The possible (knowledge) involvements and the components are gone:
+export const occurrencePossible: PayloadOf<"kind-of-occurrence"> = {
+  ...koo,
+  // @ts-expect-error kind forms send definitions only (#1100)
+  possible_involvements: [],
+};
+export const occurrenceComponents: PayloadOf<"kind-of-occurrence"> = {
+  ...koo,
+  // @ts-expect-error no "by definition" part relation for occurrences (#1114 D2)
+  defining_components: [],
+};
+
+// Noun and active forms are always sent, even empty:
+export const occurrenceNameForms: PayloadOf<"kind-of-occurrence"> = {
+  ...koo,
+  // @ts-expect-error `active_forms` is missing
+  alt_names: { synonyms: [], abbrevs: [], codes: [], noun_forms: [] },
+};
+
+// Inverse phrases belong to relations:
+export const occurrenceInverses: PayloadOf<"kind-of-occurrence"> = {
+  ...koo,
+  alt_names: {
+    ...koo.alt_names,
+    // @ts-expect-error a kind of occurrence has no inverses
+    inverses: [],
+  },
+};

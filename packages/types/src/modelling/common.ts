@@ -39,6 +39,17 @@ export const NonRelationAltNamesSchema = ModellingAltNamesSchema.omit({
 });
 
 /**
+ * The alternative names of a kind of occurrence (#1114): synonyms,
+ * abbreviations and codes, plus the library's name forms for occurrences:
+ * noun forms (1984, "turn" for "turning") and active forms (1985,
+ * "acceptance testing" for "acceptance test").
+ */
+export const OccurrenceAltNamesSchema = NonRelationAltNamesSchema.extend({
+  noun_forms: z.array(z.string()),
+  active_forms: z.array(z.string()),
+});
+
+/**
  * How a fact with a relation reads (#1113): forward phrases (1981, "has as
  * inspector") and inverse phrases (1986, "is inspector in"). They are a
  * relation's alternative names.
@@ -58,6 +69,19 @@ export const NewValueSchema = z.strictObject({
 });
 
 /**
+ * A defining aspect of a kind (#1110): a new possessed aspect called `name`,
+ * whose nature is the `aspect` kind and whose value is `value`, or a value
+ * the form adds: `newValue`, a new qualification of the aspect kind. Used by
+ * Kind of Physical Object and Kind of Occurrence (#1114).
+ */
+export const DefiningAspectSchema = z.strictObject({
+  name: z.string(),
+  aspect: z.number(),
+  value: z.number(),
+  newValue: NewValueSchema.nullable(),
+});
+
+/**
  * A simultaneous cardinality: how many at the same time, as in the Gellish
  * cardinality columns ("min,max"). `max: "n"` is unbounded.
  */
@@ -70,6 +94,8 @@ export type CollectionRef = z.infer<typeof CollectionRefSchema>;
 export type ModellingMeta = z.infer<typeof ModellingMetaSchema>;
 export type ModellingAltNames = z.infer<typeof ModellingAltNamesSchema>;
 export type NonRelationAltNames = z.infer<typeof NonRelationAltNamesSchema>;
+export type OccurrenceAltNames = z.infer<typeof OccurrenceAltNamesSchema>;
 export type RelationPhrases = z.infer<typeof RelationPhrasesSchema>;
 export type NewValue = z.infer<typeof NewValueSchema>;
+export type DefiningAspect = z.infer<typeof DefiningAspectSchema>;
 export type Cardinality = z.infer<typeof CardinalitySchema>;

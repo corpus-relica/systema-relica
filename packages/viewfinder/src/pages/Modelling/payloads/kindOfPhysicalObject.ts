@@ -1,20 +1,10 @@
 import type { Cardinality, CollectionRef, PayloadOf } from "@relica/types";
 import { article } from "./definitions";
+import type { DefiningAspectRow } from "./definingAspects";
+import { definingAspectsPayload } from "./definingAspects";
 
-/**
- * A defining aspect as the form edits it: the aspect kind and its value, with
- * their names for display, and the name of the kind's own aspect ("colour of
- * a red car"). An empty name means the suggested one. `newValue` is a value
- * the form adds to the aspect kind instead of picking one (#1110).
- */
-export interface DefiningAspectRow {
-  aspect: number;
-  aspectName: string;
-  value: number;
-  valueName: string;
-  name: string;
-  newValue: { name: string; definition: string } | null;
-}
+export type { DefiningAspectRow };
+export { suggestedAspectName } from "./definingAspects";
 
 /**
  * A defining part as the form edits it, with its counts as typed: parts per
@@ -77,12 +67,6 @@ export const kindOfPhysicalObjectInitialValues = (
 
 export { article };
 
-/** The suggested name of a kind's own aspect: "colour of a red car". */
-export const suggestedAspectName = (aspectName: string, kindName: string) =>
-  aspectName.trim() && kindName.trim()
-    ? `${aspectName.trim()} of ${article(kindName.trim())} ${kindName.trim()}`
-    : "";
-
 /**
  * A count as typed, as the payload carries it: both empty is no count, an
  * empty minimum is 0, and an empty maximum or "n" is no maximum. Throws on
@@ -110,14 +94,10 @@ export const kindOfPhysicalObjectPayload = (
   category: values.category,
   definitions: values.definitions,
   supertypes: values.supertypes,
-  defining_aspects: values.defining_aspects.map((row) => ({
-    name: row.name.trim() || suggestedAspectName(row.aspectName, values.name),
-    aspect: row.aspect,
-    value: row.value,
-    newValue: row.newValue
-      ? { name: row.newValue.name, definition: row.newValue.definition }
-      : null,
-  })),
+  defining_aspects: definingAspectsPayload(
+    values.defining_aspects,
+    values.name
+  ),
   defining_components: values.defining_components.map((row) => ({
     part: row.part,
     perWhole: cardinalityOf(row.perWholeMin, row.perWholeMax),

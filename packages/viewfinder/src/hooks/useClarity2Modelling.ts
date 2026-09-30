@@ -1,12 +1,7 @@
 import { useState, useCallback, useEffect, useMemo, useRef } from "react";
 import { portalWs } from "../socket";
 import { ClarityActions } from "@relica/websocket-contracts";
-import type {
-  KindOfRole,
-  KindOfRelation,
-  KindOfOccurrence,
-  ModellingModelType,
-} from "@relica/types";
+import type { ModellingModelType } from "@relica/types";
 import {
   PREVIEW_DEBOUNCE_MS,
   StagedPreview,
@@ -429,32 +424,6 @@ const legacyFormToModel = (values: any, type: string) => {
           codes: values.codes || [],
           inverses: values.inverses || [],
         },
-        meta: { collection: values.collection },
-      };
-
-    case "kind-of-occurrence":
-      return {
-        modelType: type,
-        uid: values.uid,
-        name: values.name,
-        nature: "kind" as const,
-        category: "occurrence" as const,
-        definitions: values.definitions || [],
-        supertypes: values.supertypes || [],
-        supertypeNames: values.supertypeNames || [],
-        defining_qualitative_aspects: values.defining_qualitative_aspects || [],
-        defining_qualitative_aspects_names: values.defining_qualitative_aspects_names || [],
-        defining_components: values.defining_components || [],
-        defining_components_names: values.defining_components_names || [],
-        defining_involvements: values.defining_involvements || [],
-        possible_involvements: values.possible_involvements || [],
-        alt_names: {
-          synonyms: values.synonyms || [],
-          abbrevs: values.abbreviations || [],
-          codes: values.codes || [],
-          inverses: values.inverses || [],
-        },
-        collection: values.collection,
         meta: { collection: values.collection },
       };
 

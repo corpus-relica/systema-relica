@@ -7,6 +7,9 @@
 
 import { Injectable } from "@nestjs/common";
 import { z } from "zod";
+import { PayloadOf, definingInvolvement } from "@relica/types";
+import { article } from "../../kind-definition";
+import { definingAspectErrors } from "../../defining-aspect";
 import {
   ValidationResult,
   KindOfOccurrenceSchema,
@@ -17,8 +20,102 @@ import {
   OccurrenceModel,
 } from "./occurrence.types";
 
+type Metadata = { nature: string; category: string } | undefined;
+
+/** What the checks know about each picked entity, from Archivist. */
+export interface PickedEntities {
+  metadata: Map<number, { nature: string; category: string }>;
+  names: Map<number, string>;
+  /** The names of each aspect kind's values, for rows adding a new one. */
+  valuesOf?: Map<number, string[]>;
+}
+
+/** Why a pick can't be a supertype, or null when it is a kind of occurrence. */
+function supertypeProblem(name: string, m: Metadata): string | null {
+  if (m?.nature === "kind" && m.category === "occurrence") return null;
+  if (m?.nature === "qualification") {
+    return `${name} is a value, not a kind of occurrence, so it can't be the supertype.`;
+  }
+  if (m?.nature === "kind" && m.category && m.category !== "anything") {
+    const category = m.category.replace("-", " ");
+    return `${name} is a kind of ${category}, not of occurrence, so it can't be the supertype.`;
+  }
+  return `${name} is not a kind of occurrence, so it can't be the supertype.`;
+}
+
 @Injectable()
 export class OccurrenceValidator {
+  /**
+   * The Kind of Occurrence form's content checks (#1114): is the definition
+   * complete, is every supertype a kind of occurrence, is every defining
+   * aspect complete (as on Kind of Physical Object), and does every
+   * involvement name how it's involved and a kind? Each message says what
+   * to fix. The shape was checked before.
+   */
+  checkKindOfOccurrence(
+    payload: PayloadOf<"kind-of-occurrence">,
+    picked: PickedEntities,
+  ): ValidationResult {
+    const errors: string[] = [];
+    const nameOf = (uid: number) => picked.names.get(uid) ?? `UID ${uid}`;
+    const metadataOf = (uid: number): Metadata => picked.metadata.get(uid);
+    const is = (uid: number, category: string, nature = "kind") => {
+      const m = metadataOf(uid);
+      return m?.category === category && m?.nature === nature;
+    };
+
+    if (!payload.name.trim()) errors.push("The occurrence needs a name.");
+
+    if (!payload.supertypes.some(Boolean)) errors.push("Pick a supertype.");
+    payload.supertypes.forEach((uid, i) => {
+      if (!uid) return;
+      const problem = supertypeProblem(nameOf(uid), metadataOf(uid));
+      if (problem) errors.push(problem);
+      if (!(payload.definitions[i] ?? "").trim()) {
+        errors.push(
+          `Give the definition: what makes it ${article(nameOf(uid))} ${nameOf(
+            uid,
+          )}?`,
+        );
+      }
+    });
+
+    errors.push(
+      ...definingAspectErrors(payload.defining_aspects, {
+        is,
+        nameOf,
+        valuesOf: picked.valuesOf,
+      }),
+    );
+
+    payload.defining_involvements.forEach((row, i) => {
+      const which = `Defining involvement ${i + 1}`;
+      if (!row.relation) {
+        errors.push(`${which}: pick how it's involved, or remove the row.`);
+      } else if (!definingInvolvement(row.relation)) {
+        errors.push(
+          `${which}: relation ${row.relation} is not one of the "by definition" involvements this form writes.`,
+        );
+      }
+      if (!row.kind) {
+        errors.push(`${which}: pick what is involved, or remove the row.`);
+      } else if (metadataOf(row.kind)?.nature !== "kind") {
+        const m = metadataOf(row.kind);
+        const what =
+          m?.nature === "individual"
+            ? "an individual"
+            : m?.nature === "qualification"
+              ? "a value"
+              : "not a kind";
+        errors.push(
+          `${which}: ${nameOf(row.kind)} is ${what}; a definition involves a kind.`,
+        );
+      }
+    });
+
+    return { valid: errors.length === 0, errors, warnings: [] };
+  }
+
   /**
    * Validate an occurrence model using Zod schemas
    * Determines which schema to use based on the nature field

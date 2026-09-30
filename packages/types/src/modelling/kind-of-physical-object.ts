@@ -1,9 +1,9 @@
 import { z } from "zod";
 import {
   CardinalitySchema,
+  DefiningAspectSchema,
   ModellingAltNamesSchema,
   ModellingMetaSchema,
-  NewValueSchema,
 } from "./common";
 
 /**
@@ -29,14 +29,7 @@ export const KindOfPhysicalObjectPayloadSchema = z.strictObject({
   category: z.literal("physical-object"),
   definitions: z.array(z.string()),
   supertypes: z.array(z.number()),
-  defining_aspects: z.array(
-    z.strictObject({
-      name: z.string(),
-      aspect: z.number(),
-      value: z.number(),
-      newValue: NewValueSchema.nullable(),
-    })
-  ),
+  defining_aspects: z.array(DefiningAspectSchema),
   defining_components: z.array(
     z.strictObject({
       part: z.number(),

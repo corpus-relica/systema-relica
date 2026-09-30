@@ -3,6 +3,11 @@
  * Contains all UIDs and magic numbers used in physical object operations
  */
 
+import {
+  DEFINING_ASPECT_RELATIONS,
+  INTRINSIC_ASPECT_UID,
+} from "../../defining-aspect";
+
 // Relation UIDs the individual writer and the readers use. The kind's
 // definition model is KIND_DEFINITION_RELATIONS below (#1110).
 export const PHYSICAL_OBJECT_RELATION_UIDS = {
@@ -32,26 +37,9 @@ export const PHYSICAL_OBJECT_RELATION_UIDS = {
  * left. See docs/dev/modelling-expressions.md and MDR-002.
  */
 export const KIND_DEFINITION_RELATIONS = {
-  SPECIALIZATION: { uid: 1146, phrase: "is a specialization of" },
-  // A value the form adds to an aspect kind (value > 1726 > aspect kind).
-  QUALIFICATION: { uid: 1726, phrase: "is a qualification of" },
-  DISCRIMINATING_ASPECT: {
-    uid: 5652,
-    phrase: "has subtypes that have as discriminating aspect a",
-  },
-  INTRINSIC_ASPECT: {
-    uid: 5738,
-    phrase: "has by definition as possible intrinsic aspect a",
-  },
-  ROLE_BY_DEFINITION: {
-    uid: 5343,
-    phrase: "can by definition have a role as a",
-  },
-  // Written possessed-aspect first, as the method and the library do.
-  QUALIFIED_BY_DEFINITION: {
-    uid: 5283,
-    phrase: "is by definition qualified as",
-  },
+  // 1146 and the defining aspects' relations, shared with Kind of
+  // Occurrence (#1114).
+  ...DEFINING_ASPECT_RELATIONS,
   PART_BY_DEFINITION: {
     uid: 5519,
     phrase: "is by definition a possible part of a",
@@ -62,8 +50,7 @@ export const KIND_DEFINITION_RELATIONS = {
   },
 } as const;
 
-/** "intrinsic aspect" (⊂ role): the supertype of a kind's possessed aspects. */
-export const INTRINSIC_ASPECT_UID = 4289;
+export { INTRINSIC_ASPECT_UID };
 
 // Default metadata values for generated facts
 export const PHYSICAL_OBJECT_DEFAULTS = {

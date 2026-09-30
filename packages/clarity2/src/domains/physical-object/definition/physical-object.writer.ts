@@ -22,13 +22,15 @@ import {
 } from "../shared/physical-object.constants";
 import { PhysicalObjectValidator } from "../shared/physical-object.validator";
 import { NameReader } from "../../../orchestration/definition/readers/name.reader";
+import { Named, Relation, definitionOf } from "../../kind-definition";
 import {
-  MAX_TEMP_UID,
-  Named,
-  Relation,
-  article,
-  definitionOf,
-} from "../../kind-definition";
+  aspectEntities,
+  aspectsWithNewValues,
+  assertTempUidsLeft,
+  discriminatingAspectFacts,
+  possessedAspectFacts,
+  writtenAspects,
+} from "../../defining-aspect";
 
 type KindOfPhysicalObjectPayload = PayloadOf<"kind-of-physical-object">;
 
@@ -123,9 +125,7 @@ export class PhysicalObjectWriter implements FactGenerator {
       ...new Set(
         [
           ...model.supertypes,
-          ...model.defining_aspects.flatMap((a) =>
-            a.newValue ? [a.aspect] : [a.aspect, a.value],
-          ),
+          ...aspectEntities(model.defining_aspects),
           ...model.defining_components.map((c) => c.part),
           ...model.intended_functions,
           ...model.defining_roles,
@@ -144,11 +144,7 @@ export class PhysicalObjectWriter implements FactGenerator {
       : new Map<number, { nature: string; category: string }>();
     // A new value must not repeat one of its aspect's values.
     const valuesOf = new Map<number, string[]>();
-    for (const aspect of new Set(
-      model.defining_aspects
-        .filter((a) => a.aspect && a.newValue)
-        .map((a) => a.aspect),
-    )) {
+    for (const aspect of aspectsWithNewValues(model.defining_aspects)) {
       valuesOf.set(
         aspect,
         await this.archivistService.getQualificationNames(
@@ -259,28 +255,16 @@ export class PhysicalObjectWriter implements FactGenerator {
     const supertypes = payload.supertypes
       .map((uid, i) => ({ uid, clause: payload.definitions[i] ?? "" }))
       .filter((s) => s.uid);
-    const aspects = payload.defining_aspects.filter(
-      (a) =>
-        a.aspect &&
-        a.name.trim() &&
-        (a.newValue ? a.newValue.name.trim() : a.value),
-    );
-    const newValues = aspects.filter((a) => a.newValue).length;
+    const aspects = writtenAspects(payload.defining_aspects);
     const parts = payload.defining_components.filter((c) => c.part);
     const functions = payload.intended_functions.filter(Boolean);
     const roles = payload.defining_roles.filter(Boolean);
 
-    if (payload.uid + aspects.length + newValues > MAX_TEMP_UID) {
-      throw new Error(
-        `A kind can have at most ${MAX_TEMP_UID - payload.uid} new defining aspects and values in one submit`,
-      );
-    }
+    assertTempUidsLeft(payload.uid, aspects);
 
     const uidsToResolve = [
       ...supertypes.map((s) => s.uid),
-      ...aspects.flatMap((a) =>
-        a.newValue ? [a.aspect] : [a.aspect, a.value],
-      ),
+      ...aspectEntities(aspects),
       ...parts.map((c) => c.part),
       ...functions,
       ...roles,
@@ -331,25 +315,24 @@ export class PhysicalObjectWriter implements FactGenerator {
       );
     }
 
-    // The supertypes' subtypes are told apart by these aspects (Part 2 §3.5
-    // of the Gellish Modelling Method); written once per supertype.
-    const aspectKinds = [...new Set(aspects.map((a) => a.aspect))];
-    if (aspectKinds.length) {
-      for (const { uid } of supertypes) {
-        const existing = await this.archivistService.getFactsWithExactRelation(
-          uid,
-          R.DISCRIMINATING_ASPECT.uid,
-          options.visibleCollections ?? [],
-        );
-        for (const aspectKind of aspectKinds) {
-          if (!existing.some((f) => f.rh_object_uid === aspectKind)) {
-            facts.push(
-              fact(named(uid), R.DISCRIMINATING_ASPECT, named(aspectKind)),
-            );
-          }
-        }
-      }
-    }
+    // The supertypes' subtypes are told apart by these aspects; written
+    // once per supertype.
+    facts.push(
+      ...(await discriminatingAspectFacts(
+        supertypes.map((s) => s.uid),
+        aspects,
+        async (uid) =>
+          (
+            await this.archivistService.getFactsWithExactRelation(
+              uid,
+              R.DISCRIMINATING_ASPECT.uid,
+              options.visibleCollections ?? [],
+            )
+          ).map((f) => f.rh_object_uid),
+        named,
+        fact,
+      )),
+    );
 
     facts.push(
       ...(await this.generateAlternativeNameFacts(
@@ -359,44 +342,7 @@ export class PhysicalObjectWriter implements FactGenerator {
       )),
     );
 
-    // Each defining aspect is the kind's own possessed aspect: a role of the
-    // conceptual aspect, qualified by the value. A value the form adds is a
-    // new qualification of the aspect kind, with temp UIDs after the aspects'.
-    const intrinsicAspect = aspects.length ? named(INTRINSIC_ASPECT_UID) : null;
-    let nextValueUid = payload.uid + 1 + aspects.length;
-    aspects.forEach((row, i) => {
-      const aspectKind = named(row.aspect);
-      const possessed: Named = {
-        uid: payload.uid + 1 + i,
-        name: row.name.trim(),
-      };
-      facts.push(
-        fact(
-          possessed,
-          R.SPECIALIZATION,
-          intrinsicAspect!,
-          definitionOf(
-            intrinsicAspect!.name,
-            `that is the ${aspectKind.name} of ${article(kind.name)} ${kind.name}`,
-          ),
-        ),
-        fact(kind, R.INTRINSIC_ASPECT, possessed),
-        fact(aspectKind, R.ROLE_BY_DEFINITION, possessed),
-      );
-      let value = named(row.value);
-      if (row.newValue) {
-        value = { uid: nextValueUid++, name: row.newValue.name.trim() };
-        facts.push(
-          fact(
-            value,
-            R.QUALIFICATION,
-            aspectKind,
-            definitionOf(aspectKind.name, row.newValue.definition),
-          ),
-        );
-      }
-      facts.push(fact(possessed, R.QUALIFIED_BY_DEFINITION, value));
-    });
+    facts.push(...possessedAspectFacts(kind, aspects, named, fact));
 
     for (const { part, perWhole, perPart } of parts) {
       facts.push(

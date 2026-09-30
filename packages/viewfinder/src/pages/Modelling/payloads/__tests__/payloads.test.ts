@@ -30,6 +30,28 @@ const FILLED: { [K in ModellingModelType]: object } = {
     abbreviations: ["rp"],
     codes: ["R"],
   },
+  "kind-of-occurrence": {
+    name: "hydraulic lifting",
+    supertypes: [193904, 194407],
+    supertypeNames: ["lifting", "washing"],
+    definitions: ["that is done by a hydraulic mechanism", "that rinses"],
+    defining_aspects: [
+      {
+        aspect: 790321,
+        aspectName: "operating principle",
+        value: 911018,
+        valueName: "hydraulic",
+        name: "",
+        newValue: null,
+      },
+    ],
+    defining_involvements: [{ relation: 5530, kind: 670024, kindName: "car" }],
+    synonyms: ["hydraulic hoisting"],
+    abbreviations: [],
+    codes: [],
+    noun_forms: ["hydraulic lift"],
+    active_forms: [],
+  },
   "kind-of-physical-object": {
     name: "red car",
     definitions: ["of which its colour is red"],
@@ -263,6 +285,55 @@ describe("Kind of Relation payload (#1113)", () => {
     expect(payload).not.toHaveProperty("alt_names");
     expect(payload).not.toHaveProperty("required_role1");
     expect(payload).not.toHaveProperty("role2Name");
+  });
+});
+
+describe("Kind of Occurrence payload (#1114)", () => {
+  const { initialValues, toPayload } = FORM_PAYLOADS["kind-of-occurrence"];
+  const values = {
+    ...initialValues(COLLECTION),
+    ...(FILLED["kind-of-occurrence"] as any),
+  };
+
+  it("starts under occurrence, with nothing defined by definition", () => {
+    const initial = toPayload(initialValues(COLLECTION));
+    expect(initial.supertypes).toEqual([193671]);
+    expect(initial.defining_aspects).toEqual([]);
+    expect(initial.defining_involvements).toEqual([]);
+  });
+
+  it("sends each supertype with its own definition, the named aspect and the involvements", () => {
+    const payload = toPayload(values);
+    expect(payload.supertypes).toEqual([193904, 194407]);
+    expect(payload.definitions).toEqual([
+      "that is done by a hydraulic mechanism",
+      "that rinses",
+    ]);
+    expect(payload.defining_aspects).toEqual([
+      {
+        name: "operating principle of a hydraulic lifting",
+        aspect: 790321,
+        value: 911018,
+        newValue: null,
+      },
+    ]);
+    expect(payload.defining_involvements).toEqual([
+      { relation: 5530, kind: 670024 },
+    ]);
+  });
+
+  it("sends the noun and active forms with the other names, and no inverses or display names", () => {
+    const payload = toPayload(values);
+    expect(payload.alt_names).toEqual({
+      synonyms: ["hydraulic hoisting"],
+      abbrevs: [],
+      codes: [],
+      noun_forms: ["hydraulic lift"],
+      active_forms: [],
+    });
+    expect(JSON.stringify(payload)).not.toMatch(
+      /supertypeNames|kindName|aspectName|valueName|inverses|possible/
+    );
   });
 });
 

@@ -37,6 +37,7 @@ const writer = () =>
         })),
       ),
     } as any),
+    {} as any,
   );
 
 const options = {
