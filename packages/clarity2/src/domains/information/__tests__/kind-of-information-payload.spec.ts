@@ -7,7 +7,8 @@ import { KindOfInformationWriter } from "../definition/kind-of-information.write
 // #1116: the Kind of Information form's payload is the definition model of a
 // kind of information, written as docs/dev/modelling-expressions.md and the
 // fact spec on #1116 give it: exact relation UIDs, names from the caller's
-// collections, and what it is about written subject first (5620, D2).
+// collections, and what it is about written information first, the way the
+// library stores it (5620, D2 revised).
 
 const COLLECTION = { uid: 1000000000, name: "Marc's Facts" };
 const SCOPE = [COLLECTION.uid, 132042];
@@ -95,7 +96,7 @@ const triple = (f: any) => [
 ];
 
 describe("kind of information writer: Kind of Information payload", () => {
-  it("writes the incident report fact spec: the definition, a synonym and what it is about, subject first", async () => {
+  it("writes the incident report fact spec: the definition, a synonym and what it is about, information first", async () => {
     const { writer } = setup();
     const facts = await writer.generateFacts(incidentReport, options);
 
@@ -103,12 +104,12 @@ describe("kind of information writer: Kind of Information payload", () => {
       [1, "incident report", 1146, "is a specialization of", 490220, "report"],
       [1, "incident record", 1981, "is a synonym of", 1, "incident report"],
       [
-        191535,
-        "incident",
-        5620,
-        "can by definition be described by",
         1,
         "incident report",
+        5620,
+        "is by definition information about a",
+        191535,
+        "incident",
       ],
     ]);
     expect(facts[0]).toMatchObject({
@@ -232,7 +233,7 @@ describe("kind of information writer: Kind of Information payload", () => {
     ]);
   });
 
-  it("writes one fact per subject, each subject first, a repeated one once", async () => {
+  it("writes one fact per subject, each information first, a repeated one once", async () => {
     const { writer } = setup();
     const facts = await writer.generateFacts(
       {
@@ -245,20 +246,20 @@ describe("kind of information writer: Kind of Information payload", () => {
 
     expect(facts.slice(1).map(triple)).toEqual([
       [
+        1,
+        "incident report",
+        5620,
+        "is by definition information about a",
         191535,
         "incident",
-        5620,
-        "can by definition be described by",
-        1,
-        "incident report",
       ],
       [
-        192555,
-        "event",
-        5620,
-        "can by definition be described by",
         1,
         "incident report",
+        5620,
+        "is by definition information about a",
+        192555,
+        "event",
       ],
     ]);
   });

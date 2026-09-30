@@ -61,7 +61,8 @@ export const pickedEntities = (payload: KindOfInformationPayload): number[] => [
  * - its specializations (1146), with the library's definition split;
  * - its defining aspects, as Kind of Physical Object writes them (#1110);
  * - its synonyms, abbreviations and codes;
- * - what it is about by definition (5620), subject first.
+ * - what it is about by definition (5620), information first, the way the
+ *   library stores it.
  * An individual piece of information is `InformationWriter`'s
  * (foundation/primitives/instancing/information), and #1121's.
  */
@@ -251,7 +252,7 @@ export class KindOfInformationWriter implements FactGenerator {
 
     for (const subject of subjects) {
       facts.push(
-        fact(named(subject), KIND_OF_INFORMATION_RELATIONS.ABOUT, kind),
+        fact(kind, KIND_OF_INFORMATION_RELATIONS.ABOUT, named(subject)),
       );
     }
 

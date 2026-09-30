@@ -25,11 +25,13 @@ export const INFORMATION_RELATION_UIDS = {
 // relations (kind-definition.ts, defining-aspect.ts).
 export const KIND_OF_INFORMATION_RELATIONS = {
   // 5620 by definition being qualitative information about objects of a
-  // specified kind, written subject first as its roles say (role-1 4516
-  // conceptually described, role-2 4515 conceptually provided):
-  // "incident can by definition be described by incident report". The
-  // library stores its 1,941 facts the other way round (#1146, #1116 D2).
-  ABOUT: { uid: 5620, phrase: "can by definition be described by" },
+  // specified kind, written information first with the inverse phrase, the
+  // way the library stores all 1,941 of its facts: "incident report is by
+  // definition information about a incident". The roles put the subject
+  // first (role-1 4516 conceptually described, role-2 4515 conceptually
+  // provided); matching the library keeps one direction until #1146 settles
+  // how reads handle it (#1116 D2, revised).
+  ABOUT: { uid: 5620, phrase: "is by definition information about a" },
 } as const;
 
 // "'x' > rel > kind", the name in lh_object_name.

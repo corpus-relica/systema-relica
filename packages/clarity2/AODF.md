@@ -185,7 +185,7 @@ interface DomainStructure {
 #### Information Domain
 - **Purpose**: Kinds of information (970002 ⊂ aspect, its own category since #866): documents, data sets, records, procedures
 - **Readers**: `InformationReader` and `InformationIndividualReader` (#885): versions, the current version, carriers, status
-- **Writer**: `KindOfInformationWriter` writes Define Kind of Information's `kind-of-information` payload only (#1116): 1146 per supertype, defining aspects (shared with Kind of Physical Object, `domains/defining-aspect.ts`), alternative names, and what it is about by definition, subject first (`subject > 5620 > NEW`, "can by definition be described by"; the library stores its 5620 facts the other way round, #1146). An untagged model is refused. Not the individual `InformationWriter` (`foundation/primitives/instancing/information`)
+- **Writer**: `KindOfInformationWriter` writes Define Kind of Information's `kind-of-information` payload only (#1116): 1146 per supertype, defining aspects (shared with Kind of Physical Object, `domains/defining-aspect.ts`), alternative names, and what it is about by definition, information first as the library stores all its 5620 facts (`NEW > 5620 > subject`, "is by definition information about a"; the roles put the subject first, #1146). An untagged model is refused. Not the individual `InformationWriter` (`foundation/primitives/instancing/information`)
 
 ### Orchestration Layer
 

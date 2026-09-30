@@ -64,7 +64,7 @@ expected_relation(uid, name, supertypes, role1, role2, phrase, inverse) AS (VALU
   (5530, 'by definition being involved as concerned', '5017', '4766 conceptual involving occurrence@4648', '4768 conceptually concerned@4649', NULL, 'is by definition concerning a'),
   (5531, 'by definition being involved as performer', '5019,5758', '4766 conceptual involving occurrence@4648', '4769 conceptual performer@4650', NULL, 'has by definition as possible performer a'),
   (5536, 'by definition being an intended function for a physical object', '5689', '4766 conceptual involving occurrence@4648', '5690 conceptual mechanism@5689', 'is by definition intended to be suitable for a', NULL),
-  (5620, 'by definition being qualitative information about objects of a specified kind', '1910', '4516 conceptually described@1910', '4515 conceptually provided@1910', 'can by definition be described by', NULL),
+  (5620, 'by definition being qualitative information about objects of a specified kind', '1910', '4516 conceptually described@1910', '4515 conceptually provided@1910', 'can by definition be described by', 'is by definition information about a'),
   (5644, 'involvement as participant', '4767', '4773 involver@4767', '640118 participant@5644', NULL, NULL),
   (5652, 'conceptual possession of a discriminating aspect', '2069', '4705 conceptual possessor@2069', '4620 conceptually possessed@2069', 'has subtypes that have as discriminating aspect a', NULL),
   (5750, 'by definition being involved as facilitator', '5732,5758', '4766 conceptual involving occurrence@4648', '5688 conceptual facilitator@5170', NULL, 'has by definition as possible facilitator a'),
