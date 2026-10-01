@@ -514,3 +514,66 @@ export const individualAspectOwners: PayloadOf<"individual-aspect"> = {
   // @ts-expect-error one possessor
   possessor: [1000000099],
 };
+
+const individualPhysicalObject: PayloadOf<"individual-physical-object"> = {
+  modelType: "individual-physical-object",
+  uid: 1,
+  name: "Zephyr's phone",
+  nature: "individual",
+  category: "physical-object",
+  kinds: [1000000001],
+  description: "Zephyr's everyday phone",
+  alt_names: { synonyms: ["Z-phone"], abbrevs: [], codes: [] },
+  aspects: [
+    {
+      name: "Zephyr's phone-colour",
+      kind: 550003,
+      value: { mode: "quality", quality: 551599, newQuality: null },
+    },
+    {
+      name: "Zephyr's phone-mass",
+      kind: 550020,
+      value: { mode: "number", number: "0.19", unit: 570039 },
+    },
+  ],
+  involvements: [{ occurrence: 1000000086, relation: 5644 }],
+  wholes: [],
+  meta: { collection: { uid: 1000000000, name: "Marc's Facts" } },
+};
+
+// An individual has no inverse phrases; they belong to relations:
+export const individualPhysicalObjectInverses: PayloadOf<"individual-physical-object"> =
+  {
+    ...individualPhysicalObject,
+    alt_names: {
+      synonyms: [],
+      abbrevs: [],
+      codes: [],
+      // @ts-expect-error no inverses on an individual
+      inverses: ["is a phone of"],
+    },
+  };
+
+// An aspect row is a new aspect with its kind, never a bare aspect UID:
+export const individualPhysicalObjectAspectUid: PayloadOf<"individual-physical-object"> =
+  {
+    ...individualPhysicalObject,
+    // @ts-expect-error aspects are rows
+    aspects: [550003],
+  };
+
+// An involvement names its relation:
+export const individualPhysicalObjectInvolvement: PayloadOf<"individual-physical-object"> =
+  {
+    ...individualPhysicalObject,
+    // @ts-expect-error an involvement is {occurrence, relation}
+    involvements: [1000000086],
+  };
+
+// Roles are gone from the form:
+export const individualPhysicalObjectRoles: PayloadOf<"individual-physical-object"> =
+  {
+    ...individualPhysicalObject,
+    // @ts-expect-error no roles
+    roles: [640118],
+  };

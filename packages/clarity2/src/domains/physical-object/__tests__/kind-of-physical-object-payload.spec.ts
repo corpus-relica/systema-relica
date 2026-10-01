@@ -483,30 +483,21 @@ describe("physical object writer: Kind of Physical Object payload", () => {
   });
 });
 
-describe("physical object writer: individuals (#1117 baseline)", () => {
-  it("writes an individual as before", async () => {
+describe("physical object writer: untagged individuals (#1117)", () => {
+  it("refuses one: individuals are written from the Individual Physical Object payload", async () => {
     const { writer } = setup();
-    const facts = await writer.generateFacts(
-      {
-        uid: 1,
-        name: "my car",
-        nature: "individual",
-        category: "physical-object",
-        classifiers: [670024],
-        aspects: [550003],
-        involvements: [193426],
-        roles: [160170],
-        alt_names: { synonyms: [], abbrevs: [], codes: [], inverses: [] },
-      } as any,
-      { ...options, collection: COLLECTION },
-    );
-
-    expect(facts.map(triple)).toEqual([
-      [1, "my car", 1225, "is classified as a", 670024, "car"],
-      [1, "my car", 1727, "has as aspect", 550003, "colour"],
-      [1, "my car", 4767, "is involved in", 193426, "transport"],
-      [1, "my car", 4714, "can have a role as a", 160170, "role"],
-    ]);
+    await expect(
+      writer.generateFacts(
+        {
+          uid: 1,
+          name: "my car",
+          nature: "individual",
+          category: "physical-object",
+          classifiers: [670024],
+        } as any,
+        { ...options, collection: COLLECTION },
+      ),
+    ).rejects.toThrow(/Individual Physical Object form's payload/);
   });
 });
 

@@ -50,6 +50,25 @@ export const KIND_DEFINITION_RELATIONS = {
   },
 } as const;
 
+/**
+ * What an individual physical object is written with (#1117), besides its
+ * classification and its aspects (domains/individual.ts and
+ * domains/individual-aspect.ts). An involvement is written occurrence
+ * first, `occurrence > R > object`, with R under INVOLVEMENT and its first
+ * forward phrase; composition is part first. See
+ * docs/dev/modelling-expressions.md.
+ */
+export const INDIVIDUAL_RELATIONS = {
+  PART_OF: { uid: 1190, phrase: "is a part of" },
+  /** "involvement in an occurrence": the involvement relations' root. */
+  INVOLVEMENT: { uid: 4767, phrase: "is involved in" },
+  /** "involvement as participant", the involvement a row starts with. */
+  PARTICIPANT: { uid: 5644, phrase: "has as participant" },
+  /** "involvement as place of occurrence": the occurrence's, not here (#1119). */
+  PLACE_OF_OCCURRENCE: { uid: 5083, phrase: "has as place of occurrence" },
+  FORWARD_PHRASE: { uid: 1981, phrase: "is a synonym of" },
+} as const;
+
 export { INTRINSIC_ASPECT_UID };
 
 // Default metadata values for generated facts

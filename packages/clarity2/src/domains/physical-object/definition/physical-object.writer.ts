@@ -7,22 +7,32 @@ import {
   FactGenerationOptions,
   ModelType,
 } from "../shared/physical-object.types";
+import { Cardinality, PayloadOf } from "@relica/types";
 import {
-  Cardinality,
-  IndividualPhysicalObject,
-  PayloadOf,
-} from "@relica/types";
-import {
+  INDIVIDUAL_RELATIONS,
   INTRINSIC_ASPECT_UID,
   KIND_DEFINITION_RELATIONS,
   PHYSICAL_OBJECT_RELATION_UIDS,
   PHYSICAL_OBJECT_MODEL_TYPES,
   PHYSICAL_OBJECT_DEFAULTS,
-  TEMP_UID_START,
 } from "../shared/physical-object.constants";
 import { PhysicalObjectValidator } from "../shared/physical-object.validator";
 import { NameReader } from "../../../orchestration/definition/readers/name.reader";
-import { Named, Relation, definitionOf } from "../../kind-definition";
+import {
+  MAX_TEMP_UID,
+  Named,
+  Relation,
+  definitionOf,
+} from "../../kind-definition";
+import type { FactOf } from "../../qualification";
+import { classificationFact } from "../../individual";
+import {
+  NUMBER_KIND,
+  NewValueUid,
+  individualAspectFacts,
+  lookUpAspectPicks,
+  resolveAspectValue,
+} from "../../individual-aspect";
 import {
   aspectEntities,
   aspectsWithNewValues,
@@ -33,6 +43,7 @@ import {
 } from "../../defining-aspect";
 
 type KindOfPhysicalObjectPayload = PayloadOf<"kind-of-physical-object">;
+type IndividualPhysicalObjectPayload = PayloadOf<"individual-physical-object">;
 
 /**
  * The Kind of Physical Object form's payload (#1110). Clarity2 refuses a
@@ -44,12 +55,21 @@ const isKindOfPhysicalObjectPayload = (
 ): model is KindOfPhysicalObjectPayload =>
   (model as { modelType?: unknown })?.modelType === "kind-of-physical-object";
 
-/**
- * A model without a payload tag: an individual, until its form adopts a
- * payload (#1117). `IndividualPhysicalObject` is `any`, so this is what keeps
- * a misspelt Kind of Physical Object payload from passing as an untyped model.
- */
+/** The Individual Physical Object form's payload (#1117), likewise. */
+const isIndividualPhysicalObjectPayload = (
+  model: unknown,
+): model is IndividualPhysicalObjectPayload =>
+  (model as { modelType?: unknown })?.modelType ===
+  PHYSICAL_OBJECT_MODEL_TYPES.INDIVIDUAL_PHYSICAL_OBJECT;
+
+const UNTAGGED_INDIVIDUAL =
+  "An individual physical object is written from the Individual Physical Object form's payload (modelType individual-physical-object, #1117)";
+
+/** A model without a payload tag. */
 type UntaggedModel = { modelType?: never; [key: string]: unknown };
+
+/** The UIDs in `uids` once each, without empty picks (0). */
+const picked = (uids: number[]) => [...new Set(uids.filter(Boolean))];
 
 /** What the alternative-name facts are about. */
 type AltNamesSubject = {
@@ -73,12 +93,13 @@ const cardinalityColumn = (c: Cardinality) => `${c.min},${c.max}`;
  *
  * A kind is written from the Kind of Physical Object form's payload: its
  * definition model (#1110, docs/dev/modelling-expressions.md). An individual
- * still takes the untyped path until its form adopts a payload (#1117).
+ * is written from the Individual Physical Object form's payload (#1117): its
+ * classifications, alternative names, aspects (as Individual Aspect writes
+ * them), involvements and the wholes it is a part of.
  */
 @Injectable()
 export class PhysicalObjectWriter implements FactGenerator {
   private readonly logger = new Logger(PhysicalObjectWriter.name);
-  private tempUidCounter = TEMP_UID_START;
 
   constructor(
     private readonly validator: PhysicalObjectValidator,
@@ -107,18 +128,30 @@ export class PhysicalObjectWriter implements FactGenerator {
   }
 
   validateModel(model: unknown): ValidationResult {
+    if (isIndividualPhysicalObjectPayload(model)) {
+      return { valid: true, errors: [], warnings: [] };
+    }
+    if ((model as { nature?: unknown })?.nature === "individual") {
+      return { valid: false, errors: [UNTAGGED_INDIVIDUAL], warnings: [] };
+    }
     return this.validator.validateModel(model);
   }
 
   /**
-   * The Kind of Physical Object checks (#1110), with each pick's category
-   * and name from the caller's collections. Untyped models keep
-   * validateModel.
+   * The Kind of Physical Object checks (#1110) and the Individual Physical
+   * Object checks (#1117), with each pick's category and name from the
+   * caller's collections. Untyped models keep validateModel.
    */
   async checkModel(
     model: unknown,
     options: { visibleCollections?: number[] },
   ): Promise<ValidationResult> {
+    if (isIndividualPhysicalObjectPayload(model)) {
+      return this.validator.checkIndividualPhysicalObject(
+        model,
+        await this.lookUpIndividualPicks(model, options.visibleCollections),
+      );
+    }
     if (!isKindOfPhysicalObjectPayload(model)) return this.validateModel(model);
 
     const uids = [
@@ -164,7 +197,10 @@ export class PhysicalObjectWriter implements FactGenerator {
    * Generate comprehensive facts for physical object model
    */
   async generateFacts(
-    model: KindOfPhysicalObjectPayload | UntaggedModel,
+    model:
+      | KindOfPhysicalObjectPayload
+      | IndividualPhysicalObjectPayload
+      | UntaggedModel,
     options: FactGenerationOptions = { preview: true, allowPartial: true },
   ): Promise<Fact[]> {
     this.logger.debug("Generating physical object facts", {
@@ -180,62 +216,17 @@ export class PhysicalObjectWriter implements FactGenerator {
       );
       return facts;
     }
-    if (model.nature === "kind") {
-      throw new Error(
-        'A kind of physical object is written from the Kind of Physical Object payload (modelType "kind-of-physical-object", #1110)',
+    if (isIndividualPhysicalObjectPayload(model)) {
+      const facts = await this.individualPhysicalObjectFacts(model, options);
+      this.logger.debug(
+        `Generated ${facts.length} facts for individual physical object: ${model.name}`,
       );
+      return facts;
     }
-
-    // Untyped until the Individual Physical Object form adopts a payload.
-    const untyped: IndividualPhysicalObject = model;
-
-    // Collect all UIDs that need name resolution
-    const uidsToResolve = this.collectUidsForResolution(untyped);
-
-    // Batch resolve all names upfront (if enabled in options)
-    const nameMap =
-      options.resolveNames !== false
-        ? await this.nameReader.resolveNames(
-            uidsToResolve,
-            options?.visibleCollections,
-          )
-        : new Map<number, string>();
-
-    const facts: Fact[] = [];
-    const individual = untyped.nature === "individual";
-
-    // Generate core definition facts
-    if (individual) {
-      facts.push(
-        ...(await this.generateDefinitionFacts(untyped, options, nameMap)),
-      );
-    }
-
-    // Generate alternative name facts
-    facts.push(
-      ...(await this.generateAlternativeNameFacts(untyped, options, nameMap)),
+    if (model.nature === "individual") throw new Error(UNTAGGED_INDIVIDUAL);
+    throw new Error(
+      'A kind of physical object is written from the Kind of Physical Object payload (modelType "kind-of-physical-object", #1110)',
     );
-
-    if (individual) {
-      // Generate intrinsic aspect facts
-      facts.push(
-        ...(await this.generateIntrinsicAspectFacts(untyped, options, nameMap)),
-      );
-
-      // Generate involvement facts
-      facts.push(
-        ...(await this.generateInvolvementFacts(untyped, options, nameMap)),
-      );
-
-      // Generate role facts
-      facts.push(...(await this.generateRolesFacts(untyped, options, nameMap)));
-    }
-
-    this.logger.debug(
-      `Generated ${facts.length} facts for physical object: ${model.name}`,
-    );
-
-    return facts;
   }
 
   /**
@@ -365,79 +356,187 @@ export class PhysicalObjectWriter implements FactGenerator {
   }
 
   /**
-   * Collect all UIDs that need name resolution from the model
+   * Looks up the individual's picks in the caller's collections: names,
+   * natures and categories, each involvement relation's ancestors, and
+   * each aspect row's picks (as Individual Aspect looks them up).
    */
-  private collectUidsForResolution(model: IndividualPhysicalObject): number[] {
-    const uids: number[] = [];
-    if (model.nature !== "individual") return uids;
-
-    // Collect from classifiers
-    uids.push(...(model.classifiers || []));
-
-    // Collect from aspects
-    model.aspects?.forEach((ref) => {
-      if (typeof ref === "number") uids.push(ref);
-      else if (ref?.uid) uids.push(ref.uid);
-    });
-
-    // Collect from involvements
-    model.involvements?.forEach((ref) => {
-      if (typeof ref === "number") uids.push(ref);
-      else if (ref?.uid) uids.push(ref.uid);
-    });
-
-    // Collect from roles
-    model.roles?.forEach((ref) => {
-      if (typeof ref === "number") uids.push(ref);
-      else if (ref?.uid) uids.push(ref.uid);
-    });
-
-    // Return deduplicated array
-    return [...new Set(uids)];
+  private async lookUpIndividualPicks(
+    payload: IndividualPhysicalObjectPayload,
+    visibleCollections: number[] | undefined,
+  ) {
+    const scope = visibleCollections ?? [];
+    const relations = picked(payload.involvements.map((i) => i.relation));
+    const uids = picked([
+      ...payload.kinds,
+      ...payload.involvements.map((i) => i.occurrence),
+      ...relations,
+      ...payload.wholes,
+    ]);
+    const names = await this.nameReader.resolveNames(uids, visibleCollections);
+    const metadata = uids.length
+      ? await this.archivistService.getEntitiesMetadata(uids, scope)
+      : new Map<number, { nature: string; category: string }>();
+    const relationAncestors = new Map(
+      await Promise.all(
+        relations.map(
+          async (r) =>
+            [r, await this.archivistService.getAncestors(r, scope)] as const,
+        ),
+      ),
+    );
+    const readers = {
+      nameReader: this.nameReader,
+      archivistService: this.archivistService,
+    };
+    const aspects = await Promise.all(
+      payload.aspects.map((row) =>
+        lookUpAspectPicks(row, visibleCollections, readers),
+      ),
+    );
+    return { metadata, names, relationAncestors, aspects };
   }
 
   /**
-   * Generate core definition facts (classification relationship)
+   * An individual physical object (#1117), in this order: its
+   * classifications (the description in both columns), its alternative
+   * names, each aspect (its classification, possession and value), its
+   * involvements, occurrence first, and the wholes it is a part of. Rows
+   * with an empty pick are skipped; the form's checks report them. The
+   * object has `uid`; each aspect, and a new quality or number, takes the
+   * next temporary UID, and a new value two aspects share is added once.
    */
-  private async generateDefinitionFacts(
-    model: IndividualPhysicalObject,
+  private async individualPhysicalObjectFacts(
+    payload: IndividualPhysicalObjectPayload,
     options: FactGenerationOptions,
-    nameMap: Map<number, string>,
   ): Promise<Fact[]> {
-    const facts: Fact[] = [];
-    const individualModel = model;
+    const { collection } = payload.meta;
+    const scope = options.visibleCollections ?? [];
+    const R = INDIVIDUAL_RELATIONS;
 
-    if (
-      !individualModel.uid ||
-      !individualModel.name ||
-      !individualModel.classifiers?.length
-    ) {
-      return facts;
+    const kinds = picked(payload.kinds);
+    const aspects = payload.aspects.filter((a) => a.kind);
+    const involvements = payload.involvements.filter(
+      (i) => i.occurrence && i.relation,
+    );
+    const wholes = picked(payload.wholes);
+
+    const uidsToResolve = picked([
+      ...kinds,
+      ...aspects.flatMap(({ kind, value }) => [
+        kind,
+        value.mode === "quality" && !value.newQuality ? value.quality : 0,
+        value.mode === "number" ? value.unit : 0,
+      ]),
+      ...involvements.flatMap((i) => [i.occurrence, i.relation]),
+      ...wholes,
+    ]);
+    const nameMap =
+      options.resolveNames !== false
+        ? await this.nameReader.resolveNames(
+            uidsToResolve,
+            options.visibleCollections,
+          )
+        : new Map<number, string>();
+    const named = (uid: number): Named => ({
+      uid,
+      name: nameMap.get(uid) || `Entity ${uid}`,
+    });
+
+    const fact: FactOf = (lh, rel, rh, extra = {}) => ({
+      lh_object_uid: lh.uid,
+      lh_object_name: lh.name,
+      rel_type_uid: rel.uid,
+      rel_type_name: rel.phrase,
+      rh_object_uid: rh.uid,
+      rh_object_name: rh.name,
+      partial_definition: "",
+      collection_uid: collection.uid,
+      collection_name: collection.name,
+      ...extra,
+    });
+
+    const object: Named = { uid: payload.uid, name: payload.name.trim() };
+    const facts: Fact[] = kinds.map((kind) =>
+      classificationFact(fact, object, named(kind), payload.description),
+    );
+
+    facts.push(
+      ...(await this.generateAlternativeNameFacts(
+        payload,
+        { ...options, collection },
+        nameMap,
+      )),
+    );
+
+    let next = payload.uid + 1;
+    const take = () => {
+      if (next > MAX_TEMP_UID) {
+        throw new Error(
+          `The object's aspects and new values need temporary UIDs up to ${MAX_TEMP_UID}; there are too many.`,
+        );
+      }
+      return next++;
+    };
+    const added = new Map<string, number>();
+    const newValueUid: NewValueUid = (kind, name) => {
+      const key = `${kind} ${name}`;
+      const known = added.get(key);
+      if (known !== undefined) return { uid: known, first: false };
+      const uid = take();
+      added.set(key, uid);
+      return { uid, first: true };
+    };
+    const findNumber = (text: string) =>
+      this.archivistService.findValueByName(NUMBER_KIND.uid, text, scope);
+
+    for (const row of aspects) {
+      const aspect: Named = { uid: take(), name: row.name.trim() };
+      const value = await resolveAspectValue(row.value, row.kind, {
+        named: (uid) => (uid ? named(uid) : null),
+        findNumber,
+        newValueUid,
+      });
+      facts.push(
+        ...individualAspectFacts(fact, {
+          aspect,
+          kind: named(row.kind),
+          possessor: object,
+          value,
+        }),
+      );
     }
 
-    // Generate classification facts
-    const classifierNames = (model as any).classifierNames || [];
-    for (let i = 0; i < individualModel.classifiers.length; i++) {
-      const classifierUid = individualModel.classifiers[i];
-      const classifierName =
-        classifierNames[i] ||
-        nameMap.get(classifierUid) ||
-        `Entity ${classifierUid}`;
+    for (const { occurrence, relation } of involvements) {
+      const phrase = await this.forwardPhrase(relation, scope, nameMap);
+      facts.push(fact(named(occurrence), { uid: relation, phrase }, object));
+    }
 
-      facts.push({
-        lh_object_uid: individualModel.uid,
-        lh_object_name: individualModel.name,
-        rel_type_uid: PHYSICAL_OBJECT_RELATION_UIDS.CLASSIFICATION_UID || 1225, // is classified as a
-        rel_type_name: "is classified as a",
-        rh_object_uid: classifierUid,
-        rh_object_name: classifierName,
-        partial_definition: `${individualModel.name} is classified as a ${classifierName}`,
-        collection_uid: options.collection?.uid,
-        collection_name: options.collection?.name,
-      });
+    for (const whole of wholes) {
+      facts.push(fact(object, R.PART_OF, named(whole)));
     }
 
     return facts;
+  }
+
+  /**
+   * How a fact with `relation` reads, occurrence first: its first forward
+   * phrase (1981, lowest fact UID), or its name when it has none (11 of
+   * the 50 involvement relations).
+   */
+  private async forwardPhrase(
+    relation: number,
+    scope: number[],
+    nameMap: Map<number, string>,
+  ): Promise<string> {
+    const phrases = await this.archivistService.getFactsWithExactRelation(
+      relation,
+      INDIVIDUAL_RELATIONS.FORWARD_PHRASE.uid,
+      scope,
+    );
+    const first = phrases
+      .filter((f) => Number(f.rh_object_uid) === relation)
+      .sort((a, b) => Number(a.fact_uid) - Number(b.fact_uid))[0];
+    return first?.lh_object_name || nameMap.get(relation) || "";
   }
 
   /**
@@ -532,130 +631,6 @@ export class PhysicalObjectWriter implements FactGenerator {
             approval_status: PHYSICAL_OBJECT_DEFAULTS.APPROVAL_STATUS,
           });
         }
-      }
-    }
-
-    return facts;
-  }
-
-  /**
-   * Generate the individual's aspect facts
-   */
-  private async generateIntrinsicAspectFacts(
-    model: IndividualPhysicalObject,
-    options: FactGenerationOptions,
-    nameMap: Map<number, string>,
-  ): Promise<Fact[]> {
-    const facts: Fact[] = [];
-    const individualModel = model;
-    const aspectNames = (model as any).aspectNames || [];
-
-    if (individualModel.aspects?.length) {
-      for (let i = 0; i < individualModel.aspects.length; i++) {
-        const aspectRef = individualModel.aspects[i];
-        const aspectUid =
-          typeof aspectRef === "number" ? aspectRef : (aspectRef as any)?.uid;
-        if (!aspectUid) continue;
-        const aspectName =
-          aspectNames[i] ||
-          (typeof aspectRef === "number"
-            ? nameMap.get(aspectRef) || `aspect-${aspectRef}`
-            : (aspectRef as any).name);
-
-        facts.push({
-          lh_object_uid: individualModel.uid,
-          lh_object_name: individualModel.name,
-          rel_type_uid: PHYSICAL_OBJECT_RELATION_UIDS.HAS_ASPECT_UID,
-          rel_type_name: "has as aspect",
-          rh_object_uid: aspectUid,
-          rh_object_name: aspectName,
-          partial_definition: `${individualModel.name} has as aspect ${aspectName}`,
-          collection_uid: options.collection?.uid,
-          collection_name: options.collection?.name,
-          approval_status: PHYSICAL_OBJECT_DEFAULTS.APPROVAL_STATUS,
-        });
-      }
-    }
-
-    return facts;
-  }
-
-  /**
-   * Generate involvement facts (participation in occurrences)
-   */
-  private async generateInvolvementFacts(
-    model: IndividualPhysicalObject,
-    options: FactGenerationOptions,
-    nameMap: Map<number, string>,
-  ): Promise<Fact[]> {
-    const facts: Fact[] = [];
-    const individualModel = model;
-    const involvementNames = (model as any).involvementNames || [];
-
-    if (individualModel.involvements?.length) {
-      for (let i = 0; i < individualModel.involvements.length; i++) {
-        const invRef = individualModel.involvements[i];
-        const invUid =
-          typeof invRef === "number" ? invRef : (invRef as any)?.uid;
-        if (!invUid) continue;
-        const invName =
-          involvementNames[i] ||
-          (typeof invRef === "number"
-            ? nameMap.get(invRef) || `occurrence-${invRef}`
-            : (invRef as any).name);
-
-        facts.push({
-          lh_object_uid: individualModel.uid,
-          lh_object_name: individualModel.name,
-          rel_type_uid: PHYSICAL_OBJECT_RELATION_UIDS.IS_INVOLVED_IN_UID,
-          rel_type_name: "is involved in",
-          rh_object_uid: invUid,
-          rh_object_name: invName,
-          partial_definition: `${individualModel.name} is involved in ${invName}`,
-          collection_uid: options.collection?.uid,
-          collection_name: options.collection?.name,
-          approval_status: PHYSICAL_OBJECT_DEFAULTS.APPROVAL_STATUS,
-        });
-      }
-    }
-
-    return facts;
-  }
-
-  private async generateRolesFacts(
-    model: IndividualPhysicalObject,
-    options: FactGenerationOptions,
-    nameMap: Map<number, string>,
-  ): Promise<Fact[]> {
-    const facts: Fact[] = [];
-    const individualModel = model;
-    const roleNames = (model as any).roleNames || [];
-
-    if (individualModel.roles?.length) {
-      for (let i = 0; i < individualModel.roles.length; i++) {
-        const roleRef = individualModel.roles[i];
-        const roleUid =
-          typeof roleRef === "number" ? roleRef : (roleRef as any)?.uid;
-        if (!roleUid) continue;
-        const roleName =
-          roleNames[i] ||
-          (typeof roleRef === "number"
-            ? nameMap.get(roleRef) || `role-${roleRef}`
-            : (roleRef as any).name);
-
-        facts.push({
-          lh_object_uid: individualModel.uid,
-          lh_object_name: individualModel.name,
-          rel_type_uid:
-            PHYSICAL_OBJECT_RELATION_UIDS.CAN_HAVE_ROLE_REL_TYPE_UID,
-          rel_type_name: "can have a role as a",
-          rh_object_uid: roleUid,
-          rh_object_name: roleName,
-          partial_definition: `${individualModel.name} can have a role as a ${roleName}`,
-          collection_uid: options.collection?.uid,
-          collection_name: options.collection?.name,
-          approval_status: PHYSICAL_OBJECT_DEFAULTS.APPROVAL_STATUS,
-        });
       }
     }
 

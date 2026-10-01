@@ -24,10 +24,9 @@ import {
 import { FactOf, qualificationFact } from "../../qualification";
 import {
   NUMBER_KIND,
-  ResolvedAspectValue,
   individualAspectFacts,
-  isNumberText,
   lookUpAspectPicks,
+  resolveAspectValue,
 } from "../../individual-aspect";
 
 type KindOfAspectPayload = PayloadOf<"kind-of-aspect">;
@@ -339,36 +338,12 @@ export class AspectWriter implements FactGenerator {
       );
     }
 
-    let resolved: ResolvedAspectValue = { mode: "none" };
-    if (value.mode === "quality") {
-      const newName = value.newQuality?.name.trim();
-      if (newName) {
-        resolved = {
-          mode: "quality",
-          quality: { uid: next, name: newName },
-          definition: value.newQuality!.definition,
-        };
-      } else if (!value.newQuality && value.quality) {
-        resolved = {
-          mode: "quality",
-          quality: named(value.quality)!,
-          definition: null,
-        };
-      }
-    } else if (value.mode === "number" && isNumberText(value.number)) {
-      const text = value.number.trim();
-      const existing = await this.archivistService.findValueByName(
-        NUMBER_KIND.uid,
-        text,
-        scope,
-      );
-      resolved = {
-        mode: "number",
-        number: { uid: existing ?? next, name: text },
-        isNew: existing === null,
-        unit: named(value.unit),
-      };
-    }
+    const resolved = await resolveAspectValue(value, payload.kind, {
+      named,
+      findNumber: (text) =>
+        this.archivistService.findValueByName(NUMBER_KIND.uid, text, scope),
+      newValueUid: () => ({ uid: next, first: true }),
+    });
 
     const fact: FactOf = (lh, rel, rh, extra = {}) => ({
       lh_object_uid: lh.uid,

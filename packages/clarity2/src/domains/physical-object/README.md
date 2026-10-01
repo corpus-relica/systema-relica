@@ -29,13 +29,11 @@ Retrieves physical object models, hierarchies, and relationships from the knowle
 - `validatePhysicalObjectRelations(uid: number)` - Validate relationships
 
 ### PhysicalObjectWriter
-Generates facts for physical objects and their properties.
+Writes the Modelling forms' payloads (see `docs/dev/modelling-expressions.md`):
+- `kind-of-physical-object` (#1110): a kind's definition model.
+- `individual-physical-object` (#1117): one physical object. A 1225 per kind with the description in both columns; synonyms, abbreviations and codes; each aspect row as a new aspect the object owns (`domains/individual-aspect.ts`, as Individual Aspect writes it); each involvement `occurrence > R > object` (R under 4767, participant by default); and `object > 1190 "is a part of" > whole`.
 
-**Key Operations:**
-- `createPhysicalObject(model)` - Create new physical object with facts
-- `addAspect(objectUid, aspectModel)` - Add aspect to physical object
-- `addPart(parentUid, partModel)` - Add part relationship
-- `classifyPhysicalObject(uid, classificationUid)` - Add classification
+`checkModel` gives each payload's content checks (`PhysicalObjectValidator.checkKindOfPhysicalObject`, `checkIndividualPhysicalObject`). An untagged individual is refused.
 
 ## Gellish UIDs
 
@@ -48,20 +46,7 @@ Common physical object classifications:
 
 ### Creating a Physical Object
 
-```typescript
-const carModel = {
-  name: 'My Car',
-  category: 'physical-object',
-  nature: 'individual',
-  classification: 'vehicle',
-  aspects: [
-    { name: 'color', value: 'red' },
-    { name: 'brand', value: 'Toyota' }
-  ]
-};
-
-const result = await physicalObjectWriter.createPhysicalObject(carModel);
-```
+The Individual Physical Object form sends a `PayloadOf<"individual-physical-object">` (`@relica/types`) to the preview; see the writer's spec `__tests__/individual-physical-object-payload.spec.ts` for the facts a sample becomes.
 
 ### Retrieving with Hierarchy
 

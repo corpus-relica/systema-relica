@@ -1,7 +1,6 @@
 import { Module } from "@nestjs/common";
 import { CoreModule } from "../../../foundation/core/core.module";
 import { PhysicalObjectIndividualReader } from "./physical-object-individual.reader";
-import { PhysicalObjectIndividualWriter } from "./physical-object-individual.writer";
 import { PhysicalObjectValidator } from "../shared/physical-object.validator";
 
 /**
@@ -15,7 +14,6 @@ import { PhysicalObjectValidator } from "../shared/physical-object.validator";
   imports: [CoreModule],
   providers: [
     PhysicalObjectIndividualReader,
-    PhysicalObjectIndividualWriter,
     PhysicalObjectValidator, // Shared validator works for both kinds and individuals
     {
       provide: "ARCHIVIST_CLIENT",
@@ -26,10 +24,6 @@ import { PhysicalObjectValidator } from "../shared/physical-object.validator";
       },
     },
   ],
-  exports: [
-    PhysicalObjectIndividualReader,
-    PhysicalObjectIndividualWriter,
-    PhysicalObjectValidator,
-  ],
+  exports: [PhysicalObjectIndividualReader, PhysicalObjectValidator],
 })
 export class PhysicalObjectIndividualModule {}

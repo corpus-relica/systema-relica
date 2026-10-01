@@ -107,6 +107,19 @@ export const AspectValueSchema = z.discriminatedUnion("mode", [
 ]);
 
 /**
+ * An aspect an individual form creates for the individual it defines
+ * (Individual Physical Object, #1117): a new aspect individual called
+ * `name`, classified under the aspect `kind`, possessed by the form's
+ * individual and valued by `value`, as Individual Aspect (#1118) writes it.
+ * A `kind` of 0 is a row whose pick is still empty.
+ */
+export const AspectRowSchema = z.strictObject({
+  name: z.string(),
+  kind: z.number(),
+  value: AspectValueSchema,
+});
+
+/**
  * A simultaneous cardinality: how many at the same time, as in the Gellish
  * cardinality columns ("min,max"). `max: "n"` is unbounded.
  */
@@ -124,4 +137,5 @@ export type RelationPhrases = z.infer<typeof RelationPhrasesSchema>;
 export type NewValue = z.infer<typeof NewValueSchema>;
 export type DefiningAspect = z.infer<typeof DefiningAspectSchema>;
 export type AspectValue = z.infer<typeof AspectValueSchema>;
+export type AspectRow = z.infer<typeof AspectRowSchema>;
 export type Cardinality = z.infer<typeof CardinalitySchema>;

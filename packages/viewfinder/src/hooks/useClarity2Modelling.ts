@@ -343,43 +343,6 @@ const legacyFormToModel = (values: any, type: string) => {
         collection: values.collection,
       };
 
-    case "individual-physical-object":
-      // Individual Physical Object mapping
-      return {
-        modelType: type,
-        uid: values.uid,
-        name: values.name,
-        nature: "individual" as const,
-        category: "physical-object" as const,
-        classifiers: values.classifiers || [],
-        classifierNames: values.classifierNames || [],
-
-        // Individual-specific properties
-        aspects: values.aspects || [],
-        aspectNames: values.aspectNames || [],
-        involvements: values.involvements || [],
-        involvementNames: values.involvementNames || [],
-        roles: values.roles || [],
-        roleNames: values.roleNames || [],
-
-        // composition
-
-        // connection
-
-        // Alternative names from EntityBaseSchema
-        alt_names: {
-          synonyms: values.synonyms || [],
-          abbrevs: values.abbreviations || [],
-          codes: values.codes || [],
-          inverses: values.inverses || [],
-        },
-
-        collection: values.collection,
-        meta: {
-          collection: values.collection,
-        },
-      };
-
     case "individual-occurrence":
       return {
         modelType: type,

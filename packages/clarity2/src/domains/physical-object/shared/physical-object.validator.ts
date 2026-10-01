@@ -13,6 +13,8 @@ import { ValidationResult } from "./physical-object.types";
 import { ZodError } from "zod";
 import type { Cardinality, PayloadOf } from "@relica/types";
 import { definingAspectErrors } from "../../defining-aspect";
+import { PickedAspect, aspectErrors } from "../../individual-aspect";
+import { INDIVIDUAL_RELATIONS } from "./physical-object.constants";
 
 /** What's wrong with a count ("min,max", max may be "n"), if anything. */
 function cardinalityProblem({ min, max }: Cardinality): string | null {
@@ -34,6 +36,57 @@ export interface PickedEntities {
   /** The names of each aspect kind's values, for rows adding a new one. */
   valuesOf?: Map<number, string[]>;
 }
+
+/** What the Individual Physical Object checks know, from Archivist (#1117). */
+export interface PickedIndividual {
+  metadata: Map<number, { nature: string; category: string }>;
+  names: Map<number, string>;
+  /** Each involvement relation's ancestors. */
+  relationAncestors: Map<number, number[]>;
+  /** Each aspect row's picks, in row order. */
+  aspects: PickedAspect[];
+}
+
+type Metadata = { nature: string; category: string } | undefined;
+
+/** "a kind of aspect", "a role", … for a kind's category. */
+const kindOf = (category: string) =>
+  category === "role" ? "a role" : `a kind of ${category.replace("-", " ")}`;
+
+/** Why a pick can't be the object's kind, if it can't. */
+function objectKindProblem(name: string, m: Metadata): string | null {
+  if (m?.nature === "kind" && m.category === "physical-object") return null;
+  if (m?.nature === "individual") {
+    return `${name} is an individual, not a kind; pick what kind of thing it is.`;
+  }
+  if (m?.nature === "qualification") {
+    return `${name} is a value, not a kind of physical object.`;
+  }
+  if (m?.nature === "kind" && m.category && m.category !== "anything") {
+    return `${name} is ${kindOf(m.category)}, not a kind of physical object.`;
+  }
+  return `${name} is not a kind of physical object.`;
+}
+
+/** Why a pick can't be an individual of `category`, if it can't. */
+function individualProblem(
+  name: string,
+  m: Metadata,
+  category: "occurrence" | "physical-object",
+): string | null {
+  if (m?.nature === "individual" && m.category === category) return null;
+  const what =
+    category === "occurrence" ? "an occurrence" : "a physical object";
+  if (m?.nature === "kind") {
+    return `${name} is a kind, not an individual; pick ${what} itself.`;
+  }
+  return `${name} is not ${what}.`;
+}
+
+/** The items of `list` that appear more than once, each once. */
+const repeats = <T>(list: T[]) => [
+  ...new Set(list.filter((x, i) => list.indexOf(x) !== i)),
+];
 
 @Injectable()
 export class PhysicalObjectValidator {
@@ -112,6 +165,111 @@ export class PhysicalObjectValidator {
         errors.push(`${which}: ${nameOf(uid)} is not a kind of role.`);
       }
     });
+
+    return { valid: errors.length === 0, errors, warnings: [] };
+  }
+
+  /**
+   * The Individual Physical Object form's content checks (#1117): a name,
+   * its kinds, each aspect row as Individual Aspect checks it (owned by this
+   * object), each involvement (an occurrence, and a way of taking part
+   * under 4767) and each whole (an individual physical object). Each error
+   * says what to fix. The shape was checked before.
+   */
+  checkIndividualPhysicalObject(
+    payload: PayloadOf<"individual-physical-object">,
+    picked: PickedIndividual,
+  ): ValidationResult {
+    const errors: string[] = [];
+    const nameOf = (uid: number) => picked.names.get(uid) ?? `UID ${uid}`;
+    const R = INDIVIDUAL_RELATIONS;
+
+    if (!payload.name.trim()) errors.push("Give the object a name.");
+
+    const kinds = payload.kinds.filter(Boolean);
+    if (!kinds.length) errors.push("Pick what kind of physical object it is.");
+    for (const kind of [...new Set(kinds)]) {
+      const problem = objectKindProblem(
+        nameOf(kind),
+        picked.metadata.get(kind),
+      );
+      if (problem) errors.push(problem);
+    }
+    for (const kind of repeats(kinds)) {
+      errors.push(`${nameOf(kind)} is picked twice as a kind.`);
+    }
+
+    payload.aspects.forEach((row, i) => {
+      const label = `Aspect ${i + 1}`;
+      if (!row.name.trim()) errors.push(`${label}: give it a name.`);
+      errors.push(
+        ...aspectErrors(row, picked.aspects[i]).map((e) => `${label}: ${e}`),
+      );
+    });
+    for (const name of repeats(
+      payload.aspects.map((a) => a.name.trim()).filter(Boolean),
+    )) {
+      errors.push(`Two aspects are called "${name}".`);
+    }
+
+    payload.involvements.forEach(({ occurrence, relation }, i) => {
+      const label = `Involvement ${i + 1}`;
+      if (!occurrence) {
+        errors.push(`${label}: pick the occurrence it takes part in.`);
+      } else {
+        const problem = individualProblem(
+          nameOf(occurrence),
+          picked.metadata.get(occurrence),
+          "occurrence",
+        );
+        if (problem) errors.push(`${label}: ${problem}`);
+      }
+      if (!relation) {
+        errors.push(`${label}: pick how it takes part (e.g. participant).`);
+      } else if (relation === R.INVOLVEMENT.uid) {
+        errors.push(
+          `${label}: pick a particular way of taking part (participant, performer…), not ${nameOf(relation)} itself.`,
+        );
+      } else if (relation === R.PLACE_OF_OCCURRENCE.uid) {
+        errors.push(
+          `${label}: a place of occurrence is given on the occurrence (Individual Occurrence), not here.`,
+        );
+      } else if (
+        !(picked.relationAncestors.get(relation) ?? []).includes(
+          R.INVOLVEMENT.uid,
+        )
+      ) {
+        errors.push(
+          `${label}: ${nameOf(relation)} is not a way of taking part in an occurrence.`,
+        );
+      }
+    });
+    for (const pair of repeats(
+      payload.involvements
+        .filter((i) => i.occurrence && i.relation)
+        .map((i) => `${i.occurrence} ${i.relation}`),
+    )) {
+      const [occurrence, relation] = pair.split(" ").map(Number);
+      errors.push(
+        `${nameOf(occurrence)} is listed twice with ${nameOf(relation)}.`,
+      );
+    }
+
+    payload.wholes.forEach((whole, i) => {
+      if (!whole) {
+        errors.push(`Whole ${i + 1}: pick the object it is a part of.`);
+        return;
+      }
+      const problem = individualProblem(
+        nameOf(whole),
+        picked.metadata.get(whole),
+        "physical-object",
+      );
+      if (problem) errors.push(`Whole ${i + 1}: ${problem}`);
+    });
+    for (const whole of repeats(payload.wholes.filter(Boolean))) {
+      errors.push(`${nameOf(whole)} is picked twice as a whole.`);
+    }
 
     return { valid: errors.length === 0, errors, warnings: [] };
   }

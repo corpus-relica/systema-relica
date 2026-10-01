@@ -3,11 +3,11 @@
  * an aspect kind, possessed by its owner, and valued by a named quality or
  * a number. "Marc's phone-mass" is a mass, Marc's phone has it, and it is
  * 0.21 kg. Individual Aspect writes and checks it here, and Individual
- * Physical Object's aspects (#1117) will too. The facts are in
+ * Physical Object's aspects (#1117) too. The facts are in
  * docs/dev/modelling-expressions.md ("Aspects of individuals"), and match
  * what `addQualifiedAspect` and `addQuantitativeAspect` write.
  */
-import type { PayloadOf } from "@relica/types";
+import type { AspectValue, PayloadOf } from "@relica/types";
 import type { Fact } from "../types/fact-generation.types";
 import type { NameReader } from "../orchestration/definition/readers/name.reader";
 import type { ArchivistService } from "../foundation/core/archivist/archivist.service";
@@ -59,6 +59,70 @@ export type ResolvedAspectValue =
   | { mode: "none" }
   | { mode: "quality"; quality: Named; definition: string | null }
   | { mode: "number"; number: Named; isNew: boolean; unit: Named | null };
+
+/**
+ * Gives a new value the form adds (a quality of `kind`, or a number of
+ * NUMBER_KIND) its temporary UID. `first` is false when the same form
+ * already added that value, so it is written once (#1117: two aspects can
+ * share a new number).
+ */
+export type NewValueUid = (
+  kind: number,
+  name: string,
+) => { uid: number; first: boolean };
+
+/**
+ * An aspect's value with its UIDs and names: an existing quality as
+ * picked, a new quality with a temporary UID, and a number interned by its
+ * text (an existing value under NUMBER_KIND with exactly that name, else a
+ * new one). A value not filled in yet is "none"; the checks report it.
+ */
+export async function resolveAspectValue(
+  value: AspectValue,
+  kind: number,
+  {
+    named,
+    findNumber,
+    newValueUid,
+  }: {
+    named: (uid: number) => Named | null;
+    findNumber: (text: string) => Promise<number | null>;
+    newValueUid: NewValueUid;
+  },
+): Promise<ResolvedAspectValue> {
+  if (value.mode === "quality") {
+    const newName = value.newQuality?.name.trim();
+    if (newName) {
+      const { uid, first } = newValueUid(kind, newName);
+      return {
+        mode: "quality",
+        quality: { uid, name: newName },
+        definition: first ? value.newQuality!.definition : null,
+      };
+    }
+    if (!value.newQuality && value.quality) {
+      return {
+        mode: "quality",
+        quality: named(value.quality)!,
+        definition: null,
+      };
+    }
+  } else if (value.mode === "number" && isNumberText(value.number)) {
+    const text = value.number.trim();
+    const existing = await findNumber(text);
+    const { uid, first } =
+      existing === null
+        ? newValueUid(NUMBER_KIND.uid, text)
+        : { uid: existing, first: false };
+    return {
+      mode: "number",
+      number: { uid, name: text },
+      isNew: first,
+      unit: named(value.unit),
+    };
+  }
+  return { mode: "none" };
+}
 
 /**
  * The facts of one aspect of an individual, in this order: its

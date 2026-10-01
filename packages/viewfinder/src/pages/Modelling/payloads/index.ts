@@ -9,6 +9,11 @@ import {
   individualAspectInitialValues,
   individualAspectPayload,
 } from "./individualAspect";
+import type { IndividualPhysicalObjectFormValues } from "./individualPhysicalObject";
+import {
+  individualPhysicalObjectInitialValues,
+  individualPhysicalObjectPayload,
+} from "./individualPhysicalObject";
 import type { KindOfAspectFormValues } from "./kindOfAspect";
 import { kindOfAspectInitialValues, kindOfAspectPayload } from "./kindOfAspect";
 import type { KindOfInformationFormValues } from "./kindOfInformation";
@@ -53,6 +58,7 @@ import {
  */
 export interface FormValuesByModelType {
   "individual-aspect": IndividualAspectFormValues;
+  "individual-physical-object": IndividualPhysicalObjectFormValues;
   "kind-of-aspect": KindOfAspectFormValues;
   "kind-of-information": KindOfInformationFormValues;
   "kind-of-occurrence": KindOfOccurrenceFormValues;
@@ -86,6 +92,14 @@ export const FORM_PAYLOADS: { [K in ModellingModelType]: FormPayload<K> } = {
       kindName: "display only: Clarity2 names entities from the DB (#1103)",
       possessorName:
         "display only: Clarity2 names entities from the DB (#1103)",
+    },
+  },
+  "individual-physical-object": {
+    initialValues: individualPhysicalObjectInitialValues,
+    toPayload: individualPhysicalObjectPayload,
+    notSent: {
+      kindNames: "display only: Clarity2 names entities from the DB (#1103)",
+      wholeNames: "display only: Clarity2 names entities from the DB (#1103)",
     },
   },
   "kind-of-aspect": {

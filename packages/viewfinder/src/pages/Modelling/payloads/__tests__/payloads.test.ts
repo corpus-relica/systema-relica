@@ -8,6 +8,12 @@ import {
   emptyAspectValue,
   suggestedIndividualAspectName,
 } from "../individualAspect";
+import {
+  emptyAspectRow,
+  emptyInvolvementRow,
+  rekindedAspectRow,
+  renamedAspectRows,
+} from "../individualPhysicalObject";
 import { mapFormToModel } from "../../../../hooks/useClarity2Modelling";
 import { modelKey } from "../../../../hooks/modellingPreview";
 
@@ -36,6 +42,43 @@ const FILLED: { [K in ModellingModelType]: object } = {
       unit: 570039,
       unitName: "kg",
     },
+  },
+  "individual-physical-object": {
+    name: "Zephyr's phone",
+    kinds: [1000000001],
+    kindNames: ["mobile phone"],
+    description: "Zephyr's everyday phone",
+    synonyms: ["Z-phone"],
+    aspects: [
+      {
+        name: "Zephyr's phone-colour",
+        kind: 550003,
+        kindName: "colour",
+        value: { ...emptyAspectValue(), quality: 551599, qualityName: "blue" },
+      },
+      {
+        name: "Zephyr's phone-mass",
+        kind: 550020,
+        kindName: "mass",
+        value: {
+          ...emptyAspectValue(),
+          mode: "number",
+          number: "0.19",
+          unit: 570039,
+          unitName: "kg",
+        },
+      },
+    ],
+    involvements: [
+      {
+        occurrence: 1000000086,
+        occurrenceName: "Phone chat, catchup",
+        relation: 5644,
+        relationName: "involvement as participant",
+      },
+    ],
+    wholes: [1000000500],
+    wholeNames: ["Zephyr's desk set"],
   },
   "qualify-aspect": {
     kind: 550003,
@@ -779,6 +822,102 @@ describe("Individual Aspect payload (#1118)", () => {
         )
       ).toEqual({ status: "valid" });
     }
+  });
+});
+
+describe("Individual Physical Object payload (#1117)", () => {
+  const { initialValues, toPayload } =
+    FORM_PAYLOADS["individual-physical-object"];
+  const filled = {
+    ...initialValues(COLLECTION),
+    ...(FILLED["individual-physical-object"] as any),
+  };
+
+  it("starts with one empty kind and no rows", () => {
+    expect(toPayload(initialValues(COLLECTION))).toMatchObject({
+      kinds: [0],
+      description: "",
+      aspects: [],
+      involvements: [],
+      wholes: [],
+    });
+  });
+
+  it("sends the sample by UID: kinds, aspect rows, involvements and wholes", () => {
+    expect(toPayload(filled)).toEqual({
+      modelType: "individual-physical-object",
+      uid: 1,
+      name: "Zephyr's phone",
+      nature: "individual",
+      category: "physical-object",
+      kinds: [1000000001],
+      description: "Zephyr's everyday phone",
+      alt_names: { synonyms: ["Z-phone"], abbrevs: [], codes: [] },
+      aspects: [
+        {
+          name: "Zephyr's phone-colour",
+          kind: 550003,
+          value: { mode: "quality", quality: 551599, newQuality: null },
+        },
+        {
+          name: "Zephyr's phone-mass",
+          kind: 550020,
+          value: { mode: "number", number: "0.19", unit: 570039 },
+        },
+      ],
+      involvements: [{ occurrence: 1000000086, relation: 5644 }],
+      wholes: [1000000500],
+      meta: { collection: COLLECTION },
+    });
+  });
+
+  it("starts an involvement as participant, and an aspect row empty", () => {
+    expect(emptyInvolvementRow()).toMatchObject({
+      occurrence: 0,
+      relation: 5644,
+    });
+    expect(emptyAspectRow()).toMatchObject({
+      name: "",
+      kind: 0,
+      value: { mode: "quality" },
+    });
+  });
+
+  it("suggests an aspect's name from the object and its kind, until it is edited", () => {
+    const row = rekindedAspectRow(emptyAspectRow(), "Zephyr's phone", {
+      uid: 550020,
+      name: "mass",
+    });
+    expect(row.name).toBe("Zephyr's phone-mass");
+
+    const renamed = renamedAspectRows(
+      [row, { ...row, name: "the weight" }],
+      "Zephyr's phone",
+      "Zed's phone"
+    );
+    expect(renamed.map((r) => r.name)).toEqual([
+      "Zed's phone-mass",
+      "the weight",
+    ]);
+  });
+
+  it("drops a row's quality when its kind changes, keeping the mode", () => {
+    const colour = (FILLED["individual-physical-object"] as any).aspects[0];
+    const row = rekindedAspectRow(colour, "Zephyr's phone", {
+      uid: 550040,
+      name: "shade",
+    });
+    expect(row).toMatchObject({
+      name: "Zephyr's phone-shade",
+      kind: 550040,
+      value: { mode: "quality", quality: 0, qualityName: "" },
+    });
+    expect(
+      rekindedAspectRow(colour, "Zephyr's phone", {
+        uid: 550003,
+        name: "colour",
+      }).value
+    ).toBe(colour.value);
   });
 });
 
