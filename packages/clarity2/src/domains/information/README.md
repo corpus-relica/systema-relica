@@ -8,16 +8,18 @@ Kinds of information (970002 "information" and its subtypes): documents, data se
 information/
 ├── definition/
 │   ├── information.reader.ts             # InformationReader (#885)
-│   └── kind-of-information.writer.ts     # KindOfInformationWriter: Define Kind of Information
+│   ├── kind-of-information.writer.ts     # KindOfInformationWriter: Define Kind of Information
+│   ├── qualify-information.writer.ts     # QualifyInformationWriter: Qualify Information
+│   └── piece-of-information.writer.ts    # PieceOfInformationWriter: Information (#1121)
 ├── individual/
 │   └── information-individual.reader.ts  # versions, carriers, status (#885)
 ├── shared/
 │   ├── information.constants.ts          # the relations the readers and the writer use
-│   └── information.validator.ts          # checkKindOfInformation: the form's content checks
+│   └── information.validator.ts          # the three forms' content checks
 └── __tests__/                            # the kind's fact set and checks
 ```
 
-An individual piece of information is written by `InformationWriter` (`foundation/primitives/instancing/information`), not here; its form is #1121.
+A piece of information (a note, a report) is a kind of information, the Gellish way, written by `PieceOfInformationWriter` (#1121, below). No writer makes individual information; the individual reader reads the ~30 older pieces on dev that are individuals.
 
 ## Define Kind of Information (#1116)
 
@@ -41,3 +43,15 @@ Writes the Qualify Information form's `qualify-information` payload (#1123): new
 `InformationValidator.checkKindOfInformation` answers the preview's validation through `KindOfInformationWriter.checkModel`. A model without the payload tag is refused.
 
 The full expression table is `docs/dev/modelling-expressions.md`; the decisions are MDR-002's addendum 29–31.
+
+## PieceOfInformationWriter
+
+Writes the Information form's `piece-of-information` payload (#1121): one piece of information, e.g. the note "Kitchen leak note". Gellish treats it as a kind of information, not an individual (*Semantic Modeling in Formal English* §8.3; MDR-002 addendum 43), so it is written as a value of each of its kinds:
+
+| Fact | Relation |
+|---|---|
+| `info > 1726 > kind` | one per kind, the text split over the definition columns ("is a note Water comes through …"), through `qualificationFact` |
+| `subject > R > info` | what it is about: an individual subject, R in the 1273 cone (5046 "is described in" by default), read with R's first forward phrase (`domains/forward-phrase.ts`) |
+| `carrier > 4996 > info` | what it is presented on: an individual physical object, "is presenter of" |
+
+`checkModel` → `InformationValidator.checkPieceOfInformation`: a name the picked kinds don't have yet, at least one kind (information or under it, by ancestors, as Qualify Information takes them), each subject an individual with a relation under 1273, and each carrier an individual physical object. "is depicted in" (Relica's, ⊂ 5046, found by name) is refused until file management exists. A missing text is only a warning. The information methods (versions, carriers, `describes`) run on individuals, so they don't reach information made this way.

@@ -19,6 +19,8 @@ import {
   individualPhysicalObjectInitialValues,
   individualPhysicalObjectPayload,
 } from "./individualPhysicalObject";
+import type { InformationFormValues } from "./information";
+import { informationInitialValues, informationPayload } from "./information";
 import type { KindOfAspectFormValues } from "./kindOfAspect";
 import { kindOfAspectInitialValues, kindOfAspectPayload } from "./kindOfAspect";
 import type { KindOfInformationFormValues } from "./kindOfInformation";
@@ -72,6 +74,7 @@ export interface FormValuesByModelType {
   "kind-of-relation": KindOfRelationFormValues;
   "kind-of-role": KindOfRoleFormValues;
   "kind-of-state": KindOfStateFormValues;
+  "piece-of-information": InformationFormValues;
   "qualify-aspect": QualifyFormValues;
   "qualify-information": QualifyFormValues;
 }
@@ -187,6 +190,14 @@ export const FORM_PAYLOADS: { [K in ModellingModelType]: FormPayload<K> } = {
     notSent: {
       supertypeNames:
         "display only: Clarity2 names entities from the DB (#1103)",
+    },
+  },
+  "piece-of-information": {
+    initialValues: informationInitialValues,
+    toPayload: informationPayload,
+    notSent: {
+      kindNames: "display only: Clarity2 names entities from the DB (#1103)",
+      carrierNames: "display only: Clarity2 names entities from the DB (#1103)",
     },
   },
   "qualify-aspect": {

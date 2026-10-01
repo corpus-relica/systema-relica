@@ -1,7 +1,7 @@
 /**
  * Information Domain Validator
- * The Kind of Information (#1116) and Qualify Information (#1123) forms'
- * content checks
+ * The Kind of Information (#1116), Qualify Information (#1123) and
+ * Information (#1121) forms' content checks
  */
 
 import { Injectable } from "@nestjs/common";
@@ -10,9 +10,25 @@ import { ValidationResult } from "../../../types/fact-generation.types";
 import { article } from "../../kind-definition";
 import { definingAspectErrors } from "../../defining-aspect";
 import { QualifiedKind, newValueErrors, takesPick } from "../../qualification";
-import { INFORMATION_UID } from "./information.constants";
+import { individualProblem, repeats } from "../../individual";
+import {
+  INFORMATION_UID,
+  PIECE_OF_INFORMATION_RELATIONS,
+} from "./information.constants";
 
 type Metadata = { nature: string; category: string } | undefined;
+
+/** What the Information form's checks know about its picks (#1121). */
+export interface PickedForInformation {
+  metadata: Map<number, { nature: string; category: string }>;
+  names: Map<number, string>;
+  /** Each picked kind's and relation's ancestors. */
+  ancestors: Map<number, number[]>;
+  /** The names of each picked kind's values today. */
+  valuesOf: Map<number, string[]>;
+  /** "is depicted in", found by name, or null when not visible. */
+  depiction: number | null;
+}
 
 /** What the checks know about each picked entity, from Archivist. */
 export interface PickedEntities {
@@ -52,23 +68,27 @@ function subjectProblem(name: string, m: Metadata): string | null {
 }
 
 /**
- * Why a pick can't be given values on Qualify Information, or null when it
- * is information or a kind under it (`taken`), whatever category it reports:
- * a copy of a drawing is also a physical object, a vendor document also a
+ * Why a pick can't be given values on Qualify Information, or be the kind of
+ * a piece of information on the Information form (#1121), or null when it is
+ * information or a kind under it (`taken`), whatever category it reports: a
+ * copy of a drawing is also a physical object, a vendor document also a
  * role, and the library gives "character set" values (#1123). Aspects have
- * Qualify Aspect.
+ * Qualify Aspect (`qualifyAspectHint`).
  */
 function qualifiedInformationProblem(
   name: string,
   m: Metadata,
   taken: boolean,
+  qualifyAspectHint = true,
 ): string | null {
   if (taken) return null;
   if (m?.nature === "qualification") {
     return `${name} is a value, not a kind of information; pick the kind it is a value of.`;
   }
   if (m?.nature === "kind" && m.category === "aspect") {
-    return `${name} is a kind of aspect; its values are added with Qualify Aspect.`;
+    return qualifyAspectHint
+      ? `${name} is a kind of aspect; its values are added with Qualify Aspect.`
+      : `${name} is a kind of aspect, not of information.`;
   }
   if (m?.nature === "kind" && m.category && m.category !== "anything") {
     const category = m.category.replace("-", " ");
@@ -170,6 +190,136 @@ export class InformationValidator {
     );
 
     return { valid: errors.length === 0, errors, warnings: [] };
+  }
+
+  /**
+   * The Information form's content checks (#1121): a name the picked kinds
+   * don't have yet, at least one kind of information, each "about" row an
+   * individual with a relation under 1273 ("is depicted in" waits for file
+   * management), and each carrier an individual physical object. A missing
+   * text is only a warning. The shape was checked before.
+   */
+  checkPieceOfInformation(
+    payload: PayloadOf<"piece-of-information">,
+    picked: PickedForInformation,
+  ): ValidationResult {
+    const errors: string[] = [];
+    const warnings: string[] = [];
+    const R = PIECE_OF_INFORMATION_RELATIONS;
+    const nameOf = (uid: number) => picked.names.get(uid) ?? `UID ${uid}`;
+    const name = payload.name.trim();
+
+    if (!name) errors.push("Give the information a name.");
+
+    if (!payload.kinds.some(Boolean)) {
+      errors.push("Pick what kind of information it is.");
+    }
+    const taken: number[] = [];
+    payload.kinds.forEach((uid, i) => {
+      if (!uid) {
+        errors.push(
+          `Kind ${i + 1}: pick a kind of information, or remove the row.`,
+        );
+        return;
+      }
+      const isTaken = takesPick(
+        uid,
+        { root: INFORMATION_UID },
+        {
+          metadata: picked.metadata,
+          ancestors: picked.ancestors.get(uid) ?? [],
+        },
+      );
+      const problem = qualifiedInformationProblem(
+        nameOf(uid),
+        picked.metadata.get(uid),
+        isTaken,
+        false,
+      );
+      if (problem) errors.push(problem);
+      else taken.push(uid);
+    });
+    for (const uid of repeats(payload.kinds.filter(Boolean))) {
+      errors.push(`${nameOf(uid)} is picked twice as a kind.`);
+    }
+    if (name) {
+      for (const uid of [...new Set(taken)]) {
+        errors.push(
+          ...newValueErrors([{ name, definition: payload.text }], {
+            kindName: nameOf(uid),
+            noun: "kind",
+            existing: picked.valuesOf.get(uid) ?? [],
+            label: () => "Name",
+          }),
+        );
+      }
+    }
+
+    if (!payload.text.trim()) {
+      warnings.push(
+        "There's no text: the information will have only its name.",
+      );
+    }
+
+    payload.about.forEach(({ subject, relation }, i) => {
+      const label = `About ${i + 1}`;
+      if (!subject) {
+        errors.push(`${label}: pick what it is about.`);
+      } else {
+        const problem = individualProblem(
+          nameOf(subject),
+          picked.metadata.get(subject),
+        );
+        if (problem) errors.push(`${label}: ${problem}`);
+      }
+      if (!relation) {
+        errors.push(
+          `${label}: pick how it is about it (e.g. is described in).`,
+        );
+      } else if (relation === picked.depiction) {
+        errors.push(
+          `${label}: "${nameOf(relation)}" waits for file management; pick another relation for now.`,
+        );
+      } else if (
+        relation !== R.ABOUT.uid &&
+        !(picked.ancestors.get(relation) ?? []).includes(R.ABOUT.uid)
+      ) {
+        errors.push(
+          `${label}: ${nameOf(relation)} is not a way for information to be about something.`,
+        );
+      }
+    });
+    for (const pair of repeats(
+      payload.about
+        .filter((a) => a.subject && a.relation)
+        .map((a) => `${a.subject} ${a.relation}`),
+    )) {
+      const [subject, relation] = pair.split(" ").map(Number);
+      errors.push(
+        `${nameOf(subject)} is listed twice with ${nameOf(relation)}.`,
+      );
+    }
+
+    payload.carriers.forEach((uid, i) => {
+      const label = `Carrier ${i + 1}`;
+      if (!uid) {
+        errors.push(
+          `${label}: pick what it is presented on, or remove the row.`,
+        );
+        return;
+      }
+      const problem = individualProblem(
+        nameOf(uid),
+        picked.metadata.get(uid),
+        "physical-object",
+      );
+      if (problem) errors.push(`${label}: ${problem}`);
+    });
+    for (const uid of repeats(payload.carriers.filter(Boolean))) {
+      errors.push(`${nameOf(uid)} is picked twice as a carrier.`);
+    }
+
+    return { valid: errors.length === 0, errors, warnings };
   }
 
   /**

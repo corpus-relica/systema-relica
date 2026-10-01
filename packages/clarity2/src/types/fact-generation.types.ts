@@ -63,7 +63,6 @@ export interface ModelPreview {
 
 // Model Type Enums
 export enum ModelType {
-  INFORMATION = "information",
   TEMPORAL_ENTITY = "temporal-entity",
   KIND_OF_PHYSICAL_OBJECT = "kind-of-physical-object",
   KIND_OF_ASPECT = "kind-of-aspect",
@@ -80,6 +79,9 @@ export enum ModelType {
   // (#1123), detected by the tag.
   QUALIFY_ASPECT = "qualify-aspect",
   QUALIFY_INFORMATION = "qualify-information",
+  // A piece of information, a kind of information (#1121), detected by the
+  // tag.
+  PIECE_OF_INFORMATION = "piece-of-information",
   // Simple model types for Phase 3
   BINARY_FACT = "binary-fact",
   CLASSIFICATION = "classification",

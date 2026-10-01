@@ -9,7 +9,6 @@ import { BinaryFactWriter } from "../foundation/primitives/relational/binary-fac
 import { ClassificationWriter } from "../foundation/primitives/relational/classification/classification.writer";
 import { DateWriter } from "../foundation/primitives/instancing/date/date.writer";
 import { CollectionWriter } from "../foundation/primitives/instancing/collection/collection.writer";
-import { InformationWriter } from "../foundation/primitives/instancing/information/information.writer";
 import { AspectWriter } from "../domains/aspect/definition/aspect.writer";
 import { RoleWriter } from "../domains/role/definition/role.writer";
 import { PhysicalObjectWriter } from "../domains/physical-object/definition/physical-object.writer";
@@ -19,6 +18,7 @@ import { StateWriter } from "../domains/state/definition/state.writer";
 import { KindOfInformationWriter } from "../domains/information/definition/kind-of-information.writer";
 import { QualifyAspectWriter } from "../domains/aspect/definition/qualify-aspect.writer";
 import { QualifyInformationWriter } from "../domains/information/definition/qualify-information.writer";
+import { PieceOfInformationWriter } from "../domains/information/definition/piece-of-information.writer";
 
 import {
   ModelPreview,
@@ -49,8 +49,6 @@ export class FactOrchestrationService {
     @Optional()
     private readonly collectionWriter?: CollectionWriter,
     @Optional()
-    private readonly informationWriter?: InformationWriter,
-    @Optional()
     private readonly aspectWriter?: AspectWriter,
     @Optional() private readonly roleWriter?: RoleWriter,
     @Optional()
@@ -66,6 +64,8 @@ export class FactOrchestrationService {
     private readonly qualifyAspectWriter?: QualifyAspectWriter,
     @Optional()
     private readonly qualifyInformationWriter?: QualifyInformationWriter,
+    @Optional()
+    private readonly pieceOfInformationWriter?: PieceOfInformationWriter,
   ) {
     // Initialize generators array with available generators
     // Initialize generators array - temporal now handled via compatibility service
@@ -83,9 +83,6 @@ export class FactOrchestrationService {
     }
     if (this.collectionWriter) {
       this.generators.push(this.collectionWriter);
-    }
-    if (this.informationWriter) {
-      this.generators.push(this.informationWriter);
     }
     if (this.aspectWriter) {
       this.generators.push(this.aspectWriter);
@@ -115,6 +112,9 @@ export class FactOrchestrationService {
     }
     if (this.qualifyInformationWriter) {
       this.generators.push(this.qualifyInformationWriter);
+    }
+    if (this.pieceOfInformationWriter) {
+      this.generators.push(this.pieceOfInformationWriter);
     }
     this.generators.push(this.temporalCompatibilityService);
   }

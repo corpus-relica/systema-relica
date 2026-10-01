@@ -4,7 +4,6 @@ import { NameReader } from "../../orchestration/definition/readers/name.reader";
 import { UnresolvedEntityError } from "../../orchestration/definition/readers/entity-names";
 import { PhysicalObjectWriter } from "../physical-object/definition/physical-object.writer";
 import { AspectWriter } from "../aspect/definition/aspect.writer";
-import { InformationWriter } from "../../foundation/primitives/instancing/information/information.writer";
 
 // #1103: the writers look up referenced entities' names in the caller's
 // collections (from Portal's session), never in an empty scope or the model's.
@@ -114,33 +113,5 @@ describe("aspect writer", () => {
       CALLER,
     );
     expect(facts[0]).toMatchObject({ rh_object_name: "aspect" });
-  });
-});
-
-describe("information writer", () => {
-  it("uses the caller's collections, not the ones the model claims", async () => {
-    const writer = new InformationWriter(archivist as any);
-
-    const facts = await writer.generateFacts(
-      {
-        nature: "kind",
-        uid: 1,
-        name: "field notes",
-        supertypes: [970002],
-        definitions: ["notes taken in the field"],
-        meta: { collection: 1000006985 },
-        visibleCollections: [1, 2, 3],
-      },
-      options(CALLER),
-    );
-
-    expect(archivist.getDefinitiveFactsBatch).toHaveBeenCalledWith(
-      [970002, 1000006985],
-      CALLER,
-    );
-    expect(facts[0]).toMatchObject({
-      rh_object_name: "information",
-      collection_name: "benson's Facts",
-    });
   });
 });

@@ -35,6 +35,7 @@ import CreateTemporalEntity from "./CreateTemporalEntity";
 import CreateBinaryFact from "./CreateBinaryFact";
 import ClassifyIndividual from "./ClassifyIndividual";
 import QualifyInformation from "./QualifyInformation";
+import InformationForm from "./Information";
 import CreateDate from "./CreateDate";
 
 // Qualification management
@@ -275,6 +276,15 @@ export default function BasicSelect() {
         />
       );
       break;
+    case "information":
+      element = (
+        <InformationForm
+          handleOpen={handleOpen}
+          handleClose={handleClose}
+          collection={collection}
+        />
+      );
+      break;
     case "qualify-information":
       element = (
         <QualifyInformation
@@ -427,6 +437,7 @@ export default function BasicSelect() {
                     Classify Individual
                   </MenuItem>
                   <Divider />
+                  <MenuItem value={"information"}>Information</MenuItem>
                   <MenuItem value={"qualify-information"}>
                     Qualify Information
                   </MenuItem>

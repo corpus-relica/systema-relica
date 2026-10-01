@@ -41,10 +41,30 @@ export const KIND_OF_INFORMATION_ALT_NAME_RELATIONS = {
   codes: { uid: 1983, phrase: "is a code for" },
 } as const;
 
+// The Information form (#1121): a piece of information is a kind of
+// information, the Gellish way (Semantic Modeling in Formal English §8.3),
+// written `info > 1726 > kind` like Qualify Information's values, plus what
+// it is about and what it is presented on.
+export const PIECE_OF_INFORMATION_RELATIONS = {
+  // 1273 information about an individual thing, subject first: `subject >
+  // R > info`, R this or under it; the form picks R (5046 by default) and
+  // the fact reads with R's first forward phrase.
+  ABOUT: { uid: 1273, phrase: "is described by information" },
+  DESCRIBED_IN: { uid: 5046, phrase: "is described in" },
+  // 4996 presentation of information on physical object, carrier first.
+  PRESENTATION: { uid: 4996, phrase: "is presenter of" },
+} as const;
+
+// "is depicted in" (⊂ 5046) is Relica's own, so its UID differs per
+// environment and it is found by name. It waits for file management, so the
+// form refuses it for now.
+export const DEPICTION_RELATION_NAME = "is depicted in";
+
 // Model type identifiers
 export const INFORMATION_MODEL_TYPES = {
   KIND_OF_INFORMATION: "kind-of-information",
   QUALIFY_INFORMATION: "qualify-information",
+  PIECE_OF_INFORMATION: "piece-of-information",
 } as const;
 
 // Default values

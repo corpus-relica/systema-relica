@@ -86,6 +86,7 @@ export class TypeDetector {
         ModelType.COLLECTION,
         ModelType.QUALIFY_ASPECT,
         ModelType.QUALIFY_INFORMATION,
+        ModelType.PIECE_OF_INFORMATION,
       ];
       if (simpleTypes.includes(model.modelType as ModelType)) {
         this.logger.debug(`Detected simple model type: ${model.modelType}`);

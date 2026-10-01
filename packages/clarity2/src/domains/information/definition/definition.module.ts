@@ -3,6 +3,7 @@ import { CoreModule } from "../../../foundation/core/core.module";
 import { InformationReader } from "./information.reader";
 import { KindOfInformationWriter } from "./kind-of-information.writer";
 import { QualifyInformationWriter } from "./qualify-information.writer";
+import { PieceOfInformationWriter } from "./piece-of-information.writer";
 import { InformationValidator } from "../shared/information.validator";
 import { NameReader } from "../../../orchestration/definition/readers/name.reader";
 
@@ -12,6 +13,7 @@ import { NameReader } from "../../../orchestration/definition/readers/name.reade
     InformationReader,
     KindOfInformationWriter,
     QualifyInformationWriter,
+    PieceOfInformationWriter,
     InformationValidator,
     NameReader, // Provide NameReader directly to avoid circular dependency
   ],
@@ -19,6 +21,7 @@ import { NameReader } from "../../../orchestration/definition/readers/name.reade
     InformationReader,
     KindOfInformationWriter,
     QualifyInformationWriter,
+    PieceOfInformationWriter,
     InformationValidator,
   ],
 })

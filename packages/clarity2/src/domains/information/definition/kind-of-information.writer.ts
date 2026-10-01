@@ -63,8 +63,8 @@ export const pickedEntities = (payload: KindOfInformationPayload): number[] => [
  * - its synonyms, abbreviations and codes;
  * - what it is about by definition (5620), information first, the way the
  *   library stores it.
- * An individual piece of information is `InformationWriter`'s
- * (foundation/primitives/instancing/information), and #1121's.
+ * A piece of information is a kind of information too, written by the
+ * Information form's `PieceOfInformationWriter` (#1121).
  */
 @Injectable()
 export class KindOfInformationWriter implements FactGenerator {

@@ -14,6 +14,8 @@ import {
   periodPayload,
   timeMs,
 } from "../individualOccurrence";
+import { emptyAboutRow } from "../information";
+import { fullDefinition } from "../definitions";
 import {
   emptyAspectRow,
   emptyInvolvementRow,
@@ -112,6 +114,22 @@ const FILLED: { [K in ModellingModelType]: object } = {
     ],
     wholes: [1000000500],
     wholeNames: ["Zephyr's desk set"],
+  },
+  "piece-of-information": {
+    name: "Kitchen leak note",
+    kinds: [490217],
+    kindNames: ["note"],
+    text: "Water comes through over the kitchen when it rains.",
+    about: [
+      {
+        subject: 1000006815,
+        subjectName: "the roof",
+        relation: 5046,
+        relationName: "inclusion of information about an individual thing",
+      },
+    ],
+    carriers: [1000006748],
+    carrierNames: ["Police Report 26-4411 printout"],
   },
   "qualify-aspect": {
     kind: 550003,
@@ -1031,6 +1049,50 @@ describe("Individual Occurrence payload (#1119)", () => {
 
   it("starts an involvement as participant", () => {
     expect(emptyInvolvedRow()).toMatchObject({ entity: 0, relation: 5644 });
+  });
+});
+
+describe("Information payload (#1121)", () => {
+  const { initialValues, toPayload } = FORM_PAYLOADS["piece-of-information"];
+  const filled = {
+    ...initialValues(COLLECTION),
+    ...(FILLED["piece-of-information"] as any),
+  };
+
+  it("starts with one empty kind, no text and no rows", () => {
+    expect(toPayload(initialValues(COLLECTION))).toEqual({
+      modelType: "piece-of-information",
+      uid: 1,
+      name: "",
+      kinds: [0],
+      text: "",
+      about: [],
+      carriers: [],
+      meta: { collection: COLLECTION },
+    });
+  });
+
+  it("sends the sample by UID", () => {
+    expect(toPayload(filled)).toEqual({
+      modelType: "piece-of-information",
+      uid: 1,
+      name: "Kitchen leak note",
+      kinds: [490217],
+      text: "Water comes through over the kitchen when it rains.",
+      about: [{ subject: 1000006815, relation: 5046 }],
+      carriers: [1000006748],
+      meta: { collection: COLLECTION },
+    });
+  });
+
+  it("starts an about row as is described in", () => {
+    expect(emptyAboutRow()).toMatchObject({ subject: 0, relation: 5046 });
+  });
+
+  it("shows the text as it will be stored for the kind", () => {
+    expect(fullDefinition("note", filled.text)).toBe(
+      "is a note Water comes through over the kitchen when it rains."
+    );
   });
 });
 

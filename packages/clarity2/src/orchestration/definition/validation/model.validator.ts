@@ -69,7 +69,8 @@ export class ModelValidator {
           break;
         case ModelType.QUALIFY_ASPECT:
         case ModelType.QUALIFY_INFORMATION:
-          // Their writers' checkModel answers for them (#1122, #1123).
+        case ModelType.PIECE_OF_INFORMATION:
+          // Their writers' checkModel answers for them (#1122, #1123, #1121).
           break;
         default:
           warnings.push(

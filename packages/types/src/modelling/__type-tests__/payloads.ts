@@ -643,3 +643,40 @@ export const individualOccurrenceComponents: PayloadOf<"individual-occurrence"> 
     // @ts-expect-error parts, not components
     components: [1000001681],
   };
+
+const pieceOfInformation: PayloadOf<"piece-of-information"> = {
+  modelType: "piece-of-information",
+  uid: 1,
+  name: "Kitchen leak note",
+  kinds: [490217],
+  text: "Water comes through over the kitchen when it rains.",
+  about: [{ subject: 1000006815, relation: 5046 }],
+  carriers: [1000006748],
+  meta: { collection: { uid: 1000000000, name: "Marc's Facts" } },
+};
+
+// What it is about names its relation:
+export const pieceOfInformationAbout: PayloadOf<"piece-of-information"> = {
+  ...pieceOfInformation,
+  // @ts-expect-error an about row is {subject, relation}
+  about: [1000006815],
+};
+
+// A kind of information, never an individual: no classification fields,
+// no description (the text is its definition), no versions:
+export const pieceOfInformationNature: PayloadOf<"piece-of-information"> = {
+  ...pieceOfInformation,
+  // @ts-expect-error not an individual
+  nature: "individual",
+};
+export const pieceOfInformationDescription: PayloadOf<"piece-of-information"> =
+  {
+    ...pieceOfInformation,
+    // @ts-expect-error the text, not a description
+    description: "x",
+  };
+export const pieceOfInformationVersions: PayloadOf<"piece-of-information"> = {
+  ...pieceOfInformation,
+  // @ts-expect-error no versions on this form
+  versions: [],
+};

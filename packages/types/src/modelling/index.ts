@@ -16,6 +16,7 @@ import { KindOfPhysicalObjectPayloadSchema } from "./kind-of-physical-object";
 import { KindOfRelationPayloadSchema } from "./kind-of-relation";
 import { KindOfRolePayloadSchema } from "./kind-of-role";
 import { KindOfStatePayloadSchema } from "./kind-of-state";
+import { PieceOfInformationPayloadSchema } from "./piece-of-information";
 import { QualifyAspectPayloadSchema } from "./qualify-aspect";
 import { QualifyInformationPayloadSchema } from "./qualify-information";
 import type { z } from "zod";
@@ -31,6 +32,7 @@ export * from "./kind-of-physical-object";
 export * from "./kind-of-relation";
 export * from "./kind-of-role";
 export * from "./kind-of-state";
+export * from "./piece-of-information";
 export * from "./qualify-aspect";
 export * from "./qualify-information";
 
@@ -46,6 +48,7 @@ export const MODELLING_PAYLOAD_SCHEMAS = {
   "kind-of-relation": KindOfRelationPayloadSchema,
   "kind-of-role": KindOfRolePayloadSchema,
   "kind-of-state": KindOfStatePayloadSchema,
+  "piece-of-information": PieceOfInformationPayloadSchema,
   "qualify-aspect": QualifyAspectPayloadSchema,
   "qualify-information": QualifyInformationPayloadSchema,
 } as const;

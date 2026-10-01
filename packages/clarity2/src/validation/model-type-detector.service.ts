@@ -34,6 +34,7 @@ export class ModelTypeDetectorService {
         ModelType.COLLECTION,
         ModelType.QUALIFY_ASPECT,
         ModelType.QUALIFY_INFORMATION,
+        ModelType.PIECE_OF_INFORMATION,
       ];
       if (simpleTypes.includes(model.modelType as ModelType)) {
         this.logger.debug(`Detected simple model type: ${model.modelType}`);
@@ -46,9 +47,6 @@ export class ModelTypeDetectorService {
       if (model.type === "point-in-time" || model.type === "period-in-time") {
         this.logger.debug(`Detected temporal entity type: ${model.type}`);
         return ModelType.TEMPORAL_ENTITY;
-      } else if (model.type === "information") {
-        this.logger.debug(`Detected information entity`);
-        return ModelType.INFORMATION;
       }
     }
 
