@@ -12,7 +12,7 @@ import {
 import { ValidationResult } from "./aspect.types";
 import { ZodError } from "zod";
 import type { PayloadOf } from "@relica/types";
-import { newValueErrors } from "../../qualification";
+import { QualifiedKind, newValueErrors } from "../../qualification";
 
 /** What the checks know about each picked supertype, from Archivist. */
 export interface PickedSupertypes {
@@ -56,14 +56,6 @@ function qualifiedAspectProblem(
   return `${name} is not a kind of aspect.`;
 }
 
-/** What the Qualify Aspect checks know, from Archivist. */
-export interface QualifiedAspect {
-  metadata: Map<number, { nature: string; category: string }>;
-  names: Map<number, string>;
-  /** The names of the aspect's values today. */
-  existing: string[];
-}
-
 @Injectable()
 export class AspectValidator {
   /**
@@ -105,7 +97,7 @@ export class AspectValidator {
    */
   checkQualifyAspect(
     payload: PayloadOf<"qualify-aspect">,
-    picked: QualifiedAspect,
+    picked: QualifiedKind,
   ): ValidationResult {
     const errors: string[] = [];
     const aspectName = payload.aspect

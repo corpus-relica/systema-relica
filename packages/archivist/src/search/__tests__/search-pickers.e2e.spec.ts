@@ -50,13 +50,17 @@ describe('search pickers restricted to a kind — E2E (#1104)', () => {
       scope,
     );
 
-  const kindsOf = (kindUid: number, exclude?: number[]) =>
+  const kindsOf = (
+    kindUid: number,
+    exclude?: number[],
+    withoutValues?: boolean,
+  ) =>
     search.searchGeneral(
       token,
       0,
       1,
       50,
-      { type: 'constraint', uid: kindUid, exclude },
+      { type: 'constraint', uid: kindUid, exclude, withoutValues },
       false,
       [visible],
     );
@@ -107,6 +111,17 @@ describe('search pickers restricted to a kind — E2E (#1104)', () => {
     await kind('A', PHYSICAL_OBJECT_UID);
     await kind('B', uid.A);
     await kind('Z', PHYSICAL_OBJECT_UID);
+    await kind('Q', PHYSICAL_OBJECT_UID);
+    // A value of Q (`v > 1726 > Q`), in Q's cone like a subtype.
+    uid.v = (
+      await mintKind(factService, {
+        name: `${token} v`,
+        parentUid: uid.Q,
+        relTypeUid: 1726,
+        relTypeName: 'is a qualification of',
+        collectionUid: visible,
+      })
+    ).uid;
     await individual('x', uid.A);
     await individual('y', uid.B);
     await individual('z', uid.Z);
@@ -206,6 +221,18 @@ describe('search pickers restricted to a kind — E2E (#1104)', () => {
       expect(listed.has(uid.Z)).toBe(true);
       expect(listed.has(uid.A)).toBe(false);
       expect(listed.has(uid.B)).toBe(false);
+    });
+
+    it("lists a kind's values without the request", async () => {
+      const result = await kindsOf(uid.Q);
+
+      expect([...new Set(lhUids(result))]).toEqual(sorted('Q', 'v'));
+    });
+
+    it('leaves out the values on request (#1123)', async () => {
+      const result = await kindsOf(uid.Q, undefined, true);
+
+      expect([...new Set(lhUids(result))]).toEqual([uid.Q]);
     });
   });
 });

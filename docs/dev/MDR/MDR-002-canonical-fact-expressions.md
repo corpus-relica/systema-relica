@@ -138,6 +138,11 @@ The table's "Kind-level relations" section has the triples.
 33. **Qualify Aspect takes only kinds of aspect.** Kinds of information and roles are in the aspect cone, but the picker leaves them out and Clarity2 refuses them: values of an information kind are Qualify Information's (#1123), and a role has no values. A value picked by mistake is refused too.
 34. **A value's link to its kind can't be deleted while another fact mentions the value**, on either side or as a unit: "Zephyr's car-colour is qualified as teal" would otherwise point at a teal that is no longer a colour. The rule is Archivist's, at the delete, so it holds for every way of deleting the 1726 (the forms, unrelate, a method's `deprecate:`). The value's links to other kinds don't count, and a batch may delete the uses with the link. Why the operator chose blocking over a warning: a dangling value is silent, and only Archivist can count the uses the caller can't see; those give the usual opaque denial (#898).
 
+## Addendum: the values of an information kind (#1123, 2026-09-30)
+
+35. **A new value of an information kind is `value > 1726 > information kind`, written and checked like an aspect kind's (32)**: "API 9999 is a qualification of API standard", with "for the testing of widget pumps" and "is an API standard for the testing of widget pumps". Information itself takes values too ("confidential information"). Why: the library's 685 values of information kinds are named items of the kind, mostly standards. A note is a piece of information with its own text (#1121), not a value; the old form wrote notes this way, and the five on dev are listed on #1141.
+36. **Qualify Information takes information and every kind under it, whatever category the kind reports.** Clarity2 checks that the pick is information or under it (its ancestors), not its category. Why (operator, during #1123): 24 kinds under information also sit under physical object (14 copies of drawings, and "character set") or role (9 vendor documents), and report that category. The library gives "character set" 13 values (US-ASCII, ISO-8859-1 …), so a category rule would leave no form able to add a 14th. Kind of Information's supertype rule (31) is unchanged.
+
 ## Related
 
 - [modelling-expressions.md](../modelling-expressions.md): the reference table

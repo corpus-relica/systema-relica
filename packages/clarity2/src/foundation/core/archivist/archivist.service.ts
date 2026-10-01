@@ -219,7 +219,7 @@ export class ArchivistService {
   }
 
   /**
-   * The names of an aspect kind's values (its 1726 qualifications) in the
+   * The names of a kind's values (its 1726 qualifications) in the
    * caller's collections. Errors propagate (#1110).
    */
   async getQualificationNames(

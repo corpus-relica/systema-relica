@@ -40,6 +40,21 @@ describe("parseSearchFilterParam (#1104)", () => {
     ).toEqual({ type: "constraint", uid: 790229, exclude: [970002] });
   });
 
+  it("reads withoutValues, from a query or JSON (#1123)", () => {
+    expect(
+      parseSearchFilterParam({
+        type: "constraint",
+        uid: "970002",
+        withoutValues: "true",
+      }),
+    ).toEqual({ type: "constraint", uid: 970002, withoutValues: true });
+    expect(
+      parseSearchFilterParam(
+        '{"type":"constraint","uid":970002,"withoutValues":false}',
+      ),
+    ).toEqual({ type: "constraint", uid: 970002, withoutValues: false });
+  });
+
   it.each([
     ["an unknown type", { type: "subtypes", uid: "1" }],
     [
@@ -49,6 +64,10 @@ describe("parseSearchFilterParam (#1104)", () => {
     [
       "a JSON exclude that is not a list",
       '{"type":"constraint","uid":1,"exclude":2}',
+    ],
+    [
+      "a withoutValues that is not true or false",
+      { type: "constraint", uid: "1", withoutValues: "yes" },
     ],
     ["a non-numeric uid", { type: "constraint", uid: "abc" }],
     ["an empty uid", { type: "constraint", uid: "" }],

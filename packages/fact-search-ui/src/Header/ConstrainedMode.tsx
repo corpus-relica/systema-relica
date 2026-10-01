@@ -17,27 +17,36 @@ import Chip from "@mui/material/Chip";
 
 // Lists a kind and its subtypes, or in "individuals" mode the individuals
 // classified under the kind or any of its subtypes (#1104), leaving out the
-// excluded kinds and their subtypes (#1122).
+// excluded kinds and their subtypes (#1122), and the kind's values when asked
+// (#1123).
 const ConstrainedMode: React.FC = observer(() => {
   const rootStore = useStores();
-  const { pageSize, constraintUID, constraintExclude, constraintLabel, mode } =
-    rootStore;
+  const {
+    pageSize,
+    constraintUID,
+    constraintExclude,
+    constraintWithoutValues,
+    constraintLabel,
+    mode,
+  } = rootStore;
   const individuals = mode === "individuals";
   const [searchTerm, setSearchTerm] = useState(rootStore.initialQuery);
   const debouncedSearchTerm = useDebounce(searchTerm, 250);
   const [page, setPage] = useState(1);
 
   const exclude = constraintExclude?.length ? constraintExclude : undefined;
+  const withoutValues = !individuals && constraintWithoutValues;
   const constraintFilter = constraintUID
     ? {
         type: individuals ? "individuals-of" : "constraint",
         uid: constraintUID,
         ...(exclude ? { exclude } : {}),
+        ...(withoutValues ? { withoutValues: true } : {}),
       }
     : undefined;
 
   const { data: { facts, totalCount } = { facts: [], totalCount: 0 } } = useQuery({
-    queryKey: ["constrained-search", mode, debouncedSearchTerm, page, constraintUID, exclude],
+    queryKey: ["constrained-search", mode, debouncedSearchTerm, page, constraintUID, exclude, withoutValues],
     queryFn: () => {
       // Individuals can be browsed before typing; kinds wait for a term.
       if (searchTerm !== "" || individuals) {

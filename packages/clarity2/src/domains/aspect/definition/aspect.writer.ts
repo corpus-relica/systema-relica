@@ -28,8 +28,8 @@ type KindOfAspectPayload = PayloadOf<"kind-of-aspect">;
 /**
  * The Kind of Aspect form's payload (#1106). Clarity2 refuses a model with
  * this tag whose shape doesn't match it before any writer runs, so the tag
- * is enough here. Legacy `aspect` and Qualify Information's
- * `qualitative-aspect` models take the untyped path until they adopt one.
+ * is enough here. Legacy `aspect` models take the untyped path until they
+ * adopt one.
  */
 const isKindOfAspectPayload = (model: unknown): model is KindOfAspectPayload =>
   (model as { modelType?: unknown })?.modelType === "kind-of-aspect";
@@ -42,8 +42,9 @@ const isKindOfAspectPayload = (model: unknown): model is KindOfAspectPayload =>
  * A kind of aspect is written from the Kind of Aspect form's payload (#1111,
  * docs/dev/modelling-expressions.md): its specializations (1146), its
  * alternative names and the values the form adds (1726). Untyped models take
- * the legacy path: Individual Aspect (#1118) and Qualify Information, whose
- * `type: "qualitative"` model writes 1726 (#1123).
+ * the legacy path: Individual Aspect (#1118). New values of an existing kind
+ * are written by QualifyAspectWriter (#1122) and, for kinds of information,
+ * the information domain's QualifyInformationWriter (#1123).
  */
 @Injectable()
 export class AspectWriter implements FactGenerator {
@@ -157,7 +158,6 @@ export class AspectWriter implements FactGenerator {
             name: supertypeNames[i] || nameMap.get(uid) || `Entity ${uid}`,
           })),
           kindModel.definitions || [],
-          (model as any).type === "qualitative",
           collectionUid,
           collectionName,
         ),
@@ -332,14 +332,12 @@ export class AspectWriter implements FactGenerator {
   }
 
   /**
-   * One fact per supertype and definition: 1146 (is a specialization of),
-   * or 1726 (is a qualification of) for a qualitative aspect.
+   * One fact per supertype and definition: 1146 (is a specialization of).
    */
   private supertypeFacts(
     subject: { uid: number; name: string },
     supertypes: { uid: number; name: string }[],
     definitions: string[],
-    qualitative: boolean,
     collectionUid: number,
     collectionName: string,
   ): Fact[] {
@@ -349,12 +347,8 @@ export class AspectWriter implements FactGenerator {
         facts.push({
           lh_object_uid: subject.uid,
           lh_object_name: subject.name,
-          rel_type_uid: qualitative
-            ? 1726
-            : ASPECT_RELATION_UIDS.SPECIALIZATION_UID,
-          rel_type_name: qualitative
-            ? "is a qualification of"
-            : "is a specialization of",
+          rel_type_uid: ASPECT_RELATION_UIDS.SPECIALIZATION_UID,
+          rel_type_name: "is a specialization of",
           rh_object_uid: supertype.uid,
           rh_object_name: supertype.name,
           collection_uid: collectionUid,

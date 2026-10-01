@@ -8,6 +8,8 @@ export interface PickerOptions {
   picker?: PickerKind;
   /** Kinds left out, with their subtypes (#1122). */
   exclude?: number[];
+  /** Leave the kind's values (1726) out of a kinds picker (#1123). */
+  withoutValues?: boolean;
 }
 
 // fact-search-ui's props are inferred from its JS, so every key is sent,
@@ -16,6 +18,7 @@ export interface PickerSettings {
   mode: "search" | "constrained" | "individuals";
   constraintUID: number | undefined;
   constraintExclude: number[] | undefined;
+  constraintWithoutValues: boolean | undefined;
   constraintLabel: string | undefined;
   showModeToggle: boolean;
 }
@@ -32,7 +35,8 @@ export const INFORMATION_AND_ROLES = [970002, 160170];
 export function pickerSettings(
   filter: number,
   picker: PickerKind = "kinds",
-  exclude: number[] = []
+  exclude: number[] = [],
+  withoutValues = false
 ): PickerSettings {
   const constraintExclude = exclude.length ? exclude : undefined;
   const without = !constraintExclude
@@ -48,6 +52,7 @@ export function pickerSettings(
       mode: "individuals",
       constraintUID: uid,
       constraintExclude,
+      constraintWithoutValues: undefined,
       constraintLabel:
         uid === ANYTHING_UID && !constraintExclude
           ? "all individuals"
@@ -61,6 +66,7 @@ export function pickerSettings(
       mode: "search",
       constraintUID: undefined,
       constraintExclude: undefined,
+      constraintWithoutValues: undefined,
       constraintLabel: undefined,
       showModeToggle: true,
     };
@@ -69,7 +75,10 @@ export function pickerSettings(
     mode: "constrained",
     constraintUID: filter,
     constraintExclude,
-    constraintLabel: `UID ${filter} and its subtypes${without}`,
+    constraintWithoutValues: withoutValues || undefined,
+    constraintLabel: `UID ${filter} and its subtypes${without}${
+      withoutValues ? ", without values" : ""
+    }`,
     showModeToggle: false,
   };
 }

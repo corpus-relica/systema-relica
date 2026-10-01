@@ -10,8 +10,8 @@ import { ASPECT_MODEL_TYPES } from "../shared/aspect.constants";
 import { AspectValidator } from "../shared/aspect.validator";
 import { NameReader } from "../../../orchestration/definition/readers/name.reader";
 import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
-import { MAX_TEMP_UID, Named, Relation } from "../../kind-definition";
-import { qualificationFact } from "../../qualification";
+import { Named } from "../../kind-definition";
+import { lookUpQualifiedKind, newValueFacts } from "../../qualification";
 
 type QualifyAspectPayload = PayloadOf<"qualify-aspect">;
 
@@ -77,25 +77,13 @@ export class QualifyAspectWriter implements FactGenerator {
   ): Promise<ValidationResult> {
     if (!isQualifyAspectPayload(model)) return this.validateModel(model);
 
-    const scope = options.visibleCollections ?? [];
-    const picked = model.aspect ? [model.aspect] : [];
-    const names = await this.nameReader.resolveNames(
-      picked,
+    const picked = await lookUpQualifiedKind(
+      model.aspect,
+      { category: "aspect" },
       options.visibleCollections,
+      { nameReader: this.nameReader, archivistService: this.archivistService },
     );
-    const metadata = picked.length
-      ? await this.archivistService.getEntitiesMetadata(picked, scope)
-      : new Map<number, { nature: string; category: string }>();
-    const m = metadata.get(model.aspect);
-    const existing =
-      m?.nature === "kind" && m.category === "aspect"
-        ? await this.archivistService.getQualificationNames(model.aspect, scope)
-        : [];
-    return this.validator.checkQualifyAspect(model, {
-      metadata,
-      names,
-      existing,
-    });
+    return this.validator.checkQualifyAspect(model, picked);
   }
 
   async generateFacts(
@@ -103,15 +91,6 @@ export class QualifyAspectWriter implements FactGenerator {
     options?: FactGenerationOptions,
   ): Promise<Fact[]> {
     if (!isQualifyAspectPayload(model)) throw new Error(UNTAGGED);
-
-    const { collection } = model.meta;
-    // Rows left empty are skipped; the form's checks report them.
-    const values = model.values.filter((v) => v.name.trim());
-    if (model.uid + values.length - 1 > MAX_TEMP_UID) {
-      throw new Error(
-        `At most ${MAX_TEMP_UID - model.uid + 1} new values in one submit`,
-      );
-    }
 
     const nameMap =
       options?.resolveNames !== false && model.aspect
@@ -124,32 +103,7 @@ export class QualifyAspectWriter implements FactGenerator {
       uid: model.aspect,
       name: nameMap.get(model.aspect) || `Entity ${model.aspect}`,
     };
-    const fact = (
-      lh: Named,
-      rel: Relation,
-      rh: Named,
-      extra: Partial<Fact> = {},
-    ): Fact => ({
-      lh_object_uid: lh.uid,
-      lh_object_name: lh.name,
-      rel_type_uid: rel.uid,
-      rel_type_name: rel.phrase,
-      rh_object_uid: rh.uid,
-      rh_object_name: rh.name,
-      partial_definition: "",
-      collection_uid: collection.uid,
-      collection_name: collection.name,
-      ...extra,
-    });
-
-    const facts = values.map((v, i) =>
-      qualificationFact(
-        fact,
-        { uid: model.uid + i, name: v.name.trim() },
-        aspect,
-        v.definition,
-      ),
-    );
+    const facts = newValueFacts(model, aspect);
     this.logger.debug(
       `Generated ${facts.length} new values of aspect ${aspect.name}`,
     );

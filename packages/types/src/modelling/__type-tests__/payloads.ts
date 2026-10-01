@@ -439,3 +439,25 @@ export const qualifyValueUid: PayloadOf<"qualify-aspect"> = {
   // @ts-expect-error a new value has no UID of its own
   values: [{ name: "teal", definition: "", uid: 2 }],
 };
+
+const qualifyInformation: PayloadOf<"qualify-information"> = {
+  modelType: "qualify-information",
+  uid: 1,
+  information: 970035,
+  values: [{ name: "API 9999", definition: "for the testing of widget pumps" }],
+  meta: { collection: { uid: 1000000000, name: "Marc's Facts" } },
+};
+
+// The kind is a UID; its name isn't sent:
+export const qualifyInformationName: PayloadOf<"qualify-information"> = {
+  ...qualifyInformation,
+  // @ts-expect-error `information` holds a UID
+  information: "API standard",
+};
+
+// The kind is `information`, not Qualify Aspect's `aspect`:
+export const qualifyInformationAspect: PayloadOf<"qualify-information"> = {
+  ...qualifyInformation,
+  // @ts-expect-error no `aspect` on Qualify Information
+  aspect: 970035,
+};

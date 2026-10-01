@@ -44,6 +44,7 @@ export const KIND_OF_INFORMATION_ALT_NAME_RELATIONS = {
 // Model type identifiers
 export const INFORMATION_MODEL_TYPES = {
   KIND_OF_INFORMATION: "kind-of-information",
+  QUALIFY_INFORMATION: "qualify-information",
 } as const;
 
 // Default values

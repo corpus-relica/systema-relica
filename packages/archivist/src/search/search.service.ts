@@ -18,7 +18,7 @@ export function parseSearchFilter(filter: unknown): SearchFilter {
   const parsed = SearchFilterSchema.safeParse(filter);
   if (!parsed.success) {
     throw new Error(
-      'Invalid search filter: expected { type: "constraint" | "individuals-of", uid: positive integer, exclude?: positive integers }',
+      'Invalid search filter: expected { type: "constraint" | "individuals-of", uid: positive integer, exclude?: positive integers, withoutValues?: boolean }',
     );
   }
   return parsed.data;
@@ -38,7 +38,8 @@ export class SearchService {
    * kind (#1104): `constraint` lists the kind itself and its subtypes;
    * `individuals-of` lists the individuals classified under the kind or any
    * of its subtypes. Its `exclude` leaves out other kinds with their
-   * subtypes (#1122).
+   * subtypes (#1122), and `withoutValues` leaves out a `constraint` list's
+   * values, the entries that come from a 1726 fact (#1123).
    */
   async searchGeneral(
     searchTerm: string,
@@ -50,8 +51,9 @@ export class SearchService {
     visibleCollections?: number[],
   ) {
     let cone: number[] = [];
+    let relTypes = [1146, 1726, 1981, 1225]; // All entity types
     if (filter != null) {
-      const { type, uid, exclude } = parseSearchFilter(filter);
+      const { type, uid, exclude, withoutValues } = parseSearchFilter(filter);
       if (type === 'individuals-of') {
         return this.searchIndividualsOfKind(
           searchTerm,
@@ -67,13 +69,14 @@ export class SearchService {
       // constraint, and a cone left empty by `exclude` lists nothing.
       cone = await this.kindCone(uid, exclude);
       if (!cone.length) return { facts: [], totalCount: 0 };
+      if (withoutValues) relTypes = relTypes.filter((rel) => rel !== 1726);
     }
 
     return this.executeSearch(
       textSearchQuery,
       countTextSearchQuery,
       searchTerm,
-      [1146, 1726, 1981, 1225], // All entity types
+      relTypes,
       cone,
       collectionUID,
       page,

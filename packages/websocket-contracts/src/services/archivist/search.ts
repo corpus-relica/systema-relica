@@ -13,11 +13,16 @@ import { BaseRequestSchema, BaseResponseSchema } from '../../base';
  *
  * `exclude` leaves out other kinds with their subtypes (#1122): aspects
  * without information and roles are `{ uid: 790229, exclude: [970002, 160170] }`.
+ *
+ * `withoutValues` leaves out a `constraint` list's values, the entries that
+ * come from a 1726 "is a qualification of" fact (#1123): Qualify Aspect and
+ * Qualify Information pick a kind, never a value.
  */
 export const SearchFilterSchema = z.object({
   type: z.enum(['constraint', 'individuals-of']),
   uid: z.number().int().positive(),
   exclude: z.array(z.number().int().positive()).optional(),
+  withoutValues: z.boolean().optional(),
 });
 
 export type SearchFilter = z.infer<typeof SearchFilterSchema>;

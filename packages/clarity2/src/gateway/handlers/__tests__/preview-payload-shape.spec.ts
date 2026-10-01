@@ -101,7 +101,10 @@ describe("Clarity2 preview payload shape", () => {
   });
 
   it.each([
-    ["an unadopted modelType", { modelType: "qualitative-aspect", value: 1 }],
+    [
+      "a modelType no form has adopted",
+      { modelType: "no-such-form", value: 1 },
+    ],
     ["no modelType", { nature: "kind", category: "aspect", extra: true }],
   ])("leaves %s alone", async (_, model) => {
     const { handlers: h, orchestration } = handlers();

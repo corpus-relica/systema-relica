@@ -3,6 +3,7 @@ import {
   ValidationResult,
   ValidationOptions,
   ModelType,
+  MODEL_TYPES_NAMED_BY_ROWS,
   TemporalType,
 } from "../types/fact-generation.types";
 import { ModelTypeDetectorService } from "./model-type-detector.service";
@@ -66,7 +67,8 @@ export class ModelValidationService {
           this.validateKindOfOccurrence(model, errors, warnings);
           break;
         case ModelType.QUALIFY_ASPECT:
-          // Its writer's checkModel answers for it (#1122).
+        case ModelType.QUALIFY_INFORMATION:
+          // Their writers' checkModel answers for them (#1122, #1123).
           break;
         default:
           warnings.push(
@@ -78,10 +80,10 @@ export class ModelValidationService {
     }
 
     // Common validation rules. A model whose rows carry the names, like
-    // Qualify Aspect's values (#1122), names no entity of its own; its
-    // writer checks the rows.
+    // Qualify Aspect's and Qualify Information's values (#1122, #1123),
+    // names no entity of its own; its writer checks the rows.
     if (
-      model.modelType !== ModelType.QUALIFY_ASPECT &&
+      !MODEL_TYPES_NAMED_BY_ROWS.includes(model.modelType) &&
       !model.name &&
       !model.title &&
       !model.label

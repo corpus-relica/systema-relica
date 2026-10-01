@@ -3,7 +3,8 @@ import type { PayloadOf } from "@relica/types";
 
 import { NameReader } from "../../../orchestration/definition/readers/name.reader";
 import { QualifyAspectWriter } from "../definition/qualify-aspect.writer";
-import { AspectValidator, QualifiedAspect } from "../shared/aspect.validator";
+import { AspectValidator } from "../shared/aspect.validator";
+import type { QualifiedKind } from "../../qualification";
 
 // #1122: Clarity2 checks that Qualify Aspect adds named, new values to a
 // kind of aspect. Information kinds and roles have their own forms, and a
@@ -30,7 +31,7 @@ const ENTITIES: Record<number, [string, string, string]> = {
   670024: ["car", KIND, "physical-object"],
 };
 
-const picked = (existing: string[] = ["blue", "red"]): QualifiedAspect => ({
+const picked = (existing: string[] = ["blue", "red"]): QualifiedKind => ({
   names: new Map(
     Object.entries(ENTITIES).map(([uid, [name]]) => [Number(uid), name]),
   ),
@@ -40,6 +41,7 @@ const picked = (existing: string[] = ["blue", "red"]): QualifiedAspect => ({
       { nature, category },
     ]),
   ),
+  ancestors: [],
   existing,
 });
 

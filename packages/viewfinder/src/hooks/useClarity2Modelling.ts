@@ -343,32 +343,6 @@ const legacyFormToModel = (values: any, type: string) => {
         collection: values.collection,
       };
 
-    case "qualitative-aspect":
-      // Map to QualitativeAspect schema structure (a KIND, not individual)
-      // Creates a kind of qualitative aspect that qualifies a conceptual aspect
-      return {
-        modelType: "qualitative-aspect",
-        uid: values.uid || 1, // Temp UID for this KIND
-        name: values.name,
-        nature: "kind" as const, // This is a KIND, not an individual
-        category: "aspect" as const,
-        type: "qualitative",
-        supertypes: [values.aspectType?.lh_object_uid],
-        conceptual_aspect: values.aspectType?.lh_object_uid || null,
-        // conceptual_aspect_name: values.aspectType?.lh_object_name,
-        definitions: values.content ? [values.content] : [],
-        value: values.content, // The actual information content
-        defined_possessors: values.applicableTo?.lh_object_uid
-          ? [values.applicableTo.lh_object_uid]
-          : undefined,
-        // defined_possessors_names: values.applicableTo?.lh_object_name
-        //   ? [values.applicableTo.lh_object_name]
-        //   : undefined,
-        meta: {
-          collection: values.collection.uid,
-        },
-      };
-
     case "individual-physical-object":
       // Individual Physical Object mapping
       return {

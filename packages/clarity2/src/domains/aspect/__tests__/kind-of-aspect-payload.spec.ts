@@ -187,8 +187,10 @@ describe("aspect writer: Kind of Aspect payload (#1111)", () => {
   });
 });
 
-describe("aspect writer: untyped kinds (Qualify Information, #1123)", () => {
-  it("still writes a qualitative model's supertype as a qualification (1726)", async () => {
+describe("aspect writer: untyped kinds", () => {
+  it("writes a supertype as a specialization, even for an old qualitative model (#1123)", async () => {
+    // Qualify Information sent `type: "qualitative"` for a 1726 until it got
+    // its own payload and writer (#1123).
     const facts = await writer().generateFacts(
       {
         uid: 1,
@@ -206,9 +208,8 @@ describe("aspect writer: untyped kinds (Qualify Information, #1123)", () => {
     expect(facts).toEqual([
       expect.objectContaining({
         lh_object_uid: 1,
-        rel_type_uid: 1726,
+        rel_type_uid: 1146,
         rh_object_uid: 790229,
-        rh_object_name: "aspect",
         partial_definition: "a sensitivity level",
       }),
     ]);

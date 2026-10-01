@@ -76,14 +76,27 @@ export enum ModelType {
   INDIVIDUAL_ASPECT = "individual-aspect",
   INDIVIDUAL_OCCURRENCE = "individual-occurrence",
   INDIVIDUAL_ANYTHING = "individual-anything",
-  // New values of an existing aspect kind (#1122), detected by the tag.
+  // New values of an existing aspect kind (#1122) or information kind
+  // (#1123), detected by the tag.
   QUALIFY_ASPECT = "qualify-aspect",
+  QUALIFY_INFORMATION = "qualify-information",
   // Simple model types for Phase 3
   BINARY_FACT = "binary-fact",
   CLASSIFICATION = "classification",
   DATE = "date",
   COLLECTION = "collection",
 }
+
+/**
+ * The model types whose rows carry the names (Qualify Aspect's and Qualify
+ * Information's values, #1122, #1123): the model names no entity of its own,
+ * so the gateway's "must have a name" rule skips them, in both validators,
+ * and their writers check the rows.
+ */
+export const MODEL_TYPES_NAMED_BY_ROWS: readonly string[] = [
+  ModelType.QUALIFY_ASPECT,
+  ModelType.QUALIFY_INFORMATION,
+];
 
 export enum TemporalType {
   POINT = "point",

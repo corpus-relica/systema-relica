@@ -16,10 +16,21 @@ describe('SearchFilterSchema (#1104)', () => {
     ).toBe(true);
   });
 
+  it('accepts a constraint without values', () => {
+    expect(
+      SearchFilterSchema.safeParse({
+        type: 'constraint',
+        uid: 970002,
+        withoutValues: true,
+      }).success,
+    ).toBe(true);
+  });
+
   it.each([
     ['an unknown type', { type: 'subtypes', uid: 730044 }],
     ['a string in exclude', { type: 'constraint', uid: 790229, exclude: ['970002'] }],
     ['an exclude that is not a list', { type: 'constraint', uid: 790229, exclude: 970002 }],
+    ['a string withoutValues', { type: 'constraint', uid: 970002, withoutValues: 'true' }],
     ['a string uid', { type: 'constraint', uid: '730044' }],
     ['a zero uid', { type: 'constraint', uid: 0 }],
     ['a fractional uid', { type: 'individuals-of', uid: 1.5 }],

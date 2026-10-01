@@ -24,6 +24,8 @@ interface FactTableProps {
   constraintUID?: number;
   // Kinds left out of the constraint, with their subtypes (#1122).
   constraintExclude?: number[];
+  // Leave the kind's values (1726) out of a constrained list (#1123).
+  constraintWithoutValues?: boolean;
   constraintLabel?: string;
   height?: string | number;
   autoload?: boolean;
@@ -63,6 +65,7 @@ const FactTable: React.FC<FactTableProps> = ({
   // A default keeps the prop optional for consumers whose types are
   // inferred from the built JS.
   constraintExclude = [],
+  constraintWithoutValues = false,
   constraintLabel,
   height = "100%",
   autoload = false,
@@ -86,6 +89,7 @@ const FactTable: React.FC<FactTableProps> = ({
   rootStore.mode = mode;
   rootStore.constraintUID = constraintUID;
   rootStore.constraintExclude = constraintExclude;
+  rootStore.constraintWithoutValues = constraintWithoutValues;
   rootStore.constraintLabel = constraintLabel;
   rootStore.token = token;
   rootStore.executeQuery = executeQuery;

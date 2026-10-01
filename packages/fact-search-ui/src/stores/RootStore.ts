@@ -9,6 +9,7 @@ export class RootStore {
   mode: "search" | "query" | "constrained" | "individuals" = "search";
   constraintUID?: number;
   constraintExclude?: number[];
+  constraintWithoutValues?: boolean;
   constraintLabel?: string;
   pageSize: 10 | 20 | 50 | 100 = 50;
   token?: string;

@@ -60,8 +60,9 @@ export const RelationPhrasesSchema = z.strictObject({
 });
 
 /**
- * A value a form adds to an aspect kind (`value > 1726 > aspect kind`): its
- * name and its definition clause ("that …"), empty for none.
+ * A value a form adds to a kind (`value > 1726 > kind`): its name and its
+ * definition clause ("that …"), empty for none. Kinds of aspect (#1111,
+ * #1122) and of information (#1123) take values.
  */
 export const NewValueSchema = z.strictObject({
   name: z.string(),

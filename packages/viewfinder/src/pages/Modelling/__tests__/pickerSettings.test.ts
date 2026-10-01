@@ -41,6 +41,25 @@ describe("pickerSettings (#1104)", () => {
     });
   });
 
+  it("leaves out values on request and says so (#1123)", () => {
+    expect(pickerSettings(970002, "kinds", [], true)).toEqual({
+      mode: "constrained",
+      constraintUID: 970002,
+      constraintWithoutValues: true,
+      constraintLabel: "UID 970002 and its subtypes, without values",
+      showModeToggle: false,
+    });
+  });
+
+  it("asks for no values only from a kinds picker", () => {
+    expect(
+      pickerSettings(730044, "individuals", [], true).constraintWithoutValues
+    ).toBeUndefined();
+    expect(pickerSettings(0, "kinds", [], true).constraintWithoutValues).toBe(
+      undefined
+    );
+  });
+
   it("names a single excluded kind", () => {
     expect(pickerSettings(730044, "individuals", [40018]).constraintLabel).toBe(
       "individuals of UID 730044 and its subtypes, except UID 40018 and its subtypes"
@@ -57,6 +76,7 @@ describe("pickerSettings (#1104)", () => {
         "constraintExclude",
         "constraintLabel",
         "constraintUID",
+        "constraintWithoutValues",
         "mode",
         "showModeToggle",
       ]);

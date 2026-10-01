@@ -1,6 +1,7 @@
 /**
  * Information Domain Validator
- * The Kind of Information form's content checks (#1116)
+ * The Kind of Information (#1116) and Qualify Information (#1123) forms'
+ * content checks
  */
 
 import { Injectable } from "@nestjs/common";
@@ -8,6 +9,8 @@ import type { PayloadOf } from "@relica/types";
 import { ValidationResult } from "../../../types/fact-generation.types";
 import { article } from "../../kind-definition";
 import { definingAspectErrors } from "../../defining-aspect";
+import { QualifiedKind, newValueErrors, takesPick } from "../../qualification";
+import { INFORMATION_UID } from "./information.constants";
 
 type Metadata = { nature: string; category: string } | undefined;
 
@@ -46,6 +49,32 @@ function subjectProblem(name: string, m: Metadata): string | null {
     return `${name} is an individual; say what kind of thing the information is about.`;
   }
   return `${name} is not a kind, so the information can't be about it by definition.`;
+}
+
+/**
+ * Why a pick can't be given values on Qualify Information, or null when it
+ * is information or a kind under it (`taken`), whatever category it reports:
+ * a copy of a drawing is also a physical object, a vendor document also a
+ * role, and the library gives "character set" values (#1123). Aspects have
+ * Qualify Aspect.
+ */
+function qualifiedInformationProblem(
+  name: string,
+  m: Metadata,
+  taken: boolean,
+): string | null {
+  if (taken) return null;
+  if (m?.nature === "qualification") {
+    return `${name} is a value, not a kind of information; pick the kind it is a value of.`;
+  }
+  if (m?.nature === "kind" && m.category === "aspect") {
+    return `${name} is a kind of aspect; its values are added with Qualify Aspect.`;
+  }
+  if (m?.nature === "kind" && m.category && m.category !== "anything") {
+    const category = m.category.replace("-", " ");
+    return `${name} is a kind of ${category}, not of information.`;
+  }
+  return `${name} is not a kind of information.`;
 }
 
 @Injectable()
@@ -99,6 +128,44 @@ export class InformationValidator {
         is,
         nameOf,
         valuesOf: picked.valuesOf,
+      }),
+    );
+
+    return { valid: errors.length === 0, errors, warnings: [] };
+  }
+
+  /**
+   * The Qualify Information form's content checks (#1123): is the pick
+   * information or a kind under it (aspects have Qualify Aspect, and a value
+   * is not a kind), and does each new value have a name of its own that the
+   * kind doesn't have yet? The shape was checked before.
+   */
+  checkQualifyInformation(
+    payload: PayloadOf<"qualify-information">,
+    picked: QualifiedKind,
+  ): ValidationResult {
+    const errors: string[] = [];
+    const kindName = payload.information
+      ? picked.names.get(payload.information) ?? `UID ${payload.information}`
+      : "";
+
+    if (!payload.information) {
+      errors.push("Pick the kind of information whose values you're adding.");
+    } else {
+      const problem = qualifiedInformationProblem(
+        kindName,
+        picked.metadata.get(payload.information),
+        takesPick(payload.information, { root: INFORMATION_UID }, picked),
+      );
+      if (problem) errors.push(problem);
+    }
+
+    if (!payload.values.length) errors.push("Add a value.");
+    errors.push(
+      ...newValueErrors(payload.values, {
+        kindName,
+        noun: "kind",
+        existing: picked.existing,
       }),
     );
 

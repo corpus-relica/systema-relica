@@ -243,7 +243,9 @@ export const performSearch = async (
   searchTerm: string,
   page: number,
   pageSize: number,
-  filter: { type: string; uid: number; exclude?: number[] } | undefined,
+  filter:
+    | { type: string; uid: number; exclude?: number[]; withoutValues?: boolean }
+    | undefined,
 ) => {
   if (typeof cancelToken != typeof undefined) {
     cancelToken.cancel("Operation canceled due to new request.");

@@ -2,6 +2,7 @@
 import { checkModellingPayload } from "@relica/types";
 import type { ModellingModelType } from "@relica/types";
 import { FORM_PAYLOADS } from "..";
+import { valueDefinition } from "../qualify";
 import { mapFormToModel } from "../../../../hooks/useClarity2Modelling";
 import { modelKey } from "../../../../hooks/modellingPreview";
 
@@ -18,11 +19,19 @@ const COLLECTION = { uid: 1000000000, name: "Marc's Facts" };
 /** A filled-in form per adopted payload, beyond its initial values. */
 const FILLED: { [K in ModellingModelType]: object } = {
   "qualify-aspect": {
-    aspect: 550003,
-    aspectName: "colour",
+    kind: 550003,
+    kindName: "colour",
     values: [
       { name: "teal", definition: "between green and blue" },
       { name: "ochre", definition: "" },
+    ],
+  },
+  "qualify-information": {
+    kind: 970035,
+    kindName: "API standard",
+    values: [
+      { name: "API 9999", definition: "for the testing of widget pumps" },
+      { name: "API 9998", definition: "" },
     ],
   },
   "kind-of-aspect": {
@@ -577,6 +586,12 @@ describe("Qualify Aspect payload (#1122)", () => {
     expect(initial.values).toEqual([{ name: "", definition: "" }]);
   });
 
+  it("sends the picked kind as `aspect`", () => {
+    expect(
+      toPayload({ ...initialValues(COLLECTION), kind: 550003 })
+    ).not.toHaveProperty("information");
+  });
+
   it("sends the aspect's UID and each value with its definition, not the aspect's name", () => {
     const payload = toPayload({
       ...initialValues(COLLECTION),
@@ -592,6 +607,75 @@ describe("Qualify Aspect payload (#1122)", () => {
       ],
       meta: { collection: COLLECTION },
     });
+  });
+});
+
+describe("Qualify Information payload (#1123)", () => {
+  const { initialValues, toPayload } = FORM_PAYLOADS["qualify-information"];
+
+  it("starts with no kind and one empty value row", () => {
+    const initial = toPayload(initialValues(COLLECTION));
+    expect(initial.information).toBe(0);
+    expect(initial.values).toEqual([{ name: "", definition: "" }]);
+  });
+
+  it("sends the kind's UID as `information` and each value with its definition, not the kind's name", () => {
+    const payload = toPayload({
+      ...initialValues(COLLECTION),
+      ...(FILLED["qualify-information"] as any),
+    });
+    expect(payload).toEqual({
+      modelType: "qualify-information",
+      uid: 1,
+      information: 970035,
+      values: [
+        { name: "API 9999", definition: "for the testing of widget pumps" },
+        { name: "API 9998", definition: "" },
+      ],
+      meta: { collection: COLLECTION },
+    });
+  });
+
+  it("shares Qualify Aspect's form values", () => {
+    expect(initialValues(COLLECTION)).toEqual(
+      FORM_PAYLOADS["qualify-aspect"].initialValues(COLLECTION)
+    );
+  });
+});
+
+describe("a value's definition in the Qualify value list (#1123)", () => {
+  it("shows the clause", () => {
+    expect(
+      valueDefinition(
+        {
+          partial_definition: "for the testing of widget pumps",
+          full_definition: "is an API standard for the testing of widget pumps",
+        },
+        "API standard"
+      )
+    ).toBe("for the testing of widget pumps");
+  });
+
+  it("shows nothing for the library's bare sentence", () => {
+    expect(
+      valueDefinition(
+        {
+          partial_definition: "",
+          full_definition: "is a dimensional specification ",
+        },
+        "dimensional specification"
+      )
+    ).toBe("");
+    expect(valueDefinition({}, "API standard")).toBe("");
+  });
+
+  it("shows a full definition that says more", () => {
+    expect(
+      valueDefinition(
+        { partial_definition: null, full_definition: "is a note on safety" },
+        "information"
+      )
+    ).toBe("is a note on safety");
   });
 });
 
