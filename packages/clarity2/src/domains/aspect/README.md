@@ -31,6 +31,8 @@ Retrieves aspect models and their relationships from the knowledge graph.
 ### AspectWriter
 Creates and manages aspects and their relationships.
 
+Writes the Define Kind of Aspect form's `kind-of-aspect` payload (#1111) and the Individual Aspect form's `individual-aspect` payload (#1118). An aspect of an individual is an individual of its own, written by the shared `domains/individual-aspect.ts` as `addQualifiedAspect` / `addQuantitativeAspect` write it: `aspect > 1225 > aspect kind`, `owner > 1727 > aspect`, and `aspect > 5020 > quality` or `aspect > 5025 > number` with the unit on that fact. A new quality also becomes `new > 1726 > aspect kind`; a number is interned by its text among the values of 928234. `checkModel` refuses an owner that isn't an individual, a role, information kind or value as the kind, a quality that isn't a value of the kind (or a supertype), a new quality the kind already has, text that isn't a number, and a unit that isn't on a scale (1733).
+
 **Key Operations:**
 - `createAspect(model)` - Create new aspect with classification
 - `attachToEntity(aspectUid, entityUid)` - Attach aspect to entity

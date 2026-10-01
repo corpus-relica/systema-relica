@@ -13,6 +13,7 @@ import { ValidationResult } from "./aspect.types";
 import { ZodError } from "zod";
 import type { PayloadOf } from "@relica/types";
 import { QualifiedKind, newValueErrors } from "../../qualification";
+import { PickedAspect, aspectErrors } from "../../individual-aspect";
 
 /** What the checks know about each picked supertype, from Archivist. */
 export interface PickedSupertypes {
@@ -122,6 +123,23 @@ export class AspectValidator {
       }),
     );
 
+    return { valid: errors.length === 0, errors, warnings: [] };
+  }
+
+  /**
+   * The Individual Aspect form's content checks (#1118): does the aspect
+   * have a name, an owner that is an individual, a kind of aspect (not a
+   * role, information or a value), and a value that fits its mode: a quality
+   * of that kind (or a new one the kind doesn't have yet), or a number with
+   * a unit of measure? The shape was checked before.
+   */
+  checkIndividualAspect(
+    payload: PayloadOf<"individual-aspect">,
+    picked: PickedAspect,
+  ): ValidationResult {
+    const errors: string[] = [];
+    if (!payload.name.trim()) errors.push("Give the aspect a name.");
+    errors.push(...aspectErrors(payload, picked));
     return { valid: errors.length === 0, errors, warnings: [] };
   }
 

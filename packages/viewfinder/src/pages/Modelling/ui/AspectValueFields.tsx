@@ -1,0 +1,320 @@
+import { useEffect, useState } from "react";
+import {
+  Box,
+  Button,
+  TextField,
+  Autocomplete,
+  ToggleButton,
+  ToggleButtonGroup,
+  Typography,
+  createFilterOptions,
+} from "@mui/material";
+import { FactActions } from "@relica/websocket-contracts";
+import { portalWs } from "../../../socket";
+import SuggestDefinition from "./SuggestDefinition";
+import { PickField, picked } from "./FormParts";
+import { article } from "../payloads/definitions";
+import type { AspectValueFormValues } from "../payloads/individualAspect";
+
+/** The unit picker opens on "scale": every unit of measure is under it. */
+const SCALE = 1733;
+
+type HandleOpen = (key: string, setFieldValue: any, filter?: number) => void;
+
+type ValueOption = { uid: number; name: string; isNew?: boolean };
+
+/** A value picked or typed: existing (`value`) or new (`newValue`). */
+export interface ValueChoice {
+  value: number;
+  valueName: string;
+  newValue: { name: string; definition: string } | null;
+}
+
+const filterValues = createFilterOptions<ValueOption>();
+
+/**
+ * A value of an aspect kind: one of the kind's own values (its 1726
+ * qualifications in the caller's collections), listed as soon as the kind is
+ * picked, or a new one typed in, which the form adds to the kind (#1110,
+ * #1118).
+ */
+export const ValuePicker = ({
+  aspect,
+  aspectName,
+  value,
+  valueName,
+  newValue,
+  onChange,
+}: {
+  aspect: number;
+  aspectName: string;
+  value: number;
+  valueName: string;
+  newValue: ValueChoice["newValue"];
+  onChange: (choice: ValueChoice) => void;
+}) => {
+  const [options, setOptions] = useState<ValueOption[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setOptions([]);
+    setError(null);
+    if (!aspect) return;
+    let current = true;
+    setLoading(true);
+    portalWs
+      .sendRequest(FactActions.GET_QUALIFICATIONS, { uid: aspect })
+      .then((facts: any) => {
+        if (!current) return;
+        // Archivist answers the 1726 facts on either side; the kind's values
+        // are the ones that qualify it (#1122).
+        const values = new Map<number, string>();
+        for (const fact of Array.isArray(facts) ? facts : []) {
+          if (
+            Number(fact.rh_object_uid) === aspect &&
+            fact.lh_object_uid &&
+            !values.has(fact.lh_object_uid)
+          ) {
+            values.set(fact.lh_object_uid, fact.lh_object_name);
+          }
+        }
+        setOptions(
+          Array.from(values)
+            .map(([uid, name]) => ({ uid, name }))
+            .sort((a, b) => a.name.localeCompare(b.name))
+        );
+      })
+      .catch(() => current && setError("Couldn't load its values"))
+      .finally(() => current && setLoading(false));
+    return () => {
+      current = false;
+    };
+  }, [aspect]);
+
+  const selected: ValueOption | null = newValue
+    ? { uid: 0, name: newValue.name, isNew: true }
+    : value
+    ? { uid: value, name: valueName }
+    : null;
+
+  return (
+    <Autocomplete
+      size="small"
+      sx={{ flex: 1 }}
+      options={options}
+      value={selected}
+      loading={loading}
+      disabled={!aspect}
+      selectOnFocus
+      clearOnBlur
+      handleHomeEndKeys
+      getOptionLabel={(option) => option.name}
+      isOptionEqualToValue={(a, b) => a.uid === b.uid && a.name === b.name}
+      filterOptions={(all, params) => {
+        const shown = filterValues(all, params);
+        const typed = params.inputValue.trim();
+        const known = all.some(
+          (option) => option.name.toLowerCase() === typed.toLowerCase()
+        );
+        if (typed && !known) shown.push({ uid: 0, name: typed, isNew: true });
+        return shown;
+      }}
+      renderOption={(props, option) => (
+        <li {...props} key={`${option.uid}-${option.name}`}>
+          {option.isNew
+            ? `Add "${option.name}" as a new ${aspectName}`
+            : option.name}
+        </li>
+      )}
+      onChange={(_event, option) => {
+        if (!option) {
+          onChange({ value: 0, valueName: "", newValue: null });
+        } else if (option.isNew) {
+          onChange({
+            value: 0,
+            valueName: option.name,
+            newValue: { name: option.name, definition: "" },
+          });
+        } else {
+          onChange({
+            value: option.uid,
+            valueName: option.name,
+            newValue: null,
+          });
+        }
+      }}
+      noOptionsText={`${aspectName} has no values yet: type one to add it`}
+      renderInput={(params) => (
+        <TextField
+          {...params}
+          placeholder={
+            aspect
+              ? `Pick or type a ${aspectName} (e.g. red)`
+              : "Pick the aspect first"
+          }
+          error={!!error}
+          helperText={error ?? undefined}
+        />
+      )}
+    />
+  );
+};
+
+/** The optional definition of a value the form adds (#1110, #1118). */
+export const NewValueDefinition = ({
+  aspect,
+  aspectName,
+  newValue,
+  onChange,
+}: {
+  aspect: number;
+  aspectName: string;
+  newValue: NonNullable<ValueChoice["newValue"]>;
+  onChange: (definition: string) => void;
+}) => {
+  const [note, setNote] = useState<string | null>(null);
+  const clause = newValue.definition.trim();
+  return (
+    <TextField
+      size="small"
+      fullWidth
+      multiline
+      label={`Definition of the new ${aspectName} "${newValue.name}" (optional)`}
+      value={newValue.definition}
+      onChange={(e) => onChange(e.target.value)}
+      helperText={
+        note ||
+        (clause
+          ? `Full definition: is ${article(aspectName)} ${aspectName} ${clause}`
+          : 'e.g. "that is between blue and green"')
+      }
+      InputProps={{
+        endAdornment: (
+          <SuggestDefinition
+            supertypeUid={aspect}
+            kindName={newValue.name}
+            onSuggest={onChange}
+            onNote={setNote}
+          />
+        ),
+      }}
+      sx={{ mt: 1 }}
+    />
+  );
+};
+
+/**
+ * The value of an aspect of an individual (#1118): a named quality of its
+ * kind (picked, or new with an optional definition), a number with an
+ * optional unit of measure, or none yet. The kind can't tell which:
+ * temperature is "hot" or 21.5 °C.
+ */
+export const AspectValueFields = ({
+  kind,
+  kindName,
+  value,
+  onChange,
+  handleOpen,
+}: {
+  kind: number;
+  kindName: string;
+  value: AspectValueFormValues;
+  onChange: (value: AspectValueFormValues) => void;
+  handleOpen: HandleOpen;
+}) => {
+  const update = (patch: Partial<AspectValueFormValues>) =>
+    onChange({ ...value, ...patch });
+
+  return (
+    <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
+      <ToggleButtonGroup
+        size="small"
+        exclusive
+        value={value.mode}
+        onChange={(_event, mode) => mode && update({ mode })}
+        aria-label="Kind of value"
+      >
+        <ToggleButton value="quality">A quality</ToggleButton>
+        <ToggleButton value="number">A number</ToggleButton>
+        <ToggleButton value="none">No value yet</ToggleButton>
+      </ToggleButtonGroup>
+
+      {value.mode === "quality" && (
+        <>
+          <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+            <Typography variant="caption" color="text.secondary">
+              is qualified as
+            </Typography>
+            <ValuePicker
+              aspect={kind}
+              aspectName={kindName}
+              value={value.quality}
+              valueName={value.qualityName}
+              newValue={value.newQuality}
+              onChange={(choice) =>
+                update({
+                  quality: choice.value,
+                  qualityName: choice.valueName,
+                  newQuality: choice.newValue,
+                })
+              }
+            />
+          </Box>
+          {value.newQuality && (
+            <NewValueDefinition
+              aspect={kind}
+              aspectName={kindName}
+              newValue={value.newQuality}
+              onChange={(definition) =>
+                update({ newQuality: { ...value.newQuality!, definition } })
+              }
+            />
+          )}
+        </>
+      )}
+
+      {value.mode === "number" && (
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+          <TextField
+            size="small"
+            label="Number"
+            value={value.number}
+            onChange={(e) => update({ number: e.target.value })}
+            placeholder="e.g. 0.21"
+            helperText="Kept as typed"
+            sx={{ width: 160 }}
+          />
+          <Box sx={{ flex: 1 }}>
+            <Typography variant="caption" color="text.secondary">
+              Unit (optional)
+            </Typography>
+            <PickField
+              uid={value.unit}
+              name={value.unitName}
+              placeholder="Pick a unit (e.g. kg)"
+              onSearch={() =>
+                handleOpen(
+                  "unit",
+                  (_key: string, result: any) => {
+                    const unit = picked(result);
+                    if (unit) update({ unit: unit.uid, unitName: unit.name });
+                  },
+                  SCALE
+                )
+              }
+            />
+            {value.unit > 0 && (
+              <Button
+                size="small"
+                onClick={() => update({ unit: 0, unitName: "" })}
+              >
+                No unit
+              </Button>
+            )}
+          </Box>
+        </Box>
+      )}
+    </Box>
+  );
+};

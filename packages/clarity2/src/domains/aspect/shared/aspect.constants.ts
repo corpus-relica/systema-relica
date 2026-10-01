@@ -3,11 +3,11 @@
  * Contains all UIDs and magic numbers used in aspect operations
  */
 
-// Relation UIDs of the untyped path (Individual Aspect, #1118; Qualify
-// Information, #1123). The Kind of Aspect form's are KIND_OF_ASPECT_RELATIONS.
+// Relation UIDs of the untyped kind path. The Kind of Aspect form's are
+// KIND_OF_ASPECT_RELATIONS; an aspect of an individual's are in
+// domains/individual-aspect.ts (#1118).
 export const ASPECT_RELATION_UIDS = {
   SPECIALIZATION_UID: 1146, // "is a specialization of"
-  QUANTIFIED_AS_UID: 5737, // "is by definition quantified on scale as equal to"
 } as const;
 
 /**

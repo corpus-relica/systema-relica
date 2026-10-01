@@ -461,3 +461,56 @@ export const qualifyInformationAspect: PayloadOf<"qualify-information"> = {
   // @ts-expect-error no `aspect` on Qualify Information
   aspect: 970035,
 };
+
+const individualAspect: PayloadOf<"individual-aspect"> = {
+  modelType: "individual-aspect",
+  uid: 1,
+  name: "Marc's phone-mass",
+  nature: "individual",
+  category: "aspect",
+  kind: 550020,
+  possessor: 1000000099,
+  value: { mode: "number", number: "0.21", unit: 570039 },
+  meta: { collection: { uid: 1000000000, name: "Marc's Facts" } },
+};
+
+// A quality is an existing value or a new one, and the mode says which kind
+// of value it is:
+export const individualAspectQuality: PayloadOf<"individual-aspect"> = {
+  ...individualAspect,
+  value: {
+    mode: "quality",
+    quality: 0,
+    newQuality: { name: "teal", definition: "between green and blue" },
+  },
+};
+
+// A number is kept as typed, so "0" and "0.20" stay what they are:
+export const individualAspectNumber: PayloadOf<"individual-aspect"> = {
+  ...individualAspect,
+  value: {
+    mode: "number",
+    // @ts-expect-error the number is sent as typed text
+    number: 0.21,
+    unit: 570039,
+  },
+};
+
+// A number has no quality:
+export const individualAspectMixed: PayloadOf<"individual-aspect"> = {
+  ...individualAspect,
+  value: {
+    mode: "number",
+    number: "0.21",
+    unit: 570039,
+    // @ts-expect-error `quality` belongs to the quality mode
+    quality: 550004,
+  },
+};
+
+// One owner, not a list:
+export const individualAspectOwners: PayloadOf<"individual-aspect"> = {
+  ...individualAspect,
+  // @ts-expect-error one possessor
+  possessor: [1000000099],
+};

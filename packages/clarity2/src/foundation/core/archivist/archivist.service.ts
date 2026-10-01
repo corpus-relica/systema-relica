@@ -241,6 +241,49 @@ export class ArchivistService {
   }
 
   /**
+   * The kinds a value qualifies (`uid > 1726 > kind`) in the caller's
+   * collections (#1118). Errors propagate.
+   */
+  async getValueKinds(
+    uid: number,
+    visibleCollections: number[],
+  ): Promise<number[]> {
+    // A draft (#1163) is a kind, not a value.
+    if (draftAt(uid)) return [];
+    const facts = await this.archivistClient.getQualifications(
+      uid,
+      visibleCollections,
+    );
+    return (Array.isArray(facts) ? facts : [])
+      .filter((fact: any) => Number(fact.lh_object_uid) === uid)
+      .map((fact: any) => Number(fact.rh_object_uid));
+  }
+
+  /**
+   * The value of `kind` called exactly `name` (`value > 1726 > kind`) in
+   * the caller's collections, or null. Some values are stored more than
+   * once (#1141); the lowest UID is taken. Errors propagate (#1118).
+   */
+  async findValueByName(
+    kind: number,
+    name: string,
+    visibleCollections: number[],
+  ): Promise<number | null> {
+    if (draftAt(kind)) return null;
+    const facts = await this.archivistClient.getQualifications(
+      kind,
+      visibleCollections,
+    );
+    const uids = (Array.isArray(facts) ? facts : [])
+      .filter(
+        (fact: any) =>
+          Number(fact.rh_object_uid) === kind && fact.lh_object_name === name,
+      )
+      .map((fact: any) => Number(fact.lh_object_uid));
+    return uids.length ? Math.min(...uids) : null;
+  }
+
+  /**
    * The facts `uid > relTypeUid > *` in the caller's collections, with
    * exactly that relation (not its subtypes). Unlike getRelatedFacts, an
    * Archivist error propagates: a writer deciding whether to write a fact

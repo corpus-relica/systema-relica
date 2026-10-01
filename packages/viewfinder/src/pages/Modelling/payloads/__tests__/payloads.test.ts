@@ -3,6 +3,11 @@ import { checkModellingPayload } from "@relica/types";
 import type { ModellingModelType } from "@relica/types";
 import { FORM_PAYLOADS } from "..";
 import { valueDefinition } from "../qualify";
+import {
+  aspectValuePayload,
+  emptyAspectValue,
+  suggestedIndividualAspectName,
+} from "../individualAspect";
 import { mapFormToModel } from "../../../../hooks/useClarity2Modelling";
 import { modelKey } from "../../../../hooks/modellingPreview";
 
@@ -18,6 +23,20 @@ const COLLECTION = { uid: 1000000000, name: "Marc's Facts" };
 
 /** A filled-in form per adopted payload, beyond its initial values. */
 const FILLED: { [K in ModellingModelType]: object } = {
+  "individual-aspect": {
+    name: "Marc's phone-mass",
+    kind: 550020,
+    kindName: "mass",
+    possessor: 1000000099,
+    possessorName: "Marc's phone",
+    value: {
+      ...emptyAspectValue(),
+      mode: "number",
+      number: "0.21",
+      unit: 570039,
+      unitName: "kg",
+    },
+  },
   "qualify-aspect": {
     kind: 550003,
     kindName: "colour",
@@ -676,6 +695,90 @@ describe("a value's definition in the Qualify value list (#1123)", () => {
         "information"
       )
     ).toBe("is a note on safety");
+  });
+});
+
+describe("Individual Aspect payload (#1118)", () => {
+  const { initialValues, toPayload } = FORM_PAYLOADS["individual-aspect"];
+  const filled = {
+    ...initialValues(COLLECTION),
+    ...(FILLED["individual-aspect"] as any),
+  };
+
+  it("starts with no owner, no kind and an empty quality", () => {
+    expect(toPayload(initialValues(COLLECTION))).toMatchObject({
+      possessor: 0,
+      kind: 0,
+      value: { mode: "quality", quality: 0, newQuality: null },
+    });
+  });
+
+  it("sends the owner and the kind by UID, and the number as typed with its unit", () => {
+    expect(toPayload(filled)).toEqual({
+      modelType: "individual-aspect",
+      uid: 1,
+      name: "Marc's phone-mass",
+      nature: "individual",
+      category: "aspect",
+      kind: 550020,
+      possessor: 1000000099,
+      value: { mode: "number", number: "0.21", unit: 570039 },
+      meta: { collection: COLLECTION },
+    });
+  });
+
+  it("sends only the chosen kind of value, and keeps 0", () => {
+    const value = {
+      ...emptyAspectValue(),
+      quality: 550004,
+      qualityName: "blue",
+      number: "0",
+      unit: 570039,
+    };
+    expect(aspectValuePayload({ ...value, mode: "none" })).toEqual({
+      mode: "none",
+    });
+    expect(aspectValuePayload({ ...value, mode: "quality" })).toEqual({
+      mode: "quality",
+      quality: 550004,
+      newQuality: null,
+    });
+    expect(aspectValuePayload({ ...value, mode: "number" })).toEqual({
+      mode: "number",
+      number: "0",
+      unit: 570039,
+    });
+  });
+
+  it("sends a new quality with its definition instead of a picked one", () => {
+    expect(
+      aspectValuePayload({
+        ...emptyAspectValue(),
+        quality: 550004,
+        newQuality: { name: "teal", definition: "between green and blue" },
+      })
+    ).toEqual({
+      mode: "quality",
+      quality: 0,
+      newQuality: { name: "teal", definition: "between green and blue" },
+    });
+  });
+
+  it("suggests the methods' name, owner-kind, once both are picked", () => {
+    expect(suggestedIndividualAspectName(" Marc's phone ", "mass")).toBe(
+      "Marc's phone-mass"
+    );
+    expect(suggestedIndividualAspectName("Marc's phone", "")).toBe("");
+  });
+
+  it("passes Clarity2's shape check in every mode", () => {
+    for (const mode of ["none", "quality", "number"] as const) {
+      expect(
+        checkModellingPayload(
+          toPayload({ ...filled, value: { ...filled.value, mode } })
+        )
+      ).toEqual({ status: "valid" });
+    }
   });
 });
 

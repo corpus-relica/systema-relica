@@ -84,6 +84,29 @@ export const DefiningAspectSchema = z.strictObject({
 });
 
 /**
+ * The value of an individual aspect (#1118), one of three:
+ * - `none`: no value yet.
+ * - `quality`: a named quality (`aspect > 5020 > quality`), either an
+ *   existing value of the aspect kind (`quality`, 0 for none) or a new one
+ *   the form adds (`newQuality`, which also becomes `new > 1726 > kind`).
+ * - `number`: a number as typed (`aspect > 5025 > value`), with the unit of
+ *   measure on that fact (`unit`, 0 for none).
+ */
+export const AspectValueSchema = z.discriminatedUnion("mode", [
+  z.strictObject({ mode: z.literal("none") }),
+  z.strictObject({
+    mode: z.literal("quality"),
+    quality: z.number(),
+    newQuality: NewValueSchema.nullable(),
+  }),
+  z.strictObject({
+    mode: z.literal("number"),
+    number: z.string(),
+    unit: z.number(),
+  }),
+]);
+
+/**
  * A simultaneous cardinality: how many at the same time, as in the Gellish
  * cardinality columns ("min,max"). `max: "n"` is unbounded.
  */
@@ -100,4 +123,5 @@ export type OccurrenceAltNames = z.infer<typeof OccurrenceAltNamesSchema>;
 export type RelationPhrases = z.infer<typeof RelationPhrasesSchema>;
 export type NewValue = z.infer<typeof NewValueSchema>;
 export type DefiningAspect = z.infer<typeof DefiningAspectSchema>;
+export type AspectValue = z.infer<typeof AspectValueSchema>;
 export type Cardinality = z.infer<typeof CardinalitySchema>;

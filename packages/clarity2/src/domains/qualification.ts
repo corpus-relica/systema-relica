@@ -39,6 +39,7 @@ export const qualificationFact = (
  * The problems with the values a form adds to a kind, one message per
  * problem: a row with no name, a name already in the list, the kind's own
  * name, or a name the kind already has (`existing`, case-insensitive).
+ * Each message starts with the row's `label`, "Value 2" by default.
  */
 export function newValueErrors(
   values: NewValue[],
@@ -46,14 +47,20 @@ export function newValueErrors(
     kindName,
     noun = "aspect",
     existing = [],
-  }: { kindName: string; noun?: string; existing?: string[] },
+    label = (i: number) => `Value ${i + 1}`,
+  }: {
+    kindName: string;
+    noun?: string;
+    existing?: string[];
+    label?: (i: number) => string;
+  },
 ): string[] {
   const errors: string[] = [];
   const kindKey = kindName.trim().toLowerCase();
   const taken = new Set(existing.map((name) => name.trim().toLowerCase()));
   const seen = new Set<string>();
   values.forEach((value, i) => {
-    const which = `Value ${i + 1}`;
+    const which = label(i);
     const name = value.name.trim();
     const key = name.toLowerCase();
     if (!name) errors.push(`${which}: give it a name, or remove the row.`);

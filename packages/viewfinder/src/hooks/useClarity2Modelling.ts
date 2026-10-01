@@ -380,27 +380,6 @@ const legacyFormToModel = (values: any, type: string) => {
         },
       };
 
-    case "individual-aspect":
-      return {
-        modelType: type,
-        uid: values.uid,
-        name: values.name,
-        nature: "individual" as const,
-        category: "aspect" as const,
-        classifiers: values.classifiers || [],
-        classifierNames: values.classifierNames || [],
-        possessed_by: values.possessed_by || [],
-        possessed_by_names: values.possessed_by_names || [],
-        qualification_value: values.qualification_value || null,
-        alt_names: {
-          synonyms: values.synonyms || [],
-          abbrevs: values.abbreviations || [],
-          codes: values.codes || [],
-          inverses: values.inverses || [],
-        },
-        meta: { collection: values.collection },
-      };
-
     case "individual-occurrence":
       return {
         modelType: type,

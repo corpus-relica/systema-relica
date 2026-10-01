@@ -6,6 +6,7 @@
  * A form adopts the pattern by adding its schema to MODELLING_PAYLOAD_SCHEMAS
  * (see "Adding a form payload" in packages/clarity2/AODF.md).
  */
+import { IndividualAspectPayloadSchema } from "./individual-aspect";
 import { KindOfAspectPayloadSchema } from "./kind-of-aspect";
 import { KindOfInformationPayloadSchema } from "./kind-of-information";
 import { KindOfOccurrencePayloadSchema } from "./kind-of-occurrence";
@@ -18,6 +19,7 @@ import { QualifyInformationPayloadSchema } from "./qualify-information";
 import type { z } from "zod";
 
 export * from "./common";
+export * from "./individual-aspect";
 export * from "./kind-of-aspect";
 export * from "./kind-of-information";
 export * from "./kind-of-occurrence";
@@ -30,6 +32,7 @@ export * from "./qualify-information";
 
 /** Every adopted payload schema, keyed by its `modelType` tag. */
 export const MODELLING_PAYLOAD_SCHEMAS = {
+  "individual-aspect": IndividualAspectPayloadSchema,
   "kind-of-aspect": KindOfAspectPayloadSchema,
   "kind-of-information": KindOfInformationPayloadSchema,
   "kind-of-occurrence": KindOfOccurrencePayloadSchema,

@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Formik, Form, Field } from "formik";
+import { Formik, Form, FormikHelpers } from "formik";
 import {
   Box,
   Typography,
@@ -12,24 +12,37 @@ import {
   Stack,
 } from "@mui/material";
 import { AutoAwesome as AutoAwesomeIcon } from "@mui/icons-material";
-import { z } from "zod";
-import { IndividualAspectSchema } from "@relica/types";
 import { useClarity2Modelling } from "../../../hooks/useClarity2Modelling";
-import { useZodValidation } from "../../../hooks/useZodValidation";
-import {
-  EntitySelector,
-  AlternativeNamesSection,
-  MultiEntitySelector,
-} from "../shared/BaseFormComponents";
 import Table from "../ui/Table";
 import PreviewCheckNote from "../ui/PreviewCheckNote";
 import AutoPreview from "../ui/AutoPreview";
-import { PickerOptions } from "../pickerSettings";
+import { PickField, picked } from "../ui/FormParts";
+import { AspectValueFields } from "../ui/AspectValueFields";
+import { INFORMATION_AND_ROLES, PickerOptions } from "../pickerSettings";
+import type { IndividualAspectFormValues } from "../payloads/individualAspect";
+import {
+  emptyAspectValue,
+  individualAspectInitialValues,
+  suggestedIndividualAspectName,
+} from "../payloads/individualAspect";
 
 /**
- * Form for creating Individual Aspect instances
- * Represents specific property values (e.g., "red", "100 kg", "25°C")
+ * Individual Aspect (#1118): one aspect of one individual, with its value if
+ * known, e.g. "Marc's phone-mass", 0.21 kg, or "Marc's phone-colour", teal.
+ * The aspect is an individual of its own: classified under the aspect kind,
+ * possessed by the owner and valued, as `addQualifiedAspect` and
+ * `addQuantitativeAspect` write it (docs/dev/modelling-expressions.md,
+ * "Aspects of individuals").
+ *
+ * - The owner is any individual: a physical object, a state, an activity…
+ * - The kind picker lists aspects minus kinds of information and roles,
+ *   without values; Clarity2 refuses those as well.
+ * - The name is suggested as "<owner>-<kind>" until it is edited.
  */
+
+const ASPECT = 790229;
+
+type Values = IndividualAspectFormValues;
 
 interface IndividualAspectFormProps {
   handleOpen: (
@@ -37,7 +50,7 @@ interface IndividualAspectFormProps {
     setFieldValue: any,
     filter?: number,
     textFilter?: string,
-    options?: PickerOptions,
+    options?: PickerOptions
   ) => void;
   handleClose: (res: any) => void;
   collection: { uid: number; name: string };
@@ -45,29 +58,14 @@ interface IndividualAspectFormProps {
 
 const IndividualAspectForm: React.FC<IndividualAspectFormProps> = ({
   handleOpen,
-  handleClose,
   collection,
 }) => {
-  const validationSchema = IndividualAspectSchema.pick({
-    name: true,
-    nature: true,
-    category: true,
-  }).extend({
-    name: z.string().min(1, "Name/value is required"),
-    classifiers: z.array(z.number()).min(1, "At least one classifier (kind of aspect) is required"),
-  });
-
-  const { validate: validateForm, getFormikErrors } = useZodValidation({
-    schema: validationSchema,
-    mode: "onChange",
-    debounceMs: 300,
-  });
-
   const {
     previewFacts,
     canSubmit,
     rejections,
     factCheck,
+    validation,
     generatePreview,
     submitModel,
     isPreviewLoading,
@@ -77,284 +75,237 @@ const IndividualAspectForm: React.FC<IndividualAspectFormProps> = ({
     clearErrors,
   } = useClarity2Modelling("individual-aspect");
 
-  const initialValues = {
-    uid: 1,
-    name: "",
-    nature: "individual" as const,
-    category: "aspect" as const,
-    
-    // Classification (what kind of aspect is this?)
-    classifiers: [],
-    classifierNames: [],
-    
-    // What this aspect is possessed by
-    possessed_by: [],
-    possessed_by_names: [],
-    
-    // Qualification value (for quantitative aspects)
-    qualification_value: null,
-    qualification_unit: "",
-    
-    // Alternative names
-    synonyms: [],
-    abbreviations: [],
-    codes: [],
-    inverses: [],
-    
-    collection: collection,
-  };
+  const [created, setCreated] = useState<string | null>(null);
 
-  const [submissionStatus, setSubmissionStatus] = useState<"none" | "success" | "error">("none");
-
-  const handleSubmit = async (values: any) => {
+  const handleSubmit = async (
+    values: Values,
+    { resetForm }: FormikHelpers<Values>
+  ) => {
     try {
       clearErrors();
-      setSubmissionStatus("none");
+      setCreated(null);
       await submitModel(values);
-      setSubmissionStatus("success");
-      setTimeout(() => setSubmissionStatus("none"), 3000);
+      setCreated(`Created "${values.name.trim()}".`);
+      resetForm({ values: individualAspectInitialValues(values.collection) });
     } catch (error) {
-      setSubmissionStatus("error");
       console.error("Submission failed:", error);
     }
   };
 
-  const handlePreviewUpdate = async (values: any) => {
-    try {
-      await generatePreview(values);
-    } catch (error) {
-      console.error("Preview generation failed:", error);
-    }
-  };
-
   return (
-    <Box>
-      <Typography variant="h4" component="h1" gutterBottom sx={{ mb: 3 }}>
-        Create Individual Aspect
-      </Typography>
-      <Typography variant="body1" color="text.secondary" paragraph>
-        Create a specific aspect instance (property value) that can be possessed by physical objects.
-      </Typography>
+    <Box sx={{ maxWidth: "1600px", mx: "auto" }}>
+      <Box sx={{ mb: 3 }}>
+        <Typography variant="h4" component="h1" gutterBottom>
+          Individual Aspect
+        </Typography>
+        <Typography variant="body2" color="text.secondary">
+          One aspect of one individual, with its value if known: the mass of
+          Marc’s phone, 0.21 kg, or its colour, teal.
+        </Typography>
+      </Box>
 
-      <Grid container spacing={3}>
-        <Grid item xs={12} lg={8}>
-          <Formik
-            initialValues={initialValues}
-            onSubmit={handleSubmit}
-            validate={async (values) => {
-              await validateForm(values);
-              return getFormikErrors();
-            }}
-          >
-            {({ values, setFieldValue, errors, touched }) => (
-              <Form>
-                <AutoPreview generatePreview={generatePreview} />
-                <Stack spacing={3}>
-                  {/* Core Properties */}
-                  <Paper sx={{ p: 3 }}>
-                    <Typography variant="h6" gutterBottom>
-                      Core Properties
-                    </Typography>
-                    <Grid container spacing={2}>
-                      <Grid item xs={12} md={8}>
-                        <Field name="name">
-                          {({ field, meta }: any) => (
-                            <TextField
-                              {...field}
-                              label="Name/Value"
-                              fullWidth
-                              required
-                              error={meta.touched && !!meta.error}
-                              helperText={meta.touched && meta.error || "e.g., 'red', '100 kg', '25°C', 'serial number ABC123'"}
-                              onChange={(e) => {
-                                field.onChange(e);
-                                setTimeout(() => handlePreviewUpdate({
-                                  ...values,
-                                  name: e.target.value,
-                                }), 300);
-                              }}
-                            />
-                          )}
-                        </Field>
-                      </Grid>
-                      
-                      <Grid item xs={12} md={4}>
-                        <TextField
-                          label="Unit (if applicable)"
-                          value={values.qualification_unit}
-                          onChange={(e) => {
-                            setFieldValue("qualification_unit", e.target.value);
-                            handlePreviewUpdate({ ...values, qualification_unit: e.target.value });
-                          }}
-                          fullWidth
-                          helperText="e.g., 'kg', '°C', 'meters'"
-                        />
-                      </Grid>
-                      
-                      <Grid item xs={12}>
-                        <Typography variant="subtitle2" gutterBottom>
-                          Classification <span style={{ color: "red" }}>*</span>
-                        </Typography>
-                        <EntitySelector
-                          uid={values.classifiers[0]}
-                          name={values.classifierNames[0] || ""}
-                          label="Kind of Aspect"
-                          onSearch={() => handleOpen("classifier", (key: string, result: any) => {
-                            if (result && result.lh_object_uid && result.lh_object_name) {
-                              setFieldValue("classifiers", [result.lh_object_uid]);
-                              setFieldValue("classifierNames", [result.lh_object_name]);
-                              handlePreviewUpdate({
-                                ...values,
-                                classifiers: [result.lh_object_uid],
-                                classifierNames: [result.lh_object_name],
-                              });
-                            }
-                          }, 790229)}
-                          required
-                          helperText="What kind of aspect is this? (e.g., 'color', 'weight', 'temperature', 'serial number')"
-                        />
-                      </Grid>
-                      
-                      <Grid item xs={12}>
-                        <TextField
-                          label="Numeric Value (optional)"
-                          type="number"
-                          value={values.qualification_value || ""}
-                          onChange={(e) => {
-                            const newVal = e.target.value ? parseFloat(e.target.value) : null;
-                            setFieldValue("qualification_value", newVal);
-                            handlePreviewUpdate({ ...values, qualification_value: newVal });
-                          }}
-                          fullWidth
-                          helperText="For quantitative aspects, enter the numeric value"
-                        />
-                      </Grid>
-                    </Grid>
-                  </Paper>
+      <Formik<Values>
+        initialValues={individualAspectInitialValues(collection)}
+        onSubmit={handleSubmit}
+      >
+        {({ values, setFieldValue, setValues }) => {
+          /**
+           * A new owner or kind updates the suggested name, unless the name
+           * was edited; a new kind also drops the quality, which belonged to
+           * the old one.
+           */
+          const pick = (
+            patch: Partial<Pick<Values, "possessor" | "possessorName">> &
+              Partial<Pick<Values, "kind" | "kindName">>
+          ) => {
+            setCreated(null);
+            const next = { ...values, ...patch };
+            const before = suggestedIndividualAspectName(
+              values.possessorName,
+              values.kindName
+            );
+            const name =
+              !values.name.trim() || values.name === before
+                ? suggestedIndividualAspectName(
+                    next.possessorName,
+                    next.kindName
+                  )
+                : values.name;
+            const value =
+              "kind" in patch && patch.kind !== values.kind
+                ? { ...emptyAspectValue(), mode: values.value.mode }
+                : values.value;
+            setValues({ ...next, name, value });
+          };
 
-                  {/* Possessed By */}
-                  <Paper sx={{ p: 3 }}>
-                    <Typography variant="h6" gutterBottom>
-                      Possessed By
-                    </Typography>
-                    <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                      What entities possess this aspect? (Optional - can be specified later through relations)
-                    </Typography>
-                    <MultiEntitySelector
-                      items={values.possessed_by.map((uid: number, index: number) => ({
-                        uid,
-                        name: values.possessed_by_names[index] || "",
-                      }))}
-                      fieldName="possessed_by"
-                      label="Possessor"
-                      setFieldValue={setFieldValue}
-                      onSearch={(index) => handleOpen("possessor", (key: string, result: any) => {
-                        if (result && result.lh_object_uid && result.lh_object_name) {
-                          const newPossessors = [...values.possessed_by];
-                          const newNames = [...values.possessed_by_names];
-                          newPossessors[index] = result.lh_object_uid;
-                          newNames[index] = result.lh_object_name;
-                          setFieldValue("possessed_by", newPossessors);
-                          setFieldValue("possessed_by_names", newNames);
-                          handlePreviewUpdate({
-                            ...values,
-                            possessed_by: newPossessors,
-                            possessed_by_names: newNames,
-                          });
+          return (
+            <Form>
+              <AutoPreview generatePreview={generatePreview} />
+              <Grid container spacing={3}>
+                <Grid item xs={12} lg={6}>
+                  <Stack spacing={2}>
+                    <Paper sx={{ p: 2 }}>
+                      <Typography variant="h6" gutterBottom>
+                        Owner
+                      </Typography>
+                      <PickField
+                        uid={values.possessor}
+                        name={values.possessorName}
+                        placeholder="Pick the individual that has it (e.g. Marc's phone)"
+                        onSearch={() =>
+                          handleOpen(
+                            "possessor",
+                            (_key: string, result: any) => {
+                              const owner = picked(result);
+                              if (owner)
+                                pick({
+                                  possessor: owner.uid,
+                                  possessorName: owner.name,
+                                });
+                            },
+                            undefined,
+                            "",
+                            { picker: "individuals" }
+                          )
                         }
-                      }, 730044, "", { picker: "individuals" })}
-                      onAdd={() => {
-                        setFieldValue("possessed_by", [...values.possessed_by, null]);
-                        setFieldValue("possessed_by_names", [...values.possessed_by_names, ""]);
-                      }}
-                      onRemove={(index) => {
-                        const newPossessors = values.possessed_by.filter((_: any, i: number) => i !== index);
-                        const newNames = values.possessed_by_names.filter((_: any, i: number) => i !== index);
-                        setFieldValue("possessed_by", newPossessors);
-                        setFieldValue("possessed_by_names", newNames);
-                        handlePreviewUpdate({
-                          ...values,
-                          possessed_by: newPossessors,
-                          possessed_by_names: newNames,
-                        });
-                      }}
-                      itemLabel={(item, index) => item.name || `Possessor ${index + 1}`}
-                    />
-                  </Paper>
+                      />
+                    </Paper>
 
-                  {/* Alternative Names */}
-                  <AlternativeNamesSection
-                    values={values}
-                    setFieldValue={setFieldValue}
-                    onUpdate={(updatedValues) => handlePreviewUpdate(updatedValues)}
-                  />
+                    <Paper sx={{ p: 2 }}>
+                      <Typography variant="h6" gutterBottom>
+                        Kind of aspect
+                      </Typography>
+                      <PickField
+                        uid={values.kind}
+                        name={values.kindName}
+                        placeholder="Pick the kind of aspect (e.g. mass, colour)"
+                        onSearch={() =>
+                          handleOpen(
+                            "kind",
+                            (_key: string, result: any) => {
+                              const kind = picked(result);
+                              if (kind)
+                                pick({ kind: kind.uid, kindName: kind.name });
+                            },
+                            ASPECT,
+                            "",
+                            // A kind is picked, never a value (#1123).
+                            {
+                              exclude: INFORMATION_AND_ROLES,
+                              withoutValues: true,
+                            }
+                          )
+                        }
+                      />
+                    </Paper>
 
-                  {/* Submit Section */}
-                  <Paper sx={{ p: 3 }}>
+                    <Paper sx={{ p: 2 }}>
+                      <Typography variant="h6" gutterBottom>
+                        Value
+                      </Typography>
+                      <AspectValueFields
+                        kind={values.kind}
+                        kindName={values.kindName}
+                        value={values.value}
+                        onChange={(value) => {
+                          setCreated(null);
+                          setFieldValue("value", value);
+                        }}
+                        handleOpen={handleOpen}
+                      />
+                    </Paper>
+
+                    <Paper sx={{ p: 2 }}>
+                      <TextField
+                        size="small"
+                        fullWidth
+                        label="Name of the aspect"
+                        value={values.name}
+                        onChange={(e) => {
+                          setCreated(null);
+                          setFieldValue("name", e.target.value);
+                        }}
+                        placeholder="e.g. Marc's phone-mass"
+                        helperText="Suggested from the owner and the kind; you can change it"
+                      />
+                    </Paper>
+                  </Stack>
+                </Grid>
+
+                <Grid item xs={12} lg={6}>
+                  <Stack spacing={2} sx={{ position: "sticky", top: 20 }}>
+                    <Paper sx={{ p: 2 }}>
+                      <Typography variant="subtitle2" gutterBottom>
+                        Fact Preview
+                      </Typography>
+                      <Typography
+                        variant="caption"
+                        color="text.secondary"
+                        display="block"
+                        sx={{ mb: 1 }}
+                      >
+                        {isPreviewLoading
+                          ? "Generating preview..."
+                          : `${previewFacts.length} facts will be generated`}
+                      </Typography>
+                      {isPreviewLoading ? (
+                        <Box
+                          sx={{
+                            display: "flex",
+                            justifyContent: "center",
+                            p: 2,
+                          }}
+                        >
+                          <CircularProgress size={24} />
+                        </Box>
+                      ) : (
+                        <Box sx={{ maxHeight: "300px", overflow: "auto" }}>
+                          <Table
+                            rows={previewFacts}
+                            height={280}
+                            rejections={rejections}
+                          />
+                        </Box>
+                      )}
+                    </Paper>
+
                     <Button
                       type="submit"
                       variant="contained"
                       size="large"
-                      disabled={
-                        !canSubmit(values).ok ||
-                        !values.name ||
-                        values.classifiers.length === 0
+                      fullWidth
+                      disabled={!canSubmit(values).ok}
+                      startIcon={
+                        isSubmitting ? (
+                          <CircularProgress size={20} color="inherit" />
+                        ) : (
+                          <AutoAwesomeIcon />
+                        )
                       }
-                      startIcon={isSubmitting ? <CircularProgress size={20} /> : <AutoAwesomeIcon />}
-                      sx={{ mb: 2 }}
                     >
-                      {isSubmitting ? "Creating Individual Aspect..." : "Create Individual Aspect"}
+                      {isSubmitting ? "Creating..." : "Create aspect"}
                     </Button>
 
-                    {submissionStatus === "success" && (
-                      <Alert severity="success" sx={{ mb: 2 }}>
-                        Individual aspect created successfully!
-                      </Alert>
+                    {created && <Alert severity="success">{created}</Alert>}
+                    {submitError && (
+                      <Alert severity="error">{submitError}</Alert>
                     )}
-
-                    {(submissionStatus === "error" || submitError) && (
-                      <Alert severity="error" sx={{ mb: 2 }}>
-                        {submitError || "Failed to create individual. Please try again."}
-                      </Alert>
-                    )}
-
-                    <PreviewCheckNote factCheck={factCheck} />
+                    <PreviewCheckNote
+                      factCheck={factCheck}
+                      validation={validation}
+                    />
                     {previewError && (
-                      <Alert severity="warning" sx={{ mb: 2 }}>
+                      <Alert severity="warning">
                         Preview failed: {previewError}
                       </Alert>
                     )}
-                  </Paper>
-                </Stack>
-              </Form>
-            )}
-          </Formik>
-        </Grid>
-
-        <Grid item xs={12} lg={4}>
-          <Paper sx={{ p: 2, position: "sticky", top: 20 }}>
-            <Typography variant="h6" gutterBottom>
-              Fact Preview
-            </Typography>
-            <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 2 }}>
-              {isPreviewLoading ? "Generating preview..." : `${previewFacts.length} facts will be generated`}
-            </Typography>
-            {isPreviewLoading ? (
-              <Box sx={{ display: "flex", justifyContent: "center", p: 3 }}>
-                <CircularProgress />
-              </Box>
-            ) : (
-              <Box sx={{ maxHeight: "70vh", overflow: "auto" }}>
-                <Table
-                  rows={previewFacts}
-                  height={400}
-                  rejections={rejections}
-                />
-              </Box>
-            )}
-          </Paper>
-        </Grid>
-      </Grid>
+                  </Stack>
+                </Grid>
+              </Grid>
+            </Form>
+          );
+        }}
+      </Formik>
     </Box>
   );
 };
