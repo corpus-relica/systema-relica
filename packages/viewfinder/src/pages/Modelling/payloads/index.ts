@@ -4,6 +4,8 @@ import type {
   ModellingPayload,
   PayloadOf,
 } from "@relica/types";
+import type { DateFormValues } from "./date";
+import { dateInitialValues, datePayload } from "./date";
 import type { IndividualAspectFormValues } from "./individualAspect";
 import {
   individualAspectInitialValues,
@@ -74,6 +76,7 @@ import {
  * until it has an entry.
  */
 export interface FormValuesByModelType {
+  date: DateFormValues;
   "individual-aspect": IndividualAspectFormValues;
   "individual-occurrence": IndividualOccurrenceFormValues;
   "individual-physical-object": IndividualPhysicalObjectFormValues;
@@ -106,6 +109,11 @@ interface FormPayload<K extends ModellingModelType> {
 }
 
 export const FORM_PAYLOADS: { [K in ModellingModelType]: FormPayload<K> } = {
+  date: {
+    initialValues: dateInitialValues,
+    toPayload: datePayload,
+    notSent: {},
+  },
   "individual-aspect": {
     initialValues: individualAspectInitialValues,
     toPayload: individualAspectPayload,

@@ -103,12 +103,12 @@ Information can't have states: only a physical object can play role 5450. Inform
 |---|---|---|---|---|
 | Point in time (D1) | `point > 1225 > 550023` (point in time); `value > 1726 > 1000000023` (time in milliseconds); `point > 5025 > value`, with no uom | `findOrCreatePoint` (used by `openPeriod`, `closePeriod`, `setDeadline` and `reanchorPoint`) | Individual Occurrence (a new period), Create Temporal Entity | ✅ Individual Occurrence since #1119 and Create Temporal Entity since #1126: a point is reused when one with its name is visible to the caller, and a new point's value likewise (Clarity2 `domains/temporal.ts`; the time-in-ms kind is found by name under 4690). Create Temporal Entity makes a point on its own too, and refuses one that is already visible. ⚠️ `setOccurrencePoint` mints `"<entity> - point in time"` per call (#1139) |
 | Period in time | `period > 1225 > 2064` (period in time), named `"period·<begin ms>"`; `period > 1384 > begin point`; `period > 1281 > end point` | `openPeriod`, `closePeriod` | Individual Occurrence (a new period), Create Temporal Entity | ✅ Individual Occurrence since #1119: a start is required and the end is optional (6 of 77 dev periods have none); `rel_type_name` "begins at" and "terminates at". ✅ Create Temporal Entity since #1126: a standalone period, with the same rules |
-| Date (D3) | `YYYYMMDD > 1225 > 550571` (date), where the entity's UID is the date itself, e.g. 19780514 | none | Create Date | ✅ The name format is #1125's call |
+| Date (D3) | `YYYYMMDD > 1225 > 550571` (date), where the entity's UID is the date itself, e.g. 20261001, named `MM/DD/YYYY` ("10/01/2026"), both definition columns empty | none | Create Date | ✅ since #1125: years 1500–2999 (Archivist's date range); a date whose UID the caller can already see classified is refused, naming it, so no second classification is written (it wrote one per submit, and an "X is a date" sentence). ⚠️ The six older dates are named with two-digit years, and 19460909 "09/09/47" (#1141) |
 
 **Point in time (D1):**
 - The point is interned by the name `"<ms>·1000000023"`, and the value by the name `"<ms>"`.
 - Relations: 1384 start point of period in time (3917 starting period in time / 3918 start point in time); 1281 end point of period in time (3915 ending period in time / 3916 end point in time).
-- Dates and millisecond points are separate conventions; nothing converts between them.
+- **A date is a period, not a point:** 550571 date ⊂ 2064 period in time, "24 hours starting at midnight" (*Formal English* §7.5.3: dates are one-day periods whose UIDs are fixed by rule; a month is `YYYYMM00` and a year `YYYY0000`, as the library's month and year in time use). Dates and millisecond points are separate conventions: nothing links a date to the points (no 1384/1281), and nothing converts between them (#1125).
 
 ## Kind-level relations
 

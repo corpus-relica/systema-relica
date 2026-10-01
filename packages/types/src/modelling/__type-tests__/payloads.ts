@@ -748,3 +748,30 @@ export const individualStatePrevious: PayloadOf<"individual-state"> = {
   // @ts-expect-error no previous state
   previous: 1000006616,
 };
+
+const date: PayloadOf<"date"> = {
+  modelType: "date",
+  date: "2026-10-01",
+  meta: { collection: { uid: 1000000000, name: "Marc's Facts" } },
+};
+
+// The UID is the date itself (20261001):
+export const dateUid: PayloadOf<"date"> = {
+  ...date,
+  // @ts-expect-error no uid
+  uid: 20261001,
+};
+
+// No name: a date is named MM/DD/YYYY:
+export const dateName: PayloadOf<"date"> = {
+  ...date,
+  // @ts-expect-error named from the date
+  name: "10/01/2026",
+};
+
+// The old untyped field:
+export const dateValue: PayloadOf<"date"> = {
+  ...date,
+  // @ts-expect-error the field is `date`
+  dateValue: "2026-10-01",
+};

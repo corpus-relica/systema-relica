@@ -16,6 +16,7 @@ import {
 } from "../individualOccurrence";
 import { emptyAboutRow } from "../information";
 import { suggestedIndividualStateName } from "../individualState";
+import { dateLabel } from "../date";
 import { fullDefinition } from "../definitions";
 import { emptyInvolvementRow } from "../individualPhysicalObject";
 import {
@@ -38,6 +39,7 @@ const COLLECTION = { uid: 1000000000, name: "Marc's Facts" };
 
 /** A filled-in form per adopted payload, beyond its initial values. */
 const FILLED: { [K in ModellingModelType]: object } = {
+  date: { date: "2026-10-01" },
   "individual-aspect": {
     name: "Marc's phone-mass",
     kind: 550020,
@@ -1214,13 +1216,48 @@ describe("Individual State payload (#1120)", () => {
   });
 });
 
+describe("Create Date payload (#1125)", () => {
+  const { initialValues, toPayload } = FORM_PAYLOADS.date;
+
+  it("starts with no date", () => {
+    expect(toPayload(initialValues(COLLECTION))).toEqual({
+      modelType: "date",
+      date: "",
+      meta: { collection: COLLECTION },
+    });
+  });
+
+  it("sends the date as the date field gives it", () => {
+    expect(
+      toPayload({ ...initialValues(COLLECTION), date: " 2026-10-01 " }).date
+    ).toBe("2026-10-01");
+  });
+
+  it("labels the date as Clarity2 names it, with its UID", () => {
+    expect(dateLabel("2026-10-01")).toBe("10/01/2026 (UID 20261001)");
+    expect(dateLabel("")).toBeNull();
+    expect(dateLabel("2026-10")).toBeNull();
+  });
+});
+
 describe("forms without a shared payload", () => {
   it("keep their untyped mapping", () => {
     expect(
-      mapFormToModel({ date: "20260928", collection: COLLECTION }, "date")
+      mapFormToModel(
+        {
+          name: "Zephyr",
+          definition: "",
+          kind: { lh_object_uid: 730044, lh_object_name: "physical object" },
+          collection: COLLECTION,
+        },
+        "classification"
+      )
     ).toEqual({
-      modelType: "date",
-      dateValue: "20260928",
+      modelType: "classification",
+      name: "Zephyr",
+      definition: "",
+      kindUid: 730044,
+      kindName: "physical object",
       collection: COLLECTION,
     });
   });

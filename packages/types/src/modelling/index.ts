@@ -6,6 +6,7 @@
  * A form adopts the pattern by adding its schema to MODELLING_PAYLOAD_SCHEMAS
  * (see "Adding a form payload" in packages/clarity2/AODF.md).
  */
+import { DatePayloadSchema } from "./date";
 import { IndividualAspectPayloadSchema } from "./individual-aspect";
 import { IndividualOccurrencePayloadSchema } from "./individual-occurrence";
 import { IndividualPhysicalObjectPayloadSchema } from "./individual-physical-object";
@@ -24,6 +25,7 @@ import { TemporalEntityPayloadSchema } from "./temporal-entity";
 import type { z } from "zod";
 
 export * from "./common";
+export * from "./date";
 export * from "./individual-aspect";
 export * from "./individual-occurrence";
 export * from "./individual-physical-object";
@@ -42,6 +44,7 @@ export * from "./temporal-entity";
 
 /** Every adopted payload schema, keyed by its `modelType` tag. */
 export const MODELLING_PAYLOAD_SCHEMAS = {
+  date: DatePayloadSchema,
   "individual-aspect": IndividualAspectPayloadSchema,
   "individual-occurrence": IndividualOccurrencePayloadSchema,
   "individual-physical-object": IndividualPhysicalObjectPayloadSchema,

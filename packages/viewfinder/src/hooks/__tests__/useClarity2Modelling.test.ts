@@ -40,7 +40,10 @@ function deferredRequests() {
   return calls;
 }
 
-const values = (date: string) => ({ date, collection: { uid: 500 } });
+const values = (date: string) => ({
+  date,
+  collection: { uid: 500, name: "Test Facts" },
+});
 const factsFor = (date: string) => [
   { lh_object_uid: Number(date.replace(/-/g, "")), rel_type_uid: 1225 },
 ];
@@ -345,7 +348,7 @@ describe("useClarity2Modelling", () => {
     await debounce();
     expect(calls).toHaveLength(1);
     expect(calls[0].action).toBe(ClarityActions.PREVIEW_MODEL);
-    expect(calls[0].payload.model.dateValue).toBe("2026-09-28");
+    expect(calls[0].payload.model.date).toBe("2026-09-28");
   });
 
   it("drops a late answer to an older request", async () => {
@@ -507,7 +510,8 @@ describe("useClarity2Modelling", () => {
 
   it("ignores Clarity2's verdict for a form without one (its validators predate the payloads)", async () => {
     const calls = deferredRequests();
-    const { result } = renderHook(() => useClarity2Modelling("date"));
+    // Create Binary Fact has no shared payload yet (#1124).
+    const { result } = renderHook(() => useClarity2Modelling("binary-fact"));
 
     act(() => {
       result.current.generatePreview(values("2026-09-28"));

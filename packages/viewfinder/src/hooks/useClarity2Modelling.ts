@@ -336,13 +336,6 @@ const legacyFormToModel = (values: any, type: string) => {
         collection: values.collection,
       };
 
-    case "date":
-      return {
-        modelType: "date",
-        dateValue: values.date,
-        collection: values.collection,
-      };
-
     default:
       // Fallback for unknown types - pass through as-is
       return {
