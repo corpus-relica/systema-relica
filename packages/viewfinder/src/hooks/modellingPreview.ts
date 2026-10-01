@@ -114,6 +114,42 @@ export function submitGate(state: {
 export const PREVIEW_INDEX = "__previewIndex";
 
 /**
+ * Whether a preview fact's UID is a new entity's temporary UID, 1–99
+ * (Clarity2's `MAX_TEMP_UID`; Archivist treats the same range as
+ * temporary). Any other UID names an entity that already exists.
+ */
+export const isNewUid = (uid: unknown): boolean => {
+  const n = Number(uid);
+  return Number.isInteger(n) && n >= 1 && n <= 99;
+};
+
+/** A point a new period begins or ends at that already exists (#1126). */
+export interface ExistingPoint {
+  uid: number;
+  name: string;
+}
+
+/**
+ * The existing points a new period in the preview begins at (1384) and
+ * terminates at (1281): the methods and the forms reuse a visible point at
+ * the same time instead of making another. Null where the point is new.
+ */
+export function existingPeriodPoints(facts: any[]): {
+  start: ExistingPoint | null;
+  end: ExistingPoint | null;
+} {
+  const pointOf = (rel: number): ExistingPoint | null => {
+    const fact = facts.find(
+      (f) => Number(f.rel_type_uid) === rel && isNewUid(f.lh_object_uid)
+    );
+    return fact && !isNewUid(fact.rh_object_uid)
+      ? { uid: Number(fact.rh_object_uid), name: fact.rh_object_name }
+      : null;
+  };
+  return { start: pointOf(1384), end: pointOf(1281) };
+}
+
+/**
  * What to say about Archivist's check next to the preview: each rejected fact
  * with its reason, the validator's own failure, or that it couldn't run.
  * Nothing when it accepted.

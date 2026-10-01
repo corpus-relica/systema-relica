@@ -147,6 +147,11 @@ const FILLED: { [K in ModellingModelType]: object } = {
       { name: "API 9998", definition: "" },
     ],
   },
+  "temporal-entity": {
+    type: "period",
+    start: "2026-10-06T18:00",
+    end: "2026-10-09T02:00",
+  },
   "kind-of-aspect": {
     name: "ripeness",
     supertypes: [551008, 551004],
@@ -1093,6 +1098,49 @@ describe("Information payload (#1121)", () => {
     expect(fullDefinition("note", filled.text)).toBe(
       "is a note Water comes through over the kitchen when it rains."
     );
+  });
+});
+
+describe("Create Temporal Entity payload (#1126)", () => {
+  const { initialValues, toPayload } = FORM_PAYLOADS["temporal-entity"];
+  const filled = {
+    ...initialValues(COLLECTION),
+    ...(FILLED["temporal-entity"] as any),
+  };
+  // datetime-local values are in the person's time zone.
+  const START = new Date("2026-10-06T18:00").getTime();
+  const END = new Date("2026-10-09T02:00").getTime();
+
+  it("starts as a point with no time", () => {
+    expect(toPayload(initialValues(COLLECTION))).toEqual({
+      modelType: "temporal-entity",
+      uid: 1,
+      times: { type: "point", at: null },
+      meta: { collection: COLLECTION },
+    });
+  });
+
+  it("sends a period's times in milliseconds", () => {
+    expect(toPayload(filled).times).toEqual({
+      type: "period",
+      start: START,
+      end: END,
+    });
+  });
+
+  it("sends an open period's end as null", () => {
+    expect(toPayload({ ...filled, end: "" }).times).toEqual({
+      type: "period",
+      start: START,
+      end: null,
+    });
+  });
+
+  it("sends a point at its time, without the period's end", () => {
+    expect(toPayload({ ...filled, type: "point" }).times).toEqual({
+      type: "point",
+      at: START,
+    });
   });
 });
 

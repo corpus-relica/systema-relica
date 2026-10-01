@@ -4,7 +4,6 @@ import {
   ValidationOptions,
   ModelType,
   MODEL_TYPES_NAMED_BY_ROWS,
-  TemporalType,
 } from "../types/fact-generation.types";
 import { ModelTypeDetectorService } from "./model-type-detector.service";
 
@@ -43,14 +42,6 @@ export class ModelValidationService {
       const modelType = this.typeDetector.detectModelType(model);
 
       switch (modelType) {
-        case ModelType.TEMPORAL_ENTITY:
-          const temporalValidation = this.validateTemporalEntity(
-            model,
-            options,
-          );
-          errors.push(...temporalValidation.errors);
-          warnings.push(...temporalValidation.warnings);
-          break;
         case ModelType.KIND_OF_PHYSICAL_OBJECT:
           this.validateKindOfPhysicalObject(model, errors, warnings);
           break;
@@ -69,7 +60,9 @@ export class ModelValidationService {
         case ModelType.QUALIFY_ASPECT:
         case ModelType.QUALIFY_INFORMATION:
         case ModelType.PIECE_OF_INFORMATION:
-          // Their writers' checkModel answers for them (#1122, #1123, #1121).
+        case ModelType.TEMPORAL_ENTITY:
+          // Their writers' checkModel answers for them (#1122, #1123, #1121,
+          // #1126).
           break;
         default:
           warnings.push(
@@ -81,8 +74,9 @@ export class ModelValidationService {
     }
 
     // Common validation rules. A model whose rows carry the names, like
-    // Qualify Aspect's and Qualify Information's values (#1122, #1123),
-    // names no entity of its own; its writer checks the rows.
+    // Qualify Aspect's and Qualify Information's values (#1122, #1123), or
+    // that is named from its times (#1126), names no entity of its own; its
+    // writer checks the rest.
     if (
       !MODEL_TYPES_NAMED_BY_ROWS.includes(model.modelType) &&
       !model.name &&
@@ -97,124 +91,6 @@ export class ModelValidationService {
       errors,
       warnings,
     };
-  }
-
-  /**
-   * Validate temporal entity with soft/strict validation modes
-   * Extracted from ModellingService.validateIndividualTemporalEntity()
-   */
-  validateTemporalEntity(
-    model: any,
-    options: ValidationOptions,
-  ): ValidationResult {
-    const result: ValidationResult = {
-      valid: true,
-      errors: [],
-      warnings: [],
-      missingFields: [],
-      suggestions: [],
-    };
-
-    // Temporal type validation
-    const temporalType = this.typeDetector.detectTemporalType(model);
-    if (!temporalType) {
-      if (options.allowPartial) {
-        result.warnings.push("Temporal type not specified");
-        result.suggestions.push("Select point-in-time or period-in-time");
-        result.missingFields = [
-          ...(result.missingFields || []),
-          "temporalType",
-        ];
-      } else {
-        result.valid = false;
-        result.errors.push("Temporal type is required");
-      }
-    }
-
-    // Entity name validation
-    const entityName = model.name || model.entityName;
-    if (!entityName || !entityName.trim()) {
-      if (options.allowPartial) {
-        result.warnings.push("Entity name not specified");
-        result.suggestions.push("Provide a name for the temporal entity");
-        result.missingFields = [...(result.missingFields || []), "entityName"];
-      } else {
-        result.valid = false;
-        result.errors.push("Entity name is required");
-      }
-    }
-
-    // Point-in-time specific validation
-    if (temporalType === TemporalType.POINT) {
-      const hasTimestamp = model.timestamp || model.pointDateTime || model.date;
-      if (!hasTimestamp) {
-        if (options.allowPartial) {
-          result.warnings.push(
-            "Point-in-time entities should specify timestamp or date",
-          );
-          result.suggestions.push(
-            "Add timestamp for precise temporal reference",
-          );
-          result.missingFields = [...(result.missingFields || []), "timestamp"];
-        } else {
-          result.valid = false;
-          result.errors.push(
-            "Point-in-time entities require timestamp or date",
-          );
-        }
-      }
-    }
-
-    // Period-in-time specific validation
-    if (temporalType === TemporalType.PERIOD) {
-      const hasStartDate = model.startDate || model.startDateTime;
-      const hasEndDate = model.endDate || model.endDateTime;
-
-      if (!hasStartDate || !hasEndDate) {
-        if (options.allowPartial) {
-          result.warnings.push(
-            "Period-in-time entities should specify start and end dates",
-          );
-          result.suggestions.push(
-            "Add both start and end dates for the time period",
-          );
-          if (!hasStartDate)
-            result.missingFields = [
-              ...(result.missingFields || []),
-              "startDate",
-            ];
-          if (!hasEndDate)
-            result.missingFields = [...(result.missingFields || []), "endDate"];
-        } else {
-          result.valid = false;
-          if (!hasStartDate && !hasEndDate) {
-            result.errors.push(
-              "Period-in-time entities require start and end dates",
-            );
-          } else if (!hasStartDate) {
-            result.errors.push("Period-in-time entities require start date");
-          } else {
-            result.errors.push("Period-in-time entities require end date");
-          }
-        }
-      }
-    }
-
-    // Collection validation
-    if (!model.collection || !model.collection.uid) {
-      if (options.allowPartial) {
-        result.warnings.push("No collection specified");
-        result.suggestions.push(
-          "Assign to a collection for better organization",
-        );
-        result.missingFields = [...(result.missingFields || []), "collection"];
-      } else {
-        result.valid = false;
-        result.errors.push("Collection assignment is required");
-      }
-    }
-
-    return result;
   }
 
   /**

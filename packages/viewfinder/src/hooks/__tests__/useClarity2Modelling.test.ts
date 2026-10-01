@@ -11,6 +11,8 @@ import {
   validationNote,
   validationWarningNote,
   detailsOf,
+  existingPeriodPoints,
+  isNewUid,
 } from "../modellingPreview";
 import { kindOfAspectInitialValues } from "../../pages/Modelling/payloads/kindOfAspect";
 import { portalWs } from "../../socket";
@@ -274,6 +276,47 @@ describe("the note on Archivist's check", () => {
     expect(
       factCheckNote({ status: "unavailable", validationErrors: [] })
     ).toMatchObject({ severity: "info" });
+  });
+});
+
+describe("what a preview reuses (#1126)", () => {
+  const fact = (lh: number, rel: number, rh: number, rhName = "") => ({
+    lh_object_uid: lh,
+    rel_type_uid: rel,
+    rh_object_uid: rh,
+    rh_object_name: rhName,
+  });
+
+  it("takes UIDs 1–99 as new and any other as existing", () => {
+    expect([1, 99, "5"].map(isNewUid)).toEqual([true, true, true]);
+    expect([0, 100, 1000006386, null].map(isNewUid)).toEqual([
+      false,
+      false,
+      false,
+      false,
+    ]);
+  });
+
+  it("finds the existing points a new period begins and ends at", () => {
+    const facts = [
+      fact(1, 1225, 2064),
+      fact(1, 1384, 1000006386, "1783900128217·1000000023"),
+      fact(2, 1225, 550023),
+      fact(1, 1281, 2),
+    ];
+
+    expect(existingPeriodPoints(facts)).toEqual({
+      start: { uid: 1000006386, name: "1783900128217·1000000023" },
+      end: null,
+    });
+  });
+
+  it("ignores an existing period's facts and finds nothing in an empty preview", () => {
+    expect(existingPeriodPoints([fact(1000000500, 1384, 1000006386)])).toEqual({
+      start: null,
+      end: null,
+    });
+    expect(existingPeriodPoints([])).toEqual({ start: null, end: null });
   });
 });
 

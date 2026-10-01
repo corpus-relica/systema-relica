@@ -19,6 +19,7 @@ import { KindOfStatePayloadSchema } from "./kind-of-state";
 import { PieceOfInformationPayloadSchema } from "./piece-of-information";
 import { QualifyAspectPayloadSchema } from "./qualify-aspect";
 import { QualifyInformationPayloadSchema } from "./qualify-information";
+import { TemporalEntityPayloadSchema } from "./temporal-entity";
 import type { z } from "zod";
 
 export * from "./common";
@@ -35,6 +36,7 @@ export * from "./kind-of-state";
 export * from "./piece-of-information";
 export * from "./qualify-aspect";
 export * from "./qualify-information";
+export * from "./temporal-entity";
 
 /** Every adopted payload schema, keyed by its `modelType` tag. */
 export const MODELLING_PAYLOAD_SCHEMAS = {
@@ -51,6 +53,7 @@ export const MODELLING_PAYLOAD_SCHEMAS = {
   "piece-of-information": PieceOfInformationPayloadSchema,
   "qualify-aspect": QualifyAspectPayloadSchema,
   "qualify-information": QualifyInformationPayloadSchema,
+  "temporal-entity": TemporalEntityPayloadSchema,
 } as const;
 
 export type ModellingModelType = keyof typeof MODELLING_PAYLOAD_SCHEMAS;

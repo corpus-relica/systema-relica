@@ -53,6 +53,11 @@ import {
   qualifyInformationPayload,
   qualifyInitialValues,
 } from "./qualify";
+import type { TemporalEntityFormValues } from "./temporalEntity";
+import {
+  temporalEntityInitialValues,
+  temporalEntityPayload,
+} from "./temporalEntity";
 
 /**
  * The Modelling forms that send a shared payload (#1106): each one's form
@@ -77,6 +82,7 @@ export interface FormValuesByModelType {
   "piece-of-information": InformationFormValues;
   "qualify-aspect": QualifyFormValues;
   "qualify-information": QualifyFormValues;
+  "temporal-entity": TemporalEntityFormValues;
 }
 
 export type FormValuesOf<K extends ModellingModelType> =
@@ -212,6 +218,13 @@ export const FORM_PAYLOADS: { [K in ModellingModelType]: FormPayload<K> } = {
     toPayload: qualifyInformationPayload,
     notSent: {
       kindName: "display only: Clarity2 names entities from the DB (#1103)",
+    },
+  },
+  "temporal-entity": {
+    initialValues: temporalEntityInitialValues,
+    toPayload: temporalEntityPayload,
+    notSent: {
+      end: "a point has no end; a period sends it (#1126)",
     },
   },
 };

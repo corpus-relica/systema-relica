@@ -1,6 +1,5 @@
 import { Module } from "@nestjs/common";
 import { FactOrchestrationService } from "./fact-orchestration.service";
-import { TemporalCompatibilityService } from "./temporal-compatibility.service";
 import { ValidationModule } from "../validation/validation.module";
 import { DomainsModule } from "../domains/domains.module";
 import { FoundationModule } from "../foundation/foundation.module";
@@ -34,7 +33,6 @@ import { RequirementsOrchestrationModule } from "./requirements/requirements-orc
   ],
   providers: [
     FactOrchestrationService, // Maintain backward compatibility
-    TemporalCompatibilityService, // Routes to temporal primitives
   ],
   exports: [
     FactOrchestrationService,

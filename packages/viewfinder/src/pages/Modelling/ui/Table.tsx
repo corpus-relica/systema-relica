@@ -5,7 +5,11 @@ import { Close as CloseIcon } from "@mui/icons-material";
 import "ag-grid-community/styles/ag-grid.css"; // Mandatory CSS required by the grid
 import "ag-grid-community/styles/ag-theme-balham.css"; // Optional Theme applied to the grid
 import type { FactValidationError } from "@relica/websocket-contracts";
-import { PREVIEW_INDEX, detailsOf } from "../../../hooks/modellingPreview";
+import {
+  PREVIEW_INDEX,
+  detailsOf,
+  isNewUid,
+} from "../../../hooks/modellingPreview";
 
 interface DenseTableProps {
   rows: any[];
@@ -16,6 +20,7 @@ interface DenseTableProps {
 }
 
 const REJECTED_BACKGROUND = "rgba(211, 47, 47, 0.14)";
+const EXISTING_BACKGROUND = "rgba(0, 0, 0, 0.06)";
 const SELECTED_BACKGROUND = "rgba(25, 118, 210, 0.12)";
 
 const UID_WIDTH = 70; // Fixed width for UID columns
@@ -74,14 +79,48 @@ export default function DenseTable({
       borderRight: "1px solid rgba(0,0,0,0.05)",
     },
   });
+  // An entity's UID is tagged new (a temporary UID this submit replaces)
+  // or existing (#1126: e.g. a period that starts at a point already in
+  // the graph). Relations always exist, so their UIDs aren't tagged.
+  const entityUidColumn = (
+    field: string,
+    nameField: string,
+    headerName: string,
+    color: string
+  ) => {
+    const column = uidColumn(field, headerName, color);
+    return {
+      ...column,
+      tooltipValueGetter: (params: any) =>
+        isNewUid(params.value)
+          ? `New: this submit makes ${params.data?.[nameField] ?? "it"}`
+          : `Exists already: ${params.data?.[nameField] ?? ""} (${
+              params.value
+            })`,
+      uidCellStyle: (value: unknown) =>
+        isNewUid(value)
+          ? column.cellStyle
+          : { ...column.cellStyle, backgroundColor: EXISTING_BACKGROUND },
+    };
+  };
 
   // The triple, across the full width
   const mainColumns = [
-    uidColumn("lh_object_uid", "LH UID", columnGroupColors.leftHand),
+    entityUidColumn(
+      "lh_object_uid",
+      "lh_object_name",
+      "LH UID",
+      columnGroupColors.leftHand
+    ),
     nameColumn("lh_object_name", "Left Hand", columnGroupColors.leftHand),
     uidColumn("rel_type_uid", "Rel UID", columnGroupColors.relation),
     nameColumn("rel_type_name", "Relation", columnGroupColors.relation),
-    uidColumn("rh_object_uid", "RH UID", columnGroupColors.rightHand),
+    entityUidColumn(
+      "rh_object_uid",
+      "rh_object_name",
+      "RH UID",
+      columnGroupColors.rightHand
+    ),
     nameColumn("rh_object_name", "Right Hand", columnGroupColors.rightHand),
   ];
 
@@ -92,18 +131,26 @@ export default function DenseTable({
   );
   const reasonOf = (data: any): string | undefined =>
     rejections?.get(data?.[PREVIEW_INDEX])?.message;
-  const markedMainColumns = mainColumns.map((col: any) => ({
-    ...col,
-    cellStyle: (params: any) =>
-      reasonOf(params.data)
-        ? { ...col.cellStyle, backgroundColor: REJECTED_BACKGROUND }
-        : params.data?.[PREVIEW_INDEX] === selected
-        ? { ...col.cellStyle, backgroundColor: SELECTED_BACKGROUND }
-        : col.cellStyle,
-    tooltipValueGetter: (params: any) =>
-      reasonOf(params.data) ??
-      (col.tooltipField ? params.data?.[col.tooltipField] : undefined),
-  }));
+  const markedMainColumns = mainColumns.map(
+    ({ uidCellStyle, ...col }: any) => ({
+      ...col,
+      cellStyle: (params: any) =>
+        reasonOf(params.data)
+          ? { ...col.cellStyle, backgroundColor: REJECTED_BACKGROUND }
+          : params.data?.[PREVIEW_INDEX] === selected
+          ? { ...col.cellStyle, backgroundColor: SELECTED_BACKGROUND }
+          : uidCellStyle
+          ? uidCellStyle(params.value)
+          : col.cellStyle,
+      tooltipValueGetter: (params: any) =>
+        reasonOf(params.data) ??
+        (col.tooltipValueGetter
+          ? col.tooltipValueGetter(params)
+          : col.tooltipField
+          ? params.data?.[col.tooltipField]
+          : undefined),
+    })
+  );
   const archivistColumn = {
     headerName: "Archivist",
     colId: "archivist",
@@ -184,7 +231,7 @@ export default function DenseTable({
               openRow.rel_type_name ?? ""
             } ${openRow.rh_object_name ?? ""}`
           : rows.length
-          ? "Click a row to see its other fields"
+          ? "Grey UIDs exist already. Click a row to see its other fields"
           : ""}
       </Typography>
 

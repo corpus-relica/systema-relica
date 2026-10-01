@@ -90,20 +90,16 @@ export enum ModelType {
 }
 
 /**
- * The model types whose rows carry the names (Qualify Aspect's and Qualify
- * Information's values, #1122, #1123): the model names no entity of its own,
- * so the gateway's "must have a name" rule skips them, in both validators,
- * and their writers check the rows.
+ * The model types that carry no name of their own, so the gateway's "must
+ * have a name" rule skips them, in both validators: Qualify Aspect's and
+ * Qualify Information's rows carry the names (#1122, #1123), and a temporal
+ * entity is named from its times (#1126). Their writers check the rest.
  */
 export const MODEL_TYPES_NAMED_BY_ROWS: readonly string[] = [
   ModelType.QUALIFY_ASPECT,
   ModelType.QUALIFY_INFORMATION,
+  ModelType.TEMPORAL_ENTITY,
 ];
-
-export enum TemporalType {
-  POINT = "point",
-  PERIOD = "period",
-}
 
 export interface NatureCategoryType {
   nature: "kind" | "individual";

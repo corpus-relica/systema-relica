@@ -8,7 +8,6 @@ module.exports = {
     '<rootDir>/src/stores/__tests__/GraphViewStore.test.ts',
     '<rootDir>/src/components/Chat/__tests__/entityLinks.test.ts',
     '<rootDir>/src/utils/__tests__/batchRejection.test.ts',
-    '<rootDir>/src/pages/Modelling/CreateTemporalEntity/__tests__/validateAndSubmitTemporalEntityMutation.test.ts',
     '<rootDir>/src/pages/Modelling/__tests__/writableCollections.test.ts',
     '<rootDir>/src/pages/Modelling/__tests__/pickerSettings.test.ts',
     '<rootDir>/src/hooks/__tests__/useClarity2Modelling.test.ts',

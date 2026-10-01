@@ -33,6 +33,7 @@ import PreviewCheckNote from "../ui/PreviewCheckNote";
 import AutoPreview from "../ui/AutoPreview";
 import { PickField, Section, picked, rowSx } from "../ui/FormParts";
 import { PeriodFields } from "../ui/PeriodFields";
+import { existingPeriodPoints } from "../../../hooks/modellingPreview";
 import type { PickerOptions } from "../pickerSettings";
 import type { IndividualOccurrenceFormValues } from "../payloads/individualOccurrence";
 import {
@@ -362,6 +363,11 @@ const IndividualOccurrenceForm: React.FC<IndividualOccurrenceFormProps> = ({
                         value={values.period}
                         onChange={(period) => set({ period })}
                         handleOpen={handleOpen}
+                        existing={
+                          isPreviewLoading
+                            ? undefined
+                            : existingPeriodPoints(previewFacts)
+                        }
                       />
                     </Section>
 

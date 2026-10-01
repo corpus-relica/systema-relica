@@ -1,7 +1,6 @@
 import { Injectable, Logger } from "@nestjs/common";
 import {
   ModelType,
-  TemporalType,
   NatureCategoryType,
 } from "../../../types/fact-generation.types";
 import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
@@ -87,28 +86,11 @@ export class TypeDetector {
         ModelType.QUALIFY_ASPECT,
         ModelType.QUALIFY_INFORMATION,
         ModelType.PIECE_OF_INFORMATION,
+        ModelType.TEMPORAL_ENTITY,
       ];
       if (simpleTypes.includes(model.modelType as ModelType)) {
         this.logger.debug(`Detected simple model type: ${model.modelType}`);
         return model.modelType as ModelType;
-      }
-    }
-
-    // Check for explicit type field (temporal entities)
-    if ("type" in model) {
-      if (model.type === "point-in-time" || model.type === "period-in-time") {
-        this.logger.debug(`Detected temporal entity type: ${model.type}`);
-        return ModelType.TEMPORAL_ENTITY;
-      }
-    }
-
-    // Check for temporalType field from frontend forms (Phase 2 support)
-    if ("temporalType" in model) {
-      if (model.temporalType === "point" || model.temporalType === "period") {
-        this.logger.debug(
-          `Detected temporal entity from form field: ${model.temporalType}`,
-        );
-        return ModelType.TEMPORAL_ENTITY;
       }
     }
 
@@ -215,25 +197,6 @@ export class TypeDetector {
     }
 
     throw new Error("Unable to detect model type from provided data");
-  }
-
-  /**
-   * Detect temporal entity type specifically
-   * Extracted from ModellingService.determineTemporalType()
-   */
-  detectTemporalType(model: any): TemporalType | null {
-    // Handle frontend form field
-    if (model.temporalType === "point" || model.temporalType === "period") {
-      return model.temporalType === "point"
-        ? TemporalType.POINT
-        : TemporalType.PERIOD;
-    }
-
-    // Handle semantic model field
-    if (model.type === "point-in-time") return TemporalType.POINT;
-    if (model.type === "period-in-time") return TemporalType.PERIOD;
-
-    return null;
   }
 
   /**

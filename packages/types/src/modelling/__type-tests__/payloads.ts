@@ -680,3 +680,31 @@ export const pieceOfInformationVersions: PayloadOf<"piece-of-information"> = {
   // @ts-expect-error no versions on this form
   versions: [],
 };
+
+const temporalPeriod: PayloadOf<"temporal-entity"> = {
+  modelType: "temporal-entity",
+  uid: 1,
+  times: { type: "period", start: 1791309600000, end: 1791511200000 },
+  meta: { collection: { uid: 1000000000, name: "Marc's Facts" } },
+};
+
+// No name: points and periods are named the methods' way:
+export const temporalEntityName: PayloadOf<"temporal-entity"> = {
+  ...temporalPeriod,
+  // @ts-expect-error named from its times
+  name: "Bedtime",
+};
+
+// A point has one time, not a start and an end:
+export const temporalEntityPointStart: PayloadOf<"temporal-entity"> = {
+  ...temporalPeriod,
+  // @ts-expect-error a point's time is `at`
+  times: { type: "point", start: 1791309600000 },
+};
+
+// No occurrence field: only standalone periods:
+export const temporalEntityOccurrence: PayloadOf<"temporal-entity"> = {
+  ...temporalPeriod,
+  // @ts-expect-error Individual Occurrence makes an occurrence's period
+  occurrence: 1000006976,
+};

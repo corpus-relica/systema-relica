@@ -4,7 +4,6 @@ import { ArchivistService } from "../foundation/core/archivist/archivist.service
 import { ModelTypeDetectorService } from "../validation/model-type-detector.service";
 import { ModelValidationService } from "../validation/model-validation.service";
 import { FactGenerator } from "../types/interfaces/fact-generator.interface";
-import { TemporalCompatibilityService } from "./temporal-compatibility.service";
 import { BinaryFactWriter } from "../foundation/primitives/relational/binary-fact/binary-fact.writer";
 import { ClassificationWriter } from "../foundation/primitives/relational/classification/classification.writer";
 import { DateWriter } from "../foundation/primitives/instancing/date/date.writer";
@@ -19,6 +18,7 @@ import { KindOfInformationWriter } from "../domains/information/definition/kind-
 import { QualifyAspectWriter } from "../domains/aspect/definition/qualify-aspect.writer";
 import { QualifyInformationWriter } from "../domains/information/definition/qualify-information.writer";
 import { PieceOfInformationWriter } from "../domains/information/definition/piece-of-information.writer";
+import { TemporalEntityWriter } from "../domains/temporal-entity/temporal-entity.writer";
 
 import {
   ModelPreview,
@@ -40,7 +40,6 @@ export class FactOrchestrationService {
     private readonly archivistService: ArchivistService,
     private readonly typeDetector: ModelTypeDetectorService,
     private readonly validator: ModelValidationService,
-    private readonly temporalCompatibilityService: TemporalCompatibilityService,
     @Optional()
     private readonly binaryFactWriter?: BinaryFactWriter,
     @Optional()
@@ -66,9 +65,10 @@ export class FactOrchestrationService {
     private readonly qualifyInformationWriter?: QualifyInformationWriter,
     @Optional()
     private readonly pieceOfInformationWriter?: PieceOfInformationWriter,
+    @Optional()
+    private readonly temporalEntityWriter?: TemporalEntityWriter,
   ) {
     // Initialize generators array with available generators
-    // Initialize generators array - temporal now handled via compatibility service
     this.generators = [];
 
     // Add simple model generators if available (Phase 3)
@@ -116,7 +116,9 @@ export class FactOrchestrationService {
     if (this.pieceOfInformationWriter) {
       this.generators.push(this.pieceOfInformationWriter);
     }
-    this.generators.push(this.temporalCompatibilityService);
+    if (this.temporalEntityWriter) {
+      this.generators.push(this.temporalEntityWriter);
+    }
   }
 
   /**
@@ -268,31 +270,6 @@ export class FactOrchestrationService {
       // fact, and the form shows it verbatim (#1101)
       throw error;
     }
-  }
-
-  /**
-   * Generate temporal entity facts (backward compatibility)
-   * Delegates to TemporalEntityGenerator
-   */
-  async generateTemporalEntityFacts(
-    model: any,
-    options: FactGenerationOptions,
-  ): Promise<any[]> {
-    return await this.temporalCompatibilityService.generateFacts(
-      model,
-      options,
-    );
-  }
-
-  /**
-   * Validate temporal entity (backward compatibility)
-   * Delegates to temporal compatibility service
-   */
-  validateIndividualTemporalEntity(
-    model: any,
-    options: { allowPartial: boolean },
-  ) {
-    return this.temporalCompatibilityService.validateModel(model, options);
   }
 
   /**
