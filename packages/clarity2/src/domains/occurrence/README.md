@@ -1,6 +1,6 @@
 # Occurrence Domain
 
-Kinds of occurrence (193671 and its subtypes) and individual occurrences. An occurrence kind is defined by its supertypes, what every occurrence of it has or involves by definition, and its names; an individual occurrence is classified, and has a period (4872) and a place (5083).
+Kinds of occurrence (193671 and its subtypes) and individual occurrences. An occurrence kind is defined by its supertypes, what every occurrence of it has or involves by definition, and its names; an individual occurrence is classified, and has a period (4872), a place (5083), what is involved in it, its parts and wholes (1254), and what comes before and after it (1388).
 
 ## Structure
 
@@ -10,13 +10,12 @@ occurrence/
 │   ├── occurrence.reader.ts      # OccurrenceReader: a kind of occurrence's model
 │   └── occurrence.writer.ts      # OccurrenceWriter: Define Kind of Occurrence, and Individual Occurrence
 ├── individual/
-│   ├── occurrence-individual.reader.ts
-│   └── occurrence-individual.writer.ts   # unreachable: OccurrenceWriter handles individuals first (#1119)
+│   └── occurrence-individual.reader.ts
 ├── shared/
 │   ├── occurrence.constants.ts   # the individual relations, the kind's name relations
-│   ├── occurrence.validator.ts   # checkKindOfOccurrence: the form's content checks
+│   ├── occurrence.validator.ts   # checkKindOfOccurrence, checkIndividualOccurrence: the forms' content checks
 │   └── occurrence.types.ts
-└── __tests__/                    # the kind's fact set and checks; an individual's period and place
+└── __tests__/                    # the kind's and an individual's fact sets and checks
 ```
 
 ## Define Kind of Occurrence (#1114)
@@ -34,8 +33,17 @@ The involvements' phrases are the ones the library labels as inverses (1986): fo
 
 `OccurrenceValidator.checkKindOfOccurrence` answers the preview's validation through `OccurrenceWriter.checkModel`. An untagged kind model is refused.
 
-## Individual occurrences
+## Individual Occurrence (#1119)
 
-The Individual Occurrence form's model is still untyped (#1119). `OccurrenceWriter` writes it: `NEW > 1225 > kind` per classifier, `NEW > 4872 > period` and `NEW > 5083 > place` (#1108), and its alternative names.
+`OccurrenceWriter` writes the Individual Occurrence form's `individual-occurrence` payload (#1119), the occurrence first unless the roles say otherwise:
 
-The full expression table is `docs/dev/modelling-expressions.md`; the decisions are MDR-002's addendum 22–25.
+- `NEW > 1225 > kind` per kind, the description in both columns; synonyms, abbreviations and codes (`domains/individual.ts`);
+- `NEW > 4872 "occurs during" > period`: a picked period, or a new one written first as `openPeriod`/`closePeriod` and `findOrCreatePoint` write it (`domains/temporal.ts`; points reused by name when visible);
+- `NEW > 5083 "has as place of occurrence" > place`, an individual physical object;
+- `NEW > R > involved`, R under 4767 (not 4767 or 5083), read with its first forward phrase (`domains/forward-phrase.ts`);
+- `part > 1254 "composition of an occurrence" > whole` for its parts and its wholes;
+- `earlier > 1388 "occurs before" > later` for what comes before and after it.
+
+`OccurrenceValidator.checkIndividualOccurrence` answers the preview's validation. An untagged individual is refused.
+
+The full expression table is `docs/dev/modelling-expressions.md`; the decisions are MDR-002's addendum 22–25 (kinds) and 41–42 (individuals).

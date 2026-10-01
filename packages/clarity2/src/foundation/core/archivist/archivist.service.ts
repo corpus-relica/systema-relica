@@ -284,6 +284,58 @@ export class ArchivistService {
   }
 
   /**
+   * The individual of `kind` (directly classified, `x > 1225 > kind`) called
+   * exactly `name` in the caller's collections, or null; the lowest UID when
+   * the name repeats. Errors propagate (#1119: points in time are interned
+   * this way, as `findOrCreatePoint` interns them).
+   */
+  async findIndividualByName(
+    kind: number,
+    name: string,
+    visibleCollections: number[],
+  ): Promise<number | null> {
+    const facts = await this.archivistClient.getClassified(
+      kind,
+      visibleCollections,
+    );
+    const uids = (Array.isArray(facts) ? facts : [])
+      .filter(
+        (fact: any) =>
+          Number(fact.rel_type_uid) === 1225 &&
+          Number(fact.rh_object_uid) === kind &&
+          fact.lh_object_name === name,
+      )
+      .map((fact: any) => Number(fact.lh_object_uid));
+    return uids.length ? Math.min(...uids) : null;
+  }
+
+  /**
+   * The direct subtype of `supertype` called exactly `name` in the caller's
+   * collections, or null; the lowest UID when the name repeats. For kinds
+   * Relica minted, whose UIDs differ per environment (#1119: time in
+   * milliseconds). Errors propagate.
+   */
+  async findSubtypeByName(
+    supertype: number,
+    name: string,
+    visibleCollections: number[],
+  ): Promise<number | null> {
+    const facts = await this.archivistClient.getSubtypes(
+      supertype,
+      visibleCollections,
+    );
+    const uids = (Array.isArray(facts) ? facts : [])
+      .filter(
+        (fact: any) =>
+          Number(fact.rel_type_uid) === 1146 &&
+          Number(fact.rh_object_uid) === supertype &&
+          fact.lh_object_name === name,
+      )
+      .map((fact: any) => Number(fact.lh_object_uid));
+    return uids.length ? Math.min(...uids) : null;
+  }
+
+  /**
    * The facts `uid > relTypeUid > *` in the caller's collections, with
    * exactly that relation (not its subtypes). Unlike getRelatedFacts, an
    * Archivist error propagates: a writer deciding whether to write a fact

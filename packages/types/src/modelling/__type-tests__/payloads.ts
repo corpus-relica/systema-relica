@@ -577,3 +577,69 @@ export const individualPhysicalObjectRoles: PayloadOf<"individual-physical-objec
     // @ts-expect-error no roles
     roles: [640118],
   };
+
+const individualOccurrence: PayloadOf<"individual-occurrence"> = {
+  modelType: "individual-occurrence",
+  uid: 1,
+  name: "Tuesday jam session",
+  nature: "individual",
+  category: "occurrence",
+  kinds: [1000000022],
+  description: "An evening of music at the square",
+  alt_names: { synonyms: [], abbrevs: [], codes: [] },
+  period: { mode: "new", start: 1791309600000, end: 1791320400000 },
+  place: 1000004360,
+  involvements: [{ entity: 1000000081, relation: 5644 }],
+  parts: [],
+  wholes: [1000003807],
+  previous: [1000003812],
+  next: [],
+  meta: { collection: { uid: 1000000000, name: "Marc's Facts" } },
+};
+
+// A period is a choice, never a bare period UID:
+export const individualOccurrencePeriodUid: PayloadOf<"individual-occurrence"> =
+  {
+    ...individualOccurrence,
+    // @ts-expect-error period is {mode, ...}
+    period: 1000006388,
+  };
+
+// A picked period is `existing`; times belong to a new one:
+export const individualOccurrenceExistingTimes: PayloadOf<"individual-occurrence"> =
+  {
+    ...individualOccurrence,
+    period: {
+      mode: "existing",
+      period: 1000006388,
+      // @ts-expect-error no times on a picked period
+      start: 1791309600000,
+    },
+  };
+
+// An involvement names its relation:
+export const individualOccurrenceInvolvement: PayloadOf<"individual-occurrence"> =
+  {
+    ...individualOccurrence,
+    // @ts-expect-error an involvement is {entity, relation}
+    involvements: [1000000081],
+  };
+
+// No inverses, and the old `components`/`classifiers` fields are gone:
+export const individualOccurrenceInverses: PayloadOf<"individual-occurrence"> =
+  {
+    ...individualOccurrence,
+    alt_names: {
+      synonyms: [],
+      abbrevs: [],
+      codes: [],
+      // @ts-expect-error no inverses on an individual
+      inverses: ["x"],
+    },
+  };
+export const individualOccurrenceComponents: PayloadOf<"individual-occurrence"> =
+  {
+    ...individualOccurrence,
+    // @ts-expect-error parts, not components
+    components: [1000001681],
+  };

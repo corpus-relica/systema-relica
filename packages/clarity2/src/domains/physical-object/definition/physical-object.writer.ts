@@ -26,6 +26,7 @@ import {
 } from "../../kind-definition";
 import type { FactOf } from "../../qualification";
 import { classificationFact } from "../../individual";
+import { forwardPhrase } from "../../forward-phrase";
 import {
   NUMBER_KIND,
   NewValueUid,
@@ -507,7 +508,12 @@ export class PhysicalObjectWriter implements FactGenerator {
     }
 
     for (const { occurrence, relation } of involvements) {
-      const phrase = await this.forwardPhrase(relation, scope, nameMap);
+      const phrase = await forwardPhrase(
+        this.archivistService,
+        relation,
+        named(relation).name,
+        scope,
+      );
       facts.push(fact(named(occurrence), { uid: relation, phrase }, object));
     }
 
@@ -516,27 +522,6 @@ export class PhysicalObjectWriter implements FactGenerator {
     }
 
     return facts;
-  }
-
-  /**
-   * How a fact with `relation` reads, occurrence first: its first forward
-   * phrase (1981, lowest fact UID), or its name when it has none (11 of
-   * the 50 involvement relations).
-   */
-  private async forwardPhrase(
-    relation: number,
-    scope: number[],
-    nameMap: Map<number, string>,
-  ): Promise<string> {
-    const phrases = await this.archivistService.getFactsWithExactRelation(
-      relation,
-      INDIVIDUAL_RELATIONS.FORWARD_PHRASE.uid,
-      scope,
-    );
-    const first = phrases
-      .filter((f) => Number(f.rh_object_uid) === relation)
-      .sort((a, b) => Number(a.fact_uid) - Number(b.fact_uid))[0];
-    return first?.lh_object_name || nameMap.get(relation) || "";
   }
 
   /**

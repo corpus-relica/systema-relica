@@ -66,7 +66,6 @@ export const INDIVIDUAL_RELATIONS = {
   PARTICIPANT: { uid: 5644, phrase: "has as participant" },
   /** "involvement as place of occurrence": the occurrence's, not here (#1119). */
   PLACE_OF_OCCURRENCE: { uid: 5083, phrase: "has as place of occurrence" },
-  FORWARD_PHRASE: { uid: 1981, phrase: "is a synonym of" },
 } as const;
 
 export { INTRINSIC_ASPECT_UID };

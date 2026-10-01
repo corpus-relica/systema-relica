@@ -189,7 +189,7 @@ describe("occurrence writer: checkModel", () => {
     ]);
   });
 
-  it("leaves an individual occurrence to validateModel", async () => {
+  it("refuses an untagged individual occurrence (#1119)", async () => {
     const validateModel = jest.fn(() => ({
       valid: true,
       errors: [],
@@ -200,13 +200,14 @@ describe("occurrence writer: checkModel", () => {
       new NameReader({} as any),
       {} as any,
     );
-    const individual = {
-      modelType: "individual-occurrence",
-      nature: "individual",
-    };
+    const individual = { name: "the jam session", nature: "individual" };
 
-    await writer.checkModel(individual, { visibleCollections: [] });
-
-    expect(validateModel).toHaveBeenCalledWith(individual);
+    expect(
+      await writer.checkModel(individual, { visibleCollections: [] }),
+    ).toMatchObject({
+      valid: false,
+      errors: [expect.stringMatching(/Individual Occurrence form's payload/)],
+    });
+    expect(validateModel).not.toHaveBeenCalled();
   });
 });

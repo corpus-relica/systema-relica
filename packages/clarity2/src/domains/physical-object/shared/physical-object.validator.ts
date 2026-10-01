@@ -15,6 +15,11 @@ import type { Cardinality, PayloadOf } from "@relica/types";
 import { definingAspectErrors } from "../../defining-aspect";
 import { PickedAspect, aspectErrors } from "../../individual-aspect";
 import { INDIVIDUAL_RELATIONS } from "./physical-object.constants";
+import {
+  individualKindProblem,
+  individualProblem,
+  repeats,
+} from "../../individual";
 
 /** What's wrong with a count ("min,max", max may be "n"), if anything. */
 function cardinalityProblem({ min, max }: Cardinality): string | null {
@@ -46,47 +51,6 @@ export interface PickedIndividual {
   /** Each aspect row's picks, in row order. */
   aspects: PickedAspect[];
 }
-
-type Metadata = { nature: string; category: string } | undefined;
-
-/** "a kind of aspect", "a role", … for a kind's category. */
-const kindOf = (category: string) =>
-  category === "role" ? "a role" : `a kind of ${category.replace("-", " ")}`;
-
-/** Why a pick can't be the object's kind, if it can't. */
-function objectKindProblem(name: string, m: Metadata): string | null {
-  if (m?.nature === "kind" && m.category === "physical-object") return null;
-  if (m?.nature === "individual") {
-    return `${name} is an individual, not a kind; pick what kind of thing it is.`;
-  }
-  if (m?.nature === "qualification") {
-    return `${name} is a value, not a kind of physical object.`;
-  }
-  if (m?.nature === "kind" && m.category && m.category !== "anything") {
-    return `${name} is ${kindOf(m.category)}, not a kind of physical object.`;
-  }
-  return `${name} is not a kind of physical object.`;
-}
-
-/** Why a pick can't be an individual of `category`, if it can't. */
-function individualProblem(
-  name: string,
-  m: Metadata,
-  category: "occurrence" | "physical-object",
-): string | null {
-  if (m?.nature === "individual" && m.category === category) return null;
-  const what =
-    category === "occurrence" ? "an occurrence" : "a physical object";
-  if (m?.nature === "kind") {
-    return `${name} is a kind, not an individual; pick ${what} itself.`;
-  }
-  return `${name} is not ${what}.`;
-}
-
-/** The items of `list` that appear more than once, each once. */
-const repeats = <T>(list: T[]) => [
-  ...new Set(list.filter((x, i) => list.indexOf(x) !== i)),
-];
 
 @Injectable()
 export class PhysicalObjectValidator {
@@ -189,9 +153,10 @@ export class PhysicalObjectValidator {
     const kinds = payload.kinds.filter(Boolean);
     if (!kinds.length) errors.push("Pick what kind of physical object it is.");
     for (const kind of [...new Set(kinds)]) {
-      const problem = objectKindProblem(
+      const problem = individualKindProblem(
         nameOf(kind),
         picked.metadata.get(kind),
+        "physical-object",
       );
       if (problem) errors.push(problem);
     }

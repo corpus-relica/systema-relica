@@ -343,33 +343,6 @@ const legacyFormToModel = (values: any, type: string) => {
         collection: values.collection,
       };
 
-    case "individual-occurrence":
-      return {
-        modelType: type,
-        uid: values.uid,
-        name: values.name,
-        nature: "individual" as const,
-        category: "occurrence" as const,
-        classifiers: values.classifiers || [],
-        classifierNames: values.classifierNames || [],
-        components: values.components || [],
-        composed: values.composed || [],
-        previous_occurrences: values.previous_occurrences || [],
-        next_occurrences: values.next_occurrences || [],
-        involved: values.involved || [],
-        period_of_occurrence: values.period_of_occurrence || null,
-        period_of_occurrence_name: values.period_of_occurrence_name || null,
-        place_of_occurrence: values.place_of_occurrence || null,
-        place_of_occurrence_name: values.place_of_occurrence_name || null,
-        alt_names: {
-          synonyms: values.synonyms || [],
-          abbrevs: values.abbreviations || [],
-          codes: values.codes || [],
-          inverses: values.inverses || [],
-        },
-        meta: { collection: values.collection?.uid || values.collection },
-      };
-
     default:
       // Fallback for unknown types - pass through as-is
       return {

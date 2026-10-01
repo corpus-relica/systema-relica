@@ -15,7 +15,6 @@ import { RoleWriter } from "../domains/role/definition/role.writer";
 import { PhysicalObjectWriter } from "../domains/physical-object/definition/physical-object.writer";
 import { RelationWriter } from "../domains/relation/definition/relation.writer";
 import { OccurrenceWriter } from "../domains/occurrence/definition/occurrence.writer";
-import { OccurrenceIndividualWriter } from "../domains/occurrence/individual/occurrence-individual.writer";
 import { StateWriter } from "../domains/state/definition/state.writer";
 import { KindOfInformationWriter } from "../domains/information/definition/kind-of-information.writer";
 import { QualifyAspectWriter } from "../domains/aspect/definition/qualify-aspect.writer";
@@ -60,8 +59,6 @@ export class FactOrchestrationService {
     private readonly relationWriter?: RelationWriter,
     @Optional()
     private readonly occurrenceWriter?: OccurrenceWriter,
-    @Optional()
-    private readonly occurrenceIndividualWriter?: OccurrenceIndividualWriter,
     @Optional() private readonly stateWriter?: StateWriter,
     @Optional()
     private readonly kindOfInformationWriter?: KindOfInformationWriter,
@@ -106,9 +103,6 @@ export class FactOrchestrationService {
     }
     if (this.occurrenceWriter) {
       this.generators.push(this.occurrenceWriter);
-    }
-    if (this.occurrenceIndividualWriter) {
-      this.generators.push(this.occurrenceIndividualWriter);
     }
     if (this.stateWriter) {
       this.generators.push(this.stateWriter);

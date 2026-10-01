@@ -9,6 +9,12 @@ import {
   suggestedIndividualAspectName,
 } from "../individualAspect";
 import {
+  emptyInvolvedRow,
+  emptyPeriod,
+  periodPayload,
+  timeMs,
+} from "../individualOccurrence";
+import {
   emptyAspectRow,
   emptyInvolvementRow,
   rekindedAspectRow,
@@ -42,6 +48,33 @@ const FILLED: { [K in ModellingModelType]: object } = {
       unit: 570039,
       unitName: "kg",
     },
+  },
+  "individual-occurrence": {
+    name: "Tuesday jam session",
+    kinds: [1000000022],
+    kindNames: ["meeting"],
+    description: "An evening of music at the square",
+    synonyms: ["jam"],
+    period: {
+      ...emptyPeriod(),
+      mode: "new",
+      start: "2026-10-06T18:00",
+      end: "2026-10-06T21:00",
+    },
+    place: 1000004360,
+    placeName: "Jack London Square",
+    involvements: [
+      {
+        entity: 1000000081,
+        entityName: "Marc-Philippe",
+        relation: 5644,
+        relationName: "involvement as participant",
+      },
+    ],
+    wholes: [1000003807],
+    wholeNames: ["TheTuesday"],
+    previous: [1000003812],
+    previousNames: ["StandupMeeting"],
   },
   "individual-physical-object": {
     name: "Zephyr's phone",
@@ -918,6 +951,86 @@ describe("Individual Physical Object payload (#1117)", () => {
         name: "colour",
       }).value
     ).toBe(colour.value);
+  });
+});
+
+describe("Individual Occurrence payload (#1119)", () => {
+  const { initialValues, toPayload } = FORM_PAYLOADS["individual-occurrence"];
+  const filled = {
+    ...initialValues(COLLECTION),
+    ...(FILLED["individual-occurrence"] as any),
+  };
+
+  it("starts with one empty kind, no period and no rows", () => {
+    expect(toPayload(initialValues(COLLECTION))).toMatchObject({
+      kinds: [0],
+      description: "",
+      period: { mode: "none" },
+      place: 0,
+      involvements: [],
+      parts: [],
+      wholes: [],
+      previous: [],
+      next: [],
+    });
+  });
+
+  it("sends the sample by UID, with a new period's times in ms", () => {
+    expect(toPayload(filled)).toEqual({
+      modelType: "individual-occurrence",
+      uid: 1,
+      name: "Tuesday jam session",
+      nature: "individual",
+      category: "occurrence",
+      kinds: [1000000022],
+      description: "An evening of music at the square",
+      alt_names: { synonyms: ["jam"], abbrevs: [], codes: [] },
+      period: {
+        mode: "new",
+        start: new Date("2026-10-06T18:00").getTime(),
+        end: new Date("2026-10-06T21:00").getTime(),
+      },
+      place: 1000004360,
+      involvements: [{ entity: 1000000081, relation: 5644 }],
+      parts: [],
+      wholes: [1000003807],
+      previous: [1000003812],
+      next: [],
+      meta: { collection: COLLECTION },
+    });
+  });
+
+  it("sends only the chosen period", () => {
+    const period = {
+      mode: "existing" as const,
+      period: 1000006388,
+      periodName: "period·1783900128217",
+      start: "2026-10-06T18:00",
+      end: "",
+    };
+    expect(periodPayload(period)).toEqual({
+      mode: "existing",
+      period: 1000006388,
+    });
+    expect(periodPayload({ ...period, mode: "none" })).toEqual({
+      mode: "none",
+    });
+    expect(periodPayload({ ...period, mode: "new" })).toEqual({
+      mode: "new",
+      start: new Date("2026-10-06T18:00").getTime(),
+      end: null,
+    });
+  });
+
+  it("reads an empty or unreadable time as none", () => {
+    expect(timeMs("")).toBeNull();
+    expect(timeMs("  ")).toBeNull();
+    expect(timeMs("not a time")).toBeNull();
+    expect(timeMs("1970-01-01T00:00Z")).toBe(0);
+  });
+
+  it("starts an involvement as participant", () => {
+    expect(emptyInvolvedRow()).toMatchObject({ entity: 0, relation: 5644 });
   });
 });
 

@@ -120,6 +120,28 @@ export const AspectRowSchema = z.strictObject({
 });
 
 /**
+ * The period an individual form puts an individual in (Individual
+ * Occurrence, #1119; Individual State reuses it, #1120):
+ * - `none`;
+ * - `existing`: a period in time already in the graph (`period`, 0 for none
+ *   picked yet);
+ * - `new`: a new period from a start and an optional end, each a time in
+ *   milliseconds since 1970 (`null` while not filled in). It is written as
+ *   `openPeriod`/`closePeriod` write one: `period > 1225 > 2064` named
+ *   "period·<start>", `period > 1384 > start point`, `period > 1281 > end
+ *   point`, with the points interned by name.
+ */
+export const PeriodChoiceSchema = z.discriminatedUnion("mode", [
+  z.strictObject({ mode: z.literal("none") }),
+  z.strictObject({ mode: z.literal("existing"), period: z.number() }),
+  z.strictObject({
+    mode: z.literal("new"),
+    start: z.number().nullable(),
+    end: z.number().nullable(),
+  }),
+]);
+
+/**
  * A simultaneous cardinality: how many at the same time, as in the Gellish
  * cardinality columns ("min,max"). `max: "n"` is unbounded.
  */
@@ -138,4 +160,5 @@ export type NewValue = z.infer<typeof NewValueSchema>;
 export type DefiningAspect = z.infer<typeof DefiningAspectSchema>;
 export type AspectValue = z.infer<typeof AspectValueSchema>;
 export type AspectRow = z.infer<typeof AspectRowSchema>;
+export type PeriodChoice = z.infer<typeof PeriodChoiceSchema>;
 export type Cardinality = z.infer<typeof CardinalitySchema>;

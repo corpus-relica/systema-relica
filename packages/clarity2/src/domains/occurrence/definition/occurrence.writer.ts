@@ -4,19 +4,35 @@ import {
   Fact,
   ValidationResult,
   FactGenerationOptions,
-  IndividualOccurrence,
 } from "../shared/occurrence.types";
 import { PayloadOf, definingInvolvement } from "@relica/types";
 import {
+  INDIVIDUAL_OCCURRENCE_RELATIONS,
   KIND_OF_OCCURRENCE_ALT_NAME_RELATIONS,
-  OCCURRENCE_RELATION_UIDS,
   OCCURRENCE_MODEL_TYPES,
   OCCURRENCE_DEFAULTS,
 } from "../shared/occurrence.constants";
 import { OccurrenceValidator } from "../shared/occurrence.validator";
 import { NameReader } from "../../../orchestration/definition/readers/name.reader";
 import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
-import { Named, Relation, definitionOf } from "../../kind-definition";
+import {
+  MAX_TEMP_UID,
+  Named,
+  Relation,
+  definitionOf,
+} from "../../kind-definition";
+import type { FactOf } from "../../qualification";
+import { altNameFacts, classificationFact } from "../../individual";
+import { forwardPhrase } from "../../forward-phrase";
+import {
+  POINT_IN_TIME,
+  ResolvedPoint,
+  TIME_IN_MS,
+  findTimeInMsKind,
+  periodFacts,
+  periodName,
+  resolvePoint,
+} from "../../temporal";
 import {
   DEFINING_ASPECT_RELATIONS,
   INTRINSIC_ASPECT_UID,
@@ -29,6 +45,7 @@ import {
 } from "../../defining-aspect";
 
 type KindOfOccurrencePayload = PayloadOf<"kind-of-occurrence">;
+type IndividualOccurrencePayload = PayloadOf<"individual-occurrence">;
 
 /**
  * The Kind of Occurrence form's payload (#1114). Clarity2 refuses a model
@@ -40,12 +57,21 @@ const isKindOfOccurrencePayload = (
 ): model is KindOfOccurrencePayload =>
   (model as { modelType?: unknown })?.modelType === "kind-of-occurrence";
 
-/**
- * A model without a payload tag: an individual, until its form adopts a
- * payload (#1119). `IndividualOccurrence` is `any`, so this is what keeps a
- * misspelt Kind of Occurrence payload from passing as an untyped model.
- */
+/** The Individual Occurrence form's payload (#1119), likewise. */
+const isIndividualOccurrencePayload = (
+  model: unknown,
+): model is IndividualOccurrencePayload =>
+  (model as { modelType?: unknown })?.modelType ===
+  OCCURRENCE_MODEL_TYPES.INDIVIDUAL_OCCURRENCE;
+
+const UNTAGGED_INDIVIDUAL =
+  "An individual occurrence is written from the Individual Occurrence form's payload (modelType individual-occurrence, #1119)";
+
+/** A model without a payload tag; refused. */
 type UntaggedModel = { modelType?: never; [key: string]: unknown };
+
+/** The UIDs in `uids` once each, without empty picks (0). */
+const picked = (uids: number[]) => [...new Set(uids.filter(Boolean))];
 
 /** The existing entities a payload names; the new kind is not one of them. */
 export const pickedEntities = (payload: KindOfOccurrencePayload): number[] => [
@@ -69,9 +95,11 @@ export const pickedEntities = (payload: KindOfOccurrencePayload): number[] => [
  * - its defining involvements, occurrence first (DEFINING_INVOLVEMENTS);
  * - its synonyms, abbreviations, codes, noun forms and active forms.
  *
- * An individual still takes the untyped path until the Individual
- * Occurrence form adopts a payload (#1119): 1225 per classifier, the period
- * (4872) and the place (5083), occurrence first (#1108).
+ * An individual occurrence is written from the Individual Occurrence form's
+ * payload (#1119): its classifications, alternative names, period (picked,
+ * or new with its points, as `openPeriod` writes one), place, involvements,
+ * parts and wholes (1254, part first) and previous and next (1388, earlier
+ * first).
  */
 @Injectable()
 export class OccurrenceWriter implements FactGenerator {
@@ -98,18 +126,30 @@ export class OccurrenceWriter implements FactGenerator {
   }
 
   validateModel(model: unknown): ValidationResult {
+    if (isIndividualOccurrencePayload(model)) {
+      return { valid: true, errors: [], warnings: [] };
+    }
+    if ((model as { nature?: unknown })?.nature === "individual") {
+      return { valid: false, errors: [UNTAGGED_INDIVIDUAL], warnings: [] };
+    }
     return this.validator.validateModel(model);
   }
 
   /**
-   * The Kind of Occurrence checks (#1114), with each picked entity's nature,
-   * category and name from the caller's collections. Untagged models keep
-   * validateModel.
+   * The Kind of Occurrence checks (#1114) and the Individual Occurrence
+   * checks (#1119), with each picked entity's nature, category and name
+   * from the caller's collections. Untagged models keep validateModel.
    */
   async checkModel(
     model: unknown,
     options: { visibleCollections?: number[] },
   ): Promise<ValidationResult> {
+    if (isIndividualOccurrencePayload(model)) {
+      return this.validator.checkIndividualOccurrence(
+        model,
+        await this.lookUpIndividualPicks(model, options.visibleCollections),
+      );
+    }
     if (!isKindOfOccurrencePayload(model)) return this.validateModel(model);
 
     const uids = pickedEntities(model);
@@ -142,7 +182,10 @@ export class OccurrenceWriter implements FactGenerator {
   }
 
   async generateFacts(
-    model: KindOfOccurrencePayload | UntaggedModel,
+    model:
+      | KindOfOccurrencePayload
+      | IndividualOccurrencePayload
+      | UntaggedModel,
     options?: FactGenerationOptions,
   ): Promise<Fact[]> {
     if (isKindOfOccurrencePayload(model)) {
@@ -152,61 +195,17 @@ export class OccurrenceWriter implements FactGenerator {
       );
       return facts;
     }
-    if (model.nature === "kind") {
-      throw new Error(
-        "A kind of occurrence is written from the Kind of Occurrence form's payload (modelType kind-of-occurrence)",
-      );
-    }
-
-    // Untyped until the Individual Occurrence form adopts a payload (#1119).
-    const untyped: IndividualOccurrence = model;
-
-    // Validate but don't block — form models carry extra fields (modelType, meta, alt_names)
-    // that the strict Zod schema doesn't know about. Log warnings instead of throwing.
-    const validation = this.validateModel(untyped);
-    if (!validation.valid) {
-      this.logger.warn(
-        `Occurrence model validation warnings: ${validation.errors.join(", ")}`,
-      );
-    }
-
-    this.logger.debug(`Generating facts for occurrence model: ${untyped.name}`);
-
-    // Collect all UIDs that need name resolution
-    const uidsToResolve = this.collectUidsForResolution(untyped);
-
-    // Batch resolve all names upfront (if enabled in options)
-    const nameMap =
-      options?.resolveNames !== false
-        ? await this.nameReader.resolveNames(
-            uidsToResolve,
-            options?.visibleCollections,
-          )
-        : new Map<number, string>();
-
-    const facts: Fact[] = [];
-
-    try {
-      if (untyped.nature === "individual") {
-        const individualFacts = await this.generateIndividualOccurrenceFacts(
-          untyped,
-          options,
-          nameMap,
-        );
-        facts.push(...individualFacts);
-      }
-
+    if (isIndividualOccurrencePayload(model)) {
+      const facts = await this.individualOccurrenceFacts(model, options);
       this.logger.debug(
-        `Generated ${facts.length} facts for occurrence: ${untyped.name}`,
+        `Generated ${facts.length} facts for individual occurrence: ${model.name}`,
       );
       return facts;
-    } catch (error) {
-      this.logger.error(
-        `Error generating occurrence facts: ${error.message}`,
-        error.stack,
-      );
-      throw new Error(`Occurrence fact generation failed: ${error.message}`);
     }
+    if (model.nature === "individual") throw new Error(UNTAGGED_INDIVIDUAL);
+    throw new Error(
+      "A kind of occurrence is written from the Kind of Occurrence form's payload (modelType kind-of-occurrence)",
+    );
   }
 
   /**
@@ -330,224 +329,203 @@ export class OccurrenceWriter implements FactGenerator {
   }
 
   /**
-   * Generate facts for IndividualOccurrence (classification and temporal relationships)
+   * Looks up the individual's picks in the caller's collections: names,
+   * natures and categories, each involvement relation's ancestors, a
+   * picked period's kinds, and for a new period whether the time kind is
+   * visible.
    */
-  private async generateIndividualOccurrenceFacts(
-    model: IndividualOccurrence,
+  private async lookUpIndividualPicks(
+    payload: IndividualOccurrencePayload,
+    visibleCollections: number[] | undefined,
+  ) {
+    const scope = visibleCollections ?? [];
+    const { period } = payload;
+    const existingPeriod = period.mode === "existing" ? period.period : 0;
+    const relations = picked(payload.involvements.map((i) => i.relation));
+    const uids = picked([
+      ...payload.kinds,
+      existingPeriod,
+      payload.place,
+      ...payload.involvements.map((i) => i.entity),
+      ...relations,
+      ...payload.parts,
+      ...payload.wholes,
+      ...payload.previous,
+      ...payload.next,
+    ]);
+    const names = await this.nameReader.resolveNames(uids, visibleCollections);
+    const metadata = uids.length
+      ? await this.archivistService.getEntitiesMetadata(uids, scope)
+      : new Map<number, { nature: string; category: string }>();
+    const relationAncestors = new Map(
+      await Promise.all(
+        relations.map(
+          async (r) =>
+            [r, await this.archivistService.getAncestors(r, scope)] as const,
+        ),
+      ),
+    );
+
+    let periodKinds: number[] = [];
+    if (
+      existingPeriod &&
+      metadata.get(existingPeriod)?.nature === "individual"
+    ) {
+      const kinds = await this.archivistService.getClassifiers(
+        existingPeriod,
+        scope,
+      );
+      const above = await Promise.all(
+        kinds.map((k) => this.archivistService.getAncestors(k, scope)),
+      );
+      periodKinds = [...new Set([...kinds, ...above.flat()])];
+    }
+
+    const timeKindFound =
+      period.mode !== "new" ||
+      (await this.archivistService.findSubtypeByName(
+        TIME_IN_MS.supertype,
+        TIME_IN_MS.name,
+        scope,
+      )) !== null;
+
+    return { metadata, names, relationAncestors, periodKinds, timeKindFound };
+  }
+
+  /**
+   * An individual occurrence (#1119), in this order: its classifications
+   * (the description in both columns), its alternative names, its period
+   * (a new one's facts first), its place, its involvements, occurrence
+   * first, the parts it has and the wholes it is a part of (part first),
+   * and what comes before and after it (earlier first). Rows with an empty
+   * pick are skipped; the form's checks report them. The occurrence has
+   * `uid`; a new period, then its start point and value, then its end
+   * point and value, take the next temporary UIDs.
+   */
+  private async individualOccurrenceFacts(
+    payload: IndividualOccurrencePayload,
     options: FactGenerationOptions | undefined,
-    nameMap: Map<number, string>,
   ): Promise<Fact[]> {
-    const facts: Fact[] = [];
-    const occurrenceUid = model.uid || OCCURRENCE_DEFAULTS.START_UID;
+    const { collection } = payload.meta;
+    const scope = options?.visibleCollections ?? [];
+    const R = INDIVIDUAL_OCCURRENCE_RELATIONS;
+    const { period } = payload;
 
-    // Extract collection from model.meta (form sends { uid, name } or number)
-    const metaCollection = (model as any).meta?.collection;
-    const collectionUid: number =
-      typeof metaCollection === 'object' ? metaCollection?.uid :
-      typeof metaCollection === 'number' ? metaCollection :
-      options?.collection?.uid || OCCURRENCE_DEFAULTS.COLLECTION_UID;
-    const collectionName: string =
-      typeof metaCollection === 'object' ? metaCollection?.name :
-      options?.collection?.name || OCCURRENCE_DEFAULTS.COLLECTION_NAME;
+    const kinds = picked(payload.kinds);
+    const involvements = payload.involvements.filter(
+      (i) => i.entity && i.relation,
+    );
+    const parts = picked(payload.parts);
+    const wholes = picked(payload.wholes);
+    const previous = picked(payload.previous);
+    const next = picked(payload.next);
+    const existingPeriod = period.mode === "existing" ? period.period : 0;
 
-    const classifierNames = (model as any).classifierNames || [];
+    const uidsToResolve = picked([
+      ...kinds,
+      existingPeriod,
+      payload.place,
+      ...involvements.flatMap((i) => [i.entity, i.relation]),
+      ...parts,
+      ...wholes,
+      ...previous,
+      ...next,
+    ]);
+    const nameMap =
+      options?.resolveNames !== false
+        ? await this.nameReader.resolveNames(
+            uidsToResolve,
+            options?.visibleCollections,
+          )
+        : new Map<number, string>();
+    const named = (uid: number): Named => ({
+      uid,
+      name: nameMap.get(uid) || `Entity ${uid}`,
+    });
 
-    // Generate classification facts for each classifier
-    if (model.classifiers && model.classifiers.length > 0) {
-      for (let i = 0; i < model.classifiers.length; i++) {
-        const classifierUid = model.classifiers[i];
-        const classifierName =
-          classifierNames[i] || nameMap.get(classifierUid) || `Entity ${classifierUid}`;
+    const fact: FactOf = (lh, rel, rh, extra = {}) => ({
+      lh_object_uid: lh.uid,
+      lh_object_name: lh.name,
+      rel_type_uid: rel.uid,
+      rel_type_name: rel.phrase,
+      rh_object_uid: rh.uid,
+      rh_object_name: rh.name,
+      partial_definition: "",
+      collection_uid: collection.uid,
+      collection_name: collection.name,
+      ...extra,
+    });
 
-        facts.push({
-          lh_object_uid: occurrenceUid,
-          lh_object_name: model.name,
-          rel_type_uid: 1225, // is classified as a
-          rel_type_name: "is classified as a",
-          rh_object_uid: classifierUid,
-          rh_object_name: classifierName,
-          collection_uid: collectionUid,
-          collection_name: collectionName,
-          partial_definition: `${model.name} is classified as a ${classifierName}`,
-          approval_status: OCCURRENCE_DEFAULTS.APPROVAL_STATUS,
-        });
+    const occurrence: Named = { uid: payload.uid, name: payload.name.trim() };
+    const facts: Fact[] = kinds.map((kind) =>
+      classificationFact(fact, occurrence, named(kind), payload.description),
+    );
+    facts.push(...altNameFacts(fact, occurrence, payload.alt_names));
+
+    let nextUid = payload.uid + 1;
+    const take = () => {
+      if (nextUid > MAX_TEMP_UID) {
+        throw new Error(
+          `The new period and its points need temporary UIDs up to ${MAX_TEMP_UID}; there are too many.`,
+        );
       }
+      return nextUid++;
+    };
+
+    if (existingPeriod) {
+      facts.push(fact(occurrence, R.PERIOD, named(existingPeriod)));
+    } else if (period.mode === "new" && period.start !== null) {
+      const timeKind = await findTimeInMsKind(this.archivistService, scope);
+      const lookups = {
+        findPoint: (name: string) =>
+          this.archivistService.findIndividualByName(
+            POINT_IN_TIME.uid,
+            name,
+            scope,
+          ),
+        findValue: (name: string) =>
+          this.archivistService.findValueByName(timeKind.uid, name, scope),
+        take,
+      };
+      const newPeriod: Named = { uid: take(), name: periodName(period.start) };
+      const start = await resolvePoint(period.start, timeKind, lookups);
+      const end: ResolvedPoint | null =
+        period.end !== null && period.end > period.start
+          ? await resolvePoint(period.end, timeKind, lookups)
+          : null;
+      facts.push(
+        ...periodFacts(fact, { period: newPeriod, start, end, timeKind }),
+      );
+      facts.push(fact(occurrence, R.PERIOD, newPeriod));
     }
 
-    // Handle temporal context
-    const periodUid = (model as any).period_of_occurrence;
-    const periodName = (model as any).period_of_occurrence_name;
-    if (periodUid) {
-      facts.push({
-        lh_object_uid: occurrenceUid,
-        lh_object_name: model.name,
-        rel_type_uid: OCCURRENCE_RELATION_UIDS.PERIOD_OF_OCCURRENCE_UID,
-        rel_type_name: "occurs during",
-        rh_object_uid: periodUid,
-        rh_object_name: periodName || nameMap.get(periodUid) || `Entity ${periodUid}`,
-        collection_uid: collectionUid,
-        collection_name: collectionName,
-        partial_definition: `${model.name} occurs during ${periodName || ''}`,
-        approval_status: OCCURRENCE_DEFAULTS.APPROVAL_STATUS,
-      });
+    if (payload.place) {
+      facts.push(fact(occurrence, R.PLACE, named(payload.place)));
     }
 
-    // Handle spatial context
-    const placeUid = (model as any).place_of_occurrence;
-    const placeName = (model as any).place_of_occurrence_name;
-    if (placeUid) {
-      facts.push({
-        lh_object_uid: occurrenceUid,
-        lh_object_name: model.name,
-        rel_type_uid: OCCURRENCE_RELATION_UIDS.PLACE_OF_OCCURRENCE_UID,
-        rel_type_name: "has as place of occurrence",
-        rh_object_uid: placeUid,
-        rh_object_name: placeName || nameMap.get(placeUid) || `Entity ${placeUid}`,
-        collection_uid: collectionUid,
-        collection_name: collectionName,
-        partial_definition: `${model.name} has as place of occurrence ${placeName || ""}`,
-        approval_status: OCCURRENCE_DEFAULTS.APPROVAL_STATUS,
-      });
+    for (const { entity, relation } of involvements) {
+      const phrase = await forwardPhrase(
+        this.archivistService,
+        relation,
+        named(relation).name,
+        scope,
+      );
+      facts.push(fact(occurrence, { uid: relation, phrase }, named(entity)));
     }
 
-    // Generate alternative name facts
-    facts.push(...this.generateAlternativeNameFacts(model, collectionUid, collectionName));
-
-    return facts;
-  }
-
-  /**
-   * Generate facts for alternative names (synonyms, abbreviations, codes, inverses)
-   */
-  private generateAlternativeNameFacts(
-    model: IndividualOccurrence,
-    collectionUid: number,
-    collectionName: string,
-  ): Fact[] {
-    const facts: Fact[] = [];
-    const alt_names = (model as any).alt_names;
-
-    if (!model.uid || !model.name || !alt_names) {
-      return facts;
+    for (const part of parts) {
+      facts.push(fact(named(part), R.COMPOSITION, occurrence));
     }
-
-    if (alt_names.synonyms?.length) {
-      for (const synonym of alt_names.synonyms) {
-        if (synonym.trim()) {
-          facts.push({
-            lh_object_uid: model.uid,
-            lh_object_name: synonym,
-            rel_type_uid: 1981,
-            rel_type_name: "is a synonym of",
-            rh_object_uid: model.uid,
-            rh_object_name: model.name,
-            partial_definition: `'${synonym}' is a synonym of '${model.name}'`,
-            collection_uid: collectionUid,
-            collection_name: collectionName,
-            approval_status: OCCURRENCE_DEFAULTS.APPROVAL_STATUS,
-          });
-        }
-      }
+    for (const whole of wholes) {
+      facts.push(fact(occurrence, R.COMPOSITION, named(whole)));
     }
-
-    if (alt_names.abbrevs?.length) {
-      for (const abbreviation of alt_names.abbrevs) {
-        if (abbreviation.trim()) {
-          facts.push({
-            lh_object_uid: model.uid,
-            lh_object_name: abbreviation,
-            rel_type_uid: 1982,
-            rel_type_name: "is an abbreviation of",
-            rh_object_uid: model.uid,
-            rh_object_name: model.name,
-            partial_definition: `'${abbreviation}' is an abbreviation of '${model.name}'`,
-            collection_uid: collectionUid,
-            collection_name: collectionName,
-            approval_status: OCCURRENCE_DEFAULTS.APPROVAL_STATUS,
-          });
-        }
-      }
+    for (const earlier of previous) {
+      facts.push(fact(named(earlier), R.SEQUENCE, occurrence));
     }
-
-    if (alt_names.codes?.length) {
-      for (const code of alt_names.codes) {
-        if (code.trim()) {
-          facts.push({
-            lh_object_uid: model.uid,
-            lh_object_name: code,
-            rel_type_uid: 1983,
-            rel_type_name: "is a code for",
-            rh_object_uid: model.uid,
-            rh_object_name: model.name,
-            partial_definition: `'${code}' is a code for '${model.name}'`,
-            collection_uid: collectionUid,
-            collection_name: collectionName,
-            approval_status: OCCURRENCE_DEFAULTS.APPROVAL_STATUS,
-          });
-        }
-      }
-    }
-
-    if (alt_names.inverses?.length) {
-      for (const inverse of alt_names.inverses) {
-        if (inverse.trim()) {
-          facts.push({
-            lh_object_uid: model.uid,
-            lh_object_name: inverse,
-            rel_type_uid: 1986,
-            rel_type_name: "is an inverse of",
-            rh_object_uid: model.uid,
-            rh_object_name: model.name,
-            partial_definition: `'${inverse}' is an inverse of '${model.name}'`,
-            collection_uid: collectionUid,
-            collection_name: collectionName,
-            approval_status: OCCURRENCE_DEFAULTS.APPROVAL_STATUS,
-          });
-        }
-      }
+    for (const later of next) {
+      facts.push(fact(occurrence, R.SEQUENCE, named(later)));
     }
 
     return facts;
   }
-
-  /**
-   * Collect all UIDs that need name resolution from the model
-   */
-  private collectUidsForResolution(model: IndividualOccurrence): number[] {
-    const uids: number[] = [];
-
-    if (model.nature === "individual") {
-      const individualModel = model as IndividualOccurrence;
-      // Collect from classifiers
-      if (individualModel.classifiers) {
-        uids.push(...individualModel.classifiers);
-      }
-      // Collect UIDs from involvements tuples
-      if (individualModel.involvements) {
-        for (const involvement of individualModel.involvements) {
-          const [entity, relation] = involvement;
-          // Extract entity UID
-          if (typeof entity === "number") {
-            uids.push(entity);
-          } else if (entity && typeof entity === "object") {
-            uids.push((entity as any).uid);
-          }
-          // Extract relation UID
-          if (typeof relation === "number") {
-            uids.push(relation);
-          } else if (
-            relation &&
-            typeof relation === "object" &&
-            (relation as any).uid
-          ) {
-            uids.push((relation as any).uid);
-          }
-        }
-      }
-    }
-
-    // Return unique UIDs
-    return [...new Set(uids)];
-  }
-
 }
