@@ -16,14 +16,14 @@ export const ASPECT_RELATION_UIDS = {
  */
 export const KIND_OF_ASPECT_RELATIONS = {
   SPECIALIZATION: { uid: 1146, phrase: "is a specialization of" },
-  // A value of the new aspect kind (value > 1726 > aspect kind).
-  QUALIFICATION: { uid: 1726, phrase: "is a qualification of" },
+  // Its values (value > 1726 > aspect kind) are written by qualification.ts.
 } as const;
 
 // Model type identifiers
 export const ASPECT_MODEL_TYPES = {
   KIND_OF_ASPECT: "kind-of-aspect",
   INDIVIDUAL_ASPECT: "individual-aspect",
+  QUALIFY_ASPECT: "qualify-aspect",
 } as const;
 
 // Default values

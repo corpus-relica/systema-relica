@@ -6,31 +6,52 @@ export type PickerKind = "kinds" | "individuals";
 
 export interface PickerOptions {
   picker?: PickerKind;
+  /** Kinds left out, with their subtypes (#1122). */
+  exclude?: number[];
 }
 
+// fact-search-ui's props are inferred from its JS, so every key is sent,
+// even when undefined.
 export interface PickerSettings {
   mode: "search" | "constrained" | "individuals";
   constraintUID: number | undefined;
+  constraintExclude: number[] | undefined;
   constraintLabel: string | undefined;
   showModeToggle: boolean;
 }
 
 const ANYTHING_UID = 730000;
 
+/**
+ * The aspects that have their own forms, left out of a picker of aspect
+ * kinds (#1122): kinds of information (Qualify Information, Define Kind of
+ * Information) and roles (Define Kind of Role; a role has no values).
+ */
+export const INFORMATION_AND_ROLES = [970002, 160170];
+
 export function pickerSettings(
   filter: number,
-  picker: PickerKind = "kinds"
+  picker: PickerKind = "kinds",
+  exclude: number[] = []
 ): PickerSettings {
+  const constraintExclude = exclude.length ? exclude : undefined;
+  const without = !constraintExclude
+    ? ""
+    : constraintExclude.length === 1
+    ? `, except UID ${constraintExclude[0]} and its subtypes`
+    : `, except UIDs ${constraintExclude.join(", ")} and their subtypes`;
+
   if (picker === "individuals") {
     // No kind, or "anything", lists every individual.
     const uid = filter || ANYTHING_UID;
     return {
       mode: "individuals",
       constraintUID: uid,
+      constraintExclude,
       constraintLabel:
-        uid === ANYTHING_UID
+        uid === ANYTHING_UID && !constraintExclude
           ? "all individuals"
-          : `individuals of UID ${uid} and its subtypes`,
+          : `individuals of UID ${uid} and its subtypes${without}`,
       showModeToggle: false,
     };
   }
@@ -39,6 +60,7 @@ export function pickerSettings(
     return {
       mode: "search",
       constraintUID: undefined,
+      constraintExclude: undefined,
       constraintLabel: undefined,
       showModeToggle: true,
     };
@@ -46,7 +68,8 @@ export function pickerSettings(
   return {
     mode: "constrained",
     constraintUID: filter,
-    constraintLabel: `UID ${filter} and its subtypes`,
+    constraintExclude,
+    constraintLabel: `UID ${filter} and its subtypes${without}`,
     showModeToggle: false,
   };
 }

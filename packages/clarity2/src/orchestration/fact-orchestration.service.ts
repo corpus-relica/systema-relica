@@ -18,6 +18,7 @@ import { OccurrenceWriter } from "../domains/occurrence/definition/occurrence.wr
 import { OccurrenceIndividualWriter } from "../domains/occurrence/individual/occurrence-individual.writer";
 import { StateWriter } from "../domains/state/definition/state.writer";
 import { KindOfInformationWriter } from "../domains/information/definition/kind-of-information.writer";
+import { QualifyAspectWriter } from "../domains/aspect/definition/qualify-aspect.writer";
 
 import {
   ModelPreview,
@@ -63,6 +64,8 @@ export class FactOrchestrationService {
     @Optional() private readonly stateWriter?: StateWriter,
     @Optional()
     private readonly kindOfInformationWriter?: KindOfInformationWriter,
+    @Optional()
+    private readonly qualifyAspectWriter?: QualifyAspectWriter,
   ) {
     // Initialize generators array with available generators
     // Initialize generators array - temporal now handled via compatibility service
@@ -109,6 +112,9 @@ export class FactOrchestrationService {
     }
     if (this.kindOfInformationWriter) {
       this.generators.push(this.kindOfInformationWriter);
+    }
+    if (this.qualifyAspectWriter) {
+      this.generators.push(this.qualifyAspectWriter);
     }
     this.generators.push(this.temporalCompatibilityService);
   }

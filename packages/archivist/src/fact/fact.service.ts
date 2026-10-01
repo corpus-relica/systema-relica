@@ -32,6 +32,12 @@ import {
 } from '../cache/cache.service';
 import { DeleteScope } from '@relica/websocket-contracts';
 import { classifyDeleteAccess, DeleteDeniedError } from './delete-access';
+import {
+  assertValueUnused,
+  isQualification,
+  valueUsesQuery,
+  ValueInUseError,
+} from './value-in-use';
 import { assertCreateAccess, DEFAULT_LANGUAGE } from './create-access';
 import { ValidationService } from '../validation/validation.service';
 
@@ -702,9 +708,16 @@ export class FactService {
    * Delete one fact. `scope` is the caller's delete authority (#1045); `null`
    * only for internal callers not acting for a user. A fact in a collection
    * the caller can't see answers exactly like a missing fact (`false`); a
-   * visible but unwritable one throws DeleteDeniedError.
+   * visible but unwritable one throws DeleteDeniedError. A value's link to
+   * its kind (1726) is refused while another fact mentions the value
+   * (ValueInUseError, #1122); `alsoDeleting` names the facts of the same
+   * batch, which don't count.
    */
-  deleteFact = async (uid, scope: DeleteScope | null) => {
+  deleteFact = async (
+    uid,
+    scope: DeleteScope | null,
+    alsoDeleting: number[] = [],
+  ) => {
     const client = await this.graphService.getClient();
     let fact;
 
@@ -730,6 +743,13 @@ export class FactService {
       if (access === 'forbidden') {
         throw new DeleteDeniedError(); // catch below rolls back
       }
+      if (isQualification(fact)) {
+        const { rows: uses } = await client.query(valueUsesQuery, [
+          fact.lh_object_uid,
+          [fact.fact_uid, ...alsoDeleting],
+        ]);
+        assertValueUnused(fact.lh_object_name, uses, scope);
+      }
 
       await client.query(deleteFactQuery, [fact.fact_uid]);
       await client.query('COMMIT');
@@ -737,6 +757,8 @@ export class FactService {
       await client.query('ROLLBACK');
       if (error instanceof DeleteDeniedError) {
         this.logger.warn(`Delete of fact ${uid} denied by caller scope`);
+      } else if (error instanceof ValueInUseError) {
+        this.logger.warn(`Delete of fact ${uid} refused: ${error.message}`);
       } else {
         this.logger.error(`Error deleting fact ${uid}:`, error);
       }
@@ -752,15 +774,16 @@ export class FactService {
   };
 
   /**
-   * Delete several facts. With a scope, every fact is checked before any is
-   * deleted: one visible-but-unwritable fact denies the whole batch, while an
-   * unseen one is skipped exactly like a missing one (`false`).
+   * Delete several facts. Every fact is checked before any is deleted: with
+   * a scope, one visible-but-unwritable fact denies the whole batch, while an
+   * unseen one is skipped exactly like a missing one (`false`); and a value's
+   * link (1726) still used by a fact outside the batch refuses it (#1122).
    */
   deleteFacts = async (uids, scope: DeleteScope | null) => {
+    const facts = await Promise.all(
+      uids.map((uid) => this.gellishBaseService._getFactInternal(uid)),
+    );
     if (scope !== null) {
-      const facts = await Promise.all(
-        uids.map((uid) => this.gellishBaseService._getFactInternal(uid)),
-      );
       const denied = facts.some(
         (fact) =>
           fact &&
@@ -768,11 +791,23 @@ export class FactService {
       );
       if (denied) throw new DeleteDeniedError();
     }
+    const batch = uids.map(Number);
+    for (const fact of facts) {
+      if (!fact || !isQualification(fact)) continue;
+      if (classifyDeleteAccess(fact.collection_uid, scope) === 'unseen') {
+        continue;
+      }
+      const uses = await this.graphService.execQuery(valueUsesQuery, [
+        fact.lh_object_uid,
+        batch,
+      ]);
+      assertValueUnused(fact.lh_object_name, uses, scope);
+    }
 
     const results = await Promise.all(
       uids.map(async (uid) => {
         try {
-          return await this.deleteFact(uid, scope);
+          return await this.deleteFact(uid, scope, batch);
         } catch (error) {
           this.logger.error(`Error deleting fact ${uid}:`, error.message);
           return false;

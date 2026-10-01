@@ -65,6 +65,9 @@ export class ModelValidationService {
         case ModelType.KIND_OF_OCCURRENCE:
           this.validateKindOfOccurrence(model, errors, warnings);
           break;
+        case ModelType.QUALIFY_ASPECT:
+          // Its writer's checkModel answers for it (#1122).
+          break;
         default:
           warnings.push(
             `Model type '${modelType}' has no specific validation rules`,
@@ -74,8 +77,15 @@ export class ModelValidationService {
       errors.push(`Model type detection failed: ${error.message}`);
     }
 
-    // Common validation rules
-    if (!model.name && !model.title && !model.label) {
+    // Common validation rules. A model whose rows carry the names, like
+    // Qualify Aspect's values (#1122), names no entity of its own; its
+    // writer checks the rows.
+    if (
+      model.modelType !== ModelType.QUALIFY_ASPECT &&
+      !model.name &&
+      !model.title &&
+      !model.label
+    ) {
       errors.push("Model must have a name, title, or label for identification");
     }
 

@@ -12,6 +12,7 @@ import {
 import { ValidationResult } from "./aspect.types";
 import { ZodError } from "zod";
 import type { PayloadOf } from "@relica/types";
+import { newValueErrors } from "../../qualification";
 
 /** What the checks know about each picked supertype, from Archivist. */
 export interface PickedSupertypes {
@@ -35,6 +36,32 @@ function supertypeProblem(
     return `${name} is a kind of information; a new kind of information is made with Define Kind of Information.`;
   }
   return `${name} is not a kind of aspect, so it can't be the supertype.`;
+}
+
+/** Why a pick can't be given values on Qualify Aspect, if it can't (#1122). */
+function qualifiedAspectProblem(
+  name: string,
+  m: { nature: string; category: string } | undefined,
+): string | null {
+  if (m?.nature === "kind" && m.category === "aspect") return null;
+  if (m?.nature === "qualification") {
+    return `${name} is a value, not a kind of aspect; pick the aspect it is a value of.`;
+  }
+  if (m?.nature === "kind" && m.category === "role") {
+    return `${name} is a role, and a role has no values.`;
+  }
+  if (m?.nature === "kind" && m.category === "information") {
+    return `${name} is a kind of information; its values are added with Qualify Information.`;
+  }
+  return `${name} is not a kind of aspect.`;
+}
+
+/** What the Qualify Aspect checks know, from Archivist. */
+export interface QualifiedAspect {
+  metadata: Map<number, { nature: string; category: string }>;
+  names: Map<number, string>;
+  /** The names of the aspect's values today. */
+  existing: string[];
 }
 
 @Injectable()
@@ -65,19 +92,43 @@ export class AspectValidator {
       }
     });
 
-    const seen = new Set<string>();
-    payload.values.forEach((value, i) => {
-      const which = `Value ${i + 1}`;
-      const name = value.name.trim();
-      const key = name.toLowerCase();
-      if (!name) errors.push(`${which}: give it a name, or remove the row.`);
-      else if (aspectName && key === aspectName.toLowerCase()) {
-        errors.push(`${which}: a value can't have the aspect's own name.`);
-      } else if (seen.has(key)) {
-        errors.push(`${which}: "${name}" is already in the list.`);
-      }
-      seen.add(key);
-    });
+    errors.push(...newValueErrors(payload.values, { kindName: aspectName }));
+
+    return { valid: errors.length === 0, errors, warnings: [] };
+  }
+
+  /**
+   * The Qualify Aspect form's content checks (#1122): is the pick a kind of
+   * aspect (information kinds and roles have their own forms, and a value is
+   * not a kind), and does each new value have a name of its own that the
+   * aspect doesn't have yet? The shape was checked before.
+   */
+  checkQualifyAspect(
+    payload: PayloadOf<"qualify-aspect">,
+    picked: QualifiedAspect,
+  ): ValidationResult {
+    const errors: string[] = [];
+    const aspectName = payload.aspect
+      ? picked.names.get(payload.aspect) ?? `UID ${payload.aspect}`
+      : "";
+
+    if (!payload.aspect) {
+      errors.push("Pick the aspect whose values you're adding.");
+    } else {
+      const problem = qualifiedAspectProblem(
+        aspectName,
+        picked.metadata.get(payload.aspect),
+      );
+      if (problem) errors.push(problem);
+    }
+
+    if (!payload.values.length) errors.push("Add a value.");
+    errors.push(
+      ...newValueErrors(payload.values, {
+        kindName: aspectName,
+        existing: picked.existing,
+      }),
+    );
 
     return { valid: errors.length === 0, errors, warnings: [] };
   }

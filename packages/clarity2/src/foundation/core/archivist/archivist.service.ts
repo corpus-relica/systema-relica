@@ -232,7 +232,10 @@ export class ArchivistService {
       uid,
       visibleCollections,
     );
+    // Archivist answers the 1726 facts on either side; the kind's values
+    // are the ones that qualify it (#1122).
     return (Array.isArray(facts) ? facts : [])
+      .filter((fact: any) => Number(fact.rh_object_uid) === uid)
       .map((fact: any) => fact.lh_object_name)
       .filter((name: unknown): name is string => typeof name === "string");
   }

@@ -37,6 +37,9 @@ Creates and manages aspects and their relationships.
 - `createQualitativeAspect(name, value)` - Create quality aspect
 - `createQuantitativeAspect(name, value, unit)` - Create measured aspect
 
+### QualifyAspectWriter
+Writes the Qualify Aspect form's `qualify-aspect` payload (#1122): new values of an existing kind of aspect, each `value > 1726 > aspect` with the library's definition split ("between green and blue" / "is a colour between green and blue"), through the shared `domains/qualification.ts`. `checkModel` refuses information kinds (Qualify Information's), roles (no values) and values, and a name the aspect already has. Listing and deleting values stay direct in the form; Archivist refuses deleting a value that another fact still uses.
+
 ## Gellish UIDs
 
 Common aspect classifications:

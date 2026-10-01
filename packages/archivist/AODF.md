@@ -91,6 +91,10 @@
   - Events are sent after COMMIT (next to the #1047 reconcile), never on rollback or denial, never inside a rolled-back scope (dry run), and never when nothing was deleted. A failing listener is logged, never thrown.
   - They carry no `origin` (#995). The payload schemas are in `websocket-contracts` `services/archivist/deletion-events.ts`.
   - A new delete path must announce on the bus after its COMMIT.
+- **A value in use can't lose its link to its kind** (#1122, `src/fact/value-in-use.ts`): `FactService.deleteFact` refuses deleting a 1726 fact (`value > 1726 > kind`) while any other fact mentions the value, on either side or as `uom_uid`; the value's 1726 links to other kinds don't count.
+  - The uses are found unscoped, inside the delete's transaction. If all are visible, `ValueInUseError` names up to three with their fact UIDs ("Remove that fact first"); if any is hidden, the caller gets the opaque `DELETE_DENIED_MESSAGE` (#898).
+  - `deleteFacts` checks every 1726 in the batch before deleting anything, and uses in the same batch don't count.
+  - It covers every path through `deleteFact`: WS single and batch delete, `unrelateByTriple`, DSL `deprecate:`/`delete:`. `deleteEntity` and `deleteCollection` delete all touching facts together and don't go through it.
 - **Debugging Tips**:
   - Use pgAdmin or psql for database visualization and debugging
   - Enable query logging in GraphService for performance debugging

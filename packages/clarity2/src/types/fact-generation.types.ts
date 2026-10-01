@@ -76,6 +76,8 @@ export enum ModelType {
   INDIVIDUAL_ASPECT = "individual-aspect",
   INDIVIDUAL_OCCURRENCE = "individual-occurrence",
   INDIVIDUAL_ANYTHING = "individual-anything",
+  // New values of an existing aspect kind (#1122), detected by the tag.
+  QUALIFY_ASPECT = "qualify-aspect",
   // Simple model types for Phase 3
   BINARY_FACT = "binary-fact",
   CLASSIFICATION = "classification",

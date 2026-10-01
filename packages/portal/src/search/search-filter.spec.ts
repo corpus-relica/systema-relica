@@ -18,8 +18,38 @@ describe("parseSearchFilterParam (#1104)", () => {
     );
   });
 
+  it("reads the kinds to leave out, from a query or JSON (#1122)", () => {
+    expect(
+      parseSearchFilterParam({
+        type: "constraint",
+        uid: "790229",
+        exclude: ["970002", "160170"],
+      }),
+    ).toEqual({ type: "constraint", uid: 790229, exclude: [970002, 160170] });
+    expect(
+      parseSearchFilterParam({
+        type: "constraint",
+        uid: "790229",
+        exclude: "970002",
+      }),
+    ).toEqual({ type: "constraint", uid: 790229, exclude: [970002] });
+    expect(
+      parseSearchFilterParam(
+        '{"type":"constraint","uid":790229,"exclude":[970002]}',
+      ),
+    ).toEqual({ type: "constraint", uid: 790229, exclude: [970002] });
+  });
+
   it.each([
     ["an unknown type", { type: "subtypes", uid: "1" }],
+    [
+      "a non-numeric exclude",
+      { type: "constraint", uid: "1", exclude: ["abc"] },
+    ],
+    [
+      "a JSON exclude that is not a list",
+      '{"type":"constraint","uid":1,"exclude":2}',
+    ],
     ["a non-numeric uid", { type: "constraint", uid: "abc" }],
     ["an empty uid", { type: "constraint", uid: "" }],
     ["a bare word", "constraint"],

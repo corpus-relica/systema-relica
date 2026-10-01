@@ -8,13 +8,8 @@
  */
 import type { DefiningAspect } from "@relica/types";
 import type { Fact } from "../types/fact-generation.types";
-import {
-  MAX_TEMP_UID,
-  Named,
-  Relation,
-  article,
-  definitionOf,
-} from "./kind-definition";
+import { MAX_TEMP_UID, Named, article, definitionOf } from "./kind-definition";
+import { FactOf, qualificationFact } from "./qualification";
 
 /** "intrinsic aspect" (⊂ role): the supertype of a kind's possessed aspects. */
 export const INTRINSIC_ASPECT_UID = 4289;
@@ -22,8 +17,6 @@ export const INTRINSIC_ASPECT_UID = 4289;
 /** Each relation with the DB phrase the forms write, role-1 on the left. */
 export const DEFINING_ASPECT_RELATIONS = {
   SPECIALIZATION: { uid: 1146, phrase: "is a specialization of" },
-  // A value the form adds to an aspect kind (value > 1726 > aspect kind).
-  QUALIFICATION: { uid: 1726, phrase: "is a qualification of" },
   DISCRIMINATING_ASPECT: {
     uid: 5652,
     phrase: "has subtypes that have as discriminating aspect a",
@@ -42,13 +35,6 @@ export const DEFINING_ASPECT_RELATIONS = {
     phrase: "is by definition qualified as",
   },
 } as const;
-
-type FactOf = (
-  lh: Named,
-  rel: Relation,
-  rh: Named,
-  extra?: Partial<Fact>,
-) => Fact;
 
 /**
  * The rows that are written: an aspect, a name, and a picked value or a
@@ -123,7 +109,7 @@ export async function discriminatingAspectFacts(
  * aspect kind, qualified by the value:
  * `A > 1146 > 4289`, `kind > 5738 > A`, `aspect kind > 5343 > A`,
  * `A > 5283 > value`. A value the form adds is a new qualification of the
- * aspect kind (`value > 1726 > aspect kind`). A takes the temp UIDs after
+ * aspect kind (`value > 1726 > aspect kind`, `qualification.ts`). A takes the temp UIDs after
  * the kind's, and new values the ones after those.
  */
 export function possessedAspectFacts(
@@ -157,12 +143,7 @@ export function possessedAspectFacts(
     if (row.newValue) {
       value = { uid: nextValueUid++, name: row.newValue.name.trim() };
       facts.push(
-        fact(
-          value,
-          R.QUALIFICATION,
-          aspectKind,
-          definitionOf(aspectKind.name, row.newValue.definition),
-        ),
+        qualificationFact(fact, value, aspectKind, row.newValue.definition),
       );
     }
     facts.push(fact(possessed, R.QUALIFIED_BY_DEFINITION, value));

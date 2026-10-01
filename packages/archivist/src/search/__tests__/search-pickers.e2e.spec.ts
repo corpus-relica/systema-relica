@@ -50,13 +50,13 @@ describe('search pickers restricted to a kind — E2E (#1104)', () => {
       scope,
     );
 
-  const kindsOf = (kindUid: number) =>
+  const kindsOf = (kindUid: number, exclude?: number[]) =>
     search.searchGeneral(
       token,
       0,
       1,
       50,
-      { type: 'constraint', uid: kindUid },
+      { type: 'constraint', uid: kindUid, exclude },
       false,
       [visible],
     );
@@ -197,6 +197,15 @@ describe('search pickers restricted to a kind — E2E (#1104)', () => {
       const result = await kindsOf(uid.B);
 
       expect([...new Set(lhUids(result))]).toEqual([uid.B]);
+    });
+
+    it('leaves out an excluded kind and its subtypes (#1122)', async () => {
+      const result = await kindsOf(PHYSICAL_OBJECT_UID, [uid.A]);
+      const listed = new Set(lhUids(result));
+
+      expect(listed.has(uid.Z)).toBe(true);
+      expect(listed.has(uid.A)).toBe(false);
+      expect(listed.has(uid.B)).toBe(false);
     });
   });
 });

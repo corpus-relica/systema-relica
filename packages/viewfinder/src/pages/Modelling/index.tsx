@@ -53,6 +53,7 @@ export default function BasicSelect() {
   const [sfv, setSfv] = useState<(key: string, res: any) => void>(() => {});
   const [filter, setFilter] = useState<number>(0);
   const [picker, setPicker] = useState<PickerKind>("kinds");
+  const [exclude, setExclude] = useState<number[]>([]);
   const [filterText, setFilterText] = useState<string>("");
   const [openKey, setOpenKey] = useState("");
 
@@ -111,7 +112,8 @@ export default function BasicSelect() {
   };
 
   // `filter` restricts the picker to a kind; by default it lists the kind and
-  // its subtypes, with `{ picker: "individuals" }` their individuals (#1104).
+  // its subtypes, with `{ picker: "individuals" }` their individuals (#1104),
+  // and `{ exclude }` leaves other kinds out with their subtypes (#1122).
   const handleOpen = (
     key: string,
     setFieldValue: any,
@@ -121,6 +123,7 @@ export default function BasicSelect() {
   ) => {
     setFilter(filter);
     setPicker(options.picker ?? "kinds");
+    setExclude(options.exclude ?? []);
     setFilterText(textFilter);
     setSfv(() => (key, res) => {
       setFieldValue(key, res);
@@ -134,6 +137,7 @@ export default function BasicSelect() {
 
     setFilter(0);
     setPicker("kinds");
+    setExclude([]);
     setFilterText("");
     if (
       res &&
@@ -332,7 +336,7 @@ export default function BasicSelect() {
           }}
         >
           <XXX
-            {...pickerSettings(filter, picker)}
+            {...pickerSettings(filter, picker, exclude)}
             initialQuery={filterText}
             callback={(res: any) => {
               handleClose(res);

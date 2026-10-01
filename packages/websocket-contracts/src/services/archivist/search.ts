@@ -10,10 +10,14 @@ import { BaseRequestSchema, BaseResponseSchema } from '../../base';
  * - `constraint`: the kind itself and its subtypes;
  * - `individuals-of`: the individuals classified (1225) under the kind or any
  *   of its subtypes. 730000 "anything" means every individual.
+ *
+ * `exclude` leaves out other kinds with their subtypes (#1122): aspects
+ * without information and roles are `{ uid: 790229, exclude: [970002, 160170] }`.
  */
 export const SearchFilterSchema = z.object({
   type: z.enum(['constraint', 'individuals-of']),
   uid: z.number().int().positive(),
+  exclude: z.array(z.number().int().positive()).optional(),
 });
 
 export type SearchFilter = z.infer<typeof SearchFilterSchema>;

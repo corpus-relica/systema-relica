@@ -4,8 +4,8 @@ import { SearchFilter, SearchFilterSchema } from "@relica/websocket-contracts";
 /**
  * The `filter` query parameter of GET /generalSearch/text as a typed search
  * filter (#1104), or undefined when absent. It arrives as a nested query
- * object (`filter[type]=…&filter[uid]=…`, with a string uid) or as a JSON
- * string. Anything else is a 400.
+ * object (`filter[type]=…&filter[uid]=…&filter[exclude][]=…`, with string
+ * UIDs) or as a JSON string. Anything else is a 400.
  */
 export function parseSearchFilterParam(raw: unknown): SearchFilter | undefined {
   if (raw === undefined || raw === null || raw === "") return undefined;
@@ -19,17 +19,33 @@ export function parseSearchFilterParam(raw: unknown): SearchFilter | undefined {
     }
   }
   if (candidate && typeof candidate === "object") {
-    const { type, uid } = candidate as { type?: unknown; uid?: unknown };
+    const { type, uid, exclude } = candidate as {
+      type?: unknown;
+      uid?: unknown;
+      exclude?: unknown;
+    };
+    const asNumber = (value: unknown) =>
+      typeof value === "string" && value.trim() !== "" ? Number(value) : value;
     candidate = {
       type,
-      uid: typeof uid === "string" && uid.trim() !== "" ? Number(uid) : uid,
+      uid: asNumber(uid),
+      // Kinds to leave out (#1122); a query string may send a single one.
+      ...(exclude === undefined
+        ? {}
+        : {
+            exclude: Array.isArray(exclude)
+              ? exclude.map(asNumber)
+              : typeof exclude === "string"
+                ? [asNumber(exclude)]
+                : exclude,
+          }),
     };
   }
 
   const parsed = SearchFilterSchema.safeParse(candidate);
   if (!parsed.success) {
     throw new BadRequestException(
-      'filter must be { type: "constraint" | "individuals-of", uid: positive integer }',
+      'filter must be { type: "constraint" | "individuals-of", uid: positive integer, exclude?: positive integers }',
     );
   }
   return parsed.data;

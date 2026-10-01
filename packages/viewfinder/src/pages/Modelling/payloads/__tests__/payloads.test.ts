@@ -17,6 +17,14 @@ const COLLECTION = { uid: 1000000000, name: "Marc's Facts" };
 
 /** A filled-in form per adopted payload, beyond its initial values. */
 const FILLED: { [K in ModellingModelType]: object } = {
+  "qualify-aspect": {
+    aspect: 550003,
+    aspectName: "colour",
+    values: [
+      { name: "teal", definition: "between green and blue" },
+      { name: "ochre", definition: "" },
+    ],
+  },
   "kind-of-aspect": {
     name: "ripeness",
     supertypes: [551008, 551004],
@@ -556,6 +564,33 @@ describe("Kind of Physical Object payload (#1110)", () => {
     expect(toPayload(withEmpty)).toMatchObject({
       intended_functions: [0],
       defining_roles: [0],
+    });
+  });
+});
+
+describe("Qualify Aspect payload (#1122)", () => {
+  const { initialValues, toPayload } = FORM_PAYLOADS["qualify-aspect"];
+
+  it("starts with no aspect and one empty value row", () => {
+    const initial = toPayload(initialValues(COLLECTION));
+    expect(initial.aspect).toBe(0);
+    expect(initial.values).toEqual([{ name: "", definition: "" }]);
+  });
+
+  it("sends the aspect's UID and each value with its definition, not the aspect's name", () => {
+    const payload = toPayload({
+      ...initialValues(COLLECTION),
+      ...(FILLED["qualify-aspect"] as any),
+    });
+    expect(payload).toEqual({
+      modelType: "qualify-aspect",
+      uid: 1,
+      aspect: 550003,
+      values: [
+        { name: "teal", definition: "between green and blue" },
+        { name: "ochre", definition: "" },
+      ],
+      meta: { collection: COLLECTION },
     });
   });
 });

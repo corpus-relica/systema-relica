@@ -99,3 +99,20 @@ describe("describeBatchRejection", () => {
     expect(describeBatchRejection({})).toBe("Archivist rejected the batch");
   });
 });
+
+describe("ArchivistService.getQualificationNames (#1122)", () => {
+  it("names only the kind's own values, not what the kind qualifies", async () => {
+    const client = {
+      getQualifications: jest.fn(async () => [
+        { lh_object_uid: 11, lh_object_name: "teal", rh_object_uid: "550003" },
+        { lh_object_uid: 550003, lh_object_name: "colour", rh_object_uid: 9 },
+      ]),
+    };
+    const service = new ArchivistService(client as any);
+
+    await expect(service.getQualificationNames(550003, [7])).resolves.toEqual([
+      "teal",
+    ]);
+    expect(client.getQualifications).toHaveBeenCalledWith(550003, [7]);
+  });
+});

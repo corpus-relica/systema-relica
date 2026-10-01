@@ -32,6 +32,7 @@ export class ModelTypeDetectorService {
         ModelType.CLASSIFICATION,
         ModelType.DATE,
         ModelType.COLLECTION,
+        ModelType.QUALIFY_ASPECT,
       ];
       if (simpleTypes.includes(model.modelType as ModelType)) {
         this.logger.debug(`Detected simple model type: ${model.modelType}`);

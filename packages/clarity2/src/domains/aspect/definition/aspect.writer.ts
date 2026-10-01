@@ -21,6 +21,7 @@ import {
   Relation,
   definitionOf,
 } from "../../kind-definition";
+import { qualificationFact } from "../../qualification";
 
 type KindOfAspectPayload = PayloadOf<"kind-of-aspect">;
 
@@ -324,14 +325,7 @@ export class AspectWriter implements FactGenerator {
 
     values.forEach((v, i) => {
       const value: Named = { uid: payload.uid + 1 + i, name: v.name.trim() };
-      facts.push(
-        fact(
-          value,
-          R.QUALIFICATION,
-          aspect,
-          definitionOf(aspect.name, v.definition),
-        ),
-      );
+      facts.push(qualificationFact(fact, value, aspect, v.definition));
     });
 
     return facts;

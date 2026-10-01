@@ -13,15 +13,12 @@ import {
   Accordion,
   AccordionSummary,
   AccordionDetails,
-  IconButton,
 } from "@mui/material";
 import {
   AutoAwesome as AutoAwesomeIcon,
   ExpandMore as ExpandMoreIcon,
   CheckCircle as CheckCircleIcon,
   Info as InfoIcon,
-  Add as AddIcon,
-  Delete as DeleteIcon,
 } from "@mui/icons-material";
 import { z } from "zod";
 import { useClarity2Modelling } from "../../../hooks/useClarity2Modelling";
@@ -30,11 +27,11 @@ import { AlternativeNamesSection } from "../shared/BaseFormComponents";
 import Table from "../ui/Table";
 import PreviewCheckNote from "../ui/PreviewCheckNote";
 import AutoPreview from "../ui/AutoPreview";
-import SuggestDefinition from "../ui/SuggestDefinition";
 import SupertypeDefinitions from "../ui/SupertypeDefinitions";
+import NewValues from "../ui/NewValues";
 import type { KindOfAspectFormValues } from "../payloads/kindOfAspect";
 import { kindOfAspectInitialValues } from "../payloads/kindOfAspect";
-import { fullDefinition } from "../payloads/definitions";
+import { INFORMATION_AND_ROLES } from "../pickerSettings";
 
 /**
  * Define Kind of Aspect (#1111): a new subtype of an aspect kind, with its
@@ -42,131 +39,18 @@ import { fullDefinition } from "../payloads/definitions";
  * alternative names. What it writes is in docs/dev/modelling-expressions.md.
  */
 
-// The supertype picker opens on aspect; Clarity2 refuses roles and
-// information kinds, which are in that cone too.
+// The supertype picker opens on aspect, without roles and information
+// kinds, which are in that cone too and have their own forms (#1122).
+// Clarity2 refuses them as well.
 const ASPECT = 790229;
 
 type Values = KindOfAspectFormValues;
-type SetFieldValue = (field: string, value: any) => void;
 
 interface KindOfAspectFormProps {
   handleOpen: (key: string, setFieldValue: any, filter?: number) => void;
   handleClose: (res: any) => void;
   collection: { uid: number; name: string };
 }
-
-const rowSx = {
-  p: 1,
-  borderRadius: 1,
-  border: "1px solid",
-  borderColor: "divider",
-};
-
-/**
- * The values of the new aspect kind (#1111): each becomes a qualification of
- * it (value > 1726 > the aspect), with an optional "that …" definition. The
- * aspect isn't in the DB yet, so ✨ Suggest asks under it by name, with the
- * first supertype for context.
- */
-const AspectValues = ({
-  values,
-  setFieldValue,
-}: {
-  values: Values;
-  setFieldValue: SetFieldValue;
-}) => {
-  // Why NOUS proposed no definition for a row, when it didn't.
-  const [notes, setNotes] = useState<Record<number, string | null>>({});
-  const aspectName = values.name.trim();
-  const first = values.supertypes.findIndex(Boolean);
-  const rows = values.values;
-
-  return (
-    <Stack spacing={1.5}>
-      {rows.map((row, index) => {
-        const full = fullDefinition(aspectName, row.definition);
-        return (
-          <Box key={index} sx={rowSx}>
-            <Box sx={{ display: "flex", gap: 1, alignItems: "center" }}>
-              <TextField
-                size="small"
-                fullWidth
-                label={`Value ${index + 1}`}
-                placeholder='e.g. "ripe"'
-                value={row.name}
-                onChange={(e) =>
-                  setFieldValue(`values[${index}].name`, e.target.value)
-                }
-              />
-              <IconButton
-                size="small"
-                onClick={() => {
-                  setFieldValue(
-                    "values",
-                    rows.filter((_, i) => i !== index)
-                  );
-                  setNotes({});
-                }}
-                aria-label={`Remove value ${index + 1}`}
-              >
-                <DeleteIcon fontSize="small" />
-              </IconButton>
-            </Box>
-            <TextField
-              size="small"
-              fullWidth
-              multiline
-              sx={{ mt: 1 }}
-              label={`Definition of "${
-                row.name.trim() || `value ${index + 1}`
-              }" (optional)`}
-              value={row.definition}
-              onChange={(e) =>
-                setFieldValue(`values[${index}].definition`, e.target.value)
-              }
-              helperText={
-                notes[index] ||
-                (full
-                  ? `Full definition: ${full}`
-                  : 'e.g. "that is not yet ready to eat"')
-              }
-              InputProps={{
-                endAdornment: (
-                  <SuggestDefinition
-                    supertypeUid={first >= 0 ? values.supertypes[first] : 0}
-                    kindName={row.name}
-                    newSupertype={{
-                      name: values.name,
-                      definition: values.definitions[first] ?? "",
-                    }}
-                    onSuggest={(clause) =>
-                      setFieldValue(`values[${index}].definition`, clause)
-                    }
-                    onNote={(note) =>
-                      setNotes((all) => ({ ...all, [index]: note }))
-                    }
-                  />
-                ),
-              }}
-            />
-          </Box>
-        );
-      })}
-      <Box>
-        <Button
-          size="small"
-          startIcon={<AddIcon />}
-          variant="outlined"
-          onClick={() =>
-            setFieldValue("values", [...rows, { name: "", definition: "" }])
-          }
-        >
-          Add a value
-        </Button>
-      </Box>
-    </Stack>
-  );
-};
 
 const KindOfAspectForm: React.FC<KindOfAspectFormProps> = ({
   handleOpen,
@@ -317,6 +201,7 @@ const KindOfAspectForm: React.FC<KindOfAspectFormProps> = ({
                             setFieldValue={setFieldValue}
                             handleOpen={handleOpen}
                             filter={ASPECT}
+                            exclude={INFORMATION_AND_ROLES}
                             kindOf="aspect"
                             example="that is measured on the inside of a tube"
                           />
@@ -362,9 +247,18 @@ const KindOfAspectForm: React.FC<KindOfAspectFormProps> = ({
                           Values this aspect can take, e.g. “ripe” for ripeness.
                           Each becomes a qualification of the new aspect.
                         </Typography>
-                        <AspectValues
-                          values={values}
+                        <NewValues
+                          rows={values.values}
+                          kindName={values.name.trim()}
                           setFieldValue={setFieldValue}
+                          supertypeUid={values.supertypes.find(Boolean) ?? 0}
+                          newSupertype={{
+                            name: values.name,
+                            definition:
+                              values.definitions[
+                                values.supertypes.findIndex(Boolean)
+                              ] ?? "",
+                          }}
                         />
                       </AccordionDetails>
                     </Accordion>

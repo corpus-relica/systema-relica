@@ -417,3 +417,25 @@ export const informationAboutNames: PayloadOf<"kind-of-information"> = {
   // @ts-expect-error `about` holds UIDs
   about: ["incident"],
 };
+
+const qualify: PayloadOf<"qualify-aspect"> = {
+  modelType: "qualify-aspect",
+  uid: 1,
+  aspect: 550003,
+  values: [{ name: "teal", definition: "between green and blue" }],
+  meta: { collection: { uid: 1000000000, name: "Marc's Facts" } },
+};
+
+// The aspect is a UID; its name isn't sent:
+export const qualifyAspectName: PayloadOf<"qualify-aspect"> = {
+  ...qualify,
+  // @ts-expect-error `aspect` holds a UID
+  aspect: "colour",
+};
+
+// A value is a name and a definition clause, nothing else:
+export const qualifyValueUid: PayloadOf<"qualify-aspect"> = {
+  ...qualify,
+  // @ts-expect-error a new value has no UID of its own
+  values: [{ name: "teal", definition: "", uid: 2 }],
+};

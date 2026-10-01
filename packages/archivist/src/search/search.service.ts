@@ -18,7 +18,7 @@ export function parseSearchFilter(filter: unknown): SearchFilter {
   const parsed = SearchFilterSchema.safeParse(filter);
   if (!parsed.success) {
     throw new Error(
-      'Invalid search filter: expected { type: "constraint" | "individuals-of", uid: positive integer }',
+      'Invalid search filter: expected { type: "constraint" | "individuals-of", uid: positive integer, exclude?: positive integers }',
     );
   }
   return parsed.data;
@@ -37,7 +37,8 @@ export class SearchService {
    * General text search across all entity types. A filter restricts it to a
    * kind (#1104): `constraint` lists the kind itself and its subtypes;
    * `individuals-of` lists the individuals classified under the kind or any
-   * of its subtypes.
+   * of its subtypes. Its `exclude` leaves out other kinds with their
+   * subtypes (#1122).
    */
   async searchGeneral(
     searchTerm: string,
@@ -50,7 +51,7 @@ export class SearchService {
   ) {
     let cone: number[] = [];
     if (filter != null) {
-      const { type, uid } = parseSearchFilter(filter);
+      const { type, uid, exclude } = parseSearchFilter(filter);
       if (type === 'individuals-of') {
         return this.searchIndividualsOfKind(
           searchTerm,
@@ -59,11 +60,13 @@ export class SearchService {
           page,
           pageSize,
           visibleCollections,
+          exclude,
         );
       }
-      // Never empty, so a kind without subtypes restricts to itself instead
-      // of lifting the constraint.
-      cone = await this.kindCone(uid);
+      // A kind without subtypes restricts to itself instead of lifting the
+      // constraint, and a cone left empty by `exclude` lists nothing.
+      cone = await this.kindCone(uid, exclude);
+      if (!cone.length) return { facts: [], totalCount: 0 };
     }
 
     return this.executeSearch(
@@ -221,13 +224,17 @@ export class SearchService {
     page = 1,
     pageSize = 10,
     visibleCollections?: number[],
+    exclude: number[] = [],
   ) {
     if (!visibleCollections?.length) {
       return { facts: [], totalCount: 0 };
     }
 
     const kinds =
-      kindUid === ANYTHING_UID ? null : await this.kindCone(kindUid);
+      kindUid === ANYTHING_UID && !exclude.length
+        ? null
+        : await this.kindCone(kindUid, exclude);
+    if (kinds && !kinds.length) return { facts: [], totalCount: 0 };
     const filters = [
       kinds,
       searchTerm ?? '',
@@ -251,8 +258,23 @@ export class SearchService {
     };
   }
 
-  /** The kind itself and every subtype (the Redis cone excludes the root). */
-  private async kindCone(kindUid: number): Promise<number[]> {
+  /**
+   * The kind itself and every subtype (the Redis cone excludes the root),
+   * without each excluded kind and its subtypes (#1122).
+   */
+  private async kindCone(
+    kindUid: number,
+    exclude: number[] = [],
+  ): Promise<number[]> {
+    const cone = await this.coneOf(kindUid);
+    if (!exclude.length) return cone;
+    const left = new Set(
+      (await Promise.all(exclude.map((uid) => this.coneOf(uid)))).flat(),
+    );
+    return cone.filter((uid) => !left.has(uid));
+  }
+
+  private async coneOf(kindUid: number): Promise<number[]> {
     const descendants = await this.cacheService.allDescendantsOf(kindUid);
     return [kindUid, ...descendants.filter((uid) => uid !== kindUid)];
   }

@@ -1,5 +1,6 @@
 import { FactService } from '../fact.service';
 import { deleteFactQuery } from '../../graph/queries.pg';
+import { valueUsesQuery } from '../value-in-use';
 
 /**
  * #1047: deleting a 1146/1726 fact changes the taxonomy, so deleteFact
@@ -33,7 +34,13 @@ describe('FactService.deleteFact taxonomy reconcile (#1047)', () => {
     log = [];
     client = {
       query: jest.fn(async (sql: string) => {
-        log.push(sql === deleteFactQuery ? 'DELETE' : sql);
+        log.push(
+          sql === deleteFactQuery
+            ? 'DELETE'
+            : sql === valueUsesQuery
+              ? 'USES'
+              : sql,
+        );
         return { rows: [] };
       }),
       release: jest.fn(),
@@ -43,14 +50,18 @@ describe('FactService.deleteFact taxonomy reconcile (#1047)', () => {
     });
   });
 
-  it.each([1146, '1726'])(
-    'reconciles the lh of a deleted %p fact after COMMIT',
-    async (rel) => {
-      await serviceFor(fact(rel)).deleteFact(9, null);
+  it('reconciles the lh of a deleted 1146 fact after COMMIT', async () => {
+    await serviceFor(fact(1146)).deleteFact(9, null);
 
-      expect(log).toEqual(['BEGIN', 'DELETE', 'COMMIT', 'reconcile 101']);
-    },
-  );
+    expect(log).toEqual(['BEGIN', 'DELETE', 'COMMIT', 'reconcile 101']);
+  });
+
+  // A value's link is checked for uses first (#1122).
+  it('reconciles the lh of a deleted "1726" fact after COMMIT', async () => {
+    await serviceFor(fact('1726')).deleteFact(9, null);
+
+    expect(log).toEqual(['BEGIN', 'USES', 'DELETE', 'COMMIT', 'reconcile 101']);
+  });
 
   it('reconciles nothing for a fact outside the taxonomy', async () => {
     await serviceFor(fact(1225)).deleteFact(9, null);

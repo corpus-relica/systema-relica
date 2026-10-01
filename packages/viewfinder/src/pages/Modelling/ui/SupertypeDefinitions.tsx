@@ -12,9 +12,16 @@ import { Add as AddIcon, Delete as DeleteIcon } from "@mui/icons-material";
 import { EntitySelector } from "../shared/BaseFormComponents";
 import SuggestDefinition from "./SuggestDefinition";
 import { article, fullDefinition } from "../payloads/definitions";
+import type { PickerOptions } from "../pickerSettings";
 
 type SetFieldValue = (field: string, value: any) => void;
-type HandleOpen = (key: string, setFieldValue: any, filter?: number) => void;
+type HandleOpen = (
+  key: string,
+  setFieldValue: any,
+  filter?: number,
+  textFilter?: string,
+  options?: PickerOptions
+) => void;
 
 /**
  * A new kind's supertypes, each with its own definition (#1111): the
@@ -31,6 +38,7 @@ export default function SupertypeDefinitions({
   setFieldValue,
   handleOpen,
   filter,
+  exclude,
   kindOf,
   example,
 }: {
@@ -42,6 +50,8 @@ export default function SupertypeDefinitions({
   handleOpen: HandleOpen;
   /** The kind the supertype picker opens on. */
   filter: number;
+  /** Kinds the picker leaves out, with their subtypes (#1122). */
+  exclude?: number[];
   /** What a supertype is a kind of, for the hints ("aspect"). */
   kindOf: string;
   /** An example clause, for the hint. */
@@ -62,7 +72,9 @@ export default function SupertypeDefinitions({
         setFieldValue("supertypes", uids);
         setFieldValue("supertypeNames", names);
       },
-      filter
+      filter,
+      "",
+      { exclude }
     );
 
   const add = () => {

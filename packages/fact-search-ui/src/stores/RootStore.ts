@@ -8,6 +8,7 @@ export class RootStore {
   queryResult = { facts: [], vars: [], groundingFacts: [] };
   mode: "search" | "query" | "constrained" | "individuals" = "search";
   constraintUID?: number;
+  constraintExclude?: number[];
   constraintLabel?: string;
   pageSize: 10 | 20 | 50 | 100 = 50;
   token?: string;
