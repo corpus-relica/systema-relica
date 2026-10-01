@@ -74,6 +74,7 @@ export enum ModelType {
   INDIVIDUAL_PHYSICAL_OBJECT = "individual-physical-object",
   INDIVIDUAL_ASPECT = "individual-aspect",
   INDIVIDUAL_OCCURRENCE = "individual-occurrence",
+  INDIVIDUAL_STATE = "individual-state",
   INDIVIDUAL_ANYTHING = "individual-anything",
   // New values of an existing aspect kind (#1122) or information kind
   // (#1123), detected by the tag.

@@ -708,3 +708,43 @@ export const temporalEntityOccurrence: PayloadOf<"temporal-entity"> = {
   // @ts-expect-error Individual Occurrence makes an occurrence's period
   occurrence: 1000006976,
 };
+
+const individualState: PayloadOf<"individual-state"> = {
+  modelType: "individual-state",
+  uid: 1,
+  name: "demoKettle - Hot State",
+  nature: "individual",
+  category: "state",
+  object: 1000006617,
+  kind: 1000006615,
+  description: "",
+  aspects: [
+    {
+      name: "demoKettle - Hot State-temperature",
+      kind: 550038,
+      value: { mode: "number", number: "100", unit: 570117 },
+    },
+  ],
+  meta: { collection: { uid: 1000000000, name: "Marc's Facts" } },
+};
+
+// One object, not a list:
+export const individualStateObjects: PayloadOf<"individual-state"> = {
+  ...individualState,
+  // @ts-expect-error one object
+  object: [1000006617],
+};
+
+// No time: how states are timed and ordered is #1191:
+export const individualStateStart: PayloadOf<"individual-state"> = {
+  ...individualState,
+  // @ts-expect-error no begin time
+  start: 1791309600000,
+};
+
+// No order either:
+export const individualStatePrevious: PayloadOf<"individual-state"> = {
+  ...individualState,
+  // @ts-expect-error no previous state
+  previous: 1000006616,
+};

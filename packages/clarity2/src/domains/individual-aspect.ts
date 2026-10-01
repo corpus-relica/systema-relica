@@ -2,18 +2,19 @@
  * An aspect of an individual (#1118): its own individual, classified under
  * an aspect kind, possessed by its owner, and valued by a named quality or
  * a number. "Marc's phone-mass" is a mass, Marc's phone has it, and it is
- * 0.21 kg. Individual Aspect writes and checks it here, and Individual
- * Physical Object's aspects (#1117) too. The facts are in
+ * 0.21 kg. Individual Aspect writes and checks it here, and so do the
+ * aspect rows of Individual Physical Object (#1117) and Individual State
+ * (#1120). The facts are in
  * docs/dev/modelling-expressions.md ("Aspects of individuals"), and match
  * what `addQualifiedAspect` and `addQuantitativeAspect` write.
  */
-import type { AspectValue, PayloadOf } from "@relica/types";
+import type { AspectRow, AspectValue, PayloadOf } from "@relica/types";
 import type { Fact } from "../types/fact-generation.types";
 import type { NameReader } from "../orchestration/definition/readers/name.reader";
 import type { ArchivistService } from "../foundation/core/archivist/archivist.service";
 import type { Named } from "./kind-definition";
 import { FactOf, newValueErrors, qualificationFact } from "./qualification";
-import { classificationFact } from "./individual";
+import { classificationFact, repeats } from "./individual";
 
 /**
  * An aspect's picks as a form sends them: its kind, its value and, on
@@ -344,5 +345,95 @@ export function aspectErrors(
     }
   }
 
+  return errors;
+}
+
+/** The entities an individual form's aspect rows name, for name lookups. */
+export const aspectRowPicks = (rows: AspectRow[]): number[] =>
+  rows.flatMap(({ kind, value }) => [
+    kind,
+    value.mode === "quality" && !value.newQuality ? value.quality : 0,
+    value.mode === "number" ? value.unit : 0,
+  ]);
+
+/**
+ * The facts of an individual form's aspect rows (#1117, #1120): each row
+ * is a new aspect the owner has, written as Individual Aspect writes one.
+ * Rows with no kind yet are skipped; the checks report them. Each aspect,
+ * then its new quality or number, takes the next temporary UID (`take`),
+ * and a new value two rows share is added once.
+ */
+export async function aspectRowFacts(
+  fact: FactOf,
+  owner: Named,
+  rows: AspectRow[],
+  {
+    named,
+    findNumber,
+    take,
+  }: {
+    named: (uid: number) => Named;
+    findNumber: (text: string) => Promise<number | null>;
+    take: () => number;
+  },
+): Promise<Fact[]> {
+  const added = new Map<string, number>();
+  const newValueUid: NewValueUid = (kind, name) => {
+    const key = `${kind} ${name}`;
+    const known = added.get(key);
+    if (known !== undefined) return { uid: known, first: false };
+    const uid = take();
+    added.set(key, uid);
+    return { uid, first: true };
+  };
+
+  const facts: Fact[] = [];
+  for (const row of rows.filter((a) => a.kind)) {
+    const aspect: Named = { uid: take(), name: row.name.trim() };
+    const value = await resolveAspectValue(row.value, row.kind, {
+      named: (uid) => (uid ? named(uid) : null),
+      findNumber,
+      newValueUid,
+    });
+    facts.push(
+      ...individualAspectFacts(fact, {
+        aspect,
+        kind: named(row.kind),
+        possessor: owner,
+        value,
+      }),
+    );
+  }
+  return facts;
+}
+
+/** Each aspect row's picks, looked up as Individual Aspect looks them up. */
+export const lookUpAspectRows = (
+  rows: AspectRow[],
+  visibleCollections: number[] | undefined,
+  readers: Parameters<typeof lookUpAspectPicks>[2],
+): Promise<PickedAspect[]> =>
+  Promise.all(
+    rows.map((row) => lookUpAspectPicks(row, visibleCollections, readers)),
+  );
+
+/**
+ * The problems with an individual form's aspect rows, labelled "Aspect
+ * <n>": a name, the kind and value as Individual Aspect checks them (the
+ * form's individual owns them), and no two rows with the same name.
+ */
+export function aspectRowErrors(
+  rows: AspectRow[],
+  picked: PickedAspect[],
+): string[] {
+  const errors: string[] = [];
+  rows.forEach((row, i) => {
+    const label = `Aspect ${i + 1}`;
+    if (!row.name.trim()) errors.push(`${label}: give it a name.`);
+    errors.push(...aspectErrors(row, picked[i]).map((e) => `${label}: ${e}`));
+  });
+  for (const name of repeats(rows.map((a) => a.name.trim()).filter(Boolean))) {
+    errors.push(`Two aspects are called "${name}".`);
+  }
   return errors;
 }

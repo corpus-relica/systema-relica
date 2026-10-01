@@ -1,22 +1,6 @@
 import type { CollectionRef, PayloadOf } from "@relica/types";
-import type { AspectValueFormValues } from "./individualAspect";
-import {
-  aspectValuePayload,
-  emptyAspectValue,
-  suggestedIndividualAspectName,
-} from "./individualAspect";
-
-/**
- * An aspect the object gets (#1117): a new aspect individual, as Individual
- * Aspect makes one, owned by the object. Its name is suggested
- * "<object>-<kind>" until edited.
- */
-export interface AspectRowFormValues {
-  name: string;
-  kind: number;
-  kindName: string;
-  value: AspectValueFormValues;
-}
+import type { AspectRowFormValues } from "./aspectRows";
+import { aspectRowsPayload } from "./aspectRows";
 
 /** An occurrence the object takes part in, and how (participant first). */
 export interface InvolvementRowFormValues {
@@ -48,13 +32,6 @@ export interface IndividualPhysicalObjectFormValues {
 /** "involvement as participant": how an involvement row starts. */
 export const PARTICIPANT = { uid: 5644, name: "involvement as participant" };
 
-export const emptyAspectRow = (): AspectRowFormValues => ({
-  name: "",
-  kind: 0,
-  kindName: "",
-  value: emptyAspectValue(),
-});
-
 export const emptyInvolvementRow = (): InvolvementRowFormValues => ({
   occurrence: 0,
   occurrenceName: "",
@@ -80,44 +57,6 @@ export const individualPhysicalObjectInitialValues = (
   collection,
 });
 
-/**
- * The aspect rows after the object is renamed: a row whose name is still
- * the suggested one follows the new name; an edited name stays.
- */
-export const renamedAspectRows = (
-  rows: AspectRowFormValues[],
-  before: string,
-  after: string
-): AspectRowFormValues[] =>
-  rows.map((row) =>
-    !row.name.trim() ||
-    row.name === suggestedIndividualAspectName(before, row.kindName)
-      ? { ...row, name: suggestedIndividualAspectName(after, row.kindName) }
-      : row
-  );
-
-/**
- * An aspect row with a new kind: the name follows unless edited, and the
- * quality, which belonged to the old kind, is dropped (the mode stays).
- */
-export const rekindedAspectRow = (
-  row: AspectRowFormValues,
-  objectName: string,
-  kind: { uid: number; name: string }
-): AspectRowFormValues => ({
-  name:
-    !row.name.trim() ||
-    row.name === suggestedIndividualAspectName(objectName, row.kindName)
-      ? suggestedIndividualAspectName(objectName, kind.name)
-      : row.name,
-  kind: kind.uid,
-  kindName: kind.name,
-  value:
-    kind.uid === row.kind
-      ? row.value
-      : { ...emptyAspectValue(), mode: row.value.mode },
-});
-
 export const individualPhysicalObjectPayload = (
   values: IndividualPhysicalObjectFormValues
 ): PayloadOf<"individual-physical-object"> => ({
@@ -133,11 +72,7 @@ export const individualPhysicalObjectPayload = (
     abbrevs: values.abbreviations,
     codes: values.codes,
   },
-  aspects: values.aspects.map((row) => ({
-    name: row.name,
-    kind: row.kind,
-    value: aspectValuePayload(row.value),
-  })),
+  aspects: aspectRowsPayload(values.aspects),
   involvements: values.involvements.map(({ occurrence, relation }) => ({
     occurrence,
     relation,

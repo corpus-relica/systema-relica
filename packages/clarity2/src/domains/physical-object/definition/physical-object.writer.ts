@@ -29,10 +29,9 @@ import { classificationFact } from "../../individual";
 import { forwardPhrase } from "../../forward-phrase";
 import {
   NUMBER_KIND,
-  NewValueUid,
-  individualAspectFacts,
-  lookUpAspectPicks,
-  resolveAspectValue,
+  aspectRowFacts,
+  aspectRowPicks,
+  lookUpAspectRows,
 } from "../../individual-aspect";
 import {
   aspectEntities,
@@ -389,10 +388,10 @@ export class PhysicalObjectWriter implements FactGenerator {
       nameReader: this.nameReader,
       archivistService: this.archivistService,
     };
-    const aspects = await Promise.all(
-      payload.aspects.map((row) =>
-        lookUpAspectPicks(row, visibleCollections, readers),
-      ),
+    const aspects = await lookUpAspectRows(
+      payload.aspects,
+      visibleCollections,
+      readers,
     );
     return { metadata, names, relationAncestors, aspects };
   }
@@ -415,7 +414,7 @@ export class PhysicalObjectWriter implements FactGenerator {
     const R = INDIVIDUAL_RELATIONS;
 
     const kinds = picked(payload.kinds);
-    const aspects = payload.aspects.filter((a) => a.kind);
+    const aspects = payload.aspects;
     const involvements = payload.involvements.filter(
       (i) => i.occurrence && i.relation,
     );
@@ -423,11 +422,7 @@ export class PhysicalObjectWriter implements FactGenerator {
 
     const uidsToResolve = picked([
       ...kinds,
-      ...aspects.flatMap(({ kind, value }) => [
-        kind,
-        value.mode === "quality" && !value.newQuality ? value.quality : 0,
-        value.mode === "number" ? value.unit : 0,
-      ]),
+      ...aspectRowPicks(aspects),
       ...involvements.flatMap((i) => [i.occurrence, i.relation]),
       ...wholes,
     ]);
@@ -478,34 +473,14 @@ export class PhysicalObjectWriter implements FactGenerator {
       }
       return next++;
     };
-    const added = new Map<string, number>();
-    const newValueUid: NewValueUid = (kind, name) => {
-      const key = `${kind} ${name}`;
-      const known = added.get(key);
-      if (known !== undefined) return { uid: known, first: false };
-      const uid = take();
-      added.set(key, uid);
-      return { uid, first: true };
-    };
-    const findNumber = (text: string) =>
-      this.archivistService.findValueByName(NUMBER_KIND.uid, text, scope);
-
-    for (const row of aspects) {
-      const aspect: Named = { uid: take(), name: row.name.trim() };
-      const value = await resolveAspectValue(row.value, row.kind, {
-        named: (uid) => (uid ? named(uid) : null),
-        findNumber,
-        newValueUid,
-      });
-      facts.push(
-        ...individualAspectFacts(fact, {
-          aspect,
-          kind: named(row.kind),
-          possessor: object,
-          value,
-        }),
-      );
-    }
+    facts.push(
+      ...(await aspectRowFacts(fact, object, aspects, {
+        named,
+        findNumber: (text) =>
+          this.archivistService.findValueByName(NUMBER_KIND.uid, text, scope),
+        take,
+      })),
+    );
 
     for (const { occurrence, relation } of involvements) {
       const phrase = await forwardPhrase(

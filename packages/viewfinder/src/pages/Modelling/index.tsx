@@ -29,6 +29,7 @@ import KindOfInformationForm from "./kinds/KindOfInformationForm";
 import IndividualPhysicalObjectForm from "./individuals/IndividualPhysicalObjectForm";
 import IndividualAspectForm from "./individuals/IndividualAspectForm";
 import IndividualOccurrenceForm from "./individuals/IndividualOccurrenceForm";
+import IndividualStateForm from "./individuals/IndividualStateForm";
 
 // Other forms
 import CreateTemporalEntity from "./CreateTemporalEntity";
@@ -258,6 +259,15 @@ export default function BasicSelect() {
         />
       );
       break;
+    case "individual-state":
+      element = (
+        <IndividualStateForm
+          handleOpen={handleOpen}
+          handleClose={handleClose}
+          collection={collection}
+        />
+      );
+      break;
     case "create binary fact":
       element = (
         <CreateBinaryFact
@@ -431,6 +441,9 @@ export default function BasicSelect() {
                   </MenuItem>
                   <MenuItem value={"individual-occurrence"}>
                     Individual Occurrence
+                  </MenuItem>
+                  <MenuItem value={"individual-state"}>
+                    Individual State
                   </MenuItem>
                   <Divider />
                   <MenuItem value={"classify individual"}>

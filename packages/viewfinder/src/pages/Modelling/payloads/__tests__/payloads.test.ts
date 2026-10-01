@@ -15,13 +15,14 @@ import {
   timeMs,
 } from "../individualOccurrence";
 import { emptyAboutRow } from "../information";
+import { suggestedIndividualStateName } from "../individualState";
 import { fullDefinition } from "../definitions";
+import { emptyInvolvementRow } from "../individualPhysicalObject";
 import {
   emptyAspectRow,
-  emptyInvolvementRow,
   rekindedAspectRow,
   renamedAspectRows,
-} from "../individualPhysicalObject";
+} from "../aspectRows";
 import { mapFormToModel } from "../../../../hooks/useClarity2Modelling";
 import { modelKey } from "../../../../hooks/modellingPreview";
 
@@ -145,6 +146,28 @@ const FILLED: { [K in ModellingModelType]: object } = {
     values: [
       { name: "API 9999", definition: "for the testing of widget pumps" },
       { name: "API 9998", definition: "" },
+    ],
+  },
+  "individual-state": {
+    name: "demoKettle - Hot State",
+    object: 1000006617,
+    objectName: "demoKettle",
+    kind: 1000006615,
+    kindName: "Hot State",
+    description: "Just boiled for tea",
+    aspects: [
+      {
+        name: "demoKettle - Hot State-temperature",
+        kind: 550038,
+        kindName: "temperature",
+        value: {
+          ...emptyAspectValue(),
+          mode: "number",
+          number: "100",
+          unit: 570117,
+          unitName: "degree Celsius",
+        },
+      },
     ],
   },
   "temporal-entity": {
@@ -1141,6 +1164,53 @@ describe("Create Temporal Entity payload (#1126)", () => {
       type: "point",
       at: START,
     });
+  });
+});
+
+describe("Individual State payload (#1120)", () => {
+  const { initialValues, toPayload } = FORM_PAYLOADS["individual-state"];
+  const filled = {
+    ...initialValues(COLLECTION),
+    ...(FILLED["individual-state"] as any),
+  };
+
+  it("starts with no object, no kind and no aspects", () => {
+    expect(toPayload(initialValues(COLLECTION))).toMatchObject({
+      object: 0,
+      kind: 0,
+      name: "",
+      description: "",
+      aspects: [],
+    });
+  });
+
+  it("sends the object and the kind by UID, with the name and description", () => {
+    expect(toPayload(filled)).toEqual({
+      modelType: "individual-state",
+      uid: 1,
+      name: "demoKettle - Hot State",
+      nature: "individual",
+      category: "state",
+      object: 1000006617,
+      kind: 1000006615,
+      description: "Just boiled for tea",
+      aspects: [
+        {
+          name: "demoKettle - Hot State-temperature",
+          kind: 550038,
+          value: { mode: "number", number: "100", unit: 570117 },
+        },
+      ],
+      meta: { collection: COLLECTION },
+    });
+  });
+
+  it("suggests the methods' name, object - kind, once both are picked", () => {
+    expect(suggestedIndividualStateName(" demoKettle ", "Hot State")).toBe(
+      "demoKettle - Hot State"
+    );
+    expect(suggestedIndividualStateName("demoKettle", "")).toBe("");
+    expect(suggestedIndividualStateName("", "Hot State")).toBe("");
   });
 });
 

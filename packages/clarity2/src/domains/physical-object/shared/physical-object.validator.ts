@@ -13,7 +13,7 @@ import { ValidationResult } from "./physical-object.types";
 import { ZodError } from "zod";
 import type { Cardinality, PayloadOf } from "@relica/types";
 import { definingAspectErrors } from "../../defining-aspect";
-import { PickedAspect, aspectErrors } from "../../individual-aspect";
+import { PickedAspect, aspectRowErrors } from "../../individual-aspect";
 import { INDIVIDUAL_RELATIONS } from "./physical-object.constants";
 import {
   individualKindProblem,
@@ -164,18 +164,7 @@ export class PhysicalObjectValidator {
       errors.push(`${nameOf(kind)} is picked twice as a kind.`);
     }
 
-    payload.aspects.forEach((row, i) => {
-      const label = `Aspect ${i + 1}`;
-      if (!row.name.trim()) errors.push(`${label}: give it a name.`);
-      errors.push(
-        ...aspectErrors(row, picked.aspects[i]).map((e) => `${label}: ${e}`),
-      );
-    });
-    for (const name of repeats(
-      payload.aspects.map((a) => a.name.trim()).filter(Boolean),
-    )) {
-      errors.push(`Two aspects are called "${name}".`);
-    }
+    errors.push(...aspectRowErrors(payload.aspects, picked.aspects));
 
     payload.involvements.forEach(({ occurrence, relation }, i) => {
       const label = `Involvement ${i + 1}`;

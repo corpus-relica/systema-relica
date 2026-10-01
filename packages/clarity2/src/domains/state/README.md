@@ -7,11 +7,11 @@ Kinds of state (790123 and its subtypes that aren't occurrences). A kind of stat
 ```
 state/
 ├── definition/
-│   └── state.writer.ts       # StateWriter: Define Kind of State
+│   └── state.writer.ts       # StateWriter: Define Kind of State, Individual State
 ├── shared/
-│   ├── state.constants.ts    # the kind's name relations
-│   └── state.validator.ts    # checkKindOfState: the form's content checks
-└── __tests__/                # the kind's fact set and checks
+│   ├── state.constants.ts    # the kind's name relations, 5448
+│   └── state.validator.ts    # checkKindOfState, checkIndividualState
+└── __tests__/                # each form's fact set and checks
 ```
 
 There is no reader yet: `get_model` on a state kind or individual answers "Unknown … category: state" (#1155).
@@ -31,3 +31,16 @@ A supertype must be a kind of state that isn't an occurrence: an occurrence is a
 `StateValidator.checkKindOfState` answers the preview's validation through `StateWriter.checkModel`. A model without the payload tag is refused.
 
 The full expression table is `docs/dev/modelling-expressions.md`; the decisions are MDR-002's addendum 26–28.
+
+## Individual State (#1120)
+
+`StateWriter` also writes the form's `individual-state` payload, as `enterState` writes a state:
+
+| Fact | Relation |
+|---|---|
+| `NEW > 1225 > state kind` | the state's classification; a description goes in both definition columns |
+| `object > 5448 "is in state" > NEW` | object first: 5448's role-1 is 5450 adopter of state, played by physical objects |
+| `aspect > 1225 > aspect kind`, `NEW > 1727 > aspect`, its value (5020 or 5025, and a new value's 1726) | each aspect row: what holds while the object is in the state, written as Individual Physical Object's aspects (`aspectRowFacts`, `domains/individual-aspect.ts`) |
+
+`StateValidator.checkIndividualState` takes an individual physical object and a kind of state that isn't an occurrence (790123 itself included), through the shared `domains/individual.ts` checks, and the aspect rows through `aspectRowErrors`. The form records no time and no order: how states are timed and ordered is #1191. MDR-002's addendum 45.
+

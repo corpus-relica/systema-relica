@@ -7,6 +7,7 @@ import {
 } from "../../../types/fact-generation.types";
 import { PayloadOf } from "@relica/types";
 import {
+  BEING_IN_STATE,
   KIND_OF_STATE_ALT_NAME_RELATIONS,
   STATE_MODEL_TYPES,
   STATE_DEFAULTS,
@@ -14,7 +15,20 @@ import {
 import { StateValidator } from "../shared/state.validator";
 import { NameReader } from "../../../orchestration/definition/readers/name.reader";
 import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
-import { Named, Relation, definitionOf } from "../../kind-definition";
+import {
+  MAX_TEMP_UID,
+  Named,
+  Relation,
+  definitionOf,
+} from "../../kind-definition";
+import { classificationFact } from "../../individual";
+import type { FactOf } from "../../qualification";
+import {
+  NUMBER_KIND,
+  aspectRowFacts,
+  aspectRowPicks,
+  lookUpAspectRows,
+} from "../../individual-aspect";
 import {
   DEFINING_ASPECT_RELATIONS,
   INTRINSIC_ASPECT_UID,
@@ -27,6 +41,7 @@ import {
 } from "../../defining-aspect";
 
 type KindOfStatePayload = PayloadOf<"kind-of-state">;
+type IndividualStatePayload = PayloadOf<"individual-state">;
 
 /** A model without a payload tag (detected as a kind of state). */
 type UntaggedModel = { modelType?: never; [key: string]: unknown };
@@ -38,6 +53,16 @@ type UntaggedModel = { modelType?: never; [key: string]: unknown };
  */
 const isKindOfStatePayload = (model: unknown): model is KindOfStatePayload =>
   (model as { modelType?: unknown })?.modelType === "kind-of-state";
+
+/** The Individual State form's payload (#1120), likewise. */
+const isIndividualStatePayload = (
+  model: unknown,
+): model is IndividualStatePayload =>
+  (model as { modelType?: unknown })?.modelType ===
+  STATE_MODEL_TYPES.INDIVIDUAL_STATE;
+
+const UNTAGGED_INDIVIDUAL =
+  "An individual state is written from the Individual State form's payload (modelType individual-state)";
 
 /** The existing entities a payload names; the new kind is not one of them. */
 export const pickedEntities = (payload: KindOfStatePayload): number[] => [
@@ -57,8 +82,11 @@ export const pickedEntities = (payload: KindOfStatePayload): number[] => [
  * - its specializations (1146), with the library's definition split;
  * - its defining aspects, as Kind of Physical Object writes them (#1110);
  * - its synonyms, abbreviations and codes.
- * The Kind of State form is the only source of state models. An individual
- * state is what `enterState` writes (#1120).
+ * An individual state is written from the Individual State form's payload
+ * (#1120) as `enterState` writes one: `state > 1225 > kind` and `object >
+ * 5448 "is in state" > state`, and the aspects the state has, as Individual
+ * Physical Object writes its aspects. It has no time and no order; how
+ * states are timed and ordered is #1191.
  */
 @Injectable()
 export class StateWriter implements FactGenerator {
@@ -71,26 +99,65 @@ export class StateWriter implements FactGenerator {
   ) {}
 
   canHandle(modelType: string): boolean {
-    return modelType === STATE_MODEL_TYPES.KIND_OF_STATE;
+    return (
+      modelType === STATE_MODEL_TYPES.KIND_OF_STATE ||
+      modelType === STATE_MODEL_TYPES.INDIVIDUAL_STATE
+    );
   }
 
   getSupportedTypes(): string[] {
-    return [STATE_MODEL_TYPES.KIND_OF_STATE];
+    return [
+      STATE_MODEL_TYPES.KIND_OF_STATE,
+      STATE_MODEL_TYPES.INDIVIDUAL_STATE,
+    ];
   }
 
   validateModel(model: unknown): ValidationResult {
+    if (isIndividualStatePayload(model)) {
+      return { valid: true, errors: [], warnings: [] };
+    }
+    if ((model as { nature?: unknown })?.nature === "individual") {
+      return { valid: false, errors: [UNTAGGED_INDIVIDUAL], warnings: [] };
+    }
     return this.validator.validateModel(model);
   }
 
   /**
-   * The Kind of State checks (#1115), with each picked entity's nature,
-   * category and name from the caller's collections. Untagged models are
+   * The Kind of State checks (#1115) and the Individual State checks
+   * (#1120), with each picked entity's nature, category and name, and each
+   * aspect row's picks, from the caller's collections. Untagged models are
    * refused by validateModel.
    */
   async checkModel(
     model: unknown,
     options: { visibleCollections?: number[] },
   ): Promise<ValidationResult> {
+    if (isIndividualStatePayload(model)) {
+      const uids = [...new Set([model.object, model.kind].filter(Boolean))];
+      const names = await this.nameReader.resolveNames(
+        uids,
+        options.visibleCollections,
+      );
+      const metadata = uids.length
+        ? await this.archivistService.getEntitiesMetadata(
+            uids,
+            options.visibleCollections ?? [],
+          )
+        : new Map<number, { nature: string; category: string }>();
+      const aspects = await lookUpAspectRows(
+        model.aspects,
+        options.visibleCollections,
+        {
+          nameReader: this.nameReader,
+          archivistService: this.archivistService,
+        },
+      );
+      return this.validator.checkIndividualState(
+        model,
+        { metadata, names },
+        aspects,
+      );
+    }
     if (!isKindOfStatePayload(model)) return this.validateModel(model);
 
     const uids = pickedEntities(model);
@@ -123,9 +190,19 @@ export class StateWriter implements FactGenerator {
   }
 
   async generateFacts(
-    model: KindOfStatePayload | UntaggedModel,
+    model: KindOfStatePayload | IndividualStatePayload | UntaggedModel,
     options?: FactGenerationOptions,
   ): Promise<Fact[]> {
+    if (isIndividualStatePayload(model)) {
+      const facts = await this.individualStateFacts(model, options);
+      this.logger.debug(
+        `Generated ${facts.length} facts for individual state: ${model.name}`,
+      );
+      return facts;
+    }
+    if ((model as { nature?: unknown }).nature === "individual") {
+      throw new Error(UNTAGGED_INDIVIDUAL);
+    }
     if (!isKindOfStatePayload(model)) {
       throw new Error(
         "A kind of state is written from the Kind of State form's payload (modelType kind-of-state)",
@@ -134,6 +211,86 @@ export class StateWriter implements FactGenerator {
     const facts = await this.kindOfStateFacts(model, options);
     this.logger.debug(
       `Generated ${facts.length} facts for kind of state: ${model.name}`,
+    );
+    return facts;
+  }
+
+  /**
+   * An individual state (#1120), as `enterState` writes it: its
+   * classification (the description, if any, in both definition columns),
+   * then `object > 5448 "is in state" > state`, then each aspect it has
+   * (its classification, possession and value). A fact whose pick is still
+   * missing is left out; the form's checks report it. The state has `uid`;
+   * each aspect, and a new quality or number, takes the next temporary UID.
+   */
+  private async individualStateFacts(
+    payload: IndividualStatePayload,
+    options: FactGenerationOptions | undefined,
+  ): Promise<Fact[]> {
+    const { collection } = payload.meta;
+    const scope = options?.visibleCollections ?? [];
+    const uids = [
+      ...new Set(
+        [
+          payload.object,
+          payload.kind,
+          ...aspectRowPicks(payload.aspects),
+        ].filter(Boolean),
+      ),
+    ];
+    const nameMap =
+      options?.resolveNames !== false
+        ? await this.nameReader.resolveNames(uids, options?.visibleCollections)
+        : new Map<number, string>();
+    const named = (uid: number): Named => ({
+      uid,
+      name: nameMap.get(uid) || `Entity ${uid}`,
+    });
+    const fact: FactOf = (lh, rel, rh, extra = {}) => ({
+      lh_object_uid: lh.uid,
+      lh_object_name: lh.name,
+      rel_type_uid: rel.uid,
+      rel_type_name: rel.phrase,
+      rh_object_uid: rh.uid,
+      rh_object_name: rh.name,
+      partial_definition: "",
+      collection_uid: collection.uid,
+      collection_name: collection.name,
+      ...extra,
+    });
+
+    const state: Named = { uid: payload.uid, name: payload.name.trim() };
+    const facts: Fact[] = [];
+    if (payload.kind) {
+      facts.push(
+        classificationFact(
+          fact,
+          state,
+          named(payload.kind),
+          payload.description,
+        ),
+      );
+    }
+    if (payload.object) {
+      facts.push(fact(named(payload.object), BEING_IN_STATE, state));
+    }
+
+    let next = payload.uid + 1;
+    const take = () => {
+      if (next > MAX_TEMP_UID) {
+        throw new Error(
+          `The state's aspects and new values need temporary UIDs up to ${MAX_TEMP_UID}; there are too many.`,
+        );
+      }
+      return next++;
+    };
+    facts.push(
+      ...(await aspectRowFacts(fact, state, payload.aspects, {
+        named,
+        findNumber: (text) =>
+          this.archivistService.findValueByName(NUMBER_KIND.uid, text, scope),
+        take,
+      })),
     );
     return facts;
   }

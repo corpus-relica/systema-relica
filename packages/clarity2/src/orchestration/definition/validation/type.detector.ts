@@ -190,6 +190,7 @@ export class TypeDetector {
         "individual-physical-object": ModelType.INDIVIDUAL_PHYSICAL_OBJECT,
         "individual-aspect": ModelType.INDIVIDUAL_ASPECT,
         "individual-occurrence": ModelType.INDIVIDUAL_OCCURRENCE,
+        "individual-state": ModelType.INDIVIDUAL_STATE,
         "individual-anything": ModelType.INDIVIDUAL_ANYTHING,
       };
 

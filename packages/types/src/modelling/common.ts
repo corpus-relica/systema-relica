@@ -108,9 +108,10 @@ export const AspectValueSchema = z.discriminatedUnion("mode", [
 
 /**
  * An aspect an individual form creates for the individual it defines
- * (Individual Physical Object, #1117): a new aspect individual called
- * `name`, classified under the aspect `kind`, possessed by the form's
- * individual and valued by `value`, as Individual Aspect (#1118) writes it.
+ * (Individual Physical Object #1117, Individual State #1120): a new aspect
+ * individual called `name`, classified under the aspect `kind`, possessed
+ * by the form's individual and valued by `value`, as Individual Aspect
+ * (#1118) writes it.
  * A `kind` of 0 is a row whose pick is still empty.
  */
 export const AspectRowSchema = z.strictObject({

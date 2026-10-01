@@ -1,6 +1,7 @@
 /**
  * State Domain Validator
- * The Kind of State form's content checks (#1115)
+ * The Kind of State form's content checks (#1115) and the Individual State
+ * form's (#1120)
  */
 
 import { Injectable } from "@nestjs/common";
@@ -8,6 +9,8 @@ import type { PayloadOf } from "@relica/types";
 import { ValidationResult } from "../../../types/fact-generation.types";
 import { article } from "../../kind-definition";
 import { definingAspectErrors } from "../../defining-aspect";
+import { individualKindProblem, individualProblem } from "../../individual";
+import { PickedAspect, aspectRowErrors } from "../../individual-aspect";
 
 type Metadata = { nature: string; category: string } | undefined;
 
@@ -82,6 +85,50 @@ export class StateValidator {
         valuesOf: picked.valuesOf,
       }),
     );
+
+    return { valid: errors.length === 0, errors, warnings: [] };
+  }
+
+  /**
+   * The Individual State form's content checks (#1120): does the state have
+   * a name, an object that is an individual physical object (only physical
+   * objects play 5450 adopter of state), a kind of state, and aspect rows
+   * that are each complete, as Individual Physical Object checks them? An
+   * occurrence kind reports "occurrence", so it is refused, as on Kind of
+   * State. The shape was checked before.
+   */
+  checkIndividualState(
+    payload: PayloadOf<"individual-state">,
+    picked: PickedEntities,
+    aspects: PickedAspect[],
+  ): ValidationResult {
+    const errors: string[] = [];
+    const nameOf = (uid: number) => picked.names.get(uid) ?? `UID ${uid}`;
+
+    if (!payload.name.trim()) errors.push("Give the state a name.");
+
+    if (!payload.object) {
+      errors.push("Pick the object: the physical object that is in the state.");
+    } else {
+      const problem = individualProblem(
+        nameOf(payload.object),
+        picked.metadata.get(payload.object),
+        "physical-object",
+      );
+      if (problem) errors.push(problem);
+    }
+
+    if (!payload.kind) errors.push("Pick the kind of state.");
+    else {
+      const problem = individualKindProblem(
+        nameOf(payload.kind),
+        picked.metadata.get(payload.kind),
+        "state",
+      );
+      if (problem) errors.push(problem);
+    }
+
+    errors.push(...aspectRowErrors(payload.aspects, aspects));
 
     return { valid: errors.length === 0, errors, warnings: [] };
   }

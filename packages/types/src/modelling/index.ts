@@ -9,6 +9,7 @@
 import { IndividualAspectPayloadSchema } from "./individual-aspect";
 import { IndividualOccurrencePayloadSchema } from "./individual-occurrence";
 import { IndividualPhysicalObjectPayloadSchema } from "./individual-physical-object";
+import { IndividualStatePayloadSchema } from "./individual-state";
 import { KindOfAspectPayloadSchema } from "./kind-of-aspect";
 import { KindOfInformationPayloadSchema } from "./kind-of-information";
 import { KindOfOccurrencePayloadSchema } from "./kind-of-occurrence";
@@ -26,6 +27,7 @@ export * from "./common";
 export * from "./individual-aspect";
 export * from "./individual-occurrence";
 export * from "./individual-physical-object";
+export * from "./individual-state";
 export * from "./kind-of-aspect";
 export * from "./kind-of-information";
 export * from "./kind-of-occurrence";
@@ -43,6 +45,7 @@ export const MODELLING_PAYLOAD_SCHEMAS = {
   "individual-aspect": IndividualAspectPayloadSchema,
   "individual-occurrence": IndividualOccurrencePayloadSchema,
   "individual-physical-object": IndividualPhysicalObjectPayloadSchema,
+  "individual-state": IndividualStatePayloadSchema,
   "kind-of-aspect": KindOfAspectPayloadSchema,
   "kind-of-information": KindOfInformationPayloadSchema,
   "kind-of-occurrence": KindOfOccurrencePayloadSchema,

@@ -20,7 +20,6 @@ import {
   Delete as DeleteIcon,
   ExpandMore as ExpandMoreIcon,
   AutoAwesome as AutoAwesomeIcon,
-  Psychology,
   PlayArrow as PlayArrowIcon,
   AccountTree as AccountTreeIcon,
 } from "@mui/icons-material";
@@ -30,16 +29,14 @@ import Table from "../ui/Table";
 import PreviewCheckNote from "../ui/PreviewCheckNote";
 import AutoPreview from "../ui/AutoPreview";
 import { PickField, Section, picked, rowSx } from "../ui/FormParts";
-import { AspectValueFields } from "../ui/AspectValueFields";
-import { INFORMATION_AND_ROLES, PickerOptions } from "../pickerSettings";
+import { AspectRows } from "../ui/AspectRows";
+import type { PickerOptions } from "../pickerSettings";
 import type { IndividualPhysicalObjectFormValues } from "../payloads/individualPhysicalObject";
 import {
-  emptyAspectRow,
   emptyInvolvementRow,
   individualPhysicalObjectInitialValues,
-  rekindedAspectRow,
-  renamedAspectRows,
 } from "../payloads/individualPhysicalObject";
+import { renamedAspectRows } from "../payloads/aspectRows";
 
 /**
  * Individual Physical Object (#1117): one physical object, e.g. "Zephyr's
@@ -56,7 +53,6 @@ import {
  */
 
 const PHYSICAL_OBJECT = 730044;
-const ASPECT = 790229;
 const OCCURRENCE = 193671;
 const INVOLVEMENT = 4767;
 /** The place of an occurrence is given on the occurrence (#1119). */
@@ -281,110 +277,14 @@ const IndividualPhysicalObjectForm: React.FC<
                       </AccordionDetails>
                     </Accordion>
 
-                    <Section
-                      icon={Psychology}
-                      title="Aspects"
+                    <AspectRows
+                      rows={values.aspects}
+                      ownerName={values.name}
+                      onChange={(aspects) => set({ aspects })}
+                      handleOpen={handleOpen}
                       description="What it has, with its value if known: colour blue, mass 0.19 kg. Each is a new aspect of this object."
-                      count={values.aspects.length}
-                    >
-                      <Stack spacing={1}>
-                        {values.aspects.map((row, i) => (
-                          <Box key={i} sx={rowSx}>
-                            <Stack spacing={1}>
-                              <Box
-                                sx={{
-                                  display: "flex",
-                                  alignItems: "center",
-                                  gap: 1,
-                                }}
-                              >
-                                <PickField
-                                  uid={row.kind}
-                                  name={row.kindName}
-                                  placeholder="Pick the kind of aspect (e.g. colour, mass)"
-                                  onSearch={() =>
-                                    handleOpen(
-                                      `aspect_${i}`,
-                                      (_key: string, result: any) => {
-                                        const kind = picked(result);
-                                        if (kind)
-                                          set({
-                                            aspects: replaced(
-                                              values.aspects,
-                                              i,
-                                              rekindedAspectRow(
-                                                row,
-                                                values.name,
-                                                kind
-                                              )
-                                            ),
-                                          });
-                                      },
-                                      ASPECT,
-                                      "",
-                                      {
-                                        exclude: INFORMATION_AND_ROLES,
-                                        withoutValues: true,
-                                      }
-                                    )
-                                  }
-                                />
-                                <IconButton
-                                  size="small"
-                                  onClick={() =>
-                                    set({
-                                      aspects: without(values.aspects, i),
-                                    })
-                                  }
-                                >
-                                  <DeleteIcon fontSize="small" />
-                                </IconButton>
-                              </Box>
-                              <TextField
-                                size="small"
-                                fullWidth
-                                label="Name of the aspect"
-                                value={row.name}
-                                onChange={(e) =>
-                                  set({
-                                    aspects: replaced(values.aspects, i, {
-                                      ...row,
-                                      name: e.target.value,
-                                    }),
-                                  })
-                                }
-                                placeholder="e.g. Zephyr's phone-colour"
-                              />
-                              <AspectValueFields
-                                kind={row.kind}
-                                kindName={row.kindName}
-                                value={row.value}
-                                onChange={(value) =>
-                                  set({
-                                    aspects: replaced(values.aspects, i, {
-                                      ...row,
-                                      value,
-                                    }),
-                                  })
-                                }
-                                handleOpen={handleOpen}
-                              />
-                            </Stack>
-                          </Box>
-                        ))}
-                      </Stack>
-                      <Button
-                        size="small"
-                        startIcon={<AddIcon />}
-                        onClick={() =>
-                          set({
-                            aspects: [...values.aspects, emptyAspectRow()],
-                          })
-                        }
-                      >
-                        Add an aspect
-                      </Button>
-                    </Section>
+                      namePlaceholder="e.g. Zephyr's phone-colour"
+                    />
 
                     <Section
                       icon={PlayArrowIcon}

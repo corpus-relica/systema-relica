@@ -61,7 +61,7 @@ expected_relation(uid, name, supertypes, role1, role2, phrase, inverse) AS (VALU
   (5283, 'by definition being a qualification of an intrinsic aspect', '4987', '4903 conceptual compliancy criterion@4902', '4951 conceptually compliant@4902', 'is by definition qualified as', NULL),
   (5343, 'by definition being a role of an individual thing', '4714', '2078 conceptual player of a role@4714', '2077 conceptually played role@4714', 'can by definition have a role as a', NULL),
   (5444, 'inclusion of information', '4658', '5442 includer@5444', '5443 included@5444', NULL, NULL),
-  (5448, 'being in state', '4658', '5450 adopter of state@5448', '5451 adopted state@5448', NULL, NULL),
+  (5448, 'being in state', '4658', '5450 adopter of state@5448', '5451 adopted state@5448', 'is in state', NULL),
   (5519, 'by definition being an assembly of an individual thing', '1191', '5491 conceptual part@1191', '3832 conceptual assembled whole@1191', 'is by definition a possible part of a', NULL),
   (5530, 'by definition being involved as concerned', '5017', '4766 conceptual involving occurrence@4648', '4768 conceptually concerned@4649', NULL, 'is by definition concerning a'),
   (5531, 'by definition being involved as performer', '5019,5758', '4766 conceptual involving occurrence@4648', '4769 conceptual performer@4650', NULL, 'has by definition as possible performer a'),
