@@ -775,3 +775,33 @@ export const dateValue: PayloadOf<"date"> = {
   // @ts-expect-error the field is `date`
   dateValue: "2026-10-01",
 };
+
+const binaryFact: PayloadOf<"binary-fact"> = {
+  modelType: "binary-fact",
+  left: 1000000110,
+  relation: 1190,
+  expression: "is a part of",
+  right: 2700848,
+  meta: { collection: { uid: 1000000000, name: "Marc's Facts" } },
+};
+
+// The old form's nested picks:
+export const binaryFactNested: PayloadOf<"binary-fact"> = {
+  ...binaryFact,
+  // @ts-expect-error the left thing is a UID, `left`
+  lh_object: { lh_object_uid: 1000000110, lh_object_name: "postal area" },
+};
+
+// Nothing new is made, so there is no name:
+export const binaryFactName: PayloadOf<"binary-fact"> = {
+  ...binaryFact,
+  // @ts-expect-error no name
+  name: "postal area 94610 is a part of California",
+};
+
+// No generated definition:
+export const binaryFactDefinition: PayloadOf<"binary-fact"> = {
+  ...binaryFact,
+  // @ts-expect-error no definition
+  partial_definition: "postal area 94610 is a part of California",
+};

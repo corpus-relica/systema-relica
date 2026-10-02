@@ -94,14 +94,16 @@ export enum ModelType {
  * The model types that carry no name of their own, so the gateway's "must
  * have a name" rule skips them, in both validators: Qualify Aspect's and
  * Qualify Information's rows carry the names (#1122, #1123), a temporal
- * entity is named from its times (#1126), and a date from the date itself
- * (#1125). Their writers check the rest.
+ * entity is named from its times (#1126), a date from the date itself
+ * (#1125), and a binary fact makes nothing new (#1124). Their writers
+ * check the rest.
  */
 export const MODEL_TYPES_NAMED_BY_ROWS: readonly string[] = [
   ModelType.QUALIFY_ASPECT,
   ModelType.QUALIFY_INFORMATION,
   ModelType.TEMPORAL_ENTITY,
   ModelType.DATE,
+  ModelType.BINARY_FACT,
 ];
 
 export interface NatureCategoryType {

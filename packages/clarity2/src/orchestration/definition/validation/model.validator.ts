@@ -63,8 +63,9 @@ export class ModelValidator {
         case ModelType.PIECE_OF_INFORMATION:
         case ModelType.TEMPORAL_ENTITY:
         case ModelType.DATE:
+        case ModelType.BINARY_FACT:
           // Their writers' checkModel answers for them (#1122, #1123, #1121,
-          // #1126, #1125).
+          // #1126, #1125, #1124).
           break;
         default:
           warnings.push(

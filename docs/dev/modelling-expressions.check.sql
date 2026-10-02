@@ -13,7 +13,7 @@ WITH RECURSIVE
 expected_relation(uid, name, supertypes, role1, role2, phrase, inverse) AS (VALUES
   (1146, 'specialization relation between kinds of things', '5052', '3818 subtype@1146', '3817 supertype@1146', 'is a specialization of', NULL),
   (1199, 'change of a state', '1334', '3930 prestate@1199', '3929 poststate@1199', NULL, NULL),
-  (1190, 'assembly relation of a part in a whole individual physical object', '4662', '3824 part@1260', '3826 assembled whole@1190', 'is a part of', NULL),
+  (1190, 'assembly relation of a part in a whole individual physical object', '4662', '3824 part@1260', '3826 assembled whole@1190', 'is a part of', 'has as part'),
   (1225, 'classification of an individual thing', '4719', '3821 classified individual thing@1225', '3822 classifier for an individual thing@1225', NULL, NULL),
   (1254, 'composition of an occurrence', '1260', '3998 partial occurrence@1254', '3997 whole occurrence@1254', NULL, NULL),
   (1255, 'conceptual composition of an occurrence', '1261', '4004 conceptual part of an occurrence@1255', '4003 conceptual whole occurrence@1255', NULL, NULL),
@@ -29,6 +29,7 @@ expected_relation(uid, name, supertypes, role1, role2, phrase, inverse) AS (VALU
   (1727, 'possession of an aspect by an individual thing', '4658', '4290 possessor of an aspect@1727', '4289 intrinsic aspect@1727', 'has aspect', NULL),
   (1741, 'purpose of segregation', '4889', '640081 means@4889', '4897 intended relation as purpose@4889', NULL, NULL),
   (1910, 'conceptual information about objects of a specific kind', '1231', '4516 conceptually described@1910', '4515 conceptually provided@1910', 'can be described by a', NULL),
+  (1980, 'alias for a term for an object', '2850', '4551 something denoted by an alias term@1980', '4552 something denoted by a base term@1980', NULL, NULL),
   (1981, 'synonym for a term for an object', '1980', '5605 something denoted by a synonym@1981', '4552 something denoted by a base term@1980', NULL, NULL),
   (1982, 'abbreviation for a term for an object', '1980', '5606 something denoted by an abbreviation@1982', '4552 something denoted by a base term@1980', NULL, NULL),
   (1983, 'code for a term for an object', '1980', '910124 code@1983', '4552 something denoted by a base term@1980', NULL, NULL),

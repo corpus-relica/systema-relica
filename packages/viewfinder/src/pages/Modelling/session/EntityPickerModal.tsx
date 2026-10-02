@@ -46,6 +46,8 @@ export function EntityPickerModal({
               individuals ? "individuals" : "kinds"
             )}
             filter={undefined}
+            // A bounded height lets the results scroll inside the modal.
+            height="75vh"
             initialQuery={initialQuery ?? ""}
             callback={(result: any) => {
               const entity = picked(result);

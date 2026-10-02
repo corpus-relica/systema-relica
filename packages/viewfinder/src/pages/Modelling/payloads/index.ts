@@ -4,6 +4,8 @@ import type {
   ModellingPayload,
   PayloadOf,
 } from "@relica/types";
+import type { BinaryFactFormValues } from "./binaryFact";
+import { binaryFactInitialValues, binaryFactPayload } from "./binaryFact";
 import type { DateFormValues } from "./date";
 import { dateInitialValues, datePayload } from "./date";
 import type { IndividualAspectFormValues } from "./individualAspect";
@@ -76,6 +78,7 @@ import {
  * until it has an entry.
  */
 export interface FormValuesByModelType {
+  "binary-fact": BinaryFactFormValues;
   date: DateFormValues;
   "individual-aspect": IndividualAspectFormValues;
   "individual-occurrence": IndividualOccurrenceFormValues;
@@ -109,6 +112,15 @@ interface FormPayload<K extends ModellingModelType> {
 }
 
 export const FORM_PAYLOADS: { [K in ModellingModelType]: FormPayload<K> } = {
+  "binary-fact": {
+    initialValues: binaryFactInitialValues,
+    toPayload: binaryFactPayload,
+    notSent: {
+      leftName: "display only: Clarity2 names entities from the DB (#1103)",
+      relationName: "display only: Clarity2 names entities from the DB (#1103)",
+      rightName: "display only: Clarity2 names entities from the DB (#1103)",
+    },
+  },
   date: {
     initialValues: dateInitialValues,
     toPayload: datePayload,

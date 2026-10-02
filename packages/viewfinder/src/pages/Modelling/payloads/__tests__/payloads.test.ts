@@ -39,6 +39,16 @@ const COLLECTION = { uid: 1000000000, name: "Marc's Facts" };
 
 /** A filled-in form per adopted payload, beyond its initial values. */
 const FILLED: { [K in ModellingModelType]: object } = {
+  "binary-fact": {
+    left: 1000000110,
+    leftName: "postal area 94610",
+    relation: 1190,
+    relationName:
+      "assembly relation of a part in a whole individual physical object",
+    expression: "is a part of",
+    right: 2700848,
+    rightName: "California",
+  },
   date: { date: "2026-10-01" },
   "individual-aspect": {
     name: "Marc's phone-mass",
@@ -1213,6 +1223,43 @@ describe("Individual State payload (#1120)", () => {
     );
     expect(suggestedIndividualStateName("demoKettle", "")).toBe("");
     expect(suggestedIndividualStateName("", "Hot State")).toBe("");
+  });
+});
+
+describe("Create Binary Fact payload (#1124)", () => {
+  const { initialValues, toPayload } = FORM_PAYLOADS["binary-fact"];
+
+  it("starts with nothing picked", () => {
+    expect(toPayload(initialValues(COLLECTION))).toEqual({
+      modelType: "binary-fact",
+      left: 0,
+      relation: 0,
+      expression: "",
+      right: 0,
+      meta: { collection: COLLECTION },
+    });
+  });
+
+  it("sends the things as the author placed them and the expression as picked", () => {
+    expect(
+      toPayload({
+        ...initialValues(COLLECTION),
+        left: 2700848,
+        leftName: "California",
+        relation: 1190,
+        relationName: "assembly relation",
+        expression: "has as part",
+        right: 1000000110,
+        rightName: "postal area 94610",
+      })
+    ).toEqual({
+      modelType: "binary-fact",
+      left: 2700848,
+      relation: 1190,
+      expression: "has as part",
+      right: 1000000110,
+      meta: { collection: COLLECTION },
+    });
   });
 });
 

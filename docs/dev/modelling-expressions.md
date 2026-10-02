@@ -110,6 +110,15 @@ Information can't have states: only a physical object can play role 5450. Inform
 - Relations: 1384 start point of period in time (3917 starting period in time / 3918 start point in time); 1281 end point of period in time (3915 ending period in time / 3916 end point in time).
 - **A date is a period, not a point:** 550571 date ⊂ 2064 period in time, "24 hours starting at midnight" (*Formal English* §7.5.3: dates are one-day periods whose UIDs are fixed by rule; a month is `YYYYMM00` and a year `YYYY0000`, as the library's month and year in time use). Dates and millisecond points are separate conventions: nothing links a date to the points (no 1384/1281), and nothing converts between them (#1125).
 
+## Binary facts
+
+| Construct | Canonical triple | Relation (DB name) · roles | Methods | Forms | Status |
+|---|---|---|---|---|---|
+| Binary fact | `thing > R > thing`, stored oriented: role 1 on the left. A forward expression (R's name or a 1981 phrase) is stored as written, keeping the author's wording; an inverse expression (a 1986 phrase) with the sides swapped and R's first forward phrase. Both definition columns empty. E.g. "California *has as part* postal area 94610" is stored `postal area 94610 > 1190 "is a part of" > California` | any relation under 2850 except the 1146, 1225, 1726 and 1980 families (with their subtypes); e.g. 1190 assembly relation of a part in a whole individual physical object · 3824 part @1260 / 3826 assembled whole | none | Create Binary Fact | ✅ since #1124: left and right are any kind or individual, picked; a fact with the same relation between the same two things, either way round and whatever its phrase, is refused, naming it. The 13 relations whose library tags are swapped (Clarity2 `SWAPPED_TAGS`, the "shall" and "by definition" relations under 4648, checked one by one) are written the library's way, occurrence first with the inverse-tagged phrase (see "Involvement of a kind"). It wrote status "proposed", a reference, today's dates and an "lh rel rh" sentence |
+
+- **The author says what the fact means.** Past "can this kind of thing play this role", no check can tell which side is which (a wheel and a bicycle can each be a part or a whole); Archivist's dry run checks the roles.
+- **Names are not binary facts:** the 1980 family (1980 alias for a term for an object · 4551 something denoted by an alias term / 4552 something denoted by a base term) relates a thing to itself, the name in `lh_object_name`; names get their own form (#1194).
+
 ## Kind-level relations
 
 These relations are written only by kind forms, and only a few have a method.

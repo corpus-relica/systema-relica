@@ -361,6 +361,9 @@ export default function BasicSelect() {
         >
           <XXX
             {...pickerSettings(filter, picker, exclude, withoutValues)}
+            // A bounded height lets the results scroll inside the modal;
+            // without one the list grows past the screen and is cut off.
+            height="75vh"
             initialQuery={filterText}
             callback={(res: any) => {
               handleClose(res);
