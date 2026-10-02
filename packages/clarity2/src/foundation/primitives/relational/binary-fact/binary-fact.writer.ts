@@ -36,7 +36,7 @@ const INVERSE = 1986;
  * Relations this form refuses, each with all its subtypes, and where they
  * are made instead (#1124). 1726 is itself a subtype of 1146, so it is
  * checked first. The 1980 family (synonym, abbreviation, code, inverse,
- * translation …) relates a thing to itself: names get their own form
+ * translation …) relates a thing to itself: names are added with Add Name
  * (#1194).
  */
 export const REFUSED_RELATIONS: { uid: number; message: string }[] = [
@@ -51,11 +51,7 @@ export const REFUSED_RELATIONS: { uid: number; message: string }[] = [
     message:
       "classifies an individual: use an individual form (Individual Aspect for a quality)",
   },
-  {
-    uid: 1980,
-    message:
-      "gives a thing a name: names are added on the kind and individual forms",
-  },
+  { uid: 1980, message: "gives a thing a name: use Add Name" },
 ];
 
 /**

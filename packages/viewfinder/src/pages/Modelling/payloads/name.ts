@@ -1,0 +1,92 @@
+import type { CollectionRef, PayloadOf } from "@relica/types";
+
+/**
+ * What the Add Name form edits (#1194): the thing being named, kind or
+ * individual (with its name for display), the kind of name, the name as
+ * typed and, optionally, its language (0 = English).
+ */
+export interface NameFormValues {
+  thing: number;
+  thingName: string;
+  relation: number;
+  name: string;
+  language: number;
+  collection: CollectionRef;
+}
+
+/**
+ * The kinds of name the form offers, with the phrase each is written with.
+ * Clarity2's `NAME_RELATIONS` (`relational/name/name.writer.ts`) holds the
+ * same 7 and decides; change both together.
+ */
+export const NAME_RELATIONS: {
+  uid: number;
+  label: string;
+  phrase: string;
+  example: string;
+}[] = [
+  {
+    uid: 1981,
+    label: "Synonym",
+    phrase: "is a synonym of",
+    example: "tea kettle, for kettle",
+  },
+  {
+    uid: 1982,
+    label: "Abbreviation",
+    phrase: "is an abbreviation of",
+    example: "R&D, for research and development",
+  },
+  {
+    uid: 1983,
+    label: "Code",
+    phrase: "is a code for",
+    example: "971, for the Afghan afghani",
+  },
+  {
+    uid: 1984,
+    label: "Noun form (a kind of occurrence)",
+    phrase: "is a noun form of",
+    example: "turn, for turning",
+  },
+  {
+    uid: 1985,
+    label: "Active form (a kind of occurrence)",
+    phrase: "is an active form of",
+    example: "acceptance testing, for acceptance test",
+  },
+  {
+    uid: 1986,
+    label: "Inverse (a kind of relation)",
+    phrase: "is an inverse of",
+    example: "has as part, for is a part of",
+  },
+  {
+    uid: 5523,
+    label: "Symbol",
+    phrase: "is a symbol for",
+    example: "kg, for kilogram",
+  },
+];
+
+export const nameInitialValues = (
+  collection: CollectionRef
+): NameFormValues => ({
+  thing: 0,
+  thingName: "",
+  relation: 0,
+  name: "",
+  language: 0,
+  collection,
+});
+
+export const namePayload = (values: NameFormValues): PayloadOf<"name"> => ({
+  modelType: "name",
+  thing: values.thing,
+  relation: values.relation,
+  name: values.name,
+  language: values.language,
+  meta: {
+    collection: { uid: values.collection.uid, name: values.collection.name },
+  },
+});

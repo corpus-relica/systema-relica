@@ -805,3 +805,40 @@ export const binaryFactDefinition: PayloadOf<"binary-fact"> = {
   // @ts-expect-error no definition
   partial_definition: "postal area 94610 is a part of California",
 };
+
+const name: PayloadOf<"name"> = {
+  modelType: "name",
+  thing: 190142,
+  relation: 1982,
+  name: "R&D",
+  language: 0,
+  meta: { collection: { uid: 1000000000, name: "Marc's Facts" } },
+};
+
+// The thing is picked, not typed:
+export const nameThingName: PayloadOf<"name"> = {
+  ...name,
+  // @ts-expect-error the thing is a UID, `thing`
+  thingName: "research and development",
+};
+
+// Nothing new is made, so there is no uid:
+export const nameUid: PayloadOf<"name"> = {
+  ...name,
+  // @ts-expect-error no uid
+  uid: 190142,
+};
+
+// Names leave both definition columns empty:
+export const nameDefinition: PayloadOf<"name"> = {
+  ...name,
+  // @ts-expect-error no definition
+  definition: "R&D is an abbreviation of research and development",
+};
+
+// The language is a UID:
+export const nameLanguage: PayloadOf<"name"> = {
+  ...name,
+  // @ts-expect-error a language UID, not its name
+  language: "French",
+};

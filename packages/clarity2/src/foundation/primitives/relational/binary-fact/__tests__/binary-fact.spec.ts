@@ -317,7 +317,7 @@ describe("binary fact checks (#1124)", () => {
       "equality of an aspect to a qualitative aspect classifies an individual: use an individual form (Individual Aspect for a quality).",
     ]);
     expect(await refused(1982)).toEqual([
-      "abbreviation for a term for an object gives a thing a name: names are added on the kind and individual forms.",
+      "abbreviation for a term for an object gives a thing a name: use Add Name.",
     ]);
   });
 

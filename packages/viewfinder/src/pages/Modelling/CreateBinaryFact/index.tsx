@@ -34,7 +34,7 @@ import { binaryFactInitialValues } from "../payloads/binaryFact";
  *   expression shows swapped in the preview.
  * - The relation picker leaves out the relations other forms make, with
  *   their subtypes: kinds (1146), classifications (1225), values (1726) and
- *   names (1980). Clarity2 refuses them as well.
+ *   names (1980, made with Add Name, #1194). Clarity2 refuses them as well.
  * - A fact with the same relation between the same two things, either way
  *   round, is refused.
  */

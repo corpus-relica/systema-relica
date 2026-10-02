@@ -30,12 +30,13 @@ expected_relation(uid, name, supertypes, role1, role2, phrase, inverse) AS (VALU
   (1741, 'purpose of segregation', '4889', '640081 means@4889', '4897 intended relation as purpose@4889', NULL, NULL),
   (1910, 'conceptual information about objects of a specific kind', '1231', '4516 conceptually described@1910', '4515 conceptually provided@1910', 'can be described by a', NULL),
   (1980, 'alias for a term for an object', '2850', '4551 something denoted by an alias term@1980', '4552 something denoted by a base term@1980', NULL, NULL),
-  (1981, 'synonym for a term for an object', '1980', '5605 something denoted by a synonym@1981', '4552 something denoted by a base term@1980', NULL, NULL),
-  (1982, 'abbreviation for a term for an object', '1980', '5606 something denoted by an abbreviation@1982', '4552 something denoted by a base term@1980', NULL, NULL),
-  (1983, 'code for a term for an object', '1980', '910124 code@1983', '4552 something denoted by a base term@1980', NULL, NULL),
-  (1984, 'noun name for term for a kind of occurrence', '1980', '5611 something denoted by a noun form of verb@1984', '4552 something denoted by a base term@1980', NULL, NULL),
-  (1985, 'active name for a term for a kind of occurrence', '1980', '5614 something denoted by an active verb@1985', '5613 something denoted by a passive verb@1985', NULL, NULL),
-  (1986, 'inverse for a term for an object', '1980', '5615 something denoted by an inverse term@1986', '4552 something denoted by a base term@1980', NULL, NULL),
+  (1981, 'synonym for a term for an object', '1980', '5605 something denoted by a synonym@1981', '4552 something denoted by a base term@1980', 'is a synonym of', NULL),
+  (1982, 'abbreviation for a term for an object', '1980', '5606 something denoted by an abbreviation@1982', '4552 something denoted by a base term@1980', 'is an abbreviation of', NULL),
+  (1983, 'code for a term for an object', '1980', '910124 code@1983', '4552 something denoted by a base term@1980', 'is a code for', NULL),
+  (1984, 'noun name for term for a kind of occurrence', '1980', '5611 something denoted by a noun form of verb@1984', '4552 something denoted by a base term@1980', 'is a noun form of', NULL),
+  (1985, 'active name for a term for a kind of occurrence', '1980', '5614 something denoted by an active verb@1985', '5613 something denoted by a passive verb@1985', NULL, 'is an active form of'),
+  (1986, 'inverse for a term for an object', '1980', '5615 something denoted by an inverse term@1986', '4552 something denoted by a base term@1980', 'is an inverse of', NULL),
+  (5523, 'symbol for a term for an object', '1980', '5618 something denoted by a symbolic term@5523', '4552 something denoted by a base term@1980', 'is a symbol for', NULL),
   (2069, 'conceptual possession of an aspect by an individual thing', '4698', '4705 conceptual possessor@2069', '4620 conceptually possessed@2069', NULL, NULL),
   (2850, 'relation', '2852', '4729 relator@2850', '4824 related@2850', NULL, NULL),
   (4648, 'conceptual involvement in an occurrence', '4900', '4766 conceptual involving occurrence@4648', '4765 conceptually involved in an occurrence@4648', 'can involve a', NULL),
@@ -96,7 +97,8 @@ expected_kind(uid, name, supertypes) AS (VALUES
   (193671, 'occurrence', '790123'),
   (4289, 'intrinsic aspect', '4821'),
   (4729, 'relator', '160170'),
-  (4824, 'related', '160170')
+  (4824, 'related', '160170'),
+  (910035, 'natural language', '911052')
 ),
 chain(rel, anc, lvl, path) AS (
   SELECT uid::bigint, uid::bigint, 0, ARRAY[uid::bigint] FROM expected_relation

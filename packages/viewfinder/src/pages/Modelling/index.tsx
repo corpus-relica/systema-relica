@@ -37,6 +37,7 @@ import CreateBinaryFact from "./CreateBinaryFact";
 import QualifyInformation from "./QualifyInformation";
 import InformationForm from "./Information";
 import CreateDate from "./CreateDate";
+import AddName from "./AddName";
 
 // Qualification management
 import QualifyAspect from "./QualifyAspect";
@@ -294,6 +295,15 @@ export default function BasicSelect() {
         />
       );
       break;
+    case "add name":
+      element = (
+        <AddName
+          handleOpen={handleOpen}
+          handleClose={handleClose}
+          collection={collection}
+        />
+      );
+      break;
     case "create date":
       element = (
         <CreateDate
@@ -450,6 +460,7 @@ export default function BasicSelect() {
                   <MenuItem value={"create binary fact"}>
                     Create Binary Fact
                   </MenuItem>
+                  <MenuItem value={"add name"}>Add Name</MenuItem>
                   <Divider />
                   <MenuItem value={"create date"}>Create Date</MenuItem>
                   <MenuItem value={"create temporal entity"}>

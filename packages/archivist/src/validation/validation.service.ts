@@ -4,6 +4,9 @@ import { ANYTHING, APPLICATION_CONTEXT } from '../bootstrapping';
 import { EntityRetrievalService } from '../entity-retrieval/entity-retrieval.service';
 import { GellishBaseService } from '../gellish-base/gellish-base.service';
 
+/** 1980 "alias for a term for an object": every naming relation is under it. */
+const ALIAS_FOR_A_TERM = 1980;
+
 @Injectable()
 export class ValidationService {
   constructor(
@@ -140,6 +143,22 @@ export class ValidationService {
     };
   }
 
+  /**
+   * A name fact (#1194): a relation under 1980 "alias for a term for an
+   * object" with the same thing on both sides, the name as the lh text
+   * (`'R&D' (K) > 1982 > research and development (K)`). The lh text is a NEW
+   * name, so it can't match a stored one, and role 1 is the name's (1983's is
+   * "code", played by information only), not the thing's.
+   */
+  private async isNameFactP(lh_object_uid, rh_object_uid, rel_type_uid) {
+    if (parseInt(lh_object_uid) !== parseInt(rh_object_uid)) return false;
+    const relUid = parseInt(rel_type_uid);
+    if (relUid === ALIAS_FOR_A_TERM) return true;
+    const { facts } =
+      await this.gellishBaseService._getSpecializationHierarchyInternal(relUid);
+    return facts.some((f) => f.rh_object_uid === ALIAS_FOR_A_TERM);
+  }
+
   private isTempUID(uid) {
     // Check if the UID is a temporary one (1-99)
     const uidInt = parseInt(uid);
@@ -224,7 +243,13 @@ export class ValidationService {
       ? { valid: true }
       : await this.validateUIDNamePair(rh_object_uid, rh_object_name);
 
-    if (!lhResult.valid && !(rel_type_uid === 1981)) {
+    const isNameFact = await this.isNameFactP(
+      lh_object_uid,
+      rh_object_uid,
+      rel_type_uid,
+    );
+
+    if (!lhResult.valid && !(rel_type_uid === 1981) && !isNameFact) {
       return {
         isValid: false,
         message: `lh_object_uid ${lh_object_uid}: got "${lh_object_name}", accepted names: [${(lhResult.allNames ?? []).map(n => `"${n}"`).join(', ')}]`,
@@ -311,6 +336,8 @@ export class ValidationService {
     if (isDateUID && parseInt(rel_type_uid) === 1225) {
       lhCanPlayRole = true;
     } else if (LHUnknownUID && parseInt(rel_type_uid) === 1225) {
+      lhCanPlayRole = true;
+    } else if (isNameFact) {
       lhCanPlayRole = true;
     } else {
       lhCanPlayRole = await this.canPlayRoleP(

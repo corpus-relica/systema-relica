@@ -86,6 +86,7 @@ export enum ModelType {
   // Simple model types for Phase 3
   BINARY_FACT = "binary-fact",
   DATE = "date",
+  NAME = "name",
   COLLECTION = "collection",
 }
 
@@ -94,7 +95,8 @@ export enum ModelType {
  * have a name" rule skips them, in both validators: Qualify Aspect's and
  * Qualify Information's rows carry the names (#1122, #1123), a temporal
  * entity is named from its times (#1126), a date from the date itself
- * (#1125), and a binary fact makes nothing new (#1124). Their writers
+ * (#1125), and a binary fact and a name make nothing new (#1124,
+ * #1194: a name's `name` is the new name, not the model's). Their writers
  * check the rest.
  */
 export const MODEL_TYPES_NAMED_BY_ROWS: readonly string[] = [
@@ -103,6 +105,7 @@ export const MODEL_TYPES_NAMED_BY_ROWS: readonly string[] = [
   ModelType.TEMPORAL_ENTITY,
   ModelType.DATE,
   ModelType.BINARY_FACT,
+  ModelType.NAME,
 ];
 
 export interface NatureCategoryType {

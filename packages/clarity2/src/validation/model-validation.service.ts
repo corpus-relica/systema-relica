@@ -63,8 +63,9 @@ export class ModelValidationService {
         case ModelType.TEMPORAL_ENTITY:
         case ModelType.DATE:
         case ModelType.BINARY_FACT:
+        case ModelType.NAME:
           // Their writers' checkModel answers for them (#1122, #1123, #1121,
-          // #1126, #1125, #1124).
+          // #1126, #1125, #1124, #1194).
           break;
         default:
           warnings.push(

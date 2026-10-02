@@ -50,6 +50,13 @@ const FILLED: { [K in ModellingModelType]: object } = {
     rightName: "California",
   },
   date: { date: "2026-10-01" },
+  name: {
+    thing: 190142,
+    thingName: "research and development",
+    relation: 1982,
+    name: "R&D",
+    language: 910039,
+  },
   "individual-aspect": {
     name: "Marc's phone-mass",
     kind: 550020,
@@ -1258,6 +1265,41 @@ describe("Create Binary Fact payload (#1124)", () => {
       relation: 1190,
       expression: "has as part",
       right: 1000000110,
+      meta: { collection: COLLECTION },
+    });
+  });
+});
+
+describe("Add Name payload (#1194)", () => {
+  const { initialValues, toPayload } = FORM_PAYLOADS.name;
+
+  it("starts with nothing picked, in English", () => {
+    expect(toPayload(initialValues(COLLECTION))).toEqual({
+      modelType: "name",
+      thing: 0,
+      relation: 0,
+      name: "",
+      language: 0,
+      meta: { collection: COLLECTION },
+    });
+  });
+
+  it("sends the thing, the kind of name, the name as typed and the language", () => {
+    expect(
+      toPayload({
+        ...initialValues(COLLECTION),
+        thing: 2700848,
+        thingName: "Egypt",
+        relation: 1981,
+        name: "ÉGYPTE ",
+        language: 910039,
+      })
+    ).toEqual({
+      modelType: "name",
+      thing: 2700848,
+      relation: 1981,
+      name: "ÉGYPTE ",
+      language: 910039,
       meta: { collection: COLLECTION },
     });
   });

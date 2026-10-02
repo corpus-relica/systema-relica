@@ -5,6 +5,7 @@ import { ModelTypeDetectorService } from "../validation/model-type-detector.serv
 import { ModelValidationService } from "../validation/model-validation.service";
 import { FactGenerator } from "../types/interfaces/fact-generator.interface";
 import { BinaryFactWriter } from "../foundation/primitives/relational/binary-fact/binary-fact.writer";
+import { NameWriter } from "../foundation/primitives/relational/name/name.writer";
 import { DateWriter } from "../foundation/primitives/instancing/date/date.writer";
 import { CollectionWriter } from "../foundation/primitives/instancing/collection/collection.writer";
 import { AspectWriter } from "../domains/aspect/definition/aspect.writer";
@@ -64,6 +65,7 @@ export class FactOrchestrationService {
     private readonly pieceOfInformationWriter?: PieceOfInformationWriter,
     @Optional()
     private readonly temporalEntityWriter?: TemporalEntityWriter,
+    @Optional() private readonly nameWriter?: NameWriter,
   ) {
     // Initialize generators array with available generators
     this.generators = [];
@@ -74,6 +76,9 @@ export class FactOrchestrationService {
     }
     if (this.dateWriter) {
       this.generators.push(this.dateWriter);
+    }
+    if (this.nameWriter) {
+      this.generators.push(this.nameWriter);
     }
     if (this.collectionWriter) {
       this.generators.push(this.collectionWriter);
