@@ -1,0 +1,120 @@
+[
+  {
+    "id": "values-green",
+    "bucket": "values",
+    "split": "holdout",
+    "query": "green",
+    "expect": [
+      {
+        "uid": 551666,
+        "name": "green"
+      }
+    ],
+    "valuesOf": {
+      "uid": 550003,
+      "name": "colour"
+    },
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "values-blue",
+    "bucket": "values",
+    "split": "tune",
+    "query": "blue",
+    "expect": [
+      {
+        "uid": 551599,
+        "name": "blue"
+      }
+    ],
+    "valuesOf": {
+      "uid": 550003,
+      "name": "colour"
+    },
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "values-blue-in-color",
+    "bucket": "values",
+    "split": "tune",
+    "query": "blue",
+    "expect": [
+      {
+        "name": "blue",
+        "kind": "color",
+        "pin": 1000000028
+      }
+    ],
+    "valuesOf": {
+      "name": "color",
+      "kind": "characteristic",
+      "pin": 1000000025
+    },
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "values-overcast",
+    "bucket": "values",
+    "split": "holdout",
+    "query": "overcast",
+    "expect": [
+      {
+        "name": "overcast",
+        "kind": "sky condition",
+        "pin": 1000004351
+      }
+    ],
+    "valuesOf": {
+      "name": "sky condition",
+      "kind": "quality",
+      "pin": 1000004336
+    },
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "values-medium",
+    "bucket": "values",
+    "split": "tune",
+    "query": "medium",
+    "expect": [
+      {
+        "uid": 790192,
+        "name": "medium"
+      }
+    ],
+    "valuesOf": {
+      "uid": 790318,
+      "name": "magnitude"
+    },
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "values-french",
+    "bucket": "values",
+    "split": "tune",
+    "query": "French",
+    "expect": [
+      {
+        "uid": 910039,
+        "name": "French"
+      }
+    ],
+    "valuesOf": {
+      "uid": 910035,
+      "name": "natural language"
+    },
+    "source": {
+      "kind": "synthetic"
+    }
+  }
+]

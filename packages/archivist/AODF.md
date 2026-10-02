@@ -95,6 +95,12 @@
   - The uses are found unscoped, inside the delete's transaction. If all are visible, `ValueInUseError` names up to three with their fact UIDs ("Remove that fact first"); if any is hidden, the caller gets the opaque `DELETE_DENIED_MESSAGE` (#898).
   - `deleteFacts` checks every 1726 in the batch before deleting anything, and uses in the same batch don't count.
   - It covers every path through `deleteFact`: WS single and batch delete, `unrelateByTriple`, DSL `deprecate:`/`delete:`. `deleteEntity` and `deleteCollection` delete all touching facts together and don't go through it.
+- **Search eval set** (#960, `search-eval/`, README there): a frozen list of test searches, each paired with the entity it should find, scored against a search endpoint as benson (the test account) through Portal. It is on demand only, never in CI, against the running dev services.
+  - Run: `yarn workspace @relica/archivist search:eval [--adapter portal-rest] [--compare <report>]`. Check against dev with `search:eval:verify`, freeze with `search:eval:verify --freeze`, and write benson's private fixtures once with `search:eval:fixtures`.
+  - A frozen set (`sets/<n>/MANIFEST.json`) is never edited: `src/__tests__/search-eval-frozen.spec.ts` fails, and the runner refuses it. A change is `sets/<n+1>` frozen with `--supersedes <n>`.
+  - Adapters declare a stage (`substring` today, `trigram` #959, `embeddings` #954, `rerank` #955), and a case expected to fail names the stage it should pass at (`expectedToFail.until`), never an adapter.
+  - Kept reports, the baseline included, live in `systema-relica-ctx/search-eval-reports/`. 30% of each bucket is hold-out, unread while tuning.
+  - A new search endpoint gets an adapter (`search-eval/adapters/`): `search({query, filter, valuesOf, limit}) → Hit[]`, one hit per entity, best first, with errors thrown as `AdapterError`, never returned as an empty answer.
 - **Debugging Tips**:
   - Use pgAdmin or psql for database visualization and debugging
   - Enable query logging in GraphService for performance debugging

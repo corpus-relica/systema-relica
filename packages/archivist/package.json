@@ -12,7 +12,7 @@
     "start:dev": "nest start --watch",
     "start:debug": "nest start --debug --watch",
     "start:prod": "node dist/main",
-    "lint": "eslint \"{src,apps,libs,test,content-checks}/**/*.ts\" --fix",
+    "lint": "eslint \"{src,apps,libs,test,content-checks,search-eval}/**/*.ts\" --fix",
     "test": "jest",
     "test:watch": "jest --watch",
     "test:cov": "jest --coverage",
@@ -24,7 +24,10 @@
     "taxonomy:reconcile": "ts-node scripts/taxonomy-cache.ts reconcile",
     "taxonomy:rebuild": "ts-node scripts/taxonomy-cache.ts rebuild",
     "taxonomy:status": "ts-node scripts/taxonomy-cache.ts status",
-    "test:parity": "ts-node scripts/test-fact-parity.ts"
+    "test:parity": "ts-node scripts/test-fact-parity.ts",
+    "search:eval": "ts-node search-eval/run.ts",
+    "search:eval:verify": "ts-node search-eval/run.ts --verify",
+    "search:eval:fixtures": "ts-node search-eval/fixtures/benson.ts"
   },
   "dependencies": {
     "@nestjs-modules/ioredis": "^2.0.2",

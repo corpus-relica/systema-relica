@@ -1,0 +1,23 @@
+{
+  "set": 1,
+  "frozenAt": "2026-10-02T20:48:35.284Z",
+  "files": {
+    "abbrev-codes.json": "783f43aaaa03872fbdcef5f7dfdf9e824c260c7bb5b2c72d9e4f28b08397b991",
+    "agent.json": "000fdef8ce92fb48b2221cd91b2b666cbcee5c2cf2fcdbfdda97137def7f7bc0",
+    "definition-only.json": "d3d41c7a1649576fa59e7c3ae636a1daf49ab6bee07d9dd7d5ead1c10eee40b2",
+    "exact.json": "f00f964f64a1d8b714144832569bda68ab1a81694aa3997355289df1b9742377",
+    "homonyms.json": "3cda70dbe22740408cd0b1075cd3e456061deba2ca908585af39fc7c041a21fa",
+    "noise.json": "fac7b8d52ced80c173d0ec6bb33814dda51ef8962f051ab05a51b08c917b6180",
+    "own.json": "c5cb57c449e97d59d7bd8a88787b8713c6ec59123aa47325b68043aed9b3ffdd",
+    "paraphrases.json": "11c90e8fed7298b619ceb3ce220551e0730e0c1d25bf6a57ef6f1027e3d29950",
+    "prefixes.json": "ee9af11556e1ffc43650f67c19bfcc2c8418241e81e759111a3c142dafefe59a",
+    "relation-readings.json": "c71645fba6b5a2472549e3324ac12c108e2297f8356dd37c5c2c6dc8ce49f5a7",
+    "scope-controls.json": "abf4ce8c9a9a74a6176051f195e4e16231b315541b2ac34865131c7d253539ab",
+    "synonyms.json": "e7b82e7f14911985452009b327212dea49f8c02a985b9ed28b6e87d9f1860d6f",
+    "translations.json": "f6b96e0671f97d02e8201e25ce0d6ff380cebb3e390e0ef07da675647d48d221",
+    "typos.json": "ced3aba40b3da8ee629f121bc6fe95fade89de8c437b5c8422656cb2d8c72adc",
+    "values.json": "5d3c1370d81b1b3489e92883b13636852e73515b31e41c517b2062a69a845c94"
+  },
+  "setHash": "8066874d419df911641a86a61a95e99b51e5f70ad8b6d5a994c754a2aa0da9c8",
+  "note": "first set (#960): 156 cases, 15 buckets, frozen before any tuning"
+}

@@ -1,0 +1,122 @@
+[
+  {
+    "id": "translations-afrique-du-sud",
+    "bucket": "translations",
+    "split": "tune",
+    "query": "Afrique du Sud",
+    "expect": [
+      {
+        "uid": 2700306,
+        "name": "South Africa"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "translations-gr-ce",
+    "bucket": "translations",
+    "split": "tune",
+    "query": "Grèce",
+    "expect": [
+      {
+        "uid": 2700115,
+        "name": "Greece"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "translations-jordanie",
+    "bucket": "translations",
+    "split": "tune",
+    "query": "Jordanie",
+    "expect": [
+      {
+        "uid": 2700147,
+        "name": "Jordan"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "translations-cambodge",
+    "bucket": "translations",
+    "split": "holdout",
+    "query": "Cambodge",
+    "expect": [
+      {
+        "uid": 2700406,
+        "name": "Cambodia"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "translations-tunisie",
+    "bucket": "translations",
+    "split": "holdout",
+    "query": "Tunisie",
+    "expect": [
+      {
+        "uid": 2700338,
+        "name": "Tunisia"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "translations-tats-unis",
+    "bucket": "translations",
+    "split": "tune",
+    "query": "États-Unis",
+    "expect": [
+      {
+        "uid": 2700347,
+        "name": "United States of America"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "translations-allemagne",
+    "bucket": "translations",
+    "split": "tune",
+    "query": "Allemagne",
+    "expect": [
+      {
+        "uid": 2700108,
+        "name": "Germany"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "translations-royaume-uni",
+    "bucket": "translations",
+    "split": "tune",
+    "query": "Royaume-Uni",
+    "expect": [
+      {
+        "uid": 2700346,
+        "name": "United Kingdom"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    }
+  }
+]

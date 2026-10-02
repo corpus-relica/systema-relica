@@ -1,0 +1,154 @@
+[
+  {
+    "id": "abbrev-codes-rsw",
+    "bucket": "abbrev-codes",
+    "split": "tune",
+    "query": "RSW",
+    "expect": [
+      {
+        "uid": 192077,
+        "name": "resistance spot welding"
+      }
+    ],
+    "expectedToFail": {
+      "reason": "search:general does not search 1982 facts (#959 searches the whole 1980 family)",
+      "until": "trigram"
+    },
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "abbrev-codes-fbp",
+    "bucket": "abbrev-codes",
+    "split": "tune",
+    "query": "FBP",
+    "expect": [
+      {
+        "uid": 551259,
+        "name": "final boiling point"
+      }
+    ],
+    "expectedToFail": {
+      "reason": "search:general does not search 1982 facts (#959 searches the whole 1980 family)",
+      "until": "trigram"
+    },
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "abbrev-codes-mrr",
+    "bucket": "abbrev-codes",
+    "split": "tune",
+    "query": "MRR",
+    "expect": [
+      {
+        "uid": 490846,
+        "name": "material receiving report"
+      }
+    ],
+    "expectedToFail": {
+      "reason": "search:general does not search 1982 facts (#959 searches the whole 1980 family)",
+      "until": "trigram"
+    },
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "abbrev-codes-deu",
+    "bucket": "abbrev-codes",
+    "split": "tune",
+    "query": "DEU",
+    "expect": [
+      {
+        "uid": 2700108,
+        "name": "Germany"
+      }
+    ],
+    "expectedToFail": {
+      "reason": "search:general does not search 1982 facts (#959 searches the whole 1980 family)",
+      "until": "trigram"
+    },
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "abbrev-codes-fra",
+    "bucket": "abbrev-codes",
+    "split": "holdout",
+    "query": "FRA",
+    "expect": [
+      {
+        "uid": 2700094,
+        "name": "France"
+      }
+    ],
+    "expectedToFail": {
+      "reason": "search:general does not search 1982 facts (#959 searches the whole 1980 family)",
+      "until": "trigram"
+    },
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "abbrev-codes-jpn",
+    "bucket": "abbrev-codes",
+    "split": "tune",
+    "query": "JPN",
+    "expect": [
+      {
+        "uid": 2700146,
+        "name": "Japan"
+      }
+    ],
+    "expectedToFail": {
+      "reason": "search:general does not search 1982 facts (#959 searches the whole 1980 family)",
+      "until": "trigram"
+    },
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "abbrev-codes-zaf",
+    "bucket": "abbrev-codes",
+    "split": "tune",
+    "query": "ZAF",
+    "expect": [
+      {
+        "uid": 2700306,
+        "name": "South Africa"
+      }
+    ],
+    "expectedToFail": {
+      "reason": "search:general does not search 1982 facts (#959 searches the whole 1980 family)",
+      "until": "trigram"
+    },
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "abbrev-codes-khm",
+    "bucket": "abbrev-codes",
+    "split": "holdout",
+    "query": "KHM",
+    "expect": [
+      {
+        "uid": 2700406,
+        "name": "Cambodia"
+      }
+    ],
+    "expectedToFail": {
+      "reason": "search:general does not search 1982 facts (#959 searches the whole 1980 family)",
+      "until": "trigram"
+    },
+    "source": {
+      "kind": "synthetic"
+    }
+  }
+]

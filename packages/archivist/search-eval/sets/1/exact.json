@@ -1,0 +1,218 @@
+[
+  {
+    "id": "exact-vehicle",
+    "bucket": "exact",
+    "split": "tune",
+    "query": "vehicle",
+    "expect": [
+      {
+        "uid": 670122,
+        "name": "vehicle"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "exact-temperature",
+    "bucket": "exact",
+    "split": "holdout",
+    "query": "temperature",
+    "expect": [
+      {
+        "uid": 550038,
+        "name": "temperature"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "exact-heat-exchanger",
+    "bucket": "exact",
+    "split": "holdout",
+    "query": "heat exchanger",
+    "expect": [
+      {
+        "uid": 100081,
+        "name": "heat exchanger"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "exact-document",
+    "bucket": "exact",
+    "split": "tune",
+    "query": "document",
+    "expect": [
+      {
+        "uid": 490211,
+        "name": "document"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "exact-person",
+    "bucket": "exact",
+    "split": "tune",
+    "query": "person",
+    "expect": [
+      {
+        "uid": 990010,
+        "name": "person"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "exact-transport",
+    "bucket": "exact",
+    "split": "tune",
+    "query": "transport",
+    "expect": [
+      {
+        "uid": 193426,
+        "name": "transport"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "exact-operating-principle",
+    "bucket": "exact",
+    "split": "tune",
+    "query": "operating principle",
+    "expect": [
+      {
+        "uid": 790321,
+        "name": "operating principle"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "exact-denmark",
+    "bucket": "exact",
+    "split": "tune",
+    "query": "Denmark",
+    "expect": [
+      {
+        "uid": 2700068,
+        "name": "Denmark"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "exact-cairo",
+    "bucket": "exact",
+    "split": "tune",
+    "query": "Cairo",
+    "expect": [
+      {
+        "uid": 2700725,
+        "name": "Cairo"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "exact-automobile",
+    "bucket": "exact",
+    "split": "holdout",
+    "query": "automobile",
+    "expect": [
+      {
+        "uid": 670189,
+        "name": "automobile"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    },
+    "note": "a library kind under car: an exact name, not a paraphrase"
+  },
+  {
+    "id": "exact-motor-vehicle",
+    "bucket": "exact",
+    "split": "holdout",
+    "query": "motor vehicle",
+    "expect": [
+      {
+        "name": "motor vehicle",
+        "kind": "artefact",
+        "pin": 1000006646
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "exact-golden-gate-bridge",
+    "bucket": "exact",
+    "split": "tune",
+    "query": "Golden Gate Bridge",
+    "expect": [
+      {
+        "name": "Golden Gate Bridge",
+        "kind": "bridge",
+        "pin": 1000004612
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "exact-marc-philippe",
+    "bucket": "exact",
+    "split": "tune",
+    "query": "Marc-Philippe",
+    "expect": [
+      {
+        "name": "Marc-Philippe",
+        "kind": "man",
+        "pin": 1000000081
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "exact-relica-method-definition",
+    "bucket": "exact",
+    "split": "tune",
+    "query": "Relica method definition",
+    "expect": [
+      {
+        "name": "Relica method definition",
+        "kind": "method",
+        "pin": 1000000176
+      }
+    ],
+    "source": {
+      "kind": "agent",
+      "where": "NOUS grounding search (packages_py/nous grounding.py)"
+    }
+  }
+]
