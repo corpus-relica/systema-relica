@@ -88,7 +88,7 @@ Clarity ←WebSocket→ Archivist (semantic data access)
 Prism ←WebSocket→ All Services (health checks)
 ```
 
-**NOUS talks to Portal and nothing else** (ADR-026, #988). Its direct sockets to
+**NOUS reads the graph only through Portal** (ADR-026, #988). Its direct sockets to
 Archivist and Aperture were removed: those gateways have no authentication, so a
 direct client asserts its own identity and collection scope. NOUS instead
 authenticates a Portal WS session per user and calls Portal REST for reads,
@@ -98,6 +98,11 @@ carrying the asking user's credential, with scope re-resolved server-side.
 NOUS ←WebSocket→ Portal  (session auth, environment event stream via env:<id>)
 NOUS ──REST────→ Portal  (tool calls, Bearer <caller's JWT>)
 ```
+
+Planned (#954): services may call NOUS's **stateless** AI utilities directly, e.g.
+`Archivist ──→ NOUS embed(texts) → vectors` for search. These read no graph data and
+carry no scope, so ADR-026's routing doesn't apply (see its "Scope Clarification");
+callers degrade without NOUS.
 
 ### REST-Only Services
 ```
@@ -150,8 +155,10 @@ Shutter: REST-only authentication service
 ```
 ┌─────────────────────────────────────────────────┐
 │ NOUS (AI/ML)                                    │
-│ - Depends on: Portal ONLY (ADR-026, #988)       │
-│ - No direct database or service access          │
+│ - Graph access: via Portal ONLY (ADR-026, #988) │
+│ - No direct database access                     │
+│ - Planned: stateless utilities (embed) that     │
+│   other services call directly (#954)           │
 │ - Reads as the requesting user, not as itself   │
 │ - Provides: AI reasoning, semantic understanding│
 └─────────────────────────────────────────────────┘

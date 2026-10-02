@@ -14,10 +14,12 @@ is *specific to this system* and has been contested, sharpened, or confused in t
 ## Agents and integration surfaces
 
 ### NOUS
-The platform's in-house conversational agent. Conceptually **a component of Viewfinder**
-rather than a standalone product — it exists to help a person reason about the graph
-they are currently looking at. It acts **as the signed-in user**, inheriting that user's
-identity and collection scope, and it can see that user's environment.
+The package for **all** of the platform's AI work. Its best-known part is the in-house
+conversational agent, which helps a person reason about the graph they are currently
+looking at: it acts **as the signed-in user**, inheriting that user's identity and
+collection scope, and it can see that user's environment. NOUS also hosts stateless AI
+utilities that other services call directly, such as deriving embeddings for search
+(ADR-026 "Scope Clarification", #954); those read no graph data and hold no scope.
 
 Contrast [[MCP surface]]. The distinction is load-bearing: it decides whose scope a
 question is answered in, and therefore what a given user is allowed to learn.

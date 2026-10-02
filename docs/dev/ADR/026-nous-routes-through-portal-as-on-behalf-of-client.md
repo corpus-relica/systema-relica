@@ -151,6 +151,23 @@ when this lands.
   conceptually backwards. The MCP surface is for external integrations acting as a
   configured account; NOUS is an in-platform component acting as the user.
 
+## Scope Clarification (2026-10-02)
+
+This decision governs **NOUS acting as an agent that reads the graph**: there it
+holds a user's identity and collection scope, so it goes through Portal. It does
+not make NOUS a Viewfinder chat component. NOUS is the package for **all** AI work
+in the platform, including utilities such as deriving embeddings (search arc
+#952, stage B, #954/#962).
+
+Another service may call such a utility on NOUS **directly**, e.g. Archivist
+calling a stateless `embed(texts) → vectors`, because that call reads nothing
+from the graph and decides no scope: the reason this ADR routes NOUS through
+Portal doesn't arise. Such utilities must stay stateless, with no database
+access and no collection scope of their own; anything that reads or writes
+graph data on someone's behalf still goes through Portal as above. A caller
+treats NOUS as optional and degrades without it (search falls back to
+trigram), since Archivist starts before NOUS.
+
 ## Future Considerations
 
 - **Writes are out of scope** for the revival; NOUS is read-only, with method
