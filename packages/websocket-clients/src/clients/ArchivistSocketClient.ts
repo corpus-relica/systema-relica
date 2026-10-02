@@ -677,10 +677,15 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     return this.sendRequestMessage(LineageActions.GET, { uid: entityUid });
   }
 
-  async getCoreSample(uid: number, relTypeUid: number): Promise<any> {
+  async getCoreSample(
+    uid: number,
+    relTypeUid: number,
+    visibleCollections: number[]
+  ): Promise<any> {
     return this.sendRequestMessage(LineageActions.GET_CORE_SAMPLE, {
       uid,
       relTypeUid,
+      visibleCollections,
     });
   }
 

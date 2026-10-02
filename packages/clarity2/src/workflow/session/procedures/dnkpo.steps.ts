@@ -159,7 +159,7 @@ export const DNKPO: ProcedureDefinition = {
     defining_components: [],
     intended_functions: [],
     defining_roles: [],
-    alt_names: { synonyms: [], abbrevs: [], codes: [], inverses: [] },
+    alt_names: { synonyms: [], abbrevs: [], codes: [] },
     meta: emptyMeta(),
   }),
   finalizePayload: (payload, context) => ({

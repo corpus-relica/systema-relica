@@ -285,7 +285,6 @@ const FILLED: { [K in ModellingModelType]: object } = {
     synonyms: ["crimson car"],
     abbreviations: [],
     codes: [],
-    inverses: [],
   },
   "kind-of-relation": {
     name: "involvement as inspector",
@@ -734,6 +733,31 @@ describe("Kind of Physical Object payload (#1110)", () => {
       intended_functions: [0],
       defining_roles: [0],
     });
+  });
+  it("sends each supertype with its own definition (#1147)", () => {
+    const payload = toPayload({
+      ...filled,
+      supertypes: [670024, 730044],
+      supertypeNames: ["car", "physical object"],
+      definitions: ["of which its colour is red", "that is red"],
+    });
+    expect(payload.supertypes).toEqual([670024, 730044]);
+    expect(payload.definitions).toEqual([
+      "of which its colour is red",
+      "that is red",
+    ]);
+  });
+
+  it("sends the other names, and no inverses or display names (#1147)", () => {
+    const payload = toPayload(filled);
+    expect(payload.alt_names).toEqual({
+      synonyms: ["crimson car"],
+      abbrevs: [],
+      codes: [],
+    });
+    expect(JSON.stringify(payload)).not.toMatch(
+      /supertypeNames|aspectName|valueName|inverses|functions_names|roles_names/
+    );
   });
 });
 

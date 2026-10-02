@@ -35,17 +35,22 @@ export const LineageGetResponseSchema = BaseResponseSchema.extend({
 export type LineageGetResponse = z.infer<typeof LineageGetResponseSchema>;
 
 // =====================================================
-// CORE-SAMPE GET CONTRACT
+// CORE-SAMPLE GET CONTRACT
 // =====================================================
 
+/**
+ * The facts of one relation type on a kind and its supertypes, read in the
+ * caller's collections (#1173): an empty list sees nothing.
+ */
 export const CoreSampleQueryMessageSchema = z.object({
   uid: z.number(),
   relTypeUid: z.number(),
+  visibleCollections: z.array(z.number()),
 });
 
 export const CoreSampleGetRequestSchema = BaseRequestSchema.extend({
   service: z.literal("archivist"),
-  action: z.literal("core-sample:get"),
+  action: z.literal("lineage:get-core-sample"),
   payload: CoreSampleQueryMessageSchema,
 });
 

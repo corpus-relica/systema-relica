@@ -503,6 +503,32 @@ describe('Envelope aspect instance methods — content check (#848)', () => {
     expect(valueClass.length).toBe(1);
   }, 30000);
 
+  it('addQuantitativeAspect with a value that exists reuses it and adds no second classification (#1138)', async () => {
+    const classifications = () =>
+      queryFacts(
+        'lh_object_name = $1 AND rel_type_uid = $2 AND rh_object_uid = $3',
+        [initialValueStr, QUALIFICATION_OF_REL, SCALAR_KIND_RATIONAL_2DEC],
+      );
+    const before = await classifications();
+    expect(before.length).toBe(1);
+
+    const raw = await invokeOn(widgetUid, 'addQuantitativeAspect', {
+      aspectKindUid: temperatureKindUid,
+      valueStr: initialValueStr,
+      unit: unitUid,
+      unitName,
+    });
+
+    const [valuation] = await activeFacts(
+      Number(raw.returnMap?.aspect),
+      VALUE_REL,
+    );
+    expect(Number(valuation.rh_object_uid)).toBe(
+      Number(before[0].lh_object_uid),
+    );
+    expect((await classifications()).length).toBe(1);
+  }, 30000);
+
   it('setValue without a unit writes the valuation fact with no UoM', async () => {
     const bareValueStr = `${Date.now()}.77`;
     const raw = await invokeOn(quantAspectUid, 'setValue', {

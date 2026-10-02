@@ -31,20 +31,18 @@ import { z } from "zod";
 import { useClarity2Modelling } from "../../../hooks/useClarity2Modelling";
 import { useZodValidation } from "../../../hooks/useZodValidation";
 import {
-  EntitySelector,
   AlternativeNamesSection,
   MultiEntitySelector,
 } from "../shared/BaseFormComponents";
 import Table from "../ui/Table";
 import PreviewCheckNote from "../ui/PreviewCheckNote";
 import AutoPreview from "../ui/AutoPreview";
-import SuggestDefinition from "../ui/SuggestDefinition";
 import DefiningAspects from "../ui/DefiningAspects";
+import SupertypeDefinitions from "../ui/SupertypeDefinitions";
 import { PickField, Section, picked, rowSx } from "../ui/FormParts";
 import {
   KindOfPhysicalObjectFormValues,
   DefiningPartRow,
-  article,
   cardinalityOf,
   kindOfPhysicalObjectInitialValues,
 } from "../payloads/kindOfPhysicalObject";
@@ -290,9 +288,6 @@ const KindOfPhysicalObjectForm: React.FC<KindOfPhysicalObjectFormProps> = ({
   const [expandedAccordion, setExpandedAccordion] = useState<string | false>(
     "core"
   );
-  // Why NOUS proposed no definition, when it didn't.
-  const [definitionNote, setDefinitionNote] = useState<string | null>(null);
-
   // Fast feedback only; Clarity2 decides whether the model is complete.
   const validationSchema = z.object({
     name: z.string().min(1, "Name is required"),
@@ -371,8 +366,9 @@ const KindOfPhysicalObjectForm: React.FC<KindOfPhysicalObjectFormProps> = ({
         }}
       >
         {({ values, setFieldValue }) => {
-          const supertypeName = values.supertypeNames[0] || "";
-          const clause = (values.definitions[0] || "").trim();
+          const defined =
+            values.name.trim() !== "" &&
+            values.definitions.every((d) => d.trim() !== "");
 
           return (
             <Form>
@@ -402,7 +398,7 @@ const KindOfPhysicalObjectForm: React.FC<KindOfPhysicalObjectFormProps> = ({
                           }}
                         >
                           <Typography variant="h6">Core Definition</Typography>
-                          {values.name && clause && (
+                          {defined && (
                             <CheckCircleIcon color="success" fontSize="small" />
                           )}
                         </Box>
@@ -428,77 +424,17 @@ const KindOfPhysicalObjectForm: React.FC<KindOfPhysicalObjectFormProps> = ({
                             </Field>
                           </Grid>
                           <Grid item xs={12}>
-                            <EntitySelector
-                              uid={values.supertypes[0]}
-                              name={supertypeName}
-                              label="Supertype"
-                              onSearch={() =>
-                                handleOpen(
-                                  "supertype",
-                                  (_key: string, result: any) => {
-                                    const supertype = picked(result);
-                                    if (!supertype) return;
-                                    setFieldValue("supertypes", [
-                                      supertype.uid,
-                                    ]);
-                                    setFieldValue("supertypeNames", [
-                                      supertype.name,
-                                    ]);
-                                  },
-                                  PHYSICAL_OBJECT
-                                )
-                              }
-                              required
-                              helperText="The kind of physical object this is a specialization of"
+                            <SupertypeDefinitions
+                              kindName={values.name}
+                              supertypes={values.supertypes}
+                              supertypeNames={values.supertypeNames}
+                              definitions={values.definitions}
+                              setFieldValue={setFieldValue}
+                              handleOpen={handleOpen}
+                              filter={PHYSICAL_OBJECT}
+                              kindOf="physical object"
+                              example="that is intended for …"
                             />
-                          </Grid>
-                          <Grid item xs={12}>
-                            <Field name="definitions[0]">
-                              {({ field, meta }: any) => (
-                                <TextField
-                                  {...field}
-                                  label="Definition"
-                                  fullWidth
-                                  required
-                                  multiline
-                                  rows={2}
-                                  size="small"
-                                  error={meta.touched && !!meta.error}
-                                  helperText={
-                                    (meta.touched && meta.error) ||
-                                    definitionNote ||
-                                    `What distinguishes it from other kinds of ${
-                                      supertypeName || "physical object"
-                                    }, e.g. "that is intended for …" or "of which its colour is red"`
-                                  }
-                                  InputProps={{
-                                    endAdornment: (
-                                      <SuggestDefinition
-                                        supertypeUid={values.supertypes[0]}
-                                        kindName={values.name}
-                                        onSuggest={(suggested) =>
-                                          setFieldValue(
-                                            "definitions[0]",
-                                            suggested
-                                          )
-                                        }
-                                        onNote={setDefinitionNote}
-                                      />
-                                    ),
-                                  }}
-                                />
-                              )}
-                            </Field>
-                            {supertypeName && clause && (
-                              <Typography
-                                variant="caption"
-                                color="text.secondary"
-                                sx={{ display: "block", mt: 0.5 }}
-                              >
-                                Full definition: is {article(supertypeName)}{" "}
-                                {supertypeName} {clause}
-                              </Typography>
-                            )}
                           </Grid>
                         </Grid>
                       </AccordionDetails>
@@ -540,6 +476,7 @@ const KindOfPhysicalObjectForm: React.FC<KindOfPhysicalObjectFormProps> = ({
                         <AlternativeNamesSection
                           values={values}
                           setFieldValue={setFieldValue}
+                          inverses={false}
                         />
                       </AccordionDetails>
                     </Accordion>
@@ -635,7 +572,7 @@ const KindOfPhysicalObjectForm: React.FC<KindOfPhysicalObjectFormProps> = ({
                         <Box
                           sx={{ display: "flex", alignItems: "center", gap: 1 }}
                         >
-                          {values.name && clause ? (
+                          {defined ? (
                             <CheckCircleIcon color="success" fontSize="small" />
                           ) : (
                             <InfoIcon color="disabled" fontSize="small" />

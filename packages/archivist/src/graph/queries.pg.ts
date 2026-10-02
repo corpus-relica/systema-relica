@@ -663,26 +663,6 @@ export const allRelatedFactsQueryd = `
     AND ($3::bigint[] IS NULL OR collection_uid = ANY($3::bigint[]) OR collection_uid IS NULL)
 `;
 
-// Get subtypes cone - all subtypes of a given entity
-// $2: visibleCollections (bigint[] | null)
-export const subtypesCone = `
-  SELECT DISTINCT lh_object_uid as uid
-  FROM facts
-  WHERE rh_object_uid = $1
-  AND rel_type_uid = 1146
-    AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
-`;
-
-// Get supertypes - all supertypes of a given entity
-// $2: visibleCollections (bigint[] | null)
-export const supertypesQuery = `
-  SELECT DISTINCT rh_object_uid as uid
-  FROM facts
-  WHERE lh_object_uid = $1
-  AND rel_type_uid = 1146
-    AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
-`;
-
 // Specialization hierarchy for linearization (inline version)
 // This returns the facts that form the specialization path from an entity to 730000.
 // Every ancestor's full parent set is returned; the row order within a level is

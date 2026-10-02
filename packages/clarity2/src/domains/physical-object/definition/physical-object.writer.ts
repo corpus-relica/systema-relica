@@ -79,7 +79,6 @@ type AltNamesSubject = {
     synonyms?: string[];
     abbrevs?: string[];
     codes?: string[];
-    inverses?: string[];
   };
 };
 
@@ -500,7 +499,9 @@ export class PhysicalObjectWriter implements FactGenerator {
   }
 
   /**
-   * Generate facts for alternative names (synonyms, abbreviations, codes, inverses)
+   * Generate facts for alternative names (synonyms, abbreviations, codes).
+   * A physical object takes no inverses: inverse phrases name relations
+   * (#1147).
    */
   private async generateAlternativeNameFacts(
     model: AltNamesSubject,
@@ -563,26 +564,6 @@ export class PhysicalObjectWriter implements FactGenerator {
             lh_object_name: code,
             rel_type_uid: PHYSICAL_OBJECT_RELATION_UIDS.CODE_UID,
             rel_type_name: "is a code for",
-            rh_object_uid: model.uid,
-            rh_object_name: model.name,
-            partial_definition: "",
-            collection_uid: options.collection?.uid,
-            collection_name: options.collection?.name,
-            approval_status: PHYSICAL_OBJECT_DEFAULTS.APPROVAL_STATUS,
-          });
-        }
-      }
-    }
-
-    // Generate inverse facts
-    if (alt_names.inverses?.length) {
-      for (const inverse of alt_names.inverses) {
-        if (inverse.trim()) {
-          facts.push({
-            lh_object_uid: model.uid,
-            lh_object_name: inverse,
-            rel_type_uid: PHYSICAL_OBJECT_RELATION_UIDS.INVERSE_UID,
-            rel_type_name: "is an inverse of",
             rh_object_uid: model.uid,
             rh_object_name: model.name,
             partial_definition: "",

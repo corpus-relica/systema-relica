@@ -1,11 +1,11 @@
 import type { FactValidationError } from "@relica/websocket-contracts";
 
 /**
- * Archivist answers a rejected fact:submitBatch as data, `{success: false,
- * message, validationErrors}`, so the request resolves even though nothing
- * was written (#1101). One line per rejected fact; with no per-fact errors
- * (the validator itself threw), Archivist's message is the reason. Clarity2's
- * `describeBatchRejection` formats the modelling forms' rejections the same way.
+ * Archivist answers a rejected fact:submitBatch, and the preview's dry run
+ * (fact:validateBatch), as data: `{message, validationErrors}` (#1101, #1105).
+ * One line per rejected fact; with no per-fact errors (the validator itself
+ * threw), Archivist's message is the reason. Clarity2's
+ * `describeBatchRejection` formats the same rejections the same way.
  */
 export function describeBatchRejection(answer: {
   message?: string;
@@ -24,11 +24,4 @@ export function describeBatchRejection(answer: {
       return `fact ${e.index + 1} (${lh} / ${rel} / ${rh}): ${e.message}`;
     }),
   ].join("\n");
-}
-
-/** Throws when a fact:submitBatch answer is a rejection. */
-export function throwIfBatchRejected(answer: any): void {
-  if (answer?.success === false) {
-    throw new Error(describeBatchRejection(answer));
-  }
 }

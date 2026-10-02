@@ -113,8 +113,20 @@ const kpo: PayloadOf<"kind-of-physical-object"> = {
   ],
   intended_functions: [193426],
   defining_roles: [],
-  alt_names: { synonyms: [], abbrevs: [], codes: [], inverses: [] },
+  alt_names: { synonyms: [], abbrevs: [], codes: [] },
   meta: { collection: { uid: 1000000000, name: "Marc's Facts" } },
+};
+
+// A kind of physical object has no inverses either (#1147):
+export const kpoInverses: PayloadOf<"kind-of-physical-object"> = {
+  ...kpo,
+  alt_names: {
+    synonyms: [],
+    abbrevs: [],
+    codes: [],
+    // @ts-expect-error a kind of physical object has no inverses
+    inverses: [],
+  },
 };
 
 // Rows are strict too:

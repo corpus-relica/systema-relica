@@ -1,5 +1,5 @@
 import { describe, it, expect, jest } from "@jest/globals";
-import type { PayloadOf } from "@relica/types";
+import { checkModellingPayload, type PayloadOf } from "@relica/types";
 
 import { NameReader } from "../../../orchestration/definition/readers/name.reader";
 import { PhysicalObjectWriter } from "../definition/physical-object.writer";
@@ -48,7 +48,7 @@ const payload: PayloadOf<"kind-of-physical-object"> = {
   ],
   intended_functions: [193426],
   defining_roles: [],
-  alt_names: { synonyms: [], abbrevs: [], codes: [], inverses: [] },
+  alt_names: { synonyms: [], abbrevs: [], codes: [] },
   meta: { collection: COLLECTION },
 };
 
@@ -457,7 +457,6 @@ describe("physical object writer: Kind of Physical Object payload", () => {
           synonyms: ["crimson car"],
           abbrevs: [],
           codes: [],
-          inverses: [],
         },
       },
       options,
@@ -471,6 +470,16 @@ describe("physical object writer: Kind of Physical Object payload", () => {
       collection_uid: COLLECTION.uid,
       collection_name: COLLECTION.name,
     });
+  });
+
+  it("takes no inverses: inverse phrases name relations (#1147)", () => {
+    expect(checkModellingPayload(payload)).toEqual({ status: "valid" });
+    expect(
+      checkModellingPayload({
+        ...payload,
+        alt_names: { ...payload.alt_names, inverses: ["is a car of"] },
+      }),
+    ).toMatchObject({ status: "invalid" });
   });
 
   it("refuses a kind that doesn't come as the payload", async () => {

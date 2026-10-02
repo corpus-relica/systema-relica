@@ -28,7 +28,6 @@ export const PHYSICAL_OBJECT_RELATION_UIDS = {
   SYNONYM_UID: 1981, // "is a synonym of"
   CODE_UID: 1983, // "is a code for"
   ABBREVIATION_UID: 1982, // "is an abbreviation of"
-  INVERSE_UID: 1986, // "is an inverse of"
 } as const;
 
 /**

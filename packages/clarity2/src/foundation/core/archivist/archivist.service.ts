@@ -91,31 +91,23 @@ export class ArchivistService {
     }
   }
 
-  // Port from archivist_api.clj:get-core-sample
-  async getCoreSample(uid: number, relTypeUid: number): Promise<any[]> {
-    this.logger.debug(
-      `Getting core sample for UID: ${uid}, relTypeUid: ${relTypeUid}`,
+  /**
+   * The facts of one relation type on a kind and its supertypes, in the
+   * caller's collections (#1173). Archivist errors propagate: an empty list
+   * means there is nothing to see.
+   */
+  async getCoreSample(
+    uid: number,
+    relTypeUid: number,
+    visibleCollections: number[],
+  ): Promise<any[]> {
+    const response = await this.archivistClient.getCoreSample(
+      uid,
+      relTypeUid,
+      visibleCollections,
     );
-
-    try {
-      // Use the recursive relations method as it's closest to core sample functionality
-      const response = await this.archivistClient.getCoreSample(
-        uid,
-        relTypeUid,
-      );
-
-      if (response?.success && response?.data) {
-        return Array.isArray(response.data) ? response.data : [response.data];
-      }
-
-      return [];
-    } catch (error) {
-      this.logger.error(
-        `Failed to get core sample for UID: ${uid}, relTypeUid: ${relTypeUid}`,
-        error,
-      );
-      return [];
-    }
+    const facts = response?.data;
+    return Array.isArray(facts) ? facts : [];
   }
 
   // Port from archivist_api.clj:get-related-facts

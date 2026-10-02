@@ -18,7 +18,7 @@ const kind = (uid: number, name: string, aspects: any[] = []) =>
     defining_components: [],
     intended_functions: [],
     defining_roles: [],
-    alt_names: { synonyms: [], abbrevs: [], codes: [], inverses: [] },
+    alt_names: { synonyms: [], abbrevs: [], codes: [] },
     meta: { collection: { uid: 0, name: "" } },
   } as any);
 

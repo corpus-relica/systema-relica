@@ -90,7 +90,7 @@ const E_BIKE_FORM: PayloadOf<"kind-of-physical-object"> = {
   ],
   intended_functions: [193426],
   defining_roles: [],
-  alt_names: { synonyms: ["pedelec"], abbrevs: [], codes: [], inverses: [] },
+  alt_names: { synonyms: ["pedelec"], abbrevs: [], codes: [] },
   meta: { collection: COLLECTION },
 };
 

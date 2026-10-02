@@ -1,5 +1,4 @@
 import type { Cardinality, CollectionRef, PayloadOf } from "@relica/types";
-import { article } from "./definitions";
 import type { DefiningAspectRow } from "./definingAspects";
 import { definingAspectsPayload } from "./definingAspects";
 
@@ -20,7 +19,10 @@ export interface DefiningPartRow {
   perPartMax: string;
 }
 
-/** What the Define Kind of Physical Object form edits (#1110). */
+/**
+ * What the Define Kind of Physical Object form edits (#1110). No inverses:
+ * inverse phrases name relations (#1147).
+ */
 export interface KindOfPhysicalObjectFormValues {
   uid: number;
   name: string;
@@ -38,7 +40,6 @@ export interface KindOfPhysicalObjectFormValues {
   synonyms: string[];
   abbreviations: string[];
   codes: string[];
-  inverses: string[];
   collection: CollectionRef;
 }
 
@@ -61,11 +62,8 @@ export const kindOfPhysicalObjectInitialValues = (
   synonyms: [],
   abbreviations: [],
   codes: [],
-  inverses: [],
   collection,
 });
-
-export { article };
 
 /**
  * A count as typed, as the payload carries it: both empty is no count, an
@@ -109,7 +107,6 @@ export const kindOfPhysicalObjectPayload = (
     synonyms: values.synonyms,
     abbrevs: values.abbreviations,
     codes: values.codes,
-    inverses: values.inverses,
   },
   meta: {
     collection: { uid: values.collection.uid, name: values.collection.name },

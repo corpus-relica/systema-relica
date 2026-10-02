@@ -35,7 +35,7 @@ const payload: Payload = {
   ],
   intended_functions: [193426],
   defining_roles: [160170],
-  alt_names: { synonyms: [], abbrevs: [], codes: [], inverses: [] },
+  alt_names: { synonyms: [], abbrevs: [], codes: [] },
   meta: { collection: { uid: 1000000000, name: "Marc's Facts" } },
 };
 

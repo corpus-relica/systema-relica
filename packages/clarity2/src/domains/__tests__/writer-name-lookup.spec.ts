@@ -55,7 +55,7 @@ describe("physical-object writer", () => {
     defining_components: [],
     intended_functions: [],
     defining_roles: [],
-    alt_names: { synonyms: [], abbrevs: [], codes: [], inverses: [] },
+    alt_names: { synonyms: [], abbrevs: [], codes: [] },
     meta: { collection: { uid: 1000006985, name: "benson's Facts" } },
   } as any;
 

@@ -39,22 +39,26 @@ export class PhysicalObjectReader {
       const definitiveQualAspects = await this.archivistService.getCoreSample(
         uid,
         PHYSICAL_OBJECT_RELATION_UIDS.QUAL_ASP_REL_TYPE_UID,
+        visibleCollections,
       );
 
       const definitiveQuantAspects = await this.archivistService.getCoreSample(
         uid,
         PHYSICAL_OBJECT_RELATION_UIDS.QUANT_ASP_REL_TYPE_UID,
+        visibleCollections,
       );
 
       const definitiveIntrnAspects = await this.archivistService.getCoreSample(
         uid,
         PHYSICAL_OBJECT_RELATION_UIDS.INTRN_ASP_REL_TYPE_UID,
+        visibleCollections,
       );
 
       // Get possible roles
       const possibleRolesResult = await this.archivistService.getCoreSample(
         uid,
         PHYSICAL_OBJECT_RELATION_UIDS.CAN_HAVE_ROLE_REL_TYPE_UID,
+        visibleCollections,
       );
 
       const possibleRoles: number[] = [];

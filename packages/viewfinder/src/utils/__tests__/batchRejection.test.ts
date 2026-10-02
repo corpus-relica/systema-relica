@@ -1,7 +1,7 @@
-import { describeBatchRejection, throwIfBatchRejected } from "../batchRejection";
+import { describeBatchRejection } from "../batchRejection";
 
-// Archivist answers a rejected fact:submitBatch as data, so these turn that
-// answer into an error the form can show (#1101).
+// Archivist answers a rejected batch as data, so this turns that answer into
+// text the form can show (#1101).
 describe("batch rejections", () => {
   it("gives one line per rejected fact", () => {
     expect(
@@ -38,13 +38,5 @@ describe("batch rejections", () => {
         validationErrors: [],
       }),
     ).toBe("Batch validation failed: Validation error: timeout");
-  });
-
-  it("throws only for a rejection", () => {
-    expect(() => throwIfBatchRejected({ facts: [] })).not.toThrow();
-    expect(() => throwIfBatchRejected(undefined)).not.toThrow();
-    expect(() =>
-      throwIfBatchRejected({ success: false, message: "no", validationErrors: [] }),
-    ).toThrow("no");
   });
 });

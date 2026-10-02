@@ -35,9 +35,13 @@ export class LineageHandlers {
       throw new Error('Relationship type UID is required');
     }
 
+    // The caller's collections; none sees nothing (#1173). Never null:
+    // that turns the collection filter off.
+    const visibleCollections: number[] = data.visibleCollections || [];
     const result = await this.linearizationService.getCoreSample(
       uid,
       relTypeUid,
+      visibleCollections,
     );
 
     return {
