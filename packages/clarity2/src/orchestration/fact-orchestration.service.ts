@@ -5,7 +5,6 @@ import { ModelTypeDetectorService } from "../validation/model-type-detector.serv
 import { ModelValidationService } from "../validation/model-validation.service";
 import { FactGenerator } from "../types/interfaces/fact-generator.interface";
 import { BinaryFactWriter } from "../foundation/primitives/relational/binary-fact/binary-fact.writer";
-import { ClassificationWriter } from "../foundation/primitives/relational/classification/classification.writer";
 import { DateWriter } from "../foundation/primitives/instancing/date/date.writer";
 import { CollectionWriter } from "../foundation/primitives/instancing/collection/collection.writer";
 import { AspectWriter } from "../domains/aspect/definition/aspect.writer";
@@ -42,8 +41,6 @@ export class FactOrchestrationService {
     private readonly validator: ModelValidationService,
     @Optional()
     private readonly binaryFactWriter?: BinaryFactWriter,
-    @Optional()
-    private readonly classificationWriter?: ClassificationWriter,
     @Optional() private readonly dateWriter?: DateWriter,
     @Optional()
     private readonly collectionWriter?: CollectionWriter,
@@ -74,9 +71,6 @@ export class FactOrchestrationService {
     // Add simple model generators if available (Phase 3)
     if (this.binaryFactWriter) {
       this.generators.push(this.binaryFactWriter);
-    }
-    if (this.classificationWriter) {
-      this.generators.push(this.classificationWriter);
     }
     if (this.dateWriter) {
       this.generators.push(this.dateWriter);

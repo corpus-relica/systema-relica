@@ -1286,26 +1286,3 @@ describe("Create Date payload (#1125)", () => {
     expect(dateLabel("2026-10")).toBeNull();
   });
 });
-
-describe("forms without a shared payload", () => {
-  it("keep their untyped mapping", () => {
-    expect(
-      mapFormToModel(
-        {
-          name: "Zephyr",
-          definition: "",
-          kind: { lh_object_uid: 730044, lh_object_name: "physical object" },
-          collection: COLLECTION,
-        },
-        "classification"
-      )
-    ).toEqual({
-      modelType: "classification",
-      name: "Zephyr",
-      definition: "",
-      kindUid: 730044,
-      kindName: "physical object",
-      collection: COLLECTION,
-    });
-  });
-});

@@ -508,36 +508,6 @@ describe("useClarity2Modelling", () => {
     });
   });
 
-  it("ignores Clarity2's verdict for a form without one (its validators predate the payloads)", async () => {
-    const calls = deferredRequests();
-    // Classify Individual has no shared payload (it goes in #1127).
-    const { result } = renderHook(() => useClarity2Modelling("classification"));
-    const zephyr = {
-      name: "Zephyr",
-      definition: "",
-      kind: { lh_object_uid: 730044, lh_object_name: "physical object" },
-      collection: { uid: 500, name: "Test Facts" },
-    };
-
-    act(() => {
-      result.current.generatePreview(zephyr);
-    });
-    await debounce();
-    calls[0].resolve({
-      success: true,
-      data: {
-        preview: {
-          facts: factsFor("2026-09-28"),
-          validation: { valid: false, errors: ["old schema says no"] },
-        },
-      },
-    });
-    await settle();
-
-    expect(result.current.validation).toBeUndefined();
-    expect(result.current.canSubmit(zephyr).ok).toBe(true);
-  });
-
   it("resolves a superseded call with no facts", async () => {
     deferredRequests();
     const { result } = renderHook(() => useClarity2Modelling("date"));

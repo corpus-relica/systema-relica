@@ -80,7 +80,6 @@ export class TypeDetector {
     if ("modelType" in model) {
       const simpleTypes = [
         ModelType.BINARY_FACT,
-        ModelType.CLASSIFICATION,
         ModelType.DATE,
         ModelType.COLLECTION,
         ModelType.QUALIFY_ASPECT,

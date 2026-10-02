@@ -85,7 +85,6 @@ export enum ModelType {
   PIECE_OF_INFORMATION = "piece-of-information",
   // Simple model types for Phase 3
   BINARY_FACT = "binary-fact",
-  CLASSIFICATION = "classification",
   DATE = "date",
   COLLECTION = "collection",
 }

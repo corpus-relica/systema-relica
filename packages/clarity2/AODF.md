@@ -36,9 +36,8 @@ packages/clarity2/
 │   │   │   └── archivist/               # Archivist service integration
 │   │   │       └── archivist.service.ts
 │   │   └── primitives/
-│   │       ├── relational/              # Relational primitives (facts, classifications)
-│   │       │   ├── binary-fact.primitive.ts
-│   │       │   └── classification.primitive.ts
+│   │       ├── relational/              # Relational primitives (binary facts)
+│   │       │   └── binary-fact.primitive.ts
 │   │       └── instancing/              # Instancing primitives
 │   │           ├── collection.primitive.ts
 │   │           ├── date.primitive.ts
@@ -139,7 +138,7 @@ packages/clarity2/
   - Handles all Neo4j/PostgreSQL operations via Archivist service
 
 #### Primitives
-- **Relational Primitives**: Binary facts, classifications, specializations
+- **Relational Primitives**: Binary facts (Create Binary Fact, #1124). Classifications are written by each individual form's writer; the general `ClassificationWriter` went with Classify Individual in #1127
 - **Instancing Primitives**: Collections, dates, and the point and period readers (their writing moved to `domains/temporal.ts` and the Temporal Entity domain, #1119, #1126)
 
 ### Domain Services
@@ -296,11 +295,11 @@ There is no create action: `modelling/create` was a stub that persisted nothing,
 
 ### Form payloads (#1106)
 
-A Modelling form's model travels from Viewfinder's mapper to the Clarity2 writer with a shared shape: one strict zod schema per form in `@relica/types` `src/modelling/`, keyed by its `modelType` tag in `MODELLING_PAYLOAD_SCHEMAS` (`PayloadOf<K>`, `ModellingPayload`). Adopted so far: `kind-of-aspect`, `kind-of-physical-object` (#1110), `kind-of-role` (#1112), `kind-of-relation` (#1113), `kind-of-occurrence` (#1114), `kind-of-state` (#1115), `kind-of-information` (#1116), `qualify-aspect` (#1122), `qualify-information` (#1123), `individual-aspect` (#1118), `individual-physical-object` (#1117), `individual-occurrence` (#1119), `piece-of-information` (#1121), `temporal-entity` (#1126), `individual-state` (#1120), `date` (#1125), `binary-fact` (#1124).
+A Modelling form's model travels from Viewfinder's mapper to the Clarity2 writer with a shared shape: one strict zod schema per form in `@relica/types` `src/modelling/`, keyed by its `modelType` tag in `MODELLING_PAYLOAD_SCHEMAS` (`PayloadOf<K>`, `ModellingPayload`). Adopted so far: `kind-of-aspect`, `kind-of-physical-object` (#1110), `kind-of-role` (#1112), `kind-of-relation` (#1113), `kind-of-occurrence` (#1114), `kind-of-state` (#1115), `kind-of-information` (#1116), `qualify-aspect` (#1122), `qualify-information` (#1123), `individual-aspect` (#1118), `individual-physical-object` (#1117), `individual-occurrence` (#1119), `piece-of-information` (#1121), `temporal-entity` (#1126), `individual-state` (#1120), `date` (#1125), `binary-fact` (#1124). That is every Modelling form: the last without a payload, Classify Individual, was removed in #1127.
 
 - **Clarity2 refuses a mismatch.** `payloadShapeErrors` (`write.handlers.ts`) runs `checkModellingPayload` on preview, before `ModelValidator`. A model whose tag names a schema but doesn't match it (unknown, missing or mistyped field) gets a validation error naming each field. A tag without a schema is left alone. It's keyed on the tag, never on detection: a model is checked against the schema its tag names, whatever it is detected as.
 - **Shape only.** Schemas check names and types. What a form must fill in belongs to the form's content checks (next point).
-- **Content checks reach the form (#1110).** The preview carries Clarity2's verdict in `preview.validation`. For a form in Viewfinder's `FORM_PAYLOADS`, the form lists the errors and Submit stays shut until they're fixed; other forms' verdicts are ignored, because their validators predate the payloads.
+- **Content checks reach the form (#1110).** The preview carries Clarity2's verdict in `preview.validation`. The form lists the errors and Submit stays shut until they're fixed (every Viewfinder form has a payload since #1127, so Viewfinder no longer ignores any verdict).
   - A writer whose checks need Archivist (a pick's category, say) implements `checkModel(model, { visibleCollections })`, which the preview calls instead of `validateModel`.
   - Keep the rules a pure function in the domain validator (`PhysicalObjectValidator.checkKindOfPhysicalObject`, `AspectValidator.checkKindOfAspect`, `RoleValidator.checkKindOfRole`, `RelationValidator.checkKindOfRelation`, `OccurrenceValidator.checkKindOfOccurrence`, `StateValidator.checkKindOfState`, `InformationValidator.checkKindOfInformation`, `AspectValidator.checkQualifyAspect`, `InformationValidator.checkQualifyInformation`, `AspectValidator.checkIndividualAspect`, `InformationValidator.checkPieceOfInformation`), fed by one scoped `ArchivistService.getEntitiesMetadata` call and the names from `NameReader.resolveNames`. Kind of Relation's also gets the roles each supertype passes down (`getRequiredRoleKinds`) and each picked role's ancestors (`getAncestors`); Qualify Information's gets the pick's ancestors.
   - `warnings` are shown on the form but never hold Submit back; only `errors` do (#1113).

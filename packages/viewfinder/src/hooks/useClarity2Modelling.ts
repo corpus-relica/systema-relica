@@ -11,7 +11,7 @@ import {
   submitGate,
 } from "./modellingPreview";
 import type { FormValuesOf } from "../pages/Modelling/payloads";
-import { hasFormPayload, toFormPayload } from "../pages/Modelling/payloads";
+import { toFormPayload } from "../pages/Modelling/payloads";
 
 /**
  * Reusable hook for Clarity2 modelling operations
@@ -25,7 +25,7 @@ import { hasFormPayload, toFormPayload } from "../pages/Modelling/payloads";
  * @param modelType - The type of model being created/previewed
  * @returns Object with preview state and operations
  */
-const useModelling = (modelType: string) => {
+const useModelling = (modelType: ModellingModelType) => {
   const [preview, setPreview] = useState<any>(null);
   const [staged, setStagedState] = useState<StagedPreview | null>(null);
   // A preview is scheduled or in flight.
@@ -136,12 +136,8 @@ const useModelling = (modelType: string) => {
               key,
               facts,
               factCheck: next?.factCheck,
-              // Clarity2's verdict on the model counts only for a form with
-              // a shared payload; the others' validators predate the
-              // payloads and reject them (#1110).
-              validation: hasFormPayload(modelType)
-                ? next?.validation
-                : undefined,
+              // Clarity2's verdict on the model (#1110).
+              validation: next?.validation,
             });
             resolve(facts);
           } catch (error) {
@@ -300,47 +296,16 @@ type ModellingHook<Values> = Omit<
 };
 
 /**
- * A form that sends a shared payload (#1106) gets its values typed; the
- * others keep `any` until they adopt one.
+ * Every form sends a shared payload (#1106; the last form without one,
+ * Classify Individual, went in #1127), so its values are typed.
  */
 export function useClarity2Modelling<K extends ModellingModelType>(
   modelType: K
 ): ModellingHook<FormValuesOf<K>>;
-export function useClarity2Modelling(modelType: string): ModellingHook<any>;
-export function useClarity2Modelling(modelType: string) {
+export function useClarity2Modelling(modelType: ModellingModelType) {
   return useModelling(modelType);
 }
 
-/**
- * Map form values to quintessential semantic model structure
- * Direct mapping to @relica/types schema structures
- */
-export const mapFormToModel = (values: any, type: string) =>
-  hasFormPayload(type)
-    ? toFormPayload(type, values)
-    : legacyFormToModel(values, type);
-
-/**
- * The forms that don't send a shared payload yet. Each form's issue in #1100
- * moves its case to `pages/Modelling/payloads` (#1106).
- */
-const legacyFormToModel = (values: any, type: string) => {
-  switch (type) {
-    case "classification":
-      return {
-        modelType: "classification",
-        name: values.name,
-        definition: values.definition,
-        kindUid: values.kind.lh_object_uid,
-        kindName: values.kind.lh_object_name,
-        collection: values.collection,
-      };
-
-    default:
-      // Fallback for unknown types - pass through as-is
-      return {
-        modelType: type,
-        ...values,
-      };
-  }
-};
+/** The payload a form's values become (`pages/Modelling/payloads`, #1106). */
+export const mapFormToModel = (values: any, type: ModellingModelType) =>
+  toFormPayload(type, values);

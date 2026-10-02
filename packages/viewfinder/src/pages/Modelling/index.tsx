@@ -34,7 +34,6 @@ import IndividualStateForm from "./individuals/IndividualStateForm";
 // Other forms
 import CreateTemporalEntity from "./CreateTemporalEntity";
 import CreateBinaryFact from "./CreateBinaryFact";
-import ClassifyIndividual from "./ClassifyIndividual";
 import QualifyInformation from "./QualifyInformation";
 import InformationForm from "./Information";
 import CreateDate from "./CreateDate";
@@ -277,15 +276,6 @@ export default function BasicSelect() {
         />
       );
       break;
-    case "classify individual":
-      element = (
-        <ClassifyIndividual
-          handleOpen={handleOpen}
-          handleClose={handleClose}
-          collection={collection}
-        />
-      );
-      break;
     case "information":
       element = (
         <InformationForm
@@ -447,10 +437,6 @@ export default function BasicSelect() {
                   </MenuItem>
                   <MenuItem value={"individual-state"}>
                     Individual State
-                  </MenuItem>
-                  <Divider />
-                  <MenuItem value={"classify individual"}>
-                    Classify Individual
                   </MenuItem>
                   <Divider />
                   <MenuItem value={"information"}>Information</MenuItem>

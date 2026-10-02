@@ -263,11 +263,6 @@ export const FORM_PAYLOADS: { [K in ModellingModelType]: FormPayload<K> } = {
   },
 };
 
-export const hasFormPayload = (
-  modelType: string
-): modelType is ModellingModelType =>
-  Object.prototype.hasOwnProperty.call(FORM_PAYLOADS, modelType);
-
 /** The payload for an adopted form's values. */
 export const toFormPayload = (
   modelType: ModellingModelType,
