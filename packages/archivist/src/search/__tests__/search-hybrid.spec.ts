@@ -91,6 +91,14 @@ describe('SearchService.searchHybrid', () => {
     expect(p.limit).toBe(20);
   });
 
+  it('matches at the 0.5 trigram threshold, set for the query (#953)', async () => {
+    await service.searchHybrid({ query: 'voltge' }, VISIBLE);
+
+    expect(graph.execQuery.mock.calls[0][2]).toEqual({
+      'pg_trgm.word_similarity_threshold': '0.5',
+    });
+  });
+
   it('passes the number and temporal kinds with their subtypes', async () => {
     await service.searchHybrid({ query: 'car' }, VISIBLE);
 

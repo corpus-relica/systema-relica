@@ -45,6 +45,14 @@ const TEMPORAL_KINDS = [550571, 553136, 550023, 2064];
 /** Terms shorter than this match names that start with them, not by trigram. */
 const SHORT_TERM = 3;
 
+/**
+ * How close a name must look for `<%` to match (#953). Postgres's default 0.6
+ * missed every typo in the eval set that scores 0.50–0.57 against its target
+ * (tempreature, voltge, documnet, Berkley, Oaklnd). `<%` reads the setting,
+ * so a lower number in the query alone would find nothing more.
+ */
+export const TRIGRAM_THRESHOLD = '0.5';
+
 export const HYBRID_DEFAULT_LIMIT = 20;
 export const HYBRID_MAX_LIMIT = 100;
 
@@ -380,20 +388,24 @@ export class SearchService {
       HYBRID_MAX_LIMIT,
     );
 
-    const rows = await this.graphService.execQuery(hybridSearchQuery, [
-      query,
-      relTypes,
-      nameRelTypes,
-      visibleCollections,
-      match,
-      cone,
-      individualsOnly,
-      individualKinds,
-      valueKinds,
-      numberKinds,
-      temporalKinds,
-      limit,
-    ]);
+    const rows = await this.graphService.execQuery(
+      hybridSearchQuery,
+      [
+        query,
+        relTypes,
+        nameRelTypes,
+        visibleCollections,
+        match,
+        cone,
+        individualsOnly,
+        individualKinds,
+        valueKinds,
+        numberKinds,
+        temporalKinds,
+        limit,
+      ],
+      { 'pg_trgm.word_similarity_threshold': TRIGRAM_THRESHOLD },
+    );
     const matches: HybridMatch[] = rows.map((row) => ({
       uid: Number(row.uid),
       name: row.name ?? '',

@@ -153,7 +153,8 @@ const isValue = (uid: string) =>
  *   $2 relation types searched (the naming families with their subtypes)
  *   $3 name-fact relation types (1980 and its subtypes)
  *   $4 the caller's collections (never empty: callers query nothing then)
- *   $5 match: 'fuzzy' (trigram, the index's <% at its default threshold),
+ *   $5 match: 'fuzzy' (trigram: the index's <%, at the threshold the caller
+ *      sets in pg_trgm.word_similarity_threshold),
  *      'prefix' (a short term: names starting with it) or 'exact' (the name
  *      itself, any case)
  *   $6 kinds the thing must be (a constraint cone), NULL = any

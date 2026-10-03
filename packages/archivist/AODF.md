@@ -101,7 +101,7 @@
   - **The name text** is `nameTextOf`: `lh_object_name`, except a library symbol (5523 "is symbolised by"), whose symbol is in `rh_object_name`. Migration 006's trigram index `idx_facts_name_text_trgm` is built on that exact expression; change both together.
   - **`search:general`** (`searchGeneral`) matches `ILIKE '%term%'` on it (index-served), as fact rows sorted by name.
   - **`search:hybrid`** (`searchHybrid`, `hybridSearchQuery`) is ranked:
-    - **Ranking:** `word_similarity` with the index's `<%` at Postgres's default 0.6; one hit per thing; ties by whole-name `similarity`, then own name over alias. A term under 3 letters matches names starting with it.
+    - **Ranking:** `word_similarity` with the index's `<%` at 0.5 (`TRIGRAM_THRESHOLD`, set per query with `set_config`, because `<%` reads the setting; Postgres's default 0.6 missed half the typos, #953); one hit per thing; ties by whole-name `similarity`, then own name over alias. A term under 3 letters matches names starting with it.
     - **Values** (a 1726 fact and no 1146 fact, decided per thing, in scope) are left out unless `valuesOf` asks for one kind's. Units and currencies are values too.
     - **Numbers** (the number, numeric array and representation-of-time cones) match by exact name only. Dates, points and periods never match.
     - **Each hit** carries nature and category (`getEntitiesMetadata`) and the defining fact's `partial_definition` (3,299 library `full_definition`s are "0").

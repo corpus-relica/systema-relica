@@ -155,6 +155,17 @@ describe('search:hybrid — E2E (#959)', () => {
     expect(await uids({ query: 'quorvanyte' })).toContain(uid.stone);
   });
 
+  it('finds a typo that scores between 0.5 and 0.6 (#953)', async () => {
+    // word_similarity('quorvenite', 'quorvanite') = 0.571: Postgres's default
+    // 0.6 misses it.
+    expect(await uids({ query: 'quorvenite' })).toContain(uid.stone);
+  });
+
+  it("doesn't find a name that looks too little like the term", async () => {
+    // word_similarity('quarvanyte', 'quorvanite') = 0.294
+    expect(await uids({ query: 'quarvanyte' })).not.toContain(uid.stone);
+  });
+
   it('ranks the closest name first, one hit per thing', async () => {
     const found = await uids({ query: 'quorvan' });
     expect(found[0]).toBe(uid.stone);

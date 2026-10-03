@@ -47,7 +47,15 @@ export class GraphServicePg {
     });
   }
 
-  async execQuery(queryNameOrString: string, params = null) {
+  /**
+   * `settings` are Postgres settings that hold for this one statement only,
+   * e.g. the trigram threshold `<%` reads (#953); see queryWithSettings.
+   */
+  async execQuery(
+    queryNameOrString: string,
+    params = null,
+    settings?: Record<string, string>,
+  ) {
     // Determine if this is a query name or a raw query string
     const query = queries[queryNameOrString] || queryNameOrString;
 
@@ -59,7 +67,9 @@ export class GraphServicePg {
     const pgParams = this.convertToPostgresParams(queryNameOrString, params);
 
     try {
-      const result = await this.query(query, pgParams);
+      const result = settings
+        ? await this.queryWithSettings(query, pgParams, settings)
+        : await this.query(query, pgParams);
       return this.mapPostgresResult(result);
     } catch (error) {
       this.logger.error('PostgreSQL query error:', error);
@@ -111,6 +121,34 @@ export class GraphServicePg {
         this.logger.error('Rolled-back scope: ROLLBACK failed', error);
       }
       client.release(releaseError);
+    }
+  }
+
+  /**
+   * One statement in its own transaction, after `set_config(name, value,
+   * true)` for each setting, so the settings end with it. Inside a rolled-back
+   * scope it runs under a savepoint, and the settings last until the scope
+   * ends.
+   */
+  private async queryWithSettings(
+    text: string,
+    params: unknown[],
+    settings: Record<string, string>,
+  ) {
+    const client = await this.getClient();
+    try {
+      await client.query('BEGIN');
+      for (const [name, value] of Object.entries(settings)) {
+        await client.query('SELECT set_config($1, $2, true)', [name, value]);
+      }
+      const result = await client.query(text, params as any[]);
+      await client.query('COMMIT');
+      return result;
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
     }
   }
 
