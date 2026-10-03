@@ -250,9 +250,12 @@ Practical consequences when working here:
   - `OPENAI_API_KEY`: used by the definition generator
   - `GROQ_API_KEY` / `ANTHROPIC_API_KEY`: LLM provider keys (agent, #989)
   - `NOUS_CACHE_TTL`: prompt-cache lifetime for Anthropic models, `5m` (default) or `1h`
-  - `NOUS_SEARCH_LOG`: file for the search log (#1204); unset = no log. NOUS's
-    own `.env` is never loaded (see `src/config.py`), so export it in the
-    shell NOUS starts from
+  - `NOUS_SEARCH_LOG`: file for the search log (#1204); unset = no log. On
+    dev, put it in the root `.env.local`
+- **Where settings come from**: the process environment first, then the
+  monorepo root's `.env` and `.env.local` (`src/config.py`, the files the Nest
+  services read; neither overrides an exported value). `packages_py/nous/.env`
+  is stale and never read
   - `SMOKE_USERNAME` / `SMOKE_PASSWORD`: credentials for the live smoke tests
 - **Python env**: use the local venv — **`./venv/bin/python -m pytest`**. The
   conda env CLAUDE.md names (`nous-systema-relica`) exists but has no

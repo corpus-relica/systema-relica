@@ -6,24 +6,30 @@ import os
 from pathlib import Path
 from dotenv import load_dotenv
 
-# Load environment variables from the monorepo root .env file.
+# Load environment variables from the monorepo root's `.env`, then its
+# `.env.local`, the files the Nest services read (their `envFilePath`). The
+# earlier file wins, and neither overrides what the process environment already
+# sets, so exported keys (the shell profile's API keys) keep precedence. Put a
+# local NOUS setting such as `NOUS_SEARCH_LOG` in the root `.env.local`
+# (gitignored).
 #
-# CAUTION (#989): that file does NOT exist, so this call is a silent no-op and
-# every value below comes from the ambient process environment. Do not "fix"
-# this by pointing it at `packages_py/nous/.env` — that file is badly stale and
-# would do real damage:
+# CAUTION (#989): on dev the root `.env` does not exist, and before
+# `.env.local` was added every value below came from the ambient process
+# environment alone. Do not "fix" anything by pointing this at
+# `packages_py/nous/.env` — that file is badly stale and would do real damage:
 #
 #     NOUS_PORT=2204      <- Portal's port; NOUS would collide with Portal
 #     PORTAL_PORT=2174    <- Portal is on 2204
 #     APERTURE_PORT=2175  <- Aperture is on 3003
 #     CLARITY_PORT=2176   <- Clarity2 is on 3001
 #
-# The broken loader is what currently keeps those from taking effect. It is
-# also why `LANGCHAIN_TRACING_V2=true` in that file has no effect today — but
-# tracing is gated explicitly in `agent/model.py` rather than relying on this,
-# because a loader that fails is not an access control.
-env_path = Path(__file__).resolve().parent.parent.parent.parent / '.env'
-load_dotenv(env_path)
+# Not reading that file is what keeps those from taking effect. It is also why
+# `LANGCHAIN_TRACING_V2=true` in that file has no effect today — but tracing is
+# gated explicitly in `agent/model.py` rather than relying on this, because
+# which files a loader reads is not an access control.
+_repo_root = Path(__file__).resolve().parent.parent.parent.parent
+for _env_file in ('.env', '.env.local'):
+    load_dotenv(_repo_root / _env_file)
 
 # Service configuration
 NOUS_PORT = int(os.getenv('NOUS_PORT', '3006'))
