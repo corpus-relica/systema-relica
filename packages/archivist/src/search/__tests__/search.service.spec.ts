@@ -1,7 +1,9 @@
 import { SearchService } from '../search.service';
 import {
   countIndividualsOfKindsQuery,
+  countTextSearchQuery,
   individualsOfKindsQuery,
+  nameTextOf,
   textSearchQuery,
 } from '../../graph/queries.pg';
 
@@ -10,9 +12,18 @@ import {
 describe('SearchService pickers restricted to a kind', () => {
   let graph: { execQuery: jest.Mock; transformResult: jest.Mock };
   let cache: { allDescendantsOf: jest.Mock };
+  const gellish = { getEntitiesMetadata: jest.fn() };
   let service: SearchService;
 
   const VISIBLE = [1049, 1000006985];
+  // The naming families' subtypes, a few of dev's (#959).
+  const FAMILIES: Record<number, number[]> = {
+    1146: [1726, 5277],
+    1726: [5604],
+    1225: [5020],
+    1980: [1981, 1982, 5523],
+  };
+  const ALL_NAMES = [1146, 1726, 5277, 1225, 5020, 1980, 1981, 1982, 5523];
 
   beforeEach(() => {
     graph = {
@@ -20,7 +31,7 @@ describe('SearchService pickers restricted to a kind', () => {
       transformResult: jest.fn((row) => row),
     };
     cache = { allDescendantsOf: jest.fn().mockResolvedValue([]) };
-    service = new SearchService(graph as any, cache as any);
+    service = new SearchService(graph as any, cache as any, gellish as any);
   });
 
   const queryCalls = (query: string) =>
@@ -242,8 +253,10 @@ describe('SearchService pickers restricted to a kind', () => {
       expect(graph.execQuery.mock.calls[0][1].filterUIDs).toEqual([100, 200]);
     });
 
-    it('leaves out values on request (#1123)', async () => {
-      cache.allDescendantsOf.mockResolvedValue([200]);
+    it('leaves out values on request, every qualification relation (#1123)', async () => {
+      cache.allDescendantsOf.mockImplementation(
+        async (uid: number) => ({ ...FAMILIES, 100: [200] })[uid] ?? [],
+      );
 
       await service.searchGeneral(
         'iso',
@@ -256,11 +269,17 @@ describe('SearchService pickers restricted to a kind', () => {
       );
 
       const [, params] = graph.execQuery.mock.calls[0];
-      expect(params.relTypeUIDs).toEqual([1146, 1981, 1225]);
+      expect(params.relTypeUIDs).toEqual([
+        1146, 5277, 1225, 5020, 1980, 1981, 1982, 5523,
+      ]);
       expect(params.filterUIDs).toEqual([100, 200]);
     });
 
     it('lists values without the request', async () => {
+      cache.allDescendantsOf.mockImplementation(
+        async (uid: number) => FAMILIES[uid] ?? [],
+      );
+
       await service.searchGeneral(
         'iso',
         0,
@@ -271,9 +290,7 @@ describe('SearchService pickers restricted to a kind', () => {
         VISIBLE,
       );
 
-      expect(graph.execQuery.mock.calls[0][1].relTypeUIDs).toEqual([
-        1146, 1726, 1981, 1225,
-      ]);
+      expect(graph.execQuery.mock.calls[0][1].relTypeUIDs).toEqual(ALL_NAMES);
     });
 
     it('lists nothing when exclude leaves no kind, never everything', async () => {
@@ -294,8 +311,45 @@ describe('SearchService pickers restricted to a kind', () => {
     it('stays unrestricted without a filter', async () => {
       await service.searchGeneral('car', 0, 1, 10, null, false, VISIBLE);
 
-      expect(cache.allDescendantsOf).not.toHaveBeenCalled();
+      expect(cache.allDescendantsOf.mock.calls.map(([uid]) => uid)).toEqual([
+        1146, 1225, 1980,
+      ]);
       expect(graph.execQuery.mock.calls[0][1].filterUIDs).toEqual([]);
+    });
+  });
+
+  // #959: every name a thing has, each naming family with its subtypes.
+  describe('names searched', () => {
+    beforeEach(() => {
+      cache.allDescendantsOf.mockImplementation(
+        async (uid: number) => FAMILIES[uid] ?? [],
+      );
+    });
+
+    it('reads kinds, individuals and every kind of name, with subtypes', async () => {
+      await service.searchGeneral('car', 0, 1, 10, null, false, VISIBLE);
+
+      expect(graph.execQuery.mock.calls[0][0]).toBe(textSearchQuery);
+      expect(graph.execQuery.mock.calls[0][1].relTypeUIDs).toEqual(ALL_NAMES);
+    });
+
+    it('picks up a new kind of name from the taxonomy, no code change', async () => {
+      cache.allDescendantsOf.mockImplementation(async (uid: number) =>
+        uid === 1980 ? [...FAMILIES[1980], 5350] : FAMILIES[uid] ?? [],
+      );
+
+      await service.searchGeneral('car', 0, 1, 10, null, false, VISIBLE);
+
+      expect(graph.execQuery.mock.calls[0][1].relTypeUIDs).toContain(5350);
+    });
+
+    it('reads a symbol from the right-hand name, the way the library stores it', () => {
+      for (const query of [textSearchQuery, countTextSearchQuery]) {
+        expect(query).toContain(nameTextOf('f'));
+      }
+      expect(nameTextOf('f')).toBe(
+        "(CASE WHEN f.rel_type_uid = 5523 AND f.rel_type_name = 'is symbolised by' THEN f.rh_object_name ELSE f.lh_object_name END)",
+      );
     });
   });
 

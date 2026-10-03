@@ -16,7 +16,11 @@ import {
 
 import { Injectable, Logger, Inject, forwardRef } from '@nestjs/common';
 import { GraphServicePg } from '../graph/graph.service.pg';
-import { CacheService, taxonomyChange } from '../cache/cache.service';
+import {
+  CacheService,
+  TAXONOMY_REL_TYPES,
+  taxonomyChange,
+} from '../cache/cache.service';
 
 /**
  * PostgreSQL implementation of GellishBaseService (now the default)
@@ -120,13 +124,15 @@ export class GellishBaseService {
 
     const lineage = await this.cacheService.lineageOf(uid);
 
+    // Each step up is drawn with the relations the lineage is built from
+    // (1146 and 1726): a value's step to its kind is a 1726 fact (#959).
     const facts = await lineage.reduce(async (accPromise, uid) => {
       const acc = await accPromise;
-      const specFacts = await this._getSpecializationFactImpl(
+      const stepFacts = await this._getTaxonomyFactsImpl(
         uid,
         visibleCollections,
       );
-      return acc.concat(specFacts);
+      return acc.concat(stepFacts);
     }, Promise.resolve([]));
 
     if (classFact.length > 0) {
@@ -223,6 +229,25 @@ export class GellishBaseService {
 
   _getSpecializationFactInternal = async (uid: number) => {
     return this._getSpecializationFactImpl(uid, null);
+  };
+
+  /**
+   * The facts that put `uid` in the taxonomy: its 1146 and 1726 facts, the
+   * relations the cached lineage reads (TAXONOMY_REL_TYPES), in scope.
+   */
+  private _getTaxonomyFactsImpl = async (
+    uid: number,
+    visibleCollections: number[] | null,
+  ) => {
+    return this.graphService.execQuery(
+      `
+      SELECT * FROM facts
+      WHERE lh_object_uid = $1
+      AND rel_type_uid = ANY($2::bigint[])
+      AND ($3::bigint[] IS NULL OR collection_uid = ANY($3::bigint[]) OR collection_uid IS NULL)
+    `,
+      [uid, TAXONOMY_REL_TYPES, visibleCollections],
+    );
   };
 
   private _getSpecializationFactImpl = async (

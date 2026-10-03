@@ -1,6 +1,10 @@
 import { z } from "zod";
 import { TextSearchSchema } from "../archivist/query";
-import { SearchFilterSchema } from "../archivist/search";
+import {
+  HybridSearchInputSchema,
+  HybridSearchResultSchema,
+  SearchFilterSchema,
+} from "../archivist/search";
 
 // User action constants - actions sent FROM viewfinder TO portal
 export const PortalUserActions = {
@@ -24,6 +28,7 @@ export const PortalUserActions = {
   EXECUTE_QUERY: "user:executeQuery",
   VALIDATE_QUERY: "user:validateQuery",
   EXECUTE_SEARCH: "user:executeSearch",
+  HYBRID_SEARCH: "user:hybridSearch",
   EXECUTE_UID_SEARCH: "user:executeUidSearch",
   GET_COLLECTIONS: "user:getCollections",
   START_BULK_EXPORT: "user:startBulkExport",
@@ -147,6 +152,12 @@ export const ExecuteSearchRequestSchema = z.object({
   filter: SearchFilterSchema.optional(),
 });
 
+/** `search:hybrid` for the caller; their collections come from the session (#959). */
+export const HybridSearchRequestSchema = HybridSearchInputSchema.extend({
+  userId: z.number(),
+  environmentId: z.string().optional(),
+});
+
 export const ExecuteUidSearchRequestSchema = z.object({
   userId: z.number(),
   environmentId: z.string().optional(),
@@ -265,6 +276,10 @@ export const ExecuteSearchResponseSchema = StandardResponseSchema.extend({
     .optional(),
 });
 
+export const HybridSearchResponseSchema = StandardResponseSchema.extend({
+  data: HybridSearchResultSchema.optional(),
+});
+
 export const GetCollectionsResponseSchema = StandardResponseSchema.extend({
   data: z
     .array(
@@ -356,6 +371,8 @@ export type ValidateQueryRequest = z.infer<typeof ValidateQueryRequestSchema>;
 export type ValidateQueryResponse = z.infer<typeof ValidateQueryResponseSchema>;
 export type ExecuteSearchRequest = z.infer<typeof ExecuteSearchRequestSchema>;
 export type ExecuteSearchResponse = z.infer<typeof ExecuteSearchResponseSchema>;
+export type HybridSearchRequest = z.infer<typeof HybridSearchRequestSchema>;
+export type HybridSearchResponse = z.infer<typeof HybridSearchResponseSchema>;
 export type ExecuteUidSearchRequest = z.infer<typeof ExecuteUidSearchRequestSchema>;
 export type GetCollectionsRequest = z.infer<typeof GetCollectionsRequestSchema>;
 export type GetCollectionsResponse = z.infer<

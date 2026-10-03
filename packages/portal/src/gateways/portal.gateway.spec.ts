@@ -89,6 +89,7 @@ describe("PortalGateway", () => {
       getPublicCollectionUids: jest.fn().mockResolvedValue([22, 33]),
       executeQuery: jest.fn().mockResolvedValue({ rows: [] }),
       searchText: jest.fn().mockResolvedValue({ rows: [] }),
+      searchHybrid: jest.fn().mockResolvedValue({ hits: [] }),
       getEntityCollections: jest.fn().mockResolvedValue([]),
       createFact: jest.fn().mockResolvedValue({ success: true }),
       updateFact: jest.fn().mockResolvedValue({ success: true }),
@@ -984,6 +985,71 @@ describe("PortalGateway", () => {
       expect(response.success).toBe(false);
       expect(response.error).toContain("No visible collections");
       expect(archivistClient.searchText).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("hybrid search (#959)", () => {
+    const search = (client: any, payload: any, id = "hybrid-1") =>
+      gateway.handleHybridSearch(
+        client as any,
+        createMessage(payload, id, "user:hybridSearch"),
+      );
+
+    it("forwards the input with the session's collections, never the payload's", async () => {
+      const client = createClient("socket-hybrid");
+      setConnectedClient(client, { visibleCollections: [500, 1049] });
+      const filter = { type: "constraint", uid: 670122 };
+
+      const response = await search(client, {
+        userId: 7,
+        query: "car",
+        filter,
+        valuesOf: 550003,
+        limit: 5,
+        visibleCollections: [1],
+      });
+
+      expect(response.success).toBe(true);
+      expect(archivistClient.searchHybrid).toHaveBeenCalledWith(
+        { query: "car", filter, valuesOf: 550003, limit: 5 },
+        [500, 1049],
+      );
+    });
+
+    it("refuses a limit above 100 without searching, naming the field", async () => {
+      const client = createClient("socket-hybrid-bad");
+      setConnectedClient(client);
+
+      const response = await search(client, {
+        userId: 7,
+        query: "car",
+        limit: 500,
+      });
+
+      expect(response.success).toBe(false);
+      expect(response.error).toContain("limit");
+      expect(archivistClient.searchHybrid).not.toHaveBeenCalled();
+    });
+
+    it("answers an unauthenticated socket with an auth failure, not a schema error", async () => {
+      const response = await search(createClient("socket-hybrid-anon"), {
+        query: 42,
+      });
+
+      expect(response.success).toBe(false);
+      expect(response.error).toContain("Not authenticated");
+      expect(archivistClient.searchHybrid).not.toHaveBeenCalled();
+    });
+
+    it("refuses a session with no visible collections", async () => {
+      const client = createClient("socket-hybrid-empty");
+      setConnectedClient(client, { visibleCollections: [] });
+
+      const response = await search(client, { userId: 7, query: "car" });
+
+      expect(response.success).toBe(false);
+      expect(response.error).toContain("No visible collections");
+      expect(archivistClient.searchHybrid).not.toHaveBeenCalled();
     });
   });
 

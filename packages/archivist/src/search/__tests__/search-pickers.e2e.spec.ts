@@ -75,7 +75,11 @@ describe('search pickers restricted to a kind — E2E (#1104)', () => {
     redis = e2eRedis();
     const services = await buildMethodServices(redis);
     graphService = services.graphService;
-    search = new SearchService(graphService, services.cacheService);
+    search = new SearchService(
+      graphService,
+      services.cacheService,
+      services.gellishBaseService,
+    );
 
     const collections = await pgPool.query(
       `SELECT DISTINCT collection_uid FROM facts

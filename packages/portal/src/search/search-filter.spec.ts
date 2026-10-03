@@ -1,5 +1,8 @@
 import { BadRequestException } from "@nestjs/common";
-import { parseSearchFilterParam } from "./search-filter";
+import {
+  parseHybridSearchParams,
+  parseSearchFilterParam,
+} from "./search-filter";
 
 describe("parseSearchFilterParam (#1104)", () => {
   it.each([undefined, null, ""])("is absent for %p", (raw) => {
@@ -75,5 +78,49 @@ describe("parseSearchFilterParam (#1104)", () => {
     ["a number", 40018],
   ])("refuses %s with a 400", (_label, raw) => {
     expect(() => parseSearchFilterParam(raw)).toThrow(BadRequestException);
+  });
+});
+
+describe("parseHybridSearchParams (#959)", () => {
+  it("reads the query alone", () => {
+    expect(parseHybridSearchParams({ query: "car" })).toEqual({ query: "car" });
+  });
+
+  it("reads numbers that arrive as strings, and a filter", () => {
+    expect(
+      parseHybridSearchParams({
+        query: "gren",
+        filter: '{"type":"constraint","uid":790229}',
+        valuesOf: "550003",
+        limit: "5",
+      }),
+    ).toEqual({
+      query: "gren",
+      filter: { type: "constraint", uid: 790229 },
+      valuesOf: 550003,
+      limit: 5,
+    });
+  });
+
+  it("treats empty valuesOf and limit as absent", () => {
+    expect(
+      parseHybridSearchParams({ query: "car", valuesOf: "", limit: "" }),
+    ).toEqual({ query: "car" });
+  });
+
+  it.each([
+    ["no query", {}, "query"],
+    ["a limit above 100", { query: "car", limit: "500" }, "limit"],
+    ["a zero limit", { query: "car", limit: "0" }, "limit"],
+    ["a word for valuesOf", { query: "car", valuesOf: "colour" }, "valuesOf"],
+  ])("refuses %s with a 400 naming it", (_label, params, field) => {
+    expect(() => parseHybridSearchParams(params)).toThrow(BadRequestException);
+    expect(() => parseHybridSearchParams(params)).toThrow(field);
+  });
+
+  it("refuses a malformed filter with a 400", () => {
+    expect(() =>
+      parseHybridSearchParams({ query: "car", filter: { type: "subtypes" } }),
+    ).toThrow(BadRequestException);
   });
 });

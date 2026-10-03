@@ -13,6 +13,7 @@
   - FactActions.SUBMIT_BATCH -> src/websocket/handlers/fact.handlers.ts:handleSubmitBatch
   - FactActions.VALIDATE_BATCH (`fact:validateBatch`) -> src/websocket/handlers/fact.handlers.ts:handleFactValidateBatch — a dry run of SUBMIT_BATCH (#1105): the same name fill-in and validation (shared `checkBatch`), on copies; nothing written, no UID reserved, no caller scope; a rejection is data, `{valid, message, validationErrors}`, in submit's own words
   - SearchActions.GENERAL_SEARCH -> src/websocket/handlers/search.handlers.ts:handleGeneralSearch
+  - SearchActions.HYBRID (`search:hybrid`) -> src/websocket/handlers/search.handlers.ts:handleHybridSearch — ranked trigram search over every name, one hit per thing (#959; see Name search)
   - QueryActions.EXECUTE_QUERY -> src/websocket/handlers/query.handlers.ts:handleExecuteQuery
   - EntityActions.LOAD_ENTITY -> src/websocket/handlers/entity.handlers.ts:handleLoadEntity
   - KindActions.LOAD_KIND -> src/websocket/handlers/kind.handlers.ts:handleLoadKind
@@ -37,6 +38,7 @@
 - **WebSocket Handlers**: 
   - facts/submit-fact -> src/websocket/handlers/fact.handlers.ts:handleSubmitFact
   - search/general -> src/websocket/handlers/search.handlers.ts:handleGeneralSearch
+  - search:hybrid -> src/websocket/handlers/search.handlers.ts:handleHybridSearch
   - query/execute -> src/websocket/handlers/query.handlers.ts:handleExecuteQuery
   - entity/load -> src/websocket/handlers/entity.handlers.ts:handleLoadEntity
 - **Database Models**: TypeORM entities in individual service directories
@@ -95,10 +97,20 @@
   - The uses are found unscoped, inside the delete's transaction. If all are visible, `ValueInUseError` names up to three with their fact UIDs ("Remove that fact first"); if any is hidden, the caller gets the opaque `DELETE_DENIED_MESSAGE` (#898).
   - `deleteFacts` checks every 1726 in the batch before deleting anything, and uses in the same batch don't count.
   - It covers every path through `deleteFact`: WS single and batch delete, `unrelateByTriple`, DSL `deprecate:`/`delete:`. `deleteEntity` and `deleteCollection` delete all touching facts together and don't go through it.
+- **Name search** (#959, `src/search/search.service.ts`, `src/graph/queries.pg.ts`): both searches read every name a thing has, the naming families 1146, 1225 and 1980, each with its subtypes from the taxonomy cache (1726 is under 1146), so a new kind of name needs no code change.
+  - **The name text** is `nameTextOf`: `lh_object_name`, except a library symbol (5523 "is symbolised by"), whose symbol is in `rh_object_name`. Migration 006's trigram index `idx_facts_name_text_trgm` is built on that exact expression; change both together.
+  - **`search:general`** (`searchGeneral`) matches `ILIKE '%term%'` on it (index-served), as fact rows sorted by name.
+  - **`search:hybrid`** (`searchHybrid`, `hybridSearchQuery`) is ranked:
+    - **Ranking:** `word_similarity` with the index's `<%` at Postgres's default 0.6; one hit per thing; ties by whole-name `similarity`, then own name over alias. A term under 3 letters matches names starting with it.
+    - **Values** (a 1726 fact and no 1146 fact, decided per thing, in scope) are left out unless `valuesOf` asks for one kind's. Units and currencies are values too.
+    - **Numbers** (the number, numeric array and representation-of-time cones) match by exact name only. Dates, points and periods never match.
+    - **Each hit** carries nature and category (`getEntitiesMetadata`) and the defining fact's `partial_definition` (3,299 library `full_definition`s are "0").
+    - **Scope:** an empty scope queries nothing.
+    - **Routes:** `ArchivistGateway` `search:hybrid` → `SearchHandlers.handleHybridSearch`; Portal `GET /generalSearch/hybrid` and WS `user:hybridSearch`.
 - **Search eval set** (#960, `search-eval/`, README there): a frozen list of test searches, each paired with the entity it should find, scored against a search endpoint as benson (the test account) through Portal. It is on demand only, never in CI, against the running dev services.
-  - Run: `yarn workspace @relica/archivist search:eval [--adapter portal-rest] [--compare <report>]`. Check against dev with `search:eval:verify`, freeze with `search:eval:verify --freeze`, and write benson's private fixtures once with `search:eval:fixtures`.
+  - Run: `yarn workspace @relica/archivist search:eval [--adapter portal-rest|portal-hybrid] [--compare <report>]`. Check against dev with `search:eval:verify`, freeze with `search:eval:verify --freeze`, and write benson's private fixtures once with `search:eval:fixtures`.
   - A frozen set (`sets/<n>/MANIFEST.json`) is never edited: `src/__tests__/search-eval-frozen.spec.ts` fails, and the runner refuses it. A change is `sets/<n+1>` frozen with `--supersedes <n>`.
-  - Adapters declare a stage (`substring` today, `trigram` #959, `embeddings` #954, `rerank` #955), and a case expected to fail names the stage it should pass at (`expectedToFail.until`), never an adapter.
+  - Adapters declare a stage (`substring` for portal-rest, `trigram` for portal-hybrid (#959), `embeddings` #954, `rerank` #955), and a case expected to fail names the stage it should pass at (`expectedToFail.until`), never an adapter.
   - Kept reports, the baseline included, live in `systema-relica-ctx/search-eval-reports/`. 30% of each bucket is hold-out, unread while tuning.
   - A new search endpoint gets an adapter (`search-eval/adapters/`): `search({query, filter, valuesOf, limit}) → Hit[]`, one hit per entity, best first, with errors thrown as `AdapterError`, never returned as an empty answer.
 - **Debugging Tips**:

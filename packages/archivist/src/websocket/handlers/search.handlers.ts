@@ -1,7 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { Socket } from 'socket.io';
 import { SearchService } from '../../search/search.service';
-import { SearchMessage } from '@relica/websocket-contracts';
+import {
+  HybridSearchMessageSchema,
+  SearchMessage,
+} from '@relica/websocket-contracts';
 
 @Injectable()
 export class SearchHandlers {
@@ -20,6 +23,25 @@ export class SearchHandlers {
       false, // exactMatch
       data.visibleCollections,
     );
+  }
+
+  /**
+   * search:hybrid (#959). The payload must carry the caller's collections
+   * (Portal fills them from the session); a malformed one is refused.
+   */
+  async handleHybridSearch(data: unknown, client: Socket) {
+    const parsed = HybridSearchMessageSchema.safeParse(data);
+    if (!parsed.success) {
+      throw new Error(
+        `Invalid search:hybrid payload: ${parsed.error.issues
+          .map(
+            (issue) => `${issue.path.join('.') || '(root)'}: ${issue.message}`,
+          )
+          .join('; ')}`,
+      );
+    }
+    const { visibleCollections, ...input } = parsed.data;
+    return await this.searchService.searchHybrid(input, visibleCollections);
   }
 
   async handleIndividualSearch(

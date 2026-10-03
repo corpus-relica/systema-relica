@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { BaseRequestSchema, BaseResponseSchema } from '../../base';
+import { EntityCategorySchema, EntityNatureSchema } from './entities';
 
 // =====================================================
 // SEARCH MESSAGE TYPES (from archivist websocket.types.ts)
@@ -142,6 +143,87 @@ export const SearchUidResponseSchema = BaseResponseSchema.extend({
 export type SearchUidResponse = z.infer<typeof SearchUidResponseSchema>;
 
 // =====================================================
+// SEARCH HYBRID CONTRACT (#959)
+// =====================================================
+
+/** How many hits `search:hybrid` returns unless asked, and at most. */
+export const HYBRID_SEARCH_DEFAULT_LIMIT = 20;
+export const HYBRID_SEARCH_MAX_LIMIT = 100;
+
+/**
+ * A ranked search for things by any of their names (#959). It reads every
+ * name a thing has (its kind, individual or value rows, and every name fact:
+ * synonyms, abbreviations, codes, symbols, readings …) and answers one hit
+ * per thing, best first.
+ *
+ * - `filter` is `search:general`'s; values are left out unless asked for, so
+ *   its `withoutValues` changes nothing here.
+ * - Values are left out: a thing with a 1726 fact and no 1146 fact is a value.
+ *   `valuesOf` searches the values of one kind and its subtypes; with a
+ *   `filter` too, both apply.
+ * - Numbers and dates are never fuzzy-matched.
+ */
+export const HybridSearchInputSchema = z.object({
+  query: z.string(),
+  filter: SearchFilterSchema.optional(),
+  valuesOf: z.number().int().positive().optional(),
+  limit: z.number().int().positive().max(HYBRID_SEARCH_MAX_LIMIT).optional(),
+});
+
+export type HybridSearchInput = z.infer<typeof HybridSearchInputSchema>;
+
+export const HybridSearchMessageSchema = HybridSearchInputSchema.extend({
+  visibleCollections: z.array(z.number()),
+});
+
+export type HybridSearchMessage = z.infer<typeof HybridSearchMessageSchema>;
+
+/**
+ * One thing found. `name` is the thing's own name; `matchedName` is the name
+ * that matched and `matchedVia` the relation type of the fact that carries it
+ * (1146/1225/1726: its own name; 1981: a synonym; 5523: a symbol …).
+ * `definition` is its defining fact's `partial_definition` (the description
+ * model views show), "" when it has none.
+ * `score` orders the hits; `sources` holds each retriever's own score.
+ */
+export const HybridSearchHitSchema = z.object({
+  uid: z.number(),
+  name: z.string(),
+  matchedName: z.string(),
+  matchedVia: z.number(),
+  nature: EntityNatureSchema,
+  category: EntityCategorySchema,
+  definition: z.string(),
+  score: z.number(),
+  sources: z.object({
+    trgm: z.number().optional(),
+    vector: z.number().optional(),
+  }),
+});
+
+export type HybridSearchHit = z.infer<typeof HybridSearchHitSchema>;
+
+export const HybridSearchResultSchema = z.object({
+  hits: z.array(HybridSearchHitSchema),
+});
+
+export type HybridSearchResult = z.infer<typeof HybridSearchResultSchema>;
+
+export const SearchHybridRequestSchema = BaseRequestSchema.extend({
+  service: z.literal('archivist'),
+  action: z.literal('search:hybrid'),
+  payload: HybridSearchMessageSchema,
+});
+
+export type SearchHybridRequest = z.infer<typeof SearchHybridRequestSchema>;
+
+export const SearchHybridResponseSchema = BaseResponseSchema.extend({
+  data: HybridSearchResultSchema.optional(),
+});
+
+export type SearchHybridResponse = z.infer<typeof SearchHybridResponseSchema>;
+
+// =====================================================
 // SEARCH SERVICE ACTIONS
 // =====================================================
 
@@ -151,6 +233,7 @@ export const SearchActions = {
   KIND: 'search:kind',
   EXECUTE: 'search:execute',
   UID: 'search:uid',
+  HYBRID: 'search:hybrid',
 } as const;
 
 export type SearchActionType = typeof SearchActions[keyof typeof SearchActions];
@@ -165,6 +248,7 @@ export const SearchEvents = {
   KIND_RESULTS: 'search:kind:results',
   EXECUTE_RESULTS: 'search:execute:results',
   UID_RESULTS: 'search:uid:results',
+  HYBRID_RESULTS: 'search:hybrid:results',
   ERROR: 'search:error',
 } as const;
 

@@ -1,6 +1,6 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { ArchivistSocketClient } from "@relica/websocket-clients";
-import { SearchFilter } from "@relica/websocket-contracts";
+import { HybridSearchInput, SearchFilter } from "@relica/websocket-contracts";
 
 @Injectable()
 export class SearchService {
@@ -30,6 +30,16 @@ export class SearchService {
         `Failed to search text for term '${searchTerm}':`,
         error,
       );
+      throw error;
+    }
+  }
+
+  /** search:hybrid (#959), in the caller's collections. */
+  async searchHybrid(input: HybridSearchInput, visibleCollections: number[]) {
+    try {
+      return await this.archivistClient.searchHybrid(input, visibleCollections);
+    } catch (error) {
+      this.logger.error(`Failed hybrid search for '${input.query}':`, error);
       throw error;
     }
   }

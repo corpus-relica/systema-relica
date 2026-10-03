@@ -24,6 +24,7 @@ import {
   EntityEvents,
   ExecuteQueryRequestSchema,
   ExecuteSearchRequestSchema,
+  HybridSearchRequestSchema,
   ExecuteUidSearchRequestSchema,
   FactActions,
   FactEvents,
@@ -1274,6 +1275,35 @@ export class PortalGateway extends BaseGateway {
         );
 
         return result;
+      },
+      message,
+      client,
+    );
+  }
+
+  /** search:hybrid for the caller, in the session's collections (#959). */
+  @SubscribeMessage(PortalUserActions.HYBRID_SEARCH)
+  async handleHybridSearch(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const clientData = this.requireAuth(client);
+
+        const validation = HybridSearchRequestSchema.safeParse(payload);
+        if (!validation.success) {
+          throw WebSocketErrors.validation(
+            `Invalid payload format: ${validation.error.issues.map((i) => `${i.path.join(".")} ${i.message}`).join(", ")}`,
+          );
+        }
+
+        const visibleCollections = this.requireVisibleCollections(clientData);
+        const { query, filter, valuesOf, limit } = validation.data;
+        return await this.archivistClient.searchHybrid(
+          { query, filter, valuesOf, limit },
+          visibleCollections,
+        );
       },
       message,
       client,

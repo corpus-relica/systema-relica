@@ -5,9 +5,10 @@
  *
  * The answer is fact rows sorted by name (no ranking), several per entity, so
  * hits are the rows' entities in order of first appearance. On every row of
- * the searched relations (1146, 1225, 1726, 1981) the entity is the left
- * side; a 1981 row names it with the synonym and carries its own name on
- * the right.
+ * the searched relations (1146, 1225, 1980, each with its subtypes, since
+ * #959) the entity is the left side; a name row relates it to itself and
+ * carries its own name on the right, except a library symbol ("megaohm is
+ * symbolised by Mohm"), whose symbol is on the right.
  */
 import { Hit } from '../metrics';
 import { AdapterError, Fetch, SearchAdapter, SearchRequest } from './adapter';
@@ -16,6 +17,7 @@ interface Row {
   lh_object_uid: number | string;
   lh_object_name: string;
   rel_type_uid: number | string;
+  rel_type_name?: string;
   rh_object_uid: number | string;
   rh_object_name: string;
 }
@@ -28,14 +30,14 @@ export function rowsToHits(rows: Row[]): Hit[] {
     if (seen.has(uid)) continue;
     seen.add(uid);
     const via = Number(row.rel_type_uid);
-    const ownName =
-      via === 1981 && Number(row.rh_object_uid) === uid
-        ? row.rh_object_name
-        : row.lh_object_name;
+    const nameRow = via !== 1146 && via !== 1225 && via !== 1726;
+    const symbolOnRight =
+      via === 5523 && row.rel_type_name === 'is symbolised by';
+    const selfRow = nameRow && Number(row.rh_object_uid) === uid;
     hits.push({
       uid,
-      name: ownName,
-      matchedName: row.lh_object_name,
+      name: selfRow && !symbolOnRight ? row.rh_object_name : row.lh_object_name,
+      matchedName: symbolOnRight ? row.rh_object_name : row.lh_object_name,
       matchedVia: via,
       rank: hits.length + 1,
     });

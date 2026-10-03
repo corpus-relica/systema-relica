@@ -79,15 +79,35 @@ export const partialDefs = `
   ORDER BY depth
 `;
 
+/**
+ * The name a fact row gives its left-hand thing, for name search (#959). A
+ * name fact (1980 and its subtypes) relates a thing to itself and carries the
+ * name in `lh_object_name`, except the library's symbols, stored the other
+ * way round: "megaohm is symbolised by Mohm" (5523) has the symbol on the
+ * right. Every other searched row (1146, 1225, 1726) names its own subject.
+ * The trigram index is built on this exact expression, so change both.
+ */
+export const nameTextOf = (alias: string) =>
+  `(CASE WHEN ${alias}.rel_type_uid = 5523 AND ${alias}.rel_type_name = 'is symbolised by' THEN ${alias}.rh_object_name ELSE ${alias}.lh_object_name END)`;
+
+const FACT_NAME_TEXT = nameTextOf('f');
+
+/**
+ * `search:general`'s name match, in a shape the trigram index serves (#959):
+ * ILIKE on the indexed expression, exact (the term's wildcards escaped) or
+ * containing it. Same answers as the old lower() LIKE lower().
+ */
+const NAME_MATCH = `
+      CASE
+        WHEN $2 = true THEN ${FACT_NAME_TEXT} ILIKE replace(replace(replace($3, '\\', '\\\\'), '%', '\\%'), '_', '\\_')
+        ELSE ${FACT_NAME_TEXT} ILIKE '%' || $3 || '%'
+      END`;
+
 // Text search query with various filters
 export const textSearchQuery = `
   SELECT * FROM facts f
   WHERE f.rel_type_uid = ANY($1::bigint[])
-    AND (
-      CASE
-        WHEN $2 = true THEN lower(f.lh_object_name) = lower($3)
-        ELSE lower(f.lh_object_name) LIKE lower('%' || $3 || '%')
-      END
+    AND (${NAME_MATCH}
     )
     AND ($4 = '' OR $4 IS NULL OR f.collection_uid::text = $4)
     AND (
@@ -100,8 +120,125 @@ export const textSearchQuery = `
       OR f.collection_uid = ANY($8::bigint[])
       OR f.collection_uid IS NULL
     )
-  ORDER BY f.lh_object_name
+  ORDER BY ${FACT_NAME_TEXT}
   OFFSET $6 LIMIT $7
+`;
+
+// A term in an ILIKE pattern with its wildcards taken literally.
+const literalPattern = (param: string) =>
+  `replace(replace(replace(${param}, '\\', '\\\\'), '%', '\\%'), '_', '\\_')`;
+
+/** Whether fact `alias` is in the caller's collections, $4 (or global). */
+const inScope = (alias: string) =>
+  `(${alias}.collection_uid = ANY($4::bigint[]) OR ${alias}.collection_uid IS NULL)`;
+
+/** Whether a thing has a scoped fact of relation `rel` on its left. */
+const has = (uid: string, rel: string, extra = '') =>
+  `EXISTS (SELECT 1 FROM facts h WHERE h.lh_object_uid = ${uid} AND h.rel_type_uid = ${rel}${extra} AND ${inScope('h')})`;
+
+/** A value: a thing with a 1726 fact and no 1146 fact (#959), in scope. */
+const isValue = (uid: string) =>
+  `(${has(uid, '1726')} AND NOT ${has(uid, '1146')})`;
+
+/**
+ * search:hybrid (#959): things whose names look like the term, one row per
+ * thing (its best-matching name), best first. Ranked by word_similarity, the
+ * term against the closest stretch of the name, so "heat exch" scores high on
+ * "heat exchanger"; ties go to the closer whole name, then the thing's own
+ * name over an alias, then the lowest fact UID; the final order breaks ties by
+ * name, then UID.
+ *
+ * Positional:
+ *   $1 the term
+ *   $2 relation types searched (the naming families with their subtypes)
+ *   $3 name-fact relation types (1980 and its subtypes)
+ *   $4 the caller's collections (never empty: callers query nothing then)
+ *   $5 match: 'fuzzy' (trigram, the index's <% at its default threshold),
+ *      'prefix' (a short term: names starting with it) or 'exact' (the name
+ *      itself, any case)
+ *   $6 kinds the thing must be (a constraint cone), NULL = any
+ *   $7 only individuals (individuals-of)
+ *   $8 kinds those individuals are classified under, NULL = any kind
+ *   $9 the values of these kinds only (valuesOf), NULL = no values at all
+ *   $10 number kinds: their values are never fuzzy-matched
+ *   $11 temporal kinds (dates, points and periods): their individuals are
+ *       never matched, nor are date UIDs (15,000,000–29,999,999)
+ *   $12 how many
+ */
+export const hybridSearchQuery = `
+  WITH matches AS (
+    SELECT f.lh_object_uid AS uid, f.fact_uid, f.rel_type_uid AS via,
+      ${FACT_NAME_TEXT} AS matched_name,
+      CASE
+        WHEN f.rel_type_uid = 5523 AND f.rel_type_name = 'is symbolised by'
+          THEN f.lh_object_name
+        WHEN f.rel_type_uid = ANY($3::bigint[]) THEN f.rh_object_name
+        ELSE f.lh_object_name
+      END AS name,
+      CASE
+        WHEN lower(${FACT_NAME_TEXT}) = lower($1) THEN 1
+        ELSE word_similarity($1, ${FACT_NAME_TEXT})
+      END AS score,
+      similarity($1, ${FACT_NAME_TEXT}) AS whole
+    FROM facts f
+    WHERE f.rel_type_uid = ANY($2::bigint[])
+      AND ${inScope('f')}
+      AND (
+        CASE $5
+          WHEN 'exact' THEN ${FACT_NAME_TEXT} ILIKE ${literalPattern('$1')}
+          WHEN 'prefix' THEN ${FACT_NAME_TEXT} ILIKE ${literalPattern('$1')} || '%'
+          ELSE $1 <% ${FACT_NAME_TEXT}
+        END
+      )
+      AND ($6::bigint[] IS NULL OR f.lh_object_uid = ANY($6::bigint[]))
+  ),
+  best AS (
+    SELECT DISTINCT ON (uid) *
+    FROM matches
+    ORDER BY uid, score DESC, whole DESC, (via = ANY($3::bigint[])), fact_uid
+  )
+  SELECT b.uid, b.name, b.matched_name, b.via, b.score
+  FROM best b
+  WHERE b.uid NOT BETWEEN 15000000 AND 29999999
+    AND NOT ${has('b.uid', '1225', ' AND h.rh_object_uid = ANY($11::bigint[])')}
+    AND (
+      NOT $7
+      OR ${has('b.uid', '1225', ' AND ($8::bigint[] IS NULL OR h.rh_object_uid = ANY($8::bigint[]))')}
+    )
+    AND (
+      CASE
+        WHEN $9::bigint[] IS NULL THEN NOT ${isValue('b.uid')}
+        ELSE ${isValue('b.uid')}
+          AND ${has('b.uid', '1726', ' AND h.rh_object_uid = ANY($9::bigint[])')}
+      END
+    )
+    AND (
+      $5 = 'exact'
+      OR NOT ${has('b.uid', '1726', ' AND h.rh_object_uid = ANY($10::bigint[])')}
+    )
+  ORDER BY b.score DESC, b.whole DESC, b.name, b.uid
+  LIMIT $12
+`;
+
+/**
+ * Each thing's definition for search:hybrid (#959): the `partial_definition`
+ * of its own defining fact (1146 kind, 1225 individual, 1726 value) in the
+ * caller's collections, the text model views show as its description. The
+ * full one isn't used: 3,299 library facts hold "0" there. A filled one is
+ * preferred, then a 1146 over a 1225 over a 1726, then the lowest fact UID.
+ * Positional: $1 things, $2 the caller's collections.
+ */
+export const entityDefinitionsQuery = `
+  SELECT DISTINCT ON (f.lh_object_uid)
+    f.lh_object_uid AS uid, COALESCE(f.partial_definition, '') AS definition
+  FROM facts f
+  WHERE f.lh_object_uid = ANY($1::bigint[])
+    AND f.rel_type_uid IN (1146, 1225, 1726)
+    AND (f.collection_uid = ANY($2::bigint[]) OR f.collection_uid IS NULL)
+  ORDER BY f.lh_object_uid,
+    (COALESCE(f.partial_definition, '') = ''),
+    CASE f.rel_type_uid WHEN 1146 THEN 0 WHEN 1225 THEN 1 ELSE 2 END,
+    f.fact_uid
 `;
 
 // Individuals classified (1225) under any of the kinds $1 (NULL = any kind),
@@ -139,11 +276,7 @@ export const countTextSearchQuery = `
   SELECT COUNT(*) as total
   FROM facts f
   WHERE f.rel_type_uid = ANY($1::bigint[])
-    AND (
-      CASE
-        WHEN $2 = true THEN lower(f.lh_object_name) = lower($3)
-        ELSE lower(f.lh_object_name) LIKE lower('%' || $3 || '%')
-      END
+    AND (${NAME_MATCH}
     )
     AND ($4 = '' OR $4 IS NULL OR f.collection_uid::text = $4)
     AND (

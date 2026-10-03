@@ -144,6 +144,30 @@ No cache work: none of the 60 kinds has a second supertype, so no lineage order
 changes. Check with `fact-uids-outside-gellish-and-relica-ranges.sql` (total 0)
 and the drift audit. Apply on each environment.
 
+## Migration 006: Trigram Name Search (schema)
+
+**File:** `006_trigram_name_search.sql`
+**Issue:** #959 - Hybrid search contract (phase 0) + pg_trgm trigram search (phase 1)
+**Date:** 2026-10-02
+
+### What it does:
+- Installs `pg_trgm`. It ships with Postgres and is a trusted extension; check
+  `SELECT * FROM pg_available_extensions WHERE name = 'pg_trgm'` on a droplet first.
+- Adds `idx_facts_name_text_trgm`, a GIN trigram index on the name each fact row
+  gives its left-hand thing: `lh_object_name`, except the library's symbols (5523
+  "is symbolised by"), whose symbol is in `rh_object_name`. The expression is
+  Archivist's `nameTextOf`; the planner uses the index only for that exact
+  expression, so change both together.
+- `db/init.sql` carries both, for fresh bootstraps. Idempotent.
+
+### Deploy ordering:
+Apply before the Archivist build that serves `search:hybrid`: without the
+extension every hybrid search fails (`word_similarity` does not exist).
+`search:general` doesn't need it. On dev, refresh the E2E template afterwards
+(`yarn workspace @relica/archivist e2e:template --refresh`): the template is a copy
+of dev, so a hybrid E2E spec needs 006 on dev first. Stage and prod get it with the
+next dev snapshot, or by hand as below.
+
 ## How to Apply Migrations
 
 Nothing applies migrations automatically: apply each one by hand, in order, on every

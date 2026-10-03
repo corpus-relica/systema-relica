@@ -54,6 +54,21 @@ describe('search eval portal-rest adapter', () => {
     expect(hit).toMatchObject({ name: 'place', matchedName: 'locality' });
   });
 
+  it('names an abbreviation or symbol hit by its own name (#959)', () => {
+    const [abbreviation, symbol] = rowsToHits([
+      row(192077, 'RSW', 1982, 192077, 'raw sea water'),
+      {
+        ...row(570200, 'megaohm', 5523, 570200, 'Mohm'),
+        rel_type_name: 'is symbolised by',
+      },
+    ]);
+    expect(abbreviation).toMatchObject({
+      name: 'raw sea water',
+      matchedName: 'RSW',
+    });
+    expect(symbol).toMatchObject({ name: 'megaohm', matchedName: 'Mohm' });
+  });
+
   it('sends the query, the window and the filter, signed in', async () => {
     const calls: { url: string; auth?: string }[] = [];
     const fetchFn: Fetch = (url, init) => {

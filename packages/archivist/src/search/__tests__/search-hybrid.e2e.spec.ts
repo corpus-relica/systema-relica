@@ -1,0 +1,257 @@
+import { Pool } from 'pg';
+import Redis from 'ioredis';
+import { SearchService } from '../search.service';
+import { GraphServicePg } from '../../graph/graph.service.pg';
+import {
+  e2ePool,
+  e2eRedis,
+  insertFacts,
+  mintIndividual,
+  mintKind,
+} from '../../../test/e2e/harness';
+import { buildMethodServices } from '../../../test/e2e/method-services';
+
+/**
+ * #959: search:hybrid ranks things by how closely one of their names looks
+ * like the term (trigram), one hit per thing, in the caller's collections.
+ * Needs migration 006 (pg_trgm) in the template.
+ *
+ * Fixtures use invented words, so library names don't interfere:
+ *   quorvanite ⊂ physical object, with synonym glimbershard, abbreviation
+ *     QVX and a symbol stored the library's way (quorvanite > 5523 > qvz)
+ *   quorvanite pump ⊂ quorvanite; Dabbo's quorvanite, an individual of it
+ *   zentrish, a value of quorvanite, with a synonym zentrisk
+ *   quorvanite period, a period individual (never matched)
+ *   quorvanite secret ⊂ physical object, in a hidden collection
+ *   a number kind ⊂ number with the value 77.25
+ */
+describe('search:hybrid — E2E (#959)', () => {
+  const PHYSICAL_OBJECT_UID = 730044;
+  const NUMBER_UID = 910132;
+  const PERIOD_UID = 2064;
+
+  let pgPool: Pool;
+  let redis: Redis;
+  let graphService: GraphServicePg;
+  let search: SearchService;
+  let visible: number;
+  let hidden: number;
+  const uid: Record<string, number> = {};
+
+  const find = (input: Parameters<SearchService['searchHybrid']>[0]) =>
+    search.searchHybrid(input, [visible]);
+  const uids = async (input: Parameters<SearchService['searchHybrid']>[0]) =>
+    (await find(input)).hits.map((hit) => hit.uid);
+
+  beforeAll(async () => {
+    pgPool = e2ePool();
+    redis = e2eRedis();
+    const services = await buildMethodServices(redis);
+    graphService = services.graphService;
+    search = new SearchService(
+      graphService,
+      services.cacheService,
+      services.gellishBaseService,
+    );
+
+    const collections = await pgPool.query(
+      `SELECT DISTINCT collection_uid FROM facts
+       WHERE collection_uid IS NOT NULL AND collection_uid > 0
+       ORDER BY collection_uid LIMIT 2`,
+    );
+    [visible, hidden] = collections.rows.map((row) =>
+      Number(row.collection_uid),
+    );
+
+    const { factService } = services;
+    const kind = async (
+      key: string,
+      name: string,
+      parentUid: number,
+      collectionUid = visible,
+      relTypeUid?: number,
+    ) =>
+      (uid[key] = (
+        await mintKind(factService, {
+          name,
+          parentUid,
+          collectionUid,
+          ...(relTypeUid
+            ? { relTypeUid, relTypeName: 'is a qualification of' }
+            : {}),
+        })
+      ).uid);
+    const nameFact = (
+      thing: number,
+      relTypeUid: number,
+      relTypeName: string,
+      lhName: string,
+      rhName: string,
+    ) => ({
+      lh_object_uid: thing,
+      lh_object_name: lhName,
+      rel_type_uid: relTypeUid,
+      rel_type_name: relTypeName,
+      rh_object_uid: thing,
+      rh_object_name: rhName,
+      collection_uid: visible,
+    });
+
+    await kind('stone', 'quorvanite', PHYSICAL_OBJECT_UID);
+    // A second defining fact, with the definition, on a higher fact UID.
+    await insertFacts(factService, [
+      {
+        lh_object_uid: uid.stone,
+        lh_object_name: 'quorvanite',
+        rel_type_uid: 1146,
+        rel_type_name: 'is a specialization of',
+        rh_object_uid: PHYSICAL_OBJECT_UID,
+        rh_object_name: 'physical object',
+        partial_definition: 'that glows faintly',
+        full_definition: 'is a physical object that glows faintly',
+        collection_uid: visible,
+      },
+    ]);
+    await kind('pump', 'quorvanite pump', uid.stone);
+    await kind('value', 'zentrish', uid.stone, visible, 1726);
+    await kind('secret', 'quorvanite secret', PHYSICAL_OBJECT_UID, hidden);
+    await kind('numbers', 'plinkle count', NUMBER_UID);
+    await kind('number', '77.25', uid.numbers, visible, 1726);
+    uid.dabbo = (
+      await mintIndividual(factService, {
+        name: "Dabbo's quorvanite",
+        kindUid: uid.stone,
+        collectionUid: visible,
+      })
+    ).uid;
+    uid.period = (
+      await mintIndividual(factService, {
+        name: 'quorvanite period',
+        kindUid: PERIOD_UID,
+        collectionUid: visible,
+      })
+    ).uid;
+    await insertFacts(factService, [
+      nameFact(
+        uid.stone,
+        1981,
+        'is a synonym of',
+        'glimbershard',
+        'quorvanite',
+      ),
+      nameFact(uid.stone, 1982, 'is an abbreviation of', 'QVX', 'quorvanite'),
+      nameFact(uid.stone, 5523, 'is symbolised by', 'quorvanite', 'qvz'),
+      nameFact(uid.value, 1981, 'is a synonym of', 'zentrisk', 'zentrish'),
+    ]);
+  }, 60000);
+
+  afterAll(async () => {
+    await graphService?.onModuleDestroy();
+    redis?.disconnect();
+    await pgPool?.end();
+  }, 15000);
+
+  it('finds a thing through a typo', async () => {
+    expect(await uids({ query: 'quorvanyte' })).toContain(uid.stone);
+  });
+
+  it('ranks the closest name first, one hit per thing', async () => {
+    const found = await uids({ query: 'quorvan' });
+    expect(found[0]).toBe(uid.stone);
+    expect(found).toEqual(expect.arrayContaining([uid.pump, uid.dabbo]));
+    expect(found.filter((thing) => thing === uid.stone)).toHaveLength(1);
+  });
+
+  it.each([
+    ['its synonym', 'glimbershard', 1981],
+    ['its abbreviation', 'QVX', 1982],
+    ['its symbol, stored on the right', 'qvz', 5523],
+  ])('finds a thing by %s, under its own name', async (_l, query, via) => {
+    const [hit] = (await find({ query })).hits;
+    expect(hit).toMatchObject({
+      uid: uid.stone,
+      name: 'quorvanite',
+      matchedName: query,
+      matchedVia: via,
+    });
+  });
+
+  it('matches a term under 3 letters by the start of a name', async () => {
+    expect(await uids({ query: 'qv' })).toContain(uid.stone);
+    expect(await uids({ query: 'vz' })).not.toContain(uid.stone);
+  });
+
+  it('says what each thing is, with its definition', async () => {
+    const hits = (await find({ query: 'quorvan' })).hits;
+    expect(hits.find((hit) => hit.uid === uid.stone)).toMatchObject({
+      nature: 'kind',
+      category: 'physical-object',
+      definition: 'that glows faintly',
+      sources: { trgm: expect.any(Number) },
+    });
+    expect(hits.find((hit) => hit.uid === uid.dabbo)).toMatchObject({
+      nature: 'individual',
+      category: 'physical-object',
+      definition: '',
+    });
+    const [value] = (await find({ query: 'zentrish', valuesOf: uid.stone }))
+      .hits;
+    expect(value).toMatchObject({ uid: uid.value, nature: 'qualification' });
+  });
+
+  it('leaves values out, even through their synonyms', async () => {
+    expect(await uids({ query: 'zentrish' })).not.toContain(uid.value);
+    expect(await uids({ query: 'zentrisk' })).not.toContain(uid.value);
+  });
+
+  it("finds one kind's values on request, typos included", async () => {
+    expect(await uids({ query: 'zentrsh', valuesOf: uid.stone })).toEqual([
+      uid.value,
+    ]);
+  });
+
+  it("matches a number kind's values by exact name only", async () => {
+    expect(await uids({ query: '77.25', valuesOf: uid.numbers })).toEqual([
+      uid.number,
+    ]);
+    expect(await uids({ query: '77.2', valuesOf: uid.numbers })).toEqual([]);
+  });
+
+  it('never matches a period individual', async () => {
+    expect(await uids({ query: 'quorvanite period' })).not.toContain(
+      uid.period,
+    );
+  });
+
+  it("doesn't see another collection", async () => {
+    expect(await uids({ query: 'quorvanite secret' })).not.toContain(
+      uid.secret,
+    );
+  });
+
+  it('restricts to a kind and its subtypes', async () => {
+    expect(
+      (
+        await uids({
+          query: 'quorvan',
+          filter: { type: 'constraint', uid: uid.stone },
+        })
+      ).sort(),
+    ).toEqual([uid.stone, uid.pump].sort());
+  });
+
+  it('restricts to the individuals of a kind', async () => {
+    expect(
+      await uids({
+        query: 'quorvan',
+        filter: { type: 'individuals-of', uid: uid.stone },
+      }),
+    ).toEqual([uid.dabbo]);
+  });
+
+  it('finds nothing with an empty scope', async () => {
+    expect(await search.searchHybrid({ query: 'quorvanite' }, [])).toEqual({
+      hits: [],
+    });
+  });
+});

@@ -16,6 +16,9 @@
 -- Enable pgvector extension (installed in Dockerfile)
 CREATE EXTENSION IF NOT EXISTS vector;
 
+-- Trigram matching for ranked name search (#959, migration 006)
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+
 -- =============================================================================
 -- NOUS: Chat History
 -- =============================================================================
@@ -235,6 +238,14 @@ CREATE INDEX IF NOT EXISTS idx_entities_name ON public.entities(name);
 
 CREATE INDEX IF NOT EXISTS idx_facts_lh_rel_rh ON public.facts(lh_object_uid, rel_type_uid, rh_object_uid);
 CREATE INDEX IF NOT EXISTS idx_facts_collection_rel ON public.facts(collection_uid, rel_type_uid);
+-- The name a row gives its left-hand thing; a library symbol (5523) is on the
+-- right. Must match Archivist's nameTextOf exactly (#959, migration 006).
+CREATE INDEX IF NOT EXISTS idx_facts_name_text_trgm ON public.facts
+  USING gin (
+    (CASE WHEN rel_type_uid = 5523 AND rel_type_name = 'is symbolised by'
+          THEN rh_object_name ELSE lh_object_name END)
+    gin_trgm_ops
+  );
 
 ALTER TABLE public.entities OWNER TO postgres;
 GRANT ALL ON TABLE public.entities TO postgres;

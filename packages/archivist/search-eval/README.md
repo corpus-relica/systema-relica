@@ -61,6 +61,8 @@ How a case names its expected entities:
 
 ## Adding an endpoint
 
-An adapter implements `search(query, filter, limit) → Hit[]`, with `Hit = {uid, name, matchedName, matchedVia, rank}`, ranked best first and one hit per entity. `portal-rest` scores `GET /generalSearch/text` (today's `search:general`).
+An adapter implements `search(query, filter, limit) → Hit[]`, with `Hit = {uid, name, matchedName, matchedVia, rank}`, ranked best first and one hit per entity. There are two:
+- **`portal-rest`** (stage `substring`) scores `GET /generalSearch/text` (`search:general`). It has no values filter, so `valuesOf` is sent as the kind's `constraint` cone.
+- **`portal-hybrid`** (stage `trigram`, #959) scores `GET /generalSearch/hybrid` (`search:hybrid`). It sends `valuesOf` natively.
 
 Each adapter declares its **stage**: `substring` (today), `trigram` (#959), `embeddings` (#954) or `rerank` (#955). A case that can't pass before some stage says `expectedToFail: {reason, until: <stage>}`, e.g. a typo until `trigram` or a paraphrase until `embeddings`. The runner reports it as a known miss for an adapter at an earlier stage, never as a failure. A frozen set names stages, never adapters, so it stays right as adapters are added.

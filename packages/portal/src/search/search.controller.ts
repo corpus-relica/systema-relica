@@ -13,7 +13,10 @@ import {
   ApiQuery,
 } from "@nestjs/swagger";
 import { SearchService } from "./search.service";
-import { parseSearchFilterParam } from "./search-filter";
+import {
+  parseHybridSearchParams,
+  parseSearchFilterParam,
+} from "./search-filter";
 import { User } from "../shared/decorators/user.decorator";
 import { CollectionScopeInterceptor } from "../shared/interceptors/collection-scope.interceptor";
 import { AuthenticatedRequest } from "../shared/middleware/auth.middleware";
@@ -102,6 +105,62 @@ export class SearchController {
       return {
         success: false,
         error: error.message || "Failed to perform text search",
+      };
+    }
+  }
+
+  @Get("generalSearch/hybrid")
+  @ApiOperation({
+    summary:
+      "Ranked search for things by any of their names, typos included (#959)",
+  })
+  @ApiBearerAuth()
+  @ApiQuery({
+    name: "query",
+    description: "Text to search for",
+    required: true,
+  })
+  @ApiQuery({
+    name: "filter",
+    description: "As for /generalSearch/text",
+    required: false,
+  })
+  @ApiQuery({
+    name: "valuesOf",
+    description:
+      "Search the values of this kind and its subtypes (values are left out otherwise)",
+    required: false,
+  })
+  @ApiQuery({
+    name: "limit",
+    description: "How many hits, 1-100 (20 by default)",
+    required: false,
+  })
+  @ApiResponse({
+    status: 200,
+    description:
+      "{ hits: [{ uid, name, matchedName, matchedVia, nature, category, definition, score, sources }] }, best first",
+  })
+  @UseInterceptors(CollectionScopeInterceptor)
+  async searchHybrid(
+    @User() user: AuthenticatedRequest["user"],
+    @Query("query") query?: string,
+    @Query("filter") filter?: unknown,
+    @Query("valuesOf") valuesOf?: string,
+    @Query("limit") limit?: string,
+  ) {
+    try {
+      const input = parseHybridSearchParams({ query, filter, valuesOf, limit });
+      const visibleCollections = (user?.visibleCollections || [])
+        .map((uid) => Number(uid))
+        .filter((uid) => Number.isFinite(uid));
+      // No collections, nothing to search: never an unscoped query.
+      if (!visibleCollections.length) return { hits: [] };
+      return await this.searchService.searchHybrid(input, visibleCollections);
+    } catch (error) {
+      return {
+        success: false,
+        error: error.message || "Failed to perform hybrid search",
       };
     }
   }

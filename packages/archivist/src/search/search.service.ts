@@ -8,10 +8,70 @@ import {
   countUIDSearchQuery,
   individualsOfKindsQuery,
   countIndividualsOfKindsQuery,
+  hybridSearchQuery,
+  entityDefinitionsQuery,
 } from '../graph/queries.pg';
-import { SearchFilter, SearchFilterSchema } from '@relica/websocket-contracts';
+import {
+  EntityMetadata,
+  SearchFilter,
+  SearchFilterSchema,
+} from '@relica/websocket-contracts';
+import { GellishBaseService } from '../gellish-base/gellish-base.service';
 
 const ANYTHING_UID = 730000;
+
+/**
+ * The rows a name search reads, each with every subtype (#959): kinds (1146,
+ * whose cone holds 1726, so values), individuals (1225) and names (1980:
+ * synonyms, abbreviations, codes, symbols, readings …).
+ */
+const NAMING_FAMILIES = [1146, 1225, 1980];
+const QUALIFICATION_UID = 1726;
+const NAME_FAMILY_UID = 1980;
+
+/**
+ * Kinds whose values are numbers (#959): number, numeric array (the ordered
+ * pairs) and representation of time (Relica's "time in milliseconds", whose
+ * UID differs per environment). Their values are matched by exact name only.
+ */
+const NUMBER_KINDS = [910132, 2034, 4690];
+
+/**
+ * Temporal kinds: dates (550571 date, 553136 day in time), points (550023)
+ * and periods (2064). Their individuals are machine-named and never matched.
+ */
+const TEMPORAL_KINDS = [550571, 553136, 550023, 2064];
+
+/** Terms shorter than this match names that start with them, not by trigram. */
+const SHORT_TERM = 3;
+
+export const HYBRID_DEFAULT_LIMIT = 20;
+export const HYBRID_MAX_LIMIT = 100;
+
+/** What `search:hybrid` takes (the contract's HybridSearchInput, #959). */
+export interface HybridSearchInput {
+  query: string;
+  filter?: unknown;
+  valuesOf?: number;
+  limit?: number;
+}
+
+/** One thing found, before its nature, category and definition are added. */
+export interface HybridMatch {
+  uid: number;
+  name: string;
+  matchedName: string;
+  matchedVia: number;
+  score: number;
+  sources: { trgm?: number; vector?: number };
+}
+
+/** A hit as the contract has it (HybridSearchHit): what the thing is, too. */
+export interface HybridHit extends HybridMatch {
+  nature: EntityMetadata['nature'];
+  category: EntityMetadata['category'];
+  definition: string;
+}
 
 /** A search filter from the wire, or an error naming what's wrong. */
 export function parseSearchFilter(filter: unknown): SearchFilter {
@@ -31,15 +91,19 @@ export class SearchService {
   constructor(
     private readonly graphService: GraphServicePg,
     private readonly cacheService: CacheService,
+    private readonly gellishBaseService: GellishBaseService,
   ) {}
 
   /**
-   * General text search across all entity types. A filter restricts it to a
-   * kind (#1104): `constraint` lists the kind itself and its subtypes;
-   * `individuals-of` lists the individuals classified under the kind or any
-   * of its subtypes. Its `exclude` leaves out other kinds with their
-   * subtypes (#1122), and `withoutValues` leaves out a `constraint` list's
-   * values, the entries that come from a 1726 fact (#1123).
+   * General text search over every name a thing has: its kind, individual
+   * and value rows, and every name fact (synonyms, abbreviations, codes,
+   * symbols, readings …), each family with its subtypes (#959). A filter
+   * restricts it to a kind (#1104): `constraint` lists the kind itself and
+   * its subtypes; `individuals-of` lists the individuals classified under the
+   * kind or any of its subtypes. Its `exclude` leaves out other kinds with
+   * their subtypes (#1122), and `withoutValues` leaves out a `constraint`
+   * list's values, the entries that come from a 1726 fact or one of its
+   * subtypes (#1123).
    */
   async searchGeneral(
     searchTerm: string,
@@ -51,9 +115,10 @@ export class SearchService {
     visibleCollections?: number[],
   ) {
     let cone: number[] = [];
-    let relTypes = [1146, 1726, 1981, 1225]; // All entity types
+    let withoutValues = false;
     if (filter != null) {
-      const { type, uid, exclude, withoutValues } = parseSearchFilter(filter);
+      const parsed = parseSearchFilter(filter);
+      const { type, uid, exclude } = parsed;
       if (type === 'individuals-of') {
         return this.searchIndividualsOfKind(
           searchTerm,
@@ -69,8 +134,9 @@ export class SearchService {
       // constraint, and a cone left empty by `exclude` lists nothing.
       cone = await this.kindCone(uid, exclude);
       if (!cone.length) return { facts: [], totalCount: 0 };
-      if (withoutValues) relTypes = relTypes.filter((rel) => rel !== 1726);
+      withoutValues = !!parsed.withoutValues;
     }
+    const relTypes = await this.namingRelTypes(withoutValues);
 
     return this.executeSearch(
       textSearchQuery,
@@ -259,6 +325,133 @@ export class SearchService {
       facts: rows.map((row) => this.graphService.transformResult(row)),
       totalCount: countResult[0]?.total ?? 0,
     };
+  }
+
+  /**
+   * search:hybrid (#959): things whose names look like the term, one per
+   * thing, best first, in the caller's collections (none: nothing, no query).
+   * Values are left out unless `valuesOf` asks for one kind's; numbers are
+   * matched by exact name only, and dates, points and periods never.
+   */
+  async searchHybrid(
+    input: HybridSearchInput,
+    visibleCollections?: number[],
+  ): Promise<{ hits: HybridHit[] }> {
+    const nothing = { hits: [] };
+    const filter =
+      input.filter != null ? parseSearchFilter(input.filter) : undefined;
+    const query = (input.query ?? '').trim();
+    if (!visibleCollections?.length || !query) return nothing;
+
+    let cone: number[] | null = null;
+    let individualsOnly = false;
+    let individualKinds: number[] | null = null;
+    if (filter?.type === 'constraint') {
+      cone = await this.kindCone(filter.uid, filter.exclude);
+      if (!cone.length) return nothing;
+    } else if (filter?.type === 'individuals-of') {
+      individualsOnly = true;
+      if (filter.uid !== ANYTHING_UID || filter.exclude?.length) {
+        individualKinds = await this.kindCone(filter.uid, filter.exclude);
+        if (!individualKinds.length) return nothing;
+      }
+    }
+
+    const [relTypes, nameRelTypes, numberKinds, temporalKinds] =
+      await Promise.all([
+        this.namingRelTypes(false),
+        this.coneOf(NAME_FAMILY_UID),
+        this.conesOf(NUMBER_KINDS),
+        this.conesOf(TEMPORAL_KINDS),
+      ]);
+    const valueKinds =
+      input.valuesOf != null ? await this.coneOf(input.valuesOf) : null;
+    // A number kind's values match by exact name; a kind that only holds
+    // number kinds among others (aspect …) still matches fuzzily, and the
+    // query leaves its number values out.
+    const match =
+      input.valuesOf != null && numberKinds.includes(input.valuesOf)
+        ? 'exact'
+        : query.length < SHORT_TERM
+          ? 'prefix'
+          : 'fuzzy';
+    const limit = Math.min(
+      Math.max(1, Math.trunc(input.limit ?? HYBRID_DEFAULT_LIMIT)),
+      HYBRID_MAX_LIMIT,
+    );
+
+    const rows = await this.graphService.execQuery(hybridSearchQuery, [
+      query,
+      relTypes,
+      nameRelTypes,
+      visibleCollections,
+      match,
+      cone,
+      individualsOnly,
+      individualKinds,
+      valueKinds,
+      numberKinds,
+      temporalKinds,
+      limit,
+    ]);
+    const matches: HybridMatch[] = rows.map((row) => ({
+      uid: Number(row.uid),
+      name: row.name ?? '',
+      matchedName: row.matched_name ?? '',
+      matchedVia: Number(row.via),
+      score: Number(row.score),
+      sources: { trgm: Number(row.score) },
+    }));
+    return { hits: await this.describe(matches, visibleCollections) };
+  }
+
+  /**
+   * What each found thing is (kind or individual, its category) and its
+   * definition, in the caller's collections; two batched queries (#959).
+   */
+  private async describe(
+    matches: HybridMatch[],
+    visibleCollections: number[],
+  ): Promise<HybridHit[]> {
+    if (!matches.length) return [];
+    const uids = matches.map((match) => match.uid);
+    const [{ entities }, definitions] = await Promise.all([
+      this.gellishBaseService.getEntitiesMetadata(uids, visibleCollections),
+      this.graphService.execQuery(entityDefinitionsQuery, [
+        uids,
+        visibleCollections,
+      ]),
+    ]);
+    const metadata = new Map(entities.map((entity) => [entity.uid, entity]));
+    const definitionOf = new Map<number, string>(
+      definitions.map((row) => [Number(row.uid), row.definition ?? '']),
+    );
+    return matches.map((match) => ({
+      ...match,
+      nature: metadata.get(match.uid)?.nature ?? 'anything',
+      category: metadata.get(match.uid)?.category ?? 'anything',
+      definition: definitionOf.get(match.uid) ?? '',
+    }));
+  }
+
+  /** Each kind with its subtypes, in one list. */
+  private async conesOf(uids: number[]): Promise<number[]> {
+    const cones = await Promise.all(uids.map((uid) => this.coneOf(uid)));
+    return [...new Set(cones.flat())];
+  }
+
+  /**
+   * The relation types a name search reads: the naming families with their
+   * subtypes, without the qualifications (1726 and its subtypes) when values
+   * are left out.
+   */
+  private async namingRelTypes(withoutValues: boolean): Promise<number[]> {
+    const relTypes = (
+      await Promise.all(NAMING_FAMILIES.map((uid) => this.coneOf(uid)))
+    ).flat();
+    if (!withoutValues) return [...new Set(relTypes)];
+    const values = new Set(await this.coneOf(QUALIFICATION_UID));
+    return [...new Set(relTypes)].filter((uid) => !values.has(uid));
   }
 
   /**

@@ -24,6 +24,8 @@ import {
   MethodActions,
   DeleteScope,
   SearchFilter,
+  HybridSearchInput,
+  HybridSearchResult,
   FactValidateBatchResult,
 } from "@relica/websocket-contracts";
 
@@ -431,6 +433,20 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
       visibleCollections,
     };
     return this.sendRequestMessage(SearchActions.GENERAL, payload);
+  }
+
+  /**
+   * search:hybrid (#959): things whose names look like the query, one hit per
+   * thing, best first, in the caller's collections.
+   */
+  async searchHybrid(
+    input: HybridSearchInput,
+    visibleCollections: number[],
+  ): Promise<HybridSearchResult> {
+    return this.sendRequestMessage(SearchActions.HYBRID, {
+      ...input,
+      visibleCollections,
+    });
   }
 
   async textSearch(
