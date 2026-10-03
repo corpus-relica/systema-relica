@@ -168,6 +168,33 @@ extension every hybrid search fails (`word_similarity` does not exist).
 of dev, so a hybrid E2E spec needs 006 on dev first. Stage and prod get it with the
 next dev snapshot, or by hand as below.
 
+## Migration 007: Restore Seed File 030's Full Definitions (data)
+
+**File:** `007_restore_030_full_definitions.sql` (GENERATED; do not edit by hand)
+**Issue:** #1210 - Library: 3,330 facts from seed file 030 have "0" as their full definition
+**Date:** 2026-10-03
+
+### What it does:
+- Sets `full_definition` on 3,330 library facts that hold the literal "0" to
+  Gellish's text, e.g. location's 1146 fact 1790318 → "is a vector property that
+  specifies where something is in a spatial frame…". They are 1146 (3,290),
+  1981 (18), 1982 (10), 1225 (5), 1726 (4), 5343 (2) and 4736 (1).
+- Why "0": the full definitions in `seed_xls/030_…` are Gellish's formulas.
+  Commit 297cd5ec (#481) re-saved that file in LibreOffice, which writes a
+  formula's text result as 0 in `.xls`, and the loader reads saved results.
+  030 is now rebuilt from Gellish's original as `.xlsx`, and this migration
+  gives a live database the same text a reseed would.
+- Changes a fact only if its fact UID, lh, relation and rh match and it still
+  holds "0". Copies of those facts stored in Aperture environments (`environments.facts`)
+  get the same fix.
+- Prints how many it changed and how many still hold "0" (0 expected).
+  Idempotent.
+- Generated, together with the seed file, by
+  `systema-relica-ctx/1210-restore-030-full-definitions/scripts/`.
+
+### After applying:
+No cache work: no triple changes. Apply on each environment.
+
 ## How to Apply Migrations
 
 Nothing applies migrations automatically: apply each one by hand, in order, on every
