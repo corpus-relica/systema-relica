@@ -1,5 +1,9 @@
 import { useStores } from "../context/RootStoreContext";
-import { PortalUserActions } from "@relica/websocket-contracts";
+import {
+  HybridSearchInput,
+  HybridSearchResult,
+  PortalUserActions,
+} from "@relica/websocket-contracts";
 
 interface WebSocketClient {
   isConnected(): boolean;
@@ -30,6 +34,27 @@ export const useFactSearchUIFunctions = (portalSocket: WebSocketClient) => {
       userId: rootStore.authStore.userId,
       environmentId: rootStore.environmentId,
       ...options
+    });
+  };
+
+  // search:hybrid (#1209): things ranked by how closely a name looks like the
+  // term, one per thing. fact-search-ui sends `filter`, `valuesOf` and `limit`.
+  const executeHybridSearch = async (
+    query: string,
+    options: Omit<HybridSearchInput, "query"> = {}
+  ): Promise<HybridSearchResult> => {
+    if (!portalSocket.isConnected()) {
+      throw new Error("Not connected to server");
+    }
+    if (!portalSocket.getAuthenticationStatus()) {
+      throw new Error("Authentication required");
+    }
+
+    return await portalSocket.sendRequest(PortalUserActions.HYBRID_SEARCH, {
+      query,
+      userId: rootStore.authStore.userId,
+      environmentId: rootStore.environmentId,
+      ...options,
     });
   };
 
@@ -101,6 +126,7 @@ export const useFactSearchUIFunctions = (portalSocket: WebSocketClient) => {
 
   return {
     executeSearch,
+    executeHybridSearch,
     executeUidSearch,
     getCollections,
     executeQuery,

@@ -4,32 +4,34 @@ import type { EntityRef } from "@relica/types";
 import { portalWs } from "../../../socket";
 import { useStores } from "../../../context/RootStoreContext";
 import { useFactSearchUIFunctions } from "../../../hooks/useFactSearchUIFunctions";
-import { pickerSettings } from "../pickerSettings";
+import { PickerKind, pickerSettings } from "../pickerSettings";
 import { picked } from "../ui/FormParts";
 
 /**
  * The search a session field opens (#1169): the fact-search picker, limited
- * to the kinds under `constraintUid` (the kind included, #1104). Whatever is
- * picked comes back as an entity reference.
+ * to the kinds under `constraintUid` (the kind included, #1104), their
+ * individuals, or their values (#1209). Whatever is picked comes back as an
+ * entity reference.
  */
 export function EntityPickerModal({
   open,
   constraintUid,
   initialQuery,
-  individuals = false,
+  picker = "kinds",
   onPick,
   onClose,
 }: {
   open: boolean;
   constraintUid?: number;
   initialQuery?: string;
-  individuals?: boolean;
+  picker?: PickerKind;
   onPick: (entity: EntityRef) => void;
   onClose: () => void;
 }) {
   const rootStore = useStores();
   const {
     executeSearch,
+    executeHybridSearch,
     executeUidSearch,
     getCollections,
     executeQuery,
@@ -41,10 +43,7 @@ export function EntityPickerModal({
       <Box sx={{ bgcolor: "gray", border: "2px solid #000", p: 2 }}>
         {open && (
           <FactSearchUI
-            {...pickerSettings(
-              constraintUid ?? 0,
-              individuals ? "individuals" : "kinds"
-            )}
+            {...pickerSettings(constraintUid ?? 0, picker)}
             filter={undefined}
             // A bounded height lets the results scroll inside the modal.
             height="75vh"
@@ -56,6 +55,8 @@ export function EntityPickerModal({
             }}
             token={rootStore.authStore.token}
             executeSearch={executeSearch}
+            // A typed term is ranked by search:hybrid (#1209).
+            executeHybridSearch={executeHybridSearch}
             executeUidSearch={executeUidSearch}
             getCollections={getCollections}
             executeQuery={executeQuery}

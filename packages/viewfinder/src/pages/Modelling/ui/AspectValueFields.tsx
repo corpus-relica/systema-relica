@@ -15,11 +15,18 @@ import SuggestDefinition from "./SuggestDefinition";
 import { PickField, picked } from "./FormParts";
 import { article } from "../payloads/definitions";
 import type { AspectValueFormValues } from "../payloads/individualAspect";
+import type { PickerOptions } from "../pickerSettings";
 
-/** The unit picker opens on "scale": every unit of measure is under it. */
+/** The unit picker lists the values of "scale": every unit of measure is one. */
 const SCALE = 1733;
 
-type HandleOpen = (key: string, setFieldValue: any, filter?: number) => void;
+type HandleOpen = (
+  key: string,
+  setFieldValue: any,
+  filter?: number,
+  textFilter?: string,
+  options?: PickerOptions
+) => void;
 
 type ValueOption = { uid: number; name: string; isNew?: boolean };
 
@@ -300,7 +307,10 @@ export const AspectValueFields = ({
                     const unit = picked(result);
                     if (unit) update({ unit: unit.uid, unitName: unit.name });
                   },
-                  SCALE
+                  SCALE,
+                  "",
+                  // Units are values of scales (#1209).
+                  { picker: "values" }
                 )
               }
             />

@@ -101,13 +101,14 @@ export interface ValidationIssue {
 
 /**
  * A search the person (or agent) runs to pick an entity (#1169): kinds under
- * `uid` (the kind itself included), or individuals classified under it
- * (`individuals-of`). `fromColumn` takes the kind from another cell of the
- * same row instead, e.g. a value picked among the qualifications of the
- * row's aspect kind.
+ * `uid` (the kind itself included), individuals classified under it
+ * (`individuals-of`), or its values, the qualifications (1726) of it and its
+ * subtypes (`values-of`, #1209: search:hybrid lists values only when asked).
+ * `fromColumn` takes the kind from another cell of the same row instead, e.g.
+ * a value picked among the qualifications of the row's aspect kind.
  */
 export interface SearchSpec {
-  type: "constraint" | "individuals-of";
+  type: "constraint" | "individuals-of" | "values-of";
   uid?: number;
   fromColumn?: string;
   /** Plain words for the picker, e.g. "kinds of physical object". */

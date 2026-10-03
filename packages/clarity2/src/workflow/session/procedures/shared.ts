@@ -215,7 +215,7 @@ export function definingAspectsStep(id: string, terminal = false): StepSpec {
               {
                 kind: "search",
                 search: {
-                  type: "constraint",
+                  type: "values-of",
                   fromColumn: "aspect",
                   label: "values of the aspect",
                 },

@@ -36,6 +36,7 @@ import {
   isCardinality,
   isEntityRef,
   parseCardinality,
+  pickerOf,
   rowsOf,
   searchOf,
   valueTypeOf,
@@ -403,6 +404,7 @@ function EntityInput({
       <EntityPickerModal
         open={picking}
         constraintUid={constraint}
+        picker={search ? pickerOf(search) : "kinds"}
         onPick={onChange}
         onClose={() => setPicking(false)}
       />

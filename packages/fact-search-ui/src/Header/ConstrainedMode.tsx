@@ -4,6 +4,8 @@ import { performSearch } from "../axiosInstance";
 import { useStores } from "../context/RootStoreContext";
 import { observer } from "mobx-react-lite";
 import { useDebounce } from "../utils";
+import { useHybridSearch } from "../useHybridSearch";
+import { HYBRID_FIRST_LIMIT } from "../hybrid";
 
 import Grid from "@mui/material/Grid";
 import IconButton from "@mui/material/IconButton";
@@ -18,7 +20,9 @@ import Chip from "@mui/material/Chip";
 // Lists a kind and its subtypes, or in "individuals" mode the individuals
 // classified under the kind or any of its subtypes (#1104), leaving out the
 // excluded kinds and their subtypes (#1122), and the kind's values when asked
-// (#1123).
+// (#1123). "values" lists the kind's values: search:hybrid is asked for them
+// with `valuesOf` (#1209); browsing, or a host without hybrid, lists the
+// kind's constrained rows with the values kept.
 const ConstrainedMode: React.FC = observer(() => {
   const rootStore = useStores();
   const {
@@ -30,12 +34,16 @@ const ConstrainedMode: React.FC = observer(() => {
     mode,
   } = rootStore;
   const individuals = mode === "individuals";
+  const values = mode === "values";
   const [searchTerm, setSearchTerm] = useState(rootStore.initialQuery);
   const debouncedSearchTerm = useDebounce(searchTerm, 250);
   const [page, setPage] = useState(1);
+  // A typed term ranks with search:hybrid when the host offers it (#1209);
+  // with nothing typed, the list is browsed as before.
+  const hybrid = useHybridSearch(debouncedSearchTerm);
 
   const exclude = constraintExclude?.length ? constraintExclude : undefined;
-  const withoutValues = !individuals && constraintWithoutValues;
+  const withoutValues = !individuals && !values && constraintWithoutValues;
   const constraintFilter = constraintUID
     ? {
         type: individuals ? "individuals-of" : "constraint",
@@ -69,7 +77,8 @@ const ConstrainedMode: React.FC = observer(() => {
       return { facts: [], totalCount: 0 };
     },
     placeholderData: (previousData) => previousData,
-    enabled: !!constraintUID, // Only run query if constraint is provided
+    // Only with a constraint, and not while search:hybrid lists the hits.
+    enabled: !!constraintUID && !hybrid,
   });
 
   useEffect(() => {
@@ -79,6 +88,7 @@ const ConstrainedMode: React.FC = observer(() => {
   const handleSearchChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     setSearchTerm(event.target.value);
     setPage(1); // Reset to first page on new search
+    rootStore.hybridLimit = HYBRID_FIRST_LIMIT;
   };
 
   const handleKeyPress = (event: React.KeyboardEvent<HTMLInputElement>) => {
@@ -135,7 +145,13 @@ const ConstrainedMode: React.FC = observer(() => {
           value={searchTerm}
           onChange={handleSearchChange}
           onKeyPress={handleKeyPress}
-          placeholder={individuals ? "Search individuals..." : "Search..."}
+          placeholder={
+            individuals
+              ? "Search individuals..."
+              : values
+              ? "Search values..."
+              : "Search..."
+          }
           InputProps={{
             endAdornment: (
               <IconButton>
@@ -148,7 +164,7 @@ const ConstrainedMode: React.FC = observer(() => {
 
       {/* Pagination controls */}
       <Grid item xs={12} sm={4}>
-        {totalCount > 0 && (
+        {totalCount > 0 && !hybrid && (
           <Box display="flex" alignItems="center" justifyContent="flex-end">
             <IconButton onClick={decPage} disabled={page === 1}>
               <ArrowBackIcon />

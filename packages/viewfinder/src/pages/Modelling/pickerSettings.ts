@@ -1,8 +1,9 @@
 // What the Modelling page's fact-search-ui picker lists for a field (#1104).
 // A field restricted to a kind picks either kinds (the kind and its subtypes)
-// or individuals (those classified under the kind or any of its subtypes).
+// or individuals (those classified under the kind or any of its subtypes),
+// or values (the kind's values, 1726, and its subtypes'; #1209).
 
-export type PickerKind = "kinds" | "individuals";
+export type PickerKind = "kinds" | "individuals" | "values";
 
 export interface PickerOptions {
   picker?: PickerKind;
@@ -15,7 +16,7 @@ export interface PickerOptions {
 // fact-search-ui's props are inferred from its JS, so every key is sent,
 // even when undefined.
 export interface PickerSettings {
-  mode: "search" | "constrained" | "individuals";
+  mode: "search" | "constrained" | "individuals" | "values";
   constraintUID: number | undefined;
   constraintExclude: number[] | undefined;
   constraintWithoutValues: boolean | undefined;
@@ -57,6 +58,23 @@ export function pickerSettings(
         uid === ANYTHING_UID && !constraintExclude
           ? "all individuals"
           : `individuals of UID ${uid} and its subtypes${without}`,
+      showModeToggle: false,
+    };
+  }
+
+  if (picker === "values") {
+    // search:hybrid's `valuesOf` takes a kind, no exclusions. No kind, or
+    // "anything", lists every value.
+    const uid = filter || ANYTHING_UID;
+    return {
+      mode: "values",
+      constraintUID: uid,
+      constraintExclude: undefined,
+      constraintWithoutValues: undefined,
+      constraintLabel:
+        uid === ANYTHING_UID
+          ? "all values"
+          : `values of UID ${uid} and its subtypes`,
       showModeToggle: false,
     };
   }

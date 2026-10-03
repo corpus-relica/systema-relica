@@ -216,8 +216,14 @@ def _source_text(source: Dict[str, Any]) -> str:
     if kind == "search":
         search = source.get("search") or {}
         label = search.get("label") or "entities"
+        values = search.get("type") == "values-of"
         if search.get("fromColumn"):
-            return f'search: {label}, under the kind in column "{search["fromColumn"]}"'
+            where = "the values of" if values else "under"
+            return f'search: {label}, {where} the kind in column "{search["fromColumn"]}"' + (
+                " (search_text with valuesOf)" if values else ""
+            )
+        if values:
+            return f"search: {label} (the values of uid {search.get('uid')} and its subtypes; search_text with valuesOf)"
         what = "individuals classified under" if search.get("type") == "individuals-of" else "kinds under"
         return f"search: {label} ({what} uid {search.get('uid')}, that kind included)"
     if kind == "suggestions":

@@ -8,6 +8,7 @@ import type {
   SearchSpec,
   SessionPreview,
 } from "@relica/types";
+import type { PickerKind } from "../pickerSettings";
 
 /**
  * Pure helpers for the modelling session page (#1157): what a field holds,
@@ -79,6 +80,14 @@ export function constraintOf(
   }
   return search.uid;
 }
+
+/** What the picker lists for a search: kinds, individuals or values (#1209). */
+export const pickerOf = (search: SearchSpec): PickerKind =>
+  search.type === "individuals-of"
+    ? "individuals"
+    : search.type === "values-of"
+    ? "values"
+    : "kinds";
 
 /** The empty value of a field. */
 export const emptyValue = (field: FieldSpec): FieldValueData =>

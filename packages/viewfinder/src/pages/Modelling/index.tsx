@@ -117,7 +117,8 @@ export default function BasicSelect() {
   // `filter` restricts the picker to a kind; by default it lists the kind and
   // its subtypes, with `{ picker: "individuals" }` their individuals (#1104),
   // `{ exclude }` leaves other kinds out with their subtypes (#1122), and
-  // `{ withoutValues }` leaves the kind's values out (#1123).
+  // `{ withoutValues }` leaves the kind's values out (#1123), and
+  // `{ picker: "values" }` lists only the kind's values (#1209).
   const handleOpen = (
     key: string,
     setFieldValue: any,
@@ -145,15 +146,9 @@ export default function BasicSelect() {
     setExclude([]);
     setWithoutValues(false);
     setFilterText("");
-    if (
-      res &&
-      res.lh_object_uid &&
-      res.lh_object_name &&
-      res.rel_type_uid &&
-      res.rel_type_name &&
-      res.rh_object_uid &&
-      res.rh_object_name
-    ) {
+    // A pick is the thing on the left: a fact row's, or a search:hybrid hit's
+    // (#1209), which has no relation or right-hand side.
+    if (res && res.lh_object_uid && res.lh_object_name) {
       if (sfv && openKey) {
         console.log("Setting field value", openKey, res);
         sfv(openKey, res);
@@ -340,7 +335,12 @@ export default function BasicSelect() {
   }, [form]);
 
   // All fact-search-ui WebSocket functions with consolidated validation logic
-  const { executeSearch, executeUidSearch, getCollections } = useFactSearchUIFunctions(portalWs);
+  const {
+    executeSearch,
+    executeHybridSearch,
+    executeUidSearch,
+    getCollections,
+  } = useFactSearchUIFunctions(portalWs);
 
   return (
     <>
@@ -370,6 +370,8 @@ export default function BasicSelect() {
             }}
             token={authToken}
             executeSearch={executeSearch}
+            // A typed term is ranked by search:hybrid (#1209).
+            executeHybridSearch={executeHybridSearch}
             executeUidSearch={executeUidSearch}
             getCollections={getCollections}
           />

@@ -1,4 +1,10 @@
 import { makeAutoObservable } from "mobx";
+import {
+  ExecuteHybridSearch,
+  HYBRID_FIRST_LIMIT,
+  HybridHit,
+  nextLimit,
+} from "../hybrid";
 
 export class RootStore {
   facts = [];
@@ -6,7 +12,8 @@ export class RootStore {
   filter: { uid: number; type: string } | undefined;
   initialQuery = "";
   queryResult = { facts: [], vars: [], groundingFacts: [] };
-  mode: "search" | "query" | "constrained" | "individuals" = "search";
+  mode: "search" | "query" | "constrained" | "individuals" | "values" =
+    "search";
   constraintUID?: number;
   constraintExclude?: number[];
   constraintWithoutValues?: boolean;
@@ -35,9 +42,20 @@ export class RootStore {
     pageSize?: number;
   }) => Promise<any>;
   getCollections?: () => Promise<any>;
-  
+  // search:hybrid (#1209): a host that passes it ranks typed terms with it.
+  executeHybridSearch?: ExecuteHybridSearch;
+  // Whether the list shows hybrid hits (a term is typed) or fact rows.
+  hybridActive = false;
+  hits: HybridHit[] = [];
+  hybridLimit = HYBRID_FIRST_LIMIT;
+  hybridError: string | null = null;
+
   constructor() {
     makeAutoObservable(this);
+  }
+
+  showMoreHits() {
+    this.hybridLimit = nextLimit(this.hybridLimit);
   }
 }
 

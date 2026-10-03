@@ -66,11 +66,38 @@ describe("pickerSettings (#1104)", () => {
     );
   });
 
+  it("picks a kind's values (#1209)", () => {
+    expect(pickerSettings(1733, "values")).toEqual({
+      mode: "values",
+      constraintUID: 1733,
+      constraintLabel: "values of UID 1733 and its subtypes",
+      showModeToggle: false,
+    });
+  });
+
+  it.each([0, 730000])(
+    "picks every value for %p in the values mode",
+    (filter) => {
+      expect(pickerSettings(filter, "values")).toMatchObject({
+        mode: "values",
+        constraintUID: 730000,
+        constraintLabel: "all values",
+      });
+    }
+  );
+
+  it("sends no exclusions or value switch with a values picker", () => {
+    const settings = pickerSettings(1733, "values", [40018], true);
+    expect(settings.constraintExclude).toBeUndefined();
+    expect(settings.constraintWithoutValues).toBeUndefined();
+  });
+
   it("sends every key, so fact-search-ui gets them all", () => {
     for (const settings of [
       pickerSettings(790229),
       pickerSettings(0),
       pickerSettings(730044, "individuals"),
+      pickerSettings(1733, "values"),
     ]) {
       expect(Object.keys(settings).sort()).toEqual([
         "constraintExclude",

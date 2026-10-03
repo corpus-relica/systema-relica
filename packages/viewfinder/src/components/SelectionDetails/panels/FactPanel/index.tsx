@@ -137,6 +137,7 @@ export const FactPanel: React.FC = () => {
   const authToken = authStore.token;
   const {
     executeSearch,
+    executeHybridSearch,
     executeUidSearch,
     getCollections,
     executeQuery,
@@ -732,6 +733,8 @@ export const FactPanel: React.FC = () => {
                 executeQuery={executeQuery}
                 validateQuery={validateQuery}
                 executeSearch={executeSearch}
+                // A typed term is ranked by search:hybrid (#1209).
+                executeHybridSearch={executeHybridSearch}
                 executeUidSearch={executeUidSearch}
                 getCollections={getCollections}
               />

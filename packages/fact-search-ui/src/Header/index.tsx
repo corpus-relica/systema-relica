@@ -24,7 +24,8 @@ const Header: React.FC<HeaderProps> = observer(
     const [isQueryMode, setIsQueryMode] = useState(false);
 
     // A picker restricted to a kind never shows the mode toggle
-    const isKindPicker = mode === "constrained" || mode === "individuals";
+    const isKindPicker =
+      mode === "constrained" || mode === "individuals" || mode === "values";
     const shouldShowModeToggle = showModeToggle && !isKindPicker;
 
     useEffect(() => {

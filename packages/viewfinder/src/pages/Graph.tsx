@@ -101,8 +101,14 @@ const Graph = observer(() => {
   const token = authStore.token;
 
   // All fact-search-ui WebSocket functions with consolidated validation logic
-  const { executeQuery, validateQuery, executeSearch, executeUidSearch, getCollections } =
-    useFactSearchUIFunctions(portalSocket);
+  const {
+    executeQuery,
+    validateQuery,
+    executeSearch,
+    executeHybridSearch,
+    executeUidSearch,
+    getCollections,
+  } = useFactSearchUIFunctions(portalSocket);
 
   // START MENU
   const [open, setOpen] = useState(false);
@@ -316,6 +322,8 @@ const Graph = observer(() => {
             executeQuery={executeQuery}
             validateQuery={validateQuery}
             executeSearch={executeSearch}
+            // A typed term is ranked by search:hybrid (#1209).
+            executeHybridSearch={executeHybridSearch}
             executeUidSearch={executeUidSearch}
             getCollections={getCollections}
           />

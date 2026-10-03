@@ -4,6 +4,7 @@ import {
   constraintOf,
   describeValue,
   parseCardinality,
+  pickerOf,
   previewCsv,
   sameStep,
   stampOf,
@@ -51,7 +52,7 @@ const aspects: FieldSpec = {
       sources: [
         {
           kind: "search",
-          search: { type: "constraint", fromColumn: "aspect" },
+          search: { type: "values-of", fromColumn: "aspect" },
         },
         { kind: "context" },
       ],
@@ -106,6 +107,14 @@ describe("session values", () => {
       })
     ).toBeUndefined();
     expect(constraintOf(searchOf(supertype)!)).toBe(730044);
+  });
+
+  it("opens the picker on kinds, individuals or values (#1209)", () => {
+    expect(pickerOf(searchOf(supertype)!)).toBe("kinds");
+    expect(pickerOf({ type: "individuals-of", uid: 730044 })).toBe(
+      "individuals"
+    );
+    expect(pickerOf(searchOf(aspects.columns![1])!)).toBe("values");
   });
 
   it("changes, adds and removes list items and cells", () => {

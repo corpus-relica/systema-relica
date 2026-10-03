@@ -6,6 +6,7 @@ import Body from "./Body";
 import RootStoreContext from "./context/RootStoreContext";
 import rootStore from "./stores/RootStore";
 import Box from "@mui/material/Box";
+import { ExecuteHybridSearch } from "./hybrid";
 
 
 const queryClient = new QueryClient();
@@ -19,8 +20,10 @@ interface FactTableProps {
   initialQuery?: string;
   showModeToggle?: boolean;
   // "constrained" lists a kind and its subtypes; "individuals" lists the
-  // individuals classified under the kind or any of its subtypes (#1104).
-  mode?: "search" | "query" | "constrained" | "individuals";
+  // individuals classified under the kind or any of its subtypes (#1104);
+  // "values" lists the kind's values (1726), sent to search:hybrid as
+  // `valuesOf` (#1209).
+  mode?: "search" | "query" | "constrained" | "individuals" | "values";
   constraintUID?: number;
   // Kinds left out of the constraint, with their subtypes (#1122).
   constraintExclude?: number[];
@@ -53,6 +56,9 @@ interface FactTableProps {
     pageSize?: number;
   }) => Promise<any>;
   getCollections?: () => Promise<any>;
+  // search:hybrid (#1209): with it, a typed term is ranked by hybrid and the
+  // hits are listed one per thing; without it, the picker works as before.
+  executeHybridSearch?: ExecuteHybridSearch;
 }
 
 const FactTable: React.FC<FactTableProps> = ({
@@ -76,10 +82,17 @@ const FactTable: React.FC<FactTableProps> = ({
   executeSearch,
   executeUidSearch,
   getCollections,
+  // No default: consumers infer prop types from the built JS, where
+  // `= undefined` reads as the type `undefined` and refuses a function.
+  // Without one it reads as `any`, like executeSearch.
+  executeHybridSearch,
 }) => {
   // Validate constrained mode setup
   React.useEffect(() => {
-    if ((mode === "constrained" || mode === "individuals") && !constraintUID) {
+    if (
+      (mode === "constrained" || mode === "individuals" || mode === "values") &&
+      !constraintUID
+    ) {
       console.warn(`FactTable: constraintUID is required when mode is '${mode}'`);
     }
   }, [mode, constraintUID]);
@@ -97,6 +110,7 @@ const FactTable: React.FC<FactTableProps> = ({
   rootStore.executeSearch = executeSearch;
   rootStore.executeUidSearch = executeUidSearch;
   rootStore.getCollections = getCollections;
+  rootStore.executeHybridSearch = executeHybridSearch;
 
   return (
     <RootStoreContext.Provider value={rootStore}>

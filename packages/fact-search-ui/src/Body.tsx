@@ -8,13 +8,12 @@ import Box from "@mui/material/Box";
 import Grid from "@mui/material/Grid";
 import Button from "@mui/material/Button";
 import Typography from "@mui/material/Typography";
+import HitList from "./HitList";
 
 const Body = observer((props: { callback: (fact: Fact) => void }) => {
   const { callback } = props;
   const rootStore: RootStore = useStores();
   const { facts } = rootStore;
-
-  console.log("BODY BODY BODY Body", facts.length);
 
   const [expandedUID, setExpandedUID] = useState<string | null>(null);
 
@@ -25,6 +24,11 @@ const Body = observer((props: { callback: (fact: Fact) => void }) => {
   const toggleExpand = (uid: string) => {
     setExpandedUID(expandedUID === uid ? null : uid);
   };
+
+  // GEL queries answer with facts, so query mode keeps the fact table.
+  if (rootStore.hybridActive && rootStore.mode !== "query") {
+    return <HitList callback={callback} />;
+  }
 
   return (
     <Box sx={{ height: "100%", overflow: "auto", fontSize: "10px", color: "inherit" }}>

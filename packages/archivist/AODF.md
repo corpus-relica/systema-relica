@@ -108,6 +108,9 @@
     - **Parents (#1208):** each hit also carries `parents`, the other side of each of its defining facts in the caller's collections, as `{uid, name, via}`: a kind's supertypes (1146), an individual's kind (1225), a value's kind (1726), lowest fact UID first, each once. The same query (`entityDefinitionsQuery`) reads the definition and the parents; the names are the facts' stored `rh_object_name`.
     - **Scope:** an empty scope queries nothing.
     - **Routes:** `ArchivistGateway` `search:hybrid` → `SearchHandlers.handleHybridSearch`; Portal `GET /generalSearch/hybrid` and WS `user:hybridSearch`.
+    - **Callers:**
+      - NOUS's `search_text` (#1208).
+      - fact-search-ui, when the host passes `executeHybridSearch` (#1209; Viewfinder's Graph page, Modelling pickers, session picker and FactPanel relation picker). Only typed terms are ranked: with nothing typed, the picker browses with `search:general`. Its `values` mode sends `valuesOf`, and session fields ask for it with the search type `values-of`.
 - **Search eval set** (#960, `search-eval/`, README there): a frozen list of test searches, each paired with the entity it should find, scored against a search endpoint as benson (the test account) through Portal. It is on demand only, never in CI, against the running dev services.
   - Run: `yarn workspace @relica/archivist search:eval [--adapter portal-rest|portal-hybrid] [--compare <report>]`. Check against dev with `search:eval:verify`, freeze with `search:eval:verify --freeze`, and write benson's private fixtures once with `search:eval:fixtures`.
   - A frozen set (`sets/<n>/MANIFEST.json`) is never edited: `src/__tests__/search-eval-frozen.spec.ts` fails, and the runner refuses it. A change is `sets/<n+1>` frozen with `--supersedes <n>`.

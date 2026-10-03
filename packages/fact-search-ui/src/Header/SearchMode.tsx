@@ -5,6 +5,8 @@ import { useStores } from "../context/RootStoreContext";
 import { observer } from "mobx-react-lite";
 import { ALL } from "@relica/constants";
 import { useDebounce } from "../utils";
+import { useHybridSearch } from "../useHybridSearch";
+import { HYBRID_FIRST_LIMIT } from "../hybrid";
 
 import Grid from "@mui/material/Grid";
 import IconButton from "@mui/material/IconButton";
@@ -37,6 +39,8 @@ const SearchMode: React.FC = observer(() => {
   const debouncedNameTerm = useDebounce(nameTerm, 250);
   const debouncedUidTerm = useDebounce(uidTerm, 250);
   const [page, setPage] = useState(1);
+  // A typed name ranks with search:hybrid when the host offers it (#1209).
+  const hybrid = useHybridSearch(debouncedUidTerm ? "" : debouncedNameTerm);
 
   const { data: collectionsData } = useQuery({
     queryKey: ["collections"],
@@ -57,7 +61,7 @@ const SearchMode: React.FC = observer(() => {
       }
       return performSearch(debouncedNameTerm, page, pageSize, rootStore.filter);
     },
-    enabled: !!debouncedNameTerm && !debouncedUidTerm,
+    enabled: !!debouncedNameTerm && !debouncedUidTerm && !hybrid,
     placeholderData: (previousData) => previousData,
   });
 
@@ -109,6 +113,7 @@ const SearchMode: React.FC = observer(() => {
     setNameTerm(event.target.value);
     if (event.target.value) setUidTerm(""); // Clear UID when typing name
     setPage(1);
+    rootStore.hybridLimit = HYBRID_FIRST_LIMIT;
   };
 
   const handleUidChange = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -139,7 +144,7 @@ const SearchMode: React.FC = observer(() => {
   return (
     <Grid container spacing={1} alignItems="center">
       <Grid item xs="auto">
-        {totalCount > 0 ? (
+        {totalCount > 0 && !hybrid ? (
           <Box display="flex" alignItems="center" sx={{ whiteSpace: "nowrap" }}>
             <IconButton size="small" onClick={decPage} disabled={page === 1}>
               <ArrowBackIcon fontSize="small" />

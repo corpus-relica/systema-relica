@@ -13,6 +13,7 @@ module.exports = {
     '<rootDir>/src/hooks/__tests__/useClarity2Modelling.test.ts',
     '<rootDir>/src/pages/Modelling/payloads/__tests__/payloads.test.ts',
     '<rootDir>/src/pages/Modelling/session/__tests__/sessionValues.test.ts',
+    '<rootDir>/src/hooks/__tests__/factSearchHybrid.test.ts',
   ],
   transform: {
     '^.+\\.tsx?$': [

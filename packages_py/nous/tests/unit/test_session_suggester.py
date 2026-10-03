@@ -169,7 +169,7 @@ def defining_aspects_view_model():
                 "required": True,
                 "valueType": "entity",
                 "sources": [
-                    {"kind": "search", "search": {"type": "constraint", "fromColumn": "aspect"}},
+                    {"kind": "search", "search": {"type": "values-of", "fromColumn": "aspect"}},
                     {"kind": "context"},
                 ],
             },
@@ -249,7 +249,7 @@ class TestRenderStep:
         text = render_step(defining_aspects_view_model())
 
         assert "`aspect`" in text and "`value`" in text
-        assert 'under the kind in column "aspect"' in text
+        assert 'the values of the kind in column "aspect" (search_text with valuesOf)' in text
 
 
 # --------------------------------------------------------------------------
