@@ -162,15 +162,26 @@ export const HYBRID_SEARCH_MAX_LIMIT = 100;
  *   `valuesOf` searches the values of one kind and its subtypes; with a
  *   `filter` too, both apply.
  * - Numbers and dates are never fuzzy-matched.
+ * - `collectionUID` matches only names stored in that collection, which must
+ *   be one of the caller's (another is refused, #1217). What each thing is,
+ *   its definition and its parents still come from all of them.
  */
 export const HybridSearchInputSchema = z.object({
   query: z.string(),
   filter: SearchFilterSchema.optional(),
   valuesOf: z.number().int().positive().optional(),
+  collectionUID: z.number().int().positive().optional(),
   limit: z.number().int().positive().max(HYBRID_SEARCH_MAX_LIMIT).optional(),
 });
 
 export type HybridSearchInput = z.infer<typeof HybridSearchInputSchema>;
+
+/**
+ * The refusal of a `collectionUID` the caller can't see (#1217), from Portal
+ * and Archivist alike. It doesn't say whether the collection exists.
+ */
+export const hybridSearchHiddenCollectionMessage = (collectionUID: number) =>
+  `collectionUID ${collectionUID} is not one of your collections`;
 
 export const HybridSearchMessageSchema = HybridSearchInputSchema.extend({
   visibleCollections: z.array(z.number()),

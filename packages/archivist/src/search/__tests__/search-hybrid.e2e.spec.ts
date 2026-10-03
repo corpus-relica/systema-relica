@@ -36,6 +36,8 @@ describe('search:hybrid — E2E (#959)', () => {
   let search: SearchService;
   let visible: number;
   let hidden: number;
+  // A second collection the caller sees, to narrow to (#1217).
+  let other: number;
   const uid: Record<string, number> = {};
 
   const find = (input: Parameters<SearchService['searchHybrid']>[0]) =>
@@ -57,9 +59,9 @@ describe('search:hybrid — E2E (#959)', () => {
     const collections = await pgPool.query(
       `SELECT DISTINCT collection_uid FROM facts
        WHERE collection_uid IS NOT NULL AND collection_uid > 0
-       ORDER BY collection_uid LIMIT 2`,
+       ORDER BY collection_uid LIMIT 3`,
     );
-    [visible, hidden] = collections.rows.map((row) =>
+    [visible, hidden, other] = collections.rows.map((row) =>
       Number(row.collection_uid),
     );
 
@@ -87,6 +89,7 @@ describe('search:hybrid — E2E (#959)', () => {
       relTypeName: string,
       lhName: string,
       rhName: string,
+      collectionUid: number | null = visible,
     ) => ({
       lh_object_uid: thing,
       lh_object_name: lhName,
@@ -94,7 +97,7 @@ describe('search:hybrid — E2E (#959)', () => {
       rel_type_name: relTypeName,
       rh_object_uid: thing,
       rh_object_name: rhName,
-      collection_uid: visible,
+      collection_uid: collectionUid,
     });
 
     await kind('stone', 'quorvanite', PHYSICAL_OBJECT_UID);
@@ -151,7 +154,34 @@ describe('search:hybrid — E2E (#959)', () => {
       nameFact(uid.stone, 1982, 'is an abbreviation of', 'QVX', 'quorvanite'),
       nameFact(uid.stone, 5523, 'is symbolised by', 'quorvanite', 'qvz'),
       nameFact(uid.value, 1981, 'is a synonym of', 'zentrisk', 'zentrish'),
+      // #1217: names in the other collection, of things defined in `visible`,
+      // and a global one.
+      nameFact(
+        uid.stone,
+        1981,
+        'is a synonym of',
+        'brindleshard',
+        'quorvanite',
+        other,
+      ),
+      nameFact(
+        uid.value,
+        1981,
+        'is a synonym of',
+        'zentrosk',
+        'zentrish',
+        other,
+      ),
+      nameFact(
+        uid.stone,
+        1981,
+        'is a synonym of',
+        'tolvenmarsh',
+        'quorvanite',
+        null,
+      ),
     ]);
+    await kind('lamp', 'quorvanite lamp', uid.stone, other);
   }, 60000);
 
   afterAll(async () => {
@@ -287,6 +317,78 @@ describe('search:hybrid — E2E (#959)', () => {
         filter: { type: 'individuals-of', uid: uid.stone },
       }),
     ).toEqual([uid.dabbo]);
+  });
+
+  describe('narrowed to one collection (#1217)', () => {
+    const both = () => [visible, other];
+    const uidsIn = async (
+      input: Parameters<SearchService['searchHybrid']>[0],
+    ) => (await search.searchHybrid(input, both())).hits.map((hit) => hit.uid);
+
+    it('matches only names stored in that collection', async () => {
+      expect(
+        await uidsIn({ query: 'quorvanite', collectionUID: other }),
+      ).toEqual([uid.lamp]);
+      expect(await uidsIn({ query: 'quorvanite' })).toEqual(
+        expect.arrayContaining([uid.stone, uid.pump, uid.lamp]),
+      );
+      expect(
+        await uidsIn({ query: 'quorvanite lamp', collectionUID: visible }),
+      ).not.toContain(uid.lamp);
+    });
+
+    it('leaves global names out', async () => {
+      const stored = await pgPool.query(
+        `SELECT collection_uid FROM facts WHERE lh_object_name = 'tolvenmarsh'`,
+      );
+      expect(stored.rows).toEqual([{ collection_uid: null }]);
+      expect(await uidsIn({ query: 'tolvenmarsh' })).toContain(uid.stone);
+      expect(
+        await uidsIn({ query: 'tolvenmarsh', collectionUID: other }),
+      ).not.toContain(uid.stone);
+    });
+
+    it('describes a hit from all the caller collections', async () => {
+      const { hits } = await search.searchHybrid(
+        { query: 'brindleshard', collectionUID: other },
+        both(),
+      );
+      // Found by its synonym in `other`; defined in `visible`.
+      expect(hits).toEqual([
+        expect.objectContaining({
+          uid: uid.stone,
+          matchedName: 'brindleshard',
+          nature: 'kind',
+          category: 'physical-object',
+          definition: 'that glows faintly',
+          parents: [expect.objectContaining({ uid: PHYSICAL_OBJECT_UID })],
+        }),
+      ]);
+    });
+
+    it('still knows a value is one when its name is in that collection', async () => {
+      expect(
+        await uidsIn({ query: 'zentrosk', collectionUID: other }),
+      ).not.toContain(uid.value);
+      expect(
+        await uidsIn({
+          query: 'zentrosk',
+          collectionUID: other,
+          valuesOf: uid.stone,
+        }),
+      ).toEqual([uid.value]);
+    });
+
+    it("refuses a collection the caller can't see", async () => {
+      await expect(
+        search.searchHybrid(
+          { query: 'quorvanite secret', collectionUID: hidden },
+          both(),
+        ),
+      ).rejects.toThrow(
+        `collectionUID ${hidden} is not one of your collections`,
+      );
+    });
   });
 
   it('finds nothing with an empty scope', async () => {

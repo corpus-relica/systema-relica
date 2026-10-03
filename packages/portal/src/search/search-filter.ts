@@ -4,6 +4,7 @@ import {
   HybridSearchInputSchema,
   SearchFilter,
   SearchFilterSchema,
+  hybridSearchHiddenCollectionMessage,
 } from "@relica/websocket-contracts";
 
 /**
@@ -66,13 +67,15 @@ export function parseSearchFilterParam(raw: unknown): SearchFilter | undefined {
 
 /**
  * GET /generalSearch/hybrid's query parameters as search:hybrid input (#959):
- * `query`, `filter` (as for /generalSearch/text), `valuesOf` (a kind UID) and
- * `limit` (1–100), numbers arriving as strings. Anything malformed is a 400.
+ * `query`, `filter` (as for /generalSearch/text), `valuesOf` (a kind UID),
+ * `collectionUID` (#1217) and `limit` (1–100), numbers arriving as strings.
+ * Anything malformed is a 400.
  */
 export function parseHybridSearchParams(params: {
   query?: unknown;
   filter?: unknown;
   valuesOf?: unknown;
+  collectionUID?: unknown;
   limit?: unknown;
 }): HybridSearchInput {
   const asNumber = (value: unknown) =>
@@ -84,6 +87,9 @@ export function parseHybridSearchParams(params: {
     ...(params.valuesOf === undefined || params.valuesOf === ""
       ? {}
       : { valuesOf: asNumber(params.valuesOf) }),
+    ...(params.collectionUID === undefined || params.collectionUID === ""
+      ? {}
+      : { collectionUID: asNumber(params.collectionUID) }),
     ...(params.limit === undefined || params.limit === ""
       ? {}
       : { limit: asNumber(params.limit) }),
@@ -96,4 +102,20 @@ export function parseHybridSearchParams(params: {
     );
   }
   return parsed.data;
+}
+
+/**
+ * A hybrid search narrowed to a collection the caller can't see is refused,
+ * never widened to all of theirs nor answered as "nothing found" (#1217).
+ */
+export function assertSearchableCollection(
+  input: HybridSearchInput,
+  visibleCollections: number[],
+): void {
+  const { collectionUID } = input;
+  if (collectionUID != null && !visibleCollections.includes(collectionUID)) {
+    throw new BadRequestException(
+      hybridSearchHiddenCollectionMessage(collectionUID),
+    );
+  }
 }

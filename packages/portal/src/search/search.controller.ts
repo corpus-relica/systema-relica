@@ -14,6 +14,7 @@ import {
 } from "@nestjs/swagger";
 import { SearchService } from "./search.service";
 import {
+  assertSearchableCollection,
   parseHybridSearchParams,
   parseSearchFilterParam,
 } from "./search-filter";
@@ -132,6 +133,12 @@ export class SearchController {
     required: false,
   })
   @ApiQuery({
+    name: "collectionUID",
+    description:
+      "Match only names stored in this collection, one of the caller's (another is refused); definitions and parents still come from all of them (#1217)",
+    required: false,
+  })
+  @ApiQuery({
     name: "limit",
     description: "How many hits, 1-100 (20 by default)",
     required: false,
@@ -148,14 +155,22 @@ export class SearchController {
     @Query("filter") filter?: unknown,
     @Query("valuesOf") valuesOf?: string,
     @Query("limit") limit?: string,
+    @Query("collectionUID") collectionUID?: string,
   ) {
     try {
-      const input = parseHybridSearchParams({ query, filter, valuesOf, limit });
+      const input = parseHybridSearchParams({
+        query,
+        filter,
+        valuesOf,
+        collectionUID,
+        limit,
+      });
       const visibleCollections = (user?.visibleCollections || [])
         .map((uid) => Number(uid))
         .filter((uid) => Number.isFinite(uid));
       // No collections, nothing to search: never an unscoped query.
       if (!visibleCollections.length) return { hits: [] };
+      assertSearchableCollection(input, visibleCollections);
       return await this.searchService.searchHybrid(input, visibleCollections);
     } catch (error) {
       return {

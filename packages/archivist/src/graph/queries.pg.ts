@@ -165,6 +165,9 @@ const isValue = (uid: string) =>
  *   $11 temporal kinds (dates, points and periods): their individuals are
  *       never matched, nor are date UIDs (15,000,000–29,999,999)
  *   $12 how many
+ *   $13 the collections names are matched in (collectionUID, #1217), NULL =
+ *       all of $4; global names don't count then. Only matching narrows:
+ *       what a thing is (value, individual, temporal) still reads all of $4
  */
 export const hybridSearchQuery = `
   WITH matches AS (
@@ -184,6 +187,7 @@ export const hybridSearchQuery = `
     FROM facts f
     WHERE f.rel_type_uid = ANY($2::bigint[])
       AND ${inScope('f')}
+      AND ($13::bigint[] IS NULL OR f.collection_uid = ANY($13::bigint[]))
       AND (
         CASE $5
           WHEN 'exact' THEN ${FACT_NAME_TEXT} ILIKE ${literalPattern('$1')}

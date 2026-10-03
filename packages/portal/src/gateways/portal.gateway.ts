@@ -66,6 +66,7 @@ import {
   toDeleteScope,
 } from "../shared/services/collection-scope.service";
 import { ShutterRestClientService } from "../shared/services/shutter-rest-client.service";
+import { assertSearchableCollection } from "../search/search-filter";
 
 /**
  * The `origin` of every environment change made through this socket.
@@ -1299,9 +1300,12 @@ export class PortalGateway extends BaseGateway {
         }
 
         const visibleCollections = this.requireVisibleCollections(clientData);
-        const { query, filter, valuesOf, limit } = validation.data;
+        const { query, filter, valuesOf, collectionUID, limit } =
+          validation.data;
+        const input = { query, filter, valuesOf, collectionUID, limit };
+        assertSearchableCollection(input, visibleCollections);
         return await this.archivistClient.searchHybrid(
-          { query, filter, valuesOf, limit },
+          input,
           visibleCollections,
         );
       },

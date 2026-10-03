@@ -59,6 +59,7 @@ describe('SearchService.searchHybrid', () => {
       numberKinds,
       temporalKinds,
       limit,
+      matchCollections,
     ] = values;
     return {
       query,
@@ -73,6 +74,7 @@ describe('SearchService.searchHybrid', () => {
       numberKinds,
       temporalKinds,
       limit,
+      matchCollections,
     };
   };
 
@@ -89,6 +91,54 @@ describe('SearchService.searchHybrid', () => {
     expect(p.individualsOnly).toBe(false);
     expect(p.valueKinds).toBeNull();
     expect(p.limit).toBe(20);
+    expect(p.matchCollections).toBeNull();
+  });
+
+  describe('narrowed to one collection (#1217)', () => {
+    it('matches names in that collection only, and still checks what things are in all of them', async () => {
+      await service.searchHybrid(
+        { query: 'car', collectionUID: 1000006985 },
+        VISIBLE,
+      );
+
+      const p = params();
+      expect(p.matchCollections).toEqual([1000006985]);
+      expect(p.visible).toEqual(VISIBLE);
+    });
+
+    it('describes the hits from all the caller collections', async () => {
+      graph.execQuery.mockImplementation(async (sql: string) =>
+        sql === hybridSearchQuery
+          ? [
+              {
+                uid: '7',
+                name: 'car',
+                matched_name: 'car',
+                via: '1146',
+                score: 1,
+              },
+            ]
+          : [],
+      );
+
+      await service.searchHybrid(
+        { query: 'car', collectionUID: 1000006985 },
+        VISIBLE,
+      );
+
+      expect(gellish.getEntitiesMetadata).toHaveBeenCalledWith([7], VISIBLE);
+      expect(graph.execQuery).toHaveBeenCalledWith(entityDefinitionsQuery, [
+        [7],
+        VISIBLE,
+      ]);
+    });
+
+    it("refuses a collection the caller can't see, without a query", async () => {
+      await expect(
+        service.searchHybrid({ query: 'car', collectionUID: 4242 }, VISIBLE),
+      ).rejects.toThrow('collectionUID 4242 is not one of your collections');
+      expect(graph.execQuery).not.toHaveBeenCalled();
+    });
   });
 
   it('matches at the 0.5 trigram threshold, set for the query (#953)', async () => {

@@ -15,6 +15,7 @@ import {
   EntityMetadata,
   SearchFilter,
   SearchFilterSchema,
+  hybridSearchHiddenCollectionMessage,
 } from '@relica/websocket-contracts';
 import { GellishBaseService } from '../gellish-base/gellish-base.service';
 
@@ -61,6 +62,7 @@ export interface HybridSearchInput {
   query: string;
   filter?: unknown;
   valuesOf?: number;
+  collectionUID?: number;
   limit?: number;
 }
 
@@ -369,7 +371,8 @@ export class SearchService {
    * search:hybrid (#959): things whose names look like the term, one per
    * thing, best first, in the caller's collections (none: nothing, no query).
    * Values are left out unless `valuesOf` asks for one kind's; numbers are
-   * matched by exact name only, and dates, points and periods never.
+   * matched by exact name only, and dates, points and periods never. With
+   * `collectionUID`, only names stored in that collection match (#1217).
    */
   async searchHybrid(
     input: HybridSearchInput,
@@ -380,6 +383,12 @@ export class SearchService {
       input.filter != null ? parseSearchFilter(input.filter) : undefined;
     const query = (input.query ?? '').trim();
     if (!visibleCollections?.length || !query) return nothing;
+    // Narrowing never widens: a collection the caller can't see is refused,
+    // not searched and not answered as "nothing found" (#1217).
+    const { collectionUID } = input;
+    if (collectionUID != null && !visibleCollections.includes(collectionUID)) {
+      throw new Error(hybridSearchHiddenCollectionMessage(collectionUID));
+    }
 
     let cone: number[] | null = null;
     let individualsOnly = false;
@@ -433,6 +442,7 @@ export class SearchService {
         numberKinds,
         temporalKinds,
         limit,
+        collectionUID != null ? [collectionUID] : null,
       ],
       { 'pg_trgm.word_similarity_threshold': TRIGRAM_THRESHOLD },
     );

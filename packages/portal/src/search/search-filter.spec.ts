@@ -1,5 +1,6 @@
 import { BadRequestException } from "@nestjs/common";
 import {
+  assertSearchableCollection,
   parseHybridSearchParams,
   parseSearchFilterParam,
 } from "./search-filter";
@@ -108,11 +109,25 @@ describe("parseHybridSearchParams (#959)", () => {
     ).toEqual({ query: "car" });
   });
 
+  it("reads collectionUID as a number, and an empty one as absent (#1217)", () => {
+    expect(
+      parseHybridSearchParams({ query: "car", collectionUID: "1000000000" }),
+    ).toEqual({ query: "car", collectionUID: 1000000000 });
+    expect(
+      parseHybridSearchParams({ query: "car", collectionUID: "" }),
+    ).toEqual({ query: "car" });
+  });
+
   it.each([
     ["no query", {}, "query"],
     ["a limit above 100", { query: "car", limit: "500" }, "limit"],
     ["a zero limit", { query: "car", limit: "0" }, "limit"],
     ["a word for valuesOf", { query: "car", valuesOf: "colour" }, "valuesOf"],
+    [
+      "a negative collectionUID",
+      { query: "car", collectionUID: "-5" },
+      "collectionUID",
+    ],
   ])("refuses %s with a 400 naming it", (_label, params, field) => {
     expect(() => parseHybridSearchParams(params)).toThrow(BadRequestException);
     expect(() => parseHybridSearchParams(params)).toThrow(field);
@@ -122,5 +137,29 @@ describe("parseHybridSearchParams (#959)", () => {
     expect(() =>
       parseHybridSearchParams({ query: "car", filter: { type: "subtypes" } }),
     ).toThrow(BadRequestException);
+  });
+});
+
+describe("assertSearchableCollection (#1217)", () => {
+  it("lets a search with no collectionUID, or a visible one, through", () => {
+    expect(() =>
+      assertSearchableCollection({ query: "car" }, [1049]),
+    ).not.toThrow();
+    expect(() =>
+      assertSearchableCollection(
+        { query: "car", collectionUID: 1049 },
+        [500, 1049],
+      ),
+    ).not.toThrow();
+  });
+
+  it("refuses a collection the caller can't see, with a 400", () => {
+    expect(() =>
+      assertSearchableCollection({ query: "car", collectionUID: 4242 }, [1049]),
+    ).toThrow(
+      new BadRequestException(
+        "collectionUID 4242 is not one of your collections",
+      ),
+    );
   });
 });

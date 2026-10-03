@@ -1016,6 +1016,40 @@ describe("PortalGateway", () => {
       );
     });
 
+    it("narrows to a collection the session sees (#1217)", async () => {
+      const client = createClient("socket-hybrid-narrow");
+      setConnectedClient(client, { visibleCollections: [500, 1049] });
+
+      const response = await search(client, {
+        userId: 7,
+        query: "car",
+        collectionUID: 500,
+      });
+
+      expect(response.success).toBe(true);
+      expect(archivistClient.searchHybrid).toHaveBeenCalledWith(
+        { query: "car", collectionUID: 500 },
+        [500, 1049],
+      );
+    });
+
+    it("refuses a collection the session can't see, without searching (#1217)", async () => {
+      const client = createClient("socket-hybrid-hidden");
+      setConnectedClient(client, { visibleCollections: [500, 1049] });
+
+      const response = await search(client, {
+        userId: 7,
+        query: "car",
+        collectionUID: 4242,
+      });
+
+      expect(response.success).toBe(false);
+      expect(response.error).toContain(
+        "collectionUID 4242 is not one of your collections",
+      );
+      expect(archivistClient.searchHybrid).not.toHaveBeenCalled();
+    });
+
     it("refuses a limit above 100 without searching, naming the field", async () => {
       const client = createClient("socket-hybrid-bad");
       setConnectedClient(client);
