@@ -117,19 +117,24 @@ nothing, say so. Never fill the gap with a plausible number.
 
 Users speak in names. Tools take UIDs. So almost every task starts the same way:
 
-1. `search_text` with the user's term.
-2. Read the results and pick the match. If several plausibly fit, ask rather
-   than guessing — the wrong entity produces a fluent, wrong answer.
+1. `search_text` with the user's term. Typos and synonyms are fine.
+2. Read the hits and pick the match. Each hit is one thing and says whether it
+   is a kind or an individual, its category, definition and parents; use them
+   to tell same-named things apart. If several still fit, ask rather than
+   guessing — the wrong entity produces a fluent, wrong answer.
 3. Carry that UID forward.
 
-If a search returns many results, do not widen it; narrow it with a more
-specific term or a collection.
+If a search returns many hits, do not widen it; narrow it with a more specific
+term or a kind (`kindUID`). Values — colours, units, currencies — are found
+only with `valuesOf`: units are values of scale, so "ohm" needs `valuesOf`
+1733.
 
 ## Check what kind of thing you have before choosing a tool
 
-`get_entity_category` first, then choose. Category determines what questions
-even make sense, and picking a tool before knowing it is how you end up asking
-for the subtypes of an individual.
+A search hit already says this. For any other UID, `get_entity_category`
+first, then choose. Category determines what questions even make sense, and
+picking a tool before knowing it is how you end up asking for the subtypes of
+an individual.
 
 `get_model` auto-detects kind vs individual and is the right default for
 reading about an entity. Reach past it only when you need something it does not

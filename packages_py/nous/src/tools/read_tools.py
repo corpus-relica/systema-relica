@@ -21,6 +21,7 @@ reference for endpoint mapping; its 2KB description cap is a Claude Code client
 constraint that does not apply here.
 """
 
+import json
 from typing import Any, Dict, List, Optional
 
 from .registry import ToolContext, ToolRegistry, UID_PARAM, tool
@@ -30,44 +31,80 @@ from .registry import ToolContext, ToolRegistry, UID_PARAM, tool
 # --------------------------------------------------------------------------
 
 
+# A search's hit count unless the agent asks, and the most it may ask for
+# (#1208): Portal allows 100, but each hit costs context on every later turn.
+SEARCH_DEFAULT_LIMIT = 10
+SEARCH_MAX_LIMIT = 25
+
+
 @tool(
     name="search_text",
     description=(
-        "Search the knowledge graph for entities whose names match a text term. "
+        "Search the knowledge graph for things whose names match a text term. "
         "This is the usual entry point: names are how a user refers to things, "
         "UIDs are how the graph does, and almost every task starts by turning "
-        "one into the other. Returns matching facts with their UIDs, which the "
-        "traversal tools then take."
+        "one into the other. Typos are tolerated, and any of a thing's names "
+        "counts (synonyms, abbreviations, codes, symbols). Returns `hits`, one "
+        "per thing, best first: its uid and own name, the name that matched "
+        "(matchedName) and the relation type of the fact carrying that name "
+        "(matchedVia: 1981 synonym, 5523 symbol …), whether it is a kind or an "
+        "individual (nature), its category, its definition, and its parents: "
+        "a kind's supertypes (via 1146), an individual's kind (via 1225), a "
+        "value's kind (via 1726). Values (colours, units, currencies …) are "
+        "left out unless valuesOf names the kind they are values of. Numbers "
+        "match only by their exact name, and dates and periods never match."
     ),
     properties={
         "searchTerm": {
             "type": "string",
-            "description": "Text to match against entity names.",
+            "description": "Text to match against the names of things.",
         },
-        "collectionUID": {
+        "limit": {
             "type": "integer",
-            "description": "Restrict to a single collection. Omit to search everything in scope.",
+            "description": (
+                f"How many hits, at most {SEARCH_MAX_LIMIT} "
+                f"({SEARCH_DEFAULT_LIMIT} if omitted)."
+            ),
         },
-        "page": {"type": "integer", "description": "1-based page number."},
-        "pageSize": {"type": "integer", "description": "Results per page."},
+        "kindUID": {
+            "type": "integer",
+            "description": (
+                "Only this kind and its subtypes (kinds, not individuals). "
+                "E.g. 730044 for kinds of physical object."
+            ),
+        },
+        "valuesOf": {
+            "type": "integer",
+            "description": (
+                "Search the values of this kind and its subtypes instead of "
+                "leaving values out. E.g. 1733 (scale) for units of measure."
+            ),
+        },
     },
     required=["searchTerm"],
 )
 async def search_text(
     ctx: ToolContext,
     searchTerm: str,
-    collectionUID: int = None,
-    page: int = None,
-    pageSize: int = None,
+    limit: int = None,
+    kindUID: int = None,
+    valuesOf: int = None,
 ) -> Any:
+    limit = SEARCH_DEFAULT_LIMIT if limit is None else limit
     return await ctx.rest.get(
-        "/generalSearch/text",
+        "/generalSearch/hybrid",
         ctx.jwt,
         params={
-            "searchTerm": searchTerm,
-            "collectionUID": collectionUID,
-            "page": page,
-            "pageSize": pageSize,
+            "query": searchTerm,
+            "limit": max(1, min(int(limit), SEARCH_MAX_LIMIT)),
+            # httpx can't encode a nested object as a query parameter; Portal
+            # takes the filter as JSON too.
+            "filter": (
+                json.dumps({"type": "constraint", "uid": kindUID})
+                if kindUID is not None
+                else None
+            ),
+            "valuesOf": valuesOf,
         },
     )
 

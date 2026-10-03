@@ -112,7 +112,16 @@ describe('search:hybrid — E2E (#959)', () => {
         collection_uid: visible,
       },
     ]);
-    await kind('pump', 'quorvanite pump', uid.stone);
+    // Named on its defining fact, as real writes are: hits read parents' names
+    // from there (#1208).
+    uid.pump = (
+      await mintKind(factService, {
+        name: 'quorvanite pump',
+        parentUid: uid.stone,
+        parentName: 'quorvanite',
+        collectionUid: visible,
+      })
+    ).uid;
     await kind('value', 'zentrish', uid.stone, visible, 1726);
     await kind('secret', 'quorvanite secret', PHYSICAL_OBJECT_UID, hidden);
     await kind('numbers', 'plinkle count', NUMBER_UID);
@@ -208,6 +217,26 @@ describe('search:hybrid — E2E (#959)', () => {
     const [value] = (await find({ query: 'zentrish', valuesOf: uid.stone }))
       .hits;
     expect(value).toMatchObject({ uid: uid.value, nature: 'qualification' });
+  });
+
+  it("names each thing's parents, each once (#1208)", async () => {
+    const parentsOf = async (query: string, valuesOf?: number) => {
+      const { hits } = await find({ query, valuesOf });
+      return Object.fromEntries(hits.map((hit) => [hit.uid, hit.parents]));
+    };
+    const parent = (parentUid: number, via: number) =>
+      expect.objectContaining({ uid: parentUid, via });
+
+    const found = await parentsOf('quorvan');
+    // Two 1146 facts to physical object: listed once.
+    expect(found[uid.stone]).toEqual([parent(PHYSICAL_OBJECT_UID, 1146)]);
+    expect(found[uid.pump]).toEqual([
+      { uid: uid.stone, name: 'quorvanite', via: 1146 },
+    ]);
+    expect(found[uid.dabbo]).toEqual([parent(uid.stone, 1225)]);
+    expect((await parentsOf('zentrish', uid.stone))[uid.value]).toEqual([
+      parent(uid.stone, 1726),
+    ]);
   });
 
   it('leaves values out, even through their synonyms', async () => {

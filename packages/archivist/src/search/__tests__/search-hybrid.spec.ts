@@ -187,14 +187,24 @@ describe('SearchService.searchHybrid', () => {
       graph.execQuery.mockImplementation(async (sql: string) =>
         sql === hybridSearchQuery
           ? [ROW, { ...ROW, uid: '12345', name: 'ghost' }]
-          : [{ uid: '790262', definition: 'is a(n) aspect that …' }],
+          : [
+              {
+                uid: '790262',
+                definition: 'is a(n) aspect that …',
+                parents: [
+                  { uid: 790229, name: 'aspect', via: 1146 },
+                  { uid: 790229, name: 'aspect', via: 1146 },
+                  { uid: 790229, name: 'aspect', via: 1726 },
+                ],
+              },
+            ],
       );
       gellish.getEntitiesMetadata.mockResolvedValue({
         entities: [{ uid: 790262, nature: 'kind', category: 'aspect' }],
       });
     });
 
-    it('says what the thing is and carries its definition', async () => {
+    it('says what the thing is and carries its definition and parents', async () => {
       const { hits } = await service.searchHybrid(
         { query: 'locality' },
         VISIBLE,
@@ -208,12 +218,17 @@ describe('SearchService.searchHybrid', () => {
         nature: 'kind',
         category: 'aspect',
         definition: 'is a(n) aspect that …',
+        // A parent reached twice by the same relation is listed once (#1208).
+        parents: [
+          { uid: 790229, name: 'aspect', via: 1146 },
+          { uid: 790229, name: 'aspect', via: 1726 },
+        ],
         score: 1,
         sources: { trgm: 1 },
       });
     });
 
-    it('marks a thing it can tell nothing about "anything", with no definition', async () => {
+    it('marks a thing it can tell nothing about "anything", with no definition or parents', async () => {
       const { hits } = await service.searchHybrid(
         { query: 'locality' },
         VISIBLE,
@@ -224,6 +239,7 @@ describe('SearchService.searchHybrid', () => {
         nature: 'anything',
         category: 'anything',
         definition: '',
+        parents: [],
       });
     });
 

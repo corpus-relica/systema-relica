@@ -162,6 +162,36 @@ class TestShorten:
         # 40 lh entities plus the shared rh one.
         assert f"and {41 - MAX_NAMED_ENTITIES} more" in line
 
+    def test_search_hits_are_named_with_their_uids(self):
+        # search_text answers hits, not fact rows (#1208).
+        hits = [
+            {"uid": 5295, "name": "table", "nature": "kind"},
+            {"uid": 1000000146, "name": "table-001", "nature": "individual"},
+            {"uid": 610122, "name": "table"},
+        ]
+
+        line = shorten("search_text", json.dumps({"hits": hits}))
+
+        # The nature survives, so "are those kinds?" needs no lookup per hit.
+        assert (
+            "3 hits: table (5295, kind), table-001 (1000000146, individual), "
+            "table (610122)"
+        ) in line
+        assert "search_text again" in line
+
+    def test_a_long_hit_list_is_capped(self):
+        hits = [{"uid": uid, "name": f"thing {uid}"} for uid in range(25)]
+
+        line = shorten("search_text", json.dumps({"hits": hits}))
+
+        assert "25 hits" in line
+        assert f"and {25 - MAX_NAMED_ENTITIES} more" in line
+
+    def test_no_hits_says_how_big_it_was(self):
+        line = shorten("search_text", json.dumps({"hits": []}))
+
+        assert "characters" in line
+
     def test_something_without_fact_rows_says_how_big_it_was(self):
         line = shorten("get_model", "x" * 5000)
 

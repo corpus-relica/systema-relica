@@ -173,16 +173,21 @@ class GroundingResolver:
             "search_text", ctx, {"searchTerm": METHOD_DEF_KIND_NAME}
         )
 
-        for fact in _facts_of(result):
-            # Matched exactly rather than by name alone: search is fuzzy, and a
-            # near-miss here would point the whole method vocabulary at the
-            # wrong kind.
+        for hit in _hits_of(result):
+            # Matched exactly rather than by name alone: search is fuzzy
+            # (typos too, #1208), and a near-miss here would point the whole
+            # method vocabulary at the wrong kind.
             if (
-                fact.get("rel_type_uid") == SPECIALIZATION
-                and fact.get("rh_object_uid") == METHOD_KIND_UID
-                and fact.get("lh_object_name") == METHOD_DEF_KIND_NAME
+                hit.get("name") == METHOD_DEF_KIND_NAME
+                and hit.get("nature") == "kind"
+                and any(
+                    parent.get("uid") == METHOD_KIND_UID
+                    and parent.get("via") == SPECIALIZATION
+                    for parent in hit.get("parents") or []
+                    if isinstance(parent, dict)
+                )
             ):
-                return fact.get("lh_object_uid")
+                return hit.get("uid")
 
         return None
 
@@ -201,11 +206,19 @@ class GroundingResolver:
         return None
 
 
+def _hits_of(result: Any) -> List[Dict[str, Any]]:
+    """The hits of a `search_text` answer (`search:hybrid`'s `{hits: [...]}`)."""
+    hits = result.get("hits") if isinstance(result, dict) else None
+    if not isinstance(hits, list):
+        return []
+    return [hit for hit in hits if isinstance(hit, dict)]
+
+
 def _facts_of(result: Any) -> List[Dict[str, Any]]:
     """Dig the fact rows out of a Portal read.
 
-    Portal is not uniform about this: `search_text` answers
-    `{facts: [...]}` while `search_by_uid` answers `{entity: {facts: [...]}}`.
+    Portal is not uniform about this: `search_by_uid` answers
+    `{entity: {facts: [...]}}`, other reads `{facts: [...]}`.
     Tolerating both here keeps the shape-guessing in one place instead of
     scattered through every caller.
     """

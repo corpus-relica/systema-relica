@@ -108,6 +108,18 @@ class TestOperationalDoctrine:
         assert says(OPERATIONAL_DOCTRINE, "level by level")
 
 
+    def test_search_hits_are_read_for_what_the_thing_is(self):
+        # #1208: a hit already says kind or individual, category, definition
+        # and parents, so a searched thing needs no get_entity_category call.
+        assert says(OPERATIONAL_DOCTRINE, "kind or an individual")
+        assert says(OPERATIONAL_DOCTRINE, "to tell same-named things apart")
+        assert says(OPERATIONAL_DOCTRINE, "A search hit already says this")
+
+    def test_values_are_found_only_on_request(self):
+        # search:hybrid leaves values out unless valuesOf names their kind.
+        assert says(OPERATIONAL_DOCTRINE, "only with `valuesOf`")
+        assert says(OPERATIONAL_DOCTRINE, "`valuesOf` 1733")
+
 class TestPlatformDelta:
     def test_gel_exact_match_modifier_is_taught_with_its_reason(self):
         # The single most surprising GEL behaviour: a relation UID matches its

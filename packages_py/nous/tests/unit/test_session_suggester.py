@@ -645,15 +645,20 @@ def graph_registry():
     """search_text and get_specialization_hierarchy, answering about bicycles."""
 
     async def search_text(ctx, searchTerm):
+        # search:hybrid's answer (#1208).
         return {
-            "facts": [
+            "hits": [
                 {
-                    "fact_uid": 2000001,
-                    "lh_object_uid": BICYCLE,
-                    "lh_object_name": "bicycle",
-                    "rel_type_uid": 1146,
-                    "rh_object_uid": VEHICLE,
-                    "rh_object_name": "vehicle",
+                    "uid": BICYCLE,
+                    "name": "bicycle",
+                    "matchedName": "bicycle",
+                    "matchedVia": 1146,
+                    "nature": "kind",
+                    "category": "physical-object",
+                    "definition": "",
+                    "parents": [{"uid": VEHICLE, "name": "vehicle", "via": 1146}],
+                    "score": 1,
+                    "sources": {"trgm": 1},
                 }
             ]
         }

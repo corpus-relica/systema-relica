@@ -139,7 +139,7 @@ export class SearchController {
   @ApiResponse({
     status: 200,
     description:
-      "{ hits: [{ uid, name, matchedName, matchedVia, nature, category, definition, score, sources }] }, best first",
+      "{ hits: [{ uid, name, matchedName, matchedVia, nature, category, definition, parents, score, sources }] }, best first",
   })
   @UseInterceptors(CollectionScopeInterceptor)
   async searchHybrid(

@@ -39,6 +39,10 @@ class TestSummaries:
     def test_a_result_reads_as_a_count(self):
         assert summarize(result({"facts": [{}] * 47, "totalCount": 47})) == "47 results"
 
+    def test_search_hits_are_counted(self):
+        # search_text answers search:hybrid's hits (#1208).
+        assert summarize(result({"hits": [{"uid": 1}] * 10})) == "10 results"
+
     def test_one_result_is_singular(self):
         assert summarize(result({"facts": [{}], "totalCount": 1})) == "1 result"
 

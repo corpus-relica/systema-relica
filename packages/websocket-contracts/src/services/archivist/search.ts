@@ -178,12 +178,24 @@ export const HybridSearchMessageSchema = HybridSearchInputSchema.extend({
 
 export type HybridSearchMessage = z.infer<typeof HybridSearchMessageSchema>;
 
+/** A parent of a found thing: the other side of one of its defining facts. */
+export const HybridSearchParentSchema = z.object({
+  uid: z.number(),
+  name: z.string(),
+  via: z.number(),
+});
+
+export type HybridSearchParent = z.infer<typeof HybridSearchParentSchema>;
+
 /**
  * One thing found. `name` is the thing's own name; `matchedName` is the name
  * that matched and `matchedVia` the relation type of the fact that carries it
  * (1146/1225/1726: its own name; 1981: a synonym; 5523: a symbol …).
  * `definition` is its defining fact's `partial_definition` (the description
  * model views show), "" when it has none.
+ * `parents` is the other side of each of its defining facts, lowest fact UID
+ * first: a kind's supertypes (`via` 1146), an individual's kind (1225), a
+ * value's kind (1726); empty when none is in the caller's collections (#1208).
  * `score` orders the hits; `sources` holds each retriever's own score.
  */
 export const HybridSearchHitSchema = z.object({
@@ -194,6 +206,7 @@ export const HybridSearchHitSchema = z.object({
   nature: EntityNatureSchema,
   category: EntityCategorySchema,
   definition: z.string(),
+  parents: z.array(HybridSearchParentSchema),
   score: z.number(),
   sources: z.object({
     trgm: z.number().optional(),

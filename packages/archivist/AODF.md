@@ -105,6 +105,7 @@
     - **Values** (a 1726 fact and no 1146 fact, decided per thing, in scope) are left out unless `valuesOf` asks for one kind's. Units and currencies are values too.
     - **Numbers** (the number, numeric array and representation-of-time cones) match by exact name only. Dates, points and periods never match.
     - **Each hit** carries nature and category (`getEntitiesMetadata`) and the defining fact's `partial_definition` (3,299 library `full_definition`s are "0").
+    - **Parents (#1208):** each hit also carries `parents`, the other side of each of its defining facts in the caller's collections, as `{uid, name, via}`: a kind's supertypes (1146), an individual's kind (1225), a value's kind (1726), lowest fact UID first, each once. The same query (`entityDefinitionsQuery`) reads the definition and the parents; the names are the facts' stored `rh_object_name`.
     - **Scope:** an empty scope queries nothing.
     - **Routes:** `ArchivistGateway` `search:hybrid` → `SearchHandlers.handleHybridSearch`; Portal `GET /generalSearch/hybrid` and WS `user:hybridSearch`.
 - **Search eval set** (#960, `search-eval/`, README there): a frozen list of test searches, each paired with the entity it should find, scored against a search endpoint as benson (the test account) through Portal. It is on demand only, never in CI, against the running dev services.

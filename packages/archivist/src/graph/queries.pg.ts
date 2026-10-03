@@ -222,24 +222,34 @@ export const hybridSearchQuery = `
 `;
 
 /**
- * Each thing's definition for search:hybrid (#959): the `partial_definition`
- * of its own defining fact (1146 kind, 1225 individual, 1726 value) in the
- * caller's collections, the text model views show as its description. The
- * full one isn't used: 3,299 library facts hold "0" there. A filled one is
- * preferred, then a 1146 over a 1225 over a 1726, then the lowest fact UID.
+ * Each thing's definition and parents for search:hybrid (#959, #1208), from
+ * its own defining facts (1146 kind, 1225 individual, 1726 value) in the
+ * caller's collections, one row per thing.
+ * - `definition`: a defining fact's `partial_definition`, the text model views
+ *   show as its description. The full one isn't used: 3,299 library facts hold
+ *   "0" there. A filled one is preferred, then a 1146 over a 1225 over a 1726,
+ *   then the lowest fact UID.
+ * - `parents`: the other side of every defining fact (a kind's supertypes, an
+ *   individual's kind, a value's kind) as `{uid, name, via}`, lowest fact UID
+ *   first.
  * Positional: $1 things, $2 the caller's collections.
  */
 export const entityDefinitionsQuery = `
-  SELECT DISTINCT ON (f.lh_object_uid)
-    f.lh_object_uid AS uid, COALESCE(f.partial_definition, '') AS definition
+  SELECT f.lh_object_uid AS uid,
+    (array_agg(COALESCE(f.partial_definition, '') ORDER BY
+      (COALESCE(f.partial_definition, '') = ''),
+      CASE f.rel_type_uid WHEN 1146 THEN 0 WHEN 1225 THEN 1 ELSE 2 END,
+      f.fact_uid))[1] AS definition,
+    json_agg(json_build_object(
+      'uid', f.rh_object_uid,
+      'name', COALESCE(f.rh_object_name, ''),
+      'via', f.rel_type_uid
+    ) ORDER BY f.fact_uid) AS parents
   FROM facts f
   WHERE f.lh_object_uid = ANY($1::bigint[])
     AND f.rel_type_uid IN (1146, 1225, 1726)
     AND (f.collection_uid = ANY($2::bigint[]) OR f.collection_uid IS NULL)
-  ORDER BY f.lh_object_uid,
-    (COALESCE(f.partial_definition, '') = ''),
-    CASE f.rel_type_uid WHEN 1146 THEN 0 WHEN 1225 THEN 1 ELSE 2 END,
-    f.fact_uid
+  GROUP BY f.lh_object_uid
 `;
 
 // Individuals classified (1225) under any of the kinds $1 (NULL = any kind),

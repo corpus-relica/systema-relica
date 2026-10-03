@@ -19,6 +19,7 @@ describe('search:hybrid contract', () => {
     nature: 'kind',
     category: 'aspect',
     definition: 'is a(n) …',
+    parents: [{ uid: 790229, name: 'aspect', via: 1146 }],
     score: 0.83,
     sources: { trgm: 0.83 },
   };
@@ -33,15 +34,24 @@ describe('search:hybrid contract', () => {
     expect(HybridSearchHitSchema.safeParse(hit).success).toBe(true);
   });
 
-  it('accepts a hit with no definition and no score from a retriever', () => {
+  it('accepts a hit with no definition, no parents and no score from a retriever', () => {
     expect(
-      HybridSearchHitSchema.safeParse({ ...hit, definition: '', sources: {} })
-        .success,
+      HybridSearchHitSchema.safeParse({
+        ...hit,
+        definition: '',
+        parents: [],
+        sources: {},
+      }).success,
     ).toBe(true);
   });
 
   it.each([
     ['no definition field', { definition: undefined }],
+    ['no parents field', { parents: undefined }],
+    [
+      'a parent with no relation',
+      { parents: [{ uid: 790229, name: 'aspect' }] },
+    ],
     ['an unknown nature', { nature: 'value' }],
     ['an unknown category', { category: 'thing' }],
     ['a relation name in matchedVia', { matchedVia: 'is a synonym of' }],

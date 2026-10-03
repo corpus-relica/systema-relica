@@ -173,6 +173,31 @@ def _entities(rows: Sequence[Dict[str, Any]]) -> List[Tuple[Any, Any]]:
     return entities
 
 
+def _hits(value: Any) -> List[Dict[str, Any]]:
+    """The hits of a search answer (`{hits: [...]}`, #1208)."""
+    hits = value.get("hits") if isinstance(value, dict) else None
+    if not isinstance(hits, list):
+        return []
+    return [hit for hit in hits if isinstance(hit, dict) and "uid" in hit]
+
+
+def _hit_label(hit: Dict[str, Any]) -> str:
+    """A hit's UID, with its nature ("kind", "individual" …) when it has one:
+    without it, a later "are those kinds?" costs one lookup per hit."""
+    nature = hit.get("nature")
+    return f"{hit['uid']}, {nature}" if nature else str(hit["uid"])
+
+
+def _named(entities: Sequence[Tuple[Any, Any]]) -> str:
+    named = ", ".join(
+        f"{name} ({uid})" for uid, name in entities[:MAX_NAMED_ENTITIES]
+    )
+    more = len(entities) - MAX_NAMED_ENTITIES
+    if more > 0:
+        named += f" and {more} more"
+    return named
+
+
 def shorten(tool: Optional[str], content: str) -> str:
     """The one-line stand-in for a result read in an earlier turn.
 
@@ -186,15 +211,18 @@ def shorten(tool: Optional[str], content: str) -> str:
     except (TypeError, ValueError):
         parsed = None
 
+    hits = _hits(parsed)
+    if hits:
+        named = _named([(_hit_label(hit), hit.get("name")) for hit in hits])
+        noun = "hit" if len(hits) == 1 else "hits"
+        return (
+            f"[Shortened: read in an earlier turn. {len(hits)} {noun}: "
+            f"{named}. Call {tool_name} again if you need the full result.]"
+        )
+
     rows = _fact_rows(parsed) if parsed is not None else []
     if rows:
-        entities = _entities(rows)
-        named = ", ".join(
-            f"{name} ({uid})" for uid, name in entities[:MAX_NAMED_ENTITIES]
-        )
-        more = len(entities) - MAX_NAMED_ENTITIES
-        if more > 0:
-            named += f" and {more} more"
+        named = _named(_entities(rows))
         noun = "fact" if len(rows) == 1 else "facts"
         about = f", about {named}" if named else ""
         return (

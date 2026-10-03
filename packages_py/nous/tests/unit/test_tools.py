@@ -9,6 +9,8 @@ Two things worth pinning beyond "each tool calls its endpoint":
     another user's question.
 """
 
+import json
+
 import pytest
 from unittest.mock import AsyncMock, MagicMock
 
@@ -145,14 +147,38 @@ class TestCredentialHandling:
 
 @pytest.mark.asyncio
 class TestEndpointMapping:
-    async def test_search_text_passes_options(self, registry, rest, ctx):
+    async def test_search_text_searches_with_hybrid(self, registry, rest, ctx):
         await registry.invoke(
-            "search_text", ctx, {"searchTerm": "car", "collectionUID": 500001}
+            "search_text",
+            ctx,
+            {"searchTerm": "car", "kindUID": 730044, "valuesOf": 1733, "limit": 5},
         )
         path, _jwt = rest.get.call_args.args
-        assert path == "/generalSearch/text"
-        assert rest.get.call_args.kwargs["params"]["searchTerm"] == "car"
-        assert rest.get.call_args.kwargs["params"]["collectionUID"] == 500001
+        assert path == "/generalSearch/hybrid"
+        params = rest.get.call_args.kwargs["params"]
+        assert params["query"] == "car"
+        assert params["limit"] == 5
+        assert params["valuesOf"] == 1733
+        # A JSON string: httpx can't send a nested object as a query parameter.
+        assert json.loads(params["filter"]) == {"type": "constraint", "uid": 730044}
+
+    async def test_search_text_defaults_to_ten_hits_and_no_filter(
+        self, registry, rest, ctx
+    ):
+        await registry.invoke("search_text", ctx, {"searchTerm": "car"})
+        params = rest.get.call_args.kwargs["params"]
+        assert params["limit"] == 10
+        assert params["filter"] is None
+        assert params["valuesOf"] is None
+
+    @pytest.mark.parametrize("asked, sent", [(100, 25), (25, 25), (0, 1), (-3, 1)])
+    async def test_search_text_caps_the_hit_count(
+        self, registry, rest, ctx, asked, sent
+    ):
+        await registry.invoke(
+            "search_text", ctx, {"searchTerm": "car", "limit": asked}
+        )
+        assert rest.get.call_args.kwargs["params"]["limit"] == sent
 
     async def test_uid_bearing_paths_interpolate(self, registry, rest, ctx):
         for name, path in [

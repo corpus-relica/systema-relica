@@ -30,10 +30,19 @@ MAX_SUMMARY = 200
 MAX_ARG_VALUE = 120
 
 # Result keys that carry the interesting count, in the order worth checking.
-# Portal is not uniform: search answers `facts`, the cone answers `cone`, the
-# model routes answer `models`/`entities`. Anything not listed still gets a
-# length if it is a list.
-_COUNT_KEYS = ("facts", "cone", "results", "models", "entities", "methods", "items")
+# Portal is not uniform: search answers `hits` (#1208), most reads `facts`, the
+# cone answers `cone`, the model routes answer `models`/`entities`. Anything
+# not listed still gets a length if it is a list.
+_COUNT_KEYS = (
+    "hits",
+    "facts",
+    "cone",
+    "results",
+    "models",
+    "entities",
+    "methods",
+    "items",
+)
 
 
 # `[name](entity:UID)` — how the agent writes entities (prompt.py, Answering).

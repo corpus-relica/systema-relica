@@ -173,6 +173,10 @@ class TestEveryToolReturnsRealData:
             "search_text", ctx, {"searchTerm": ANCHOR_NAME}
         )
         assert_real_data(result, "search_text")
+        # {hits: []} is a non-empty dict: check the hits themselves (#1208).
+        assert ANCHOR_UID in [hit["uid"] for hit in result["hits"]], (
+            "search_text: the anchor wasn't among the hits"
+        )
 
     async def test_search_by_uid(self, registry, ctx):
         result = await registry.invoke("search_by_uid", ctx, {"uid": ANCHOR_UID})

@@ -18,6 +18,7 @@ from src.agent.grounding import (
     GraphGrounding,
     GroundingResolver,
     _facts_of,
+    _hits_of,
 )
 
 # Marked per async class rather than module-wide: `pytest.ini` is inert (it
@@ -25,22 +26,30 @@ from src.agent.grounding import (
 # a blanket mark lands on the sync tests too, which pytest warns about.
 
 
-# The shapes below are copied from a live probe against the dev platform, not
-# invented — `search_text` answers {facts: [...]} and `search_by_uid` answers
-# {entity: {facts: [...]}}, and that asymmetry is the thing being handled.
-METHOD_DEF_HIT = {
-    "facts": [
-        {
-            "fact_uid": 2000000383,
-            "lh_object_uid": 1000000176,
-            "lh_object_name": METHOD_DEF_KIND_NAME,
-            "rel_type_uid": 1146,
-            "rh_object_uid": METHOD_KIND_UID,
-            "rh_object_name": "method",
-        }
-    ],
-    "totalCount": 1,
-}
+# The shapes below are copied from the dev platform, not invented: `search_text`
+# answers search:hybrid's {hits: [...]} (#1208), and `search_by_uid` answers
+# {entity: {facts: [...]}}.
+def method_def_hit(**changes):
+    hit = {
+        "uid": 1000000176,
+        "name": METHOD_DEF_KIND_NAME,
+        "matchedName": METHOD_DEF_KIND_NAME,
+        "matchedVia": 1146,
+        "nature": "kind",
+        "category": "information",
+        "definition": (
+            "A method definition specific to the Relica platform DSL and "
+            "interpreter"
+        ),
+        "parents": [{"uid": METHOD_KIND_UID, "name": "method", "via": 1146}],
+        "score": 1,
+        "sources": {"trgm": 1},
+    }
+    hit.update(changes)
+    return hit
+
+
+METHOD_DEF_HIT = {"hits": [method_def_hit()]}
 
 
 def entity_named(uid, name):
@@ -96,13 +105,11 @@ class TestMethodDefinitionKind:
         # only the name would aim the agent's method vocabulary at whatever
         # came back first.
         wrong_parent = {
-            "facts": [
-                {
-                    "lh_object_uid": 999,
-                    "lh_object_name": METHOD_DEF_KIND_NAME,
-                    "rel_type_uid": 1146,
-                    "rh_object_uid": 123456,  # not 911621 "method"
-                }
+            "hits": [
+                method_def_hit(
+                    uid=999,
+                    parents=[{"uid": 123456, "name": "other", "via": 1146}],
+                )
             ]
         }
         grounding = await GroundingResolver().get(
@@ -110,19 +117,52 @@ class TestMethodDefinitionKind:
         )
         assert grounding.method_definition_kind_uid is None
 
-    async def test_a_classification_fact_is_not_a_specialization(self):
+    async def test_a_near_miss_name_is_refused(self):
+        # search:hybrid tolerates typos (#1208), so a similar name can rank
+        # first; only the exact name counts.
+        near_miss = {
+            "hits": [
+                method_def_hit(uid=999, name="Relica method definitions"),
+                method_def_hit(),
+            ]
+        }
+        grounding = await GroundingResolver().get(
+            registry_for(search_text=near_miss), MagicMock()
+        )
+        assert grounding.method_definition_kind_uid == 1000000176
+
+    async def test_an_individual_is_not_the_kind(self):
         classified = {
+            "hits": [
+                method_def_hit(
+                    uid=999,
+                    nature="individual",
+                    # classification, not specialization
+                    parents=[
+                        {"uid": METHOD_KIND_UID, "name": "method", "via": 1225}
+                    ],
+                )
+            ]
+        }
+        grounding = await GroundingResolver().get(
+            registry_for(search_text=classified), MagicMock()
+        )
+        assert grounding.method_definition_kind_uid is None
+
+    async def test_fact_rows_are_not_hits(self):
+        # The old search:general answer: nothing in it is a hit any more.
+        fact_rows = {
             "facts": [
                 {
-                    "lh_object_uid": 999,
+                    "lh_object_uid": 1000000176,
                     "lh_object_name": METHOD_DEF_KIND_NAME,
-                    "rel_type_uid": 1225,  # classification, not specialization
+                    "rel_type_uid": 1146,
                     "rh_object_uid": METHOD_KIND_UID,
                 }
             ]
         }
         grounding = await GroundingResolver().get(
-            registry_for(search_text=classified), MagicMock()
+            registry_for(search_text=fact_rows), MagicMock()
         )
         assert grounding.method_definition_kind_uid is None
 
@@ -221,8 +261,17 @@ class TestRender:
         assert "corpus currently loaded" in rendered
 
 
-class TestFactExtraction:
+class TestHitExtraction:
     def test_search_text_shape(self):
+        assert _hits_of({"hits": [{"a": 1}, "x"]}) == [{"a": 1}]
+
+    def test_nothing_usable(self):
+        for value in (None, {}, {"hits": None}, {"facts": [{"a": 1}]}, [{"a": 1}]):
+            assert _hits_of(value) == []
+
+
+class TestFactExtraction:
+    def test_facts_shape(self):
         assert _facts_of({"facts": [{"a": 1}]}) == [{"a": 1}]
 
     def test_search_by_uid_shape(self):

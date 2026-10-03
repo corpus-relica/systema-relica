@@ -74,11 +74,41 @@ export interface HybridMatch {
   sources: { trgm?: number; vector?: number };
 }
 
+/** The other side of one of a thing's defining facts (HybridSearchParent). */
+export interface HybridParent {
+  uid: number;
+  name: string;
+  via: number;
+}
+
 /** A hit as the contract has it (HybridSearchHit): what the thing is, too. */
 export interface HybridHit extends HybridMatch {
   nature: EntityMetadata['nature'];
   category: EntityMetadata['category'];
   definition: string;
+  parents: HybridParent[];
+}
+
+/**
+ * A thing's parents from its defining facts, each once: a parent reached by
+ * two facts of the same relation (a duplicate) is listed once (#1208).
+ */
+function parentsFrom(rows: unknown): HybridParent[] {
+  if (!Array.isArray(rows)) return [];
+  const seen = new Set<string>();
+  const parents: HybridParent[] = [];
+  for (const row of rows) {
+    const parent = {
+      uid: Number(row?.uid),
+      name: row?.name ?? '',
+      via: Number(row?.via),
+    };
+    const key = `${parent.uid}:${parent.via}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    parents.push(parent);
+  }
+  return parents;
 }
 
 /** A search filter from the wire, or an error naming what's wrong. */
@@ -418,8 +448,9 @@ export class SearchService {
   }
 
   /**
-   * What each found thing is (kind or individual, its category) and its
-   * definition, in the caller's collections; two batched queries (#959).
+   * What each found thing is (kind or individual, its category), its
+   * definition and its parents, in the caller's collections; two batched
+   * queries (#959, #1208).
    */
   private async describe(
     matches: HybridMatch[],
@@ -438,11 +469,15 @@ export class SearchService {
     const definitionOf = new Map<number, string>(
       definitions.map((row) => [Number(row.uid), row.definition ?? '']),
     );
+    const parentsOf = new Map<number, HybridParent[]>(
+      definitions.map((row) => [Number(row.uid), parentsFrom(row.parents)]),
+    );
     return matches.map((match) => ({
       ...match,
       nature: metadata.get(match.uid)?.nature ?? 'anything',
       category: metadata.get(match.uid)?.category ?? 'anything',
       definition: definitionOf.get(match.uid) ?? '',
+      parents: parentsOf.get(match.uid) ?? [],
     }));
   }
 
