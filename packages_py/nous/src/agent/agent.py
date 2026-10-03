@@ -30,6 +30,7 @@ everything before it:
 """
 
 import logging
+import uuid
 from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable, Dict, List, Optional, Union
 
@@ -40,6 +41,7 @@ from langgraph.prebuilt import create_react_agent
 from ..tools import ToolContext, ToolRegistry
 from .model import build_model, cache_control as configured_cache_control
 from .results import environment_block, make_shrink_hook
+from .search_tracker import SearchTracker
 from .tool_bridge import bind_tools
 
 logger = logging.getLogger(__name__)
@@ -161,8 +163,12 @@ class NOUSAgent:
         checkpointer: Any = None,
         recursion_limit: int = DEFAULT_RECURSION_LIMIT,
         cache_control: Any = _FROM_CONFIG,
+        search_log: Any = None,
     ):
         self.registry = registry
+        # Where the turn's searches go for search eval sets (#1204), if
+        # anywhere: a `services.search_log.SearchLog`.
+        self.search_log = search_log
         self.model = model if model is not None else build_model()
         self.checkpointer = checkpointer if checkpointer is not None else MemorySaver()
         self.recursion_limit = recursion_limit
@@ -239,6 +245,7 @@ class NOUSAgent:
 
         turn = AgentTurn(answer="")
         answer: Optional[str] = None
+        searches = self._search_tracker()
 
         async for update in graph.astream(
             {"messages": [self._user_message(message, context)]},
@@ -258,12 +265,14 @@ class NOUSAgent:
                     step_or_answer = self._read(msg)
                     for step in step_or_answer.steps:
                         turn.steps.append(step)
+                        self._track(searches, step)
                         if on_step is not None:
                             await on_step(step)
                     if step_or_answer.answer is not None:
                         answer = step_or_answer.answer
 
         turn.answer = answer if answer else NO_ANSWER
+        self._log_searches(searches, answer)
 
         # Counts only, never content — this line is safe to leave on.
         logger.info("Turn usage (thread=%s): %s", thread_id, turn.usage.render())
@@ -276,6 +285,39 @@ class NOUSAgent:
             )
 
         return turn
+
+    def _search_tracker(self) -> Optional[SearchTracker]:
+        """A tracker for this turn's searches, when they are being logged."""
+        if self.search_log is None or not self.search_log.enabled:
+            return None
+        return SearchTracker()
+
+    @staticmethod
+    def _track(searches: Optional[SearchTracker], step: AgentStep) -> None:
+        # A log is not worth a turn: a tracker bug is a warning, not a failure.
+        if searches is None:
+            return
+        try:
+            searches.step(step)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("search tracking failed on a step: %s", exc)
+
+    def _log_searches(self, searches: Optional[SearchTracker], answer: Optional[str]) -> None:
+        """Write the turn's searches, under a random id that groups them.
+
+        The id is minted here and nowhere else: it ties one answer's searches
+        together without saying whose answer it was.
+        """
+        if searches is None:
+            return
+        try:
+            searches.answer(answer)
+            records = searches.records(uuid.uuid4().hex)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("search tracking failed at the end of a turn: %s", exc)
+            return
+        if records:
+            self.search_log.write(records)
 
     @staticmethod
     def _read(msg: Any) -> "_Read":

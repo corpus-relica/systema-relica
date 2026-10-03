@@ -47,6 +47,10 @@ SOCKETIO_ASYNC_MODE = 'aiohttp'
 # Logging configuration
 LOG_LEVEL = os.getenv('LOG_LEVEL', 'INFO')
 
+# Where the agent's searches are logged for search eval sets (#1204): a file
+# path, or unset for no log at all. Only dev sets it.
+NOUS_SEARCH_LOG = os.getenv('NOUS_SEARCH_LOG', '')
+
 # The quintessential category roots now live in `agent/grounding.py`, where the
 # names are read back from the live graph rather than asserted here (#989).
 #

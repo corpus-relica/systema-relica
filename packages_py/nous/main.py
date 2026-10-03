@@ -11,6 +11,7 @@ from src.config import *
 from src.server import nous_socketio_server
 from src.server.health import register_health_routes
 from src.services.definition_generator import definition_generator
+from src.services.search_log import SearchLog
 from src.services.session_suggester import SessionSuggester, SuggestionError
 from src.environment import EnvironmentTracker
 from src.tools import ToolContext, build_agent_registry, build_registry
@@ -52,7 +53,7 @@ _agent = None
 def agent() -> NOUSAgent:
     global _agent
     if _agent is None:
-        _agent = NOUSAgent(registry=tools)
+        _agent = NOUSAgent(registry=tools, search_log=SearchLog(NOUS_SEARCH_LOG))
     return _agent
 
 

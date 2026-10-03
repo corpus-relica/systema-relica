@@ -171,6 +171,19 @@ Practical consequences when working here:
       context carries the caller's credential.
     - `progress.py` — steps -> `ChatProgressEventSchema`. `summary` is a
       rendering, never a dump.
+    - `search_tracker.py` + `src/services/search_log.py` — the agent's
+      searches, logged for search eval sets (#1204, #960's `agent` bucket).
+      Off unless `NOUS_SEARCH_LOG` names a file (only dev sets it). One JSON
+      line per `search_text` call, written after the turn's answer:
+      `{ts, turn, query, kindUID, valuesOf, limit, resultCount, error, picked,
+      linkedInAnswer}`. `picked` (`{uid, name, kindName, rank}`) is the first
+      LATER call in the same turn whose `uid`/`uids` is one of the hits
+      (unloading and the search's own filter UIDs don't count); a hit the
+      answer only links goes in `linkedInAnswer`; a pick in a later turn is
+      not seen. `turn` is a random id per turn. Never logged: the user, the
+      environment, the thread id (it IS the user id), the user's message,
+      tokens, hit definitions. Rotates at 5 MB × 5; a failed write or a
+      tracker error is a warning, never a failed turn.
 - **WebSocket Handlers**: 
   - process-chat-input -> src/server/socketio_server.py:handle_process_chat_input_direct (line 224)
   - generate-response -> src/server/socketio_server.py:handle_generate_response_direct (line 251)
@@ -237,6 +250,9 @@ Practical consequences when working here:
   - `OPENAI_API_KEY`: used by the definition generator
   - `GROQ_API_KEY` / `ANTHROPIC_API_KEY`: LLM provider keys (agent, #989)
   - `NOUS_CACHE_TTL`: prompt-cache lifetime for Anthropic models, `5m` (default) or `1h`
+  - `NOUS_SEARCH_LOG`: file for the search log (#1204); unset = no log. NOUS's
+    own `.env` is never loaded (see `src/config.py`), so export it in the
+    shell NOUS starts from
   - `SMOKE_USERNAME` / `SMOKE_PASSWORD`: credentials for the live smoke tests
 - **Python env**: use the local venv — **`./venv/bin/python -m pytest`**. The
   conda env CLAUDE.md names (`nous-systema-relica`) exists but has no

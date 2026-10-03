@@ -6,6 +6,8 @@ calls, a turn that never converges — not whether an LLM reasons well. That is
 what the golden questions are for.
 """
 
+import json
+
 import pytest
 from unittest.mock import MagicMock
 
@@ -406,6 +408,93 @@ class TestUsage:
 
         assert turn.answer == "done"
         assert turn.usage.model_calls == 0
+
+
+class FakeSearchLog:
+    def __init__(self, enabled=True):
+        self.enabled = enabled
+        self.written = []
+
+    def write(self, records):
+        self.written.extend(records)
+
+
+def search_then_lookup():
+    """A turn that searches "bike", reads the second hit, then answers."""
+    hits = {
+        "hits": [
+            {"uid": 101, "name": "bicycle", "parents": [{"uid": 900, "name": "vehicle", "via": 1146}]},
+            {"uid": 102, "name": "bike rack", "parents": []},
+        ]
+    }
+    return [
+        {"agent": {"messages": [AIMessage(content="", tool_calls=[
+            {"name": "search_text", "args": {"searchTerm": "bike", "kindUID": 730044}, "id": "c1"}
+        ])]}},
+        {"tools": {"messages": [
+            ToolMessage(content=json.dumps(hits), tool_call_id="c1", name="search_text")
+        ]}},
+        {"agent": {"messages": [AIMessage(content="", tool_calls=[
+            {"name": "get_model", "args": {"uid": 102}, "id": "c2"}
+        ])]}},
+        {"tools": {"messages": [ToolMessage(content="{}", tool_call_id="c2", name="get_model")]}},
+        {"agent": {"messages": [AIMessage(content="See [bike rack](entity:102).")]}},
+    ]
+
+
+class TestSearchLog:
+    """The turn's searches, written for search eval sets (#1204)."""
+
+    async def test_each_search_is_written_with_its_pick(self):
+        log = FakeSearchLog()
+
+        turn = await _run_with(search_then_lookup(), search_log=log)
+
+        assert turn.answer == "See [bike rack](entity:102)."
+        (record,) = log.written
+        assert record["query"] == "bike"
+        assert record["kindUID"] == 730044
+        assert record["resultCount"] == 2
+        assert record["picked"] == {"uid": 102, "name": "bike rack", "kindName": None, "rank": 2}
+        assert record["linkedInAnswer"] == [102]
+        assert len(record["turn"]) == 32
+
+    async def test_the_record_does_not_say_who_asked(self):
+        log = FakeSearchLog()
+
+        await _run_with(search_then_lookup(), search_log=log, thread_id="user-36")
+
+        (record,) = log.written
+        assert "user-36" not in json.dumps(record)
+        assert "what is this?" not in json.dumps(record)
+
+    async def test_a_disabled_log_gets_nothing(self):
+        log = FakeSearchLog(enabled=False)
+
+        await _run_with(search_then_lookup(), search_log=log)
+
+        assert log.written == []
+
+    async def test_a_turn_without_searches_writes_nothing(self):
+        log = FakeSearchLog()
+
+        await _run_with([{"agent": {"messages": [AIMessage(content="done")]}}], search_log=log)
+
+        assert log.written == []
+
+    async def test_a_tracking_failure_never_fails_the_turn(self, monkeypatch, caplog):
+        from src.agent.search_tracker import SearchTracker
+
+        def broken(self, step):
+            raise RuntimeError("boom")
+
+        monkeypatch.setattr(SearchTracker, "step", broken)
+        log = FakeSearchLog()
+
+        turn = await _run_with(search_then_lookup(), search_log=log)
+
+        assert turn.answer == "See [bike rack](entity:102)."
+        assert "search tracking failed" in caplog.text
 
 
 async def _run_with(
