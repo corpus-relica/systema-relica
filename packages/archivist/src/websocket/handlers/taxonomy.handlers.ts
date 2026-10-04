@@ -1,11 +1,11 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable } from "@nestjs/common";
 import {
   TaxonomyReconcilePayloadSchema,
   TaxonomyReconcileSummary,
   TaxonomyRebuildStatus,
-} from '@relica/websocket-contracts';
-import { CacheService } from '../../cache/cache.service';
-import { TaxonomyRebuildService } from '../../cache/taxonomy-rebuild.service';
+} from "@relica/websocket-contracts";
+import { CacheService } from "../../cache/cache.service";
+import { TaxonomyRebuildService } from "../../cache/taxonomy-rebuild.service";
 
 /**
  * Taxonomy cache administration (#1047). Routed on ArchivistGateway, like
@@ -22,7 +22,7 @@ export class TaxonomyHandlers {
   async handleReconcile(payload: unknown): Promise<TaxonomyReconcileSummary> {
     const parsed = TaxonomyReconcilePayloadSchema.safeParse(payload);
     if (!parsed.success) {
-      throw new Error('taxonomy:reconcile needs { uids: positive integers[] }');
+      throw new Error("taxonomy:reconcile needs { uids: positive integers[] }");
     }
     return this.cacheService.reconcile(parsed.data.uids);
   }

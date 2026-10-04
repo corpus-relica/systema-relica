@@ -1,27 +1,22 @@
-import { Pool } from 'pg';
-import Redis from 'ioredis';
-import { ConfigService } from '@nestjs/config';
-import { MethodRegistry } from '../src/method-runtime/method-registry';
-import { MethodRuntimeService } from '../src/method-runtime/method-runtime.service';
-import { MethodInterpreterService } from '../src/method-runtime/dsl/method-interpreter.service';
-import { QueryService } from '../src/query/query.service';
-import { GellishToSQLConverter } from '../src/query/GellishToSQLConverter';
-import { QueryResultProcessor } from '../src/query/query-result-processor.service';
-import { GraphServicePg } from '../src/graph/graph.service.pg';
-import { FactService } from '../src/fact/fact.service';
-import { CacheService } from '../src/cache/cache.service';
-import { GellishBaseService } from '../src/gellish-base/gellish-base.service';
-import { LinearizationService } from '../src/linearization/linearization.service';
-import { UIDService } from '../src/uid/uid.service';
-import { ConceptService } from '../src/concept/concept.service';
-import { TypeDetectorService } from '../src/method-runtime/resolution/type-detector';
-import { ResolvedResult } from '../src/method-runtime/resolution/resolution.types';
-import {
-  e2ePool,
-  e2eRedis,
-  insertFacts,
-  mintKind,
-} from '../test/e2e/harness';
+import { Pool } from "pg";
+import Redis from "ioredis";
+import { ConfigService } from "@nestjs/config";
+import { MethodRegistry } from "../src/method-runtime/method-registry";
+import { MethodRuntimeService } from "../src/method-runtime/method-runtime.service";
+import { MethodInterpreterService } from "../src/method-runtime/dsl/method-interpreter.service";
+import { QueryService } from "../src/query/query.service";
+import { GellishToSQLConverter } from "../src/query/GellishToSQLConverter";
+import { QueryResultProcessor } from "../src/query/query-result-processor.service";
+import { GraphServicePg } from "../src/graph/graph.service.pg";
+import { FactService } from "../src/fact/fact.service";
+import { CacheService } from "../src/cache/cache.service";
+import { GellishBaseService } from "../src/gellish-base/gellish-base.service";
+import { LinearizationService } from "../src/linearization/linearization.service";
+import { UIDService } from "../src/uid/uid.service";
+import { ConceptService } from "../src/concept/concept.service";
+import { TypeDetectorService } from "../src/method-runtime/resolution/type-detector";
+import { ResolvedResult } from "../src/method-runtime/resolution/resolution.types";
+import { e2ePool, e2eRedis, insertFacts, mintKind } from "../test/e2e/harness";
 
 /**
  * reanchor{Begin,End,Point} — content check (#883, T2 child of #852)
@@ -69,7 +64,7 @@ import {
  * (`yarn workspace @relica/archivist content:check`). It installs nothing,
  * and fails if a method is missing. A failure is a finding about dev content.
  */
-describe('reanchor{Begin,End,Point} — content check (#883)', () => {
+describe("reanchor{Begin,End,Point} — content check (#883)", () => {
   let pgPool: Pool;
   let redis: Redis;
   let graphService: GraphServicePg;
@@ -86,9 +81,9 @@ describe('reanchor{Begin,End,Point} — content check (#883)', () => {
   const MS_UNIT_UID = 1000000023;
 
   const REQUIRED_METHODS = [
-    { kindUid: STATE_UID, name: 'reanchorBegin' },
-    { kindUid: STATE_UID, name: 'reanchorEnd' },
-    { kindUid: STATE_UID, name: 'reanchorPoint' },
+    { kindUid: STATE_UID, name: "reanchorBegin" },
+    { kindUid: STATE_UID, name: "reanchorEnd" },
+    { kindUid: STATE_UID, name: "reanchorPoint" },
   ];
 
   let collectionUid: number;
@@ -102,7 +97,10 @@ describe('reanchor{Begin,End,Point} — content check (#883)', () => {
   const unwrap = (result: any) => result?.raw ?? result;
 
   const queryFacts = async (where: string, params: any[]): Promise<any[]> => {
-    const res = await pgPool.query(`SELECT * FROM facts WHERE ${where}`, params);
+    const res = await pgPool.query(
+      `SELECT * FROM facts WHERE ${where}`,
+      params,
+    );
     return res.rows;
   };
 
@@ -110,7 +108,7 @@ describe('reanchor{Begin,End,Point} — content check (#883)', () => {
     entityUid: number,
   ): Promise<any | null> => {
     const rows = await queryFacts(
-      'lh_object_uid = $1 AND rel_type_uid = 1225',
+      "lh_object_uid = $1 AND rel_type_uid = 1225",
       [entityUid],
     );
     return rows[0] ?? null;
@@ -120,7 +118,7 @@ describe('reanchor{Begin,End,Point} — content check (#883)', () => {
     const name = uniqueName(prefix);
     const res: any = await runtime.invoke(
       occurrenceKindUid,
-      'createOccurrence',
+      "createOccurrence",
       { name, kindUid: occurrenceKindUid },
       [collectionUid],
       collectionUid,
@@ -149,7 +147,7 @@ describe('reanchor{Begin,End,Point} — content check (#883)', () => {
     pgPool = e2ePool();
     redis = e2eRedis({ lazyConnect: true });
 
-    await pgPool.query('SELECT 1');
+    await pgPool.query("SELECT 1");
     await redis.connect();
     await redis.ping();
 
@@ -157,13 +155,13 @@ describe('reanchor{Begin,End,Point} — content check (#883)', () => {
       `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid IS NOT NULL AND collection_uid > 0 LIMIT 1`,
     );
     if (collRows.rows.length === 0) {
-      throw new Error('Content check: no collection found in the dev snapshot');
+      throw new Error("Content check: no collection found in the dev snapshot");
     }
     collectionUid = Number(collRows.rows[0].collection_uid);
 
     const configService = new ConfigService();
     graphService = new GraphServicePg(configService);
-    await graphService.execQuery('SELECT 1');
+    await graphService.execQuery("SELECT 1");
 
     const linearizationService = new LinearizationService(
       graphService,
@@ -217,7 +215,7 @@ describe('reanchor{Begin,End,Point} — content check (#883)', () => {
 
     const passthroughResolution = {
       resolve: async (raw: any): Promise<ResolvedResult> => ({
-        type: 'passthrough',
+        type: "passthrough",
         raw,
       }),
     };
@@ -235,12 +233,12 @@ describe('reanchor{Begin,End,Point} — content check (#883)', () => {
     );
 
     // ----- Fixture: an occurrence kind under 193671 -----
-    occurrenceKindName = uniqueName('TestReanchorKind');
+    occurrenceKindName = uniqueName("TestReanchorKind");
     // FactService maintains the kind's lineage cache.
     ({ uid: occurrenceKindUid } = await mintKind(factService, {
       name: occurrenceKindName,
       parentUid: OCCURRENCE_UID,
-      parentName: 'occurrence',
+      parentName: "occurrence",
       collectionUid,
     }));
   }, 30000);
@@ -275,10 +273,10 @@ describe('reanchor{Begin,End,Point} — content check (#883)', () => {
     ownerUid: number,
     rel: number,
   ): Promise<{ factUid: number; pointUid: number } | null> => {
-    const rows = await queryFacts(
-      'lh_object_uid = $1 AND rel_type_uid = $2',
-      [ownerUid, rel],
-    );
+    const rows = await queryFacts("lh_object_uid = $1 AND rel_type_uid = $2", [
+      ownerUid,
+      rel,
+    ]);
     if (rows.length === 0) return null;
     return {
       factUid: Number(rows[0].fact_uid),
@@ -289,7 +287,7 @@ describe('reanchor{Begin,End,Point} — content check (#883)', () => {
   // resolve the occurrence's period uid (4872 rh)
   const periodOf = async (occUid: number): Promise<number> => {
     const rows = await queryFacts(
-      'lh_object_uid = $1 AND rel_type_uid = 4872',
+      "lh_object_uid = $1 AND rel_type_uid = 4872",
       [occUid],
     );
     return Number(rows[0].rh_object_uid);
@@ -298,10 +296,10 @@ describe('reanchor{Begin,End,Point} — content check (#883)', () => {
   // ---------------------------------------------------------------------------
   // Test 1 — reanchorBegin repoints the period's 1384
   // ---------------------------------------------------------------------------
-  it('reanchorBegin deprecates the old 1384 fact and repoints begin to the corrected point', async () => {
-    const occUid = await createOccurrence('Begin');
+  it("reanchorBegin deprecates the old 1384 fact and repoints begin to the corrected point", async () => {
+    const occUid = await createOccurrence("Begin");
     const t1 = Date.now();
-    await invoke(occUid, 'setOccurrenceBegin', { atMs: t1 });
+    await invoke(occUid, "setOccurrenceBegin", { atMs: t1 });
     const periodUid = await periodOf(occUid);
 
     const before = await anchorOf(periodUid, 1384);
@@ -309,7 +307,7 @@ describe('reanchor{Begin,End,Point} — content check (#883)', () => {
     const oldPoint = before!.pointUid;
 
     const t2 = t1 + 3600_000;
-    const res = await invoke(occUid, 'reanchorBegin', { atMs: t2 });
+    const res = await invoke(occUid, "reanchorBegin", { atMs: t2 });
     expect(res.createdFacts.length).toBeGreaterThanOrEqual(1);
 
     const after = await anchorOf(periodUid, 1384);
@@ -319,31 +317,31 @@ describe('reanchor{Begin,End,Point} — content check (#883)', () => {
 
     // exactly one begin fact remains (old was deprecated/deleted)
     const begins = await queryFacts(
-      'lh_object_uid = $1 AND rel_type_uid = 1384',
+      "lh_object_uid = $1 AND rel_type_uid = 1384",
       [periodUid],
     );
     expect(begins).toHaveLength(1);
     // old anchor fact is gone
-    const oldStill = await queryFacts('fact_uid = $1', [before!.factUid]);
+    const oldStill = await queryFacts("fact_uid = $1", [before!.factUid]);
     expect(oldStill).toHaveLength(0);
   }, 40000);
 
   // ---------------------------------------------------------------------------
   // Test 2 — reanchorEnd repoints the period's 1281
   // ---------------------------------------------------------------------------
-  it('reanchorEnd deprecates the old 1281 fact and repoints end to the corrected point', async () => {
-    const occUid = await createOccurrence('End');
+  it("reanchorEnd deprecates the old 1281 fact and repoints end to the corrected point", async () => {
+    const occUid = await createOccurrence("End");
     const t1 = Date.now();
-    await invoke(occUid, 'setOccurrenceBegin', { atMs: t1 });
+    await invoke(occUid, "setOccurrenceBegin", { atMs: t1 });
     const periodUid = await periodOf(occUid);
-    await invoke(occUid, 'setOccurrenceEnd', { atMs: t1 + 1000 });
+    await invoke(occUid, "setOccurrenceEnd", { atMs: t1 + 1000 });
 
     const before = await anchorOf(periodUid, 1281);
     expect(before).not.toBeNull();
     const oldPoint = before!.pointUid;
 
     const t3 = t1 + 7200_000;
-    const res = await invoke(occUid, 'reanchorEnd', { atMs: t3 });
+    const res = await invoke(occUid, "reanchorEnd", { atMs: t3 });
     expect(res.createdFacts.length).toBeGreaterThanOrEqual(1);
 
     const after = await anchorOf(periodUid, 1281);
@@ -351,7 +349,7 @@ describe('reanchor{Begin,End,Point} — content check (#883)', () => {
     expect(Number(res.returnMap.point)).toBe(after!.pointUid);
 
     const ends = await queryFacts(
-      'lh_object_uid = $1 AND rel_type_uid = 1281',
+      "lh_object_uid = $1 AND rel_type_uid = 1281",
       [periodUid],
     );
     expect(ends).toHaveLength(1);
@@ -360,17 +358,17 @@ describe('reanchor{Begin,End,Point} — content check (#883)', () => {
   // ---------------------------------------------------------------------------
   // Test 3 — reanchorPoint repoints 4800, adds NO period lifecycle
   // ---------------------------------------------------------------------------
-  it('reanchorPoint repoints the 4800 fact and adds no 4872/1384/1281 (do-not-touch 4800)', async () => {
-    const occUid = await createOccurrence('Point');
+  it("reanchorPoint repoints the 4800 fact and adds no 4872/1384/1281 (do-not-touch 4800)", async () => {
+    const occUid = await createOccurrence("Point");
     const t1 = Date.now();
-    await invoke(occUid, 'setOccurrencePoint', { atMs: t1 });
+    await invoke(occUid, "setOccurrencePoint", { atMs: t1 });
 
     const before = await anchorOf(occUid, 4800);
     expect(before).not.toBeNull();
     const oldPoint = before!.pointUid;
 
     const t2 = t1 + 3600_000;
-    const res = await invoke(occUid, 'reanchorPoint', { atMs: t2 });
+    const res = await invoke(occUid, "reanchorPoint", { atMs: t2 });
     expect(res.createdFacts.length).toBeGreaterThanOrEqual(1);
 
     const after = await anchorOf(occUid, 4800);
@@ -379,12 +377,12 @@ describe('reanchor{Begin,End,Point} — content check (#883)', () => {
 
     // exactly one 4800 fact; NO period lifecycle introduced
     const points = await queryFacts(
-      'lh_object_uid = $1 AND rel_type_uid = 4800',
+      "lh_object_uid = $1 AND rel_type_uid = 4800",
       [occUid],
     );
     expect(points).toHaveLength(1);
     const periodFacts = await queryFacts(
-      'lh_object_uid = $1 AND rel_type_uid IN (4872, 1384, 1281)',
+      "lh_object_uid = $1 AND rel_type_uid IN (4872, 1384, 1281)",
       [occUid],
     );
     expect(periodFacts).toHaveLength(0);
@@ -394,16 +392,16 @@ describe('reanchor{Begin,End,Point} — content check (#883)', () => {
   // Test 4 — THE CRUX: interning-safety. Two entities on ONE interned point;
   // reanchor one, the other is not dragged.
   // ---------------------------------------------------------------------------
-  it('reanchoring one entity does NOT drag a sibling co-anchored to the same interned point', async () => {
-    const occA = await createOccurrence('SharedA');
-    const occB = await createOccurrence('SharedB');
+  it("reanchoring one entity does NOT drag a sibling co-anchored to the same interned point", async () => {
+    const occA = await createOccurrence("SharedA");
+    const occB = await createOccurrence("SharedB");
 
     // Intern ONE point P at time T via findOrCreatePoint (dispatched on 550023).
     const t = Date.now();
     const pRes: any = await runtime.invoke(
       POINT_IN_TIME_UID,
-      'findOrCreatePoint',
-      { valueMs: t, unitUid: MS_UNIT_UID, unitName: 'time in milliseconds' },
+      "findOrCreatePoint",
+      { valueMs: t, unitUid: MS_UNIT_UID, unitName: "time in milliseconds" },
       [collectionUid],
       collectionUid,
     );
@@ -415,11 +413,11 @@ describe('reanchor{Begin,End,Point} — content check (#883)', () => {
       factService,
       [occA, occB].map((occUid) => ({
         lh_object_uid: occUid,
-        lh_object_name: uniqueName('occ'),
+        lh_object_name: uniqueName("occ"),
         rel_type_uid: 4800,
-        rel_type_name: 'is located in time at',
+        rel_type_name: "is located in time at",
         rh_object_uid: sharedPoint,
-        rh_object_name: 'point',
+        rh_object_name: "point",
         collection_uid: collectionUid,
       })),
     );
@@ -429,7 +427,7 @@ describe('reanchor{Begin,End,Point} — content check (#883)', () => {
 
     // Reanchor ONLY A to a different time.
     const t2 = t + 3600_000;
-    await invoke(occA, 'reanchorPoint', { atMs: t2 });
+    await invoke(occA, "reanchorPoint", { atMs: t2 });
 
     // A moved off the shared point…
     const aAfter = await anchorOf(occA, 4800);
@@ -449,15 +447,15 @@ describe('reanchor{Begin,End,Point} — content check (#883)', () => {
   // Test 5 — semantic idempotency: reanchor to the CURRENT time leaves exactly
   // one anchor to the SAME interned point (findOrCreatePoint reuse).
   // ---------------------------------------------------------------------------
-  it('reanchorPoint to the current time is a semantic no-op (one anchor, same interned point)', async () => {
-    const occUid = await createOccurrence('Idem');
+  it("reanchorPoint to the current time is a semantic no-op (one anchor, same interned point)", async () => {
+    const occUid = await createOccurrence("Idem");
 
     // Establish an interned anchor at T (via findOrCreatePoint + manual 4800).
     const t = Date.now();
     const pRes: any = await runtime.invoke(
       POINT_IN_TIME_UID,
-      'findOrCreatePoint',
-      { valueMs: t, unitUid: MS_UNIT_UID, unitName: 'time in milliseconds' },
+      "findOrCreatePoint",
+      { valueMs: t, unitUid: MS_UNIT_UID, unitName: "time in milliseconds" },
       [collectionUid],
       collectionUid,
     );
@@ -467,22 +465,22 @@ describe('reanchor{Begin,End,Point} — content check (#883)', () => {
     await insertFacts(factService, [
       {
         lh_object_uid: occUid,
-        lh_object_name: uniqueName('occ'),
+        lh_object_name: uniqueName("occ"),
         rel_type_uid: 4800,
-        rel_type_name: 'is located in time at',
+        rel_type_name: "is located in time at",
         rh_object_uid: point,
-        rh_object_name: 'point',
+        rh_object_name: "point",
         collection_uid: collectionUid,
       },
     ]);
 
     // Reanchor to the SAME time → findOrCreatePoint returns the same point.
-    await invoke(occUid, 'reanchorPoint', { atMs: t });
+    await invoke(occUid, "reanchorPoint", { atMs: t });
 
     const after = await anchorOf(occUid, 4800);
     expect(after!.pointUid).toBe(point); // same interned point
     const points = await queryFacts(
-      'lh_object_uid = $1 AND rel_type_uid = 4800',
+      "lh_object_uid = $1 AND rel_type_uid = 4800",
       [occUid],
     );
     expect(points).toHaveLength(1); // exactly one active anchor
@@ -492,12 +490,12 @@ describe('reanchor{Begin,End,Point} — content check (#883)', () => {
   // Test 6 — guard-skip when there is no matching anchor (strict, mirror
   // setOccurrenceEnd).
   // ---------------------------------------------------------------------------
-  it('guard-skips (0 facts) when the entity has no matching anchor', async () => {
-    const occUid = await createOccurrence('NoAnchor');
+  it("guard-skips (0 facts) when the entity has no matching anchor", async () => {
+    const occUid = await createOccurrence("NoAnchor");
     // no 4800, no period
-    const rPoint = await invoke(occUid, 'reanchorPoint', { atMs: Date.now() });
+    const rPoint = await invoke(occUid, "reanchorPoint", { atMs: Date.now() });
     expect(rPoint.createdFacts ?? []).toHaveLength(0);
-    const rBegin = await invoke(occUid, 'reanchorBegin', { atMs: Date.now() });
+    const rBegin = await invoke(occUid, "reanchorBegin", { atMs: Date.now() });
     expect(rBegin.createdFacts ?? []).toHaveLength(0);
   }, 40000);
 
@@ -506,10 +504,10 @@ describe('reanchor{Begin,End,Point} — content check (#883)', () => {
   // entity must guard-skip (a 4872 fact must NOT match via the 4800 subtype
   // cone) and must leave the period linkage untouched.
   // ---------------------------------------------------------------------------
-  it('reanchorPoint on a period-anchored entity guard-skips — the 4872 period linkage survives', async () => {
-    const occUid = await createOccurrence('PeriodSafe');
+  it("reanchorPoint on a period-anchored entity guard-skips — the 4872 period linkage survives", async () => {
+    const occUid = await createOccurrence("PeriodSafe");
     const t1 = Date.now();
-    await invoke(occUid, 'setOccurrenceBegin', { atMs: t1 });
+    await invoke(occUid, "setOccurrenceBegin", { atMs: t1 });
     const periodUid = await periodOf(occUid);
 
     const periodFactBefore = await anchorOf(occUid, 4872);
@@ -517,7 +515,7 @@ describe('reanchor{Begin,End,Point} — content check (#883)', () => {
     const beginBefore = await anchorOf(periodUid, 1384);
     expect(beginBefore).not.toBeNull();
 
-    const res = await invoke(occUid, 'reanchorPoint', { atMs: t1 + 3600_000 });
+    const res = await invoke(occUid, "reanchorPoint", { atMs: t1 + 3600_000 });
     expect(res.createdFacts ?? []).toHaveLength(0); // guard-skip, not corruption
 
     // period linkage untouched (same fact_uid), begin anchor untouched
@@ -528,7 +526,7 @@ describe('reanchor{Begin,End,Point} — content check (#883)', () => {
     expect(beginAfter!.factUid).toBe(beginBefore!.factUid);
     // and no spurious direct 4800 anchor was written
     const points = await queryFacts(
-      'lh_object_uid = $1 AND rel_type_uid = 4800',
+      "lh_object_uid = $1 AND rel_type_uid = 4800",
       [occUid],
     );
     expect(points).toHaveLength(0);
@@ -538,12 +536,12 @@ describe('reanchor{Begin,End,Point} — content check (#883)', () => {
   // Test 8 — mixed anchoring: an entity with BOTH a direct 4800 point anchor
   // and a 4872 period; reanchorPoint moves ONLY the 4800 anchor.
   // ---------------------------------------------------------------------------
-  it('on a mixed-anchored entity reanchorPoint moves only the direct 4800 anchor; the 4872 fact survives', async () => {
-    const occUid = await createOccurrence('Mixed');
+  it("on a mixed-anchored entity reanchorPoint moves only the direct 4800 anchor; the 4872 fact survives", async () => {
+    const occUid = await createOccurrence("Mixed");
     const t1 = Date.now();
-    await invoke(occUid, 'setOccurrenceBegin', { atMs: t1 });
+    await invoke(occUid, "setOccurrenceBegin", { atMs: t1 });
     const periodUid = await periodOf(occUid);
-    await invoke(occUid, 'setOccurrencePoint', { atMs: t1 });
+    await invoke(occUid, "setOccurrencePoint", { atMs: t1 });
 
     const periodFactBefore = await anchorOf(occUid, 4872);
     expect(periodFactBefore).not.toBeNull();
@@ -551,7 +549,7 @@ describe('reanchor{Begin,End,Point} — content check (#883)', () => {
     expect(pointBefore).not.toBeNull();
     const beginBefore = await anchorOf(periodUid, 1384);
 
-    const res = await invoke(occUid, 'reanchorPoint', { atMs: t1 + 3600_000 });
+    const res = await invoke(occUid, "reanchorPoint", { atMs: t1 + 3600_000 });
     expect(res.createdFacts.length).toBeGreaterThanOrEqual(1);
 
     // the direct point anchor moved…
@@ -559,7 +557,7 @@ describe('reanchor{Begin,End,Point} — content check (#883)', () => {
     expect(pointAfter!.pointUid).not.toBe(pointBefore!.pointUid);
     expect(Number(res.returnMap.point)).toBe(pointAfter!.pointUid);
     const points = await queryFacts(
-      'lh_object_uid = $1 AND rel_type_uid = 4800',
+      "lh_object_uid = $1 AND rel_type_uid = 4800",
       [occUid],
     );
     expect(points).toHaveLength(1);
@@ -583,11 +581,11 @@ describe('reanchor{Begin,End,Point} — content check (#883)', () => {
     const [row] = await insertFacts(factService, [
       {
         lh_object_uid: ownerUid,
-        lh_object_name: uniqueName('occ'),
+        lh_object_name: uniqueName("occ"),
         rel_type_uid: 5082,
-        rel_type_name: 'is expected to occur during',
+        rel_type_name: "is expected to occur during",
         rh_object_uid: periodUid,
-        rh_object_name: 'period',
+        rh_object_name: "period",
         collection_uid: collectionUid,
       },
     ]);
@@ -602,28 +600,28 @@ describe('reanchor{Begin,End,Point} — content check (#883)', () => {
     endMs?: number,
   ): Promise<number> => {
     const occUid = await createOccurrence(prefix);
-    await invoke(occUid, 'setOccurrenceBegin', { atMs: beginMs });
+    await invoke(occUid, "setOccurrenceBegin", { atMs: beginMs });
     const periodUid = await periodOf(occUid);
     if (endMs !== undefined) {
-      await invoke(occUid, 'setOccurrenceEnd', { atMs: endMs });
+      await invoke(occUid, "setOccurrenceEnd", { atMs: endMs });
     }
     return periodUid;
   };
 
   // Test 9 — mixed Begin: occ with its own 4872 period AND a 5082 fact to a
   // DIFFERENT period; reanchorBegin moves only the 4872 period's 1384.
-  it('reanchorBegin on a 4872+5082 mixed entity moves only the 4872 period begin; the 5082 period begin survives', async () => {
+  it("reanchorBegin on a 4872+5082 mixed entity moves only the 4872 period begin; the 5082 period begin survives", async () => {
     // meaningfulness guard: 5082 must be in the Redis 4872 cone, or the bare
     // pre-fix query would never have over-matched and this test is vacuous
     const cone = await cacheService.allDescendantsOf(4872);
     expect(cone.map(Number)).toContain(5082);
 
-    const occUid = await createOccurrence('MixedBegin');
+    const occUid = await createOccurrence("MixedBegin");
     const t1 = Date.now();
-    await invoke(occUid, 'setOccurrenceBegin', { atMs: t1 });
+    await invoke(occUid, "setOccurrenceBegin", { atMs: t1 });
     const ownPeriod = await periodOf(occUid);
 
-    const otherPeriod = await donorPeriod('DonorBegin', t1 + 1000);
+    const otherPeriod = await donorPeriod("DonorBegin", t1 + 1000);
     await plantExpectedPeriod(occUid, otherPeriod);
 
     const ownBeginBefore = await anchorOf(ownPeriod, 1384);
@@ -631,7 +629,7 @@ describe('reanchor{Begin,End,Point} — content check (#883)', () => {
     const otherBeginBefore = await anchorOf(otherPeriod, 1384);
     expect(otherBeginBefore).not.toBeNull();
 
-    const res = await invoke(occUid, 'reanchorBegin', { atMs: t1 + 3600_000 });
+    const res = await invoke(occUid, "reanchorBegin", { atMs: t1 + 3600_000 });
     expect(res.createdFacts.length).toBeGreaterThanOrEqual(1);
 
     // own period's begin moved…
@@ -640,7 +638,7 @@ describe('reanchor{Begin,End,Point} — content check (#883)', () => {
     expect(ownBeginAfter!.factUid).not.toBe(ownBeginBefore!.factUid);
     expect(Number(res.returnMap.point)).toBe(ownBeginAfter!.pointUid);
     const ownBegins = await queryFacts(
-      'lh_object_uid = $1 AND rel_type_uid = 1384',
+      "lh_object_uid = $1 AND rel_type_uid = 1384",
       [ownPeriod],
     );
     expect(ownBegins).toHaveLength(1);
@@ -652,16 +650,16 @@ describe('reanchor{Begin,End,Point} — content check (#883)', () => {
 
   // Test 10 — subtype-only Begin: occ whose ONLY period linkage is 5082;
   // reanchorBegin guard-skips and touches nothing.
-  it('reanchorBegin on a 5082-only entity guard-skips — the expected period begin survives', async () => {
-    const occUid = await createOccurrence('SubtypeOnlyBegin');
+  it("reanchorBegin on a 5082-only entity guard-skips — the expected period begin survives", async () => {
+    const occUid = await createOccurrence("SubtypeOnlyBegin");
     const t1 = Date.now();
-    const otherPeriod = await donorPeriod('DonorBeginSkip', t1);
+    const otherPeriod = await donorPeriod("DonorBeginSkip", t1);
     await plantExpectedPeriod(occUid, otherPeriod);
 
     const beginBefore = await anchorOf(otherPeriod, 1384);
     expect(beginBefore).not.toBeNull();
 
-    const res = await invoke(occUid, 'reanchorBegin', { atMs: t1 + 3600_000 });
+    const res = await invoke(occUid, "reanchorBegin", { atMs: t1 + 3600_000 });
     expect(res.createdFacts ?? []).toHaveLength(0); // guard-skip, not corruption
 
     const beginAfter = await anchorOf(otherPeriod, 1384);
@@ -670,14 +668,14 @@ describe('reanchor{Begin,End,Point} — content check (#883)', () => {
   }, 45000);
 
   // Test 11 — mixed End: analog of Test 9 for the 1281 anchor.
-  it('reanchorEnd on a 4872+5082 mixed entity moves only the 4872 period end; the 5082 period end survives', async () => {
-    const occUid = await createOccurrence('MixedEnd');
+  it("reanchorEnd on a 4872+5082 mixed entity moves only the 4872 period end; the 5082 period end survives", async () => {
+    const occUid = await createOccurrence("MixedEnd");
     const t1 = Date.now();
-    await invoke(occUid, 'setOccurrenceBegin', { atMs: t1 });
+    await invoke(occUid, "setOccurrenceBegin", { atMs: t1 });
     const ownPeriod = await periodOf(occUid);
-    await invoke(occUid, 'setOccurrenceEnd', { atMs: t1 + 1000 });
+    await invoke(occUid, "setOccurrenceEnd", { atMs: t1 + 1000 });
 
-    const otherPeriod = await donorPeriod('DonorEnd', t1 + 2000, t1 + 3000);
+    const otherPeriod = await donorPeriod("DonorEnd", t1 + 2000, t1 + 3000);
     await plantExpectedPeriod(occUid, otherPeriod);
 
     const ownEndBefore = await anchorOf(ownPeriod, 1281);
@@ -685,7 +683,7 @@ describe('reanchor{Begin,End,Point} — content check (#883)', () => {
     const otherEndBefore = await anchorOf(otherPeriod, 1281);
     expect(otherEndBefore).not.toBeNull();
 
-    const res = await invoke(occUid, 'reanchorEnd', { atMs: t1 + 7200_000 });
+    const res = await invoke(occUid, "reanchorEnd", { atMs: t1 + 7200_000 });
     expect(res.createdFacts.length).toBeGreaterThanOrEqual(1);
 
     // own period's end moved…
@@ -694,7 +692,7 @@ describe('reanchor{Begin,End,Point} — content check (#883)', () => {
     expect(ownEndAfter!.factUid).not.toBe(ownEndBefore!.factUid);
     expect(Number(res.returnMap.point)).toBe(ownEndAfter!.pointUid);
     const ownEnds = await queryFacts(
-      'lh_object_uid = $1 AND rel_type_uid = 1281',
+      "lh_object_uid = $1 AND rel_type_uid = 1281",
       [ownPeriod],
     );
     expect(ownEnds).toHaveLength(1);
@@ -705,16 +703,16 @@ describe('reanchor{Begin,End,Point} — content check (#883)', () => {
   }, 45000);
 
   // Test 12 — subtype-only End: analog of Test 10 for the 1281 anchor.
-  it('reanchorEnd on a 5082-only entity guard-skips — the expected period end survives', async () => {
-    const occUid = await createOccurrence('SubtypeOnlyEnd');
+  it("reanchorEnd on a 5082-only entity guard-skips — the expected period end survives", async () => {
+    const occUid = await createOccurrence("SubtypeOnlyEnd");
     const t1 = Date.now();
-    const otherPeriod = await donorPeriod('DonorEndSkip', t1, t1 + 1000);
+    const otherPeriod = await donorPeriod("DonorEndSkip", t1, t1 + 1000);
     await plantExpectedPeriod(occUid, otherPeriod);
 
     const endBefore = await anchorOf(otherPeriod, 1281);
     expect(endBefore).not.toBeNull();
 
-    const res = await invoke(occUid, 'reanchorEnd', { atMs: t1 + 3600_000 });
+    const res = await invoke(occUid, "reanchorEnd", { atMs: t1 + 3600_000 });
     expect(res.createdFacts ?? []).toHaveLength(0); // guard-skip, not corruption
 
     const endAfter = await anchorOf(otherPeriod, 1281);

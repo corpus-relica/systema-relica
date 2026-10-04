@@ -1,5 +1,5 @@
-import { Client } from 'pg';
-import { ensureTemplate, pgServer, sweepClones, withAdmin } from './template';
+import { Client } from "pg";
+import { ensureTemplate, pgServer, sweepClones, withAdmin } from "./template";
 
 /** Advisory lock key: one E2E run at a time shares the run Redis index. */
 export const RUN_LOCK_KEY = 1048;
@@ -13,16 +13,16 @@ export default async function globalSetup(): Promise<void> {
   // Create the admin database if needed before holding a connection to it.
   await withAdmin(async () => undefined);
 
-  const lock = new Client({ ...pgServer(), database: 'relica_e2e' });
+  const lock = new Client({ ...pgServer(), database: "relica_e2e" });
   await lock.connect();
   const { rows } = await lock.query(
-    'SELECT pg_try_advisory_lock($1) AS acquired',
+    "SELECT pg_try_advisory_lock($1) AS acquired",
     [RUN_LOCK_KEY],
   );
   if (!rows[0].acquired) {
     await lock.end();
     throw new Error(
-      'Another E2E run holds the run lock (it shares Redis index 15). Wait for it to finish.',
+      "Another E2E run holds the run lock (it shares Redis index 15). Wait for it to finish.",
     );
   }
   (globalThis as any).__E2E_RUN_LOCK__ = lock;
@@ -34,6 +34,6 @@ export default async function globalSetup(): Promise<void> {
     );
   }
 
-  await ensureTemplate(process.env.E2E_REFRESH_TEMPLATE === 'true');
+  await ensureTemplate(process.env.E2E_REFRESH_TEMPLATE === "true");
   process.env.E2E_RUN_ID = Date.now().toString(36);
 }

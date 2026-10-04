@@ -3,8 +3,8 @@
  * `GET /generalSearch/hybrid` as benson. It answers one hit per thing, best
  * first, so the hits are scored in the order given. Stage: trigram.
  */
-import { Hit } from '../metrics';
-import { AdapterError, Fetch, SearchAdapter, SearchRequest } from './adapter';
+import { Hit } from "../metrics";
+import { AdapterError, Fetch, SearchAdapter, SearchRequest } from "./adapter";
 
 interface HybridHit {
   uid: number;
@@ -26,11 +26,11 @@ export function hybridHits(hits: HybridHit[]): Hit[] {
 export function portalHybridAdapter(
   fetchFn: Fetch,
   token: string,
-  portalUrl = process.env.PORTAL_URL || 'http://localhost:2204',
+  portalUrl = process.env.PORTAL_URL || "http://localhost:2204",
 ): SearchAdapter {
   return {
-    name: 'portal-hybrid',
-    stage: 'trigram',
+    name: "portal-hybrid",
+    stage: "trigram",
     async search({ query, filter, valuesOf, limit }: SearchRequest) {
       const params = new URLSearchParams({
         query,
@@ -60,7 +60,7 @@ export function portalHybridAdapter(
       if (body?.success === false)
         throw new AdapterError(`Portal: ${String(body.error)}`);
       if (!Array.isArray(body?.hits))
-        throw new AdapterError('Portal answered without a hits list');
+        throw new AdapterError("Portal answered without a hits list");
       return hybridHits(body.hits);
     },
   };

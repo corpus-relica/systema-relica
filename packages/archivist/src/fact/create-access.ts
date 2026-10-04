@@ -1,8 +1,8 @@
 import {
   CREATE_DENIED_MESSAGE,
   DeleteScope,
-} from '@relica/websocket-contracts';
-import { classifyDeleteAccess } from './delete-access';
+} from "@relica/websocket-contracts";
+import { classifyDeleteAccess } from "./delete-access";
 
 /**
  * Fact-create authorization (#1102).
@@ -22,7 +22,7 @@ import { classifyDeleteAccess } from './delete-access';
 export class CreateDeniedError extends Error {
   constructor() {
     super(CREATE_DENIED_MESSAGE);
-    this.name = 'CreateDeniedError';
+    this.name = "CreateDeniedError";
   }
 }
 
@@ -32,11 +32,11 @@ export function assertCreateAccess(
   scope: DeleteScope | null,
 ): void {
   for (const fact of facts) {
-    if (classifyDeleteAccess(fact?.collection_uid, scope) !== 'allowed') {
+    if (classifyDeleteAccess(fact?.collection_uid, scope) !== "allowed") {
       throw new CreateDeniedError();
     }
   }
 }
 
 /** Facts written without a language are English: one default, no picker. */
-export const DEFAULT_LANGUAGE = { uid: 910036, name: 'English' } as const;
+export const DEFAULT_LANGUAGE = { uid: 910036, name: "English" } as const;

@@ -8,30 +8,30 @@ import {
   PullNodeSpec,
   PullSpec,
   PullSpecEntry,
-} from './pull.types';
+} from "./pull.types";
 
 const ALLOWED_FIELD_COLUMNS = new Set<string>([
-  'rh_object_name',
-  'lh_object_name',
-  'rh_object_uid',
-  'lh_object_uid',
-  'rel_type_name',
-  'uom_name',
-  'uom_uid',
-  'precision',
-  'created_at',
-  'updated_at',
-  'fact_uid',
-  'full_definition',
-  'partial_definition',
-  'effective_from',
-  'latest_update',
-  'created_at',
-  'updated_at',
+  "rh_object_name",
+  "lh_object_name",
+  "rh_object_uid",
+  "lh_object_uid",
+  "rel_type_name",
+  "uom_name",
+  "uom_uid",
+  "precision",
+  "created_at",
+  "updated_at",
+  "fact_uid",
+  "full_definition",
+  "partial_definition",
+  "effective_from",
+  "latest_update",
+  "created_at",
+  "updated_at",
 ]);
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === 'object' && !Array.isArray(value);
+  return !!value && typeof value === "object" && !Array.isArray(value);
 }
 
 function isFieldSpec(value: PullSpecEntry): value is PullFieldSpec {
@@ -44,15 +44,15 @@ function isFieldSpec(value: PullSpecEntry): value is PullFieldSpec {
     return false;
   }
 
-  return keys.every((key) => key === '_field');
+  return keys.every((key) => key === "_field");
 }
 
 function serializeStep(step: PathStep): string {
-  return `${step.reverse ? 'R' : 'F'}${step.relTypeUid}`;
+  return `${step.reverse ? "R" : "F"}${step.relTypeUid}`;
 }
 
 function serializePath(path: PathStep[]): string {
-  return path.map(serializeStep).join('.');
+  return path.map(serializeStep).join(".");
 }
 
 export function parsePullSpec(spec: PullSpec): ParsedSpec {
@@ -60,7 +60,7 @@ export function parsePullSpec(spec: PullSpec): ParsedSpec {
   const edgeIndex = new Map<string, AllowedEdge>();
 
   const rootNode: ParsedNode = {
-    key: '__root__',
+    key: "__root__",
     path: [],
     children: [],
     fields: [],
@@ -72,7 +72,7 @@ export function parsePullSpec(spec: PullSpec): ParsedSpec {
     reverse: boolean,
     cone = false,
   ) => {
-    const key = `${serializePath(pathPrefix)}:${relTypeUid}:${reverse ? 'R' : 'F'}`;
+    const key = `${serializePath(pathPrefix)}:${relTypeUid}:${reverse ? "R" : "F"}`;
     const existing = edgeIndex.get(key);
     if (existing) {
       // same traversal edge declared twice — cone subsumes exact, so upgrade
@@ -111,7 +111,7 @@ export function parsePullSpec(spec: PullSpec): ParsedSpec {
     parent: ParsedNode,
     pathPrefix: PathStep[],
   ) => {
-    if (typeof value._via !== 'number') {
+    if (typeof value._via !== "number") {
       throw new Error(`Node '${key}' requires a numeric _via.`);
     }
 
@@ -125,7 +125,7 @@ export function parsePullSpec(spec: PullSpec): ParsedSpec {
       reverse,
       array: value._array === true,
       category: value._category === true,
-      fieldColumn: typeof value._field === 'string' ? value._field : undefined,
+      fieldColumn: typeof value._field === "string" ? value._field : undefined,
       type:
         Array.isArray(value._type) && value._type.length === 2
           ? value._type
@@ -148,7 +148,7 @@ export function parsePullSpec(spec: PullSpec): ParsedSpec {
     }
 
     Object.entries(value).forEach(([childKey, raw]) => {
-      if (childKey.startsWith('_')) {
+      if (childKey.startsWith("_")) {
         return;
       }
 
@@ -171,7 +171,7 @@ export function parsePullSpec(spec: PullSpec): ParsedSpec {
     });
 
     node.scalar =
-      typeof node.fieldColumn === 'string' &&
+      typeof node.fieldColumn === "string" &&
       node.children.length === 0 &&
       node.fields.length === 0;
 
@@ -180,13 +180,13 @@ export function parsePullSpec(spec: PullSpec): ParsedSpec {
 
   Object.entries(spec).forEach(([key, value]) => {
     // Skip root-level _type directive
-    if (key === '_type') {
+    if (key === "_type") {
       return;
     }
 
     // Root-level _category directive: attach the root entity's category to the
     // result (mirrors the per-node `_category` directive, applied to the root).
-    if (key === '_category') {
+    if (key === "_category") {
       if (value === true) {
         rootNode.category = true;
       }
@@ -221,7 +221,7 @@ export function parsePullSpec(spec: PullSpec): ParsedSpec {
 
 export function buildPullQuery(edges: AllowedEdge[], maxDepth: number): string {
   if (edges.length === 0) {
-    return '';
+    return "";
   }
 
   const allowedValues = edges
@@ -229,12 +229,13 @@ export function buildPullQuery(edges: AllowedEdge[], maxDepth: number): string {
       const pathLiteral =
         pathPrefix.length === 0
           ? `'{}'::text[]`
-          : `ARRAY[${pathPrefix.map((step) => `'${serializeStep(step)}'`).join(', ')}]::text[]`;
-      const matchSet = relTypeUids && relTypeUids.length ? relTypeUids : [relTypeUid];
-      const matchLiteral = `ARRAY[${matchSet.map((u) => `${u}`).join(', ')}]::bigint[]`;
-      return `(${pathLiteral}, ${relTypeUid}::bigint, ${matchLiteral}, ${reverse ? 'true' : 'false'})`;
+          : `ARRAY[${pathPrefix.map((step) => `'${serializeStep(step)}'`).join(", ")}]::text[]`;
+      const matchSet =
+        relTypeUids && relTypeUids.length ? relTypeUids : [relTypeUid];
+      const matchLiteral = `ARRAY[${matchSet.map((u) => `${u}`).join(", ")}]::bigint[]`;
+      return `(${pathLiteral}, ${relTypeUid}::bigint, ${matchLiteral}, ${reverse ? "true" : "false"})`;
     })
-    .join(',\n    ');
+    .join(",\n    ");
 
   const depthLimit = Math.max(maxDepth, 1);
 

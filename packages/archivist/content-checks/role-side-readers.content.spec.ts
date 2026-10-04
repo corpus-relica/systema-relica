@@ -1,22 +1,22 @@
-import { Pool } from 'pg';
-import Redis from 'ioredis';
-import { ConfigService } from '@nestjs/config';
-import { MethodRegistry } from '../src/method-runtime/method-registry';
-import { MethodRuntimeService } from '../src/method-runtime/method-runtime.service';
-import { MethodInterpreterService } from '../src/method-runtime/dsl/method-interpreter.service';
-import { QueryService } from '../src/query/query.service';
-import { GellishToSQLConverter } from '../src/query/GellishToSQLConverter';
-import { QueryResultProcessor } from '../src/query/query-result-processor.service';
-import { GraphServicePg } from '../src/graph/graph.service.pg';
-import { FactService } from '../src/fact/fact.service';
-import { CacheService } from '../src/cache/cache.service';
-import { GellishBaseService } from '../src/gellish-base/gellish-base.service';
-import { LinearizationService } from '../src/linearization/linearization.service';
-import { UIDService } from '../src/uid/uid.service';
-import { ConceptService } from '../src/concept/concept.service';
-import { TypeDetectorService } from '../src/method-runtime/resolution/type-detector';
-import { ResolvedResult } from '../src/method-runtime/resolution/resolution.types';
-import { e2ePool, e2eRedis, insertFacts, mintKind } from '../test/e2e/harness';
+import { Pool } from "pg";
+import Redis from "ioredis";
+import { ConfigService } from "@nestjs/config";
+import { MethodRegistry } from "../src/method-runtime/method-registry";
+import { MethodRuntimeService } from "../src/method-runtime/method-runtime.service";
+import { MethodInterpreterService } from "../src/method-runtime/dsl/method-interpreter.service";
+import { QueryService } from "../src/query/query.service";
+import { GellishToSQLConverter } from "../src/query/GellishToSQLConverter";
+import { QueryResultProcessor } from "../src/query/query-result-processor.service";
+import { GraphServicePg } from "../src/graph/graph.service.pg";
+import { FactService } from "../src/fact/fact.service";
+import { CacheService } from "../src/cache/cache.service";
+import { GellishBaseService } from "../src/gellish-base/gellish-base.service";
+import { LinearizationService } from "../src/linearization/linearization.service";
+import { UIDService } from "../src/uid/uid.service";
+import { ConceptService } from "../src/concept/concept.service";
+import { TypeDetectorService } from "../src/method-runtime/resolution/type-detector";
+import { ResolvedResult } from "../src/method-runtime/resolution/resolution.types";
+import { e2ePool, e2eRedis, insertFacts, mintKind } from "../test/e2e/harness";
 
 /**
  * Role-side readers — content check (#871, 4th T2 child of #852)
@@ -48,7 +48,7 @@ import { e2ePool, e2eRedis, insertFacts, mintKind } from '../test/e2e/harness';
  * content:check`). It installs nothing, and fails if a method is missing. A
  * failure is a finding about dev content.
  */
-describe('Role-side readers — content check (#871)', () => {
+describe("Role-side readers — content check (#871)", () => {
   let pgPool: Pool;
   let redis: Redis;
   let graphService: GraphServicePg;
@@ -68,9 +68,9 @@ describe('Role-side readers — content check (#871)', () => {
 
   // All three are static (1727): the kind itself has the method.
   const REQUIRED_METHODS = [
-    { kindUid: RELATION_ROOT_UID, name: 'getRequiredRoles' },
-    { kindUid: ROLE_ROOT_UID, name: 'getPossiblePlayers' },
-    { kindUid: ROLE_ROOT_UID, name: 'getRequirers' },
+    { kindUid: RELATION_ROOT_UID, name: "getRequiredRoles" },
+    { kindUid: ROLE_ROOT_UID, name: "getPossiblePlayers" },
+    { kindUid: ROLE_ROOT_UID, name: "getRequirers" },
   ];
 
   let collectionUid: number;
@@ -127,7 +127,7 @@ describe('Role-side readers — content check (#871)', () => {
     pgPool = e2ePool();
     redis = e2eRedis({ lazyConnect: true });
 
-    await pgPool.query('SELECT 1');
+    await pgPool.query("SELECT 1");
     await redis.connect();
     await redis.ping();
 
@@ -135,13 +135,13 @@ describe('Role-side readers — content check (#871)', () => {
       `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid IS NOT NULL AND collection_uid > 0 LIMIT 1`,
     );
     if (collRows.rows.length === 0) {
-      throw new Error('Content check: no collection found in the dev snapshot');
+      throw new Error("Content check: no collection found in the dev snapshot");
     }
     collectionUid = Number(collRows.rows[0].collection_uid);
 
     const configService = new ConfigService();
     graphService = new GraphServicePg(configService);
-    await graphService.execQuery('SELECT 1');
+    await graphService.execQuery("SELECT 1");
 
     const linearizationService = new LinearizationService(
       graphService,
@@ -190,7 +190,7 @@ describe('Role-side readers — content check (#871)', () => {
     const defKindUid = await registry.resolveMethodDefKindUid();
     if (!defKindUid) {
       throw new Error(
-        'Content check: Relica method definition kind not found in the dev snapshot',
+        "Content check: Relica method definition kind not found in the dev snapshot",
       );
     }
 
@@ -198,7 +198,7 @@ describe('Role-side readers — content check (#871)', () => {
     // MethodResult (returnMap of UIDs), which we assert directly.
     const passthroughResolution = {
       resolve: async (raw: any): Promise<ResolvedResult> => ({
-        type: 'passthrough',
+        type: "passthrough",
         raw,
       }),
     };
@@ -224,54 +224,54 @@ describe('Role-side readers — content check (#871)', () => {
     }
 
     // ----- Fixture graph -----
-    role1 = await createKind(ROLE_ROOT_UID, 'role', uniqueName('role1'));
-    role2 = await createKind(ROLE_ROOT_UID, 'role', uniqueName('role2'));
+    role1 = await createKind(ROLE_ROOT_UID, "role", uniqueName("role1"));
+    role2 = await createKind(ROLE_ROOT_UID, "role", uniqueName("role2"));
     lonelyRole = await createKind(
       ROLE_ROOT_UID,
-      'role',
-      uniqueName('lonelyRole'),
+      "role",
+      uniqueName("lonelyRole"),
     );
     kindPlayer = await createKind(
       PHYSICAL_OBJECT_UID,
-      'physical object',
-      uniqueName('kindPlayer'),
+      "physical object",
+      uniqueName("kindPlayer"),
     );
-    relR = await createKind(RELATION_ROOT_UID, 'relation', uniqueName('relR'));
-    relRName = uniqueName('relR');
+    relR = await createKind(RELATION_ROOT_UID, "relation", uniqueName("relR"));
+    relRName = uniqueName("relR");
 
     // relR requires role1 (role-1) + role2 (role-2)
     await insertFact(
       relR,
       relRName,
       REQ_ROLE1,
-      'requires role-1 as a',
+      "requires role-1 as a",
       role1,
-      uniqueName('role1'),
+      uniqueName("role1"),
     );
     await insertFact(
       relR,
       relRName,
       REQ_ROLE2,
-      'requires role-2 as a',
+      "requires role-2 as a",
       role2,
-      uniqueName('role2'),
+      uniqueName("role2"),
     );
     // kindPlayer can play both roles
     await insertFact(
       kindPlayer,
-      uniqueName('kindPlayer'),
+      uniqueName("kindPlayer"),
       CAN_PLAY,
-      'can play role',
+      "can play role",
       role1,
-      uniqueName('role1'),
+      uniqueName("role1"),
     );
     await insertFact(
       kindPlayer,
-      uniqueName('kindPlayer'),
+      uniqueName("kindPlayer"),
       CAN_PLAY,
-      'can play role',
+      "can play role",
       role2,
-      uniqueName('role2'),
+      uniqueName("role2"),
     );
 
     // FactService maintained the fixture kinds' lineage caches.
@@ -320,41 +320,41 @@ describe('Role-side readers — content check (#871)', () => {
 
   // ---- getPossiblePlayers ----
 
-  it('getPossiblePlayers returns the player kinds under the stable `players` key', async () => {
-    const result = await invoke(role1, 'getPossiblePlayers');
+  it("getPossiblePlayers returns the player kinds under the stable `players` key", async () => {
+    const result = await invoke(role1, "getPossiblePlayers");
     const players = result.returnMap?.players ?? [];
     expect(players).toContain(kindPlayer);
   }, 20000);
 
-  it('getPossiblePlayers on a role with no players is empty', async () => {
-    const result = await invoke(lonelyRole, 'getPossiblePlayers');
+  it("getPossiblePlayers on a role with no players is empty", async () => {
+    const result = await invoke(lonelyRole, "getPossiblePlayers");
     const players = result.returnMap?.players;
     expect(players === undefined || players.length === 0).toBe(true);
   }, 20000);
 
   // ---- getRequirers ----
 
-  it('getRequirers splits requiring relation kinds by 4731 / 4733', async () => {
+  it("getRequirers splits requiring relation kinds by 4731 / 4733", async () => {
     // role1 is required as role-1 (4731) by relR → asRole1 = [relR], asRole2 empty
-    const r1 = await invoke(role1, 'getRequirers');
+    const r1 = await invoke(role1, "getRequirers");
     expect(r1.returnMap?.asRole1 ?? []).toContain(relR);
     expect((r1.returnMap?.asRole2 ?? []).length).toBe(0);
 
     // role2 is required as role-2 (4733) by relR → asRole2 = [relR], asRole1 empty
-    const r2 = await invoke(role2, 'getRequirers');
+    const r2 = await invoke(role2, "getRequirers");
     expect((r2.returnMap?.asRole1 ?? []).length).toBe(0);
     expect(r2.returnMap?.asRole2 ?? []).toContain(relR);
   }, 20000);
 
-  it('getRequirers on a role required by nothing is empty', async () => {
-    const result = await invoke(lonelyRole, 'getRequirers');
+  it("getRequirers on a role required by nothing is empty", async () => {
+    const result = await invoke(lonelyRole, "getRequirers");
     expect((result.returnMap?.asRole1 ?? []).length).toBe(0);
     expect((result.returnMap?.asRole2 ?? []).length).toBe(0);
   }, 20000);
 
   // ---- wiring ----
 
-  it('wires all three methods via 1727 (static) on their mounts', async () => {
+  it("wires all three methods via 1727 (static) on their mounts", async () => {
     const check = async (kindUid: number, name: string) => {
       const rows = await pgPool.query(
         `SELECT f_wiring.rel_type_uid FROM facts f_wiring
@@ -369,8 +369,8 @@ describe('Role-side readers — content check (#871)', () => {
       expect(Number(rows.rows[0].rel_type_uid)).toBe(1727);
     };
 
-    await check(RELATION_ROOT_UID, 'getRequiredRoles');
-    await check(ROLE_ROOT_UID, 'getPossiblePlayers');
-    await check(ROLE_ROOT_UID, 'getRequirers');
+    await check(RELATION_ROOT_UID, "getRequiredRoles");
+    await check(ROLE_ROOT_UID, "getPossiblePlayers");
+    await check(ROLE_ROOT_UID, "getRequirers");
   }, 20000);
 });

@@ -2,9 +2,9 @@ import {
   SubscribeMessage,
   MessageBody,
   ConnectedSocket,
-} from '@nestjs/websockets';
-import { Logger, Injectable } from '@nestjs/common';
-import { Socket } from 'socket.io';
+} from "@nestjs/websockets";
+import { Logger, Injectable } from "@nestjs/common";
+import { Socket } from "socket.io";
 import {
   EntityActions,
   EntitiesMetadataMessageSchema,
@@ -14,14 +14,14 @@ import {
   EntityCollectionUpdateMessage,
   EntityCollectionDeleteMessage,
   EntityRenameMessage,
-} from '@relica/websocket-contracts';
-import { GellishBaseService } from '../../gellish-base/gellish-base.service';
-import { EntityRetrievalService } from '../../entity-retrieval/entity-retrieval.service';
-import { SubmissionService } from '../../submission/submission.service';
+} from "@relica/websocket-contracts";
+import { GellishBaseService } from "../../gellish-base/gellish-base.service";
+import { EntityRetrievalService } from "../../entity-retrieval/entity-retrieval.service";
+import { SubmissionService } from "../../submission/submission.service";
 import {
   requireCallerScope,
   requireDeleteScope,
-} from '../../fact/delete-access';
+} from "../../fact/delete-access";
 
 @Injectable()
 export class EntityHandlers {
@@ -32,7 +32,7 @@ export class EntityHandlers {
     private readonly entityRetrievalService: EntityRetrievalService,
     private readonly submissionService: SubmissionService,
   ) {
-    this.logger.log('EntityHandlers initialized');
+    this.logger.log("EntityHandlers initialized");
   }
 
   async handleEntitiesMetadata(data: unknown) {
@@ -53,11 +53,11 @@ export class EntityHandlers {
 
     // Validate the request data
     if (!data.uids || !Array.isArray(data.uids)) {
-      throw new Error('UIDs array is required');
+      throw new Error("UIDs array is required");
     }
 
-    if (data.uids.some((uid) => typeof uid !== 'number' || isNaN(uid))) {
-      throw new Error('All UIDs must be valid numbers');
+    if (data.uids.some((uid) => typeof uid !== "number" || isNaN(uid))) {
+      throw new Error("All UIDs must be valid numbers");
     }
 
     const visibleCollections = data.visibleCollections || [];
@@ -77,8 +77,8 @@ export class EntityHandlers {
     @MessageBody() data: EntityCategoryMessage,
     @ConnectedSocket() client: Socket,
   ) {
-    if (!data.uid || typeof data.uid !== 'number') {
-      throw new Error('Valid UID is required');
+    if (!data.uid || typeof data.uid !== "number") {
+      throw new Error("Valid UID is required");
     }
 
     const visibleCollections = data.visibleCollections || [];
@@ -95,8 +95,8 @@ export class EntityHandlers {
   ) {
     console.log(`🔍 Getting entity type for UID: ${data.uid}`);
 
-    if (!data.uid || typeof data.uid !== 'number') {
-      throw new Error('Valid UID is required');
+    if (!data.uid || typeof data.uid !== "number") {
+      throw new Error("Valid UID is required");
     }
 
     const type = await this.entityRetrievalService.getEntityType(data.uid);
@@ -113,7 +113,7 @@ export class EntityHandlers {
     },
     @ConnectedSocket() client: Socket,
   ) {
-    this.logger.log('🔍 Getting entity collections', {
+    this.logger.log("🔍 Getting entity collections", {
       includeCounts: data?.includeCounts,
     });
     // Optional: when present it must be well-formed (#1102)
@@ -135,7 +135,7 @@ export class EntityHandlers {
     @MessageBody() data: any,
     @ConnectedSocket() client: Socket,
   ) {
-    this.logger.log('🔍 Getting public collection UIDs');
+    this.logger.log("🔍 Getting public collection UIDs");
     const uids = await this.entityRetrievalService.getPublicCollectionUids();
     this.logger.log(`✅ Found ${uids.length} public collections`);
     return uids;
@@ -150,10 +150,10 @@ export class EntityHandlers {
 
     if (
       !data.name ||
-      typeof data.name !== 'string' ||
+      typeof data.name !== "string" ||
       data.name.trim().length === 0
     ) {
-      throw new Error('Collection name is required');
+      throw new Error("Collection name is required");
     }
 
     const result = await this.submissionService.createPersonalCollection(
@@ -162,7 +162,7 @@ export class EntityHandlers {
     );
 
     if (!result.success) {
-      throw new Error(result.message || 'Failed to create personal collection');
+      throw new Error(result.message || "Failed to create personal collection");
     }
 
     this.logger.log(
@@ -181,16 +181,16 @@ export class EntityHandlers {
     // Validate the request data
     if (
       !data.name ||
-      typeof data.name !== 'string' ||
+      typeof data.name !== "string" ||
       data.name.trim().length === 0
     ) {
       throw new Error(
-        'Collection name is required and must be a non-empty string',
+        "Collection name is required and must be a non-empty string",
       );
     }
 
-    if (data.description && typeof data.description !== 'string') {
-      throw new Error('Collection description must be a string if provided');
+    if (data.description && typeof data.description !== "string") {
+      throw new Error("Collection description must be a string if provided");
     }
 
     const result = await this.submissionService.createCollection(
@@ -199,7 +199,7 @@ export class EntityHandlers {
     );
 
     if (!result.success) {
-      throw new Error(result.message || 'Failed to create collection');
+      throw new Error(result.message || "Failed to create collection");
     }
 
     this.logger.log(
@@ -221,22 +221,22 @@ export class EntityHandlers {
     const scope = requireCallerScope(data);
 
     // Validate the request data
-    if (!data.uid || typeof data.uid !== 'number') {
-      throw new Error('Collection UID is required and must be a number');
+    if (!data.uid || typeof data.uid !== "number") {
+      throw new Error("Collection UID is required and must be a number");
     }
 
     if (
       !data.name ||
-      typeof data.name !== 'string' ||
+      typeof data.name !== "string" ||
       data.name.trim().length === 0
     ) {
       throw new Error(
-        'Collection name is required and must be a non-empty string',
+        "Collection name is required and must be a non-empty string",
       );
     }
 
-    if (data.description && typeof data.description !== 'string') {
-      throw new Error('Collection description must be a string if provided');
+    if (data.description && typeof data.description !== "string") {
+      throw new Error("Collection description must be a string if provided");
     }
 
     const result = await this.entityRetrievalService.updateCollection(
@@ -247,7 +247,7 @@ export class EntityHandlers {
     );
 
     if (!result.success) {
-      throw new Error(result.error || 'Failed to update collection');
+      throw new Error(result.error || "Failed to update collection");
     }
 
     this.logger.log(
@@ -266,10 +266,7 @@ export class EntityHandlers {
   // ArchivistGateway, which delegates to this handler. (The sibling handlers in
   // this file still carry inert @SubscribeMessage decorators; see the cleanup
   // follow-up issue.)
-  async handleEntityRename(
-    data: EntityRenameMessage,
-    client: Socket,
-  ) {
+  async handleEntityRename(data: EntityRenameMessage, client: Socket) {
     this.logger.log(
       `🔍 Renaming entity ${data.entity_uid} -> "${data.new_name}"`,
     );
@@ -280,19 +277,19 @@ export class EntityHandlers {
     // Validate the request data
     if (
       !data.entity_uid ||
-      typeof data.entity_uid !== 'number' ||
+      typeof data.entity_uid !== "number" ||
       !Number.isInteger(data.entity_uid) ||
       data.entity_uid <= 0
     ) {
-      throw new Error('entity_uid is required and must be a positive integer');
+      throw new Error("entity_uid is required and must be a positive integer");
     }
 
     if (
       !data.new_name ||
-      typeof data.new_name !== 'string' ||
+      typeof data.new_name !== "string" ||
       data.new_name.trim().length === 0
     ) {
-      throw new Error('new_name is required and must be a non-empty string');
+      throw new Error("new_name is required and must be a non-empty string");
     }
 
     const result = await this.entityRetrievalService.renameEntity(
@@ -302,7 +299,7 @@ export class EntityHandlers {
     );
 
     if (!result.success) {
-      throw new Error(result.error || 'Failed to rename entity');
+      throw new Error(result.error || "Failed to rename entity");
     }
 
     this.logger.log(
@@ -325,8 +322,8 @@ export class EntityHandlers {
     this.logger.log(`🔍 Deleting collection ${data.uid}`);
 
     // Validate the request data
-    if (!data.uid || typeof data.uid !== 'number') {
-      throw new Error('Collection UID is required and must be a number');
+    if (!data.uid || typeof data.uid !== "number") {
+      throw new Error("Collection UID is required and must be a number");
     }
 
     const result = await this.entityRetrievalService.deleteCollection(
@@ -335,7 +332,7 @@ export class EntityHandlers {
     );
 
     if (!result.success) {
-      throw new Error(result.error || 'Failed to delete collection');
+      throw new Error(result.error || "Failed to delete collection");
     }
 
     this.logger.log(

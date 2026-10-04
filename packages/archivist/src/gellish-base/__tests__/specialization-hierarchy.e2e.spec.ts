@@ -1,9 +1,9 @@
-import Redis from 'ioredis';
-import { Pool } from 'pg';
-import { GraphServicePg } from '../../graph/graph.service.pg';
-import { GellishBaseService } from '../gellish-base.service';
-import { e2ePool, e2eRedis, mintKind } from '../../../test/e2e/harness';
-import { buildMethodServices } from '../../../test/e2e/method-services';
+import Redis from "ioredis";
+import { Pool } from "pg";
+import { GraphServicePg } from "../../graph/graph.service.pg";
+import { GellishBaseService } from "../gellish-base.service";
+import { e2ePool, e2eRedis, mintKind } from "../../../test/e2e/harness";
+import { buildMethodServices } from "../../../test/e2e/method-services";
 
 /**
  * #959: the specialization hierarchy draws each step of the cached lineage
@@ -13,7 +13,7 @@ import { buildMethodServices } from '../../../test/e2e/method-services';
  *
  * Fixtures: K ⊂ physical object, V a value of K (V > 1726 > K), W ⊂ V.
  */
-describe('specialization hierarchy through values — E2E (#959)', () => {
+describe("specialization hierarchy through values — E2E (#959)", () => {
   const PHYSICAL_OBJECT_UID = 730044;
 
   let pgPool: Pool;
@@ -53,23 +53,23 @@ describe('specialization hierarchy through values — E2E (#959)', () => {
     const { factService } = services;
     uid.K = (
       await mintKind(factService, {
-        name: 'hierarchy kind',
+        name: "hierarchy kind",
         parentUid: PHYSICAL_OBJECT_UID,
         collectionUid: visible,
       })
     ).uid;
     uid.V = (
       await mintKind(factService, {
-        name: 'hierarchy value',
+        name: "hierarchy value",
         parentUid: uid.K,
         relTypeUid: 1726,
-        relTypeName: 'is a qualification of',
+        relTypeName: "is a qualification of",
         collectionUid: visible,
       })
     ).uid;
     uid.W = (
       await mintKind(factService, {
-        name: 'hierarchy kind under a value',
+        name: "hierarchy kind under a value",
         parentUid: uid.V,
         collectionUid: visible,
       })
@@ -90,7 +90,7 @@ describe('specialization hierarchy through values — E2E (#959)', () => {
     ]);
   });
 
-  it('draws a kind’s step through a value it specializes', async () => {
+  it("draws a kind’s step through a value it specializes", async () => {
     const drawn = await steps(uid.W);
     expect(drawn.slice(0, 3)).toEqual([
       [uid.W, 1146, uid.V],
@@ -99,7 +99,7 @@ describe('specialization hierarchy through values — E2E (#959)', () => {
     ]);
   });
 
-  it('counts the kind among a value’s concepts', async () => {
+  it("counts the kind among a value’s concepts", async () => {
     const { concepts } = await gellishBase.getSpecializationHierarchy(uid.V, [
       visible,
     ]);

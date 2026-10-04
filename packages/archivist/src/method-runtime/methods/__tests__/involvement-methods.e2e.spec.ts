@@ -1,27 +1,27 @@
-import { Pool } from 'pg';
-import Redis from 'ioredis';
-import { ConfigService } from '@nestjs/config';
-import { MethodRegistry } from '../../method-registry';
-import { MethodRuntimeService } from '../../method-runtime.service';
-import { MethodInterpreterService } from '../../dsl/method-interpreter.service';
-import { QueryService } from '../../../query/query.service';
-import { GellishToSQLConverter } from '../../../query/GellishToSQLConverter';
-import { QueryResultProcessor } from '../../../query/query-result-processor.service';
-import { GraphServicePg } from '../../../graph/graph.service.pg';
-import { FactService } from '../../../fact/fact.service';
-import { CacheService } from '../../../cache/cache.service';
-import { GellishBaseService } from '../../../gellish-base/gellish-base.service';
-import { LinearizationService } from '../../../linearization/linearization.service';
-import { UIDService } from '../../../uid/uid.service';
-import { ConceptService } from '../../../concept/concept.service';
-import { TypeDetectorService } from '../../resolution/type-detector';
-import { ResolvedResult } from '../../resolution/resolution.types';
+import { Pool } from "pg";
+import Redis from "ioredis";
+import { ConfigService } from "@nestjs/config";
+import { MethodRegistry } from "../../method-registry";
+import { MethodRuntimeService } from "../../method-runtime.service";
+import { MethodInterpreterService } from "../../dsl/method-interpreter.service";
+import { QueryService } from "../../../query/query.service";
+import { GellishToSQLConverter } from "../../../query/GellishToSQLConverter";
+import { QueryResultProcessor } from "../../../query/query-result-processor.service";
+import { GraphServicePg } from "../../../graph/graph.service.pg";
+import { FactService } from "../../../fact/fact.service";
+import { CacheService } from "../../../cache/cache.service";
+import { GellishBaseService } from "../../../gellish-base/gellish-base.service";
+import { LinearizationService } from "../../../linearization/linearization.service";
+import { UIDService } from "../../../uid/uid.service";
+import { ConceptService } from "../../../concept/concept.service";
+import { TypeDetectorService } from "../../resolution/type-detector";
+import { ResolvedResult } from "../../resolution/resolution.types";
 import {
   e2ePool,
   e2eRedis,
   mintIndividual,
   mintKind,
-} from '../../../../test/e2e/harness';
+} from "../../../../test/e2e/harness";
 
 /**
  * End-to-end tests for dual-perspective involvement methods (#691):
@@ -39,7 +39,7 @@ import {
  *
  * Runs on a per-file clone of the E2E template (`yarn test:e2e`, #1048).
  */
-describe('Dual-perspective involvement methods — E2E (#691)', () => {
+describe("Dual-perspective involvement methods — E2E (#691)", () => {
   let pgPool: Pool;
   let redis: Redis;
   let graphService: GraphServicePg;
@@ -56,9 +56,9 @@ describe('Dual-perspective involvement methods — E2E (#691)', () => {
 
   const OCCURRENCE_UID = 193671;
   const PHYSICAL_OBJECT_UID = 730044;
-  const HAS_PARTICIPANT_REL = 5644;       // is performer in
-  const HAS_INPUT_REL = 4722;             // has as input
-  const HAS_SUBJECT_REL = 5478;           // subject of
+  const HAS_PARTICIPANT_REL = 5644; // is performer in
+  const HAS_INPUT_REL = 4722; // has as input
+  const HAS_SUBJECT_REL = 5478; // subject of
 
   let collectionUid: number;
   let occurrenceKindUid: number;
@@ -70,7 +70,10 @@ describe('Dual-perspective involvement methods — E2E (#691)', () => {
   const unwrap = (result: any) => result?.raw ?? result;
 
   const queryFacts = async (where: string, params: any[]): Promise<any[]> => {
-    const res = await pgPool.query(`SELECT * FROM facts WHERE ${where}`, params);
+    const res = await pgPool.query(
+      `SELECT * FROM facts WHERE ${where}`,
+      params,
+    );
     return res.rows;
   };
 
@@ -98,9 +101,12 @@ describe('Dual-perspective involvement methods — E2E (#691)', () => {
     redis = e2eRedis({ lazyConnect: true });
 
     try {
-      await pgPool.query('SELECT 1');
+      await pgPool.query("SELECT 1");
     } catch (err) {
-      console.warn('Skipping E2E: PostgreSQL unavailable.', (err as Error).message);
+      console.warn(
+        "Skipping E2E: PostgreSQL unavailable.",
+        (err as Error).message,
+      );
       return;
     }
 
@@ -108,7 +114,7 @@ describe('Dual-perspective involvement methods — E2E (#691)', () => {
       await redis.connect();
       await redis.ping();
     } catch (err) {
-      console.warn('Skipping E2E: Redis unavailable.', (err as Error).message);
+      console.warn("Skipping E2E: Redis unavailable.", (err as Error).message);
       return;
     }
 
@@ -116,7 +122,7 @@ describe('Dual-perspective involvement methods — E2E (#691)', () => {
       `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid IS NOT NULL AND collection_uid > 0 LIMIT 1`,
     );
     if (collRows.rows.length === 0) {
-      console.warn('Skipping E2E: no collection found.');
+      console.warn("Skipping E2E: no collection found.");
       return;
     }
     collectionUid = Number(collRows.rows[0].collection_uid);
@@ -124,9 +130,12 @@ describe('Dual-perspective involvement methods — E2E (#691)', () => {
     try {
       const configService = new ConfigService();
       graphService = new GraphServicePg(configService);
-      await graphService.execQuery('SELECT 1');
+      await graphService.execQuery("SELECT 1");
 
-      const linearizationService = new LinearizationService(graphService, null as any);
+      const linearizationService = new LinearizationService(
+        graphService,
+        null as any,
+      );
       cacheService = new CacheService(redis, linearizationService);
       gellishBaseService = new GellishBaseService(graphService, cacheService);
       (linearizationService as any).gellishBaseService = gellishBaseService;
@@ -144,18 +153,26 @@ describe('Dual-perspective involvement methods — E2E (#691)', () => {
         { executeQuery: jest.fn() } as any,
       );
 
-      conceptService = new ConceptService(graphService, cacheService, gellishBaseService);
+      conceptService = new ConceptService(
+        graphService,
+        cacheService,
+        gellishBaseService,
+      );
       typeDetector = new TypeDetectorService(graphService, cacheService);
       const converter = new GellishToSQLConverter({} as any);
       const processor = new QueryResultProcessor();
-      const queryService = new QueryService(graphService, gellishBaseService, converter, processor);
+      const queryService = new QueryService(
+        graphService,
+        gellishBaseService,
+        converter,
+        processor,
+      );
       interpreter = new MethodInterpreterService(queryService);
       registry = new MethodRegistry(graphService);
 
-
       const passthroughResolution = {
         resolve: async (raw: any): Promise<ResolvedResult> => ({
-          type: 'passthrough',
+          type: "passthrough",
           raw,
         }),
       };
@@ -175,47 +192,70 @@ describe('Dual-perspective involvement methods — E2E (#691)', () => {
       // Provision synthetic occurrence and physical-object kind
       // specializations. FactService maintains their lineage caches.
       ({ uid: occurrenceKindUid } = await mintKind(factService, {
-        name: uniqueName('TestOccurrenceKind'),
+        name: uniqueName("TestOccurrenceKind"),
         parentUid: OCCURRENCE_UID,
-        parentName: 'occurrence',
+        parentName: "occurrence",
         collectionUid,
       }));
       ({ uid: poKindUid } = await mintKind(factService, {
-        name: uniqueName('TestPOKind'),
+        name: uniqueName("TestPOKind"),
         parentUid: PHYSICAL_OBJECT_UID,
-        parentName: 'physical object',
+        parentName: "physical object",
         collectionUid,
       }));
 
       servicesReady = true;
     } catch (err) {
-      console.warn('Skipping E2E: service construction failed.', (err as Error).message);
+      console.warn(
+        "Skipping E2E: service construction failed.",
+        (err as Error).message,
+      );
     }
   }, 15000);
 
   // No data cleanup: the spec runs on its own clone, dropped after the file.
   afterAll(async () => {
     if (graphService) {
-      try { await (graphService as any)?.pgPool?.end?.(); } catch { /* ignore */ }
+      try {
+        await (graphService as any)?.pgPool?.end?.();
+      } catch {
+        /* ignore */
+      }
     }
     if (redis) {
-      try { redis.disconnect(); } catch { /* ignore */ }
+      try {
+        redis.disconnect();
+      } catch {
+        /* ignore */
+      }
     }
     if (pgPool) {
-      try { await pgPool.end(); } catch { /* ignore */ }
+      try {
+        await pgPool.end();
+      } catch {
+        /* ignore */
+      }
     }
   }, 15000);
 
-  describe('dual-perspective symmetry', () => {
-    it('Occurrence-side addInvolvement creates a fact visible from PO side', async () => {
+  describe("dual-perspective symmetry", () => {
+    it("Occurrence-side addInvolvement creates a fact visible from PO side", async () => {
       if (!servicesReady) return;
 
-      const occUid = await createIndividual(occurrenceKindUid, 'occurrence', uniqueName('Meeting'));
-      const poUid = await createIndividual(poKindUid, 'physical object', uniqueName('Attendee'));
+      const occUid = await createIndividual(
+        occurrenceKindUid,
+        "occurrence",
+        uniqueName("Meeting"),
+      );
+      const poUid = await createIndividual(
+        poKindUid,
+        "physical object",
+        uniqueName("Attendee"),
+      );
 
       const result: any = await runtime.invoke(
         occUid,
-        'addInvolvement',
+        "addInvolvement",
         { objectUid: poUid, involvementRelUid: HAS_PARTICIPANT_REL },
         [collectionUid],
         collectionUid,
@@ -226,29 +266,37 @@ describe('Dual-perspective involvement methods — E2E (#691)', () => {
 
       // Verify the fact is: occUid → 5644 → poUid (regardless of which side invoked)
       const rows = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3',
+        "lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3",
         [occUid, HAS_PARTICIPANT_REL, poUid],
       );
       expect(rows).toHaveLength(1);
 
       // PO-side query — "what occurrences is this PO involved in?" — finds the same fact
       const poSideRows = await queryFacts(
-        'rh_object_uid = $1 AND rel_type_uid = $2',
+        "rh_object_uid = $1 AND rel_type_uid = $2",
         [poUid, HAS_PARTICIPANT_REL],
       );
       expect(poSideRows).toHaveLength(1);
       expect(Number(poSideRows[0].fact_uid)).toBe(Number(rows[0].fact_uid));
     }, 15000);
 
-    it('PO-side addInvolvement creates a fact with identical shape (occurrence on lh, PO on rh)', async () => {
+    it("PO-side addInvolvement creates a fact with identical shape (occurrence on lh, PO on rh)", async () => {
       if (!servicesReady) return;
 
-      const occUid = await createIndividual(occurrenceKindUid, 'occurrence', uniqueName('Meeting'));
-      const poUid = await createIndividual(poKindUid, 'physical object', uniqueName('Attendee'));
+      const occUid = await createIndividual(
+        occurrenceKindUid,
+        "occurrence",
+        uniqueName("Meeting"),
+      );
+      const poUid = await createIndividual(
+        poKindUid,
+        "physical object",
+        uniqueName("Attendee"),
+      );
 
       const result: any = await runtime.invoke(
         poUid,
-        'addInvolvement',
+        "addInvolvement",
         { occurrenceUid: occUid, involvementRelUid: HAS_PARTICIPANT_REL },
         [collectionUid],
         collectionUid,
@@ -257,10 +305,7 @@ describe('Dual-perspective involvement methods — E2E (#691)', () => {
 
       expect(raw.createdFacts).toHaveLength(1);
 
-      const rows = await queryFacts(
-        'fact_uid = $1',
-        [raw.createdFacts[0]],
-      );
+      const rows = await queryFacts("fact_uid = $1", [raw.createdFacts[0]]);
       expect(rows).toHaveLength(1);
       // Same fact shape regardless of perspective
       expect(Number(rows[0].lh_object_uid)).toBe(occUid);
@@ -269,14 +314,30 @@ describe('Dual-perspective involvement methods — E2E (#691)', () => {
     }, 15000);
   });
 
-  describe('multiple involvement subtypes on one occurrence', () => {
-    it('coexist — performer (5644), subject (5478), input (4722) — each reachable by rel UID', async () => {
+  describe("multiple involvement subtypes on one occurrence", () => {
+    it("coexist — performer (5644), subject (5478), input (4722) — each reachable by rel UID", async () => {
       if (!servicesReady) return;
 
-      const occUid = await createIndividual(occurrenceKindUid, 'occurrence', uniqueName('Procedure'));
-      const performerUid = await createIndividual(poKindUid, 'physical object', uniqueName('Performer'));
-      const subjectUid = await createIndividual(poKindUid, 'physical object', uniqueName('Subject'));
-      const inputUid = await createIndividual(poKindUid, 'physical object', uniqueName('Input'));
+      const occUid = await createIndividual(
+        occurrenceKindUid,
+        "occurrence",
+        uniqueName("Procedure"),
+      );
+      const performerUid = await createIndividual(
+        poKindUid,
+        "physical object",
+        uniqueName("Performer"),
+      );
+      const subjectUid = await createIndividual(
+        poKindUid,
+        "physical object",
+        uniqueName("Subject"),
+      );
+      const inputUid = await createIndividual(
+        poKindUid,
+        "physical object",
+        uniqueName("Input"),
+      );
 
       const rels = [
         { rel: HAS_PARTICIPANT_REL, obj: performerUid },
@@ -287,7 +348,7 @@ describe('Dual-perspective involvement methods — E2E (#691)', () => {
       for (const { rel, obj } of rels) {
         const result: any = await runtime.invoke(
           occUid,
-          'addInvolvement',
+          "addInvolvement",
           { objectUid: obj, involvementRelUid: rel },
           [collectionUid],
           collectionUid,
@@ -298,7 +359,7 @@ describe('Dual-perspective involvement methods — E2E (#691)', () => {
 
       // All three facts coexist on the same occurrence
       const allRows = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = ANY($2::bigint[])',
+        "lh_object_uid = $1 AND rel_type_uid = ANY($2::bigint[])",
         [occUid, [HAS_PARTICIPANT_REL, HAS_SUBJECT_REL, HAS_INPUT_REL]],
       );
       expect(allRows).toHaveLength(3);
@@ -306,7 +367,7 @@ describe('Dual-perspective involvement methods — E2E (#691)', () => {
       // Each reachable individually
       for (const { rel, obj } of rels) {
         const row = await queryFacts(
-          'lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3',
+          "lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3",
           [occUid, rel, obj],
         );
         expect(row).toHaveLength(1);
@@ -314,17 +375,25 @@ describe('Dual-perspective involvement methods — E2E (#691)', () => {
     }, 30000);
   });
 
-  describe('add-remove roundtrip', () => {
-    it('addInvolvement then removeInvolvement — fact is deprecated (gone from queries)', async () => {
+  describe("add-remove roundtrip", () => {
+    it("addInvolvement then removeInvolvement — fact is deprecated (gone from queries)", async () => {
       if (!servicesReady) return;
 
-      const occUid = await createIndividual(occurrenceKindUid, 'occurrence', uniqueName('Roundtrip'));
-      const poUid = await createIndividual(poKindUid, 'physical object', uniqueName('Target'));
+      const occUid = await createIndividual(
+        occurrenceKindUid,
+        "occurrence",
+        uniqueName("Roundtrip"),
+      );
+      const poUid = await createIndividual(
+        poKindUid,
+        "physical object",
+        uniqueName("Target"),
+      );
 
       // Add
       const addResult: any = await runtime.invoke(
         occUid,
-        'addInvolvement',
+        "addInvolvement",
         { objectUid: poUid, involvementRelUid: HAS_PARTICIPANT_REL },
         [collectionUid],
         collectionUid,
@@ -334,13 +403,13 @@ describe('Dual-perspective involvement methods — E2E (#691)', () => {
       const addedFactUid = Number(addRaw.createdFacts[0]);
 
       // Fact exists before removal
-      const before = await queryFacts('fact_uid = $1', [addedFactUid]);
+      const before = await queryFacts("fact_uid = $1", [addedFactUid]);
       expect(before).toHaveLength(1);
 
       // Remove
       const rmResult: any = await runtime.invoke(
         occUid,
-        'removeInvolvement',
+        "removeInvolvement",
         { objectUid: poUid, involvementRelUid: HAS_PARTICIPANT_REL },
         [collectionUid],
         collectionUid,
@@ -350,20 +419,28 @@ describe('Dual-perspective involvement methods — E2E (#691)', () => {
       expect(rmRaw.deletedFacts.map(Number)).toContain(addedFactUid);
 
       // Fact is gone after removal
-      const after = await queryFacts('fact_uid = $1', [addedFactUid]);
+      const after = await queryFacts("fact_uid = $1", [addedFactUid]);
       expect(after).toHaveLength(0);
     }, 15000);
 
-    it('cross-perspective removal — add via Occurrence side, remove via PO side', async () => {
+    it("cross-perspective removal — add via Occurrence side, remove via PO side", async () => {
       if (!servicesReady) return;
 
-      const occUid = await createIndividual(occurrenceKindUid, 'occurrence', uniqueName('CrossRm'));
-      const poUid = await createIndividual(poKindUid, 'physical object', uniqueName('Target'));
+      const occUid = await createIndividual(
+        occurrenceKindUid,
+        "occurrence",
+        uniqueName("CrossRm"),
+      );
+      const poUid = await createIndividual(
+        poKindUid,
+        "physical object",
+        uniqueName("Target"),
+      );
 
       // Add via Occurrence side
       const addResult: any = await runtime.invoke(
         occUid,
-        'addInvolvement',
+        "addInvolvement",
         { objectUid: poUid, involvementRelUid: HAS_PARTICIPANT_REL },
         [collectionUid],
         collectionUid,
@@ -374,7 +451,7 @@ describe('Dual-perspective involvement methods — E2E (#691)', () => {
       // Remove via PO side — different signature (occurrenceUid instead of objectUid)
       const rmResult: any = await runtime.invoke(
         poUid,
-        'removeInvolvement',
+        "removeInvolvement",
         { occurrenceUid: occUid, involvementRelUid: HAS_PARTICIPANT_REL },
         [collectionUid],
         collectionUid,
@@ -383,21 +460,29 @@ describe('Dual-perspective involvement methods — E2E (#691)', () => {
       expect(rmRaw.deletedFacts.map(Number)).toContain(addedFactUid);
 
       // Fact gone
-      const after = await queryFacts('fact_uid = $1', [addedFactUid]);
+      const after = await queryFacts("fact_uid = $1", [addedFactUid]);
       expect(after).toHaveLength(0);
     }, 15000);
   });
 
-  describe('rewired addParticipant / removeParticipant wrappers', () => {
-    it('addParticipant(participantUid) dispatches via invoke: to addInvolvement with rel 5644', async () => {
+  describe("rewired addParticipant / removeParticipant wrappers", () => {
+    it("addParticipant(participantUid) dispatches via invoke: to addInvolvement with rel 5644", async () => {
       if (!servicesReady) return;
 
-      const occUid = await createIndividual(occurrenceKindUid, 'occurrence', uniqueName('Event'));
-      const participantUid = await createIndividual(poKindUid, 'physical object', uniqueName('Actor'));
+      const occUid = await createIndividual(
+        occurrenceKindUid,
+        "occurrence",
+        uniqueName("Event"),
+      );
+      const participantUid = await createIndividual(
+        poKindUid,
+        "physical object",
+        uniqueName("Actor"),
+      );
 
       const result: any = await runtime.invoke(
         occUid,
-        'addParticipant',
+        "addParticipant",
         { participantUid },
         [collectionUid],
         collectionUid,
@@ -407,23 +492,31 @@ describe('Dual-perspective involvement methods — E2E (#691)', () => {
       // Nested invoke facts should be merged into outer createdFacts
       expect(raw.createdFacts).toHaveLength(1);
 
-      const rows = await queryFacts('fact_uid = $1', [raw.createdFacts[0]]);
+      const rows = await queryFacts("fact_uid = $1", [raw.createdFacts[0]]);
       expect(rows).toHaveLength(1);
       expect(Number(rows[0].lh_object_uid)).toBe(occUid);
       expect(Number(rows[0].rel_type_uid)).toBe(HAS_PARTICIPANT_REL);
       expect(Number(rows[0].rh_object_uid)).toBe(participantUid);
     }, 15000);
 
-    it('removeParticipant(participantUid) — NEW signature, no factUid — dispatches via invoke: to removeInvolvement', async () => {
+    it("removeParticipant(participantUid) — NEW signature, no factUid — dispatches via invoke: to removeInvolvement", async () => {
       if (!servicesReady) return;
 
-      const occUid = await createIndividual(occurrenceKindUid, 'occurrence', uniqueName('Event'));
-      const participantUid = await createIndividual(poKindUid, 'physical object', uniqueName('Actor'));
+      const occUid = await createIndividual(
+        occurrenceKindUid,
+        "occurrence",
+        uniqueName("Event"),
+      );
+      const participantUid = await createIndividual(
+        poKindUid,
+        "physical object",
+        uniqueName("Actor"),
+      );
 
       // Seed the fact via addParticipant
       const addRes: any = await runtime.invoke(
         occUid,
-        'addParticipant',
+        "addParticipant",
         { participantUid },
         [collectionUid],
         collectionUid,
@@ -433,7 +526,7 @@ describe('Dual-perspective involvement methods — E2E (#691)', () => {
       // Remove via the new participantUid-param signature
       const rmRes: any = await runtime.invoke(
         occUid,
-        'removeParticipant',
+        "removeParticipant",
         { participantUid },
         [collectionUid],
         collectionUid,
@@ -441,7 +534,7 @@ describe('Dual-perspective involvement methods — E2E (#691)', () => {
       const rmRaw = unwrap(rmRes);
       expect(rmRaw.deletedFacts.map(Number)).toContain(addedFactUid);
 
-      const after = await queryFacts('fact_uid = $1', [addedFactUid]);
+      const after = await queryFacts("fact_uid = $1", [addedFactUid]);
       expect(after).toHaveLength(0);
     }, 15000);
   });

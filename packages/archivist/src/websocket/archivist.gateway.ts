@@ -4,9 +4,9 @@ import {
   SubscribeMessage,
   ConnectedSocket,
   MessageBody,
-} from '@nestjs/websockets';
-import { Server, Socket } from 'socket.io';
-import { EntityHandlers } from './handlers/entity.handlers';
+} from "@nestjs/websockets";
+import { Server, Socket } from "socket.io";
+import { EntityHandlers } from "./handlers/entity.handlers";
 import {
   EntityActions,
   FactActions,
@@ -23,20 +23,20 @@ import {
   TaxonomyActions,
   FactEvents,
   ConceptEvents,
-} from '@relica/websocket-contracts';
-import { BaseGateway } from '@relica/websocket-contracts/server';
-import { FactHandlers } from './handlers/fact.handlers';
-import { KindHandlers } from './handlers/kind.handlers';
-import { LineageHandlers } from './handlers/lineage.handlers';
-import { QueryHandlers } from './handlers/query.handlers';
-import { SearchHandlers } from './handlers/search.handlers';
-import { SpecializationHandlers } from './handlers/specialization.handlers';
-import { PullHandlers } from './handlers/pull.handlers';
-import { ConceptHandlers } from './handlers/concept.handlers';
-import { UIDHandlers } from './handlers/uid.handlers';
-import { MethodHandlers } from './handlers/method.handlers';
-import { TaxonomyHandlers } from './handlers/taxonomy.handlers';
-import { DeletionEventBus } from '../events/deletion-event-bus.service';
+} from "@relica/websocket-contracts";
+import { BaseGateway } from "@relica/websocket-contracts/server";
+import { FactHandlers } from "./handlers/fact.handlers";
+import { KindHandlers } from "./handlers/kind.handlers";
+import { LineageHandlers } from "./handlers/lineage.handlers";
+import { QueryHandlers } from "./handlers/query.handlers";
+import { SearchHandlers } from "./handlers/search.handlers";
+import { SpecializationHandlers } from "./handlers/specialization.handlers";
+import { PullHandlers } from "./handlers/pull.handlers";
+import { ConceptHandlers } from "./handlers/concept.handlers";
+import { UIDHandlers } from "./handlers/uid.handlers";
+import { MethodHandlers } from "./handlers/method.handlers";
+import { TaxonomyHandlers } from "./handlers/taxonomy.handlers";
+import { DeletionEventBus } from "../events/deletion-event-bus.service";
 
 @WebSocketGateway(BaseGateway.createGatewayConfig())
 export class ArchivistGateway extends BaseGateway {
@@ -58,7 +58,7 @@ export class ArchivistGateway extends BaseGateway {
     private readonly taxonomyHandlers: TaxonomyHandlers,
     private readonly deletionEvents: DeletionEventBus,
   ) {
-    super('Archivist');
+    super("Archivist");
   }
 
   protected onGatewayInit(server: Server): void {
@@ -79,12 +79,12 @@ export class ArchivistGateway extends BaseGateway {
   // PING/HEALTH
   // =====================================================
 
-  @SubscribeMessage('ping')
+  @SubscribeMessage("ping")
   handlePing(@ConnectedSocket() client: Socket) {
     return super.handlePing(client);
   }
 
-  @SubscribeMessage('health')
+  @SubscribeMessage("health")
   handleHealth(@ConnectedSocket() client: Socket) {
     return super.handleHealthCheck(client);
   }
@@ -548,7 +548,7 @@ export class ArchivistGateway extends BaseGateway {
     );
   }
 
-  @SubscribeMessage('fact:getMetadataUniqueValues')
+  @SubscribeMessage("fact:getMetadataUniqueValues")
   async handleGetFactMetadataUniqueValues(
     @ConnectedSocket() client: Socket,
     @MessageBody() message: any,
@@ -560,7 +560,7 @@ export class ArchivistGateway extends BaseGateway {
     );
   }
 
-  @SubscribeMessage('fact:getExportPreview')
+  @SubscribeMessage("fact:getExportPreview")
   async handleGetExportPreview(
     @ConnectedSocket() client: Socket,
     @MessageBody() message: any,
@@ -572,7 +572,7 @@ export class ArchivistGateway extends BaseGateway {
     );
   }
 
-  @SubscribeMessage('fact:getFilteredFactsForExport')
+  @SubscribeMessage("fact:getFilteredFactsForExport")
   async handleGetFilteredFactsForExport(
     @ConnectedSocket() client: Socket,
     @MessageBody() message: any,

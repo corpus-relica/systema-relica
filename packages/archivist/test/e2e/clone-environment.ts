@@ -1,5 +1,5 @@
-import { createHash } from 'crypto';
-import NodeEnvironment from 'jest-environment-node';
+import { createHash } from "crypto";
+import NodeEnvironment from "jest-environment-node";
 import {
   CLONE_PREFIX,
   RUN_REDIS_DB,
@@ -8,7 +8,7 @@ import {
   createClone,
   dropClone,
   flushRedisDb,
-} from './template';
+} from "./template";
 
 /**
  * Gives every E2E spec file a pristine copy of the template (#1048): its own
@@ -28,12 +28,12 @@ export default class CloneEnvironment extends NodeEnvironment {
     const runId = process.env.E2E_RUN_ID;
     if (!runId) {
       throw new Error(
-        'E2E_RUN_ID is not set: run E2E specs with `yarn test:e2e` (test/jest-e2e.json).',
+        "E2E_RUN_ID is not set: run E2E specs with `yarn test:e2e` (test/jest-e2e.json).",
       );
     }
-    const file = createHash('sha1')
+    const file = createHash("sha1")
       .update(context.testPath)
-      .digest('hex')
+      .digest("hex")
       .slice(0, 10);
     this.cloneName = `${CLONE_PREFIX}${runId}_${file}`;
   }

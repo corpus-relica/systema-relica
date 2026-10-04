@@ -1,27 +1,27 @@
-import { Pool } from 'pg';
-import Redis from 'ioredis';
-import { ConfigService } from '@nestjs/config';
-import { MethodRegistry } from '../src/method-runtime/method-registry';
-import { MethodRuntimeService } from '../src/method-runtime/method-runtime.service';
-import { MethodInterpreterService } from '../src/method-runtime/dsl/method-interpreter.service';
-import { QueryService } from '../src/query/query.service';
-import { GellishToSQLConverter } from '../src/query/GellishToSQLConverter';
-import { QueryResultProcessor } from '../src/query/query-result-processor.service';
-import { GraphServicePg } from '../src/graph/graph.service.pg';
-import { FactService } from '../src/fact/fact.service';
-import { CacheService } from '../src/cache/cache.service';
-import { GellishBaseService } from '../src/gellish-base/gellish-base.service';
-import { LinearizationService } from '../src/linearization/linearization.service';
-import { UIDService } from '../src/uid/uid.service';
-import { ConceptService } from '../src/concept/concept.service';
-import { TypeDetectorService } from '../src/method-runtime/resolution/type-detector';
-import { ResolvedResult } from '../src/method-runtime/resolution/resolution.types';
+import { Pool } from "pg";
+import Redis from "ioredis";
+import { ConfigService } from "@nestjs/config";
+import { MethodRegistry } from "../src/method-runtime/method-registry";
+import { MethodRuntimeService } from "../src/method-runtime/method-runtime.service";
+import { MethodInterpreterService } from "../src/method-runtime/dsl/method-interpreter.service";
+import { QueryService } from "../src/query/query.service";
+import { GellishToSQLConverter } from "../src/query/GellishToSQLConverter";
+import { QueryResultProcessor } from "../src/query/query-result-processor.service";
+import { GraphServicePg } from "../src/graph/graph.service.pg";
+import { FactService } from "../src/fact/fact.service";
+import { CacheService } from "../src/cache/cache.service";
+import { GellishBaseService } from "../src/gellish-base/gellish-base.service";
+import { LinearizationService } from "../src/linearization/linearization.service";
+import { UIDService } from "../src/uid/uid.service";
+import { ConceptService } from "../src/concept/concept.service";
+import { TypeDetectorService } from "../src/method-runtime/resolution/type-detector";
+import { ResolvedResult } from "../src/method-runtime/resolution/resolution.types";
 import {
   e2ePool,
   e2eRedis,
   insertFacts,
   mintIndividual,
-} from '../test/e2e/harness';
+} from "../test/e2e/harness";
 
 /**
  * Intended-subject methods — content check (#1016)
@@ -67,21 +67,21 @@ const ADOPTER_OF_STATE_ROLE = 5450;
 const OBJECTIVE_ROLE = 5114;
 const ADOPTED_STATE_ROLE = 5451; // 5448's role-2 — must NOT be on the new kind
 
-const INTENDED_REL_NAME = 'intended being in state';
+const INTENDED_REL_NAME = "intended being in state";
 const INTENDED_REL_DEFINITION =
-  'indicates that the relator is intended (but not asserted) to be in a state; the state is the objective to be achieved or avoided.';
+  "indicates that the relator is intended (but not asserted) to be in a state; the state is the objective to be achieved or avoided.";
 
 /**
  * Methods that must exist on dev: the writer/reader pair on 790123, plus the
  * state-side reader used for the non-interference check.
  */
 const REQUIRED_METHODS: Array<{ kindUid: number; name: string }> = [
-  { kindUid: STATE_KIND_UID, name: 'setIntendedSubject' },
-  { kindUid: STATE_KIND_UID, name: 'getIntendedSubject' },
-  { kindUid: PHYSICAL_OBJECT_UID, name: 'getCurrentStates' },
+  { kindUid: STATE_KIND_UID, name: "setIntendedSubject" },
+  { kindUid: STATE_KIND_UID, name: "getIntendedSubject" },
+  { kindUid: PHYSICAL_OBJECT_UID, name: "getCurrentStates" },
 ];
 
-describe('Intended-subject methods — content check (#1016)', () => {
+describe("Intended-subject methods — content check (#1016)", () => {
   let pgPool: Pool;
   let redis: Redis;
   let graphService: GraphServicePg;
@@ -171,7 +171,7 @@ describe('Intended-subject methods — content check (#1016)', () => {
   /** The relation kind, looked up by name + parent (1146 → 4658). */
   const resolveIntendedRel = async (): Promise<number> => {
     const res = await pgPool.query(
-      'SELECT lh_object_uid FROM facts WHERE rel_type_uid = 1146 AND lh_object_name = $1 AND rh_object_uid = $2 LIMIT 1',
+      "SELECT lh_object_uid FROM facts WHERE rel_type_uid = 1146 AND lh_object_name = $1 AND rh_object_uid = $2 LIMIT 1",
       [INTENDED_REL_NAME, BINARY_INDIVIDUAL_REL],
     );
     if (res.rows.length === 0) {
@@ -199,10 +199,10 @@ describe('Intended-subject methods — content check (#1016)', () => {
 
   /** Rows `* > =intendedRel > goal` at the SQL level. */
   const intendedFactsOf = async (goal: number): Promise<any[]> =>
-    queryFacts('rh_object_uid = $1 AND rel_type_uid = $2', [goal, intendedRel]);
+    queryFacts("rh_object_uid = $1 AND rel_type_uid = $2", [goal, intendedRel]);
 
   const subjectsOf = async (goal: number): Promise<number[]> => {
-    const r = await invokeOn(goal, 'getIntendedSubject');
+    const r = await invokeOn(goal, "getIntendedSubject");
     return (r.returnMap?.subjects ?? []).map(Number).sort();
   };
 
@@ -210,7 +210,7 @@ describe('Intended-subject methods — content check (#1016)', () => {
     pgPool = e2ePool();
     redis = e2eRedis({ lazyConnect: true });
 
-    await pgPool.query('SELECT 1');
+    await pgPool.query("SELECT 1");
     await redis.connect();
     await redis.ping();
 
@@ -218,13 +218,13 @@ describe('Intended-subject methods — content check (#1016)', () => {
       `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid IS NOT NULL AND collection_uid > 0 LIMIT 1`,
     );
     if (collRows.rows.length === 0) {
-      throw new Error('Content check: no collection found in the dev snapshot');
+      throw new Error("Content check: no collection found in the dev snapshot");
     }
     collectionUid = Number(collRows.rows[0].collection_uid);
 
     const configService = new ConfigService();
     graphService = new GraphServicePg(configService);
-    await graphService.execQuery('SELECT 1');
+    await graphService.execQuery("SELECT 1");
 
     const linearizationService = new LinearizationService(
       graphService,
@@ -267,13 +267,13 @@ describe('Intended-subject methods — content check (#1016)', () => {
     const defKindUid = await registry.resolveMethodDefKindUid();
     if (!defKindUid) {
       throw new Error(
-        'Content check: Relica method definition kind not found in the dev snapshot',
+        "Content check: Relica method definition kind not found in the dev snapshot",
       );
     }
 
     const passthroughResolution = {
       resolve: async (raw: any): Promise<ResolvedResult> => ({
-        type: 'passthrough',
+        type: "passthrough",
         raw,
       }),
     };
@@ -305,28 +305,28 @@ describe('Intended-subject methods — content check (#1016)', () => {
     // Fixtures
     goalUid = await createIndividual(
       STATE_KIND_UID,
-      'state',
-      uniqueName('RoofFixedGoal'),
+      "state",
+      uniqueName("RoofFixedGoal"),
     );
     occGoalUid = await createIndividual(
       ACTIVITY_KIND_UID,
-      'activity',
-      uniqueName('OccGoal'),
+      "activity",
+      uniqueName("OccGoal"),
     );
     subjectUid = await createIndividual(
       PHYSICAL_OBJECT_UID,
-      'physical object',
-      uniqueName('Roof'),
+      "physical object",
+      uniqueName("Roof"),
     );
     subject2Uid = await createIndividual(
       PHYSICAL_OBJECT_UID,
-      'physical object',
-      uniqueName('Gutter'),
+      "physical object",
+      uniqueName("Gutter"),
     );
     actualStateUid = await createIndividual(
       STATE_KIND_UID,
-      'state',
-      uniqueName('GutterCloggedState'),
+      "state",
+      uniqueName("GutterCloggedState"),
     );
   }, 120000);
 
@@ -354,13 +354,13 @@ describe('Intended-subject methods — content check (#1016)', () => {
   // ==================================================================
 
   itWithTimeout(
-    'defines `intended being in state` ⊂ 4658 with 4731→5450 / 4733→5114 and the definition on the 1146 fact',
+    "defines `intended being in state` ⊂ 4658 with 4731→5450 / 4733→5114 and the definition on the 1146 fact",
     async () => {
       expect(intendedRel).toBeGreaterThan(0);
 
       // 1146 → 4658 (sibling of 5448, NOT a subtype of it)
       const spec = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = 1146',
+        "lh_object_uid = $1 AND rel_type_uid = 1146",
         [intendedRel],
       );
       expect(spec.length).toBe(1);
@@ -373,7 +373,7 @@ describe('Intended-subject methods — content check (#1016)', () => {
 
       // role-1 4731 → 5450 adopter of state (reused verbatim from 5448)
       const r1 = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = 4731',
+        "lh_object_uid = $1 AND rel_type_uid = 4731",
         [intendedRel],
       );
       expect(r1.length).toBe(1);
@@ -381,7 +381,7 @@ describe('Intended-subject methods — content check (#1016)', () => {
 
       // role-2 4733 → 5114 objective (NOT 5451 adopted state)
       const r2 = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = 4733',
+        "lh_object_uid = $1 AND rel_type_uid = 4733",
         [intendedRel],
       );
       expect(r2.length).toBe(1);
@@ -398,10 +398,10 @@ describe('Intended-subject methods — content check (#1016)', () => {
   );
 
   itWithTimeout(
-    'defines `intended being in state` ⊂ 4658 exactly once',
+    "defines `intended being in state` ⊂ 4658 exactly once",
     async () => {
       const rows = await queryFacts(
-        'rel_type_uid = 1146 AND lh_object_name = $1 AND rh_object_uid = $2',
+        "rel_type_uid = 1146 AND lh_object_name = $1 AND rh_object_uid = $2",
         [INTENDED_REL_NAME, BINARY_INDIVIDUAL_REL],
       );
       expect(rows.length).toBe(1);
@@ -413,9 +413,9 @@ describe('Intended-subject methods — content check (#1016)', () => {
   // ==================================================================
 
   itWithTimeout(
-    'defines both methods on 790123, exactly once each',
+    "defines both methods on 790123, exactly once each",
     async () => {
-      for (const name of ['setIntendedSubject', 'getIntendedSubject']) {
+      for (const name of ["setIntendedSubject", "getIntendedSubject"]) {
         const def = await registry.lookup(STATE_KIND_UID, name);
         expect(def).toBeTruthy();
         const rows = await queryFacts(
@@ -424,7 +424,7 @@ describe('Intended-subject methods — content check (#1016)', () => {
         );
         expect(rows.length).toBe(1);
         const wiring = await queryFacts(
-          'rel_type_uid = 2069 AND lh_object_uid = $1 AND rh_object_name = $2',
+          "rel_type_uid = 2069 AND lh_object_uid = $1 AND rh_object_name = $2",
           [STATE_KIND_UID, name],
         );
         expect(wiring.length).toBe(1);
@@ -437,7 +437,7 @@ describe('Intended-subject methods — content check (#1016)', () => {
   // ==================================================================
 
   itWithTimeout(
-    'getIntendedSubject is empty before any subject is set',
+    "getIntendedSubject is empty before any subject is set",
     async () => {
       expect(await subjectsOf(goalUid)).toEqual([]);
     },
@@ -448,9 +448,9 @@ describe('Intended-subject methods — content check (#1016)', () => {
   // ==================================================================
 
   itWithTimeout(
-    'setIntendedSubject writes `subject > rel > goal` (adopter-first), asserts NO 5448 occupancy, returns the subject',
+    "setIntendedSubject writes `subject > rel > goal` (adopter-first), asserts NO 5448 occupancy, returns the subject",
     async () => {
-      const r = await invokeOn(goalUid, 'setIntendedSubject', {
+      const r = await invokeOn(goalUid, "setIntendedSubject", {
         subjectUid,
       });
       expect(Number(r.returnMap?.subject)).toBe(subjectUid);
@@ -464,14 +464,14 @@ describe('Intended-subject methods — content check (#1016)', () => {
 
       // goal-first orientation never written
       const reversed = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = $2',
+        "lh_object_uid = $1 AND rel_type_uid = $2",
         [goalUid, intendedRel],
       );
       expect(reversed.length).toBe(0);
 
       // the subject is NOT asserted to be in the goal state
       const occupancy = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = $2',
+        "lh_object_uid = $1 AND rel_type_uid = $2",
         [subjectUid, BEING_IN_STATE_REL],
       );
       expect(occupancy.length).toBe(0);
@@ -482,9 +482,9 @@ describe('Intended-subject methods — content check (#1016)', () => {
   );
 
   itWithTimeout(
-    'setIntendedSubject is duplicate-safe: re-linking the same subject is a no-op',
+    "setIntendedSubject is duplicate-safe: re-linking the same subject is a no-op",
     async () => {
-      const r = await invokeOn(goalUid, 'setIntendedSubject', {
+      const r = await invokeOn(goalUid, "setIntendedSubject", {
         subjectUid,
       });
       expect(Number(r.returnMap?.subject)).toBe(subjectUid);
@@ -497,9 +497,9 @@ describe('Intended-subject methods — content check (#1016)', () => {
   );
 
   itWithTimeout(
-    'setIntendedSubject accumulates: a second subject adds a second fact and the reader returns both',
+    "setIntendedSubject accumulates: a second subject adds a second fact and the reader returns both",
     async () => {
-      const r = await invokeOn(goalUid, 'setIntendedSubject', {
+      const r = await invokeOn(goalUid, "setIntendedSubject", {
         subjectUid: subject2Uid,
       });
       expect(Number(r.returnMap?.subject)).toBe(subject2Uid);
@@ -520,25 +520,25 @@ describe('Intended-subject methods — content check (#1016)', () => {
   // ==================================================================
 
   itWithTimeout(
-    'intended-subject and actual-occupancy facts coexist without cross-talk (sibling ⊥ 5448)',
+    "intended-subject and actual-occupancy facts coexist without cross-talk (sibling ⊥ 5448)",
     async () => {
       // subject2 ACTUALLY occupies a different state, and — to make the sweep
       // detectable — ALSO actually occupies the goal state (goal achieved)
       await insertFact(
         subject2Uid,
-        uniqueName('Gutter'),
+        uniqueName("Gutter"),
         BEING_IN_STATE_REL,
-        'being in state',
+        "being in state",
         actualStateUid,
-        uniqueName('GutterCloggedState'),
+        uniqueName("GutterCloggedState"),
       );
       await insertFact(
         subjectUid,
-        uniqueName('Roof'),
+        uniqueName("Roof"),
         BEING_IN_STATE_REL,
-        'being in state',
+        "being in state",
         goalUid,
-        uniqueName('RoofFixedGoal'),
+        uniqueName("RoofFixedGoal"),
       );
 
       // getIntendedSubject: exact =rel — unchanged by the 5448 rows (no
@@ -552,18 +552,18 @@ describe('Intended-subject methods — content check (#1016)', () => {
       // NOT an occupancy — subject2 is current in actualState only, never in
       // the goal it merely intends; subject is current in the goal ONLY
       // because of its 5448 row
-      const s2 = await invokeOn(subject2Uid, 'getCurrentStates');
+      const s2 = await invokeOn(subject2Uid, "getCurrentStates");
       const s2States = (s2.returnMap?.currentStates ?? []).map(Number);
       expect(s2States).toContain(actualStateUid);
       expect(s2States).not.toContain(goalUid);
 
-      const s1 = await invokeOn(subjectUid, 'getCurrentStates');
+      const s1 = await invokeOn(subjectUid, "getCurrentStates");
       const s1States = (s1.returnMap?.currentStates ?? []).map(Number);
       expect(s1States).toEqual([goalUid]);
 
       // and at the SQL level the exact 5448 rows never carry the new rel
       const s1Occ = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = $2',
+        "lh_object_uid = $1 AND rel_type_uid = $2",
         [subjectUid, BEING_IN_STATE_REL],
       );
       expect(s1Occ.length).toBe(1);
@@ -577,11 +577,11 @@ describe('Intended-subject methods — content check (#1016)', () => {
   // ==================================================================
 
   itWithTimeout(
-    'single 790123 wiring dispatches on an occurrence-classified individual too',
+    "single 790123 wiring dispatches on an occurrence-classified individual too",
     async () => {
       expect(await subjectsOf(occGoalUid)).toEqual([]);
 
-      const r = await invokeOn(occGoalUid, 'setIntendedSubject', {
+      const r = await invokeOn(occGoalUid, "setIntendedSubject", {
         subjectUid,
       });
       expect(Number(r.returnMap?.subject)).toBe(subjectUid);

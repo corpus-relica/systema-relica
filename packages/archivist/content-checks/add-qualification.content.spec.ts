@@ -1,22 +1,22 @@
-import { Pool } from 'pg';
-import Redis from 'ioredis';
-import { ConfigService } from '@nestjs/config';
-import { MethodRegistry } from '../src/method-runtime/method-registry';
-import { MethodRuntimeService } from '../src/method-runtime/method-runtime.service';
-import { MethodInterpreterService } from '../src/method-runtime/dsl/method-interpreter.service';
-import { QueryService } from '../src/query/query.service';
-import { GellishToSQLConverter } from '../src/query/GellishToSQLConverter';
-import { QueryResultProcessor } from '../src/query/query-result-processor.service';
-import { GraphServicePg } from '../src/graph/graph.service.pg';
-import { FactService } from '../src/fact/fact.service';
-import { CacheService } from '../src/cache/cache.service';
-import { GellishBaseService } from '../src/gellish-base/gellish-base.service';
-import { LinearizationService } from '../src/linearization/linearization.service';
-import { UIDService } from '../src/uid/uid.service';
-import { ConceptService } from '../src/concept/concept.service';
-import { TypeDetectorService } from '../src/method-runtime/resolution/type-detector';
-import { ResolvedResult } from '../src/method-runtime/resolution/resolution.types';
-import { e2ePool, e2eRedis, mintKind } from '../test/e2e/harness';
+import { Pool } from "pg";
+import Redis from "ioredis";
+import { ConfigService } from "@nestjs/config";
+import { MethodRegistry } from "../src/method-runtime/method-registry";
+import { MethodRuntimeService } from "../src/method-runtime/method-runtime.service";
+import { MethodInterpreterService } from "../src/method-runtime/dsl/method-interpreter.service";
+import { QueryService } from "../src/query/query.service";
+import { GellishToSQLConverter } from "../src/query/GellishToSQLConverter";
+import { QueryResultProcessor } from "../src/query/query-result-processor.service";
+import { GraphServicePg } from "../src/graph/graph.service.pg";
+import { FactService } from "../src/fact/fact.service";
+import { CacheService } from "../src/cache/cache.service";
+import { GellishBaseService } from "../src/gellish-base/gellish-base.service";
+import { LinearizationService } from "../src/linearization/linearization.service";
+import { UIDService } from "../src/uid/uid.service";
+import { ConceptService } from "../src/concept/concept.service";
+import { TypeDetectorService } from "../src/method-runtime/resolution/type-detector";
+import { ResolvedResult } from "../src/method-runtime/resolution/resolution.types";
+import { e2ePool, e2eRedis, mintKind } from "../test/e2e/harness";
 
 /**
  * addQualification — content check (#873, 6th T2 child of #852)
@@ -56,7 +56,7 @@ import { e2ePool, e2eRedis, mintKind } from '../test/e2e/harness';
  * (`yarn workspace @relica/archivist content:check`). It installs nothing,
  * and fails if a method is missing. A failure is a finding about dev content.
  */
-describe('addQualification — content check (#873)', () => {
+describe("addQualification — content check (#873)", () => {
   let pgPool: Pool;
   let redis: Redis;
   let graphService: GraphServicePg;
@@ -72,7 +72,7 @@ describe('addQualification — content check (#873)', () => {
   const QUALIFICATION_REL = 1726;
 
   const REQUIRED_METHODS = [
-    { kindUid: ASPECT_ROOT_UID, name: 'addQualification' },
+    { kindUid: ASPECT_ROOT_UID, name: "addQualification" },
   ];
 
   let collectionUid: number;
@@ -106,7 +106,7 @@ describe('addQualification — content check (#873)', () => {
     pgPool = e2ePool();
     redis = e2eRedis({ lazyConnect: true });
 
-    await pgPool.query('SELECT 1');
+    await pgPool.query("SELECT 1");
     await redis.connect();
     await redis.ping();
 
@@ -114,13 +114,13 @@ describe('addQualification — content check (#873)', () => {
       `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid IS NOT NULL AND collection_uid > 0 LIMIT 1`,
     );
     if (collRows.rows.length === 0) {
-      throw new Error('Content check: no collection found in the dev snapshot');
+      throw new Error("Content check: no collection found in the dev snapshot");
     }
     collectionUid = Number(collRows.rows[0].collection_uid);
 
     const configService = new ConfigService();
     graphService = new GraphServicePg(configService);
-    await graphService.execQuery('SELECT 1');
+    await graphService.execQuery("SELECT 1");
 
     const linearizationService = new LinearizationService(
       graphService,
@@ -179,7 +179,7 @@ describe('addQualification — content check (#873)', () => {
     // ({ createdFacts, returnMap }), which we assert against the DB.
     const passthroughResolution = {
       resolve: async (raw: any): Promise<ResolvedResult> => ({
-        type: 'passthrough',
+        type: "passthrough",
         raw,
       }),
     };
@@ -197,10 +197,10 @@ describe('addQualification — content check (#873)', () => {
     );
 
     // ----- Fixture graph (FactService maintains the lineage caches) -----
-    aspectAName = uniqueName('aspectA');
-    aspectA = await createKind(ASPECT_ROOT_UID, 'aspect', aspectAName);
-    poPName = uniqueName('poP');
-    poP = await createKind(PHYSICAL_OBJECT_UID, 'physical object', poPName);
+    aspectAName = uniqueName("aspectA");
+    aspectA = await createKind(ASPECT_ROOT_UID, "aspect", aspectAName);
+    poPName = uniqueName("poP");
+    poP = await createKind(PHYSICAL_OBJECT_UID, "physical object", poPName);
   }, 30000);
 
   // No data cleanup: the spec runs on its own clone, dropped after the file.
@@ -255,9 +255,9 @@ describe('addQualification — content check (#873)', () => {
 
   // ---- create a qualification (aspect kind, 790229) ----
 
-  it('addQualification mints a Q and writes Q > 1726 > aspectKind (qualifier-first)', async () => {
-    const name = uniqueName('teal');
-    const result = await invoke(aspectA, 'addQualification', { name });
+  it("addQualification mints a Q and writes Q > 1726 > aspectKind (qualifier-first)", async () => {
+    const name = uniqueName("teal");
+    const result = await invoke(aspectA, "addQualification", { name });
 
     expect(result.createdFacts).toHaveLength(1);
     const fact = await fetchFact(Number(result.createdFacts[0]));
@@ -273,13 +273,13 @@ describe('addQualification — content check (#873)', () => {
 
   // ---- idempotency: same name is a no-op, same Q returned ----
 
-  it('addQualification is idempotent — repeat name writes 0 facts and returns the same Q', async () => {
-    const name = uniqueName('crimson');
-    const first = await invoke(aspectA, 'addQualification', { name });
+  it("addQualification is idempotent — repeat name writes 0 facts and returns the same Q", async () => {
+    const name = uniqueName("crimson");
+    const first = await invoke(aspectA, "addQualification", { name });
     expect(first.createdFacts).toHaveLength(1);
     const firstQ = Number(first.returnMap.qualification);
 
-    const second = await invoke(aspectA, 'addQualification', { name });
+    const second = await invoke(aspectA, "addQualification", { name });
     // guard skipped → no new fact, but the reused Q is still returned
     expect(second.createdFacts ?? []).toHaveLength(0);
     expect(Number(second.returnMap.qualification)).toBe(firstQ);
@@ -295,9 +295,9 @@ describe('addQualification — content check (#873)', () => {
 
   // ---- a distinct name mints a distinct qualification ----
 
-  it('a distinct name mints a distinct qualification entity + fact', async () => {
-    const name = uniqueName('amber');
-    const result = await invoke(aspectA, 'addQualification', { name });
+  it("a distinct name mints a distinct qualification entity + fact", async () => {
+    const name = uniqueName("amber");
+    const result = await invoke(aspectA, "addQualification", { name });
     expect(result.createdFacts).toHaveLength(1);
     const fact = await fetchFact(Number(result.createdFacts[0]));
     expect(fact.lh_object_name).toBe(name);
@@ -306,19 +306,19 @@ describe('addQualification — content check (#873)', () => {
 
   // ---- negative: aspect-exclusive mount (not on a physical object) ----
 
-  it('addQualification does NOT dispatch on a non-aspect kind (aspect-only mount)', async () => {
+  it("addQualification does NOT dispatch on a non-aspect kind (aspect-only mount)", async () => {
     await expect(
-      invoke(poP, 'addQualification', { name: uniqueName('nope') }),
+      invoke(poP, "addQualification", { name: uniqueName("nope") }),
     ).rejects.toThrow(/No method "addQualification"/);
   }, 20000);
 
   // ---- read-back: the aspect kind's vocabulary contains the added values ----
 
   it("the added values appear in the aspect kind's 1726 vocabulary", async () => {
-    const v1 = uniqueName('readback-viridian');
-    const v2 = uniqueName('readback-cerulean');
-    const r1 = await invoke(aspectA, 'addQualification', { name: v1 });
-    const r2 = await invoke(aspectA, 'addQualification', { name: v2 });
+    const v1 = uniqueName("readback-viridian");
+    const v2 = uniqueName("readback-cerulean");
+    const r1 = await invoke(aspectA, "addQualification", { name: v1 });
+    const r2 = await invoke(aspectA, "addQualification", { name: v2 });
 
     const rows = await pgPool.query(
       `SELECT lh_object_name FROM facts

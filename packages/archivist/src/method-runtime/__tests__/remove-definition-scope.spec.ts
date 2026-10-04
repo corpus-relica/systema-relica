@@ -1,8 +1,8 @@
 import {
   DELETE_DENIED_MESSAGE,
   DeleteScope,
-} from '@relica/websocket-contracts';
-import { MethodAuthorService } from '../method-author.service';
+} from "@relica/websocket-contracts";
+import { MethodAuthorService } from "../method-author.service";
 
 /**
  * #1045: removing a method definition deletes its 1225 and 2069/1727 wiring
@@ -20,7 +20,7 @@ const userScope: DeleteScope = {
 };
 const adminScope: DeleteScope = { ...userScope, isAdmin: true };
 
-describe('MethodAuthorService.removeDefinition — caller scope (#1045)', () => {
+describe("MethodAuthorService.removeDefinition — caller scope (#1045)", () => {
   let service: MethodAuthorService;
   let execQuery: jest.Mock;
   let deleteFacts: jest.Mock;
@@ -38,7 +38,7 @@ describe('MethodAuthorService.removeDefinition — caller scope (#1045)', () => 
     deleteFacts = jest.fn().mockResolvedValue([]);
     service = new MethodAuthorService(
       {
-        lookupByEntityUid: jest.fn().mockResolvedValue({ name: 'myMethod' }),
+        lookupByEntityUid: jest.fn().mockResolvedValue({ name: "myMethod" }),
         isSystemMethod: jest.fn().mockResolvedValue(false),
       } as any,
       { deleteFacts } as any,
@@ -47,7 +47,7 @@ describe('MethodAuthorService.removeDefinition — caller scope (#1045)', () => 
     );
   });
 
-  it('removes a method whose facts are all in the caller’s collection', async () => {
+  it("removes a method whose facts are all in the caller’s collection", async () => {
     withFacts(OWN, OWN, OWN);
 
     await expect(service.removeDefinition(9, userScope)).resolves.toEqual({
@@ -57,7 +57,7 @@ describe('MethodAuthorService.removeDefinition — caller scope (#1045)', () => 
     expect(deleteFacts).toHaveBeenCalledWith([100, 101, 102], userScope);
   });
 
-  it('denies a method in a public collection to a non-admin, deleting nothing', async () => {
+  it("denies a method in a public collection to a non-admin, deleting nothing", async () => {
     withFacts(PUBLIC, PUBLIC);
 
     await expect(service.removeDefinition(9, userScope)).rejects.toThrow(
@@ -66,7 +66,7 @@ describe('MethodAuthorService.removeDefinition — caller scope (#1045)', () => 
     expect(deleteFacts).not.toHaveBeenCalled();
   });
 
-  it('denies when one wiring fact is unseen, even for an admin', async () => {
+  it("denies when one wiring fact is unseen, even for an admin", async () => {
     withFacts(OWN, HIDDEN);
 
     await expect(service.removeDefinition(9, adminScope)).rejects.toThrow(
@@ -75,7 +75,7 @@ describe('MethodAuthorService.removeDefinition — caller scope (#1045)', () => 
     expect(deleteFacts).not.toHaveBeenCalled();
   });
 
-  it('lets an admin remove a method in a public collection', async () => {
+  it("lets an admin remove a method in a public collection", async () => {
     withFacts(PUBLIC, OWN);
 
     await expect(
@@ -84,7 +84,7 @@ describe('MethodAuthorService.removeDefinition — caller scope (#1045)', () => 
     expect(deleteFacts).toHaveBeenCalled();
   });
 
-  it('skips the check for internal (null) callers', async () => {
+  it("skips the check for internal (null) callers", async () => {
     withFacts(HIDDEN);
 
     await expect(service.removeDefinition(9, null)).resolves.toBeDefined();

@@ -1,13 +1,13 @@
-import { Module } from '@nestjs/common';
-import { CacheService } from '../cache/cache.service';
-import { TaxonomyRebuildService } from '../cache/taxonomy-rebuild.service';
-import { GellishBaseService } from '../gellish-base/gellish-base.service';
-import { LinearizationService } from '../linearization/linearization.service';
-import { SubmissionService } from '../submission/submission.service';
-import { ConceptService } from '../concept/concept.service';
-import { GraphModule } from '../graph/graph.module';
-import { UIDModule } from '../uid/uid.module';
-import { DeletionEventBus } from '../events/deletion-event-bus.service';
+import { Module } from "@nestjs/common";
+import { CacheService } from "../cache/cache.service";
+import { TaxonomyRebuildService } from "../cache/taxonomy-rebuild.service";
+import { GellishBaseService } from "../gellish-base/gellish-base.service";
+import { LinearizationService } from "../linearization/linearization.service";
+import { SubmissionService } from "../submission/submission.service";
+import { ConceptService } from "../concept/concept.service";
+import { GraphModule } from "../graph/graph.module";
+import { UIDModule } from "../uid/uid.module";
+import { DeletionEventBus } from "../events/deletion-event-bus.service";
 
 /**
  * CoreModule manages circular dependencies between core services.
@@ -20,7 +20,7 @@ import { DeletionEventBus } from '../events/deletion-event-bus.service';
     TaxonomyRebuildService,
     GellishBaseService,
     {
-      provide: 'LinearizationService',
+      provide: "LinearizationService",
       useClass: LinearizationService,
     },
     LinearizationService, // Also provide directly for services that import it by class name
@@ -32,7 +32,7 @@ import { DeletionEventBus } from '../events/deletion-event-bus.service';
     CacheService,
     TaxonomyRebuildService,
     GellishBaseService,
-    'LinearizationService',
+    "LinearizationService",
     LinearizationService,
     SubmissionService,
     ConceptService,

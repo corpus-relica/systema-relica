@@ -1,4 +1,4 @@
-import type { MethodContext } from '../method-runtime.types';
+import type { MethodContext } from "../method-runtime.types";
 
 /**
  * Named catalog of "atomic TS-defined operations at the base of the method
@@ -76,7 +76,7 @@ export const ASSERT_VALIDATORS: Record<string, AssertValidator> = {
     const [individualUid, newKindUid] = argUids;
     if (individualUid == null || newKindUid == null) {
       throw new Error(
-        `assert: reclassificationValid expects (individual, newKind); got [${argUids.join(', ')}]`,
+        `assert: reclassificationValid expects (individual, newKind); got [${argUids.join(", ")}]`,
       );
     }
     const result = await ctx.factService.validateReclassification(
@@ -99,9 +99,9 @@ export const ASSERT_VALIDATORS: Record<string, AssertValidator> = {
     const detail = result.violations
       .map(
         (v) =>
-          `${v.message ?? 'role not playable'} [fact ${v.factUid}, rel ${v.relTypeUid}]`,
+          `${v.message ?? "role not playable"} [fact ${v.factUid}, rel ${v.relTypeUid}]`,
       )
-      .join('; ');
+      .join("; ");
     return {
       valid: false,
       message: `reclassify blocked: entity ${individualUid} cannot become kind ${newKindUid} — ${result.violations.length} relation(s) would break: ${detail}`,

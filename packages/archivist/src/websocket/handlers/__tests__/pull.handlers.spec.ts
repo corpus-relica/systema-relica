@@ -1,6 +1,6 @@
-import { PullHandlers } from '../pull.handlers';
+import { PullHandlers } from "../pull.handlers";
 
-describe('PullHandlers', () => {
+describe("PullHandlers", () => {
   const mockPullService = {
     pull: jest.fn(),
   } as any;
@@ -17,10 +17,10 @@ describe('PullHandlers', () => {
     jest.clearAllMocks();
   });
 
-  it('invokes pull service with provided payload', async () => {
+  it("invokes pull service with provided payload", async () => {
     const payload = {
       rootUid: 42,
-      spec: { name: '_self' },
+      spec: { name: "_self" },
       visibleCollections: [11, 22],
     };
     const expectedResult = { _uid: 42 };
@@ -36,30 +36,27 @@ describe('PullHandlers', () => {
     expect(result).toEqual({ result: expectedResult });
   });
 
-  it('throws when rootUid is missing', async () => {
+  it("throws when rootUid is missing", async () => {
     await expect(
       handlers.handlePullFetch(
         { rootUid: undefined as any, spec: {}, visibleCollections: [1] },
         {} as any,
       ),
-    ).rejects.toThrow('Valid numeric rootUid is required');
+    ).rejects.toThrow("Valid numeric rootUid is required");
   });
 
-  it('throws when spec is missing', async () => {
+  it("throws when spec is missing", async () => {
     await expect(
       handlers.handlePullFetch(
         { rootUid: 1, spec: undefined as any, visibleCollections: [1] },
         {} as any,
       ),
-    ).rejects.toThrow('Spec object is required');
+    ).rejects.toThrow("Spec object is required");
   });
 
-  it('throws when visibleCollections is missing', async () => {
+  it("throws when visibleCollections is missing", async () => {
     await expect(
-      handlers.handlePullFetch(
-        { rootUid: 1, spec: {} } as any,
-        {} as any,
-      ),
-    ).rejects.toThrow('visibleCollections array is required');
+      handlers.handlePullFetch({ rootUid: 1, spec: {} } as any, {} as any),
+    ).rejects.toThrow("visibleCollections array is required");
   });
 });

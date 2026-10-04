@@ -1,14 +1,14 @@
-import { Injectable, Optional } from '@nestjs/common';
+import { Injectable, Optional } from "@nestjs/common";
 import {
   allFactsInvolvingEntity,
   deleteEntityQuery,
-} from '../graph/queries.pg';
-import { GraphServicePg } from '../graph/graph.service.pg';
-import { CacheService, taxonomyLhUids } from '../cache/cache.service';
-import { GellishBaseService } from '../gellish-base/gellish-base.service';
-import { DeleteScope } from '@relica/websocket-contracts';
-import { classifyDeleteAccess, DeleteDeniedError } from '../fact/delete-access';
-import { DeletionEventBus } from '../events/deletion-event-bus.service';
+} from "../graph/queries.pg";
+import { GraphServicePg } from "../graph/graph.service.pg";
+import { CacheService, taxonomyLhUids } from "../cache/cache.service";
+import { GellishBaseService } from "../gellish-base/gellish-base.service";
+import { DeleteScope } from "@relica/websocket-contracts";
+import { classifyDeleteAccess, DeleteDeniedError } from "../fact/delete-access";
+import { DeletionEventBus } from "../events/deletion-event-bus.service";
 
 @Injectable()
 export class ConceptService {
@@ -34,7 +34,7 @@ export class ConceptService {
       null,
     ]);
     const denied = facts.some(
-      (fact) => classifyDeleteAccess(fact.collection_uid, scope) !== 'allowed',
+      (fact) => classifyDeleteAccess(fact.collection_uid, scope) !== "allowed",
     );
     if (denied) throw new DeleteDeniedError();
   }
@@ -57,7 +57,7 @@ export class ConceptService {
     await this.cacheService.reconcile([uid, ...taxonomyLhUids(deletedFacts)]);
     this.deletionEvents?.entitiesDeleted([uid], deletedFacts);
 
-    return { result: 'success', uid: uid, deletedFacts };
+    return { result: "success", uid: uid, deletedFacts };
   }
 
   /**

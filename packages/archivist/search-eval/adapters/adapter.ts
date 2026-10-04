@@ -2,9 +2,9 @@
  * A search endpoint the eval set can score (#960). An adapter answers one
  * query with entities, best first, one hit per entity.
  */
-import { SearchFilter } from '@relica/websocket-contracts';
-import { Hit } from '../metrics';
-import { Stage } from '../types';
+import { SearchFilter } from "@relica/websocket-contracts";
+import { Hit } from "../metrics";
+import { Stage } from "../types";
 
 export interface SearchRequest {
   query: string;

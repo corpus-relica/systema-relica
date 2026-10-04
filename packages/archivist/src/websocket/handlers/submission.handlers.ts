@@ -1,7 +1,7 @@
-import { Injectable } from '@nestjs/common';
-import { Socket } from 'socket.io';
-import { SubmissionService } from '../../submission/submission.service';
-import { SubmissionMessage, WsResponse } from '../types/websocket.types';
+import { Injectable } from "@nestjs/common";
+import { Socket } from "socket.io";
+import { SubmissionService } from "../../submission/submission.service";
+import { SubmissionMessage, WsResponse } from "../types/websocket.types";
 
 @Injectable()
 export class SubmissionHandlers {
@@ -14,12 +14,12 @@ export class SubmissionHandlers {
     try {
       const result = await this.submissionService.submitBinaryFacts(data.facts);
       return {
-        event: 'submission:completed',
+        event: "submission:completed",
         data: result,
       };
     } catch (error) {
       return {
-        event: 'submission:error',
+        event: "submission:error",
         data: { message: error.message },
       };
     }
@@ -32,12 +32,12 @@ export class SubmissionHandlers {
     try {
       const result = await this.submissionService.submitBinaryFacts(data.facts);
       return {
-        event: 'submission:batch:completed',
+        event: "submission:batch:completed",
         data: result,
       };
     } catch (error) {
       return {
-        event: 'submission:error',
+        event: "submission:error",
         data: { message: error.message },
       };
     }

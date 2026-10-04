@@ -1,8 +1,8 @@
-import { linearize } from 'c3-linearization';
-import { CacheService, lineageKey, subtypesKey } from '../cache.service';
-import { checkTaxonomyInvariant } from '../taxonomy-invariant';
-import { LineageC3Error } from '../../linearization/linearization.service';
-import { runInScope } from '../../graph/transaction-scope';
+import { linearize } from "c3-linearization";
+import { CacheService, lineageKey, subtypesKey } from "../cache.service";
+import { checkTaxonomyInvariant } from "../taxonomy-invariant";
+import { LineageC3Error } from "../../linearization/linearization.service";
+import { runInScope } from "../../graph/transaction-scope";
 
 /**
  * #1047: reconcile brings the lineage and subtypes caches in line with the
@@ -60,7 +60,7 @@ class FakeRedis {
   }
 }
 
-describe('CacheService.reconcile (#1047)', () => {
+describe("CacheService.reconcile (#1047)", () => {
   let redis: FakeRedis;
   let parents: Record<number, number[]>;
   let broken: Set<number>;
@@ -70,8 +70,8 @@ describe('CacheService.reconcile (#1047)', () => {
 
   /** C3 over the parents map, as calculateLineage does over Postgres. */
   const lineageFor = async (uid: number) => {
-    if (failing.has(uid)) throw new Error('connection lost');
-    if (broken.has(uid)) throw new LineageC3Error(uid, 'circular dependency');
+    if (failing.has(uid)) throw new Error("connection lost");
+    if (broken.has(uid)) throw new LineageC3Error(uid, "circular dependency");
     if (!parents[uid]?.length) return [];
     const graph: Record<number, number[]> = {};
     const visit = (u: number) => {
@@ -101,7 +101,7 @@ describe('CacheService.reconcile (#1047)', () => {
     return cache.reconcile([uid]);
   };
 
-  it('adds a new kind under its parent and every ancestor', async () => {
+  it("adds a new kind under its parent and every ancestor", async () => {
     await setParents(1, [ROOT]);
     await setParents(2, [1]);
 
@@ -112,7 +112,7 @@ describe('CacheService.reconcile (#1047)', () => {
     expect(await invariant([ROOT])).toEqual([]);
   });
 
-  it('adds a second parent in C3 order', async () => {
+  it("adds a second parent in C3 order", async () => {
     await setParents(1, [ROOT]);
     await setParents(3, [ROOT]);
     await setParents(2, [1]);
@@ -123,7 +123,7 @@ describe('CacheService.reconcile (#1047)', () => {
     expect(await invariant([ROOT])).toEqual([]);
   });
 
-  it('handles a diamond', async () => {
+  it("handles a diamond", async () => {
     await setParents(1, [ROOT]);
     await setParents(2, [1]);
     await setParents(3, [1]);
@@ -134,7 +134,7 @@ describe('CacheService.reconcile (#1047)', () => {
     expect(await invariant([ROOT])).toEqual([]);
   });
 
-  it('moves a kind and its descendants when it is reparented', async () => {
+  it("moves a kind and its descendants when it is reparented", async () => {
     await setParents(1, [ROOT]);
     await setParents(3, [ROOT]);
     await setParents(2, [1]);
@@ -149,7 +149,7 @@ describe('CacheService.reconcile (#1047)', () => {
     expect(await invariant([ROOT, 1])).toEqual([]);
   });
 
-  it('removes one of two parents', async () => {
+  it("removes one of two parents", async () => {
     await setParents(1, [ROOT]);
     await setParents(3, [ROOT]);
     await setParents(2, [1, 3]);
@@ -161,7 +161,7 @@ describe('CacheService.reconcile (#1047)', () => {
     expect(await invariant([ROOT, 3])).toEqual([]);
   });
 
-  it('drops an entity off the spine when its last parent goes, keeping its own subtypes', async () => {
+  it("drops an entity off the spine when its last parent goes, keeping its own subtypes", async () => {
     await setParents(1, [ROOT]);
     await setParents(2, [1]);
 
@@ -174,10 +174,10 @@ describe('CacheService.reconcile (#1047)', () => {
     expect(await invariant([ROOT, 1])).toEqual([]);
   });
 
-  it('removes the entity from its own subtypes set when it rewrites its lineage', async () => {
+  it("removes the entity from its own subtypes set when it rewrites its lineage", async () => {
     await setParents(1, [ROOT]);
     await setParents(3, [ROOT]);
-    redis.sets.set(subtypesKey(1), new Set(['1'])); // old residue
+    redis.sets.set(subtypesKey(1), new Set(["1"])); // old residue
 
     await setParents(1, [3]);
 
@@ -185,12 +185,12 @@ describe('CacheService.reconcile (#1047)', () => {
     expect(await invariant([ROOT])).toEqual([]);
   });
 
-  it('writes nothing and leaves the subtree alone when the lineage is unchanged', async () => {
+  it("writes nothing and leaves the subtree alone when the lineage is unchanged", async () => {
     await setParents(1, [ROOT]);
     await setParents(2, [1]);
     await setParents(3, [2]);
     linearization.calculateLineage.mockClear();
-    const multi = jest.spyOn(redis, 'multi');
+    const multi = jest.spyOn(redis, "multi");
 
     const summary = await cache.reconcile([1]); // e.g. a second, redundant parent fact
 
@@ -199,7 +199,7 @@ describe('CacheService.reconcile (#1047)', () => {
     expect(multi).not.toHaveBeenCalled();
   });
 
-  it('recomputes the subtree only below an entity whose lineage changed', async () => {
+  it("recomputes the subtree only below an entity whose lineage changed", async () => {
     await setParents(1, [ROOT]);
     await setParents(4, [ROOT]);
     await setParents(2, [1]);
@@ -214,7 +214,7 @@ describe('CacheService.reconcile (#1047)', () => {
     expect(await invariant([ROOT])).toEqual([]);
   });
 
-  it('drops the lineage of an entity with no C3 lineage and carries on', async () => {
+  it("drops the lineage of an entity with no C3 lineage and carries on", async () => {
     await setParents(1, [ROOT]);
     await setParents(2, [ROOT]);
     broken.add(1);
@@ -227,7 +227,7 @@ describe('CacheService.reconcile (#1047)', () => {
     expect(redis.lineage(2)).toEqual([2, ROOT]);
   });
 
-  it('leaves an entity untouched when its lineage cannot be computed, without throwing', async () => {
+  it("leaves an entity untouched when its lineage cannot be computed, without throwing", async () => {
     await setParents(1, [ROOT]);
     failing.add(1);
     parents[1] = [];
@@ -239,20 +239,20 @@ describe('CacheService.reconcile (#1047)', () => {
     expect(redis.subtypes(ROOT)).toEqual([1]);
   });
 
-  it('accepts string UIDs and ignores duplicates and non-UIDs', async () => {
+  it("accepts string UIDs and ignores duplicates and non-UIDs", async () => {
     parents[1] = [ROOT];
 
-    const summary = await cache.reconcile(['1', 1, 'x', 0, -5] as any);
+    const summary = await cache.reconcile(["1", 1, "x", 0, -5] as any);
 
     expect(summary.entities).toBe(1);
     expect(redis.lineage(1)).toEqual([1, ROOT]);
   });
 
-  describe('inside a rolled-back scope (dry-run overlay)', () => {
+  describe("inside a rolled-back scope (dry-run overlay)", () => {
     const inScope = <T>(fn: () => Promise<T>) =>
       runInScope({ query: jest.fn() } as any, fn).result;
 
-    it('writes nothing to Redis, but the scope reads its own changes', async () => {
+    it("writes nothing to Redis, but the scope reads its own changes", async () => {
       await setParents(1, [ROOT]);
       await setParents(2, [1]);
       parents[3] = [1];
@@ -283,7 +283,7 @@ describe('CacheService.reconcile (#1047)', () => {
       expect(redis.subtypes(1)).toEqual([2]);
     });
 
-    it('keeps the changes of each scope to that scope', async () => {
+    it("keeps the changes of each scope to that scope", async () => {
       await setParents(1, [ROOT]);
       parents[2] = [1];
 
@@ -295,18 +295,18 @@ describe('CacheService.reconcile (#1047)', () => {
     });
   });
 
-  it('reports what the invariant checker catches', async () => {
+  it("reports what the invariant checker catches", async () => {
     await setParents(1, [ROOT]);
     await setParents(2, [1]);
-    redis.lists.set(lineageKey(2), ['2', String(ROOT)]); // missing 1
-    redis.sets.get(subtypesKey(1))!.add('9'); // 9 has no lineage
+    redis.lists.set(lineageKey(2), ["2", String(ROOT)]); // missing 1
+    redis.sets.get(subtypesKey(1))!.add("9"); // 9 has no lineage
 
     const rules = (await invariant([ROOT])).map((v) => `${v.uid}:${v.rule}`);
 
     expect(rules).toEqual(
       expect.arrayContaining([
-        '2:lineage-mismatch',
-        '1:subtype-without-ancestor',
+        "2:lineage-mismatch",
+        "1:subtype-without-ancestor",
       ]),
     );
   });

@@ -2,7 +2,7 @@
  * Scoring for the search eval set (#960): ranks, hit@k and MRR, per case
  * and per bucket. Pure functions over resolved UIDs.
  */
-import { Bucket, EvalCase, Stage, beforeStage } from './types';
+import { Bucket, EvalCase, Stage, beforeStage } from "./types";
 
 export const KS = [1, 5, 10] as const;
 
@@ -28,7 +28,7 @@ export interface ResolvedCase {
 export interface CaseResult {
   id: string;
   bucket: Bucket;
-  split: EvalCase['split'];
+  split: EvalCase["split"];
   /** How many right answers the case has (0 for a scope control). */
   expected: number;
   /** Rank of the best expected entity; null when none is in the window. */
@@ -67,7 +67,7 @@ export function scoreCase(
     rankWithAcceptable: rc.expect.length
       ? rankOf(hits, [...rc.expect, ...rc.acceptable])
       : null,
-    ...(c.mode === 'all'
+    ...(c.mode === "all"
       ? {
           senses: {
             found: rc.expect.filter((u) => top10.has(u)).length,
@@ -108,7 +108,7 @@ export function summarize(results: CaseResult[]): Summary {
         k,
         ratio(scored.filter((r) => within(r, k)).length, scored.length),
       ]),
-    ) as Summary['hitAt'],
+    ) as Summary["hitAt"],
     mrr: ratio(
       scored.reduce((sum, r) => sum + (r.rank ? 1 / r.rank : 0), 0),
       scored.length,

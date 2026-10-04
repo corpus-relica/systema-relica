@@ -16,30 +16,30 @@
  * (refs that don't resolve) without --allow-skips · 5 the set or its
  * manifest is wrong.
  */
-import { execSync } from 'child_process';
+import { execSync } from "child_process";
 import {
   existsSync,
   mkdirSync,
   readFileSync,
   readdirSync,
   writeFileSync,
-} from 'fs';
-import { join } from 'path';
-import { Pool } from 'pg';
-import { AdapterError, Fetch, SearchAdapter } from './adapters/adapter';
-import { bensonToken, BENSON } from './adapters/auth';
-import { portalRestAdapter } from './adapters/portal-rest';
-import { portalHybridAdapter } from './adapters/portal-hybrid';
+} from "fs";
+import { join } from "path";
+import { Pool } from "pg";
+import { AdapterError, Fetch, SearchAdapter } from "./adapters/adapter";
+import { bensonToken, BENSON } from "./adapters/auth";
+import { portalRestAdapter } from "./adapters/portal-rest";
+import { portalHybridAdapter } from "./adapters/portal-hybrid";
 import {
   MANIFEST,
   Manifest,
   buildManifest,
   loadCases,
   manifestMismatches,
-} from './freeze';
-import { CaseResult, scoreCase, summarize, summarizeBy } from './metrics';
-import { Report, compareReports, formatTable } from './report';
-import { pgLookup, resolveCase, scopeOf, verifyCases } from './resolve';
+} from "./freeze";
+import { CaseResult, scoreCase, summarize, summarizeBy } from "./metrics";
+import { Report, compareReports, formatTable } from "./report";
+import { pgLookup, resolveCase, scopeOf, verifyCases } from "./resolve";
 
 const WINDOW = 100;
 
@@ -47,8 +47,8 @@ const ADAPTERS: Record<
   string,
   (fetchFn: Fetch, token: string) => SearchAdapter
 > = {
-  'portal-rest': portalRestAdapter,
-  'portal-hybrid': portalHybridAdapter,
+  "portal-rest": portalRestAdapter,
+  "portal-hybrid": portalHybridAdapter,
 };
 
 function args() {
@@ -57,7 +57,7 @@ function args() {
     const i = argv.indexOf(flag);
     return i >= 0 ? argv[i + 1] : undefined;
   };
-  const setsDir = value('--sets') ?? join(__dirname, 'sets');
+  const setsDir = value("--sets") ?? join(__dirname, "sets");
   const sets = existsSync(setsDir)
     ? readdirSync(setsDir)
         .filter((d) => /^\d+$/.test(d))
@@ -66,32 +66,32 @@ function args() {
     : [];
   return {
     setsDir,
-    set: Number(value('--set') ?? sets[sets.length - 1]),
-    adapter: value('--adapter') ?? 'portal-rest',
-    split: value('--split') ?? 'tune',
-    buckets: value('--bucket')?.split(','),
-    compare: value('--compare'),
-    out: value('--out') ?? join(__dirname, 'reports'),
-    verify: argv.includes('--verify') || argv.includes('--freeze'),
-    freeze: argv.includes('--freeze'),
-    supersedes: value('--supersedes'),
-    note: value('--note'),
-    allowSkips: argv.includes('--allow-skips'),
-    unfrozen: argv.includes('--unfrozen'),
+    set: Number(value("--set") ?? sets[sets.length - 1]),
+    adapter: value("--adapter") ?? "portal-rest",
+    split: value("--split") ?? "tune",
+    buckets: value("--bucket")?.split(","),
+    compare: value("--compare"),
+    out: value("--out") ?? join(__dirname, "reports"),
+    verify: argv.includes("--verify") || argv.includes("--freeze"),
+    freeze: argv.includes("--freeze"),
+    supersedes: value("--supersedes"),
+    note: value("--note"),
+    allowSkips: argv.includes("--allow-skips"),
+    unfrozen: argv.includes("--unfrozen"),
   };
 }
 
 function commit(): string {
   try {
-    const sha = execSync('git rev-parse --short HEAD', { cwd: __dirname })
+    const sha = execSync("git rev-parse --short HEAD", { cwd: __dirname })
       .toString()
       .trim();
-    const dirty = execSync('git status --porcelain -- .', { cwd: __dirname })
+    const dirty = execSync("git status --porcelain -- .", { cwd: __dirname })
       .toString()
       .trim();
     return dirty ? `${sha}+dirty` : sha;
   } catch {
-    return 'unknown';
+    return "unknown";
   }
 }
 
@@ -111,11 +111,11 @@ async function main(): Promise<number> {
     return 5;
   }
   if (existsSync(manifestPath)) {
-    manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+    manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
     const mismatches = manifestMismatches(dir, manifest);
     if (mismatches.length) {
       console.error(
-        `set ${opts.set} doesn't match its manifest (a frozen set is never edited; make sets/${opts.set + 1}):\n  ${mismatches.join('\n  ')}`,
+        `set ${opts.set} doesn't match its manifest (a frozen set is never edited; make sets/${opts.set + 1}):\n  ${mismatches.join("\n  ")}`,
       );
       return 5;
     }
@@ -127,11 +127,11 @@ async function main(): Promise<number> {
   }
 
   const pool = new Pool({
-    host: process.env.POSTGRES_HOST || 'localhost',
+    host: process.env.POSTGRES_HOST || "localhost",
     port: Number(process.env.POSTGRES_PORT || 5432),
-    database: process.env.POSTGRES_DB || 'postgres',
-    user: process.env.POSTGRES_USER || 'postgres',
-    password: process.env.POSTGRES_PASSWORD || 'password',
+    database: process.env.POSTGRES_DB || "postgres",
+    user: process.env.POSTGRES_USER || "postgres",
+    password: process.env.POSTGRES_PASSWORD || "password",
     max: 2,
   });
   try {
@@ -149,7 +149,7 @@ async function main(): Promise<number> {
           `PROBLEM ${p.caseId} ${p.field} ${JSON.stringify(p.ref)}: ${p.problem}`,
         );
       console.log(
-        problems.length ? `${problems.length} problems` : 'no problems',
+        problems.length ? `${problems.length} problems` : "no problems",
       );
       if (problems.length) return 4;
       if (opts.freeze) {
@@ -157,7 +157,7 @@ async function main(): Promise<number> {
           ...(opts.supersedes ? { supersedes: Number(opts.supersedes) } : {}),
           ...(opts.note ? { note: opts.note } : {}),
         });
-        writeFileSync(manifestPath, JSON.stringify(frozen, null, 2) + '\n');
+        writeFileSync(manifestPath, JSON.stringify(frozen, null, 2) + "\n");
         console.log(
           `frozen   set ${opts.set}: ${Object.keys(frozen.files).length} files, ${frozen.setHash}`,
         );
@@ -168,7 +168,7 @@ async function main(): Promise<number> {
     const makeAdapter = ADAPTERS[opts.adapter];
     if (!makeAdapter) {
       console.error(
-        `unknown adapter ${opts.adapter} (${Object.keys(ADAPTERS).join(', ')})`,
+        `unknown adapter ${opts.adapter} (${Object.keys(ADAPTERS).join(", ")})`,
       );
       return 5;
     }
@@ -178,14 +178,14 @@ async function main(): Promise<number> {
     const chosen = cases.filter(
       (c) =>
         // Scope controls (nothing to find) run in every split: a leak is never held out.
-        (opts.split === 'all' ||
+        (opts.split === "all" ||
           c.split === opts.split ||
           c.expect.length === 0) &&
         (!opts.buckets || opts.buckets.includes(c.bucket)),
     );
     const results: CaseResult[] = [];
     const drift: string[] = [];
-    const skipped: Report['skipped'] = [];
+    const skipped: Report["skipped"] = [];
     for (const c of chosen) {
       const r = await resolveCase(lookup, c);
       drift.push(...r.drift);
@@ -235,7 +235,7 @@ async function main(): Promise<number> {
       opts.out,
       `${report.set}__${report.adapter}__${report.split}__${report.date.slice(0, 10)}__${report.commit}.json`,
     );
-    writeFileSync(file, JSON.stringify(report, null, 2) + '\n');
+    writeFileSync(file, JSON.stringify(report, null, 2) + "\n");
 
     console.log(formatTable(report));
     for (const d of drift) console.log(`drift    ${d}`);
@@ -243,12 +243,12 @@ async function main(): Promise<number> {
     for (const r of results.filter((x) => x.error))
       console.log(`ERROR    ${r.id}: ${r.error}`);
     for (const r of results.filter((x) => x.leaked.length))
-      console.log(`LEAK     ${r.id}: returned ${r.leaked.join(', ')}`);
+      console.log(`LEAK     ${r.id}: returned ${r.leaked.join(", ")}`);
     console.log(`report   ${file}`);
 
     let code = 0;
     if (opts.compare) {
-      const before: Report = JSON.parse(readFileSync(opts.compare, 'utf8'));
+      const before: Report = JSON.parse(readFileSync(opts.compare, "utf8"));
       const { regressions, improvements } = compareReports(before, report);
       for (const i of improvements) console.log(`better   ${i}`);
       for (const r of regressions) console.log(`WORSE    ${r}`);

@@ -4,23 +4,23 @@
  * minted on Shutter's loopback-only route; it is never printed or written.
  * Portal works out benson's collections from the token itself.
  */
-import { AdapterError, Fetch } from './adapter';
+import { AdapterError, Fetch } from "./adapter";
 
 export const BENSON = {
   userId: 36,
-  username: 'benson',
-  email: 'benson@example.invalid',
+  username: "benson",
+  email: "benson@example.invalid",
   defaultCollectionId: 1000006985,
 };
 
 export async function bensonToken(
   fetchFn: Fetch,
-  shutterUrl = process.env.SHUTTER_URL || 'http://127.0.0.1:3004',
+  shutterUrl = process.env.SHUTTER_URL || "http://127.0.0.1:3004",
 ): Promise<string> {
   if (process.env.SEARCH_EVAL_TOKEN) return process.env.SEARCH_EVAL_TOKEN;
   const response = await fetchFn(`${shutterUrl}/auth/mint-scoped-token`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    method: "POST",
+    headers: { "content-type": "application/json" },
     body: JSON.stringify({
       sub: String(BENSON.userId),
       userId: BENSON.userId,
@@ -37,7 +37,7 @@ export async function bensonToken(
     );
   const token = ((await response.json()) as { access_token?: unknown })
     ?.access_token;
-  if (typeof token !== 'string' || token === '')
+  if (typeof token !== "string" || token === "")
     throw new AdapterError("Shutter's answer carried no access_token");
   return token;
 }

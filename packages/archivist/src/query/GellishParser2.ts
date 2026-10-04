@@ -1,4 +1,4 @@
-import * as ohm from 'ohm-js';
+import * as ohm from "ohm-js";
 import {
   GELAtom,
   GELIRResult,
@@ -7,7 +7,7 @@ import {
   VariableRef,
   Literal,
   isVariableRef,
-} from './gel-ir';
+} from "./gel-ir";
 
 const myGrammar = ohm.grammar(String.raw`
 Gellish {
@@ -55,12 +55,12 @@ Gellish {
 // Global context for tracking anonymous placeholders during parsing
 const placeholderContext = {
   counter: 0,
-  nextAnonymousId: () => -(++placeholderContext.counter),
+  nextAnonymousId: () => -++placeholderContext.counter,
 };
 
 const s = myGrammar.createSemantics();
 
-s.addOperation('interpret', {
+s.addOperation("interpret", {
   Document(firstBlock, _pipe, restBlocks) {
     const blocks = [firstBlock.interpret(), ...restBlocks.interpret()];
 
@@ -68,7 +68,7 @@ s.addOperation('interpret', {
       return blocks[0];
     } else {
       return {
-        type: 'or_blocks',
+        type: "or_blocks",
         content: blocks,
       };
     }
@@ -81,7 +81,7 @@ s.addOperation('interpret', {
       return groups[0];
     } else {
       return {
-        type: 'or_statements',
+        type: "or_statements",
         content: groups,
       };
     }
@@ -93,7 +93,7 @@ s.addOperation('interpret', {
     const metadataState: Record<string, unknown> = {};
 
     for (const item of processedItems) {
-      if (item._meta === 'metadata') {
+      if (item._meta === "metadata") {
         metadataState[item.key.toLowerCase()] = item.value;
       } else {
         // Apply accumulated metadata to the atom
@@ -103,14 +103,14 @@ s.addOperation('interpret', {
     }
 
     return {
-      type: 'facts',
+      type: "facts",
       content: atoms,
     };
   },
 
   MetadataLine(_at, key, _eq, value) {
     return {
-      _meta: 'metadata',
+      _meta: "metadata",
       key: key.interpret(),
       value: value.interpret(),
     };
@@ -128,7 +128,7 @@ s.addOperation('interpret', {
       lh,
       rel,
       rh,
-      intention: hasVariable ? 'question' : 'assertion',
+      intention: hasVariable ? "question" : "assertion",
     };
 
     if (negBang.children.length > 0) {
@@ -148,7 +148,7 @@ s.addOperation('interpret', {
 
   NamedPlaceholder(_qmark, num, _dot, name, _optRole): VariableRef {
     return {
-      kind: 'variable',
+      kind: "variable",
       id: parseInt(num.sourceString, 10),
       anonymous: false,
       label: name.interpret().trim(),
@@ -157,7 +157,7 @@ s.addOperation('interpret', {
 
   NumberedPlaceholder(_qmark, num, _optRole): VariableRef {
     return {
-      kind: 'variable',
+      kind: "variable",
       id: parseInt(num.sourceString, 10),
       anonymous: false,
     };
@@ -165,7 +165,7 @@ s.addOperation('interpret', {
 
   AnonymousPlaceholder(_qmark, _optRole): VariableRef {
     return {
-      kind: 'variable',
+      kind: "variable",
       // Anonymous placeholders are existential-only and must stay outside the
       // numbered placeholder space accepted by `?N`.
       id: placeholderContext.nextAnonymousId(),
@@ -175,13 +175,13 @@ s.addOperation('interpret', {
 
   RegularEntity(optEq, num, _dot, optName, optRole): EntityRef {
     const entity: EntityRef = {
-      kind: 'entity',
+      kind: "entity",
       uid: parseInt(num.sourceString, 10),
     };
 
     // `=UID` — exact match, no descendant-cone expansion (#891)
     if (optEq.children.length > 0) {
-      entity.matchMode = 'exact';
+      entity.matchMode = "exact";
     }
 
     if (optName.children.length > 0) {
@@ -198,9 +198,9 @@ s.addOperation('interpret', {
 
   StringEntity(strLit): Literal {
     return {
-      kind: 'literal',
+      kind: "literal",
       value: strLit.interpret(),
-      type: 'string',
+      type: "string",
     };
   },
 
@@ -264,7 +264,7 @@ function parseGellish(input: string): GELIRResult {
   if (matchResult.succeeded()) {
     return s(matchResult).interpret();
   } else {
-    throw new Error('Parsing failed: ' + matchResult.message);
+    throw new Error("Parsing failed: " + matchResult.message);
   }
 }
 

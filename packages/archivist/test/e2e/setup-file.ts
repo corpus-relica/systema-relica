@@ -8,17 +8,17 @@
  * listener that ignores exactly that termination and reports anything else.
  */
 // eslint-disable-next-line @typescript-eslint/no-var-requires
-const pg = require('pg');
+const pg = require("pg");
 
-const ADMIN_SHUTDOWN = '57P01';
+const ADMIN_SHUTDOWN = "57P01";
 const BasePool = pg.Pool;
 
 class E2EPool extends BasePool {
   constructor(...args: unknown[]) {
     super(...args);
-    this.on('error', (error: { code?: string }) => {
+    this.on("error", (error: { code?: string }) => {
       if (error?.code !== ADMIN_SHUTDOWN) {
-        console.error('[e2e] idle Postgres client error', error);
+        console.error("[e2e] idle Postgres client error", error);
       }
     });
   }

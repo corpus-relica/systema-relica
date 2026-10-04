@@ -1,23 +1,19 @@
-import { Pool } from 'pg';
-import Redis from 'ioredis';
-import { ConfigService } from '@nestjs/config';
-import { MethodInterpreterService } from '../../dsl/method-interpreter.service';
-import { QueryService } from '../../../query/query.service';
-import { GellishToSQLConverter } from '../../../query/GellishToSQLConverter';
-import { QueryResultProcessor } from '../../../query/query-result-processor.service';
-import { MethodContext, MethodDefinition } from '../../method-runtime.types';
-import { MethodRegistry } from '../../method-registry';
-import { GraphServicePg } from '../../../graph/graph.service.pg';
-import { FactService } from '../../../fact/fact.service';
-import { CacheService } from '../../../cache/cache.service';
-import { GellishBaseService } from '../../../gellish-base/gellish-base.service';
-import { LinearizationService } from '../../../linearization/linearization.service';
-import { UIDService } from '../../../uid/uid.service';
-import {
-  e2ePool,
-  e2eRedis,
-  insertFacts,
-} from '../../../../test/e2e/harness';
+import { Pool } from "pg";
+import Redis from "ioredis";
+import { ConfigService } from "@nestjs/config";
+import { MethodInterpreterService } from "../../dsl/method-interpreter.service";
+import { QueryService } from "../../../query/query.service";
+import { GellishToSQLConverter } from "../../../query/GellishToSQLConverter";
+import { QueryResultProcessor } from "../../../query/query-result-processor.service";
+import { MethodContext, MethodDefinition } from "../../method-runtime.types";
+import { MethodRegistry } from "../../method-registry";
+import { GraphServicePg } from "../../../graph/graph.service.pg";
+import { FactService } from "../../../fact/fact.service";
+import { CacheService } from "../../../cache/cache.service";
+import { GellishBaseService } from "../../../gellish-base/gellish-base.service";
+import { LinearizationService } from "../../../linearization/linearization.service";
+import { UIDService } from "../../../uid/uid.service";
+import { e2ePool, e2eRedis, insertFacts } from "../../../../test/e2e/harness";
 
 /**
  * End-to-end tests for removal methods (disconnect, removePart, takeOut).
@@ -28,7 +24,7 @@ import {
  *
  * Runs on a per-file clone of the E2E template (`yarn test:e2e`, #1048).
  */
-describe('Removal methods — E2E', () => {
+describe("Removal methods — E2E", () => {
   let interpreter: MethodInterpreterService;
   let pgPool: Pool;
   let redis: Redis;
@@ -48,8 +44,8 @@ describe('Removal methods — E2E', () => {
   const PHYSICAL_OBJECT_UID = 730044;
   const OCCURRENCE_UID = 193671;
 
-  let instanceUid: number;       // an individual Physical Object
-  let occurrenceUid: number;     // an individual Occurrence
+  let instanceUid: number; // an individual Physical Object
+  let occurrenceUid: number; // an individual Occurrence
   let collectionUid: number;
 
   /** Relation UIDs matching the create-side methods from #639 */
@@ -118,9 +114,9 @@ describe('Removal methods — E2E', () => {
     redis = e2eRedis({ lazyConnect: true });
 
     try {
-      await pgPool.query('SELECT 1');
+      await pgPool.query("SELECT 1");
     } catch (err) {
-      console.warn('Skipping E2E: PostgreSQL unavailable.', err.message);
+      console.warn("Skipping E2E: PostgreSQL unavailable.", err.message);
       return;
     }
 
@@ -128,7 +124,7 @@ describe('Removal methods — E2E', () => {
       await redis.connect();
       await redis.ping();
     } catch (err) {
-      console.warn('Skipping E2E: Redis unavailable.', err.message);
+      console.warn("Skipping E2E: Redis unavailable.", err.message);
       return;
     }
 
@@ -137,7 +133,7 @@ describe('Removal methods — E2E', () => {
       `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid IS NOT NULL AND collection_uid > 0 LIMIT 1`,
     );
     if (collRows.rows.length === 0) {
-      console.warn('Skipping E2E: no collection found.');
+      console.warn("Skipping E2E: no collection found.");
       return;
     }
     collectionUid = Number(collRows.rows[0].collection_uid);
@@ -148,7 +144,7 @@ describe('Removal methods — E2E', () => {
       [PHYSICAL_OBJECT_UID],
     );
     if (poRows.rows.length === 0) {
-      console.warn('Skipping E2E: no Physical Object instance found.');
+      console.warn("Skipping E2E: no Physical Object instance found.");
       return;
     }
     instanceUid = Number(poRows.rows[0].lh_object_uid);
@@ -159,7 +155,7 @@ describe('Removal methods — E2E', () => {
       [OCCURRENCE_UID],
     );
     if (occRows.rows.length === 0) {
-      console.warn('Skipping E2E: no Occurrence instance found.');
+      console.warn("Skipping E2E: no Occurrence instance found.");
       return;
     }
     occurrenceUid = Number(occRows.rows[0].lh_object_uid);
@@ -167,10 +163,13 @@ describe('Removal methods — E2E', () => {
     try {
       const configService = new ConfigService();
       graphService = new GraphServicePg(configService);
-      await graphService.execQuery('SELECT 1');
+      await graphService.execQuery("SELECT 1");
 
       // Circular dep: LinearizationService ↔ GellishBaseService ↔ CacheService
-      const linearizationService = new LinearizationService(graphService, null as any);
+      const linearizationService = new LinearizationService(
+        graphService,
+        null as any,
+      );
       cacheService = new CacheService(redis, linearizationService);
       gellishBaseService = new GellishBaseService(graphService, cacheService);
       (linearizationService as any).gellishBaseService = gellishBaseService;
@@ -190,37 +189,55 @@ describe('Removal methods — E2E', () => {
 
       const converter = new GellishToSQLConverter({} as any);
       const processor = new QueryResultProcessor();
-      const queryService = new QueryService(graphService, gellishBaseService, converter, processor);
+      const queryService = new QueryService(
+        graphService,
+        gellishBaseService,
+        converter,
+        processor,
+      );
       interpreter = new MethodInterpreterService(queryService);
       registry = new MethodRegistry(graphService);
 
       const lookups = await Promise.all([
-        registry.lookup(PHYSICAL_OBJECT_UID, 'disconnect'),
-        registry.lookup(PHYSICAL_OBJECT_UID, 'removePart'),
-        registry.lookup(PHYSICAL_OBJECT_UID, 'takeOut'),
-        registry.lookup(PHYSICAL_OBJECT_UID, 'removeFromLocation'),
+        registry.lookup(PHYSICAL_OBJECT_UID, "disconnect"),
+        registry.lookup(PHYSICAL_OBJECT_UID, "removePart"),
+        registry.lookup(PHYSICAL_OBJECT_UID, "takeOut"),
+        registry.lookup(PHYSICAL_OBJECT_UID, "removeFromLocation"),
       ]);
-      if (lookups.some(d => !d)) {
-        console.warn('Skipping E2E: removal methods not found in graph');
+      if (lookups.some((d) => !d)) {
+        console.warn("Skipping E2E: removal methods not found in graph");
         return;
       }
-      [disconnectDef, removePartDef, takeOutDef, removeFromLocationDef] = lookups as MethodDefinition[];
+      [disconnectDef, removePartDef, takeOutDef, removeFromLocationDef] =
+        lookups as MethodDefinition[];
       servicesReady = true;
     } catch (err) {
-      console.warn('Skipping E2E: service construction failed.', err.message);
+      console.warn("Skipping E2E: service construction failed.", err.message);
     }
   }, 15000);
 
   // No data cleanup: the spec runs on its own clone, dropped after the file.
   afterAll(async () => {
     if (graphService) {
-      try { await (graphService as any)?.pgPool?.end?.(); } catch { /* ignore */ }
+      try {
+        await (graphService as any)?.pgPool?.end?.();
+      } catch {
+        /* ignore */
+      }
     }
     if (redis) {
-      try { redis.disconnect(); } catch { /* ignore */ }
+      try {
+        redis.disconnect();
+      } catch {
+        /* ignore */
+      }
     }
     if (pgPool) {
-      try { await pgPool.end(); } catch { /* ignore */ }
+      try {
+        await pgPool.end();
+      } catch {
+        /* ignore */
+      }
     }
   }, 15000);
 
@@ -231,34 +248,34 @@ describe('Removal methods — E2E', () => {
   const removalMethods = [
     {
       method: disconnectDef,
-      name: 'disconnect',
+      name: "disconnect",
       relTypeUid: CONNECT_REL,
-      relTypeName: 'is connected to',
+      relTypeName: "is connected to",
       getEntityUid: () => instanceUid,
       kindUid: PHYSICAL_OBJECT_UID,
     },
     {
       method: removePartDef,
-      name: 'removePart',
+      name: "removePart",
       relTypeUid: PART_OF_REL,
-      relTypeName: 'is a part of',
+      relTypeName: "is a part of",
       getEntityUid: () => instanceUid,
       kindUid: PHYSICAL_OBJECT_UID,
     },
     {
       method: takeOutDef,
-      name: 'takeOut',
+      name: "takeOut",
       relTypeUid: CONTAINMENT_REL,
-      relTypeName: 'is contained in',
+      relTypeName: "is contained in",
       getEntityUid: () => instanceUid,
       kindUid: PHYSICAL_OBJECT_UID,
     },
   ];
 
   describe.each(removalMethods)(
-    '$name',
+    "$name",
     ({ method, relTypeUid, relTypeName, getEntityUid, kindUid }) => {
-      it('should delete the seeded fact from PostgreSQL', async () => {
+      it("should delete the seeded fact from PostgreSQL", async () => {
         if (!servicesReady) return;
 
         const entityUid = getEntityUid();
@@ -266,11 +283,11 @@ describe('Removal methods — E2E', () => {
 
         const factUid = await seedFact(
           entityUid,
-          'e2e_lh_entity',
+          "e2e_lh_entity",
           relTypeUid,
           relTypeName,
           targetUid,
-          'e2e_rh_entity',
+          "e2e_rh_entity",
         );
 
         // Verify fact exists before removal
@@ -297,8 +314,8 @@ describe('Removal methods — E2E', () => {
 
   const LOCATION_REL = 5138;
 
-  describe('removeFromLocation', () => {
-    it('should deprecate the seeded 5138 fact between the entity and the given location', async () => {
+  describe("removeFromLocation", () => {
+    it("should deprecate the seeded 5138 fact between the entity and the given location", async () => {
       if (!servicesReady) return;
 
       const entityUid = instanceUid;
@@ -306,11 +323,11 @@ describe('Removal methods — E2E', () => {
 
       const factUid = await seedFact(
         entityUid,
-        'e2e_rfl_entity',
+        "e2e_rfl_entity",
         LOCATION_REL,
-        'is located in',
+        "is located in",
         locationUid,
-        'e2e_rfl_location',
+        "e2e_rfl_location",
       );
 
       // Fact present before
@@ -332,12 +349,14 @@ describe('Removal methods — E2E', () => {
       expect(after).toBeNull();
     });
 
-    it('should be a no-op when no matching 5138 fact exists', async () => {
+    it("should be a no-op when no matching 5138 fact exists", async () => {
       if (!servicesReady) return;
 
       // Use an arbitrary locationUid for which no fact has been seeded
       const locationUid = 9999999998;
-      const ctx = buildContext(instanceUid, PHYSICAL_OBJECT_UID, { locationUid });
+      const ctx = buildContext(instanceUid, PHYSICAL_OBJECT_UID, {
+        locationUid,
+      });
 
       const result = await interpreter.execute(
         removeFromLocationDef.definition,
@@ -353,8 +372,8 @@ describe('Removal methods — E2E', () => {
   // Invalid fact UID — error handling
   // =====================================================================
 
-  describe('error handling', () => {
-    it('should throw when deprecating a non-existent fact UID', async () => {
+  describe("error handling", () => {
+    it("should throw when deprecating a non-existent fact UID", async () => {
       if (!servicesReady) return;
 
       const nonExistentUid = 9999999999;

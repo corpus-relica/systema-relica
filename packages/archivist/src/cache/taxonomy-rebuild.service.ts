@@ -1,20 +1,20 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { Redis } from 'ioredis';
-import { InjectRedis } from '@nestjs-modules/ioredis';
-import type { TaxonomyRebuildStatus } from '@relica/websocket-contracts';
+import { Injectable, Logger } from "@nestjs/common";
+import { Redis } from "ioredis";
+import { InjectRedis } from "@nestjs-modules/ioredis";
+import type { TaxonomyRebuildStatus } from "@relica/websocket-contracts";
 
-import { GraphServicePg } from '../graph/graph.service.pg';
+import { GraphServicePg } from "../graph/graph.service.pg";
 import {
   LinearizationService,
   LineageC3Error,
-} from '../linearization/linearization.service';
-import { lineageKey, subtypesKey, TAXONOMY_REL_TYPES } from './cache.service';
+} from "../linearization/linearization.service";
+import { lineageKey, subtypesKey, TAXONOMY_REL_TYPES } from "./cache.service";
 
 const PAGE_SIZE = 500;
 const CONCURRENCY = 8;
 const WRITE_BATCH = 500;
 const SADD_BATCH = 1000;
-const TMP_PREFIX = 'rlc:rebuild:subtypes:';
+const TMP_PREFIX = "rlc:rebuild:subtypes:";
 
 /**
  * Full build of the taxonomy caches (#1047): bootstrap after a seed or a
@@ -47,7 +47,7 @@ export class TaxonomyRebuildService {
 
   private static idle(): TaxonomyRebuildStatus {
     return {
-      status: 'idle',
+      status: "idle",
       processed: 0,
       total: 0,
       progress: 0,
@@ -61,11 +61,11 @@ export class TaxonomyRebuildService {
 
   /** Start a rebuild, or report the one already running. */
   start(): TaxonomyRebuildStatus {
-    if (this.state.status !== 'running') {
+    if (this.state.status !== "running") {
       this.state = {
         ...TaxonomyRebuildService.idle(),
-        status: 'running',
-        phase: 'computing',
+        status: "running",
+        phase: "computing",
         startedAt: new Date().toISOString(),
       };
       this.job = this.run();
@@ -92,18 +92,18 @@ export class TaxonomyRebuildService {
         }
       }
 
-      this.state.phase = 'writing';
+      this.state.phase = "writing";
       this.state.progress = 70;
       await this.writeLineages(lineages);
       await this.writeSubtypes(subtypes);
 
-      this.state.phase = 'pruning';
+      this.state.phase = "pruning";
       this.state.progress = 90;
       const staleKeysRemoved = await this.prune(lineages, subtypes);
 
       this.state = {
         ...this.state,
-        status: 'complete',
+        status: "complete",
         phase: undefined,
         progress: 100,
         lineageKeys: lineages.size,
@@ -118,18 +118,18 @@ export class TaxonomyRebuildService {
     } catch (error) {
       this.state = {
         ...this.state,
-        status: 'error',
+        status: "error",
         error: error instanceof Error ? error.message : String(error),
         finishedAt: new Date().toISOString(),
       };
-      this.logger.error('Taxonomy rebuild failed', error);
+      this.logger.error("Taxonomy rebuild failed", error);
     }
   }
 
   /** Every taxonomy lh and its lineage, keyset-paginated. Writes nothing. */
   private async computeLineages(): Promise<Map<number, number[]>> {
     const [{ n }] = await this.graphService.execQuery(
-      'SELECT count(DISTINCT lh_object_uid)::int AS n FROM facts WHERE rel_type_uid = ANY($1::bigint[])',
+      "SELECT count(DISTINCT lh_object_uid)::int AS n FROM facts WHERE rel_type_uid = ANY($1::bigint[])",
       [TAXONOMY_REL_TYPES],
     );
     this.state.total = n;
@@ -207,32 +207,32 @@ export class TaxonomyRebuildService {
   ): Promise<number> {
     let removed = 0;
     for (const [pattern, keep] of [
-      ['rlc:entity:*:lineage', lineages],
-      ['rlc:entity:*:subtypes', subtypes],
+      ["rlc:entity:*:lineage", lineages],
+      ["rlc:entity:*:subtypes", subtypes],
     ] as const) {
-      let cursor = '0';
+      let cursor = "0";
       do {
         const [next, keys] = await this.redis.scan(
           cursor,
-          'MATCH',
+          "MATCH",
           pattern,
-          'COUNT',
+          "COUNT",
           1000,
         );
         cursor = next;
         const stale = keys.filter(
-          (key) => !keep.has(Number(key.split(':')[2])),
+          (key) => !keep.has(Number(key.split(":")[2])),
         );
         if (stale.length > 0) {
           await this.redis.unlink(...stale);
           removed += stale.length;
         }
-      } while (cursor !== '0');
+      } while (cursor !== "0");
     }
     return removed;
   }
 
-  private async exec(tx: ReturnType<Redis['multi']>) {
+  private async exec(tx: ReturnType<Redis["multi"]>) {
     const results = await tx.exec();
     const failed = results?.find(([error]) => error);
     if (failed) throw failed[0];

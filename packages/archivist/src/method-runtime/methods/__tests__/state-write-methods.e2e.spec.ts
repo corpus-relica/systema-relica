@@ -1,28 +1,28 @@
-import { Pool } from 'pg';
-import Redis from 'ioredis';
-import { ConfigService } from '@nestjs/config';
-import { MethodRegistry } from '../../method-registry';
-import { MethodRuntimeService } from '../../method-runtime.service';
-import { MethodInterpreterService } from '../../dsl/method-interpreter.service';
-import { QueryService } from '../../../query/query.service';
-import { GellishToSQLConverter } from '../../../query/GellishToSQLConverter';
-import { QueryResultProcessor } from '../../../query/query-result-processor.service';
-import { GraphServicePg } from '../../../graph/graph.service.pg';
-import { FactService } from '../../../fact/fact.service';
-import { CacheService } from '../../../cache/cache.service';
-import { GellishBaseService } from '../../../gellish-base/gellish-base.service';
-import { LinearizationService } from '../../../linearization/linearization.service';
-import { UIDService } from '../../../uid/uid.service';
-import { ConceptService } from '../../../concept/concept.service';
-import { TypeDetectorService } from '../../resolution/type-detector';
-import { ResolvedResult } from '../../resolution/resolution.types';
+import { Pool } from "pg";
+import Redis from "ioredis";
+import { ConfigService } from "@nestjs/config";
+import { MethodRegistry } from "../../method-registry";
+import { MethodRuntimeService } from "../../method-runtime.service";
+import { MethodInterpreterService } from "../../dsl/method-interpreter.service";
+import { QueryService } from "../../../query/query.service";
+import { GellishToSQLConverter } from "../../../query/GellishToSQLConverter";
+import { QueryResultProcessor } from "../../../query/query-result-processor.service";
+import { GraphServicePg } from "../../../graph/graph.service.pg";
+import { FactService } from "../../../fact/fact.service";
+import { CacheService } from "../../../cache/cache.service";
+import { GellishBaseService } from "../../../gellish-base/gellish-base.service";
+import { LinearizationService } from "../../../linearization/linearization.service";
+import { UIDService } from "../../../uid/uid.service";
+import { ConceptService } from "../../../concept/concept.service";
+import { TypeDetectorService } from "../../resolution/type-detector";
+import { ResolvedResult } from "../../resolution/resolution.types";
 import {
   e2ePool,
   e2eRedis,
   insertFacts,
   mintIndividual,
   mintKind,
-} from '../../../../test/e2e/harness';
+} from "../../../../test/e2e/harness";
 
 /**
  * End-to-end tests for state write methods (#692):
@@ -41,7 +41,7 @@ import {
  *
  * Runs on a per-file clone of the E2E template (`yarn test:e2e`, #1048).
  */
-describe('State write methods — E2E (#692)', () => {
+describe("State write methods — E2E (#692)", () => {
   let pgPool: Pool;
   let redis: Redis;
   let graphService: GraphServicePg;
@@ -78,7 +78,10 @@ describe('State write methods — E2E (#692)', () => {
   const unwrap = (result: any) => result?.raw ?? result;
 
   const queryFacts = async (where: string, params: any[]): Promise<any[]> => {
-    const res = await pgPool.query(`SELECT * FROM facts WHERE ${where}`, params);
+    const res = await pgPool.query(
+      `SELECT * FROM facts WHERE ${where}`,
+      params,
+    );
     return res.rows;
   };
 
@@ -103,9 +106,12 @@ describe('State write methods — E2E (#692)', () => {
     redis = e2eRedis({ lazyConnect: true });
 
     try {
-      await pgPool.query('SELECT 1');
+      await pgPool.query("SELECT 1");
     } catch (err) {
-      console.warn('Skipping E2E: PostgreSQL unavailable.', (err as Error).message);
+      console.warn(
+        "Skipping E2E: PostgreSQL unavailable.",
+        (err as Error).message,
+      );
       return;
     }
 
@@ -113,7 +119,7 @@ describe('State write methods — E2E (#692)', () => {
       await redis.connect();
       await redis.ping();
     } catch (err) {
-      console.warn('Skipping E2E: Redis unavailable.', (err as Error).message);
+      console.warn("Skipping E2E: Redis unavailable.", (err as Error).message);
       return;
     }
 
@@ -121,7 +127,7 @@ describe('State write methods — E2E (#692)', () => {
       `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid IS NOT NULL AND collection_uid > 0 LIMIT 1`,
     );
     if (collRows.rows.length === 0) {
-      console.warn('Skipping E2E: no collection found.');
+      console.warn("Skipping E2E: no collection found.");
       return;
     }
     collectionUid = Number(collRows.rows[0].collection_uid);
@@ -129,9 +135,12 @@ describe('State write methods — E2E (#692)', () => {
     try {
       const configService = new ConfigService();
       graphService = new GraphServicePg(configService);
-      await graphService.execQuery('SELECT 1');
+      await graphService.execQuery("SELECT 1");
 
-      const linearizationService = new LinearizationService(graphService, null as any);
+      const linearizationService = new LinearizationService(
+        graphService,
+        null as any,
+      );
       cacheService = new CacheService(redis, linearizationService);
       gellishBaseService = new GellishBaseService(graphService, cacheService);
       (linearizationService as any).gellishBaseService = gellishBaseService;
@@ -149,18 +158,26 @@ describe('State write methods — E2E (#692)', () => {
         { executeQuery: jest.fn() } as any,
       );
 
-      conceptService = new ConceptService(graphService, cacheService, gellishBaseService);
+      conceptService = new ConceptService(
+        graphService,
+        cacheService,
+        gellishBaseService,
+      );
       typeDetector = new TypeDetectorService(graphService, cacheService);
       const converter = new GellishToSQLConverter({} as any);
       const processor = new QueryResultProcessor();
-      const queryService = new QueryService(graphService, gellishBaseService, converter, processor);
+      const queryService = new QueryService(
+        graphService,
+        gellishBaseService,
+        converter,
+        processor,
+      );
       interpreter = new MethodInterpreterService(queryService);
       registry = new MethodRegistry(graphService);
 
-
       const passthroughResolution = {
         resolve: async (raw: any): Promise<ResolvedResult> => ({
-          type: 'passthrough',
+          type: "passthrough",
           raw,
         }),
       };
@@ -181,52 +198,71 @@ describe('State write methods — E2E (#692)', () => {
       // specializations. FactService maintains their lineage caches so
       // dispatch walks reach the right registrations.
       ({ uid: poKindUid } = await mintKind(factService, {
-        name: uniqueName('TestPOKind'),
+        name: uniqueName("TestPOKind"),
         parentUid: PHYSICAL_OBJECT_UID,
-        parentName: 'physical object',
+        parentName: "physical object",
         collectionUid,
       }));
       ({ uid: stateKindUid } = await mintKind(factService, {
-        name: uniqueName('TestStateKind'),
+        name: uniqueName("TestStateKind"),
         parentUid: STATE_UID,
-        parentName: 'state',
+        parentName: "state",
         collectionUid,
       }));
       ({ uid: occurrenceKindUid } = await mintKind(factService, {
-        name: uniqueName('TestOccurrenceKind'),
+        name: uniqueName("TestOccurrenceKind"),
         parentUid: OCCURRENCE_UID,
-        parentName: 'occurrence',
+        parentName: "occurrence",
         collectionUid,
       }));
 
       servicesReady = true;
     } catch (err) {
-      console.warn('Skipping E2E: service construction failed.', (err as Error).message);
+      console.warn(
+        "Skipping E2E: service construction failed.",
+        (err as Error).message,
+      );
     }
   }, 15000);
 
   // No data cleanup: the spec runs on its own clone, dropped after the file.
   afterAll(async () => {
     if (graphService) {
-      try { await (graphService as any)?.pgPool?.end?.(); } catch { /* ignore */ }
+      try {
+        await (graphService as any)?.pgPool?.end?.();
+      } catch {
+        /* ignore */
+      }
     }
     if (redis) {
-      try { redis.disconnect(); } catch { /* ignore */ }
+      try {
+        redis.disconnect();
+      } catch {
+        /* ignore */
+      }
     }
     if (pgPool) {
-      try { await pgPool.end(); } catch { /* ignore */ }
+      try {
+        await pgPool.end();
+      } catch {
+        /* ignore */
+      }
     }
   }, 15000);
 
-  describe('enterState (no time)', () => {
-    it('creates a state entity + classification + 5448 fact (PO lh, state rh) — 2 facts total', async () => {
+  describe("enterState (no time)", () => {
+    it("creates a state entity + classification + 5448 fact (PO lh, state rh) — 2 facts total", async () => {
       if (!servicesReady) return;
 
-      const poUid = await createIndividual(poKindUid, 'physical object', uniqueName('Pump'));
+      const poUid = await createIndividual(
+        poKindUid,
+        "physical object",
+        uniqueName("Pump"),
+      );
 
       const result: any = await runtime.invoke(
         poUid,
-        'enterState',
+        "enterState",
         { stateKindUid },
         [collectionUid],
         collectionUid,
@@ -239,42 +275,50 @@ describe('State write methods — E2E (#692)', () => {
 
       // Classification fact under stateKindUid
       const classRows = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = 1225',
+        "lh_object_uid = $1 AND rel_type_uid = 1225",
         [stateUid],
       );
       expect(classRows).toHaveLength(1);
       expect(Number(classRows[0].rh_object_uid)).toBe(stateKindUid);
 
       // #975: state name carries the classifying kind (not generic "- state")
-      const poName = (await pgPool.query(
-        `SELECT lh_object_name FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = 1225 LIMIT 1`,
-        [poUid],
-      )).rows[0].lh_object_name;
-      const skName = (await pgPool.query(
-        `SELECT lh_object_name FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = 1146 LIMIT 1`,
-        [stateKindUid],
-      )).rows[0].lh_object_name;
+      const poName = (
+        await pgPool.query(
+          `SELECT lh_object_name FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = 1225 LIMIT 1`,
+          [poUid],
+        )
+      ).rows[0].lh_object_name;
+      const skName = (
+        await pgPool.query(
+          `SELECT lh_object_name FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = 1146 LIMIT 1`,
+          [stateKindUid],
+        )
+      ).rows[0].lh_object_name;
       expect(classRows[0].lh_object_name).toBe(`${poName} - ${skName}`);
 
       // 5448 fact: PO lh, state rh
       const isInStateRows = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3',
+        "lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3",
         [poUid, IS_IN_STATE_REL, stateUid],
       );
       expect(isInStateRows).toHaveLength(1);
     }, 15000);
   });
 
-  describe('enterStateAt (with begin time)', () => {
-    it('creates state + 5448 + full begin-period chain — 8 facts total', async () => {
+  describe("enterStateAt (with begin time)", () => {
+    it("creates state + 5448 + full begin-period chain — 8 facts total", async () => {
       if (!servicesReady) return;
 
-      const poUid = await createIndividual(poKindUid, 'physical object', uniqueName('Reactor'));
+      const poUid = await createIndividual(
+        poKindUid,
+        "physical object",
+        uniqueName("Reactor"),
+      );
       const beginMs = Date.now();
 
       const result: any = await runtime.invoke(
         poUid,
-        'enterStateAt',
+        "enterStateAt",
         { stateKindUid, beginAtMs: beginMs },
         [collectionUid],
         collectionUid,
@@ -287,14 +331,14 @@ describe('State write methods — E2E (#692)', () => {
 
       // 5448 fact exists
       const isInStateRows = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3',
+        "lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3",
         [poUid, IS_IN_STATE_REL, stateUid],
       );
       expect(isInStateRows).toHaveLength(1);
 
       // State has 4872 fact pointing at a period
       const duringRows = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = $2',
+        "lh_object_uid = $1 AND rel_type_uid = $2",
         [stateUid, OCCURRED_DURING_PERIOD_REL],
       );
       expect(duringRows).toHaveLength(1);
@@ -302,30 +346,34 @@ describe('State write methods — E2E (#692)', () => {
 
       // Period has 1384 (begins at) but no 1281 (single-endpoint)
       const beginRows = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = $2',
+        "lh_object_uid = $1 AND rel_type_uid = $2",
         [periodUid, BEGINS_AT_REL],
       );
       expect(beginRows).toHaveLength(1);
       const endRows = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = $2',
+        "lh_object_uid = $1 AND rel_type_uid = $2",
         [periodUid, TERMINATES_AT_REL],
       );
       expect(endRows).toHaveLength(0);
     }, 15000);
   });
 
-  describe('setOccurrenceBegin → setOccurrenceEnd sequence (#728)', () => {
-    it('opens then closes one period — no duplicate periods created', async () => {
+  describe("setOccurrenceBegin → setOccurrenceEnd sequence (#728)", () => {
+    it("opens then closes one period — no duplicate periods created", async () => {
       if (!servicesReady) return;
 
-      const stateUid = await createIndividual(stateKindUid, 'state', uniqueName('S-seq'));
+      const stateUid = await createIndividual(
+        stateKindUid,
+        "state",
+        uniqueName("S-seq"),
+      );
       const t0 = Date.now() - 10_000;
       const t1 = Date.now();
 
       // Step 1: open a period via setOccurrenceBegin
       const beginRes: any = await runtime.invoke(
         stateUid,
-        'setOccurrenceBegin',
+        "setOccurrenceBegin",
         { atMs: t0 },
         [collectionUid],
         collectionUid,
@@ -337,19 +385,19 @@ describe('State write methods — E2E (#692)', () => {
 
       // State has 1 period with 1384 but no 1281 yet
       const midPeriodRows = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = $2',
+        "lh_object_uid = $1 AND rel_type_uid = $2",
         [stateUid, OCCURRED_DURING_PERIOD_REL],
       );
       expect(midPeriodRows).toHaveLength(1);
       const periodUid = Number(midPeriodRows[0].rh_object_uid);
 
       const midBeginRows = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = $2',
+        "lh_object_uid = $1 AND rel_type_uid = $2",
         [periodUid, BEGINS_AT_REL],
       );
       expect(midBeginRows).toHaveLength(1);
       const midEndRows = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = $2',
+        "lh_object_uid = $1 AND rel_type_uid = $2",
         [periodUid, TERMINATES_AT_REL],
       );
       expect(midEndRows).toHaveLength(0);
@@ -357,7 +405,7 @@ describe('State write methods — E2E (#692)', () => {
       // Step 2: close the period via setOccurrenceEnd
       const endRes: any = await runtime.invoke(
         stateUid,
-        'setOccurrenceEnd',
+        "setOccurrenceEnd",
         { atMs: t1 },
         [collectionUid],
         collectionUid,
@@ -369,7 +417,7 @@ describe('State write methods — E2E (#692)', () => {
 
       // Still exactly 1 period — no duplicate created
       const finalPeriodRows = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = $2',
+        "lh_object_uid = $1 AND rel_type_uid = $2",
         [stateUid, OCCURRED_DURING_PERIOD_REL],
       );
       expect(finalPeriodRows).toHaveLength(1);
@@ -377,27 +425,31 @@ describe('State write methods — E2E (#692)', () => {
 
       // Period now has both 1384 and 1281
       const finalBeginRows = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = $2',
+        "lh_object_uid = $1 AND rel_type_uid = $2",
         [periodUid, BEGINS_AT_REL],
       );
       expect(finalBeginRows).toHaveLength(1);
       const finalEndRows = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = $2',
+        "lh_object_uid = $1 AND rel_type_uid = $2",
         [periodUid, TERMINATES_AT_REL],
       );
       expect(finalEndRows).toHaveLength(1);
     }, 15000);
   });
 
-  describe('setOccurrenceEnd guard-skip — no prior period (#728)', () => {
-    it('returns 0 facts when entity has no open period', async () => {
+  describe("setOccurrenceEnd guard-skip — no prior period (#728)", () => {
+    it("returns 0 facts when entity has no open period", async () => {
       if (!servicesReady) return;
 
-      const stateUid = await createIndividual(stateKindUid, 'state', uniqueName('S-noPeriod'));
+      const stateUid = await createIndividual(
+        stateKindUid,
+        "state",
+        uniqueName("S-noPeriod"),
+      );
 
       const result: any = await runtime.invoke(
         stateUid,
-        'setOccurrenceEnd',
+        "setOccurrenceEnd",
         { atMs: Date.now() },
         [collectionUid],
         collectionUid,
@@ -408,25 +460,38 @@ describe('State write methods — E2E (#692)', () => {
 
       // No period, begin, or end facts exist
       const periodRows = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid IN ($2, $3, $4)',
-        [stateUid, OCCURRED_DURING_PERIOD_REL, BEGINS_AT_REL, TERMINATES_AT_REL],
+        "lh_object_uid = $1 AND rel_type_uid IN ($2, $3, $4)",
+        [
+          stateUid,
+          OCCURRED_DURING_PERIOD_REL,
+          BEGINS_AT_REL,
+          TERMINATES_AT_REL,
+        ],
       );
       expect(periodRows).toHaveLength(0);
     }, 15000);
   });
 
-  describe('Point interning — same timestamp yields same point entity (#728)', () => {
-    it('two setOccurrenceBegin calls at the same instant share one point UID', async () => {
+  describe("Point interning — same timestamp yields same point entity (#728)", () => {
+    it("two setOccurrenceBegin calls at the same instant share one point UID", async () => {
       if (!servicesReady) return;
 
-      const stateA = await createIndividual(stateKindUid, 'state', uniqueName('S-internA'));
-      const stateB = await createIndividual(stateKindUid, 'state', uniqueName('S-internB'));
+      const stateA = await createIndividual(
+        stateKindUid,
+        "state",
+        uniqueName("S-internA"),
+      );
+      const stateB = await createIndividual(
+        stateKindUid,
+        "state",
+        uniqueName("S-internB"),
+      );
       const sharedMs = Date.now();
 
       // First call — point is new (6 facts)
       const resA: any = await runtime.invoke(
         stateA,
-        'setOccurrenceBegin',
+        "setOccurrenceBegin",
         { atMs: sharedMs },
         [collectionUid],
         collectionUid,
@@ -437,7 +502,7 @@ describe('State write methods — E2E (#692)', () => {
       // Second call — point already interned (3 facts: create period + 1384 + 4872)
       const resB: any = await runtime.invoke(
         stateB,
-        'setOccurrenceBegin',
+        "setOccurrenceBegin",
         { atMs: sharedMs },
         [collectionUid],
         collectionUid,
@@ -447,13 +512,13 @@ describe('State write methods — E2E (#692)', () => {
 
       // Extract begin point UIDs from each state's period
       const periodRowsA = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = $2',
+        "lh_object_uid = $1 AND rel_type_uid = $2",
         [stateA, OCCURRED_DURING_PERIOD_REL],
       );
       const periodUidA = Number(periodRowsA[0].rh_object_uid);
 
       const periodRowsB = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = $2',
+        "lh_object_uid = $1 AND rel_type_uid = $2",
         [stateB, OCCURRED_DURING_PERIOD_REL],
       );
       const periodUidB = Number(periodRowsB[0].rh_object_uid);
@@ -463,11 +528,11 @@ describe('State write methods — E2E (#692)', () => {
 
       // But their begin points are the SAME interned entity
       const beginA = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = $2',
+        "lh_object_uid = $1 AND rel_type_uid = $2",
         [periodUidA, BEGINS_AT_REL],
       );
       const beginB = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = $2',
+        "lh_object_uid = $1 AND rel_type_uid = $2",
         [periodUidB, BEGINS_AT_REL],
       );
       const pointUidA = Number(beginA[0].rh_object_uid);
@@ -477,34 +542,46 @@ describe('State write methods — E2E (#692)', () => {
     }, 15000);
   });
 
-  describe('transitionState (no atMs)', () => {
-    it('wires 3 structural facts (1199, 4672, 4671) without any period chain', async () => {
+  describe("transitionState (no atMs)", () => {
+    it("wires 3 structural facts (1199, 4672, 4671) without any period chain", async () => {
       if (!servicesReady) return;
 
-      const poUid = await createIndividual(poKindUid, 'physical object', uniqueName('Valve'));
-      const fromStateUid = await createIndividual(stateKindUid, 'state', uniqueName('S-open'));
-      const toStateUid = await createIndividual(stateKindUid, 'state', uniqueName('S-closed'));
+      const poUid = await createIndividual(
+        poKindUid,
+        "physical object",
+        uniqueName("Valve"),
+      );
+      const fromStateUid = await createIndividual(
+        stateKindUid,
+        "state",
+        uniqueName("S-open"),
+      );
+      const toStateUid = await createIndividual(
+        stateKindUid,
+        "state",
+        uniqueName("S-closed"),
+      );
       const viaOccurrenceUid = await createIndividual(
         occurrenceKindUid,
-        'occurrence',
-        uniqueName('CloseEvent'),
+        "occurrence",
+        uniqueName("CloseEvent"),
       );
       // Link the PO to fromState so the transition has context
       await insertFacts(factService, [
         {
           lh_object_uid: poUid,
-          lh_object_name: 'po',
+          lh_object_name: "po",
           rel_type_uid: 5448,
-          rel_type_name: 'is in state',
+          rel_type_name: "is in state",
           rh_object_uid: fromStateUid,
-          rh_object_name: 'state',
+          rh_object_name: "state",
           collection_uid: collectionUid,
         },
       ]);
 
       const result: any = await runtime.invoke(
         fromStateUid,
-        'transitionState',
+        "transitionState",
         { toStateUid, viaOccurrenceUid },
         [collectionUid],
         collectionUid,
@@ -515,55 +592,63 @@ describe('State write methods — E2E (#692)', () => {
 
       // 1199: fromState → toState
       const changedIntoRows = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3',
+        "lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3",
         [fromStateUid, IS_CHANGED_INTO_REL, toStateUid],
       );
       expect(changedIntoRows).toHaveLength(1);
 
       // 4672: via → fromState (cause of end)
       const causeOfEndRows = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3',
+        "lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3",
         [viaOccurrenceUid, IS_CAUSE_OF_END_OF_REL, fromStateUid],
       );
       expect(causeOfEndRows).toHaveLength(1);
 
       // 4671: via → toState (cause of begin)
       const causeOfBeginRows = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3',
+        "lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3",
         [viaOccurrenceUid, IS_CAUSE_OF_BEGIN_OF_REL, toStateUid],
       );
       expect(causeOfBeginRows).toHaveLength(1);
 
       // NO 4872 period facts on either state
       const fromStatePeriodRows = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = $2',
+        "lh_object_uid = $1 AND rel_type_uid = $2",
         [fromStateUid, OCCURRED_DURING_PERIOD_REL],
       );
       expect(fromStatePeriodRows).toHaveLength(0);
       const toStatePeriodRows = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = $2',
+        "lh_object_uid = $1 AND rel_type_uid = $2",
         [toStateUid, OCCURRED_DURING_PERIOD_REL],
       );
       expect(toStatePeriodRows).toHaveLength(0);
     }, 15000);
   });
 
-  describe('transitionState (with atMs) — fromState has no prior period (#727)', () => {
-    it('wires 3 structural + 0 (setOccurrenceEnd guard-skips) + 6 (setOccurrenceBegin) = 9 facts', async () => {
+  describe("transitionState (with atMs) — fromState has no prior period (#727)", () => {
+    it("wires 3 structural + 0 (setOccurrenceEnd guard-skips) + 6 (setOccurrenceBegin) = 9 facts", async () => {
       if (!servicesReady) return;
 
-      const fromStateUid = await createIndividual(stateKindUid, 'state', uniqueName('S-idle'));
-      const toStateUid = await createIndividual(stateKindUid, 'state', uniqueName('S-running'));
+      const fromStateUid = await createIndividual(
+        stateKindUid,
+        "state",
+        uniqueName("S-idle"),
+      );
+      const toStateUid = await createIndividual(
+        stateKindUid,
+        "state",
+        uniqueName("S-running"),
+      );
       const viaOccurrenceUid = await createIndividual(
         occurrenceKindUid,
-        'occurrence',
-        uniqueName('StartEvent'),
+        "occurrence",
+        uniqueName("StartEvent"),
       );
       const transitionMs = Date.now();
 
       const result: any = await runtime.invoke(
         fromStateUid,
-        'transitionState',
+        "transitionState",
         { toStateUid, viaOccurrenceUid, atMs: transitionMs },
         [collectionUid],
         collectionUid,
@@ -575,38 +660,42 @@ describe('State write methods — E2E (#692)', () => {
 
       // fromState has NO period (setOccurrenceEnd guard-skipped — no prior open period)
       const fromPeriodRows = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = $2',
+        "lh_object_uid = $1 AND rel_type_uid = $2",
         [fromStateUid, OCCURRED_DURING_PERIOD_REL],
       );
       expect(fromPeriodRows).toHaveLength(0);
 
       // toState has begin-period (1384)
       const toPeriodRows = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = $2',
+        "lh_object_uid = $1 AND rel_type_uid = $2",
         [toStateUid, OCCURRED_DURING_PERIOD_REL],
       );
       expect(toPeriodRows).toHaveLength(1);
       const toPeriodUid = Number(toPeriodRows[0].rh_object_uid);
       const toBeginRows = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = $2',
+        "lh_object_uid = $1 AND rel_type_uid = $2",
         [toPeriodUid, BEGINS_AT_REL],
       );
       expect(toBeginRows).toHaveLength(1);
     }, 15000);
   });
 
-  describe('Full lifecycle — enterStateAt → transitionState integration', () => {
-    it('PO enters S-1, transitions to S-2 via occurrence: both states linked to PO, transition bundle complete', async () => {
+  describe("Full lifecycle — enterStateAt → transitionState integration", () => {
+    it("PO enters S-1, transitions to S-2 via occurrence: both states linked to PO, transition bundle complete", async () => {
       if (!servicesReady) return;
 
-      const poUid = await createIndividual(poKindUid, 'physical object', uniqueName('Pump'));
+      const poUid = await createIndividual(
+        poKindUid,
+        "physical object",
+        uniqueName("Pump"),
+      );
       const t0 = Date.now();
       const t1 = t0 + 3600_000;
 
       // Enter S-1
       const enter1Res: any = await runtime.invoke(
         poUid,
-        'enterStateAt',
+        "enterStateAt",
         { stateKindUid, beginAtMs: t0 },
         [collectionUid],
         collectionUid,
@@ -617,7 +706,7 @@ describe('State write methods — E2E (#692)', () => {
       // Enter S-2 (also on the same PO — second state)
       const enter2Res: any = await runtime.invoke(
         poUid,
-        'enterStateAt',
+        "enterStateAt",
         { stateKindUid, beginAtMs: t1 },
         [collectionUid],
         collectionUid,
@@ -628,14 +717,14 @@ describe('State write methods — E2E (#692)', () => {
       // Create an occurrence to cause the transition
       const viaOccurrenceUid = await createIndividual(
         occurrenceKindUid,
-        'occurrence',
-        uniqueName('TransitionEvent'),
+        "occurrence",
+        uniqueName("TransitionEvent"),
       );
 
       // Transition S-1 → S-2 via the occurrence
       const transRes: any = await runtime.invoke(
         s1Uid,
-        'transitionState',
+        "transitionState",
         { toStateUid: s2Uid, viaOccurrenceUid, atMs: t1 },
         [collectionUid],
         collectionUid,
@@ -646,35 +735,37 @@ describe('State write methods — E2E (#692)', () => {
 
       // Verify: both states linked to PO (two 5448 facts)
       const poStateLinks = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = $2',
+        "lh_object_uid = $1 AND rel_type_uid = $2",
         [poUid, IS_IN_STATE_REL],
       );
       expect(poStateLinks).toHaveLength(2);
-      const linkedStateUids = poStateLinks.map((r) => Number(r.rh_object_uid)).sort();
+      const linkedStateUids = poStateLinks
+        .map((r) => Number(r.rh_object_uid))
+        .sort();
       expect(linkedStateUids).toEqual([s1Uid, s2Uid].sort());
 
       // Verify: transition bundle complete
       const changedIntoRows = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3',
+        "lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3",
         [s1Uid, IS_CHANGED_INTO_REL, s2Uid],
       );
       expect(changedIntoRows).toHaveLength(1);
 
       const causeOfEndRows = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3',
+        "lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3",
         [viaOccurrenceUid, IS_CAUSE_OF_END_OF_REL, s1Uid],
       );
       expect(causeOfEndRows).toHaveLength(1);
 
       const causeOfBeginRows = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3',
+        "lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3",
         [viaOccurrenceUid, IS_CAUSE_OF_BEGIN_OF_REL, s2Uid],
       );
       expect(causeOfBeginRows).toHaveLength(1);
 
       // S-1 has ONE 4872 fact — the period from enterStateAt, now closed by transitionState (#727)
       const s1PeriodRows = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = $2',
+        "lh_object_uid = $1 AND rel_type_uid = $2",
         [s1Uid, OCCURRED_DURING_PERIOD_REL],
       );
       expect(s1PeriodRows).toHaveLength(1);
@@ -682,19 +773,19 @@ describe('State write methods — E2E (#692)', () => {
       // S-1's period now has both 1384 (begin) and 1281 (end) — single-period semantics
       const s1PeriodUid = Number(s1PeriodRows[0].rh_object_uid);
       const s1BeginRows = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = $2',
+        "lh_object_uid = $1 AND rel_type_uid = $2",
         [s1PeriodUid, BEGINS_AT_REL],
       );
       expect(s1BeginRows).toHaveLength(1);
       const s1EndRows = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = $2',
+        "lh_object_uid = $1 AND rel_type_uid = $2",
         [s1PeriodUid, TERMINATES_AT_REL],
       );
       expect(s1EndRows).toHaveLength(1);
 
       // S-2 has TWO 4872 facts (one from enterStateAt, one from transitionState's setOccurrenceBegin)
       const s2PeriodRows = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = $2',
+        "lh_object_uid = $1 AND rel_type_uid = $2",
         [s2Uid, OCCURRED_DURING_PERIOD_REL],
       );
       expect(s2PeriodRows).toHaveLength(2);
@@ -705,7 +796,7 @@ describe('State write methods — E2E (#692)', () => {
       const s2BeginPointUids: number[] = [];
       for (const row of s2PeriodRows) {
         const bRows = await queryFacts(
-          'lh_object_uid = $1 AND rel_type_uid = $2',
+          "lh_object_uid = $1 AND rel_type_uid = $2",
           [Number(row.rh_object_uid), BEGINS_AT_REL],
         );
         for (const b of bRows) s2BeginPointUids.push(Number(b.rh_object_uid));
@@ -715,15 +806,19 @@ describe('State write methods — E2E (#692)', () => {
     }, 20000);
   });
 
-  describe('exitState — if: independent blocks', () => {
-    it('exitState() with no args — 0 facts', async () => {
+  describe("exitState — if: independent blocks", () => {
+    it("exitState() with no args — 0 facts", async () => {
       if (!servicesReady) return;
 
-      const stateUid = await createIndividual(stateKindUid, 'state', uniqueName('S-noop'));
+      const stateUid = await createIndividual(
+        stateKindUid,
+        "state",
+        uniqueName("S-noop"),
+      );
 
       const result: any = await runtime.invoke(
         stateUid,
-        'exitState',
+        "exitState",
         {},
         [collectionUid],
         collectionUid,
@@ -733,17 +828,21 @@ describe('State write methods — E2E (#692)', () => {
       expect(raw.createdFacts).toHaveLength(0);
     }, 15000);
 
-    it('exitState(atMs only) — pre-established period is closed (#727)', async () => {
+    it("exitState(atMs only) — pre-established period is closed (#727)", async () => {
       if (!servicesReady) return;
 
-      const stateUid = await createIndividual(stateKindUid, 'state', uniqueName('S-timed'));
+      const stateUid = await createIndividual(
+        stateKindUid,
+        "state",
+        uniqueName("S-timed"),
+      );
       const beginMs = Date.now() - 10_000;
       const atMs = Date.now();
 
       // Pre-establish open period so setOccurrenceEnd has something to close
       const beginRes: any = await runtime.invoke(
         stateUid,
-        'setOccurrenceBegin',
+        "setOccurrenceBegin",
         { atMs: beginMs },
         [collectionUid],
         collectionUid,
@@ -752,7 +851,7 @@ describe('State write methods — E2E (#692)', () => {
 
       const result: any = await runtime.invoke(
         stateUid,
-        'exitState',
+        "exitState",
         { atMs },
         [collectionUid],
         collectionUid,
@@ -764,7 +863,7 @@ describe('State write methods — E2E (#692)', () => {
 
       // State still has 1 period (the one opened by setOccurrenceBegin, now closed)
       const periodRows = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = $2',
+        "lh_object_uid = $1 AND rel_type_uid = $2",
         [stateUid, OCCURRED_DURING_PERIOD_REL],
       );
       expect(periodRows).toHaveLength(1);
@@ -772,37 +871,41 @@ describe('State write methods — E2E (#692)', () => {
 
       // Period has both 1384 (begin) and 1281 (end)
       const beginRows = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = $2',
+        "lh_object_uid = $1 AND rel_type_uid = $2",
         [periodUid, BEGINS_AT_REL],
       );
       expect(beginRows).toHaveLength(1);
       const endRows = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = $2',
+        "lh_object_uid = $1 AND rel_type_uid = $2",
         [periodUid, TERMINATES_AT_REL],
       );
       expect(endRows).toHaveLength(1);
 
       // No cause-of-end
       const causeRows = await queryFacts(
-        'rel_type_uid = $1 AND rh_object_uid = $2',
+        "rel_type_uid = $1 AND rh_object_uid = $2",
         [IS_CAUSE_OF_END_OF_REL, stateUid],
       );
       expect(causeRows).toHaveLength(0);
     }, 15000);
 
-    it('exitState(viaOccurrenceUid only) — second if block runs, 1 fact (4672 cause-of-end)', async () => {
+    it("exitState(viaOccurrenceUid only) — second if block runs, 1 fact (4672 cause-of-end)", async () => {
       if (!servicesReady) return;
 
-      const stateUid = await createIndividual(stateKindUid, 'state', uniqueName('S-caused'));
+      const stateUid = await createIndividual(
+        stateKindUid,
+        "state",
+        uniqueName("S-caused"),
+      );
       const viaOccurrenceUid = await createIndividual(
         occurrenceKindUid,
-        'occurrence',
-        uniqueName('ShutdownEvent'),
+        "occurrence",
+        uniqueName("ShutdownEvent"),
       );
 
       const result: any = await runtime.invoke(
         stateUid,
-        'exitState',
+        "exitState",
         { viaOccurrenceUid },
         [collectionUid],
         collectionUid,
@@ -813,27 +916,31 @@ describe('State write methods — E2E (#692)', () => {
       expect(raw.createdFacts).toHaveLength(1);
 
       const causeRows = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3',
+        "lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3",
         [viaOccurrenceUid, IS_CAUSE_OF_END_OF_REL, stateUid],
       );
       expect(causeRows).toHaveLength(1);
 
       // No 4872 period facts
       const periodRows = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = $2',
+        "lh_object_uid = $1 AND rel_type_uid = $2",
         [stateUid, OCCURRED_DURING_PERIOD_REL],
       );
       expect(periodRows).toHaveLength(0);
     }, 15000);
 
-    it('exitState(atMs + via) — both if blocks run, 5 facts total (closePeriod 4 + cause-of-end 1)', async () => {
+    it("exitState(atMs + via) — both if blocks run, 5 facts total (closePeriod 4 + cause-of-end 1)", async () => {
       if (!servicesReady) return;
 
-      const stateUid = await createIndividual(stateKindUid, 'state', uniqueName('S-full'));
+      const stateUid = await createIndividual(
+        stateKindUid,
+        "state",
+        uniqueName("S-full"),
+      );
       const viaOccurrenceUid = await createIndividual(
         occurrenceKindUid,
-        'occurrence',
-        uniqueName('DestroyEvent'),
+        "occurrence",
+        uniqueName("DestroyEvent"),
       );
       const beginMs = Date.now() - 10_000;
       const atMs = Date.now();
@@ -841,7 +948,7 @@ describe('State write methods — E2E (#692)', () => {
       // Pre-establish open period so setOccurrenceEnd has something to close
       const beginRes: any = await runtime.invoke(
         stateUid,
-        'setOccurrenceBegin',
+        "setOccurrenceBegin",
         { atMs: beginMs },
         [collectionUid],
         collectionUid,
@@ -850,7 +957,7 @@ describe('State write methods — E2E (#692)', () => {
 
       const result: any = await runtime.invoke(
         stateUid,
-        'exitState',
+        "exitState",
         { atMs, viaOccurrenceUid },
         [collectionUid],
         collectionUid,
@@ -862,14 +969,14 @@ describe('State write methods — E2E (#692)', () => {
 
       // Cause-of-end
       const causeRows = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3',
+        "lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3",
         [viaOccurrenceUid, IS_CAUSE_OF_END_OF_REL, stateUid],
       );
       expect(causeRows).toHaveLength(1);
 
       // Still 1 period (opened by setOccurrenceBegin, now closed by exitState)
       const periodRows = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = $2',
+        "lh_object_uid = $1 AND rel_type_uid = $2",
         [stateUid, OCCURRED_DURING_PERIOD_REL],
       );
       expect(periodRows).toHaveLength(1);
@@ -877,12 +984,12 @@ describe('State write methods — E2E (#692)', () => {
 
       // Period has both 1384 (begin) and 1281 (end)
       const beginRows = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = $2',
+        "lh_object_uid = $1 AND rel_type_uid = $2",
         [periodUid, BEGINS_AT_REL],
       );
       expect(beginRows).toHaveLength(1);
       const endRows = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = $2',
+        "lh_object_uid = $1 AND rel_type_uid = $2",
         [periodUid, TERMINATES_AT_REL],
       );
       expect(endRows).toHaveLength(1);

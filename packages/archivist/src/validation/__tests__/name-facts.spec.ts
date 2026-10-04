@@ -1,4 +1,4 @@
-import { ValidationService } from '../validation.service';
+import { ValidationService } from "../validation.service";
 
 /**
  * #1194: a name fact on a thing that already exists. The name is the lh text
@@ -13,12 +13,12 @@ const OTHER = 190595;
 const INFORMATION = 970002;
 
 const NAMES: Record<number, string[]> = {
-  [THING]: ['research and development'],
-  [COUNTRY]: ['AFN'],
-  [OTHER]: ['chlorine corrosion'],
-  1982: ['abbreviation for a term for an object', 'is an abbreviation of'],
-  1983: ['code for a term for an object', 'is a code for'],
-  1190: ['assembly relation', 'is a part of'],
+  [THING]: ["research and development"],
+  [COUNTRY]: ["AFN"],
+  [OTHER]: ["chlorine corrosion"],
+  1982: ["abbreviation for a term for an object", "is an abbreviation of"],
+  1983: ["code for a term for an object", "is a code for"],
+  1190: ["assembly relation", "is a part of"],
 };
 
 // lineage of each relation, as its 1146 facts up to 2850
@@ -89,7 +89,7 @@ function makeService() {
   };
   const entityRetrievalService = {
     getEntityType: jest.fn(async (uid: number) =>
-      uid === COUNTRY ? 'individual' : 'kind',
+      uid === COUNTRY ? "individual" : "kind",
     ),
   };
   return new ValidationService(
@@ -98,82 +98,82 @@ function makeService() {
   );
 }
 
-describe('ValidationService: name facts on an existing thing (#1194)', () => {
+describe("ValidationService: name facts on an existing thing (#1194)", () => {
   let service: ValidationService;
   beforeEach(() => {
-    jest.spyOn(console, 'log').mockImplementation(() => undefined);
+    jest.spyOn(console, "log").mockImplementation(() => undefined);
     service = makeService();
   });
   afterEach(() => jest.restoreAllMocks());
 
-  it('accepts a new abbreviation as the lh name of the thing itself', async () => {
+  it("accepts a new abbreviation as the lh name of the thing itself", async () => {
     const result = await service.simpleValidateBinaryFact(
       fact(
         THING,
-        'R&D',
+        "R&D",
         1982,
-        'is an abbreviation of',
+        "is an abbreviation of",
         THING,
-        'research and development',
+        "research and development",
       ),
     );
-    expect(result).toEqual({ isValid: true, message: '' });
+    expect(result).toEqual({ isValid: true, message: "" });
   });
 
   it('accepts a code on a thing that can\'t play role 1 "code"', async () => {
     const result = await service.simpleValidateBinaryFact(
-      fact(COUNTRY, '971', 1983, 'is a code for', COUNTRY, 'AFN'),
+      fact(COUNTRY, "971", 1983, "is a code for", COUNTRY, "AFN"),
     );
-    expect(result).toEqual({ isValid: true, message: '' });
+    expect(result).toEqual({ isValid: true, message: "" });
   });
 
-  it('still checks the rh name of a name fact', async () => {
+  it("still checks the rh name of a name fact", async () => {
     const result = await service.simpleValidateBinaryFact(
-      fact(THING, 'R&D', 1982, 'is an abbreviation of', THING, 'R and D'),
+      fact(THING, "R&D", 1982, "is an abbreviation of", THING, "R and D"),
     );
-    expect(result).toMatchObject({ isValid: false, field: 'rh' });
+    expect(result).toMatchObject({ isValid: false, field: "rh" });
   });
 
-  it('still checks the lh name when the two sides are different things', async () => {
+  it("still checks the lh name when the two sides are different things", async () => {
     const result = await service.simpleValidateBinaryFact(
       fact(
         OTHER,
-        'R&D',
+        "R&D",
         1982,
-        'is an abbreviation of',
+        "is an abbreviation of",
         THING,
-        'research and development',
+        "research and development",
       ),
     );
-    expect(result).toMatchObject({ isValid: false, field: 'lh' });
+    expect(result).toMatchObject({ isValid: false, field: "lh" });
     expect(result.message).toContain('accepted names: ["chlorine corrosion"]');
   });
 
-  it('still checks the lh name of a relation that is not a naming relation', async () => {
+  it("still checks the lh name of a relation that is not a naming relation", async () => {
     const result = await service.simpleValidateBinaryFact(
       fact(
         THING,
-        'R&D',
+        "R&D",
         1190,
-        'is a part of',
+        "is a part of",
         THING,
-        'research and development',
+        "research and development",
       ),
     );
-    expect(result).toMatchObject({ isValid: false, field: 'lh' });
+    expect(result).toMatchObject({ isValid: false, field: "lh" });
   });
 
-  it('still checks role 1 of a code between two different things', async () => {
+  it("still checks role 1 of a code between two different things", async () => {
     const result = await service.simpleValidateBinaryFact(
       fact(
         COUNTRY,
-        'AFN',
+        "AFN",
         1983,
-        'is a code for',
+        "is a code for",
         THING,
-        'research and development',
+        "research and development",
       ),
     );
-    expect(result).toMatchObject({ isValid: false, field: 'role1' });
+    expect(result).toMatchObject({ isValid: false, field: "role1" });
   });
 });

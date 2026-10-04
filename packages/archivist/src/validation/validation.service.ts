@@ -1,8 +1,8 @@
-import { Injectable, Inject, forwardRef } from '@nestjs/common';
+import { Injectable, Inject, forwardRef } from "@nestjs/common";
 
-import { ANYTHING, APPLICATION_CONTEXT } from '../bootstrapping';
-import { EntityRetrievalService } from '../entity-retrieval/entity-retrieval.service';
-import { GellishBaseService } from '../gellish-base/gellish-base.service';
+import { ANYTHING, APPLICATION_CONTEXT } from "../bootstrapping";
+import { EntityRetrievalService } from "../entity-retrieval/entity-retrieval.service";
+import { GellishBaseService } from "../gellish-base/gellish-base.service";
 
 /** 1980 "alias for a term for an object": every naming relation is under it. */
 const ALIAS_FOR_A_TERM = 1980;
@@ -15,11 +15,7 @@ export class ValidationService {
     private readonly gellishBaseService: GellishBaseService,
   ) {}
 
-  async canPlayRoleP(
-    entity_uid,
-    role_uid,
-    kindOverride?: Map<number, number>,
-  ) {
+  async canPlayRoleP(entity_uid, role_uid, kindOverride?: Map<number, number>) {
     const isTempUID = this.isTempUID(entity_uid);
     if (isTempUID) {
       // if the entity_uid is a temporary UID, we assume it can play any role
@@ -37,13 +33,17 @@ export class ValidationService {
       kind_uid = overridden;
     } else {
       const type = await this.entityRetrievalService.getEntityType(entity_uid);
-      if (type === 'individual') {
+      if (type === "individual") {
         const classFact =
-          await this.gellishBaseService._getClassificationFactInternal(entity_uid);
+          await this.gellishBaseService._getClassificationFactInternal(
+            entity_uid,
+          );
         kind_uid = classFact[0].rh_object_uid;
-      } else if (type === 'qualification') {
+      } else if (type === "qualification") {
         const qualFact =
-          await this.gellishBaseService._getQualificationFactInternal(entity_uid);
+          await this.gellishBaseService._getQualificationFactInternal(
+            entity_uid,
+          );
         kind_uid = qualFact[0].rh_object_uid;
       } else {
         kind_uid = entity_uid;
@@ -54,7 +54,7 @@ export class ValidationService {
     const possibleRolePlayers =
       await this.gellishBaseService.getPossibleRolePlayers(role_uid);
     console.log(
-      'possibleRolePlayers:',
+      "possibleRolePlayers:",
       possibleRolePlayers,
       role_uid,
       kind_uid,
@@ -67,7 +67,9 @@ export class ValidationService {
         return true;
       }
       const sh =
-        await this.gellishBaseService._getSpecializationHierarchyInternal(kind_uid);
+        await this.gellishBaseService._getSpecializationHierarchyInternal(
+          kind_uid,
+        );
       const isSubtypeOfRolePlayer = sh.facts.reduce((memo, fact) => {
         return memo || fact.rh_object_uid === rp_uid;
       }, false);
@@ -81,8 +83,14 @@ export class ValidationService {
   async validateUIDNamePair(
     uid: number | string,
     name: string,
-  ): Promise<{ valid: boolean; isInverse?: boolean; expected?: string; allNames?: string[] }> {
-    const { allNames, inverseNames } = await this.gellishBaseService.getNamesWithInverses(parseInt(String(uid)));
+  ): Promise<{
+    valid: boolean;
+    isInverse?: boolean;
+    expected?: string;
+    allNames?: string[];
+  }> {
+    const { allNames, inverseNames } =
+      await this.gellishBaseService.getNamesWithInverses(parseInt(String(uid)));
     if (allNames.includes(name)) {
       return { valid: true, isInverse: inverseNames.has(name) };
     }
@@ -90,22 +98,22 @@ export class ValidationService {
   }
 
   async validateValidityContext(valid_ctx_uid, valid_ctx_name) {
-    console.log('validateValidityContext:', valid_ctx_uid, valid_ctx_name);
+    console.log("validateValidityContext:", valid_ctx_uid, valid_ctx_name);
     // -- valid_ctx does not need to be defined, but if it is both uid and name must be defined
     if (
-      (valid_ctx_uid !== '' && valid_ctx_name === '') ||
-      (valid_ctx_uid === '' && valid_ctx_name !== '')
+      (valid_ctx_uid !== "" && valid_ctx_name === "") ||
+      (valid_ctx_uid === "" && valid_ctx_name !== "")
     ) {
       return {
         isValid: false,
         message:
-          'valid_ctx_name must be defined if valid_ctx_uid is defined, and vice versa',
+          "valid_ctx_name must be defined if valid_ctx_uid is defined, and vice versa",
       };
     } else if (
       valid_ctx_uid !== undefined &&
       valid_ctx_name !== undefined &&
-      valid_ctx_uid !== '' &&
-      valid_ctx_name !== ''
+      valid_ctx_uid !== "" &&
+      valid_ctx_name !== ""
     ) {
       // -- if ctx name and uid are defined they must match
       const ctxResult = await this.validateUIDNamePair(
@@ -115,8 +123,8 @@ export class ValidationService {
       if (!ctxResult.valid) {
         return {
           isValid: false,
-          message: `valid_ctx_uid ${valid_ctx_uid}: got "${valid_ctx_name}", accepted names: [${(ctxResult.allNames ?? []).map(n => `"${n}"`).join(', ')}]`,
-          field: 'valid_ctx' as const,
+          message: `valid_ctx_uid ${valid_ctx_uid}: got "${valid_ctx_name}", accepted names: [${(ctxResult.allNames ?? []).map((n) => `"${n}"`).join(", ")}]`,
+          field: "valid_ctx" as const,
           expected: ctxResult.expected,
           actual: valid_ctx_name,
         };
@@ -130,16 +138,16 @@ export class ValidationService {
         return {
           isValid: false,
           message:
-            'valid_ctx_uid must be a valid application context (' +
+            "valid_ctx_uid must be a valid application context (" +
             APPLICATION_CONTEXT +
-            ')',
+            ")",
         };
       }
     }
 
     return {
       isValid: true,
-      message: '',
+      message: "",
     };
   }
 
@@ -182,10 +190,10 @@ export class ValidationService {
     const RHUnknownUID = this.isTempUID(rh_object_uid);
 
     // Check necessary fields are defined
-    if (rh_object_uid === '' || rel_type_uid === '' || lh_object_uid === '') {
+    if (rh_object_uid === "" || rel_type_uid === "" || lh_object_uid === "") {
       return {
         isValid: false,
-        message: 'all fields must be filled',
+        message: "all fields must be filled",
       };
     }
 
@@ -209,11 +217,11 @@ export class ValidationService {
       const isLegacyFormat = lh_object_name === uidAsString;
 
       let isReadableFormat = false;
-      if (!isLegacyFormat && lh_object_name.includes('/')) {
-        const dateParts = lh_object_name.split('/');
+      if (!isLegacyFormat && lh_object_name.includes("/")) {
+        const dateParts = lh_object_name.split("/");
         if (dateParts.length === 3) {
-          const month = dateParts[0].padStart(2, '0');
-          const day = dateParts[1].padStart(2, '0');
+          const month = dateParts[0].padStart(2, "0");
+          const day = dateParts[1].padStart(2, "0");
           const year = dateParts[2];
           const expectedUID = parseInt(year + month + day);
           isReadableFormat = expectedUID === parseInt(lh_object_uid);
@@ -224,7 +232,7 @@ export class ValidationService {
 
       if (parseInt(rel_type_uid) === 1225) {
         if (parseInt(rh_object_uid) !== 550571) {
-          console.log('Warning: Date UID being classified as non-date type');
+          console.log("Warning: Date UID being classified as non-date type");
         }
       }
     } else {
@@ -252,8 +260,8 @@ export class ValidationService {
     if (!lhResult.valid && !(rel_type_uid === 1981) && !isNameFact) {
       return {
         isValid: false,
-        message: `lh_object_uid ${lh_object_uid}: got "${lh_object_name}", accepted names: [${(lhResult.allNames ?? []).map(n => `"${n}"`).join(', ')}]`,
-        field: 'lh' as const,
+        message: `lh_object_uid ${lh_object_uid}: got "${lh_object_name}", accepted names: [${(lhResult.allNames ?? []).map((n) => `"${n}"`).join(", ")}]`,
+        field: "lh" as const,
         expected: lhResult.expected,
         actual: lh_object_name,
       };
@@ -261,8 +269,8 @@ export class ValidationService {
     if (!relResult.valid) {
       return {
         isValid: false,
-        message: `rel_type_uid ${rel_type_uid}: got "${rel_type_name}", accepted names: [${(relResult.allNames ?? []).map(n => `"${n}"`).join(', ')}]`,
-        field: 'rel' as const,
+        message: `rel_type_uid ${rel_type_uid}: got "${rel_type_name}", accepted names: [${(relResult.allNames ?? []).map((n) => `"${n}"`).join(", ")}]`,
+        field: "rel" as const,
         expected: relResult.expected,
         actual: rel_type_name,
       };
@@ -270,8 +278,8 @@ export class ValidationService {
     if (!rhResult.valid) {
       return {
         isValid: false,
-        message: `rh_object_uid ${rh_object_uid}: got "${rh_object_name}", accepted names: [${(rhResult.allNames ?? []).map(n => `"${n}"`).join(', ')}]`,
-        field: 'rh' as const,
+        message: `rh_object_uid ${rh_object_uid}: got "${rh_object_name}", accepted names: [${(rhResult.allNames ?? []).map((n) => `"${n}"`).join(", ")}]`,
+        field: "rh" as const,
         expected: rhResult.expected,
         actual: rh_object_name,
       };
@@ -350,8 +358,8 @@ export class ValidationService {
     if (!lhCanPlayRole) {
       return {
         isValid: false,
-        message: `(${lh_object_name}) can't play ${isInverseRelation ? 'role2' : 'role1'} (${lhRole.rh_object_name}) of relation (${rel_type_name})`,
-        field: isInverseRelation ? 'role2' : 'role1',
+        message: `(${lh_object_name}) can't play ${isInverseRelation ? "role2" : "role1"} (${lhRole.rh_object_name}) of relation (${rel_type_name})`,
+        field: isInverseRelation ? "role2" : "role1",
       };
     }
 
@@ -364,14 +372,14 @@ export class ValidationService {
     if (!rhCanPlayRole) {
       return {
         isValid: false,
-        message: `(${rh_object_name}) can't play ${isInverseRelation ? 'role1' : 'role2'} (${rhRole.rh_object_name}) of relation (${rel_type_name})`,
-        field: isInverseRelation ? 'role1' : 'role2',
+        message: `(${rh_object_name}) can't play ${isInverseRelation ? "role1" : "role2"} (${rhRole.rh_object_name}) of relation (${rel_type_name})`,
+        field: isInverseRelation ? "role1" : "role2",
       };
     }
 
     return {
       isValid: true,
-      message: '',
+      message: "",
     };
   }
 
@@ -397,7 +405,9 @@ export class ValidationService {
       // Call the getSpecializationHierarchy function with rh_object_uid as an argument.
       // This function is awaited, meaning execution will pause until the Promise it returns is resolved.
       const specializationHierarchy =
-        await this.gellishBaseService._getSpecializationHierarchyInternal(rh_object_uid);
+        await this.gellishBaseService._getSpecializationHierarchyInternal(
+          rh_object_uid,
+        );
 
       // Check if a specialization hierarchy was found (i.e., if specializationHierarchy is truthy).
       if (specializationHierarchy) {

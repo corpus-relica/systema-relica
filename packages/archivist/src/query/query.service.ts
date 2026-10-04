@@ -1,12 +1,12 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { GraphServicePg } from '../graph/graph.service.pg';
-import { GellishBaseService } from '../gellish-base/gellish-base.service';
-import { Fact } from '@relica/types';
-import { GELIRResult } from './gel-ir';
-import { GellishToSQLConverter } from './GellishToSQLConverter';
-import { QueryResultProcessor } from './query-result-processor.service';
-import { flattenToAtoms } from './gel-parser-result-handler';
-import { GellishParser } from './GellishParser2';
+import { Injectable, Logger } from "@nestjs/common";
+import { GraphServicePg } from "../graph/graph.service.pg";
+import { GellishBaseService } from "../gellish-base/gellish-base.service";
+import { Fact } from "@relica/types";
+import { GELIRResult } from "./gel-ir";
+import { GellishToSQLConverter } from "./GellishToSQLConverter";
+import { QueryResultProcessor } from "./query-result-processor.service";
+import { flattenToAtoms } from "./gel-parser-result-handler";
+import { GellishParser } from "./GellishParser2";
 
 // Filter options for export queries
 export interface ExportFilterOptions {
@@ -20,9 +20,9 @@ export interface ExportFilterOptions {
   maxRecords?: number;
   /** Text search filter for name fields */
   search?: {
-    field: 'lh_object_name' | 'rh_object_name' | 'rel_type_name';
+    field: "lh_object_name" | "rh_object_name" | "rel_type_name";
     term: string;
-    mode?: 'contains' | 'prefix' | 'fuzzy';
+    mode?: "contains" | "prefix" | "fuzzy";
   };
 }
 
@@ -36,7 +36,7 @@ export class QueryService {
     private readonly gellishToSQLConverter: GellishToSQLConverter,
     private readonly queryResultProcessor: QueryResultProcessor,
   ) {
-    this.logger.log('Query engine: PostgreSQL');
+    this.logger.log("Query engine: PostgreSQL");
   }
 
   /**
@@ -73,7 +73,7 @@ export class QueryService {
     // Replace named params with positional params
     let convertedQuery = query;
     for (const [paramName, paramIndex] of paramMap) {
-      const regex = new RegExp(`\\$${paramName}\\b`, 'g');
+      const regex = new RegExp(`\\$${paramName}\\b`, "g");
       convertedQuery = convertedQuery.replace(regex, `$${paramIndex}`);
     }
 
@@ -87,7 +87,7 @@ export class QueryService {
     try {
       // Basic validation for empty query
       if (!gelQuery || !gelQuery.trim()) {
-        return { isValid: false, errors: ['Query cannot be empty'] };
+        return { isValid: false, errors: ["Query cannot be empty"] };
       }
 
       // Parse to validate syntax
@@ -96,7 +96,7 @@ export class QueryService {
 
       return { isValid: true };
     } catch (error) {
-      this.logger.error('Error validating GEL query', error);
+      this.logger.error("Error validating GEL query", error);
       return { isValid: false, errors: [error] };
     }
   }
@@ -115,13 +115,13 @@ export class QueryService {
       const parser = new GellishParser();
       const parserResult = parser.parse(gelQuery.trim());
       if (!parserResult) {
-        throw new Error('Invalid GEL query syntax');
+        throw new Error("Invalid GEL query syntax");
       }
 
       // Interpret the parsed query with optional filters
       return await this.interpretQuery(parserResult, 1, 100, filterOptions);
     } catch (error) {
-      this.logger.error('Error executing GEL query', error);
+      this.logger.error("Error executing GEL query", error);
       throw error;
     }
   }
@@ -153,8 +153,8 @@ export class QueryService {
         params,
       );
 
-      this.logger.debug('Executing PostgreSQL query:', pgQuery);
-      this.logger.debug('Query values:', values);
+      this.logger.debug("Executing PostgreSQL query:", pgQuery);
+      this.logger.debug("Query values:", values);
 
       // Execute via PostgreSQL service
       const result = await this.graphServicePg.execQuery(pgQuery, values);
@@ -193,7 +193,7 @@ export class QueryService {
         totalCount,
       };
     } catch (error) {
-      this.logger.error('Error interpreting query', error);
+      this.logger.error("Error interpreting query", error);
       throw error;
     }
   }
@@ -213,8 +213,8 @@ export class QueryService {
     // Transform SELECT query into COUNT query
     // Remove LIMIT/OFFSET and wrap in COUNT
     const baseQuery = query
-      .replace(/LIMIT\s+\$\w+/gi, '')
-      .replace(/OFFSET\s+\$\w+/gi, '')
+      .replace(/LIMIT\s+\$\w+/gi, "")
+      .replace(/OFFSET\s+\$\w+/gi, "")
       .trim();
 
     // Extract the FROM clause and wrap in count
@@ -230,7 +230,7 @@ export class QueryService {
       countParams,
     );
 
-    this.logger.debug('Executing PostgreSQL count query:', pgQuery);
+    this.logger.debug("Executing PostgreSQL count query:", pgQuery);
     const result = await this.graphServicePg.execQuery(pgQuery, values);
     return Number(result[0]?.total || 0);
   }
@@ -261,7 +261,7 @@ export class QueryService {
         params,
       );
 
-      this.logger.debug('Executing PostgreSQL filter-only query:', pgQuery);
+      this.logger.debug("Executing PostgreSQL filter-only query:", pgQuery);
       const result = await this.graphServicePg.execQuery(pgQuery, values);
       const { facts } = this.queryResultProcessor.processSQLResults(result);
 
@@ -272,9 +272,9 @@ export class QueryService {
 
       // Remove LIMIT/OFFSET from query and wrap in COUNT
       const baseQuery = query
-        .replace(/LIMIT\s+\$\w+/gi, '')
-        .replace(/OFFSET\s+\$\w+/gi, '')
-        .replace(/ORDER BY\s+[^\s]+\s+(ASC|DESC)?/gi, '')
+        .replace(/LIMIT\s+\$\w+/gi, "")
+        .replace(/OFFSET\s+\$\w+/gi, "")
+        .replace(/ORDER BY\s+[^\s]+\s+(ASC|DESC)?/gi, "")
         .trim();
 
       const countQuery = `SELECT COUNT(*) as total FROM (${baseQuery}) as subquery`;
@@ -294,7 +294,7 @@ export class QueryService {
         totalCount,
       };
     } catch (error) {
-      this.logger.error('Error executing filter-only query', error);
+      this.logger.error("Error executing filter-only query", error);
       throw error;
     }
   }

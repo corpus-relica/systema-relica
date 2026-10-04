@@ -1,27 +1,27 @@
-import { Pool } from 'pg';
-import Redis from 'ioredis';
-import { ConfigService } from '@nestjs/config';
-import { MethodRegistry } from '../../method-registry';
-import { MethodRuntimeService } from '../../method-runtime.service';
-import { MethodInterpreterService } from '../../dsl/method-interpreter.service';
-import { QueryService } from '../../../query/query.service';
-import { GellishToSQLConverter } from '../../../query/GellishToSQLConverter';
-import { QueryResultProcessor } from '../../../query/query-result-processor.service';
-import { GraphServicePg } from '../../../graph/graph.service.pg';
-import { FactService } from '../../../fact/fact.service';
-import { CacheService } from '../../../cache/cache.service';
-import { GellishBaseService } from '../../../gellish-base/gellish-base.service';
-import { LinearizationService } from '../../../linearization/linearization.service';
-import { UIDService } from '../../../uid/uid.service';
-import { ConceptService } from '../../../concept/concept.service';
-import { TypeDetectorService } from '../../resolution/type-detector';
-import { ResolvedResult } from '../../resolution/resolution.types';
+import { Pool } from "pg";
+import Redis from "ioredis";
+import { ConfigService } from "@nestjs/config";
+import { MethodRegistry } from "../../method-registry";
+import { MethodRuntimeService } from "../../method-runtime.service";
+import { MethodInterpreterService } from "../../dsl/method-interpreter.service";
+import { QueryService } from "../../../query/query.service";
+import { GellishToSQLConverter } from "../../../query/GellishToSQLConverter";
+import { QueryResultProcessor } from "../../../query/query-result-processor.service";
+import { GraphServicePg } from "../../../graph/graph.service.pg";
+import { FactService } from "../../../fact/fact.service";
+import { CacheService } from "../../../cache/cache.service";
+import { GellishBaseService } from "../../../gellish-base/gellish-base.service";
+import { LinearizationService } from "../../../linearization/linearization.service";
+import { UIDService } from "../../../uid/uid.service";
+import { ConceptService } from "../../../concept/concept.service";
+import { TypeDetectorService } from "../../resolution/type-detector";
+import { ResolvedResult } from "../../resolution/resolution.types";
 import {
   e2ePool,
   e2eRedis,
   mintIndividual,
   mintKind,
-} from '../../../../test/e2e/harness';
+} from "../../../../test/e2e/harness";
 
 /**
  * End-to-end tests for causal write methods (#693):
@@ -36,7 +36,7 @@ import {
  *
  * Runs on a per-file clone of the E2E template (`yarn test:e2e`, #1048).
  */
-describe('Causal write methods — E2E (#693)', () => {
+describe("Causal write methods — E2E (#693)", () => {
   let pgPool: Pool;
   let redis: Redis;
   let graphService: GraphServicePg;
@@ -65,7 +65,10 @@ describe('Causal write methods — E2E (#693)', () => {
   const unwrap = (result: any) => result?.raw ?? result;
 
   const queryFacts = async (where: string, params: any[]): Promise<any[]> => {
-    const res = await pgPool.query(`SELECT * FROM facts WHERE ${where}`, params);
+    const res = await pgPool.query(
+      `SELECT * FROM facts WHERE ${where}`,
+      params,
+    );
     return res.rows;
   };
 
@@ -89,9 +92,12 @@ describe('Causal write methods — E2E (#693)', () => {
     redis = e2eRedis({ lazyConnect: true });
 
     try {
-      await pgPool.query('SELECT 1');
+      await pgPool.query("SELECT 1");
     } catch (err) {
-      console.warn('Skipping E2E: PostgreSQL unavailable.', (err as Error).message);
+      console.warn(
+        "Skipping E2E: PostgreSQL unavailable.",
+        (err as Error).message,
+      );
       return;
     }
 
@@ -99,7 +105,7 @@ describe('Causal write methods — E2E (#693)', () => {
       await redis.connect();
       await redis.ping();
     } catch (err) {
-      console.warn('Skipping E2E: Redis unavailable.', (err as Error).message);
+      console.warn("Skipping E2E: Redis unavailable.", (err as Error).message);
       return;
     }
 
@@ -107,7 +113,7 @@ describe('Causal write methods — E2E (#693)', () => {
       `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid IS NOT NULL AND collection_uid > 0 LIMIT 1`,
     );
     if (collRows.rows.length === 0) {
-      console.warn('Skipping E2E: no collection found.');
+      console.warn("Skipping E2E: no collection found.");
       return;
     }
     collectionUid = Number(collRows.rows[0].collection_uid);
@@ -115,9 +121,12 @@ describe('Causal write methods — E2E (#693)', () => {
     try {
       const configService = new ConfigService();
       graphService = new GraphServicePg(configService);
-      await graphService.execQuery('SELECT 1');
+      await graphService.execQuery("SELECT 1");
 
-      const linearizationService = new LinearizationService(graphService, null as any);
+      const linearizationService = new LinearizationService(
+        graphService,
+        null as any,
+      );
       cacheService = new CacheService(redis, linearizationService);
       gellishBaseService = new GellishBaseService(graphService, cacheService);
       (linearizationService as any).gellishBaseService = gellishBaseService;
@@ -135,18 +144,26 @@ describe('Causal write methods — E2E (#693)', () => {
         { executeQuery: jest.fn() } as any,
       );
 
-      conceptService = new ConceptService(graphService, cacheService, gellishBaseService);
+      conceptService = new ConceptService(
+        graphService,
+        cacheService,
+        gellishBaseService,
+      );
       typeDetector = new TypeDetectorService(graphService, cacheService);
       const converter = new GellishToSQLConverter({} as any);
       const processor = new QueryResultProcessor();
-      const queryService = new QueryService(graphService, gellishBaseService, converter, processor);
+      const queryService = new QueryService(
+        graphService,
+        gellishBaseService,
+        converter,
+        processor,
+      );
       interpreter = new MethodInterpreterService(queryService);
       registry = new MethodRegistry(graphService);
 
-
       const passthroughResolution = {
         resolve: async (raw: any): Promise<ResolvedResult> => ({
-          type: 'passthrough',
+          type: "passthrough",
           raw,
         }),
       };
@@ -168,51 +185,70 @@ describe('Causal write methods — E2E (#693)', () => {
       // the load-bearing plumbing proving `relateCause` on State is reachable
       // from an occurrence entity (the lineage walk must include State 790123).
       ({ uid: stateKindUid } = await mintKind(factService, {
-        name: uniqueName('TestStateKind'),
+        name: uniqueName("TestStateKind"),
         parentUid: STATE_UID,
-        parentName: 'state',
+        parentName: "state",
         collectionUid,
       }));
       ({ uid: occurrenceKindUid } = await mintKind(factService, {
-        name: uniqueName('TestOccurrenceKind'),
+        name: uniqueName("TestOccurrenceKind"),
         parentUid: OCCURRENCE_UID,
-        parentName: 'occurrence',
+        parentName: "occurrence",
         collectionUid,
       }));
 
       servicesReady = true;
     } catch (err) {
-      console.warn('Skipping E2E: service construction failed.', (err as Error).message);
+      console.warn(
+        "Skipping E2E: service construction failed.",
+        (err as Error).message,
+      );
     }
   }, 15000);
 
   // No data cleanup: the spec runs on its own clone, dropped after the file.
   afterAll(async () => {
     if (graphService) {
-      try { await (graphService as any)?.pgPool?.end?.(); } catch { /* ignore */ }
+      try {
+        await (graphService as any)?.pgPool?.end?.();
+      } catch {
+        /* ignore */
+      }
     }
     if (redis) {
-      try { redis.disconnect(); } catch { /* ignore */ }
+      try {
+        redis.disconnect();
+      } catch {
+        /* ignore */
+      }
     }
     if (pgPool) {
-      try { await pgPool.end(); } catch { /* ignore */ }
+      try {
+        await pgPool.end();
+      } catch {
+        /* ignore */
+      }
     }
   }, 15000);
 
-  describe('relateCause — state as effect', () => {
-    it('creates exactly one 1922 fact with $effect lh and $cause rh', async () => {
+  describe("relateCause — state as effect", () => {
+    it("creates exactly one 1922 fact with $effect lh and $cause rh", async () => {
       if (!servicesReady) return;
 
-      const stateUid = await createIndividual(stateKindUid, 'state', uniqueName('Overheating'));
+      const stateUid = await createIndividual(
+        stateKindUid,
+        "state",
+        uniqueName("Overheating"),
+      );
       const causeUid = await createIndividual(
         occurrenceKindUid,
-        'occurrence',
-        uniqueName('CoolantFailure'),
+        "occurrence",
+        uniqueName("CoolantFailure"),
       );
 
       const result: any = await runtime.invoke(
         stateUid,
-        'relateCause',
+        "relateCause",
         { causeUid },
         [collectionUid],
         collectionUid,
@@ -222,31 +258,31 @@ describe('Causal write methods — E2E (#693)', () => {
       expect(raw.createdFacts).toHaveLength(1);
 
       const rows = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3',
+        "lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3",
         [stateUid, HAS_AS_CAUSE_REL, causeUid],
       );
       expect(rows).toHaveLength(1);
     }, 15000);
   });
 
-  describe('relateCause — occurrence as effect (supertype dispatch)', () => {
-    it('dispatch reaches State-registered method from an occurrence entity and creates the 1922 fact', async () => {
+  describe("relateCause — occurrence as effect (supertype dispatch)", () => {
+    it("dispatch reaches State-registered method from an occurrence entity and creates the 1922 fact", async () => {
       if (!servicesReady) return;
 
       const effectUid = await createIndividual(
         occurrenceKindUid,
-        'occurrence',
-        uniqueName('SystemShutdown'),
+        "occurrence",
+        uniqueName("SystemShutdown"),
       );
       const causeUid = await createIndividual(
         occurrenceKindUid,
-        'occurrence',
-        uniqueName('PowerSurge'),
+        "occurrence",
+        uniqueName("PowerSurge"),
       );
 
       const result: any = await runtime.invoke(
         effectUid,
-        'relateCause',
+        "relateCause",
         { causeUid },
         [collectionUid],
         collectionUid,
@@ -258,27 +294,31 @@ describe('Causal write methods — E2E (#693)', () => {
       expect(raw.createdFacts).toHaveLength(1);
 
       const rows = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3',
+        "lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3",
         [effectUid, HAS_AS_CAUSE_REL, causeUid],
       );
       expect(rows).toHaveLength(1);
     }, 15000);
   });
 
-  describe('unrelateCause — deprecates the fact', () => {
-    it('removes the 1922 fact from PostgreSQL by UID', async () => {
+  describe("unrelateCause — deprecates the fact", () => {
+    it("removes the 1922 fact from PostgreSQL by UID", async () => {
       if (!servicesReady) return;
 
-      const stateUid = await createIndividual(stateKindUid, 'state', uniqueName('Degraded'));
+      const stateUid = await createIndividual(
+        stateKindUid,
+        "state",
+        uniqueName("Degraded"),
+      );
       const causeUid = await createIndividual(
         occurrenceKindUid,
-        'occurrence',
-        uniqueName('Overload'),
+        "occurrence",
+        uniqueName("Overload"),
       );
 
       const createResult: any = await runtime.invoke(
         stateUid,
-        'relateCause',
+        "relateCause",
         { causeUid },
         [collectionUid],
         collectionUid,
@@ -286,12 +326,12 @@ describe('Causal write methods — E2E (#693)', () => {
       const createRaw = unwrap(createResult);
       const factUid = Number(createRaw.createdFacts[0]);
 
-      const beforeRows = await queryFacts('fact_uid = $1', [factUid]);
+      const beforeRows = await queryFacts("fact_uid = $1", [factUid]);
       expect(beforeRows).toHaveLength(1);
 
       const unrelateResult: any = await runtime.invoke(
         stateUid,
-        'unrelateCause',
+        "unrelateCause",
         { factUid },
         [collectionUid],
         collectionUid,
@@ -299,7 +339,7 @@ describe('Causal write methods — E2E (#693)', () => {
       const unrelateRaw = unwrap(unrelateResult);
       expect(unrelateRaw.deletedFacts).toContain(factUid);
 
-      const afterRows = await queryFacts('fact_uid = $1', [factUid]);
+      const afterRows = await queryFacts("fact_uid = $1", [factUid]);
       expect(afterRows).toHaveLength(0);
     }, 15000);
   });

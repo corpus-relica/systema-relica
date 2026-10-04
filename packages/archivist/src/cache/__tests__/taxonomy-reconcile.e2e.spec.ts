@@ -1,22 +1,22 @@
-import { Pool } from 'pg';
-import Redis from 'ioredis';
-import { ConfigService } from '@nestjs/config';
-import { GraphServicePg } from '../../graph/graph.service.pg';
-import { FactService } from '../../fact/fact.service';
-import { CacheService } from '../cache.service';
-import { GellishBaseService } from '../../gellish-base/gellish-base.service';
-import { LinearizationService } from '../../linearization/linearization.service';
-import { UIDService } from '../../uid/uid.service';
-import { SubmissionService } from '../../submission/submission.service';
-import { ConceptService } from '../../concept/concept.service';
-import { EntityRetrievalService } from '../../entity-retrieval/entity-retrieval.service';
-import { checkTaxonomyInvariant } from '../taxonomy-invariant';
+import { Pool } from "pg";
+import Redis from "ioredis";
+import { ConfigService } from "@nestjs/config";
+import { GraphServicePg } from "../../graph/graph.service.pg";
+import { FactService } from "../../fact/fact.service";
+import { CacheService } from "../cache.service";
+import { GellishBaseService } from "../../gellish-base/gellish-base.service";
+import { LinearizationService } from "../../linearization/linearization.service";
+import { UIDService } from "../../uid/uid.service";
+import { SubmissionService } from "../../submission/submission.service";
+import { ConceptService } from "../../concept/concept.service";
+import { EntityRetrievalService } from "../../entity-retrieval/entity-retrieval.service";
+import { checkTaxonomyInvariant } from "../taxonomy-invariant";
 import {
   e2ePool,
   e2eRedis,
   mintIndividual,
   mintKind,
-} from '../../../test/e2e/harness';
+} from "../../../test/e2e/harness";
 
 /**
  * #1047: every write path that creates, deletes or changes a 1146/1726 fact
@@ -30,7 +30,7 @@ const SPECIALIZATION = 1146;
 const QUALIFICATION = 1726;
 const COLLECTION_OF_FACTS = 970178;
 
-describe('taxonomy caches follow every write path — E2E (#1047)', () => {
+describe("taxonomy caches follow every write path — E2E (#1047)", () => {
   let pgPool: Pool;
   let redis: Redis;
   let graphService: GraphServicePg;
@@ -58,7 +58,7 @@ describe('taxonomy caches follow every write path — E2E (#1047)', () => {
   /** The fact that makes `lh` a subtype of `rh`. */
   const taxonomyFact = async (lh: number, rh: number): Promise<number> => {
     const { rows } = await pgPool.query(
-      'SELECT fact_uid FROM facts WHERE lh_object_uid = $1 AND rh_object_uid = $2 AND rel_type_uid IN (1146, 1726)',
+      "SELECT fact_uid FROM facts WHERE lh_object_uid = $1 AND rh_object_uid = $2 AND rel_type_uid IN (1146, 1726)",
       [lh, rh],
     );
     return Number(rows[0].fact_uid);
@@ -66,7 +66,7 @@ describe('taxonomy caches follow every write path — E2E (#1047)', () => {
 
   const factCount = async (uid: number): Promise<number> => {
     const { rows } = await pgPool.query(
-      'SELECT count(*)::int AS n FROM facts WHERE lh_object_uid = $1 OR rh_object_uid = $1',
+      "SELECT count(*)::int AS n FROM facts WHERE lh_object_uid = $1 OR rh_object_uid = $1",
       [uid],
     );
     return rows[0].n;
@@ -118,11 +118,11 @@ describe('taxonomy caches follow every write path — E2E (#1047)', () => {
     await pgPool?.end();
   });
 
-  describe('insert paths', () => {
-    it('FactService.submitBinaryFacts: a chain of kinds', async () => {
-      const root = await kind('Root', PHYSICAL_OBJECT);
-      const a = await kind('A', root);
-      const b = await kind('B', a);
+  describe("insert paths", () => {
+    it("FactService.submitBinaryFacts: a chain of kinds", async () => {
+      const root = await kind("Root", PHYSICAL_OBJECT);
+      const a = await kind("A", root);
+      const b = await kind("B", a);
 
       const rootLineage = await cache.lineageOf(root);
       expect(rootLineage[0]).toBe(root);
@@ -134,14 +134,17 @@ describe('taxonomy caches follow every write path — E2E (#1047)', () => {
       await expectInvariant([root]);
     });
 
-    it('FactService.submitBinaryFact (single): a new kind', async () => {
-      const root = await kind('Root', PHYSICAL_OBJECT);
-      const created = await factService.submitBinaryFact({
-        lh_object_uid: 1,
-        lh_object_name: uniqueName('Single'),
-        rel_type_uid: SPECIALIZATION,
-        rh_object_uid: root,
-      }, null);
+    it("FactService.submitBinaryFact (single): a new kind", async () => {
+      const root = await kind("Root", PHYSICAL_OBJECT);
+      const created = await factService.submitBinaryFact(
+        {
+          lh_object_uid: 1,
+          lh_object_name: uniqueName("Single"),
+          rel_type_uid: SPECIALIZATION,
+          rh_object_uid: root,
+        },
+        null,
+      );
       const uid = Number(created.lh_object_uid);
 
       expect(await cache.lineageOf(uid)).toEqual([
@@ -152,13 +155,19 @@ describe('taxonomy caches follow every write path — E2E (#1047)', () => {
       await expectInvariant([root]);
     });
 
-    it('FactService.relateByTriple: a second parent, in C3 order', async () => {
-      const root = await kind('Root', PHYSICAL_OBJECT);
-      const a = await kind('A', root);
-      const b = await kind('B', root);
-      const child = await kind('Child', a);
+    it("FactService.relateByTriple: a second parent, in C3 order", async () => {
+      const root = await kind("Root", PHYSICAL_OBJECT);
+      const a = await kind("A", root);
+      const b = await kind("B", root);
+      const child = await kind("Child", a);
 
-      await factService.relateByTriple(child, SPECIALIZATION, b, undefined, null);
+      await factService.relateByTriple(
+        child,
+        SPECIALIZATION,
+        b,
+        undefined,
+        null,
+      );
 
       const lineage = await cache.lineageOf(child);
       expect(lineage.slice(0, 4)).toEqual([child, a, b, root]);
@@ -166,18 +175,30 @@ describe('taxonomy caches follow every write path — E2E (#1047)', () => {
       await expectInvariant([root]);
     });
 
-    it('parent order: the deeper parent first, whatever the insertion order (#1059)', async () => {
-      const root = await kind('Root', PHYSICAL_OBJECT);
-      const shallow = await kind('Shallow', root);
-      const mid = await kind('Mid', root);
-      const deep = await kind('Deep', mid);
+    it("parent order: the deeper parent first, whatever the insertion order (#1059)", async () => {
+      const root = await kind("Root", PHYSICAL_OBJECT);
+      const shallow = await kind("Shallow", root);
+      const mid = await kind("Mid", root);
+      const deep = await kind("Deep", mid);
 
       // shallow first, then deep
-      const first = await kind('First', shallow);
-      await factService.relateByTriple(first, SPECIALIZATION, deep, undefined, null);
+      const first = await kind("First", shallow);
+      await factService.relateByTriple(
+        first,
+        SPECIALIZATION,
+        deep,
+        undefined,
+        null,
+      );
       // deep first, then shallow
-      const second = await kind('Second', deep);
-      await factService.relateByTriple(second, SPECIALIZATION, shallow, undefined, null);
+      const second = await kind("Second", deep);
+      await factService.relateByTriple(
+        second,
+        SPECIALIZATION,
+        shallow,
+        undefined,
+        null,
+      );
 
       const tail = [deep, mid, shallow, root];
       expect((await cache.lineageOf(first)).slice(0, 5)).toEqual([
@@ -191,14 +212,20 @@ describe('taxonomy caches follow every write path — E2E (#1047)', () => {
       await expectInvariant([root]);
     });
 
-    it('parent order: across categories, the category get_entity_category reports comes first (#1059)', async () => {
-      const aspectBranch = await kind('AspectBranch', ASPECT);
-      const deepAspect = await kind('DeepAspect', aspectBranch);
-      const shallowPhysical = await kind('ShallowPhysical', PHYSICAL_OBJECT);
+    it("parent order: across categories, the category get_entity_category reports comes first (#1059)", async () => {
+      const aspectBranch = await kind("AspectBranch", ASPECT);
+      const deepAspect = await kind("DeepAspect", aspectBranch);
+      const shallowPhysical = await kind("ShallowPhysical", PHYSICAL_OBJECT);
 
       // the deeper aspect parent first, then the physical-object one
-      const child = await kind('Child', deepAspect);
-      await factService.relateByTriple(child, SPECIALIZATION, shallowPhysical, undefined, null);
+      const child = await kind("Child", deepAspect);
+      await factService.relateByTriple(
+        child,
+        SPECIALIZATION,
+        shallowPhysical,
+        undefined,
+        null,
+      );
 
       const lineage = await cache.lineageOf(child);
       expect(lineage.slice(0, 2)).toEqual([child, shallowPhysical]);
@@ -207,26 +234,26 @@ describe('taxonomy caches follow every write path — E2E (#1047)', () => {
         lineage.indexOf(ASPECT),
       );
       expect(await gellishBaseService._getCategoryInternal(child)).toBe(
-        'physical object',
+        "physical object",
       );
       await expectInvariant([aspectBranch, shallowPhysical]);
     });
 
-    it('SubmissionService.submitBinaryFacts: a diamond', async () => {
-      const root = await kind('Root', PHYSICAL_OBJECT);
-      const a = await kind('A', root);
-      const b = await kind('B', root);
+    it("SubmissionService.submitBinaryFacts: a diamond", async () => {
+      const root = await kind("Root", PHYSICAL_OBJECT);
+      const a = await kind("A", root);
+      const b = await kind("B", root);
 
       const result = await submissionService.submitBinaryFacts([
         {
           lh_object_uid: 1,
-          lh_object_name: uniqueName('Diamond'),
+          lh_object_name: uniqueName("Diamond"),
           rel_type_uid: SPECIALIZATION,
           rh_object_uid: a,
         },
         {
           lh_object_uid: 1,
-          lh_object_name: uniqueName('Diamond'),
+          lh_object_name: uniqueName("Diamond"),
           rel_type_uid: SPECIALIZATION,
           rh_object_uid: b,
         },
@@ -243,14 +270,14 @@ describe('taxonomy caches follow every write path — E2E (#1047)', () => {
       await expectInvariant([root]);
     });
 
-    it('a 1726 qualification joins the taxonomy like a specialization', async () => {
-      const root = await kind('Root', PHYSICAL_OBJECT);
+    it("a 1726 qualification joins the taxonomy like a specialization", async () => {
+      const root = await kind("Root", PHYSICAL_OBJECT);
       const value = (
         await mintKind(factService, {
-          name: uniqueName('Value'),
+          name: uniqueName("Value"),
           parentUid: root,
           relTypeUid: QUALIFICATION,
-          relTypeName: 'is a qualification of',
+          relTypeName: "is a qualification of",
         })
       ).uid;
 
@@ -258,14 +285,20 @@ describe('taxonomy caches follow every write path — E2E (#1047)', () => {
       await expectInvariant([root]);
     });
 
-    it('a new parent above a kind with descendants reaches the whole subtree', async () => {
-      const root = await kind('Root', PHYSICAL_OBJECT);
-      const a = await kind('A', root);
-      const b = await kind('B', a);
-      const leaf = await kind('Leaf', b);
-      const extra = await kind('Extra', root);
+    it("a new parent above a kind with descendants reaches the whole subtree", async () => {
+      const root = await kind("Root", PHYSICAL_OBJECT);
+      const a = await kind("A", root);
+      const b = await kind("B", a);
+      const leaf = await kind("Leaf", b);
+      const extra = await kind("Extra", root);
 
-      await factService.relateByTriple(a, SPECIALIZATION, extra, undefined, null);
+      await factService.relateByTriple(
+        a,
+        SPECIALIZATION,
+        extra,
+        undefined,
+        null,
+      );
 
       expect(await cache.lineageOf(leaf)).toContain(extra);
       expect((await cache.allDescendantsOf(extra)).sort()).toEqual(
@@ -275,7 +308,7 @@ describe('taxonomy caches follow every write path — E2E (#1047)', () => {
     });
   });
 
-  describe('delete paths', () => {
+  describe("delete paths", () => {
     /** A seeded kind with subtypes and no instances (#1042). */
     const seededKind = async (): Promise<number> => {
       const { rows } = await pgPool.query(`
@@ -289,14 +322,14 @@ describe('taxonomy caches follow every write path — E2E (#1047)', () => {
       return Number(rows[0].uid);
     };
 
-    it('deleting the only runtime fact on a seeded kind leaves its caches intact (#1042)', async () => {
+    it("deleting the only runtime fact on a seeded kind leaves its caches intact (#1042)", async () => {
       const seeded = await seededKind();
       const lineage = await cache.lineageOf(seeded);
       const subtypes = (await cache.allDescendantsOf(seeded)).sort();
       expect(lineage.length).toBeGreaterThan(1);
 
       const instance = await mintIndividual(factService, {
-        name: uniqueName('Instance'),
+        name: uniqueName("Instance"),
         kindUid: seeded,
       });
       await factService.deleteFact(instance.factUid, null);
@@ -305,12 +338,18 @@ describe('taxonomy caches follow every write path — E2E (#1047)', () => {
       expect((await cache.allDescendantsOf(seeded)).sort()).toEqual(subtypes);
     });
 
-    it('deleteFact: removing one of two parents', async () => {
-      const root = await kind('Root', PHYSICAL_OBJECT);
-      const a = await kind('A', root);
-      const b = await kind('B', root);
-      const child = await kind('Child', a);
-      await factService.relateByTriple(child, SPECIALIZATION, b, undefined, null);
+    it("deleteFact: removing one of two parents", async () => {
+      const root = await kind("Root", PHYSICAL_OBJECT);
+      const a = await kind("A", root);
+      const b = await kind("B", root);
+      const child = await kind("Child", a);
+      await factService.relateByTriple(
+        child,
+        SPECIALIZATION,
+        b,
+        undefined,
+        null,
+      );
 
       await factService.deleteFact(await taxonomyFact(child, b), null);
 
@@ -319,11 +358,11 @@ describe('taxonomy caches follow every write path — E2E (#1047)', () => {
       await expectInvariant([root, b]);
     });
 
-    it('deleteFact: removing the only parent of a kind with descendants', async () => {
-      const root = await kind('Root', PHYSICAL_OBJECT);
-      const a = await kind('A', root);
-      const b = await kind('B', a);
-      const leaf = await kind('Leaf', b);
+    it("deleteFact: removing the only parent of a kind with descendants", async () => {
+      const root = await kind("Root", PHYSICAL_OBJECT);
+      const a = await kind("A", root);
+      const b = await kind("B", a);
+      const leaf = await kind("Leaf", b);
 
       await factService.deleteFact(await taxonomyFact(a, root), null);
 
@@ -333,14 +372,14 @@ describe('taxonomy caches follow every write path — E2E (#1047)', () => {
       await expectInvariant([root, a]);
     });
 
-    it('deleteFact: removing a 1726', async () => {
-      const root = await kind('Root', PHYSICAL_OBJECT);
+    it("deleteFact: removing a 1726", async () => {
+      const root = await kind("Root", PHYSICAL_OBJECT);
       const value = (
         await mintKind(factService, {
-          name: uniqueName('Value'),
+          name: uniqueName("Value"),
           parentUid: root,
           relTypeUid: QUALIFICATION,
-          relTypeName: 'is a qualification of',
+          relTypeName: "is a qualification of",
         })
       ).uid;
 
@@ -351,12 +390,18 @@ describe('taxonomy caches follow every write path — E2E (#1047)', () => {
       await expectInvariant([root]);
     });
 
-    it('unrelateByTriple: removing a parent', async () => {
-      const root = await kind('Root', PHYSICAL_OBJECT);
-      const a = await kind('A', root);
-      const b = await kind('B', root);
-      const child = await kind('Child', a);
-      await factService.relateByTriple(child, SPECIALIZATION, b, undefined, null);
+    it("unrelateByTriple: removing a parent", async () => {
+      const root = await kind("Root", PHYSICAL_OBJECT);
+      const a = await kind("A", root);
+      const b = await kind("B", root);
+      const child = await kind("Child", a);
+      await factService.relateByTriple(
+        child,
+        SPECIALIZATION,
+        b,
+        undefined,
+        null,
+      );
 
       const result = await factService.unrelateByTriple(
         child,
@@ -370,13 +415,13 @@ describe('taxonomy caches follow every write path — E2E (#1047)', () => {
       await expectInvariant([root, b]);
     });
 
-    it('ConceptService.deleteEntity: its facts go from Postgres and its subtypes lose it', async () => {
-      const root = await kind('Root', PHYSICAL_OBJECT);
-      const a = await kind('A', root);
-      const b = await kind('B', a);
-      const leaf = await kind('Leaf', b);
+    it("ConceptService.deleteEntity: its facts go from Postgres and its subtypes lose it", async () => {
+      const root = await kind("Root", PHYSICAL_OBJECT);
+      const a = await kind("A", root);
+      const b = await kind("B", a);
+      const leaf = await kind("Leaf", b);
       await mintIndividual(factService, {
-        name: uniqueName('Instance'),
+        name: uniqueName("Instance"),
         kindUid: a,
       });
 
@@ -392,20 +437,20 @@ describe('taxonomy caches follow every write path — E2E (#1047)', () => {
       await expectInvariant([root, a, b]);
     });
 
-    it('deleteCollection with delete_facts: the collection taxonomy facts leave the caches', async () => {
+    it("deleteCollection with delete_facts: the collection taxonomy facts leave the caches", async () => {
       const collection = await mintIndividual(factService, {
-        name: uniqueName('Collection'),
+        name: uniqueName("Collection"),
         kindUid: COLLECTION_OF_FACTS,
       });
-      const root = await kind('Root', PHYSICAL_OBJECT);
+      const root = await kind("Root", PHYSICAL_OBJECT);
       const inCollection = (
         await mintKind(factService, {
-          name: uniqueName('Collected'),
+          name: uniqueName("Collected"),
           parentUid: root,
           collectionUid: collection.uid,
         })
       ).uid;
-      const leaf = await kind('Leaf', inCollection);
+      const leaf = await kind("Leaf", inCollection);
 
       const result = await entityRetrieval.deleteCollection(
         collection.uid,
@@ -420,11 +465,11 @@ describe('taxonomy caches follow every write path — E2E (#1047)', () => {
     });
   });
 
-  describe('update paths', () => {
-    it('GellishBaseService.updateFact: FactPanel direction swap on a 1146 (#837)', async () => {
-      const root = await kind('Root', PHYSICAL_OBJECT);
-      const parent = await kind('Parent', root);
-      const child = await kind('Child', parent);
+  describe("update paths", () => {
+    it("GellishBaseService.updateFact: FactPanel direction swap on a 1146 (#837)", async () => {
+      const root = await kind("Root", PHYSICAL_OBJECT);
+      const parent = await kind("Parent", root);
+      const child = await kind("Child", parent);
       const factUid = await taxonomyFact(child, parent);
 
       await gellishBaseService.updateFact({
@@ -439,10 +484,10 @@ describe('taxonomy caches follow every write path — E2E (#1047)', () => {
       await expectInvariant([root, parent, child]);
     });
 
-    it('FactService.upsertFact: relation-type swap off the taxonomy and back (#838)', async () => {
-      const root = await kind('Root', PHYSICAL_OBJECT);
-      const a = await kind('A', root);
-      const leaf = await kind('Leaf', a);
+    it("FactService.upsertFact: relation-type swap off the taxonomy and back (#838)", async () => {
+      const root = await kind("Root", PHYSICAL_OBJECT);
+      const a = await kind("A", root);
+      const leaf = await kind("Leaf", a);
       const factUid = await taxonomyFact(a, root);
 
       await factService.upsertFact(factUid, { rel_type_uid: 1225 });
@@ -462,12 +507,12 @@ describe('taxonomy caches follow every write path — E2E (#1047)', () => {
       await expectInvariant([root, a]);
     });
 
-    it('FactService.upsertFactsBatch: reparenting a kind with descendants', async () => {
-      const root = await kind('Root', PHYSICAL_OBJECT);
-      const from = await kind('From', root);
-      const to = await kind('To', root);
-      const moved = await kind('Moved', from);
-      const leaf = await kind('Leaf', moved);
+    it("FactService.upsertFactsBatch: reparenting a kind with descendants", async () => {
+      const root = await kind("Root", PHYSICAL_OBJECT);
+      const from = await kind("From", root);
+      const to = await kind("To", root);
+      const moved = await kind("Moved", from);
+      const leaf = await kind("Leaf", moved);
 
       const result = await factService.upsertFactsBatch([
         { fact_uid: await taxonomyFact(moved, from), rh_object_uid: to },
@@ -480,13 +525,13 @@ describe('taxonomy caches follow every write path — E2E (#1047)', () => {
       await expectInvariant([root, from, to]);
     });
 
-    it('an edit that leaves the triple alone reconciles nothing', async () => {
-      const root = await kind('Root', PHYSICAL_OBJECT);
-      const a = await kind('A', root);
-      const reconcile = jest.spyOn(cache, 'reconcile');
+    it("an edit that leaves the triple alone reconciles nothing", async () => {
+      const root = await kind("Root", PHYSICAL_OBJECT);
+      const a = await kind("A", root);
+      const reconcile = jest.spyOn(cache, "reconcile");
 
       await factService.upsertFact(await taxonomyFact(a, root), {
-        partial_definition: 'edited',
+        partial_definition: "edited",
       });
 
       expect(reconcile).toHaveBeenCalledWith([]);

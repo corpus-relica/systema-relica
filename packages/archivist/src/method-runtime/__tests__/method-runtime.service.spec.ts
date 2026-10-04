@@ -1,13 +1,13 @@
 import {
   MAX_CALL_DEPTH,
   MethodRuntimeService,
-} from '../method-runtime.service';
-import { MethodDefinition } from '../method-runtime.types';
+} from "../method-runtime.service";
+import { MethodDefinition } from "../method-runtime.types";
 import {
   EntityNature,
   QuintessentialType,
-} from '../resolution/resolution.types';
-import { MethodInterpreterService } from '../dsl';
+} from "../resolution/resolution.types";
+import { MethodInterpreterService } from "../dsl";
 
 const ANYTHING_UID = 730000;
 const PHYSICAL_OBJECT_UID = 730044;
@@ -44,7 +44,7 @@ function createMockRegistry() {
   };
 }
 
-describe('MethodRuntimeService root inheritance', () => {
+describe("MethodRuntimeService root inheritance", () => {
   let registry: ReturnType<typeof createMockRegistry>;
   let interpreter: { execute: jest.Mock };
   let resolutionService: { resolve: jest.Mock };
@@ -54,29 +54,31 @@ describe('MethodRuntimeService root inheritance', () => {
   let service: MethodRuntimeService;
 
   const getEntityMethod: MethodDefinition = {
-    name: 'getEntity',
+    name: "getEntity",
     kindUid: ANYTHING_UID,
     params: [],
-    description: 'Return entity UID',
-    definition: 'return $entityUid',
+    description: "Return entity UID",
+    definition: "return $entityUid",
   };
 
   const getSupertypesMethod: MethodDefinition = {
-    name: 'getSupertypes',
+    name: "getSupertypes",
     kindUid: ANYTHING_UID,
     params: [],
-    description: 'Get supertypes',
-    definition: 'return $entityUid',
+    description: "Get supertypes",
+    definition: "return $entityUid",
   };
 
   beforeEach(() => {
     registry = createMockRegistry();
     interpreter = {
-      execute: jest.fn().mockResolvedValue({ returnMap: { result: INDIVIDUAL_UID } }),
+      execute: jest
+        .fn()
+        .mockResolvedValue({ returnMap: { result: INDIVIDUAL_UID } }),
     };
     resolutionService = {
       resolve: jest.fn().mockResolvedValue({
-        type: 'resolved',
+        type: "resolved",
         entities: [],
         facts: [],
         raw: { returnMap: { result: INDIVIDUAL_UID } },
@@ -99,11 +101,11 @@ describe('MethodRuntimeService root inheritance', () => {
     );
   });
 
-  it('resolve() should inherit a root-registered method for an individual', async () => {
+  it("resolve() should inherit a root-registered method for an individual", async () => {
     registry.register(getEntityMethod);
 
     typeDetector.detect.mockResolvedValue({
-      kind: 'entity',
+      kind: "entity",
       nature: EntityNature.INDIVIDUAL,
       quintType: QuintessentialType.PHYSICAL_OBJECT,
     });
@@ -115,18 +117,18 @@ describe('MethodRuntimeService root inheritance', () => {
       ANYTHING_UID,
     ]);
 
-    const result = await service.resolve(INDIVIDUAL_UID, 'getEntity', []);
+    const result = await service.resolve(INDIVIDUAL_UID, "getEntity", []);
 
     expect(result.resolvedFrom).toBe(ANYTHING_UID);
     expect(result.chain).toEqual([PHYSICAL_OBJECT_UID, ANYTHING_UID]);
     expect(result.params).toEqual([]);
   });
 
-  it('resolve() should inherit a root-registered method for a kind', async () => {
+  it("resolve() should inherit a root-registered method for a kind", async () => {
     registry.register(getSupertypesMethod);
 
     typeDetector.detect.mockResolvedValue({
-      kind: 'entity',
+      kind: "entity",
       nature: EntityNature.KIND,
       quintType: QuintessentialType.PHYSICAL_OBJECT,
     });
@@ -136,17 +138,17 @@ describe('MethodRuntimeService root inheritance', () => {
       ANYTHING_UID,
     ]);
 
-    const result = await service.resolve(KIND_UID, 'getSupertypes', []);
+    const result = await service.resolve(KIND_UID, "getSupertypes", []);
 
     expect(result.resolvedFrom).toBe(ANYTHING_UID);
     expect(result.chain).toEqual([KIND_UID, PHYSICAL_OBJECT_UID, ANYTHING_UID]);
   });
 
-  it('listMethods() should show root methods as inherited from ANYTHING', async () => {
+  it("listMethods() should show root methods as inherited from ANYTHING", async () => {
     registry.register(getEntityMethod);
 
     typeDetector.detect.mockResolvedValue({
-      kind: 'entity',
+      kind: "entity",
       nature: EntityNature.INDIVIDUAL,
       quintType: QuintessentialType.PHYSICAL_OBJECT,
     });
@@ -162,18 +164,18 @@ describe('MethodRuntimeService root inheritance', () => {
 
     expect(methods).toContainEqual(
       expect.objectContaining({
-        name: 'getEntity',
+        name: "getEntity",
         definedOn: ANYTHING_UID,
         inherited: true,
       }),
     );
   });
 
-  it('invoke() should dispatch through ANYTHING when the root method is not defined lower in the chain', async () => {
+  it("invoke() should dispatch through ANYTHING when the root method is not defined lower in the chain", async () => {
     registry.register(getEntityMethod);
 
     typeDetector.detect.mockResolvedValue({
-      kind: 'entity',
+      kind: "entity",
       nature: EntityNature.INDIVIDUAL,
       quintType: QuintessentialType.PHYSICAL_OBJECT,
     });
@@ -185,10 +187,10 @@ describe('MethodRuntimeService root inheritance', () => {
       ANYTHING_UID,
     ]);
 
-    await service.invoke(INDIVIDUAL_UID, 'getEntity', {}, [111]);
+    await service.invoke(INDIVIDUAL_UID, "getEntity", {}, [111]);
 
     expect(interpreter.execute).toHaveBeenCalledWith(
-      'return $entityUid',
+      "return $entityUid",
       expect.objectContaining({
         entityUid: INDIVIDUAL_UID,
         kindUid: PHYSICAL_OBJECT_UID,
@@ -198,11 +200,11 @@ describe('MethodRuntimeService root inheritance', () => {
     expect(resolutionService.resolve).toHaveBeenCalled();
   });
 
-  it('invoke() should bind ctx.invokeMethod and callDepth=0 at the top level', async () => {
+  it("invoke() should bind ctx.invokeMethod and callDepth=0 at the top level", async () => {
     registry.register(getEntityMethod);
 
     typeDetector.detect.mockResolvedValue({
-      kind: 'entity',
+      kind: "entity",
       nature: EntityNature.INDIVIDUAL,
       quintType: QuintessentialType.PHYSICAL_OBJECT,
     });
@@ -214,15 +216,15 @@ describe('MethodRuntimeService root inheritance', () => {
       ANYTHING_UID,
     ]);
 
-    await service.invoke(INDIVIDUAL_UID, 'getEntity', {}, [111]);
+    await service.invoke(INDIVIDUAL_UID, "getEntity", {}, [111]);
 
     const calledCtx = interpreter.execute.mock.calls[0][1];
     expect(calledCtx.callDepth).toBe(0);
-    expect(typeof calledCtx.invokeMethod).toBe('function');
+    expect(typeof calledCtx.invokeMethod).toBe("function");
   });
 });
 
-describe('MethodRuntimeService kind dispatch', () => {
+describe("MethodRuntimeService kind dispatch", () => {
   let registry: ReturnType<typeof createMockRegistry>;
   let interpreter: { execute: jest.Mock };
   let resolutionService: { resolve: jest.Mock };
@@ -232,21 +234,23 @@ describe('MethodRuntimeService kind dispatch', () => {
   let service: MethodRuntimeService;
 
   const createMethod: MethodDefinition = {
-    name: 'create',
+    name: "create",
     kindUid: PERIOD_KIND_UID,
     params: [],
-    description: 'Create a period instance',
-    definition: 'return $entityUid',
+    description: "Create a period instance",
+    definition: "return $entityUid",
   };
 
   beforeEach(() => {
     registry = createMockRegistry();
     interpreter = {
-      execute: jest.fn().mockResolvedValue({ returnMap: { result: PERIOD_KIND_UID } }),
+      execute: jest
+        .fn()
+        .mockResolvedValue({ returnMap: { result: PERIOD_KIND_UID } }),
     };
     resolutionService = {
       resolve: jest.fn().mockResolvedValue({
-        type: 'resolved',
+        type: "resolved",
         entities: [],
         facts: [],
         raw: { returnMap: { result: PERIOD_KIND_UID } },
@@ -269,17 +273,17 @@ describe('MethodRuntimeService kind dispatch', () => {
     );
   });
 
-  it('invoke() dispatches directly on a kind entity via lineageOf (no classification lookup)', async () => {
+  it("invoke() dispatches directly on a kind entity via lineageOf (no classification lookup)", async () => {
     registry.register(createMethod);
 
     typeDetector.detect.mockResolvedValue({
-      kind: 'entity',
+      kind: "entity",
       nature: EntityNature.KIND,
       quintType: QuintessentialType.OCCURRENCE,
     });
     cacheService.lineageOf.mockResolvedValue([PERIOD_KIND_UID, ANYTHING_UID]);
 
-    await service.invoke(PERIOD_KIND_UID, 'create', {}, [111]);
+    await service.invoke(PERIOD_KIND_UID, "create", {}, [111]);
 
     expect(cacheService.lineageOf).toHaveBeenCalledWith(PERIOD_KIND_UID);
     expect(
@@ -292,7 +296,7 @@ describe('MethodRuntimeService kind dispatch', () => {
   });
 });
 
-describe('MethodRuntimeService call step dispatch', () => {
+describe("MethodRuntimeService call step dispatch", () => {
   let registry: ReturnType<typeof createMockRegistry>;
   let interpreter: { execute: jest.Mock };
   let resolutionService: { resolve: jest.Mock };
@@ -302,16 +306,16 @@ describe('MethodRuntimeService call step dispatch', () => {
   let service: MethodRuntimeService;
 
   const outerMethod: MethodDefinition = {
-    name: 'outer',
+    name: "outer",
     kindUid: EVENT_KIND_UID,
     params: [],
-    definition: '# outer method body — driven by mock interpreter',
+    definition: "# outer method body — driven by mock interpreter",
   };
   const innerMethod: MethodDefinition = {
-    name: 'inner',
+    name: "inner",
     kindUid: PERIOD_KIND_UID,
     params: [],
-    definition: '# inner method body — driven by mock interpreter',
+    definition: "# inner method body — driven by mock interpreter",
   };
 
   beforeEach(() => {
@@ -320,7 +324,7 @@ describe('MethodRuntimeService call step dispatch', () => {
     resolutionService = {
       resolve: jest
         .fn()
-        .mockImplementation(async (raw) => ({ type: 'passthrough', raw })),
+        .mockImplementation(async (raw) => ({ type: "passthrough", raw })),
     };
     typeDetector = { detect: jest.fn() };
     cacheService = { lineageOf: jest.fn() };
@@ -339,12 +343,12 @@ describe('MethodRuntimeService call step dispatch', () => {
     );
   });
 
-  it('outer method invoking an inner method via ctx.invokeMethod dispatches end-to-end', async () => {
+  it("outer method invoking an inner method via ctx.invokeMethod dispatches end-to-end", async () => {
     registry.register(outerMethod);
     registry.register(innerMethod);
 
     typeDetector.detect.mockImplementation(async () => ({
-      kind: 'entity',
+      kind: "entity",
       nature: EntityNature.KIND,
       quintType: QuintessentialType.OCCURRENCE,
     }));
@@ -364,7 +368,7 @@ describe('MethodRuntimeService call step dispatch', () => {
       if (ctx.entityUid === EVENT_KIND_UID) {
         innerResult = await ctx.invokeMethod(
           PERIOD_KIND_UID,
-          'inner',
+          "inner",
           { fromOuter: true },
           ctx.visibleCollections,
           ctx.defaultCollectionId,
@@ -377,12 +381,16 @@ describe('MethodRuntimeService call step dispatch', () => {
         };
       }
       if (ctx.entityUid === PERIOD_KIND_UID) {
-        return { createdFacts: [5001], deletedFacts: [], returnMap: { result: 999999 } };
+        return {
+          createdFacts: [5001],
+          deletedFacts: [],
+          returnMap: { result: 999999 },
+        };
       }
       return { createdFacts: [], deletedFacts: [] };
     });
 
-    await service.invoke(EVENT_KIND_UID, 'outer', {}, [111]);
+    await service.invoke(EVENT_KIND_UID, "outer", {}, [111]);
 
     expect(interpreter.execute).toHaveBeenCalledTimes(2);
     expect(resolutionService.resolve).toHaveBeenCalledTimes(2);
@@ -402,7 +410,7 @@ describe('MethodRuntimeService call step dispatch', () => {
     registry.register(outerMethod);
 
     typeDetector.detect.mockResolvedValue({
-      kind: 'entity',
+      kind: "entity",
       nature: EntityNature.KIND,
       quintType: QuintessentialType.OCCURRENCE,
     });
@@ -411,7 +419,7 @@ describe('MethodRuntimeService call step dispatch', () => {
     interpreter.execute.mockImplementation(async (_def, ctx) => {
       await ctx.invokeMethod(
         EVENT_KIND_UID,
-        'outer',
+        "outer",
         {},
         ctx.visibleCollections,
         ctx.defaultCollectionId,
@@ -421,7 +429,7 @@ describe('MethodRuntimeService call step dispatch', () => {
     });
 
     await expect(
-      service.invoke(EVENT_KIND_UID, 'outer', {}, [111]),
+      service.invoke(EVENT_KIND_UID, "outer", {}, [111]),
     ).rejects.toThrow(
       new RegExp(
         `Method call depth exceeded \\(limit=${MAX_CALL_DEPTH}\\)\\. ` +
@@ -438,7 +446,7 @@ describe('MethodRuntimeService call step dispatch', () => {
  * are mocked. The parser, interpreter, and the runtime→interpreter→runtime
  * call cycle execute for real.
  */
-describe('MethodRuntimeService end-to-end (real parser + real interpreter)', () => {
+describe("MethodRuntimeService end-to-end (real parser + real interpreter)", () => {
   let registry: ReturnType<typeof createMockRegistry>;
   let interpreter: MethodInterpreterService;
   let resolutionService: { resolve: jest.Mock };
@@ -457,18 +465,25 @@ describe('MethodRuntimeService end-to-end (real parser + real interpreter)', () 
 
   beforeEach(() => {
     registry = createMockRegistry();
-    interpreter = new MethodInterpreterService({ execute: jest.fn().mockResolvedValue({ facts: [], groundingFacts: [], vars: [], totalCount: 0 }) } as any);
-    executeSpy = jest.spyOn(interpreter, 'execute');
+    interpreter = new MethodInterpreterService({
+      execute: jest.fn().mockResolvedValue({
+        facts: [],
+        groundingFacts: [],
+        vars: [],
+        totalCount: 0,
+      }),
+    } as any);
+    executeSpy = jest.spyOn(interpreter, "execute");
 
     resolutionService = {
       resolve: jest
         .fn()
-        .mockImplementation(async (raw) => ({ type: 'passthrough', raw })),
+        .mockImplementation(async (raw) => ({ type: "passthrough", raw })),
     };
 
     typeDetector = {
       detect: jest.fn().mockResolvedValue({
-        kind: 'entity',
+        kind: "entity",
         nature: EntityNature.KIND,
         quintType: QuintessentialType.OCCURRENCE,
       }),
@@ -512,14 +527,14 @@ describe('MethodRuntimeService end-to-end (real parser + real interpreter)', () 
 
   it('outer method dispatches an inner method via "invoke:" through the real parser + interpreter + runtime cycle', async () => {
     const outerMethod: MethodDefinition = {
-      name: 'outer',
+      name: "outer",
       kindUid: OUTER_KIND_UID,
       params: [],
       definition: `let $inner = $innerKindUid.$innerKindName
 invoke: create($inner)`,
     };
     const innerMethod: MethodDefinition = {
-      name: 'create',
+      name: "create",
       kindUid: INNER_KIND_UID,
       params: [],
       definition: `return $entityUid`,
@@ -529,8 +544,8 @@ invoke: create($inner)`,
 
     await service.invoke(
       OUTER_KIND_UID,
-      'outer',
-      { innerKindUid: INNER_KIND_UID, innerKindName: 'Inner Kind' },
+      "outer",
+      { innerKindUid: INNER_KIND_UID, innerKindName: "Inner Kind" },
       [111],
     );
 
@@ -541,7 +556,7 @@ invoke: create($inner)`,
     );
     expect(outerCall).toBeDefined();
     expect(outerCall![1].callDepth).toBe(0);
-    expect(typeof outerCall![1].invokeMethod).toBe('function');
+    expect(typeof outerCall![1].invokeMethod).toBe("function");
 
     const innerCall = executeSpy.mock.calls.find(
       (c) => c[1].entityUid === INNER_KIND_UID,
@@ -561,9 +576,9 @@ invoke: create($inner)`,
     expect(factService.submitBinaryFacts).not.toHaveBeenCalled();
   });
 
-  it('outer method captures an inner method result into a ref and returns it', async () => {
+  it("outer method captures an inner method result into a ref and returns it", async () => {
     const outerMethod: MethodDefinition = {
-      name: 'outer',
+      name: "outer",
       kindUid: OUTER_KIND_UID,
       params: [],
       definition: `let $inner = $innerKindUid.$innerKindName
@@ -571,7 +586,7 @@ let $captured = invoke: create($inner)
 return $captured`,
     };
     const innerMethod: MethodDefinition = {
-      name: 'create',
+      name: "create",
       kindUid: INNER_KIND_UID,
       params: [],
       definition: `return $entityUid`,
@@ -581,8 +596,8 @@ return $captured`,
 
     await service.invoke(
       OUTER_KIND_UID,
-      'outer',
-      { innerKindUid: INNER_KIND_UID, innerKindName: 'Inner Kind' },
+      "outer",
+      { innerKindUid: INNER_KIND_UID, innerKindName: "Inner Kind" },
       [111],
     );
 
@@ -593,9 +608,9 @@ return $captured`,
     expect(outerResolvedRaw.returnMap.captured).toBe(INNER_KIND_UID);
   });
 
-  it('depth guard fires end-to-end when real DSL bodies recurse past MAX_CALL_DEPTH', async () => {
+  it("depth guard fires end-to-end when real DSL bodies recurse past MAX_CALL_DEPTH", async () => {
     const recursiveMethod: MethodDefinition = {
-      name: 'recurse',
+      name: "recurse",
       kindUid: OUTER_KIND_UID,
       params: [],
       definition: `let $self = $entityUid.$entityName
@@ -604,7 +619,7 @@ invoke: recurse($self)`,
     registry.register(recursiveMethod);
 
     await expect(
-      service.invoke(OUTER_KIND_UID, 'recurse', {}, [111]),
+      service.invoke(OUTER_KIND_UID, "recurse", {}, [111]),
     ).rejects.toThrow(
       new RegExp(
         `Method call depth exceeded \\(limit=${MAX_CALL_DEPTH}\\)\\. ` +
@@ -615,13 +630,13 @@ invoke: recurse($self)`,
     expect(executeSpy).toHaveBeenCalledTimes(MAX_CALL_DEPTH + 1);
   });
 
-  it('parameterized $relUid is resolved from params and different invocations write facts with different rel_type_uids', async () => {
+  it("parameterized $relUid is resolved from params and different invocations write facts with different rel_type_uids", async () => {
     const addInvolvementMethod: MethodDefinition = {
-      name: 'addInvolvement',
+      name: "addInvolvement",
       kindUid: OUTER_KIND_UID,
       params: [
-        { name: 'objectUid', type: 'number', required: true },
-        { name: 'involvementRelUid', type: 'number', required: true },
+        { name: "objectUid", type: "number", required: true },
+        { name: "involvementRelUid", type: "number", required: true },
       ],
       definition: `let $occ = $entityUid.$entityName
 let $obj = $objectUid.$objectName
@@ -631,11 +646,11 @@ $occ > $involvementRelUid > $obj`,
 
     await service.invoke(
       OUTER_KIND_UID,
-      'addInvolvement',
+      "addInvolvement",
       {
-        entityName: 'Meeting',
+        entityName: "Meeting",
         objectUid: 200,
-        objectName: 'Person A',
+        objectName: "Person A",
         involvementRelUid: 5644,
       },
       [111],
@@ -652,11 +667,11 @@ $occ > $involvementRelUid > $obj`,
 
     await service.invoke(
       OUTER_KIND_UID,
-      'addInvolvement',
+      "addInvolvement",
       {
-        entityName: 'Meeting',
+        entityName: "Meeting",
         objectUid: 300,
-        objectName: 'Person B',
+        objectName: "Person B",
         involvementRelUid: 5478,
       },
       [111],
@@ -669,9 +684,9 @@ $occ > $involvementRelUid > $obj`,
     expect(secondBatch[0].rh_object_uid).toBe(300);
   });
 
-  it('throws when a parameterized $relUid references a missing param through the runtime cycle', async () => {
+  it("throws when a parameterized $relUid references a missing param through the runtime cycle", async () => {
     const method: MethodDefinition = {
-      name: 'addInvolvement',
+      name: "addInvolvement",
       kindUid: OUTER_KIND_UID,
       params: [],
       definition: `let $occ = $entityUid.$entityName
@@ -683,11 +698,11 @@ $occ > $involvementRelUid > $obj`,
     await expect(
       service.invoke(
         OUTER_KIND_UID,
-        'addInvolvement',
+        "addInvolvement",
         {
-          entityName: 'Meeting',
+          entityName: "Meeting",
           objectUid: 200,
-          objectName: 'Person',
+          objectName: "Person",
         },
         [111],
       ),

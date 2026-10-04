@@ -1,7 +1,7 @@
 // src/graph/graph.module.ts
-import { Module } from '@nestjs/common';
-import { ConfigModule } from '@nestjs/config';
-import { GraphServicePg } from './graph.service.pg';
+import { Module } from "@nestjs/common";
+import { ConfigModule } from "@nestjs/config";
+import { GraphServicePg } from "./graph.service.pg";
 
 @Module({
   imports: [ConfigModule],

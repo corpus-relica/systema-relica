@@ -1,6 +1,6 @@
-import { Injectable } from '@nestjs/common';
-import { Fact } from '@relica/types';
-import { GELAtom, Position, isVariableRef } from './gel-ir';
+import { Injectable } from "@nestjs/common";
+import { Fact } from "@relica/types";
+import { GELAtom, Position, isVariableRef } from "./gel-ir";
 
 /**
  * Service responsible for processing SQL query results and resolving variables.
@@ -69,7 +69,7 @@ export class QueryResultProcessor {
       // Extract variables (columns starting with var_)
       Object.keys(row).forEach((key) => {
         if (
-          key.startsWith('var_') &&
+          key.startsWith("var_") &&
           row[key] !== null &&
           row[key] !== undefined
         ) {
@@ -100,14 +100,19 @@ export class QueryResultProcessor {
   ): any[] {
     const result: Record<
       number,
-      { uid: number; name: string; possibleValues: number[]; isResolved: boolean }
+      {
+        uid: number;
+        name: string;
+        possibleValues: number[];
+        isResolved: boolean;
+      }
     > = {};
 
     for (const atom of originalAtoms) {
-      const positions: Array<{ key: 'lh' | 'rel' | 'rh' }> = [
-        { key: 'lh' },
-        { key: 'rel' },
-        { key: 'rh' },
+      const positions: Array<{ key: "lh" | "rel" | "rh" }> = [
+        { key: "lh" },
+        { key: "rel" },
+        { key: "rh" },
       ];
 
       for (const { key } of positions) {

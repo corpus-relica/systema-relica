@@ -1,8 +1,8 @@
-import { CacheService } from './cache.service';
+import { CacheService } from "./cache.service";
 import {
   LinearizationService,
   LineageC3Error,
-} from '../linearization/linearization.service';
+} from "../linearization/linearization.service";
 
 /**
  * The taxonomy cache invariant (#1047), checked for given entities and
@@ -19,11 +19,11 @@ import {
 export interface TaxonomyViolation {
   uid: number;
   rule:
-    | 'lineage-mismatch'
-    | 'stale-lineage'
-    | 'self-subtype'
-    | 'missing-from-ancestor'
-    | 'subtype-without-ancestor';
+    | "lineage-mismatch"
+    | "stale-lineage"
+    | "self-subtype"
+    | "missing-from-ancestor"
+    | "subtype-without-ancestor";
   detail: string;
 }
 
@@ -54,25 +54,25 @@ export async function checkTaxonomyInvariant(
     if (expected.length === 0 && stored.length > 0) {
       violations.push({
         uid,
-        rule: 'stale-lineage',
+        rule: "stale-lineage",
         detail: `stored [${stored}], expected none`,
       });
     } else if (stored.join() !== expected.join()) {
       violations.push({
         uid,
-        rule: 'lineage-mismatch',
+        rule: "lineage-mismatch",
         detail: `stored [${stored}], expected [${expected}]`,
       });
     }
 
     if (await cache.hasSubtype(uid, uid)) {
-      violations.push({ uid, rule: 'self-subtype', detail: '' });
+      violations.push({ uid, rule: "self-subtype", detail: "" });
     }
     for (const ancestor of expected.slice(1)) {
       if (!(await cache.hasSubtype(ancestor, uid))) {
         violations.push({
           uid,
-          rule: 'missing-from-ancestor',
+          rule: "missing-from-ancestor",
           detail: `not in subtypes of ${ancestor}`,
         });
       }
@@ -81,7 +81,7 @@ export async function checkTaxonomyInvariant(
       if (!(await cache.lineageOf(member)).includes(uid)) {
         violations.push({
           uid,
-          rule: 'subtype-without-ancestor',
+          rule: "subtype-without-ancestor",
           detail: `subtype ${member} has no ${uid} in its lineage`,
         });
       }

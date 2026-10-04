@@ -13,17 +13,17 @@
  * src/__tests__/e2e-isolation-policy.spec.ts). Specs don't clean up: the
  * clone is thrown away after the file.
  */
-import { Pool, PoolConfig } from 'pg';
-import Redis, { RedisOptions } from 'ioredis';
-import { CLONE_PREFIX, RUN_REDIS_DB, pgServer, redisUrl } from './template';
+import { Pool, PoolConfig } from "pg";
+import Redis, { RedisOptions } from "ioredis";
+import { CLONE_PREFIX, RUN_REDIS_DB, pgServer, redisUrl } from "./template";
 
 /** The spec file's clone. Throws unless the clone environment set it up. */
 export function e2eDatabase(): string {
   const database = process.env.POSTGRES_DB;
   if (!database || !database.startsWith(CLONE_PREFIX)) {
     throw new Error(
-      `E2E specs run only on a per-file clone, got POSTGRES_DB=${database ?? '(unset)'}. ` +
-        'Run them with `yarn test:e2e`.',
+      `E2E specs run only on a per-file clone, got POSTGRES_DB=${database ?? "(unset)"}. ` +
+        "Run them with `yarn test:e2e`.",
     );
   }
   return database;
@@ -33,8 +33,8 @@ export function e2eRedisDb(): number {
   const db = Number(process.env.E2E_REDIS_DB);
   if (db !== RUN_REDIS_DB) {
     throw new Error(
-      `E2E specs use Redis index ${RUN_REDIS_DB} only, got E2E_REDIS_DB=${process.env.E2E_REDIS_DB ?? '(unset)'}. ` +
-        'Run them with `yarn test:e2e`.',
+      `E2E specs use Redis index ${RUN_REDIS_DB} only, got E2E_REDIS_DB=${process.env.E2E_REDIS_DB ?? "(unset)"}. ` +
+        "Run them with `yarn test:e2e`.",
     );
   }
   return db;
@@ -104,9 +104,9 @@ export async function mintKind(
   const {
     name,
     parentUid,
-    parentName = '',
+    parentName = "",
     relTypeUid = 1146,
-    relTypeName = 'is a specialization of',
+    relTypeName = "is a specialization of",
     collectionUid,
     ...columns
   } = kind;
@@ -139,7 +139,7 @@ export async function mintIndividual(
   const {
     name,
     kindUid,
-    kindName = '',
+    kindName = "",
     collectionUid,
     ...columns
   } = individual;
@@ -149,7 +149,7 @@ export async function mintIndividual(
       lh_object_uid: 1,
       lh_object_name: name,
       rel_type_uid: 1225,
-      rel_type_name: 'is classified as a',
+      rel_type_name: "is classified as a",
       rh_object_uid: kindUid,
       rh_object_name: kindName,
       collection_uid: collectionUid,
@@ -173,7 +173,7 @@ export async function mintIndividual(
  * Whether a real method (`requalify`, …) behaves is a content check
  * (`content-checks/`), not a platform test.
  */
-export const FIXTURE_PREFIX = 'fx_';
+export const FIXTURE_PREFIX = "fx_";
 
 function requireFixtureName(name: string): void {
   if (!name.startsWith(FIXTURE_PREFIX)) {
@@ -235,7 +235,7 @@ export async function defineFixtureMethod(
           params,
           dsl,
           returns,
-          'fixture',
+          "fixture",
           isStatic,
         )
       : await author.defineNativeMethod(
@@ -244,7 +244,7 @@ export async function defineFixtureMethod(
           params,
           native,
           returns,
-          'fixture',
+          "fixture",
           isStatic,
         );
   return methodEntityUid;

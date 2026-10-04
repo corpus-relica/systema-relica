@@ -1,22 +1,26 @@
-import { Pool } from 'pg';
-import Redis from 'ioredis';
-import { ConfigService } from '@nestjs/config';
-import { TestMethodRegistry } from './test-method-registry';
+import { Pool } from "pg";
+import Redis from "ioredis";
+import { ConfigService } from "@nestjs/config";
+import { TestMethodRegistry } from "./test-method-registry";
 import {
   MAX_CALL_DEPTH,
   MethodRuntimeService,
-} from '../method-runtime.service';
-import { MethodDefinition } from '../method-runtime.types';
-import { MethodInterpreterService } from '../dsl/method-interpreter.service';
-import { GraphServicePg } from '../../graph/graph.service.pg';
-import { FactService } from '../../fact/fact.service';
-import { CacheService } from '../../cache/cache.service';
-import { GellishBaseService } from '../../gellish-base/gellish-base.service';
-import { LinearizationService } from '../../linearization/linearization.service';
-import { UIDService } from '../../uid/uid.service';
-import { TypeDetectorService } from '../resolution/type-detector';
-import { ResolvedResult, QuintessentialType, EntityNature } from '../resolution/resolution.types';
-import { e2ePool, e2eRedis } from '../../../test/e2e/harness';
+} from "../method-runtime.service";
+import { MethodDefinition } from "../method-runtime.types";
+import { MethodInterpreterService } from "../dsl/method-interpreter.service";
+import { GraphServicePg } from "../../graph/graph.service.pg";
+import { FactService } from "../../fact/fact.service";
+import { CacheService } from "../../cache/cache.service";
+import { GellishBaseService } from "../../gellish-base/gellish-base.service";
+import { LinearizationService } from "../../linearization/linearization.service";
+import { UIDService } from "../../uid/uid.service";
+import { TypeDetectorService } from "../resolution/type-detector";
+import {
+  ResolvedResult,
+  QuintessentialType,
+  EntityNature,
+} from "../resolution/resolution.types";
+import { e2ePool, e2eRedis } from "../../../test/e2e/harness";
 
 /**
  * End-to-end tests for `invoke:` call steps through the real
@@ -31,7 +35,7 @@ import { e2ePool, e2eRedis } from '../../../test/e2e/harness';
  *
  * Runs on a per-file clone of the E2E template (`yarn test:e2e`, #1048).
  */
-describe('MethodRuntimeService invoke: — E2E', () => {
+describe("MethodRuntimeService invoke: — E2E", () => {
   let pgPool: Pool;
   let redis: Redis;
   let graphService: GraphServicePg;
@@ -56,9 +60,12 @@ describe('MethodRuntimeService invoke: — E2E', () => {
     redis = e2eRedis({ lazyConnect: true });
 
     try {
-      await pgPool.query('SELECT 1');
+      await pgPool.query("SELECT 1");
     } catch (err) {
-      console.warn('Skipping E2E: PostgreSQL unavailable.', (err as Error).message);
+      console.warn(
+        "Skipping E2E: PostgreSQL unavailable.",
+        (err as Error).message,
+      );
       return;
     }
 
@@ -66,7 +73,7 @@ describe('MethodRuntimeService invoke: — E2E', () => {
       await redis.connect();
       await redis.ping();
     } catch (err) {
-      console.warn('Skipping E2E: Redis unavailable.', (err as Error).message);
+      console.warn("Skipping E2E: Redis unavailable.", (err as Error).message);
       return;
     }
 
@@ -75,7 +82,7 @@ describe('MethodRuntimeService invoke: — E2E', () => {
       `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid IS NOT NULL AND collection_uid > 0 LIMIT 1`,
     );
     if (collRows.rows.length === 0) {
-      console.warn('Skipping E2E: no collection found.');
+      console.warn("Skipping E2E: no collection found.");
       return;
     }
     collectionUid = Number(collRows.rows[0].collection_uid);
@@ -83,9 +90,12 @@ describe('MethodRuntimeService invoke: — E2E', () => {
     try {
       const configService = new ConfigService();
       graphService = new GraphServicePg(configService);
-      await graphService.execQuery('SELECT 1');
+      await graphService.execQuery("SELECT 1");
 
-      const linearizationService = new LinearizationService(graphService, null as any);
+      const linearizationService = new LinearizationService(
+        graphService,
+        null as any,
+      );
       cacheService = new CacheService(redis, linearizationService);
       gellishBaseService = new GellishBaseService(graphService, cacheService);
       (linearizationService as any).gellishBaseService = gellishBaseService;
@@ -104,14 +114,21 @@ describe('MethodRuntimeService invoke: — E2E', () => {
       );
 
       typeDetector = new TypeDetectorService(graphService, cacheService);
-      interpreter = new MethodInterpreterService({ execute: jest.fn().mockResolvedValue({ facts: [], groundingFacts: [], vars: [], totalCount: 0 }) } as any);
+      interpreter = new MethodInterpreterService({
+        execute: jest.fn().mockResolvedValue({
+          facts: [],
+          groundingFacts: [],
+          vars: [],
+          totalCount: 0,
+        }),
+      } as any);
       registry = new TestMethodRegistry();
 
       // Passthrough resolution — we don't exercise `return` statements here,
       // so MethodResolutionService just needs to honor the passthrough branch.
       const passthroughResolution = {
         resolve: async (raw: any): Promise<ResolvedResult> => ({
-          type: 'passthrough',
+          type: "passthrough",
           raw,
         }),
       };
@@ -130,7 +147,10 @@ describe('MethodRuntimeService invoke: — E2E', () => {
 
       servicesReady = true;
     } catch (err) {
-      console.warn('Skipping E2E: service construction failed.', (err as Error).message);
+      console.warn(
+        "Skipping E2E: service construction failed.",
+        (err as Error).message,
+      );
     }
   }, 15000);
 
@@ -159,12 +179,12 @@ describe('MethodRuntimeService invoke: — E2E', () => {
     }
   }, 15000);
 
-  it('outer method invokes inner method which creates a real fact in PostgreSQL', async () => {
+  it("outer method invokes inner method which creates a real fact in PostgreSQL", async () => {
     if (!servicesReady) return;
 
     // Inner method: given a target kind, create a new entity classified by it.
     const innerMethod: MethodDefinition = {
-      name: 'e2e_inv_inner',
+      name: "e2e_inv_inner",
       kindUid: PHYSICAL_OBJECT_UID,
       params: [],
       definition: `let $kindRef = $entityUid.$entityName
@@ -174,7 +194,7 @@ $newEntity > 1225 > $kindRef`,
 
     // Outer method: dispatches inner on its own target kind, forwarding newName.
     const outerMethod: MethodDefinition = {
-      name: 'e2e_inv_outer',
+      name: "e2e_inv_outer",
       kindUid: PHYSICAL_OBJECT_UID,
       params: [],
       definition: `let $self = $entityUid.$entityName
@@ -184,7 +204,7 @@ invoke: e2e_inv_inner($self, newName=$newName)`,
     registry.register(innerMethod);
     registry.register(outerMethod);
 
-    const newName = uniqueName('TestEntity');
+    const newName = uniqueName("TestEntity");
 
     // Invoke the OUTER method on Physical Object kind. Dispatch walks
     // PHYSICAL_OBJECT_UID's supertype chain, finds the outer method, runs
@@ -193,7 +213,7 @@ invoke: e2e_inv_inner($self, newName=$newName)`,
     // the real FactService against real PostgreSQL.
     await runtime.invoke(
       PHYSICAL_OBJECT_UID,
-      'e2e_inv_outer',
+      "e2e_inv_outer",
       { newName },
       [collectionUid],
       collectionUid,
@@ -219,11 +239,11 @@ invoke: e2e_inv_inner($self, newName=$newName)`,
     expect(Number(row.collection_uid)).toBe(collectionUid);
   }, 15000);
 
-  it('invokeWithFactDetails hydrates created-fact rows and does NOT delete the facts (#977)', async () => {
+  it("invokeWithFactDetails hydrates created-fact rows and does NOT delete the facts (#977)", async () => {
     if (!servicesReady) return;
 
     const method: MethodDefinition = {
-      name: 'e2e_inv_details',
+      name: "e2e_inv_details",
       kindUid: PHYSICAL_OBJECT_UID,
       params: [],
       definition: `let $kindRef = $entityUid.$entityName
@@ -232,11 +252,11 @@ $newEntity > 1225 > $kindRef`,
     };
     registry.register(method);
 
-    const newName = uniqueName('DetailsEntity');
+    const newName = uniqueName("DetailsEntity");
 
     const result = await runtime.invokeWithFactDetails(
       PHYSICAL_OBJECT_UID,
-      'e2e_inv_details',
+      "e2e_inv_details",
       { newName },
       [collectionUid],
       collectionUid,
@@ -258,12 +278,12 @@ $newEntity > 1225 > $kindRef`,
     expect(dbRows.rows[0].lh_object_name).toBe(newName);
   }, 15000);
 
-  it('outer method captures the inner method result and the captured ref references the real created entity', async () => {
+  it("outer method captures the inner method result and the captured ref references the real created entity", async () => {
     if (!servicesReady) return;
 
     // Inner method returns the new entity UID via `return $newEntity`.
     const innerMethod: MethodDefinition = {
-      name: 'e2e_inv_inner_ret',
+      name: "e2e_inv_inner_ret",
       kindUid: PHYSICAL_OBJECT_UID,
       params: [],
       definition: `let $kindRef = $entityUid.$entityName
@@ -276,7 +296,7 @@ return $newEntity`,
     // This proves the captured ref flows back into the outer's ref map with
     // the REAL allocated UID (not a temp UID).
     const outerMethod: MethodDefinition = {
-      name: 'e2e_inv_outer_cap',
+      name: "e2e_inv_outer_cap",
       kindUid: PHYSICAL_OBJECT_UID,
       params: [],
       definition: `let $self = $entityUid.$entityName
@@ -295,21 +315,29 @@ $captured > 1981 > $self`,
     (runtime as any).resolutionService = {
       resolve: async (raw: any): Promise<ResolvedResult> => {
         if (raw.returnMap && Object.keys(raw.returnMap).length > 0) {
-          const allUids = Object.values(raw.returnMap).flat().filter((v): v is number => typeof v === 'number');
+          const allUids = Object.values(raw.returnMap)
+            .flat()
+            .filter((v): v is number => typeof v === "number");
           const returnMap: Record<string, any> = {};
           for (const [key, val] of Object.entries(raw.returnMap)) {
             if (Array.isArray(val)) {
               returnMap[key] = val.map((uid: number) => ({
-                uid, quintType: QuintessentialType.PHYSICAL_OBJECT, nature: EntityNature.INDIVIDUAL, model: {} as any,
+                uid,
+                quintType: QuintessentialType.PHYSICAL_OBJECT,
+                nature: EntityNature.INDIVIDUAL,
+                model: {} as any,
               }));
             } else {
               returnMap[key] = {
-                uid: val, quintType: QuintessentialType.PHYSICAL_OBJECT, nature: EntityNature.INDIVIDUAL, model: {} as any,
+                uid: val,
+                quintType: QuintessentialType.PHYSICAL_OBJECT,
+                nature: EntityNature.INDIVIDUAL,
+                model: {} as any,
               };
             }
           }
           return {
-            type: 'resolved',
+            type: "resolved",
             entities: allUids.map((uid: number) => ({
               uid,
               quintType: QuintessentialType.PHYSICAL_OBJECT,
@@ -321,15 +349,15 @@ $captured > 1981 > $self`,
             raw,
           };
         }
-        return { type: 'passthrough', raw };
+        return { type: "passthrough", raw };
       },
     };
 
-    const newName = uniqueName('CapturedEntity');
+    const newName = uniqueName("CapturedEntity");
 
     await runtime.invoke(
       PHYSICAL_OBJECT_UID,
-      'e2e_inv_outer_cap',
+      "e2e_inv_outer_cap",
       { newName },
       [collectionUid],
       collectionUid,
@@ -353,14 +381,16 @@ $captured > 1981 > $self`,
       [newEntityUid],
     );
     expect(followupRows.rows).toHaveLength(1);
-    expect(Number(followupRows.rows[0].rh_object_uid)).toBe(PHYSICAL_OBJECT_UID);
+    expect(Number(followupRows.rows[0].rh_object_uid)).toBe(
+      PHYSICAL_OBJECT_UID,
+    );
   }, 15000);
 
-  it('depth guard fires end-to-end against real DB services when a self-referencing method exceeds MAX_CALL_DEPTH', async () => {
+  it("depth guard fires end-to-end against real DB services when a self-referencing method exceeds MAX_CALL_DEPTH", async () => {
     if (!servicesReady) return;
 
     const recursiveMethod: MethodDefinition = {
-      name: 'e2e_inv_recurse',
+      name: "e2e_inv_recurse",
       kindUid: PHYSICAL_OBJECT_UID,
       params: [],
       definition: `let $self = $entityUid.$entityName
@@ -369,7 +399,13 @@ invoke: e2e_inv_recurse($self)`,
     registry.register(recursiveMethod);
 
     await expect(
-      runtime.invoke(PHYSICAL_OBJECT_UID, 'e2e_inv_recurse', {}, [collectionUid], collectionUid),
+      runtime.invoke(
+        PHYSICAL_OBJECT_UID,
+        "e2e_inv_recurse",
+        {},
+        [collectionUid],
+        collectionUid,
+      ),
     ).rejects.toThrow(
       new RegExp(
         `Method call depth exceeded \\(limit=${MAX_CALL_DEPTH}\\)\\. ` +

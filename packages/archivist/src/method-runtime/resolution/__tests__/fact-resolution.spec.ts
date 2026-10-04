@@ -1,34 +1,39 @@
-import { MethodResolutionService } from '../method-resolution.service';
-import { QuintessentialType, EntityNature } from '../resolution.types';
+import { MethodResolutionService } from "../method-resolution.service";
+import { QuintessentialType, EntityNature } from "../resolution.types";
 
-describe('MethodResolutionService — fact resolution', () => {
+describe("MethodResolutionService — fact resolution", () => {
   let resolutionService: MethodResolutionService;
   let mockPullService: any;
   let mockTypeDetector: any;
 
   beforeEach(() => {
     mockPullService = {
-      pull: jest.fn().mockResolvedValue({ _uid: 42, name: 'test' }),
+      pull: jest.fn().mockResolvedValue({ _uid: 42, name: "test" }),
     };
     mockTypeDetector = {
       detect: jest.fn(),
     };
     const mockCacheService = { lineageOf: jest.fn().mockResolvedValue([]) };
     const mockGraphService = { execQuery: jest.fn().mockResolvedValue([]) };
-    resolutionService = new MethodResolutionService(mockPullService, mockTypeDetector, mockCacheService as any, mockGraphService as any);
+    resolutionService = new MethodResolutionService(
+      mockPullService,
+      mockTypeDetector,
+      mockCacheService as any,
+      mockGraphService as any,
+    );
   });
 
-  it('should return fact envelope when returnMap contains a fact UID', async () => {
+  it("should return fact envelope when returnMap contains a fact UID", async () => {
     mockTypeDetector.detect.mockResolvedValue({
-      kind: 'fact',
+      kind: "fact",
       row: {
         fact_uid: 928371,
         lh_object_uid: 50012,
-        lh_object_name: 'Pump A',
+        lh_object_name: "Pump A",
         rel_type_uid: 1487,
-        rel_type_name: 'is connected to',
+        rel_type_name: "is connected to",
         rh_object_uid: 50045,
-        rh_object_name: 'Valve B',
+        rh_object_name: "Valve B",
       },
     });
 
@@ -37,8 +42,8 @@ describe('MethodResolutionService — fact resolution', () => {
       [1],
     );
 
-    expect(result.type).toBe('resolved');
-    if (result.type !== 'resolved') return;
+    expect(result.type).toBe("resolved");
+    if (result.type !== "resolved") return;
 
     expect(result.facts).toHaveLength(1);
     expect(result.entities).toHaveLength(0);
@@ -46,30 +51,30 @@ describe('MethodResolutionService — fact resolution', () => {
 
     const fact = result.facts[0];
     expect(fact._factUid).toBe(928371);
-    expect(fact.lh).toEqual({ _uid: 50012, name: 'Pump A' });
-    expect(fact.rel).toEqual({ _uid: 1487, name: 'is connected to' });
-    expect(fact.rh).toEqual({ _uid: 50045, name: 'Valve B' });
+    expect(fact.lh).toEqual({ _uid: 50012, name: "Pump A" });
+    expect(fact.rel).toEqual({ _uid: 1487, name: "is connected to" });
+    expect(fact.rh).toEqual({ _uid: 50045, name: "Valve B" });
 
     expect(mockPullService.pull).not.toHaveBeenCalled();
   });
 
-  it('should handle mixed entity + fact returnMap entries', async () => {
+  it("should handle mixed entity + fact returnMap entries", async () => {
     mockTypeDetector.detect
       .mockResolvedValueOnce({
-        kind: 'entity',
+        kind: "entity",
         nature: EntityNature.INDIVIDUAL,
         quintType: QuintessentialType.PHYSICAL_OBJECT,
       })
       .mockResolvedValueOnce({
-        kind: 'fact',
+        kind: "fact",
         row: {
           fact_uid: 999001,
           lh_object_uid: 42,
-          lh_object_name: 'Entity A',
+          lh_object_name: "Entity A",
           rel_type_uid: 1487,
-          rel_type_name: 'is connected to',
+          rel_type_name: "is connected to",
           rh_object_uid: 43,
-          rh_object_name: 'Entity B',
+          rh_object_name: "Entity B",
         },
       });
 
@@ -78,27 +83,27 @@ describe('MethodResolutionService — fact resolution', () => {
       [1],
     );
 
-    expect(result.type).toBe('resolved');
-    if (result.type !== 'resolved') return;
+    expect(result.type).toBe("resolved");
+    if (result.type !== "resolved") return;
 
     expect(result.entities).toHaveLength(1);
     expect(result.entities[0].uid).toBe(42);
     expect(result.facts).toHaveLength(1);
     expect(result.facts[0]._factUid).toBe(999001);
 
-    expect(Object.keys(result.returnMap)).toEqual(['entity', 'connection']);
+    expect(Object.keys(result.returnMap)).toEqual(["entity", "connection"]);
 
     expect(mockPullService.pull).toHaveBeenCalledTimes(1);
   });
 
-  it('should return passthrough when no returnMap', async () => {
+  it("should return passthrough when no returnMap", async () => {
     const result = await resolutionService.resolve(
       { createdFacts: [123], deletedFacts: [] },
       [1],
     );
 
-    expect(result.type).toBe('passthrough');
-    if (result.type !== 'passthrough') return;
+    expect(result.type).toBe("passthrough");
+    if (result.type !== "passthrough") return;
     expect(result.raw.createdFacts).toEqual([123]);
   });
 });

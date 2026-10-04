@@ -1,12 +1,12 @@
-import { Injectable, Inject, Logger, forwardRef } from '@nestjs/common';
-import { Redis } from 'ioredis';
-import { InjectRedis } from '@nestjs-modules/ioredis';
+import { Injectable, Inject, Logger, forwardRef } from "@nestjs/common";
+import { Redis } from "ioredis";
+import { InjectRedis } from "@nestjs-modules/ioredis";
 
 import {
   LinearizationService,
   LineageC3Error,
-} from '../linearization/linearization.service';
-import { currentScope, RolledBackScope } from '../graph/transaction-scope';
+} from "../linearization/linearization.service";
+import { currentScope, RolledBackScope } from "../graph/transaction-scope";
 
 /** Relations whose facts define the taxonomy the lineage/subtypes caches mirror. */
 export const TAXONOMY_REL_TYPES = [1146, 1726];
@@ -41,7 +41,7 @@ export function taxonomyChange(
 ): number[] {
   const same = (key: keyof FactTriple) =>
     Number(before[key]) === Number(after[key]);
-  if (same('lh_object_uid') && same('rel_type_uid') && same('rh_object_uid')) {
+  if (same("lh_object_uid") && same("rel_type_uid") && same("rh_object_uid")) {
     return [];
   }
   return taxonomyLhUids([before, after]);

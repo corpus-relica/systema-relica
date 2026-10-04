@@ -1,5 +1,5 @@
-import type { Client } from 'pg';
-import { RUN_REDIS_DB, flushRedisDb, sweepClones } from './template';
+import type { Client } from "pg";
+import { RUN_REDIS_DB, flushRedisDb, sweepClones } from "./template";
 
 /** Runs once after the E2E set (#1048): nothing from the run is kept. */
 export default async function globalTeardown(): Promise<void> {

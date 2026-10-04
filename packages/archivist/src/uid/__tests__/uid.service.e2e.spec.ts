@@ -1,8 +1,8 @@
-import { Pool } from 'pg';
-import { ConfigService } from '@nestjs/config';
-import { GraphServicePg } from '../../graph/graph.service.pg';
-import { UIDService } from '../uid.service';
-import { e2ePool } from '../../../test/e2e/harness';
+import { Pool } from "pg";
+import { ConfigService } from "@nestjs/config";
+import { GraphServicePg } from "../../graph/graph.service.pg";
+import { UIDService } from "../uid.service";
+import { e2ePool } from "../../../test/e2e/harness";
 
 /**
  * UID allocation — cross-instance safety (#926).
@@ -19,7 +19,7 @@ import { e2ePool } from '../../../test/e2e/harness';
  * allocate overlapping UIDs, with no restart or re-init of the "older"
  * instance.
  */
-describe('UIDService — sequence-backed cross-instance allocation (#926)', () => {
+describe("UIDService — sequence-backed cross-instance allocation (#926)", () => {
   let pgPool: Pool;
   let graphServiceA: GraphServicePg;
   let graphServiceB: GraphServicePg;
@@ -31,12 +31,12 @@ describe('UIDService — sequence-backed cross-instance allocation (#926)', () =
     pgPool = e2ePool();
 
     try {
-      await pgPool.query('SELECT 1');
+      await pgPool.query("SELECT 1");
       await pgPool.query(`SELECT last_value FROM fact_uid_seq`);
       await pgPool.query(`SELECT last_value FROM entity_uid_seq`);
     } catch (err) {
       console.warn(
-        'Skipping E2E: PostgreSQL or UID sequences unavailable (run db migration 002).',
+        "Skipping E2E: PostgreSQL or UID sequences unavailable (run db migration 002).",
         (err as Error).message,
       );
       return;
@@ -62,7 +62,11 @@ describe('UIDService — sequence-backed cross-instance allocation (#926)', () =
 
   // A raw write at a chosen fact_uid, deliberately bypassing FactService: it
   // plays the out-of-band writer / surgical SQL patch that these tests are about.
-  const insertMinimalFact = async (factUid: number, lhUid: number, rhUid: number) => {
+  const insertMinimalFact = async (
+    factUid: number,
+    lhUid: number,
+    rhUid: number,
+  ) => {
     await pgPool.query(
       // e2e-policy-exception: the out-of-band raw INSERT at a chosen fact_uid is the scenario under test (#926)
       `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name)
@@ -71,7 +75,7 @@ describe('UIDService — sequence-backed cross-instance allocation (#926)', () =
     );
   };
 
-  it('two independent instances never allocate overlapping UIDs (interleaved batches)', async () => {
+  it("two independent instances never allocate overlapping UIDs (interleaved batches)", async () => {
     if (!servicesReady) return;
 
     const factUids: number[] = [];
@@ -93,7 +97,7 @@ describe('UIDService — sequence-backed cross-instance allocation (#926)', () =
     });
   });
 
-  it('the #926 scenario: out-of-band write, then the older live instance writes without restart', async () => {
+  it("the #926 scenario: out-of-band write, then the older live instance writes without restart", async () => {
     if (!servicesReady) return;
 
     // Out-of-band writer (an E2E suite) allocates and INSERTs a fact.
@@ -113,7 +117,7 @@ describe('UIDService — sequence-backed cross-instance allocation (#926)', () =
     ).resolves.not.toThrow();
   });
 
-  it('syncWithDatabase pushes the sequence forward past facts inserted around it (surgical patch), never backward', async () => {
+  it("syncWithDatabase pushes the sequence forward past facts inserted around it (surgical patch), never backward", async () => {
     if (!servicesReady) return;
 
     // Simulate a surgical SQL patch: a fact_uid written above the sequence,
@@ -136,7 +140,7 @@ describe('UIDService — sequence-backed cross-instance allocation (#926)', () =
     expect(afterSecondSync).toBeGreaterThan(afterSync);
   });
 
-  it('batch and concurrent in-process allocations are unique and ordered', async () => {
+  it("batch and concurrent in-process allocations are unique and ordered", async () => {
     if (!servicesReady) return;
 
     const batch = await liveInstance.reserveFactUID(50);
@@ -158,7 +162,7 @@ describe('UIDService — sequence-backed cross-instance allocation (#926)', () =
     expect(new Set(all).size).toBe(all.length);
   });
 
-  it('getFactUidHighest/getEntityUidHighest report the last handed-out UID without consuming', async () => {
+  it("getFactUidHighest/getEntityUidHighest report the last handed-out UID without consuming", async () => {
     if (!servicesReady) return;
 
     const [allocated] = await liveInstance.reserveFactUID(1);

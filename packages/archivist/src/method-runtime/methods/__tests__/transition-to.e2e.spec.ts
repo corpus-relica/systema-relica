@@ -1,30 +1,30 @@
-import { Pool } from 'pg';
-import Redis from 'ioredis';
-import { ConfigService } from '@nestjs/config';
-import { MethodRegistry } from '../../method-registry';
-import { MethodRuntimeService } from '../../method-runtime.service';
-import { MethodInterpreterService } from '../../dsl/method-interpreter.service';
-import { QueryService } from '../../../query/query.service';
-import { GellishToSQLConverter } from '../../../query/GellishToSQLConverter';
-import { QueryResultProcessor } from '../../../query/query-result-processor.service';
-import { GraphServicePg } from '../../../graph/graph.service.pg';
-import { FactService } from '../../../fact/fact.service';
-import { CacheService } from '../../../cache/cache.service';
-import { GellishBaseService } from '../../../gellish-base/gellish-base.service';
-import { LinearizationService } from '../../../linearization/linearization.service';
-import { UIDService } from '../../../uid/uid.service';
-import { ConceptService } from '../../../concept/concept.service';
-import { TypeDetectorService } from '../../resolution/type-detector';
-import { ResolvedResult } from '../../resolution/resolution.types';
+import { Pool } from "pg";
+import Redis from "ioredis";
+import { ConfigService } from "@nestjs/config";
+import { MethodRegistry } from "../../method-registry";
+import { MethodRuntimeService } from "../../method-runtime.service";
+import { MethodInterpreterService } from "../../dsl/method-interpreter.service";
+import { QueryService } from "../../../query/query.service";
+import { GellishToSQLConverter } from "../../../query/GellishToSQLConverter";
+import { QueryResultProcessor } from "../../../query/query-result-processor.service";
+import { GraphServicePg } from "../../../graph/graph.service.pg";
+import { FactService } from "../../../fact/fact.service";
+import { CacheService } from "../../../cache/cache.service";
+import { GellishBaseService } from "../../../gellish-base/gellish-base.service";
+import { LinearizationService } from "../../../linearization/linearization.service";
+import { UIDService } from "../../../uid/uid.service";
+import { ConceptService } from "../../../concept/concept.service";
+import { TypeDetectorService } from "../../resolution/type-detector";
+import { ResolvedResult } from "../../resolution/resolution.types";
 import {
   e2ePool,
   e2eRedis,
   insertFacts,
   mintIndividual,
   mintKind,
-} from '../../../../test/e2e/harness';
+} from "../../../../test/e2e/harness";
 
-describe('transitionTo compound method — E2E (#734, #761)', () => {
+describe("transitionTo compound method — E2E (#734, #761)", () => {
   let pgPool: Pool;
   let redis: Redis;
   let graphService: GraphServicePg;
@@ -63,7 +63,10 @@ describe('transitionTo compound method — E2E (#734, #761)', () => {
   const unwrap = (result: any) => result?.raw ?? result;
 
   const queryFacts = async (where: string, params: any[]): Promise<any[]> => {
-    const res = await pgPool.query(`SELECT * FROM facts WHERE ${where}`, params);
+    const res = await pgPool.query(
+      `SELECT * FROM facts WHERE ${where}`,
+      params,
+    );
     return res.rows;
   };
 
@@ -81,18 +84,29 @@ describe('transitionTo compound method — E2E (#734, #761)', () => {
     return uid;
   };
 
-  const createPOWithState = async (): Promise<{ poUid: number; stateUid: number }> => {
-    const poUid = await createIndividual(poKindUid, 'physical object', uniqueName('PO'));
-    const stateUid = await createIndividual(stateKindUid, 'state', uniqueName('FromState'));
+  const createPOWithState = async (): Promise<{
+    poUid: number;
+    stateUid: number;
+  }> => {
+    const poUid = await createIndividual(
+      poKindUid,
+      "physical object",
+      uniqueName("PO"),
+    );
+    const stateUid = await createIndividual(
+      stateKindUid,
+      "state",
+      uniqueName("FromState"),
+    );
 
     await insertFacts(factService, [
       {
         lh_object_uid: poUid,
-        lh_object_name: 'PO',
+        lh_object_name: "PO",
         rel_type_uid: 5448,
-        rel_type_name: 'is in state',
+        rel_type_name: "is in state",
         rh_object_uid: stateUid,
-        rh_object_name: 'FromState',
+        rh_object_name: "FromState",
         collection_uid: collectionUid,
       },
     ]);
@@ -105,9 +119,12 @@ describe('transitionTo compound method — E2E (#734, #761)', () => {
     redis = e2eRedis({ lazyConnect: true });
 
     try {
-      await pgPool.query('SELECT 1');
+      await pgPool.query("SELECT 1");
     } catch (err) {
-      console.warn('Skipping E2E: PostgreSQL unavailable.', (err as Error).message);
+      console.warn(
+        "Skipping E2E: PostgreSQL unavailable.",
+        (err as Error).message,
+      );
       return;
     }
 
@@ -115,7 +132,7 @@ describe('transitionTo compound method — E2E (#734, #761)', () => {
       await redis.connect();
       await redis.ping();
     } catch (err) {
-      console.warn('Skipping E2E: Redis unavailable.', (err as Error).message);
+      console.warn("Skipping E2E: Redis unavailable.", (err as Error).message);
       return;
     }
 
@@ -123,7 +140,7 @@ describe('transitionTo compound method — E2E (#734, #761)', () => {
       `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid IS NOT NULL AND collection_uid > 0 LIMIT 1`,
     );
     if (collRows.rows.length === 0) {
-      console.warn('Skipping E2E: no collection found.');
+      console.warn("Skipping E2E: no collection found.");
       return;
     }
     collectionUid = Number(collRows.rows[0].collection_uid);
@@ -131,9 +148,12 @@ describe('transitionTo compound method — E2E (#734, #761)', () => {
     try {
       const configService = new ConfigService();
       graphService = new GraphServicePg(configService);
-      await graphService.execQuery('SELECT 1');
+      await graphService.execQuery("SELECT 1");
 
-      const linearizationService = new LinearizationService(graphService, null as any);
+      const linearizationService = new LinearizationService(
+        graphService,
+        null as any,
+      );
       cacheService = new CacheService(redis, linearizationService);
       gellishBaseService = new GellishBaseService(graphService, cacheService);
       (linearizationService as any).gellishBaseService = gellishBaseService;
@@ -151,18 +171,26 @@ describe('transitionTo compound method — E2E (#734, #761)', () => {
         { executeQuery: jest.fn() } as any,
       );
 
-      conceptService = new ConceptService(graphService, cacheService, gellishBaseService);
+      conceptService = new ConceptService(
+        graphService,
+        cacheService,
+        gellishBaseService,
+      );
       typeDetector = new TypeDetectorService(graphService, cacheService);
       const converter = new GellishToSQLConverter({} as any);
       const processor = new QueryResultProcessor();
-      const queryService = new QueryService(graphService, gellishBaseService, converter, processor);
+      const queryService = new QueryService(
+        graphService,
+        gellishBaseService,
+        converter,
+        processor,
+      );
       interpreter = new MethodInterpreterService(queryService);
       registry = new MethodRegistry(graphService);
 
-
       const passthroughResolution = {
         resolve: async (raw: any): Promise<ResolvedResult> => ({
-          type: 'passthrough',
+          type: "passthrough",
           raw,
         }),
       };
@@ -183,57 +211,72 @@ describe('transitionTo compound method — E2E (#734, #761)', () => {
       // kinds (specializations of 790123) and an occurrence kind
       // (specialization of 193671). FactService maintains their lineage caches.
       ({ uid: poKindUid } = await mintKind(factService, {
-        name: uniqueName('TestPOKind'),
+        name: uniqueName("TestPOKind"),
         parentUid: PHYSICAL_OBJECT_UID,
-        parentName: 'physical object',
+        parentName: "physical object",
         collectionUid,
       }));
       ({ uid: stateKindUid } = await mintKind(factService, {
-        name: uniqueName('TestFromStateKind'),
+        name: uniqueName("TestFromStateKind"),
         parentUid: STATE_UID,
-        parentName: 'state',
+        parentName: "state",
         collectionUid,
       }));
       ({ uid: toStateKindUid } = await mintKind(factService, {
-        name: uniqueName('TestToStateKind'),
+        name: uniqueName("TestToStateKind"),
         parentUid: STATE_UID,
-        parentName: 'state',
+        parentName: "state",
         collectionUid,
       }));
       ({ uid: occurrenceKindUid } = await mintKind(factService, {
-        name: uniqueName('TestOccKind'),
+        name: uniqueName("TestOccKind"),
         parentUid: OCCURRENCE_UID,
-        parentName: 'occurrence',
+        parentName: "occurrence",
         collectionUid,
       }));
 
       servicesReady = true;
     } catch (err) {
-      console.warn('Skipping E2E: service construction failed.', (err as Error).message);
+      console.warn(
+        "Skipping E2E: service construction failed.",
+        (err as Error).message,
+      );
     }
   }, 15000);
 
   // No data cleanup: the spec runs on its own clone, dropped after the file.
   afterAll(async () => {
     if (graphService) {
-      try { await (graphService as any)?.pgPool?.end?.(); } catch { /* ignore */ }
+      try {
+        await (graphService as any)?.pgPool?.end?.();
+      } catch {
+        /* ignore */
+      }
     }
     if (redis) {
-      try { redis.disconnect(); } catch { /* ignore */ }
+      try {
+        redis.disconnect();
+      } catch {
+        /* ignore */
+      }
     }
     if (pgPool) {
-      try { await pgPool.end(); } catch { /* ignore */ }
+      try {
+        await pgPool.end();
+      } catch {
+        /* ignore */
+      }
     }
   }, 15000);
 
-  it('transitionTo without atMs — delegates to changeInto, wires 1199/4672/4671', async () => {
+  it("transitionTo without atMs — delegates to changeInto, wires 1199/4672/4671", async () => {
     if (!servicesReady) return;
 
     const { poUid, stateUid: fromStateUid } = await createPOWithState();
 
     const result: any = await runtime.invoke(
       poUid,
-      'transitionTo',
+      "transitionTo",
       { toStateKindUid, viaOccurrenceKindUid: occurrenceKindUid },
       [collectionUid],
       collectionUid,
@@ -250,32 +293,32 @@ describe('transitionTo compound method — E2E (#734, #761)', () => {
     // returnMap includes viaOccurrence and fromState (propagated from changeInto)
     expect(raw.returnMap?.fromState).toBe(fromStateUid);
     expect(raw.returnMap?.viaOccurrence).toBeDefined();
-    expect(typeof raw.returnMap?.viaOccurrence).toBe('number');
+    expect(typeof raw.returnMap?.viaOccurrence).toBe("number");
 
     // New state is classified under toStateKindUid
     const classRows = await queryFacts(
-      'lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3',
+      "lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3",
       [newStateUid, CLASSIFICATION_REL, toStateKindUid],
     );
     expect(classRows).toHaveLength(1);
 
     // PO has 5448 fact pointing to newState
     const isInStateRows = await queryFacts(
-      'lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3',
+      "lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3",
       [poUid, IS_IN_STATE_REL, newStateUid],
     );
     expect(isInStateRows).toHaveLength(1);
 
     // 1199: fromState -> changed into -> newState
     const changedIntoRows = await queryFacts(
-      'lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3',
+      "lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3",
       [fromStateUid, IS_CHANGED_INTO_REL, newStateUid],
     );
     expect(changedIntoRows).toHaveLength(1);
 
     // Find the via-occurrence via 4672 fact
     const causeEndRows = await queryFacts(
-      'rel_type_uid = $1 AND rh_object_uid = $2',
+      "rel_type_uid = $1 AND rh_object_uid = $2",
       [IS_CAUSE_OF_END_OF_REL, fromStateUid],
     );
     expect(causeEndRows).toHaveLength(1);
@@ -283,20 +326,20 @@ describe('transitionTo compound method — E2E (#734, #761)', () => {
 
     // 4671: viaOcc -> cause of begin of -> newState
     const causeBeginRows = await queryFacts(
-      'lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3',
+      "lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3",
       [viaOccUid, IS_CAUSE_OF_BEGIN_OF_REL, newStateUid],
     );
     expect(causeBeginRows).toHaveLength(1);
 
     // Via-occurrence classified under the given kind
     const viaOccClassRows = await queryFacts(
-      'lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3',
+      "lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3",
       [viaOccUid, CLASSIFICATION_REL, occurrenceKindUid],
     );
     expect(viaOccClassRows).toHaveLength(1);
   });
 
-  it('transitionTo with atMs + pre-established period closes fromState and opens newState', async () => {
+  it("transitionTo with atMs + pre-established period closes fromState and opens newState", async () => {
     if (!servicesReady) return;
 
     const { poUid, stateUid: fromStateUid } = await createPOWithState();
@@ -304,7 +347,7 @@ describe('transitionTo compound method — E2E (#734, #761)', () => {
     // Pre-establish an open period on fromState
     await runtime.invoke(
       fromStateUid,
-      'setOccurrenceBegin',
+      "setOccurrenceBegin",
       { atMs: 1000000000000 },
       [collectionUid],
       collectionUid,
@@ -313,8 +356,12 @@ describe('transitionTo compound method — E2E (#734, #761)', () => {
     // Invoke transitionTo on the PO with atMs
     const result: any = await runtime.invoke(
       poUid,
-      'transitionTo',
-      { toStateKindUid, viaOccurrenceKindUid: occurrenceKindUid, atMs: 1000000060000 },
+      "transitionTo",
+      {
+        toStateKindUid,
+        viaOccurrenceKindUid: occurrenceKindUid,
+        atMs: 1000000060000,
+      },
       [collectionUid],
       collectionUid,
     );
@@ -327,53 +374,53 @@ describe('transitionTo compound method — E2E (#734, #761)', () => {
 
     // Track via-occurrence
     const causeEndRows = await queryFacts(
-      'rel_type_uid = $1 AND rh_object_uid = $2',
+      "rel_type_uid = $1 AND rh_object_uid = $2",
       [IS_CAUSE_OF_END_OF_REL, fromStateUid],
     );
     expect(causeEndRows).toHaveLength(1);
 
     // fromState period should be closed (has 1281)
     const fromPeriodRows = await queryFacts(
-      'lh_object_uid = $1 AND rel_type_uid = $2',
+      "lh_object_uid = $1 AND rel_type_uid = $2",
       [fromStateUid, OCCURRED_DURING_REL],
     );
     expect(fromPeriodRows.length).toBeGreaterThanOrEqual(1);
     const fromPeriodUid = Number(fromPeriodRows[0].rh_object_uid);
 
     const endRows = await queryFacts(
-      'lh_object_uid = $1 AND rel_type_uid = $2',
+      "lh_object_uid = $1 AND rel_type_uid = $2",
       [fromPeriodUid, TERMINATES_AT_REL],
     );
     expect(endRows).toHaveLength(1);
 
     // newState period should be opened (has 1384)
     const newPeriodRows = await queryFacts(
-      'lh_object_uid = $1 AND rel_type_uid = $2',
+      "lh_object_uid = $1 AND rel_type_uid = $2",
       [newStateUid, OCCURRED_DURING_REL],
     );
     expect(newPeriodRows.length).toBeGreaterThanOrEqual(1);
     const newPeriodUid = Number(newPeriodRows[0].rh_object_uid);
 
     const beginRows = await queryFacts(
-      'lh_object_uid = $1 AND rel_type_uid = $2',
+      "lh_object_uid = $1 AND rel_type_uid = $2",
       [newPeriodUid, BEGINS_AT_REL],
     );
     expect(beginRows).toHaveLength(1);
   });
 
-  it('guard-skips when PO has no states (no 5448 fact)', async () => {
+  it("guard-skips when PO has no states (no 5448 fact)", async () => {
     if (!servicesReady) return;
 
     // Create a PO with no state wired via 5448
     const poUid = await createIndividual(
       poKindUid,
-      'physical object',
-      uniqueName('StatelessPO'),
+      "physical object",
+      uniqueName("StatelessPO"),
     );
 
     const result: any = await runtime.invoke(
       poUid,
-      'transitionTo',
+      "transitionTo",
       { toStateKindUid, viaOccurrenceKindUid: occurrenceKindUid },
       [collectionUid],
       collectionUid,
@@ -384,14 +431,14 @@ describe('transitionTo compound method — E2E (#734, #761)', () => {
     expect(raw.createdFacts).toHaveLength(0);
   });
 
-  it('returned UID is the new state, not the PO or via-occurrence', async () => {
+  it("returned UID is the new state, not the PO or via-occurrence", async () => {
     if (!servicesReady) return;
 
     const { poUid, stateUid: fromStateUid } = await createPOWithState();
 
     const result: any = await runtime.invoke(
       poUid,
-      'transitionTo',
+      "transitionTo",
       { toStateKindUid, viaOccurrenceKindUid: occurrenceKindUid },
       [collectionUid],
       collectionUid,
@@ -404,7 +451,7 @@ describe('transitionTo compound method — E2E (#734, #761)', () => {
 
     // The via-occurrence is a different UID
     const causeEndRows = await queryFacts(
-      'rel_type_uid = $1 AND rh_object_uid = $2',
+      "rel_type_uid = $1 AND rh_object_uid = $2",
       [IS_CAUSE_OF_END_OF_REL, fromStateUid],
     );
     const viaOccUid = Number(causeEndRows[0].lh_object_uid);
@@ -412,38 +459,42 @@ describe('transitionTo compound method — E2E (#734, #761)', () => {
 
     // Returned UID should be classified under toStateKindUid
     const classRows = await queryFacts(
-      'lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3',
+      "lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3",
       [returnedUid, CLASSIFICATION_REL, toStateKindUid],
     );
     expect(classRows).toHaveLength(1);
   });
 
-  it('selects terminal state when PO has chained states (state1 > 1199 > state2) (#761)', async () => {
+  it("selects terminal state when PO has chained states (state1 > 1199 > state2) (#761)", async () => {
     if (!servicesReady) return;
 
     // Create PO + state1 (via helper)
     const { poUid, stateUid: state1Uid } = await createPOWithState();
 
     // Create state2 and wire PO > 5448 > state2
-    const state2Uid = await createIndividual(stateKindUid, 'state', uniqueName('State2'));
+    const state2Uid = await createIndividual(
+      stateKindUid,
+      "state",
+      uniqueName("State2"),
+    );
     // …and wire state1 > 1199 > state2 (state1 is predecessor, state2 is terminal)
     await insertFacts(factService, [
       {
         lh_object_uid: poUid,
-        lh_object_name: 'PO',
+        lh_object_name: "PO",
         rel_type_uid: 5448,
-        rel_type_name: 'is in state',
+        rel_type_name: "is in state",
         rh_object_uid: state2Uid,
-        rh_object_name: 'State2',
+        rh_object_name: "State2",
         collection_uid: collectionUid,
       },
       {
         lh_object_uid: state1Uid,
-        lh_object_name: 'State1',
+        lh_object_name: "State1",
         rel_type_uid: 1199,
-        rel_type_name: 'is changed into',
+        rel_type_name: "is changed into",
         rh_object_uid: state2Uid,
-        rh_object_name: 'State2',
+        rh_object_name: "State2",
         collection_uid: collectionUid,
       },
     ]);
@@ -451,7 +502,7 @@ describe('transitionTo compound method — E2E (#734, #761)', () => {
     // Invoke transitionTo — should pick state2 as active (terminal, no outgoing 1199)
     const result: any = await runtime.invoke(
       poUid,
-      'transitionTo',
+      "transitionTo",
       { toStateKindUid, viaOccurrenceKindUid: occurrenceKindUid },
       [collectionUid],
       collectionUid,
@@ -465,14 +516,14 @@ describe('transitionTo compound method — E2E (#734, #761)', () => {
 
     // The 1199 fact should link FROM state2 (terminal) → newState, NOT from state1
     const changedIntoFromState2 = await queryFacts(
-      'lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3',
+      "lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3",
       [state2Uid, IS_CHANGED_INTO_REL, newStateUid],
     );
     expect(changedIntoFromState2).toHaveLength(1);
 
     // state1 should NOT have a new 1199 to newState
     const changedIntoFromState1 = await queryFacts(
-      'lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3',
+      "lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3",
       [state1Uid, IS_CHANGED_INTO_REL, newStateUid],
     );
     expect(changedIntoFromState1).toHaveLength(0);

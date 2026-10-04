@@ -1,15 +1,15 @@
-import { Controller, Get, Query, Logger } from '@nestjs/common';
-import { UIDService } from './uid.service';
+import { Controller, Get, Query, Logger } from "@nestjs/common";
+import { UIDService } from "./uid.service";
 // import { SendEventDto, startTransactionDto } from './transaction.dto';
 
-@Controller('uid')
+@Controller("uid")
 export class UIDController {
   private readonly logger = new Logger(UIDController.name);
 
   constructor(private readonly uidService: UIDService) {}
 
-  @Get('reserve-uid')
-  async getReserveUID(@Query('n') n: string) {
+  @Get("reserve-uid")
+  async getReserveUID(@Query("n") n: string) {
     // TODO: Add type parameter to allow clients to specify fact vs entity UIDs
     // Currently defaults to entity UIDs (most common use case)
     // See: docs/dev/uid-service-ambiguous-cases-analysis.md

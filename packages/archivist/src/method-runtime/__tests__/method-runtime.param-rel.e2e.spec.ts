@@ -1,19 +1,19 @@
-import { Pool } from 'pg';
-import Redis from 'ioredis';
-import { ConfigService } from '@nestjs/config';
-import { TestMethodRegistry } from './test-method-registry';
-import { MethodRuntimeService } from '../method-runtime.service';
-import { MethodDefinition } from '../method-runtime.types';
-import { MethodInterpreterService } from '../dsl/method-interpreter.service';
-import { GraphServicePg } from '../../graph/graph.service.pg';
-import { FactService } from '../../fact/fact.service';
-import { CacheService } from '../../cache/cache.service';
-import { GellishBaseService } from '../../gellish-base/gellish-base.service';
-import { LinearizationService } from '../../linearization/linearization.service';
-import { UIDService } from '../../uid/uid.service';
-import { TypeDetectorService } from '../resolution/type-detector';
-import { ResolvedResult } from '../resolution/resolution.types';
-import { e2ePool, e2eRedis } from '../../../test/e2e/harness';
+import { Pool } from "pg";
+import Redis from "ioredis";
+import { ConfigService } from "@nestjs/config";
+import { TestMethodRegistry } from "./test-method-registry";
+import { MethodRuntimeService } from "../method-runtime.service";
+import { MethodDefinition } from "../method-runtime.types";
+import { MethodInterpreterService } from "../dsl/method-interpreter.service";
+import { GraphServicePg } from "../../graph/graph.service.pg";
+import { FactService } from "../../fact/fact.service";
+import { CacheService } from "../../cache/cache.service";
+import { GellishBaseService } from "../../gellish-base/gellish-base.service";
+import { LinearizationService } from "../../linearization/linearization.service";
+import { UIDService } from "../../uid/uid.service";
+import { TypeDetectorService } from "../resolution/type-detector";
+import { ResolvedResult } from "../resolution/resolution.types";
+import { e2ePool, e2eRedis } from "../../../test/e2e/harness";
 
 /**
  * End-to-end tests for DSL v2b parameterized relation UIDs (#688) against a
@@ -27,7 +27,7 @@ import { e2ePool, e2eRedis } from '../../../test/e2e/harness';
  *
  * Runs on a per-file clone of the E2E template (`yarn test:e2e`, #1048).
  */
-describe('MethodRuntimeService parameterized $relUid — E2E', () => {
+describe("MethodRuntimeService parameterized $relUid — E2E", () => {
   let pgPool: Pool;
   let redis: Redis;
   let graphService: GraphServicePg;
@@ -52,10 +52,10 @@ describe('MethodRuntimeService parameterized $relUid — E2E', () => {
     redis = e2eRedis({ lazyConnect: true });
 
     try {
-      await pgPool.query('SELECT 1');
+      await pgPool.query("SELECT 1");
     } catch (err) {
       console.warn(
-        'Skipping E2E: PostgreSQL unavailable.',
+        "Skipping E2E: PostgreSQL unavailable.",
         (err as Error).message,
       );
       return;
@@ -65,7 +65,7 @@ describe('MethodRuntimeService parameterized $relUid — E2E', () => {
       await redis.connect();
       await redis.ping();
     } catch (err) {
-      console.warn('Skipping E2E: Redis unavailable.', (err as Error).message);
+      console.warn("Skipping E2E: Redis unavailable.", (err as Error).message);
       return;
     }
 
@@ -74,7 +74,7 @@ describe('MethodRuntimeService parameterized $relUid — E2E', () => {
       `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid IS NOT NULL AND collection_uid > 0 LIMIT 1`,
     );
     if (collRows.rows.length === 0) {
-      console.warn('Skipping E2E: no collection found.');
+      console.warn("Skipping E2E: no collection found.");
       return;
     }
     collectionUid = Number(collRows.rows[0].collection_uid);
@@ -82,7 +82,7 @@ describe('MethodRuntimeService parameterized $relUid — E2E', () => {
     try {
       const configService = new ConfigService();
       graphService = new GraphServicePg(configService);
-      await graphService.execQuery('SELECT 1');
+      await graphService.execQuery("SELECT 1");
 
       const linearizationService = new LinearizationService(
         graphService,
@@ -106,12 +106,19 @@ describe('MethodRuntimeService parameterized $relUid — E2E', () => {
       );
 
       typeDetector = new TypeDetectorService(graphService, cacheService);
-      interpreter = new MethodInterpreterService({ execute: jest.fn().mockResolvedValue({ facts: [], groundingFacts: [], vars: [], totalCount: 0 }) } as any);
+      interpreter = new MethodInterpreterService({
+        execute: jest.fn().mockResolvedValue({
+          facts: [],
+          groundingFacts: [],
+          vars: [],
+          totalCount: 0,
+        }),
+      } as any);
       registry = new TestMethodRegistry();
 
       const passthroughResolution = {
         resolve: async (raw: any): Promise<ResolvedResult> => ({
-          type: 'passthrough',
+          type: "passthrough",
           raw,
         }),
       };
@@ -131,7 +138,7 @@ describe('MethodRuntimeService parameterized $relUid — E2E', () => {
       servicesReady = true;
     } catch (err) {
       console.warn(
-        'Skipping E2E: service construction failed.',
+        "Skipping E2E: service construction failed.",
         (err as Error).message,
       );
     }
@@ -162,14 +169,14 @@ describe('MethodRuntimeService parameterized $relUid — E2E', () => {
     }
   }, 15000);
 
-  it('fact step with $relUid in the rel slot writes a real fact whose rel_type_uid matches the caller-supplied param', async () => {
+  it("fact step with $relUid in the rel slot writes a real fact whose rel_type_uid matches the caller-supplied param", async () => {
     if (!servicesReady) return;
 
     // Generic method: create a new entity and link it to its kind via a
     // caller-supplied relation. The `$relUid` sits in the relation slot of
     // the fact step and is resolved against ctx.params at execution time.
     const method: MethodDefinition = {
-      name: 'e2e_param_rel_create',
+      name: "e2e_param_rel_create",
       kindUid: PHYSICAL_OBJECT_UID,
       params: [],
       definition: `let $kindRef = $entityUid.$entityName
@@ -179,14 +186,14 @@ $newEntity > $relUid > $kindRef`,
 
     registry.register(method);
 
-    const newName = uniqueName('ParamRelEntity');
+    const newName = uniqueName("ParamRelEntity");
 
     // Invoke with 1225 ("is classified as a"). The DSL's `$relUid` should
     // resolve to 1225 at interpreter time, and the fact should land with
     // rel_type_uid = 1225.
     await runtime.invoke(
       PHYSICAL_OBJECT_UID,
-      'e2e_param_rel_create',
+      "e2e_param_rel_create",
       { newName, relUid: 1225 },
       [collectionUid],
       collectionUid,
@@ -210,13 +217,13 @@ $newEntity > $relUid > $kindRef`,
     expect(Number(row.collection_uid)).toBe(collectionUid);
   }, 15000);
 
-  it('different invocations of the same method with different $relUid values write facts with different rel_type_uids', async () => {
+  it("different invocations of the same method with different $relUid values write facts with different rel_type_uids", async () => {
     if (!servicesReady) return;
 
     // Register once; invoke twice with different rel UIDs. This is the core
     // value-add of DSL v2b: one method, many relation subtypes.
     const method: MethodDefinition = {
-      name: 'e2e_param_rel_twice',
+      name: "e2e_param_rel_twice",
       kindUid: PHYSICAL_OBJECT_UID,
       params: [],
       definition: `let $kindRef = $entityUid.$entityName
@@ -227,10 +234,10 @@ $newEntity > $relUid > $kindRef`,
     registry.register(method);
 
     // First invocation: 1225 "is classified as a"
-    const nameA = uniqueName('FirstRel');
+    const nameA = uniqueName("FirstRel");
     await runtime.invoke(
       PHYSICAL_OBJECT_UID,
-      'e2e_param_rel_twice',
+      "e2e_param_rel_twice",
       { newName: nameA, relUid: 1225 },
       [collectionUid],
       collectionUid,
@@ -240,10 +247,10 @@ $newEntity > $relUid > $kindRef`,
     // semantically nonsense here, but what we care about is that the
     // second fact lands with a DIFFERENT rel_type_uid driven entirely by
     // the param, not by any parser-time constant.
-    const nameB = uniqueName('SecondRel');
+    const nameB = uniqueName("SecondRel");
     await runtime.invoke(
       PHYSICAL_OBJECT_UID,
-      'e2e_param_rel_twice',
+      "e2e_param_rel_twice",
       { newName: nameB, relUid: 1146 },
       [collectionUid],
       collectionUid,
@@ -273,11 +280,11 @@ $newEntity > $relUid > $kindRef`,
     );
   }, 15000);
 
-  it('invoking a method that uses $relUid without providing the param throws through the real runtime cycle before any DB writes', async () => {
+  it("invoking a method that uses $relUid without providing the param throws through the real runtime cycle before any DB writes", async () => {
     if (!servicesReady) return;
 
     const method: MethodDefinition = {
-      name: 'e2e_param_rel_missing',
+      name: "e2e_param_rel_missing",
       kindUid: PHYSICAL_OBJECT_UID,
       params: [],
       definition: `let $kindRef = $entityUid.$entityName
@@ -287,12 +294,12 @@ $newEntity > $relUid > $kindRef`,
 
     registry.register(method);
 
-    const newName = uniqueName('MissingRel');
+    const newName = uniqueName("MissingRel");
 
     await expect(
       runtime.invoke(
         PHYSICAL_OBJECT_UID,
-        'e2e_param_rel_missing',
+        "e2e_param_rel_missing",
         { newName }, // relUid intentionally omitted
         [collectionUid],
       ),

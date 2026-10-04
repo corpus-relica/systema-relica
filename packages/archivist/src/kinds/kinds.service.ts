@@ -1,5 +1,5 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { GraphServicePg } from '../graph/graph.service.pg';
+import { Injectable, Logger } from "@nestjs/common";
+import { GraphServicePg } from "../graph/graph.service.pg";
 
 /**
  * PostgreSQL implementation of KindsService
@@ -73,7 +73,7 @@ export class KindsService {
 
       // Convert null uom_name to empty string
       if (itemWithoutUomUid.uom_name === null) {
-        itemWithoutUomUid.uom_name = '';
+        itemWithoutUomUid.uom_name = "";
       }
 
       // Add id field for compatibility
@@ -95,25 +95,25 @@ export class KindsService {
   private buildOrderByClause(sortField: string, sortOrder: string): string {
     // Whitelist allowed sort fields to prevent SQL injection
     const allowedFields = [
-      'fact_uid',
-      'lh_object_uid',
-      'lh_object_name',
-      'rh_object_uid',
-      'rh_object_name',
-      'rel_type_uid',
-      'rel_type_name',
-      'partial_definition',
-      'full_definition',
-      'latest_update',
+      "fact_uid",
+      "lh_object_uid",
+      "lh_object_name",
+      "rh_object_uid",
+      "rh_object_name",
+      "rel_type_uid",
+      "rel_type_name",
+      "partial_definition",
+      "full_definition",
+      "latest_update",
     ];
 
     // Default to fact_uid if invalid field provided
     if (!allowedFields.includes(sortField)) {
-      sortField = 'fact_uid';
+      sortField = "fact_uid";
     }
 
     // Validate sort order
-    const order = sortOrder?.toUpperCase() === 'DESC' ? 'DESC' : 'ASC';
+    const order = sortOrder?.toUpperCase() === "DESC" ? "DESC" : "ASC";
 
     return `ORDER BY ${sortField} ${order}`;
   }

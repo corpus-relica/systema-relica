@@ -1,13 +1,13 @@
-import { ConceptEvents, FactEvents } from '@relica/websocket-contracts';
-import { ArchivistGateway } from '../archivist.gateway';
-import { DeletionEventBus } from '../../events/deletion-event-bus.service';
+import { ConceptEvents, FactEvents } from "@relica/websocket-contracts";
+import { ArchivistGateway } from "../archivist.gateway";
+import { DeletionEventBus } from "../../events/deletion-event-bus.service";
 
 /**
  * #1050: the gateway broadcasts what the services announce. The WS handlers
  * no longer broadcast deletions themselves, so every deleting caller (methods,
  * unrelate, collection teardown) reaches the sockets the same way.
  */
-describe('ArchivistGateway deletion broadcast (#1050)', () => {
+describe("ArchivistGateway deletion broadcast (#1050)", () => {
   let bus: DeletionEventBus;
   let server: { emit: jest.Mock };
 
@@ -42,7 +42,7 @@ describe('ArchivistGateway deletion broadcast (#1050)', () => {
     rh_object_uid: 2,
   };
 
-  it('broadcasts deleted facts on FactEvents.DELETED', () => {
+  it("broadcasts deleted facts on FactEvents.DELETED", () => {
     bus.factsDeleted([row]);
 
     expect(server.emit).toHaveBeenCalledTimes(1);
@@ -52,7 +52,7 @@ describe('ArchivistGateway deletion broadcast (#1050)', () => {
     });
   });
 
-  it('broadcasts deleted entities on ConceptEvents.DELETED', () => {
+  it("broadcasts deleted entities on ConceptEvents.DELETED", () => {
     bus.entitiesDeleted([1], [row]);
 
     expect(server.emit).toHaveBeenCalledTimes(1);

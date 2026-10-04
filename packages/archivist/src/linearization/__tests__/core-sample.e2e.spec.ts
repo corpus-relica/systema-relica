@@ -1,15 +1,15 @@
-import { Pool } from 'pg';
-import Redis from 'ioredis';
-import { LinearizationService } from '../linearization.service';
-import { GraphServicePg } from '../../graph/graph.service.pg';
+import { Pool } from "pg";
+import Redis from "ioredis";
+import { LinearizationService } from "../linearization.service";
+import { GraphServicePg } from "../../graph/graph.service.pg";
 import {
   e2ePool,
   e2eRedis,
   insertFacts,
   mintIndividual,
   mintKind,
-} from '../../../test/e2e/harness';
-import { buildMethodServices } from '../../../test/e2e/method-services';
+} from "../../../test/e2e/harness";
+import { buildMethodServices } from "../../../test/e2e/method-services";
 
 /**
  * #1173: the core sample (`lineage:get-core-sample`) answers the facts of
@@ -22,7 +22,7 @@ import { buildMethodServices } from '../../../test/e2e/method-services';
  *   A > 4714 > R                                   (visible collection)
  *   B > 4714 > R2                                  (hidden collection)
  */
-describe('core sample, in the caller collections — E2E (#1173)', () => {
+describe("core sample, in the caller collections — E2E (#1173)", () => {
   const PHYSICAL_OBJECT_UID = 730044;
   const ROLE_UID = 160170;
   const CAN_PLAY_ROLE = 4714;
@@ -73,10 +73,10 @@ describe('core sample, in the caller collections — E2E (#1173)', () => {
         })
       ).uid);
 
-    await kind('A', PHYSICAL_OBJECT_UID);
-    await kind('B', uid.A);
-    await kind('R', ROLE_UID);
-    await kind('R2', ROLE_UID);
+    await kind("A", PHYSICAL_OBJECT_UID);
+    await kind("B", uid.A);
+    await kind("R", ROLE_UID);
+    await kind("R2", ROLE_UID);
     uid.b = (
       await mintIndividual(factService, {
         name: `${token} b`,
@@ -89,14 +89,14 @@ describe('core sample, in the caller collections — E2E (#1173)', () => {
       lh_object_uid: uid[player],
       lh_object_name: `${token} ${player}`,
       rel_type_uid: CAN_PLAY_ROLE,
-      rel_type_name: 'can have a role as a',
+      rel_type_name: "can have a role as a",
       rh_object_uid: uid[role],
       rh_object_name: `${token} ${role}`,
       collection_uid: collectionUid,
     });
     const [onA, onB] = await insertFacts(factService, [
-      grant('A', 'R', visible),
-      grant('B', 'R2', hidden),
+      grant("A", "R", visible),
+      grant("B", "R2", hidden),
     ]);
     grantOnA = Number(onA.fact_uid);
     grantOnB = Number(onB.fact_uid);
@@ -146,7 +146,7 @@ describe('core sample, in the caller collections — E2E (#1173)', () => {
     expect(grants(facts)).toEqual([]);
   });
 
-  it('sees nothing with no collections', async () => {
+  it("sees nothing with no collections", async () => {
     expect(await linearization.getCoreSample(uid.B, CAN_PLAY_ROLE, [])).toEqual(
       [],
     );
@@ -160,11 +160,11 @@ describe('core sample, in the caller collections — E2E (#1173)', () => {
     expect(grants(facts)).toEqual([grantOnA]);
   });
 
-  it('reports a query error instead of answering []', async () => {
+  it("reports a query error instead of answering []", async () => {
     const broken = new LinearizationService(
       {
         execQuery: async () => {
-          throw new Error('query failed');
+          throw new Error("query failed");
         },
       } as any,
       (linearization as any).gellishBaseService,
@@ -172,6 +172,6 @@ describe('core sample, in the caller collections — E2E (#1173)', () => {
 
     await expect(
       broken.getCoreSample(uid.B, CAN_PLAY_ROLE, [visible]),
-    ).rejects.toThrow('query failed');
+    ).rejects.toThrow("query failed");
   });
 });

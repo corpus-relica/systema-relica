@@ -1,15 +1,15 @@
-import { DeletionEventBus } from '../deletion-event-bus.service';
-import { runInScope } from '../../graph/transaction-scope';
+import { DeletionEventBus } from "../deletion-event-bus.service";
+import { runInScope } from "../../graph/transaction-scope";
 
 /** #1050: the bus services announce committed deletions on. */
-describe('DeletionEventBus (#1050)', () => {
+describe("DeletionEventBus (#1050)", () => {
   let bus: DeletionEventBus;
   const row = (fact_uid: number | string, lh = 1, rel = 1146, rh = 2) => ({
     fact_uid,
     lh_object_uid: String(lh),
     rel_type_uid: rel,
     rh_object_uid: rh,
-    lh_object_name: 'a',
+    lh_object_name: "a",
     collection_uid: null,
   });
 
@@ -17,11 +17,11 @@ describe('DeletionEventBus (#1050)', () => {
     bus = new DeletionEventBus();
   });
 
-  it('announces deleted facts with their UIDs and rows, the triple as numbers', () => {
+  it("announces deleted facts with their UIDs and rows, the triple as numbers", () => {
     const listener = jest.fn();
     bus.onFactsDeleted(listener);
 
-    bus.factsDeleted([row('10', 5, 1146, 6), row(11)]);
+    bus.factsDeleted([row("10", 5, 1146, 6), row(11)]);
 
     expect(listener).toHaveBeenCalledTimes(1);
     expect(listener).toHaveBeenCalledWith({
@@ -32,7 +32,7 @@ describe('DeletionEventBus (#1050)', () => {
           lh_object_uid: 5,
           rel_type_uid: 1146,
           rh_object_uid: 6,
-          lh_object_name: 'a',
+          lh_object_name: "a",
           collection_uid: null,
         }),
         expect.objectContaining({ fact_uid: 11 }),
@@ -40,7 +40,7 @@ describe('DeletionEventBus (#1050)', () => {
     });
   });
 
-  it('announces deleted entities with the facts that touched them', () => {
+  it("announces deleted entities with the facts that touched them", () => {
     const listener = jest.fn();
     bus.onEntitiesDeleted(listener);
 
@@ -55,7 +55,7 @@ describe('DeletionEventBus (#1050)', () => {
     });
   });
 
-  it('announces nothing when nothing was deleted', () => {
+  it("announces nothing when nothing was deleted", () => {
     const facts = jest.fn();
     const entities = jest.fn();
     bus.onFactsDeleted(facts);
@@ -69,7 +69,7 @@ describe('DeletionEventBus (#1050)', () => {
     expect(entities).not.toHaveBeenCalled();
   });
 
-  it('announces nothing inside a rolled-back scope', async () => {
+  it("announces nothing inside a rolled-back scope", async () => {
     const facts = jest.fn();
     const entities = jest.fn();
     bus.onFactsDeleted(facts);
@@ -84,19 +84,19 @@ describe('DeletionEventBus (#1050)', () => {
     expect(entities).not.toHaveBeenCalled();
   });
 
-  it('never throws when a listener does, and still reaches the others', () => {
+  it("never throws when a listener does, and still reaches the others", () => {
     const second = jest.fn();
     bus.onFactsDeleted(() => {
-      throw new Error('socket gone');
+      throw new Error("socket gone");
     });
     bus.onFactsDeleted(second);
-    jest.spyOn((bus as any).logger, 'error').mockImplementation(() => {});
+    jest.spyOn((bus as any).logger, "error").mockImplementation(() => {});
 
     expect(() => bus.factsDeleted([row(10)])).not.toThrow();
     expect(second).toHaveBeenCalledTimes(1);
   });
 
-  it('stops announcing to a listener once it unsubscribes', () => {
+  it("stops announcing to a listener once it unsubscribes", () => {
     const listener = jest.fn();
     const unsubscribe = bus.onFactsDeleted(listener);
 

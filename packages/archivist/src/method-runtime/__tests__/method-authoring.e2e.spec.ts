@@ -1,17 +1,17 @@
-import { Pool } from 'pg';
-import Redis from 'ioredis';
-import { ConfigService } from '@nestjs/config';
-import { GraphServicePg } from '../../graph/graph.service.pg';
-import { GellishBaseService } from '../../gellish-base/gellish-base.service';
-import { LinearizationService } from '../../linearization/linearization.service';
-import { CacheService } from '../../cache/cache.service';
-import { FactService } from '../../fact/fact.service';
-import { UIDService } from '../../uid/uid.service';
-import { MethodRegistry } from '../method-registry';
-import { MethodAuthorService } from '../method-author.service';
-import { e2ePool, e2eRedis } from '../../../test/e2e/harness';
+import { Pool } from "pg";
+import Redis from "ioredis";
+import { ConfigService } from "@nestjs/config";
+import { GraphServicePg } from "../../graph/graph.service.pg";
+import { GellishBaseService } from "../../gellish-base/gellish-base.service";
+import { LinearizationService } from "../../linearization/linearization.service";
+import { CacheService } from "../../cache/cache.service";
+import { FactService } from "../../fact/fact.service";
+import { UIDService } from "../../uid/uid.service";
+import { MethodRegistry } from "../method-registry";
+import { MethodAuthorService } from "../method-author.service";
+import { e2ePool, e2eRedis } from "../../../test/e2e/harness";
 
-describe('Method authoring — E2E', () => {
+describe("Method authoring — E2E", () => {
   let pgPool: Pool;
   let redis: Redis;
   let graphService: GraphServicePg;
@@ -28,9 +28,12 @@ describe('Method authoring — E2E', () => {
     redis = e2eRedis({ lazyConnect: true });
 
     try {
-      await pgPool.query('SELECT 1');
+      await pgPool.query("SELECT 1");
     } catch (err) {
-      console.warn('Skipping E2E: PostgreSQL unavailable.', (err as Error).message);
+      console.warn(
+        "Skipping E2E: PostgreSQL unavailable.",
+        (err as Error).message,
+      );
       return;
     }
 
@@ -38,16 +41,19 @@ describe('Method authoring — E2E', () => {
       await redis.connect();
       await redis.ping();
     } catch (err) {
-      console.warn('Skipping E2E: Redis unavailable.', (err as Error).message);
+      console.warn("Skipping E2E: Redis unavailable.", (err as Error).message);
       return;
     }
 
     try {
       const configService = new ConfigService();
       graphService = new GraphServicePg(configService);
-      await graphService.execQuery('SELECT 1');
+      await graphService.execQuery("SELECT 1");
 
-      const linearizationService = new LinearizationService(graphService, null as any);
+      const linearizationService = new LinearizationService(
+        graphService,
+        null as any,
+      );
       const cacheService = new CacheService(redis, linearizationService);
       gellishBaseService = new GellishBaseService(graphService, cacheService);
       (linearizationService as any).gellishBaseService = gellishBaseService;
@@ -66,72 +72,88 @@ describe('Method authoring — E2E', () => {
       );
 
       registry = new MethodRegistry(graphService);
-      authorService = new MethodAuthorService(registry, factService, uidService, graphService);
+      authorService = new MethodAuthorService(
+        registry,
+        factService,
+        uidService,
+        graphService,
+      );
 
       const defKindUid = await registry.resolveMethodDefKindUid();
       if (!defKindUid) {
-        console.warn('Skipping E2E: Relica method definition kind not found');
+        console.warn("Skipping E2E: Relica method definition kind not found");
         return;
       }
 
       servicesReady = true;
     } catch (err) {
-      console.warn('Skipping E2E: service construction failed.', (err as Error).message);
+      console.warn(
+        "Skipping E2E: service construction failed.",
+        (err as Error).message,
+      );
     }
   }, 30000);
 
   // No data cleanup: the spec runs on its own clone, dropped after the file.
   afterAll(async () => {
     if (redis) {
-      try { await redis.quit(); } catch { /* ignore */ }
+      try {
+        await redis.quit();
+      } catch {
+        /* ignore */
+      }
     }
     if (pgPool) {
-      try { await pgPool.end(); } catch { /* ignore */ }
+      try {
+        await pgPool.end();
+      } catch {
+        /* ignore */
+      }
     }
   });
 
-  it('defineMethod creates a method and it appears via registry.lookup', async () => {
+  it("defineMethod creates a method and it appears via registry.lookup", async () => {
     if (!servicesReady) return;
 
     const result = await authorService.defineMethod(
-      'testAuthorMethod',
+      "testAuthorMethod",
       730044, // Physical Object
-      [{ name: 'targetUid', type: 'uid', required: true }],
-      '$entityRef > 1727 > $targetUid',
+      [{ name: "targetUid", type: "uid", required: true }],
+      "$entityRef > 1727 > $targetUid",
     );
 
     expect(result.methodEntityUid).toBeGreaterThanOrEqual(1_000_000_000);
-    expect(result.name).toBe('testAuthorMethod');
+    expect(result.name).toBe("testAuthorMethod");
     expect(result.kindUid).toBe(730044);
 
-    const found = await registry.lookup(730044, 'testAuthorMethod');
+    const found = await registry.lookup(730044, "testAuthorMethod");
     expect(found).toBeDefined();
-    expect(found!.name).toBe('testAuthorMethod');
+    expect(found!.name).toBe("testAuthorMethod");
     expect(found!.entityUid).toBe(result.methodEntityUid);
-    expect(found!.definition).toBe('$entityRef > 1727 > $targetUid');
+    expect(found!.definition).toBe("$entityRef > 1727 > $targetUid");
   });
 
-  it('defineMethod with invalid DSL throws', async () => {
+  it("defineMethod with invalid DSL throws", async () => {
     if (!servicesReady) return;
 
     await expect(
       authorService.defineMethod(
-        'badMethod',
+        "badMethod",
         730044,
         [],
-        'this is not valid DSL at all !!!',
+        "this is not valid DSL at all !!!",
       ),
     ).rejects.toThrow();
   });
 
-  it('defineMethod with invoke target returns warnings for unknown targets', async () => {
+  it("defineMethod with invoke target returns warnings for unknown targets", async () => {
     if (!servicesReady) return;
 
     const result = await authorService.defineMethod(
-      'testWithInvoke',
+      "testWithInvoke",
       730044,
-      [{ name: 'kindUid', type: 'uid', required: true }],
-      'let $entity = invoke: nonExistentMethod($entityRef, kindUid=$kindUid)\nreturn $entity',
+      [{ name: "kindUid", type: "uid", required: true }],
+      "let $entity = invoke: nonExistentMethod($entityRef, kindUid=$kindUid)\nreturn $entity",
     );
 
     expect(result.warnings).toBeDefined();
@@ -140,36 +162,39 @@ describe('Method authoring — E2E', () => {
     );
   });
 
-  it('updateDefinition updates the DSL', async () => {
+  it("updateDefinition updates the DSL", async () => {
     if (!servicesReady) return;
 
     const created = await authorService.defineMethod(
-      'testUpdateMethod',
+      "testUpdateMethod",
       730044,
-      [{ name: 'aspectKindUid', type: 'uid', required: true }],
-      '$entityRef > 1727 > $aspectKindUid',
+      [{ name: "aspectKindUid", type: "uid", required: true }],
+      "$entityRef > 1727 > $aspectKindUid",
     );
 
-    const updated = await authorService.updateDefinition(created.methodEntityUid, {
-      dsl: '$entityRef > 2069 > $aspectKindUid',
-    });
+    const updated = await authorService.updateDefinition(
+      created.methodEntityUid,
+      {
+        dsl: "$entityRef > 2069 > $aspectKindUid",
+      },
+    );
 
     expect(updated.methodEntityUid).toBe(created.methodEntityUid);
-    expect(updated.name).toBe('testUpdateMethod');
+    expect(updated.name).toBe("testUpdateMethod");
 
-    const found = await registry.lookup(730044, 'testUpdateMethod');
+    const found = await registry.lookup(730044, "testUpdateMethod");
     expect(found).toBeDefined();
-    expect(found!.definition).toBe('$entityRef > 2069 > $aspectKindUid');
+    expect(found!.definition).toBe("$entityRef > 2069 > $aspectKindUid");
   });
 
-  it('updateDefinition rejects method with system flag', async () => {
+  it("updateDefinition rejects method with system flag", async () => {
     if (!servicesReady) return;
 
     const created = await authorService.defineMethod(
-      'testSystemFlag',
+      "testSystemFlag",
       730044,
       [],
-      '$entityRef > 1727 > $entityRef',
+      "$entityRef > 1727 > $entityRef",
     );
 
     const existing = await registry.lookupByEntityUid(created.methodEntityUid);
@@ -183,35 +208,40 @@ describe('Method authoring — E2E', () => {
     });
 
     await expect(
-      authorService.updateDefinition(created.methodEntityUid, { dsl: '$entityRef > 2069 > $entityRef' }),
-    ).rejects.toThrow('Cannot modify system method');
+      authorService.updateDefinition(created.methodEntityUid, {
+        dsl: "$entityRef > 2069 > $entityRef",
+      }),
+    ).rejects.toThrow("Cannot modify system method");
   });
 
-  it('removeDefinition removes a user method', async () => {
+  it("removeDefinition removes a user method", async () => {
     if (!servicesReady) return;
 
     const created = await authorService.defineMethod(
-      'testRemoveMethod',
+      "testRemoveMethod",
       730044,
       [],
-      '$entityRef > 1727 > $entityRef',
+      "$entityRef > 1727 > $entityRef",
     );
 
-    const result = await authorService.removeDefinition(created.methodEntityUid, null);
+    const result = await authorService.removeDefinition(
+      created.methodEntityUid,
+      null,
+    );
     expect(result.removed).toBe(true);
 
-    const found = await registry.lookup(730044, 'testRemoveMethod');
+    const found = await registry.lookup(730044, "testRemoveMethod");
     expect(found).toBeUndefined();
   });
 
-  it('removeDefinition rejects method with system flag', async () => {
+  it("removeDefinition rejects method with system flag", async () => {
     if (!servicesReady) return;
 
     const created = await authorService.defineMethod(
-      'testSystemRemoveFlag',
+      "testSystemRemoveFlag",
       730044,
       [],
-      '$entityRef > 1727 > $entityRef',
+      "$entityRef > 1727 > $entityRef",
     );
 
     const existing = await registry.lookupByEntityUid(created.methodEntityUid);
@@ -224,6 +254,6 @@ describe('Method authoring — E2E', () => {
 
     await expect(
       authorService.removeDefinition(created.methodEntityUid, null),
-    ).rejects.toThrow('Cannot remove system method');
+    ).rejects.toThrow("Cannot remove system method");
   });
 });

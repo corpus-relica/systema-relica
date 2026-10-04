@@ -1,10 +1,10 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { Socket } from 'socket.io';
+import { Injectable, Logger } from "@nestjs/common";
+import { Socket } from "socket.io";
 
-import { PullService } from '../../pull/pull.service';
-import { PushService } from '../../pull/push.service';
-import { PullSpec } from '../../pull/pull.types';
-import { requireCallerScope } from '../../fact/delete-access';
+import { PullService } from "../../pull/pull.service";
+import { PushService } from "../../pull/push.service";
+import { PullSpec } from "../../pull/pull.types";
+import { requireCallerScope } from "../../fact/delete-access";
 
 interface PullFetchPayload {
   rootUid: number;
@@ -30,16 +30,16 @@ export class PullHandlers {
   async handlePullFetch(payload: PullFetchPayload, _client: Socket) {
     const { rootUid, spec, visibleCollections } = payload ?? {};
 
-    if (typeof rootUid !== 'number' || Number.isNaN(rootUid)) {
-      throw new Error('Valid numeric rootUid is required');
+    if (typeof rootUid !== "number" || Number.isNaN(rootUid)) {
+      throw new Error("Valid numeric rootUid is required");
     }
 
-    if (!spec || typeof spec !== 'object') {
-      throw new Error('Spec object is required');
+    if (!spec || typeof spec !== "object") {
+      throw new Error("Spec object is required");
     }
 
     if (!Array.isArray(visibleCollections)) {
-      throw new Error('visibleCollections array is required');
+      throw new Error("visibleCollections array is required");
     }
 
     const scopedCollections = visibleCollections
@@ -58,12 +58,12 @@ export class PullHandlers {
   async handlePushScaffold(payload: PushScaffoldPayload, _client: Socket) {
     const { spec, payload: data, options } = payload ?? {};
 
-    if (!spec || typeof spec !== 'object') {
-      throw new Error('Spec object is required');
+    if (!spec || typeof spec !== "object") {
+      throw new Error("Spec object is required");
     }
 
-    if (!data || typeof data !== 'object') {
-      throw new Error('Payload object is required');
+    if (!data || typeof data !== "object") {
+      throw new Error("Payload object is required");
     }
 
     this.logger.debug(`Executing push scaffold`);
@@ -83,11 +83,11 @@ export class PullHandlers {
     const { drafts } = payload ?? {};
 
     if (!drafts || !Array.isArray(drafts)) {
-      throw new Error('Drafts array is required');
+      throw new Error("Drafts array is required");
     }
 
     if (drafts.length === 0) {
-      throw new Error('Drafts array cannot be empty');
+      throw new Error("Drafts array cannot be empty");
     }
 
     this.logger.debug(`Executing push persist for ${drafts.length} drafts`);

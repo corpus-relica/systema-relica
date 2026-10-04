@@ -1,4 +1,4 @@
-import { EntityRetrievalService } from '../entity-retrieval.service';
+import { EntityRetrievalService } from "../entity-retrieval.service";
 
 /**
  * Unit tests for EntityRetrievalService.renameEntity (#833).
@@ -9,16 +9,16 @@ import { EntityRetrievalService } from '../entity-retrieval.service';
  * homonym-safe. No live DB required. The caller rules (#1074) are covered by
  * rename-entity-scope.spec.ts; these run as an internal (null-scope) caller.
  */
-describe('EntityRetrievalService.renameEntity (#833)', () => {
+describe("EntityRetrievalService.renameEntity (#833)", () => {
   const NAME_COLUMNS = [
-    'lh_object_name',
-    'rh_object_name',
-    'rel_type_name',
-    'lh_role_name',
-    'rh_role_name',
-    'uom_name',
-    'lh_context_name',
-    'validity_context_name',
+    "lh_object_name",
+    "rh_object_name",
+    "rel_type_name",
+    "lh_role_name",
+    "rh_role_name",
+    "uom_name",
+    "lh_context_name",
+    "validity_context_name",
   ];
 
   let queries: Array<{ sql: string; params: any[] }>;
@@ -53,14 +53,14 @@ describe('EntityRetrievalService.renameEntity (#833)', () => {
   const updateQueries = () =>
     queries.filter((q) => /UPDATE facts/i.test(q.sql));
 
-  it('updates every UID-paired name column in one committed transaction', async () => {
+  it("updates every UID-paired name column in one committed transaction", async () => {
     buildClient();
 
-    const res = await service.renameEntity(42, 'new name', null);
+    const res = await service.renameEntity(42, "new name", null);
 
     expect(res.success).toBe(true);
     expect(res.entity_uid).toBe(42);
-    expect(res.new_name).toBe('new name');
+    expect(res.new_name).toBe("new name");
     // 8 columns × rowCount 2
     expect(updateQueries()).toHaveLength(NAME_COLUMNS.length);
     expect(res.updatedRowCount).toBe(NAME_COLUMNS.length * 2);
@@ -78,31 +78,31 @@ describe('EntityRetrievalService.renameEntity (#833)', () => {
     }
   });
 
-  it('filters strictly by UID (homonym-safe) — never by the old name string', async () => {
+  it("filters strictly by UID (homonym-safe) — never by the old name string", async () => {
     buildClient();
 
-    await service.renameEntity(99, 'X', null);
+    await service.renameEntity(99, "X", null);
 
     for (const q of updateQueries()) {
       // filter param is the entity UID + the new name only — the old string
       // never enters the WHERE clause, so same-named different-UID entities are
       // untouched.
-      expect(q.params).toEqual([99, 'X']);
+      expect(q.params).toEqual([99, "X"]);
       expect(q.sql).toMatch(/WHERE\s+\w+ = \$1/);
       expect(q.sql).not.toMatch(/WHERE[\s\S]*name\s*=/i);
     }
   });
 
-  it('preserves authored phrases: the lh-name pass excludes self-referential 1981/1986 rows (#892)', async () => {
+  it("preserves authored phrases: the lh-name pass excludes self-referential 1981/1986 rows (#892)", async () => {
     buildClient();
 
-    await service.renameEntity(42, 'new name', null);
+    await service.renameEntity(42, "new name", null);
 
     // The lh_object_name UPDATE must skip synonym/inverse-phrase facts — the
     // self-referential 1981/1986 shape (#872) stores the AUTHORED phrase in
     // lh_object_name, which is not the entity's name and must survive rename.
     const lhUpdate = updateQueries().find((q) =>
-      q.sql.includes('SET lh_object_name ='),
+      q.sql.includes("SET lh_object_name ="),
     );
     expect(lhUpdate).toBeDefined();
     expect(lhUpdate!.sql).toMatch(
@@ -118,18 +118,18 @@ describe('EntityRetrievalService.renameEntity (#833)', () => {
     }
   });
 
-  it('rolls back and reports failure on a mid-transaction error (no cache clear)', async () => {
+  it("rolls back and reports failure on a mid-transaction error (no cache clear)", async () => {
     buildClient((sql) => {
       if (/^\s*UPDATE/i.test(sql)) {
-        return Promise.reject(new Error('boom'));
+        return Promise.reject(new Error("boom"));
       }
       return Promise.resolve({ rows: [] });
     });
 
-    const res = await service.renameEntity(42, 'X', null);
+    const res = await service.renameEntity(42, "X", null);
 
     expect(res.success).toBe(false);
-    expect(res.error).toContain('boom');
+    expect(res.error).toContain("boom");
     expect(queries.some((q) => /ROLLBACK/.test(q.sql))).toBe(true);
     expect(queries.some((q) => /COMMIT/.test(q.sql))).toBe(false);
     expect(mockClient.release).toHaveBeenCalledTimes(1);

@@ -1,26 +1,22 @@
-import { Pool } from 'pg';
-import Redis from 'ioredis';
-import { ConfigService } from '@nestjs/config';
-import { MethodRegistry } from '../src/method-runtime/method-registry';
-import { MethodRuntimeService } from '../src/method-runtime/method-runtime.service';
-import { MethodInterpreterService } from '../src/method-runtime/dsl/method-interpreter.service';
-import { QueryService } from '../src/query/query.service';
-import { GellishToSQLConverter } from '../src/query/GellishToSQLConverter';
-import { QueryResultProcessor } from '../src/query/query-result-processor.service';
-import { GraphServicePg } from '../src/graph/graph.service.pg';
-import { FactService } from '../src/fact/fact.service';
-import { CacheService } from '../src/cache/cache.service';
-import { GellishBaseService } from '../src/gellish-base/gellish-base.service';
-import { LinearizationService } from '../src/linearization/linearization.service';
-import { UIDService } from '../src/uid/uid.service';
-import { ConceptService } from '../src/concept/concept.service';
-import { TypeDetectorService } from '../src/method-runtime/resolution/type-detector';
-import { ResolvedResult } from '../src/method-runtime/resolution/resolution.types';
-import {
-  e2ePool,
-  e2eRedis,
-  mintIndividual,
-} from '../test/e2e/harness';
+import { Pool } from "pg";
+import Redis from "ioredis";
+import { ConfigService } from "@nestjs/config";
+import { MethodRegistry } from "../src/method-runtime/method-registry";
+import { MethodRuntimeService } from "../src/method-runtime/method-runtime.service";
+import { MethodInterpreterService } from "../src/method-runtime/dsl/method-interpreter.service";
+import { QueryService } from "../src/query/query.service";
+import { GellishToSQLConverter } from "../src/query/GellishToSQLConverter";
+import { QueryResultProcessor } from "../src/query/query-result-processor.service";
+import { GraphServicePg } from "../src/graph/graph.service.pg";
+import { FactService } from "../src/fact/fact.service";
+import { CacheService } from "../src/cache/cache.service";
+import { GellishBaseService } from "../src/gellish-base/gellish-base.service";
+import { LinearizationService } from "../src/linearization/linearization.service";
+import { UIDService } from "../src/uid/uid.service";
+import { ConceptService } from "../src/concept/concept.service";
+import { TypeDetectorService } from "../src/method-runtime/resolution/type-detector";
+import { ResolvedResult } from "../src/method-runtime/resolution/resolution.types";
+import { e2ePool, e2eRedis, mintIndividual } from "../test/e2e/harness";
 
 /**
  * Tort / evidentiary methods — inclusion, evidence, assertion composites (#979)
@@ -105,26 +101,26 @@ interface EvidentiaryUids {
 
 /** Methods that must exist on dev, on the mount each is wired to. */
 const REQUIRED_METHODS: Array<{ kindUid: number; name: string }> = [
-  { kindUid: INFORMATION_UID, name: 'include' },
-  { kindUid: INFORMATION_UID, name: 'getIncluded' },
-  { kindUid: INFORMATION_UID, name: 'getIncluders' },
-  { kindUid: INFORMATION_UID, name: 'supportProposition' },
-  { kindUid: INFORMATION_UID, name: 'contradictProposition' },
-  { kindUid: INFORMATION_UID, name: 'getEvidenceBearingOn' },
-  { kindUid: INFORMATION_UID, name: 'getSupportingEvidence' },
-  { kindUid: INFORMATION_UID, name: 'getContradictingEvidence' },
-  { kindUid: INFORMATION_UID, name: 'assertFinding' },
-  { kindUid: INFORMATION_UID, name: 'instantiateElement' },
-  { kindUid: INFORMATION_UID, name: 'getDeclaredElements' }, // static (1727)
-  { kindUid: PHYSICAL_OBJECT_UID, name: 'assertClaim' },
-  { kindUid: PHYSICAL_OBJECT_UID, name: 'drives' },
-  { kindUid: PHYSICAL_OBJECT_UID, name: 'removeDrivership' },
-  { kindUid: PHYSICAL_OBJECT_UID, name: 'getDrivenVehicles' },
-  { kindUid: PHYSICAL_OBJECT_UID, name: 'getDriver' },
-  { kindUid: PHYSICAL_OBJECT_UID, name: 'drove' },
+  { kindUid: INFORMATION_UID, name: "include" },
+  { kindUid: INFORMATION_UID, name: "getIncluded" },
+  { kindUid: INFORMATION_UID, name: "getIncluders" },
+  { kindUid: INFORMATION_UID, name: "supportProposition" },
+  { kindUid: INFORMATION_UID, name: "contradictProposition" },
+  { kindUid: INFORMATION_UID, name: "getEvidenceBearingOn" },
+  { kindUid: INFORMATION_UID, name: "getSupportingEvidence" },
+  { kindUid: INFORMATION_UID, name: "getContradictingEvidence" },
+  { kindUid: INFORMATION_UID, name: "assertFinding" },
+  { kindUid: INFORMATION_UID, name: "instantiateElement" },
+  { kindUid: INFORMATION_UID, name: "getDeclaredElements" }, // static (1727)
+  { kindUid: PHYSICAL_OBJECT_UID, name: "assertClaim" },
+  { kindUid: PHYSICAL_OBJECT_UID, name: "drives" },
+  { kindUid: PHYSICAL_OBJECT_UID, name: "removeDrivership" },
+  { kindUid: PHYSICAL_OBJECT_UID, name: "getDrivenVehicles" },
+  { kindUid: PHYSICAL_OBJECT_UID, name: "getDriver" },
+  { kindUid: PHYSICAL_OBJECT_UID, name: "drove" },
 ];
 
-describe('Tort evidentiary methods — content check (#979)', () => {
+describe("Tort evidentiary methods — content check (#979)", () => {
   let pgPool: Pool;
   let redis: Redis;
   let graphService: GraphServicePg;
@@ -155,13 +151,19 @@ describe('Tort evidentiary methods — content check (#979)', () => {
   const unwrap = (result: any) => result?.raw ?? result;
 
   const queryFacts = async (where: string, params: any[]): Promise<any[]> => {
-    const res = await pgPool.query(`SELECT * FROM facts WHERE ${where}`, params);
+    const res = await pgPool.query(
+      `SELECT * FROM facts WHERE ${where}`,
+      params,
+    );
     return res.rows;
   };
 
-  const resolveKind = async (name: string, parentUid: number): Promise<number | null> => {
+  const resolveKind = async (
+    name: string,
+    parentUid: number,
+  ): Promise<number | null> => {
     const rows = await queryFacts(
-      'rel_type_uid = 1146 AND lh_object_name = $1 AND rh_object_uid = $2',
+      "rel_type_uid = 1146 AND lh_object_name = $1 AND rh_object_uid = $2",
       [name, parentUid],
     );
     return rows.length ? Number(rows[0].lh_object_uid) : null;
@@ -207,7 +209,7 @@ describe('Tort evidentiary methods — content check (#979)', () => {
 
     redis = e2eRedis({ lazyConnect: true });
 
-    await pgPool.query('SELECT 1');
+    await pgPool.query("SELECT 1");
 
     await redis.connect();
     await redis.ping();
@@ -220,15 +222,20 @@ describe('Tort evidentiary methods — content check (#979)', () => {
       [TORT_COLLECTION_UID],
     );
     if (collRows.rows.length === 0) {
-      throw new Error(`Content check: tort collection ${TORT_COLLECTION_UID} not found in the dev snapshot`);
+      throw new Error(
+        `Content check: tort collection ${TORT_COLLECTION_UID} not found in the dev snapshot`,
+      );
     }
     collectionUid = TORT_COLLECTION_UID;
 
     const configService = new ConfigService();
     graphService = new GraphServicePg(configService);
-    await graphService.execQuery('SELECT 1');
+    await graphService.execQuery("SELECT 1");
 
-    const linearizationService = new LinearizationService(graphService, null as any);
+    const linearizationService = new LinearizationService(
+      graphService,
+      null as any,
+    );
     cacheService = new CacheService(redis, linearizationService);
     gellishBaseService = new GellishBaseService(graphService, cacheService);
     (linearizationService as any).gellishBaseService = gellishBaseService;
@@ -246,22 +253,33 @@ describe('Tort evidentiary methods — content check (#979)', () => {
       { executeQuery: jest.fn() } as any,
     );
 
-    const conceptService = new ConceptService(graphService, cacheService, gellishBaseService);
+    const conceptService = new ConceptService(
+      graphService,
+      cacheService,
+      gellishBaseService,
+    );
     const typeDetector = new TypeDetectorService(graphService, cacheService);
     const converter = new GellishToSQLConverter({} as any);
     const processor = new QueryResultProcessor();
-    const queryService = new QueryService(graphService, gellishBaseService, converter, processor);
+    const queryService = new QueryService(
+      graphService,
+      gellishBaseService,
+      converter,
+      processor,
+    );
     const interpreter = new MethodInterpreterService(queryService);
     registry = new MethodRegistry(graphService);
 
     const defKindUid = await registry.resolveMethodDefKindUid();
     if (!defKindUid) {
-      throw new Error('Content check: Relica method definition kind not found in the dev snapshot');
+      throw new Error(
+        "Content check: Relica method definition kind not found in the dev snapshot",
+      );
     }
 
     const passthroughResolution = {
       resolve: async (raw: any): Promise<ResolvedResult> => ({
-        type: 'passthrough',
+        type: "passthrough",
         raw,
       }),
     };
@@ -280,74 +298,134 @@ describe('Tort evidentiary methods — content check (#979)', () => {
 
     for (const { kindUid, name } of REQUIRED_METHODS) {
       if (!(await registry.lookup(kindUid, name))) {
-        throw new Error(`Content check: method '${name}' is not defined on ${kindUid} in the dev snapshot`);
+        throw new Error(
+          `Content check: method '${name}' is not defined on ${kindUid} in the dev snapshot`,
+        );
       }
     }
 
     // ----------------------------------------------------------------
     // Resolve the #979-minted vocabulary from the graph (name + parent).
     // ----------------------------------------------------------------
-    const bearsOn = await resolveKind('is evidence bearing on', RELATION_BETWEEN_INDIVIDUALS_UID);
+    const bearsOn = await resolveKind(
+      "is evidence bearing on",
+      RELATION_BETWEEN_INDIVIDUALS_UID,
+    );
     if (!bearsOn) {
-      throw new Error('Content check: evidentiary family (is evidence bearing on ⊂ 5516) not found in the dev snapshot');
+      throw new Error(
+        "Content check: evidentiary family (is evidence bearing on ⊂ 5516) not found in the dev snapshot",
+      );
     }
-    const supports = await resolveKind('supports', bearsOn);
-    const contradicts = await resolveKind('contradicts', bearsOn);
+    const supports = await resolveKind("supports", bearsOn);
+    const contradicts = await resolveKind("contradicts", bearsOn);
     const proposition = 970028;
-    const findingKind = await resolveKind('finding', proposition);
-    const legalClaim = await resolveKind('legal claim', proposition);
+    const findingKind = await resolveKind("finding", proposition);
+    const legalClaim = await resolveKind("legal claim", proposition);
     const negligenceClaimKind = legalClaim
-      ? await resolveKind('negligence claim', legalClaim)
+      ? await resolveKind("negligence claim", legalClaim)
       : null;
-    const legalElement = await resolveKind('legal element', proposition);
+    const legalElement = await resolveKind("legal element", proposition);
     const breachKind = legalElement
-      ? await resolveKind('breach of duty', legalElement)
+      ? await resolveKind("breach of duty", legalElement)
       : null;
-    const policeReportKind = await resolveKind('police report', 490220);
-    const collisionKind = await resolveKind('motor vehicle collision', 190225);
-    const drivership = await resolveKind('drivership', USAGE_REL_UID);
-    const motorVehicleKind = await resolveKind('motor vehicle', ARTEFACT_UID);
-    const carKind = motorVehicleKind ? await resolveKind('car', motorVehicleKind) : null;
+    const policeReportKind = await resolveKind("police report", 490220);
+    const collisionKind = await resolveKind("motor vehicle collision", 190225);
+    const drivership = await resolveKind("drivership", USAGE_REL_UID);
+    const motorVehicleKind = await resolveKind("motor vehicle", ARTEFACT_UID);
+    const carKind = motorVehicleKind
+      ? await resolveKind("car", motorVehicleKind)
+      : null;
     if (
-      !supports || !contradicts || !findingKind || !negligenceClaimKind ||
-      !breachKind || !policeReportKind || !collisionKind || !drivership || !carKind
+      !supports ||
+      !contradicts ||
+      !findingKind ||
+      !negligenceClaimKind ||
+      !breachKind ||
+      !policeReportKind ||
+      !collisionKind ||
+      !drivership ||
+      !carKind
     ) {
-      throw new Error('Content check: #979 taxonomy incomplete in the dev snapshot');
+      throw new Error(
+        "Content check: #979 taxonomy incomplete in the dev snapshot",
+      );
     }
-    uids = { bearsOn, supports, contradicts, findingKind, negligenceClaimKind, breachKind, drivership };
+    uids = {
+      bearsOn,
+      supports,
+      contradicts,
+      findingKind,
+      negligenceClaimKind,
+      breachKind,
+      drivership,
+    };
 
     // ----------------------------------------------------------------
     // Warm lineage caches — dispatch walks the supertype chain (#784).
     // ----------------------------------------------------------------
     for (const kindUid of [
-      INFORMATION_UID, PHYSICAL_OBJECT_UID, PERSON_UID, ASSERTION_ACT_UID,
-      findingKind, negligenceClaimKind, breachKind, policeReportKind, collisionKind,
-      carKind, DRIVING_KIND_UID,
+      INFORMATION_UID,
+      PHYSICAL_OBJECT_UID,
+      PERSON_UID,
+      ASSERTION_ACT_UID,
+      findingKind,
+      negligenceClaimKind,
+      breachKind,
+      policeReportKind,
+      collisionKind,
+      carKind,
+      DRIVING_KIND_UID,
     ]) {
       if (!(await warmLineage(kindUid))) {
-        throw new Error(`Content check: lineage cache empty for kind ${kindUid}`);
+        throw new Error(
+          `Content check: lineage cache empty for kind ${kindUid}`,
+        );
       }
     }
 
     // ----------------------------------------------------------------
     // Fixture individuals.
     // ----------------------------------------------------------------
-    reportUid = await createIndividual(policeReportKind, 'police report', uniqueName('TestReport'));
-    collisionUid = await createIndividual(collisionKind, 'motor vehicle collision', uniqueName('TestCollision'));
-    personUid = await createIndividual(PERSON_UID, 'person', uniqueName('TestAsserter'));
-    vehicleUid = await createIndividual(carKind, 'car', uniqueName('TestCar'));
+    reportUid = await createIndividual(
+      policeReportKind,
+      "police report",
+      uniqueName("TestReport"),
+    );
+    collisionUid = await createIndividual(
+      collisionKind,
+      "motor vehicle collision",
+      uniqueName("TestCollision"),
+    );
+    personUid = await createIndividual(
+      PERSON_UID,
+      "person",
+      uniqueName("TestAsserter"),
+    );
+    vehicleUid = await createIndividual(carKind, "car", uniqueName("TestCar"));
   }, 60000);
 
   // No data cleanup: the spec runs on its own clone, dropped after the file.
   afterAll(async () => {
     if (graphService) {
-      try { await (graphService as any)?.pgPool?.end?.(); } catch { /* ignore */ }
+      try {
+        await (graphService as any)?.pgPool?.end?.();
+      } catch {
+        /* ignore */
+      }
     }
     if (redis) {
-      try { redis.disconnect(); } catch { /* ignore */ }
+      try {
+        redis.disconnect();
+      } catch {
+        /* ignore */
+      }
     }
     if (pgPool) {
-      try { await pgPool.end(); } catch { /* ignore */ }
+      try {
+        await pgPool.end();
+      } catch {
+        /* ignore */
+      }
     }
   }, 30000);
 
@@ -355,10 +433,10 @@ describe('Tort evidentiary methods — content check (#979)', () => {
   // assertFinding — composite: mint + include + optional aboutness
   // =====================================================================
 
-  it('assertFinding mints a finding, includes it under the report, and records aboutness', async () => {
-    const raw = await invokeOn(reportUid, 'assertFinding', {
+  it("assertFinding mints a finding, includes it under the report, and records aboutness", async () => {
+    const raw = await invokeOn(reportUid, "assertFinding", {
       findingKindUid: uids.findingKind,
-      findingName: uniqueName('finding_yield'),
+      findingName: uniqueName("finding_yield"),
       aboutUid: collisionUid,
     });
 
@@ -366,11 +444,11 @@ describe('Tort evidentiary methods — content check (#979)', () => {
     expect(finding1Uid).toBeGreaterThan(0);
 
     // finding is the first return key (non-destructured capture contract)
-    expect(Object.keys(raw.returnMap)[0]).toBe('finding');
+    expect(Object.keys(raw.returnMap)[0]).toBe("finding");
 
     // classified as finding
     const classRows = await queryFacts(
-      'lh_object_uid = $1 AND rel_type_uid = $2',
+      "lh_object_uid = $1 AND rel_type_uid = $2",
       [finding1Uid, CLASSIFICATION_REL],
     );
     expect(classRows.length).toBe(1);
@@ -378,24 +456,26 @@ describe('Tort evidentiary methods — content check (#979)', () => {
 
     // report > 5444 > finding, fact UID returned
     const inclusionRows = await queryFacts(
-      'lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3',
+      "lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3",
       [reportUid, INCLUDES_REL, finding1Uid],
     );
     expect(inclusionRows.length).toBe(1);
-    expect(Number(raw.returnMap.inclusion)).toBe(Number(inclusionRows[0].fact_uid));
+    expect(Number(raw.returnMap.inclusion)).toBe(
+      Number(inclusionRows[0].fact_uid),
+    );
 
     // collision > 1273 > finding (subject-first)
     const aboutRows = await queryFacts(
-      'lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3',
+      "lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3",
       [collisionUid, ABOUTNESS_REL, finding1Uid],
     );
     expect(aboutRows.length).toBe(1);
   }, 30000);
 
-  it('assertFinding without aboutUid writes no 1273 fact', async () => {
-    const raw = await invokeOn(reportUid, 'assertFinding', {
+  it("assertFinding without aboutUid writes no 1273 fact", async () => {
+    const raw = await invokeOn(reportUid, "assertFinding", {
       findingKindUid: uids.findingKind,
-      findingName: uniqueName('finding_speed'),
+      findingName: uniqueName("finding_speed"),
     });
 
     finding2Uid = Number(raw.returnMap?.finding);
@@ -403,7 +483,7 @@ describe('Tort evidentiary methods — content check (#979)', () => {
     expect(raw.returnMap.aboutness).toBeUndefined();
 
     const aboutRows = await queryFacts(
-      'rel_type_uid = $2 AND (lh_object_uid = $1 OR rh_object_uid = $1)',
+      "rel_type_uid = $2 AND (lh_object_uid = $1 OR rh_object_uid = $1)",
       [finding2Uid, ABOUTNESS_REL],
     );
     expect(aboutRows.length).toBe(0);
@@ -413,17 +493,25 @@ describe('Tort evidentiary methods — content check (#979)', () => {
   // include — dup-guarded atomic
   // =====================================================================
 
-  it('include writes the 5444 fact once and dup-guards the repeat call', async () => {
-    finding3Uid = await createIndividual(uids.findingKind, 'finding', uniqueName('finding_manual'));
+  it("include writes the 5444 fact once and dup-guards the repeat call", async () => {
+    finding3Uid = await createIndividual(
+      uids.findingKind,
+      "finding",
+      uniqueName("finding_manual"),
+    );
 
-    const first = await invokeOn(reportUid, 'include', { includedUid: finding3Uid });
+    const first = await invokeOn(reportUid, "include", {
+      includedUid: finding3Uid,
+    });
     expect(Number(first.returnMap?.inclusion)).toBeGreaterThan(0);
 
-    const repeat = await invokeOn(reportUid, 'include', { includedUid: finding3Uid });
+    const repeat = await invokeOn(reportUid, "include", {
+      includedUid: finding3Uid,
+    });
     expect(repeat.returnMap?.inclusion).toBeUndefined();
 
     const inclusionRows = await queryFacts(
-      'lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3',
+      "lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3",
       [reportUid, INCLUDES_REL, finding3Uid],
     );
     expect(inclusionRows.length).toBe(1);
@@ -433,8 +521,8 @@ describe('Tort evidentiary methods — content check (#979)', () => {
   // Inclusion readers
   // =====================================================================
 
-  it('getIncluded returns all three findings; getIncluders inverts', async () => {
-    const inc = await invokeOn(reportUid, 'getIncluded');
+  it("getIncluded returns all three findings; getIncluders inverts", async () => {
+    const inc = await invokeOn(reportUid, "getIncluded");
     const included = inc.returnMap?.included;
     expect(Array.isArray(included)).toBe(true);
     expect(included.map(Number)).toEqual(
@@ -442,7 +530,7 @@ describe('Tort evidentiary methods — content check (#979)', () => {
     );
     expect(included.length).toBe(3);
 
-    const rev = await invokeOn(finding1Uid, 'getIncluders');
+    const rev = await invokeOn(finding1Uid, "getIncluders");
     const includers = rev.returnMap?.includers;
     expect(Array.isArray(includers)).toBe(true);
     expect(includers.map(Number)).toEqual([reportUid]);
@@ -452,11 +540,11 @@ describe('Tort evidentiary methods — content check (#979)', () => {
   // assertClaim — composite on the asserter (ADR-0003 assertion shape)
   // =====================================================================
 
-  it('assertClaim mints act + claim, wires performer and production, records aboutness', async () => {
-    const raw = await invokeOn(personUid, 'assertClaim', {
+  it("assertClaim mints act + claim, wires performer and production, records aboutness", async () => {
+    const raw = await invokeOn(personUid, "assertClaim", {
       actKindUid: ASSERTION_ACT_UID,
       claimKindUid: uids.negligenceClaimKind,
-      claimName: uniqueName('ClaimA'),
+      claimName: uniqueName("ClaimA"),
       aboutUid: collisionUid,
     });
 
@@ -466,18 +554,18 @@ describe('Tort evidentiary methods — content check (#979)', () => {
     expect(actUid).toBeGreaterThan(0);
 
     // claim is the first return key (non-destructured capture contract)
-    expect(Object.keys(raw.returnMap)[0]).toBe('claim');
+    expect(Object.keys(raw.returnMap)[0]).toBe("claim");
 
     // act classified as assertion, claim classified as negligence claim
     const actClass = await queryFacts(
-      'lh_object_uid = $1 AND rel_type_uid = $2',
+      "lh_object_uid = $1 AND rel_type_uid = $2",
       [actUid, CLASSIFICATION_REL],
     );
     expect(actClass.length).toBe(1);
     expect(Number(actClass[0].rh_object_uid)).toBe(ASSERTION_ACT_UID);
 
     const claimClass = await queryFacts(
-      'lh_object_uid = $1 AND rel_type_uid = $2',
+      "lh_object_uid = $1 AND rel_type_uid = $2",
       [claimUid, CLASSIFICATION_REL],
     );
     expect(claimClass.length).toBe(1);
@@ -485,21 +573,23 @@ describe('Tort evidentiary methods — content check (#979)', () => {
 
     // act > 4761 > person (performer), act > 4786 > claim (production)
     const performerRows = await queryFacts(
-      'lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3',
+      "lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3",
       [actUid, PERFORMER_REL, personUid],
     );
     expect(performerRows.length).toBe(1);
 
     const productionRows = await queryFacts(
-      'lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3',
+      "lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3",
       [actUid, OUTPUT_REL, claimUid],
     );
     expect(productionRows.length).toBe(1);
-    expect(Number(raw.returnMap.production)).toBe(Number(productionRows[0].fact_uid));
+    expect(Number(raw.returnMap.production)).toBe(
+      Number(productionRows[0].fact_uid),
+    );
 
     // collision > 1273 > claim (subject-first)
     const aboutRows = await queryFacts(
-      'lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3',
+      "lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3",
       [collisionUid, ABOUTNESS_REL, claimUid],
     );
     expect(aboutRows.length).toBe(1);
@@ -509,24 +599,24 @@ describe('Tort evidentiary methods — content check (#979)', () => {
   // instantiateElement — composite on the claim
   // =====================================================================
 
-  it('instantiateElement mints a breach instance and includes it under the claim', async () => {
-    const raw = await invokeOn(claimUid, 'instantiateElement', {
+  it("instantiateElement mints a breach instance and includes it under the claim", async () => {
+    const raw = await invokeOn(claimUid, "instantiateElement", {
       elementKindUid: uids.breachKind,
-      elementName: uniqueName('ClaimA_breach'),
+      elementName: uniqueName("ClaimA_breach"),
     });
 
     elementUid = Number(raw.returnMap?.element);
     expect(elementUid).toBeGreaterThan(0);
 
     const classRows = await queryFacts(
-      'lh_object_uid = $1 AND rel_type_uid = $2',
+      "lh_object_uid = $1 AND rel_type_uid = $2",
       [elementUid, CLASSIFICATION_REL],
     );
     expect(classRows.length).toBe(1);
     expect(Number(classRows[0].rh_object_uid)).toBe(uids.breachKind);
 
     const inclusionRows = await queryFacts(
-      'lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3',
+      "lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3",
       [claimUid, INCLUDES_REL, elementUid],
     );
     expect(inclusionRows.length).toBe(1);
@@ -536,31 +626,37 @@ describe('Tort evidentiary methods — content check (#979)', () => {
   // Evidentiary writers + readers
   // =====================================================================
 
-  it('supportProposition writes evidence-first and dup-guards; contradictProposition mirrors', async () => {
-    const sup = await invokeOn(finding1Uid, 'supportProposition', { propositionUid: elementUid });
+  it("supportProposition writes evidence-first and dup-guards; contradictProposition mirrors", async () => {
+    const sup = await invokeOn(finding1Uid, "supportProposition", {
+      propositionUid: elementUid,
+    });
     expect(Number(sup.returnMap?.support)).toBeGreaterThan(0);
 
-    const supRepeat = await invokeOn(finding1Uid, 'supportProposition', { propositionUid: elementUid });
+    const supRepeat = await invokeOn(finding1Uid, "supportProposition", {
+      propositionUid: elementUid,
+    });
     expect(supRepeat.returnMap?.support).toBeUndefined();
 
     const supRows = await queryFacts(
-      'lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3',
+      "lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3",
       [finding1Uid, uids.supports, elementUid],
     );
     expect(supRows.length).toBe(1);
 
-    const con = await invokeOn(finding2Uid, 'contradictProposition', { propositionUid: elementUid });
+    const con = await invokeOn(finding2Uid, "contradictProposition", {
+      propositionUid: elementUid,
+    });
     expect(Number(con.returnMap?.contradiction)).toBeGreaterThan(0);
 
     const conRows = await queryFacts(
-      'lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3',
+      "lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3",
       [finding2Uid, uids.contradicts, elementUid],
     );
     expect(conRows.length).toBe(1);
   }, 30000);
 
-  it('getEvidenceBearingOn cones both directions; direction readers separate them', async () => {
-    const all = await invokeOn(elementUid, 'getEvidenceBearingOn');
+  it("getEvidenceBearingOn cones both directions; direction readers separate them", async () => {
+    const all = await invokeOn(elementUid, "getEvidenceBearingOn");
     const evidence = all.returnMap?.evidence;
     expect(Array.isArray(evidence)).toBe(true);
     expect(evidence.map(Number)).toEqual(
@@ -568,10 +664,10 @@ describe('Tort evidentiary methods — content check (#979)', () => {
     );
     expect(evidence.length).toBe(2);
 
-    const sup = await invokeOn(elementUid, 'getSupportingEvidence');
+    const sup = await invokeOn(elementUid, "getSupportingEvidence");
     expect(sup.returnMap?.supporting.map(Number)).toEqual([finding1Uid]);
 
-    const con = await invokeOn(elementUid, 'getContradictingEvidence');
+    const con = await invokeOn(elementUid, "getContradictingEvidence");
     expect(con.returnMap?.contradicting.map(Number)).toEqual([finding2Uid]);
   }, 30000);
 
@@ -583,30 +679,34 @@ describe('Tort evidentiary methods — content check (#979)', () => {
   // Drivership quartet — party-first operatorship (⊂ 5542 usage)
   // =====================================================================
 
-  it('drives writes party-first, dup-guards, and both readers round-trip', async () => {
-    const first = await invokeOn(personUid, 'drives', { vehicleUid });
+  it("drives writes party-first, dup-guards, and both readers round-trip", async () => {
+    const first = await invokeOn(personUid, "drives", { vehicleUid });
     expect(Number(first.returnMap?.drivership)).toBeGreaterThan(0);
 
-    const repeat = await invokeOn(personUid, 'drives', { vehicleUid });
+    const repeat = await invokeOn(personUid, "drives", { vehicleUid });
     expect(repeat.returnMap?.drivership).toBeUndefined();
 
     const rows = await queryFacts(
-      'lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3',
+      "lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3",
       [personUid, uids.drivership, vehicleUid],
     );
     expect(rows.length).toBe(1);
 
-    const driven = await invokeOn(personUid, 'getDrivenVehicles');
+    const driven = await invokeOn(personUid, "getDrivenVehicles");
     expect(driven.returnMap?.vehicles.map(Number)).toEqual([vehicleUid]);
 
-    const driver = await invokeOn(vehicleUid, 'getDriver');
+    const driver = await invokeOn(vehicleUid, "getDriver");
     expect(driver.returnMap?.driver.map(Number)).toEqual([personUid]);
   }, 30000);
 
-  it('drove records a time-bounded driving episode: occurrence + performer + vehicle + closed period', async () => {
+  it("drove records a time-bounded driving episode: occurrence + performer + vehicle + closed period", async () => {
     const beginMs = Date.UTC(2031, 0, 15, 8, 0);
     const endMs = Date.UTC(2031, 0, 15, 10, 30);
-    const raw = await invokeOn(personUid, 'drove', { vehicleUid, beginMs, endMs });
+    const raw = await invokeOn(personUid, "drove", {
+      vehicleUid,
+      beginMs,
+      endMs,
+    });
 
     const occUid = Number(raw.returnMap?.occurrence);
     expect(occUid).toBeGreaterThan(0);
@@ -615,73 +715,80 @@ describe('Tort evidentiary methods — content check (#979)', () => {
 
     // classified as driving, performer self, participant vehicle
     const classRows = await queryFacts(
-      'lh_object_uid = $1 AND rel_type_uid = 1225 AND rh_object_uid = $2',
+      "lh_object_uid = $1 AND rel_type_uid = 1225 AND rh_object_uid = $2",
       [occUid, DRIVING_KIND_UID],
     );
     expect(classRows.length).toBe(1);
     const performerRows = await queryFacts(
-      'lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3',
+      "lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3",
       [occUid, 4761, personUid],
     );
     expect(performerRows.length).toBe(1);
     const usageRows = await queryFacts(
-      'lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3',
+      "lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3",
       [occUid, PARTICIPANT_REL, vehicleUid],
     );
     expect(usageRows.length).toBe(1);
 
     // 4872 period on the occurrence, CLOSED: both 1384 begin and 1281 end points
     const periodRows = await queryFacts(
-      'lh_object_uid = $1 AND rel_type_uid = 4872 AND rh_object_uid = $2',
+      "lh_object_uid = $1 AND rel_type_uid = 4872 AND rh_object_uid = $2",
       [occUid, periodUid],
     );
     expect(periodRows.length).toBe(1);
     const bounds = await queryFacts(
-      'lh_object_uid = $1 AND rel_type_uid IN (1384, 1281)',
+      "lh_object_uid = $1 AND rel_type_uid IN (1384, 1281)",
       [periodUid],
     );
-    expect(bounds.map((r) => Number(r.rel_type_uid)).sort()).toEqual([1281, 1384]);
+    expect(bounds.map((r) => Number(r.rel_type_uid)).sort()).toEqual([
+      1281, 1384,
+    ]);
   }, 30000);
 
-  it('drove without times records the episode with no period', async () => {
-    const raw = await invokeOn(personUid, 'drove', { vehicleUid });
+  it("drove without times records the episode with no period", async () => {
+    const raw = await invokeOn(personUid, "drove", { vehicleUid });
     const occUid = Number(raw.returnMap?.occurrence);
     expect(occUid).toBeGreaterThan(0);
     expect(raw.returnMap?.period).toBeUndefined();
 
     const periodRows = await queryFacts(
-      'lh_object_uid = $1 AND rel_type_uid = 4872',
+      "lh_object_uid = $1 AND rel_type_uid = 4872",
       [occUid],
     );
     expect(periodRows.length).toBe(0);
   }, 30000);
 
-  it('removeDrivership deprecates the fact; a repeat call is a no-op', async () => {
-    await invokeOn(personUid, 'removeDrivership', { vehicleUid });
+  it("removeDrivership deprecates the fact; a repeat call is a no-op", async () => {
+    await invokeOn(personUid, "removeDrivership", { vehicleUid });
     const rows = await queryFacts(
-      'lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3',
+      "lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3",
       [personUid, uids.drivership, vehicleUid],
     );
     expect(rows.length).toBe(0);
 
     // no-op on empty (guard-free for_each over zero rows)
-    await invokeOn(personUid, 'removeDrivership', { vehicleUid });
+    await invokeOn(personUid, "removeDrivership", { vehicleUid });
 
-    const driven = await invokeOn(personUid, 'getDrivenVehicles');
+    const driven = await invokeOn(personUid, "getDrivenVehicles");
     expect(driven.returnMap?.vehicles ?? []).toEqual([]);
   }, 30000);
 
-  it('getDeclaredElements on the negligence-claim kind returns the four 1912-declared elements', async () => {
-    const raw = await invokeOn(uids.negligenceClaimKind, 'getDeclaredElements');
+  it("getDeclaredElements on the negligence-claim kind returns the four 1912-declared elements", async () => {
+    const raw = await invokeOn(uids.negligenceClaimKind, "getDeclaredElements");
     const declared = raw.returnMap?.declared;
     expect(Array.isArray(declared)).toBe(true);
     expect(declared.length).toBe(4);
 
     const names = await queryFacts(
-      'rel_type_uid = 1146 AND lh_object_uid = ANY($1::bigint[])',
+      "rel_type_uid = 1146 AND lh_object_uid = ANY($1::bigint[])",
       [declared.map(Number)],
     );
     const elementNames = names.map((r) => r.lh_object_name).sort();
-    expect(elementNames).toEqual(['breach of duty', 'causation', 'damages', 'duty of care']);
+    expect(elementNames).toEqual([
+      "breach of duty",
+      "causation",
+      "damages",
+      "duty of care",
+    ]);
   }, 30000);
 });

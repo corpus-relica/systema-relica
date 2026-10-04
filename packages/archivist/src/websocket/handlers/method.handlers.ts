@@ -1,10 +1,10 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { Socket } from 'socket.io';
-import { MethodRuntimeService } from '../../method-runtime/method-runtime.service';
-import { MethodAuthorService } from '../../method-runtime/method-author.service';
-import { MethodRegistry } from '../../method-runtime/method-registry';
+import { Injectable, Logger } from "@nestjs/common";
+import { Socket } from "socket.io";
+import { MethodRuntimeService } from "../../method-runtime/method-runtime.service";
+import { MethodAuthorService } from "../../method-runtime/method-author.service";
+import { MethodRegistry } from "../../method-runtime/method-registry";
 
-import { requireDeleteScope } from '../../fact/delete-access';
+import { requireDeleteScope } from "../../fact/delete-access";
 @Injectable()
 export class MethodHandlers {
   private readonly logger = new Logger(MethodHandlers.name);
@@ -22,10 +22,10 @@ export class MethodHandlers {
     const collectionUid = data.collectionUid ?? undefined;
 
     if (!entityUid) {
-      throw new Error('entityUid is required for method:invoke');
+      throw new Error("entityUid is required for method:invoke");
     }
     if (!methodName) {
-      throw new Error('methodName is required for method:invoke');
+      throw new Error("methodName is required for method:invoke");
     }
 
     return this.methodRuntimeService.invokeWithFactDetails(
@@ -44,7 +44,7 @@ export class MethodHandlers {
     const visibleCollections = data.visibleCollections || [];
 
     if (!entityUid) {
-      throw new Error('entityUid is required for method:list');
+      throw new Error("entityUid is required for method:list");
     }
 
     const methods = await this.methodRuntimeService.listMethods(
@@ -60,10 +60,10 @@ export class MethodHandlers {
     const visibleCollections = data.visibleCollections || [];
 
     if (!entityUid) {
-      throw new Error('entityUid is required for method:resolve');
+      throw new Error("entityUid is required for method:resolve");
     }
     if (!methodName) {
-      throw new Error('methodName is required for method:resolve');
+      throw new Error("methodName is required for method:resolve");
     }
 
     return this.methodRuntimeService.resolve(
@@ -76,10 +76,10 @@ export class MethodHandlers {
   async handleMethodDefine(data: any, client: Socket) {
     const { name, kindUid, params, dsl, returns, description, isStatic } = data;
 
-    if (!name) throw new Error('name is required for method:define');
-    if (!kindUid) throw new Error('kindUid is required for method:define');
-    if (!params) throw new Error('params is required for method:define');
-    if (!dsl) throw new Error('dsl is required for method:define');
+    if (!name) throw new Error("name is required for method:define");
+    if (!kindUid) throw new Error("kindUid is required for method:define");
+    if (!params) throw new Error("params is required for method:define");
+    if (!dsl) throw new Error("dsl is required for method:define");
 
     return this.methodAuthorService.defineMethod(
       name,
@@ -96,7 +96,9 @@ export class MethodHandlers {
     const { methodEntityUid, dsl, params, returns, description } = data;
 
     if (!methodEntityUid) {
-      throw new Error('methodEntityUid is required for method:update-definition');
+      throw new Error(
+        "methodEntityUid is required for method:update-definition",
+      );
     }
 
     return this.methodAuthorService.updateDefinition(methodEntityUid, {
@@ -111,7 +113,9 @@ export class MethodHandlers {
     const { methodEntityUid } = data;
 
     if (!methodEntityUid) {
-      throw new Error('methodEntityUid is required for method:remove-definition');
+      throw new Error(
+        "methodEntityUid is required for method:remove-definition",
+      );
     }
 
     return this.methodAuthorService.removeDefinition(
@@ -127,10 +131,10 @@ export class MethodHandlers {
     const collectionUid = data.collectionUid ?? undefined;
 
     if (!entityUid) {
-      throw new Error('entityUid is required for method:dry-run');
+      throw new Error("entityUid is required for method:dry-run");
     }
     if (!methodName) {
-      throw new Error('methodName is required for method:dry-run');
+      throw new Error("methodName is required for method:dry-run");
     }
 
     return this.methodRuntimeService.dryRunInvoke(

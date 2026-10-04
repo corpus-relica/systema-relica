@@ -1,10 +1,10 @@
-import { Injectable } from '@nestjs/common';
-import { Socket } from 'socket.io';
-import { SearchService } from '../../search/search.service';
+import { Injectable } from "@nestjs/common";
+import { Socket } from "socket.io";
+import { SearchService } from "../../search/search.service";
 import {
   HybridSearchMessageSchema,
   SearchMessage,
-} from '@relica/websocket-contracts';
+} from "@relica/websocket-contracts";
 
 @Injectable()
 export class SearchHandlers {
@@ -35,9 +35,9 @@ export class SearchHandlers {
       throw new Error(
         `Invalid search:hybrid payload: ${parsed.error.issues
           .map(
-            (issue) => `${issue.path.join('.') || '(root)'}: ${issue.message}`,
+            (issue) => `${issue.path.join(".") || "(root)"}: ${issue.message}`,
           )
-          .join('; ')}`,
+          .join("; ")}`,
       );
     }
     const { visibleCollections, ...input } = parsed.data;

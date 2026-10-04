@@ -1,11 +1,8 @@
-import { Logger, Injectable } from '@nestjs/common';
-import { Socket, Server } from 'socket.io';
-import { FactService } from '../../fact/fact.service';
-import { GellishBaseService } from '../../gellish-base/gellish-base.service';
-import {
-  FactCreateMessage,
-  FactQueryMessage,
-} from '../types/websocket.types';
+import { Logger, Injectable } from "@nestjs/common";
+import { Socket, Server } from "socket.io";
+import { FactService } from "../../fact/fact.service";
+import { GellishBaseService } from "../../gellish-base/gellish-base.service";
+import { FactCreateMessage, FactQueryMessage } from "../types/websocket.types";
 import {
   FactEvents,
   FactUidQueryMessage,
@@ -15,13 +12,13 @@ import {
   FactBatchDeleteMessage,
   FactDeleteMessage,
   FactValidateBatchResult,
-} from '@relica/websocket-contracts';
-import { Fact } from '@relica/types';
+} from "@relica/websocket-contracts";
+import { Fact } from "@relica/types";
 import {
   requireCallerScope,
   requireDeleteScope,
-} from '../../fact/delete-access';
-import { assertCreateAccess } from '../../fact/create-access';
+} from "../../fact/delete-access";
+import { assertCreateAccess } from "../../fact/create-access";
 
 @Injectable()
 export class FactHandlers {
@@ -119,7 +116,7 @@ export class FactHandlers {
   }
 
   async handleFactDelete(data: FactDeleteMessage, client: Socket) {
-    console.log('HANDLE FACT DELETE');
+    console.log("HANDLE FACT DELETE");
     console.log(data);
 
     // FactService announces the deletion after COMMIT (#1050).
@@ -144,7 +141,7 @@ export class FactHandlers {
     data: FactQueryMessage & { visibleCollections?: number[] },
     client: Socket,
   ) {
-    this.logger.log('🔍 Getting entity definitive facts');
+    this.logger.log("🔍 Getting entity definitive facts");
     const vc = data.visibleCollections || [];
     const facts = await this.gellishBaseService.getDefinitiveFacts(
       data.uid,
@@ -163,15 +160,15 @@ export class FactHandlers {
     );
 
     if (!Array.isArray(data.uids) || data.uids.length === 0) {
-      throw new Error('UIDs array is required and must not be empty');
+      throw new Error("UIDs array is required and must not be empty");
     }
 
     // Validate UIDs are numbers
     const validUIDs = data.uids.filter(
-      (uid) => typeof uid === 'number' && !isNaN(uid),
+      (uid) => typeof uid === "number" && !isNaN(uid),
     );
     if (validUIDs.length !== data.uids.length) {
-      throw new Error('All UIDs must be valid numbers');
+      throw new Error("All UIDs must be valid numbers");
     }
 
     const vc = data.visibleCollections || [];
@@ -275,7 +272,7 @@ export class FactHandlers {
     const scope = requireCallerScope(data);
     const facts = data?.facts;
     if (!Array.isArray(facts)) {
-      throw new Error('Invalid batch data format');
+      throw new Error("Invalid batch data format");
     }
     // Refused before validation, which would otherwise describe the facts.
     assertCreateAccess(facts, scope);
@@ -293,7 +290,7 @@ export class FactHandlers {
                 (e) =>
                   `  [${e.index}] lh: "${e.lh_object_name}" (${e.lh_object_uid}) → rel: ${e.rel_type_uid} "${e.rel_type_name}" → rh: "${e.rh_object_name}" (${e.rh_object_uid})\n      Error: ${e.message}`,
               )
-              .join('\n'),
+              .join("\n"),
         );
       }
       return {
@@ -318,7 +315,7 @@ export class FactHandlers {
   ): Promise<FactValidateBatchResult> {
     const facts = data?.facts;
     if (!Array.isArray(facts)) {
-      throw new Error('Invalid batch data format');
+      throw new Error("Invalid batch data format");
     }
     return this.checkBatch(facts.map((fact) => ({ ...fact })));
   }
@@ -339,7 +336,7 @@ export class FactHandlers {
       valid: false,
       message: `Batch validation failed: ${validation.message}`,
       validationErrors: (validation.errors ??
-        []) as FactValidateBatchResult['validationErrors'],
+        []) as FactValidateBatchResult["validationErrors"],
     };
   }
 

@@ -1,5 +1,5 @@
-import { AsyncLocalStorage } from 'async_hooks';
-import type { PoolClient, QueryResult } from 'pg';
+import { AsyncLocalStorage } from "async_hooks";
+import type { PoolClient, QueryResult } from "pg";
 
 /**
  * A rolled-back scope (#1046): every Postgres statement issued inside it runs
@@ -63,7 +63,7 @@ function serialized<T>(
 ): Promise<T> {
   if (scope.closed) {
     return Promise.reject(
-      new Error('Query issued after its rolled-back scope ended'),
+      new Error("Query issued after its rolled-back scope ended"),
     );
   }
   const run = scope.queue.then(fn, fn);
@@ -97,7 +97,7 @@ function control(scope: RolledBackScope, text: string): Promise<unknown> {
 }
 
 const EMPTY_RESULT = {
-  command: '',
+  command: "",
   rowCount: 0,
   oid: 0,
   fields: [],
@@ -113,20 +113,20 @@ export function savepointClient(scope: RolledBackScope): PoolClient {
   const open: string[] = [];
 
   const query = async (text: string, params?: unknown[]) => {
-    const command = text.trim().replace(/;$/, '').toUpperCase();
+    const command = text.trim().replace(/;$/, "").toUpperCase();
 
-    if (command === 'BEGIN') {
+    if (command === "BEGIN") {
       const sp = nextSavepoint(scope);
       open.push(sp);
       await control(scope, `SAVEPOINT ${sp}`);
       return EMPTY_RESULT;
     }
-    if (command === 'COMMIT') {
+    if (command === "COMMIT") {
       const sp = open.pop();
       if (sp) await control(scope, `RELEASE SAVEPOINT ${sp}`);
       return EMPTY_RESULT;
     }
-    if (command === 'ROLLBACK') {
+    if (command === "ROLLBACK") {
       const sp = open.pop();
       if (sp) {
         await control(scope, `ROLLBACK TO SAVEPOINT ${sp}`);

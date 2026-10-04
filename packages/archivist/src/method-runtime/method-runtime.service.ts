@@ -1,16 +1,16 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { type MethodInfo } from '@relica/websocket-contracts';
-import { MethodRegistry } from './method-registry';
-import { MethodContext, MethodResult } from './method-runtime.types';
-import { MethodInterpreterService } from './dsl';
-import { NATIVE_READERS } from './native/native-registry';
-import { FactService } from '../fact/fact.service';
-import { GellishBaseService } from '../gellish-base/gellish-base.service';
-import { CacheService } from '../cache/cache.service';
-import { ConceptService } from '../concept/concept.service';
-import { GraphServicePg } from '../graph/graph.service.pg';
-import { MethodResolutionService, TypeDetectorService } from './resolution';
-import { ResolvedResult, EntityNature } from './resolution/resolution.types';
+import { Injectable, Logger } from "@nestjs/common";
+import { type MethodInfo } from "@relica/websocket-contracts";
+import { MethodRegistry } from "./method-registry";
+import { MethodContext, MethodResult } from "./method-runtime.types";
+import { MethodInterpreterService } from "./dsl";
+import { NATIVE_READERS } from "./native/native-registry";
+import { FactService } from "../fact/fact.service";
+import { GellishBaseService } from "../gellish-base/gellish-base.service";
+import { CacheService } from "../cache/cache.service";
+import { ConceptService } from "../concept/concept.service";
+import { GraphServicePg } from "../graph/graph.service.pg";
+import { MethodResolutionService, TypeDetectorService } from "./resolution";
+import { ResolvedResult, EntityNature } from "./resolution/resolution.types";
 
 /**
  * Hard cap on recursive DSL call-step depth. Dev-time loop protection; adjust
@@ -124,7 +124,7 @@ export class MethodRuntimeService {
     const rows: Record<string, unknown>[] = [];
     for (const uid of uids) {
       const result = await this.graphService.execQuery(
-        'SELECT * FROM facts WHERE fact_uid = $1',
+        "SELECT * FROM facts WHERE fact_uid = $1",
         [uid] as any,
       );
       if (result.length > 0) {
@@ -223,7 +223,7 @@ export class MethodRuntimeService {
     }
 
     throw new Error(
-      `No method "${methodName}" found in supertype chain for entity ${entityUid} (kind ${kindUid}, chain: [${chain.join(', ')}])`,
+      `No method "${methodName}" found in supertype chain for entity ${entityUid} (kind ${kindUid}, chain: [${chain.join(", ")}])`,
     );
   }
 
@@ -287,7 +287,7 @@ export class MethodRuntimeService {
     }
 
     throw new Error(
-      `No method "${methodName}" found in supertype chain for entity ${entityUid} (kind ${kindUid}, chain: [${chain.join(', ')}])`,
+      `No method "${methodName}" found in supertype chain for entity ${entityUid} (kind ${kindUid}, chain: [${chain.join(", ")}])`,
     );
   }
 
@@ -387,7 +387,7 @@ export class MethodRuntimeService {
   ): Promise<{ kindUid: number; chain: number[] }> {
     const detection = await this.typeDetector.detect(entityUid);
 
-    if (detection.kind === 'entity') {
+    if (detection.kind === "entity") {
       if (detection.nature === EntityNature.KIND) {
         // Entity is a kind — walk its own supertype chain
         const chain = await this.cacheService.lineageOf(entityUid);

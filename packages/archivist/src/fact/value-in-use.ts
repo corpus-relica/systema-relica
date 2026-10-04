@@ -1,5 +1,5 @@
-import { DeleteScope } from '@relica/websocket-contracts';
-import { DeleteDeniedError } from './delete-access';
+import { DeleteScope } from "@relica/websocket-contracts";
+import { DeleteDeniedError } from "./delete-access";
 
 /**
  * A value's link to the kind it qualifies (`value > 1726 > kind`, "teal is a
@@ -18,7 +18,7 @@ export const QUALIFICATION_UID = 1726;
 export class ValueInUseError extends Error {
   constructor(message: string) {
     super(message);
-    this.name = 'ValueInUseError';
+    this.name = "ValueInUseError";
   }
 }
 
@@ -58,8 +58,8 @@ const isVisible = (
 };
 
 const describe = (use: ValueUse) =>
-  `${use.lh_object_name ?? '?'} ${use.rel_type_name ?? '?'} ${
-    use.rh_object_name ?? '?'
+  `${use.lh_object_name ?? "?"} ${use.rel_type_name ?? "?"} ${
+    use.rh_object_name ?? "?"
   } (fact ${use.fact_uid})`;
 
 const SHOWN = 3;
@@ -83,8 +83,8 @@ export function assertValueUnused(
   const which =
     uses.length === 1
       ? `another fact, so it can't be deleted: ${listed[0]}. Remove that fact first.`
-      : `${uses.length} other facts, so it can't be deleted: ${listed.join('; ')}${
-          more ? `; and ${more} more` : ''
+      : `${uses.length} other facts, so it can't be deleted: ${listed.join("; ")}${
+          more ? `; and ${more} more` : ""
         }. Remove those first.`;
   throw new ValueInUseError(`"${valueName}" is still used by ${which}`);
 }

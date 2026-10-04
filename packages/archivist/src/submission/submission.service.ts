@@ -1,7 +1,7 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { CacheService, taxonomyLhUids } from '../cache/cache.service';
-import { UIDService } from '../uid/uid.service';
-import { GraphServicePg } from '../graph/graph.service.pg';
+import { Injectable, Logger } from "@nestjs/common";
+import { CacheService, taxonomyLhUids } from "../cache/cache.service";
+import { UIDService } from "../uid/uid.service";
+import { GraphServicePg } from "../graph/graph.service.pg";
 
 /**
  * PostgreSQL implementation of SubmissionService (default)
@@ -82,7 +82,7 @@ export class SubmissionService {
       if (!result || result.length === 0) {
         return {
           success: false,
-          message: 'Execution of fact insertion failed',
+          message: "Execution of fact insertion failed",
         };
       }
 
@@ -143,7 +143,9 @@ export class SubmissionService {
 
     // Allocate fact UIDs (one batch round trip) and resolve temp UIDs
     const factUids =
-      facts.length > 0 ? await this.uidService.reserveFactUID(facts.length) : [];
+      facts.length > 0
+        ? await this.uidService.reserveFactUID(facts.length)
+        : [];
     const resolvedFacts = [];
     for (const [i, fact] of facts.entries()) {
       const { lh_object_uid, rel_type_uid, rh_object_uid } = fact;
@@ -165,11 +167,11 @@ export class SubmissionService {
       );
     }
 
-    console.log('resolvedFacts', resolvedFacts);
+    console.log("resolvedFacts", resolvedFacts);
 
     try {
       // Start transaction
-      await this.graphService.execWriteQuery('BEGIN', []);
+      await this.graphService.execWriteQuery("BEGIN", []);
 
       try {
         // Batch insert facts directly (no separate entity creation needed)
@@ -178,19 +180,19 @@ export class SubmissionService {
             return `(
             ${fact.fact_uid},
             ${fact.lh_object_uid},
-            ${fact.lh_object_name ? `'${fact.lh_object_name.replace(/'/g, "''")}'` : 'NULL'},
+            ${fact.lh_object_name ? `'${fact.lh_object_name.replace(/'/g, "''")}'` : "NULL"},
             ${fact.rh_object_uid},
-            ${fact.rh_object_name ? `'${fact.rh_object_name.replace(/'/g, "''")}'` : 'NULL'},
+            ${fact.rh_object_name ? `'${fact.rh_object_name.replace(/'/g, "''")}'` : "NULL"},
             ${fact.rel_type_uid},
-            ${fact.rel_type_name ? `'${fact.rel_type_name.replace(/'/g, "''")}'` : 'NULL'},
-            ${fact.partial_definition ? `'${fact.partial_definition.replace(/'/g, "''")}'` : 'NULL'},
-            ${fact.full_definition ? `'${fact.full_definition.replace(/'/g, "''")}'` : 'NULL'},
-            ${fact.collection_uid ?? 'NULL'},
-            ${fact.collection_name ? `'${fact.collection_name.replace(/'/g, "''")}'` : 'NULL'},
+            ${fact.rel_type_name ? `'${fact.rel_type_name.replace(/'/g, "''")}'` : "NULL"},
+            ${fact.partial_definition ? `'${fact.partial_definition.replace(/'/g, "''")}'` : "NULL"},
+            ${fact.full_definition ? `'${fact.full_definition.replace(/'/g, "''")}'` : "NULL"},
+            ${fact.collection_uid ?? "NULL"},
+            ${fact.collection_name ? `'${fact.collection_name.replace(/'/g, "''")}'` : "NULL"},
             NOW()
           )`;
           })
-          .join(',');
+          .join(",");
 
         const createFactsQuery = `
           INSERT INTO facts (
@@ -208,7 +210,7 @@ export class SubmissionService {
         );
 
         // Commit transaction
-        await this.graphService.execWriteQuery('COMMIT', []);
+        await this.graphService.execWriteQuery("COMMIT", []);
 
         // Transform results to standard format
         const returnFacts = result.map((row) => ({
@@ -233,7 +235,7 @@ export class SubmissionService {
         };
       } catch (error) {
         // Rollback transaction on error
-        await this.graphService.execWriteQuery('ROLLBACK', []);
+        await this.graphService.execWriteQuery("ROLLBACK", []);
         throw error;
       }
     } catch (error) {
@@ -282,7 +284,7 @@ export class SubmissionService {
       if (!result || result.length === 0) {
         return {
           success: false,
-          message: 'Execution of submitDate failed',
+          message: "Execution of submitDate failed",
         };
       }
 
@@ -323,9 +325,9 @@ export class SubmissionService {
         lh_object_uid: 1, // temp UID that will be resolved
         lh_object_name: name,
         rel_type_uid: 1225, // "is classified as a" relation
-        rel_type_name: 'is classified as a',
+        rel_type_name: "is classified as a",
         rh_object_uid: 970178, // "collection of facts"
-        rh_object_name: 'collection of facts',
+        rh_object_name: "collection of facts",
         collection_uid: null, // no collection assignment for collection creation itself
         collection_name: null,
         partial_definition: description || `A collection named "${name}"`,
@@ -388,7 +390,7 @@ export class SubmissionService {
       }
 
       const personalCollTypeUid =
-        typeof typeResult[0].lh_object_uid === 'string'
+        typeof typeResult[0].lh_object_uid === "string"
           ? parseInt(typeResult[0].lh_object_uid, 10)
           : typeResult[0].lh_object_uid;
 
@@ -397,9 +399,9 @@ export class SubmissionService {
         lh_object_uid: 1, // temp UID that will be resolved
         lh_object_name: name,
         rel_type_uid: 1225,
-        rel_type_name: 'is classified as a',
+        rel_type_name: "is classified as a",
         rh_object_uid: personalCollTypeUid,
-        rh_object_name: 'personal collection of facts',
+        rh_object_name: "personal collection of facts",
         collection_uid: null,
         collection_name: null,
         partial_definition: description || `Personal fact collection: ${name}`,

@@ -5,26 +5,26 @@
  * a real ValidationService, and either a passthrough resolution (invoke
  * returns the interpreter's raw result) plus the real resolver to feed it to.
  */
-import type Redis from 'ioredis';
-import { ConfigService } from '@nestjs/config';
-import { GraphServicePg } from '../../src/graph/graph.service.pg';
-import { LinearizationService } from '../../src/linearization/linearization.service';
-import { CacheService } from '../../src/cache/cache.service';
-import { GellishBaseService } from '../../src/gellish-base/gellish-base.service';
-import { UIDService } from '../../src/uid/uid.service';
-import { FactService } from '../../src/fact/fact.service';
-import { EntityRetrievalService } from '../../src/entity-retrieval/entity-retrieval.service';
-import { ValidationService } from '../../src/validation/validation.service';
-import { ConceptService } from '../../src/concept/concept.service';
-import { TypeDetectorService } from '../../src/method-runtime/resolution/type-detector';
-import { GellishToSQLConverter } from '../../src/query/GellishToSQLConverter';
-import { QueryResultProcessor } from '../../src/query/query-result-processor.service';
-import { QueryService } from '../../src/query/query.service';
-import { MethodInterpreterService } from '../../src/method-runtime/dsl/method-interpreter.service';
-import { MethodRegistry } from '../../src/method-runtime/method-registry';
-import { MethodRuntimeService } from '../../src/method-runtime/method-runtime.service';
-import { MethodAuthorService } from '../../src/method-runtime/method-author.service';
-import { MethodResolutionService } from '../../src/method-runtime/resolution/method-resolution.service';
+import type Redis from "ioredis";
+import { ConfigService } from "@nestjs/config";
+import { GraphServicePg } from "../../src/graph/graph.service.pg";
+import { LinearizationService } from "../../src/linearization/linearization.service";
+import { CacheService } from "../../src/cache/cache.service";
+import { GellishBaseService } from "../../src/gellish-base/gellish-base.service";
+import { UIDService } from "../../src/uid/uid.service";
+import { FactService } from "../../src/fact/fact.service";
+import { EntityRetrievalService } from "../../src/entity-retrieval/entity-retrieval.service";
+import { ValidationService } from "../../src/validation/validation.service";
+import { ConceptService } from "../../src/concept/concept.service";
+import { TypeDetectorService } from "../../src/method-runtime/resolution/type-detector";
+import { GellishToSQLConverter } from "../../src/query/GellishToSQLConverter";
+import { QueryResultProcessor } from "../../src/query/query-result-processor.service";
+import { QueryService } from "../../src/query/query.service";
+import { MethodInterpreterService } from "../../src/method-runtime/dsl/method-interpreter.service";
+import { MethodRegistry } from "../../src/method-runtime/method-registry";
+import { MethodRuntimeService } from "../../src/method-runtime/method-runtime.service";
+import { MethodAuthorService } from "../../src/method-runtime/method-author.service";
+import { MethodResolutionService } from "../../src/method-runtime/resolution/method-resolution.service";
 
 export interface MethodServices {
   graphService: GraphServicePg;
@@ -93,7 +93,7 @@ export async function buildMethodServices(
     cacheService,
     conceptService,
     graphService,
-    { resolve: async (raw: any) => ({ type: 'passthrough', raw }) } as any,
+    { resolve: async (raw: any) => ({ type: "passthrough", raw }) } as any,
     typeDetector,
   );
   const resolution = new MethodResolutionService(

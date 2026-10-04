@@ -1,14 +1,14 @@
-import { Pool } from 'pg';
-import Redis from 'ioredis';
-import { SearchService } from '../search.service';
-import { GraphServicePg } from '../../graph/graph.service.pg';
+import { Pool } from "pg";
+import Redis from "ioredis";
+import { SearchService } from "../search.service";
+import { GraphServicePg } from "../../graph/graph.service.pg";
 import {
   e2ePool,
   e2eRedis,
   insertFacts,
   mintKind,
-} from '../../../test/e2e/harness';
-import { buildMethodServices } from '../../../test/e2e/method-services';
+} from "../../../test/e2e/harness";
+import { buildMethodServices } from "../../../test/e2e/method-services";
 
 /**
  * #959: the general search reads every name a thing has, the naming family
@@ -19,7 +19,7 @@ import { buildMethodServices } from '../../../test/e2e/method-services';
  * Fixture: one kind K ⊂ physical object with a synonym, an abbreviation, a
  * code and a library-style symbol, all named with one unique token.
  */
-describe('general search over every name — E2E (#959)', () => {
+describe("general search over every name — E2E (#959)", () => {
   const PHYSICAL_OBJECT_UID = 730044;
   const token = `nm${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
   const names = {
@@ -89,11 +89,11 @@ describe('general search over every name — E2E (#959)', () => {
       collection_uid: visible,
     });
     await insertFacts(factService, [
-      nameFact(1981, 'is a synonym of', names.synonym),
-      nameFact(1982, 'is an abbreviation of', names.abbreviation),
-      nameFact(1983, 'is a code for', names.code),
+      nameFact(1981, "is a synonym of", names.synonym),
+      nameFact(1982, "is an abbreviation of", names.abbreviation),
+      nameFact(1983, "is a code for", names.code),
       // The library's reading: own name on the left, the symbol on the right.
-      nameFact(5523, 'is symbolised by', names.own, names.symbol),
+      nameFact(5523, "is symbolised by", names.own, names.symbol),
     ]);
   }, 60000);
 
@@ -104,21 +104,21 @@ describe('general search over every name — E2E (#959)', () => {
   }, 15000);
 
   it.each([
-    ['its synonym', names.synonym, 1981],
-    ['its abbreviation', names.abbreviation, 1982],
-    ['its code', names.code, 1983],
-    ['its symbol, stored on the right', names.symbol, 5523],
-  ])('finds the kind by %s', async (_label, term, rel) => {
+    ["its synonym", names.synonym, 1981],
+    ["its abbreviation", names.abbreviation, 1982],
+    ["its code", names.code, 1983],
+    ["its symbol, stored on the right", names.symbol, 5523],
+  ])("finds the kind by %s", async (_label, term, rel) => {
     expect(rows(await find(term))).toEqual([{ uid: kindUid, rel }]);
   });
 
-  it('finds a symbol by exact match too', async () => {
+  it("finds a symbol by exact match too", async () => {
     expect(rows(await find(names.symbol, true))).toEqual([
       { uid: kindUid, rel: 5523 },
     ]);
   });
 
-  it('treats % and _ in an exact search as plain characters', async () => {
+  it("treats % and _ in an exact search as plain characters", async () => {
     // As wildcards, "<token>A_" and "<token>%B" would both match "<token>AB".
     expect(rows(await find(`${token}A_`, true))).toEqual([]);
     expect(rows(await find(`${token}%B`, true))).toEqual([]);
