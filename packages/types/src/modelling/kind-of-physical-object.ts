@@ -36,7 +36,7 @@ export const KindOfPhysicalObjectPayloadSchema = z.strictObject({
       part: z.number(),
       perWhole: CardinalitySchema.nullable(),
       perPart: CardinalitySchema.nullable(),
-    })
+    }),
   ),
   intended_functions: z.array(z.number()),
   defining_roles: z.array(z.number()),
