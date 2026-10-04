@@ -6,9 +6,11 @@ describe("TokensService.validateToken", () => {
     const raw = "srt_abc";
     const tokenHash = await bcrypt.hash(raw, 4);
     const repository = {
-      find: jest.fn().mockResolvedValue([
-        { id: 3, userId: 7, tokenHash, user: { username: "hugo" } },
-      ]),
+      find: jest
+        .fn()
+        .mockResolvedValue([
+          { id: 3, userId: 7, tokenHash, user: { username: "hugo" } },
+        ]),
     };
     const service = new TokensService(repository as any);
 

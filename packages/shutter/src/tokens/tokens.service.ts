@@ -83,9 +83,7 @@ export class TokensService {
     }
   }
 
-  async validateToken(
-    token: string,
-  ): Promise<{
+  async validateToken(token: string): Promise<{
     valid: boolean;
     userId?: number;
     tokenId?: number;
