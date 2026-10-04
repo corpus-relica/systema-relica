@@ -1,20 +1,24 @@
 import { Test, TestingModule } from "@nestjs/testing";
 import { InformationReader } from "./information.reader";
 import { EntityBaseService } from "../../../foundation/core/entity/entity-base.service";
+import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
 
 describe("InformationReader", () => {
   let reader: InformationReader;
   let entityModelService: { retrieveKindOfEntityModel: jest.Mock };
+  let archivistService: { getAllRelatedFacts: jest.Mock };
 
   beforeEach(async () => {
     entityModelService = {
       retrieveKindOfEntityModel: jest.fn(),
     };
 
+    archivistService = { getAllRelatedFacts: jest.fn().mockResolvedValue([]) };
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         InformationReader,
         { provide: EntityBaseService, useValue: entityModelService },
+        { provide: ArchivistService, useValue: archivistService },
       ],
     }).compile();
 
@@ -46,6 +50,7 @@ describe("InformationReader", () => {
       values: [],
       values_total: 0,
       value_of: [],
+      about: [],
     });
     expect(entityModelService.retrieveKindOfEntityModel).toHaveBeenCalledWith(
       970100,
@@ -74,6 +79,32 @@ describe("InformationReader", () => {
       { uid: 1000000075, name: "Test Information" },
     ]);
     expect(model.values_total).toBe(9);
+  });
+
+  it("says what it is by definition information about (5620, information first, #1233)", async () => {
+    entityModelService.retrieveKindOfEntityModel.mockResolvedValue({
+      uid: 990200,
+      name: "incident report",
+      nature: "kind",
+      category: "anything",
+      definitions: [],
+      supertypes: [970002],
+    });
+    archivistService.getAllRelatedFacts.mockResolvedValue([
+      {
+        fact_uid: 1,
+        lh_object_uid: 990200,
+        lh_object_name: "incident report",
+        rel_type_uid: 5620,
+        rel_type_name: "is by definition information about a",
+        rh_object_uid: 990300,
+        rh_object_name: "incident",
+      },
+    ]);
+
+    const model = await reader.retrieveKindOfInformationModel(990200, [1]);
+
+    expect(model.about).toEqual([{ uid: 990300, name: "incident" }]);
   });
 
   it("propagates base-model errors", async () => {

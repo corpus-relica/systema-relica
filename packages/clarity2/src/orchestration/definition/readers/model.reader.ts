@@ -27,6 +27,11 @@ import {
 } from "../../../types/base-entity";
 import { ENTITY_TYPES, ENTITY_CATEGORIES } from "../../../constants";
 import { namesOf } from "../../../foundation/core/entity/entity-names";
+import { related as relatedTo } from "../../../domains/one-step";
+import { aboutRelations } from "../../../domains/information/individual/information-individual.reader";
+
+/** carrier > 4996 > information (#865). */
+const PRESENTED_ON = 4996;
 
 /** 1393 "is a next version of": version > 1393 > original. */
 const VERSION_OF = 1393;
@@ -155,7 +160,7 @@ export class ModelReader {
     category: string,
     visibleCollections: number[],
   ): Promise<ValueModel> {
-    const [name, definitions, { values, total, valueOf }, related] =
+    const [name, definitions, { values, total, valueOf }, related, aboutRels] =
       await Promise.all([
         this.archivistService.getEntityName(uid, visibleCollections),
         this.archivistService.getDefinitions(uid, visibleCollections),
@@ -165,6 +170,7 @@ export class ModelReader {
           KIND_VALUES_SHOWN,
         ),
         this.archivistService.getAllRelatedFacts(uid, visibleCollections),
+        aboutRelations(this.archivistService, visibleCollections),
       ]);
     const versionFacts = related.filter(
       (f: any) => Number(f.rel_type_uid) === VERSION_OF,
@@ -190,6 +196,10 @@ export class ModelReader {
       ),
       // A unit's symbols ("Mohm"), a value's synonyms (#1227).
       names: namesOf(uid, related),
+      // A piece of information made on the Information form is a value
+      // (#1121): what it is about, what carries it (#1233).
+      about: relatedTo(uid, related, aboutRels, "rh"),
+      carriers: relatedTo(uid, related, PRESENTED_ON, "rh"),
     };
   }
 

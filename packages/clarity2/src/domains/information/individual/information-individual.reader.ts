@@ -9,6 +9,24 @@ import {
 } from "../shared/information.constants";
 import type { InformationStatus, NamedRef } from "@relica/types";
 import { aspectValue } from "../../aspect/individual/aspect-individual.reader";
+import { related } from "../../one-step";
+
+const R = INFORMATION_RELATION_UIDS;
+
+/**
+ * The relations that say a thing is about something, subject first
+ * (subject > R > information): the 1273 cone, whose members aren't all
+ * library relations ("is depicted in" was minted by Relica), and 5586
+ * (#1233).
+ */
+export async function aboutRelations(
+  archivistService: Pick<ArchivistService, "getConeUids">,
+  visibleCollections: number[],
+): Promise<Set<number>> {
+  const cone = await archivistService.getConeUids(R.ABOUT, visibleCollections);
+  cone.add(R.ASSOCIATED_WITH);
+  return cone;
+}
 
 /**
  * Order versions oldest → newest along their 1393 edges (newer → older),
@@ -117,10 +135,10 @@ export class InformationIndividualReader {
           visibleCollections,
         );
 
-      const allRelated = await this.archivistService.getAllRelatedFacts(
-        uid,
-        visibleCollections,
-      );
+      const [allRelated, aboutRels] = await Promise.all([
+        this.archivistService.getAllRelatedFacts(uid, visibleCollections),
+        aboutRelations(this.archivistService, visibleCollections),
+      ]);
       const { versions, currentVersion, includes } =
         await this.getVersionsAndParts(uid, allRelated, visibleCollections);
       const includedIn = whatIncludes(uid, allRelated);
@@ -152,6 +170,18 @@ export class InformationIndividualReader {
         included_in: includedIn.length > 0 ? includedIn : undefined,
         carriers: carriers.length > 0 ? carriers : undefined,
         status: status ?? undefined,
+        // #1233: what it is about, what it is an output or input of, and
+        // for a method definition, the kinds it is mounted on.
+        about: related(uid, allRelated, aboutRels, "rh"),
+        output_of: related(uid, allRelated, R.OUTPUT_OF, "rh"),
+        input_to: related(uid, allRelated, R.INPUT_TO, "rh"),
+        method_for_instances_of: related(
+          uid,
+          allRelated,
+          R.METHOD_FOR_INSTANCES,
+          "rh",
+        ),
+        possessed_by: related(uid, allRelated, R.POSSESSION, "rh"),
       };
     } catch (error) {
       this.logger.error(

@@ -33,6 +33,7 @@ describe("ModelReader routing", () => {
     getDefinitions: jest.Mock;
     getKindValues: jest.Mock;
     getAllRelatedFacts: jest.Mock;
+    getConeUids: jest.Mock;
   };
   let aspectReader: { retrieveKindOfAspectModel: jest.Mock };
   let aspectIndividualReader: { retrieveIndividualAspectModel: jest.Mock };
@@ -57,6 +58,7 @@ describe("ModelReader routing", () => {
       getDefinitions: jest.fn().mockResolvedValue([]),
       getKindValues: jest.fn(),
       getAllRelatedFacts: jest.fn().mockResolvedValue([]),
+      getConeUids: jest.fn().mockResolvedValue(new Set([1273, 5046])),
     };
     aspectReader = {
       retrieveKindOfAspectModel: jest.fn().mockResolvedValue({
@@ -325,6 +327,38 @@ describe("ModelReader routing", () => {
     ]);
   });
 
+  it("gives a piece of information made as a value what it is about and its carriers (#1233)", async () => {
+    archivistService.getEntityType.mockResolvedValue("qualification");
+    archivistService.getEntityCategory.mockResolvedValue("information");
+    archivistService.getEntityName.mockResolvedValue("Roof inspection notes");
+    archivistService.getKindValues.mockResolvedValue({
+      values: [],
+      total: 0,
+      valueOf: [{ uid: 970002, name: "information" }],
+    });
+    archivistService.getAllRelatedFacts.mockResolvedValue([
+      {
+        fact_uid: 1,
+        lh_object_uid: 1000006900,
+        lh_object_name: "the roof",
+        rel_type_uid: 5046,
+        rh_object_uid: 1000007100,
+      },
+      {
+        fact_uid: 2,
+        lh_object_uid: 1000007101,
+        lh_object_name: "notes.pdf",
+        rel_type_uid: 4996,
+        rh_object_uid: 1000007100,
+      },
+    ]);
+
+    const model = (await reader.readModel(1000007100, [1])) as any;
+
+    expect(model.about).toEqual([{ uid: 1000006900, name: "the roof" }]);
+    expect(model.carriers).toEqual([{ uid: 1000007101, name: "notes.pdf" }]);
+  });
+
   describe("a value (#1156)", () => {
     beforeEach(() => {
       archivistService.getEntityType.mockResolvedValue("qualification");
@@ -353,6 +387,8 @@ describe("ModelReader routing", () => {
         versions: [],
         version_of: [],
         names: [],
+        about: [],
+        carriers: [],
       });
       expect(archivistService.getKindValues).toHaveBeenCalledWith(
         1000004351,

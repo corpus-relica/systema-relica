@@ -636,6 +636,31 @@ export class ArchivistService {
     }
   }
 
+  /**
+   * A relation and every relation under it (its 1146 cone), as far as the
+   * caller's collections show the specialization facts (#1233: the 1273
+   * cone holds "is depicted in" and "is specified by", whose UIDs aren't
+   * fixed). Errors give just the relation itself.
+   */
+  async getConeUids(
+    uid: number,
+    visibleCollections: number[],
+  ): Promise<Set<number>> {
+    const cone = new Set<number>([uid]);
+    try {
+      for (const fact of asArray(
+        await this.archivistClient.getSubtypesCone(uid, visibleCollections),
+      )) {
+        if (Number(fact.rel_type_uid) === 1146) {
+          cone.add(Number(fact.lh_object_uid));
+        }
+      }
+    } catch (error) {
+      this.logger.error(`Failed to get the cone of UID: ${uid}`, error);
+    }
+    return cone;
+  }
+
   async getQualificationFact(uid: number): Promise<number[]> {
     this.logger.debug(`Getting qualification for UID: ${uid}`);
 

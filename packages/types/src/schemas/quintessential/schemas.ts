@@ -295,6 +295,9 @@ export const PeriodInTimeIndividualAspectSchema = IndividualAspectSchema.extend(
 // Its values (from the kind base) are its pieces of information (#1121).
 export const KindOfInformationSchema = KindOfEntitySchema.extend({
   category: z.literal("information"),
+  // What it is by definition information about (kind > 5620 > subject
+  // kind, information first, #1233).
+  about: z.array(NamedRefSchema).optional(),
 });
 
 // A status: the aspect possessed (entity > 1727 > aspect) and its value's
@@ -322,6 +325,15 @@ export const IndividualInformationSchema = IndividualEntitySchema.extend({
   carriers: z.array(NamedRefSchema).optional(),
   // The work's own status, else its current version's (#1156).
   status: InformationStatusSchema.nullable().optional(),
+  // #1233: what it is about (subject > R > information, R in the 1273 cone
+  // or 5586), the occurrences it is an output (4786) or input (4785) of,
+  // and for a method definition the kinds it is mounted on: kind > 2069 >
+  // method (instances have it), kind > 1727 > method (the kind itself).
+  about: z.array(NamedRefSchema).optional(),
+  output_of: z.array(NamedRefSchema).optional(),
+  input_to: z.array(NamedRefSchema).optional(),
+  method_for_instances_of: z.array(NamedRefSchema).optional(),
+  possessed_by: z.array(NamedRefSchema).optional(),
 });
 
 // ============================================================================

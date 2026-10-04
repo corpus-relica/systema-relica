@@ -92,6 +92,7 @@ export function isPeriodInTimeAspect(
 // category since #866; dedicated model shape since #885.
 export interface KindOfInformation extends KindOfEntity, KindValues {
   category: "information";
+  about?: NamedRef[]; // self > 5620 > subject kind (#1233)
 }
 
 export interface IndividualInformation extends IndividualEntity {
@@ -108,6 +109,12 @@ export interface IndividualInformation extends IndividualEntity {
   carriers?: NamedRef[];
   // The work's own status, else its current version's (#1156).
   status?: InformationStatus | null;
+  // #1233
+  about?: NamedRef[]; // subject > 1273 cone / 5586 > self
+  output_of?: NamedRef[]; // occurrence > 4786 > self
+  input_to?: NamedRef[]; // occurrence > 4785 > self
+  method_for_instances_of?: NamedRef[]; // kind > 2069 > self
+  possessed_by?: NamedRef[]; // x > 1727 > self
 }
 
 // Role models
@@ -251,6 +258,10 @@ export interface ValueModel extends EntityBase, KindValues {
   definitions: string[];
   // Its names, as every entity's (#1227).
   names?: EntityName[];
+  // A piece of information made on the Information form is a value
+  // (#1121): what it is about and what carries it (#1233).
+  about?: NamedRef[];
+  carriers?: NamedRef[];
   // version > 1393 > self, and self > 1393 > original: the library's
   // standards and their editions are values (#1156).
   versions?: NamedRef[];

@@ -18,8 +18,22 @@ export const INFORMATION_RELATION_UIDS = {
   // 4996 "presentation of information on physical object" — carrier-first:
   // carrier > 4996 > information (#865)
   PRESENTATION: 4996,
-  // 1727 aspect possession — possessor-first: entity > 1727 > aspect
+  // 1727 aspect possession — possessor-first: entity > 1727 > aspect; a
+  // method definition the kind itself has (kind > 1727 > method, #779)
   POSSESSION: 1727,
+  // 1273 "information about an individual thing" — subject-first: subject >
+  // 1273 > information; read as its cone (5046, 5870 "is specified by", "is
+  // depicted in"), plus 5586 "is associated with information" (#1233)
+  ABOUT: 1273,
+  ASSOCIATED_WITH: 5586,
+  // occurrence > 4786 / 4785 > information: it is an output / input of it
+  OUTPUT_OF: 4786,
+  INPUT_TO: 4785,
+  // kind > 2069 > method: instances of the kind have the method (#779)
+  METHOD_FOR_INSTANCES: 2069,
+  // information kind > 5620 > kind: by definition information about it,
+  // information first as the library stores it (lore)
+  ABOUT_KIND: 5620,
 } as const;
 
 // Define Kind of Information (#1116): the kind's "about" facts and its

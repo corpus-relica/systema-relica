@@ -19,6 +19,7 @@ describe("InformationIndividualReader", () => {
     getRelatedFacts: jest.Mock;
     getAllRelatedFacts: jest.Mock;
     getSupertypes: jest.Mock;
+    getConeUids: jest.Mock;
   };
 
   const baseModel = {
@@ -86,6 +87,10 @@ describe("InformationIndividualReader", () => {
       getRelatedFacts: jest.fn().mockResolvedValue([]),
       getAllRelatedFacts: jest.fn().mockResolvedValue([]),
       getSupertypes: jest.fn().mockResolvedValue([]),
+      // The 1273 cone on dev, "is depicted in" among them (#1233).
+      getConeUids: jest
+        .fn()
+        .mockResolvedValue(new Set([1273, 5046, 5870, 1000004332])),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -114,6 +119,45 @@ describe("InformationIndividualReader", () => {
     expect(model.current_version).toBeUndefined();
     expect(model.carriers).toBeUndefined();
     expect(model.status).toBeUndefined();
+  });
+
+  it("says what it is about, what it is an output of, and where a method is mounted (#1233)", async () => {
+    const at = (
+      factUid: number,
+      lh: [number, string],
+      rel: number,
+      rhUid = WORK_UID,
+    ) => ({
+      fact_uid: factUid,
+      lh_object_uid: lh[0],
+      lh_object_name: lh[1],
+      rel_type_uid: rel,
+      rh_object_uid: rhUid,
+      rh_object_name: "TheTuesday minutes",
+    });
+    archivistService.getAllRelatedFacts.mockResolvedValue([
+      at(1, [1000006709, "TheCollision"], 5046),
+      at(2, [1000003765, "San Francisco"], 1000004332), // is depicted in
+      at(3, [1000006800, "the meeting"], 4786), // output of
+      at(4, [730044, "physical object"], 2069), // a method mount
+      at(5, [9, "a 1146 parent"], 1146),
+      // the piece about something else: not this one's subject
+      at(6, [1000006709, "TheCollision"], 5046, 1234),
+    ]);
+
+    const model = await reader.retrieveIndividualInformationModel(WORK_UID, VC);
+
+    expect(model.about).toEqual([
+      { uid: 1000006709, name: "TheCollision" },
+      { uid: 1000003765, name: "San Francisco" },
+    ]);
+    expect(model.output_of).toEqual([{ uid: 1000006800, name: "the meeting" }]);
+    expect(model.input_to).toEqual([]);
+    expect(model.method_for_instances_of).toEqual([
+      { uid: 730044, name: "physical object" },
+    ]);
+    expect(model.possessed_by).toEqual([]);
+    expect(archivistService.getConeUids).toHaveBeenCalledWith(1273, VC);
   });
 
   it("an included piece with no 1393 is a part, not a version (#1156)", async () => {

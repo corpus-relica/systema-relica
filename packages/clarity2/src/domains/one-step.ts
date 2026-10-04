@@ -13,11 +13,19 @@ import { aspectValue } from "./aspect/individual/aspect-individual.reader";
 const HAS_ASPECT = 1727;
 const CLASSIFICATION = 1225;
 
+/** Relations to match: one, a list, or a cone read from Archivist. */
+export type Rels = number | readonly number[] | ReadonlySet<number>;
+
 /** The facts of exactly these relations, lowest fact UID first. */
-export function rowsOf(facts: any[], rels: number | readonly number[]) {
-  const wanted = typeof rels === "number" ? [rels] : rels;
+export function rowsOf(facts: any[], rels: Rels) {
+  const wanted =
+    typeof rels === "number"
+      ? new Set([rels])
+      : rels instanceof Set
+        ? rels
+        : new Set(rels as readonly number[]);
   return facts
-    .filter((f) => wanted.includes(Number(f.rel_type_uid)))
+    .filter((f) => wanted.has(Number(f.rel_type_uid)))
     .sort((a, b) => Number(a.fact_uid) - Number(b.fact_uid));
 }
 
@@ -39,7 +47,7 @@ export const rhRef = (fact: any): NamedRef => ({
 export function related(
   uid: number,
   facts: any[],
-  rels: number | readonly number[],
+  rels: Rels,
   selfOn: "lh" | "rh",
 ): NamedRef[] {
   const things = new Map<number, NamedRef>();
@@ -55,7 +63,7 @@ export function related(
 export function firstRelated(
   uid: number,
   facts: any[],
-  rels: number | readonly number[],
+  rels: Rels,
   selfOn: "lh" | "rh",
 ): NamedRef | null {
   return related(uid, facts, rels, selfOn)[0] ?? null;
