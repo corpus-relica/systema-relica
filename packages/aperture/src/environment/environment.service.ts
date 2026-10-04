@@ -162,7 +162,10 @@ export class EnvironmentService {
       // Call Archivist to get specialization hierarchy facts
       // This would typically call a method like getSubtypesCone or similar
       // For now, we'll use a placeholder that matches the expected pattern
-      const facts = await this.archivistClient.getSubtypesCone(uid, visibleCollections);
+      const facts = await this.archivistClient.getSubtypesCone(
+        uid,
+        visibleCollections,
+      );
 
       // Add the facts to the environment
       const updatedEnvironment = await this.addFacts(
