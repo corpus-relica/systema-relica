@@ -663,9 +663,44 @@ export const KindOfPhysicalObjectSchema: z.ZodType<any> =
     // possible_functions: null,
   });
 
+// A thing's current state of one kind (#1229): the state with no 1199 out
+// of it, its kind, and when its period started.
+export const CurrentStateSchema = z.object({
+  state: NamedRefSchema,
+  kind: NamedRefSchema.nullable(),
+  since_ms: z.number().nullable(),
+});
+
 export const IndividualPhysicalObjectSchema: z.ZodType<any> =
   IndividualEntitySchema.extend({
     category: z.literal("physical-object"),
+
+    // Read model (#1229), each on an exact relation (or a cone where said):
+    // part > 1190 > whole, both ways (its parts: the first 25 and how many);
+    part_of: z.array(NamedRefSchema).optional(),
+    parts: z.array(NamedRefSchema).optional(),
+    parts_total: z.number().optional(),
+    // occurrence > R > self, R in the 4767 cone but not 5083 (R named by its
+    // backward phrase, "is participant in");
+    takes_part_in: z.array(RelatedRefSchema).optional(),
+    // self > 5448 > state: the current one of each kind, and how many;
+    current_states: z.array(CurrentStateSchema).optional(),
+    states_total: z.number().optional(),
+    // self > 1727 > aspect, with its kind and value (`aspects` is the
+    // Individual Physical Object payload's rows);
+    possessed_aspects: z.array(StateAspectSchema).optional(),
+    // located > 5138 > place (located first, lore), both ways;
+    located_in: z.array(NamedRefSchema).optional(),
+    contains: z.array(NamedRefSchema).optional(),
+    // 1487, either side;
+    connected_with: z.array(NamedRefSchema).optional(),
+    // self > 4996 > information (carrier first);
+    presents: z.array(NamedRefSchema).optional(),
+    // self > R > information, R in the 1273 cone or 5586 (subject first),
+    // with R's stored phrase ("is depicted in");
+    described_in: z.array(RelatedRefSchema).optional(),
+    // occurrence > 5083 > self.
+    place_of: z.array(NamedRefSchema).optional(),
     aspects: z
       .array(z.union([z.number(), z.lazy(() => IndividualAspectSchema)]))
       .optional(),
@@ -764,6 +799,7 @@ export type RoleModel = z.infer<typeof RoleModelSchema>;
 export type NamedRef = z.infer<typeof NamedRefSchema>;
 export type EntityName = z.infer<typeof EntityNameSchema>;
 export type RelatedRef = z.infer<typeof RelatedRefSchema>;
+export type CurrentState = z.infer<typeof CurrentStateSchema>;
 export type FactSentence = z.infer<typeof FactSentenceSchema>;
 export type OtherRelation = z.infer<typeof OtherRelationSchema>;
 export type RequiredRole = z.infer<typeof RequiredRoleSchema>;

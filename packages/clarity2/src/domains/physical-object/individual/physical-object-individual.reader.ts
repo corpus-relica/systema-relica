@@ -2,8 +2,142 @@ import { Injectable, Logger, Inject } from "@nestjs/common";
 import { EntityBaseService } from "../../../foundation/core/entity/entity-base.service";
 import { IndividualBaseService } from "../../../foundation/core/individual/individual-base.service";
 import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
+import { PeriodInTimeReader } from "../../../foundation/primitives/instancing/period-in-time/period-in-time.reader";
 import { IndividualPhysicalObject } from "../shared/physical-object.types";
-import { PHYSICAL_OBJECT_RELATION_UIDS } from "../shared/physical-object.constants";
+import { backwardPhrase } from "../../forward-phrase";
+import { aboutRelations } from "../../information/individual/information-individual.reader";
+import {
+  aspectRefsOf,
+  firstRelated,
+  otherRelations,
+  readAspects,
+  readTimedPeriod,
+  related,
+  rowsOf,
+} from "../../one-step";
+import type { CurrentState, NamedRef, RelatedRef } from "@relica/types";
+
+/**
+ * The relations a physical object's panel reads (#1229), each matched
+ * exactly unless said otherwise; the object is first unless said otherwise.
+ */
+export const PHYSICAL_OBJECT_READ = {
+  /** part > 1190 > whole: part first. */
+  PART_OF: 1190,
+  /** occurrence > R > object, R in this cone: what it takes part in. */
+  INVOLVEMENT: 4767,
+  /** occurrence > 5083 > place: in the cone, but its own section. */
+  PLACE: 5083,
+  /** object > 5448 > state. */
+  BEING_IN_STATE: 5448,
+  /** earlier state > 1199 > later state. */
+  CHANGE_OF_STATE: 1199,
+  /** state > 4872 > period. */
+  DURING: 4872,
+  /** located > 5138 > place: located first by convention (lore). */
+  LOCATED_IN: 5138,
+  /** 1487: either side. */
+  CONNECTED: 1487,
+  /** carrier > 4996 > information: carrier first. */
+  PRESENTS: 4996,
+  /** object > 1727 > aspect. */
+  HAS_ASPECT: 1727,
+} as const;
+
+const P = PHYSICAL_OBJECT_READ;
+
+/** How many parts the model lists; the rest are counted. */
+export const PARTS_SHOWN = 25;
+
+/**
+ * What the object takes part in (#1229): occurrence > R > object, R in the
+ * 4767 cone except 5083, each fact once, the occurrence named and R as
+ * stored (the reader names R by its backward phrase).
+ */
+export function takesPartIn(
+  uid: number,
+  facts: any[],
+  involvementCone: ReadonlySet<number>,
+): RelatedRef[] {
+  const seen = new Set<number>();
+  return rowsOf(facts, involvementCone)
+    .filter(
+      (f) =>
+        Number(f.rh_object_uid) === uid && Number(f.rel_type_uid) !== P.PLACE,
+    )
+    .filter((f) => {
+      const factUid = Number(f.fact_uid);
+      if (seen.has(factUid)) return false;
+      seen.add(factUid);
+      return true;
+    })
+    .map((f) => ({
+      relation: { uid: Number(f.rel_type_uid), name: f.rel_type_name ?? "" },
+      thing: { uid: Number(f.lh_object_uid), name: f.lh_object_name ?? "" },
+      factUid: Number(f.fact_uid),
+    }));
+}
+
+/**
+ * The information about the object (#1229): object > R > information, R in
+ * the 1273 cone or 5586, with R's stored phrase ("is depicted in", "is
+ * described in").
+ */
+export function describedIn(
+  uid: number,
+  facts: any[],
+  aboutRels: ReadonlySet<number>,
+): RelatedRef[] {
+  const seen = new Set<number>();
+  return rowsOf(facts, aboutRels)
+    .filter((f) => Number(f.lh_object_uid) === uid)
+    .filter((f) => {
+      const factUid = Number(f.fact_uid);
+      if (seen.has(factUid)) return false;
+      seen.add(factUid);
+      return true;
+    })
+    .map((f) => ({
+      relation: { uid: Number(f.rel_type_uid), name: f.rel_type_name ?? "" },
+      thing: { uid: Number(f.rh_object_uid), name: f.rh_object_name ?? "" },
+      factUid: Number(f.fact_uid),
+    }));
+}
+
+/** Things related by 1487 with the object on either side, each once. */
+export function connectedWith(uid: number, facts: any[]): NamedRef[] {
+  const things = new Map<number, NamedRef>();
+  for (const ref of [
+    ...related(uid, facts, P.CONNECTED, "lh"),
+    ...related(uid, facts, P.CONNECTED, "rh"),
+  ]) {
+    if (!things.has(ref.uid)) things.set(ref.uid, ref);
+  }
+  return Array.from(things.values());
+}
+
+/**
+ * Of one thing's states, the current ones (#1229): a state with no later
+ * state (no state > 1199 > x), one per state kind (the latest start, then
+ * the highest UID, if a kind has two).
+ */
+export function currentOnes(
+  states: Array<{ state: NamedRef; ended: boolean; current: CurrentState }>,
+): CurrentState[] {
+  const byKind = new Map<number, CurrentState>();
+  for (const { ended, current } of states) {
+    if (ended) continue;
+    const kind = current.kind?.uid ?? 0;
+    const held = byKind.get(kind);
+    const later =
+      !held ||
+      (current.since_ms ?? -Infinity) > (held.since_ms ?? -Infinity) ||
+      ((current.since_ms ?? -Infinity) === (held.since_ms ?? -Infinity) &&
+        current.state.uid > held.state.uid);
+    if (later) byKind.set(kind, current);
+  }
+  return Array.from(byKind.values());
+}
 
 /**
  * Physical Object Individual Reader Service
@@ -20,6 +154,7 @@ export class PhysicalObjectIndividualReader {
     private readonly entityModelService: EntityBaseService,
     private readonly individualBaseService: IndividualBaseService,
     private readonly archivistService: ArchivistService,
+    private readonly periodInTimeReader: PeriodInTimeReader,
     @Inject("ARCHIVIST_CLIENT")
     private readonly archivistClient: any, // ArchivistSocketClient type
   ) {}
@@ -40,57 +175,65 @@ export class PhysicalObjectIndividualReader {
         `Retrieving individual physical object model for UID: ${uid}`,
       );
 
-      // Get base individual entity model
-      const baseModel =
-        await this.entityModelService.retrieveIndividualEntityModel(
+      // One read of its facts, both sides, and the two cones it needs.
+      const [baseModel, facts, involvementCone, aboutRels] = await Promise.all([
+        this.entityModelService.retrieveIndividualEntityModel(
           uid,
           visibleCollections,
-        );
+        ),
+        this.archivistService.getAllRelatedFacts(uid, visibleCollections),
+        this.archivistService.getConeUids(P.INVOLVEMENT, visibleCollections),
+        aboutRelations(this.archivistService, visibleCollections),
+      ]);
 
-      // Get totalities (what this object is part of)
-      const totalitiesResult = await this.archivistService.getRelatedFacts(
-        uid,
-        PHYSICAL_OBJECT_RELATION_UIDS.IS_PART_OF_UID,
-        visibleCollections,
-      );
-      const _totalities = totalitiesResult.map(
-        (fact: any) => fact.rh_object_uid,
-      );
+      const involvements = takesPartIn(uid, facts, involvementCone);
+      const states = related(uid, facts, P.BEING_IN_STATE, "lh");
+      const parts = related(uid, facts, P.PART_OF, "rh");
 
-      // Get parts (what parts this object has)
-      // TODO: Implement get-related-to-subtype-cone in ArchivistService
-      const partsResult: any[] = []; // Placeholder
-      const parts = partsResult.map((fact: any) => fact.lh_object_uid);
-
-      // Get connections
-      const connectedToResult: any[] = []; // Placeholder for get-related-to
-      const _connectedTo = connectedToResult.map(
-        (fact: any) => fact.lh_object_uid,
-      );
-
-      const connectionsInResult = await this.archivistService.getRelatedFacts(
-        uid,
-        PHYSICAL_OBJECT_RELATION_UIDS.CONNECTION_UID,
-        visibleCollections,
-      );
-      const _connectionsIn = connectionsInResult.map(
-        (fact: any) => fact.rh_object_uid,
-      );
-
-      this.logger.debug(`Parts retrieved: ${JSON.stringify(parts)}`);
-
-      // TODO: Implement involvement retrieval
-      // TODO: Implement aspects retrieval
+      const [takesPart, currentStates, aspects] = await Promise.all([
+        this.withBackwardPhrases(involvements, visibleCollections),
+        this.currentStates(states, visibleCollections),
+        readAspects(
+          this.archivistService,
+          aspectRefsOf(uid, facts),
+          visibleCollections,
+        ),
+      ]);
 
       return {
         ...baseModel,
         category: "physical-object",
-        // aspects: [], // TODO: Implement aspects retrieval
-        // involvements: [], // TODO: Implement involvements retrieval
-        // totalities, // Uncomment when ready
-        // parts, // Uncomment when ready
-        // connected_to: connectedTo, // Uncomment when ready
-        // connections_in: connectionsIn, // Uncomment when ready
+        part_of: related(uid, facts, P.PART_OF, "lh"),
+        parts: parts.slice(0, PARTS_SHOWN),
+        parts_total: parts.length,
+        takes_part_in: takesPart,
+        current_states: currentStates,
+        states_total: states.length,
+        possessed_aspects: aspects,
+        located_in: related(uid, facts, P.LOCATED_IN, "lh"),
+        contains: related(uid, facts, P.LOCATED_IN, "rh"),
+        connected_with: connectedWith(uid, facts),
+        presents: related(uid, facts, P.PRESENTS, "lh"),
+        described_in: describedIn(uid, facts, aboutRels),
+        place_of: related(uid, facts, P.PLACE, "rh"),
+        // The rest (#1228): what it takes part in is the cone's facts.
+        other_relations: otherRelations(
+          uid,
+          facts,
+          [
+            {
+              rels: [P.PART_OF, P.LOCATED_IN, P.CONNECTED],
+              selfOn: "both",
+            },
+            {
+              rels: [P.BEING_IN_STATE, P.HAS_ASPECT, P.PRESENTS],
+              selfOn: "lh",
+            },
+            { rels: aboutRels, selfOn: "lh" },
+            { rels: P.PLACE, selfOn: "rh" },
+          ],
+          new Set(involvements.map((i) => i.factUid)),
+        ),
       };
     } catch (error) {
       this.logger.error(
@@ -99,6 +242,92 @@ export class PhysicalObjectIndividualReader {
       );
       throw error;
     }
+  }
+
+  /**
+   * Each involvement named by its relation's first backward phrase (5644
+   * "is participant in"), else as stored; one lookup per relation.
+   */
+  private async withBackwardPhrases(
+    involvements: RelatedRef[],
+    visibleCollections: number[],
+  ): Promise<RelatedRef[]> {
+    const relations = new Map<number, string>();
+    for (const i of involvements) {
+      if (!relations.has(i.relation.uid)) {
+        relations.set(i.relation.uid, i.relation.name);
+      }
+    }
+    const phrases = new Map<number, string>(
+      await Promise.all(
+        [...relations].map(
+          async ([rel, name]) =>
+            [
+              rel,
+              await backwardPhrase(
+                this.archivistService,
+                rel,
+                name,
+                visibleCollections,
+              ),
+            ] as [number, string],
+        ),
+      ),
+    );
+    return involvements.map((i) => ({
+      ...i,
+      relation: { ...i.relation, name: phrases.get(i.relation.uid)! },
+    }));
+  }
+
+  /**
+   * The thing's current states (#1229): for each of its states, whether a
+   * later state follows it (1199), its kind, and when its period started.
+   */
+  private async currentStates(
+    states: NamedRef[],
+    visibleCollections: number[],
+  ): Promise<CurrentState[]> {
+    const read = await Promise.all(
+      states.map(async (state) => {
+        const [changes, kinds] = await Promise.all([
+          this.archivistService.getRelatedFacts(
+            state.uid,
+            P.CHANGE_OF_STATE,
+            visibleCollections,
+          ),
+          this.archivistService.getClassifierRefs(
+            state.uid,
+            visibleCollections,
+          ),
+        ]);
+        const ended = changes.some(
+          (f: any) =>
+            Number(f.rel_type_uid) === P.CHANGE_OF_STATE &&
+            Number(f.lh_object_uid) === state.uid,
+        );
+        let sinceMs: number | null = null;
+        if (!ended) {
+          const periodFacts = await this.archivistService.getRelatedFacts(
+            state.uid,
+            P.DURING,
+            visibleCollections,
+          );
+          const period = await readTimedPeriod(
+            this.periodInTimeReader,
+            firstRelated(state.uid, periodFacts, P.DURING, "lh"),
+            visibleCollections,
+          );
+          sinceMs = period?.start_ms ?? null;
+        }
+        return {
+          state,
+          ended,
+          current: { state, kind: kinds[0] ?? null, since_ms: sinceMs },
+        };
+      }),
+    );
+    return currentOnes(read);
   }
 
   /**

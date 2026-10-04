@@ -1,147 +1,107 @@
 import React from "react";
-import { useQuery } from "@tanstack/react-query";
-import { sendSocketMessage } from "../../../socket";
-import Typography from "@mui/material/Typography";
-import Stack from "@mui/material/Stack";
-import Box from "@mui/material/Box";
-import Divider from "@mui/material/Divider";
-import Chip from "@mui/material/Chip";
-import { retrieveIndividualModel } from "../../../CCClient.js";
+import {
+  EntityRefLink,
+  EntityRefList,
+  NamedRef,
+} from "../shared/EntityRefList";
+import {
+  AspectList,
+  Line,
+  PossessedAspect,
+  RelatedGroups,
+  RelatedRef,
+  Section,
+} from "../shared/OneStep";
+import { formatPoint } from "../shared/time";
 
-// Helper component to display arrays of UIDs with resolved names
-const EntityList = ({ label, uids, emptyMessage = "None" }) => {
-  // Query for all UIDs in the array
-  const modelsQuery = useQuery({
-    queryKey: ["entityModels", uids],
-    queryFn: () =>
-      uids && uids.length > 0
-        ? Promise.all(
-            uids.map((uid) =>
-              // ;; TODO ultimately use generic 'retrieveEntityModel' call
-              retrieveIndividualModel(uid).then((res) => ({
-                uid,
-                ...res,
-              })),
-            ),
-          )
-        : Promise.resolve([]),
-    enabled: !!uids && uids.length > 0,
-  });
+/** A current state of one kind, as Clarity2 sends it (#1229). */
+interface CurrentState {
+  state: NamedRef;
+  kind: NamedRef | null;
+  since_ms: number | null;
+}
 
-  const handleEntityClick = (uid) => {
-    sendSocketMessage("user:loadEntity", { uid });
-  };
+interface IndividualPhysicalObjectDetailsProps {
+  part_of?: NamedRef[];
+  parts?: NamedRef[];
+  parts_total?: number;
+  takes_part_in?: RelatedRef[];
+  current_states?: CurrentState[];
+  states_total?: number;
+  possessed_aspects?: PossessedAspect[];
+  located_in?: NamedRef[];
+  contains?: NamedRef[];
+  connected_with?: NamedRef[];
+  presents?: NamedRef[];
+  described_in?: RelatedRef[];
+  place_of?: NamedRef[];
+  [key: string]: any;
+}
 
-  if (modelsQuery.isLoading)
-    return <Typography variant="body2">Loading {label}...</Typography>;
-  if (modelsQuery.error)
-    return (
-      <Typography color="error" variant="body2">
-        Error loading {label}
-      </Typography>
-    );
-
-  const entities = modelsQuery.data || [];
-
-  if (entities.length === 0) return null;
-
+/**
+ * Its current state of each kind, "weather state: San Francisco - state
+ * (since Jul 12, 2026, 14:13)", and how many states it has had (#1229).
+ */
+const CurrentStates: React.FC<{
+  states?: CurrentState[];
+  total?: number;
+}> = ({ states, total }) => {
+  if (!total) return null;
   return (
-    <Box sx={{ mb: 1 }}>
-      <Typography variant="subtitle1" sx={{ fontWeight: "bold", mb: 1 }}>
-        {label}:
-      </Typography>
-
-      {entities.length > 0 ? (
-        <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
-          {entities.map((entity) => (
-            <Chip
-              key={entity.uid}
-              label={`${entity.uid} - ${entity.name || "Unknown"}`}
-              onClick={() => handleEntityClick(entity.uid)}
-              clickable
-              color="primary"
-              variant="outlined"
-              size="small"
-            />
-          ))}
-        </Box>
-      ) : (
-        <Typography variant="body2" color="text.secondary">
-          {emptyMessage}
-        </Typography>
-      )}
-    </Box>
+    <Section title="Current states">
+      {(states ?? []).map((current) => (
+        <Line key={current.state.uid}>
+          {current.kind && (
+            <span style={{ opacity: 0.8 }}>{current.kind.name}: </span>
+          )}
+          <EntityRefLink entity={current.state} />
+          {current.since_ms != null &&
+            ` (since ${formatPoint(current.since_ms)})`}
+        </Line>
+      ))}
+      <Line>
+        <span style={{ fontStyle: "italic", opacity: 0.7 }}>
+          {total} state{total === 1 ? "" : "s"} in all
+        </span>
+      </Line>
+    </Section>
   );
 };
 
-const IndividualPhysicalObjectDetails = (data) => {
-  const {
-    uid,
-    name,
-    category,
-    classifiers = [],
-    aspects = [],
-    parts = [],
-    totalities = [],
-    involvements = [],
-    "connected-to": connectedTo = [],
-    "connections-in": connectionsIn = [],
-  } = data;
-
-  console.log("!!!!!!!!!!!!!!!!!!!!!!! IndividualPhysicalObjectDetails", data);
-
-  return (
-    <Stack spacing={2} sx={{ p: 1 }}>
-      <Box>
-        <Typography variant="h6" component="h2">
-          {name}
-        </Typography>
-        <Typography variant="body2" color="text.secondary">
-          UID: {uid} | Category: {category}
-        </Typography>
-      </Box>
-
-      <Divider />
-
-      {/* Aspects */}
-      <EntityList
-        label="Aspects"
-        uids={aspects}
-        emptyMessage="No aspects defined"
-      />
-
-      {/* Parts */}
-      <EntityList label="Parts" uids={parts} emptyMessage="No parts defined" />
-
-      {/* Totalities */}
-      <EntityList
-        label="Part of"
-        uids={totalities}
-        emptyMessage="Not part of any whole"
-      />
-
-      {/* Involvements */}
-      <EntityList
-        label="Involved in"
-        uids={involvements}
-        emptyMessage="Not involved in any occurrences"
-      />
-
-      {/* Connected To */}
-      <EntityList
-        label="Connected to"
-        uids={connectedTo}
-        emptyMessage="No outgoing connections"
-      />
-
-      {/* Connections In */}
-      <EntityList
-        label="Connections in"
-        uids={connectionsIn}
-        emptyMessage="No incoming connections"
-      />
-    </Stack>
-  );
-};
+/**
+ * An individual physical object (#1229), read from the model: what it is
+ * part of and its parts, the occurrences it takes part in (by the
+ * relation's backward phrase, "is participant in"), its current states,
+ * its aspects with their values, where it is and what it contains, what it
+ * is connected with, the information it presents and the information
+ * about it, and the occurrences it is the place of. Each section hides
+ * when empty; the rest is in "Other relations" (#1228).
+ */
+const IndividualPhysicalObjectDetails: React.FC<
+  IndividualPhysicalObjectDetailsProps
+> = (data) => (
+  <>
+    <EntityRefList title="Part of" refs={data.part_of} hideWhenEmpty />
+    <EntityRefList
+      title="Parts"
+      refs={data.parts}
+      total={data.parts_total}
+      hideWhenEmpty
+    />
+    <RelatedGroups title="Takes part in" items={data.takes_part_in} />
+    <CurrentStates states={data.current_states} total={data.states_total} />
+    <AspectList aspects={data.possessed_aspects} hideWhenEmpty />
+    <EntityRefList title="Located in" refs={data.located_in} hideWhenEmpty />
+    <EntityRefList title="Contains" refs={data.contains} hideWhenEmpty />
+    <EntityRefList
+      title="Connected with"
+      refs={data.connected_with}
+      hideWhenEmpty
+    />
+    <EntityRefList title="Presents" refs={data.presents} hideWhenEmpty />
+    <RelatedGroups title="Described in" items={data.described_in} />
+    <EntityRefList title="Place of" refs={data.place_of} hideWhenEmpty />
+  </>
+);
 
 export default IndividualPhysicalObjectDetails;

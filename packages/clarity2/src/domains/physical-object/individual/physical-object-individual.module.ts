@@ -1,5 +1,6 @@
 import { Module } from "@nestjs/common";
 import { CoreModule } from "../../../foundation/core/core.module";
+import { InstancingModule } from "../../../foundation/primitives/instancing/instancing.module";
 import { PhysicalObjectIndividualReader } from "./physical-object-individual.reader";
 import { PhysicalObjectValidator } from "../shared/physical-object.validator";
 
@@ -11,7 +12,7 @@ import { PhysicalObjectValidator } from "../shared/physical-object.validator";
  * separating individual instance operations from kind/type operations.
  */
 @Module({
-  imports: [CoreModule],
+  imports: [CoreModule, InstancingModule],
   providers: [
     PhysicalObjectIndividualReader,
     PhysicalObjectValidator, // Shared validator works for both kinds and individuals

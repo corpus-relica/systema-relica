@@ -32,3 +32,28 @@ export async function forwardPhrase(
     .sort((a, b) => Number(a.fact_uid) - Number(b.fact_uid))[0];
   return first?.lh_object_name || name;
 }
+
+/** 1986 "is an inverse of": a relation's backward phrases (#1113). */
+export const BACKWARD_PHRASE = 1986;
+
+/**
+ * The relation's first backward phrase, read from its second role's side
+ * (5644 "is participant in"), or `name` when it has none: how a panel
+ * names a fact that has the entity on the right (#1229).
+ */
+export async function backwardPhrase(
+  archivistService: Pick<ArchivistService, "getFactsWithExactRelation">,
+  relation: number,
+  name: string,
+  visibleCollections: number[],
+): Promise<string> {
+  const phrases = await archivistService.getFactsWithExactRelation(
+    relation,
+    BACKWARD_PHRASE,
+    visibleCollections,
+  );
+  const first = phrases
+    .filter((f) => Number(f.rh_object_uid) === relation)
+    .sort((a, b) => Number(a.fact_uid) - Number(b.fact_uid))[0];
+  return first?.lh_object_name || name;
+}
