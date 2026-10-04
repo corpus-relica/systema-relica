@@ -19,6 +19,7 @@
     "type-check": "yarn workspaces run type-check",
     "format": "prettier --write \"packages/**/*.{ts,tsx,js,jsx,cjs,mjs}\"",
     "format:check": "prettier --check \"packages/**/*.{ts,tsx,js,jsx,cjs,mjs}\"",
+    "check:pins": "node scripts/check-dependency-pins.js",
     "clean": "yarn workspaces run clean",
     "start:dev": "./scripts/start-all-services.sh",
     "start:databases": "./scripts/start-databases.sh",

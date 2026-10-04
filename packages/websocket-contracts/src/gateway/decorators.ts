@@ -36,7 +36,7 @@ export function ValidateMessage<T>(schema: z.ZodSchema<T>) {
         if (error instanceof z.ZodError) {
           throw new WsException({
             error: "Validation failed",
-            details: error.errors.map((e) => ({
+            details: error.issues.map((e) => ({
               path: e.path.join("."),
               message: e.message,
             })),
@@ -70,7 +70,7 @@ export const ValidatedPayload = createParamDecorator(
         if (error instanceof z.ZodError) {
           throw new WsException({
             error: "Validation failed",
-            details: error.errors.map((e) => ({
+            details: error.issues.map((e) => ({
               path: e.path.join("."),
               message: e.message,
             })),

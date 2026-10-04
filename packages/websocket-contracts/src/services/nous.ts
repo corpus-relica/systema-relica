@@ -46,7 +46,7 @@ export const ProcessChatInputRequestSchema = z.object({
     .object({
       environmentId: z.string().optional(),
       timestamp: z.number().optional(),
-      metadata: z.record(z.unknown()).optional(),
+      metadata: z.record(z.string(), z.unknown()).optional(),
     })
     .optional(),
   /**
@@ -72,7 +72,7 @@ export const GenerateResponseRequestSchema = z.object({
     .object({
       environmentId: z.string().optional(),
       userId: z.string().optional(),
-      metadata: z.record(z.unknown()).optional(),
+      metadata: z.record(z.string(), z.unknown()).optional(),
     })
     .optional(),
 });
@@ -116,7 +116,7 @@ export const NOUSSessionSuggestRequestSchema = z.object({
   userId: z.string().min(1),
   sessionId: z.string().min(1),
   /** The session's StepViewModel (@relica/types), as Clarity2 returned it. */
-  viewModel: z.record(z.unknown()),
+  viewModel: z.record(z.string(), z.unknown()),
   auth: NOUSCallerAuthSchema,
 });
 
@@ -129,7 +129,7 @@ export const ChatResponseSchema = z.object({
     user_id: z.string().optional(),
     processed_at: z.number(),
     status: z.string(),
-    context: z.record(z.unknown()).optional(),
+    context: z.record(z.string(), z.unknown()).optional(),
   }),
 });
 
@@ -142,7 +142,7 @@ export const ChatErrorEventSchema = z.object({
   error: z.string(),
   requestId: z.string().optional(),
   timestamp: z.number().optional(),
-  details: z.record(z.unknown()).optional(),
+  details: z.record(z.string(), z.unknown()).optional(),
 });
 
 /**
@@ -174,7 +174,7 @@ export const ChatProgressEventSchema = z.object({
   /** LangChain tool-call id, pairing a result to its call. */
   toolCallId: z.string().optional(),
   /** Arguments the agent passed; present on `tool_call`. */
-  args: z.record(z.unknown()).optional(),
+  args: z.record(z.string(), z.unknown()).optional(),
   /** Human-readable rendering — summarized, never a raw result dump. */
   summary: z.string().optional(),
   timestamp: z.number(),
@@ -184,7 +184,7 @@ export const ChatProgressEventSchema = z.object({
 export const NOUSSessionSuggestionsEventSchema = z.object({
   requestId: z.string(),
   sessionId: z.string(),
-  suggestions: z.record(z.unknown()).optional(),
+  suggestions: z.record(z.string(), z.unknown()).optional(),
   error: z.string().optional(),
 });
 
@@ -192,7 +192,7 @@ export const AIResponseSchema = z.object({
   response: z.string(),
   metadata: z.object({
     generated_at: z.number(),
-    context: z.record(z.unknown()).optional(),
+    context: z.record(z.string(), z.unknown()).optional(),
   }),
 });
 
@@ -221,7 +221,7 @@ export const ChatReceiptAcknowledgmentSchema = z.object({
 export const ErrorResponseSchema = z.object({
   error: z.string(),
   timestamp: z.number().optional(),
-  details: z.record(z.unknown()).optional(),
+  details: z.record(z.string(), z.unknown()).optional(),
 });
 
 // Type definitions

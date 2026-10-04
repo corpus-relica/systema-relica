@@ -30,7 +30,7 @@ export const ValidationUtils = {
         success: false,
         error:
           error instanceof z.ZodError
-            ? `Validation failed: ${error.errors.map((e) => `${e.path.join(".")}: ${e.message}`).join(", ")}`
+            ? `Validation failed: ${error.issues.map((e) => `${e.path.join(".")}: ${e.message}`).join(", ")}`
             : error instanceof Error
               ? error.message
               : "Unknown validation error",
@@ -53,7 +53,7 @@ export const ValidationUtils = {
         success: false,
         error:
           error instanceof z.ZodError
-            ? `Schema validation failed: ${error.errors.map((e) => `${e.path.join(".")}: ${e.message}`).join(", ")}`
+            ? `Schema validation failed: ${error.issues.map((e) => `${e.path.join(".")}: ${e.message}`).join(", ")}`
             : error instanceof Error
               ? error.message
               : "Unknown validation error",
