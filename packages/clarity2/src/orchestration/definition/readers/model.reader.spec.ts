@@ -13,6 +13,8 @@ import { RelationReader } from "../../../domains/relation/definition/relation.re
 import { RelationIndividualReader } from "../../../domains/relation/individual/relation-individual.reader";
 import { OccurrenceReader } from "../../../domains/occurrence/definition/occurrence.reader";
 import { OccurrenceIndividualReader } from "../../../domains/occurrence/individual/occurrence-individual.reader";
+import { StateReader } from "../../../domains/state/definition/state.reader";
+import { StateIndividualReader } from "../../../domains/state/individual/state-individual.reader";
 import { TypeDetector } from "../validation/type.detector";
 
 /**
@@ -38,6 +40,8 @@ describe("ModelReader routing", () => {
   let informationIndividualReader: {
     retrieveIndividualInformationModel: jest.Mock;
   };
+  let stateReader: { retrieveKindOfStateModel: jest.Mock };
+  let stateIndividualReader: { retrieveIndividualStateModel: jest.Mock };
 
   beforeEach(async () => {
     archivistService = {
@@ -89,6 +93,27 @@ describe("ModelReader routing", () => {
       }),
     };
 
+    stateReader = {
+      retrieveKindOfStateModel: jest.fn().mockResolvedValue({
+        uid: 1000004334,
+        name: "weather state",
+        nature: "kind",
+        category: "state",
+        definitions: [],
+        supertypes: [790123],
+      }),
+    };
+
+    stateIndividualReader = {
+      retrieveIndividualStateModel: jest.fn().mockResolvedValue({
+        uid: 1000006384,
+        name: "San Francisco - state",
+        nature: "individual",
+        category: "state",
+        classifiers: [1000004334],
+      }),
+    };
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         ModelReader,
@@ -108,6 +133,8 @@ describe("ModelReader routing", () => {
         { provide: RelationIndividualReader, useValue: {} },
         { provide: OccurrenceReader, useValue: {} },
         { provide: OccurrenceIndividualReader, useValue: {} },
+        { provide: StateReader, useValue: stateReader },
+        { provide: StateIndividualReader, useValue: stateIndividualReader },
         { provide: TypeDetector, useValue: {} },
       ],
     }).compile();
@@ -175,6 +202,33 @@ describe("ModelReader routing", () => {
     expect(
       informationIndividualReader.retrieveIndividualInformationModel,
     ).not.toHaveBeenCalled();
+  });
+
+  it("routes state KINDS to the state reader (#1155)", async () => {
+    archivistService.getEntityType.mockResolvedValue("kind");
+    archivistService.getEntityCategory.mockResolvedValue("state");
+
+    const model = await reader.readModel(1000004334, [1]);
+
+    expect(stateReader.retrieveKindOfStateModel).toHaveBeenCalledWith(
+      1000004334,
+      [1],
+    );
+    expect((model as any).category).toBe("state");
+  });
+
+  it("routes state INDIVIDUALS to the state reader, then enriches (#1155)", async () => {
+    archivistService.getEntityType.mockResolvedValue("individual");
+    archivistService.getEntityCategory.mockResolvedValue("state");
+
+    const model = await reader.readModel(1000006384, [1]);
+
+    expect(
+      stateIndividualReader.retrieveIndividualStateModel,
+    ).toHaveBeenCalledWith(1000006384, [1]);
+    expect((model as any).category).toBe("state");
+    // break, not return: method-definition enrichment still runs (#798).
+    expect(archivistService.getMethodDefKindUid).toHaveBeenCalled();
   });
 
   describe("a value (#1156)", () => {

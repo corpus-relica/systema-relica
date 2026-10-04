@@ -14,6 +14,7 @@ import { InformationModule } from "../../../domains/information/information.modu
 import { RoleModule } from "../../../domains/role/role.module";
 import { RelationModule } from "../../../domains/relation/relation.module";
 import { OccurrenceModule } from "../../../domains/occurrence/occurrence.module";
+import { StateModule } from "../../../domains/state/state.module";
 
 // Import validation for type detection
 import { ValidationModule } from "../validation/validation.module";
@@ -27,6 +28,7 @@ import { ValidationModule } from "../validation/validation.module";
     RoleModule,
     RelationModule,
     OccurrenceModule,
+    StateModule,
     ValidationModule,
   ],
   providers: [ModelReader, NameReader, DefinitionReader, PullReader],

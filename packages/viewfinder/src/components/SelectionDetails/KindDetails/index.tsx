@@ -46,6 +46,7 @@ import InformationKindDetails from "./Information.js";
 import RoleKindDetails from "./Role.js";
 import RelationKindDetails from "./Relation.js";
 import OccurrenceKindDetails from "./Occurrence.js";
+import StateKindDetails from "./State.js";
 import RelationUsages from "./RelationUsages";
 
 const KindDetails: React.FC = () => {
@@ -270,6 +271,9 @@ const KindDetails: React.FC = () => {
       break;
     case "occurrence":
       catComp = <OccurrenceKindDetails {...data} />;
+      break;
+    case "state":
+      catComp = <StateKindDetails {...data} />;
       break;
     default:
       catComp = <div>Unknown Entity Category: {category}</div>;

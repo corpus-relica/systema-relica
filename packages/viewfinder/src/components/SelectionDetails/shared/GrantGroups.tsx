@@ -110,3 +110,23 @@ export const GrantGroups = <G extends Grant>({
     </Box>
   );
 };
+
+/** An aspect a kind has by definition, with its value if it has one (#1201). */
+export interface DefiningAspect extends Grant {
+  value: NamedRef | null;
+}
+
+/**
+ * A kind's defining aspects, "colour of a red car: red", grouped like its
+ * roles and hidden when it has none (#1201; kinds of state too, #1155).
+ */
+export const DefiningAspects: React.FC<{
+  aspects?: DefiningAspect[] | null;
+}> = ({ aspects }) => (
+  <GrantGroups
+    title="Defining Aspects"
+    grants={aspects}
+    suffix={(aspect) => (aspect.value ? `: ${aspect.value.name}` : null)}
+    hideWhenEmpty
+  />
+);

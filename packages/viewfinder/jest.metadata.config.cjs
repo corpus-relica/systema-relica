@@ -16,6 +16,7 @@ module.exports = {
     "<rootDir>/src/hooks/__tests__/factSearchHybrid.test.ts",
     "<rootDir>/src/components/SelectionDetails/__tests__/AspectInformationPanels.test.tsx",
     "<rootDir>/src/components/SelectionDetails/KindDetails/__tests__/PhysicalObject.test.tsx",
+    "<rootDir>/src/components/SelectionDetails/__tests__/StatePanels.test.tsx",
   ],
   transform: {
     "^.+\\.tsx?$": [

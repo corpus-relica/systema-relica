@@ -1,0 +1,56 @@
+import { Injectable, Logger } from "@nestjs/common";
+import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
+import { EntityBaseService } from "../../../foundation/core/entity/entity-base.service";
+import { KindOfState } from "../../../types/semantic-models";
+import { definingAspectsOf, nearestFirstOf } from "../../kind-grants";
+
+/**
+ * State Definition Reader (#1155)
+ * A kind of state: the common kind model, plus the aspects every state of
+ * the kind has by definition, which the Kind of State form writes (#1115).
+ */
+@Injectable()
+export class StateReader {
+  private readonly logger = new Logger(StateReader.name);
+
+  constructor(
+    private readonly archivistService: ArchivistService,
+    private readonly entityModelService: EntityBaseService,
+  ) {}
+
+  async retrieveKindOfStateModel(
+    uid: number,
+    visibleCollections: number[] = [],
+  ): Promise<KindOfState> {
+    try {
+      this.logger.debug(`Retrieving kind of state model for UID: ${uid}`);
+
+      const baseModel = await this.entityModelService.retrieveKindOfEntityModel(
+        uid,
+        visibleCollections,
+      );
+      const nearestFirst = await nearestFirstOf(
+        this.archivistService,
+        uid,
+        visibleCollections,
+      );
+
+      return {
+        ...baseModel,
+        category: "state",
+        definitive_kinds_of_aspects: await definingAspectsOf(
+          this.archivistService,
+          uid,
+          nearestFirst,
+          visibleCollections,
+        ),
+      };
+    } catch (error) {
+      this.logger.error(
+        `Failed to retrieve kind of state model for UID: ${uid}`,
+        error,
+      );
+      throw error;
+    }
+  }
+}

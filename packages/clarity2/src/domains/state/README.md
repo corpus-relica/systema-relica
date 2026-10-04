@@ -7,14 +7,33 @@ Kinds of state (790123 and its subtypes that aren't occurrences). A kind of stat
 ```
 state/
 ├── definition/
+│   ├── state.reader.ts       # StateReader: a kind of state's model (#1155)
 │   └── state.writer.ts       # StateWriter: Define Kind of State, Individual State
+├── individual/
+│   └── state-individual.reader.ts  # StateIndividualReader: an individual state's model (#1155)
 ├── shared/
 │   ├── state.constants.ts    # the kind's name relations, 5448
 │   └── state.validator.ts    # checkKindOfState, checkIndividualState
 └── __tests__/                # each form's fact set and checks
 ```
 
-There is no reader yet: `get_model` on a state kind or individual answers "Unknown … category: state" (#1155).
+## Reading (#1155)
+
+`ModelReader` routes the "state" category to two readers (occurrences report "occurrence" first, so only real states reach them).
+
+**A kind of state** (`StateReader`): the common kind model (name, definitions, supertypes) and `definitive_kinds_of_aspects`, the aspects every state of the kind has by definition, its own and its supertypes', each with its 5283 value. They are read as for a kind of physical object (`domains/kind-grants.ts`).
+
+**An individual state** (`StateIndividualReader`), from one read of the state's facts, on exact relation UIDs:
+
+| Field | Facts |
+|---|---|
+| `state_of` | `thing > 5448 > state` (5448 only: a state tied to a thing by another relation shows none) |
+| `period` | `state > 4872 > period`, with its start and end in ms (`PeriodInTimeReader`); no end while the state is current |
+| `previous_state`, `next_state` | `earlier > 1199 > later`, each with its own period, since states of one thing often share a name ("San Francisco - state") |
+| `began_by`, `ended_by` | `cause > 4671 > state`, `cause > 4672 > state` (on dev, an occurrence: a weather change, a census, an eating) |
+| `aspects` | `state > 1727 > aspect` (exact: the 1727 cone holds 4800/4872), each with its kind (1225) as `classifier` and its value (5020 quality, or 5025 number with its unit) |
+
+Viewfinder shows both in the details panel (`KindDetails/State.tsx`, `IndividualDetails/State.tsx`).
 
 ## Define Kind of State (#1115)
 

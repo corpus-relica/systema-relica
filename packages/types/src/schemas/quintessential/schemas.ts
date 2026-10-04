@@ -250,6 +250,65 @@ export const IndividualInformationSchema = IndividualEntitySchema.extend({
 });
 
 // ============================================================================
+// STATE SCHEMAS
+// ============================================================================
+// state (790123); occurrences report "occurrence" first, so only real states
+// get these models (#1155).
+
+// Something a kind has by being that kind, granted on the kind itself or on
+// a supertype (#1201).
+export const KindGrantSchema = NamedRefSchema.extend({
+  grantedBy: NamedRefSchema,
+  own: z.boolean(),
+  factUid: z.number(),
+});
+
+// An aspect a kind has by definition (2070, 5848, 5738), with the value it is
+// by definition qualified as (5283), if any (#1201).
+export const DefiningAspectGrantSchema = KindGrantSchema.extend({
+  value: NamedRefSchema.nullable(),
+});
+
+export const KindOfStateSchema = KindOfEntitySchema.extend({
+  category: z.literal("state"),
+  definitive_kinds_of_aspects: z.array(DefiningAspectGrantSchema).optional(),
+});
+
+// The period a state lasts (state > 4872 > period), in ms since the epoch;
+// end and duration are null while the state is current.
+export const StatePeriodSchema = NamedRefSchema.extend({
+  start_ms: z.number().nullable(),
+  end_ms: z.number().nullable(),
+  duration_ms: z.number().nullable(),
+});
+
+// Another state, with its period: states of one thing often share a name.
+export const StateRefSchema = NamedRefSchema.extend({
+  period: StatePeriodSchema.nullable(),
+});
+
+// An aspect the state has (state > 1727 > aspect), its kind (1225) and its
+// value (5020 / 5025).
+export const StateAspectSchema = NamedRefSchema.extend({
+  classifier: NamedRefSchema.nullable(),
+  value: AspectValueRefSchema.nullable(),
+});
+
+export const IndividualStateSchema = IndividualEntitySchema.extend({
+  category: z.literal("state"),
+  // The thing in this state (thing > 5448 > state).
+  state_of: z.array(NamedRefSchema).optional(),
+  period: StatePeriodSchema.nullable().optional(),
+  // Its change (earlier > 1199 > later).
+  previous_state: StateRefSchema.nullable().optional(),
+  next_state: StateRefSchema.nullable().optional(),
+  // What began and ended it (cause > 4671 / 4672 > state).
+  began_by: NamedRefSchema.nullable().optional(),
+  ended_by: NamedRefSchema.nullable().optional(),
+  aspects: z.array(StateAspectSchema).optional(),
+});
+
+// ============================================================================
 // RELATION SCHEMAS
 // ============================================================================
 
@@ -497,6 +556,11 @@ export const InformationModelSchema = z.union([
   IndividualInformationSchema,
 ]);
 
+export const StateModelSchema = z.union([
+  KindOfStateSchema,
+  IndividualStateSchema,
+]);
+
 export const RelationModelSchema = z.union([
   KindOfRelationSchema,
   IndividualRelationSchema,
@@ -550,6 +614,15 @@ export type InformationVersion = z.infer<typeof InformationVersionSchema>;
 export type KindOfInformation = z.infer<typeof KindOfInformationSchema>;
 export type IndividualInformation = z.infer<typeof IndividualInformationSchema>;
 export type InformationModel = z.infer<typeof InformationModelSchema>;
+
+export type KindGrant = z.infer<typeof KindGrantSchema>;
+export type DefiningAspectGrant = z.infer<typeof DefiningAspectGrantSchema>;
+export type KindOfState = z.infer<typeof KindOfStateSchema>;
+export type StatePeriod = z.infer<typeof StatePeriodSchema>;
+export type StateRef = z.infer<typeof StateRefSchema>;
+export type StateAspect = z.infer<typeof StateAspectSchema>;
+export type IndividualState = z.infer<typeof IndividualStateSchema>;
+export type StateModel = z.infer<typeof StateModelSchema>;
 
 export type KindOfRelation = z.infer<typeof KindOfRelationSchema>;
 export type IndividualRelation = z.infer<typeof IndividualRelationSchema>;

@@ -60,6 +60,9 @@ export class TypeDetector {
       case ENTITY_CATEGORIES.OCCURRENCE:
         domain = "occurrence";
         break;
+      case ENTITY_CATEGORIES.STATE:
+        domain = "state";
+        break;
       case ENTITY_CATEGORIES.ANYTHING:
         domain = "entity";
         break;

@@ -15,6 +15,8 @@ import { RelationReader } from "../../../domains/relation/definition/relation.re
 import { RelationIndividualReader } from "../../../domains/relation/individual/relation-individual.reader";
 import { OccurrenceReader } from "../../../domains/occurrence/definition/occurrence.reader";
 import { OccurrenceIndividualReader } from "../../../domains/occurrence/individual/occurrence-individual.reader";
+import { StateReader } from "../../../domains/state/definition/state.reader";
+import { StateIndividualReader } from "../../../domains/state/individual/state-individual.reader";
 import { TypeDetector } from "../validation/type.detector";
 import { SemanticModel, ValueModel } from "../../../types/semantic-models";
 import type { NamedRef } from "@relica/types";
@@ -89,6 +91,8 @@ export class ModelReader {
     private readonly relationIndividualReader: RelationIndividualReader,
     private readonly occurrenceReader: OccurrenceReader,
     private readonly occurrenceIndividualReader: OccurrenceIndividualReader,
+    private readonly stateReader: StateReader,
+    private readonly stateIndividualReader: StateIndividualReader,
     private readonly typeDetector: TypeDetector,
   ) {}
 
@@ -225,6 +229,11 @@ export class ModelReader {
           uid,
           visibleCollections,
         );
+      case ENTITY_CATEGORIES.STATE:
+        return await this.stateReader.retrieveKindOfStateModel(
+          uid,
+          visibleCollections,
+        );
       case ENTITY_CATEGORIES.ANYTHING:
         return await this.entityModelService.retrieveKindOfEntityModel(
           uid,
@@ -285,6 +294,12 @@ export class ModelReader {
             uid,
             visibleCollections,
           );
+        break;
+      case ENTITY_CATEGORIES.STATE:
+        model = await this.stateIndividualReader.retrieveIndividualStateModel(
+          uid,
+          visibleCollections,
+        );
         break;
       default:
         this.logger.warn(

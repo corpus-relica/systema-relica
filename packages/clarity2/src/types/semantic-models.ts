@@ -7,6 +7,9 @@ import type {
   AspectValueRef,
   InformationStatus,
   InformationVersion,
+  StatePeriod,
+  StateRef,
+  StateAspect,
 } from "@relica/types";
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -157,6 +160,23 @@ export interface DefiningAspect extends RoleGrant {
   value: { uid: number; name: string } | null;
 }
 
+// State models (#1155)
+export interface KindOfState extends KindOfEntity {
+  category: "state";
+  definitive_kinds_of_aspects?: DefiningAspect[];
+}
+
+export interface IndividualState extends IndividualEntity {
+  category: "state";
+  state_of?: NamedRef[]; // thing > 5448 > state
+  period?: StatePeriod | null; // state > 4872 > period
+  previous_state?: StateRef | null; // earlier > 1199 > state
+  next_state?: StateRef | null; // state > 1199 > later
+  began_by?: NamedRef | null; // cause > 4671 > state
+  ended_by?: NamedRef | null; // cause > 4672 > state
+  aspects?: StateAspect[]; // state > 1727 > aspect
+}
+
 // Physical Object models - ported from physical_object.clj
 export interface KindOfPhysicalObject extends KindOfEntity {
   category: "physical-object";
@@ -201,6 +221,7 @@ export type InformationModel = KindOfInformation | IndividualInformation;
 export type RoleModel = KindOfRole;
 export type RelationModel = KindOfRelation | IndividualRelation;
 export type OccurrenceModel = KindOfOccurrence | IndividualOccurrence;
+export type StateModel = KindOfState | IndividualState;
 
 ////////////////////////////////////////////////////////////////////////////////
 //                                                                 SECONDARY  //
@@ -240,6 +261,7 @@ export type SemanticModel =
   | RoleModel
   | RelationModel
   | OccurrenceModel
+  | StateModel
   | KindOfEntity
   | IndividualEntity
   | ValueModel

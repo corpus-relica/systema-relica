@@ -1,0 +1,123 @@
+import { Test, TestingModule } from "@nestjs/testing";
+import { StateReader } from "./state.reader";
+import { EntityBaseService } from "../../../foundation/core/entity/entity-base.service";
+import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
+
+const INTRINSIC_ASPECT = 5738;
+const QUALIFIED_BY_DEFINITION = 5283;
+
+describe("StateReader (#1155)", () => {
+  let reader: StateReader;
+  let entityModelService: { retrieveKindOfEntityModel: jest.Mock };
+  let archivistService: {
+    getCoreSample: jest.Mock;
+    getAncestors: jest.Mock;
+    getRelatedFacts: jest.Mock;
+  };
+
+  beforeEach(async () => {
+    entityModelService = {
+      retrieveKindOfEntityModel: jest.fn().mockResolvedValue({
+        uid: 1000004334,
+        name: "weather state",
+        nature: "kind",
+        category: "anything",
+        definitions: ["a state of the weather at a place"],
+        supertypes: [790123],
+      }),
+    };
+    archivistService = {
+      getCoreSample: jest.fn().mockResolvedValue([]),
+      getAncestors: jest.fn().mockResolvedValue([790123, 730000]),
+      getRelatedFacts: jest.fn().mockResolvedValue([]),
+    };
+
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        StateReader,
+        { provide: EntityBaseService, useValue: entityModelService },
+        { provide: ArchivistService, useValue: archivistService },
+      ],
+    }).compile();
+
+    reader = module.get(StateReader);
+  });
+
+  it("returns the base kind model with category 'state'", async () => {
+    const model = await reader.retrieveKindOfStateModel(1000004334, [1]);
+
+    expect(model).toEqual({
+      uid: 1000004334,
+      name: "weather state",
+      nature: "kind",
+      category: "state",
+      definitions: ["a state of the weather at a place"],
+      supertypes: [790123],
+      definitive_kinds_of_aspects: [],
+    });
+    expect(entityModelService.retrieveKindOfEntityModel).toHaveBeenCalledWith(
+      1000004334,
+      [1],
+    );
+  });
+
+  it("gives the defining aspects with their values, the kind's own first", async () => {
+    archivistService.getCoreSample.mockImplementation(async (_uid, rel) =>
+      rel === INTRINSIC_ASPECT
+        ? [
+            {
+              fact_uid: 2,
+              lh_object_uid: 790123,
+              lh_object_name: "state",
+              rel_type_uid: INTRINSIC_ASPECT,
+              rh_object_uid: 501,
+              rh_object_name: "duration of a state",
+            },
+            {
+              fact_uid: 1,
+              lh_object_uid: 1000004334,
+              lh_object_name: "weather state",
+              rel_type_uid: INTRINSIC_ASPECT,
+              rh_object_uid: 502,
+              rh_object_name: "sky of a weather state",
+            },
+          ]
+        : [],
+    );
+    archivistService.getRelatedFacts.mockImplementation(async (uid, rel) =>
+      uid === 502 && rel === QUALIFIED_BY_DEFINITION
+        ? [{ lh_object_uid: 502, rh_object_uid: 910, rh_object_name: "clear" }]
+        : [],
+    );
+
+    const model = await reader.retrieveKindOfStateModel(1000004334, [1, 2]);
+
+    expect(model.definitive_kinds_of_aspects).toEqual([
+      {
+        uid: 502,
+        name: "sky of a weather state",
+        grantedBy: { uid: 1000004334, name: "weather state" },
+        own: true,
+        factUid: 1,
+        value: { uid: 910, name: "clear" },
+      },
+      {
+        uid: 501,
+        name: "duration of a state",
+        grantedBy: { uid: 790123, name: "state" },
+        own: false,
+        factUid: 2,
+        value: null,
+      },
+    ]);
+    expect(archivistService.getCoreSample).toHaveBeenCalledWith(
+      1000004334,
+      INTRINSIC_ASPECT,
+      [1, 2],
+    );
+    expect(archivistService.getAncestors).toHaveBeenCalledWith(
+      1000004334,
+      [1, 2],
+    );
+  });
+});

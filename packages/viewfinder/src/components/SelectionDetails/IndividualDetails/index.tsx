@@ -42,6 +42,7 @@ import IndividualInformationDetails from "./Information.js";
 // import RoleKindDetails from "./Role.js"
 import IndividualRelationDetails from "./Relation.js";
 import IndividualOccurrenceDetails from "./Occurrence.js";
+import IndividualStateDetails from "./State.js";
 
 const IndividualDetails: React.FC = () => {
   const [selectedNode, setSelectedNode] = useStore("selectedNode");
@@ -170,6 +171,9 @@ const IndividualDetails: React.FC = () => {
       break;
     case "occurrence":
       catComp = <IndividualOccurrenceDetails {...data} />;
+      break;
+    case "state":
+      catComp = <IndividualStateDetails {...data} />;
       break;
     default:
       catComp = <div>Unknown Entity Category: {category}</div>;
