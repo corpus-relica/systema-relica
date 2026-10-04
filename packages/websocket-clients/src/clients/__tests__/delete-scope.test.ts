@@ -10,7 +10,7 @@ import {
 // #1045/#1061: every delete forwards the caller's DeleteScope to Archivist.
 describe("Archivist delete client", () => {
   const client = Object.create(
-    ArchivistSocketClient.prototype
+    ArchivistSocketClient.prototype,
   ) as ArchivistSocketClient;
   const send = jest.fn();
   const deleteScope: DeleteScope = {
@@ -50,7 +50,7 @@ describe("Archivist delete client", () => {
 // Archivist reads.
 describe("Archivist collection update client", () => {
   const client = Object.create(
-    ArchivistSocketClient.prototype
+    ArchivistSocketClient.prototype,
   ) as ArchivistSocketClient;
   const send = jest.fn();
   const callerScope: DeleteScope = {
@@ -67,7 +67,7 @@ describe("Archivist collection update client", () => {
   it("forwards uid, name, description and the scope", async () => {
     await client.updateCollection(
       { uid: 500, name: "n", description: "d", extra: 1 } as any,
-      callerScope
+      callerScope,
     );
 
     expect(send).toHaveBeenCalledWith(EntityActions.COLLECTION_UPDATE, {
@@ -81,7 +81,7 @@ describe("Archivist collection update client", () => {
 
 describe("Archivist entity rename client", () => {
   const client = Object.create(
-    ArchivistSocketClient.prototype
+    ArchivistSocketClient.prototype,
   ) as ArchivistSocketClient;
   const send = jest.fn();
   const callerScope: DeleteScope = {

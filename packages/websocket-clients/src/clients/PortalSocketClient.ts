@@ -1,12 +1,20 @@
-import { Injectable } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import { BaseWebSocketClient, WebSocketServiceClient, ServiceMessage, ServiceResponse } from './BaseWebSocketClient';
+import { Injectable } from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
+import {
+  BaseWebSocketClient,
+  WebSocketServiceClient,
+  ServiceMessage,
+  ServiceResponse,
+} from "./BaseWebSocketClient";
 
 @Injectable()
-export class PortalSocketClient extends BaseWebSocketClient implements WebSocketServiceClient {
+export class PortalSocketClient
+  extends BaseWebSocketClient
+  implements WebSocketServiceClient
+{
   constructor(
     configService: ConfigService,
-    serviceName: string = 'portal',
+    serviceName: string = "portal",
     defaultPort: number = 2204,
   ) {
     super(configService, serviceName, defaultPort);
@@ -14,10 +22,13 @@ export class PortalSocketClient extends BaseWebSocketClient implements WebSocket
 
   // Portal-specific interface methods
   async sendMessage(message: ServiceMessage): Promise<ServiceResponse> {
-    const response = await super.sendRequestMessage(message.action, message.payload);
+    const response = await super.sendRequestMessage(
+      message.action,
+      message.payload,
+    );
     return {
       id: message.id || this.generateMessageId(),
-      type: 'response',
+      type: "response",
       success: true,
       data: response,
     };

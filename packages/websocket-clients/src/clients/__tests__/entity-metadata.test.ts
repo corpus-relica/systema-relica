@@ -3,7 +3,7 @@ import { EntityActions } from "@relica/websocket-contracts";
 
 describe("Archivist metadata client", () => {
   const client = Object.create(
-    ArchivistSocketClient.prototype
+    ArchivistSocketClient.prototype,
   ) as ArchivistSocketClient;
   const send = jest.fn();
   beforeEach(() => {
@@ -18,14 +18,14 @@ describe("Archivist metadata client", () => {
       });
       const uids = Array.from({ length: count }, (_, i) => i + 1);
       expect(
-        (await client.getEntitiesMetadata(uids, [10])).entities
+        (await client.getEntitiesMetadata(uids, [10])).entities,
       ).toHaveLength(1);
       expect(send).toHaveBeenCalledTimes(1);
       expect(send).toHaveBeenCalledWith(EntityActions.METADATA_GET, {
         uids,
         visibleCollections: [10],
       });
-    }
+    },
   );
   it("rejects malformed input before sending, malformed responses and upstream errors", async () => {
     await expect(client.getEntitiesMetadata([0], [10])).rejects.toThrow();
@@ -34,7 +34,7 @@ describe("Archivist metadata client", () => {
     await expect(client.getEntitiesMetadata([1], [10])).rejects.toThrow();
     send.mockRejectedValue(new Error("offline"));
     await expect(client.getEntitiesMetadata([1], [10])).rejects.toThrow(
-      "offline"
+      "offline",
     );
   });
 });

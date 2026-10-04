@@ -5,7 +5,7 @@ import { ClarityActions } from "@relica/websocket-contracts";
 // use to look up entity names.
 describe("Clarity preview client", () => {
   const client = Object.create(
-    ClaritySocketClient.prototype
+    ClaritySocketClient.prototype,
   ) as ClaritySocketClient;
   const send = jest.fn();
 
@@ -19,7 +19,10 @@ describe("Clarity preview client", () => {
     await client.previewModel(model, [500, 1049]);
 
     expect(send.mock.calls).toEqual([
-      [ClarityActions.PREVIEW_MODEL, { model, visibleCollections: [500, 1049] }],
+      [
+        ClarityActions.PREVIEW_MODEL,
+        { model, visibleCollections: [500, 1049] },
+      ],
     ]);
   });
 });

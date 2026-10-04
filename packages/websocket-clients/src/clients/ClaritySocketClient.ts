@@ -34,7 +34,10 @@ export class ClaritySocketClient extends BaseWebSocketClient {
     return this.sendRequestMessage(ClarityActions.MODEL_GET, payload);
   }
 
-  async getModelBatch(uids: string[], visibleCollections: number[]): Promise<any> {
+  async getModelBatch(
+    uids: string[],
+    visibleCollections: number[],
+  ): Promise<any> {
     const payload = { uids, visibleCollections };
     return this.sendRequestMessage(ClarityActions.MODEL_GET_BATCH, payload);
   }
@@ -52,7 +55,10 @@ export class ClaritySocketClient extends BaseWebSocketClient {
   // INDIVIDUAL OPERATIONS
   // =====================================================
 
-  async getIndividualModel(uid: number, visibleCollections: number[]): Promise<any> {
+  async getIndividualModel(
+    uid: number,
+    visibleCollections: number[],
+  ): Promise<any> {
     const payload = { uid, visibleCollections };
     return this.sendRequestMessage(ClarityActions.INDIVIDUAL_GET, payload);
   }
@@ -66,7 +72,10 @@ export class ClaritySocketClient extends BaseWebSocketClient {
     return this.sendRequestMessage(ClarityActions.NAME_GET, payload);
   }
 
-  async getNamesBatch(uids: number[], visibleCollections: number[]): Promise<any> {
+  async getNamesBatch(
+    uids: number[],
+    visibleCollections: number[],
+  ): Promise<any> {
     const payload = { uids, visibleCollections };
     return this.sendRequestMessage(ClarityActions.NAME_GET_BATCH, payload);
   }
@@ -80,11 +89,14 @@ export class ClaritySocketClient extends BaseWebSocketClient {
     return this.sendRequestMessage(ClarityActions.DEFINITION_GET, payload);
   }
 
-  async getDefinitionsBatch(uids: number[], visibleCollections: number[]): Promise<any> {
+  async getDefinitionsBatch(
+    uids: number[],
+    visibleCollections: number[],
+  ): Promise<any> {
     const payload = { uids, visibleCollections };
     return this.sendRequestMessage(
       ClarityActions.DEFINITION_GET_BATCH,
-      payload
+      payload,
     );
   }
 
@@ -92,11 +104,14 @@ export class ClaritySocketClient extends BaseWebSocketClient {
   // CLASSIFICATION OPERATIONS
   // =====================================================
 
-  async getClassifiedModels(uid: number, visibleCollections: number[]): Promise<any> {
+  async getClassifiedModels(
+    uid: number,
+    visibleCollections: number[],
+  ): Promise<any> {
     const payload = { uid, visibleCollections };
     return this.sendRequestMessage(
       ClarityActions.GET_CLASSIFIED_MODELS,
-      payload
+      payload,
     );
   }
 
@@ -104,11 +119,14 @@ export class ClaritySocketClient extends BaseWebSocketClient {
   // TEMPORAL MODEL OPERATIONS
   // =====================================================
 
-  async getLocationInTimeModel(uid: number, visibleCollections: number[]): Promise<any> {
+  async getLocationInTimeModel(
+    uid: number,
+    visibleCollections: number[],
+  ): Promise<any> {
     const payload = { uid, visibleCollections };
     return this.sendRequestMessage(
       ClarityActions.LOCATION_IN_TIME_GET,
-      payload
+      payload,
     );
   }
 

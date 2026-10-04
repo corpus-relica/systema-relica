@@ -63,7 +63,9 @@ describe("NOUSSocketClient event relay", () => {
     (client as any).setupServiceSpecificEventHandlers();
 
     const received: unknown[] = [];
-    client.on(NOUSEvents.CHAT_PROGRESS, (payload: unknown) => received.push(payload));
+    client.on(NOUSEvents.CHAT_PROGRESS, (payload: unknown) =>
+      received.push(payload),
+    );
 
     handlers.get(NOUSEvents.CHAT_PROGRESS)!({ data: { step: 1 } });
 
