@@ -172,11 +172,34 @@ export const AspectValueRefSchema = NamedRefSchema.extend({
   unit: NamedRefSchema.nullable(),
 });
 
+// A fact's other end with the fact's relation: something involved in an
+// occurrence, or the thing a time is the time of (#1226, #1231).
+export const RelatedRefSchema = z.object({
+  relation: NamedRefSchema,
+  thing: NamedRefSchema,
+  factUid: z.number(),
+});
+
+// A date's day, month or year, from its UID (YYYYMMDD; a month YYYYMM00, a
+// year YYYY0000; #1125): month and day are null for a month or a year.
+export const CalendarDateSchema = z.object({
+  year: z.number(),
+  month: z.number().nullable(),
+  day: z.number().nullable(),
+});
+
 export const IndividualAspectSchema = IndividualEntitySchema.extend({
   category: z.literal("aspect"),
   // Possessors (possessor > 1727 > aspect).
   possessed_by: z.array(NamedRefSchema).optional(),
   qualification_value: AspectValueRefSchema.nullable().optional(),
+  // A time's one-step facts (#1231): what it is the time of (thing > R >
+  // self, R exactly 4872, 4871, 4800 or 4866), the periods it starts or
+  // ends (period > 1384 / 1281 > self), and a date's day, month or year.
+  time_of: z.array(RelatedRefSchema).optional(),
+  start_of: z.array(NamedRefSchema).optional(),
+  end_of: z.array(NamedRefSchema).optional(),
+  calendar_date: CalendarDateSchema.nullable().optional(),
 });
 
 export const QualitativeAspectSchema: z.ZodType<any> =
@@ -434,11 +457,7 @@ export const KindOfOccurrenceSchema: z.ZodType<any> = KindOfEntitySchema.extend(
 
 // Something involved in an occurrence (occurrence > R > thing, R in the 4767
 // cone, place 5083 left out), with the fact's relation (#1226).
-export const OccurrenceInvolvementSchema = z.object({
-  relation: NamedRefSchema,
-  thing: NamedRefSchema,
-  factUid: z.number(),
-});
+export const OccurrenceInvolvementSchema = RelatedRefSchema;
 
 export const IndividualOccurrenceSchema: z.ZodType<any> =
   IndividualEntitySchema.extend({
@@ -652,6 +671,8 @@ export type RoleModel = z.infer<typeof RoleModelSchema>;
 
 export type NamedRef = z.infer<typeof NamedRefSchema>;
 export type EntityName = z.infer<typeof EntityNameSchema>;
+export type RelatedRef = z.infer<typeof RelatedRefSchema>;
+export type CalendarDate = z.infer<typeof CalendarDateSchema>;
 export type AspectValueRef = z.infer<typeof AspectValueRefSchema>;
 export type InformationStatus = z.infer<typeof InformationStatusSchema>;
 export type InformationVersion = z.infer<typeof InformationVersionSchema>;

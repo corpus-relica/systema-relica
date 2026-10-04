@@ -32,6 +32,35 @@ const time = (ms: number, timeZone?: string) =>
 const day = (ms: number, timeZone?: string) =>
   new Date(ms).toLocaleDateString("en-US", { timeZone });
 
+/** A point in time: "Jul 11, 2026, 14:11" (#1231). */
+export const formatPoint = (ms: number, timeZone?: string): string =>
+  dateTime(ms, timeZone);
+
+/** A date's day, month or year, as its UID gives it (#1125). */
+export interface CalendarDate {
+  year: number;
+  month: number | null;
+  day: number | null;
+}
+
+/** "May 14, 1978", "March 2026" or "2026" (#1231): the calendar, no zone. */
+export const formatCalendarDate = ({ year, month, day }: CalendarDate) => {
+  if (month == null) return String(year);
+  const date = new Date(Date.UTC(year, month - 1, day ?? 1));
+  return day == null
+    ? date.toLocaleDateString("en-US", {
+        month: "long",
+        year: "numeric",
+        timeZone: "UTC",
+      })
+    : date.toLocaleDateString("en-US", {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+        timeZone: "UTC",
+      });
+};
+
 /** "7 h 44 min", "2 d 3 h", "12 min", "2 s" under a minute. */
 export const formatDuration = (ms: number): string => {
   if (ms < 60000) return `${Math.floor(ms / 1000)} s`;

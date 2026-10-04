@@ -1,5 +1,10 @@
 import { Test, TestingModule } from "@nestjs/testing";
-import { AspectIndividualReader } from "./aspect-individual.reader";
+import {
+  AspectIndividualReader,
+  calendarDateOf,
+  periodsAt,
+  timeOf,
+} from "./aspect-individual.reader";
 import { EntityBaseService } from "../../../foundation/core/entity/entity-base.service";
 import { IndividualBaseService } from "../../../foundation/core/individual/individual-base.service";
 import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
@@ -44,26 +49,26 @@ describe("AspectIndividualReader", () => {
     getRelatedFacts: jest.Mock;
     getAllRelatedFacts: jest.Mock;
   };
+  let retrieveIndividualEntityModel: jest.Mock;
 
   beforeEach(async () => {
     archivistService = {
       getRelatedFacts: jest.fn().mockResolvedValue([]),
       getAllRelatedFacts: jest.fn().mockResolvedValue([]),
     };
+    retrieveIndividualEntityModel = jest.fn().mockResolvedValue({
+      uid: ASPECT,
+      name: "Oakland - state-temperature",
+      nature: "individual",
+      category: "anything",
+      classifiers: [550038],
+    });
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         AspectIndividualReader,
         {
           provide: EntityBaseService,
-          useValue: {
-            retrieveIndividualEntityModel: jest.fn().mockResolvedValue({
-              uid: ASPECT,
-              name: "Oakland - state-temperature",
-              nature: "individual",
-              category: "anything",
-              classifiers: [550038],
-            }),
-          },
+          useValue: { retrieveIndividualEntityModel },
         },
         { provide: IndividualBaseService, useValue: {} },
         { provide: ArchivistService, useValue: archivistService },
@@ -78,6 +83,39 @@ describe("AspectIndividualReader", () => {
     archivistService.getAllRelatedFacts.mockResolvedValue(facts);
     return reader.retrieveIndividualAspectModel(ASPECT, VC);
   };
+
+  it("gives a date its day and what it is the time of (#1231)", async () => {
+    retrieveIndividualEntityModel.mockResolvedValue({
+      uid: 19780514,
+      name: "05/14/1978",
+      nature: "individual",
+      category: "anything",
+      classifiers: [550571],
+    });
+    archivistService.getAllRelatedFacts.mockResolvedValue([
+      fact(1, [1000000081, "Marc-Philippe"], 4866, [
+        19780514,
+        "Marc’s birthday",
+      ]),
+    ]);
+
+    const model = await reader.retrieveIndividualAspectModel(19780514, VC);
+
+    expect(model.calendar_date).toEqual({ year: 1978, month: 5, day: 14 });
+    expect(model.time_of).toEqual([
+      {
+        relation: { uid: 4866, name: "" },
+        thing: { uid: 1000000081, name: "Marc-Philippe" },
+        factUid: 1,
+      },
+    ]);
+  });
+
+  it("gives an aspect that isn't a time no date", async () => {
+    const model = await read([possession, classification]);
+    expect(model.calendar_date).toBeNull();
+    expect(model.time_of).toEqual([]);
+  });
 
   it("finds the possessor with the aspect on the right-hand side", async () => {
     const model = await read([possession, classification]);
@@ -159,5 +197,65 @@ describe("AspectIndividualReader", () => {
       fact(5, [77, "another aspect"], 5020, [ASPECT, "odd"]),
     ]);
     expect(model.qualification_value).toBeNull();
+  });
+});
+
+// Times on dev (#1231).
+describe("a time's one-step facts", () => {
+  const POINT = 1000006736;
+  const PERIOD = 1000007007;
+
+  it("says what a point is the time of, and which periods it starts and ends", () => {
+    const facts = [
+      fact(2000008129, [1000006709, "TheCollision"], 4800, [
+        POINT,
+        "TheCollision - point in time",
+      ]),
+      fact(3, [1000006950, "a period"], 1384, [POINT, "p"]),
+      fact(4, [1000006951, "another period"], 1281, [POINT, "p"]),
+      // A 1727 possession isn't a time anchor.
+      fact(5, [1, "x"], 1727, [POINT, "p"]),
+    ];
+
+    expect(timeOf(POINT, facts)).toEqual([
+      {
+        relation: { uid: 4800, name: "" },
+        thing: { uid: 1000006709, name: "TheCollision" },
+        factUid: 2000008129,
+      },
+    ]);
+    expect(periodsAt(POINT, facts, 1384)).toEqual([
+      { uid: 1000006950, name: "a period" },
+    ]);
+    expect(periodsAt(POINT, facts, 1281)).toEqual([
+      { uid: 1000006951, name: "another period" },
+    ]);
+  });
+
+  it("tells a deadline (4871) from an actual period (4872)", () => {
+    const facts = [
+      fact(10, [1000006832, "Paint the roof"], 4871, [PERIOD, "period·1"]),
+      fact(11, [1000001686, "burger assembly"], 4872, [PERIOD, "period·1"]),
+    ];
+
+    expect(timeOf(PERIOD, facts).map((t) => t.relation.uid)).toEqual([
+      4871, 4872,
+    ]);
+  });
+
+  it("reads a date, a month and a year from the UID (#1125)", () => {
+    expect(calendarDateOf(19780514)).toEqual({ year: 1978, month: 5, day: 14 });
+    expect(calendarDateOf(20260300)).toEqual({
+      year: 2026,
+      month: 3,
+      day: null,
+    });
+    expect(calendarDateOf(20260000)).toEqual({
+      year: 2026,
+      month: null,
+      day: null,
+    });
+    expect(calendarDateOf(1000006736)).toBeNull();
+    expect(calendarDateOf(20261340)).toBeNull();
   });
 });

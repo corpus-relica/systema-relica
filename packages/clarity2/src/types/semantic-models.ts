@@ -12,6 +12,8 @@ import type {
   StateAspect,
   OccurrenceInvolvement,
   EntityName,
+  RelatedRef,
+  CalendarDate,
 } from "@relica/types";
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -35,19 +37,23 @@ export interface IndividualAspect extends IndividualEntity {
   category: "aspect";
   possessed_by?: NamedRef[]; // possessor > 1727 > aspect
   qualification_value?: AspectValueRef | null; // aspect > 5020 / 5025 > value
+  // A time's one-step facts (#1231).
+  time_of?: RelatedRef[]; // thing > 4872 / 4871 / 4800 / 4866 > self
+  start_of?: NamedRef[]; // period > 1384 > self
+  end_of?: NamedRef[]; // period > 1281 > self
+  calendar_date?: CalendarDate | null; // from a date's UID
 }
 
 // Temporal aspect interfaces
 export interface PointInTimeIndividualAspect extends IndividualAspect {
   type: "point_in_time";
   // The point's time in ms, from its value's name; null when it has no
-  // readable value (#1226).
+  // readable value (#1226). The periods it starts and ends are the aspect
+  // model's start_of / end_of (#1231).
   timestamp_value: number | null;
   unix_time_ms: number | null; // Unix time in milliseconds
   iso_string: string | null; // ISO 8601 formatted
   formatted_display: string | null; // Human-readable format
-  is_start_of_periods: number[]; // Periods where this is start point
-  is_end_of_periods: number[]; // Periods where this is end point
 }
 
 export interface PeriodInTimeIndividualAspect extends IndividualAspect {

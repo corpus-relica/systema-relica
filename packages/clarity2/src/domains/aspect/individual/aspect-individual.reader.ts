@@ -8,13 +8,98 @@ import { PeriodInTimeReader } from "../../../foundation/primitives/instancing/pe
 import {
   POINT_IN_TIME_UID,
   PERIOD_IN_TIME_UID,
-  IS_CLASSIFIED_AS,
+  BEGINS_AT,
+  TERMINATES_AT,
 } from "../../../constants/temporal-entities.constants";
-import type { AspectValueRef, NamedRef } from "@relica/types";
+import type {
+  AspectValueRef,
+  CalendarDate,
+  NamedRef,
+  RelatedRef,
+} from "@relica/types";
 
 const HAS_ASPECT = 1727;
 const IS_QUALIFIED_AS = 5020;
 const IS_QUANTIFIED_AS = 5025;
+
+/**
+ * What anchors a thing to a time, read from the time's side (#1231), each
+ * matched exactly (the 4800 family lore: 4872 and 4871 are under 4800):
+ * thing > 4872 > period (it occurs during it), > 4871 > period (it is due
+ * within it), > 4800 > point (its location in time), > 4866 > date (born).
+ */
+export const TIME_OF_RELATIONS = [4872, 4871, 4800, 4866] as const;
+
+/** The kinds a date-like UID is classified as (#1125, #1231). */
+const CALENDAR_KINDS = new Set([
+  550571, // date
+  553136, // day in time
+  553135, // month in time
+  553134, // year in time
+]);
+
+const byFactUid = (a: any, b: any) => Number(a.fact_uid) - Number(b.fact_uid);
+
+/** What a time is the time of: thing > R > self, R exact (#1231). */
+export function timeOf(uid: number, facts: any[]): RelatedRef[] {
+  const seen = new Set<number>();
+  return facts
+    .filter(
+      (f) =>
+        Number(f.rh_object_uid) === uid &&
+        (TIME_OF_RELATIONS as readonly number[]).includes(
+          Number(f.rel_type_uid),
+        ),
+    )
+    .sort(byFactUid)
+    .filter((f) => {
+      const factUid = Number(f.fact_uid);
+      if (seen.has(factUid)) return false;
+      seen.add(factUid);
+      return true;
+    })
+    .map((f) => ({
+      relation: { uid: Number(f.rel_type_uid), name: f.rel_type_name ?? "" },
+      thing: { uid: Number(f.lh_object_uid), name: f.lh_object_name ?? "" },
+      factUid: Number(f.fact_uid),
+    }));
+}
+
+/**
+ * The periods that begin (1384) or end (1281) at a point: period > R >
+ * point, each once (#1231).
+ */
+export function periodsAt(uid: number, facts: any[], rel: number): NamedRef[] {
+  const named = new Map<number, string>();
+  for (const f of [...facts].sort(byFactUid)) {
+    if (Number(f.rel_type_uid) !== rel || Number(f.rh_object_uid) !== uid) {
+      continue;
+    }
+    const period = Number(f.lh_object_uid);
+    if (!named.has(period)) named.set(period, f.lh_object_name ?? "");
+  }
+  return [...named].map(([period, name]) => ({ uid: period, name }));
+}
+
+/**
+ * A date's day, month or year, from its UID (#1125): YYYYMMDD a day,
+ * YYYYMM00 a month, YYYY0000 a year, for UIDs of 15,000,000 to 30,000,000
+ * (the years 1500–2999, as Archivist reads them). Null otherwise.
+ */
+export function calendarDateOf(uid: number): CalendarDate | null {
+  if (!Number.isInteger(uid) || uid < 15000000 || uid >= 30000000) {
+    return null;
+  }
+  const year = Math.floor(uid / 10000);
+  const month = Math.floor(uid / 100) % 100;
+  const day = uid % 100;
+  if (month > 12 || day > 31 || (month === 0 && day !== 0)) return null;
+  return {
+    year,
+    month: month === 0 ? null : month,
+    day: day === 0 ? null : day,
+  };
+}
 
 /** The aspect's possessors (possessor > 1727 > aspect), each once. */
 export function aspectPossessors(uid: number, facts: any[]): NamedRef[] {
@@ -97,14 +182,12 @@ export class AspectIndividualReader {
           visibleCollections,
         );
 
-      // Check if this is a temporal aspect
-      const classifierUid = await this.getAspectClassifier(
-        uid,
-        visibleCollections,
-      );
+      // A point or a period in time gets its times (its kinds come with
+      // the base model, #1227).
+      const classifiers: number[] = baseModel.classifiers ?? [];
 
       // Handle point-in-time aspects
-      if (classifierUid === POINT_IN_TIME_UID) {
+      if (classifiers.includes(POINT_IN_TIME_UID)) {
         this.logger.debug(`Detected point-in-time aspect: ${uid}`);
         // Get basic aspect properties first
         const basicAspectModel = await this.getBasicAspectModel(
@@ -120,7 +203,7 @@ export class AspectIndividualReader {
       }
 
       // Handle period-in-time aspects
-      if (classifierUid === PERIOD_IN_TIME_UID) {
+      if (classifiers.includes(PERIOD_IN_TIME_UID)) {
         this.logger.debug(`Detected period-in-time aspect: ${uid}`);
         // Get basic aspect properties first
         const basicAspectModel = await this.getBasicAspectModel(
@@ -154,7 +237,10 @@ export class AspectIndividualReader {
    *   the LH-anchored getRelatedFacts never sees; exactly 1727, since its cone
    *   holds the temporal anchors 4800/4872;
    * - value: aspect > 5020 > quality, or aspect > 5025 > number with the
-   *   fact's unit of measure.
+   *   fact's unit of measure;
+   * - for a time (#1231): what it is the time of (`timeOf`), the periods it
+   *   starts and ends (`periodsAt`, a point's), and a date's day, month or
+   *   year from its UID.
    *
    * @param uid - The UID of the aspect
    * @param baseModel - The base entity model
@@ -169,41 +255,19 @@ export class AspectIndividualReader {
       uid,
       visibleCollections,
     );
+    const calendarKind = (baseModel.classifiers ?? []).some((kind: number) =>
+      CALENDAR_KINDS.has(Number(kind)),
+    );
     return {
       ...baseModel,
       category: "aspect",
       possessed_by: aspectPossessors(uid, facts),
       qualification_value: aspectValue(uid, facts),
+      time_of: timeOf(uid, facts),
+      start_of: periodsAt(uid, facts, BEGINS_AT),
+      end_of: periodsAt(uid, facts, TERMINATES_AT),
+      calendar_date: calendarKind ? calendarDateOf(uid) : null,
     };
-  }
-
-  /**
-   * Get the classifier UID for an aspect
-   *
-   * @param uid - The UID of the aspect
-   * @returns The classifier UID or null
-   */
-  private async getAspectClassifier(
-    uid: number,
-    visibleCollections: number[],
-  ): Promise<number | null> {
-    try {
-      // Get the kind/classifier of this individual
-      const classificationResult = await this.archivistService.getRelatedFacts(
-        uid,
-        IS_CLASSIFIED_AS,
-        visibleCollections,
-      );
-
-      if (classificationResult.length > 0) {
-        return classificationResult[0].rh_object_uid;
-      }
-
-      return null;
-    } catch (error) {
-      this.logger.error(`Failed to get classifier for aspect ${uid}`, error);
-      return null;
-    }
   }
 
   /**

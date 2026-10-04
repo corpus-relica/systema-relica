@@ -38,13 +38,6 @@ export class PointInTimeReader {
         visibleCollections,
       );
 
-      // Find periods where this point is the start
-      // Note: We need to find facts where this point is the RH object
-      // This requires a different approach - we'll get all facts and filter
-      // TODO: Consider adding inverse relationship query to ArchivistService
-      const isStartOfPeriods: number[] = [];
-      const isEndOfPeriods: number[] = [];
-
       // Format timestamps; a point with no readable value has no time.
       const unixTimeMs = timestampValue;
       const date = unixTimeMs === null ? null : new Date(unixTimeMs);
@@ -60,8 +53,6 @@ export class PointInTimeReader {
         unix_time_ms: unixTimeMs,
         iso_string: isoString,
         formatted_display: formattedDisplay,
-        is_start_of_periods: isStartOfPeriods,
-        is_end_of_periods: isEndOfPeriods,
       };
     } catch (error) {
       this.logger.error(

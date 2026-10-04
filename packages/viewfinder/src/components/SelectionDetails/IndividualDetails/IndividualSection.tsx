@@ -1,6 +1,7 @@
 import React from "react";
 import IndividualPhysicalObjectDetails from "./PhysicalObject";
 import IndividualAspectDetails from "./Aspect";
+import TemporalAspectDetails, { isTemporal } from "./Temporal";
 import IndividualInformationDetails from "./Information";
 import IndividualRelationDetails from "./Relation";
 import IndividualOccurrenceDetails from "./Occurrence";
@@ -18,7 +19,12 @@ const IndividualSection: React.FC<{ data: any }> = ({ data }) => {
     case "physical object":
       return <IndividualPhysicalObjectDetails {...data} />;
     case "aspect":
-      return <IndividualAspectDetails {...data} />;
+      // Points, periods and dates have their own section (#1231).
+      return isTemporal(data) ? (
+        <TemporalAspectDetails {...data} />
+      ) : (
+        <IndividualAspectDetails {...data} />
+      );
     case "information":
       return <IndividualInformationDetails {...data} />;
     case "relation":
