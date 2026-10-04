@@ -1,10 +1,5 @@
 import { Controller, Get, Post, UseGuards } from "@nestjs/common";
-import {
-  ApiTags,
-  ApiOperation,
-  ApiResponse,
-  ApiHeader,
-} from "@nestjs/swagger";
+import { ApiTags, ApiOperation, ApiResponse, ApiHeader } from "@nestjs/swagger";
 import { Public } from "../shared/decorators/public.decorator";
 import { DebugSecretGuard } from "../shared/guards/debug-secret.guard";
 import { SystemService } from "./system.service";

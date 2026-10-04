@@ -35,7 +35,10 @@ export class ModelService {
   async getIndividualModel(uid: number, visibleCollections: number[]) {
     try {
       this.logger.debug(`Retrieving individual model for UID: ${uid}`);
-      return await this.clarityClient.getIndividualModel(uid, visibleCollections);
+      return await this.clarityClient.getIndividualModel(
+        uid,
+        visibleCollections,
+      );
     } catch (error) {
       this.logger.error(
         `Failed to get individual model for uid ${uid}:`,
@@ -49,7 +52,10 @@ export class ModelService {
     try {
       this.logger.debug(`Retrieving classified models for kind UID: ${uid}`);
 
-      const result = await this.clarityClient.getClassifiedModels(uid, visibleCollections);
+      const result = await this.clarityClient.getClassifiedModels(
+        uid,
+        visibleCollections,
+      );
 
       this.logger.debug(
         `Retrieved ${result?.models?.length || 0} classified models for kind ${uid}`,
@@ -71,7 +77,10 @@ export class ModelService {
         `Retrieving location-in-time model for individual UID: ${uid}`,
       );
 
-      const result = await this.clarityClient.getLocationInTimeModel(uid, visibleCollections);
+      const result = await this.clarityClient.getLocationInTimeModel(
+        uid,
+        visibleCollections,
+      );
 
       this.logger.debug(
         `Retrieved location-in-time model for individual ${uid}`,
@@ -112,15 +121,18 @@ export class ModelService {
       this.logger.debug(`Fetching pull result for UID ${rootUid}`);
 
       // Get the pull result from Clarity
-      const result = await this.clarityClient.fetchPull(rootUid, spec, visibleCollections);
+      const result = await this.clarityClient.fetchPull(
+        rootUid,
+        spec,
+        visibleCollections,
+      );
 
       // Add _taxonomy to the result by default (using specialization hierarchy)
       try {
-        const hierarchy =
-          await this.archivistClient.getSpecializationHierarchy(
-            rootUid,
-            visibleCollections,
-          );
+        const hierarchy = await this.archivistClient.getSpecializationHierarchy(
+          rootUid,
+          visibleCollections,
+        );
 
         // Extract UIDs from concepts array (already ordered specific → general)
         const taxonomy = hierarchy?.concepts?.map((c) => c.uid) || [];

@@ -4,14 +4,16 @@ import {
   Injectable,
   NestInterceptor,
   UnauthorizedException,
-} from '@nestjs/common';
-import { Observable } from 'rxjs';
-import { AuthenticatedRequest } from '../middleware/auth.middleware';
-import { CollectionScopeService } from '../services/collection-scope.service';
+} from "@nestjs/common";
+import { Observable } from "rxjs";
+import { AuthenticatedRequest } from "../middleware/auth.middleware";
+import { CollectionScopeService } from "../services/collection-scope.service";
 
 @Injectable()
 export class CollectionScopeInterceptor implements NestInterceptor {
-  constructor(private readonly collectionScopeService: CollectionScopeService) {}
+  constructor(
+    private readonly collectionScopeService: CollectionScopeService,
+  ) {}
 
   async intercept(
     context: ExecutionContext,
@@ -21,7 +23,7 @@ export class CollectionScopeInterceptor implements NestInterceptor {
     const jwt = request.user?.jwt;
 
     if (!jwt) {
-      throw new UnauthorizedException('Authenticated JWT is required');
+      throw new UnauthorizedException("Authenticated JWT is required");
     }
 
     const { visibleCollections, defaultCollectionId } =

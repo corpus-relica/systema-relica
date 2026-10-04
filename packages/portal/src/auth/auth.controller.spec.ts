@@ -32,8 +32,12 @@ describe("AuthController", () => {
             authenticate: jest.fn().mockResolvedValue(enrichedResponse),
             refreshToken: jest.fn().mockResolvedValue(enrichedResponse),
             switchEnvironment: jest.fn().mockResolvedValue(enrichedResponse),
-            getGuestToken: jest.fn().mockResolvedValue({ access_token: "guest" }),
-            validateToken: jest.fn().mockResolvedValue({ valid: true, user: { userId: 42 } }),
+            getGuestToken: jest
+              .fn()
+              .mockResolvedValue({ access_token: "guest" }),
+            validateToken: jest
+              .fn()
+              .mockResolvedValue({ valid: true, user: { userId: 42 } }),
             logout: jest.fn().mockResolvedValue({ message: "Logged out" }),
           },
         },

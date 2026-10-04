@@ -55,11 +55,17 @@ export class DefineMethodDto {
   @IsString()
   name: string;
 
-  @ApiProperty({ description: "UID of the kind to wire this method to", example: 730044 })
+  @ApiProperty({
+    description: "UID of the kind to wire this method to",
+    example: 730044,
+  })
   @IsNumber()
   kindUid: number;
 
-  @ApiProperty({ description: "Parameter definitions", example: [{ name: "temperature", type: "uid", required: true }] })
+  @ApiProperty({
+    description: "Parameter definitions",
+    example: [{ name: "temperature", type: "uid", required: true }],
+  })
   @IsArray()
   params: any[];
 
@@ -77,7 +83,10 @@ export class DefineMethodDto {
   @IsString()
   description?: string;
 
-  @ApiPropertyOptional({ description: "If true, wire as static method (1727) instead of instance (2069)" })
+  @ApiPropertyOptional({
+    description:
+      "If true, wire as static method (1727) instead of instance (2069)",
+  })
   @IsOptional()
   @IsBoolean()
   isStatic?: boolean;

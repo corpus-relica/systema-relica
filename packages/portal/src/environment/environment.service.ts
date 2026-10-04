@@ -20,7 +20,10 @@ export class EnvironmentService {
     try {
       return await this.apertureClient.createEnvironment(userId, name);
     } catch (error) {
-      this.logger.error(`Failed to create environment for user ${userId}:`, error);
+      this.logger.error(
+        `Failed to create environment for user ${userId}:`,
+        error,
+      );
       throw error;
     }
   }

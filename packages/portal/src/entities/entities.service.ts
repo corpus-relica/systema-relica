@@ -32,7 +32,10 @@ export class EntitiesService {
 
   async getEntityCategory(uid: number, visibleCollections?: number[]) {
     try {
-      return await this.archivistClient.getEntityCategory(uid, visibleCollections);
+      return await this.archivistClient.getEntityCategory(
+        uid,
+        visibleCollections,
+      );
     } catch (error) {
       this.logger.error(`Failed to get entity category for uid ${uid}:`, error);
       throw error;
@@ -63,10 +66,7 @@ export class EntitiesService {
     }
   }
 
-  async getSpecializationHierarchy(
-    uid: number,
-    visibleCollections?: number[],
-  ) {
+  async getSpecializationHierarchy(uid: number, visibleCollections?: number[]) {
     try {
       this.logger.debug(`Retrieving specialization hierarchy for UID: ${uid}`);
       return await this.archivistClient.getSpecializationHierarchy(
