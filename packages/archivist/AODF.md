@@ -12,6 +12,7 @@
   - FactActions.SUBMIT_FACT -> src/websocket/handlers/fact.handlers.ts:handleSubmitFact
   - FactActions.SUBMIT_BATCH -> src/websocket/handlers/fact.handlers.ts:handleSubmitBatch
   - FactActions.VALIDATE_BATCH (`fact:validateBatch`) -> src/websocket/handlers/fact.handlers.ts:handleFactValidateBatch — a dry run of SUBMIT_BATCH (#1105): the same name fill-in and validation (shared `checkBatch`), on copies; nothing written, no UID reserved, no caller scope; a rejection is data, `{valid, message, validationErrors}`, in submit's own words
+  - FactActions.GET_POSSIBLE_ROLE_PLAYERS (`fact:getPossibleRolePlayers`) -> src/websocket/handlers/fact.handlers.ts:handleGetPossibleRolePlayers — the kinds that can play a role, from grants in the caller's collections (#1246; the payload must carry `visibleCollections`). The one walk is `GellishBaseService.getPossibleRolePlayers` (scoped) / `_getPossibleRolePlayersInternal` (validation only): the role's cached lineage, nearest first, the first level with any `player > 4714 > level`, one query; raw 4714 rows (player LH, granting level RH)
   - SearchActions.GENERAL_SEARCH -> src/websocket/handlers/search.handlers.ts:handleGeneralSearch
   - SearchActions.HYBRID (`search:hybrid`) -> src/websocket/handlers/search.handlers.ts:handleHybridSearch — ranked trigram search over every name, one hit per thing (#959; see Name search)
   - QueryActions.EXECUTE_QUERY -> src/websocket/handlers/query.handlers.ts:handleExecuteQuery

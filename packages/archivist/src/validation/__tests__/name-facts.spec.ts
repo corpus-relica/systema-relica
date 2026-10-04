@@ -77,7 +77,7 @@ function makeService() {
       rh_object_uid: ROLES[uid][1],
       rh_object_name: `role ${ROLES[uid][1]}`,
     })),
-    getPossibleRolePlayers: jest.fn(async (role: number) =>
+    _getPossibleRolePlayersInternal: jest.fn(async (role: number) =>
       (PLAYERS[role] ?? []).map((uid) => ({
         lh_object_uid: uid,
         lh_object_name: `player ${uid}`,

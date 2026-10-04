@@ -892,34 +892,53 @@ export class GellishBaseService {
     return { role1Fact, role2Fact };
   };
 
-  getPossibleRolePlayers = async (roleUID: number) => {
-    const specH = await this._getSpecializationHierarchyInternal(roleUID);
-    const facts = specH.facts;
+  /**
+   * The kinds that can play a role, nearest grant first (#1246): walk the
+   * role's cached lineage (the role itself, then its supertypes, nearest
+   * first) and stop at the first level with any `player > 4714 > level`;
+   * a nearer grant hides the levels above it. Returns that level's raw 4714
+   * rows by fact UID: the player on the LH, the granting level on the RH.
+   * Scoped: only grants in the caller's collections (and global ones); the
+   * chain itself is the full lineage either way, so validation and the
+   * details panel walk the same levels. An empty scope reads nothing.
+   */
+  getPossibleRolePlayers = async (
+    roleUID: number,
+    visibleCollections: number[],
+  ) => {
+    if (!visibleCollections || visibleCollections.length === 0) return [];
+    return this._getPossibleRolePlayersImpl(roleUID, visibleCollections);
+  };
 
-    let i = 0;
-    let result = [];
-    while (i <= facts.length - 1 && result.length === 0) {
-      const fact = facts[i];
+  /** Unscoped: internal callers only (validation's `canPlayRoleP`). */
+  _getPossibleRolePlayersInternal = async (roleUID: number) => {
+    return this._getPossibleRolePlayersImpl(roleUID, null);
+  };
 
-      // Query for possible role players (rel_type_uid 4714 = can play role)
-      const query = `
-        SELECT * FROM facts
-        WHERE rh_object_uid = $1
-        AND rel_type_uid = 4714
-      `;
-
-      const res = await this.graphService.execQuery(query, [
-        fact.lh_object_uid,
-      ]);
-      result = [...result, ...res];
-      i++;
+  private _getPossibleRolePlayersImpl = async (
+    roleUID: number,
+    visibleCollections: number[] | null,
+  ) => {
+    const lineage = await this.cacheService.lineageOf(roleUID);
+    const levels = lineage.length > 0 ? lineage : [Number(roleUID)];
+    const grants = await this.graphService.execQuery(
+      `
+      SELECT * FROM facts
+      WHERE rel_type_uid = 4714
+      AND rh_object_uid = ANY($1::bigint[])
+      AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
+    `,
+      [levels, visibleCollections],
+    );
+    for (const level of levels) {
+      const atLevel = grants.filter(
+        (fact) => Number(fact.rh_object_uid) === Number(level),
+      );
+      if (atLevel.length > 0) {
+        return atLevel.sort((a, b) => Number(a.fact_uid) - Number(b.fact_uid));
+      }
     }
-
-    if (result.length === 0) {
-      return [];
-    }
-
-    return result;
+    return [];
   };
 
   getRequiringRelations = async (roleUID: number) => {

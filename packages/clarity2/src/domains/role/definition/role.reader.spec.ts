@@ -1,7 +1,7 @@
 import {
   RoleReader,
   byDefinitionRoleOf,
-  possiblePlayers,
+  playersFrom,
   requiredBy,
 } from "./role.reader";
 import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
@@ -52,15 +52,9 @@ const relatorFacts = [
   ),
 ];
 
-describe("possiblePlayers (#1232)", () => {
-  it("takes the nearest level of the role's chain that grants any", () => {
-    expect(
-      possiblePlayers(
-        PARTICIPANT,
-        [PARTICIPANT, INVOLVED, 4729],
-        [participantFacts, involvedFacts, relatorFacts],
-      ),
-    ).toEqual([
+describe("playersFrom (#1232, #1246)", () => {
+  it("names each player and the level that grants it", () => {
+    expect(playersFrom(PARTICIPANT, involvedFacts)).toEqual([
       {
         uid: 730067,
         name: "individual object",
@@ -72,18 +66,19 @@ describe("possiblePlayers (#1232)", () => {
   });
 
   it("calls the role's own grants its own", () => {
-    const [grant] = possiblePlayers(INVOLVED, [INVOLVED], [involvedFacts]);
+    const [grant] = playersFrom(INVOLVED, involvedFacts);
     expect(grant.own).toBe(true);
   });
 
-  it("falls back to the root's grant on relator when nothing nearer grants", () => {
+  it("lists a player once, by name", () => {
+    const twice = [...relatorFacts, { ...relatorFacts[0], fact_uid: 2 }];
     expect(
-      possiblePlayers(PARTICIPANT, [PARTICIPANT, 4729], [[], relatorFacts]),
-    ).toMatchObject([{ uid: 730000, grantedBy: { uid: 4729 } }]);
+      playersFrom(4729, [...involvedFacts, ...twice]).map((p) => p.name),
+    ).toEqual(["anything", "individual object"]);
   });
 
-  it("gives none when no level grants any", () => {
-    expect(possiblePlayers(1, [1, 2], [[], []])).toEqual([]);
+  it("gives none when nothing grants it", () => {
+    expect(playersFrom(1, [])).toEqual([]);
   });
 });
 
@@ -121,17 +116,11 @@ describe("requiredBy and byDefinitionRoleOf (#1232)", () => {
 });
 
 describe("RoleReader.retrieveKindOfRoleModel (#1232)", () => {
-  it("reads each level of the role's chain and builds the model", async () => {
+  it("takes its players from Archivist's walk, with the caller's scope", async () => {
     const archivist = {
-      getAncestors: jest.fn().mockResolvedValue([INVOLVED, 4729, 160170]),
+      getPossibleRolePlayers: jest.fn().mockResolvedValue(involvedFacts),
       getAllRelatedFacts: jest.fn(async (uid: number) =>
-        uid === PARTICIPANT
-          ? participantFacts
-          : uid === INVOLVED
-            ? involvedFacts
-            : uid === 4729
-              ? relatorFacts
-              : [],
+        uid === PARTICIPANT ? participantFacts : [],
       ),
     };
     const reader = new RoleReader(
@@ -150,6 +139,10 @@ describe("RoleReader.retrieveKindOfRoleModel (#1232)", () => {
 
     const model = await reader.retrieveKindOfRoleModel(PARTICIPANT, [1]);
 
+    expect(archivist.getPossibleRolePlayers).toHaveBeenCalledWith(PARTICIPANT, [
+      1,
+    ]);
+    expect(archivist.getAllRelatedFacts).toHaveBeenCalledTimes(1);
     expect(model.category).toBe("role");
     expect(model.possible_players).toMatchObject([
       { uid: 730067, grantedBy: { uid: INVOLVED } },

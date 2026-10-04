@@ -236,9 +236,12 @@ export class FactService {
     }
   };
 
-  getFactsAboutRole = async (uid) => {
+  getFactsAboutRole = async (uid: number, visibleCollections: number[]) => {
     const possRolePlayers =
-      await this.gellishBaseService.getPossibleRolePlayers(uid);
+      await this.gellishBaseService.getPossibleRolePlayers(
+        uid,
+        visibleCollections,
+      );
     const requiringRels =
       await this.gellishBaseService.getRequiringRelations(uid);
 
@@ -319,7 +322,7 @@ export class FactService {
         return Object.assign(
           {},
           commonComponents,
-          await this.getFactsAboutRole(uid),
+          await this.getFactsAboutRole(uid, visibleCollections),
         );
       case "aspect":
         return Object.assign(

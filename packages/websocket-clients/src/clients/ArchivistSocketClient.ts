@@ -660,6 +660,21 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     });
   }
 
+  /**
+   * The kinds that can play a role, nearest grant first, from grants in the
+   * caller's collections (#1246): raw 4714 rows, the player on the LH and
+   * the granting level on the RH.
+   */
+  async getPossibleRolePlayers(
+    roleUid: number,
+    visibleCollections: number[],
+  ): Promise<any> {
+    return this.sendRequestMessage(FactActions.GET_POSSIBLE_ROLE_PLAYERS, {
+      uid: roleUid,
+      visibleCollections,
+    });
+  }
+
   async getRolePlayers(
     relTypeUid: number,
     visibleCollections: number[],

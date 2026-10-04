@@ -642,6 +642,22 @@ export class ArchivistService {
    * cone holds "is depicted in" and "is specified by", whose UIDs aren't
    * fixed). Errors give just the relation itself.
    */
+  /**
+   * The kinds that can play a role, nearest grant first (#1246): Archivist's
+   * one walk, from grants in the caller's collections. Raw 4714 rows, the
+   * player on the LH and the granting level on the RH. Errors propagate.
+   */
+  async getPossibleRolePlayers(
+    roleUid: number,
+    visibleCollections: number[],
+  ): Promise<any[]> {
+    const response = await this.archivistClient.getPossibleRolePlayers(
+      roleUid,
+      visibleCollections,
+    );
+    return asArray(response?.data ?? response);
+  }
+
   async getConeUids(
     uid: number,
     visibleCollections: number[],

@@ -174,7 +174,7 @@ interface DomainStructure {
 
 #### Role Domain
 - **Purpose**: Kinds of role: what plays them, what requires them
-- **Reader** (#1232): `RoleReader` adds `possible_players` (the role's 1146 chain, nearest first, stops at the first level with any `player > 4714 > level` grant, as Archivist's playability check walks it; each `{uid, name, grantedBy, own, factUid}`), `required_by` (`relation > 4731 / 4733 > role`) and `by_definition_role_of` (5343, read by its phrase: the library's "is by definition a role of a" facts are role first). Each level's facts are one `getAllRelatedFacts`
+- **Reader** (#1232): `RoleReader` adds `possible_players`, `required_by` (`relation > 4731 / 4733 > role`) and `by_definition_role_of` (5343, read by its phrase: the library's "is by definition a role of a" facts are role first). The players come from Archivist's one walk (#1246, `fact:getPossibleRolePlayers`, `ArchivistService.getPossibleRolePlayers`, with the caller's collections): the role's cached lineage, nearest first, the first level with any `player > 4714 > level` grant, the same walk validation uses; `playersFrom` names each `{uid, name, grantedBy, own, factUid}`. Don't walk the chain in Clarity2 again
 - **Writer**: `RoleWriter` writes Define Kind of Role's `kind-of-role` payload only (#1112): 1146 per supertype, the player (5343), the possessor for a role of an aspect (5738), requiring relations (4731/4733), alternative names. An untagged role model is refused
 
 #### Relation Domain

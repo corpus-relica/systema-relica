@@ -2,7 +2,6 @@ import { Injectable, Logger } from "@nestjs/common";
 import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
 import { EntityBaseService } from "../../../foundation/core/entity/entity-base.service";
 import { KindOfRole } from "../shared/role.types";
-import { nearestFirstOf } from "../../kind-grants";
 import { otherRelations, rowsOf } from "../../one-step";
 import type { KindGrant, NamedRef, RelatedRef } from "@relica/types";
 
@@ -16,41 +15,31 @@ const BY_DEFINITION_ROLE = 5343;
 const ROLE_FIRST_PHRASE = "is by definition a role of a";
 
 /**
- * The kinds that can play the role (#1232), as Archivist's playability check
- * finds them: the role's own 1146 chain, nearest first, stops at the first
- * level with any grant (`player > 4714 > level`), so a nearer grant hides
- * the levels above it (the lore's "nearest grant first"). `levels` and
- * `factsPerLevel` are parallel; each level's facts are its own.
+ * The kinds that can play the role (#1232), from Archivist's one walk
+ * (#1246, `getPossibleRolePlayers`): its rows are the 4714 grants of the
+ * nearest level of the role's chain that has any, the player on the LH and
+ * the granting level on the RH. Listed once per player, by name.
  */
-export function possiblePlayers(
-  uid: number,
-  levels: number[],
-  factsPerLevel: any[][],
-): KindGrant[] {
-  for (let i = 0; i < levels.length; i++) {
-    const level = levels[i];
-    const grants = rowsOf(factsPerLevel[i] ?? [], CAN_PLAY).filter(
-      (f) => Number(f.rh_object_uid) === level,
-    );
-    if (grants.length === 0) continue;
-    const seen = new Set<number>();
-    return grants
-      .filter((f) => {
-        const player = Number(f.lh_object_uid);
-        if (seen.has(player)) return false;
-        seen.add(player);
-        return true;
-      })
-      .map((f) => ({
-        uid: Number(f.lh_object_uid),
-        name: f.lh_object_name ?? "",
-        grantedBy: { uid: level, name: f.rh_object_name ?? "" },
-        own: level === uid,
-        factUid: Number(f.fact_uid),
-      }))
-      .sort((a, b) => a.name.localeCompare(b.name));
-  }
-  return [];
+export function playersFrom(uid: number, grants: any[]): KindGrant[] {
+  const seen = new Set<number>();
+  return grants
+    .filter((f) => {
+      const player = Number(f.lh_object_uid);
+      if (seen.has(player)) return false;
+      seen.add(player);
+      return true;
+    })
+    .map((f) => ({
+      uid: Number(f.lh_object_uid),
+      name: f.lh_object_name ?? "",
+      grantedBy: {
+        uid: Number(f.rh_object_uid),
+        name: f.rh_object_name ?? "",
+      },
+      own: Number(f.rh_object_uid) === uid,
+      factUid: Number(f.fact_uid),
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name));
 }
 
 /** The relations that require the role (relation > 4731 / 4733 > role). */
@@ -114,30 +103,19 @@ export class RoleReader {
     try {
       this.logger.debug(`Retrieving kind of role model for UID: ${uid}`);
 
-      const [baseModel, levels, facts] = await Promise.all([
+      const [baseModel, grants, facts] = await Promise.all([
         this.entityModelService.retrieveKindOfEntityModel(
           uid,
           visibleCollections,
         ),
-        nearestFirstOf(this.archivistService, uid, visibleCollections),
+        this.archivistService.getPossibleRolePlayers(uid, visibleCollections),
         this.archivistService.getAllRelatedFacts(uid, visibleCollections),
       ]);
-      // Each level's own facts (a few dozen even for the roots).
-      const factsPerLevel = await Promise.all(
-        levels.map((level) =>
-          level === uid
-            ? facts
-            : this.archivistService.getAllRelatedFacts(
-                level,
-                visibleCollections,
-              ),
-        ),
-      );
 
       return {
         ...baseModel,
         category: "role",
-        possible_players: possiblePlayers(uid, levels, factsPerLevel),
+        possible_players: playersFrom(uid, grants),
         required_by: requiredBy(uid, facts),
         by_definition_role_of: byDefinitionRoleOf(uid, facts),
         other_relations: otherRelations(uid, facts, [

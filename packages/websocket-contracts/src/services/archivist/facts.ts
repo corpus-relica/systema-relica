@@ -773,6 +773,20 @@ export type FactGetRequiredRolesResponse = z.infer<
   typeof FactGetRequiredRolesResponseSchema
 >;
 
+// Possible role players (#1246): the kinds that can play a role, nearest
+// grant first (the role's lineage, first level with any `player > 4714 >
+// level`), from grants in the caller's collections only. The caller's scope
+// is required; an empty one answers nothing. Each row is the raw 4714 fact:
+// the player on the LH, the granting level on the RH.
+export const FactGetPossibleRolePlayersMessageSchema = z.object({
+  uid: z.number(),
+  visibleCollections: z.array(z.number()),
+});
+
+export type FactGetPossibleRolePlayersMessage = z.infer<
+  typeof FactGetPossibleRolePlayersMessageSchema
+>;
+
 // Fact instances of a relation kind (#948): rows where rel_type_uid matches
 // the given kind (or its subtype cone), collection-scoped and paginated.
 export const FactGetFactInstancesMessageSchema = z.object({
@@ -838,6 +852,7 @@ export const FactActions = {
   GET_FACTS_ABOUT_INDIVIDUAL: "fact:getFactsAboutIndividual",
   GET_FACTS_ABOUT_RELATION: "fact:getFactsAboutRelation",
   GET_REQUIRED_ROLES: "fact:getRequiredRoles",
+  GET_POSSIBLE_ROLE_PLAYERS: "fact:getPossibleRolePlayers",
   GET_FACT_INSTANCES: "fact:getFactInstances",
   GET_FACTS_RELATING_ENTITIES: "fact:getFactsRelatingEntities",
   DELETE_BATCH: "fact:deleteBatch",

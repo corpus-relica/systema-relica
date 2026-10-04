@@ -52,7 +52,7 @@ export class ValidationService {
 
     // get possibleRolePlayers for role_uid
     const possibleRolePlayers =
-      await this.gellishBaseService.getPossibleRolePlayers(role_uid);
+      await this.gellishBaseService._getPossibleRolePlayersInternal(role_uid);
     console.log(
       "possibleRolePlayers:",
       possibleRolePlayers,

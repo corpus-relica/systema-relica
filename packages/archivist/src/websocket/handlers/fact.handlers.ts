@@ -12,6 +12,7 @@ import {
   FactBatchDeleteMessage,
   FactDeleteMessage,
   FactValidateBatchResult,
+  FactGetPossibleRolePlayersMessageSchema,
 } from "@relica/websocket-contracts";
 import { Fact } from "@relica/types";
 import {
@@ -533,6 +534,17 @@ export class FactHandlers {
   // on relation kinds, not user-collection data.
   async handleGetRequiredRoles(data: FactUidQueryMessage, client: Socket) {
     return await this.gellishBaseService.getRequiredRoles(data.uid);
+  }
+
+  // #1246: a role's possible players, from grants in the caller's
+  // collections; a payload without `visibleCollections` is refused.
+  async handleGetPossibleRolePlayers(data: unknown, client: Socket) {
+    const { uid, visibleCollections } =
+      FactGetPossibleRolePlayersMessageSchema.parse(data);
+    return await this.gellishBaseService.getPossibleRolePlayers(
+      uid,
+      visibleCollections,
+    );
   }
 
   // #948: fact instances of a relation kind (exact or subtype cone),
