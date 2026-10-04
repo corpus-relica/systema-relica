@@ -34,7 +34,7 @@ describe("Aperture environment contracts", () => {
         environmentId,
         entityUid: 1000000081,
         visibleCollections: [],
-      }).origin
+      }).origin,
     ).toBeUndefined();
   });
 });

@@ -1,13 +1,13 @@
 /**
  * @fileoverview Archivist Service WebSocket Contracts
- * 
+ *
  * Main export file for all Archivist service WebSocket contracts.
  * The Archivist service handles knowledge graph operations, search,
  * facts, concepts, and data management.
  */
 
 // Export everything from the archivist directory
-export * from './archivist/index';
+export * from "./archivist/index";
 
 // Convenient re-exports for the most commonly used items
 export {
@@ -82,5 +82,4 @@ export {
   type LineageGetRequest,
   type LineageGetResponse,
   type LineageQueryMessage,
-
-} from './archivist/index';
+} from "./archivist/index";

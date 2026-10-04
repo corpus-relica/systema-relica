@@ -12,9 +12,9 @@ describe("entity metadata contract", () => {
     "rejects invalid UID %s",
     (uid) => {
       expect(
-        EntitiesMetadataInputSchema.safeParse({ uids: [uid] }).success
+        EntitiesMetadataInputSchema.safeParse({ uids: [uid] }).success,
       ).toBe(false);
-    }
+    },
   );
   it("accepts empty, duplicate and maximum-sized batches; rejects oversized/missing input", () => {
     for (const uids of [
@@ -26,29 +26,29 @@ describe("entity metadata contract", () => {
     }
     expect(
       EntitiesMetadataInputSchema.safeParse({ uids: Array(501).fill(1) })
-        .success
+        .success,
     ).toBe(false);
     expect(EntitiesMetadataInputSchema.safeParse({}).success).toBe(false);
   });
   it("requires internal scope, allows empty scope, and strips client-supplied REST scope", () => {
     expect(EntitiesMetadataMessageSchema.safeParse({ uids: [1] }).success).toBe(
-      false
+      false,
     );
     expect(
       EntitiesMetadataMessageSchema.safeParse({
         uids: [1],
         visibleCollections: null,
-      }).success
+      }).success,
     ).toBe(false);
     expect(
       EntitiesMetadataMessageSchema.parse({ uids: [1], visibleCollections: [] })
-        .visibleCollections
+        .visibleCollections,
     ).toEqual([]);
     expect(
       EntitiesMetadataInputSchema.parse({
         uids: [1],
         visibleCollections: [999],
-      })
+      }),
     ).toEqual({ uids: [1] });
   });
   it("accepts every nature/category and rejects legacy spelling or unresolved nature", () => {
@@ -57,18 +57,18 @@ describe("entity metadata contract", () => {
         expect(
           EntitiesMetadataResultSchema.parse({
             entities: [{ uid: 1, nature, category }],
-          }).entities
+          }).entities,
         ).toHaveLength(1);
       }
     expect(
       EntitiesMetadataResultSchema.safeParse({
         entities: [{ uid: 1, nature: "kind", category: "physical object" }],
-      }).success
+      }).success,
     ).toBe(false);
     expect(
       EntitiesMetadataResultSchema.safeParse({
         entities: [{ uid: 1, nature: "unresolved", category: "anything" }],
-      }).success
+      }).success,
     ).toBe(false);
   });
 });

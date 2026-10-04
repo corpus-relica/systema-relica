@@ -1,5 +1,5 @@
-import { z } from 'zod';
-import { BaseRequestSchema, BaseResponseSchema } from '../../base';
+import { z } from "zod";
+import { BaseRequestSchema, BaseResponseSchema } from "../../base";
 
 // =====================================================
 // DEFINITION MESSAGE TYPES (from archivist websocket.types.ts)
@@ -20,8 +20,8 @@ export type DefinitionMessage = z.infer<typeof DefinitionMessageSchema>;
 // =====================================================
 
 export const DefinitionGetRequestSchema = BaseRequestSchema.extend({
-  service: z.literal('archivist'),
-  action: z.literal('definition:get'),
+  service: z.literal("archivist"),
+  action: z.literal("definition:get"),
   payload: DefinitionMessageSchema,
 });
 
@@ -38,41 +38,49 @@ export type DefinitionGetResponse = z.infer<typeof DefinitionGetResponseSchema>;
 // =====================================================
 
 export const DefinitionUpdateRequestSchema = BaseRequestSchema.extend({
-  service: z.literal('archivist'),
-  action: z.literal('definition:update'),
+  service: z.literal("archivist"),
+  action: z.literal("definition:update"),
   payload: DefinitionMessageSchema,
 });
 
-export type DefinitionUpdateRequest = z.infer<typeof DefinitionUpdateRequestSchema>;
+export type DefinitionUpdateRequest = z.infer<
+  typeof DefinitionUpdateRequestSchema
+>;
 
 export const DefinitionUpdateResponseSchema = BaseResponseSchema.extend({
-  data: z.object({
-    success: z.boolean(),
-    message: z.string(),
-  }).optional(),
+  data: z
+    .object({
+      success: z.boolean(),
+      message: z.string(),
+    })
+    .optional(),
 });
 
-export type DefinitionUpdateResponse = z.infer<typeof DefinitionUpdateResponseSchema>;
+export type DefinitionUpdateResponse = z.infer<
+  typeof DefinitionUpdateResponseSchema
+>;
 
 // =====================================================
 // DEFINITION SERVICE ACTIONS
 // =====================================================
 
 export const DefinitionActions = {
-  GET: 'definition:get',
-  UPDATE: 'definition:update',
+  GET: "definition:get",
+  UPDATE: "definition:update",
 } as const;
 
-export type DefinitionActionType = typeof DefinitionActions[keyof typeof DefinitionActions];
+export type DefinitionActionType =
+  (typeof DefinitionActions)[keyof typeof DefinitionActions];
 
 // =====================================================
 // DEFINITION EVENTS
 // =====================================================
 
 export const DefinitionEvents = {
-  RETRIEVED: 'definition:retrieved',
-  UPDATED: 'definition:updated',
-  ERROR: 'definition:error',
+  RETRIEVED: "definition:retrieved",
+  UPDATED: "definition:updated",
+  ERROR: "definition:error",
 } as const;
 
-export type DefinitionEventType = typeof DefinitionEvents[keyof typeof DefinitionEvents];
+export type DefinitionEventType =
+  (typeof DefinitionEvents)[keyof typeof DefinitionEvents];

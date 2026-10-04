@@ -23,7 +23,7 @@ describe("Modelling session contracts (#1157)", () => {
     expect(ClarityActions.SESSION_GET).toBe(SessionActions.GET);
     expect(ClarityActions.SESSION_LIST).toBe(SessionActions.LIST);
     expect(ClarityActions.SESSION_LIST_PROCEDURES).toBe(
-      SessionActions.LIST_PROCEDURES
+      SessionActions.LIST_PROCEDURES,
     );
     expect(ClarityActions.SESSION_COMMIT).toBe(SessionActions.COMMIT);
     expect(ClarityActions.SESSION_ABORT).toBe(SessionActions.ABORT);

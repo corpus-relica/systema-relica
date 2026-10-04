@@ -1,6 +1,6 @@
-import { z } from 'zod';
-import { BaseRequestSchema, BaseResponseSchema } from '../../base';
-import { DeleteScopeSchema } from './delete-scope';
+import { z } from "zod";
+import { BaseRequestSchema, BaseResponseSchema } from "../../base";
+import { DeleteScopeSchema } from "./delete-scope";
 
 /**
  * Pull API request payload schema.
@@ -15,8 +15,8 @@ export const PullFetchMessageSchema = z.object({
 export type PullFetchMessage = z.infer<typeof PullFetchMessageSchema>;
 
 export const PullFetchRequestSchema = BaseRequestSchema.extend({
-  service: z.literal('archivist'),
-  action: z.literal('pull:fetch'),
+  service: z.literal("archivist"),
+  action: z.literal("pull:fetch"),
   payload: PullFetchMessageSchema,
 });
 
@@ -39,19 +39,21 @@ export type PullFetchResponse = z.infer<typeof PullFetchResponseSchema>;
 export const PushScaffoldMessageSchema = z.object({
   spec: z.any(),
   payload: z.any(),
-  options: z.object({
-    useUidService: z.boolean().optional(),
-    placeholderStart: z.number().optional(),
-    placeholderEnd: z.number().optional(),
-    rootUid: z.number().optional(),
-  }).optional(),
+  options: z
+    .object({
+      useUidService: z.boolean().optional(),
+      placeholderStart: z.number().optional(),
+      placeholderEnd: z.number().optional(),
+      rootUid: z.number().optional(),
+    })
+    .optional(),
 });
 
 export type PushScaffoldMessage = z.infer<typeof PushScaffoldMessageSchema>;
 
 export const PushScaffoldRequestSchema = BaseRequestSchema.extend({
-  service: z.literal('archivist'),
-  action: z.literal('push:scaffold'),
+  service: z.literal("archivist"),
+  action: z.literal("push:scaffold"),
   payload: PushScaffoldMessageSchema,
 });
 
@@ -81,8 +83,8 @@ export const PushPersistMessageSchema = z.object({
 export type PushPersistMessage = z.infer<typeof PushPersistMessageSchema>;
 
 export const PushPersistRequestSchema = BaseRequestSchema.extend({
-  service: z.literal('archivist'),
-  action: z.literal('push:persist'),
+  service: z.literal("archivist"),
+  action: z.literal("push:persist"),
   payload: PushPersistMessageSchema,
 });
 
@@ -93,10 +95,12 @@ export const PushPersistResponseSchema = BaseResponseSchema.extend({
     .object({
       created: z.array(z.any()),
       updated: z.array(z.any()),
-      failed: z.array(z.object({
-        fact: z.any(),
-        error: z.string(),
-      })),
+      failed: z.array(
+        z.object({
+          fact: z.any(),
+          error: z.string(),
+        }),
+      ),
     })
     .optional(),
 });
@@ -104,12 +108,12 @@ export const PushPersistResponseSchema = BaseResponseSchema.extend({
 export type PushPersistResponse = z.infer<typeof PushPersistResponseSchema>;
 
 export const PullActions = {
-  FETCH: 'pull:fetch',
+  FETCH: "pull:fetch",
 } as const;
 
 export const PushActions = {
-  SCAFFOLD: 'push:scaffold',
-  PERSIST: 'push:persist',
+  SCAFFOLD: "push:scaffold",
+  PERSIST: "push:persist",
 } as const;
 
 export type PullActionType = (typeof PullActions)[keyof typeof PullActions];

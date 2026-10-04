@@ -1,64 +1,65 @@
 // Clarity WebSocket Service Contracts
 // Semantic modeling operations - matches Clojure implementation
 
-import type { FactValidationError } from './archivist/facts';
-import type { ModellingPayload } from '@relica/types';
+import type { FactValidationError } from "./archivist/facts";
+import type { ModellingPayload } from "@relica/types";
 
 // Re-export session event contracts (clarity/ subdirectory)
-export * from './clarity/session-events';
+export * from "./clarity/session-events";
 
 export const ClarityActions = {
   // Core model operations (from Clojure handlers)
-  MODEL_GET: 'clarity/model-get',
-  MODEL_GET_BATCH: 'clarity/model-get-batch',
+  MODEL_GET: "clarity/model-get",
+  MODEL_GET_BATCH: "clarity/model-get-batch",
 
-  // Kind operations  
-  KIND_GET: 'clarity/kind-get',
+  // Kind operations
+  KIND_GET: "clarity/kind-get",
 
   // Individual operations
-  INDIVIDUAL_GET: 'clarity/individual-get',
+  INDIVIDUAL_GET: "clarity/individual-get",
 
   // Name retrieval operations
-  NAME_GET: 'clarity/name-get',
-  NAME_GET_BATCH: 'clarity/name-get-batch',
+  NAME_GET: "clarity/name-get",
+  NAME_GET_BATCH: "clarity/name-get-batch",
 
   // Definition retrieval operations (returns [target-uid, parent-uid, name, definition])
-  DEFINITION_GET: 'clarity/definition-get',
-  DEFINITION_GET_BATCH: 'clarity/definition-get-batch',
+  DEFINITION_GET: "clarity/definition-get",
+  DEFINITION_GET_BATCH: "clarity/definition-get-batch",
 
   // Classified models retrieval (for Sightcone integration)
-  GET_CLASSIFIED_MODELS: 'clarity/get-classified-models',
+  GET_CLASSIFIED_MODELS: "clarity/get-classified-models",
 
   // Location in time operations
-  LOCATION_IN_TIME_GET: 'clarity/location-in-time-get',
+  LOCATION_IN_TIME_GET: "clarity/location-in-time-get",
 
   // Pull API orchestration
-  PULL_FETCH: 'clarity/pull-fetch',
+  PULL_FETCH: "clarity/pull-fetch",
 
   // Scaffold API orchestration (transforms domain objects to facts without persistence)
-  SCAFFOLD_FACTS: 'clarity/scaffold-facts',
+  SCAFFOLD_FACTS: "clarity/scaffold-facts",
 
   // Persist API orchestration (persists scaffolded facts with upsert logic)
-  PERSIST_DRAFTS: 'clarity/persist-drafts',
+  PERSIST_DRAFTS: "clarity/persist-drafts",
 
   // Modelling operations (Phase 1 - Foundation & Infrastructure)
-  PREVIEW_MODEL: 'modelling/preview',
-  PERSIST_FACTS: 'modelling/persist-facts', // Direct persistence of pre-generated facts from preview
+  PREVIEW_MODEL: "modelling/preview",
+  PERSIST_FACTS: "modelling/persist-facts", // Direct persistence of pre-generated facts from preview
 
   // Modelling sessions (#1157); the same strings as SessionActions
-  SESSION_INIT: 'modelling/session-init',
-  SESSION_EVENT: 'modelling/session-event',
-  SESSION_STATE: 'modelling/session-state',
-  SESSION_GET: 'modelling/session-get',
-  SESSION_LIST: 'modelling/session-list',
-  SESSION_LIST_PROCEDURES: 'modelling/session-list-procedures',
-  SESSION_COMMIT: 'modelling/session-commit',
-  SESSION_ABORT: 'modelling/session-abort',
-  SESSION_SUGGEST: 'modelling/session-suggest',
-  SESSION_SUGGESTIONS: 'modelling/session-suggestions',
+  SESSION_INIT: "modelling/session-init",
+  SESSION_EVENT: "modelling/session-event",
+  SESSION_STATE: "modelling/session-state",
+  SESSION_GET: "modelling/session-get",
+  SESSION_LIST: "modelling/session-list",
+  SESSION_LIST_PROCEDURES: "modelling/session-list-procedures",
+  SESSION_COMMIT: "modelling/session-commit",
+  SESSION_ABORT: "modelling/session-abort",
+  SESSION_SUGGEST: "modelling/session-suggest",
+  SESSION_SUGGESTIONS: "modelling/session-suggestions",
 } as const;
 
-export type ClarityActionType = typeof ClarityActions[keyof typeof ClarityActions];
+export type ClarityActionType =
+  (typeof ClarityActions)[keyof typeof ClarityActions];
 
 // Request schemas matching Clojure handler expectations
 export interface ModelGetRequest {
@@ -72,11 +73,11 @@ export interface ModelBatchGetRequest {
 }
 
 export interface KindGetRequest {
-  'kind-id': number; // Clojure handler expects :kind-id (note kebab-case)
+  "kind-id": number; // Clojure handler expects :kind-id (note kebab-case)
 }
 
 export interface IndividualGetRequest {
-  'individual-id': number; // Clojure handler expects :individual-id (note kebab-case)
+  "individual-id": number; // Clojure handler expects :individual-id (note kebab-case)
 }
 
 export interface NameGetRequest {
@@ -187,17 +188,16 @@ export interface ClarityPullFetchResponse extends BaseResponse {
   };
 }
 
-
 // Event types for real-time updates
 export interface ClarityModelEvent {
-  type: 'model-updated' | 'model-created' | 'model-deleted';
+  type: "model-updated" | "model-created" | "model-deleted";
   modelId: string;
   timestamp: number;
   data?: any;
 }
 
 export interface ClarityIndividualEvent {
-  type: 'individual-updated' | 'individual-created' | 'individual-deleted';
+  type: "individual-updated" | "individual-created" | "individual-deleted";
   individualId: string;
   timestamp: number;
   data?: any;
@@ -237,7 +237,7 @@ export interface ModelValidationSummary {
  * (Archivist still decides at submit).
  */
 export interface PreviewFactCheck {
-  status: 'checked' | 'unavailable';
+  status: "checked" | "unavailable";
   valid?: boolean;
   message?: string;
   validationErrors: FactValidationError[];

@@ -119,7 +119,9 @@ export const FactUpsertBatchMessageSchema = z.object({
   updates: z.array(FactUpsertMessageSchema),
 });
 
-export type FactUpsertBatchMessage = z.infer<typeof FactUpsertBatchMessageSchema>;
+export type FactUpsertBatchMessage = z.infer<
+  typeof FactUpsertBatchMessageSchema
+>;
 
 /**
  * Fact delete data structure
@@ -568,7 +570,7 @@ export const FactGetDefinitiveBatchResponseSchema = BaseResponseSchema.extend({
     z.object({
       uid: z.number(),
       facts: z.array(FactSchema),
-    })
+    }),
   ),
 });
 
@@ -701,13 +703,17 @@ export const FactRelateByTripleRequestSchema = BaseRequestSchema.extend({
   payload: FactTripleMessageSchema.extend({ callerScope: DeleteScopeSchema }),
 });
 
-export type FactRelateByTripleRequest = z.infer<typeof FactRelateByTripleRequestSchema>;
+export type FactRelateByTripleRequest = z.infer<
+  typeof FactRelateByTripleRequestSchema
+>;
 
 export const FactRelateByTripleResponseSchema = BaseResponseSchema.extend({
   data: FactSchema.optional(),
 });
 
-export type FactRelateByTripleResponse = z.infer<typeof FactRelateByTripleResponseSchema>;
+export type FactRelateByTripleResponse = z.infer<
+  typeof FactRelateByTripleResponseSchema
+>;
 
 // Unrelate by triple request/response
 export const FactUnrelateByTripleRequestSchema = BaseRequestSchema.extend({
@@ -722,7 +728,9 @@ export const FactUnrelateByTripleRequestSchema = BaseRequestSchema.extend({
   }),
 });
 
-export type FactUnrelateByTripleRequest = z.infer<typeof FactUnrelateByTripleRequestSchema>;
+export type FactUnrelateByTripleRequest = z.infer<
+  typeof FactUnrelateByTripleRequestSchema
+>;
 
 export const FactUnrelateByTripleResponseSchema = BaseResponseSchema.extend({
   data: z.object({
@@ -732,7 +740,9 @@ export const FactUnrelateByTripleResponseSchema = BaseResponseSchema.extend({
   }),
 });
 
-export type FactUnrelateByTripleResponse = z.infer<typeof FactUnrelateByTripleResponseSchema>;
+export type FactUnrelateByTripleResponse = z.infer<
+  typeof FactUnrelateByTripleResponseSchema
+>;
 
 // Required-roles query (#841): resolve a relation kind's effective required
 // role-1 (4731) and role-2 (4733), inherited up the 1146 hierarchy.

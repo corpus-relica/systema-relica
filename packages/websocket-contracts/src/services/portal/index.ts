@@ -1,19 +1,22 @@
 /**
  * @fileoverview Portal Service WebSocket Contracts
- * 
+ *
  * Complete WebSocket API contracts for the Portal service, which handles
  * client communication, user actions, and system event broadcasting.
  */
 
 // User actions (viewfinder → portal)
-export * from './user-actions';
+export * from "./user-actions";
 
-// System events (portal → viewfinder)  
-export * from './system-events';
+// System events (portal → viewfinder)
+export * from "./system-events";
 
 // Import action constants for combined export
-import { PortalUserActions, type PortalUserActionType } from './user-actions';
-import { PortalSystemEvents, type PortalSystemEventType } from './system-events';
+import { PortalUserActions, type PortalUserActionType } from "./user-actions";
+import {
+  PortalSystemEvents,
+  type PortalSystemEventType,
+} from "./system-events";
 
 // Re-export action constants
 export { PortalUserActions, type PortalUserActionType };
@@ -28,4 +31,6 @@ export const PortalActions = {
 } as const;
 
 // Combined type for all portal communication
-export type PortalCommunicationType = PortalUserActionType | PortalSystemEventType;
+export type PortalCommunicationType =
+  | PortalUserActionType
+  | PortalSystemEventType;

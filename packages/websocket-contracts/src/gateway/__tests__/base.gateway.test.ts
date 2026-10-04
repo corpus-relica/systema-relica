@@ -16,7 +16,7 @@ class TestGateway extends BaseGateway {
   public testHandleMessage<T = any, R = any>(
     handler: (payload: T, client: Socket) => Promise<R> | R,
     message: any,
-    client: Socket
+    client: Socket,
   ) {
     return this.handleMessage(handler, message, client);
   }
@@ -80,12 +80,12 @@ describe("BaseGateway", () => {
     const mockToResult = {
       emit: jest.fn(),
     };
-    
+
     const mockInResult = {
       socketsJoin: jest.fn(),
       socketsLeave: jest.fn(),
     };
-    
+
     mockServer = {
       emit: jest.fn(),
       to: jest.fn().mockReturnValue(mockToResult),
@@ -180,7 +180,7 @@ describe("BaseGateway", () => {
       gateway.testOnGatewayInit(mockServer);
 
       expect(mockLogger.log).toHaveBeenCalledWith(
-        "TestService Gateway initialized"
+        "TestService Gateway initialized",
       );
     });
 
@@ -188,7 +188,7 @@ describe("BaseGateway", () => {
       gateway.testOnClientConnect(mockClient);
 
       expect(mockLogger.log).toHaveBeenCalledWith(
-        "Client connected: test-client-id"
+        "Client connected: test-client-id",
       );
       expect(mockClient.emit).toHaveBeenCalledWith("connection:established", {
         clientId: "test-client-id",
@@ -201,7 +201,7 @@ describe("BaseGateway", () => {
       gateway.testOnClientDisconnect(mockClient);
 
       expect(mockLogger.log).toHaveBeenCalledWith(
-        "Client disconnected: test-client-id"
+        "Client disconnected: test-client-id",
       );
     });
   });
@@ -214,7 +214,7 @@ describe("BaseGateway", () => {
       const result = await gateway.testHandleMessage(
         handler,
         message,
-        mockClient
+        mockClient,
       );
 
       expect(handler).toHaveBeenCalledWith({ test: true }, mockClient);
@@ -228,12 +228,10 @@ describe("BaseGateway", () => {
       expect(result.timestamp).toBeDefined();
       expect(mockLogger.debug).toHaveBeenCalledWith(
         "[msg-123] Handling message type: undefined",
-        { payload: { test: true } }
+        { payload: { test: true } },
       );
       expect(mockLogger.debug).toHaveBeenCalledWith(
-        expect.stringMatching(
-          /\[msg-123\] Request completed in \d+ms/
-        )
+        expect.stringMatching(/\[msg-123\] Request completed in \d+ms/),
       );
     });
 
@@ -245,7 +243,7 @@ describe("BaseGateway", () => {
       const result = await gateway.testHandleMessage(
         handler,
         message,
-        mockClient
+        mockClient,
       );
 
       expect(handler).toHaveBeenCalledWith({ test: true }, mockClient);
@@ -259,7 +257,7 @@ describe("BaseGateway", () => {
       expect(result.timestamp).toBeDefined();
       expect(mockLogger.error).toHaveBeenCalledWith(
         "[msg-456] Request failed after 0ms",
-        expect.stringContaining("Handler failed")
+        expect.stringContaining("Handler failed"),
       );
     });
 
@@ -270,7 +268,7 @@ describe("BaseGateway", () => {
       const result = await gateway.testHandleMessage(
         handler,
         message,
-        mockClient
+        mockClient,
       );
 
       expect(result).toMatchObject({
@@ -290,7 +288,7 @@ describe("BaseGateway", () => {
       const result = await gateway.testHandleMessage(
         handler,
         message,
-        mockClient
+        mockClient,
       );
 
       expect(result).toMatchObject({
@@ -342,10 +340,9 @@ describe("BaseGateway", () => {
     it("should broadcast to all except sender", () => {
       gateway.broadcastFrom(mockClient, "test-event", { data: "test" });
 
-      expect(mockClient.broadcast.emit).toHaveBeenCalledWith(
-        "test-event",
-        { data: "test" }
-      );
+      expect(mockClient.broadcast.emit).toHaveBeenCalledWith("test-event", {
+        data: "test",
+      });
     });
 
     it("should emit to specific client", () => {
@@ -353,10 +350,9 @@ describe("BaseGateway", () => {
 
       expect(mockServer.to).toHaveBeenCalledWith("target-client-id");
       const toResult = mockServer.to("target-client-id");
-      expect(toResult.emit).toHaveBeenCalledWith(
-        "test-event",
-        { data: "test" }
-      );
+      expect(toResult.emit).toHaveBeenCalledWith("test-event", {
+        data: "test",
+      });
     });
 
     it("should broadcast to room", () => {
@@ -364,10 +360,9 @@ describe("BaseGateway", () => {
 
       expect(mockServer.to).toHaveBeenCalledWith("test-room");
       const toResult = mockServer.to("test-room");
-      expect(toResult.emit).toHaveBeenCalledWith(
-        "test-event",
-        { data: "test" }
-      );
+      expect(toResult.emit).toHaveBeenCalledWith("test-event", {
+        data: "test",
+      });
     });
   });
 
@@ -377,7 +372,7 @@ describe("BaseGateway", () => {
 
       expect(mockClient.join).toHaveBeenCalledWith("test-room");
       expect(mockLogger.log).toHaveBeenCalledWith(
-        "Client test-client-id joined room: test-room"
+        "Client test-client-id joined room: test-room",
       );
     });
 
@@ -386,7 +381,7 @@ describe("BaseGateway", () => {
 
       expect(mockClient.leave).toHaveBeenCalledWith("test-room");
       expect(mockLogger.log).toHaveBeenCalledWith(
-        "Client test-client-id left room: test-room"
+        "Client test-client-id left room: test-room",
       );
     });
 
@@ -399,7 +394,7 @@ describe("BaseGateway", () => {
       const inResult = mockServer.in(clientIds);
       expect(inResult.socketsJoin).toHaveBeenCalledWith("test-room");
       expect(mockLogger.log).toHaveBeenCalledWith(
-        "Joined 3 clients to room: test-room"
+        "Joined 3 clients to room: test-room",
       );
     });
 
@@ -412,7 +407,7 @@ describe("BaseGateway", () => {
       const inResult = mockServer.in(clientIds);
       expect(inResult.socketsLeave).toHaveBeenCalledWith("test-room");
       expect(mockLogger.log).toHaveBeenCalledWith(
-        "Removed 2 clients from room: test-room"
+        "Removed 2 clients from room: test-room",
       );
     });
   });

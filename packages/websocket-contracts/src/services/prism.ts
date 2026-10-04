@@ -79,7 +79,7 @@ export type ResetSystemResponse = z.infer<typeof ResetSystemResponseSchema>;
  * Cache rebuild status data structure
  */
 export const CacheRebuildStatusSchema = z.object({
-  status: z.enum(['idle', 'rebuilding', 'complete', 'error']),
+  status: z.enum(["idle", "rebuilding", "complete", "error"]),
   progress: z.number().min(0).max(100),
   message: z.string().optional(),
   error: z.string().optional(),
@@ -102,10 +102,12 @@ export type RebuildCacheRequest = z.infer<typeof RebuildCacheRequestSchema>;
  * Rebuild Cache Response
  */
 export const RebuildCacheResponseSchema = BaseResponseSchema.extend({
-  data: z.object({
-    message: z.string(),
-    status: CacheRebuildStatusSchema,
-  }).optional(),
+  data: z
+    .object({
+      message: z.string(),
+      status: CacheRebuildStatusSchema,
+    })
+    .optional(),
 });
 
 export type RebuildCacheResponse = z.infer<typeof RebuildCacheResponseSchema>;
@@ -128,7 +130,9 @@ export const GetCacheStatusResponseSchema = BaseResponseSchema.extend({
   data: CacheRebuildStatusSchema.optional(),
 });
 
-export type GetCacheStatusResponse = z.infer<typeof GetCacheStatusResponseSchema>;
+export type GetCacheStatusResponse = z.infer<
+  typeof GetCacheStatusResponseSchema
+>;
 
 // =====================================================
 // PRISM SETUP STATUS BROADCAST EVENT

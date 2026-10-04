@@ -1,9 +1,9 @@
-import { z } from 'zod';
+import { z } from "zod";
 
 // Action constants matching Clojure implementation
 export const SpecializationActions = {
-  SPECIALIZATION_FACT_GET: 'archivist.specialization/fact-get',
-  SPECIALIZATION_HIERARCHY_GET: 'archivist.specialization/hierarchy-get',
+  SPECIALIZATION_FACT_GET: "archivist.specialization/fact-get",
+  SPECIALIZATION_HIERARCHY_GET: "archivist.specialization/hierarchy-get",
 } as const;
 
 // Request schemas
@@ -30,7 +30,15 @@ export const SpecializationHierarchyGetResponseSchema = z.object({
 });
 
 // Type exports
-export type SpecializationFactGetRequest = z.infer<typeof SpecializationFactGetRequestSchema>;
-export type SpecializationFactGetResponse = z.infer<typeof SpecializationFactGetResponseSchema>;
-export type SpecializationHierarchyGetRequest = z.infer<typeof SpecializationHierarchyGetRequestSchema>;
-export type SpecializationHierarchyGetResponse = z.infer<typeof SpecializationHierarchyGetResponseSchema>;
+export type SpecializationFactGetRequest = z.infer<
+  typeof SpecializationFactGetRequestSchema
+>;
+export type SpecializationFactGetResponse = z.infer<
+  typeof SpecializationFactGetResponseSchema
+>;
+export type SpecializationHierarchyGetRequest = z.infer<
+  typeof SpecializationHierarchyGetRequestSchema
+>;
+export type SpecializationHierarchyGetResponse = z.infer<
+  typeof SpecializationHierarchyGetResponseSchema
+>;

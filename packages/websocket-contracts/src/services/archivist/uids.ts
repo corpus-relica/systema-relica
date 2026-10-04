@@ -1,5 +1,5 @@
-import { z } from 'zod';
-import { BaseRequestSchema, BaseResponseSchema } from '../../base';
+import { z } from "zod";
+import { BaseRequestSchema, BaseResponseSchema } from "../../base";
 
 // =====================================================
 // UID MESSAGE TYPES (from archivist websocket.types.ts)
@@ -20,8 +20,8 @@ export type UIDMessage = z.infer<typeof UIDMessageSchema>;
 // =====================================================
 
 export const UIDGenerateRequestSchema = BaseRequestSchema.extend({
-  service: z.literal('archivist'),
-  action: z.literal('uid:generate'),
+  service: z.literal("archivist"),
+  action: z.literal("uid:generate"),
   payload: UIDMessageSchema,
 });
 
@@ -38,8 +38,8 @@ export type UIDGenerateResponse = z.infer<typeof UIDGenerateResponseSchema>;
 // =====================================================
 
 export const UIDBatchRequestSchema = BaseRequestSchema.extend({
-  service: z.literal('archivist'),
-  action: z.literal('uid:batch'),
+  service: z.literal("archivist"),
+  action: z.literal("uid:batch"),
   payload: UIDMessageSchema,
 });
 
@@ -56,8 +56,8 @@ export type UIDBatchResponse = z.infer<typeof UIDBatchResponseSchema>;
 // =====================================================
 
 export const UIDReserveRequestSchema = BaseRequestSchema.extend({
-  service: z.literal('archivist'),
-  action: z.literal('uid:reserve'),
+  service: z.literal("archivist"),
+  action: z.literal("uid:reserve"),
   payload: UIDMessageSchema,
 });
 
@@ -74,23 +74,23 @@ export type UIDReserveResponse = z.infer<typeof UIDReserveResponseSchema>;
 // =====================================================
 
 export const UIDActions = {
-  GENERATE: 'uid:generate',
-  BATCH: 'uid:batch',
-  RESERVE: 'uid:reserve',
-  CALIBRATE_COUNTERS: 'uid:calibrate-counters',
+  GENERATE: "uid:generate",
+  BATCH: "uid:batch",
+  RESERVE: "uid:reserve",
+  CALIBRATE_COUNTERS: "uid:calibrate-counters",
 } as const;
 
-export type UIDActionType = typeof UIDActions[keyof typeof UIDActions];
+export type UIDActionType = (typeof UIDActions)[keyof typeof UIDActions];
 
 // =====================================================
 // UID EVENTS
 // =====================================================
 
 export const UIDEvents = {
-  GENERATED: 'uid:generated',
-  BATCH_GENERATED: 'uid:batch:generated',
-  RANGE_RESERVED: 'uid:range:reserved',
-  ERROR: 'uid:error',
+  GENERATED: "uid:generated",
+  BATCH_GENERATED: "uid:batch:generated",
+  RANGE_RESERVED: "uid:range:reserved",
+  ERROR: "uid:error",
 } as const;
 
-export type UIDEventType = typeof UIDEvents[keyof typeof UIDEvents];
+export type UIDEventType = (typeof UIDEvents)[keyof typeof UIDEvents];
