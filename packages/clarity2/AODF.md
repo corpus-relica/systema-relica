@@ -172,10 +172,12 @@ interface DomainStructure {
 
 #### Role Domain
 - **Purpose**: Kinds of role: what plays them, what requires them
+- **Reader** (#1232): `RoleReader` adds `possible_players` (the role's 1146 chain, nearest first, stops at the first level with any `player > 4714 > level` grant, as Archivist's playability check walks it; each `{uid, name, grantedBy, own, factUid}`), `required_by` (`relation > 4731 / 4733 > role`) and `by_definition_role_of` (5343, read by its phrase: the library's "is by definition a role of a" facts are role first). Each level's facts are one `getAllRelatedFacts`
 - **Writer**: `RoleWriter` writes Define Kind of Role's `kind-of-role` payload only (#1112): 1146 per supertype, the player (5343), the possessor for a role of an aspect (5738), requiring relations (4731/4733), alternative names. An untagged role model is refused
 
 #### Relation Domain
 - **Purpose**: Kinds of relation: their roles and how their facts read
+- **Reader** (#1232): `RelationReader` keeps `required_role1/2` (UIDs, #841) and adds `required_roles` `{role1, role2}`, each `{uid, name, definedOn: {uid, name}}` (the relation or the ancestor that declares it, from `getRequiredRoleKinds`), and `realization_of` / `realized_by` (5091 both ways). A relation's reading phrases are its `names` (1981/1986). `RelationIndividualReader` gives the common individual model only
 - **Writer**: `RelationWriter` writes Define Kind of Relation's `kind-of-relation` payload only (#1113): 1146 per supertype, the roles it narrows (4731/4733), its reading phrases (1981 forward, 1986 inverse), which are its only alternative names. An untagged relation model is refused
 
 #### Occurrence Domain

@@ -12,8 +12,6 @@ const VALUE_CATEGORIES = ["aspect", "information"];
 interface KindSectionsProps {
   /** The kind or value model Clarity2 returns. */
   data: any;
-  /** The entity's facts, for the panels that still read them (Role). */
-  facts?: any[];
 }
 
 /**
@@ -26,7 +24,7 @@ interface KindSectionsProps {
  *   none; for the other categories an empty list is hidden.
  * Aspect, information and "anything" kinds have no section of their own.
  */
-const KindSections: React.FC<KindSectionsProps> = ({ data, facts }) => {
+const KindSections: React.FC<KindSectionsProps> = ({ data }) => {
   const { nature, category } = data;
   const values = (
     <KindValues
@@ -46,7 +44,7 @@ const KindSections: React.FC<KindSectionsProps> = ({ data, facts }) => {
       section = <PhysicalObjectKindDetails {...data} />;
       break;
     case "role":
-      section = <RoleKindDetails {...data} facts={facts} />;
+      section = <RoleKindDetails {...data} />;
       break;
     case "relation":
       section = <RelationKindDetails {...data} />;

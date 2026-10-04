@@ -15,6 +15,8 @@ import type {
   RelatedRef,
   CalendarDate,
   TimedPoint,
+  KindGrant,
+  RequiredRole,
 } from "@relica/types";
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -111,13 +113,25 @@ export interface IndividualInformation extends IndividualEntity {
 // Role models
 export interface KindOfRole extends KindOfEntity {
   category: "role";
-  // Add role-specific properties here
+  // #1232: the kinds that can play it (nearest grant first), the relations
+  // that require it, what it is by definition a role of.
+  possible_players?: KindGrant[];
+  required_by?: RelatedRef[];
+  by_definition_role_of?: NamedRef[];
 }
 
 // Relation models
 export interface KindOfRelation extends KindOfEntity {
   category: "relation";
-  // Add relation-specific properties here
+  // #841: the required roles' UIDs; #1232: named, with the defining kind.
+  required_role1?: number | null;
+  required_role2?: number | null;
+  required_roles?: {
+    role1: RequiredRole | null;
+    role2: RequiredRole | null;
+  };
+  realization_of?: NamedRef[]; // self > 5091 > conceptual relation
+  realized_by?: NamedRef[]; // realization > 5091 > self
 }
 
 export interface IndividualRelation extends IndividualEntity {

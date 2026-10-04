@@ -217,7 +217,7 @@ const KindDetails: React.FC = () => {
 
   // The category's section and the kind's values; a value gets only its
   // value section, whatever its category (#1226).
-  const catComp = <KindSections data={data} facts={facts} />;
+  const catComp = <KindSections data={data} />;
 
   const pushDataToClipboard = async () => {
     try {
@@ -331,7 +331,7 @@ const KindDetails: React.FC = () => {
 
           {specComp}
 
-          <NamesSection names={names} />
+          <NamesSection names={names} category={category} />
 
           {defsComp}
           {catComp}

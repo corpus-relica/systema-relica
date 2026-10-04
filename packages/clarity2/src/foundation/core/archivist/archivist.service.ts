@@ -960,8 +960,8 @@ export class ArchivistService {
    * roles are (see the Portal route).
    */
   async getRequiredRoleKinds(uid: number): Promise<{
-    role1: { uid: number; name: string } | null;
-    role2: { uid: number; name: string } | null;
+    role1: { uid: number; name: string; definedOn: number } | null;
+    role2: { uid: number; name: string; definedOn: number } | null;
   }> {
     this.logger.debug(`Getting required roles for relation UID: ${uid}`);
 
@@ -970,8 +970,17 @@ export class ArchivistService {
       // sendRequestMessage may resolve the raw handler payload or a { data }
       // envelope — tolerate both.
       const data = response?.data ?? response;
-      const role = (r?: { uid?: unknown; name?: unknown } | null) =>
-        r?.uid ? { uid: Number(r.uid), name: String(r.name ?? "") } : null;
+      // definedOn: the relation or ancestor that declares it (#841, #1232).
+      const role = (
+        r?: { uid?: unknown; name?: unknown; definedOn?: unknown } | null,
+      ) =>
+        r?.uid
+          ? {
+              uid: Number(r.uid),
+              name: String(r.name ?? ""),
+              definedOn: Number(r.definedOn ?? uid),
+            }
+          : null;
       return { role1: role(data?.role1), role2: role(data?.role2) };
     } catch (error) {
       this.logger.error(`Failed to get required roles for UID: ${uid}`, error);

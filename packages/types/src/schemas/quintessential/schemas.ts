@@ -56,6 +56,28 @@ export const NamedRefSchema = z.object({
   name: z.string(),
 });
 
+// A fact's other end with the fact's relation: something involved in an
+// occurrence, or the thing a time is the time of (#1226, #1231).
+export const RelatedRefSchema = z.object({
+  relation: NamedRefSchema,
+  thing: NamedRefSchema,
+  factUid: z.number(),
+});
+
+// Something a kind has by being that kind, granted on the kind itself or on
+// a supertype (#1201).
+export const KindGrantSchema = NamedRefSchema.extend({
+  grantedBy: NamedRefSchema,
+  own: z.boolean(),
+  factUid: z.number(),
+});
+
+// An aspect a kind has by definition (2070, 5848, 5738), with the value it is
+// by definition qualified as (5283), if any (#1201).
+export const DefiningAspectGrantSchema = KindGrantSchema.extend({
+  value: NamedRefSchema.nullable(),
+});
+
 // A kind's values (* > 1726 > kind), the first ones only, and how many there are.
 // "value_of" is the other way round: the kinds this thing is a value of.
 const KindValuesFields = {
@@ -118,6 +140,14 @@ export const QualificationEntitySchema = EntityBaseSchema.extend({
 
 export const KindOfRoleSchema = KindOfEntitySchema.extend({
   category: z.literal("role"),
+  // Read model (#1232): the kinds that can play it, from the nearest level of
+  // its 1146 chain that grants any (player > 4714 > level, as Archivist's
+  // playability check walks it); the relations that require it (relation >
+  // 4731 / 4733 > role); the kinds it is by definition a role of (5343,
+  // read by its phrase: the library stores 25 of 27 role first).
+  possible_players: z.array(KindGrantSchema).optional(),
+  required_by: z.array(RelatedRefSchema).optional(),
+  by_definition_role_of: z.array(NamedRefSchema).optional(),
   //
   requiring_relations: z
     .array(z.union([z.number(), z.lazy((): any => KindOfRelationSchema)]))
@@ -170,14 +200,6 @@ export const KindOfConceptualAspectSchema: z.ZodType<any> =
 export const AspectValueRefSchema = NamedRefSchema.extend({
   kind: z.enum(["quality", "number"]),
   unit: NamedRefSchema.nullable(),
-});
-
-// A fact's other end with the fact's relation: something involved in an
-// occurrence, or the thing a time is the time of (#1226, #1231).
-export const RelatedRefSchema = z.object({
-  relation: NamedRefSchema,
-  thing: NamedRefSchema,
-  factUid: z.number(),
 });
 
 // A date's day, month or year, from its UID (YYYYMMDD; a month YYYYMM00, a
@@ -308,20 +330,6 @@ export const IndividualInformationSchema = IndividualEntitySchema.extend({
 // state (790123); occurrences report "occurrence" first, so only real states
 // get these models (#1155).
 
-// Something a kind has by being that kind, granted on the kind itself or on
-// a supertype (#1201).
-export const KindGrantSchema = NamedRefSchema.extend({
-  grantedBy: NamedRefSchema,
-  own: z.boolean(),
-  factUid: z.number(),
-});
-
-// An aspect a kind has by definition (2070, 5848, 5738), with the value it is
-// by definition qualified as (5283), if any (#1201).
-export const DefiningAspectGrantSchema = KindGrantSchema.extend({
-  value: NamedRefSchema.nullable(),
-});
-
 export const KindOfStateSchema = KindOfEntitySchema.extend({
   category: z.literal("state"),
   definitive_kinds_of_aspects: z.array(DefiningAspectGrantSchema).optional(),
@@ -365,8 +373,24 @@ export const IndividualStateSchema = IndividualEntitySchema.extend({
 // RELATION SCHEMAS
 // ============================================================================
 
+// A relation's required role, named, with the kind that declares it (the
+// relation itself or an ancestor, #841).
+export const RequiredRoleSchema = NamedRefSchema.extend({
+  definedOn: NamedRefSchema,
+});
+
 export const KindOfRelationSchema = KindOfEntitySchema.extend({
   category: z.literal("relation"),
+  // Read model (#1232): its required roles named; the relations it can be a
+  // realization of, and those that can be realizations of it (5091).
+  required_roles: z
+    .object({
+      role1: RequiredRoleSchema.nullable(),
+      role2: RequiredRoleSchema.nullable(),
+    })
+    .optional(),
+  realization_of: z.array(NamedRefSchema).optional(),
+  realized_by: z.array(NamedRefSchema).optional(),
   // #841: nullable — a relation's required role may be unresolved (no 4731/4733
   // declared anywhere up its 1146 hierarchy). Populated by clarity2 RelationReader
   // as the resolved role kind UID (or full KindOfRole), or null.
@@ -708,6 +732,7 @@ export type RoleModel = z.infer<typeof RoleModelSchema>;
 export type NamedRef = z.infer<typeof NamedRefSchema>;
 export type EntityName = z.infer<typeof EntityNameSchema>;
 export type RelatedRef = z.infer<typeof RelatedRefSchema>;
+export type RequiredRole = z.infer<typeof RequiredRoleSchema>;
 export type TimedPoint = z.infer<typeof TimedPointSchema>;
 export type CalendarDate = z.infer<typeof CalendarDateSchema>;
 export type AspectValueRef = z.infer<typeof AspectValueRefSchema>;

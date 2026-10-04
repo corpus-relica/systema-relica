@@ -36,62 +36,16 @@ export class RelationIndividualReader {
     try {
       this.logger.debug(`Retrieving individual relation model for UID: ${uid}`);
 
-      // Get base individual entity model
+      // The common individual model; its lateral facts are the panel's
+      // "Other relations" (#1228). The role-player, realization and context
+      // queries it ran were discarded unread (#1232).
       const baseModel =
         await this.entityModelService.retrieveIndividualEntityModel(
           uid,
           visibleCollections,
         );
 
-      // Get role players (entities playing roles in this relation instance)
-      const rolePlayersResult = await this.archivistService.getRelatedFacts(
-        uid,
-        4714, // has as role player
-        visibleCollections,
-      );
-      const _rolePlayers = rolePlayersResult.map((fact: any) => ({
-        roleUid: fact.rh_object_uid,
-        playerUid: fact.lh_object_uid,
-        playerName: fact.lh_object_name,
-      }));
-
-      // Get the conceptual relation this realizes (if any)
-      const realizedFromResult = await this.archivistService.getRelatedFacts(
-        uid,
-        1775, // is realized from
-        visibleCollections,
-      );
-      const _realizedFrom =
-        realizedFromResult.length > 0
-          ? {
-              uid: realizedFromResult[0].rh_object_uid,
-              name: realizedFromResult[0].rh_object_name,
-            }
-          : null;
-
-      // Get temporal context of this relation instance
-      const _temporalContext =
-        await this.individualBaseService.retrieveIndividualTemporalContext(
-          uid,
-          visibleCollections,
-        );
-
-      // Get spatial context of this relation instance
-      const _spatialContext =
-        await this.individualBaseService.retrieveIndividualSpatialContext(
-          uid,
-          visibleCollections,
-        );
-
-      return {
-        ...baseModel,
-        category: "relation",
-        // Individual relation-specific properties
-        // role_players: rolePlayers,
-        // realized_from: realizedFrom,
-        // temporal_context: temporalContext,
-        // spatial_context: spatialContext,
-      };
+      return { ...baseModel, category: "relation" };
     } catch (error) {
       this.logger.error(
         `Failed to retrieve individual relation model for UID: ${uid}`,

@@ -1,126 +1,50 @@
 import React from "react";
-import Box from "@mui/material/Box";
-import Typography from "@mui/material/Typography";
-import { PortalUserActions } from "@relica/websocket-contracts";
-import { portalSocket } from "../../../socket";
-import { useStores } from "../../../context/RootStoreContext";
+import { EntityRefList, NamedRef } from "../shared/EntityRefList";
+import { Grant, GrantGroups } from "../shared/GrantGroups";
+import { RelatedGroups, RelatedRef } from "../shared/OneStep";
 
 interface RoleKindDetailsProps {
-  uid: number;
-  facts?: any[];
+  possible_players?: Grant[];
+  required_by?: RelatedRef[];
+  by_definition_role_of?: NamedRef[];
   [key: string]: any;
 }
 
-const RoleKindDetails: React.FC<RoleKindDetailsProps> = ({ uid, facts }) => {
-  const rootStore = useStores();
-
-  const handleEntityClick = (targetUid: number) => {
-    const userId = rootStore.authStore.userId;
-    const environmentId = rootStore.environmentId;
-    portalSocket.send(PortalUserActions.LOAD_SPECIALIZATION_HIERARCHY, {
-      uid: targetUid,
-      userId,
-      environmentId,
-    });
-    portalSocket.send(PortalUserActions.SELECT_ENTITY, {
-      uid: targetUid,
-      userId,
-      environmentId,
-    });
-  };
-
-  const linkStyle: React.CSSProperties = {
-    color: "#90CAF9",
-    cursor: "pointer",
-    textDecoration: "underline",
-  };
-
-  const possibleRolePlayerFacts = facts
-    ? Array.from(
-        new Map(
-          facts
-            .filter(
-              (f: any) =>
-                f.rel_type_uid === 4714 && Number(f.rh_object_uid) === uid,
-            )
-            .map((f: any) => [f.fact_uid, f]),
-        ).values(),
-      )
-    : [];
-
-  const requiringRelationFacts = facts
-    ? Array.from(
-        new Map(
-          facts
-            .filter(
-              (f: any) =>
-                (f.rel_type_uid === 4731 || f.rel_type_uid === 4733) &&
-                Number(f.rh_object_uid) === uid,
-            )
-            .map((f: any) => [f.fact_uid, f]),
-        ).values(),
-      )
-    : [];
-
-  return (
-    <>
-      {/* Possible Kinds of Role Players (4714 facts) */}
-      <Box>
-        <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
-          Possible Kinds of Role Players
-        </Typography>
-        {possibleRolePlayerFacts.length > 0 ? (
-          possibleRolePlayerFacts.map((f: any) => (
-            <Typography
-              key={f.fact_uid}
-              variant="body2"
-              sx={{ ml: 1 }}
-              style={linkStyle}
-              title="Click to load in graph"
-              onClick={() => handleEntityClick(Number(f.lh_object_uid))}
-            >
-              {f.lh_object_name}
-            </Typography>
-          ))
-        ) : (
-          <Typography
-            variant="body2"
-            sx={{ ml: 1, fontStyle: "italic", opacity: 0.5 }}
-          >
-            None
-          </Typography>
-        )}
-      </Box>
-
-      {/* Requiring Kinds of Relations (4731 + 4733 facts) */}
-      <Box>
-        <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
-          Requiring Kinds of Relations
-        </Typography>
-        {requiringRelationFacts.length > 0 ? (
-          requiringRelationFacts.map((f: any) => (
-            <Typography
-              key={f.fact_uid}
-              variant="body2"
-              sx={{ ml: 1 }}
-              style={linkStyle}
-              title="Click to load in graph"
-              onClick={() => handleEntityClick(Number(f.lh_object_uid))}
-            >
-              {f.lh_object_name}
-            </Typography>
-          ))
-        ) : (
-          <Typography
-            variant="body2"
-            sx={{ ml: 1, fontStyle: "italic", opacity: 0.5 }}
-          >
-            None
-          </Typography>
-        )}
-      </Box>
-    </>
-  );
+/** Which place a requiring relation gives the role (4731 / 4733). */
+const PLACE: Record<number, string> = {
+  4731: "as role 1",
+  4733: "as role 2",
 };
+
+/**
+ * A kind of role (#1232), read from the model: the kinds that can play it,
+ * inherited from the nearest level of its chain that grants any, grouped by
+ * that level as a kind's roles are (#1201); the relations that require it,
+ * by place; and what it is by definition a role of.
+ */
+const RoleKindDetails: React.FC<RoleKindDetailsProps> = ({
+  possible_players,
+  required_by,
+  by_definition_role_of,
+}) => (
+  <>
+    <GrantGroups title="Possible players" grants={possible_players} />
+    <RelatedGroups
+      title="Required by"
+      items={(required_by ?? []).map((item) => ({
+        ...item,
+        relation: {
+          ...item.relation,
+          name: PLACE[item.relation.uid] ?? item.relation.name,
+        },
+      }))}
+    />
+    <EntityRefList
+      title="By definition a role of"
+      refs={by_definition_role_of}
+      hideWhenEmpty
+    />
+  </>
+);
 
 export default RoleKindDetails;

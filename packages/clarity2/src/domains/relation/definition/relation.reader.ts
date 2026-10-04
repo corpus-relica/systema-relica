@@ -2,11 +2,18 @@ import { Injectable, Logger } from "@nestjs/common";
 import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
 import { EntityBaseService } from "../../../foundation/core/entity/entity-base.service";
 import { KindOfRelation } from "../shared/relation.types";
+import { related } from "../../one-step";
+import type { RequiredRole } from "@relica/types";
+
+/** "can be a realization of a": realization > 5091 > conceptual relation. */
+const REALIZATION_OF = 5091;
 
 /**
  * Relation Definition Reader
- * Handles retrieval operations for kinds of relations (types/classes)
- * Renamed from RelationRetrievalService as part of domains-first refactoring
+ * A kind of relation's model: the common kind model, its required roles
+ * (#841: inherited up the 1146 hierarchy; #1232: named, with the kind that
+ * declares each), and its realizations both ways (5091). Its reading
+ * phrases (1981 forward, 1986 backward) are its names (#1113, #1227).
  */
 @Injectable()
 export class RelationReader {
@@ -17,9 +24,6 @@ export class RelationReader {
     private readonly entityModelService: EntityBaseService,
   ) {}
 
-  /**
-   * Retrieve kind of relation model
-   */
   async retrieveKindOfRelationModel(
     uid: number,
     visibleCollections: number[] = [],
@@ -27,25 +31,46 @@ export class RelationReader {
     try {
       this.logger.debug(`Retrieving kind of relation model for UID: ${uid}`);
 
-      // Get base entity model
-      const baseModel = await this.entityModelService.retrieveKindOfEntityModel(
-        uid,
-        visibleCollections,
-      );
+      const [baseModel, roles, facts] = await Promise.all([
+        this.entityModelService.retrieveKindOfEntityModel(
+          uid,
+          visibleCollections,
+        ),
+        this.archivistService.getRequiredRoleKinds(uid),
+        this.archivistService.getAllRelatedFacts(uid, visibleCollections),
+      ]);
 
-      // #841: resolve the relation's effective required roles (inherited up the
-      // 1146 hierarchy) and attach as role kind UIDs. The viewfinder panel
-      // resolves each UID to a name via its own secondary model query.
-      const requiredRoles = await this.archivistService.getRequiredRoles(uid);
+      const named = async (
+        role: { uid: number; name: string; definedOn: number } | null,
+      ): Promise<RequiredRole | null> =>
+        role && {
+          uid: role.uid,
+          name: role.name,
+          definedOn: {
+            uid: role.definedOn,
+            name:
+              role.definedOn === uid
+                ? baseModel.name
+                : await this.archivistService.getEntityName(
+                    role.definedOn,
+                    visibleCollections,
+                  ),
+          },
+        };
+
+      const [role1, role2] = await Promise.all([
+        named(roles.role1),
+        named(roles.role2),
+      ]);
 
       return {
         ...baseModel,
         category: "relation",
-        required_role1: requiredRoles.role1,
-        required_role2: requiredRoles.role2,
-        // TODO: Add remaining relation-specific properties from Clojure service:
-        // - realized_relations: individual instances of this relation
-        // - conceptual_relations: conceptual forms that this can realize
+        required_role1: roles.role1?.uid ?? null,
+        required_role2: roles.role2?.uid ?? null,
+        required_roles: { role1, role2 },
+        realization_of: related(uid, facts, REALIZATION_OF, "lh"),
+        realized_by: related(uid, facts, REALIZATION_OF, "rh"),
       };
     } catch (error) {
       this.logger.error(

@@ -33,9 +33,17 @@ const NAME_GROUPS: Record<number, string> = {
  * English, and a symbol's term ("Mohm for megaohm": the library names most
  * units by their symbol). Hidden when it has none.
  */
-export const NamesSection: React.FC<{ names?: EntityName[] | null }> = ({
-  names,
-}) => {
+/** A relation's forward and backward phrases are how its facts read (#1113). */
+const RELATION_NAME_GROUPS: Record<number, string> = {
+  1981: "Reads as",
+  1986: "Reads backward as",
+};
+
+export const NamesSection: React.FC<{
+  names?: EntityName[] | null;
+  /** A relation's phrases are titled as readings (#1232). */
+  category?: string;
+}> = ({ names, category }) => {
   if (!names || names.length === 0) return null;
   const groups = new Map<number, EntityName[]>();
   for (const name of names) {
@@ -51,7 +59,9 @@ export const NamesSection: React.FC<{ names?: EntityName[] | null }> = ({
       {Array.from(groups.entries()).map(([rel, group]) => (
         <Box key={rel} sx={{ ml: 1, mb: 0.5 }}>
           <Typography variant="body2" sx={{ opacity: 0.8 }}>
-            {NAME_GROUPS[rel] ?? group[0].relation.name}
+            {(category === "relation" && RELATION_NAME_GROUPS[rel]) ||
+              NAME_GROUPS[rel] ||
+              group[0].relation.name}
           </Typography>
           {group.map((name) => (
             <Typography key={name.factUid} variant="body2" sx={{ ml: 2 }}>
