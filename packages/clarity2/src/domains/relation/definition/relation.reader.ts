@@ -2,11 +2,18 @@ import { Injectable, Logger } from "@nestjs/common";
 import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
 import { EntityBaseService } from "../../../foundation/core/entity/entity-base.service";
 import { KindOfRelation } from "../shared/relation.types";
-import { otherRelations, related } from "../../one-step";
+import {
+  loadReadings,
+  otherRelations,
+  relatedAs,
+  relationsIn,
+} from "../../one-step";
 import type { RequiredRole } from "@relica/types";
 
 /** "can be a realization of a": realization > 5091 > conceptual relation. */
 const REALIZATION_OF = 5091;
+/** The relation (role 1) requires a role (role 2): relation > 4731 / 4733 > role. */
+const REQUIRED_ROLES = [4731, 4733];
 
 /**
  * Relation Definition Reader
@@ -63,17 +70,30 @@ export class RelationReader {
         named(roles.role2),
       ]);
 
+      const book = await loadReadings(
+        this.archivistService,
+        relationsIn(facts, REALIZATION_OF, REQUIRED_ROLES),
+        visibleCollections,
+      );
+
       return {
         ...baseModel,
         category: "relation",
         required_roles: { role1, role2 },
-        realization_of: related(uid, facts, REALIZATION_OF, "lh"),
-        realized_by: related(uid, facts, REALIZATION_OF, "rh"),
+        // 5091: the relator (role 1) realizes the related (role 2).
+        realization_of: relatedAs(uid, facts, REALIZATION_OF, 1, book),
+        realized_by: relatedAs(uid, facts, REALIZATION_OF, 2, book),
         // Its own required-role declarations are its required roles.
-        other_relations: otherRelations(uid, facts, [
-          { rels: REALIZATION_OF, selfOn: "both" },
-          { rels: [4731, 4733], selfOn: "lh" },
-        ]),
+        other_relations: otherRelations(
+          uid,
+          facts,
+          [
+            { rels: REALIZATION_OF, plays: "either" },
+            { rels: REQUIRED_ROLES, plays: 1 },
+          ],
+          new Set(),
+          book,
+        ),
       };
     } catch (error) {
       this.logger.error(

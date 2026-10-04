@@ -12,6 +12,17 @@ import {
   TERMINATES_AT,
 } from "../../../constants/temporal-entities.constants";
 import { otherRelations } from "../../../foundation/core/entity/other-relations";
+import {
+  factsPlaying,
+  otherEnd,
+  relatedAs,
+  relationsIn,
+} from "../../../foundation/core/entity/by-role";
+import {
+  type ReadingsBook,
+  asStoredBook,
+  loadReadings,
+} from "../../../foundation/core/entity/readings-book";
 import type {
   AspectValueRef,
   CalendarDate,
@@ -21,15 +32,18 @@ import type {
 
 const HAS_ASPECT = 1727;
 const IS_QUALIFIED_AS = 5020;
-const IS_QUANTIFIED_AS = 5025;
 
 /**
  * What anchors a thing to a time, read from the time's side (#1231), each
  * matched exactly (the 4800 family lore: 4872 and 4871 are under 4800):
- * thing > 4872 > period (it occurs during it), > 4871 > period (it is due
- * within it), > 4800 > point (its location in time), > 4866 > date (born).
+ * the thing (role 1) occurs during a period (4872), is due within it
+ * (4871), is located at a point (4800), is born at a date (4866); the time
+ * is role 2.
  */
 export const TIME_OF_RELATIONS = [4872, 4871, 4800, 4866] as const;
+
+/** An aspect's value: 5020 a quality, 5025 a number; the aspect is role 1. */
+export const ASPECT_VALUE_RELATIONS = [5020, 5025] as const;
 
 /** The kinds a date-like UID is classified as (#1125, #1231). */
 const CALENDAR_KINDS = new Set([
@@ -39,20 +53,17 @@ const CALENDAR_KINDS = new Set([
   553134, // year in time
 ]);
 
-const byFactUid = (a: any, b: any) => Number(a.fact_uid) - Number(b.fact_uid);
-
-/** What a time is the time of: thing > R > self, R exact (#1231). */
-export function timeOf(uid: number, facts: any[]): RelatedRef[] {
+/**
+ * What a time is the time of: R exact, the time as role 2 (#1231), with
+ * the phrase the fact is stored with.
+ */
+export function timeOf(
+  uid: number,
+  facts: any[],
+  book: ReadingsBook = asStoredBook(),
+): RelatedRef[] {
   const seen = new Set<number>();
-  return facts
-    .filter(
-      (f) =>
-        Number(f.rh_object_uid) === uid &&
-        (TIME_OF_RELATIONS as readonly number[]).includes(
-          Number(f.rel_type_uid),
-        ),
-    )
-    .sort(byFactUid)
+  return factsPlaying(uid, facts, TIME_OF_RELATIONS, 2, book)
     .filter((f) => {
       const factUid = Number(f.fact_uid);
       if (seen.has(factUid)) return false;
@@ -61,25 +72,22 @@ export function timeOf(uid: number, facts: any[]): RelatedRef[] {
     })
     .map((f) => ({
       relation: { uid: Number(f.rel_type_uid), name: f.rel_type_name ?? "" },
-      thing: { uid: Number(f.lh_object_uid), name: f.lh_object_name ?? "" },
+      thing: otherEnd(uid, f),
       factUid: Number(f.fact_uid),
     }));
 }
 
 /**
- * The periods that begin (1384) or end (1281) at a point: period > R >
- * point, each once (#1231).
+ * The periods that begin (1384) or end (1281) at a point: the period
+ * (role 1) and the point (role 2), each once (#1231).
  */
-export function periodsAt(uid: number, facts: any[], rel: number): NamedRef[] {
-  const named = new Map<number, string>();
-  for (const f of [...facts].sort(byFactUid)) {
-    if (Number(f.rel_type_uid) !== rel || Number(f.rh_object_uid) !== uid) {
-      continue;
-    }
-    const period = Number(f.lh_object_uid);
-    if (!named.has(period)) named.set(period, f.lh_object_name ?? "");
-  }
-  return [...named].map(([period, name]) => ({ uid: period, name }));
+export function periodsAt(
+  uid: number,
+  facts: any[],
+  rel: number,
+  book: ReadingsBook = asStoredBook(),
+): NamedRef[] {
+  return relatedAs(uid, facts, rel, 2, book);
 }
 
 /**
@@ -102,39 +110,31 @@ export function calendarDateOf(uid: number): CalendarDate | null {
   };
 }
 
-/** The aspect's possessors (possessor > 1727 > aspect), each once. */
-export function aspectPossessors(uid: number, facts: any[]): NamedRef[] {
-  const seen = new Set<number>();
-  const possessors: NamedRef[] = [];
-  for (const fact of facts) {
-    if (Number(fact.rel_type_uid) !== HAS_ASPECT) continue;
-    if (Number(fact.rh_object_uid) !== uid) continue;
-    const possessor = Number(fact.lh_object_uid);
-    if (seen.has(possessor)) continue;
-    seen.add(possessor);
-    possessors.push({ uid: possessor, name: fact.lh_object_name ?? "" });
-  }
-  return possessors;
+/** The aspect's possessors: 1727 with the aspect as role 2, each once. */
+export function aspectPossessors(
+  uid: number,
+  facts: any[],
+  book: ReadingsBook = asStoredBook(),
+): NamedRef[] {
+  return relatedAs(uid, facts, HAS_ASPECT, 2, book);
 }
 
 /**
- * The aspect's value: a quality (aspect > 5020 > quality) or a number
- * (aspect > 5025 > number, with the unit). The lowest fact UID wins if
- * there are several.
+ * The aspect's value: a quality (5020) or a number (5025, with the unit),
+ * the aspect as role 1. The lowest fact UID wins if there are several.
  */
-export function aspectValue(uid: number, facts: any[]): AspectValueRef | null {
-  const fact = facts
-    .filter(
-      (f) =>
-        Number(f.lh_object_uid) === uid &&
-        [IS_QUALIFIED_AS, IS_QUANTIFIED_AS].includes(Number(f.rel_type_uid)),
-    )
-    .sort((a, b) => Number(a.fact_uid) - Number(b.fact_uid))[0];
+export function aspectValue(
+  uid: number,
+  facts: any[],
+  book: ReadingsBook = asStoredBook(),
+): AspectValueRef | null {
+  const fact = factsPlaying(uid, facts, ASPECT_VALUE_RELATIONS, 1, book)[0];
   if (!fact) return null;
+  const value = otherEnd(uid, fact);
   const unitUid = fact.uom_uid == null ? NaN : Number(fact.uom_uid);
   return {
-    uid: Number(fact.rh_object_uid),
-    name: fact.rh_object_name ?? "",
+    uid: value.uid,
+    name: value.name,
     kind: Number(fact.rel_type_uid) === IS_QUALIFIED_AS ? "quality" : "number",
     unit:
       Number.isFinite(unitUid) && unitUid > 0
@@ -259,22 +259,39 @@ export class AspectIndividualReader {
     const calendarKind = (baseModel.classifiers ?? []).some(
       (kind: { uid: number }) => CALENDAR_KINDS.has(Number(kind.uid)),
     );
+    // Which role the aspect plays in each fact (#1248).
+    const book = await loadReadings(
+      this.archivistService,
+      relationsIn(
+        facts,
+        HAS_ASPECT,
+        ASPECT_VALUE_RELATIONS,
+        TIME_OF_RELATIONS,
+        [BEGINS_AT, TERMINATES_AT],
+      ),
+      visibleCollections,
+    );
     return {
       ...baseModel,
       category: "aspect",
-      possessed_by: aspectPossessors(uid, facts),
-      qualification_value: aspectValue(uid, facts),
-      time_of: timeOf(uid, facts),
-      start_of: periodsAt(uid, facts, BEGINS_AT),
-      end_of: periodsAt(uid, facts, TERMINATES_AT),
+      possessed_by: aspectPossessors(uid, facts, book),
+      qualification_value: aspectValue(uid, facts, book),
+      time_of: timeOf(uid, facts, book),
+      start_of: periodsAt(uid, facts, BEGINS_AT, book),
+      end_of: periodsAt(uid, facts, TERMINATES_AT, book),
       calendar_date: calendarKind ? calendarDateOf(uid) : null,
-      other_relations: otherRelations(uid, facts, [
-        { rels: HAS_ASPECT, selfOn: "rh" },
-        { rels: [IS_QUALIFIED_AS, IS_QUANTIFIED_AS], selfOn: "lh" },
-        { rels: TIME_OF_RELATIONS, selfOn: "rh" },
-        // a point's periods, and a period's own start and end points
-        { rels: [BEGINS_AT, TERMINATES_AT], selfOn: "both" },
-      ]),
+      other_relations: otherRelations(
+        uid,
+        facts,
+        [
+          { rels: [HAS_ASPECT, ...TIME_OF_RELATIONS], plays: 2 },
+          { rels: ASPECT_VALUE_RELATIONS, plays: 1 },
+          // a point's periods, and a period's own start and end points
+          { rels: [BEGINS_AT, TERMINATES_AT], plays: "either" },
+        ],
+        new Set(),
+        book,
+      ),
     };
   }
 
@@ -350,6 +367,7 @@ export class AspectIndividualReader {
       );
 
       // Check if any supertype is the aspect entity (790229)
+      // orientation-policy: 1146/1225 (spine), the specific thing first.
       return supertypes.some((st: any) => st.rh_object_uid === 790229);
     } catch (error) {
       this.logger.error(

@@ -4,6 +4,7 @@ import { EntityBaseService } from "../../../foundation/core/entity/entity-base.s
 import { IndividualBaseService } from "../../../foundation/core/individual/individual-base.service";
 import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
 import { expectReadModel } from "../../../types/__tests__/expect-read-model";
+import { devReadings } from "../../../foundation/core/entity/__tests__/dev-readings";
 
 const WORK_UID = 490211;
 const VC = [1];
@@ -33,45 +34,59 @@ describe("InformationIndividualReader", () => {
 
   // Configure the fact graph the mocked ArchivistService serves.
   // slices: work > 5444 > slice; succession: newerSlice > 1393 > olderSlice;
-  // status: entity > 1727 > aspect.
+  // status: entity > 1727 > aspect. An entity's own facts (both sides) come
+  // from getAllRelatedFacts; the 1393 edges between candidates from each
+  // candidate's getRelatedFacts (#1248).
   function stubGraph(opts: {
     slices?: number[];
     succession?: Array<[number, number]>;
     statusByUid?: Record<number, number>;
   }) {
     const { slices = [], succession = [], statusByUid = {} } = opts;
+    const successionFacts = succession.map(([newer, older], i) => ({
+      fact_uid: 1900000000 + i,
+      lh_object_uid: newer,
+      lh_object_name: `v${newer}`,
+      rel_type_uid: 1393,
+      rel_type_name: "is a next version of",
+      rh_object_uid: older,
+      rh_object_name: `v${older}`,
+    }));
+    archivistService.getAllRelatedFacts.mockImplementation(
+      async (uid: number) => [
+        ...(uid === WORK_UID
+          ? slices.map((s, i) => ({
+              fact_uid: 1800000000 + i,
+              lh_object_uid: WORK_UID,
+              lh_object_name: "TheTuesday minutes",
+              rel_type_uid: 5444,
+              rel_type_name: "includes",
+              rh_object_uid: s,
+              rh_object_name: `v${s}`,
+            }))
+          : []),
+        ...successionFacts.filter(
+          (f) => f.lh_object_uid === uid || f.rh_object_uid === uid,
+        ),
+        ...(statusByUid[uid] !== undefined
+          ? [
+              {
+                fact_uid: 2000000000 + uid,
+                lh_object_uid: uid,
+                rel_type_uid: 1727,
+                rel_type_name: "has aspect",
+                rh_object_uid: statusByUid[uid],
+                rh_object_name: `status of ${uid}`,
+              },
+            ]
+          : []),
+      ],
+    );
     archivistService.getRelatedFacts.mockImplementation(
-      async (uid: number, relTypeUid: number) => {
-        if (relTypeUid === 5444 && uid === WORK_UID) {
-          return slices.map((s) => ({
-            lh_object_uid: WORK_UID,
-            rel_type_uid: 5444,
-            rh_object_uid: s,
-            rh_object_name: `v${s}`,
-          }));
-        }
-        if (relTypeUid === 1393) {
-          return succession
-            .filter(([newer]) => newer === uid)
-            .map(([newer, older]) => ({
-              lh_object_uid: newer,
-              rel_type_uid: 1393,
-              rh_object_uid: older,
-            }));
-        }
-        if (relTypeUid === 1727 && statusByUid[uid] !== undefined) {
-          return [
-            {
-              fact_uid: 2000000000 + uid,
-              lh_object_uid: uid,
-              rel_type_uid: 1727,
-              rh_object_uid: statusByUid[uid],
-              rh_object_name: `status of ${uid}`,
-            },
-          ];
-        }
-        return [];
-      },
+      async (uid: number, relTypeUid: number) =>
+        relTypeUid === 1393
+          ? successionFacts.filter((f) => f.lh_object_uid === uid)
+          : [],
     );
   }
 
@@ -85,13 +100,15 @@ describe("InformationIndividualReader", () => {
       retrieveIndividualKind: jest.fn(),
     };
     archivistService = {
+      ...devReadings(),
       getRelatedFacts: jest.fn().mockResolvedValue([]),
       getAllRelatedFacts: jest.fn().mockResolvedValue([]),
       getSupertypes: jest.fn().mockResolvedValue([]),
-      // The 1273 cone on dev, "is depicted in" among them (#1233).
-      getConeUids: jest
-        .fn()
-        .mockResolvedValue(new Set([1273, 5046, 5870, 1000004332])),
+      // The 1273 cone on dev, "is depicted in" among them (#1233); 5138
+      // has no subtypes here.
+      getConeUids: jest.fn(async (uid: number) =>
+        uid === 1273 ? new Set([1273, 5046, 5870, 1000004332]) : new Set([uid]),
+      ),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -346,11 +363,13 @@ describe("InformationIndividualReader", () => {
   });
 
   // The status aspect's value: aspect > 5020 > quality.
+  // Adds the aspects' values to the facts stubGraph serves.
   function stubStatusValues(valueByAspect: Record<number, string>) {
+    const graph = archivistService.getAllRelatedFacts.getMockImplementation();
     archivistService.getAllRelatedFacts.mockImplementation(
       async (uid: number) =>
         valueByAspect[uid] === undefined
-          ? []
+          ? (await graph?.(uid)) ?? []
           : [
               {
                 fact_uid: 1,

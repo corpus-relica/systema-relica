@@ -227,3 +227,6 @@ export * from "./schemas/quintessential";
 
 // Export Modelling form payloads (#1106)
 export * from "./modelling";
+
+// Export fact orientation exceptions (#1248)
+export * from "./orientation";

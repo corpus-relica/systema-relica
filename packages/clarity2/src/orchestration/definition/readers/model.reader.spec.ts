@@ -17,6 +17,7 @@ import { StateReader } from "../../../domains/state/definition/state.reader";
 import { StateIndividualReader } from "../../../domains/state/individual/state-individual.reader";
 import { TypeDetector } from "../validation/type.detector";
 import { expectReadModel } from "../../../types/__tests__/expect-read-model";
+import { devReadings } from "../../../foundation/core/entity/__tests__/dev-readings";
 
 /**
  * Routing regression guard for #885: information entities must dispatch to
@@ -59,7 +60,10 @@ describe("ModelReader routing", () => {
       getDefinitions: jest.fn().mockResolvedValue([]),
       getKindValues: jest.fn(),
       getAllRelatedFacts: jest.fn().mockResolvedValue([]),
-      getConeUids: jest.fn().mockResolvedValue(new Set([1273, 5046])),
+      ...devReadings(),
+      getConeUids: jest.fn(async (uid: number) =>
+        uid === 1273 ? new Set([1273, 5046]) : new Set([uid]),
+      ),
     };
     aspectReader = {
       retrieveKindOfAspectModel: jest.fn().mockResolvedValue({

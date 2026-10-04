@@ -9,7 +9,16 @@ import {
 } from "../shared/information.constants";
 import type { InformationStatus, NamedRef } from "@relica/types";
 import { aspectValue } from "../../aspect/individual/aspect-individual.reader";
-import { otherRelations, related } from "../../one-step";
+import {
+  ASPECT_VALUE_RELATIONS,
+  type ReadingsBook,
+  factsPlaying,
+  loadReadings,
+  otherEnd,
+  otherRelations,
+  relatedAs,
+  relationsIn,
+} from "../../one-step";
 
 /** "is included in", piece first: the other way to store an inclusion. */
 const INCLUDED_IN = 5630;
@@ -58,33 +67,25 @@ export function linearChain(
   return newestFirst.length === versions.length ? newestFirst.reverse() : null;
 }
 
-/** What includes this piece of information (includer > 5444 > self). */
-function whatIncludes(uid: number, allRelated: any[]): NamedRef[] {
-  const includers = new Map<number, string>();
-  for (const f of allRelated) {
-    if (Number(f.rel_type_uid) !== INFORMATION_RELATION_UIDS.INCLUDES) continue;
-    if (Number(f.rh_object_uid) !== uid) continue;
-    includers.set(Number(f.lh_object_uid), f.lh_object_name ?? "");
-  }
-  return [...includers].map(([includer, name]) => ({ uid: includer, name }));
+/** What includes this piece of information: 5444 with it as role 2. */
+function whatIncludes(
+  uid: number,
+  allRelated: any[],
+  book: ReadingsBook,
+): NamedRef[] {
+  return relatedAs(uid, allRelated, R.INCLUDES, 2, book);
 }
 
 /**
- * Physical carriers presenting this information. 4996 is carrier-first
- * (carrier > 4996 > information), so from this entity's perspective the
- * facts sit on the RH side — read from the bidirectional getAllRelatedFacts.
+ * Physical carriers presenting this information: 4996 with the carrier as
+ * role 1 and the information as role 2 (carrier > 4996 > information).
  */
-function carriersOf(uid: number, allRelated: any[]): NamedRef[] {
-  return allRelated
-    .filter(
-      (f: any) =>
-        Number(f.rel_type_uid) === INFORMATION_RELATION_UIDS.PRESENTATION &&
-        Number(f.rh_object_uid) === uid,
-    )
-    .map((f: any) => ({
-      uid: Number(f.lh_object_uid),
-      name: f.lh_object_name ?? "",
-    }));
+function carriersOf(
+  uid: number,
+  allRelated: any[],
+  book: ReadingsBook,
+): NamedRef[] {
+  return relatedAs(uid, allRelated, R.PRESENTATION, 2, book);
 }
 
 /**
@@ -142,16 +143,51 @@ export class InformationIndividualReader {
         this.archivistService.getAllRelatedFacts(uid, visibleCollections),
         aboutRelations(this.archivistService, visibleCollections),
       ]);
+      // Which role it plays in each fact (#1248); 1393 and 1727 are read
+      // on its versions too, so they are always looked up.
+      const book = await loadReadings(
+        this.archivistService,
+        [
+          ...relationsIn(
+            allRelated,
+            aboutRels,
+            [R.INCLUDES, INCLUDED_IN, R.PRESENTATION],
+            [R.OUTPUT_OF, R.INPUT_TO, R.METHOD_FOR_INSTANCES],
+          ),
+          R.SUCCESSION,
+          R.POSSESSION,
+          ...ASPECT_VALUE_RELATIONS,
+        ],
+        visibleCollections,
+      );
       const { versions, currentVersion, includes } =
-        await this.getVersionsAndParts(uid, allRelated, visibleCollections);
-      const includedIn = whatIncludes(uid, allRelated);
+        await this.getVersionsAndParts(
+          uid,
+          allRelated,
+          book,
+          visibleCollections,
+        );
+      const includedIn = whatIncludes(uid, allRelated, book);
       const versionStatuses = await Promise.all(
-        versions.map((version) =>
-          this.getStatus(version.uid, visibleCollections),
+        versions.map(async (version) =>
+          this.getStatus(
+            version.uid,
+            await this.archivistService.getAllRelatedFacts(
+              version.uid,
+              visibleCollections,
+            ),
+            book,
+            visibleCollections,
+          ),
         ),
       );
-      const carriers = carriersOf(uid, allRelated);
-      const ownStatus = await this.getStatus(uid, visibleCollections);
+      const carriers = carriersOf(uid, allRelated, book);
+      const ownStatus = await this.getStatus(
+        uid,
+        allRelated,
+        book,
+        visibleCollections,
+      );
       const currentStatus =
         versionStatuses[
           versions.findIndex((v) => v.uid === currentVersion?.uid)
@@ -174,33 +210,41 @@ export class InformationIndividualReader {
         carriers: carriers.length > 0 ? carriers : undefined,
         status: status ?? undefined,
         // #1233: what it is about, what it is an output or input of, and
-        // for a method definition, the kinds it is mounted on.
-        about: related(uid, allRelated, aboutRels, "rh"),
-        output_of: related(uid, allRelated, R.OUTPUT_OF, "rh"),
-        input_to: related(uid, allRelated, R.INPUT_TO, "rh"),
-        method_for_instances_of: related(
+        // for a method definition, the kinds it is mounted on; in each the
+        // information plays role 2 (#1248).
+        about: relatedAs(uid, allRelated, aboutRels, 2, book),
+        output_of: relatedAs(uid, allRelated, R.OUTPUT_OF, 2, book),
+        input_to: relatedAs(uid, allRelated, R.INPUT_TO, 2, book),
+        method_for_instances_of: relatedAs(
           uid,
           allRelated,
           R.METHOD_FOR_INSTANCES,
-          "rh",
+          2,
+          book,
         ),
-        possessed_by: related(uid, allRelated, R.POSSESSION, "rh"),
-        other_relations: otherRelations(uid, allRelated, [
-          {
-            rels: [R.INCLUDES, INCLUDED_IN, R.SUCCESSION, R.POSSESSION],
-            selfOn: "both",
-          },
-          { rels: aboutRels, selfOn: "rh" },
-          {
-            rels: [
-              R.PRESENTATION,
-              R.OUTPUT_OF,
-              R.INPUT_TO,
-              R.METHOD_FOR_INSTANCES,
-            ],
-            selfOn: "rh",
-          },
-        ]),
+        possessed_by: relatedAs(uid, allRelated, R.POSSESSION, 2, book),
+        other_relations: otherRelations(
+          uid,
+          allRelated,
+          [
+            {
+              rels: [R.INCLUDES, INCLUDED_IN, R.SUCCESSION, R.POSSESSION],
+              plays: "either",
+            },
+            { rels: aboutRels, plays: 2 },
+            {
+              rels: [
+                R.PRESENTATION,
+                R.OUTPUT_OF,
+                R.INPUT_TO,
+                R.METHOD_FOR_INSTANCES,
+              ],
+              plays: 2,
+            },
+          ],
+          new Set(),
+          book,
+        ),
       };
     } catch (error) {
       this.logger.error(
@@ -227,6 +271,7 @@ export class InformationIndividualReader {
   private async getVersionsAndParts(
     uid: number,
     allRelated: any[],
+    book: ReadingsBook,
     visibleCollections: number[],
   ): Promise<{
     versions: NamedRef[];
@@ -234,32 +279,27 @@ export class InformationIndividualReader {
     includes: NamedRef[];
   }> {
     const names = new Map<number, string>();
+    // what it includes: 5444 with it as role 1 (the includer)
     const included: number[] = [];
-    for (const f of await this.archivistService.getRelatedFacts(
-      uid,
-      INFORMATION_RELATION_UIDS.INCLUDES,
-      visibleCollections,
-    )) {
-      if (Number(f.lh_object_uid) !== uid) continue;
-      const piece = Number(f.rh_object_uid);
-      if (names.has(piece)) continue;
-      names.set(piece, f.rh_object_name ?? "");
-      included.push(piece);
+    for (const piece of relatedAs(uid, allRelated, R.INCLUDES, 1, book)) {
+      names.set(piece.uid, piece.name);
+      included.push(piece.uid);
     }
-    // version > 1393 > self: versions of this one (the library's editions).
+    // versions of this one: 1393 with it as role 2, the original (the
+    // library's editions: edition > 1393 > standard)
     const versionsOfSelf: number[] = [];
-    for (const f of allRelated) {
-      if (Number(f.rel_type_uid) !== INFORMATION_RELATION_UIDS.SUCCESSION) {
+    for (const version of relatedAs(uid, allRelated, R.SUCCESSION, 2, book)) {
+      if (version.uid === uid || versionsOfSelf.includes(version.uid)) {
         continue;
       }
-      if (Number(f.rh_object_uid) !== uid) continue;
-      const version = Number(f.lh_object_uid);
-      if (version === uid || versionsOfSelf.includes(version)) continue;
-      names.set(version, f.lh_object_name ?? "");
-      versionsOfSelf.push(version);
+      names.set(version.uid, version.name);
+      versionsOfSelf.push(version.uid);
     }
 
-    // newer → older edges among the candidates
+    // newer → older edges among the candidates: the version (role 1) and
+    // the one it is a next version of (role 2). Each candidate's own
+    // succession facts are read, so a fact between two candidates is met
+    // whichever of them it is stored under.
     const candidates = new Set([...included, ...versionsOfSelf]);
     const edges: Array<[number, number]> = [];
     const successionFacts = await Promise.all(
@@ -276,8 +316,7 @@ export class InformationIndividualReader {
         if (Number(f.rel_type_uid) !== INFORMATION_RELATION_UIDS.SUCCESSION) {
           continue;
         }
-        const newer = Number(f.lh_object_uid);
-        const older = Number(f.rh_object_uid);
+        const { role1: newer, role2: older } = book.orientationOf(f);
         if (newer === older) continue;
         if (!candidates.has(newer) || !candidates.has(older)) continue;
         if (edges.some(([n, o]) => n === newer && o === older)) continue;
@@ -312,41 +351,33 @@ export class InformationIndividualReader {
   }
 
   /**
-   * Status aspect possessed by this entity (self > 1727 > aspect), exactly
-   * 1727 (its cone holds the temporal anchors), the lowest fact UID if there
-   * are several, with its value's name (aspect > 5020 > quality). Status
-   * semantics stay uninterpreted (#885).
+   * Status aspect possessed by this entity: exactly 1727 (its cone holds
+   * the temporal anchors) with the entity as role 1, the possessor, read
+   * from the entity's facts; the lowest fact UID if there are several, with
+   * its value's name (aspect > 5020 > quality). Status semantics stay
+   * uninterpreted (#885).
    */
   private async getStatus(
     uid: number,
+    facts: any[],
+    book: ReadingsBook,
     visibleCollections: number[],
   ): Promise<InformationStatus | null> {
-    const statusFact = (
-      await this.archivistService.getRelatedFacts(
-        uid,
-        INFORMATION_RELATION_UIDS.POSSESSION,
-        visibleCollections,
-      )
-    )
-      .filter(
-        (f: any) =>
-          Number(f.rel_type_uid) === INFORMATION_RELATION_UIDS.POSSESSION &&
-          Number(f.lh_object_uid) === uid,
-      )
-      .sort((a: any, b: any) => Number(a.fact_uid) - Number(b.fact_uid))[0];
+    const statusFact = factsPlaying(uid, facts, R.POSSESSION, 1, book)[0];
     if (!statusFact) return null;
 
-    const aspect = Number(statusFact.rh_object_uid);
+    const aspect = otherEnd(uid, statusFact);
     const value = aspectValue(
-      aspect,
+      aspect.uid,
       await this.archivistService.getAllRelatedFacts(
-        aspect,
+        aspect.uid,
         visibleCollections,
       ),
+      book,
     );
     return {
-      uid: aspect,
-      name: statusFact.rh_object_name ?? "",
+      uid: aspect.uid,
+      name: aspect.name,
       value: value ? { uid: value.uid, name: value.name } : null,
     };
   }
@@ -411,6 +442,7 @@ export class InformationIndividualReader {
         visibleCollections,
       );
 
+      // orientation-policy: 1146/1225 (spine), the specific thing first.
       return supertypes.some((st: any) => st.rh_object_uid === INFORMATION_UID);
     } catch (error) {
       this.logger.error(

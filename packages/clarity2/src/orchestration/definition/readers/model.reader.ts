@@ -28,8 +28,10 @@ import {
 import { ENTITY_TYPES, ENTITY_CATEGORIES } from "../../../constants";
 import { namesOf } from "../../../foundation/core/entity/entity-names";
 import {
+  loadReadings,
   otherRelations,
-  related as relatedTo,
+  relatedAs,
+  relationsIn,
 } from "../../../domains/one-step";
 import { aboutRelations } from "../../../domains/information/individual/information-individual.reader";
 
@@ -39,16 +41,9 @@ const PRESENTED_ON = 4996;
 /** 1393 "is a next version of": version > 1393 > original. */
 const VERSION_OF = 1393;
 
-/** Each thing once, by UID, with its name. */
-function namedOnce(pairs: Array<[number, string | undefined]>): NamedRef[] {
-  const names = new Map<number, string>();
-  for (const [refUid, name] of pairs) {
-    if (!names.has(refUid)) names.set(refUid, name ?? "");
-  }
-  return [...names]
-    .map(([refUid, name]) => ({ uid: refUid, name }))
-    .sort((a, b) => a.uid - b.uid);
-}
+/** Things by UID. */
+const byUid = (refs: NamedRef[]): NamedRef[] =>
+  [...refs].sort((a, b) => a.uid - b.uid);
 
 /** Archivist's category word as a model's category ("physical object" has a space). */
 function valueCategory(category: string): EntityCategory {
@@ -175,8 +170,11 @@ export class ModelReader {
         this.archivistService.getAllRelatedFacts(uid, visibleCollections),
         aboutRelations(this.archivistService, visibleCollections),
       ]);
-    const versionFacts = related.filter(
-      (f: any) => Number(f.rel_type_uid) === VERSION_OF,
+    // Which role the value plays in each fact (#1248).
+    const book = await loadReadings(
+      this.archivistService,
+      relationsIn(related, VERSION_OF, aboutRels, PRESENTED_ON),
+      visibleCollections,
     );
     return {
       uid,
@@ -187,27 +185,25 @@ export class ModelReader {
       values,
       values_total: total,
       value_of: valueOf,
-      versions: namedOnce(
-        versionFacts
-          .filter((f: any) => Number(f.rh_object_uid) === uid)
-          .map((f: any) => [Number(f.lh_object_uid), f.lh_object_name]),
-      ),
-      version_of: namedOnce(
-        versionFacts
-          .filter((f: any) => Number(f.lh_object_uid) === uid)
-          .map((f: any) => [Number(f.rh_object_uid), f.rh_object_name]),
-      ),
+      // 1393: the version (role 1) is a next version of the original (role 2).
+      versions: byUid(relatedAs(uid, related, VERSION_OF, 2, book)),
+      version_of: byUid(relatedAs(uid, related, VERSION_OF, 1, book)),
       // A unit's symbols ("Mohm"), a value's synonyms (#1227).
       names: namesOf(uid, related),
       // A piece of information made on the Information form is a value
       // (#1121): what it is about, what carries it (#1233).
-      about: relatedTo(uid, related, aboutRels, "rh"),
-      carriers: relatedTo(uid, related, PRESENTED_ON, "rh"),
-      other_relations: otherRelations(uid, related, [
-        { rels: VERSION_OF, selfOn: "both" },
-        { rels: aboutRels, selfOn: "rh" },
-        { rels: PRESENTED_ON, selfOn: "rh" },
-      ]),
+      about: relatedAs(uid, related, aboutRels, 2, book),
+      carriers: relatedAs(uid, related, PRESENTED_ON, 2, book),
+      other_relations: otherRelations(
+        uid,
+        related,
+        [
+          { rels: VERSION_OF, plays: "either" },
+          { rels: [...aboutRels, PRESENTED_ON], plays: 2 },
+        ],
+        new Set(),
+        book,
+      ),
     };
   }
 
@@ -379,6 +375,7 @@ export class ModelReader {
           uid,
           visibleCollections,
         );
+      // orientation-policy: 1225 (spine), the individual first.
       const methodFact = classificationFacts.find(
         (f: any) => f.rh_object_uid === methodDefKindUid,
       );
@@ -459,6 +456,7 @@ export class ModelReader {
       }
 
       // Extract UIDs from the fact objects
+      // orientation-policy: 1225 (spine), the individual first.
       // The facts have structure like: { lh_object_uid: number, ... }
       const targetUids = classifiedFacts
         .map((fact: any) => {

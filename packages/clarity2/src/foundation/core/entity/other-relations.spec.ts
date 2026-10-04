@@ -67,15 +67,15 @@ describe("otherRelations (#1228)", () => {
     expect(otherRelations(MARC, facts)).toEqual([]);
   });
 
-  it("leaves out what a section covers, on the covered side only", () => {
+  it("leaves out what a section covers, in the covered role only (#1248)", () => {
     const facts = [
-      // a state's thing: covered with the state on the right
+      // a state's thing: covered with the state as role 2
       row(1, [1000003765, "San Francisco"], [5448, "is in state"], [MARC, "s"]),
-      // the same relation with the state on the left: not covered
+      // the same relation with the state as role 1: not covered
       row(2, [MARC, "s"], [5448, "is in state"], [99, "odd"]),
     ];
 
-    const other = otherRelations(MARC, facts, [{ rels: 5448, selfOn: "rh" }]);
+    const other = otherRelations(MARC, facts, [{ rels: 5448, plays: 2 }]);
 
     expect(other).toHaveLength(1);
     expect(other[0].facts[0].factUid).toBe(2);

@@ -2,11 +2,7 @@ import { Injectable, Logger } from "@nestjs/common";
 import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
 import { EntityBaseService } from "../../../foundation/core/entity/entity-base.service";
 import { KindOfState } from "../../../types/semantic-models";
-import {
-  DEFINING_ASPECT_REL_UIDS,
-  definingAspectsOf,
-  nearestFirstOf,
-} from "../../kind-grants";
+import { definingAspectsOf, nearestFirstOf } from "../../kind-grants";
 import { otherRelations } from "../../one-step";
 
 /**
@@ -39,18 +35,25 @@ export class StateReader {
         this.archivistService.getAllRelatedFacts(uid, visibleCollections),
       ]);
 
+      const definingAspects = await definingAspectsOf(
+        this.archivistService,
+        uid,
+        nearestFirst,
+        visibleCollections,
+      );
+
       return {
         ...baseModel,
         category: "state",
-        definitive_kinds_of_aspects: await definingAspectsOf(
-          this.archivistService,
+        definitive_kinds_of_aspects: definingAspects,
+        // The rest (#1228): the grants the section shows are covered by
+        // fact (Archivist's core sample decides which it finds, #1251).
+        other_relations: otherRelations(
           uid,
-          nearestFirst,
-          visibleCollections,
+          facts,
+          [],
+          new Set(definingAspects.map((g) => g.factUid)),
         ),
-        other_relations: otherRelations(uid, facts, [
-          { rels: DEFINING_ASPECT_REL_UIDS, selfOn: "lh" },
-        ]),
       };
     } catch (error) {
       this.logger.error(

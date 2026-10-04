@@ -10,6 +10,12 @@ import { IndividualBaseService } from "../../../foundation/core/individual/indiv
 import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
 import { PeriodInTimeReader } from "../../../foundation/primitives/instancing/period-in-time/period-in-time.reader";
 import { expectReadModel } from "../../../types/__tests__/expect-read-model";
+import {
+  devBook,
+  devReadings,
+} from "../../../foundation/core/entity/__tests__/dev-readings";
+
+const book = devBook();
 
 const SF = 1000003765;
 const MARC = 1000000081;
@@ -103,14 +109,15 @@ describe("the physical object's one-step helpers (#1229)", () => {
       row(4, [MARC, "Marc-Philippe"], [5644, "x"], [9, "y"]),
     ];
 
-    expect(takesPartIn(MARC, facts, INVOLVEMENT_CONE)).toEqual([
+    // read from Marc's end (#1248)
+    expect(takesPartIn(MARC, facts, INVOLVEMENT_CONE, book)).toEqual([
       {
-        relation: { uid: 5644, name: "involvement as participant" },
+        relation: { uid: 5644, name: "is participant in" },
         thing: { uid: 1000006938, name: "Heather Meeker Meeting 001" },
         factUid: 1,
       },
       {
-        relation: { uid: 4761, name: "involvement as performer" },
+        relation: { uid: 4761, name: "is performer in" },
         thing: { uid: 1000006997, name: "Fix Marc's oven" },
         factUid: 2,
       },
@@ -118,7 +125,7 @@ describe("the physical object's one-step helpers (#1229)", () => {
   });
 
   it("finds the information about it through the 1273 cone, depictions included", () => {
-    expect(describedIn(SF, sfFacts, ABOUT_CONE)).toEqual([
+    expect(describedIn(SF, sfFacts, ABOUT_CONE, book)).toEqual([
       {
         relation: { uid: 1000004332, name: "is depicted in" },
         thing: { uid: 1000004378, name: "San Francisco skyline hero image" },
@@ -133,7 +140,7 @@ describe("the physical object's one-step helpers (#1229)", () => {
       row(2, [3, "hinge"], [1487, "is connected with"], [MARC, "door"]),
       row(3, [2, "bathroom"], [1487, "is connected with"], [MARC, "door"]),
     ];
-    expect(connectedWith(MARC, facts)).toEqual([
+    expect(connectedWith(MARC, facts, book)).toEqual([
       { uid: 2, name: "bathroom" },
       { uid: 3, name: "hinge" },
     ]);
@@ -166,41 +173,36 @@ describe("the physical object's one-step helpers (#1229)", () => {
 
 describe("PhysicalObjectIndividualReader.retrieveIndividualPhysicalObjectModel (#1229)", () => {
   it("reads San Francisco's sections, its current state and the rest", async () => {
+    // the first state changed into the second; the second is current
+    const stateFacts: Record<number, any[]> = {
+      1000006384: [
+        row(9, [1000006384, "s"], [1199, "is changed into"], [1000006549, "s"]),
+      ],
+      1000006549: [
+        row(9, [1000006384, "s"], [1199, "is changed into"], [1000006549, "s"]),
+        row(
+          10,
+          [1000006549, "s"],
+          [4872, "occurs during"],
+          [1000006553, "period"],
+        ),
+      ],
+    };
     const archivist = {
+      ...devReadings(),
       getAllRelatedFacts: jest.fn(async (uid: number) =>
-        uid === SF ? sfFacts : [],
+        uid === SF ? sfFacts : stateFacts[uid] ?? [],
       ),
       getConeUids: jest.fn(async (uid: number) =>
         uid === 4767
           ? new Set(INVOLVEMENT_CONE)
-          : new Set([1273, 5046, 5870, 1000004332]),
-      ),
-      // the first state changed into the second; the second is current
-      getRelatedFacts: jest.fn(async (uid: number, rel: number) =>
-        rel === 1199 && uid === 1000006384
-          ? [
-              row(
-                9,
-                [1000006384, "s"],
-                [1199, "is changed into"],
-                [1000006549, "s"],
-              ),
-            ]
-          : rel === 4872 && uid === 1000006549
-            ? [
-                row(
-                  10,
-                  [1000006549, "s"],
-                  [4872, "occurs during"],
-                  [1000006553, "period"],
-                ),
-              ]
-            : [],
+          : uid === 1273
+            ? new Set([1273, 5046, 5870, 1000004332])
+            : new Set([uid]),
       ),
       getClassifierRefs: jest
         .fn()
         .mockResolvedValue([{ uid: 1000004334, name: "weather state" }]),
-      getFactsWithExactRelation: jest.fn().mockResolvedValue([]),
     };
     const reader = new PhysicalObjectIndividualReader(
       {

@@ -1,0 +1,61 @@
+/**
+ * Fact orientation exceptions (#1248): the relations whose stored facts
+ * can't be read by the usual rule. The usual rule: a relation's name and
+ * its forward phrases (1981) read role 1 first, its backward phrases (1986)
+ * role 2 first, so a fact's stored phrase says which end plays role 1.
+ * Relica stores every fact it writes with role 1 on the left (#1124).
+ *
+ * Not listed, on purpose: relations whose library facts are stored in the
+ * backward reading but carry the backward phrase, e.g. 5620 "is by
+ * definition information about a" (all 1,941 facts), 5343 and 5738. Their
+ * phrase already says which end is which.
+ *
+ * Each entry names the issue that retires it; that change deletes the entry.
+ */
+
+/**
+ * How a listed relation departs from the usual rule.
+ * - `tags-swapped`: the facts agree with the roles, but the library tagged
+ *   the phrases the wrong way round: its 1986 phrases read role 1 first and
+ *   its 1981 phrases role 2 first. The name still reads role 1 first.
+ * - `stored-role-2-first`: the facts are stored with role 2 on the left, on
+ *   purpose, and the wording (name, 1981) reads that way too. A stored
+ *   fact's phrase is ignored: role 2 is always on the left.
+ */
+export type OrientationExceptionKind = "tags-swapped" | "stored-role-2-first";
+
+export interface OrientationException {
+  relation: number;
+  kind: OrientationExceptionKind;
+  /** The relation's subtypes follow it too. */
+  subtypes: boolean;
+  reason: string;
+  /** The issue that retires the entry. */
+  retiredBy: string;
+}
+
+const SWAPPED_TAG_REASON =
+  "Role 1 is the occurrence, but the library tagged the occurrence-first phrase 1986 (checked one by one against the roles and the library's facts in #1124), e.g. 'charging a battery is by definition concerning a battery' (5530).";
+
+const swappedTags = (relation: number): OrientationException => ({
+  relation,
+  kind: "tags-swapped",
+  subtypes: false,
+  reason: SWAPPED_TAG_REASON,
+  retiredBy: "#1146",
+});
+
+export const ORIENTATION_EXCEPTIONS: OrientationException[] = [
+  ...[
+    5017, 5019, 5171, 5418, 5530, 5531, 5536, 5651, 5670, 5750, 5758, 5759,
+    5795,
+  ].map(swappedTags),
+  {
+    relation: 5138,
+    kind: "stored-role-2-first",
+    subtypes: true,
+    reason:
+      "'being located in a physical object' inherits its roles from 4668 (role 1 reference location, role 2 located), but its facts are stored located first ('Marc's computer is located in Marc's desk'), as its name and 1981 phrase read; kept by the 2026-07-18 convention, since flipping the facts breaks Sightcone's location reads and swapping 4668's roles breaks 'having as landmark'. Its subtypes, e.g. 'residing in', follow it.",
+    retiredBy: "#969",
+  },
+];

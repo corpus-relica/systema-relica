@@ -39,8 +39,12 @@ export async function nearestFirstOf(
 }
 
 /**
- * Core-sample facts as grants (roles, or defining aspects), with names:
- * ordered by their grantor in `nearestFirst` (the kind, then its supertypes
+ * Core-sample facts as grants (roles, or defining aspects), with names.
+ * Archivist's core sample answers facts with the granting kind on the left
+ * and the granted thing on the right, so that is how they are read; a grant
+ * stored the other way (the library's aspect-first 5738 facts) isn't
+ * sampled at all until #1251.
+ * They are ordered by their grantor in `nearestFirst` (the kind, then its supertypes
  * up to "anything"), and by name within one grantor.
  */
 export function grantsOf(
@@ -53,6 +57,7 @@ export function grantsOf(
     return rank === -1 ? nearestFirst.length : rank;
   };
 
+  // orientation-policy: the core sample's rows, granting kind on the left.
   return facts
     .filter((fact) => fact.rh_object_uid)
     .map((fact) => ({
@@ -90,6 +95,7 @@ export async function definingAspectsOf(
   );
   const aspects = grantsOf(samples.flat(), uid, nearestFirst);
 
+  // aspect > 5283 > value, read as stored; with the samples in #1251.
   const values = new Map<number, { uid: number; name: string } | null>();
   await Promise.all(
     [...new Set(aspects.map((aspect) => aspect.uid))].map(async (aspectUid) => {
@@ -100,6 +106,7 @@ export async function definingAspectsOf(
       );
       values.set(
         aspectUid,
+        // orientation-policy: 5283 read as stored, with the samples (#1251).
         fact
           ? { uid: Number(fact.rh_object_uid), name: fact.rh_object_name ?? "" }
           : null,

@@ -7,6 +7,8 @@ import {
 import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
 import { EntityBaseService } from "../../../foundation/core/entity/entity-base.service";
 import { expectReadModel } from "../../../types/__tests__/expect-read-model";
+import { bookFrom } from "../../../foundation/core/entity/readings-book";
+import { relationReadings } from "../../../foundation/core/entity/relation-readings";
 
 const PARTICIPANT = 640118;
 const INVOLVED = 4546;
@@ -94,7 +96,15 @@ describe("requiredBy and byDefinitionRoleOf (#1232)", () => {
     ]);
   });
 
-  it("reads 5343 by its phrase: the library's role first, Relica's player first", () => {
+  it("reads 5343 by its phrase: the library's role first, Relica's player first (#1248)", () => {
+    const book = bookFrom([
+      relationReadings(
+        5343,
+        "by definition being a role of an individual thing",
+        ["can by definition have a role as a"],
+        ["is by definition a role of a"],
+      ),
+    ]);
     const facts = [
       row(
         1,
@@ -109,7 +119,7 @@ describe("requiredBy and byDefinitionRoleOf (#1232)", () => {
         [990001, "line width"],
       ),
     ];
-    expect(byDefinitionRoleOf(990001, facts)).toEqual([
+    expect(byDefinitionRoleOf(990001, facts, book)).toEqual([
       { uid: 990002, name: "width" },
       { uid: 990003, name: "colour" },
     ]);

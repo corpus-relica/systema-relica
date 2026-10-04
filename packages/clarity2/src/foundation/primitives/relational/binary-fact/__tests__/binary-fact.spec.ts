@@ -1,11 +1,8 @@
 import { describe, it, expect, jest } from "@jest/globals";
 import { checkModellingPayload, type PayloadOf } from "@relica/types";
 
-import {
-  BinaryFactWriter,
-  orient,
-  relationReadings,
-} from "../binary-fact.writer";
+import { BinaryFactWriter, orient } from "../binary-fact.writer";
+import { relationReadings } from "../../../../core/entity/relation-readings";
 import { ModelTypeDetectorService } from "../../../../../validation/model-type-detector.service";
 import { TypeDetector } from "../../../../../orchestration/definition/validation/type.detector";
 import { ModelValidator } from "../../../../../orchestration/definition/validation/model.validator";
@@ -225,8 +222,11 @@ describe("orient (#1124)", () => {
 
   it("sorts the name and synonyms as role 1 first, inverses as role 2 first", () => {
     expect(readings).toEqual({
+      relation: PART_OF,
+      name: "assembly relation",
       role1First: ["assembly relation", "is a part of", "is part of"],
       role2First: ["is a whole of", "has as part"],
+      stored: 1,
       preferred: "is a part of",
     });
   });
@@ -240,8 +240,11 @@ describe("orient (#1124)", () => {
         ["concerning"],
       ),
     ).toEqual({
+      relation: CONCERNING,
+      name: "concerned",
       role1First: ["concerned", "concerning"],
       role2First: ["indergoer of"],
+      stored: 1,
       preferred: "concerning",
     });
   });
@@ -257,6 +260,57 @@ describe("orient (#1124)", () => {
 
   it("is null for a text that isn't one of the relation's", () => {
     expect(orient(1, "is near", 2, readings)).toBeNull();
+  });
+
+  // #1248: 5138 is stored located first on purpose (role 2 on the left),
+  // as its name and 1981 phrase read; Create Binary Fact keeps doing so.
+  const located = relationReadings(
+    5138,
+    "being located in a physical object",
+    ["is located in"],
+    ["is a location with in it"],
+  );
+
+  it("stores a 5138 fact located first, as written or swapped (#1248)", () => {
+    expect(located.stored).toBe(2);
+    expect(orient(1, "is located in", 2, located)).toEqual({
+      lh: 1,
+      phrase: "is located in",
+      rh: 2,
+    });
+    expect(orient(2, "is a location with in it", 1, located)).toEqual({
+      lh: 1,
+      phrase: "is located in",
+      rh: 2,
+    });
+  });
+
+  it("keeps a subtype of 5138 located first too, given its kind (#1248)", () => {
+    const residing = relationReadings(
+      1000006595,
+      "residing in",
+      [],
+      ["is residence of"],
+      "stored-role-2-first",
+    );
+    expect(orient(1, "residing in", 2, residing)).toEqual({
+      lh: 1,
+      phrase: "residing in",
+      rh: 2,
+    });
+    expect(orient(2, "is residence of", 1, residing)).toEqual({
+      lh: 1,
+      phrase: "residing in",
+      rh: 2,
+    });
+  });
+
+  it("matches an expression with stray spaces (#1248)", () => {
+    expect(orient(1, "is a part of ", 2, readings)).toEqual({
+      lh: 1,
+      phrase: "is a part of",
+      rh: 2,
+    });
   });
 });
 

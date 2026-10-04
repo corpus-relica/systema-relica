@@ -8,6 +8,13 @@ import { EntityBaseService } from "../../../foundation/core/entity/entity-base.s
 import { IndividualBaseService } from "../../../foundation/core/individual/individual-base.service";
 import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
 import { expectReadModel } from "../../../types/__tests__/expect-read-model";
+import {
+  devBook,
+  devReadings,
+} from "../../../foundation/core/entity/__tests__/dev-readings";
+
+/** The 4767 cone's members these facts use. */
+const CONE_4767 = new Set([4767, 4761, 5083, 5644, 1000006675, 1000006676]);
 
 const COLLISION = 1000006709;
 const ASSEMBLY = 1000001686;
@@ -96,10 +103,12 @@ const assemblyFacts = [
 ];
 
 describe("involvementsOf (#1226)", () => {
-  it("lists what is involved with the fact's relation, leaving out the place", () => {
-    expect(involvementsOf(COLLISION, collisionCone)).toEqual([
+  it("lists what is involved, read from the occurrence's end, leaving out the place", () => {
+    expect(
+      involvementsOf(COLLISION, collisionCone, CONE_4767, devBook()),
+    ).toEqual([
       {
-        relation: { uid: 5644, name: "involvement as participant" },
+        relation: { uid: 5644, name: "has as participant" },
         thing: { uid: 1000006706, name: "Reyes sedan" },
         factUid: 2000008060,
       },
@@ -116,7 +125,7 @@ describe("involvementsOf (#1226)", () => {
     ]);
   });
 
-  it("counts each fact once and only with the occurrence on the left", () => {
+  it("counts each fact once and only with the occurrence as role 1", () => {
     const rows = [
       collisionCone[1],
       collisionCone[1],
@@ -129,7 +138,9 @@ describe("involvementsOf (#1226)", () => {
         "TheCollision",
       ),
     ];
-    expect(involvementsOf(COLLISION, rows)).toHaveLength(1);
+    expect(involvementsOf(COLLISION, rows, CONE_4767, devBook())).toHaveLength(
+      1,
+    );
   });
 });
 
@@ -183,6 +194,10 @@ describe("OccurrenceIndividualReader.retrieveIndividualOccurrenceModel (#1230)",
 
   const build = (facts: any[], cone: any[]) => {
     const archivist = {
+      ...devReadings(),
+      getConeUids: jest.fn(async (uid: number) =>
+        uid === 4767 ? new Set(CONE_4767) : new Set([uid]),
+      ),
       getAllRelatedFacts: jest.fn(async (uid: number) =>
         uid === 1000006780
           ? [
@@ -196,21 +211,7 @@ describe("OccurrenceIndividualReader.retrieveIndividualOccurrenceModel (#1230)",
               ),
               fact(2, 1000006780, 5020, "is qualified as", 990002, "serious"),
             ]
-          : facts,
-      ),
-      getRelatedFacts: jest.fn().mockResolvedValue(cone),
-      // 5644's forward phrase; 1000006675 (driver) has none.
-      getFactsWithExactRelation: jest.fn(async (rel: number) =>
-        rel === 5644
-          ? [
-              {
-                fact_uid: 1,
-                lh_object_name: "has as participant",
-                rel_type_uid: 1981,
-                rh_object_uid: 5644,
-              },
-            ]
-          : [],
+          : [...facts, ...cone],
       ),
     };
     const pointReader = {
@@ -292,9 +293,7 @@ describe("OccurrenceIndividualReader.retrieveIndividualOccurrenceModel (#1230)",
         value: { uid: 990002, name: "serious", kind: "quality", unit: null },
       },
     ]);
-    expect(archivist.getRelatedFacts).toHaveBeenCalledWith(COLLISION, 4767, [
-      1,
-    ]);
+    expect(archivist.getConeUids).toHaveBeenCalledWith(4767, [1]);
   });
 
   it("reads the burger assembly's actual period, not a deadline beside it, and its order", async () => {

@@ -4,43 +4,52 @@ import { IndividualBaseService } from "../../../foundation/core/individual/indiv
 import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
 import { PeriodInTimeReader } from "../../../foundation/primitives/instancing/period-in-time/period-in-time.reader";
 import { IndividualPhysicalObject } from "../shared/physical-object.types";
-import { backwardPhrase } from "../../forward-phrase";
 import { aboutRelations } from "../../information/individual/information-individual.reader";
 import {
+  ASPECT_VALUE_RELATIONS,
+  type ReadingsBook,
   aspectRefsOf,
-  firstRelated,
+  factsPlaying,
+  firstRelatedAs,
+  loadReadings,
+  otherEnd,
   otherRelations,
+  phraseAs,
   readAspects,
   readTimedPeriod,
-  related,
-  rowsOf,
+  relatedAs,
+  relationsIn,
 } from "../../one-step";
 import type { CurrentState, NamedRef, RelatedRef } from "@relica/types";
 
 /**
  * The relations a physical object's panel reads (#1229), each matched
- * exactly unless said otherwise; the object is first unless said otherwise.
+ * exactly unless said otherwise, with the role the object plays in it
+ * (#1248): its facts are read by role, whichever way they are stored.
  */
 export const PHYSICAL_OBJECT_READ = {
-  /** part > 1190 > whole: part first. */
+  /** 1190: part (role 1) and whole (role 2). */
   PART_OF: 1190,
-  /** occurrence > R > object, R in this cone: what it takes part in. */
+  /** The 4767 cone: occurrence (role 1) and what takes part (role 2). */
   INVOLVEMENT: 4767,
-  /** occurrence > 5083 > place: in the cone, but its own section. */
+  /** 5083, in the cone but its own section: occurrence and place (role 2). */
   PLACE: 5083,
-  /** object > 5448 > state. */
+  /** 5448: the object (role 1) is in a state (role 2). */
   BEING_IN_STATE: 5448,
-  /** earlier state > 1199 > later state. */
+  /** 1199: earlier state (role 1), later state (role 2). */
   CHANGE_OF_STATE: 1199,
-  /** state > 4872 > period. */
+  /** 4872: state (role 1) during a period (role 2). */
   DURING: 4872,
-  /** located > 5138 > place: located first by convention (lore). */
+  /**
+   * 5138: place (role 1) and located (role 2), stored located first on
+   * purpose (an orientation exception, `@relica/types`).
+   */
   LOCATED_IN: 5138,
-  /** 1487: either side. */
+  /** 1487: either role. */
   CONNECTED: 1487,
-  /** carrier > 4996 > information: carrier first. */
+  /** 4996: carrier (role 1) presents information (role 2). */
   PRESENTS: 4996,
-  /** object > 1727 > aspect. */
+  /** 1727: the object (role 1) has an aspect (role 2). */
   HAS_ASPECT: 1727,
 } as const;
 
@@ -49,71 +58,68 @@ const P = PHYSICAL_OBJECT_READ;
 /** How many parts the model lists; the rest are counted. */
 export const PARTS_SHOWN = 25;
 
+/** Each fact once, as the thing at its other end and how it reads from `uid`. */
+const asRelatedRefs = (
+  uid: number,
+  facts: any[],
+  book: ReadingsBook,
+): RelatedRef[] => {
+  const seen = new Set<number>();
+  return facts
+    .filter((f) => {
+      const factUid = Number(f.fact_uid);
+      if (seen.has(factUid)) return false;
+      seen.add(factUid);
+      return true;
+    })
+    .map((f) => ({
+      relation: { uid: Number(f.rel_type_uid), name: phraseAs(uid, f, book) },
+      thing: otherEnd(uid, f),
+      factUid: Number(f.fact_uid),
+    }));
+};
+
 /**
- * What the object takes part in (#1229): occurrence > R > object, R in the
- * 4767 cone except 5083, each fact once, the occurrence named and R as
- * stored (the reader names R by its backward phrase).
+ * What the object takes part in (#1229): the 4767 cone except 5083, with
+ * the object as role 2, each fact once, the occurrence named and the
+ * relation read from the object's end (5644 "is participant in").
  */
 export function takesPartIn(
   uid: number,
   facts: any[],
   involvementCone: ReadonlySet<number>,
+  book: ReadingsBook,
 ): RelatedRef[] {
-  const seen = new Set<number>();
-  return rowsOf(facts, involvementCone)
-    .filter(
-      (f) =>
-        Number(f.rh_object_uid) === uid && Number(f.rel_type_uid) !== P.PLACE,
-    )
-    .filter((f) => {
-      const factUid = Number(f.fact_uid);
-      if (seen.has(factUid)) return false;
-      seen.add(factUid);
-      return true;
-    })
-    .map((f) => ({
-      relation: { uid: Number(f.rel_type_uid), name: f.rel_type_name ?? "" },
-      thing: { uid: Number(f.lh_object_uid), name: f.lh_object_name ?? "" },
-      factUid: Number(f.fact_uid),
-    }));
+  return asRelatedRefs(
+    uid,
+    factsPlaying(uid, facts, involvementCone, 2, book).filter(
+      (f) => Number(f.rel_type_uid) !== P.PLACE,
+    ),
+    book,
+  );
 }
 
 /**
- * The information about the object (#1229): object > R > information, R in
- * the 1273 cone or 5586, with R's stored phrase ("is depicted in", "is
- * described in").
+ * The information about the object (#1229): the 1273 cone or 5586 with the
+ * object as role 1, the thing it is about, read from its end ("is depicted
+ * in", "is described in").
  */
 export function describedIn(
   uid: number,
   facts: any[],
   aboutRels: ReadonlySet<number>,
+  book: ReadingsBook,
 ): RelatedRef[] {
-  const seen = new Set<number>();
-  return rowsOf(facts, aboutRels)
-    .filter((f) => Number(f.lh_object_uid) === uid)
-    .filter((f) => {
-      const factUid = Number(f.fact_uid);
-      if (seen.has(factUid)) return false;
-      seen.add(factUid);
-      return true;
-    })
-    .map((f) => ({
-      relation: { uid: Number(f.rel_type_uid), name: f.rel_type_name ?? "" },
-      thing: { uid: Number(f.rh_object_uid), name: f.rh_object_name ?? "" },
-      factUid: Number(f.fact_uid),
-    }));
+  return asRelatedRefs(uid, factsPlaying(uid, facts, aboutRels, 1, book), book);
 }
 
-/** Things related by 1487 with the object on either side, each once. */
-export function connectedWith(uid: number, facts: any[]): NamedRef[] {
-  const things = new Map<number, NamedRef>();
-  for (const ref of [
-    ...related(uid, facts, P.CONNECTED, "lh"),
-    ...related(uid, facts, P.CONNECTED, "rh"),
-  ]) {
-    if (!things.has(ref.uid)) things.set(ref.uid, ref);
-  }
-  return Array.from(things.values());
+/** Things related by 1487, the object playing either role, each once. */
+export function connectedWith(
+  uid: number,
+  facts: any[],
+  book: ReadingsBook,
+): NamedRef[] {
+  return relatedAs(uid, facts, P.CONNECTED, "either", book);
 }
 
 /**
@@ -186,36 +192,57 @@ export class PhysicalObjectIndividualReader {
         aboutRelations(this.archivistService, visibleCollections),
       ]);
 
-      const involvements = takesPartIn(uid, facts, involvementCone);
-      const states = related(uid, facts, P.BEING_IN_STATE, "lh");
-      const parts = related(uid, facts, P.PART_OF, "rh");
+      // Which role the object plays in each fact (#1248); its states'
+      // changes and periods are read with the same book.
+      const book = await loadReadings(
+        this.archivistService,
+        [
+          ...relationsIn(facts, involvementCone, aboutRels, [
+            P.PART_OF,
+            P.BEING_IN_STATE,
+            P.LOCATED_IN,
+            P.CONNECTED,
+            P.PRESENTS,
+            P.HAS_ASPECT,
+          ]),
+          P.CHANGE_OF_STATE,
+          P.DURING,
+          ...ASPECT_VALUE_RELATIONS,
+        ],
+        visibleCollections,
+      );
 
-      const [takesPart, currentStates, aspects] = await Promise.all([
-        this.withBackwardPhrases(involvements, visibleCollections),
-        this.currentStates(states, visibleCollections),
+      const involvements = takesPartIn(uid, facts, involvementCone, book);
+      const states = relatedAs(uid, facts, P.BEING_IN_STATE, 1, book);
+      const parts = relatedAs(uid, facts, P.PART_OF, 2, book);
+
+      const [currentStates, aspects] = await Promise.all([
+        this.currentStates(states, book, visibleCollections),
         readAspects(
           this.archivistService,
-          aspectRefsOf(uid, facts),
+          aspectRefsOf(uid, facts, book),
           visibleCollections,
+          book,
         ),
       ]);
 
       return {
         ...baseModel,
         category: "physical-object",
-        part_of: related(uid, facts, P.PART_OF, "lh"),
+        part_of: relatedAs(uid, facts, P.PART_OF, 1, book),
         parts: parts.slice(0, PARTS_SHOWN),
         parts_total: parts.length,
-        takes_part_in: takesPart,
+        takes_part_in: involvements,
         current_states: currentStates,
         states_total: states.length,
         aspects,
-        located_in: related(uid, facts, P.LOCATED_IN, "lh"),
-        contains: related(uid, facts, P.LOCATED_IN, "rh"),
-        connected_with: connectedWith(uid, facts),
-        presents: related(uid, facts, P.PRESENTS, "lh"),
-        described_in: describedIn(uid, facts, aboutRels),
-        place_of: related(uid, facts, P.PLACE, "rh"),
+        // the object is located (role 2) in a place (role 1)
+        located_in: relatedAs(uid, facts, P.LOCATED_IN, 2, book),
+        contains: relatedAs(uid, facts, P.LOCATED_IN, 1, book),
+        connected_with: connectedWith(uid, facts, book),
+        presents: relatedAs(uid, facts, P.PRESENTS, 1, book),
+        described_in: describedIn(uid, facts, aboutRels, book),
+        place_of: relatedAs(uid, facts, P.PLACE, 2, book),
         // The rest (#1228): what it takes part in is the cone's facts.
         other_relations: otherRelations(
           uid,
@@ -223,16 +250,17 @@ export class PhysicalObjectIndividualReader {
           [
             {
               rels: [P.PART_OF, P.LOCATED_IN, P.CONNECTED],
-              selfOn: "both",
+              plays: "either",
             },
             {
               rels: [P.BEING_IN_STATE, P.HAS_ASPECT, P.PRESENTS],
-              selfOn: "lh",
+              plays: 1,
             },
-            { rels: aboutRels, selfOn: "lh" },
-            { rels: P.PLACE, selfOn: "rh" },
+            { rels: aboutRels, plays: 1 },
+            { rels: P.PLACE, plays: 2 },
           ],
           new Set(involvements.map((i) => i.factUid)),
+          book,
         ),
       };
     } catch (error) {
@@ -245,55 +273,20 @@ export class PhysicalObjectIndividualReader {
   }
 
   /**
-   * Each involvement named by its relation's first backward phrase (5644
-   * "is participant in"), else as stored; one lookup per relation.
-   */
-  private async withBackwardPhrases(
-    involvements: RelatedRef[],
-    visibleCollections: number[],
-  ): Promise<RelatedRef[]> {
-    const relations = new Map<number, string>();
-    for (const i of involvements) {
-      if (!relations.has(i.relation.uid)) {
-        relations.set(i.relation.uid, i.relation.name);
-      }
-    }
-    const phrases = new Map<number, string>(
-      await Promise.all(
-        [...relations].map(
-          async ([rel, name]) =>
-            [
-              rel,
-              await backwardPhrase(
-                this.archivistService,
-                rel,
-                name,
-                visibleCollections,
-              ),
-            ] as [number, string],
-        ),
-      ),
-    );
-    return involvements.map((i) => ({
-      ...i,
-      relation: { ...i.relation, name: phrases.get(i.relation.uid)! },
-    }));
-  }
-
-  /**
    * The thing's current states (#1229): for each of its states, whether a
-   * later state follows it (1199), its kind, and when its period started.
+   * later state follows it (1199 with the state as role 1), its kind, and
+   * when its period (4872) started; each state's own facts, both sides.
    */
   private async currentStates(
     states: NamedRef[],
+    book: ReadingsBook,
     visibleCollections: number[],
   ): Promise<CurrentState[]> {
     const read = await Promise.all(
       states.map(async (state) => {
-        const [changes, kinds] = await Promise.all([
-          this.archivistService.getRelatedFacts(
+        const [stateFacts, kinds] = await Promise.all([
+          this.archivistService.getAllRelatedFacts(
             state.uid,
-            P.CHANGE_OF_STATE,
             visibleCollections,
           ),
           this.archivistService.getClassifierRefs(
@@ -301,21 +294,14 @@ export class PhysicalObjectIndividualReader {
             visibleCollections,
           ),
         ]);
-        const ended = changes.some(
-          (f: any) =>
-            Number(f.rel_type_uid) === P.CHANGE_OF_STATE &&
-            Number(f.lh_object_uid) === state.uid,
-        );
+        const ended =
+          factsPlaying(state.uid, stateFacts, P.CHANGE_OF_STATE, 1, book)
+            .length > 0;
         let sinceMs: number | null = null;
         if (!ended) {
-          const periodFacts = await this.archivistService.getRelatedFacts(
-            state.uid,
-            P.DURING,
-            visibleCollections,
-          );
           const period = await readTimedPeriod(
             this.periodInTimeReader,
-            firstRelated(state.uid, periodFacts, P.DURING, "lh"),
+            firstRelatedAs(state.uid, stateFacts, P.DURING, 1, book),
             visibleCollections,
           );
           sinceMs = period?.start_ms ?? null;
@@ -359,6 +345,7 @@ export class PhysicalObjectIndividualReader {
       const physicalObjectModels = await Promise.all(
         individuals.map((ind: any) =>
           this.retrieveIndividualPhysicalObjectModel(
+            // orientation-policy: 1225 (spine), the individual first.
             ind.lh_object_uid || ind.uid,
             visibleCollections,
           ),
@@ -411,6 +398,7 @@ export class PhysicalObjectIndividualReader {
       );
 
       // Check if any supertype is the physical object entity (730004)
+      // orientation-policy: 1146/1225 (spine), the specific thing first.
       return supertypes.some((st: any) => st.rh_object_uid === 730004);
     } catch (error) {
       this.logger.error(

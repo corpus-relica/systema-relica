@@ -4,10 +4,17 @@ import { EntityBaseService } from "../../../foundation/core/entity/entity-base.s
 import { PeriodInTimeReader } from "../../../foundation/primitives/instancing/period-in-time/period-in-time.reader";
 import { IndividualState } from "../../../types/semantic-models";
 import {
+  ASPECT_VALUE_RELATIONS,
+  type ReadingsBook,
+  asStoredBook,
   aspectRefsOf,
+  firstRelatedAs,
+  loadReadings,
   otherRelations,
   readAspects,
   readTimedPeriod,
+  relatedAs,
+  relationsIn,
 } from "../../one-step";
 import type {
   NamedRef,
@@ -16,76 +23,65 @@ import type {
   StateRef,
 } from "@relica/types";
 
-/** "being in state": thing > 5448 > state. */
+/** "being in state": the thing (role 1) is in the state (role 2). */
 const BEING_IN_STATE = 5448;
-/** "occurrence during period": state > 4872 > period (exact: 5078/5080/5082 are under it). */
+/** "occurrence during period": the state (role 1) during a period (exact: 5078/5080/5082 are under it). */
 const DURING_PERIOD = 4872;
-/** "change of a state": earlier > 1199 > later ("is changed into" is its phrase too). */
+/** "change of a state": the earlier state (role 1) and the later one (role 2). */
 const CHANGE_OF_STATE = 1199;
-/** "cause of begin of state" / "cause of end of state": cause > 4671 / 4672 > state. */
+/** "cause of begin / end of state": the cause (role 1) and the state (role 2). */
 const CAUSE_OF_BEGIN = 4671;
 const CAUSE_OF_END = 4672;
 
-/** The rows of one relation, exactly, lowest fact UID first. */
-function rowsOf(facts: any[], rel: number): any[] {
-  return facts
-    .filter((f) => Number(f.rel_type_uid) === rel)
-    .sort((a, b) => Number(a.fact_uid) - Number(b.fact_uid));
+/*
+ * The state's facts are read by the role it plays in each (#1248); the
+ * book defaults to reading them as stored.
+ */
+
+/** The things in this state (5448 with the state as role 2), each once. */
+export function stateOf(
+  uid: number,
+  facts: any[],
+  book: ReadingsBook = asStoredBook(),
+): NamedRef[] {
+  return relatedAs(uid, facts, BEING_IN_STATE, 2, book);
 }
 
-const lhRef = (fact: any): NamedRef => ({
-  uid: Number(fact.lh_object_uid),
-  name: fact.lh_object_name ?? "",
-});
-
-const rhRef = (fact: any): NamedRef => ({
-  uid: Number(fact.rh_object_uid),
-  name: fact.rh_object_name ?? "",
-});
-
-/** The things in this state (thing > 5448 > state), each once. */
-export function stateOf(uid: number, facts: any[]): NamedRef[] {
-  const things = new Map<number, NamedRef>();
-  for (const fact of rowsOf(facts, BEING_IN_STATE)) {
-    if (Number(fact.rh_object_uid) !== uid) continue;
-    const thing = lhRef(fact);
-    if (!things.has(thing.uid)) things.set(thing.uid, thing);
-  }
-  return Array.from(things.values());
+/** The state's period (4872, the state as role 1); the first if there are several. */
+export function periodRefOf(
+  uid: number,
+  facts: any[],
+  book: ReadingsBook = asStoredBook(),
+): NamedRef | null {
+  return firstRelatedAs(uid, facts, DURING_PERIOD, 1, book);
 }
 
-/** The state's period (state > 4872 > period); the first if there are several. */
-export function periodRefOf(uid: number, facts: any[]): NamedRef | null {
-  const fact = rowsOf(facts, DURING_PERIOD).find(
-    (f) => Number(f.lh_object_uid) === uid,
-  );
-  return fact ? rhRef(fact) : null;
+/** The state it changed from (1199, the state as role 2). */
+export function previousStateOf(
+  uid: number,
+  facts: any[],
+  book: ReadingsBook = asStoredBook(),
+): NamedRef | null {
+  return firstRelatedAs(uid, facts, CHANGE_OF_STATE, 2, book);
 }
 
-/** The state it changed from (earlier > 1199 > state). */
-export function previousStateOf(uid: number, facts: any[]): NamedRef | null {
-  const fact = rowsOf(facts, CHANGE_OF_STATE).find(
-    (f) => Number(f.rh_object_uid) === uid,
-  );
-  return fact ? lhRef(fact) : null;
+/** The state it changed into (1199, the state as role 1). */
+export function nextStateOf(
+  uid: number,
+  facts: any[],
+  book: ReadingsBook = asStoredBook(),
+): NamedRef | null {
+  return firstRelatedAs(uid, facts, CHANGE_OF_STATE, 1, book);
 }
 
-/** The state it changed into (state > 1199 > later). */
-export function nextStateOf(uid: number, facts: any[]): NamedRef | null {
-  const fact = rowsOf(facts, CHANGE_OF_STATE).find(
-    (f) => Number(f.lh_object_uid) === uid,
-  );
-  return fact ? rhRef(fact) : null;
-}
-
-/** What began (4671) or ended (4672) the state: cause > rel > state. */
+/** What began (4671) or ended (4672) the state: the state as role 2. */
 export function causeOf(
   uid: number,
   facts: any[],
   rel: typeof CAUSE_OF_BEGIN | typeof CAUSE_OF_END,
+  book: ReadingsBook = asStoredBook(),
 ): NamedRef | null {
-  const fact = rowsOf(facts, rel).find((f) => Number(f.rh_object_uid) === uid);
-  return fact ? lhRef(fact) : null;
+  return firstRelatedAs(uid, facts, rel, 2, book);
 }
 
 // The aspect reading is shared with occurrences and physical objects (#1230).
@@ -118,30 +114,60 @@ export class StateIndividualReader {
         visibleCollections,
       );
 
+      // Which role it plays in each fact (#1248); 4872 is read on the
+      // states before and after it too.
+      const book = await loadReadings(
+        this.archivistService,
+        [
+          ...relationsIn(facts, [
+            BEING_IN_STATE,
+            CHANGE_OF_STATE,
+            CAUSE_OF_BEGIN,
+            CAUSE_OF_END,
+            1727,
+          ]),
+          DURING_PERIOD,
+          ...ASPECT_VALUE_RELATIONS,
+        ],
+        visibleCollections,
+      );
+
       const [period, previousState, nextState, aspects] = await Promise.all([
-        this.period(periodRefOf(uid, facts), visibleCollections),
-        this.withPeriod(previousStateOf(uid, facts), visibleCollections),
-        this.withPeriod(nextStateOf(uid, facts), visibleCollections),
-        this.aspects(aspectRefsOf(uid, facts), visibleCollections),
+        this.period(periodRefOf(uid, facts, book), visibleCollections),
+        this.withPeriod(
+          previousStateOf(uid, facts, book),
+          book,
+          visibleCollections,
+        ),
+        this.withPeriod(
+          nextStateOf(uid, facts, book),
+          book,
+          visibleCollections,
+        ),
+        this.aspects(aspectRefsOf(uid, facts, book), book, visibleCollections),
       ]);
 
       return {
         ...baseModel,
         category: "state",
-        state_of: stateOf(uid, facts),
+        state_of: stateOf(uid, facts, book),
         period,
         previous_state: previousState,
         next_state: nextState,
-        began_by: causeOf(uid, facts, CAUSE_OF_BEGIN),
-        ended_by: causeOf(uid, facts, CAUSE_OF_END),
+        began_by: causeOf(uid, facts, CAUSE_OF_BEGIN, book),
+        ended_by: causeOf(uid, facts, CAUSE_OF_END, book),
         aspects,
-        other_relations: otherRelations(uid, facts, [
-          { rels: BEING_IN_STATE, selfOn: "rh" },
-          { rels: DURING_PERIOD, selfOn: "lh" },
-          { rels: CHANGE_OF_STATE, selfOn: "both" },
-          { rels: [CAUSE_OF_BEGIN, CAUSE_OF_END], selfOn: "rh" },
-          { rels: 1727, selfOn: "lh" },
-        ]),
+        other_relations: otherRelations(
+          uid,
+          facts,
+          [
+            { rels: [BEING_IN_STATE, CAUSE_OF_BEGIN, CAUSE_OF_END], plays: 2 },
+            { rels: [DURING_PERIOD, 1727], plays: 1 },
+            { rels: CHANGE_OF_STATE, plays: "either" },
+          ],
+          new Set(),
+          book,
+        ),
       };
     } catch (error) {
       this.logger.error(
@@ -163,26 +189,27 @@ export class StateIndividualReader {
   /** Each aspect's kind and value, from the aspect's own facts. */
   private aspects(
     refs: NamedRef[],
+    book: ReadingsBook,
     visibleCollections: number[],
   ): Promise<StateAspect[]> {
-    return readAspects(this.archivistService, refs, visibleCollections);
+    return readAspects(this.archivistService, refs, visibleCollections, book);
   }
 
-  /** Another state with its period (state > 4872 > period). */
+  /** Another state with its period (4872), from its facts on both sides. */
   private async withPeriod(
     ref: NamedRef | null,
+    book: ReadingsBook,
     visibleCollections: number[],
   ): Promise<StateRef | null> {
     if (!ref) return null;
-    const facts = await this.archivistService.getRelatedFacts(
+    const facts = await this.archivistService.getAllRelatedFacts(
       ref.uid,
-      DURING_PERIOD,
       visibleCollections,
     );
     return {
       ...ref,
       period: await this.period(
-        periodRefOf(ref.uid, facts),
+        periodRefOf(ref.uid, facts, book),
         visibleCollections,
       ),
     };

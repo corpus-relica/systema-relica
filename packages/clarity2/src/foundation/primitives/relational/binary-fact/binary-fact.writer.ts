@@ -9,6 +9,10 @@ import {
 import { FactGenerator } from "../../../../types/interfaces/fact-generator.interface";
 import { ArchivistService } from "../../../core/archivist/archivist.service";
 import { resolveEntityNames } from "../../../../orchestration/definition/readers/entity-names";
+import {
+  type RelationReadings,
+  readingsOf,
+} from "../../../core/entity/relation-readings";
 
 type BinaryFactPayload = PayloadOf<"binary-fact">;
 
@@ -27,10 +31,6 @@ const UNTAGGED =
   "A binary fact is written from the Create Binary Fact form's payload (modelType binary-fact)";
 
 const RELATION = 2850;
-/** 1981 "is a synonym of": a relation's forward phrases (#1113). */
-const SYNONYM = 1981;
-/** 1986 "is an inverse of": a relation's inverse phrases (#1113). */
-const INVERSE = 1986;
 
 /**
  * Relations this form refuses, each with all its subtypes, and where they
@@ -54,54 +54,7 @@ export const REFUSED_RELATIONS: { uid: number; message: string }[] = [
   { uid: 1980, message: "gives a thing a name: use Add Name" },
 ];
 
-/**
- * Relations whose library tags are swapped (#1124, checked one by one
- * against their roles and the library's facts): role 1 is the occurrence,
- * but the phrase that reads occurrence first is tagged inverse (1986), e.g.
- * "charging a battery is by definition concerning a battery" (5530).
- * They are written the library's way: occurrence first, with the
- * inverse-tagged phrase. #1146 fixes the tags.
- */
-export const SWAPPED_TAGS = new Set([
-  5017, 5019, 5171, 5418, 5530, 5531, 5536, 5651, 5670, 5750, 5758, 5759, 5795,
-]);
-
-/** A relation's expressions, by which role each reads first. */
-export interface RelationReadings {
-  /** Read role 1 first: the name and the forward phrases. */
-  role1First: string[];
-  /** Read role 2 first: the inverse phrases. */
-  role2First: string[];
-  /**
-   * What an inverse reading is stored with: the first role-1-first phrase
-   * (lowest fact UID), else the relation's name, as `forwardPhrase` picks.
-   */
-  preferred: string;
-}
-
-/**
- * Sorts a relation's name and phrases (each list in fact UID order) by
- * which role they read first. The name reads role 1 first; for the
- * swapped-tag relations so do the 1986 phrases, and the 1981 ones read
- * role 2 first.
- */
-export function relationReadings(
-  relation: number,
-  name: string,
-  synonyms: string[],
-  inverses: string[],
-): RelationReadings {
-  const [forward, backward] = SWAPPED_TAGS.has(relation)
-    ? [inverses, synonyms]
-    : [synonyms, inverses];
-  return {
-    role1First: [name, ...forward],
-    role2First: backward,
-    preferred: forward[0] ?? name,
-  };
-}
-
-/** The fact as stored: oriented, role 1 on the left. */
+/** The fact as stored: oriented, role 1 on the left (role 2 for 5138). */
 export interface OrientedFact {
   lh: number;
   phrase: string;
@@ -109,11 +62,12 @@ export interface OrientedFact {
 }
 
 /**
- * How the author's fact is stored (#1124, oriented at ingestion): a
- * role-1-first expression as written, keeping the author's wording; a
- * role-2-first one with the sides swapped and the preferred phrase (the
- * first forward phrase, else the relation's name). Null when
- * the expression isn't one of the relation's.
+ * How the author's fact is stored (#1124, oriented at ingestion): an
+ * expression that reads the stored role first (role 1; role 2 for a
+ * `stored-role-2-first` relation, #1248) as written, keeping the author's
+ * wording; any other with the sides swapped and the preferred phrase (the
+ * first phrase reading the stored role first, else the relation's name).
+ * Null when the expression isn't one of the relation's.
  */
 export function orient(
   left: number,
@@ -121,10 +75,15 @@ export function orient(
   right: number,
   readings: RelationReadings,
 ): OrientedFact | null {
-  if (readings.role1First.includes(expression)) {
-    return { lh: left, phrase: expression, rh: right };
+  const text = expression.trim();
+  const [asStored, against] =
+    readings.stored === 1
+      ? [readings.role1First, readings.role2First]
+      : [readings.role2First, readings.role1First];
+  if (asStored.includes(text)) {
+    return { lh: left, phrase: text, rh: right };
   }
-  if (readings.role2First.includes(expression)) {
+  if (against.includes(text)) {
     return { lh: right, phrase: readings.preferred, rh: left };
   }
   return null;
@@ -258,7 +217,8 @@ export class BinaryFactWriter implements FactGenerator {
       [left, relation, right],
       scope,
     );
-    const readings = await this.readingsOf(
+    const readings = await readingsOf(
+      this.archivistService,
       relation,
       names.get(relation),
       scope,
@@ -294,39 +254,14 @@ export class BinaryFactWriter implements FactGenerator {
       scope,
     );
     const ancestors = await this.archivistService.getAncestors(relation, scope);
-    const readings = await this.readingsOf(
+    const readings = await readingsOf(
+      this.archivistService,
       relation,
       names.get(relation),
       scope,
     );
     const existing = await this.findExisting(left, relation, right, scope);
     return { names, lineage: [relation, ...ancestors], readings, existing };
-  }
-
-  /** The relation's name and its 1981/1986 phrases, sorted by reading. */
-  private async readingsOf(
-    relation: number,
-    name: string | undefined,
-    scope: number[] | undefined,
-  ): Promise<RelationReadings> {
-    const phrases = async (rel: number) =>
-      (
-        await this.archivistService.getFactsWithExactRelation(
-          relation,
-          rel,
-          scope,
-        )
-      )
-        .filter((f) => Number(f.rh_object_uid) === relation)
-        .sort((a, b) => Number(a.fact_uid) - Number(b.fact_uid))
-        .map((f) => f.lh_object_name as string)
-        .filter((phrase) => !!phrase);
-    return relationReadings(
-      relation,
-      name ?? "",
-      await phrases(SYNONYM),
-      await phrases(INVERSE),
-    );
   }
 
   /**

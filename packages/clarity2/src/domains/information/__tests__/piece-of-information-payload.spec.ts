@@ -187,9 +187,12 @@ describe("piece-of-information writer (#1121)", () => {
       [ROOF, ABOUT, "is described by information"],
       [MIKE, SPECIFICATION, "is specified by"],
     ]);
+    // #1248: the readings take both phrase lists.
     expect(phraseLookups).toEqual([
       [ABOUT, 1981, [COLLECTION.uid]],
+      [ABOUT, 1986, [COLLECTION.uid]],
       [SPECIFICATION, 1981, [COLLECTION.uid]],
+      [SPECIFICATION, 1986, [COLLECTION.uid]],
     ]);
   });
 

@@ -2,7 +2,12 @@ import { Injectable, Logger } from "@nestjs/common";
 import { EntityBaseService } from "../../../foundation/core/entity/entity-base.service";
 import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
 import { INFORMATION_RELATION_UIDS } from "../shared/information.constants";
-import { otherRelations, related } from "../../one-step";
+import {
+  loadReadings,
+  otherRelations,
+  relatedAs,
+  relationsIn,
+} from "../../one-step";
 import { KindOfInformation } from "../shared/information.types";
 
 /**
@@ -43,15 +48,28 @@ export class InformationReader {
         this.archivistService.getAllRelatedFacts(uid, visibleCollections),
       ]);
 
+      const ABOUT_KIND = INFORMATION_RELATION_UIDS.ABOUT_KIND;
+      const book = await loadReadings(
+        this.archivistService,
+        relationsIn(facts, ABOUT_KIND),
+        visibleCollections,
+      );
+
       return {
         ...baseModel,
         category: "information",
-        // What it is by definition information about (#1233): kind > 5620
-        // > subject kind, information first as the library stores it.
-        about: related(uid, facts, INFORMATION_RELATION_UIDS.ABOUT_KIND, "lh"),
-        other_relations: otherRelations(uid, facts, [
-          { rels: INFORMATION_RELATION_UIDS.ABOUT_KIND, selfOn: "lh" },
-        ]),
+        // What it is by definition information about (#1233, #1248): 5620
+        // with the information as its role 2, whichever way it is stored
+        // (the library's "incident report is by definition information
+        // about a incident", backward phrase).
+        about: relatedAs(uid, facts, ABOUT_KIND, 2, book),
+        other_relations: otherRelations(
+          uid,
+          facts,
+          [{ rels: ABOUT_KIND, plays: 2 }],
+          new Set(),
+          book,
+        ),
       };
     } catch (error) {
       this.logger.error(

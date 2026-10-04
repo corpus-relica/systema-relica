@@ -20,16 +20,20 @@ physical-object/
 ## Services
 
 ### PhysicalObjectReader
+
 Retrieves physical object models, hierarchies, and relationships from the knowledge graph.
 
 **Key Operations:**
+
 - `getPhysicalObject(uid: number)` - Retrieve complete physical object model
 - `searchPhysicalObjects(criteria)` - Search by properties
 - `getPhysicalObjectHierarchy(uid: number)` - Get specialization hierarchy
 - `validatePhysicalObjectRelations(uid: number)` - Validate relationships
 
 ### PhysicalObjectWriter
+
 Writes the Modelling forms' payloads (see `docs/dev/modelling-expressions.md`):
+
 - `kind-of-physical-object` (#1110): a kind's definition model.
 - `individual-physical-object` (#1117): one physical object. A 1225 per kind with the description in both columns; synonyms, abbreviations and codes; each aspect row as a new aspect the object owns (`domains/individual-aspect.ts`, as Individual Aspect writes it); each involvement `occurrence > R > object` (R under 4767, participant by default); and `object > 1190 "is a part of" > whole`.
 
@@ -38,6 +42,7 @@ Writes the Modelling forms' payloads (see `docs/dev/modelling-expressions.md`):
 ## Gellish UIDs
 
 Common physical object classifications:
+
 - `730044` - Physical object (base)
 - `730000` - Individual physical object
 - `970001` - Kind of physical object
@@ -67,33 +72,41 @@ const hierarchy = await physicalObjectReader.getPhysicalObjectHierarchy(123456);
 ## Integration Points
 
 ### With Aspect Domain
+
 Physical objects have aspects (qualities, properties):
+
 ```typescript
 // Red color is an aspect of the car
-carFact = { lh: carUid, rel: 5520, rh: redColorUid } // has as aspect
+carFact = { lh: carUid, rel: 5520, rh: redColorUid }; // has as aspect
 ```
 
 ### With Role Domain
+
 Physical objects can play roles:
+
 ```typescript
 // Car plays role of transport vehicle
-roleFact = { lh: carUid, rel: 4756, rh: transportRoleUid } // plays role
+roleFact = { lh: carUid, rel: 4756, rh: transportRoleUid }; // plays role
 ```
 
 ### With Occurrence Domain
+
 Physical objects participate in occurrences:
+
 ```typescript
 // Car involved in trip occurrence
-involvementFact = { lh: tripUid, rel: 4757, rh: carUid } // involves
+involvementFact = { lh: tripUid, rel: 4757, rh: carUid }; // involves
 ```
 
 ## Testing
 
 Tests are located in `test/unit/domains/physical-object/`:
+
 - `physical-object-reader.service.spec.ts`
 - `physical-object-writer.service.spec.ts`
 
 Run domain tests:
+
 ```bash
 yarn test packages/clarity2/test/unit/domains/physical-object
 ```
@@ -108,21 +121,23 @@ yarn test packages/clarity2/test/unit/domains/physical-object
 ## Common Patterns
 
 ### Part-Whole Relationships
+
 ```typescript
 // Engine is part of car
-partFact = { 
-  lh: engineUid, 
+partFact = {
+  lh: engineUid,
   rel: 1190, // is part of
-  rh: carUid 
-}
+  rh: carUid,
+};
 ```
 
 ### Specialization Hierarchy
+
 ```typescript
 // Sports car is specialization of car
-specFact = { 
-  lh: sportsCarUid, 
+specFact = {
+  lh: sportsCarUid,
   rel: 1146, // is a specialization of
-  rh: carUid 
-}
+  rh: carUid,
+};
 ```

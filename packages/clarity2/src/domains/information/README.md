@@ -25,12 +25,12 @@ A piece of information (a note, a report) is a kind of information, the Gellish 
 
 `KindOfInformationWriter` writes the form's `kind-of-information` payload (`@relica/types`):
 
-| Fact | Relation |
-|---|---|
-| `NEW > 1146 > supertype` | one per supertype, with the library's definition split (`domains/kind-definition.ts`) |
-| `supertype > 5652 > aspect kind`, `A > 1146 > 4289`, `NEW > 5738 > A`, `aspect kind > 5343 > A`, `A > 5283 > value` (and a new value's `value > 1726 > aspect kind`) | a defining aspect, as Kind of Physical Object writes it (`domains/defining-aspect.ts`): "every confidential report's confidentiality is confidential" |
-| `'name' > 1981/1982/1983 > NEW` | synonyms, abbreviations and codes, with no definition |
-| `NEW > 5620 > subject` | what every piece of it is about, by definition, information first with the inverse phrase: "incident report is by definition information about a incident" |
+| Fact                                                                                                                                                                 | Relation                                                                                                                                                   |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NEW > 1146 > supertype`                                                                                                                                             | one per supertype, with the library's definition split (`domains/kind-definition.ts`)                                                                      |
+| `supertype > 5652 > aspect kind`, `A > 1146 > 4289`, `NEW > 5738 > A`, `aspect kind > 5343 > A`, `A > 5283 > value` (and a new value's `value > 1726 > aspect kind`) | a defining aspect, as Kind of Physical Object writes it (`domains/defining-aspect.ts`): "every confidential report's confidentiality is confidential"      |
+| `'name' > 1981/1982/1983 > NEW`                                                                                                                                      | synonyms, abbreviations and codes, with no definition                                                                                                      |
+| `NEW > 5620 > subject`                                                                                                                                               | what every piece of it is about, by definition, information first with the inverse phrase: "incident report is by definition information about a incident" |
 
 The library stores all 1,941 of its 5620 facts information first with the inverse phrase "is by definition information about a", and the writer does the same, so a read finds the library's facts and the form's together. 5620's roles put the subject first (role-1 4516 conceptually described, role-2 4515 conceptually provided, both declared on 1910); #1146 settles direction for the library as a whole.
 
@@ -46,12 +46,12 @@ The full expression table is `docs/dev/modelling-expressions.md`; the decisions 
 
 ## PieceOfInformationWriter
 
-Writes the Information form's `piece-of-information` payload (#1121): one piece of information, e.g. the note "Kitchen leak note". Gellish treats it as a kind of information, not an individual (*Semantic Modeling in Formal English* §8.3; MDR-002 addendum 43), so it is written as a value of each of its kinds:
+Writes the Information form's `piece-of-information` payload (#1121): one piece of information, e.g. the note "Kitchen leak note". Gellish treats it as a kind of information, not an individual (_Semantic Modeling in Formal English_ §8.3; MDR-002 addendum 43), so it is written as a value of each of its kinds:
 
-| Fact | Relation |
-|---|---|
-| `info > 1726 > kind` | one per kind, the text split over the definition columns ("is a note Water comes through …"), through `qualificationFact` |
-| `subject > R > info` | what it is about: an individual subject, R in the 1273 cone (5046 "is described in" by default), read with R's first forward phrase (`domains/forward-phrase.ts`) |
-| `carrier > 4996 > info` | what it is presented on: an individual physical object, "is presenter of" |
+| Fact                    | Relation                                                                                                                                                          |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `info > 1726 > kind`    | one per kind, the text split over the definition columns ("is a note Water comes through …"), through `qualificationFact`                                         |
+| `subject > R > info`    | what it is about: an individual subject, R in the 1273 cone (5046 "is described in" by default), read with R's first forward phrase (`domains/forward-phrase.ts`) |
+| `carrier > 4996 > info` | what it is presented on: an individual physical object, "is presenter of"                                                                                         |
 
 `checkModel` → `InformationValidator.checkPieceOfInformation`: a name the picked kinds don't have yet, at least one kind (information or under it, by ancestors, as Qualify Information takes them), each subject an individual with a relation under 1273, and each carrier an individual physical object. "is depicted in" (Relica's, ⊂ 5046, found by name) is refused until file management exists. A missing text is only a warning. The information methods (versions, carriers, `describes`) run on individuals, so they don't reach information made this way.

@@ -5,6 +5,12 @@ import {
 import { EntityBaseService } from "../../../foundation/core/entity/entity-base.service";
 import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
 import { expectReadModel } from "../../../types/__tests__/expect-read-model";
+import {
+  devBook,
+  devReadings,
+} from "../../../foundation/core/entity/__tests__/dev-readings";
+
+const CONE_4648 = new Set([4648, 4650, 4783, 5530, 5795]);
 
 const KIND = 193700; // a kind of occurrence
 
@@ -24,7 +30,7 @@ const row = (
 });
 
 describe("involvementsByDefinition (#1230)", () => {
-  it("takes the 4648 cone's facts with the kind on the left, with their stored phrase", () => {
+  it("takes the 4648 cone's facts with the kind as role 1, read from its end (#1248)", () => {
     const facts = [
       row(
         2,
@@ -38,7 +44,8 @@ describe("involvementsByDefinition (#1230)", () => {
         [4783, "can have as input a"],
         [550501, "electricity"],
       ),
-      // the kind on the right: not this reader's (thing-first lab facts, #1146)
+      // stored thing first (the Minecraft lab's, #1146): 5795's tags are
+      // swapped, so the kind is still its role 1 (#1248)
       row(
         3,
         [550502, "charge"],
@@ -47,39 +54,44 @@ describe("involvementsByDefinition (#1230)", () => {
       ),
     ];
 
-    expect(involvementsByDefinition(KIND, facts)).toEqual([
-      {
-        relation: { uid: 4783, name: "can have as input a" },
-        thing: { uid: 550501, name: "electricity" },
-        factUid: 1,
-      },
-      {
-        relation: { uid: 5530, name: "is by definition concerning a" },
-        thing: { uid: 550500, name: "battery" },
-        factUid: 2,
-      },
-    ]);
+    expect(involvementsByDefinition(KIND, facts, CONE_4648, devBook())).toEqual(
+      [
+        {
+          relation: { uid: 4783, name: "can have as input a" },
+          thing: { uid: 550501, name: "electricity" },
+          factUid: 1,
+        },
+        {
+          relation: { uid: 5530, name: "is by definition concerning a" },
+          thing: { uid: 550500, name: "battery" },
+          factUid: 2,
+        },
+        {
+          relation: { uid: 5795, name: "has by definition as output a" },
+          thing: { uid: 550502, name: "charge" },
+          factUid: 3,
+        },
+      ],
+    );
   });
 });
 
 describe("OccurrenceReader.retrieveKindOfOccurrenceModel (#1230)", () => {
   it("adds its defining aspects, involvements by definition and the information about it", async () => {
     const archivist = {
+      ...devReadings(),
       getAncestors: jest.fn().mockResolvedValue([193671, 730000]),
       getCoreSample: jest.fn().mockResolvedValue([]),
-      getRelatedFacts: jest.fn(async (uid: number, rel: number) =>
-        rel === 4648
-          ? [
-              row(
-                1,
-                [KIND, "incident"],
-                [4650, "can have as performer a"],
-                [990100, "person"],
-              ),
-            ]
-          : [],
+      getConeUids: jest.fn(async (uid: number) =>
+        uid === 4648 ? new Set(CONE_4648) : new Set([uid]),
       ),
       getAllRelatedFacts: jest.fn().mockResolvedValue([
+        row(
+          1,
+          [KIND, "incident"],
+          [4650, "can have as performer a"],
+          [990100, "person"],
+        ),
         // information first, as the library stores 5620 (lore)
         row(
           5,
@@ -119,6 +131,7 @@ describe("OccurrenceReader.retrieveKindOfOccurrenceModel (#1230)", () => {
       ],
       information_about: [{ uid: 990200, name: "incident report" }],
     });
-    expect(archivist.getRelatedFacts).toHaveBeenCalledWith(KIND, 4648, [1]);
+    expect(archivist.getConeUids).toHaveBeenCalledWith(4648, [1]);
+    expect(model.other_relations).toEqual([]);
   });
 });

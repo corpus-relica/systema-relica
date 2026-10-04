@@ -22,12 +22,12 @@ relation/
 
 `RelationWriter` writes the form's `kind-of-relation` payload (`@relica/types`), with the new relation on the LH of its definition facts and on both sides of its name facts:
 
-| Fact | Relation |
-|---|---|
+| Fact                     | Relation                                                                              |
+| ------------------------ | ------------------------------------------------------------------------------------- |
 | `NEW > 1146 > supertype` | one per supertype, with the library's definition split (`domains/kind-definition.ts`) |
-| `NEW > 4731/4733 > role` | "requires a role-1/role-2 as a", only for a role it narrows |
-| `'phrase' > 1981 > NEW` | how a fact with it reads, forward ("has as inspector") |
-| `'phrase' > 1986 > NEW` | and backwards ("is inspector in") |
+| `NEW > 4731/4733 > role` | "requires a role-1/role-2 as a", only for a role it narrows                           |
+| `'phrase' > 1981 > NEW`  | how a fact with it reads, forward ("has as inspector")                                |
+| `'phrase' > 1986 > NEW`  | and backwards ("is inspector in")                                                     |
 
 The phrases are the relation's alternative names: a synonym is a forward phrase, the same 1981 fact, and abbreviations and codes don't apply to relations.
 

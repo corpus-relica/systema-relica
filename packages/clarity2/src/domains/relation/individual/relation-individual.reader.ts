@@ -127,50 +127,11 @@ export class RelationIndividualReader {
       );
 
       // Check if any supertype is the relation entity (2850)
+      // orientation-policy: 1146/1225 (spine), the specific thing first.
       return supertypes.some((st: any) => st.rh_object_uid === 2850);
     } catch (error) {
       this.logger.error(
         `Failed to check if ${uid} is an individual relation`,
-        error,
-      );
-      throw error;
-    }
-  }
-
-  /**
-   * Get all relations involving a specific entity as a role player
-   *
-   * @param entityUid - The UID of the entity
-   * @returns Array of individual relation models
-   */
-  async getRelationsInvolvingEntity(
-    entityUid: number,
-    visibleCollections: number[] = [],
-  ): Promise<IndividualRelation[]> {
-    try {
-      this.logger.debug(`Getting relations involving entity: ${entityUid}`);
-
-      // Find relations where this entity plays a role
-      const relationsAsPlayer = await this.archivistService.getRelatedFacts(
-        entityUid,
-        4723, // plays role in
-        visibleCollections,
-      );
-
-      // Retrieve full models for each relation
-      const relationModels = await Promise.all(
-        relationsAsPlayer.map((fact: any) =>
-          this.retrieveIndividualRelationModel(
-            fact.rh_object_uid,
-            visibleCollections,
-          ),
-        ),
-      );
-
-      return relationModels;
-    } catch (error) {
-      this.logger.error(
-        `Failed to get relations involving entity ${entityUid}`,
         error,
       );
       throw error;

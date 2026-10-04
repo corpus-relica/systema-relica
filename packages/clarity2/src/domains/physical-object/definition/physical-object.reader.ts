@@ -3,12 +3,7 @@ import { ArchivistService } from "../../../foundation/core/archivist/archivist.s
 import { EntityBaseService } from "../../../foundation/core/entity/entity-base.service";
 import { KindOfPhysicalObject } from "../shared/physical-object.types";
 import { PHYSICAL_OBJECT_RELATION_UIDS } from "../shared/physical-object.constants";
-import {
-  DEFINING_ASPECT_REL_UIDS,
-  definingAspectsOf,
-  grantsOf,
-  nearestFirstOf,
-} from "../../kind-grants";
+import { definingAspectsOf, grantsOf, nearestFirstOf } from "../../kind-grants";
 import { otherRelations } from "../../one-step";
 
 /**
@@ -56,31 +51,27 @@ export class PhysicalObjectReader {
         this.archivistService.getAllRelatedFacts(uid, visibleCollections),
       ]);
 
+      const definingAspects = await definingAspectsOf(
+        this.archivistService,
+        uid,
+        nearestFirst,
+        visibleCollections,
+      );
+      const possibleRoles = grantsOf(possibleRolesResult, uid, nearestFirst);
+
       return {
         ...baseModel,
         category: "physical-object",
-        definitive_kinds_of_aspects: await definingAspectsOf(
-          this.archivistService,
+        definitive_kinds_of_aspects: definingAspects,
+        possible_kinds_of_roles: possibleRoles,
+        // The rest (#1228): the grants its sections show are covered by
+        // fact (Archivist's core sample decides which it finds, #1251).
+        other_relations: otherRelations(
           uid,
-          nearestFirst,
-          visibleCollections,
+          facts,
+          [],
+          new Set([...definingAspects, ...possibleRoles].map((g) => g.factUid)),
         ),
-        possible_kinds_of_roles: grantsOf(
-          possibleRolesResult,
-          uid,
-          nearestFirst,
-        ),
-        // The rest (#1228): its own role grants and defining aspects are
-        // its sections.
-        other_relations: otherRelations(uid, facts, [
-          {
-            rels: [
-              PHYSICAL_OBJECT_RELATION_UIDS.CAN_HAVE_ROLE_REL_TYPE_UID,
-              ...DEFINING_ASPECT_REL_UIDS,
-            ],
-            selfOn: "lh",
-          },
-        ]),
         // TODO: Add other properties as needed
         // possible_kinds_of_aspects: [],
         // required_kinds_of_aspects: [],

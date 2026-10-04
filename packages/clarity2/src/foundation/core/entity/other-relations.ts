@@ -1,16 +1,18 @@
 import type { FactSentence, OtherRelation } from "@relica/types";
 import { NAME_RELATION_ORDER } from "./entity-names";
+import { type Plays, playsIn } from "./by-role";
 import { type Rels, lhRef, rhRef, rowsOf } from "./fact-refs";
+import { type ReadingsBook, asStoredBook } from "./readings-book";
 
 const NAME_RELS = new Set<number>(NAME_RELATION_ORDER);
 
 /**
- * What a panel section reads: these relations, with the entity on this side
- * ("both" for either). The "Other relations" list shows the rest (#1228).
+ * What a panel section reads: these relations, with the entity playing
+ * this role ("either" for both, #1248).
  */
 export interface Covered {
   rels: Rels;
-  selfOn: "lh" | "rh" | "both";
+  plays: Plays;
 }
 
 /**
@@ -19,18 +21,23 @@ export interface Covered {
  * names (a name relation with the thing on both sides) are left out too.
  */
 const COMMON_COVERED: Covered[] = [
-  { rels: [1146, 1225, 1726], selfOn: "both" },
+  { rels: [1146, 1225, 1726], plays: "either" },
 ];
 
 /** How many facts of one relation the list shows; the rest are counted. */
 export const OTHER_FACTS_SHOWN = 10;
 
-const isCovered = (uid: number, fact: any, covered: Covered[]) =>
-  covered.some(({ rels, selfOn }) => {
-    if (rowsOf([fact], rels).length === 0) return false;
-    if (selfOn === "both") return true;
-    return Number(fact[`${selfOn}_object_uid`]) === uid;
-  });
+const isCovered = (
+  uid: number,
+  fact: any,
+  covered: Covered[],
+  book: ReadingsBook,
+) =>
+  covered.some(
+    (section) =>
+      rowsOf([fact], section.rels).length > 0 &&
+      playsIn(uid, fact, section.plays, book),
+  );
 
 /**
  * An entity's one-step facts no section shows (#1228), grouped by relation,
@@ -38,7 +45,8 @@ const isCovered = (uid: number, fact: any, covered: Covered[]) =>
  * that stays right for facts stored in the inverse reading and for 5138's
  * located-first convention, without guessing which side is which. Leaves
  * out what the common part reads, a section's `covered` relations, and
- * `coveredFactUids` (facts a section read through a cone). Groups with the
+ * `coveredFactUids` (facts a section read through a cone); `book` says
+ * which role the entity plays in each fact (#1248). Groups with the
  * most facts first, then by relation UID; facts by UID; the first
  * OTHER_FACTS_SHOWN of each.
  */
@@ -47,6 +55,7 @@ export function otherRelations(
   facts: any[],
   covered: Covered[] = [],
   coveredFactUids: ReadonlySet<number> = new Set(),
+  book: ReadingsBook = asStoredBook(),
 ): OtherRelation[] {
   const all = [...COMMON_COVERED, ...covered];
   const seen = new Set<number>();
@@ -64,7 +73,7 @@ export function otherRelations(
     if (lh === uid && rh === uid && NAME_RELS.has(Number(fact.rel_type_uid))) {
       continue;
     }
-    if (isCovered(uid, fact, all)) continue;
+    if (isCovered(uid, fact, all, book)) continue;
     const rel = Number(fact.rel_type_uid);
     if (!groups.has(rel)) groups.set(rel, []);
     groups.get(rel)!.push(fact);

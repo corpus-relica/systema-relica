@@ -331,9 +331,12 @@ describe("individual-physical-object writer (#1117)", () => {
       [4761, "is performed by", 1],
       [COOK, "involvement as cook", 1],
     ]);
+    // #1248: the readings take both phrase lists.
     expect(phraseLookups).toEqual([
       [4761, 1981, [COLLECTION.uid]],
+      [4761, 1986, [COLLECTION.uid]],
       [COOK, 1981, [COLLECTION.uid]],
+      [COOK, 1986, [COLLECTION.uid]],
     ]);
   });
 

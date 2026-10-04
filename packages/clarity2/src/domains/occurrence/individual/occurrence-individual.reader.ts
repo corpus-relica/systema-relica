@@ -6,14 +6,20 @@ import { PointInTimeReader } from "../../../foundation/primitives/instancing/poi
 import { PeriodInTimeReader } from "../../../foundation/primitives/instancing/period-in-time/period-in-time.reader";
 import { IndividualOccurrence } from "../shared/occurrence.types";
 import { OCCURRENCE_RELATION_UIDS } from "../shared/occurrence.constants";
-import { forwardPhrase } from "../../forward-phrase";
 import {
+  ASPECT_VALUE_RELATIONS,
+  type ReadingsBook,
   aspectRefsOf,
-  firstRelated,
+  factsPlaying,
+  firstRelatedAs,
+  loadReadings,
+  otherEnd,
   otherRelations,
+  phraseAs,
   readAspects,
   readTimedPeriod,
-  related,
+  relatedAs,
+  relationsIn,
 } from "../../one-step";
 import type {
   NamedRef,
@@ -23,52 +29,47 @@ import type {
 
 /**
  * The relations an occurrence's panel reads (#1226, #1230), each matched
- * exactly; the occurrence is first unless said otherwise.
+ * exactly; in each the occurrence plays role 1 unless said otherwise, and
+ * its facts are read by role, whichever way they are stored (#1248).
  */
 export const OCCURRENCE_READ = {
-  /** > 4872 > period: the period it actually occurs during. */
+  /** 4872: the period it actually occurs during. */
   DURING: 4872,
-  /** > 4871 > period: the period it is due within (a deadline, #1015). */
+  /** 4871: the period it is due within (a deadline, #1015). */
   WITHIN: 4871,
-  /** > 4800 > point: its location in time, a point. */
+  /** 4800: its location in time, a point. */
   AT: 4800,
-  /** > 5083 > place: in the 4767 cone, but not an involvement. */
+  /** 5083: its place (role 2); in the 4767 cone, but not an involvement. */
   PLACE: 5083,
-  /** part > 1254 > whole: part first. */
+  /** 1254: part (role 1) of a whole (role 2). */
   PART_OF: 1254,
-  /** earlier > 1388 > later. */
+  /** 1388: the earlier (role 1) and the later (role 2). */
   BEFORE: 1388,
-  /** > 4671 / 4672 > state: it began or ended the state. */
+  /** 4671 / 4672: it began or ended a state (role 2). */
   BEGINS_STATE: 4671,
   ENDS_STATE: 4672,
-  /** subject > 1273 / 5046 / 5586 > information: subject first. */
+  /** 1273 / 5046 / 5586: the subject (role 1) and the information. */
   DESCRIBED_IN: [1273, 5046, 5586],
-  /** cause > 1922 > effect: cause first. */
+  /** 1922: the cause (role 1) and the effect (role 2). */
   CAUSES: 1922,
 } as const;
 
-const byFactUid = (a: any, b: any) => Number(a.fact_uid) - Number(b.fact_uid);
-
 /**
- * What is involved in the occurrence (#1226): occurrence > R > thing, from
- * the facts of the 4767 cone (the occurrence on the left, as every form and
- * method writes them), each fact once, place (5083) left out: it is in the
- * cone, but where an occurrence happens isn't something involved in it.
- * Each relation carries the fact's stored phrase; the reader replaces it
- * with R's first forward phrase (#1230).
+ * What is involved in the occurrence (#1226): the 4767 cone with the
+ * occurrence as role 1 (as every form and method writes them), each fact
+ * once, place (5083) left out: it is in the cone, but where an occurrence
+ * happens isn't something involved in it. Each relation reads from the
+ * occurrence's end (#1230): 5644 "has as participant".
  */
 export function involvementsOf(
   uid: number,
-  coneFacts: any[],
+  facts: any[],
+  involvementCone: ReadonlySet<number>,
+  book: ReadingsBook,
 ): OccurrenceInvolvement[] {
   const seen = new Set<number>();
-  return coneFacts
-    .filter(
-      (f) =>
-        Number(f.lh_object_uid) === uid &&
-        Number(f.rel_type_uid) !== OCCURRENCE_READ.PLACE,
-    )
-    .sort(byFactUid)
+  return factsPlaying(uid, facts, involvementCone, 1, book)
+    .filter((f) => Number(f.rel_type_uid) !== OCCURRENCE_READ.PLACE)
     .filter((f) => {
       const factUid = Number(f.fact_uid);
       if (seen.has(factUid)) return false;
@@ -76,8 +77,8 @@ export function involvementsOf(
       return true;
     })
     .map((f) => ({
-      relation: { uid: Number(f.rel_type_uid), name: f.rel_type_name ?? "" },
-      thing: { uid: Number(f.rh_object_uid), name: f.rh_object_name ?? "" },
+      relation: { uid: Number(f.rel_type_uid), name: phraseAs(uid, f, book) },
+      thing: otherEnd(uid, f),
       factUid: Number(f.fact_uid),
     }));
 }
@@ -118,48 +119,63 @@ export class OccurrenceIndividualReader {
         `Retrieving individual occurrence model for UID: ${uid}`,
       );
 
-      // One read of its facts, both sides, and the 4767 cone's facts with
-      // the occurrence on the left.
-      const [baseModel, facts, involvementFacts] = await Promise.all([
+      // One read of its facts, both sides, and the 4767 cone.
+      const [baseModel, facts, involvementCone] = await Promise.all([
         this.entityModelService.retrieveIndividualEntityModel(
           uid,
           visibleCollections,
         ),
         this.archivistService.getAllRelatedFacts(uid, visibleCollections),
-        this.archivistService.getRelatedFacts(
-          uid,
+        this.archivistService.getConeUids(
           OCCURRENCE_RELATION_UIDS.INVOLVEMENT_IN_OCCURRENCE_UID,
           visibleCollections,
         ),
       ]);
       const R = OCCURRENCE_READ;
+      // Which role it plays in each fact (#1248).
+      const book = await loadReadings(
+        this.archivistService,
+        [
+          ...relationsIn(facts, involvementCone, R.DESCRIBED_IN, [
+            R.DURING,
+            R.WITHIN,
+            R.AT,
+            R.PLACE,
+            R.PART_OF,
+            R.BEFORE,
+            R.BEGINS_STATE,
+            R.ENDS_STATE,
+            R.CAUSES,
+            1727,
+          ]),
+          ...ASPECT_VALUE_RELATIONS,
+        ],
+        visibleCollections,
+      );
+      const involvements = involvementsOf(uid, facts, involvementCone, book);
 
-      const [involvements, period, deadline, pointInTime, aspects] =
-        await Promise.all([
-          this.withForwardPhrases(
-            involvementsOf(uid, involvementFacts),
-            visibleCollections,
-          ),
-          readTimedPeriod(
-            this.periodInTimeReader,
-            firstRelated(uid, facts, R.DURING, "lh"),
-            visibleCollections,
-          ),
-          readTimedPeriod(
-            this.periodInTimeReader,
-            firstRelated(uid, facts, R.WITHIN, "lh"),
-            visibleCollections,
-          ),
-          this.timedPoint(
-            firstRelated(uid, facts, R.AT, "lh"),
-            visibleCollections,
-          ),
-          readAspects(
-            this.archivistService,
-            aspectRefsOf(uid, facts),
-            visibleCollections,
-          ),
-        ]);
+      const [period, deadline, pointInTime, aspects] = await Promise.all([
+        readTimedPeriod(
+          this.periodInTimeReader,
+          firstRelatedAs(uid, facts, R.DURING, 1, book),
+          visibleCollections,
+        ),
+        readTimedPeriod(
+          this.periodInTimeReader,
+          firstRelatedAs(uid, facts, R.WITHIN, 1, book),
+          visibleCollections,
+        ),
+        this.timedPoint(
+          firstRelatedAs(uid, facts, R.AT, 1, book),
+          visibleCollections,
+        ),
+        readAspects(
+          this.archivistService,
+          aspectRefsOf(uid, facts, book),
+          visibleCollections,
+          book,
+        ),
+      ]);
 
       const occurrenceModel: IndividualOccurrence = {
         ...baseModel,
@@ -168,16 +184,16 @@ export class OccurrenceIndividualReader {
         period,
         deadline,
         point_in_time: pointInTime,
-        place: firstRelated(uid, facts, R.PLACE, "lh"),
-        part_of: related(uid, facts, R.PART_OF, "lh"),
-        parts: related(uid, facts, R.PART_OF, "rh"),
-        previous: related(uid, facts, R.BEFORE, "rh"),
-        next: related(uid, facts, R.BEFORE, "lh"),
-        began_states: related(uid, facts, R.BEGINS_STATE, "lh"),
-        ended_states: related(uid, facts, R.ENDS_STATE, "lh"),
-        described_in: related(uid, facts, R.DESCRIBED_IN, "lh"),
-        causes: related(uid, facts, R.CAUSES, "lh"),
-        caused_by: related(uid, facts, R.CAUSES, "rh"),
+        place: firstRelatedAs(uid, facts, R.PLACE, 1, book),
+        part_of: relatedAs(uid, facts, R.PART_OF, 1, book),
+        parts: relatedAs(uid, facts, R.PART_OF, 2, book),
+        previous: relatedAs(uid, facts, R.BEFORE, 2, book),
+        next: relatedAs(uid, facts, R.BEFORE, 1, book),
+        began_states: relatedAs(uid, facts, R.BEGINS_STATE, 1, book),
+        ended_states: relatedAs(uid, facts, R.ENDS_STATE, 1, book),
+        described_in: relatedAs(uid, facts, R.DESCRIBED_IN, 1, book),
+        causes: relatedAs(uid, facts, R.CAUSES, 1, book),
+        caused_by: relatedAs(uid, facts, R.CAUSES, 2, book),
         aspects,
         // The rest (#1228): the involvements are the cone's facts.
         other_relations: otherRelations(
@@ -195,11 +211,12 @@ export class OccurrenceIndividualReader {
                 ...R.DESCRIBED_IN,
                 1727,
               ],
-              selfOn: "lh",
+              plays: 1,
             },
-            { rels: [R.PART_OF, R.BEFORE, R.CAUSES], selfOn: "both" },
+            { rels: [R.PART_OF, R.BEFORE, R.CAUSES], plays: "either" },
           ],
-          new Set(involvementFacts.map((f: any) => Number(f.fact_uid))),
+          new Set(involvements.map((i) => i.factUid)),
+          book,
         ),
       };
 
@@ -211,43 +228,6 @@ export class OccurrenceIndividualReader {
       );
       throw error;
     }
-  }
-
-  /**
-   * Each involvement read with its relation's first forward phrase (5644
-   * "has as participant"), else the phrase stored on the fact; one lookup
-   * per relation (#1230).
-   */
-  private async withForwardPhrases(
-    involvements: OccurrenceInvolvement[],
-    visibleCollections: number[],
-  ): Promise<OccurrenceInvolvement[]> {
-    const relations = new Map<number, string>();
-    for (const i of involvements) {
-      if (!relations.has(i.relation.uid)) {
-        relations.set(i.relation.uid, i.relation.name);
-      }
-    }
-    const phrases = new Map<number, string>(
-      await Promise.all(
-        [...relations].map(
-          async ([rel, name]) =>
-            [
-              rel,
-              await forwardPhrase(
-                this.archivistService,
-                rel,
-                name,
-                visibleCollections,
-              ),
-            ] as [number, string],
-        ),
-      ),
-    );
-    return involvements.map((i) => ({
-      ...i,
-      relation: { ...i.relation, name: phrases.get(i.relation.uid)! },
-    }));
   }
 
   /** A point with its time in ms (null when it has no readable value). */
@@ -336,6 +316,7 @@ export class OccurrenceIndividualReader {
         visibleCollections,
       );
 
+      // orientation-policy: 1146/1225 (spine), the specific thing first.
       return supertypes.some((st: any) => Number(st.rh_object_uid) === 193671);
     } catch (error) {
       this.logger.error(

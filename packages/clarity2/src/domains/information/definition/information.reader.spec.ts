@@ -3,6 +3,7 @@ import { InformationReader } from "./information.reader";
 import { EntityBaseService } from "../../../foundation/core/entity/entity-base.service";
 import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
 import { expectReadModel } from "../../../types/__tests__/expect-read-model";
+import { devReadings } from "../../../foundation/core/entity/__tests__/dev-readings";
 
 describe("InformationReader", () => {
   let reader: InformationReader;
@@ -14,7 +15,10 @@ describe("InformationReader", () => {
       retrieveKindOfEntityModel: jest.fn(),
     };
 
-    archivistService = { getAllRelatedFacts: jest.fn().mockResolvedValue([]) };
+    archivistService = {
+      getAllRelatedFacts: jest.fn().mockResolvedValue([]),
+      ...devReadings(),
+    };
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         InformationReader,
@@ -110,6 +114,34 @@ describe("InformationReader", () => {
     expectReadModel(model);
 
     expect(model.about).toEqual([{ uid: 990300, name: "incident" }]);
+  });
+
+  it("reads a 5620 fact stored subject first the same way (#1248)", async () => {
+    entityModelService.retrieveKindOfEntityModel.mockResolvedValue({
+      uid: 990200,
+      name: "incident report",
+      nature: "kind",
+      category: "anything",
+      definitions: [],
+      supertypes: [{ uid: 970002, name: "kind 970002" }],
+    });
+    archivistService.getAllRelatedFacts.mockResolvedValue([
+      {
+        fact_uid: 1,
+        lh_object_uid: 990300,
+        lh_object_name: "incident",
+        rel_type_uid: 5620,
+        rel_type_name: "can by definition be described by",
+        rh_object_uid: 990200,
+        rh_object_name: "incident report",
+      },
+    ]);
+
+    const model = await reader.retrieveKindOfInformationModel(990200, [1]);
+    expectReadModel(model);
+
+    expect(model.about).toEqual([{ uid: 990300, name: "incident" }]);
+    expect(model.other_relations).toEqual([]);
   });
 
   it("propagates base-model errors", async () => {

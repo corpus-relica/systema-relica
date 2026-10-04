@@ -20,13 +20,13 @@ role/
 
 `RoleWriter` writes the form's `kind-of-role` payload (`@relica/types`), with the new role on the RH of every fact but its own:
 
-| Fact | Relation |
-|---|---|
-| `NEW > 1146 > supertype` | one per supertype, with the library's definition split (`domains/kind-definition.ts`) |
-| `player > 5343 > NEW` | "can by definition have a role as a", optional |
-| `possessor > 5738 > NEW` | "has by definition as possible intrinsic aspect a", for a role of an aspect ("pipe diameter"), optional |
-| `relation > 4731/4733 > NEW` | "requires a role-1/role-2 as a", per requiring relation |
-| `'alias' > 1981/1982/1983 > NEW` | synonyms, abbreviations and codes |
+| Fact                             | Relation                                                                                                |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `NEW > 1146 > supertype`         | one per supertype, with the library's definition split (`domains/kind-definition.ts`)                   |
+| `player > 5343 > NEW`            | "can by definition have a role as a", optional                                                          |
+| `possessor > 5738 > NEW`         | "has by definition as possible intrinsic aspect a", for a role of an aspect ("pipe diameter"), optional |
+| `relation > 4731/4733 > NEW`     | "requires a role-1/role-2 as a", per requiring relation                                                 |
+| `'alias' > 1981/1982/1983 > NEW` | synonyms, abbreviations and codes                                                                       |
 
 "Can have a role as a" (4714) is knowledge and isn't written by the kind forms. `RoleValidator.checkKindOfRole` answers the preview's validation through `RoleWriter.checkModel`.
 

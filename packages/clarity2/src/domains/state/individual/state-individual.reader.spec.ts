@@ -13,6 +13,7 @@ import { EntityBaseService } from "../../../foundation/core/entity/entity-base.s
 import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
 import { PeriodInTimeReader } from "../../../foundation/primitives/instancing/period-in-time/period-in-time.reader";
 import { expectReadModel } from "../../../types/__tests__/expect-read-model";
+import { devReadings } from "../../../foundation/core/entity/__tests__/dev-readings";
 
 const fact = (
   factUid: number,
@@ -199,7 +200,6 @@ describe("StateIndividualReader (#1155)", () => {
   let reader: StateIndividualReader;
   let archivistService: {
     getAllRelatedFacts: jest.Mock;
-    getRelatedFacts: jest.Mock;
   };
   let periodInTimeReader: { enrichPeriodInTimeAspect: jest.Mock };
 
@@ -211,18 +211,26 @@ describe("StateIndividualReader (#1155)", () => {
   };
 
   beforeEach(async () => {
+    // The neighbours' own 4872 facts (state > 4872 > period), read with
+    // their other facts, both sides (#1248).
+    const neighbourPeriod: Record<number, number> = {
+      1000006331: 1000006330,
+      1000006549: 1000006548,
+    };
     archivistService = {
+      ...devReadings(),
       getAllRelatedFacts: jest.fn(async (uid: number) =>
-        uid === SF ? sfFacts : aspectFacts[uid] ?? [],
+        uid === SF
+          ? sfFacts
+          : neighbourPeriod[uid]
+            ? [
+                fact(30, [uid, "San Francisco - state"], 4872, [
+                  neighbourPeriod[uid],
+                  "p",
+                ]),
+              ]
+            : aspectFacts[uid] ?? [],
       ),
-      // The neighbours' own 4872 facts (state > 4872 > period).
-      getRelatedFacts: jest.fn(async (uid: number, rel: number) => {
-        if (rel !== 4872) return [];
-        const period = { 1000006331: 1000006330, 1000006549: 1000006548 }[uid];
-        return period
-          ? [fact(30, [uid, "San Francisco - state"], 4872, [period, "p"])]
-          : [];
-      }),
     };
     periodInTimeReader = {
       enrichPeriodInTimeAspect: jest.fn(async ({ uid }) => {
@@ -341,9 +349,8 @@ describe("StateIndividualReader (#1155)", () => {
       other_relations: [],
     });
     expect(archivistService.getAllRelatedFacts).toHaveBeenCalledWith(SF, [1]);
-    expect(archivistService.getRelatedFacts).toHaveBeenCalledWith(
+    expect(archivistService.getAllRelatedFacts).toHaveBeenCalledWith(
       1000006331,
-      4872,
       [1],
     );
   });

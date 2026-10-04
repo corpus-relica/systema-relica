@@ -22,12 +22,12 @@ occurrence/
 
 `OccurrenceWriter` writes the form's `kind-of-occurrence` payload (`@relica/types`), with the new kind on the LH of its definition facts:
 
-| Fact | Relation |
-|---|---|
-| `NEW > 1146 > supertype` | one per supertype, with the library's definition split (`domains/kind-definition.ts`) |
-| `supertype > 5652 > aspect kind`, `A > 1146 > 4289`, `NEW > 5738 > A`, `aspect kind > 5343 > A`, `A > 5283 > value` (and a new value's `value > 1726 > aspect kind`) | a defining aspect, as Kind of Physical Object writes it (`domains/defining-aspect.ts`) |
-| `NEW > R > kind` | a defining involvement, occurrence first: R is one of `DEFINING_INVOLVEMENTS` (5530 concerned, 5531 performer, 5750 facilitator, 5758 mechanism, 5795 output), with the phrase that reads occurrence first ("is by definition concerning a") |
-| `'name' > 1981/1982/1983/1984/1985 > NEW` | synonyms, abbreviations, codes, noun forms and active forms, with no definition |
+| Fact                                                                                                                                                                 | Relation                                                                                                                                                                                                                                     |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NEW > 1146 > supertype`                                                                                                                                             | one per supertype, with the library's definition split (`domains/kind-definition.ts`)                                                                                                                                                        |
+| `supertype > 5652 > aspect kind`, `A > 1146 > 4289`, `NEW > 5738 > A`, `aspect kind > 5343 > A`, `A > 5283 > value` (and a new value's `value > 1726 > aspect kind`) | a defining aspect, as Kind of Physical Object writes it (`domains/defining-aspect.ts`)                                                                                                                                                       |
+| `NEW > R > kind`                                                                                                                                                     | a defining involvement, occurrence first: R is one of `DEFINING_INVOLVEMENTS` (5530 concerned, 5531 performer, 5750 facilitator, 5758 mechanism, 5795 output), with the phrase that reads occurrence first ("is by definition concerning a") |
+| `'name' > 1981/1982/1983/1984/1985 > NEW`                                                                                                                            | synonyms, abbreviations, codes, noun forms and active forms, with no definition                                                                                                                                                              |
 
 The involvements' phrases are the ones the library labels as inverses (1986): for the "shall" and "by definition" relations under 4648 its labels are swapped against the roles (#1146). The form has no defining parts: the library has no "by definition" part relation for occurrences.
 
@@ -55,15 +55,15 @@ Both models read one-step facts on exact relation UIDs, as named refs, with the 
 - **A kind of occurrence** (`OccurrenceReader`): the common kind model (#1226, #1227), `definitive_kinds_of_aspects` (`domains/kind-grants.ts`, as a kind of state's), `involvements_by_definition` (the 4648 cone with the kind on the left, `getRelatedFacts(uid, 4648)`, each with its stored phrase: 5530 and 5795 are stored occurrence first by the library on purpose) and `information_about` (`information > 5620 > kind`, information first).
 - **An individual occurrence** (`OccurrenceIndividualReader`):
 
-| Field | Facts |
-|---|---|
-| `involvements` | `occ > R > thing`, R in the 4767 cone (`getRelatedFacts(uid, 4767)`), place 5083 left out; R named by its first forward phrase (`domains/forward-phrase.ts`), else the stored phrase |
-| `period` / `deadline` | `occ > 4872 / 4871 > period`, exact, with start, end and duration (`PeriodInTimeReader`) |
-| `point_in_time` | `occ > 4800 > point`, exact, with its time in ms (`PointInTimeReader`) |
-| `place` | `occ > 5083 > place` |
-| `part_of` / `parts` | `part > 1254 > whole`, part first |
-| `previous` / `next` | `earlier > 1388 > later` |
-| `began_states` / `ended_states` | `occ > 4671 / 4672 > state` |
-| `described_in` | `occ > 1273 / 5046 / 5586 > information`, subject first |
-| `causes` / `caused_by` | `cause > 1922 > effect`, cause first |
-| `aspects` | `occ > 1727 > aspect`, exact, each with its kind and value |
+| Field                           | Facts                                                                                                                                                                                |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `involvements`                  | `occ > R > thing`, R in the 4767 cone (`getRelatedFacts(uid, 4767)`), place 5083 left out; R named by its first forward phrase (`domains/forward-phrase.ts`), else the stored phrase |
+| `period` / `deadline`           | `occ > 4872 / 4871 > period`, exact, with start, end and duration (`PeriodInTimeReader`)                                                                                             |
+| `point_in_time`                 | `occ > 4800 > point`, exact, with its time in ms (`PointInTimeReader`)                                                                                                               |
+| `place`                         | `occ > 5083 > place`                                                                                                                                                                 |
+| `part_of` / `parts`             | `part > 1254 > whole`, part first                                                                                                                                                    |
+| `previous` / `next`             | `earlier > 1388 > later`                                                                                                                                                             |
+| `began_states` / `ended_states` | `occ > 4671 / 4672 > state`                                                                                                                                                          |
+| `described_in`                  | `occ > 1273 / 5046 / 5586 > information`, subject first                                                                                                                              |
+| `causes` / `caused_by`          | `cause > 1922 > effect`, cause first                                                                                                                                                 |
+| `aspects`                       | `occ > 1727 > aspect`, exact, each with its kind and value                                                                                                                           |
