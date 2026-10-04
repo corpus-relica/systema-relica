@@ -2,7 +2,7 @@ import { Injectable, Logger } from "@nestjs/common";
 import { EntityBaseService } from "../../../foundation/core/entity/entity-base.service";
 import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
 import { INFORMATION_RELATION_UIDS } from "../shared/information.constants";
-import { related } from "../../one-step";
+import { otherRelations, related } from "../../one-step";
 import { KindOfInformation } from "../shared/information.types";
 
 /**
@@ -49,6 +49,9 @@ export class InformationReader {
         // What it is by definition information about (#1233): kind > 5620
         // > subject kind, information first as the library stores it.
         about: related(uid, facts, INFORMATION_RELATION_UIDS.ABOUT_KIND, "lh"),
+        other_relations: otherRelations(uid, facts, [
+          { rels: INFORMATION_RELATION_UIDS.ABOUT_KIND, selfOn: "lh" },
+        ]),
       };
     } catch (error) {
       this.logger.error(

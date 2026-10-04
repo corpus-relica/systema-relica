@@ -17,6 +17,7 @@ import type {
   TimedPoint,
   KindGrant,
   RequiredRole,
+  OtherRelation,
 } from "@relica/types";
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -262,6 +263,7 @@ export interface ValueModel extends EntityBase, KindValues {
   // (#1121): what it is about and what carries it (#1233).
   about?: NamedRef[];
   carriers?: NamedRef[];
+  other_relations?: OtherRelation[]; // #1228
   // version > 1393 > self, and self > 1393 > original: the library's
   // standards and their editions are values (#1156).
   versions?: NamedRef[];

@@ -3,7 +3,7 @@ import { ArchivistService } from "../../../foundation/core/archivist/archivist.s
 import { EntityBaseService } from "../../../foundation/core/entity/entity-base.service";
 import { KindOfRole } from "../shared/role.types";
 import { nearestFirstOf } from "../../kind-grants";
-import { related, rowsOf } from "../../one-step";
+import { otherRelations, rowsOf } from "../../one-step";
 import type { KindGrant, NamedRef, RelatedRef } from "@relica/types";
 
 /** "can be a role played by": player > 4714 > role. */
@@ -140,6 +140,10 @@ export class RoleReader {
         possible_players: possiblePlayers(uid, levels, factsPerLevel),
         required_by: requiredBy(uid, facts),
         by_definition_role_of: byDefinitionRoleOf(uid, facts),
+        other_relations: otherRelations(uid, facts, [
+          { rels: [CAN_PLAY, ...REQUIRES_ROLE], selfOn: "rh" },
+          { rels: BY_DEFINITION_ROLE, selfOn: "both" },
+        ]),
       };
     } catch (error) {
       this.logger.error(

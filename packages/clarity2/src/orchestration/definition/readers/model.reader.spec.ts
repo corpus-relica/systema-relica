@@ -389,6 +389,7 @@ describe("ModelReader routing", () => {
         names: [],
         about: [],
         carriers: [],
+        other_relations: [],
       });
       expect(archivistService.getKindValues).toHaveBeenCalledWith(
         1000004351,

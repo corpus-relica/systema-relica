@@ -13,6 +13,7 @@ describe("StateReader (#1155)", () => {
     getCoreSample: jest.Mock;
     getAncestors: jest.Mock;
     getRelatedFacts: jest.Mock;
+    getAllRelatedFacts: jest.Mock;
   };
 
   beforeEach(async () => {
@@ -30,6 +31,7 @@ describe("StateReader (#1155)", () => {
       getCoreSample: jest.fn().mockResolvedValue([]),
       getAncestors: jest.fn().mockResolvedValue([790123, 730000]),
       getRelatedFacts: jest.fn().mockResolvedValue([]),
+      getAllRelatedFacts: jest.fn().mockResolvedValue([]),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -54,6 +56,7 @@ describe("StateReader (#1155)", () => {
       definitions: ["a state of the weather at a place"],
       supertypes: [790123],
       definitive_kinds_of_aspects: [],
+      other_relations: [],
     });
     expect(entityModelService.retrieveKindOfEntityModel).toHaveBeenCalledWith(
       1000004334,

@@ -34,6 +34,7 @@ import { useEntityDefinitiveFactCollection } from "../hooks/useCollections";
 import { useEntityFacts } from "../hooks/useEntityFacts";
 
 import { EntityRefList } from "../shared/EntityRefList";
+import { OtherRelations } from "../shared/OtherRelations";
 import { KindMembers, NamesSection } from "../shared/CommonSections";
 
 import KindSections from "./KindSections";
@@ -337,6 +338,7 @@ const KindDetails: React.FC = () => {
           {catComp}
 
           <KindMembers {...data} />
+          <OtherRelations relations={data.other_relations} />
         </Stack>
       )}
 

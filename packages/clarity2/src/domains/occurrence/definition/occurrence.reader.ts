@@ -1,8 +1,12 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { EntityBaseService } from "../../../foundation/core/entity/entity-base.service";
 import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
-import { definingAspectsOf, nearestFirstOf } from "../../kind-grants";
-import { related } from "../../one-step";
+import {
+  DEFINING_ASPECT_REL_UIDS,
+  definingAspectsOf,
+  nearestFirstOf,
+} from "../../kind-grants";
+import { otherRelations, related } from "../../one-step";
 import type { RelatedRef } from "@relica/types";
 
 /**
@@ -142,6 +146,21 @@ export class OccurrenceReader {
         ),
         involvements_by_definition: involvementsByDefinition(uid, coneFacts),
         information_about: related(uid, facts, INFORMATION_ABOUT_KIND, "rh"),
+        // The rest (#1228): the involvements are the 4648 cone's facts with
+        // the kind on the left.
+        other_relations: otherRelations(
+          uid,
+          facts,
+          [
+            { rels: INFORMATION_ABOUT_KIND, selfOn: "rh" },
+            { rels: DEFINING_ASPECT_REL_UIDS, selfOn: "lh" },
+          ],
+          new Set(
+            coneFacts
+              .filter((f: any) => Number(f.lh_object_uid) === uid)
+              .map((f: any) => Number(f.fact_uid)),
+          ),
+        ),
       };
 
       return occurrenceModel;

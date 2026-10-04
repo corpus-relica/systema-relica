@@ -51,6 +51,7 @@ describe("InformationReader", () => {
       values_total: 0,
       value_of: [],
       about: [],
+      other_relations: [],
     });
     expect(entityModelService.retrieveKindOfEntityModel).toHaveBeenCalledWith(
       970100,

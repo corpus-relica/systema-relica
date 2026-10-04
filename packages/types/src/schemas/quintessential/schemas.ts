@@ -101,6 +101,23 @@ export const EntityNameSchema = z.object({
   of: z.string().nullable().optional(),
 });
 
+// One stored fact, as its sentence: both ends named, the stored phrase
+// between them (#1228). It stays right for facts stored in the inverse
+// reading and for 5138's located-first convention.
+export const FactSentenceSchema = z.object({
+  factUid: z.number(),
+  lh: NamedRefSchema,
+  phrase: z.string(),
+  rh: NamedRefSchema,
+});
+
+// A relation's facts no panel section shows: the first ones, and how many.
+export const OtherRelationSchema = z.object({
+  relation: NamedRefSchema,
+  total: z.number(),
+  facts: z.array(FactSentenceSchema),
+});
+
 // Every kind model carries its values (#1226), whatever its category, and
 // the common part of every panel (#1227): its supertypes named, its direct
 // subtypes and individuals (the first ones, and how many), and its names.
@@ -118,6 +135,8 @@ export const KindOfEntitySchema = EntityBaseSchema.extend({
   individuals: z.array(NamedRefSchema).optional(),
   individuals_total: z.number().optional(),
   names: z.array(EntityNameSchema).optional(),
+  // Its one-step facts no section shows, by relation (#1228).
+  other_relations: z.array(OtherRelationSchema).optional(),
 });
 
 // An individual's kinds named, and its names (#1227); `classifiers` stays a
@@ -127,6 +146,7 @@ export const IndividualEntitySchema = EntityBaseSchema.extend({
   classifiers: z.array(z.number()),
   classifier_refs: z.array(NamedRefSchema).optional(),
   names: z.array(EntityNameSchema).optional(),
+  other_relations: z.array(OtherRelationSchema).optional(),
 });
 
 export const QualificationEntitySchema = EntityBaseSchema.extend({
@@ -744,6 +764,8 @@ export type RoleModel = z.infer<typeof RoleModelSchema>;
 export type NamedRef = z.infer<typeof NamedRefSchema>;
 export type EntityName = z.infer<typeof EntityNameSchema>;
 export type RelatedRef = z.infer<typeof RelatedRefSchema>;
+export type FactSentence = z.infer<typeof FactSentenceSchema>;
+export type OtherRelation = z.infer<typeof OtherRelationSchema>;
 export type RequiredRole = z.infer<typeof RequiredRoleSchema>;
 export type TimedPoint = z.infer<typeof TimedPointSchema>;
 export type CalendarDate = z.infer<typeof CalendarDateSchema>;

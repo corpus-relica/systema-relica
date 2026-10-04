@@ -138,6 +138,7 @@ describe("EntityBaseService", () => {
         classifiers: [1000004334],
         classifier_refs: [{ uid: 1000004334, name: "weather state" }],
         names: [],
+        other_relations: [],
       });
     });
   });

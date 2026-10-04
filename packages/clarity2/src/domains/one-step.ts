@@ -6,38 +6,26 @@
  * it.
  */
 import type { NamedRef, StateAspect, StatePeriod } from "@relica/types";
+import {
+  type Rels,
+  lhRef,
+  rhRef,
+  rowsOf,
+} from "../foundation/core/entity/fact-refs";
 import type { ArchivistService } from "../foundation/core/archivist/archivist.service";
 import type { PeriodInTimeReader } from "../foundation/primitives/instancing/period-in-time/period-in-time.reader";
 import { aspectValue } from "./aspect/individual/aspect-individual.reader";
 
+export type { Rels };
+export { lhRef, rhRef, rowsOf };
+export type { Covered } from "../foundation/core/entity/other-relations";
+export {
+  OTHER_FACTS_SHOWN,
+  otherRelations,
+} from "../foundation/core/entity/other-relations";
+
 const HAS_ASPECT = 1727;
 const CLASSIFICATION = 1225;
-
-/** Relations to match: one, a list, or a cone read from Archivist. */
-export type Rels = number | readonly number[] | ReadonlySet<number>;
-
-/** The facts of exactly these relations, lowest fact UID first. */
-export function rowsOf(facts: any[], rels: Rels) {
-  const wanted =
-    typeof rels === "number"
-      ? new Set([rels])
-      : rels instanceof Set
-        ? rels
-        : new Set(rels as readonly number[]);
-  return facts
-    .filter((f) => wanted.has(Number(f.rel_type_uid)))
-    .sort((a, b) => Number(a.fact_uid) - Number(b.fact_uid));
-}
-
-export const lhRef = (fact: any): NamedRef => ({
-  uid: Number(fact.lh_object_uid),
-  name: fact.lh_object_name ?? "",
-});
-
-export const rhRef = (fact: any): NamedRef => ({
-  uid: Number(fact.rh_object_uid),
-  name: fact.rh_object_name ?? "",
-});
 
 /**
  * What the entity is related to by exactly these relations, with the entity

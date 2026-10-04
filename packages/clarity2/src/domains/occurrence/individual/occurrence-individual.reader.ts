@@ -10,6 +10,7 @@ import { forwardPhrase } from "../../forward-phrase";
 import {
   aspectRefsOf,
   firstRelated,
+  otherRelations,
   readAspects,
   readTimedPeriod,
   related,
@@ -178,6 +179,28 @@ export class OccurrenceIndividualReader {
         causes: related(uid, facts, R.CAUSES, "lh"),
         caused_by: related(uid, facts, R.CAUSES, "rh"),
         aspects,
+        // The rest (#1228): the involvements are the cone's facts.
+        other_relations: otherRelations(
+          uid,
+          facts,
+          [
+            {
+              rels: [
+                R.DURING,
+                R.WITHIN,
+                R.AT,
+                R.PLACE,
+                R.BEGINS_STATE,
+                R.ENDS_STATE,
+                ...R.DESCRIBED_IN,
+                1727,
+              ],
+              selfOn: "lh",
+            },
+            { rels: [R.PART_OF, R.BEFORE, R.CAUSES], selfOn: "both" },
+          ],
+          new Set(involvementFacts.map((f: any) => Number(f.fact_uid))),
+        ),
       };
 
       return occurrenceModel;

@@ -34,6 +34,7 @@ import { useEntityDefinitiveFactCollection } from "../hooks/useCollections";
 import { useEntityFacts } from "../hooks/useEntityFacts";
 
 import { EntityRefList } from "../shared/EntityRefList";
+import { OtherRelations } from "../shared/OtherRelations";
 import { NamesSection } from "../shared/CommonSections";
 import { retrieveIndividualModel } from "../../../CCClient.js";
 
@@ -308,6 +309,7 @@ const IndividualDetails: React.FC = () => {
           <NamesSection names={names} />
 
           {catComp}
+          <OtherRelations relations={data.other_relations} />
         </Stack>
       )}
 

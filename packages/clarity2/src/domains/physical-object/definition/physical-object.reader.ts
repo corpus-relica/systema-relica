@@ -3,7 +3,13 @@ import { ArchivistService } from "../../../foundation/core/archivist/archivist.s
 import { EntityBaseService } from "../../../foundation/core/entity/entity-base.service";
 import { KindOfPhysicalObject } from "../shared/physical-object.types";
 import { PHYSICAL_OBJECT_RELATION_UIDS } from "../shared/physical-object.constants";
-import { definingAspectsOf, grantsOf, nearestFirstOf } from "../../kind-grants";
+import {
+  DEFINING_ASPECT_REL_UIDS,
+  definingAspectsOf,
+  grantsOf,
+  nearestFirstOf,
+} from "../../kind-grants";
+import { otherRelations } from "../../one-step";
 
 /**
  * Physical Object Definition Reader
@@ -45,11 +51,10 @@ export class PhysicalObjectReader {
         visibleCollections,
       );
 
-      const nearestFirst = await nearestFirstOf(
-        this.archivistService,
-        uid,
-        visibleCollections,
-      );
+      const [nearestFirst, facts] = await Promise.all([
+        nearestFirstOf(this.archivistService, uid, visibleCollections),
+        this.archivistService.getAllRelatedFacts(uid, visibleCollections),
+      ]);
 
       return {
         ...baseModel,
@@ -65,6 +70,17 @@ export class PhysicalObjectReader {
           uid,
           nearestFirst,
         ),
+        // The rest (#1228): its own role grants and defining aspects are
+        // its sections.
+        other_relations: otherRelations(uid, facts, [
+          {
+            rels: [
+              PHYSICAL_OBJECT_RELATION_UIDS.CAN_HAVE_ROLE_REL_TYPE_UID,
+              ...DEFINING_ASPECT_REL_UIDS,
+            ],
+            selfOn: "lh",
+          },
+        ]),
         // TODO: Add other properties as needed
         // possible_kinds_of_aspects: [],
         // required_kinds_of_aspects: [],

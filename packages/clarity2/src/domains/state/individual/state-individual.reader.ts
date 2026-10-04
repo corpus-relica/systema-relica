@@ -3,7 +3,12 @@ import { ArchivistService } from "../../../foundation/core/archivist/archivist.s
 import { EntityBaseService } from "../../../foundation/core/entity/entity-base.service";
 import { PeriodInTimeReader } from "../../../foundation/primitives/instancing/period-in-time/period-in-time.reader";
 import { IndividualState } from "../../../types/semantic-models";
-import { aspectRefsOf, readAspects, readTimedPeriod } from "../../one-step";
+import {
+  aspectRefsOf,
+  otherRelations,
+  readAspects,
+  readTimedPeriod,
+} from "../../one-step";
 import type {
   NamedRef,
   StateAspect,
@@ -130,6 +135,13 @@ export class StateIndividualReader {
         began_by: causeOf(uid, facts, CAUSE_OF_BEGIN),
         ended_by: causeOf(uid, facts, CAUSE_OF_END),
         aspects,
+        other_relations: otherRelations(uid, facts, [
+          { rels: BEING_IN_STATE, selfOn: "rh" },
+          { rels: DURING_PERIOD, selfOn: "lh" },
+          { rels: CHANGE_OF_STATE, selfOn: "both" },
+          { rels: [CAUSE_OF_BEGIN, CAUSE_OF_END], selfOn: "rh" },
+          { rels: 1727, selfOn: "lh" },
+        ]),
       };
     } catch (error) {
       this.logger.error(

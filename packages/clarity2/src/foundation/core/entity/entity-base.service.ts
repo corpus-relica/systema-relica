@@ -5,6 +5,7 @@ import {
   KIND_VALUES_SHOWN,
 } from "../archivist/archivist.service";
 import { namesOf } from "./entity-names";
+import { otherRelations } from "./other-relations";
 import { KindOfEntity, IndividualEntity } from "../../../types/base-entity";
 
 // Port from entity_model_service.clj
@@ -74,6 +75,8 @@ export class EntityBaseService {
         individuals: individuals.refs,
         individuals_total: individuals.total,
         names: namesOf(uid, facts),
+        // A reader that shows more narrows this list (#1228).
+        other_relations: otherRelations(uid, facts),
       };
     } catch (error) {
       this.logger.error(
@@ -110,6 +113,8 @@ export class EntityBaseService {
         classifiers: classifierRefs.map((ref) => ref.uid),
         classifier_refs: classifierRefs,
         names: namesOf(uid, facts),
+        // A reader that shows more narrows this list (#1228).
+        other_relations: otherRelations(uid, facts),
       };
     } catch (error) {
       this.logger.error(

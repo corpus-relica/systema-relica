@@ -2,7 +2,7 @@ import { Injectable, Logger } from "@nestjs/common";
 import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
 import { EntityBaseService } from "../../../foundation/core/entity/entity-base.service";
 import { KindOfRelation } from "../shared/relation.types";
-import { related } from "../../one-step";
+import { otherRelations, related } from "../../one-step";
 import type { RequiredRole } from "@relica/types";
 
 /** "can be a realization of a": realization > 5091 > conceptual relation. */
@@ -71,6 +71,11 @@ export class RelationReader {
         required_roles: { role1, role2 },
         realization_of: related(uid, facts, REALIZATION_OF, "lh"),
         realized_by: related(uid, facts, REALIZATION_OF, "rh"),
+        // Its own required-role declarations are its required roles.
+        other_relations: otherRelations(uid, facts, [
+          { rels: REALIZATION_OF, selfOn: "both" },
+          { rels: [4731, 4733], selfOn: "lh" },
+        ]),
       };
     } catch (error) {
       this.logger.error(

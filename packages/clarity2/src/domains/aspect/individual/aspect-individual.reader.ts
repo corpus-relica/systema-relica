@@ -11,6 +11,7 @@ import {
   BEGINS_AT,
   TERMINATES_AT,
 } from "../../../constants/temporal-entities.constants";
+import { otherRelations } from "../../../foundation/core/entity/other-relations";
 import type {
   AspectValueRef,
   CalendarDate,
@@ -267,6 +268,13 @@ export class AspectIndividualReader {
       start_of: periodsAt(uid, facts, BEGINS_AT),
       end_of: periodsAt(uid, facts, TERMINATES_AT),
       calendar_date: calendarKind ? calendarDateOf(uid) : null,
+      other_relations: otherRelations(uid, facts, [
+        { rels: HAS_ASPECT, selfOn: "rh" },
+        { rels: [IS_QUALIFIED_AS, IS_QUANTIFIED_AS], selfOn: "lh" },
+        { rels: TIME_OF_RELATIONS, selfOn: "rh" },
+        // a point's periods, and a period's own start and end points
+        { rels: [BEGINS_AT, TERMINATES_AT], selfOn: "both" },
+      ]),
     };
   }
 

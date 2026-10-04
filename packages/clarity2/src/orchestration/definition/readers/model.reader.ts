@@ -27,7 +27,10 @@ import {
 } from "../../../types/base-entity";
 import { ENTITY_TYPES, ENTITY_CATEGORIES } from "../../../constants";
 import { namesOf } from "../../../foundation/core/entity/entity-names";
-import { related as relatedTo } from "../../../domains/one-step";
+import {
+  otherRelations,
+  related as relatedTo,
+} from "../../../domains/one-step";
 import { aboutRelations } from "../../../domains/information/individual/information-individual.reader";
 
 /** carrier > 4996 > information (#865). */
@@ -200,6 +203,11 @@ export class ModelReader {
       // (#1121): what it is about, what carries it (#1233).
       about: relatedTo(uid, related, aboutRels, "rh"),
       carriers: relatedTo(uid, related, PRESENTED_ON, "rh"),
+      other_relations: otherRelations(uid, related, [
+        { rels: VERSION_OF, selfOn: "both" },
+        { rels: aboutRels, selfOn: "rh" },
+        { rels: PRESENTED_ON, selfOn: "rh" },
+      ]),
     };
   }
 

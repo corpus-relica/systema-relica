@@ -2,7 +2,12 @@ import { Injectable, Logger } from "@nestjs/common";
 import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
 import { EntityBaseService } from "../../../foundation/core/entity/entity-base.service";
 import { KindOfState } from "../../../types/semantic-models";
-import { definingAspectsOf, nearestFirstOf } from "../../kind-grants";
+import {
+  DEFINING_ASPECT_REL_UIDS,
+  definingAspectsOf,
+  nearestFirstOf,
+} from "../../kind-grants";
+import { otherRelations } from "../../one-step";
 
 /**
  * State Definition Reader (#1155)
@@ -29,11 +34,10 @@ export class StateReader {
         uid,
         visibleCollections,
       );
-      const nearestFirst = await nearestFirstOf(
-        this.archivistService,
-        uid,
-        visibleCollections,
-      );
+      const [nearestFirst, facts] = await Promise.all([
+        nearestFirstOf(this.archivistService, uid, visibleCollections),
+        this.archivistService.getAllRelatedFacts(uid, visibleCollections),
+      ]);
 
       return {
         ...baseModel,
@@ -44,6 +48,9 @@ export class StateReader {
           nearestFirst,
           visibleCollections,
         ),
+        other_relations: otherRelations(uid, facts, [
+          { rels: DEFINING_ASPECT_REL_UIDS, selfOn: "lh" },
+        ]),
       };
     } catch (error) {
       this.logger.error(

@@ -336,6 +336,7 @@ describe("StateIndividualReader (#1155)", () => {
           },
         },
       ],
+      other_relations: [],
     });
     expect(archivistService.getAllRelatedFacts).toHaveBeenCalledWith(SF, [1]);
     expect(archivistService.getRelatedFacts).toHaveBeenCalledWith(

@@ -29,6 +29,7 @@ describe("PhysicalObjectReader (#1201)", () => {
     getCoreSample: jest.Mock;
     getAncestors: jest.Mock;
     getRelatedFacts: jest.Mock;
+    getAllRelatedFacts: jest.Mock;
   };
 
   beforeEach(async () => {
@@ -39,6 +40,7 @@ describe("PhysicalObjectReader (#1201)", () => {
         .fn()
         .mockResolvedValue([670021, 160177, 730044, 730067, 730000]),
       getRelatedFacts: jest.fn().mockResolvedValue([]),
+      getAllRelatedFacts: jest.fn().mockResolvedValue([]),
     };
     const module: TestingModule = await Test.createTestingModule({
       providers: [

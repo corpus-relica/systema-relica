@@ -1,7 +1,7 @@
 // Base entity types ported from Clojure specs
 // Source: packages_clj/clarity/src/io/relica/clarity/specs/base.clj
 
-import type { EntityName, NamedRef } from "@relica/types";
+import type { EntityName, NamedRef, OtherRelation } from "@relica/types";
 
 export type EntityNature = "kind" | "individual" | "qualification";
 
@@ -40,6 +40,8 @@ export interface KindOfEntity extends EntityBase {
   individuals?: NamedRef[];
   individuals_total?: number;
   names?: EntityName[];
+  // Its one-step facts no section shows, by relation (#1228).
+  other_relations?: OtherRelation[];
 }
 
 export interface MethodDefinitionInfo {
@@ -62,6 +64,7 @@ export interface IndividualEntity extends EntityBase {
   // `classifiers` named, and its names (#1227).
   classifier_refs?: NamedRef[];
   names?: EntityName[];
+  other_relations?: OtherRelation[];
   methodDefinition?: MethodDefinitionInfo;
 }
 

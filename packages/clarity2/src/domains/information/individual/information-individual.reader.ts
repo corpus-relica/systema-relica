@@ -9,7 +9,10 @@ import {
 } from "../shared/information.constants";
 import type { InformationStatus, NamedRef } from "@relica/types";
 import { aspectValue } from "../../aspect/individual/aspect-individual.reader";
-import { related } from "../../one-step";
+import { otherRelations, related } from "../../one-step";
+
+/** "is included in", piece first: the other way to store an inclusion. */
+const INCLUDED_IN = 5630;
 
 const R = INFORMATION_RELATION_UIDS;
 
@@ -182,6 +185,22 @@ export class InformationIndividualReader {
           "rh",
         ),
         possessed_by: related(uid, allRelated, R.POSSESSION, "rh"),
+        other_relations: otherRelations(uid, allRelated, [
+          {
+            rels: [R.INCLUDES, INCLUDED_IN, R.SUCCESSION, R.POSSESSION],
+            selfOn: "both",
+          },
+          { rels: aboutRels, selfOn: "rh" },
+          {
+            rels: [
+              R.PRESENTATION,
+              R.OUTPUT_OF,
+              R.INPUT_TO,
+              R.METHOD_FOR_INSTANCES,
+            ],
+            selfOn: "rh",
+          },
+        ]),
       };
     } catch (error) {
       this.logger.error(
