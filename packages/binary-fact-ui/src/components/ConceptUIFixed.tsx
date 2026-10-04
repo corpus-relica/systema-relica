@@ -22,9 +22,7 @@ const ConceptUIFixed = ({ config, onChange }: ConceptUIFixedProps) => {
     queryFn: () => getSpecFact(uid),
   });
 
-  const {
-    data: synData,
-  } = useQuery<Fact[]>({
+  const { data: synData } = useQuery<Fact[]>({
     queryKey: ["synonyms", uid],
     queryFn: () => getSynFacts(uid),
   });
