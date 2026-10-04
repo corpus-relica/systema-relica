@@ -3,6 +3,7 @@ import { ArchivistService } from "../../../foundation/core/archivist/archivist.s
 import { EntityBaseService } from "../../../foundation/core/entity/entity-base.service";
 import { KindOfPhysicalObject } from "../shared/physical-object.types";
 import { PHYSICAL_OBJECT_RELATION_UIDS } from "../shared/physical-object.constants";
+import { DefiningAspect, RoleGrant } from "../../../types/semantic-models";
 
 /**
  * Physical Object Definition Reader
@@ -63,21 +64,29 @@ export class PhysicalObjectReader {
         visibleCollections,
       );
 
-      const possibleRoles: number[] = [];
-      possibleRolesResult.forEach((role: any) => {
-        if (role.rh_object_uid) {
-          possibleRoles.push(role.rh_object_uid);
-        }
-      });
+      // The kind, then its supertypes, nearest first: the order the grants
+      // are listed in.
+      const nearestFirst = [
+        uid,
+        ...(await this.archivistService.getAncestors(uid, visibleCollections)),
+      ];
+      const possibleRoles = grantsOf(possibleRolesResult, uid, nearestFirst);
 
       return {
         ...baseModel,
         category: "physical-object",
-        definitive_kinds_of_aspects: [
-          ...definitiveQualAspects,
-          ...definitiveQuantAspects,
-          ...definitiveIntrnAspects,
-        ],
+        definitive_kinds_of_aspects: await this.withValues(
+          grantsOf(
+            [
+              ...definitiveQualAspects,
+              ...definitiveQuantAspects,
+              ...definitiveIntrnAspects,
+            ],
+            uid,
+            nearestFirst,
+          ),
+          visibleCollections,
+        ),
         possible_kinds_of_roles: possibleRoles,
         // TODO: Add other properties as needed
         // possible_kinds_of_aspects: [],
@@ -93,4 +102,71 @@ export class PhysicalObjectReader {
       throw error;
     }
   }
+
+  /**
+   * Each defining aspect with the value it is by definition qualified as,
+   * `aspect > 5283 > value` ("colour of a red car" is red), or null (#1201).
+   */
+  private async withValues(
+    aspects: RoleGrant[],
+    visibleCollections: number[],
+  ): Promise<DefiningAspect[]> {
+    const values = new Map<number, { uid: number; name: string } | null>();
+    await Promise.all(
+      [...new Set(aspects.map((aspect) => aspect.uid))].map(async (uid) => {
+        const [fact] = await this.archivistService.getRelatedFacts(
+          uid,
+          PHYSICAL_OBJECT_RELATION_UIDS.QUALIFIED_BY_DEFINITION_UID,
+          visibleCollections,
+        );
+        values.set(
+          uid,
+          fact
+            ? {
+                uid: Number(fact.rh_object_uid),
+                name: fact.rh_object_name ?? "",
+              }
+            : null,
+        );
+      }),
+    );
+    return aspects.map((aspect) => ({
+      ...aspect,
+      value: values.get(aspect.uid) ?? null,
+    }));
+  }
+}
+
+/**
+ * Core-sample facts as grants (roles, or defining aspects), with names
+ * (#1201): ordered by their grantor in `nearestFirst` (the kind, then its
+ * supertypes up to "anything"), and by name within one grantor.
+ */
+export function grantsOf(
+  facts: any[],
+  kindUid: number,
+  nearestFirst: number[],
+): RoleGrant[] {
+  const nearness = (grantor: number) => {
+    const rank = nearestFirst.indexOf(grantor);
+    return rank === -1 ? nearestFirst.length : rank;
+  };
+
+  return facts
+    .filter((fact) => fact.rh_object_uid)
+    .map((fact) => ({
+      uid: Number(fact.rh_object_uid),
+      name: fact.rh_object_name ?? "",
+      grantedBy: {
+        uid: Number(fact.lh_object_uid),
+        name: fact.lh_object_name ?? "",
+      },
+      own: Number(fact.lh_object_uid) === Number(kindUid),
+      factUid: Number(fact.fact_uid),
+    }))
+    .sort(
+      (a, b) =>
+        nearness(a.grantedBy.uid) - nearness(b.grantedBy.uid) ||
+        a.name.localeCompare(b.name),
+    );
 }

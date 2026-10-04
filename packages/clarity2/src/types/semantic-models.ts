@@ -140,10 +140,27 @@ export interface IndividualOccurrence extends IndividualEntity {
   involved?: Array<number | IndividualPhysicalObject>;
 }
 
+// A role a kind's members can play (4714), granted on the kind or one of
+// its supertypes (#1201).
+export interface RoleGrant {
+  uid: number;
+  name: string;
+  grantedBy: { uid: number; name: string };
+  own: boolean;
+  factUid: number;
+}
+
+// An aspect a kind has by definition (2070, 5848, 5738), granted on the
+// kind or a supertype, with the value it is by definition qualified as
+// (5283), if any (#1201).
+export interface DefiningAspect extends RoleGrant {
+  value: { uid: number; name: string } | null;
+}
+
 // Physical Object models - ported from physical_object.clj
 export interface KindOfPhysicalObject extends KindOfEntity {
   category: "physical-object";
-  definitive_kinds_of_aspects?: Array<number | KindOfAspect>;
+  definitive_kinds_of_aspects?: DefiningAspect[];
   possible_kinds_of_aspects?: Array<number | KindOfAspect>;
   required_kinds_of_aspects?: Array<number | KindOfAspect>;
 
@@ -152,7 +169,7 @@ export interface KindOfPhysicalObject extends KindOfEntity {
   required_kinds_of_involvements?: Array<number | KindOfOccurrence>;
 
   definitive_kinds_of_roles?: Array<number | KindOfRole>;
-  possible_kinds_of_roles?: Array<number | KindOfRole>;
+  possible_kinds_of_roles?: RoleGrant[];
   required_kinds_of_roles?: Array<number | KindOfRole>;
 }
 

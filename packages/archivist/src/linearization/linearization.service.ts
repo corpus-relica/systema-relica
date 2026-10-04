@@ -117,6 +117,9 @@ export class LinearizationService {
    * supertype's first and the kind's own last, read in the caller's
    * collections (#1173). The supertypes come from
    * the specialization facts the caller can see; no collections sees nothing.
+   * Each kind is read once, even one with two parents, and the top of the
+   * hierarchy is read too: "anything" (730000) is never on the left of a
+   * specialization fact, but it grants roles (#1201).
    * Errors propagate: an empty answer means there is nothing to see.
    */
   async getCoreSample(
@@ -132,10 +135,10 @@ export class LinearizationService {
     );
 
     const results: any[] = [];
-    for (const item of [...specH.facts].reverse()) {
+    for (const kindUid of kindsTopFirst(specH.facts)) {
       results.push(
         ...(await this.getRelatedFactsByRelationType(
-          item.lh_object_uid,
+          kindUid,
           relTypeUid,
           visibleCollections,
         )),
@@ -160,4 +163,18 @@ export class LinearizationService {
       visibleCollections,
     ]);
   }
+}
+
+/**
+ * The kinds of a specialization hierarchy, each once, the highest first and
+ * the kind itself last. The facts run from the kind up, so the left-hand
+ * sides are in that order; a kind that is only ever a right-hand side (the
+ * root) is the top.
+ */
+function kindsTopFirst(facts: any[]): number[] {
+  const lefts = new Set<number>(facts.map((f) => Number(f.lh_object_uid)));
+  const tops = new Set<number>(
+    facts.map((f) => Number(f.rh_object_uid)).filter((uid) => !lefts.has(uid)),
+  );
+  return [...lefts, ...tops].reverse();
 }

@@ -21,10 +21,13 @@ import { buildMethodServices } from "../../../test/e2e/method-services";
  *   A ⊂ physical object, B ⊂ A, R ⊂ role, R2 ⊂ role, b ⊂ B (individual)
  *   A > 4714 > R                                   (visible collection)
  *   B > 4714 > R2                                  (hidden collection)
+ *   Q ⊂ physical object, C ⊂ A and C ⊂ Q, D ⊂ C, R3 ⊂ role (#1201)
+ *   C > 4714 > R3                                  (visible collection)
  */
 describe("core sample, in the caller collections — E2E (#1173)", () => {
   const PHYSICAL_OBJECT_UID = 730044;
   const ROLE_UID = 160170;
+  const ANYTHING_UID = 730000;
   const CAN_PLAY_ROLE = 4714;
   const token = `core${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
 
@@ -37,12 +40,13 @@ describe("core sample, in the caller collections — E2E (#1173)", () => {
   const uid: Record<string, number> = {};
   let grantOnA: number;
   let grantOnB: number;
+  let grantOnC: number;
 
   /** The fixture grants in a core sample, by fact UID, in its order. */
   const grants = (facts: any[]) =>
     facts
       .map((fact) => Number(fact.fact_uid))
-      .filter((factUid) => factUid === grantOnA || factUid === grantOnB);
+      .filter((factUid) => [grantOnA, grantOnB, grantOnC].includes(factUid));
 
   beforeAll(async () => {
     pgPool = e2ePool();
@@ -77,6 +81,21 @@ describe("core sample, in the caller collections — E2E (#1173)", () => {
     await kind("B", uid.A);
     await kind("R", ROLE_UID);
     await kind("R2", ROLE_UID);
+    await kind("Q", PHYSICAL_OBJECT_UID);
+    await kind("C", uid.A);
+    await insertFacts(factService, [
+      {
+        lh_object_uid: uid.C,
+        lh_object_name: `${token} C`,
+        rel_type_uid: 1146,
+        rel_type_name: "is a specialization of",
+        rh_object_uid: uid.Q,
+        rh_object_name: `${token} Q`,
+        collection_uid: visible,
+      },
+    ]);
+    await kind("D", uid.C);
+    await kind("R3", ROLE_UID);
     uid.b = (
       await mintIndividual(factService, {
         name: `${token} b`,
@@ -94,12 +113,14 @@ describe("core sample, in the caller collections — E2E (#1173)", () => {
       rh_object_name: `${token} ${role}`,
       collection_uid: collectionUid,
     });
-    const [onA, onB] = await insertFacts(factService, [
+    const [onA, onB, onC] = await insertFacts(factService, [
       grant("A", "R", visible),
       grant("B", "R2", hidden),
+      grant("C", "R3", visible),
     ]);
     grantOnA = Number(onA.fact_uid);
     grantOnB = Number(onB.fact_uid);
+    grantOnC = Number(onC.fact_uid);
   }, 60000);
 
   afterAll(async () => {
@@ -158,6 +179,35 @@ describe("core sample, in the caller collections — E2E (#1173)", () => {
     ]);
 
     expect(grants(facts)).toEqual([grantOnA]);
+  });
+
+  it("reads a kind with two parents once (#1201)", async () => {
+    const facts = await linearization.getCoreSample(uid.D, CAN_PLAY_ROLE, [
+      visible,
+    ]);
+
+    expect(grants(facts)).toEqual([grantOnA, grantOnC]);
+  });
+
+  it("reads the top of the hierarchy first, though it defines nothing (#1201)", async () => {
+    const rootGrants = await pgPool.query(
+      `SELECT DISTINCT collection_uid FROM facts
+       WHERE lh_object_uid = $1 AND rel_type_uid = $2`,
+      [ANYTHING_UID, CAN_PLAY_ROLE],
+    );
+    const rootCollections = rootGrants.rows.map((row) =>
+      Number(row.collection_uid),
+    );
+    expect(rootCollections.length).toBeGreaterThan(0);
+
+    const facts = await linearization.getCoreSample(uid.B, CAN_PLAY_ROLE, [
+      visible,
+      hidden,
+      ...rootCollections,
+    ]);
+
+    expect(Number(facts[0].lh_object_uid)).toBe(ANYTHING_UID);
+    expect(grants(facts)).toEqual([grantOnA, grantOnB]);
   });
 
   it("reports a query error instead of answering []", async () => {

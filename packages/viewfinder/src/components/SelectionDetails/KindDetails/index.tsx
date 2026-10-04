@@ -254,7 +254,7 @@ const KindDetails: React.FC = () => {
   switch (category) {
     case "physical-object":
     case "physical object":
-      catComp = <PhysicalObjectKindDetails {...data} facts={facts} />;
+      catComp = <PhysicalObjectKindDetails {...data} />;
       break;
     case "aspect":
       catComp = <AspectKindDetails {...data} />;

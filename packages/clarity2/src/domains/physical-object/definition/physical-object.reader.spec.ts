@@ -1,0 +1,215 @@
+import { Test, TestingModule } from "@nestjs/testing";
+import { PhysicalObjectReader } from "./physical-object.reader";
+import { EntityBaseService } from "../../../foundation/core/entity/entity-base.service";
+import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
+
+const CAN_HAVE_ROLE = 4714;
+const INTRINSIC_ASPECT = 5738;
+const QUALITATIVE_ASPECT = 2070;
+const QUALIFIED_BY_DEFINITION = 5283;
+
+/** A core-sample row: `grantor > rel > granted` (4714 unless given). */
+const grant = (
+  factUid: number,
+  grantor: [number, string],
+  granted: [number, string],
+  rel = CAN_HAVE_ROLE,
+) => ({
+  fact_uid: factUid,
+  lh_object_uid: grantor[0],
+  lh_object_name: grantor[1],
+  rel_type_uid: rel,
+  rh_object_uid: granted[0],
+  rh_object_name: granted[1],
+});
+
+describe("PhysicalObjectReader (#1201)", () => {
+  let reader: PhysicalObjectReader;
+  let archivistService: {
+    getCoreSample: jest.Mock;
+    getAncestors: jest.Mock;
+    getRelatedFacts: jest.Mock;
+  };
+
+  beforeEach(async () => {
+    archivistService = {
+      getCoreSample: jest.fn().mockResolvedValue([]),
+      // car's supertypes, nearest first (abridged)
+      getAncestors: jest
+        .fn()
+        .mockResolvedValue([670021, 160177, 730044, 730067, 730000]),
+      getRelatedFacts: jest.fn().mockResolvedValue([]),
+    };
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        PhysicalObjectReader,
+        {
+          provide: EntityBaseService,
+          useValue: {
+            retrieveKindOfEntityModel: jest.fn().mockResolvedValue({
+              uid: 670024,
+              name: "car",
+              nature: "kind",
+              category: "anything",
+              definitions: [],
+              supertypes: [670021],
+            }),
+          },
+        },
+        { provide: ArchivistService, useValue: archivistService },
+      ],
+    }).compile();
+    reader = module.get(PhysicalObjectReader);
+  });
+
+  const sampleRoles = (facts: any[]) =>
+    archivistService.getCoreSample.mockImplementation(async (_uid, rel) =>
+      rel === CAN_HAVE_ROLE ? facts : [],
+    );
+
+  it("names each role and the kind that grants it, the kind's own first", async () => {
+    // The core sample lists the highest supertype first, the kind's own last.
+    sampleRoles([
+      grant(1, [730000, "anything"], [4729, "relator"]),
+      grant(2, [730044, "physical object"], [4291, "connected"]),
+      grant(3, [730044, "physical object"], [4293, "assembled whole"]),
+      grant(4, [670024, "car"], [99, "parked"]),
+    ]);
+
+    const model = await reader.retrieveKindOfPhysicalObjectModel(670024, [1]);
+
+    expect(model.possible_kinds_of_roles).toEqual([
+      {
+        uid: 99,
+        name: "parked",
+        grantedBy: { uid: 670024, name: "car" },
+        own: true,
+        factUid: 4,
+      },
+      {
+        uid: 4293,
+        name: "assembled whole",
+        grantedBy: { uid: 730044, name: "physical object" },
+        own: false,
+        factUid: 3,
+      },
+      {
+        uid: 4291,
+        name: "connected",
+        grantedBy: { uid: 730044, name: "physical object" },
+        own: false,
+        factUid: 2,
+      },
+      {
+        uid: 4729,
+        name: "relator",
+        grantedBy: { uid: 730000, name: "anything" },
+        own: false,
+        factUid: 1,
+      },
+    ]);
+  });
+
+  it("reads the roles in the caller's collections", async () => {
+    await reader.retrieveKindOfPhysicalObjectModel(670024, [1, 2]);
+
+    expect(archivistService.getCoreSample).toHaveBeenCalledWith(
+      670024,
+      CAN_HAVE_ROLE,
+      [1, 2],
+    );
+  });
+
+  it("answers no roles when the sample has none", async () => {
+    const model = await reader.retrieveKindOfPhysicalObjectModel(670024, [1]);
+
+    expect(model.possible_kinds_of_roles).toEqual([]);
+  });
+
+  describe("defining aspects", () => {
+    const sampleAspects = (byRel: Record<number, any[]>) =>
+      archivistService.getCoreSample.mockImplementation(
+        async (_uid, rel) => byRel[rel] ?? [],
+      );
+
+    it("gives each defining aspect its value, the kind's own first", async () => {
+      sampleAspects({
+        [INTRINSIC_ASPECT]: [
+          grant(
+            11,
+            [730044, "physical object"],
+            [501, "mass of a thing"],
+            INTRINSIC_ASPECT,
+          ),
+          grant(
+            12,
+            [670024, "car"],
+            [502, "colour of a red car"],
+            INTRINSIC_ASPECT,
+          ),
+        ],
+      });
+      archivistService.getRelatedFacts.mockImplementation(async (uid, rel) =>
+        uid === 502 && rel === QUALIFIED_BY_DEFINITION
+          ? [{ lh_object_uid: 502, rh_object_uid: 910, rh_object_name: "red" }]
+          : [],
+      );
+
+      const model = await reader.retrieveKindOfPhysicalObjectModel(670024, [1]);
+
+      expect(model.definitive_kinds_of_aspects).toEqual([
+        {
+          uid: 502,
+          name: "colour of a red car",
+          grantedBy: { uid: 670024, name: "car" },
+          own: true,
+          factUid: 12,
+          value: { uid: 910, name: "red" },
+        },
+        {
+          uid: 501,
+          name: "mass of a thing",
+          grantedBy: { uid: 730044, name: "physical object" },
+          own: false,
+          factUid: 11,
+          value: null,
+        },
+      ]);
+      expect(archivistService.getRelatedFacts).toHaveBeenCalledWith(
+        502,
+        QUALIFIED_BY_DEFINITION,
+        [1],
+      );
+    });
+
+    it("orders aspects from different relations by their grantor", async () => {
+      sampleAspects({
+        [QUALITATIVE_ASPECT]: [
+          grant(21, [670024, "car"], [601, "b"], QUALITATIVE_ASPECT),
+        ],
+        [INTRINSIC_ASPECT]: [
+          grant(
+            22,
+            [730067, "individual object"],
+            [602, "a"],
+            INTRINSIC_ASPECT,
+          ),
+          grant(23, [160177, "material"], [603, "c"], INTRINSIC_ASPECT),
+        ],
+      });
+
+      const model = await reader.retrieveKindOfPhysicalObjectModel(670024, [1]);
+
+      expect(
+        model.definitive_kinds_of_aspects.map((a: any) => a.grantedBy.uid),
+      ).toEqual([670024, 160177, 730067]);
+    });
+
+    it("answers no defining aspects when the kind has none", async () => {
+      const model = await reader.retrieveKindOfPhysicalObjectModel(670024, [1]);
+
+      expect(model.definitive_kinds_of_aspects).toEqual([]);
+      expect(archivistService.getRelatedFacts).not.toHaveBeenCalled();
+    });
+  });
+});

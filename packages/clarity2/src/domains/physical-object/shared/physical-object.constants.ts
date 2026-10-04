@@ -23,6 +23,7 @@ export const PHYSICAL_OBJECT_RELATION_UIDS = {
   QUANT_ASP_REL_TYPE_UID: 5848, // "by definition being possessor of a qualitative intrinsic aspect"
   INTRN_ASP_REL_TYPE_UID: 5738, // "by definition being possessor of an intrinsic aspect"
   CAN_HAVE_ROLE_REL_TYPE_UID: 4714, // "conceptual playing of a role" ("can have a role as a")
+  QUALIFIED_BY_DEFINITION_UID: 5283, // "by definition being a qualification of an intrinsic aspect" ("is by definition qualified as"), aspect first
 
   // Naming relations
   SYNONYM_UID: 1981, // "is a synonym of"
