@@ -1,10 +1,10 @@
-import React, { useState, useRef, useEffect, useMemo } from 'react';
-import * as THREE from 'three';
-import { Billboard, Plane, Text } from '@react-three/drei';
-import { useStores } from './context/RootStoreContext';
-import { observer } from 'mobx-react';
-import AffordanceStrip from './AffordanceStrip';
-import type { NodeAppearance } from './layouts/types';
+import React, { useState, useRef, useEffect, useMemo } from "react";
+import * as THREE from "three";
+import { Billboard, Plane, Text } from "@react-three/drei";
+import { useStores } from "./context/RootStoreContext";
+import { observer } from "mobx-react";
+import AffordanceStrip from "./AffordanceStrip";
+import type { NodeAppearance } from "./layouts/types";
 
 export interface NodeLabelProps {
   id: number;
@@ -52,14 +52,14 @@ const NodeLabel: React.FC<NodeLabelProps> = observer(
       const [minX, minY, maxX, maxY] = blockBounds;
       const width = Math.max(
         0.5,
-        maxX - minX + (PLANE_PADDING + 0.3) * appearance.scale
+        maxX - minX + (PLANE_PADDING + 0.3) * appearance.scale,
       );
       const height = Math.max(
         0.5,
-        maxY - minY + PLANE_PADDING * appearance.scale
+        maxY - minY + PLANE_PADDING * appearance.scale,
       );
       setPlaneDimensions((prev) =>
-        prev[0] === width && prev[1] === height ? prev : [width, height]
+        prev[0] === width && prev[1] === height ? prev : [width, height],
       );
     };
 
@@ -96,7 +96,7 @@ const NodeLabel: React.FC<NodeLabelProps> = observer(
       return shape;
     }, [planeDimensions, borderWidth]);
 
-    const userData = { uid: id, type: 'node' };
+    const userData = { uid: id, type: "node" };
 
     return (
       <Billboard ref={groupRef} follow>
@@ -116,7 +116,7 @@ const NodeLabel: React.FC<NodeLabelProps> = observer(
           userData={userData}
           onSync={handleTextSync}
           fontSize={(selectedNode === id ? 1.5 : 0.55) * appearance.scale}
-          outlineColor={selectedNode === id ? '#333' : 'transparent'}
+          outlineColor={selectedNode === id ? "#333" : "transparent"}
           outlineWidth={selectedNode === id ? 0.01 : 0}
           color={appearance.text}
           anchorX="center"
@@ -124,7 +124,7 @@ const NodeLabel: React.FC<NodeLabelProps> = observer(
           position={[0, 0, 0]}
           maxWidth={(selectedNode === id ? 20 : 10) * appearance.scale}
         >
-          {hovered || selectedNode === id ? id + ' : ' + name : name}
+          {hovered || selectedNode === id ? id + " : " + name : name}
         </Text>
         {hovered && (
           <AffordanceStrip
@@ -135,7 +135,7 @@ const NodeLabel: React.FC<NodeLabelProps> = observer(
         )}
       </Billboard>
     );
-  }
+  },
 );
 
 export default NodeLabel;

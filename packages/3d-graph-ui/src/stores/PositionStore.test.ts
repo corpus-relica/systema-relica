@@ -1,6 +1,6 @@
-import PositionStore from './PositionStore';
+import PositionStore from "./PositionStore";
 
-it('keeps moved tail coordinates and identities coherent through growth and dense removal', () => {
+it("keeps moved tail coordinates and identities coherent through growth and dense removal", () => {
   const positions = new PositionStore();
   for (let uid = 0; uid < 600; uid++) {
     positions.add(uid);
@@ -21,11 +21,11 @@ it('keeps moved tail coordinates and identities coherent through growth and dens
   expect(positions.slotCount).toBe(599);
   expect(new PositionStore().slotCount).toBe(0);
 });
-it('ignores stale UIDs and rejects nonfinite or overflowing solver output', () => {
+it("ignores stale UIDs and rejects nonfinite or overflowing solver output", () => {
   const positions = new PositionStore();
   positions.add(1);
   expect(() => positions.write(1, { x: Infinity, y: 0, z: 0 })).toThrow(
-    RangeError
+    RangeError,
   );
   expect(() => positions.write(1, { x: 1e40, y: 0, z: 0 })).toThrow(RangeError);
   positions.remove(1);

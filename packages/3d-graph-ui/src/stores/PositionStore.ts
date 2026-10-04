@@ -1,4 +1,4 @@
-import type { Position } from '../types';
+import type { Position } from "../types";
 
 /** Dense, non-observable displayed coordinates shared by every renderer. */
 export default class PositionStore {
@@ -44,7 +44,7 @@ export default class PositionStore {
       ![p.x, p.y, p.z].every((v) => Number.isFinite(v) && Math.abs(v) <= 3.4e38)
     ) {
       throw new RangeError(
-        'Layout positions must be finite Float32 coordinates'
+        "Layout positions must be finite Float32 coordinates",
       );
     }
     const i = slot * 3;

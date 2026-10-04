@@ -1,10 +1,10 @@
-import { useEffect, useRef } from 'react';
-import { OrbitControls } from '@react-three/drei';
-import { useThree } from '@react-three/fiber';
-import { PerspectiveCamera, Fog } from 'three';
-import { observer } from 'mobx-react';
-import { useStores } from '../context/RootStoreContext';
-import GraphCamera, { CameraControls } from './GraphCamera';
+import { useEffect, useRef } from "react";
+import { OrbitControls } from "@react-three/drei";
+import { useThree } from "@react-three/fiber";
+import { PerspectiveCamera, Fog } from "three";
+import { observer } from "mobx-react";
+import { useStores } from "../context/RootStoreContext";
+import GraphCamera, { CameraControls } from "./GraphCamera";
 
 const CameraDriver = observer(() => {
   const { layoutController: controller, selectedNode } = useStores();
@@ -21,13 +21,13 @@ const CameraDriver = observer(() => {
   const reduced = controller.reducedMotion;
   useEffect(() => {
     const oldFog = scene.fog;
-    const fog = new Fog('#000000', 100, 1000);
+    const fog = new Fog("#000000", 100, 1000);
     scene.fog = fog;
     const next = new GraphCamera(
       controller,
       camera as PerspectiveCamera,
       controls.current!,
-      fog
+      fog,
     );
     driver.current = next;
     controller.setCameraStep(next.step);

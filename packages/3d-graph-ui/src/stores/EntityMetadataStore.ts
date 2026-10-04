@@ -1,13 +1,13 @@
-import { action, makeObservable, observable, runInAction } from 'mobx';
+import { action, makeObservable, observable, runInAction } from "mobx";
 import {
   ENTITY_METADATA_BATCH_LIMIT,
   EntitiesMetadataResultSchema,
-} from '@relica/websocket-contracts';
-import type { EntityMetadata, ResolveEntities } from '../types';
+} from "@relica/websocket-contracts";
+import type { EntityMetadata, ResolveEntities } from "../types";
 
 export const METADATA_CONCURRENCY = 2;
 export const METADATA_INACTIVE_LIMIT = 2000;
-type Status = 'queued' | 'pending' | 'ready' | 'failed' | 'omitted';
+type Status = "queued" | "pending" | "ready" | "failed" | "omitted";
 type Entry = { status: Status; data?: EntityMetadata };
 
 /** Semantic data only: this store never inserts graph nodes, edges or facts. */
@@ -25,10 +25,10 @@ export default class EntityMetadataStore {
   constructor(private inactiveLimit = METADATA_INACTIVE_LIMIT) {
     if (!Number.isSafeInteger(inactiveLimit) || inactiveLimit < 0) {
       throw new RangeError(
-        'Inactive metadata limit must be a nonnegative integer'
+        "Inactive metadata limit must be a nonnegative integer",
       );
     }
-    makeObservable<this, 'settle'>(this, {
+    makeObservable<this, "settle">(this, {
       syncDisplayed: action,
       replace: action,
       refresh: action,
@@ -81,9 +81,9 @@ export default class EntityMetadataStore {
         !entry ||
         (!this.displayed.has(uid) &&
           !entry.data &&
-          (entry.status === 'failed' || entry.status === 'omitted'))
+          (entry.status === "failed" || entry.status === "omitted"))
       ) {
-        this.entries.set(uid, { status: 'queued' });
+        this.entries.set(uid, { status: "queued" });
       }
     }
     this.displayed = next;
@@ -95,7 +95,7 @@ export default class EntityMetadataStore {
   replace = (entities: EntityMetadata[]) => {
     const result = EntitiesMetadataResultSchema.parse({ entities });
     for (const data of result.entities) {
-      this.entries.set(data.uid, { status: 'ready', data });
+      this.entries.set(data.uid, { status: "ready", data });
       if (!this.displayed.has(data.uid)) {
         this.inactive.delete(data.uid);
         this.inactive.set(data.uid, true);
@@ -108,7 +108,7 @@ export default class EntityMetadataStore {
   refresh = (uids: Iterable<number>) => {
     for (const uid of new Set(uids)) {
       if (this.displayed.has(uid)) {
-        this.entries.set(uid, { status: 'queued', data: this.get(uid) });
+        this.entries.set(uid, { status: "queued", data: this.get(uid) });
       } else {
         this.entries.delete(uid);
         this.inactive.delete(uid);
@@ -144,8 +144,8 @@ export default class EntityMetadataStore {
       const batch = new Map<number, Entry>();
       for (const uid of this.displayed) {
         const entry = this.entries.get(uid);
-        if (entry?.status !== 'queued' || this.inFlight.has(uid)) continue;
-        const pending: Entry = { status: 'pending', data: entry.data };
+        if (entry?.status !== "queued" || this.inFlight.has(uid)) continue;
+        const pending: Entry = { status: "pending", data: entry.data };
         this.entries.set(uid, pending);
         this.inFlight.add(uid);
         batch.set(uid, pending);
@@ -159,17 +159,17 @@ export default class EntityMetadataStore {
         .then(() =>
           this.running && epoch === this.epoch
             ? resolver([...batch.keys()])
-            : []
+            : [],
         )
         .then(
           (entities) => {
             const result = EntitiesMetadataResultSchema.parse({ entities });
             const byUid = new Map(
-              result.entities.map((data) => [data.uid, data])
+              result.entities.map((data) => [data.uid, data]),
             );
             this.settle(batch, epoch, byUid);
           },
-          () => this.settle(batch, epoch)
+          () => this.settle(batch, epoch),
         )
         .catch(() => this.settle(batch, epoch)) // malformed resolver output
         .finally(() =>
@@ -177,7 +177,7 @@ export default class EntityMetadataStore {
             this.requests--;
             for (const uid of batch.keys()) this.inFlight.delete(uid);
             this.schedule();
-          })
+          }),
         );
     }
   };
@@ -185,7 +185,7 @@ export default class EntityMetadataStore {
   private settle = (
     batch: Map<number, Entry>,
     epoch: number,
-    result?: Map<number, EntityMetadata>
+    result?: Map<number, EntityMetadata>,
   ) => {
     if (!this.running || epoch !== this.epoch) return;
     for (const [uid, pending] of batch) {
@@ -193,7 +193,7 @@ export default class EntityMetadataStore {
       if (this.entries.get(uid) !== pending) continue;
       const data = result?.get(uid);
       this.entries.set(uid, {
-        status: data ? 'ready' : result ? 'omitted' : 'failed',
+        status: data ? "ready" : result ? "omitted" : "failed",
         data: data ?? pending.data,
       });
     }

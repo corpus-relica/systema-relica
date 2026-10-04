@@ -1,14 +1,14 @@
-import LayoutController, { FrameScheduler } from './LayoutController';
-import LayoutRegistry from './LayoutRegistry';
-import LayoutViewState from './LayoutViewState';
-import { sphericalDefinition } from './SphericalLayoutStrategy';
-import { quintessentialDefinition } from './QuintessentialLayoutStrategy';
-import type { EdgeData, EntityMetadata, NodeData, Position } from '../types';
-import type { LayoutContext, LayoutStrategy } from './types';
+import LayoutController, { FrameScheduler } from "./LayoutController";
+import LayoutRegistry from "./LayoutRegistry";
+import LayoutViewState from "./LayoutViewState";
+import { sphericalDefinition } from "./SphericalLayoutStrategy";
+import { quintessentialDefinition } from "./QuintessentialLayoutStrategy";
+import type { EdgeData, EntityMetadata, NodeData, Position } from "../types";
+import type { LayoutContext, LayoutStrategy } from "./types";
 
 function fixture() {
   const nodes = new Map<number, NodeData>(
-    [1, 2, 3].map((id) => [id, { id, name: `${id}`, val: 1 }])
+    [1, 2, 3].map((id) => [id, { id, name: `${id}`, val: 1 }]),
   );
   const edges = new Map<number, EdgeData>();
   const metadata = new Map<number, EntityMetadata>();
@@ -28,7 +28,7 @@ function fixture() {
   registry.register(sphericalDefinition);
   registry.register(quintessentialDefinition);
   const instances: { steps: number; disposed: number }[] = [];
-  for (const name of ['a', 'b', 'c'])
+  for (const name of ["a", "b", "c"])
     registry.register({
       name,
       parseOptions: () => ({}),
@@ -67,8 +67,8 @@ function fixture() {
               writer.node(uid, {
                 scale: 1,
                 extent: 1,
-                background: 'blue',
-                text: 'white',
+                background: "blue",
+                text: "white",
                 border: null,
               });
             }
@@ -77,7 +77,7 @@ function fixture() {
                 center: { x: 0, y: (name.charCodeAt(0) - 97) * 100, z: 0 },
                 radius: 10,
               },
-              []
+              [],
             );
           },
           capture: () => ({ positions }),
@@ -90,7 +90,7 @@ function fixture() {
   const controller = new LayoutController(
     registry,
     { nodes, edges, metadata, palette: () => new Map() },
-    scheduler
+    scheduler,
   );
   const tick = (delta = 1000 / 60) => {
     now += delta;
@@ -115,57 +115,57 @@ function fixture() {
   };
 }
 
-it('interpolates displayed coordinates, interrupts from the display and retires obsolete work', () => {
+it("interpolates displayed coordinates, interrupts from the display and retires obsolete work", () => {
   const s = fixture();
-  s.controller.activate('a');
+  s.controller.activate("a");
   s.settle();
-  s.controller.activate('b');
+  s.controller.activate("b");
   expect(s.controller.positions.getPositionOf(1)?.y).toBe(0);
   for (let i = 0; i < 18; i++) s.tick();
   const y = s.controller.positions.getPositionOf(1)!.y;
   expect(y).toBeCloseTo(50, 3);
   const stale = [...s.frames.values()][0];
-  s.controller.activate('c');
+  s.controller.activate("c");
   expect(s.controller.positions.getPositionOf(1)?.y).toBe(y);
   stale(90000);
   expect(s.controller.positions.getPositionOf(1)?.y).toBe(y);
   expect(s.instances[1].disposed).toBe(1);
   s.settle();
   expect(s.controller.positions.getPositionOf(1)?.y).toBe(200);
-  expect(s.controller.state).toBe('stable');
+  expect(s.controller.state).toBe("stable");
   expect(s.frames.size).toBe(0);
   s.controller.dispose();
 });
 
-it('finishes transition and camera work while physics is paused; reduced motion snaps', () => {
+it("finishes transition and camera work while physics is paused; reduced motion snaps", () => {
   const s = fixture();
-  s.controller.activate('a');
+  s.controller.activate("a");
   s.settle();
-  s.controller.activate('b');
+  s.controller.activate("b");
   s.controller.pause();
   const steps = s.instances[1].steps;
   let cameraFrames = 0;
   s.controller.setCameraStep(() => ++cameraFrames < 5);
   s.settle();
   expect(s.instances[1].steps).toBe(steps);
-  expect(s.controller.state).toBe('paused');
+  expect(s.controller.state).toBe("paused");
   expect(s.controller.positions.getPositionOf(1)?.y).toBe(100);
   expect(cameraFrames).toBeGreaterThanOrEqual(5);
   expect(s.frames.size).toBe(0);
-  s.controller.activate('c');
+  s.controller.activate("c");
   s.controller.setReducedMotion(true);
   expect(s.controller.positions.getPositionOf(1)?.y).toBe(200);
   expect(s.controller.transitioning).toBe(false);
   s.controller.dispose();
 });
 
-it('reconciles dense removal/new nodes during interpolation without resurrecting slots', () => {
+it("reconciles dense removal/new nodes during interpolation without resurrecting slots", () => {
   const s = fixture();
-  s.controller.activate('a');
-  s.controller.activate('b');
+  s.controller.activate("a");
+  s.controller.activate("b");
   s.tick();
   s.nodes.delete(2);
-  s.nodes.set(4, { id: 4, name: 'new', val: 1 });
+  s.nodes.set(4, { id: 4, name: "new", val: 1 });
   s.controller.change({ graph: true, metadata: [2, 4] });
   s.settle();
   expect(s.controller.positions.slotCount).toBe(3);
@@ -176,41 +176,41 @@ it('reconciles dense removal/new nodes during interpolation without resurrecting
   s.controller.dispose();
 });
 
-it('restores sphere checkpoints across layout changes and route remounts; scopes views independently', () => {
+it("restores sphere checkpoints across layout changes and route remounts; scopes views independently", () => {
   const view = new LayoutViewState();
   const otherView = new LayoutViewState();
   const s = fixture();
   s.controller.bindView(view);
-  s.controller.activate('spherical');
+  s.controller.activate("spherical");
   s.controller.pause();
   const original = s.controller.positions.capture();
-  s.controller.activate('quintessential');
-  s.controller.activate('spherical');
+  s.controller.activate("quintessential");
+  s.controller.activate("spherical");
   s.settle();
   expect(s.controller.positions.capture()).toEqual(original);
-  expect(s.controller.state).toBe('paused');
+  expect(s.controller.state).toBe("paused");
   s.controller.dispose();
   const next = fixture();
   next.controller.bindView(view);
-  next.controller.activate('spherical');
+  next.controller.activate("spherical");
   expect(next.controller.positions.capture()).toEqual(original);
   next.controller.bindView(otherView);
-  next.controller.activate('b');
+  next.controller.activate("b");
   next.settle();
   expect(next.controller.positions.getPositionOf(1)?.y).toBe(100);
   next.controller.bindView(view);
-  next.controller.activate('spherical');
+  next.controller.activate("spherical");
   expect(next.controller.positions.capture()).toEqual(original);
   next.controller.dispose();
 });
 
-it('rejects shared handles and ignores writes after logout invalidates a lease', () => {
+it("rejects shared handles and ignores writes after logout invalidates a lease", () => {
   const view = new LayoutViewState();
   const first = fixture();
   const second = fixture();
   first.controller.bindView(view);
-  first.controller.activate('a');
-  expect(() => second.controller.bindView(view)).toThrow('separate');
+  first.controller.activate("a");
+  expect(() => second.controller.bindView(view)).toThrow("separate");
   view.clear();
   first.controller.dispose();
   const lease = view.attach();
@@ -219,12 +219,12 @@ it('rejects shared handles and ignores writes after logout invalidates a lease',
   second.controller.dispose();
 });
 
-it('rejects malformed candidate output before disposing or moving the current layout', () => {
+it("rejects malformed candidate output before disposing or moving the current layout", () => {
   const s = fixture();
-  s.controller.activate('a');
+  s.controller.activate("a");
   const dispose = jest.fn();
   s.registry.register({
-    name: 'bad',
+    name: "bad",
     parseOptions: () => ({}),
     create: () => ({
       initialize: () => {},
@@ -235,55 +235,55 @@ it('rejects malformed candidate output before disposing or moving the current la
       dispose,
     }),
   });
-  expect(() => s.controller.activate('bad')).toThrow();
+  expect(() => s.controller.activate("bad")).toThrow();
   expect(s.instances[0].disposed).toBe(0);
   expect(s.controller.positions.getPositionOf(1)?.y).toBe(0);
   expect(dispose).toHaveBeenCalledTimes(1);
   s.controller.dispose();
 });
 
-it('bounds checkpoints and preserves compatible ones when option keys are equivalent', () => {
+it("bounds checkpoints and preserves compatible ones when option keys are equivalent", () => {
   const s = fixture();
   const view = new LayoutViewState();
   s.controller.bindView(view);
-  for (const name of ['a', 'b', 'c', 'spherical']) s.controller.activate(name);
+  for (const name of ["a", "b", "c", "spherical"]) s.controller.activate(name);
   const revision = s.controller.layoutRevision;
-  s.controller.activate('spherical', { nodeScale: 1, radius: 61.8 });
+  s.controller.activate("spherical", { nodeScale: 1, radius: 61.8 });
   expect(s.controller.layoutRevision).toBe(revision);
   s.controller.dispose();
   const lease = view.attach();
   const saved = lease.read();
   expect(saved.size).toBe(3);
-  expect([...saved.keys()].some((key) => key.startsWith('a:'))).toBe(false);
+  expect([...saved.keys()].some((key) => key.startsWith("a:"))).toBe(false);
   saved.clear();
   expect(lease.read().size).toBe(3);
   lease.release();
 });
 
-it('reconciles late categories and crossing/self-loop edge edits during a real plane transition', () => {
+it("reconciles late categories and crossing/self-loop edge edits during a real plane transition", () => {
   const s = fixture();
-  s.controller.activate('spherical');
-  s.controller.activate('quintessential');
+  s.controller.activate("spherical");
+  s.controller.activate("quintessential");
   s.tick();
   s.metadata.set(1, {
     uid: 1,
-    nature: 'individual',
-    category: 'physical-object',
+    nature: "individual",
+    category: "physical-object",
   });
-  s.metadata.set(3, { uid: 3, nature: 'kind', category: 'information' });
+  s.metadata.set(3, { uid: 3, nature: "kind", category: "information" });
   s.edges.set(11, {
     id: 11,
     source: 1,
     target: 3,
     type: 1146,
-    label: 'crossing',
+    label: "crossing",
   });
   s.controller.change({ graph: true, metadata: [1, 3] });
   expect(s.controller.output.edges.get(11)?.opacity).toBe(0.65);
-  s.edges.set(11, { id: 11, source: 3, target: 3, type: 1981, label: 'self' });
+  s.edges.set(11, { id: 11, source: 3, target: 3, type: 1981, label: "self" });
   s.nodes.delete(1);
   s.controller.change({ graph: true });
-  s.metadata.set(1, { uid: 1, nature: 'individual', category: 'state' });
+  s.metadata.set(1, { uid: 1, nature: "individual", category: "state" });
   s.controller.change({ metadata: [1] });
   s.settle();
   expect(s.controller.positions.getPositionOf(1)).toBeNull();
@@ -293,28 +293,28 @@ it('reconciles late categories and crossing/self-loop edge edits during a real p
   s.controller.dispose();
 });
 
-it('restores a settled sphere while metadata is pending after remount, then updates its appearance', () => {
+it("restores a settled sphere while metadata is pending after remount, then updates its appearance", () => {
   const state = new LayoutViewState();
   const s = fixture();
-  s.metadata.set(1, { uid: 1, nature: 'kind', category: 'state' });
+  s.metadata.set(1, { uid: 1, nature: "kind", category: "state" });
   s.controller.bindView(state);
-  s.controller.activate('spherical');
+  s.controller.activate("spherical");
   s.controller.pause();
   const before = s.controller.positions.capture();
   s.controller.dispose();
   const next = fixture();
   next.controller.bindView(state);
-  next.controller.activate('spherical');
+  next.controller.activate("spherical");
   next.tick();
-  expect(next.controller.state).toBe('paused');
+  expect(next.controller.state).toBe("paused");
   expect(next.controller.positions.capture()).toEqual(before);
   next.metadata.set(1, {
     uid: 1,
-    nature: 'individual',
-    category: 'information',
+    nature: "individual",
+    category: "information",
   });
   next.controller.change({ metadata: [1] });
   expect(next.controller.positions.capture()).toEqual(before);
-  expect(next.controller.output.nodes.get(1)?.border).toBe('#4a86c5');
+  expect(next.controller.output.nodes.get(1)?.border).toBe("#4a86c5");
   next.controller.dispose();
 });

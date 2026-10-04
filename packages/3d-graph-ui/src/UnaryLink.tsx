@@ -1,8 +1,8 @@
-import React, { useRef, useEffect } from 'react';
-import * as THREE from 'three';
-import { Torus, Billboard, Text } from '@react-three/drei';
-import type { EdgeAppearance } from './layouts/types';
-import { useStores } from './context/RootStoreContext';
+import React, { useRef, useEffect } from "react";
+import * as THREE from "three";
+import { Torus, Billboard, Text } from "@react-three/drei";
+import type { EdgeAppearance } from "./layouts/types";
+import { useStores } from "./context/RootStoreContext";
 import {
   PRIMARY_RADIUS,
   MEDIUM_RADIUS,
@@ -23,9 +23,9 @@ import {
   CONE_SEGMENTS,
   TEXT_FONT_SIZE,
   TEXT_Z_OFFSET,
-} from './constants';
+} from "./constants";
 
-import { TEXT_HIGHLIGHT_COLOR } from './colors';
+import { TEXT_HIGHLIGHT_COLOR } from "./colors";
 
 export interface UnaryLinkProps {
   hovered: boolean;
@@ -83,7 +83,7 @@ const UnaryLink: React.FC<UnaryLinkProps> = ({
   const { color, width, opacity } = appearance;
   const loopScale = Math.max(1, nodeExtent / 1.618);
 
-  const userData = { uid: id, type: 'link' };
+  const userData = { uid: id, type: "link" };
 
   // Calculate consistent rotation angle for both group and billboard positioning
   const rotationAngle = 2 * Math.PI * ((idx + 1) / linksLength + offset);
@@ -94,7 +94,7 @@ const UnaryLink: React.FC<UnaryLinkProps> = ({
   const initialPosition = new THREE.Vector3(
     UNARY_BILLBOARD_X_OFFSET * loopScale,
     UNARY_BILLBOARD_Y_OFFSET * loopScale,
-    0
+    0,
   );
   initialPosition.applyAxisAngle(axis, rotationAngle);
   initialPosition.x += pos[0];

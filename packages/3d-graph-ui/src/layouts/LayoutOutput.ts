@@ -1,5 +1,5 @@
-import { makeAutoObservable, observable } from 'mobx';
-import PositionStore from '../stores/PositionStore';
+import { makeAutoObservable, observable } from "mobx";
+import PositionStore from "../stores/PositionStore";
 import type {
   EdgeAppearance,
   LayoutBounds,
@@ -7,7 +7,7 @@ import type {
   LayoutGuide,
   LayoutOutputWriter,
   NodeAppearance,
-} from './types';
+} from "./types";
 
 export default class LayoutOutput implements LayoutOutputWriter {
   nodes = observable.map<number, NodeAppearance>([], { deep: false });
@@ -15,8 +15,11 @@ export default class LayoutOutput implements LayoutOutputWriter {
   bounds: LayoutBounds = { center: { x: 0, y: 0, z: 0 }, radius: 0 };
   guides: readonly LayoutGuide[] = [];
   revision = 0;
-  constructor(readonly positions: PositionStore, private graph: LayoutGraph) {
-    makeAutoObservable<this, 'graph'>(this, {
+  constructor(
+    readonly positions: PositionStore,
+    private graph: LayoutGraph,
+  ) {
+    makeAutoObservable<this, "graph">(this, {
       graph: false,
       positions: false,
       position: false,
@@ -34,7 +37,7 @@ export default class LayoutOutput implements LayoutOutputWriter {
       !Number.isFinite(value.extent) ||
       value.extent < 0
     )
-      throw new RangeError('Invalid node size');
+      throw new RangeError("Invalid node size");
     if (JSON.stringify(this.nodes.get(uid)) === JSON.stringify(value)) return;
     this.nodes.set(uid, { ...value });
     this.revision++;
@@ -48,7 +51,7 @@ export default class LayoutOutput implements LayoutOutputWriter {
       value.opacity < 0 ||
       value.opacity > 1
     )
-      throw new RangeError('Invalid edge appearance');
+      throw new RangeError("Invalid edge appearance");
     if (JSON.stringify(this.edges.get(uid)) === JSON.stringify(value)) return;
     this.edges.set(uid, { ...value });
     this.revision++;
@@ -56,11 +59,11 @@ export default class LayoutOutput implements LayoutOutputWriter {
   scene(bounds: LayoutBounds, guides: readonly LayoutGuide[]) {
     if (
       ![bounds.center.x, bounds.center.y, bounds.center.z, bounds.radius].every(
-        Number.isFinite
+        Number.isFinite,
       ) ||
       bounds.radius < 0
     )
-      throw new RangeError('Invalid layout bounds');
+      throw new RangeError("Invalid layout bounds");
     for (const guide of guides) {
       if (
         !Number.isFinite(guide.opacity) ||
@@ -68,7 +71,7 @@ export default class LayoutOutput implements LayoutOutputWriter {
         guide.opacity > 1 ||
         guide.points.some((p) => ![p.x, p.y, p.z].every(Number.isFinite))
       )
-        throw new RangeError('Invalid layout guide');
+        throw new RangeError("Invalid layout guide");
     }
     this.bounds = bounds;
     this.guides = guides;

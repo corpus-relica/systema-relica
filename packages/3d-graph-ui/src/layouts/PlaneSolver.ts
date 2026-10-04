@@ -1,6 +1,6 @@
-import createGraph, { Graph, Link } from 'ngraph.graph';
-import createLayout, { Layout } from 'ngraph.forcelayout';
-import type { EdgeData, Position } from '../types';
+import createGraph, { Graph, Link } from "ngraph.graph";
+import createLayout, { Layout } from "ngraph.forcelayout";
+import type { EdgeData, Position } from "../types";
 
 /** Private 2D physics. The parent strategy/controller owns updates and stepping. */
 export default class PlaneSolver {
@@ -19,7 +19,7 @@ export default class PlaneSolver {
     readonly y: number,
     private rootUid: number,
     private radius: number,
-    private scale: number
+    private scale: number,
   ) {
     this.layout = createLayout(this.graph, {
       dimensions: 2,
@@ -30,7 +30,7 @@ export default class PlaneSolver {
       springCoefficient: 0.15,
       dragCoefficient: 0.9,
     });
-    this.layout.simulator.addForce('center', () => {
+    this.layout.simulator.addForce("center", () => {
       this.graph.forEachNode((node) => {
         const body = this.layout.getBody(node.id)!;
         body.force.x -= 0.006 * body.pos.x;
@@ -112,7 +112,7 @@ export default class PlaneSolver {
     this.removeEdge(edge.id);
     this.links.set(
       edge.id,
-      this.graph.addLink(edge.source, edge.target, { ...edge })
+      this.graph.addLink(edge.source, edge.target, { ...edge }),
     );
     this.wake();
     return true;
@@ -174,7 +174,7 @@ export default class PlaneSolver {
       maxMotion = Math.max(
         maxMotion,
         Math.hypot(body.pos.x - old.x, body.pos.y - old.y),
-        Math.hypot(body.velocity.x, body.velocity.y)
+        Math.hypot(body.velocity.x, body.velocity.y),
       );
     });
     this.stableTicks = maxMotion < 0.01 * this.scale ? this.stableTicks + 1 : 0;
@@ -185,7 +185,7 @@ export default class PlaneSolver {
   writePositions(write: (uid: number, position: Position) => void) {
     if (!this.dirty) return;
     this.graph.forEachNode((node) =>
-      write(Number(node.id), this.position(Number(node.id))!)
+      write(Number(node.id), this.position(Number(node.id))!),
     );
     this.dirty = false;
   }
@@ -194,7 +194,7 @@ export default class PlaneSolver {
     this.disposed = true;
     // Clear while the layout still listens, releasing its bodies and springs.
     this.graph.clear();
-    this.layout.simulator.removeForce('center');
+    this.layout.simulator.removeForce("center");
     this.layout.dispose();
     this.links.clear();
     this.additions.clear();

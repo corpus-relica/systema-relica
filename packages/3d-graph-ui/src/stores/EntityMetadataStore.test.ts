@@ -1,11 +1,11 @@
-import { autorun } from 'mobx';
-import EntityMetadataStore from './EntityMetadataStore';
-import type { EntityMetadata } from '../types';
+import { autorun } from "mobx";
+import EntityMetadataStore from "./EntityMetadataStore";
+import type { EntityMetadata } from "../types";
 
 const data = (
   uid: number,
-  category: EntityMetadata['category'] = 'physical-object'
-): EntityMetadata => ({ uid, nature: 'individual', category });
+  category: EntityMetadata["category"] = "physical-object",
+): EntityMetadata => ({ uid, nature: "individual", category });
 const deferred = () => {
   let resolve!: (value: EntityMetadata[]) => void;
   let reject!: (error: Error) => void;
@@ -19,10 +19,10 @@ const flush = async () => {
   for (let i = 0; i < 12; i++) await Promise.resolve();
 };
 
-it('coalesces endpoints, chunks at 500 and caps concurrent batches at two', async () => {
+it("coalesces endpoints, chunks at 500 and caps concurrent batches at two", async () => {
   const requests = [deferred(), deferred(), deferred()];
   const resolve = jest.fn(
-    (_: number[]) => requests[resolve.mock.calls.length - 1].promise
+    (_: number[]) => requests[resolve.mock.calls.length - 1].promise,
   );
   const store = new EntityMetadataStore();
   store.setResolver(resolve);
@@ -45,9 +45,9 @@ it('coalesces endpoints, chunks at 500 and caps concurrent batches at two', asyn
   store.stop();
 });
 
-it('drops undisplayed queued UIDs and reuses successful metadata after re-entry', async () => {
+it("drops undisplayed queued UIDs and reuses successful metadata after re-entry", async () => {
   const resolve = jest.fn(async (uids: number[]) =>
-    uids.map((uid) => data(uid))
+    uids.map((uid) => data(uid)),
   );
   const store = new EntityMetadataStore();
   store.setResolver(resolve);
@@ -63,7 +63,7 @@ it('drops undisplayed queued UIDs and reuses successful metadata after re-entry'
   expect(store.get(2)).toEqual(data(2));
 });
 
-it('shares in-flight work across remove/re-add and can cache a removed endpoint', async () => {
+it("shares in-flight work across remove/re-add and can cache a removed endpoint", async () => {
   const request = deferred();
   const resolve = jest.fn(() => request.promise);
   const store = new EntityMetadataStore();
@@ -81,14 +81,14 @@ it('shares in-flight work across remove/re-add and can cache a removed endpoint'
   expect(store.get(2)).toEqual(data(2));
 });
 
-it.each(['throw', 'reject', 'omitted', 'malformed'] as const)(
-  '%s settles without a retry loop or fabricated anything',
+it.each(["throw", "reject", "omitted", "malformed"] as const)(
+  "%s settles without a retry loop or fabricated anything",
   async (failure) => {
     const resolve = jest.fn(() => {
-      if (failure === 'throw') throw new Error('offline');
-      if (failure === 'reject') return Promise.reject(new Error('offline'));
+      if (failure === "throw") throw new Error("offline");
+      if (failure === "reject") return Promise.reject(new Error("offline"));
       return Promise.resolve(
-        failure === 'omitted' ? [] : [data(1, 'invalid' as never)]
+        failure === "omitted" ? [] : [data(1, "invalid" as never)],
       );
     });
     const store = new EntityMetadataStore();
@@ -103,16 +103,16 @@ it.each(['throw', 'reject', 'omitted', 'malformed'] as const)(
     expect(resolve).toHaveBeenCalledTimes(1);
     expect(store.get(1)).toBeUndefined();
     expect(store.getStatus(1)).toBe(
-      failure === 'omitted' ? 'omitted' : 'failed'
+      failure === "omitted" ? "omitted" : "failed",
     );
     store.syncDisplayed([]);
     store.syncDisplayed([1]);
     await flush();
     expect(resolve).toHaveBeenCalledTimes(2);
-  }
+  },
 );
 
-it('refresh retains known data on failure and invalidates older pending responses', async () => {
+it("refresh retains known data on failure and invalidates older pending responses", async () => {
   const old = deferred();
   const newer = deferred();
   const resolve = jest
@@ -124,18 +124,18 @@ it('refresh retains known data on failure and invalidates older pending response
   store.start();
   store.syncDisplayed([1]);
   await flush();
-  store.replace([data(1, 'state')]);
+  store.replace([data(1, "state")]);
   store.refresh([1]);
   old.resolve([data(1)]);
   await flush();
-  expect(store.get(1)?.category).toBe('state');
-  newer.reject(new Error('offline'));
+  expect(store.get(1)?.category).toBe("state");
+  newer.reject(new Error("offline"));
   await flush();
-  expect(store.get(1)?.category).toBe('state');
-  expect(store.getStatus(1)).toBe('failed');
+  expect(store.get(1)?.category).toBe("state");
+  expect(store.getStatus(1)).toBe("failed");
 });
 
-it('replacement wins over an older response and notifies observable consumers', async () => {
+it("replacement wins over an older response and notifies observable consumers", async () => {
   const request = deferred();
   const store = new EntityMetadataStore();
   store.setResolver(() => request.promise);
@@ -144,17 +144,17 @@ it('replacement wins over an older response and notifies observable consumers', 
   const stop = autorun(() => seen.push(store.get(1)?.category));
   store.syncDisplayed([1]);
   await flush();
-  store.replace([data(1, 'anything')]);
+  store.replace([data(1, "anything")]);
   request.resolve([data(1)]);
   await flush();
-  expect(seen).toEqual([undefined, undefined, undefined, 'anything']);
-  expect(store.get(1)?.category).toBe('anything');
+  expect(seen).toEqual([undefined, undefined, undefined, "anything"]);
+  expect(store.get(1)?.category).toBe("anything");
   stop();
 });
 
-it('pins displayed entries and bounds inactive entries including terminal states', async () => {
+it("pins displayed entries and bounds inactive entries including terminal states", async () => {
   const resolve = jest.fn(async (uids: number[]) =>
-    uids.map((uid) => data(uid))
+    uids.map((uid) => data(uid)),
   );
   const store = new EntityMetadataStore(2);
   store.setResolver(resolve);
@@ -175,7 +175,7 @@ it('pins displayed entries and bounds inactive entries including terminal states
   expect(store.get(2)).toBeUndefined();
 });
 
-it('an evicted in-flight UID cannot overwrite its re-added entry', async () => {
+it("an evicted in-flight UID cannot overwrite its re-added entry", async () => {
   const first = deferred();
   const second = deferred();
   const resolve = jest
@@ -192,12 +192,12 @@ it('an evicted in-flight UID cannot overwrite its re-added entry', async () => {
   first.resolve([data(1)]);
   await flush();
   expect(store.get(1)).toBeUndefined();
-  second.resolve([data(1, 'state')]);
+  second.resolve([data(1, "state")]);
   await flush();
-  expect(store.get(1)?.category).toBe('state');
+  expect(store.get(1)?.category).toBe("state");
 });
 
-it('stop clears cache and retires old responses; restart accepts new work', async () => {
+it("stop clears cache and retires old responses; restart accepts new work", async () => {
   const old = deferred();
   const newer = deferred();
   const resolve = jest
@@ -216,14 +216,14 @@ it('stop clears cache and retires old responses; restart accepts new work', asyn
   old.resolve([data(1)]);
   await flush();
   expect(store.get(1)).toBeUndefined();
-  newer.resolve([data(1, 'state')]);
+  newer.resolve([data(1, "state")]);
   await flush();
-  expect(store.get(1)?.category).toBe('state');
+  expect(store.get(1)?.category).toBe("state");
 });
 
-it('effect replay before dispatch does not duplicate requests; replacing callbacks preserves data', async () => {
+it("effect replay before dispatch does not duplicate requests; replacing callbacks preserves data", async () => {
   const resolve = jest.fn(async (uids: number[]) =>
-    uids.map((uid) => data(uid))
+    uids.map((uid) => data(uid)),
   );
   const store = new EntityMetadataStore();
   store.setResolver(resolve);
@@ -241,14 +241,14 @@ it('effect replay before dispatch does not duplicate requests; replacing callbac
   expect(replacement).not.toHaveBeenCalled();
 });
 
-it('keeps known data on re-entry after a failed refresh', async () => {
+it("keeps known data on re-entry after a failed refresh", async () => {
   const resolve = jest.fn(async () => {
-    throw new Error('offline');
+    throw new Error("offline");
   });
   const store = new EntityMetadataStore();
   store.setResolver(resolve);
   store.start();
-  store.replace([data(1, 'state')]);
+  store.replace([data(1, "state")]);
   store.syncDisplayed([1]);
   store.refresh([1]);
   await flush();
@@ -256,10 +256,10 @@ it('keeps known data on re-entry after a failed refresh', async () => {
   store.syncDisplayed([1]);
   await flush();
   expect(resolve).toHaveBeenCalledTimes(1);
-  expect(store.get(1)?.category).toBe('state');
+  expect(store.get(1)?.category).toBe("state");
 });
 
-it('does not dispatch a retired batch between scheduling and invocation', async () => {
+it("does not dispatch a retired batch between scheduling and invocation", async () => {
   const resolve = jest.fn(async () => []);
   const store = new EntityMetadataStore();
   store.setResolver(resolve);

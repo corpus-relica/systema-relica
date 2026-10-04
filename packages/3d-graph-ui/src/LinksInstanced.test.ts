@@ -1,55 +1,55 @@
-import * as THREE from 'three';
-import { writeLinkInstances } from './LinksInstanced';
-import { instanceOpacityMaterial } from './instanceOpacity';
-import PositionStore from './stores/PositionStore';
-import LayoutOutput from './layouts/LayoutOutput';
-import type { EdgeData, NodeData } from './types';
-jest.mock('@react-three/drei', () => ({
+import * as THREE from "three";
+import { writeLinkInstances } from "./LinksInstanced";
+import { instanceOpacityMaterial } from "./instanceOpacity";
+import PositionStore from "./stores/PositionStore";
+import LayoutOutput from "./layouts/LayoutOutput";
+import type { EdgeData, NodeData } from "./types";
+jest.mock("@react-three/drei", () => ({
   Billboard: () => null,
   Text: () => null,
 }));
 
-it('writes variable extent, width and opacity into real instanced geometry; picking follows dense removal', () => {
+it("writes variable extent, width and opacity into real instanced geometry; picking follows dense removal", () => {
   const positions = new PositionStore();
   const nodes = new Map<number, NodeData>(
-    [1, 2, 3].map((id) => [id, { id, name: String(id), val: 0.25 }])
+    [1, 2, 3].map((id) => [id, { id, name: String(id), val: 0.25 }]),
   );
   nodes.forEach((n) => positions.add(n.id));
   positions.write(1, { x: 0, y: 0, z: 0 });
   positions.write(2, { x: 10, y: 0, z: 0 });
   positions.write(3, { x: 20, y: 0, z: 0 });
   const edges = new Map<number, EdgeData>([
-    [10, { id: 10, source: 1, target: 2, type: 1, label: '' }],
-    [11, { id: 11, source: 2, target: 3, type: 1, label: '' }],
+    [10, { id: 10, source: 1, target: 2, type: 1, label: "" }],
+    [11, { id: 11, source: 2, target: 3, type: 1, label: "" }],
   ]);
   const output = new LayoutOutput(positions, { nodes, edges });
   for (const uid of nodes.keys())
     output.node(uid, {
       scale: 1,
       extent: uid,
-      background: 'blue',
-      text: 'white',
+      background: "blue",
+      text: "white",
       border: null,
     });
-  output.edge(10, { width: 0.2, color: 'lime', opacity: 0.25 });
-  output.edge(11, { width: 0.1, color: 'red', opacity: 1 });
+  output.edge(10, { width: 0.2, color: "lime", opacity: 0.25 });
+  output.edge(11, { width: 0.1, color: "red", opacity: 1 });
   const shaft = new THREE.InstancedMesh(
     new THREE.CylinderGeometry(1, 1, 1, 3),
     instanceOpacityMaterial(),
-    2
+    2,
   );
   const hit = new THREE.InstancedMesh(
     new THREE.CylinderGeometry(0.5, 0.5, 1),
     new THREE.MeshBasicMaterial(),
-    2
+    2,
   );
   const cone = new THREE.InstancedMesh(
     new THREE.ConeGeometry(0.2, 1, 4),
     instanceOpacityMaterial(),
-    2
+    2,
   );
   const alpha = [0, 1].map(
-    () => new THREE.InstancedBufferAttribute(new Float32Array(2), 1)
+    () => new THREE.InstancedBufferAttribute(new Float32Array(2), 1),
   );
   const list = [...edges.values()];
   writeLinkInstances(
@@ -62,7 +62,7 @@ it('writes variable extent, width and opacity into real instanced geometry; pick
     shaft,
     hit,
     cone,
-    alpha
+    alpha,
   );
   const matrix = new THREE.Matrix4(),
     position = new THREE.Vector3(),
@@ -78,7 +78,7 @@ it('writes variable extent, width and opacity into real instanced geometry; pick
   expect((shaft.material as THREE.Material).transparent).toBe(true);
   const color = new THREE.Color();
   shaft.getColorAt(0, color);
-  expect(color.getHexString()).toBe('00ff00');
+  expect(color.getHexString()).toBe("00ff00");
   // Middle UID removal swaps tail into its slot. Re-expression keeps the fact UID.
   positions.remove(2);
   nodes.delete(2);
@@ -94,7 +94,7 @@ it('writes variable extent, width and opacity into real instanced geometry; pick
     shaft,
     hit,
     cone,
-    alpha
+    alpha,
   );
   shaft.getMatrixAt(0, matrix);
   matrix.decompose(position, rotation, scale);
@@ -105,14 +105,14 @@ it('writes variable extent, width and opacity into real instanced geometry; pick
   expect(shaft.count).toBe(1);
   expect(shaft.boundingSphere).toBeNull();
   shaft.getColorAt(0, color);
-  expect(color.getHexString()).toBe('00ff00');
+  expect(color.getHexString()).toBe("00ff00");
   expect((shaft.material as THREE.Material).transparent).toBe(false);
   for (const mesh of [shaft, hit, cone]) {
     mesh.geometry.dispose();
     (mesh.material as THREE.Material).dispose();
   }
 });
-it('adds per-instance alpha to the installed Three basic shader without dropping color', () => {
+it("adds per-instance alpha to the installed Three basic shader without dropping color", () => {
   const material = instanceOpacityMaterial();
   const shader = {
     vertexShader: THREE.ShaderLib.basic.vertexShader,
@@ -120,63 +120,63 @@ it('adds per-instance alpha to the installed Three basic shader without dropping
     uniforms: {},
   };
   material.onBeforeCompile(shader, {} as THREE.WebGLRenderer);
-  expect(shader.vertexShader).toContain('vInstanceOpacity = instanceOpacity;');
+  expect(shader.vertexShader).toContain("vInstanceOpacity = instanceOpacity;");
   expect(shader.fragmentShader).toContain(
-    'diffuseColor.a *= vInstanceOpacity;'
+    "diffuseColor.a *= vInstanceOpacity;",
   );
-  expect(shader.fragmentShader).toContain('#include <color_fragment>');
+  expect(shader.fragmentShader).toContain("#include <color_fragment>");
   material.dispose();
 });
 
-it('renders and raycasts a crossing fact directly from quintessential output', async () => {
+it("renders and raycasts a crossing fact directly from quintessential output", async () => {
   const { quintessentialDefinition } = await import(
-    './layouts/QuintessentialLayoutStrategy'
+    "./layouts/QuintessentialLayoutStrategy"
   );
   const nodes = new Map<number, NodeData>(
-    [1, 2].map((id) => [id, { id, name: '', val: 0.25 }])
+    [1, 2].map((id) => [id, { id, name: "", val: 0.25 }]),
   );
   const fact: EdgeData = {
     id: 123,
     source: 1,
     target: 2,
     type: 4907,
-    label: 'crossing',
+    label: "crossing",
   };
   const edges = new Map([[fact.id, fact]]);
   const positions = new PositionStore();
   nodes.forEach((n) => positions.add(n.id));
   const output = new LayoutOutput(positions, { nodes, edges });
   const strategy = quintessentialDefinition.create(
-    quintessentialDefinition.parseOptions(undefined)
+    quintessentialDefinition.parseOptions(undefined),
   );
   strategy.initialize({
     nodes,
     edges,
     metadata: new Map([
-      [1, { uid: 1, nature: 'individual', category: 'physical-object' }],
-      [2, { uid: 2, nature: 'kind', category: 'occurrence' }],
+      [1, { uid: 1, nature: "individual", category: "physical-object" }],
+      [2, { uid: 2, nature: "kind", category: "occurrence" }],
     ]),
     seeds: new Map([1, 2].map((uid) => [uid, { x: 0, y: 0, z: 0 }])),
-    palette: () => new Map([[4907, 'lime']]),
+    palette: () => new Map([[4907, "lime"]]),
   });
   strategy.writeOutput(output);
   const shaft = new THREE.InstancedMesh(
     new THREE.CylinderGeometry(1, 1, 1, 3),
     instanceOpacityMaterial(),
-    1
+    1,
   );
   const hit = new THREE.InstancedMesh(
     new THREE.CylinderGeometry(0.5, 0.5, 1),
     new THREE.MeshBasicMaterial(),
-    1
+    1,
   );
   const cone = new THREE.InstancedMesh(
     new THREE.ConeGeometry(0.2, 1, 4),
     instanceOpacityMaterial(),
-    1
+    1,
   );
   const alpha = [0, 1].map(
-    () => new THREE.InstancedBufferAttribute(new Float32Array(1), 1)
+    () => new THREE.InstancedBufferAttribute(new Float32Array(1), 1),
   );
   writeLinkInstances(
     [fact],
@@ -188,7 +188,7 @@ it('renders and raycasts a crossing fact directly from quintessential output', a
     shaft,
     hit,
     cone,
-    alpha
+    alpha,
   );
   const transform = new THREE.Matrix4(),
     center = new THREE.Vector3(),
@@ -202,7 +202,7 @@ it('renders and raycasts a crossing fact directly from quintessential output', a
   hit.updateMatrixWorld();
   const hits = new THREE.Raycaster(
     new THREE.Vector3(0, -12, 10),
-    new THREE.Vector3(0, 0, -1)
+    new THREE.Vector3(0, 0, -1),
   ).intersectObject(hit);
   expect(hits.length).toBeGreaterThan(0);
   expect([fact][hits[0].instanceId!].id).toBe(123);
@@ -216,12 +216,12 @@ it('renders and raycasts a crossing fact directly from quintessential output', a
     shaft,
     hit,
     cone,
-    alpha
+    alpha,
   );
   expect(alpha[0].getX(0)).toBe(1);
   const color = new THREE.Color();
   shaft.getColorAt(0, color);
-  expect(color.getHexString()).toBe('00ff00');
+  expect(color.getHexString()).toBe("00ff00");
   strategy.dispose();
   for (const mesh of [shaft, hit, cone]) {
     mesh.geometry.dispose();

@@ -1,10 +1,10 @@
-import type { EdgeAppearance } from './layouts/types';
+import type { EdgeAppearance } from "./layouts/types";
 
 /** Emphasize interaction without replacing a strategy's semantic color. */
 export function edgeInteraction(
   base: EdgeAppearance,
   hovered: boolean,
-  selected: boolean
+  selected: boolean,
 ): EdgeAppearance {
   return {
     ...base,

@@ -1,6 +1,6 @@
-import { useEffect } from 'react';
-import { useThree } from '@react-three/fiber';
-import { useStores } from './src/context/RootStoreContext';
+import { useEffect } from "react";
+import { useThree } from "@react-three/fiber";
+import { useStores } from "./src/context/RootStoreContext";
 export const metrics = {
   renders: [] as { at: number; ms: number; calls: number }[],
   mounted: 0,
@@ -13,7 +13,7 @@ export function useProbe() {
     latest = { gl, store };
     metrics.mounted++;
     const original = gl.render;
-    const fixed = new URLSearchParams(location.search).has('fixed');
+    const fixed = new URLSearchParams(location.search).has("fixed");
     const comparisonCamera = camera.clone();
     comparisonCamera.position.set(160, 110, 160);
     comparisonCamera.lookAt(0, 0, 0);
@@ -51,7 +51,7 @@ export function snapshot(start: number) {
   const pick = (a: number[], f: number) =>
     a[Math.min(a.length - 1, Math.floor(a.length * f))] ?? null;
   return {
-    fixed_render_camera: new URLSearchParams(location.search).has('fixed'),
+    fixed_render_camera: new URLSearchParams(location.search).has("fixed"),
     seconds: (performance.now() - start) / 1000,
     frames: rows.length,
     render_submit_cpu_median_ms: pick(sorted, 0.5),
@@ -61,7 +61,7 @@ export function snapshot(start: number) {
     last_draw_calls: rows.at(-1)?.calls ?? null,
     state:
       latest?.store.layoutController?.state ??
-      (latest?.store.isRunning ? 'running' : 'idle'),
+      (latest?.store.isRunning ? "running" : "idle"),
     geometries: latest?.gl.info.memory.geometries ?? null,
     textures: latest?.gl.info.memory.textures ?? null,
     mounted: metrics.mounted,

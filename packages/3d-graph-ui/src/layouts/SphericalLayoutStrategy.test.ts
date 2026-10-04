@@ -1,10 +1,10 @@
 import SphericalLayoutStrategy, {
   sphericalDefinition,
-} from './SphericalLayoutStrategy';
-import LayoutOutput from './LayoutOutput';
-import PositionStore from '../stores/PositionStore';
-import type { EdgeData, EntityMetadata, NodeData } from '../types';
-import type { LayoutChange } from './types';
+} from "./SphericalLayoutStrategy";
+import LayoutOutput from "./LayoutOutput";
+import PositionStore from "../stores/PositionStore";
+import type { EdgeData, EntityMetadata, NodeData } from "../types";
+import type { LayoutChange } from "./types";
 
 const graphChange: LayoutChange = {
   graph: true,
@@ -15,17 +15,17 @@ const graphChange: LayoutChange = {
 };
 function setup() {
   const nodes = new Map<number, NodeData>(
-    [1, 2, 3, 730000].map((id) => [id, { id, name: String(id), val: 0.25 }])
+    [1, 2, 3, 730000].map((id) => [id, { id, name: String(id), val: 0.25 }]),
   );
   const edges = new Map<number, EdgeData>([
-    [10, { id: 10, source: 1, target: 2, type: 1146, label: 'subtype' }],
+    [10, { id: 10, source: 1, target: 2, type: 1146, label: "subtype" }],
   ]);
   const metadata = new Map<number, EntityMetadata>([
-    [1, { uid: 1, nature: 'individual', category: 'physical-object' }],
+    [1, { uid: 1, nature: "individual", category: "physical-object" }],
   ]);
-  const palette = new Map([[1146, 'purple']]);
+  const palette = new Map([[1146, "purple"]]);
   const strategy = new SphericalLayoutStrategy(
-    sphericalDefinition.parseOptions(undefined)
+    sphericalDefinition.parseOptions(undefined),
   );
   const positions = new PositionStore();
   nodes.forEach((node) => positions.add(node.id));
@@ -40,7 +40,7 @@ function setup() {
   strategy.writeOutput(output);
   return { nodes, edges, metadata, palette, strategy, positions, output };
 }
-it('preserves the sphere, universal root, all non-self springs and complete force data through edits', () => {
+it("preserves the sphere, universal root, all non-self springs and complete force data through edits", () => {
   const s = setup();
   expect(s.positions.getPositionOf(730000)).toEqual({ x: 0, y: 25, z: 0 });
   expect(s.positions.getPositionOf(1)?.x).toBeCloseTo(61.8, 4);
@@ -76,14 +76,14 @@ it('preserves the sphere, universal root, all non-self springs and complete forc
   expect(s.positions.getPositionOf(730000)).toEqual({ x: 0, y: 25, z: 0 });
   s.strategy.dispose();
 });
-it('updates strategy appearance without moving or reheating; validates options and empty bounds', () => {
+it("updates strategy appearance without moving or reheating; validates options and empty bounds", () => {
   const s = setup();
   expect(s.output.nodes.get(1)).toMatchObject({
-    border: '#8d70c9',
-    background: '#08090D',
+    border: "#8d70c9",
+    background: "#08090D",
   });
   const version = s.positions.positionsVersion;
-  s.metadata.set(1, { uid: 1, nature: 'kind', category: 'anything' });
+  s.metadata.set(1, { uid: 1, nature: "kind", category: "anything" });
   s.palette.clear();
   expect(
     s.strategy.update({
@@ -91,14 +91,14 @@ it('updates strategy appearance without moving or reheating; validates options a
       graph: false,
       metadata: [1],
       theme: true,
-    })
+    }),
   ).toBe(false);
   s.strategy.writeOutput(s.output);
   expect(s.output.nodes.get(1)).toMatchObject({
     border: null,
-    background: '#C5A58D',
+    background: "#C5A58D",
   });
-  expect(s.output.edges.get(10)?.color).toBe('white');
+  expect(s.output.edges.get(10)?.color).toBe("white");
   expect(s.positions.positionsVersion).toBe(version);
   s.nodes.clear();
   s.edges.clear();
@@ -110,16 +110,16 @@ it('updates strategy appearance without moving or reheating; validates options a
   s.strategy.dispose();
 });
 
-it('applies the directed downward force only to specialization sources', () => {
+it("applies the directed downward force only to specialization sources", () => {
   function sourceY(type: number) {
     const nodes = new Map<number, NodeData>(
-      [1, 2].map((id) => [id, { id, name: '', val: 0.25 }])
+      [1, 2].map((id) => [id, { id, name: "", val: 0.25 }]),
     );
     const edges = new Map<number, EdgeData>([
-      [10, { id: 10, source: 1, target: 2, type, label: '' }],
+      [10, { id: 10, source: 1, target: 2, type, label: "" }],
     ]);
     const strategy = new SphericalLayoutStrategy(
-      sphericalDefinition.parseOptions(undefined)
+      sphericalDefinition.parseOptions(undefined),
     );
     strategy.initialize({
       nodes,
@@ -139,11 +139,13 @@ it('applies the directed downward force only to specialization sources', () => {
   expect(sourceY(1146)).toBeLessThan(sourceY(4907));
 });
 
-it('releases simulator bodies and springs before detaching on repeated disposal', () => {
+it("releases simulator bodies and springs before detaching on repeated disposal", () => {
   const s = setup();
-  const { simulator } = (s.strategy as unknown as {
-    layout: { simulator: { bodies: unknown[]; springs: unknown[] } };
-  }).layout;
+  const { simulator } = (
+    s.strategy as unknown as {
+      layout: { simulator: { bodies: unknown[]; springs: unknown[] } };
+    }
+  ).layout;
   expect(simulator.bodies).toHaveLength(4);
   expect(simulator.springs).toHaveLength(1);
   s.strategy.dispose();

@@ -59,7 +59,8 @@ describe("RootStore hovered affordance", () => {
   it("isPointerOnAffordanceStrip asks the registered element's live :hover state", () => {
     const el = document.createElement("div");
     let hovered = false;
-    el.matches = ((sel: string) => sel === ":hover" && hovered) as typeof el.matches;
+    el.matches = ((sel: string) =>
+      sel === ":hover" && hovered) as typeof el.matches;
     store.setAffordanceStripElement(el);
     expect(store.isPointerOnAffordanceStrip()).toBe(false);
     hovered = true;

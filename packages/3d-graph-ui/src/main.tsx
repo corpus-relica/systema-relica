@@ -6,14 +6,14 @@ import { Fact, EntityMetadata, ResolveEntities } from "./types";
 
 // Explicit metadata for this demo; no descendant-cone initialization or Portal.
 const demoMetadata: EntityMetadata[] = [
-  { uid: 730000, nature: 'anything', category: 'anything' },
-  { uid: 1, nature: 'kind', category: 'anything' },
-  { uid: 2, nature: 'kind', category: 'anything' },
-  { uid: 3, nature: 'individual', category: 'anything' },
+  { uid: 730000, nature: "anything", category: "anything" },
+  { uid: 1, nature: "kind", category: "anything" },
+  { uid: 2, nature: "kind", category: "anything" },
+  { uid: 3, nature: "individual", category: "anything" },
 ];
 const resolveEntities: ResolveEntities = async (uids) => {
   const requested = new Set(uids);
-  return demoMetadata.filter(entity => requested.has(entity.uid));
+  return demoMetadata.filter((entity) => requested.has(entity.uid));
 };
 
 const graphFacts: Array<Fact> = [

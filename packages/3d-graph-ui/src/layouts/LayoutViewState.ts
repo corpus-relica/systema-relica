@@ -1,5 +1,5 @@
-import type { Position } from '../types';
-import type { LayoutRunState } from './LayoutController';
+import type { Position } from "../types";
+import type { LayoutRunState } from "./LayoutController";
 
 export interface SavedLayout {
   positions: Map<number, Position>;
@@ -14,10 +14,10 @@ const copy = (layouts: SavedLayouts): SavedLayouts =>
       {
         ...value,
         positions: new Map(
-          [...value.positions].map(([uid, p]) => [uid, { ...p }])
+          [...value.positions].map(([uid, p]) => [uid, { ...p }]),
         ),
       },
-    ])
+    ]),
   );
 
 /** Session-memory checkpoint handle for ONE logical view, never live solver state. */
@@ -33,7 +33,7 @@ export default class LayoutViewState {
   /** A handle cannot be shared by simultaneously mounted canvases. */
   attach() {
     if (this.owner)
-      throw new Error('Use a separate LayoutViewState for each canvas');
+      throw new Error("Use a separate LayoutViewState for each canvas");
     const owner = Symbol();
     const generation = this.generation;
     this.owner = owner;
