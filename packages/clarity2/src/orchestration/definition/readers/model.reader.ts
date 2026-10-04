@@ -369,8 +369,10 @@ export class ModelReader {
         await this.archivistService.getMethodDefKindUid();
       if (methodDefKindUid === null) return model;
 
-      const classifiers = (model as any).classifiers as number[] | undefined;
-      if (!classifiers || !classifiers.includes(methodDefKindUid)) return model;
+      const isMethod = (model.classifiers ?? []).some(
+        (kind) => kind.uid === methodDefKindUid,
+      );
+      if (!isMethod) return model;
 
       const classificationFacts =
         await this.archivistService.getClassificationFacts(

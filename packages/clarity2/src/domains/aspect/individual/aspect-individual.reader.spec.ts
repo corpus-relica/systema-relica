@@ -10,6 +10,7 @@ import { IndividualBaseService } from "../../../foundation/core/individual/indiv
 import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
 import { PointInTimeReader } from "../../../foundation/primitives/instancing/point-in-time/point-in-time.reader";
 import { PeriodInTimeReader } from "../../../foundation/primitives/instancing/period-in-time/period-in-time.reader";
+import { expectReadModel } from "../../../types/__tests__/expect-read-model";
 
 // Shaped like dev's Oakland weather aspects (#1156).
 const ASPECT = 1000004545;
@@ -61,7 +62,7 @@ describe("AspectIndividualReader", () => {
       name: "Oakland - state-temperature",
       nature: "individual",
       category: "anything",
-      classifiers: [550038],
+      classifiers: [{ uid: 550038, name: "kind 550038" }],
     });
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -90,7 +91,7 @@ describe("AspectIndividualReader", () => {
       name: "05/14/1978",
       nature: "individual",
       category: "anything",
-      classifiers: [550571],
+      classifiers: [{ uid: 550571, name: "kind 550571" }],
     });
     archivistService.getAllRelatedFacts.mockResolvedValue([
       fact(1, [1000000081, "Marc-Philippe"], 4866, [
@@ -100,6 +101,7 @@ describe("AspectIndividualReader", () => {
     ]);
 
     const model = await reader.retrieveIndividualAspectModel(19780514, VC);
+    expectReadModel(model);
 
     expect(model.calendar_date).toEqual({ year: 1978, month: 5, day: 14 });
     expect(model.time_of).toEqual([
@@ -113,12 +115,14 @@ describe("AspectIndividualReader", () => {
 
   it("gives an aspect that isn't a time no date", async () => {
     const model = await read([possession, classification]);
+    expectReadModel(model);
     expect(model.calendar_date).toBeNull();
     expect(model.time_of).toEqual([]);
   });
 
   it("finds the possessor with the aspect on the right-hand side", async () => {
     const model = await read([possession, classification]);
+    expectReadModel(model);
     expect(model.category).toBe("aspect");
     expect(model.possessed_by).toEqual([
       { uid: STATE, name: "Oakland - state" },
@@ -136,11 +140,13 @@ describe("AspectIndividualReader", () => {
       // 4872 is in 1727's cone; only exactly 1727 counts
       fact(2, [7, "something"], 4872, [ASPECT, "Oakland - state-temperature"]),
     ]);
+    expectReadModel(model);
     expect(model.possessed_by).toEqual([]);
   });
 
   it("lists a possessor once even if two facts say so", async () => {
     const model = await read([possession, { ...possession, fact_uid: 3 }]);
+    expectReadModel(model);
     expect(model.possessed_by).toHaveLength(1);
   });
 
@@ -154,6 +160,7 @@ describe("AspectIndividualReader", () => {
         { uom_uid: null, uom_name: null },
       ),
     ]);
+    expectReadModel(model);
     expect(model.qualification_value).toEqual({
       uid: 1000004339,
       name: "overcast",
@@ -172,6 +179,7 @@ describe("AspectIndividualReader", () => {
         { uom_uid: "1000004343", uom_name: "degree Fahrenheit" },
       ),
     ]);
+    expectReadModel(model);
     expect(model.qualification_value).toEqual({
       uid: 1000004550,
       name: "55.4",
@@ -184,11 +192,13 @@ describe("AspectIndividualReader", () => {
     const model = await read([
       fact(4, [ASPECT, "a"], 5025, [12, "3"], { uom_uid: 0, uom_name: "" }),
     ]);
+    expectReadModel(model);
     expect(model.qualification_value?.unit).toBeNull();
   });
 
   it("has no value when the aspect has neither 5020 nor 5025", async () => {
     const model = await read([possession, classification]);
+    expectReadModel(model);
     expect(model.qualification_value).toBeNull();
   });
 
@@ -196,6 +206,7 @@ describe("AspectIndividualReader", () => {
     const model = await read([
       fact(5, [77, "another aspect"], 5020, [ASPECT, "odd"]),
     ]);
+    expectReadModel(model);
     expect(model.qualification_value).toBeNull();
   });
 });

@@ -1,6 +1,7 @@
 import { RelationReader } from "./relation.reader";
 import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
 import { EntityBaseService } from "../../../foundation/core/entity/entity-base.service";
+import { expectReadModel } from "../../../types/__tests__/expect-read-model";
 
 // 5644 "involvement as participant": role 1 inherited from 4767, role 2
 // its own (dev).
@@ -35,7 +36,7 @@ describe("RelationReader.retrieveKindOfRelationModel (#1232)", () => {
           nature: "kind",
           category: "anything",
           definitions: [],
-          supertypes: [4767],
+          supertypes: [{ uid: 4767, name: "kind 4767" }],
         }),
       } as unknown as EntityBaseService,
     );
@@ -46,6 +47,7 @@ describe("RelationReader.retrieveKindOfRelationModel (#1232)", () => {
     const { reader, archivist } = build();
 
     const model = await reader.retrieveKindOfRelationModel(5644, [1]);
+    expectReadModel(model);
 
     expect(model.required_roles).toEqual({
       role1: {
@@ -59,9 +61,6 @@ describe("RelationReader.retrieveKindOfRelationModel (#1232)", () => {
         definedOn: { uid: 5644, name: "involvement as participant" },
       },
     });
-    // the UIDs stay (#841)
-    expect(model.required_role1).toBe(4546);
-    expect(model.required_role2).toBe(640118);
     // its own name needs no lookup
     expect(archivist.getEntityName).toHaveBeenCalledTimes(1);
   });
@@ -70,6 +69,7 @@ describe("RelationReader.retrieveKindOfRelationModel (#1232)", () => {
     const { reader } = build();
 
     const model = await reader.retrieveKindOfRelationModel(5644, [1]);
+    expectReadModel(model);
 
     expect(model.realization_of).toEqual([
       { uid: 4648, name: "conceptual involvement in an occurrence" },

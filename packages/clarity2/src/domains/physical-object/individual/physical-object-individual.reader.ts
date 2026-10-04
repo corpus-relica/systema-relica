@@ -209,7 +209,7 @@ export class PhysicalObjectIndividualReader {
         takes_part_in: takesPart,
         current_states: currentStates,
         states_total: states.length,
-        possessed_aspects: aspects,
+        aspects,
         located_in: related(uid, facts, P.LOCATED_IN, "lh"),
         contains: related(uid, facts, P.LOCATED_IN, "rh"),
         connected_with: connectedWith(uid, facts),

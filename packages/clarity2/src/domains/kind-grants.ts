@@ -6,7 +6,7 @@
  * are written by `defining-aspect.ts`.
  */
 import { ArchivistService } from "../foundation/core/archivist/archivist.service";
-import { DefiningAspect, RoleGrant } from "../types/semantic-models";
+import type { DefiningAspectGrant, KindGrant } from "@relica/types";
 import { ASPECT_RELATION_UIDS } from "../constants";
 
 /**
@@ -47,7 +47,7 @@ export function grantsOf(
   facts: any[],
   kindUid: number,
   nearestFirst: number[],
-): RoleGrant[] {
+): KindGrant[] {
   const nearness = (grantor: number) => {
     const rank = nearestFirst.indexOf(grantor);
     return rank === -1 ? nearestFirst.length : rank;
@@ -82,7 +82,7 @@ export async function definingAspectsOf(
   uid: number,
   nearestFirst: number[],
   visibleCollections: number[],
-): Promise<DefiningAspect[]> {
+): Promise<DefiningAspectGrant[]> {
   const samples = await Promise.all(
     DEFINING_ASPECT_REL_UIDS.map((rel) =>
       archivistService.getCoreSample(uid, rel, visibleCollections),

@@ -7,6 +7,7 @@ import { PeriodInTimeReader } from "../../../foundation/primitives/instancing/pe
 import { EntityBaseService } from "../../../foundation/core/entity/entity-base.service";
 import { IndividualBaseService } from "../../../foundation/core/individual/individual-base.service";
 import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
+import { expectReadModel } from "../../../types/__tests__/expect-read-model";
 
 const COLLISION = 1000006709;
 const ASSEMBLY = 1000001686;
@@ -231,7 +232,7 @@ describe("OccurrenceIndividualReader.retrieveIndividualOccurrenceModel (#1230)",
           name: "an occurrence",
           nature: "individual",
           category: "anything",
-          classifiers: [1000006705],
+          classifiers: [{ uid: 1000006705, name: "kind 1000006705" }],
         })),
       } as unknown as EntityBaseService,
       {} as IndividualBaseService,
@@ -251,6 +252,7 @@ describe("OccurrenceIndividualReader.retrieveIndividualOccurrenceModel (#1230)",
     const model = await reader.retrieveIndividualOccurrenceModel(COLLISION, [
       1,
     ]);
+    expectReadModel(model);
 
     expect(
       model.involvements.map((i: any) => [i.relation.name, i.thing.name]),
@@ -331,6 +333,7 @@ describe("OccurrenceIndividualReader.retrieveIndividualOccurrenceModel (#1230)",
     );
 
     const model = await reader.retrieveIndividualOccurrenceModel(ASSEMBLY, [1]);
+    expectReadModel(model);
 
     expect(model.period).toEqual({
       uid: 1000001702,

@@ -39,6 +39,9 @@ export const pickedEntities = (payload: KindOfRelationPayload): number[] => [
   ),
 ];
 
+const UNTAGGED =
+  "A kind of relation is written from the Kind of Relation form's payload (modelType kind-of-relation)";
+
 /**
  * Relation Writer
  *
@@ -69,15 +72,18 @@ export class RelationWriter implements FactGenerator {
     return [RELATION_MODEL_TYPES.KIND_OF_RELATION];
   }
 
+  /** Any model that isn't the payload is refused (#1247). */
   validateModel(model: unknown): ValidationResult {
-    return this.validator.validateModel(model);
+    return isKindOfRelationPayload(model)
+      ? { valid: true, errors: [], warnings: [] }
+      : { valid: false, errors: [UNTAGGED], warnings: [] };
   }
 
   /**
    * The Kind of Relation checks (#1113), with each picked entity's nature,
    * category and name from the caller's collections, the roles each
-   * supertype passes down, and each picked role's ancestors. Untagged models
-   * keep validateModel.
+   * supertype passes down, and each picked role's ancestors. Any other model
+   * is refused by validateModel.
    */
   async checkModel(
     model: unknown,
@@ -148,9 +154,7 @@ export class RelationWriter implements FactGenerator {
     options?: FactGenerationOptions,
   ): Promise<Fact[]> {
     if (!isKindOfRelationPayload(model)) {
-      throw new Error(
-        "A kind of relation is written from the Kind of Relation form's payload (modelType kind-of-relation)",
-      );
+      throw new Error(UNTAGGED);
     }
 
     const nameMap =

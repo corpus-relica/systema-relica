@@ -112,7 +112,10 @@ describe("IndividualDetails", () => {
     name: "Test Individual",
     nature: "individual",
     category: "physical object",
-    classifiers: [456, 789],
+    classifiers: [
+      { uid: 456, name: "kind 456" },
+      { uid: 789, name: "kind 789" },
+    ],
     facts: [],
   };
 

@@ -99,12 +99,17 @@ describe("aspect writer", () => {
 
     const facts = await writer.generateFacts(
       {
+        modelType: "kind-of-aspect",
         nature: "kind",
+        category: "aspect",
         uid: 1,
         name: "gloss",
         supertypes: [790229],
         definitions: ["how shiny a surface is"],
-      } as any,
+        values: [],
+        alt_names: { synonyms: [], abbrevs: [], codes: [] },
+        meta: { collection: { uid: 1000006985, name: "benson's Facts" } },
+      },
       options(CALLER),
     );
 

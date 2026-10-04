@@ -29,7 +29,7 @@ describe("an individual physical object's panel", () => {
           },
         ]}
         states_total={11}
-        possessed_aspects={[
+        aspects={[
           {
             uid: 1000006414,
             name: "San Francisco - latitude",

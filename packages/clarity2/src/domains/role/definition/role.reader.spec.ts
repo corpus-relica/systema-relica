@@ -6,6 +6,7 @@ import {
 } from "./role.reader";
 import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
 import { EntityBaseService } from "../../../foundation/core/entity/entity-base.service";
+import { expectReadModel } from "../../../types/__tests__/expect-read-model";
 
 const PARTICIPANT = 640118;
 const INVOLVED = 4546;
@@ -132,12 +133,13 @@ describe("RoleReader.retrieveKindOfRoleModel (#1232)", () => {
           nature: "kind",
           category: "anything",
           definitions: [],
-          supertypes: [INVOLVED],
+          supertypes: [{ uid: INVOLVED, name: "kind involved" }],
         }),
       } as unknown as EntityBaseService,
     );
 
     const model = await reader.retrieveKindOfRoleModel(PARTICIPANT, [1]);
+    expectReadModel(model);
 
     expect(archivist.getPossibleRolePlayers).toHaveBeenCalledWith(PARTICIPANT, [
       1,

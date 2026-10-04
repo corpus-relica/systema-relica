@@ -2,6 +2,7 @@ import { Test, TestingModule } from "@nestjs/testing";
 import { StateReader } from "./state.reader";
 import { EntityBaseService } from "../../../foundation/core/entity/entity-base.service";
 import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
+import { expectReadModel } from "../../../types/__tests__/expect-read-model";
 
 const INTRINSIC_ASPECT = 5738;
 const QUALIFIED_BY_DEFINITION = 5283;
@@ -24,7 +25,7 @@ describe("StateReader (#1155)", () => {
         nature: "kind",
         category: "anything",
         definitions: ["a state of the weather at a place"],
-        supertypes: [790123],
+        supertypes: [{ uid: 790123, name: "kind 790123" }],
       }),
     };
     archivistService = {
@@ -47,6 +48,7 @@ describe("StateReader (#1155)", () => {
 
   it("returns the base kind model with category 'state'", async () => {
     const model = await reader.retrieveKindOfStateModel(1000004334, [1]);
+    expectReadModel(model);
 
     expect(model).toEqual({
       uid: 1000004334,
@@ -54,7 +56,7 @@ describe("StateReader (#1155)", () => {
       nature: "kind",
       category: "state",
       definitions: ["a state of the weather at a place"],
-      supertypes: [790123],
+      supertypes: [{ uid: 790123, name: "kind 790123" }],
       definitive_kinds_of_aspects: [],
       other_relations: [],
     });
@@ -94,6 +96,7 @@ describe("StateReader (#1155)", () => {
     );
 
     const model = await reader.retrieveKindOfStateModel(1000004334, [1, 2]);
+    expectReadModel(model);
 
     expect(model.definitive_kinds_of_aspects).toEqual([
       {

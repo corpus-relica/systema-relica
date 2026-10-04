@@ -4,6 +4,7 @@ import {
 } from "./occurrence.reader";
 import { EntityBaseService } from "../../../foundation/core/entity/entity-base.service";
 import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
+import { expectReadModel } from "../../../types/__tests__/expect-read-model";
 
 const KIND = 193700; // a kind of occurrence
 
@@ -96,13 +97,14 @@ describe("OccurrenceReader.retrieveKindOfOccurrenceModel (#1230)", () => {
           nature: "kind",
           category: "anything",
           definitions: [],
-          supertypes: [193671],
+          supertypes: [{ uid: 193671, name: "kind 193671" }],
         }),
       } as unknown as EntityBaseService,
       archivist as unknown as ArchivistService,
     );
 
     const model = await reader.retrieveKindOfOccurrenceModel(KIND, [1]);
+    expectReadModel(model);
 
     expect(model).toMatchObject({
       uid: KIND,

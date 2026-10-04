@@ -16,6 +16,7 @@ import { OccurrenceIndividualReader } from "../../../domains/occurrence/individu
 import { StateReader } from "../../../domains/state/definition/state.reader";
 import { StateIndividualReader } from "../../../domains/state/individual/state-individual.reader";
 import { TypeDetector } from "../validation/type.detector";
+import { expectReadModel } from "../../../types/__tests__/expect-read-model";
 
 /**
  * Routing regression guard for #885: information entities must dispatch to
@@ -106,7 +107,7 @@ describe("ModelReader routing", () => {
         nature: "kind",
         category: "state",
         definitions: [],
-        supertypes: [790123],
+        supertypes: [{ uid: 790123, name: "kind 790123" }],
       }),
     };
 
@@ -116,7 +117,7 @@ describe("ModelReader routing", () => {
         name: "San Francisco - state",
         nature: "individual",
         category: "state",
-        classifiers: [1000004334],
+        classifiers: [{ uid: 1000004334, name: "kind 1000004334" }],
       }),
     };
 
@@ -127,7 +128,7 @@ describe("ModelReader routing", () => {
         nature: "kind",
         category: "anything",
         definitions: [],
-        supertypes: [2849],
+        supertypes: [{ uid: 2849, name: "kind 2849" }],
         values: [],
         values_total: 0,
         value_of: [],
@@ -137,7 +138,7 @@ describe("ModelReader routing", () => {
         name: `individual ${uid}`,
         nature: "individual",
         category: "anything",
-        classifiers: [970178],
+        classifiers: [{ uid: 970178, name: "kind 970178" }],
       })),
     };
 
@@ -174,6 +175,7 @@ describe("ModelReader routing", () => {
     archivistService.getEntityCategory.mockResolvedValue("information");
 
     const model = await reader.readModel(970100, [1]);
+    expectReadModel(model);
 
     expect(
       informationReader.retrieveKindOfInformationModel,
@@ -187,6 +189,7 @@ describe("ModelReader routing", () => {
     archivistService.getEntityCategory.mockResolvedValue("information");
 
     const model = await reader.readModel(490211, [1]);
+    expectReadModel(model);
 
     expect(
       informationIndividualReader.retrieveIndividualInformationModel,
@@ -236,6 +239,7 @@ describe("ModelReader routing", () => {
     archivistService.getEntityCategory.mockResolvedValue("state");
 
     const model = await reader.readModel(1000004334, [1]);
+    expectReadModel(model);
 
     expect(stateReader.retrieveKindOfStateModel).toHaveBeenCalledWith(
       1000004334,
@@ -249,6 +253,7 @@ describe("ModelReader routing", () => {
     archivistService.getEntityCategory.mockResolvedValue("state");
 
     const model = await reader.readModel(1000006384, [1]);
+    expectReadModel(model);
 
     expect(
       stateIndividualReader.retrieveIndividualStateModel,
@@ -270,6 +275,7 @@ describe("ModelReader routing", () => {
       archivistService.getEntityCategory.mockResolvedValue(category);
 
       const model = await reader.readModel(uid, [1]);
+      expectReadModel(model);
 
       expect(
         entityModelService.retrieveIndividualEntityModel,
@@ -285,6 +291,7 @@ describe("ModelReader routing", () => {
     archivistService.getEntityCategory.mockResolvedValue("anything");
 
     const model = await reader.readModel(970178, [1]);
+    expectReadModel(model);
 
     expect(entityModelService.retrieveKindOfEntityModel).toHaveBeenCalledWith(
       970178,
@@ -315,6 +322,7 @@ describe("ModelReader routing", () => {
     ]);
 
     const model = (await reader.readModel(570200, [1])) as any;
+    expectReadModel(model);
 
     expect(model.names).toEqual([
       {
@@ -354,6 +362,7 @@ describe("ModelReader routing", () => {
     ]);
 
     const model = (await reader.readModel(1000007100, [1])) as any;
+    expectReadModel(model);
 
     expect(model.about).toEqual([{ uid: 1000006900, name: "the roof" }]);
     expect(model.carriers).toEqual([{ uid: 1000007101, name: "notes.pdf" }]);
@@ -374,6 +383,7 @@ describe("ModelReader routing", () => {
       archivistService.getEntityCategory.mockResolvedValue("aspect");
 
       const model = await reader.readModel(1000004351, [1]);
+      expectReadModel(model);
 
       expect(model).toEqual({
         uid: 1000004351,
@@ -421,6 +431,7 @@ describe("ModelReader routing", () => {
       ]);
 
       const standard = await reader.readModel(491997, [1]);
+      expectReadModel(standard);
       expect(standard).toMatchObject({
         versions: [
           { uid: 491998, name: "MSS SP-75, 1993 edition" },
@@ -430,6 +441,7 @@ describe("ModelReader routing", () => {
       });
 
       const edition = await reader.readModel(491999, [1]);
+      expectReadModel(edition);
       expect(edition).toMatchObject({
         versions: [],
         version_of: [{ uid: 491997, name: "MSS SP-75" }],
@@ -440,6 +452,7 @@ describe("ModelReader routing", () => {
       archivistService.getEntityCategory.mockResolvedValue("physical object");
 
       const model = await reader.readModel(1000004351, [1]);
+      expectReadModel(model);
 
       expect(model).toMatchObject({ category: "physical-object" });
     });
@@ -448,6 +461,7 @@ describe("ModelReader routing", () => {
       archivistService.getEntityCategory.mockResolvedValue("something new");
 
       const model = await reader.readModel(1000004351, [1]);
+      expectReadModel(model);
 
       expect(model).toMatchObject({ category: "anything" });
     });

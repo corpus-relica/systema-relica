@@ -1,6 +1,7 @@
 import { Test, TestingModule } from "@nestjs/testing";
 import { AspectReader } from "./aspect.reader";
 import { EntityBaseService } from "../../../foundation/core/entity/entity-base.service";
+import { expectReadModel } from "../../../types/__tests__/expect-read-model";
 
 describe("AspectReader (#1156)", () => {
   let reader: AspectReader;
@@ -25,7 +26,7 @@ describe("AspectReader (#1156)", () => {
       nature: "kind",
       category: "anything",
       definitions: [],
-      supertypes: [790229],
+      supertypes: [{ uid: 790229, name: "kind 790229" }],
       values: [
         { uid: 1000004337, name: "clear" },
         { uid: 1000004339, name: "overcast" },
@@ -35,6 +36,7 @@ describe("AspectReader (#1156)", () => {
     });
 
     const model = await reader.retrieveKindOfAspectModel(1000004336, [1]);
+    expectReadModel(model);
 
     expect(model.category).toBe("aspect");
     expect(model.values).toHaveLength(2);

@@ -28,7 +28,7 @@ interface IndividualPhysicalObjectDetailsProps {
   takes_part_in?: RelatedRef[];
   current_states?: CurrentState[];
   states_total?: number;
-  possessed_aspects?: PossessedAspect[];
+  aspects?: PossessedAspect[];
   located_in?: NamedRef[];
   contains?: NamedRef[];
   connected_with?: NamedRef[];
@@ -90,7 +90,7 @@ const IndividualPhysicalObjectDetails: React.FC<
     />
     <RelatedGroups title="Takes part in" items={data.takes_part_in} />
     <CurrentStates states={data.current_states} total={data.states_total} />
-    <AspectList aspects={data.possessed_aspects} hideWhenEmpty />
+    <AspectList aspects={data.aspects} hideWhenEmpty />
     <EntityRefList title="Located in" refs={data.located_in} hideWhenEmpty />
     <EntityRefList title="Contains" refs={data.contains} hideWhenEmpty />
     <EntityRefList

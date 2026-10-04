@@ -9,6 +9,7 @@ import { EntityBaseService } from "../../../foundation/core/entity/entity-base.s
 import { IndividualBaseService } from "../../../foundation/core/individual/individual-base.service";
 import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
 import { PeriodInTimeReader } from "../../../foundation/primitives/instancing/period-in-time/period-in-time.reader";
+import { expectReadModel } from "../../../types/__tests__/expect-read-model";
 
 const SF = 1000003765;
 const MARC = 1000000081;
@@ -208,7 +209,7 @@ describe("PhysicalObjectIndividualReader.retrieveIndividualPhysicalObjectModel (
           name: "San Francisco",
           nature: "individual",
           category: "anything",
-          classifiers: [700008],
+          classifiers: [{ uid: 700008, name: "kind 700008" }],
         }),
       } as unknown as EntityBaseService,
       {} as IndividualBaseService,
@@ -222,6 +223,7 @@ describe("PhysicalObjectIndividualReader.retrieveIndividualPhysicalObjectModel (
     );
 
     const model = await reader.retrieveIndividualPhysicalObjectModel(SF, [1]);
+    expectReadModel(model);
 
     expect(model.category).toBe("physical-object");
     expect(model.part_of).toEqual([{ uid: 2700848, name: "California" }]);
@@ -234,9 +236,7 @@ describe("PhysicalObjectIndividualReader.retrieveIndividualPhysicalObjectModel (
       },
     ]);
     expect(model.states_total).toBe(2);
-    expect(model.possessed_aspects.map((a: any) => a.uid)).toEqual([
-      1000006414,
-    ]);
+    expect(model.aspects.map((a: any) => a.uid)).toEqual([1000006414]);
     expect(model.described_in).toHaveLength(1);
     // the landmarks have no section of their own
     expect(model.other_relations.map((g: any) => g.relation.name)).toEqual([

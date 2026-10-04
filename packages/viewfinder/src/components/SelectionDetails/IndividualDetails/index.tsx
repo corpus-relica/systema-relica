@@ -145,7 +145,6 @@ const IndividualDetails: React.FC = () => {
     nature,
     category,
     classifiers,
-    classifier_refs,
     names,
     facts: modelFacts,
   } = data;
@@ -155,9 +154,7 @@ const IndividualDetails: React.FC = () => {
     entityFacts && entityFacts.length > 0 ? entityFacts : modelFacts;
 
   // Its kinds as named links (#1227).
-  const classComp = (
-    <EntityRefList title="Classified as" refs={classifier_refs} />
-  );
+  const classComp = <EntityRefList title="Classified as" refs={classifiers} />;
 
   // The category's section; role and anything individuals have none (#1226).
   const catComp = <IndividualSection data={data} />;

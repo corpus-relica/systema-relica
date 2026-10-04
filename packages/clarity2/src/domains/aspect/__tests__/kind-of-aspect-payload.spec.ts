@@ -187,32 +187,38 @@ describe("aspect writer: Kind of Aspect payload (#1111)", () => {
   });
 });
 
-describe("aspect writer: untyped kinds", () => {
-  it("writes a supertype as a specialization, even for an old qualitative model (#1123)", async () => {
-    // Qualify Information sent `type: "qualitative"` for a 1726 until it got
-    // its own payload and writer (#1123).
-    const facts = await writer().generateFacts(
-      {
-        uid: 1,
-        name: "confidential",
-        nature: "kind",
-        category: "aspect",
-        type: "qualitative",
-        supertypes: [790229],
-        definitions: ["a sensitivity level"],
-        meta: { collection: COLLECTION },
-      } as any,
-      options,
-    );
+describe("aspect writer: untagged models (#1247)", () => {
+  // Qualify Information sent `type: "qualitative"` for a 1726 until it got
+  // its own payload and writer (#1123); such a model is refused now.
+  const untagged = {
+    uid: 1,
+    name: "confidential",
+    nature: "kind",
+    category: "aspect",
+    type: "qualitative",
+    supertypes: [790229],
+    definitions: ["a sensitivity level"],
+    meta: { collection: COLLECTION },
+  };
 
-    expect(facts).toEqual([
-      expect.objectContaining({
-        lh_object_uid: 1,
-        rel_type_uid: 1146,
-        rh_object_uid: 790229,
-        partial_definition: "a sensitivity level",
-      }),
+  it("refuses an untagged kind of aspect in the preview's checks", async () => {
+    const verdict = await writer().checkModel(untagged, options);
+    expect(verdict.valid).toBe(false);
+    expect(verdict.errors).toEqual([
+      "A kind of aspect is written from the Kind of Aspect form's payload (modelType kind-of-aspect)",
     ]);
+  });
+
+  it("writes no facts for it", async () => {
+    await expect(
+      writer().generateFacts(untagged as any, options),
+    ).rejects.toThrow("Kind of Aspect form's payload");
+  });
+
+  it("still refuses an untagged individual with its own message", () => {
+    expect(
+      writer().validateModel({ ...untagged, nature: "individual" }).errors,
+    ).toEqual([expect.stringContaining("Individual Aspect form's payload")]);
   });
 });
 

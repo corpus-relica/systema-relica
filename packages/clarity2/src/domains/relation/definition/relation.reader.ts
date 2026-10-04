@@ -66,8 +66,6 @@ export class RelationReader {
       return {
         ...baseModel,
         category: "relation",
-        required_role1: roles.role1?.uid ?? null,
-        required_role2: roles.role2?.uid ?? null,
         required_roles: { role1, role2 },
         realization_of: related(uid, facts, REALIZATION_OF, "lh"),
         realized_by: related(uid, facts, REALIZATION_OF, "rh"),

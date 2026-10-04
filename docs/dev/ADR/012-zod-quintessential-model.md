@@ -1,7 +1,7 @@
 # ADR-012: Centralized Zod-Based Quintessential Model Schemas
 
 **Date**: 2025-08-16  
-**Status**: Accepted  
+**Status**: Accepted — amended by #1247 (2026-10-04): the schemas describe READS only, what Clarity2's readers return from `get_model`. Write input is the modelling form payloads (`MODELLING_PAYLOAD_SCHEMAS`, #1106), and no validator checks a model against these schemas any more. Clarity2's reader specs check every model against them strictly (`expectReadModel`).  
 **Context**: Need for runtime validation and single source of truth for semantic models  
 **Decision**: Adopt Zod schemas in @relica/types as the canonical representation of the Quintessential Model
 

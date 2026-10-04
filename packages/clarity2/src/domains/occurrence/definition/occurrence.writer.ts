@@ -67,6 +67,9 @@ const isIndividualOccurrencePayload = (
 const UNTAGGED_INDIVIDUAL =
   "An individual occurrence is written from the Individual Occurrence form's payload (modelType individual-occurrence, #1119)";
 
+const UNTAGGED_KIND =
+  "A kind of occurrence is written from the Kind of Occurrence form's payload (modelType kind-of-occurrence)";
+
 /** A model without a payload tag; refused. */
 type UntaggedModel = { modelType?: never; [key: string]: unknown };
 
@@ -125,20 +128,26 @@ export class OccurrenceWriter implements FactGenerator {
     ];
   }
 
+  /** Any model that isn't one of the two payloads is refused (#1247). */
   validateModel(model: unknown): ValidationResult {
-    if (isIndividualOccurrencePayload(model)) {
+    if (
+      isIndividualOccurrencePayload(model) ||
+      isKindOfOccurrencePayload(model)
+    ) {
       return { valid: true, errors: [], warnings: [] };
     }
-    if ((model as { nature?: unknown })?.nature === "individual") {
-      return { valid: false, errors: [UNTAGGED_INDIVIDUAL], warnings: [] };
-    }
-    return this.validator.validateModel(model);
+    const untagged =
+      (model as { nature?: unknown })?.nature === "individual"
+        ? UNTAGGED_INDIVIDUAL
+        : UNTAGGED_KIND;
+    return { valid: false, errors: [untagged], warnings: [] };
   }
 
   /**
    * The Kind of Occurrence checks (#1114) and the Individual Occurrence
    * checks (#1119), with each picked entity's nature, category and name
-   * from the caller's collections. Untagged models keep validateModel.
+   * from the caller's collections. Any other model is refused by
+   * validateModel.
    */
   async checkModel(
     model: unknown,
@@ -203,9 +212,7 @@ export class OccurrenceWriter implements FactGenerator {
       return facts;
     }
     if (model.nature === "individual") throw new Error(UNTAGGED_INDIVIDUAL);
-    throw new Error(
-      "A kind of occurrence is written from the Kind of Occurrence form's payload (modelType kind-of-occurrence)",
-    );
+    throw new Error(UNTAGGED_KIND);
   }
 
   /**

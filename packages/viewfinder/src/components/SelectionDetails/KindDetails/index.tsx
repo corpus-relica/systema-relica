@@ -154,7 +154,6 @@ const KindDetails: React.FC = () => {
     nature,
     category,
     supertypes,
-    supertype_refs,
     definitions,
     names,
     facts: modelFacts,
@@ -213,7 +212,7 @@ const KindDetails: React.FC = () => {
   // is a value of is in its value section.
   const specComp =
     nature === "qualification" ? null : (
-      <EntityRefList title="Supertypes" refs={supertype_refs} />
+      <EntityRefList title="Supertypes" refs={supertypes} />
     );
 
   // The category's section and the kind's values; a value gets only its

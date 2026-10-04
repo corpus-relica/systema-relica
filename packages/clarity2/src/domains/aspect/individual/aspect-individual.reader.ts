@@ -185,7 +185,7 @@ export class AspectIndividualReader {
 
       // A point or a period in time gets its times (its kinds come with
       // the base model, #1227).
-      const classifiers: number[] = baseModel.classifiers ?? [];
+      const classifiers = (baseModel.classifiers ?? []).map((kind) => kind.uid);
 
       // Handle point-in-time aspects
       if (classifiers.includes(POINT_IN_TIME_UID)) {
@@ -256,8 +256,8 @@ export class AspectIndividualReader {
       uid,
       visibleCollections,
     );
-    const calendarKind = (baseModel.classifiers ?? []).some((kind: number) =>
-      CALENDAR_KINDS.has(Number(kind)),
+    const calendarKind = (baseModel.classifiers ?? []).some(
+      (kind: { uid: number }) => CALENDAR_KINDS.has(Number(kind.uid)),
     );
     return {
       ...baseModel,

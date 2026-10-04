@@ -135,7 +135,10 @@ describe("KindDetails", () => {
     name: "Test Kind",
     nature: "kind",
     category: "physical object",
-    supertypes: [456, 789],
+    supertypes: [
+      { uid: 456, name: "kind 456" },
+      { uid: 789, name: "kind 789" },
+    ],
     definitions: ["A test definition"],
     facts: [],
     possRoles: [],

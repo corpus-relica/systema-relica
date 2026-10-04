@@ -65,6 +65,9 @@ const isIndividualPhysicalObjectPayload = (
 const UNTAGGED_INDIVIDUAL =
   "An individual physical object is written from the Individual Physical Object form's payload (modelType individual-physical-object, #1117)";
 
+const UNTAGGED_KIND =
+  'A kind of physical object is written from the Kind of Physical Object payload (modelType "kind-of-physical-object", #1110)';
+
 /** A model without a payload tag. */
 type UntaggedModel = { modelType?: never; [key: string]: unknown };
 
@@ -126,20 +129,25 @@ export class PhysicalObjectWriter implements FactGenerator {
     ];
   }
 
+  /** Any model that isn't one of the two payloads is refused (#1247). */
   validateModel(model: unknown): ValidationResult {
-    if (isIndividualPhysicalObjectPayload(model)) {
+    if (
+      isIndividualPhysicalObjectPayload(model) ||
+      isKindOfPhysicalObjectPayload(model)
+    ) {
       return { valid: true, errors: [], warnings: [] };
     }
-    if ((model as { nature?: unknown })?.nature === "individual") {
-      return { valid: false, errors: [UNTAGGED_INDIVIDUAL], warnings: [] };
-    }
-    return this.validator.validateModel(model);
+    const untagged =
+      (model as { nature?: unknown })?.nature === "individual"
+        ? UNTAGGED_INDIVIDUAL
+        : UNTAGGED_KIND;
+    return { valid: false, errors: [untagged], warnings: [] };
   }
 
   /**
    * The Kind of Physical Object checks (#1110) and the Individual Physical
    * Object checks (#1117), with each pick's category and name from the
-   * caller's collections. Untyped models keep validateModel.
+   * caller's collections. Any other model is refused by validateModel.
    */
   async checkModel(
     model: unknown,
@@ -223,9 +231,7 @@ export class PhysicalObjectWriter implements FactGenerator {
       return facts;
     }
     if (model.nature === "individual") throw new Error(UNTAGGED_INDIVIDUAL);
-    throw new Error(
-      'A kind of physical object is written from the Kind of Physical Object payload (modelType "kind-of-physical-object", #1110)',
-    );
+    throw new Error(UNTAGGED_KIND);
   }
 
   /**

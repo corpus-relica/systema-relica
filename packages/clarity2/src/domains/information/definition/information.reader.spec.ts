@@ -2,6 +2,7 @@ import { Test, TestingModule } from "@nestjs/testing";
 import { InformationReader } from "./information.reader";
 import { EntityBaseService } from "../../../foundation/core/entity/entity-base.service";
 import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
+import { expectReadModel } from "../../../types/__tests__/expect-read-model";
 
 describe("InformationReader", () => {
   let reader: InformationReader;
@@ -32,13 +33,14 @@ describe("InformationReader", () => {
       nature: "kind",
       category: "anything",
       definitions: ["a work of information"],
-      supertypes: [970002],
+      supertypes: [{ uid: 970002, name: "kind 970002" }],
       values: [],
       values_total: 0,
       value_of: [],
     });
 
     const model = await reader.retrieveKindOfInformationModel(970100, [1]);
+    expectReadModel(model);
 
     expect(model).toEqual({
       uid: 970100,
@@ -46,7 +48,7 @@ describe("InformationReader", () => {
       nature: "kind",
       category: "information",
       definitions: ["a work of information"],
-      supertypes: [970002],
+      supertypes: [{ uid: 970002, name: "kind 970002" }],
       values: [],
       values_total: 0,
       value_of: [],
@@ -68,13 +70,14 @@ describe("InformationReader", () => {
       nature: "kind",
       category: "anything",
       definitions: [],
-      supertypes: [790229],
+      supertypes: [{ uid: 790229, name: "kind 790229" }],
       values: [{ uid: 1000000075, name: "Test Information" }],
       values_total: 9,
       value_of: [],
     });
 
     const model = await reader.retrieveKindOfInformationModel(970002, [1]);
+    expectReadModel(model);
 
     expect(model.values).toEqual([
       { uid: 1000000075, name: "Test Information" },
@@ -89,7 +92,7 @@ describe("InformationReader", () => {
       nature: "kind",
       category: "anything",
       definitions: [],
-      supertypes: [970002],
+      supertypes: [{ uid: 970002, name: "kind 970002" }],
     });
     archivistService.getAllRelatedFacts.mockResolvedValue([
       {
@@ -104,6 +107,7 @@ describe("InformationReader", () => {
     ]);
 
     const model = await reader.retrieveKindOfInformationModel(990200, [1]);
+    expectReadModel(model);
 
     expect(model.about).toEqual([{ uid: 990300, name: "incident" }]);
   });

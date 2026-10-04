@@ -43,20 +43,10 @@ export class ModelValidationService {
 
       switch (modelType) {
         case ModelType.KIND_OF_PHYSICAL_OBJECT:
-          this.validateKindOfPhysicalObject(model, errors, warnings);
-          break;
         case ModelType.KIND_OF_ASPECT:
-          this.validateKindOfAspect(model, errors, warnings);
-          break;
         case ModelType.KIND_OF_ROLE:
-          this.validateKindOfRole(model, errors, warnings);
-          break;
         case ModelType.KIND_OF_RELATION:
-          this.validateKindOfRelation(model, errors, warnings);
-          break;
         case ModelType.KIND_OF_OCCURRENCE:
-          this.validateKindOfOccurrence(model, errors, warnings);
-          break;
         case ModelType.QUALIFY_ASPECT:
         case ModelType.QUALIFY_INFORMATION:
         case ModelType.PIECE_OF_INFORMATION:
@@ -64,8 +54,8 @@ export class ModelValidationService {
         case ModelType.DATE:
         case ModelType.BINARY_FACT:
         case ModelType.NAME:
-          // Their writers' checkModel answers for them (#1122, #1123, #1121,
-          // #1126, #1125, #1124, #1194).
+          // Their writers' checkModel answers for them (#1110–#1114, #1122,
+          // #1123, #1121, #1126, #1125, #1124, #1194, #1247).
           break;
         default:
           warnings.push(
@@ -94,83 +84,5 @@ export class ModelValidationService {
       errors,
       warnings,
     };
-  }
-
-  /**
-   * Validate physical object model
-   * Placeholder for future implementation
-   */
-  validatePhysicalObject(
-    model: any,
-    options: ValidationOptions,
-  ): ValidationResult {
-    // Future implementation for physical object validation
-    return {
-      valid: true,
-      errors: [],
-      warnings: ["Physical object validation not yet implemented"],
-    };
-  }
-
-  /**
-   * Validate aspect model
-   * Placeholder for future implementation
-   */
-  validateAspect(model: any, options: ValidationOptions): ValidationResult {
-    // Future implementation for aspect validation
-    return {
-      valid: true,
-      errors: [],
-      warnings: ["Aspect validation not yet implemented"],
-    };
-  }
-
-  /**
-   * Private validation methods (stub implementations from original service)
-   */
-
-  private validateKindOfPhysicalObject(
-    model: any,
-    errors: string[],
-    warnings: string[],
-  ): void {
-    // Future implementation for kind of physical object validation
-    // Currently empty as in original implementation
-  }
-
-  private validateKindOfAspect(
-    model: any,
-    errors: string[],
-    warnings: string[],
-  ): void {
-    // Future implementation for kind of aspect validation
-    // Currently empty as in original implementation
-  }
-
-  private validateKindOfRole(
-    model: any,
-    errors: string[],
-    warnings: string[],
-  ): void {
-    // Future implementation for kind of role validation
-    // Currently empty as in original implementation
-  }
-
-  private validateKindOfRelation(
-    model: any,
-    errors: string[],
-    warnings: string[],
-  ): void {
-    // Future implementation for kind of relation validation
-    // Currently empty as in original implementation
-  }
-
-  private validateKindOfOccurrence(
-    model: any,
-    errors: string[],
-    warnings: string[],
-  ): void {
-    // Future implementation for kind of occurrence validation
-    // Currently empty as in original implementation
   }
 }

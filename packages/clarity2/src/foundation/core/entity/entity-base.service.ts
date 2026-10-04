@@ -18,7 +18,7 @@ export class EntityBaseService {
   // Port from retrieve-kind-of-entity-model
   /**
    * The common kind model every kind reader spreads: name, definitions,
-   * supertypes (UIDs, and named), its values (#1226), and the common part
+   * supertypes (named, #1247), its values (#1226), and the common part
    * of every kind's panel (#1227): its direct subtypes and individuals, the
    * first 25 and how many, and its names.
    */
@@ -65,8 +65,7 @@ export class EntityBaseService {
         nature: "kind",
         category: "anything", // Default category
         definitions,
-        supertypes: supertypeRefs.map((ref) => ref.uid),
-        supertype_refs: supertypeRefs,
+        supertypes: supertypeRefs,
         values,
         values_total: total,
         value_of: valueOf,
@@ -90,7 +89,7 @@ export class EntityBaseService {
   // Port from retrieve-individual-entity-model
   /**
    * The common individual model every individual reader spreads: name,
-   * classifiers (UIDs, and named, #1227) and its names (#1227).
+   * classifiers (named, #1227, #1247) and its names (#1227).
    */
   async retrieveIndividualEntityModel(
     uid: number,
@@ -110,8 +109,7 @@ export class EntityBaseService {
         name: name || `Individual ${uid}`,
         nature: "individual",
         category: "anything", // Default category
-        classifiers: classifierRefs.map((ref) => ref.uid),
-        classifier_refs: classifierRefs,
+        classifiers: classifierRefs,
         names: namesOf(uid, facts),
         // A reader that shows more narrows this list (#1228).
         other_relations: otherRelations(uid, facts),

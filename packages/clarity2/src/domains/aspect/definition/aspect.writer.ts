@@ -5,9 +5,8 @@ import {
   ValidationResult,
   FactGenerationOptions,
 } from "../shared/aspect.types";
-import { KindOfAspect, PayloadOf } from "@relica/types";
+import { PayloadOf } from "@relica/types";
 import {
-  ASPECT_RELATION_UIDS,
   ASPECT_MODEL_TYPES,
   ASPECT_DEFAULTS,
   KIND_OF_ASPECT_RELATIONS,
@@ -38,8 +37,7 @@ type UntaggedModel = { modelType?: never; [key: string]: unknown };
 /**
  * The Kind of Aspect form's payload (#1106). Clarity2 refuses a model with
  * this tag whose shape doesn't match it before any writer runs, so the tag
- * is enough here. Legacy `aspect` models take the untyped path until they
- * adopt one.
+ * is enough here. A model without a tag is refused (#1247).
  */
 const isKindOfAspectPayload = (model: unknown): model is KindOfAspectPayload =>
   (model as { modelType?: unknown })?.modelType === "kind-of-aspect";
@@ -53,6 +51,9 @@ const isIndividualAspectPayload = (
 
 const UNTAGGED_INDIVIDUAL =
   "Aspects of individuals are written from the Individual Aspect form's payload (modelType individual-aspect)";
+
+const UNTAGGED_KIND =
+  "A kind of aspect is written from the Kind of Aspect form's payload (modelType kind-of-aspect)";
 
 /**
  * Aspect Writer
@@ -71,7 +72,6 @@ const UNTAGGED_INDIVIDUAL =
 @Injectable()
 export class AspectWriter implements FactGenerator {
   private readonly logger = new Logger(AspectWriter.name);
-  private tempUidCounter = 1;
 
   constructor(
     private readonly validator: AspectValidator,
@@ -93,20 +93,22 @@ export class AspectWriter implements FactGenerator {
     ];
   }
 
+  /** Any model that isn't one of the two payloads is refused (#1247). */
   validateModel(model: unknown): ValidationResult {
-    if (isIndividualAspectPayload(model)) {
+    if (isIndividualAspectPayload(model) || isKindOfAspectPayload(model)) {
       return { valid: true, errors: [], warnings: [] };
     }
-    if ((model as { nature?: unknown })?.nature === "individual") {
-      return { valid: false, errors: [UNTAGGED_INDIVIDUAL], warnings: [] };
-    }
-    return this.validator.validateModel(model);
+    const untagged =
+      (model as { nature?: unknown })?.nature === "individual"
+        ? UNTAGGED_INDIVIDUAL
+        : UNTAGGED_KIND;
+    return { valid: false, errors: [untagged], warnings: [] };
   }
 
   /**
    * The Kind of Aspect checks (#1111), with each supertype's category and
    * name from the caller's collections, and the Individual Aspect checks
-   * (#1118). Untyped models keep validateModel.
+   * (#1118). Any other model is refused by validateModel.
    */
   async checkModel(
     model: unknown,
@@ -140,11 +142,7 @@ export class AspectWriter implements FactGenerator {
   }
 
   async generateFacts(
-    model:
-      | KindOfAspectPayload
-      | IndividualAspectPayload
-      | KindOfAspect
-      | UntaggedModel,
+    model: KindOfAspectPayload | IndividualAspectPayload | UntaggedModel,
     options?: FactGenerationOptions,
   ): Promise<Fact[]> {
     this.logger.debug("Generating aspect facts", {
@@ -161,77 +159,16 @@ export class AspectWriter implements FactGenerator {
     }
     if (model.nature === "individual") throw new Error(UNTAGGED_INDIVIDUAL);
 
-    if (isKindOfAspectPayload(model)) {
-      const nameMap =
-        options?.resolveNames !== false
-          ? await this.nameReader.resolveNames(
-              [...new Set(model.supertypes.filter(Boolean))],
-              options?.visibleCollections,
-            )
-          : new Map<number, string>();
-      const facts = this.kindOfAspectFacts(model, nameMap);
-      this.logger.debug(
-        `Generated ${facts.length} facts for aspect: ${model.name}`,
-      );
-      return facts;
-    }
+    if (!isKindOfAspectPayload(model)) throw new Error(UNTAGGED_KIND);
 
-    // Collect all UIDs that need name resolution
-    const uidsToResolve = this.collectUidsForResolution(model);
-
-    // Batch resolve all names upfront (if enabled in options)
     const nameMap =
       options?.resolveNames !== false
         ? await this.nameReader.resolveNames(
-            uidsToResolve,
+            [...new Set(model.supertypes.filter(Boolean))],
             options?.visibleCollections,
           )
         : new Map<number, string>();
-
-    const facts: Fact[] = [];
-
-    // Extract collection from model.meta (form sends { uid, name } object)
-    const metaCollection = (model as any).meta?.collection;
-    const collectionUid: number =
-      typeof metaCollection === "object"
-        ? metaCollection?.uid
-        : typeof metaCollection === "number"
-          ? metaCollection
-          : options?.collection?.uid || ASPECT_DEFAULTS.COLLECTION_UID;
-    const collectionName: string =
-      typeof metaCollection === "object"
-        ? metaCollection?.name
-        : options?.collection?.name || ASPECT_DEFAULTS.COLLECTION_NAME;
-
-    // Handle KindOfAspect
-    if (model.nature === "kind") {
-      const kindModel = model as KindOfAspect;
-      const supertypeNames = (model as any).supertypeNames || [];
-
-      // Generate specialization facts for each supertype
-      facts.push(
-        ...this.supertypeFacts(
-          kindModel,
-          (kindModel.supertypes || []).map((uid, i) => ({
-            uid,
-            name: supertypeNames[i] || nameMap.get(uid) || `Entity ${uid}`,
-          })),
-          kindModel.definitions || [],
-          collectionUid,
-          collectionName,
-        ),
-      );
-
-      // Generate alternative name facts
-      facts.push(
-        ...this.generateAlternativeNameFacts(
-          kindModel,
-          collectionUid,
-          collectionName,
-        ),
-      );
-    }
-
+    const facts = this.kindOfAspectFacts(model, nameMap);
     this.logger.debug(
       `Generated ${facts.length} facts for aspect: ${model.name}`,
     );
@@ -379,41 +316,10 @@ export class AspectWriter implements FactGenerator {
   }
 
   /**
-   * One fact per supertype and definition: 1146 (is a specialization of).
-   */
-  private supertypeFacts(
-    subject: { uid: number; name: string },
-    supertypes: { uid: number; name: string }[],
-    definitions: string[],
-    collectionUid: number,
-    collectionName: string,
-  ): Fact[] {
-    const facts: Fact[] = [];
-    for (const supertype of supertypes) {
-      for (const definition of definitions) {
-        facts.push({
-          lh_object_uid: subject.uid,
-          lh_object_name: subject.name,
-          rel_type_uid: ASPECT_RELATION_UIDS.SPECIALIZATION_UID,
-          rel_type_name: "is a specialization of",
-          rh_object_uid: supertype.uid,
-          rh_object_name: supertype.name,
-          collection_uid: collectionUid,
-          collection_name: collectionName,
-          partial_definition: definition,
-          full_definition: definition,
-          approval_status: ASPECT_DEFAULTS.APPROVAL_STATUS,
-        });
-      }
-    }
-    return facts;
-  }
-
-  /**
-   * Generate facts for alternative names (synonyms, abbreviations, codes, inverses)
+   * Generate facts for alternative names (synonyms, abbreviations, codes)
    */
   private generateAlternativeNameFacts(
-    model: Pick<KindOfAspect, "uid" | "name" | "alt_names">,
+    model: Pick<KindOfAspectPayload, "uid" | "name" | "alt_names">,
     collectionUid: number,
     collectionName: string,
   ): Fact[] {
@@ -481,43 +387,6 @@ export class AspectWriter implements FactGenerator {
       }
     }
 
-    if (alt_names.inverses?.length) {
-      for (const inverse of alt_names.inverses) {
-        if (inverse.trim()) {
-          facts.push({
-            lh_object_uid: model.uid,
-            lh_object_name: inverse,
-            rel_type_uid: 1986,
-            rel_type_name: "is an inverse of",
-            rh_object_uid: model.uid,
-            rh_object_name: model.name,
-            partial_definition: "",
-            collection_uid: collectionUid,
-            collection_name: collectionName,
-            approval_status: ASPECT_DEFAULTS.APPROVAL_STATUS,
-          });
-        }
-      }
-    }
-
     return facts;
-  }
-
-  /**
-   * Collect all UIDs that need name resolution from the model
-   */
-  private collectUidsForResolution(
-    model: KindOfAspect | UntaggedModel,
-  ): number[] {
-    const uids: number[] = [];
-
-    if (model.nature === "kind") {
-      const kindModel = model as KindOfAspect;
-      // Collect from supertypes
-      uids.push(...(kindModel.supertypes || []));
-    }
-
-    // Return unique UIDs
-    return [...new Set(uids)];
   }
 }

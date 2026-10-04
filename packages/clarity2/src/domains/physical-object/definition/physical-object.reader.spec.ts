@@ -2,6 +2,7 @@ import { Test, TestingModule } from "@nestjs/testing";
 import { PhysicalObjectReader } from "./physical-object.reader";
 import { EntityBaseService } from "../../../foundation/core/entity/entity-base.service";
 import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
+import { expectReadModel } from "../../../types/__tests__/expect-read-model";
 
 const CAN_HAVE_ROLE = 4714;
 const INTRINSIC_ASPECT = 5738;
@@ -54,7 +55,7 @@ describe("PhysicalObjectReader (#1201)", () => {
               nature: "kind",
               category: "anything",
               definitions: [],
-              supertypes: [670021],
+              supertypes: [{ uid: 670021, name: "kind 670021" }],
             }),
           },
         },
@@ -79,6 +80,7 @@ describe("PhysicalObjectReader (#1201)", () => {
     ]);
 
     const model = await reader.retrieveKindOfPhysicalObjectModel(670024, [1]);
+    expectReadModel(model);
 
     expect(model.possible_kinds_of_roles).toEqual([
       {
@@ -124,6 +126,7 @@ describe("PhysicalObjectReader (#1201)", () => {
 
   it("answers no roles when the sample has none", async () => {
     const model = await reader.retrieveKindOfPhysicalObjectModel(670024, [1]);
+    expectReadModel(model);
 
     expect(model.possible_kinds_of_roles).toEqual([]);
   });
@@ -158,6 +161,7 @@ describe("PhysicalObjectReader (#1201)", () => {
       );
 
       const model = await reader.retrieveKindOfPhysicalObjectModel(670024, [1]);
+      expectReadModel(model);
 
       expect(model.definitive_kinds_of_aspects).toEqual([
         {
@@ -201,6 +205,7 @@ describe("PhysicalObjectReader (#1201)", () => {
       });
 
       const model = await reader.retrieveKindOfPhysicalObjectModel(670024, [1]);
+      expectReadModel(model);
 
       expect(
         model.definitive_kinds_of_aspects.map((a: any) => a.grantedBy.uid),
@@ -209,6 +214,7 @@ describe("PhysicalObjectReader (#1201)", () => {
 
     it("answers no defining aspects when the kind has none", async () => {
       const model = await reader.retrieveKindOfPhysicalObjectModel(670024, [1]);
+      expectReadModel(model);
 
       expect(model.definitive_kinds_of_aspects).toEqual([]);
       expect(archivistService.getRelatedFacts).not.toHaveBeenCalled();

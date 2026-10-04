@@ -42,6 +42,9 @@ export const pickedEntities = (payload: KindOfRolePayload): number[] => [
   ),
 ];
 
+const UNTAGGED =
+  "A kind of role is written from the Kind of Role form's payload (modelType kind-of-role)";
+
 /**
  * Role Writer
  *
@@ -73,14 +76,17 @@ export class RoleWriter implements FactGenerator {
     return [ROLE_MODEL_TYPES.KIND_OF_ROLE];
   }
 
+  /** Any model that isn't the payload is refused (#1247). */
   validateModel(model: unknown): ValidationResult {
-    return this.validator.validateModel(model);
+    return isKindOfRolePayload(model)
+      ? { valid: true, errors: [], warnings: [] }
+      : { valid: false, errors: [UNTAGGED], warnings: [] };
   }
 
   /**
    * The Kind of Role checks (#1112), with each picked entity's nature,
-   * category and name from the caller's collections. Untagged models keep
-   * validateModel.
+   * category and name from the caller's collections. Any other model is
+   * refused by validateModel.
    */
   async checkModel(
     model: unknown,
@@ -107,9 +113,7 @@ export class RoleWriter implements FactGenerator {
     options?: FactGenerationOptions,
   ): Promise<Fact[]> {
     if (!isKindOfRolePayload(model)) {
-      throw new Error(
-        "A kind of role is written from the Kind of Role form's payload (modelType kind-of-role)",
-      );
+      throw new Error(UNTAGGED);
     }
 
     const nameMap =

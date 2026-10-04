@@ -3,6 +3,7 @@ import { InformationIndividualReader } from "./information-individual.reader";
 import { EntityBaseService } from "../../../foundation/core/entity/entity-base.service";
 import { IndividualBaseService } from "../../../foundation/core/individual/individual-base.service";
 import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
+import { expectReadModel } from "../../../types/__tests__/expect-read-model";
 
 const WORK_UID = 490211;
 const VC = [1];
@@ -27,7 +28,7 @@ describe("InformationIndividualReader", () => {
     name: "TheTuesday minutes",
     nature: "individual" as const,
     category: "anything" as const,
-    classifiers: [970100],
+    classifiers: [{ uid: 970100, name: "kind 970100" }],
   };
 
   // Configure the fact graph the mocked ArchivistService serves.
@@ -109,12 +110,13 @@ describe("InformationIndividualReader", () => {
 
   it("returns base fields with category 'information' and no optional fields when bare", async () => {
     const model = await reader.retrieveIndividualInformationModel(WORK_UID, VC);
+    expectReadModel(model);
 
     expect(model.uid).toBe(WORK_UID);
     expect(model.name).toBe("TheTuesday minutes");
     expect(model.nature).toBe("individual");
     expect(model.category).toBe("information");
-    expect(model.classifiers).toEqual([970100]);
+    expect(model.classifiers).toEqual([{ uid: 970100, name: "kind 970100" }]);
     expect(model.versions).toBeUndefined();
     expect(model.current_version).toBeUndefined();
     expect(model.carriers).toBeUndefined();
@@ -146,6 +148,7 @@ describe("InformationIndividualReader", () => {
     ]);
 
     const model = await reader.retrieveIndividualInformationModel(WORK_UID, VC);
+    expectReadModel(model);
 
     expect(model.about).toEqual([
       { uid: 1000006709, name: "TheCollision" },
@@ -165,6 +168,7 @@ describe("InformationIndividualReader", () => {
     stubGraph({ slices: [1001] });
 
     const model = await reader.retrieveIndividualInformationModel(WORK_UID, VC);
+    expectReadModel(model);
 
     expect(model.versions).toBeUndefined();
     expect(model.current_version).toBeUndefined();
@@ -175,6 +179,7 @@ describe("InformationIndividualReader", () => {
     stubGraph({ slices: [1001, 1002, 2001], succession: [[1002, 1001]] });
 
     const model = await reader.retrieveIndividualInformationModel(WORK_UID, VC);
+    expectReadModel(model);
 
     expect(model.versions).toEqual([
       { uid: 1001, name: "v1001", status: null },
@@ -189,6 +194,7 @@ describe("InformationIndividualReader", () => {
     stubGraph({ slices: [2001, 2002, 2003] });
 
     const model = await reader.retrieveIndividualInformationModel(WORK_UID, VC);
+    expectReadModel(model);
 
     expect(model.versions).toBeUndefined();
     expect(model.includes?.map((p) => p.uid)).toEqual([2001, 2002, 2003]);
@@ -212,6 +218,7 @@ describe("InformationIndividualReader", () => {
     ]);
 
     const model = await reader.retrieveIndividualInformationModel(WORK_UID, VC);
+    expectReadModel(model);
 
     expect(model.versions?.map((v) => v.name)).toEqual([
       "1993 edition",
@@ -231,6 +238,7 @@ describe("InformationIndividualReader", () => {
     ]);
 
     const model = await reader.retrieveIndividualInformationModel(WORK_UID, VC);
+    expectReadModel(model);
 
     expect(model.included_in).toEqual([
       { uid: 1000006762, name: "Blake statement" },
@@ -248,6 +256,7 @@ describe("InformationIndividualReader", () => {
     });
 
     const model = await reader.retrieveIndividualInformationModel(WORK_UID, VC);
+    expectReadModel(model);
 
     expect(model.versions?.map((v) => v.uid)).toEqual([1001, 1002, 1003]);
     expect(model.current_version?.uid).toBe(1003);
@@ -263,6 +272,7 @@ describe("InformationIndividualReader", () => {
     });
 
     const model = await reader.retrieveIndividualInformationModel(WORK_UID, VC);
+    expectReadModel(model);
 
     expect(model.versions?.map((v) => v.uid)).toEqual([1001, 1002]);
     expect(model.current_version?.uid).toBe(1002);
@@ -279,6 +289,7 @@ describe("InformationIndividualReader", () => {
     });
 
     const model = await reader.retrieveIndividualInformationModel(WORK_UID, VC);
+    expectReadModel(model);
 
     expect(model.versions?.map((v) => v.uid)).toEqual([1001, 1002, 1003]);
     expect(model.current_version).toBeUndefined();
@@ -294,6 +305,7 @@ describe("InformationIndividualReader", () => {
     });
 
     const model = await reader.retrieveIndividualInformationModel(WORK_UID, VC);
+    expectReadModel(model);
 
     expect(model.versions?.map((v) => v.uid)).toEqual([1001, 1002]);
     expect(model.current_version).toBeUndefined();
@@ -321,6 +333,7 @@ describe("InformationIndividualReader", () => {
     ]);
 
     const model = await reader.retrieveIndividualInformationModel(WORK_UID, VC);
+    expectReadModel(model);
 
     expect(model.carriers).toEqual([
       { uid: 700001, name: "TheProposalFile" },
@@ -355,6 +368,7 @@ describe("InformationIndividualReader", () => {
     stubStatusValues({ 880001: "approved" });
 
     const model = await reader.retrieveIndividualInformationModel(WORK_UID, VC);
+    expectReadModel(model);
 
     expect(model.status).toEqual({
       uid: 880001,
@@ -373,6 +387,7 @@ describe("InformationIndividualReader", () => {
     stubStatusValues({ 880001: "in progress", 880002: "under review" });
 
     const model = await reader.retrieveIndividualInformationModel(WORK_UID, VC);
+    expectReadModel(model);
 
     expect(model.versions?.map((v) => v.status?.value?.name)).toEqual([
       "in progress",
@@ -390,6 +405,7 @@ describe("InformationIndividualReader", () => {
     });
 
     const model = await reader.retrieveIndividualInformationModel(WORK_UID, VC);
+    expectReadModel(model);
 
     expect(model.status?.uid).toBe(880000);
     expect(model.status?.value).toBeNull();
@@ -411,6 +427,7 @@ describe("InformationIndividualReader", () => {
     );
 
     const model = await reader.retrieveIndividualInformationModel(WORK_UID, VC);
+    expectReadModel(model);
 
     expect(model.status).toBeUndefined();
   });

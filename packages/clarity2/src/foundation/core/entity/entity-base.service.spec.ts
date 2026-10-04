@@ -1,5 +1,6 @@
 import { EntityBaseService } from "./entity-base.service";
 import { ArchivistService } from "../archivist/archivist.service";
+import { expectReadModel } from "../../../types/__tests__/expect-read-model";
 
 describe("EntityBaseService", () => {
   const archivist = {
@@ -41,6 +42,7 @@ describe("EntityBaseService", () => {
 
     it("gives every kind its values, the first 25, with how many there are (#1226)", async () => {
       const model = await service.retrieveKindOfEntityModel(570599, [1, 2]);
+      expectReadModel(model);
 
       expect(model).toMatchObject({
         uid: 570599,
@@ -55,16 +57,16 @@ describe("EntityBaseService", () => {
       expect(archivist.getKindValues).toHaveBeenCalledWith(570599, [1, 2], 25);
     });
 
-    it("names its supertypes, keeping their UIDs (#1227)", async () => {
+    it("names its supertypes (#1227, #1247)", async () => {
       archivist.getSupertypeRefs.mockResolvedValue([
         { uid: 2849, name: "plural object" },
         { uid: 4000, name: "second parent" },
       ]);
 
       const model = await service.retrieveKindOfEntityModel(970178, [1]);
+      expectReadModel(model);
 
-      expect(model.supertypes).toEqual([2849, 4000]);
-      expect(model.supertype_refs).toEqual([
+      expect(model.supertypes).toEqual([
         { uid: 2849, name: "plural object" },
         { uid: 4000, name: "second parent" },
       ]);
@@ -81,6 +83,7 @@ describe("EntityBaseService", () => {
       });
 
       const model = await service.retrieveKindOfEntityModel(700008, [1]);
+      expectReadModel(model);
 
       expect(model).toMatchObject({
         subtypes: [{ uid: 700009, name: "capital city" }],
@@ -106,6 +109,7 @@ describe("EntityBaseService", () => {
       ]);
 
       const model = await service.retrieveKindOfEntityModel(570599, [1]);
+      expectReadModel(model);
 
       expect(model.names).toEqual([
         {
@@ -119,7 +123,7 @@ describe("EntityBaseService", () => {
   });
 
   describe("retrieveIndividualEntityModel (#1227)", () => {
-    it("names its kinds, keeping their UIDs, and lists its names", async () => {
+    it("names its kinds and lists its names (#1227, #1247)", async () => {
       archivist.getClassifierRefs.mockResolvedValue([
         { uid: 1000004334, name: "weather state" },
       ]);
@@ -129,14 +133,14 @@ describe("EntityBaseService", () => {
       const model = await service.retrieveIndividualEntityModel(1000006384, [
         1,
       ]);
+      expectReadModel(model);
 
       expect(model).toEqual({
         uid: 1000006384,
         name: "San Francisco - state",
         nature: "individual",
         category: "anything",
-        classifiers: [1000004334],
-        classifier_refs: [{ uid: 1000004334, name: "weather state" }],
+        classifiers: [{ uid: 1000004334, name: "weather state" }],
         names: [],
         other_relations: [],
       });

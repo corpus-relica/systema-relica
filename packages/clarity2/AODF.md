@@ -8,13 +8,14 @@ Domains-first semantic modeling service implementing the Gellish Ontological Mod
 **Port**: 3007  
 **Mental Model**: "The Semantic Layer" - Domain-driven semantic modeling with primitive-based instancing  
 **Dependencies**: Archivist (WebSocket)  
-**Database Access**: None (service-mediated through Archivist)  
+**Database Access**: None (service-mediated through Archivist)
 
 ## Purpose & Scope
 
 Clarity2 provides semantic model operations and entity classification using a domains-first architecture. The service organizes functionality by semantic domains (physical-object, aspect, role, relation, occurrence, state, information) with temporal entities implemented as instancing primitives rather than separate domains.
 
 ### Architectural Principles
+
 - **Domains-First Structure**: Clear separation by semantic domain, not technical layers
 - **Primitive-Based Temporal**: Point-in-time and period-in-time as foundational building blocks
 - **Orchestration Pattern**: Central coordination of domain services
@@ -135,17 +136,20 @@ packages/clarity2/
 **Purpose**: Provides core services and primitive building blocks
 
 #### Core Services
+
 - **ArchivistService**: WebSocket client for data persistence
   - Location: `foundation/core/archivist/archivist.service.ts`
   - Handles all Neo4j/PostgreSQL operations via Archivist service
 
 #### Primitives
+
 - **Relational Primitives**: Binary facts (Create Binary Fact, #1124) and names (Add Name, #1194). Classifications are written by each individual form's writer; the general `ClassificationWriter` went with Classify Individual in #1127
 - **Instancing Primitives**: Collections, dates, and the point and period readers (their writing moved to `domains/temporal.ts` and the Temporal Entity domain, #1119, #1126)
 
 ### Domain Services
 
 Each domain follows a consistent pattern:
+
 ```typescript
 interface DomainStructure {
   shared/          // Cross-order utilities and helpers
@@ -156,61 +160,74 @@ interface DomainStructure {
 ```
 
 #### The common model (#1226, #1227)
-- `EntityBaseService.retrieveKindOfEntityModel` is the base every kind reader spreads: name, definitions, `supertypes` (UIDs, which the payload validators read) and `supertype_refs` (named), the kind's `values` / `values_total` / `value_of`, its direct `subtypes` and `individuals` (`* > 1146 / 1225 > kind`, the first 25 by UID, `KIND_LIST_SHOWN`, with `*_total`), and its `names`. `retrieveIndividualEntityModel` gives `classifiers` (UIDs) and `classifier_refs` (named) and `names`. A value's model (`ModelReader.readValueModel`) has `names` too.
+- **Read schemas (#1247).** `@relica/types` `schemas/quintessential` describes exactly what the readers return, one schema per category and nature (`ValueModelSchema` for a value). It describes reads only: write input is the form payloads. `types/base-entity.ts` and `types/semantic-models.ts` re-export those types, so there is one definition. Every reader spec calls `expectReadModel(model)` (`types/__tests__/expect-read-model.ts`), which checks the model strictly against its schema. So a new model field goes into the schema in the same change (rebuild `@relica/types`), or a spec fails.
+
+- `EntityBaseService.retrieveKindOfEntityModel` is the base every kind reader spreads: name, definitions, `supertypes` (named `{uid, name}`; #1247 folded `supertype_refs` into it), the kind's `values` / `values_total` / `value_of`, its direct `subtypes` and `individuals` (`* > 1146 / 1225 > kind`, the first 25 by UID, `KIND_LIST_SHOWN`, with `*_total`), and its `names`. `retrieveIndividualEntityModel` gives `classifiers` (named, likewise) and `names`. A value's model (`ModelReader.readValueModel`) has `names` too.
 - `other_relations` (#1228, `foundation/core/entity/other-relations.ts` `otherRelations`): the entity's one-step facts no panel section shows, grouped by relation (busiest first), each as its stored sentence `{factUid, lh, phrase, rh}`, the first 10 per relation with a `total`. The base models leave out the common part (1146, 1225, 1726 either side, and name facts); each reader passes what its sections read (`Covered`: relations with the entity on a side, plus facts it read through a cone, by fact UID) and its list replaces the base one. A reader that adds a section must add its relations to its `Covered` list, or the facts show twice. The pure fact helpers (`rowsOf`, `lhRef`, `rhRef`) live in `foundation/core/entity/fact-refs.ts`; `domains/one-step.ts` re-exports them.
 - `names` (`foundation/core/entity/entity-names.ts` `namesOf`): the facts that relate the thing to itself with 1981, 1982, 1983, 5523, 1984, 1985, 5668 or 1986, in that order, each once, with the fact's language unless it is English (910036) or international (589211). A library symbol ("megaohm is symbolised by Mohm") is read from `rh_object_name`, as search's `nameTextOf` reads it.
 
 #### Physical Object Domain
+
 - **Readers**: Retrieve physical object models, hierarchies, relationships
 - **Writer**: `PhysicalObjectWriter` writes Define Kind of Physical Object's `kind-of-physical-object` payload (#1110) and Individual Physical Object's `individual-physical-object` payload (#1117): a 1225 per kind (the description in both columns), synonyms/abbreviations/codes, each aspect row as Individual Aspect writes it with the object as owner (`domains/individual-aspect.ts`; a new value two rows share is added once), each involvement occurrence first, `occurrence > R > object` with R's first forward phrase (else its name), and `object > 1190 "is a part of" > whole`; routed by its nature and category (the `individual-physical-object` key). Its check (`checkIndividualPhysicalObject`) takes kinds of physical object, the aspect rows as Individual Aspect checks them, an individual occurrence with R under 4767 (not 4767 or 5083), and individual physical objects as wholes. An untagged individual is refused
 - **Integration**: Works with aspects, roles, and parts
-- **Individual reader** (#1229): `PhysicalObjectIndividualReader` reads the object's facts once plus two cones (4767, and the 1273 cone via `aboutRelations`): `part_of` / `parts` (+ `parts_total`, first 25; `part > 1190 > whole`), `takes_part_in` (`occurrence > R > object`, R in the 4767 cone but not 5083, named by R's first backward phrase, `backwardPhrase` in `domains/forward-phrase.ts`), `current_states` (of its 5448 states, those with no 1199 out of them, one per state kind, with `since_ms` from the state's 4872 period; `states_total`), `possessed_aspects` (exact 1727 with kind and value; `aspects` is the Individual Physical Object payload's rows), `located_in` / `contains` (5138, located first), `connected_with` (1487, either side), `presents` (4996, carrier first), `described_in` (1273 cone + 5586, subject first, each with its stored phrase, so "is depicted in" shows as such) and `place_of` (`occurrence > 5083 > object`)
+- **Individual reader** (#1229): `PhysicalObjectIndividualReader` reads the object's facts once plus two cones (4767, and the 1273 cone via `aboutRelations`): `part_of` / `parts` (+ `parts_total`, first 25; `part > 1190 > whole`), `takes_part_in` (`occurrence > R > object`, R in the 4767 cone but not 5083, named by R's first backward phrase, `backwardPhrase` in `domains/forward-phrase.ts`), `current_states` (of its 5448 states, those with no 1199 out of them, one per state kind, with `since_ms` from the state's 4872 period; `states_total`), `aspects` (exact 1727 with kind and value, as an occurrence's and a state's; `aspects` is the Individual Physical Object payload's rows), `located_in` / `contains` (5138, located first), `connected_with` (1487, either side), `presents` (4996, carrier first), `described_in` (1273 cone + 5586, subject first, each with its stored phrase, so "is depicted in" shows as such) and `place_of` (`occurrence > 5083 > object`)
 
 #### Aspect Domain
+
 - **Purpose**: Handles qualities, properties, and characteristics
 - **Operations**: Create/retrieve aspect models and classifications
 - **Readers** (#1156): every kind model carries its `values` (`* > 1726 > kind`, the first 25 by UID, `KIND_VALUES_SHOWN`), `values_total` and `value_of`, read once by the base kind model (`EntityBaseService.retrieveKindOfEntityModel`, `ArchivistService.getKindValues`) since #1226, so a scale lists its units and `AspectReader` only sets the category. `AspectIndividualReader` gives an aspect its possessors (`possessed_by`, `possessor > 1727 > aspect`: the aspect is on the RH, so it reads `getAllRelatedFacts`, exactly 1727) and its `qualification_value` (`> 5020 > quality`, or `> 5025 > number` with the fact's unit), all as `{uid, name}`. A time (#1231) also gets `time_of` (`thing > R > self`, R exactly 4872, 4871, 4800 or 4866, each a `{relation, thing, factUid}`), `start_of` / `end_of` (`period > 1384 / 1281 > self`, a point's) and, for a date, day, month or year in time, `calendar_date` from its UID (`calendarDateOf`, YYYYMMDD / YYYYMM00 / YYYY0000); a point or period is detected from the base model's `classifiers`. A value itself (1726 only, nature `qualification`) is read by `ModelReader.readValueModel`: name, definitions, `value_of`
 - **Writers**: `AspectWriter` writes Define Kind of Aspect's `kind-of-aspect` payload (#1111) and Individual Aspect's `individual-aspect` payload (#1118): one aspect of one individual, `aspect > 1225 > kind`, `owner > 1727 > aspect` and its value (`> 5020 > quality`, a new quality also `> 1726 > kind`; or `> 5025 > number` with the unit on the fact, the number interned by its text under 928234), through the shared `domains/individual-aspect.ts`; routed by its nature and category (the `individual-aspect` key). Its check takes one owner of any category, refuses roles, information kinds and values as the kind, and checks the value against its mode. An untagged individual aspect is refused. `QualifyAspectWriter` writes Qualify Aspect's `qualify-aspect` payload (#1122): new values of an existing kind of aspect, each `value > 1726 > aspect` with the definition split, through the shared `domains/qualification.ts`; routed by its tag (`ModelType.QUALIFY_ASPECT` in both detectors' `simpleTypes`). Its check refuses information kinds, roles and values, and a name the kind already has. An untagged model is refused
 
 #### Role Domain
+
 - **Purpose**: Kinds of role: what plays them, what requires them
 - **Reader** (#1232): `RoleReader` adds `possible_players`, `required_by` (`relation > 4731 / 4733 > role`) and `by_definition_role_of` (5343, read by its phrase: the library's "is by definition a role of a" facts are role first). The players come from Archivist's one walk (#1246, `fact:getPossibleRolePlayers`, `ArchivistService.getPossibleRolePlayers`, with the caller's collections): the role's cached lineage, nearest first, the first level with any `player > 4714 > level` grant, the same walk validation uses; `playersFrom` names each `{uid, name, grantedBy, own, factUid}`. Don't walk the chain in Clarity2 again
 - **Writer**: `RoleWriter` writes Define Kind of Role's `kind-of-role` payload only (#1112): 1146 per supertype, the player (5343), the possessor for a role of an aspect (5738), requiring relations (4731/4733), alternative names. An untagged role model is refused
 
 #### Relation Domain
+
 - **Purpose**: Kinds of relation: their roles and how their facts read
-- **Reader** (#1232): `RelationReader` keeps `required_role1/2` (UIDs, #841) and adds `required_roles` `{role1, role2}`, each `{uid, name, definedOn: {uid, name}}` (the relation or the ancestor that declares it, from `getRequiredRoleKinds`), and `realization_of` / `realized_by` (5091 both ways). A relation's reading phrases are its `names` (1981/1986). `RelationIndividualReader` gives the common individual model only
+- **Reader** (#1232): `RelationReader` gives `required_roles` `{role1, role2}`, each `{uid, name, definedOn: {uid, name}}` (the relation or the ancestor that declares it, from `getRequiredRoleKinds`), and `realization_of` / `realized_by` (5091 both ways). A relation's reading phrases are its `names` (1981/1986). `RelationIndividualReader` gives the common individual model only
 - **Writer**: `RelationWriter` writes Define Kind of Relation's `kind-of-relation` payload only (#1113): 1146 per supertype, the roles it narrows (4731/4733), its reading phrases (1981 forward, 1986 inverse), which are its only alternative names. An untagged relation model is refused
 
 #### Occurrence Domain
+
 - **Purpose**: Events, activities, and happenings
 - **Writer**: `OccurrenceWriter` writes Define Kind of Occurrence's `kind-of-occurrence` payload (#1114): 1146 per supertype, defining aspects (shared with Kind of Physical Object, `domains/defining-aspect.ts`), defining involvements occurrence first with the phrase that reads that way (`DEFINING_INVOLVEMENTS` in `@relica/types`), alternative names including noun forms (1984) and active forms (1985). An untagged kind is refused
 - **Individuals**: the same writer writes Individual Occurrence's `individual-occurrence` payload (#1119): a 1225 per kind (the description in both columns), synonyms/abbreviations/codes, the period (`occurrence > 4872 > period`, picked or new: a new period and its points as `openPeriod`/`findOrCreatePoint` write them, `domains/temporal.ts`), the place (`> 5083 >` an individual physical object), each involvement occurrence first with R's first forward phrase (`domains/forward-phrase.ts`), parts and wholes `part > 1254 > whole`, previous and next `earlier > 1388 > later`; routed by its nature and category (the `individual-occurrence` key). Its check (`checkIndividualOccurrence`) takes kinds of occurrence, a period in time or a new period's times (start required, end after it, the time kind visible), any individual as involved with R under 4767 (not 4767 or 5083), and individual occurrences in the four lists. An untagged individual is refused. `OccurrenceIndividualWriter` is gone; the reader stays
 - **Readers** (#1226): `OccurrenceIndividualReader` reads exact relations as `{uid, name}`: `location_in_time` is the occurrence's exact 4872 period, else its exact 4800 point (4871 deadlines and the rest of the 4800 cone don't count), and `involvements` are `{relation, thing, factUid}` from the 4767 cone with the occurrence on the left (`getRelatedFacts(uid, 4767)`), place 5083 left out
 
 #### State Domain
+
 - **Purpose**: Kinds of state, what a thing can be in, and the states physical objects are in (`enterState` classifies a state by one)
 - **Writer**: `StateWriter` writes Define Kind of State's `kind-of-state` payload (#1115): 1146 per supertype, defining aspects (shared with Kind of Physical Object, `domains/defining-aspect.ts`), alternative names. It also writes Individual State's `individual-state` payload (#1120) as `enterState` does: `state > 1225 > kind` (description in both columns) and `object > 5448 "is in state" > state`, then the state's aspect rows as Individual Physical Object's (`aspectRowFacts`, `domains/individual-aspect.ts`); `checkIndividualState` takes an individual physical object, a kind of state that isn't an occurrence (the shared `domains/individual.ts` checks) and complete aspect rows (`aspectRowErrors`). No time and no order (#1191). An untagged model is refused
 - **Readers** (#1155): `StateReader` gives a kind of state the common kind model and its `definitive_kinds_of_aspects`, read with the physical-object reader's code (`domains/kind-grants.ts`: the 2070/5848/5738 core samples, ordered by `getAncestors`, each with its 5283 value). `StateIndividualReader` reads the state's facts once (`getAllRelatedFacts`, exact relation UIDs): `state_of` (`thing > 5448 > state`), `period` (`state > 4872 > period`, through `PeriodInTimeReader`: `start_ms`, `end_ms`, `duration_ms`, end null while current), `previous_state` / `next_state` (`earlier > 1199 > later`, each with its own period, as states of one thing share a name), `began_by` / `ended_by` (`cause > 4671 / 4672 > state`) and `aspects` (exact 1727, each with its 1225 `classifier` and its value through `aspectValue`, one read per aspect). Both routed from `ModelReader`; `TypeDetector.detectFromUid` gives the "state" domain. Role and "anything" individuals (coordinate systems, wind directions, collections, ordered triples) have no reader: `ModelReader` gives them the common individual model with their category (#1226). Only 5448 itself counts for `state_of`, so a state tied to a thing by another relation (Sightcone's "intended being in state") shows none
 
 #### Information Domain
+
 - **Purpose**: Kinds of information (970002 ⊂ aspect, its own category since #866): documents, data sets, records, procedures
 - **Readers**: `InformationReader` and `InformationIndividualReader` (#885): versions, the current version, carriers, status. Since #1156 every reference is `{uid, name}`; a kind lists its pieces of information as `values` (as `AspectReader` does); each version carries its status (the slice's 1727 aspect and that aspect's 5020 value), and the work's `status` is its own, else its current version's. 1393 decides what is a version (Gellish Part 4 §7.1.4): an included piece (`self > 5444 > piece`) is a version only in a 1393 succession with another included piece, `x > 1393 > self` is a version too, and every other included piece is in `includes` (findings in a record, elements of a claim); `included_in` names what includes it. Versions that don't form one chain are listed by UID with no `current_version`, never failing the model. Since #1233 a piece also has `about` (`subject > R > information`, R in the 1273 cone read with `getConeUids`, which holds Relica's "is depicted in", plus 5586), `output_of` / `input_to` (`occurrence > 4786 / 4785 > information`), and for a method definition `method_for_instances_of` (`kind > 2069 > method`) and `possessed_by` (`kind > 1727 > method`); a kind of information has `about` (`kind > 5620 > subject kind`, information first); a value's model (a piece made on the Information form) has `about` and `carriers`
 - **Writers**: `QualifyInformationWriter` writes Qualify Information's `qualify-information` payload (#1123): new values of information or any kind under it, each `value > 1726 > kind` through the shared `domains/qualification.ts`, as Qualify Aspect's; routed by its tag (`ModelType.QUALIFY_INFORMATION` in both detectors' `simpleTypes`). Its check takes a pick that is information or under it whatever category it reports (a copy of a drawing, a vendor document), and refuses aspects outside information, values, individuals and a name the kind already has. `KindOfInformationWriter` writes Define Kind of Information's `kind-of-information` payload only (#1116): 1146 per supertype, defining aspects (shared with Kind of Physical Object, `domains/defining-aspect.ts`), alternative names, and what it is about by definition, information first as the library stores all its 5620 facts (`NEW > 5620 > subject`, "is by definition information about a"; the roles put the subject first, #1146). An untagged model is refused. `PieceOfInformationWriter` writes the Information form's `piece-of-information` payload (#1121): one piece of information as a kind of information, the Gellish way (MDR-002 43): `info > 1726 > kind` per kind through `qualificationFact` (definition split), `subject > R > info` with R under 1273 read with `forwardPhrase`, `carrier > 4996 "is presenter of" > info`; routed by its tag (`ModelType.PIECE_OF_INFORMATION` in both detectors' `simpleTypes`). Its check (`checkPieceOfInformation`) takes kinds by ancestors as Qualify Information does, refuses a name a picked kind already has, takes any individual as subject and individual physical objects as carriers, and refuses "is depicted in" (found by name) until file management exists; no text is only a warning. The legacy `InformationWriter` and `ModelType.INFORMATION` are gone (#1121)
 
 #### Temporal Entity Domain
+
 - **Purpose**: the Create Temporal Entity form (#1126): one point in time or one standalone period in time.
 - **Writer**: `TemporalEntityWriter` (`domains/temporal-entity/`) writes the `temporal-entity` payload through `domains/temporal.ts`, as Individual Occurrence's new period and the methods do: a point (`point > 1225 > 550023`, its value's 1726, `point > 5025 > value`) or a period (`period > 1225 > 2064`, 1384 "begins at", 1281 "terminates at"), named from their times, with points and values reused when visible. Routed by its tag (`ModelType.TEMPORAL_ENTITY` in both detectors' `simpleTypes`, and in `MODEL_TYPES_NAMED_BY_ROWS`, since it has no name). Its check needs a point's time and refuses a point the caller can already see, naming it; a period's times are checked with `newPeriodErrors`. The old `PointInTimeWriter`, `PeriodInTimeWriter` and `TemporalCompatibilityService` are gone; the point and period readers stay, for aspect views. Both read a time from the NAME of the point's 5025 value (`msOfTimeValueName`, `foundation/primitives/instancing/time-value.ts`: integer ms, the seed sheets' scientific notation, or an ISO date), never the value's UID (#1226)
 
 #### Date (an instancing primitive)
+
 - **Purpose**: the Create Date form (#1125): one calendar date, a period of one day whose UID is the date itself (`YYYYMMDD`, years 1500–2999).
 - **Writer**: `DateWriter` (`foundation/primitives/instancing/date/`) writes the `date` payload as one fact, `YYYYMMDD > 1225 > 550571 date`, named `MM/DD/YYYY`, both definition columns empty. Routed by its tag (`ModelType.DATE` in both detectors' `simpleTypes`, and in `MODEL_TYPES_NAMED_BY_ROWS`, since it has no name). Its check refuses no date, a date that doesn't exist, a year outside 1500–2999, and a date whose UID the caller can already see classified (any kind, through `getDefinitiveFacts`; Archivist errors are reported, not taken for "not there"), naming it as stored. Nothing links a date to the millisecond points (docs/dev/modelling-expressions.md, "Date")
 
 #### Binary Fact (a relational primitive)
+
 - **Purpose**: the Create Binary Fact form (#1124): one fact relating two things, kinds or individuals, with a relation the author picks and the expression they read it with.
 - **Writer**: `BinaryFactWriter` (`foundation/primitives/relational/binary-fact/`) writes the `binary-fact` payload as one fact, stored oriented (role 1 on the left): a forward expression (the relation's name or a 1981 phrase) as written, an inverse expression (1986) with the sides swapped and the relation's first forward phrase (`orient`, `relationReadings`). The 13 relations whose library tags are swapped (`SWAPPED_TAGS`) are written the library's way, occurrence first with the inverse-tagged phrase. Both definition columns empty. Routed by its tag (`ModelType.BINARY_FACT` in both detectors' `simpleTypes`, and in `MODEL_TYPES_NAMED_BY_ROWS`, since it makes nothing new). Its check (`binaryFactErrors`) refuses missing picks, the same thing twice, a pick that isn't a relation, the 1146, 1225, 1726 and 1980 families with all their subtypes (`REFUSED_RELATIONS`, saying where each is made; the names point to Add Name), an expression that isn't the relation's, and a fact with the same relation between the same two things in either position, whatever its phrase; Archivist errors are reported, not taken for "not there" (docs/dev/modelling-expressions.md, "Binary facts")
 
 #### Name (a relational primitive)
+
 - **Purpose**: the Add Name form (#1194): one more name for a kind or individual that already exists.
 - **Writer**: `NameWriter` (`foundation/primitives/relational/name/`) writes the `name` payload as one fact on the thing itself, `thing > R > thing`, the name (trimmed) in `lh_object_name`, R one of the 7 naming relations in `NAME_RELATIONS` (synonym 1981, abbreviation 1982, code 1983, noun form 1984, active form 1985, inverse 1986, symbol 5523), each with the library's phrase (1985 its swapped "is an active form of"; 5523 "is a symbol for", the typed name being the symbol). Both definition columns empty, approval `proposed`, and a picked language on the fact (`language_uid`, `language`), else Archivist's English. Routed by its tag (`ModelType.NAME` in both detectors' `simpleTypes`, and in `MODEL_TYPES_NAMED_BY_ROWS`: its `name` is the new name, not the model's). Its check (`nameErrors`) refuses a missing pick or name, a relation other than the 7, the thing's own name, a name the thing already has with that relation (ignoring case), an inverse on anything but a kind of relation, a noun or active form on anything but a kind of occurrence (by `getEntitiesMetadata`), and a language that is neither a value of 910035 natural language nor 589211 international; Archivist errors are reported. Viewfinder's `payloads/name.ts` lists the same 7 for the form, so change both together. Archivist's validation accepts the fact although its lh name is new (docs/dev/modelling-expressions.md, "Alternative names")
 
@@ -257,18 +274,18 @@ Temporal entities are **instancing primitives**, not business domains:
 class OccurrenceWriterService {
   constructor(
     private pointInTime: PointInTimePrimitive,
-    private periodInTime: PeriodInTimePrimitive
+    private periodInTime: PeriodInTimePrimitive,
   ) {}
 
   async create(occurrence: OccurrenceModel) {
     // Create occurrence facts
     const occurrenceFacts = this.generateOccurrenceFacts(occurrence);
-    
+
     // Create temporal primitive if needed
     if (occurrence.temporal_data?.start && occurrence.temporal_data?.end) {
       const period = this.periodInTime.create(
         occurrence.temporal_data.start,
-        occurrence.temporal_data.end
+        occurrence.temporal_data.end,
       );
       const temporalFact = this.periodInTime.toFact(period);
       // Link occurrence to temporal primitive
@@ -278,6 +295,7 @@ class OccurrenceWriterService {
 ```
 
 ### Benefits of Primitive Approach
+
 - **Simplicity**: No cross-domain coordination for temporal
 - **Reusability**: Any domain can use temporal primitives
 - **Clear boundaries**: Temporal logic isolated in primitives
@@ -319,7 +337,7 @@ A Modelling form's model travels from Viewfinder's mapper to the Clarity2 writer
   - A writer whose checks need Archivist (a pick's category, say) implements `checkModel(model, { visibleCollections })`, which the preview calls instead of `validateModel`.
   - Keep the rules a pure function in the domain validator (`PhysicalObjectValidator.checkKindOfPhysicalObject`, `AspectValidator.checkKindOfAspect`, `RoleValidator.checkKindOfRole`, `RelationValidator.checkKindOfRelation`, `OccurrenceValidator.checkKindOfOccurrence`, `StateValidator.checkKindOfState`, `InformationValidator.checkKindOfInformation`, `AspectValidator.checkQualifyAspect`, `InformationValidator.checkQualifyInformation`, `AspectValidator.checkIndividualAspect`, `InformationValidator.checkPieceOfInformation`), fed by one scoped `ArchivistService.getEntitiesMetadata` call and the names from `NameReader.resolveNames`. Kind of Relation's also gets the roles each supertype passes down (`getRequiredRoleKinds`) and each picked role's ancestors (`getAncestors`); Qualify Information's gets the pick's ancestors.
   - `warnings` are shown on the form but never hold Submit back; only `errors` do (#1113).
-  - Never let the old quintessential validator answer for a payload: it rejects every payload, because `meta.collection` is an object. Adopting a payload means giving the writer `checkModel` for it (Kind of Aspect's since #1111, Kind of Role's since #1112, Kind of Relation's since #1113, Kind of Occurrence's since #1114, Kind of State's since #1115, Kind of Information's since #1116, Qualify Aspect's since #1122, Qualify Information's since #1123, Individual Aspect's since #1118, Individual Physical Object's since #1117, Information's since #1121, Create Temporal Entity's since #1126, Individual State's since #1120, Create Date's since #1125, Create Binary Fact's since #1124, Add Name's since #1194).
+  - A model with no payload tag is refused: each writer's `validateModel` names the payload to send, and its `generateFacts` throws (#1247; `domains/__tests__/untagged-models.spec.ts`). Nothing checks write input against the quintessential read schemas any more. Adopting a payload means giving the writer `checkModel` for it (Kind of Aspect's since #1111, Kind of Role's since #1112, Kind of Relation's since #1113, Kind of Occurrence's since #1114, Kind of State's since #1115, Kind of Information's since #1116, Qualify Aspect's since #1122, Qualify Information's since #1123, Individual Aspect's since #1118, Individual Physical Object's since #1117, Information's since #1121, Create Temporal Entity's since #1126, Individual State's since #1120, Create Date's since #1125, Create Binary Fact's since #1124, Add Name's since #1194).
 - **Writers read adopted payloads as typed** (`AspectWriter.kindOfAspectFacts`); the tag alone routes them there, since the handler has already checked the shape.
 - **The kind writers share `domains/kind-definition.ts`**: the library's definition split (`definitionOf`: partial = the "that …" clause, full = "is a/an <supertype> " + it), `article`, and the temp-UID budget (`MAX_TEMP_UID`).
 - **A new value of a kind is written and checked in `domains/qualification.ts`** (#1122): `qualificationFact` (`value > 1726 > kind`, definition split) and `newValueErrors` (empty, repeated, the kind's own name, a name the kind has). Kind of Aspect's values, the defining aspects' new values, Qualify Aspect, Qualify Information (#1123) and Information (#1121, a piece of information is a value of its kinds) use it. The two Qualify writers also share `newValueFacts` (a payload's rows as facts) and `lookUpQualifiedKind`, whose rule says which picks a form takes: a category (Qualify Aspect: `aspect`) or everything under a root kind (Qualify Information: 970002), and `takesPick` applies it.
@@ -342,19 +360,20 @@ Client → Portal → Clarity2 Gateway → Orchestration → Domain → Foundati
 
 A person defines one new concept step by step; child procedures define what it needs along the way. Code: `src/workflow/`; lifecycle: `src/workflow/WRITE_PATH_SEMANTICS.md`.
 
-| Piece | File | What it does |
-|---|---|---|
-| Procedures | `workflow/session/procedures/*.steps.ts` | DNKPO, DNKA, DNKR, DNKRel, DNKO: steps whose fields fill a #1106 payload (`payloadPath`) |
-| Statechart | `session-machine.ts` | SCION: running → pending_commit → committed / aborted; frame logic in the transitions |
-| Runtime | `modelling-runtime.ts` | init / apply / get / list / commit / abort, owner-only, one request per session at a time |
-| Store | `session-store.ts` | Sessions as plain data, 24 h idle expiry: `FileSessionStore` (one JSON file each in `RELICA_CLARITY2_SESSION_DIR`, default `<tmpdir>/relica-clarity2-sessions`; survives restarts, one process only) in the service, `InMemorySessionStore` in tests; Aperture store is #1178 |
-| Drafts | `draft-model-session.ts` | A child's new kind; pruned when nothing refers to it |
-| Payloads | `payload-builder.ts` | A frame's fields as its payload |
-| Commit boundary | `materialize.ts` | Draft UIDs → temps, children first, one batch, through the forms' writers |
-| Draft scope | `foundation/core/drafts/draft-scope.ts` | Names and categories of drafts for the writers' lookups |
-| Suggestions | `semantic-query.service.ts` | Named queries (discriminating aspects, roles of the supertypes), scoped |
+| Piece           | File                                     | What it does                                                                                                                                                                                                                                                                  |
+| --------------- | ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Procedures      | `workflow/session/procedures/*.steps.ts` | DNKPO, DNKA, DNKR, DNKRel, DNKO: steps whose fields fill a #1106 payload (`payloadPath`)                                                                                                                                                                                      |
+| Statechart      | `session-machine.ts`                     | SCION: running → pending_commit → committed / aborted; frame logic in the transitions                                                                                                                                                                                         |
+| Runtime         | `modelling-runtime.ts`                   | init / apply / get / list / commit / abort, owner-only, one request per session at a time                                                                                                                                                                                     |
+| Store           | `session-store.ts`                       | Sessions as plain data, 24 h idle expiry: `FileSessionStore` (one JSON file each in `RELICA_CLARITY2_SESSION_DIR`, default `<tmpdir>/relica-clarity2-sessions`; survives restarts, one process only) in the service, `InMemorySessionStore` in tests; Aperture store is #1178 |
+| Drafts          | `draft-model-session.ts`                 | A child's new kind; pruned when nothing refers to it                                                                                                                                                                                                                          |
+| Payloads        | `payload-builder.ts`                     | A frame's fields as its payload                                                                                                                                                                                                                                               |
+| Commit boundary | `materialize.ts`                         | Draft UIDs → temps, children first, one batch, through the forms' writers                                                                                                                                                                                                     |
+| Draft scope     | `foundation/core/drafts/draft-scope.ts`  | Names and categories of drafts for the writers' lookups                                                                                                                                                                                                                       |
+| Suggestions     | `semantic-query.service.ts`              | Named queries (discriminating aspects, roles of the supertypes), scoped                                                                                                                                                                                                       |
 
 **Rules**
+
 - A session writes only through the forms' writers (`FactOrchestrationService.writeModel`); never add fact patterns to a procedure. `procedure-specs.spec.ts` builds every procedure's payload with every field filled and parses it with the strict payload schema.
 - Every read takes the caller's read context from Portal; `ArchivistKGDelegate` queries nothing with an empty scope (#990).
 - A new lookup a writer makes on an entity must consult the draft scope (`draftAt`, `withoutDrafts`), or a session's draft reads as unknown.
@@ -365,11 +384,13 @@ A person defines one new concept step by step; child procedures define what it n
 ### Adding New Domain
 
 1. Create domain directory structure:
+
 ```bash
 mkdir -p src/domains/new-domain/{shared,definition,knowledge,requirements}
 ```
 
 2. Implement readers and writers:
+
 ```typescript
 // definition/new-domain-reader.service.ts
 @Injectable()
@@ -404,15 +425,18 @@ Each Modelling form issue in #1100 moves its form onto a shared payload:
 
 ```typescript
 // Any domain can use temporal primitives
-import { PointInTimePrimitive, PeriodInTimePrimitive } from '@foundation/primitives/instancing';
+import {
+  PointInTimePrimitive,
+  PeriodInTimePrimitive,
+} from "@foundation/primitives/instancing";
 
 // Create instant
-const meeting = this.pointInTime.create('2025-01-14T10:00:00Z');
+const meeting = this.pointInTime.create("2025-01-14T10:00:00Z");
 
-// Create duration  
+// Create duration
 const sprint = this.periodInTime.create(
-  '2025-01-14T00:00:00Z',
-  '2025-01-28T00:00:00Z'
+  "2025-01-14T00:00:00Z",
+  "2025-01-28T00:00:00Z",
 );
 
 // Convert to facts
@@ -432,11 +456,13 @@ test/
 ```
 
 ### Coverage Requirements
+
 - Unit tests: >90% coverage per domain
 - Integration: All orchestration paths
 - E2E: Critical user workflows
 
 ### Temporal Testing Focus
+
 - Primitive operations (create, validate, toFact)
 - Domain integration (occurrence + temporal)
 - No cross-temporal domain complexity (simplified)
@@ -444,6 +470,7 @@ test/
 ## Configuration
 
 ### Environment Variables
+
 ```bash
 CLARITY2_PORT=3007
 ARCHIVIST_HOST=localhost
@@ -453,6 +480,7 @@ LOG_LEVEL=debug
 ```
 
 ### Service Dependencies
+
 - **Runtime**: Archivist service must be running
 - **Development**: Docker containers for databases
 - **Testing**: Mock Archivist for unit tests
@@ -461,12 +489,12 @@ LOG_LEVEL=debug
 
 ### Common Issues
 
-| Issue | Solution |
-|-------|----------|
-| WebSocket connection failed | Check Archivist is running on port 3000 |
-| Temporal validation errors | Verify timestamp formats (ISO 8601) |
-| Domain not found | Check domain registration in domains.module.ts |
-| Contract validation failed | Update @relica/websocket-contracts version |
+| Issue                       | Solution                                       |
+| --------------------------- | ---------------------------------------------- |
+| WebSocket connection failed | Check Archivist is running on port 3000        |
+| Temporal validation errors  | Verify timestamp formats (ISO 8601)            |
+| Domain not found            | Check domain registration in domains.module.ts |
+| Contract validation failed  | Update @relica/websocket-contracts version     |
 
 ### Debug Patterns
 
@@ -475,11 +503,11 @@ LOG_LEVEL=debug
 @Injectable()
 export class DomainService {
   private readonly logger = new Logger(DomainService.name);
-  
+
   async operation() {
-    this.logger.debug('Input', { data });
+    this.logger.debug("Input", { data });
     // ... operation
-    this.logger.debug('Output', { result });
+    this.logger.debug("Output", { result });
   }
 }
 ```
@@ -487,14 +515,16 @@ export class DomainService {
 ## Performance Considerations
 
 ### Optimization Points
+
 - **Primitive caching**: Reuse temporal primitive instances
 - **Batch operations**: Use fact batching for multiple entities
 - **Lazy loading**: Load domain services on demand
 - **Connection pooling**: Reuse WebSocket connections
 
 ### Benchmarks
+
 - Point-in-time creation: <10ms
-- Period-in-time creation: <10ms  
+- Period-in-time creation: <10ms
 - Occurrence with temporal: <50ms
 - Model retrieval: <30ms
 - Batch operations: Linear scaling
@@ -502,12 +532,14 @@ export class DomainService {
 ## Migration Notes
 
 ### From Old Clarity Structure
+
 1. Temporal services → Temporal primitives
 2. Service modules → Domain modules
 3. Direct routing → Orchestration pattern
 4. Mixed concerns → Clear domain boundaries
 
 ### Backward Compatibility
+
 - Legacy endpoints maintained in gateway
 - Model retrieval service for compatibility
 - Validation service wraps domain validators
@@ -515,6 +547,7 @@ export class DomainService {
 ## Future Enhancements
 
 ### Planned Features
+
 - Knowledge order implementation per domain
 - Requirements order for each domain
 - Advanced temporal reasoning
@@ -522,6 +555,7 @@ export class DomainService {
 - Caching layer for frequent queries
 
 ### Architecture Evolution
+
 - Event sourcing for model changes
 - CQRS for read/write separation
 - GraphQL gateway option
@@ -529,6 +563,6 @@ export class DomainService {
 
 ---
 
-*Last Updated: 2025-01-14*  
-*Architecture: Domains-First with Primitive-Based Temporals*  
-*Version: 2.0.0*
+_Last Updated: 2025-01-14_  
+_Architecture: Domains-First with Primitive-Based Temporals_  
+_Version: 2.0.0_

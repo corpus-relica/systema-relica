@@ -12,6 +12,7 @@ import {
 import { EntityBaseService } from "../../../foundation/core/entity/entity-base.service";
 import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
 import { PeriodInTimeReader } from "../../../foundation/primitives/instancing/period-in-time/period-in-time.reader";
+import { expectReadModel } from "../../../types/__tests__/expect-read-model";
 
 const fact = (
   factUid: number,
@@ -253,7 +254,7 @@ describe("StateIndividualReader (#1155)", () => {
               name: "San Francisco - state",
               nature: "individual",
               category: "anything",
-              classifiers: [1000004334],
+              classifiers: [{ uid: 1000004334, name: "kind 1000004334" }],
             }),
           },
         },
@@ -267,13 +268,14 @@ describe("StateIndividualReader (#1155)", () => {
 
   it("gives the whole state model, neighbours with their periods", async () => {
     const model = await reader.retrieveIndividualStateModel(SF, [1]);
+    expectReadModel(model);
 
     expect(model).toEqual({
       uid: SF,
       name: "San Francisco - state",
       nature: "individual",
       category: "state",
-      classifiers: [1000004334],
+      classifiers: [{ uid: 1000004334, name: "kind 1000004334" }],
       state_of: [{ uid: 1000003765, name: "San Francisco" }],
       period: {
         uid: 1000006388,
@@ -352,6 +354,7 @@ describe("StateIndividualReader (#1155)", () => {
     ]);
 
     const model = await reader.retrieveIndividualStateModel(SF, [1]);
+    expectReadModel(model);
 
     expect(model).toMatchObject({
       state_of: [],
