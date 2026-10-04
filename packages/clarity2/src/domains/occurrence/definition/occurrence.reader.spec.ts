@@ -134,4 +134,59 @@ describe("OccurrenceReader.retrieveKindOfOccurrenceModel (#1230)", () => {
     expect(archivist.getConeUids).toHaveBeenCalledWith(4648, [1]);
     expect(model.other_relations).toEqual([]);
   });
+
+  it("shows a defining aspect stored aspect first, not under Other relations (#1251)", async () => {
+    // decommissioning date > "is by definition an intrinsic aspect of a" >
+    // decommissioning (fact 1850424): the core sample now finds it.
+    const DECOMMISSIONING = 194302;
+    const fact = row(
+      1850424,
+      [850052, "decommissioning date"],
+      [5738, "is by definition an intrinsic aspect of a"],
+      [DECOMMISSIONING, "decommissioning"],
+    );
+    const archivist = {
+      ...devReadings(),
+      getAncestors: jest.fn().mockResolvedValue([193437, 193671, 730000]),
+      getCoreSample: jest.fn(async (_uid: number, rel: number) =>
+        rel === 5738 ? [fact] : [],
+      ),
+      getConeUids: jest.fn(async (uid: number) =>
+        uid === 4648 ? new Set(CONE_4648) : new Set([uid]),
+      ),
+      getAllRelatedFacts: jest.fn(async (uid: number) =>
+        uid === DECOMMISSIONING ? [fact] : [],
+      ),
+    };
+    const reader = new OccurrenceReader(
+      {
+        retrieveKindOfEntityModel: jest.fn().mockResolvedValue({
+          uid: DECOMMISSIONING,
+          name: "decommissioning",
+          nature: "kind",
+          category: "anything",
+          definitions: [],
+          supertypes: [{ uid: 193437, name: "activity" }],
+        }),
+      } as unknown as EntityBaseService,
+      archivist as unknown as ArchivistService,
+    );
+
+    const model = await reader.retrieveKindOfOccurrenceModel(DECOMMISSIONING, [
+      1,
+    ]);
+    expectReadModel(model);
+
+    expect(model.definitive_kinds_of_aspects).toEqual([
+      {
+        uid: 850052,
+        name: "decommissioning date",
+        grantedBy: { uid: DECOMMISSIONING, name: "decommissioning" },
+        own: true,
+        factUid: 1850424,
+        value: null,
+      },
+    ]);
+    expect(model.other_relations).toEqual([]);
+  });
 });

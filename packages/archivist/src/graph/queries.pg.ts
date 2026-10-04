@@ -803,6 +803,22 @@ export const allRelatedFactsQueryc = `
     AND ($3::bigint[] IS NULL OR collection_uid = ANY($3::bigint[]) OR collection_uid IS NULL)
 `;
 
+// The facts of exactly these relation types with $1 on EITHER end (#1251),
+// in the caller's collections: Archivist's core sample. Which end plays which
+// role is the caller's to read (Clarity2's readings, #1248). Two arms so each
+// uses its uid index; the second leaves out the facts the first returns.
+// $3: visibleCollections (bigint[])
+export const factsOnEitherEndQuery = `
+  SELECT * FROM facts
+  WHERE lh_object_uid = $1 AND rel_type_uid = ANY($2::bigint[])
+    AND (collection_uid = ANY($3::bigint[]) OR collection_uid IS NULL)
+  UNION ALL
+  SELECT * FROM facts
+  WHERE rh_object_uid = $1 AND lh_object_uid <> $1
+    AND rel_type_uid = ANY($2::bigint[])
+    AND (collection_uid = ANY($3::bigint[]) OR collection_uid IS NULL)
+`;
+
 // All related facts with specific relation types (reverse)
 // $3: visibleCollections (bigint[] | null)
 export const allRelatedFactsQueryd = `

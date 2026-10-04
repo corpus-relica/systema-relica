@@ -2,8 +2,11 @@ import { Injectable, Logger } from "@nestjs/common";
 import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
 import { EntityBaseService } from "../../../foundation/core/entity/entity-base.service";
 import { KindOfPhysicalObject } from "../shared/physical-object.types";
-import { PHYSICAL_OBJECT_RELATION_UIDS } from "../shared/physical-object.constants";
-import { definingAspectsOf, grantsOf, nearestFirstOf } from "../../kind-grants";
+import {
+  definingAspectsOf,
+  nearestFirstOf,
+  possibleRolesOf,
+} from "../../kind-grants";
 import { otherRelations } from "../../one-step";
 
 /**
@@ -39,25 +42,26 @@ export class PhysicalObjectReader {
         visibleCollections,
       );
 
-      // Get possible roles
-      const possibleRolesResult = await this.archivistService.getCoreSample(
-        uid,
-        PHYSICAL_OBJECT_RELATION_UIDS.CAN_HAVE_ROLE_REL_TYPE_UID,
-        visibleCollections,
-      );
-
       const [nearestFirst, facts] = await Promise.all([
         nearestFirstOf(this.archivistService, uid, visibleCollections),
         this.archivistService.getAllRelatedFacts(uid, visibleCollections),
       ]);
 
-      const definingAspects = await definingAspectsOf(
-        this.archivistService,
-        uid,
-        nearestFirst,
-        visibleCollections,
-      );
-      const possibleRoles = grantsOf(possibleRolesResult, uid, nearestFirst);
+      // Its possible roles and defining aspects, read by role (#1251).
+      const [possibleRoles, definingAspects] = await Promise.all([
+        possibleRolesOf(
+          this.archivistService,
+          uid,
+          nearestFirst,
+          visibleCollections,
+        ),
+        definingAspectsOf(
+          this.archivistService,
+          uid,
+          nearestFirst,
+          visibleCollections,
+        ),
+      ]);
 
       return {
         ...baseModel,
@@ -65,7 +69,7 @@ export class PhysicalObjectReader {
         definitive_kinds_of_aspects: definingAspects,
         possible_kinds_of_roles: possibleRoles,
         // The rest (#1228): the grants its sections show are covered by
-        // fact (Archivist's core sample decides which it finds, #1251).
+        // fact, its own and inherited ones alike.
         other_relations: otherRelations(
           uid,
           facts,

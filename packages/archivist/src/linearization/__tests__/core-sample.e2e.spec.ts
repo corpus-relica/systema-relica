@@ -23,12 +23,17 @@ import { buildMethodServices } from "../../../test/e2e/method-services";
  *   B > 4714 > R2                                  (hidden collection)
  *   Q ⊂ physical object, C ⊂ A and C ⊂ Q, D ⊂ C, R3 ⊂ role (#1201)
  *   C > 4714 > R3                                  (visible collection)
+ *   S ⊂ aspect                                       (#1251)
+ *   S > 5738 "is by definition an intrinsic aspect of a" > A  (visible)
+ *   D > 4714 > C: both ends in D's hierarchy         (visible)
  */
 describe("core sample, in the caller collections — E2E (#1173)", () => {
   const PHYSICAL_OBJECT_UID = 730044;
   const ROLE_UID = 160170;
   const ANYTHING_UID = 730000;
   const CAN_PLAY_ROLE = 4714;
+  const ASPECT_UID = 790229;
+  const INTRINSIC_ASPECT = 5738;
   const token = `core${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
 
   let pgPool: Pool;
@@ -41,6 +46,8 @@ describe("core sample, in the caller collections — E2E (#1173)", () => {
   let grantOnA: number;
   let grantOnB: number;
   let grantOnC: number;
+  let aspectFirst: number;
+  let betweenDAndC: number;
 
   /** The fixture grants in a core sample, by fact UID, in its order. */
   const grants = (facts: any[]) =>
@@ -121,6 +128,23 @@ describe("core sample, in the caller collections — E2E (#1173)", () => {
     grantOnA = Number(onA.fact_uid);
     grantOnB = Number(onB.fact_uid);
     grantOnC = Number(onC.fact_uid);
+
+    await kind("S", ASPECT_UID);
+    const [backward, between] = await insertFacts(factService, [
+      // stored the library's way: the aspect first, the 1986 phrase
+      {
+        lh_object_uid: uid.S,
+        lh_object_name: `${token} S`,
+        rel_type_uid: INTRINSIC_ASPECT,
+        rel_type_name: "is by definition an intrinsic aspect of a",
+        rh_object_uid: uid.A,
+        rh_object_name: `${token} A`,
+        collection_uid: visible,
+      },
+      grant("D", "C", visible),
+    ]);
+    aspectFirst = Number(backward.fact_uid);
+    betweenDAndC = Number(between.fact_uid);
   }, 60000);
 
   afterAll(async () => {
@@ -208,6 +232,30 @@ describe("core sample, in the caller collections — E2E (#1173)", () => {
 
     expect(Number(facts[0].lh_object_uid)).toBe(ANYTHING_UID);
     expect(grants(facts)).toEqual([grantOnA, grantOnB]);
+  });
+
+  it("returns a fact with the kind on the right; reading its roles is the caller's (#1251)", async () => {
+    const facts = await linearization.getCoreSample(uid.B, INTRINSIC_ASPECT, [
+      visible,
+    ]);
+
+    const fact = facts.find((f) => Number(f.fact_uid) === aspectFirst);
+    expect(fact).toBeDefined();
+    expect([Number(fact.lh_object_uid), Number(fact.rh_object_uid)]).toEqual([
+      uid.S,
+      uid.A,
+    ]);
+  });
+
+  it("returns a fact between two kinds of the hierarchy once (#1251)", async () => {
+    const facts = await linearization.getCoreSample(uid.D, CAN_PLAY_ROLE, [
+      visible,
+    ]);
+
+    expect(
+      facts.filter((f) => Number(f.fact_uid) === betweenDAndC),
+    ).toHaveLength(1);
+    expect(grants(facts)).toEqual([grantOnA, grantOnC]);
   });
 
   it("reports a query error instead of answering []", async () => {

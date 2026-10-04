@@ -52,7 +52,7 @@ The full expression table is `docs/dev/modelling-expressions.md`; the decisions 
 
 Both models read one-step facts on exact relation UIDs, as named refs, with the shared helpers in `domains/one-step.ts` (also the state reader's).
 
-- **A kind of occurrence** (`OccurrenceReader`): the common kind model (#1226, #1227), `definitive_kinds_of_aspects` (`domains/kind-grants.ts`, as a kind of state's), `involvements_by_definition` (the 4648 cone with the kind on the left, `getRelatedFacts(uid, 4648)`, each with its stored phrase: 5530 and 5795 are stored occurrence first by the library on purpose) and `information_about` (`information > 5620 > kind`, information first).
+- **A kind of occurrence** (`OccurrenceReader`): the common kind model (#1226, #1227), `definitive_kinds_of_aspects` (`domains/kind-grants.ts`, as a kind of state's, read by role, #1251), `involvements_by_definition` (the 4648 cone's facts with the kind as role 1, from its facts on both sides, named from the kind's end; the swapped-tag relations 5530 and 5795 read by the one exception list, #1248) and `information_about` (5620 with the kind as role 1, whichever side the information is stored on).
 - **An individual occurrence** (`OccurrenceIndividualReader`):
 
 | Field                           | Facts                                                                                                                                                                                |

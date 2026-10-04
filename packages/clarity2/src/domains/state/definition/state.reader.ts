@@ -47,7 +47,7 @@ export class StateReader {
         category: "state",
         definitive_kinds_of_aspects: definingAspects,
         // The rest (#1228): the grants the section shows are covered by
-        // fact (Archivist's core sample decides which it finds, #1251).
+        // fact.
         other_relations: otherRelations(
           uid,
           facts,

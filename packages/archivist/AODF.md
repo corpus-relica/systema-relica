@@ -18,6 +18,7 @@
   - QueryActions.EXECUTE_QUERY -> src/websocket/handlers/query.handlers.ts:handleExecuteQuery
   - EntityActions.LOAD_ENTITY -> src/websocket/handlers/entity.handlers.ts:handleLoadEntity
   - KindActions.LOAD_KIND -> src/websocket/handlers/kind.handlers.ts:handleLoadKind
+  - LineageActions.GET_CORE_SAMPLE (`lineage:get-core-sample`) -> src/websocket/handlers/lineage.handlers.ts:handleLineageGetCoreSample — the core sample (`LinearizationService.getCoreSample`): the facts of ONE relation (exact UID, no cone) with the kind or one of its supertypes on EITHER end (#1251, `factsOnEitherEndQuery`), each kind read once, top of the hierarchy first, the kind's own last (#1201), each fact once, in the caller's collections (an empty list sees nothing, #1173). It decides no roles: the caller reads which end plays which role from the fact's phrase (Clarity2 `domains/kind-grants.ts`, #1248), so it gets the library's backward-stored grants (system architecture > 5738 > system) and facts in which the kind plays role 2 (coal > 4714 > fuel, sampled for fuel)
 - **REST Endpoints**: Full REST API with Swagger docs at /api
 - **Dependencies**: PostgreSQL (knowledge graph, user data), Redis (caching)
 - **Dependents**: Portal (API gateway), Clarity (semantic mapping), Aperture (media processing)

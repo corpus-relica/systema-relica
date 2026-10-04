@@ -3,6 +3,7 @@ import { StateReader } from "./state.reader";
 import { EntityBaseService } from "../../../foundation/core/entity/entity-base.service";
 import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
 import { expectReadModel } from "../../../types/__tests__/expect-read-model";
+import { devReadings } from "../../../foundation/core/entity/__tests__/dev-readings";
 
 const INTRINSIC_ASPECT = 5738;
 const QUALIFIED_BY_DEFINITION = 5283;
@@ -15,7 +16,7 @@ describe("StateReader (#1155)", () => {
     getAncestors: jest.Mock;
     getRelatedFacts: jest.Mock;
     getAllRelatedFacts: jest.Mock;
-  };
+  } & ReturnType<typeof devReadings>;
 
   beforeEach(async () => {
     entityModelService = {
@@ -33,6 +34,7 @@ describe("StateReader (#1155)", () => {
       getAncestors: jest.fn().mockResolvedValue([790123, 730000]),
       getRelatedFacts: jest.fn().mockResolvedValue([]),
       getAllRelatedFacts: jest.fn().mockResolvedValue([]),
+      ...devReadings(),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -89,9 +91,21 @@ describe("StateReader (#1155)", () => {
           ]
         : [],
     );
-    archivistService.getRelatedFacts.mockImplementation(async (uid, rel) =>
-      uid === 502 && rel === QUALIFIED_BY_DEFINITION
-        ? [{ lh_object_uid: 502, rh_object_uid: 910, rh_object_name: "clear" }]
+    // The value, stored the library's way round (#1251): "clear is by
+    // definition a qualification of a sky of a weather state".
+    archivistService.getAllRelatedFacts.mockImplementation(async (uid) =>
+      uid === 502
+        ? [
+            {
+              fact_uid: 40,
+              lh_object_uid: 910,
+              lh_object_name: "clear",
+              rel_type_uid: QUALIFIED_BY_DEFINITION,
+              rel_type_name: "is by definition a qualification of a",
+              rh_object_uid: 502,
+              rh_object_name: "sky of a weather state",
+            },
+          ]
         : [],
     );
 

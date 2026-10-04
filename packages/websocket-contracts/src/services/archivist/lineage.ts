@@ -39,8 +39,10 @@ export type LineageGetResponse = z.infer<typeof LineageGetResponseSchema>;
 // =====================================================
 
 /**
- * The facts of one relation type on a kind and its supertypes, read in the
- * caller's collections (#1173): an empty list sees nothing.
+ * The facts of one relation type with a kind or one of its supertypes on
+ * either end (#1251), each once, read in the caller's collections (#1173):
+ * an empty list sees nothing. Which end plays which role is the caller's to
+ * read from the fact's phrase (#1248).
  */
 export const CoreSampleQueryMessageSchema = z.object({
   uid: z.number(),

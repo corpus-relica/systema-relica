@@ -4,7 +4,7 @@ import { GellishBaseService } from "../gellish-base/gellish-base.service";
 
 import {
   specializationHierarchyInline,
-  allRelatedFactsQueryc,
+  factsOnEitherEndQuery,
 } from "../graph/queries.pg";
 
 import { linearize } from "c3-linearization";
@@ -112,10 +112,14 @@ export class LinearizationService {
   }
 
   /**
-   * Core sample: the facts of one relation type whose left-hand side is the
-   * kind (or an individual's kind) or one of its supertypes, the highest
-   * supertype's first and the kind's own last, read in the caller's
-   * collections (#1173). The supertypes come from
+   * Core sample: the facts of one relation type with the kind (or an
+   * individual's kind) or one of its supertypes on either end (#1251), the
+   * highest supertype's first and the kind's own last, each fact once, read
+   * in the caller's collections (#1173). Which end of a fact plays which role
+   * is the caller's to read from its phrase (#1248): the library stores some
+   * grants backwards ("system architecture is by definition an intrinsic
+   * aspect of a system"), and a fact can touch the kind in the other role
+   * ("coal can have a role as a fuel", sampled for fuel). The supertypes come from
    * the specialization facts the caller can see; no collections sees nothing.
    * Each kind is read once, even one with two parents, and the top of the
    * hierarchy is read too: "anything" (730000) is never on the left of a
@@ -135,14 +139,19 @@ export class LinearizationService {
     );
 
     const results: any[] = [];
+    const seen = new Set<number>();
     for (const kindUid of kindsTopFirst(specH.facts)) {
-      results.push(
-        ...(await this.getRelatedFactsByRelationType(
-          kindUid,
-          relTypeUid,
-          visibleCollections,
-        )),
-      );
+      for (const fact of await this.getFactsOnEitherEnd(
+        kindUid,
+        relTypeUid,
+        visibleCollections,
+      )) {
+        // A fact between two kinds of the hierarchy is sampled for both.
+        const factUid = Number(fact.fact_uid);
+        if (seen.has(factUid)) continue;
+        seen.add(factUid);
+        results.push(fact);
+      }
     }
 
     this.logger.debug(
@@ -151,13 +160,13 @@ export class LinearizationService {
     return results;
   }
 
-  /** The facts with `uid` on the left and relation `relTypeUid`, in the caller's collections. */
-  private async getRelatedFactsByRelationType(
+  /** The facts of relation `relTypeUid` with `uid` on either end, in the caller's collections. */
+  private async getFactsOnEitherEnd(
     uid: number,
     relTypeUid: number,
     visibleCollections: number[],
   ): Promise<any[]> {
-    return this.graphService.execQuery(allRelatedFactsQueryc, [
+    return this.graphService.execQuery(factsOnEitherEndQuery, [
       uid,
       [relTypeUid],
       visibleCollections,
