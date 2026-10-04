@@ -3,7 +3,7 @@ import { ArchivistService } from "../../../foundation/core/archivist/archivist.s
 import { EntityBaseService } from "../../../foundation/core/entity/entity-base.service";
 import { PeriodInTimeReader } from "../../../foundation/primitives/instancing/period-in-time/period-in-time.reader";
 import { IndividualState } from "../../../types/semantic-models";
-import { aspectValue } from "../../aspect/individual/aspect-individual.reader";
+import { aspectRefsOf, readAspects, readTimedPeriod } from "../../one-step";
 import type {
   NamedRef,
   StateAspect,
@@ -20,10 +20,6 @@ const CHANGE_OF_STATE = 1199;
 /** "cause of begin of state" / "cause of end of state": cause > 4671 / 4672 > state. */
 const CAUSE_OF_BEGIN = 4671;
 const CAUSE_OF_END = 4672;
-/** "has as aspect": state > 1727 > aspect (exact: its cone holds 4800/4872). */
-const HAS_ASPECT = 1727;
-/** "is classified as a": aspect > 1225 > kind. */
-const CLASSIFICATION = 1225;
 
 /** The rows of one relation, exactly, lowest fact UID first. */
 function rowsOf(facts: any[], rel: number): any[] {
@@ -87,38 +83,9 @@ export function causeOf(
   return fact ? lhRef(fact) : null;
 }
 
-/** The state's aspects (state > 1727 > aspect), each once, in fact order. */
-export function aspectRefsOf(uid: number, facts: any[]): NamedRef[] {
-  const aspects = new Map<number, NamedRef>();
-  for (const fact of rowsOf(facts, HAS_ASPECT)) {
-    if (Number(fact.lh_object_uid) !== uid) continue;
-    const aspect = rhRef(fact);
-    if (!aspects.has(aspect.uid)) aspects.set(aspect.uid, aspect);
-  }
-  return Array.from(aspects.values());
-}
+// The aspect reading is shared with occurrences and physical objects (#1230).
+export { aspectRefsOf, possessedAspect as stateAspect } from "../../one-step";
 
-/** An aspect with its kind (aspect > 1225 > kind) and value (5020 / 5025). */
-export function stateAspect(aspect: NamedRef, facts: any[]): StateAspect {
-  const classification = rowsOf(facts, CLASSIFICATION).find(
-    (f) => Number(f.lh_object_uid) === aspect.uid,
-  );
-  return {
-    ...aspect,
-    classifier: classification ? rhRef(classification) : null,
-    value: aspectValue(aspect.uid, facts),
-  };
-}
-
-/**
- * State Individual Reader (#1155)
- *
- * An individual state: the thing in it, its period, the states before and
- * after it (each with its period, as states of one thing often share a
- * name), what began and ended it, and its aspects with their values. One
- * read of the state's facts, both sides, with exact relation UIDs, and one
- * per aspect.
- */
 @Injectable()
 export class StateIndividualReader {
   private readonly logger = new Logger(StateIndividualReader.name);
@@ -174,39 +141,19 @@ export class StateIndividualReader {
   }
 
   /** The period's start and end, in ms; null while it has none. */
-  private async period(
+  private period(
     ref: NamedRef | null,
     visibleCollections: number[],
   ): Promise<StatePeriod | null> {
-    if (!ref) return null;
-    const period = await this.periodInTimeReader.enrichPeriodInTimeAspect(
-      { uid: ref.uid },
-      visibleCollections,
-    );
-    return {
-      ...ref,
-      start_ms: period.start_point?.unix_time_ms ?? null,
-      end_ms: period.end_point?.unix_time_ms ?? null,
-      duration_ms: period.duration_ms ?? null,
-    };
+    return readTimedPeriod(this.periodInTimeReader, ref, visibleCollections);
   }
 
   /** Each aspect's kind and value, from the aspect's own facts. */
-  private async aspects(
+  private aspects(
     refs: NamedRef[],
     visibleCollections: number[],
   ): Promise<StateAspect[]> {
-    return Promise.all(
-      refs.map(async (ref) =>
-        stateAspect(
-          ref,
-          await this.archivistService.getAllRelatedFacts(
-            ref.uid,
-            visibleCollections,
-          ),
-        ),
-      ),
-    );
+    return readAspects(this.archivistService, refs, visibleCollections);
   }
 
   /** Another state with its period (state > 4872 > period). */

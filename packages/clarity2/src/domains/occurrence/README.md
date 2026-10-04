@@ -47,3 +47,23 @@ The involvements' phrases are the ones the library labels as inverses (1986): fo
 `OccurrenceValidator.checkIndividualOccurrence` answers the preview's validation. An untagged individual is refused.
 
 The full expression table is `docs/dev/modelling-expressions.md`; the decisions are MDR-002's addendum 22–25 (kinds) and 41–42 (individuals).
+
+## Reading (#1226, #1230)
+
+Both models read one-step facts on exact relation UIDs, as named refs, with the shared helpers in `domains/one-step.ts` (also the state reader's).
+
+- **A kind of occurrence** (`OccurrenceReader`): the common kind model (#1226, #1227), `definitive_kinds_of_aspects` (`domains/kind-grants.ts`, as a kind of state's), `involvements_by_definition` (the 4648 cone with the kind on the left, `getRelatedFacts(uid, 4648)`, each with its stored phrase: 5530 and 5795 are stored occurrence first by the library on purpose) and `information_about` (`information > 5620 > kind`, information first).
+- **An individual occurrence** (`OccurrenceIndividualReader`):
+
+| Field | Facts |
+|---|---|
+| `involvements` | `occ > R > thing`, R in the 4767 cone (`getRelatedFacts(uid, 4767)`), place 5083 left out; R named by its first forward phrase (`domains/forward-phrase.ts`), else the stored phrase |
+| `period` / `deadline` | `occ > 4872 / 4871 > period`, exact, with start, end and duration (`PeriodInTimeReader`) |
+| `point_in_time` | `occ > 4800 > point`, exact, with its time in ms (`PointInTimeReader`) |
+| `place` | `occ > 5083 > place` |
+| `part_of` / `parts` | `part > 1254 > whole`, part first |
+| `previous` / `next` | `earlier > 1388 > later` |
+| `began_states` / `ended_states` | `occ > 4671 / 4672 > state` |
+| `described_in` | `occ > 1273 / 5046 / 5586 > information`, subject first |
+| `causes` / `caused_by` | `cause > 1922 > effect`, cause first |
+| `aspects` | `occ > 1727 > aspect`, exact, each with its kind and value |

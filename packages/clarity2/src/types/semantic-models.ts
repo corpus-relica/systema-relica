@@ -14,6 +14,7 @@ import type {
   EntityName,
   RelatedRef,
   CalendarDate,
+  TimedPoint,
 } from "@relica/types";
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -137,15 +138,34 @@ export interface IndividualRelation extends IndividualEntity {
 // Occurrence models
 export interface KindOfOccurrence extends KindOfEntity {
   category: "occurrence";
-  // Add occurrence-specific properties here
+  // Its defining aspects (#1155's read), its involvements by definition
+  // (kind > R > x, R in the 4648 cone) and the information about it by
+  // definition (information > 5620 > kind) (#1230).
+  definitive_kinds_of_aspects?: DefiningAspect[];
+  involvements_by_definition?: RelatedRef[];
+  information_about?: NamedRef[];
 }
 
+// Its one-step facts on exact relations, the occurrence first unless said
+// otherwise (#1226, #1230).
 export interface IndividualOccurrence extends IndividualEntity {
   category: "occurrence";
-  // Its exact 4872 period, else its exact 4800 point in time (#1226).
-  location_in_time?: NamedRef | null;
-  // occurrence > R > thing, R in the 4767 cone, place (5083) left out.
+  // > R > thing, R in the 4767 cone, place (5083) left out; R's phrase.
   involvements?: OccurrenceInvolvement[];
+  period?: StatePeriod | null; // > 4872 > period
+  deadline?: StatePeriod | null; // > 4871 > period
+  point_in_time?: TimedPoint | null; // > 4800 > point
+  place?: NamedRef | null; // > 5083 > place
+  part_of?: NamedRef[]; // self > 1254 > whole
+  parts?: NamedRef[]; // part > 1254 > self
+  previous?: NamedRef[]; // earlier > 1388 > self
+  next?: NamedRef[]; // self > 1388 > later
+  began_states?: NamedRef[]; // > 4671 > state
+  ended_states?: NamedRef[]; // > 4672 > state
+  described_in?: NamedRef[]; // > 1273 / 5046 / 5586 > information
+  causes?: NamedRef[]; // self > 1922 > effect
+  caused_by?: NamedRef[]; // cause > 1922 > self
+  aspects?: StateAspect[]; // > 1727 > aspect
 }
 
 // A role a kind's members can play (4714), granted on the kind or one of

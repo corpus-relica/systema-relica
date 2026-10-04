@@ -1,12 +1,17 @@
 import React from "react";
-import Box from "@mui/material/Box";
-import Typography from "@mui/material/Typography";
 import {
   EntityRefLink,
   EntityRefList,
   NamedRef,
 } from "../shared/EntityRefList";
 import { TimedPeriod, formatPeriod } from "../shared/time";
+import {
+  AspectList,
+  Line,
+  None,
+  PossessedAspect,
+  Section,
+} from "../shared/OneStep";
 
 /** A state's period (state > 4872 > period), in ms; no end while current. */
 export type StatePeriod = TimedPeriod;
@@ -15,10 +20,7 @@ interface StateRef extends NamedRef {
   period: StatePeriod | null;
 }
 
-interface StateAspect extends NamedRef {
-  classifier: NamedRef | null;
-  value: (NamedRef & { unit: NamedRef | null }) | null;
-}
+type StateAspect = PossessedAspect;
 
 interface IndividualStateDetailsProps {
   state_of?: NamedRef[];
@@ -30,30 +32,6 @@ interface IndividualStateDetailsProps {
   aspects?: StateAspect[];
   [key: string]: any;
 }
-
-const Section: React.FC<{ title: string; children: React.ReactNode }> = ({
-  title,
-  children,
-}) => (
-  <Box>
-    <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
-      {title}
-    </Typography>
-    {children}
-  </Box>
-);
-
-const Line: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <Typography variant="body2" sx={{ ml: 1 }}>
-    {children}
-  </Typography>
-);
-
-const None: React.FC = () => (
-  <Typography variant="body2" sx={{ ml: 1, fontStyle: "italic", opacity: 0.5 }}>
-    None
-  </Typography>
-);
 
 /** Another state, with its times: states of one thing often share a name. */
 const NeighbourState: React.FC<{ title: string; state?: StateRef | null }> = ({
@@ -111,26 +89,7 @@ const IndividualStateDetails: React.FC<IndividualStateDetailsProps> = ({
     <NeighbourState title="After" state={next_state} />
     <Cause title="Began with" cause={began_by} />
     <Cause title="Ended by" cause={ended_by} />
-    <Section title="Aspects">
-      {aspects && aspects.length > 0 ? (
-        aspects.map((aspect) => (
-          <Line key={aspect.uid}>
-            <EntityRefLink
-              entity={{
-                uid: aspect.uid,
-                name: aspect.classifier?.name || aspect.name,
-              }}
-            />
-            {aspect.value &&
-              `: ${aspect.value.name}${
-                aspect.value.unit ? ` ${aspect.value.unit.name}` : ""
-              }`}
-          </Line>
-        ))
-      ) : (
-        <None />
-      )}
-    </Section>
+    <AspectList aspects={aspects} />
   </>
 );
 

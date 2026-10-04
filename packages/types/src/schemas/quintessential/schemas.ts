@@ -431,6 +431,14 @@ export const KindOfOccurrenceSchema: z.ZodType<any> = KindOfEntitySchema.extend(
   {
     category: z.literal("occurrence"),
 
+    // Read models (#1230): its defining aspects (as a state's, #1155), how
+    // its occurrences involve things by definition (kind > R > x, R in the
+    // 4648 cone, each with the stored phrase), and the information about
+    // it by definition (information > 5620 > kind, information first).
+    definitive_kinds_of_aspects: z.array(DefiningAspectGrantSchema).optional(),
+    involvements_by_definition: z.array(RelatedRefSchema).optional(),
+    information_about: z.array(NamedRefSchema).optional(),
+
     defining_qualitative_aspects: z
       .array(z.union([z.number(), z.lazy((): any => QualitativeAspectSchema)]))
       .optional(),
@@ -459,14 +467,42 @@ export const KindOfOccurrenceSchema: z.ZodType<any> = KindOfEntitySchema.extend(
 // cone, place 5083 left out), with the fact's relation (#1226).
 export const OccurrenceInvolvementSchema = RelatedRefSchema;
 
+// A point in time with its time in ms, null when it has no readable value.
+export const TimedPointSchema = NamedRefSchema.extend({
+  ms: z.number().nullable(),
+});
+
 export const IndividualOccurrenceSchema: z.ZodType<any> =
   IndividualEntitySchema.extend({
     category: z.literal("occurrence"),
 
-    // Where it is in time (#1226): its exact 4872 period, else its exact 4800
-    // point in time.
-    location_in_time: NamedRefSchema.nullable().optional(),
+    // Its one-step facts (#1226, #1230), each on an exact relation, the
+    // occurrence first unless said otherwise:
+    // what is involved (4767 cone, place left out), with R's forward phrase;
     involvements: z.array(OccurrenceInvolvementSchema).optional(),
+    // when: > 4872 > period (actual), > 4871 > period (deadline), > 4800 >
+    // point;
+    period: StatePeriodSchema.nullable().optional(),
+    deadline: StatePeriodSchema.nullable().optional(),
+    point_in_time: TimedPointSchema.nullable().optional(),
+    // > 5083 > place;
+    place: NamedRefSchema.nullable().optional(),
+    // part > 1254 > whole (part first), both ways;
+    part_of: z.array(NamedRefSchema).optional(),
+    parts: z.array(NamedRefSchema).optional(),
+    // earlier > 1388 > later, both ways;
+    previous: z.array(NamedRefSchema).optional(),
+    next: z.array(NamedRefSchema).optional(),
+    // > 4671 / 4672 > state: the states it began and ended;
+    began_states: z.array(NamedRefSchema).optional(),
+    ended_states: z.array(NamedRefSchema).optional(),
+    // > 1273 / 5046 / 5586 > information (subject first);
+    described_in: z.array(NamedRefSchema).optional(),
+    // cause > 1922 > effect (cause first), both ways;
+    causes: z.array(NamedRefSchema).optional(),
+    caused_by: z.array(NamedRefSchema).optional(),
+    // > 1727 > aspect, with its kind and value.
+    aspects: z.array(StateAspectSchema).optional(),
 
     components: z
       .array(
@@ -672,6 +708,7 @@ export type RoleModel = z.infer<typeof RoleModelSchema>;
 export type NamedRef = z.infer<typeof NamedRefSchema>;
 export type EntityName = z.infer<typeof EntityNameSchema>;
 export type RelatedRef = z.infer<typeof RelatedRefSchema>;
+export type TimedPoint = z.infer<typeof TimedPointSchema>;
 export type CalendarDate = z.infer<typeof CalendarDateSchema>;
 export type AspectValueRef = z.infer<typeof AspectValueRefSchema>;
 export type InformationStatus = z.infer<typeof InformationStatusSchema>;
