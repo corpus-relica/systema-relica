@@ -15,7 +15,7 @@ export const SCOPE: ReadContext = { visibleCollections: [1000000000, 132042] };
 
 export const caller = (
   userId = "7",
-  kind: "user" | "agent" = "user"
+  kind: "user" | "agent" = "user",
 ): SessionCaller => ({
   actor: { userId, kind },
   readContext: SCOPE,
@@ -85,7 +85,7 @@ export function fakeKg() {
 }
 
 export function setup(
-  options: { writer?: PayloadWriter; now?: () => Date } = {}
+  options: { writer?: PayloadWriter; now?: () => Date } = {},
 ) {
   const registry = new ProcedureRegistry();
   registerGellishProcedures(registry);
@@ -99,7 +99,7 @@ export function setup(
     store,
     new StepContextResolver(new SemanticQueryService(graph, ancestors)),
     new SessionPreviewer(writer, checker),
-    options.now
+    options.now,
   );
   return { runtime, registry, writer, checker, graph, ancestors, store };
 }

@@ -14,7 +14,7 @@ type ChildSource = Extract<FieldSourceSpec, { kind: "child-procedure" }>;
 export function framePurpose(
   registry: ProcedureRegistry,
   stack: ProcedureFrame[],
-  frame: ProcedureFrame
+  frame: ProcedureFrame,
 ): string | undefined {
   const target = frame.returnTo;
   if (!target || target.editing || !target.fieldId) return undefined;
@@ -45,11 +45,11 @@ export function framePurpose(
 /** The field's "Define new" source for this procedure. */
 function childSource(
   field: FieldSpec,
-  procedureId: string
+  procedureId: string,
 ): ChildSource | undefined {
   return field.sources.find(
     (s): s is ChildSource =>
-      s.kind === "child-procedure" && s.procedureId === procedureId
+      s.kind === "child-procedure" && s.procedureId === procedureId,
   );
 }
 
@@ -60,7 +60,7 @@ function childSource(
  */
 export function fillReading(
   source: { reading?: string; readingFallback?: string },
-  values: { parent: string; new: string; row?: RowValue }
+  values: { parent: string; new: string; row?: RowValue },
 ): string | undefined {
   if (!source.reading) return undefined;
   let missingCell = false;
@@ -72,8 +72,8 @@ export function fillReading(
       const text = isEntityRef(cell)
         ? cell.name
         : typeof cell === "string"
-        ? cell.trim()
-        : "";
+          ? cell.trim()
+          : "";
       if (!text) missingCell = true;
       return text;
     });

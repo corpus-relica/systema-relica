@@ -42,7 +42,10 @@ export class PhysicalObjectIndividualReader {
 
       // Get base individual entity model
       const baseModel =
-        await this.entityModelService.retrieveIndividualEntityModel(uid, visibleCollections);
+        await this.entityModelService.retrieveIndividualEntityModel(
+          uid,
+          visibleCollections,
+        );
 
       // Get totalities (what this object is part of)
       const totalitiesResult = await this.archivistService.getRelatedFacts(

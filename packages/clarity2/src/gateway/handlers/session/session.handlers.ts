@@ -24,7 +24,7 @@ export class SessionHandlers {
   constructor(
     @Inject(MODELLING_RUNTIME)
     private readonly runtime: ModellingRuntime,
-    private readonly archivistService: ArchivistService
+    private readonly archivistService: ArchivistService,
   ) {}
 
   handleSessionInit(_client: Socket, message: any) {
@@ -32,7 +32,7 @@ export class SessionHandlers {
       const result = await this.runtime.init(
         payload.procedureId,
         payload.prefill,
-        callerOf(payload)
+        callerOf(payload),
       );
       return { sessionId: result.sessionId, viewModel: result.viewModel };
     });
@@ -44,7 +44,7 @@ export class SessionHandlers {
       viewModel: await this.runtime.apply(
         payload.sessionId,
         payload.event ?? {},
-        callerOf(payload)
+        callerOf(payload),
       ),
     }));
   }
@@ -92,10 +92,10 @@ export class SessionHandlers {
         async (facts) => {
           const response = await this.archivistService.createFactBatch(
             facts.map((fact) => ({ ...fact, author })),
-            callerScope
+            callerScope,
           );
           return response?.facts ?? [];
-        }
+        },
       );
       return { sessionId: payload.sessionId, persistedFacts: persisted };
     });
@@ -111,7 +111,7 @@ export class SessionHandlers {
   private async respond(
     message: any,
     what: string,
-    handle: (payload: any) => Promise<unknown>
+    handle: (payload: any) => Promise<unknown>,
   ) {
     try {
       const data = await handle(message?.payload ?? message ?? {});

@@ -21,7 +21,7 @@ import { entityRefsIn, getFieldValue, isEntityRef } from "./frame-state";
  */
 export function buildPayload(
   procedure: ProcedureDefinition,
-  frame: ProcedureFrame
+  frame: ProcedureFrame,
 ): ModellingPayload {
   const payload: any = procedure.emptyPayload();
   const names = new Map<number, string>();
@@ -55,7 +55,7 @@ export function buildPayload(
  */
 export function subjectName(
   procedure: ProcedureDefinition,
-  frame: ProcedureFrame
+  frame: ProcedureFrame,
 ): string {
   for (const step of procedure.steps) {
     for (const field of step.fields) {

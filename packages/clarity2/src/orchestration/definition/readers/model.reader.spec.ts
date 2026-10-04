@@ -121,10 +121,9 @@ describe("ModelReader routing", () => {
 
     const model = await reader.readModel(970100, [1]);
 
-    expect(informationReader.retrieveKindOfInformationModel).toHaveBeenCalledWith(
-      970100,
-      [1],
-    );
+    expect(
+      informationReader.retrieveKindOfInformationModel,
+    ).toHaveBeenCalledWith(970100, [1]);
     expect(aspectReader.retrieveKindOfAspectModel).not.toHaveBeenCalled();
     expect((model as any).category).toBe("information");
   });

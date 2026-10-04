@@ -30,7 +30,12 @@ export interface MethodDefinitionInfo {
   factUid: number;
   name: string;
   description?: string;
-  params: Array<{ name: string; type: string; required: boolean; description?: string }>;
+  params: Array<{
+    name: string;
+    type: string;
+    required: boolean;
+    description?: string;
+  }>;
   returns?: Array<{ key: string; description?: string }>;
   dsl: string;
 }

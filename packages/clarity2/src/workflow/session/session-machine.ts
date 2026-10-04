@@ -159,7 +159,7 @@ export function createSessionMachineFactory(ctx: SessionContext) {
 export function checkEvent(
   ctx: SessionContext,
   event: { type: string; [key: string]: any },
-  machineState: string
+  machineState: string,
 ): void {
   if (machineState === "committed" || machineState === "aborted") {
     throw new SessionEventError(`The session is ${machineState}`);
@@ -169,7 +169,7 @@ export function checkEvent(
     !["BACK", "ABORT", "EDIT_DRAFT"].includes(event.type)
   ) {
     throw new SessionEventError(
-      "The session is waiting to be committed: go back to change it"
+      "The session is waiting to be committed: go back to change it",
     );
   }
   if (event.type === "EDIT_DRAFT") {
@@ -183,7 +183,7 @@ export function checkEvent(
       const field = fieldOf(step, event.fieldId);
       if (!field) {
         throw new SessionEventError(
-          `Step "${step.label}" has no field "${event.fieldId}"`
+          `Step "${step.label}" has no field "${event.fieldId}"`,
         );
       }
       checkFieldValue(field, event.value, draftCheck(ctx));
@@ -202,11 +202,11 @@ export function checkEvent(
       const offering = column ?? field;
       const offered = offering?.sources.some(
         (s) =>
-          s.kind === "child-procedure" && s.procedureId === event.procedureId
+          s.kind === "child-procedure" && s.procedureId === event.procedureId,
       );
       if (!field || (event.target?.column && !column) || !offered) {
         throw new SessionEventError(
-          `"${event.fieldId}" can't define a new one with ${event.procedureId}`
+          `"${event.fieldId}" can't define a new one with ${event.procedureId}`,
         );
       }
       ctx.registry.require(event.procedureId);
@@ -231,7 +231,7 @@ export function checkEvent(
 export function checkFieldValue(
   field: FieldSpec,
   value: FieldValueData,
-  draftAllowed: (uid: number, field: FieldSpec) => string | null
+  draftAllowed: (uid: number, field: FieldSpec) => string | null,
 ): void {
   if (value === null || value === undefined) return;
   const list = !!(field.many || field.columns);
@@ -239,7 +239,7 @@ export function checkFieldValue(
     throw new SessionEventError(
       list
         ? `"${field.label}" takes a list`
-        : `"${field.label}" takes one value, not a list`
+        : `"${field.label}" takes one value, not a list`,
     );
   }
   if (field.columns) {
@@ -251,7 +251,7 @@ export function checkFieldValue(
         const column = field.columns.find((c) => c.id === columnId);
         if (!column) {
           throw new SessionEventError(
-            `"${field.label}" has no column "${columnId}"`
+            `"${field.label}" has no column "${columnId}"`,
           );
         }
         checkCell(column, cell, draftAllowed);
@@ -269,7 +269,7 @@ export function checkFieldValue(
 function checkCell(
   field: FieldSpec,
   cell: unknown,
-  draftAllowed: (uid: number, field: FieldSpec) => string | null
+  draftAllowed: (uid: number, field: FieldSpec) => string | null,
 ): void {
   if (cell === null || cell === undefined || cell === "") return;
   const refuse = (what: string): never => {
@@ -279,7 +279,7 @@ function checkCell(
     const ok = field.options.some((option) =>
       isEntityRef(option.value)
         ? isEntityRef(cell) && cell.uid === option.value.uid
-        : option.value === cell
+        : option.value === cell,
     );
     if (!ok) refuse("one of its choices");
     return;
@@ -341,7 +341,10 @@ export function draftCheck(ctx: SessionContext) {
     const ancestor = ctx.record.frameStack
       .slice(0, -1)
       .some((frame) => frame.subject.uid === uid);
-    if ((!draft.complete && !ancestor) || uid === activeFrame(ctx).subject.uid) {
+    if (
+      (!draft.complete && !ancestor) ||
+      uid === activeFrame(ctx).subject.uid
+    ) {
       return `"${field.label}" can't take ${
         draft.name || "a draft"
       } before it is defined`;
@@ -433,7 +436,7 @@ function back(ctx: SessionContext): void {
     const steps = stepsOf(ctx, frame);
     frame.currentStepId = steps[stepIndex(ctx, frame) - 1].id;
     frame.skippedStepIds = frame.skippedStepIds.filter(
-      (id) => id !== frame.currentStepId
+      (id) => id !== frame.currentStepId,
     );
     return;
   }
@@ -510,7 +513,7 @@ function returnToParent(ctx: SessionContext): void {
   };
   const field = fieldOf(
     stepsOf(ctx, parent).find((s) => s.id === target.stepId)!,
-    target.fieldId
+    target.fieldId,
   )!;
   const current = getFieldValue(parent, target.fieldId, target.stepId);
   let value: FieldValueData;
@@ -541,7 +544,7 @@ export function activeFrame(ctx: SessionContext): ProcedureFrame {
 
 export function stepsOf(
   ctx: SessionContext,
-  frame: ProcedureFrame
+  frame: ProcedureFrame,
 ): StepSpec[] {
   return ctx.registry.require(frame.procedureId).steps;
 }
@@ -572,7 +575,7 @@ function requiredFieldIssues(ctx: SessionContext): ValidationIssue[] {
   const frame = activeFrame(ctx);
   const fieldIssues: ValidationIssue[] = currentStep(ctx)
     .fields.filter(
-      (field) => field.required && isEmptyValue(getFieldValue(frame, field.id))
+      (field) => field.required && isEmptyValue(getFieldValue(frame, field.id)),
     )
     .map((field) => ({
       severity: "error" as const,
@@ -588,7 +591,7 @@ const isEmptyRow = (row: unknown): boolean =>
   !row ||
   typeof row !== "object" ||
   Object.values(row as RowValue).every((cell) =>
-    isEmptyValue(cell as FieldValueData)
+    isEmptyValue(cell as FieldValueData),
   );
 
 /** Drop the current step's rows that were added and never filled in. */
@@ -613,14 +616,14 @@ function rowIssues(ctx: SessionContext): ValidationIssue[] {
       field
         .columns!.filter(
           (column) =>
-            column.required && isEmptyValue(row?.[column.id] as FieldValueData)
+            column.required && isEmptyValue(row?.[column.id] as FieldValueData),
         )
         .map((column) => ({
           severity: "error" as const,
           fieldId: field.id,
           code: "REQUIRED_FIELD_MISSING",
           message: `${field.label}, row ${index + 1}: ${column.label} is required`,
-        }))
+        })),
     );
   });
 }
@@ -635,7 +638,7 @@ function clearValidation(ctx: SessionContext): void {
 export function prefillName(
   steps: StepSpec[],
   frame: ProcedureFrame,
-  name: string
+  name: string,
 ): void {
   for (const step of steps) {
     const field = step.fields.find((f) => f.payloadPath === "name");

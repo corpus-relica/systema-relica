@@ -36,7 +36,7 @@ function realWriters(): PayloadWriter {
       uids.map((uid) => ({
         uid,
         facts: ENTITIES[uid] ? [{ lh_object_name: ENTITIES[uid].name }] : [],
-      }))
+      })),
     ),
     getEntitiesMetadata: jest.fn(async (uids: number[]) => ({
       entities: uids
@@ -52,7 +52,7 @@ function realWriters(): PayloadWriter {
   const po = new PhysicalObjectWriter(
     new PhysicalObjectValidator(),
     names,
-    archivist
+    archivist,
   );
   const aspect = new AspectWriter(new AspectValidator(), names, archivist);
   return {
@@ -132,7 +132,7 @@ describe("sessions write with the forms' writers", () => {
         },
         "dnkpo-functions": { "intended-functions": [kg(193426, "transport")] },
       },
-      caller()
+      caller(),
     );
     const pending = await finish(runtime, sessionId);
     expect(pending.status).toBe("pending-commit");
@@ -155,7 +155,7 @@ describe("sessions write with the forms' writers", () => {
           definition: "that has an electric motor",
         },
       },
-      caller()
+      caller(),
     );
     await runtime.apply(sessionId, { type: "NEXT" }, caller());
     await runtime.apply(sessionId, { type: "SKIP" }, caller());
@@ -169,7 +169,7 @@ describe("sessions write with the forms' writers", () => {
         target: { row: 0, column: "aspect" },
         name: "propulsion",
       },
-      caller()
+      caller(),
     );
     await runtime.apply(
       sessionId,
@@ -178,7 +178,7 @@ describe("sessions write with the forms' writers", () => {
         fieldId: "supertype",
         value: kg(1000000800, "physical property"),
       },
-      caller()
+      caller(),
     );
     await runtime.apply(
       sessionId,
@@ -187,7 +187,7 @@ describe("sessions write with the forms' writers", () => {
         fieldId: "definition",
         value: "that is how a vehicle is driven",
       },
-      caller()
+      caller(),
     );
     await runtime.apply(sessionId, { type: "NEXT" }, caller());
     await runtime.apply(
@@ -197,7 +197,7 @@ describe("sessions write with the forms' writers", () => {
         fieldId: "values",
         value: [{ name: "electric", definition: "" }],
       },
-      caller()
+      caller(),
     );
     await runtime.apply(sessionId, { type: "NEXT" }, caller());
     let vm = await runtime.apply(sessionId, { type: "SKIP" }, caller());
@@ -211,14 +211,14 @@ describe("sessions write with the forms' writers", () => {
         fieldId: "defining-aspects",
         value: [{ ...rows[0], value: "electric" }],
       },
-      caller()
+      caller(),
     );
     vm = await finish(runtime, sessionId);
 
     const facts = vm.preview.facts;
     const triples = facts.map(
       (f: any) =>
-        `${f.lh_object_uid}:${f.lh_object_name} > ${f.rel_type_uid} > ${f.rh_object_uid}:${f.rh_object_name}`
+        `${f.lh_object_uid}:${f.lh_object_name} > ${f.rel_type_uid} > ${f.rh_object_uid}:${f.rh_object_name}`,
     );
     expect(vm.preview.errors).toEqual([]);
     expect(triples).toEqual(
@@ -230,11 +230,11 @@ describe("sessions write with the forms' writers", () => {
         "3:e-bike > 5738 > 4:propulsion of an e-bike",
         "1:propulsion > 5343 > 4:propulsion of an e-bike",
         "4:propulsion of an e-bike > 5283 > 2:electric",
-      ])
+      ]),
     );
     // "electric" is written once, by the new aspect kind
     expect(
-      triples.filter((t: string) => t.includes("electric > 1726"))
+      triples.filter((t: string) => t.includes("electric > 1726")),
     ).toHaveLength(1);
     expect(triples.join("\n")).not.toContain("Entity");
   });

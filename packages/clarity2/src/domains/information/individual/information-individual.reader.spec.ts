@@ -103,10 +103,7 @@ describe("InformationIndividualReader", () => {
   });
 
   it("returns base fields with category 'information' and no optional fields when bare", async () => {
-    const model = await reader.retrieveIndividualInformationModel(
-      WORK_UID,
-      VC,
-    );
+    const model = await reader.retrieveIndividualInformationModel(WORK_UID, VC);
 
     expect(model.uid).toBe(WORK_UID);
     expect(model.name).toBe("TheTuesday minutes");
@@ -123,10 +120,7 @@ describe("InformationIndividualReader", () => {
     // Shaped like Blake statement > 5444 > "Blake: Reyes ran the red light".
     stubGraph({ slices: [1001] });
 
-    const model = await reader.retrieveIndividualInformationModel(
-      WORK_UID,
-      VC,
-    );
+    const model = await reader.retrieveIndividualInformationModel(WORK_UID, VC);
 
     expect(model.versions).toBeUndefined();
     expect(model.current_version).toBeUndefined();
@@ -136,10 +130,7 @@ describe("InformationIndividualReader", () => {
   it("tells chained versions from the other parts", async () => {
     stubGraph({ slices: [1001, 1002, 2001], succession: [[1002, 1001]] });
 
-    const model = await reader.retrieveIndividualInformationModel(
-      WORK_UID,
-      VC,
-    );
+    const model = await reader.retrieveIndividualInformationModel(WORK_UID, VC);
 
     expect(model.versions).toEqual([
       { uid: 1001, name: "v1001", status: null },
@@ -153,10 +144,7 @@ describe("InformationIndividualReader", () => {
     // Shaped like Police Report 26-4411 and its three findings.
     stubGraph({ slices: [2001, 2002, 2003] });
 
-    const model = await reader.retrieveIndividualInformationModel(
-      WORK_UID,
-      VC,
-    );
+    const model = await reader.retrieveIndividualInformationModel(WORK_UID, VC);
 
     expect(model.versions).toBeUndefined();
     expect(model.includes?.map((p) => p.uid)).toEqual([2001, 2002, 2003]);
@@ -179,10 +167,7 @@ describe("InformationIndividualReader", () => {
       },
     ]);
 
-    const model = await reader.retrieveIndividualInformationModel(
-      WORK_UID,
-      VC,
-    );
+    const model = await reader.retrieveIndividualInformationModel(WORK_UID, VC);
 
     expect(model.versions?.map((v) => v.name)).toEqual([
       "1993 edition",
@@ -201,10 +186,7 @@ describe("InformationIndividualReader", () => {
       },
     ]);
 
-    const model = await reader.retrieveIndividualInformationModel(
-      WORK_UID,
-      VC,
-    );
+    const model = await reader.retrieveIndividualInformationModel(WORK_UID, VC);
 
     expect(model.included_in).toEqual([
       { uid: 1000006762, name: "Blake statement" },
@@ -221,10 +203,7 @@ describe("InformationIndividualReader", () => {
       ],
     });
 
-    const model = await reader.retrieveIndividualInformationModel(
-      WORK_UID,
-      VC,
-    );
+    const model = await reader.retrieveIndividualInformationModel(WORK_UID, VC);
 
     expect(model.versions?.map((v) => v.uid)).toEqual([1001, 1002, 1003]);
     expect(model.current_version?.uid).toBe(1003);
@@ -239,10 +218,7 @@ describe("InformationIndividualReader", () => {
       ],
     });
 
-    const model = await reader.retrieveIndividualInformationModel(
-      WORK_UID,
-      VC,
-    );
+    const model = await reader.retrieveIndividualInformationModel(WORK_UID, VC);
 
     expect(model.versions?.map((v) => v.uid)).toEqual([1001, 1002]);
     expect(model.current_version?.uid).toBe(1002);
@@ -258,10 +234,7 @@ describe("InformationIndividualReader", () => {
       ],
     });
 
-    const model = await reader.retrieveIndividualInformationModel(
-      WORK_UID,
-      VC,
-    );
+    const model = await reader.retrieveIndividualInformationModel(WORK_UID, VC);
 
     expect(model.versions?.map((v) => v.uid)).toEqual([1001, 1002, 1003]);
     expect(model.current_version).toBeUndefined();
@@ -276,10 +249,7 @@ describe("InformationIndividualReader", () => {
       ],
     });
 
-    const model = await reader.retrieveIndividualInformationModel(
-      WORK_UID,
-      VC,
-    );
+    const model = await reader.retrieveIndividualInformationModel(WORK_UID, VC);
 
     expect(model.versions?.map((v) => v.uid)).toEqual([1001, 1002]);
     expect(model.current_version).toBeUndefined();
@@ -306,10 +276,7 @@ describe("InformationIndividualReader", () => {
       { lh_object_uid: 700004, rel_type_uid: 4907, rh_object_uid: WORK_UID },
     ]);
 
-    const model = await reader.retrieveIndividualInformationModel(
-      WORK_UID,
-      VC,
-    );
+    const model = await reader.retrieveIndividualInformationModel(WORK_UID, VC);
 
     expect(model.carriers).toEqual([
       { uid: 700001, name: "TheProposalFile" },
@@ -343,10 +310,7 @@ describe("InformationIndividualReader", () => {
     stubGraph({ statusByUid: { [WORK_UID]: 880001 } });
     stubStatusValues({ 880001: "approved" });
 
-    const model = await reader.retrieveIndividualInformationModel(
-      WORK_UID,
-      VC,
-    );
+    const model = await reader.retrieveIndividualInformationModel(WORK_UID, VC);
 
     expect(model.status).toEqual({
       uid: 880001,
@@ -364,10 +328,7 @@ describe("InformationIndividualReader", () => {
     });
     stubStatusValues({ 880001: "in progress", 880002: "under review" });
 
-    const model = await reader.retrieveIndividualInformationModel(
-      WORK_UID,
-      VC,
-    );
+    const model = await reader.retrieveIndividualInformationModel(WORK_UID, VC);
 
     expect(model.versions?.map((v) => v.status?.value?.name)).toEqual([
       "in progress",
@@ -384,10 +345,7 @@ describe("InformationIndividualReader", () => {
       statusByUid: { [WORK_UID]: 880000, 1002: 880002 },
     });
 
-    const model = await reader.retrieveIndividualInformationModel(
-      WORK_UID,
-      VC,
-    );
+    const model = await reader.retrieveIndividualInformationModel(WORK_UID, VC);
 
     expect(model.status?.uid).toBe(880000);
     expect(model.status?.value).toBeNull();
@@ -408,10 +366,7 @@ describe("InformationIndividualReader", () => {
           : [],
     );
 
-    const model = await reader.retrieveIndividualInformationModel(
-      WORK_UID,
-      VC,
-    );
+    const model = await reader.retrieveIndividualInformationModel(WORK_UID, VC);
 
     expect(model.status).toBeUndefined();
   });
@@ -420,9 +375,9 @@ describe("InformationIndividualReader", () => {
     it("false for non-individuals", async () => {
       individualBaseService.isIndividual.mockResolvedValue(false);
 
-      await expect(
-        reader.isIndividualInformation(WORK_UID, VC),
-      ).resolves.toBe(false);
+      await expect(reader.isIndividualInformation(WORK_UID, VC)).resolves.toBe(
+        false,
+      );
     });
 
     it("true when the kind's supertypes include information (970002)", async () => {
@@ -434,9 +389,9 @@ describe("InformationIndividualReader", () => {
         { lh_object_uid: 970100, rel_type_uid: 1146, rh_object_uid: 970002 },
       ]);
 
-      await expect(
-        reader.isIndividualInformation(WORK_UID, VC),
-      ).resolves.toBe(true);
+      await expect(reader.isIndividualInformation(WORK_UID, VC)).resolves.toBe(
+        true,
+      );
     });
 
     it("false when the lineage never reaches 970002", async () => {
@@ -448,9 +403,9 @@ describe("InformationIndividualReader", () => {
         { lh_object_uid: 790300, rel_type_uid: 1146, rh_object_uid: 790229 },
       ]);
 
-      await expect(
-        reader.isIndividualInformation(WORK_UID, VC),
-      ).resolves.toBe(false);
+      await expect(reader.isIndividualInformation(WORK_UID, VC)).resolves.toBe(
+        false,
+      );
     });
   });
 });

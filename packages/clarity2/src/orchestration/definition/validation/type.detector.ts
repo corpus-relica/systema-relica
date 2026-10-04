@@ -32,7 +32,10 @@ export class TypeDetector {
     }
 
     const entityType = await this.archivistService.getEntityType(uid);
-    const category = await this.archivistService.getEntityCategory(uid, visibleCollections);
+    const category = await this.archivistService.getEntityCategory(
+      uid,
+      visibleCollections,
+    );
 
     // Map to domain based on category
     let domain = "unknown";

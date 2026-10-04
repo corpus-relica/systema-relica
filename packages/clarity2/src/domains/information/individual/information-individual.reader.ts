@@ -362,9 +362,7 @@ export class InformationIndividualReader {
         visibleCollections,
       );
 
-      return supertypes.some(
-        (st: any) => st.rh_object_uid === INFORMATION_UID,
-      );
+      return supertypes.some((st: any) => st.rh_object_uid === INFORMATION_UID);
     } catch (error) {
       this.logger.error(
         `Failed to check if ${uid} is an individual information entity`,

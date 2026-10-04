@@ -34,7 +34,7 @@ export class ProcedureRegistry {
         category,
         payloadType,
         rootable,
-      })
+      }),
     );
   }
 }

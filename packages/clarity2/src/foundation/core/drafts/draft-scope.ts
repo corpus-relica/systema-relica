@@ -30,7 +30,7 @@ const storage = new AsyncLocalStorage<DraftRefs>();
 /** Run `fn` with these drafts known to every lookup inside it. */
 export function withDrafts<T>(
   drafts: DraftRefs,
-  fn: () => Promise<T>
+  fn: () => Promise<T>,
 ): Promise<T> {
   return storage.run(drafts, fn);
 }

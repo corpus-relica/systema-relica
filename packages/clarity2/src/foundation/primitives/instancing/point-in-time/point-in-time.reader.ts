@@ -32,7 +32,10 @@ export class PointInTimeReader {
       );
 
       // Get timestamp value
-      const timestampValue = await this.retrieveTimestampValue(baseModel.uid, visibleCollections);
+      const timestampValue = await this.retrieveTimestampValue(
+        baseModel.uid,
+        visibleCollections,
+      );
 
       // Find periods where this point is the start
       // Note: We need to find facts where this point is the RH object
@@ -72,7 +75,10 @@ export class PointInTimeReader {
    * @param uid - The UID of the point-in-time
    * @returns The timestamp value
    */
-  private async retrieveTimestampValue(uid: number, visibleCollections: number[]): Promise<number> {
+  private async retrieveTimestampValue(
+    uid: number,
+    visibleCollections: number[],
+  ): Promise<number> {
     try {
       // Get timestamp value using "has on scale as value" relation
       const valueResult = await this.archivistService.getRelatedFacts(

@@ -75,7 +75,7 @@ export class ModellingRuntime {
     private readonly store: SessionStore,
     private readonly resolver: StepContextResolver,
     private readonly previewer: SessionPreviewer,
-    private readonly now: () => Date = () => new Date()
+    private readonly now: () => Date = () => new Date(),
   ) {}
 
   listProcedures(): ProcedureSummary[] {
@@ -85,7 +85,7 @@ export class ModellingRuntime {
   async init(
     procedureId: string,
     prefill: SessionPrefill | undefined,
-    caller: SessionCaller
+    caller: SessionCaller,
   ): Promise<{ sessionId: string; viewModel: StepViewModel }> {
     requireReader(caller);
     const procedure = this.registry.require(procedureId);
@@ -139,7 +139,7 @@ export class ModellingRuntime {
   apply(
     sessionId: string,
     event: { type: string; [key: string]: any },
-    caller: SessionCaller
+    caller: SessionCaller,
   ): Promise<StepViewModel> {
     requireReader(caller);
     return this.locked(sessionId, async () => {
@@ -218,35 +218,35 @@ export class ModellingRuntime {
     sessionId: string,
     input: { previewKey: string; collection: CollectionRef },
     caller: SessionCaller,
-    persist: PersistFacts
+    persist: PersistFacts,
   ): Promise<any[]> {
     requireReader(caller);
     return this.locked(sessionId, async () => {
       const record = await this.load(sessionId, caller);
       if (record.commitUncertain) {
         throw new SessionCommitError(
-          "An earlier commit of this session may have been written. Look the new kinds up; discard the session if they are there."
+          "An earlier commit of this session may have been written. Look the new kinds up; discard the session if they are there.",
         );
       }
       if (record.status !== "pending-commit") {
         throw new SessionCommitError(
-          "Finish the procedure first: the session is not waiting to be committed"
+          "Finish the procedure first: the session is not waiting to be committed",
         );
       }
       const draftModel = new DraftModelSession(record.drafts);
       const { preview, materialized } = await this.previewer.preview(
         this.models(record, draftModel),
         caller.readContext,
-        input.collection
+        input.collection,
       );
       if (preview.key !== input.previewKey) {
         throw new SessionCommitError(
-          "The session changed since you reviewed it: review it again"
+          "The session changed since you reviewed it: review it again",
         );
       }
       if (!materialized || preview.errors.length) {
         throw new SessionCommitError(
-          `The session can't be committed yet: ${preview.errors.join("; ")}`
+          `The session can't be committed yet: ${preview.errors.join("; ")}`,
         );
       }
       if (!materialized.facts.length) {
@@ -264,7 +264,7 @@ export class ModellingRuntime {
           record.commitUncertain = reason;
           await this.store.save(record);
           throw new SessionCommitError(
-            `The commit didn't answer in time and may have been written. Look the new kinds up before doing anything else. (${reason})`
+            `The commit didn't answer in time and may have been written. Look the new kinds up before doing anything else. (${reason})`,
           );
         }
         throw error;
@@ -289,7 +289,7 @@ export class ModellingRuntime {
 
   private async load(
     sessionId: string,
-    caller: SessionCaller
+    caller: SessionCaller,
   ): Promise<SessionRecord> {
     const record = await this.store.get(sessionId);
     if (!record || record.ownerUserId !== caller.actor.userId) {
@@ -300,17 +300,17 @@ export class ModellingRuntime {
 
   private context(
     record: SessionRecord,
-    drafts: DraftModelSession
+    drafts: DraftModelSession,
   ): SessionContext {
     return { record, registry: this.registry, drafts, nextRejected: false };
   }
 
   private machine(
     record: SessionRecord,
-    drafts: DraftModelSession
+    drafts: DraftModelSession,
   ): Statechart {
     return new Statechart(
-      createSessionMachineFactory(this.context(record, drafts))
+      createSessionMachineFactory(this.context(record, drafts)),
     );
   }
 
@@ -328,7 +328,7 @@ export class ModellingRuntime {
    */
   private models(
     record: SessionRecord,
-    drafts: DraftModelSession
+    drafts: DraftModelSession,
   ): SessionModel[] {
     const onStack = new Set(record.frameStack.map((f) => f.subject.uid));
     const models: SessionModel[] = drafts.completed(onStack).map((draft) => ({
@@ -353,7 +353,7 @@ export class ModellingRuntime {
 
   private async refreshPreview(
     record: SessionRecord,
-    readContext: ReadContext
+    readContext: ReadContext,
   ): Promise<void> {
     const drafts = new DraftModelSession(record.drafts);
     record.preview = (
@@ -363,7 +363,7 @@ export class ModellingRuntime {
 
   private async viewModel(
     record: SessionRecord,
-    caller: SessionCaller
+    caller: SessionCaller,
   ): Promise<StepViewModel> {
     const drafts = new DraftModelSession(record.drafts);
     const ctx = this.context(record, drafts);
@@ -426,7 +426,7 @@ function requireReader(caller: SessionCaller): void {
   }
   if (!caller.readContext?.visibleCollections?.length) {
     throw new SessionEventError(
-      "A session needs the caller's visible collections"
+      "A session needs the caller's visible collections",
     );
   }
 }
@@ -455,7 +455,7 @@ function statusOf(sc: Statechart): SessionStatus {
 function applyPrefill(
   steps: { id: string; fields: any[] }[],
   frame: ProcedureFrame,
-  prefill: SessionPrefill | undefined
+  prefill: SessionPrefill | undefined,
 ): void {
   for (const [stepId, values] of Object.entries(prefill ?? {})) {
     const step = steps.find((s) => s.id === stepId);
@@ -464,14 +464,14 @@ function applyPrefill(
       const field = fieldOf(step as any, fieldId);
       if (!field) {
         throw new SessionEventError(
-          `Step "${stepId}" has no field "${fieldId}"`
+          `Step "${stepId}" has no field "${fieldId}"`,
         );
       }
       // Nothing is defined yet at the start: no drafts to refer to.
       checkFieldValue(
         field,
         value as FieldValueData,
-        () => "A pre-fill can't refer to a draft"
+        () => "A pre-fill can't refer to a draft",
       );
       setFieldValue(frame, fieldId, value as FieldValueData, stepId);
     }

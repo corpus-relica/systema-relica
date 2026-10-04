@@ -21,13 +21,18 @@ export class RoleReader {
   /**
    * Retrieve kind of role model
    */
-  async retrieveKindOfRoleModel(uid: number, visibleCollections: number[] = []): Promise<KindOfRole> {
+  async retrieveKindOfRoleModel(
+    uid: number,
+    visibleCollections: number[] = [],
+  ): Promise<KindOfRole> {
     try {
       this.logger.debug(`Retrieving kind of role model for UID: ${uid}`);
 
       // Get base entity model
-      const baseModel =
-        await this.entityModelService.retrieveKindOfEntityModel(uid, visibleCollections);
+      const baseModel = await this.entityModelService.retrieveKindOfEntityModel(
+        uid,
+        visibleCollections,
+      );
 
       return {
         ...baseModel,

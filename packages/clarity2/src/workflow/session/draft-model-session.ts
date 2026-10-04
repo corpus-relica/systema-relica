@@ -72,7 +72,7 @@ export class DraftModelSession {
   complete(
     uid: number,
     payload: ModellingPayload,
-    frameValues?: Pick<ProcedureFrame, "fieldValues" | "skippedStepIds">
+    frameValues?: Pick<ProcedureFrame, "fieldValues" | "skippedStepIds">,
   ): void {
     const record = this.get(uid);
     if (!record) throw new Error(`Unknown draft ${uid}`);
@@ -93,7 +93,8 @@ export class DraftModelSession {
   completed(except: ReadonlySet<number> = new Set()): DraftRecord[] {
     const done = this.state.records
       .filter(
-        (record) => record.complete && record.payload && !except.has(record.uid)
+        (record) =>
+          record.complete && record.payload && !except.has(record.uid),
       )
       .sort((a, b) => (a.completedSeq ?? 0) - (b.completedSeq ?? 0));
     const byUid = new Map(done.map((record) => [record.uid, record]));
@@ -134,7 +135,7 @@ export class DraftModelSession {
       .filter((record) => !live.has(record.uid))
       .map((record) => record.uid);
     this.state.records = this.state.records.filter((record) =>
-      live.has(record.uid)
+      live.has(record.uid),
     );
     return dropped;
   }
@@ -149,7 +150,7 @@ export class DraftModelSession {
         procedureId,
         createdByFrameId,
         complete,
-      })
+      }),
     );
   }
 }

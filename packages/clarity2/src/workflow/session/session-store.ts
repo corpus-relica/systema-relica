@@ -33,7 +33,7 @@ export class InMemorySessionStore implements SessionStore {
 
   constructor(
     private readonly idleExpiryMs = DEFAULT_IDLE_EXPIRY_MS,
-    private readonly now: () => number = Date.now
+    private readonly now: () => number = Date.now,
   ) {}
 
   async get(sessionId: string): Promise<SessionRecord | undefined> {
@@ -86,7 +86,7 @@ export class FileSessionStore implements SessionStore {
   constructor(
     private readonly dir: string,
     private readonly idleExpiryMs = DEFAULT_IDLE_EXPIRY_MS,
-    private readonly now: () => number = Date.now
+    private readonly now: () => number = Date.now,
   ) {
     mkdirSync(dir, { recursive: true, mode: 0o700 });
   }

@@ -10,7 +10,10 @@ export class EntityBaseService {
   constructor(private readonly archivistService: ArchivistService) {}
 
   // Port from retrieve-supertypes-and-definitions
-  private async retrieveSupertypesAndDefinitions(uid: number, visibleCollections: number[]): Promise<{
+  private async retrieveSupertypesAndDefinitions(
+    uid: number,
+    visibleCollections: number[],
+  ): Promise<{
     names: string[];
     supertypes: number[];
     definitions: string[];
@@ -18,9 +21,18 @@ export class EntityBaseService {
     try {
       // TODO: Implement actual archivist API calls
       // For now, use the basic archivist service methods
-      const name = await this.archivistService.getEntityName(uid, visibleCollections);
-      const supertypes = await this.archivistService.getSupertypes(uid, visibleCollections);
-      const definitions = await this.archivistService.getDefinitions(uid, visibleCollections);
+      const name = await this.archivistService.getEntityName(
+        uid,
+        visibleCollections,
+      );
+      const supertypes = await this.archivistService.getSupertypes(
+        uid,
+        visibleCollections,
+      );
+      const definitions = await this.archivistService.getDefinitions(
+        uid,
+        visibleCollections,
+      );
 
       return {
         names: [name],
@@ -37,9 +49,15 @@ export class EntityBaseService {
   }
 
   // Port from retrieve-classifiers
-  private async retrieveClassifiers(uid: number, visibleCollections: number[]): Promise<number[]> {
+  private async retrieveClassifiers(
+    uid: number,
+    visibleCollections: number[],
+  ): Promise<number[]> {
     try {
-      return await this.archivistService.getClassifiers(uid, visibleCollections);
+      return await this.archivistService.getClassifiers(
+        uid,
+        visibleCollections,
+      );
     } catch (error) {
       this.logger.error(
         `Failed to retrieve classifiers for UID: ${uid}`,
@@ -72,7 +90,10 @@ export class EntityBaseService {
   }
 
   // Port from retrieve-kind-of-entity-model
-  async retrieveKindOfEntityModel(uid: number, visibleCollections: number[]): Promise<KindOfEntity> {
+  async retrieveKindOfEntityModel(
+    uid: number,
+    visibleCollections: number[],
+  ): Promise<KindOfEntity> {
     try {
       this.logger.debug(`Retrieving kind of entity model for UID: ${uid}`);
 
@@ -105,12 +126,21 @@ export class EntityBaseService {
   }
 
   // Port from retrieve-individual-entity-model
-  async retrieveIndividualEntityModel(uid: number, visibleCollections: number[]): Promise<IndividualEntity> {
+  async retrieveIndividualEntityModel(
+    uid: number,
+    visibleCollections: number[],
+  ): Promise<IndividualEntity> {
     try {
       this.logger.debug(`Retrieving individual entity model for UID: ${uid}`);
 
-      const classifiers = await this.retrieveClassifiers(uid, visibleCollections);
-      const name = await this.archivistService.getEntityName(uid, visibleCollections);
+      const classifiers = await this.retrieveClassifiers(
+        uid,
+        visibleCollections,
+      );
+      const name = await this.archivistService.getEntityName(
+        uid,
+        visibleCollections,
+      );
 
       this.logger.debug(
         `Classifiers: ${classifiers.length}, Name: ${name || "Unnamed"}`,

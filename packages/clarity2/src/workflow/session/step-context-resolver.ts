@@ -46,8 +46,8 @@ export class StepContextResolver {
                 field.columns.map(async (column) => [
                   column.id,
                   await this.candidatesFor(column, { ...input, supertypes }),
-                ])
-              )
+                ]),
+              ),
             )
           : undefined;
         return {
@@ -56,11 +56,11 @@ export class StepContextResolver {
           candidates,
           ...(columnCandidates ? { columnCandidates } : {}),
           validationIssues: frame.validationIssues.filter(
-            (issue) => issue.fieldId === field.id
+            (issue) => issue.fieldId === field.id,
           ),
           isLoading: false,
         };
-      })
+      }),
     );
   }
 
@@ -73,7 +73,7 @@ export class StepContextResolver {
       supertypes: EntityRef[];
       stack?: ProcedureFrame[];
       purpose?: string;
-    }
+    },
   ): Promise<OptionRef[]> {
     const options: OptionRef[] = [];
     for (const source of field.sources) {
@@ -82,8 +82,8 @@ export class StepContextResolver {
           ...(await this.queries.suggest(
             source.query,
             { supertypes: input.supertypes },
-            input.readContext
-          ))
+            input.readContext,
+          )),
         );
       } else if (source.kind === "draft") {
         options.push(
@@ -92,7 +92,7 @@ export class StepContextResolver {
               (draft) =>
                 draft.complete &&
                 draft.uid !== input.frame.subject.uid &&
-                source.categories.includes(draft.category)
+                source.categories.includes(draft.category),
             )
             .map((draft) => ({
               uid: draft.uid,
@@ -101,13 +101,13 @@ export class StepContextResolver {
               source: "draft" as const,
               rationale: "defined earlier in this session",
             })),
-          ...this.ancestorsFor(source.categories, input)
+          ...this.ancestorsFor(source.categories, input),
         );
       }
     }
     const seen = new Set<number>();
     return options.filter((option) =>
-      seen.has(option.uid) ? false : (seen.add(option.uid), true)
+      seen.has(option.uid) ? false : (seen.add(option.uid), true),
     );
   }
 
@@ -124,7 +124,7 @@ export class StepContextResolver {
       drafts: DraftModelSession;
       stack?: ProcedureFrame[];
       purpose?: string;
-    }
+    },
   ): OptionRef[] {
     const stack = input.stack ?? [];
     const parentFrameId = input.frame.returnTo?.parentFrameId;

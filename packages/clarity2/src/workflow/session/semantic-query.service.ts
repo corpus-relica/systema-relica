@@ -10,7 +10,7 @@ export interface KGQueryDelegate {
   executeGEL(
     patterns: string[],
     matchVar: number,
-    readContext: ReadContext
+    readContext: ReadContext,
   ): Promise<EntityRef[]>;
 }
 
@@ -44,13 +44,13 @@ const ROLE_BY_DEFINITION = 5343;
 export class SemanticQueryService {
   constructor(
     private readonly kg: KGQueryDelegate,
-    private readonly ancestors: AncestorSource
+    private readonly ancestors: AncestorSource,
   ) {}
 
   async suggest(
     query: SuggestionQueryId,
     context: SuggestionContext,
-    readContext: ReadContext
+    readContext: ReadContext,
   ): Promise<OptionRef[]> {
     if (!context.supertypes.length) return [];
     switch (query) {
@@ -62,7 +62,7 @@ export class SemanticQueryService {
           (kind) =>
             kind.name
               ? `${kind.name} tells its subtypes apart by it`
-              : "a kind above the supertype tells its subtypes apart by it"
+              : "a kind above the supertype tells its subtypes apart by it",
         );
       case "roles-of-supertypes":
         return this.alongTheSpine(
@@ -75,7 +75,7 @@ export class SemanticQueryService {
           (kind) =>
             kind.name
               ? `every ${kind.name} can play it`
-              : "every kind above the supertype can play it"
+              : "every kind above the supertype can play it",
         );
       default:
         return [];
@@ -90,7 +90,7 @@ export class SemanticQueryService {
     context: SuggestionContext,
     readContext: ReadContext,
     queries: (uid: number) => string[][],
-    rationale: (kind: EntityRef) => string
+    rationale: (kind: EntityRef) => string,
   ): Promise<OptionRef[]> {
     const found = new Map<number, OptionRef>();
     const kinds = await this.kindsAbove(context.supertypes, readContext);
@@ -99,7 +99,7 @@ export class SemanticQueryService {
         for (const entity of await this.kg.executeGEL(
           patterns,
           1,
-          readContext
+          readContext,
         )) {
           if (!found.has(entity.uid) && entity.uid !== kind.uid) {
             found.set(entity.uid, {
@@ -119,13 +119,13 @@ export class SemanticQueryService {
 
   private async kindsAbove(
     supertypes: EntityRef[],
-    readContext: ReadContext
+    readContext: ReadContext,
   ): Promise<EntityRef[]> {
     const kinds: EntityRef[] = [...supertypes];
     for (const supertype of supertypes) {
       const above = await this.ancestors.getAncestors(
         supertype.uid,
-        readContext.visibleCollections
+        readContext.visibleCollections,
       );
       for (const uid of above.slice(0, MAX_ANCESTORS)) {
         if (!kinds.some((k) => k.uid === uid)) {

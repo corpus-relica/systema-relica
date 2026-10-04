@@ -38,7 +38,7 @@ function sampleValue(field: FieldSpec): FieldValueData {
 }
 
 function filledFrame(
-  procedure: (typeof GELLISH_PROCEDURES)[number]
+  procedure: (typeof GELLISH_PROCEDURES)[number],
 ): ProcedureFrame {
   const frame: ProcedureFrame = {
     frameId: "f",
@@ -71,7 +71,7 @@ describe("the procedures (#1164–#1168)", () => {
       expect(payload.name).toBe("name text");
       expect(payload.supertypes).toHaveLength(1);
       expect(payload.definitions).toEqual(["definition text"]);
-    }
+    },
   );
 
   it.each(GELLISH_PROCEDURES.map((p) => [p.id, p] as const))(
@@ -84,7 +84,7 @@ describe("the procedures (#1164–#1168)", () => {
       const result =
         MODELLING_PAYLOAD_SCHEMAS[procedure.payloadType].safeParse(payload);
       expect(result.success ? [] : result.error.issues).toEqual([]);
-    }
+    },
   );
 
   it("gives every field a payload path, and every column one in its row", () => {
@@ -121,7 +121,7 @@ describe("the procedures (#1164–#1168)", () => {
             const child = byId.get(source.procedureId);
             expect(child).toBeDefined();
             const draftCategories = field.sources.flatMap((s) =>
-              s.kind === "draft" ? s.categories : []
+              s.kind === "draft" ? s.categories : [],
             );
             expect(draftCategories).toContain(child!.category);
           }

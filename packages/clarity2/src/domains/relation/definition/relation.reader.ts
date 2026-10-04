@@ -20,13 +20,18 @@ export class RelationReader {
   /**
    * Retrieve kind of relation model
    */
-  async retrieveKindOfRelationModel(uid: number, visibleCollections: number[] = []): Promise<KindOfRelation> {
+  async retrieveKindOfRelationModel(
+    uid: number,
+    visibleCollections: number[] = [],
+  ): Promise<KindOfRelation> {
     try {
       this.logger.debug(`Retrieving kind of relation model for UID: ${uid}`);
 
       // Get base entity model
-      const baseModel =
-        await this.entityModelService.retrieveKindOfEntityModel(uid, visibleCollections);
+      const baseModel = await this.entityModelService.retrieveKindOfEntityModel(
+        uid,
+        visibleCollections,
+      );
 
       // #841: resolve the relation's effective required roles (inherited up the
       // 1146 hierarchy) and attach as role kind UIDs. The viewfinder panel

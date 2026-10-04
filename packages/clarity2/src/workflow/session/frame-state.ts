@@ -18,7 +18,7 @@ export const fieldKey = (stepId: string, fieldId: string) =>
 export function getFieldValue(
   frame: ProcedureFrame,
   fieldId: string,
-  stepId = frame.currentStepId
+  stepId = frame.currentStepId,
 ): FieldValueData | undefined {
   return frame.fieldValues[fieldKey(stepId, fieldId)]?.value;
 }
@@ -27,7 +27,7 @@ export function setFieldValue(
   frame: ProcedureFrame,
   fieldId: string,
   value: FieldValueData,
-  stepId = frame.currentStepId
+  stepId = frame.currentStepId,
 ): void {
   frame.fieldValues[fieldKey(stepId, fieldId)] = { value };
 }
