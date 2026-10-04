@@ -110,7 +110,7 @@ export const NOUSChatResponseEventSchema = z.object({
     user_id: z.string().optional(),
     processed_at: z.number(),
     status: z.string(),
-    context: z.record(z.unknown()).optional(),
+    context: z.record(z.string(), z.unknown()).optional(),
   }),
 });
 
@@ -118,7 +118,7 @@ export const NOUSChatErrorEventSchema = z.object({
   error: z.string(),
   requestId: z.string().optional(),
   timestamp: z.number().optional(),
-  details: z.record(z.unknown()).optional(),
+  details: z.record(z.string(), z.unknown()).optional(),
 });
 
 /**
@@ -131,7 +131,7 @@ export const NOUSChatProgressEventSchema = z.object({
   kind: z.enum(["tool_call", "tool_result", "thought"]),
   tool: z.string().optional(),
   toolCallId: z.string().optional(),
-  args: z.record(z.unknown()).optional(),
+  args: z.record(z.string(), z.unknown()).optional(),
   summary: z.string().optional(),
   timestamp: z.number(),
 });
@@ -140,14 +140,14 @@ export const NOUSAIResponseEventSchema = z.object({
   response: z.string(),
   metadata: z.object({
     generated_at: z.number(),
-    context: z.record(z.unknown()).optional(),
+    context: z.record(z.string(), z.unknown()).optional(),
   }),
 });
 
 export const NOUSAIErrorEventSchema = z.object({
   error: z.string(),
   timestamp: z.number().optional(),
-  details: z.record(z.unknown()).optional(),
+  details: z.record(z.string(), z.unknown()).optional(),
 });
 
 export const NOUSConnectionStatusEventSchema = z.object({
