@@ -38,7 +38,7 @@ const QueryResultsDisplay: React.FC = observer(() => {
         (f.rel_type_uid === 1146 ||
           f.rel_type_uid === 1726 ||
           f.rel_type_uid === 1225) &&
-        f.lh_object_uid === uid
+        f.lh_object_uid === uid,
     );
     return fact
       ? fact.lh_object_uid === uid
@@ -54,7 +54,7 @@ const QueryResultsDisplay: React.FC = observer(() => {
         (f.rel_type_uid === 1146 ||
           f.rel_type_uid === 1726 ||
           f.rel_type_uid === 1225) &&
-        f.lh_object_uid === uid
+        f.lh_object_uid === uid,
     );
     return fact;
   };
@@ -97,10 +97,16 @@ const QueryResultsDisplay: React.FC = observer(() => {
                               color="textSecondary"
                               component={"div"}
                             >
-                              <Typography variant="caption" color="textSecondary">
+                              <Typography
+                                variant="caption"
+                                color="textSecondary"
+                              >
                                 {groundingFact.rel_type_name}
                               </Typography>{" "}
-                              <Typography variant="caption" color="textSecondary">
+                              <Typography
+                                variant="caption"
+                                color="textSecondary"
+                              >
                                 {groundingFact.rh_object_name}
                               </Typography>
                             </Typography>

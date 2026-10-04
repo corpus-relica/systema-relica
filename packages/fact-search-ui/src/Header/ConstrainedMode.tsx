@@ -53,33 +53,42 @@ const ConstrainedMode: React.FC = observer(() => {
       }
     : undefined;
 
-  const { data: { facts, totalCount } = { facts: [], totalCount: 0 } } = useQuery({
-    queryKey: ["constrained-search", mode, debouncedSearchTerm, page, constraintUID, exclude, withoutValues],
-    queryFn: () => {
-      // Individuals can be browsed before typing; kinds wait for a term.
-      if (searchTerm !== "" || individuals) {
-        // Use injected search function if available, fallback to direct axios
-        if (rootStore.executeSearch) {
-          return rootStore.executeSearch(debouncedSearchTerm, {
-            page,
-            pageSize,
-            filter: constraintFilter
-          });
-        } else {
-          return performSearch(
-            debouncedSearchTerm,
-            page,
-            pageSize,
-            constraintFilter
-          );
+  const { data: { facts, totalCount } = { facts: [], totalCount: 0 } } =
+    useQuery({
+      queryKey: [
+        "constrained-search",
+        mode,
+        debouncedSearchTerm,
+        page,
+        constraintUID,
+        exclude,
+        withoutValues,
+      ],
+      queryFn: () => {
+        // Individuals can be browsed before typing; kinds wait for a term.
+        if (searchTerm !== "" || individuals) {
+          // Use injected search function if available, fallback to direct axios
+          if (rootStore.executeSearch) {
+            return rootStore.executeSearch(debouncedSearchTerm, {
+              page,
+              pageSize,
+              filter: constraintFilter,
+            });
+          } else {
+            return performSearch(
+              debouncedSearchTerm,
+              page,
+              pageSize,
+              constraintFilter,
+            );
+          }
         }
-      }
-      return { facts: [], totalCount: 0 };
-    },
-    placeholderData: (previousData) => previousData,
-    // Only with a constraint, and not while search:hybrid lists the hits.
-    enabled: !!constraintUID && !hybrid,
-  });
+        return { facts: [], totalCount: 0 };
+      },
+      placeholderData: (previousData) => previousData,
+      // Only with a constraint, and not while search:hybrid lists the hits.
+      enabled: !!constraintUID && !hybrid,
+    });
 
   useEffect(() => {
     rootStore.facts = facts;
@@ -113,7 +122,7 @@ const ConstrainedMode: React.FC = observer(() => {
   if (!constraintUID) {
     return (
       <Grid item xs={12}>
-        <Box sx={{ p: 2, bgcolor: 'error.light', borderRadius: 1 }}>
+        <Box sx={{ p: 2, bgcolor: "error.light", borderRadius: 1 }}>
           <Typography variant="body2" color="error">
             Error: Constrained mode requires a constraintUID to be provided.
           </Typography>
@@ -128,7 +137,7 @@ const ConstrainedMode: React.FC = observer(() => {
       {constraintLabel && (
         <Grid item xs={12}>
           <Box sx={{ mb: 1 }}>
-            <Chip 
+            <Chip
               label={`Searching within: ${constraintLabel}`}
               size="small"
               variant="outlined"
@@ -137,7 +146,7 @@ const ConstrainedMode: React.FC = observer(() => {
           </Box>
         </Grid>
       )}
-      
+
       {/* Search field - minimal interface */}
       <Grid item xs={12} sm={8}>
         <TextField
@@ -149,8 +158,8 @@ const ConstrainedMode: React.FC = observer(() => {
             individuals
               ? "Search individuals..."
               : values
-              ? "Search values..."
-              : "Search..."
+                ? "Search values..."
+                : "Search..."
           }
           InputProps={{
             endAdornment: (
@@ -173,7 +182,10 @@ const ConstrainedMode: React.FC = observer(() => {
               {page * pageSize - (pageSize - 1)} -{" "}
               {Math.min(page * pageSize, totalCount)} of {totalCount}
             </Typography>
-            <IconButton onClick={incPage} disabled={page * pageSize >= totalCount}>
+            <IconButton
+              onClick={incPage}
+              disabled={page * pageSize >= totalCount}
+            >
               <ArrowForwardIcon />
             </IconButton>
           </Box>

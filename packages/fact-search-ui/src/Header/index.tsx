@@ -86,7 +86,7 @@ const Header: React.FC<HeaderProps> = observer(
         </Grid>
       </Box>
     );
-  }
+  },
 );
 
 export default Header;

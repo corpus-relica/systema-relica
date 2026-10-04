@@ -1,6 +1,10 @@
 import React, { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { getCollections, performSearch, performUidSearch } from "../axiosInstance";
+import {
+  getCollections,
+  performSearch,
+  performUidSearch,
+} from "../axiosInstance";
 import { useStores } from "../context/RootStoreContext";
 import { observer } from "mobx-react-lite";
 import { ALL } from "@relica/constants";
@@ -81,9 +85,8 @@ const SearchMode: React.FC = observer(() => {
   });
 
   // Use whichever result set is active
-  const activeResults = debouncedUidTerm.length >= MIN_UID_LENGTH
-    ? uidResults
-    : nameResults;
+  const activeResults =
+    debouncedUidTerm.length >= MIN_UID_LENGTH ? uidResults : nameResults;
   const { facts, totalCount } = activeResults;
 
   useEffect(() => {
@@ -150,9 +153,14 @@ const SearchMode: React.FC = observer(() => {
               <ArrowBackIcon fontSize="small" />
             </IconButton>
             <Typography variant="body2" sx={{ mx: 0.5 }}>
-              {page * pageSize - (pageSize - 1)}-{Math.min(page * pageSize, totalCount)}/{totalCount}
+              {page * pageSize - (pageSize - 1)}-
+              {Math.min(page * pageSize, totalCount)}/{totalCount}
             </Typography>
-            <IconButton size="small" onClick={incPage} disabled={page * pageSize >= totalCount}>
+            <IconButton
+              size="small"
+              onClick={incPage}
+              disabled={page * pageSize >= totalCount}
+            >
               <ArrowForwardIcon fontSize="small" />
             </IconButton>
           </Box>
@@ -193,7 +201,12 @@ const SearchMode: React.FC = observer(() => {
         />
       </Grid>
       <Grid item xs="auto">
-        <Select size="small" value={selectedType.name} onChange={handleTypeChange} sx={{ minWidth: 90 }}>
+        <Select
+          size="small"
+          value={selectedType.name}
+          onChange={handleTypeChange}
+          sx={{ minWidth: 90 }}
+        >
           <MenuItem value="all">All</MenuItem>
           <MenuItem value="kind">Kind</MenuItem>
           <MenuItem value="individual">Indiv.</MenuItem>

@@ -41,7 +41,7 @@ export interface HybridOptions {
 
 export type ExecuteHybridSearch = (
   query: string,
-  options: HybridOptions
+  options: HybridOptions,
 ) => Promise<{ hits: HybridHit[] }>;
 
 /** The best 20 first; "more" adds 20 up to search:hybrid's maximum, 100. */
@@ -61,7 +61,7 @@ export function hybridOptions(
   mode: PickerMode,
   constraintUID: number | undefined,
   exclude: number[] | undefined,
-  limit: number
+  limit: number,
 ): HybridOptions {
   const without = exclude?.length ? { exclude } : {};
   if (mode === "values" && constraintUID) {
@@ -151,7 +151,7 @@ export function pillColors(hit: HybridHit): PillColors {
 /** "under: artefact, furniture", or null for a thing with no parents. */
 export function parentsLine(hit: HybridHit): string | null {
   const names = (hit.parents ?? []).map(
-    (parent) => parent.name || `${parent.uid}`
+    (parent) => parent.name || `${parent.uid}`,
   );
   return names.length ? `under: ${names.join(", ")}` : null;
 }

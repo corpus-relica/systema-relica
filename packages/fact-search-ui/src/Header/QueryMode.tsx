@@ -23,21 +23,21 @@ import Chip from "@mui/material/Chip";
 import Button from "@mui/material/Button";
 
 // Text search field types matching the API contract
-type SearchField = 'lh_object_name' | 'rh_object_name' | 'rel_type_name';
-type SearchMode = 'contains' | 'prefix' | 'fuzzy';
+type SearchField = "lh_object_name" | "rh_object_name" | "rel_type_name";
+type SearchMode = "contains" | "prefix" | "fuzzy";
 
 // Field labels for user-friendly display
 const FIELD_LABELS: Record<SearchField, string> = {
-  lh_object_name: 'Left-hand name',
-  rh_object_name: 'Right-hand name',
-  rel_type_name: 'Relation name',
+  lh_object_name: "Left-hand name",
+  rh_object_name: "Right-hand name",
+  rel_type_name: "Relation name",
 };
 
 // Mode labels for user-friendly display
 const MODE_LABELS: Record<SearchMode, string> = {
-  contains: 'Contains',
-  prefix: 'Starts with',
-  fuzzy: 'Fuzzy',
+  contains: "Contains",
+  prefix: "Starts with",
+  fuzzy: "Fuzzy",
 };
 
 interface QueryModeProps {
@@ -51,21 +51,22 @@ const QueryMode: React.FC<QueryModeProps> = observer(
     const { pageSize } = rootStore;
     const [queryTerm, setQueryTerm] = useState(
       rootStore.initialQuery ||
-        '@intention="question"\n?12 > 1190 > 1000000235\n?2 > 1190 > ?12'
+        '@intention="question"\n?12 > 1190 > 1000000235\n?2 > 1190 > ?12',
     );
     const debouncedQueryTerm = useDebounce(queryTerm, 250);
     const debouncedValidationTerm = useDebounce(queryTerm, 500); // Longer debounce for validation
     const [page, setPage] = useState(1);
 
     // Text search filter state
-    const [searchTerm, setSearchTerm] = useState('');
-    const [searchField, setSearchField] = useState<SearchField>('lh_object_name');
-    const [searchMode, setSearchMode] = useState<SearchMode>('contains');
+    const [searchTerm, setSearchTerm] = useState("");
+    const [searchField, setSearchField] =
+      useState<SearchField>("lh_object_name");
+    const [searchMode, setSearchMode] = useState<SearchMode>("contains");
     const [isSearchExpanded, setIsSearchExpanded] = useState(false);
     const debouncedSearchTerm = useDebounce(searchTerm, 300);
 
     // Check if text search is active (non-empty search term)
-    const isSearchActive = debouncedSearchTerm.trim() !== '';
+    const isSearchActive = debouncedSearchTerm.trim() !== "";
 
     // Build filterOptions only when search is active
     const filterOptions = isSearchActive
@@ -93,7 +94,9 @@ const QueryMode: React.FC<QueryModeProps> = observer(
         page,
         pageSize,
         // Only include search params when active to avoid unnecessary cache variations
-        ...(isSearchActive ? [debouncedSearchTerm, searchField, searchMode] : []),
+        ...(isSearchActive
+          ? [debouncedSearchTerm, searchField, searchMode]
+          : []),
       ],
       queryFn: () => {
         if (queryTerm !== "") {
@@ -102,7 +105,7 @@ const QueryMode: React.FC<QueryModeProps> = observer(
             rootStore.executeQuery,
             page,
             pageSize,
-            filterOptions
+            filterOptions,
           );
         }
         return { facts: [], totalCount: 0 };
@@ -110,7 +113,7 @@ const QueryMode: React.FC<QueryModeProps> = observer(
       placeholderData: (previousData) => previousData,
     });
 
-    // Real-time validation query  
+    // Real-time validation query
     const {
       data: validationResult,
       error: validationError,
@@ -120,24 +123,26 @@ const QueryMode: React.FC<QueryModeProps> = observer(
       queryFn: async () => {
         if (debouncedValidationTerm !== "" && rootStore.validateQuery) {
           try {
-            const result = await rootStore.validateQuery(debouncedValidationTerm);
-            
+            const result = await rootStore.validateQuery(
+              debouncedValidationTerm,
+            );
+
             // Handle wrapped response structure
             const validationData = result?.data || result;
-            
+
             return {
               valid: validationData?.valid ?? true,
               error: validationData?.error,
               line: validationData?.line,
               column: validationData?.column,
-              query: debouncedValidationTerm
+              query: debouncedValidationTerm,
             };
           } catch (error) {
             // If validation fails, return error info
             return {
               valid: false,
               error: error instanceof Error ? error.message : String(error),
-              query: debouncedValidationTerm
+              query: debouncedValidationTerm,
             };
           }
         }
@@ -147,7 +152,6 @@ const QueryMode: React.FC<QueryModeProps> = observer(
       retry: false, // Don't retry validation failures
       refetchOnWindowFocus: false,
     });
-
 
     useEffect(() => {
       rootStore.facts = facts;
@@ -168,7 +172,7 @@ const QueryMode: React.FC<QueryModeProps> = observer(
     // };
 
     const handleKeyDown = async (
-      event: React.KeyboardEvent<HTMLInputElement>
+      event: React.KeyboardEvent<HTMLInputElement>,
     ) => {
       if (event.key === "Enter" && !event.shiftKey) {
         // event.preventDefault();
@@ -249,19 +253,26 @@ const QueryMode: React.FC<QueryModeProps> = observer(
             error={validationResult?.valid === false}
           />
           {validationResult && validationResult.valid === false && (
-            <Box sx={{ mt: 1, p: 1, bgcolor: 'error.light', borderRadius: 1 }}>
+            <Box sx={{ mt: 1, p: 1, bgcolor: "error.light", borderRadius: 1 }}>
               <Typography variant="body2" color="error">
-                Syntax Error: {validationResult.error || 'Invalid GEL syntax'}
+                Syntax Error: {validationResult.error || "Invalid GEL syntax"}
                 {validationResult.line && validationResult.column && (
-                  <span> (Line {validationResult.line}, Column {validationResult.column})</span>
+                  <span>
+                    {" "}
+                    (Line {validationResult.line}, Column{" "}
+                    {validationResult.column})
+                  </span>
                 )}
               </Typography>
             </Box>
           )}
           {isValidationError && (
-            <Box sx={{ mt: 1, p: 1, bgcolor: 'warning.light', borderRadius: 1 }}>
+            <Box
+              sx={{ mt: 1, p: 1, bgcolor: "warning.light", borderRadius: 1 }}
+            >
               <Typography variant="body2" color="warning.dark">
-                Validation Error: {validationError?.message || 'Unable to validate query'}
+                Validation Error:{" "}
+                {validationError?.message || "Unable to validate query"}
               </Typography>
             </Box>
           )}
@@ -273,13 +284,20 @@ const QueryMode: React.FC<QueryModeProps> = observer(
             expanded={isSearchExpanded}
             onChange={(_, expanded) => setIsSearchExpanded(expanded)}
             sx={{ mt: 1 }}
-            disabled={queryTerm.trim() === ''}
+            disabled={queryTerm.trim() === ""}
           >
             <AccordionSummary
               expandIcon={<ExpandMoreIcon />}
-              sx={{ display: 'flex', alignItems: 'center' }}
+              sx={{ display: "flex", alignItems: "center" }}
             >
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, width: '100%' }}>
+              <Box
+                sx={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 1,
+                  width: "100%",
+                }}
+              >
                 <FilterListIcon fontSize="small" />
                 <Typography variant="body2">Text Filter</Typography>
                 {isSearchActive && (
@@ -307,9 +325,15 @@ const QueryMode: React.FC<QueryModeProps> = observer(
                       setPage(1);
                     }}
                   >
-                    <MenuItem value="lh_object_name">{FIELD_LABELS.lh_object_name}</MenuItem>
-                    <MenuItem value="rh_object_name">{FIELD_LABELS.rh_object_name}</MenuItem>
-                    <MenuItem value="rel_type_name">{FIELD_LABELS.rel_type_name}</MenuItem>
+                    <MenuItem value="lh_object_name">
+                      {FIELD_LABELS.lh_object_name}
+                    </MenuItem>
+                    <MenuItem value="rh_object_name">
+                      {FIELD_LABELS.rh_object_name}
+                    </MenuItem>
+                    <MenuItem value="rel_type_name">
+                      {FIELD_LABELS.rel_type_name}
+                    </MenuItem>
                   </Select>
                 </Grid>
                 <Grid item xs={12} sm={4}>
@@ -330,7 +354,7 @@ const QueryMode: React.FC<QueryModeProps> = observer(
                         <IconButton
                           size="small"
                           onClick={() => {
-                            setSearchTerm('');
+                            setSearchTerm("");
                             setPage(1);
                           }}
                         >
@@ -359,10 +383,18 @@ const QueryMode: React.FC<QueryModeProps> = observer(
                   </Select>
                 </Grid>
               </Grid>
-              <Box sx={{ mt: 2, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <Box
+                sx={{
+                  mt: 2,
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                }}
+              >
                 <Typography variant="caption" color="text.secondary">
-                  Filter GEL query results by matching text in the selected name field.
-                  Contains: match anywhere. Starts with: match at beginning. Fuzzy: match characters in sequence.
+                  Filter GEL query results by matching text in the selected name
+                  field. Contains: match anywhere. Starts with: match at
+                  beginning. Fuzzy: match characters in sequence.
                 </Typography>
                 {isSearchActive && (
                   <Button
@@ -370,9 +402,9 @@ const QueryMode: React.FC<QueryModeProps> = observer(
                     variant="outlined"
                     startIcon={<ClearIcon />}
                     onClick={() => {
-                      setSearchTerm('');
-                      setSearchField('lh_object_name');
-                      setSearchMode('contains');
+                      setSearchTerm("");
+                      setSearchField("lh_object_name");
+                      setSearchMode("contains");
                       setPage(1);
                     }}
                   >
@@ -385,7 +417,7 @@ const QueryMode: React.FC<QueryModeProps> = observer(
         </Grid>
       </>
     );
-  }
+  },
 );
 
 export default QueryMode;

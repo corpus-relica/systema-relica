@@ -26,7 +26,7 @@ export function useHybridSearch(term: string): boolean {
     mode,
     constraintUID,
     constraintExclude,
-    hybridLimit
+    hybridLimit,
   );
 
   const { data, error } = useQuery({
@@ -52,7 +52,7 @@ export function useHybridSearch(term: string): boolean {
       rootStore.hits = [];
       rootStore.hybridError = null;
     },
-    [rootStore]
+    [rootStore],
   );
 
   return active;
