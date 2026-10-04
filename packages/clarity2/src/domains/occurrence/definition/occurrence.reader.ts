@@ -73,17 +73,11 @@ export class OccurrenceReader {
         visibleCollections,
       );
 
-      // Ensure it conforms to KindOfOccurrence structure
+      // The base kind model (values, subtypes, individuals, names: #1226,
+      // #1227) with the occurrence category.
       const occurrenceModel: KindOfOccurrence = {
-        uid: baseModel.uid,
-        name: baseModel.name,
-        nature: "kind" as const,
+        ...baseModel,
         category: "occurrence" as const,
-        definitions: baseModel.definitions || [],
-        supertypes: baseModel.supertypes || [],
-        values: baseModel.values,
-        values_total: baseModel.values_total,
-        value_of: baseModel.value_of,
       };
 
       return occurrenceModel;

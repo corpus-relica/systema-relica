@@ -155,6 +155,10 @@ interface DomainStructure {
 }
 ```
 
+#### The common model (#1226, #1227)
+- `EntityBaseService.retrieveKindOfEntityModel` is the base every kind reader spreads: name, definitions, `supertypes` (UIDs, which the payload validators read) and `supertype_refs` (named), the kind's `values` / `values_total` / `value_of`, its direct `subtypes` and `individuals` (`* > 1146 / 1225 > kind`, the first 25 by UID, `KIND_LIST_SHOWN`, with `*_total`), and its `names`. `retrieveIndividualEntityModel` gives `classifiers` (UIDs) and `classifier_refs` (named) and `names`. A value's model (`ModelReader.readValueModel`) has `names` too.
+- `names` (`foundation/core/entity/entity-names.ts` `namesOf`): the facts that relate the thing to itself with 1981, 1982, 1983, 5523, 1984, 1985, 5668 or 1986, in that order, each once, with the fact's language unless it is English (910036) or international (589211). A library symbol ("megaohm is symbolised by Mohm") is read from `rh_object_name`, as search's `nameTextOf` reads it.
+
 #### Physical Object Domain
 - **Readers**: Retrieve physical object models, hierarchies, relationships
 - **Writer**: `PhysicalObjectWriter` writes Define Kind of Physical Object's `kind-of-physical-object` payload (#1110) and Individual Physical Object's `individual-physical-object` payload (#1117): a 1225 per kind (the description in both columns), synonyms/abbreviations/codes, each aspect row as Individual Aspect writes it with the object as owner (`domains/individual-aspect.ts`; a new value two rows share is added once), each involvement occurrence first, `occurrence > R > object` with R's first forward phrase (else its name), and `object > 1190 "is a part of" > whole`; routed by its nature and category (the `individual-physical-object` key). Its check (`checkIndividualPhysicalObject`) takes kinds of physical object, the aspect rows as Individual Aspect checks them, an individual occurrence with R under 4767 (not 4767 or 5083), and individual physical objects as wholes. An untagged individual is refused

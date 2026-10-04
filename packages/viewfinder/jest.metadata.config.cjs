@@ -18,6 +18,7 @@ module.exports = {
     "<rootDir>/src/components/SelectionDetails/KindDetails/__tests__/PhysicalObject.test.tsx",
     "<rootDir>/src/components/SelectionDetails/__tests__/StatePanels.test.tsx",
     "<rootDir>/src/components/SelectionDetails/__tests__/PanelSections.test.tsx",
+    "<rootDir>/src/components/SelectionDetails/__tests__/CommonSections.test.tsx",
   ],
   transform: {
     "^.+\\.tsx?$": [

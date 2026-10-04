@@ -64,17 +64,47 @@ const KindValuesFields = {
   value_of: z.array(NamedRefSchema).optional(),
 };
 
-// Every kind model carries its values (#1226), whatever its category.
+// One of a thing's names (#1227): a fact that relates it to itself with a
+// name relation (1981 synonym, 1982 abbreviation, 1983 code, 1984 noun form,
+// 1985 active form, 5668 infinitive, 1986 inverse phrase, 5523 symbol), with
+// the fact's language unless it is English or international.
+// A symbol says what it is the symbol for: the library names a unit by its
+// symbol and keeps the term on the symbol fact ("megaohm is symbolised by
+// Mohm", on the unit called Mohm).
+export const EntityNameSchema = z.object({
+  name: z.string(),
+  relation: NamedRefSchema,
+  language: NamedRefSchema.nullable(),
+  factUid: z.number(),
+  of: z.string().nullable().optional(),
+});
+
+// Every kind model carries its values (#1226), whatever its category, and
+// the common part of every panel (#1227): its supertypes named, its direct
+// subtypes and individuals (the first ones, and how many), and its names.
+// `supertypes` stays a list of UIDs, which the payload validators read.
 export const KindOfEntitySchema = EntityBaseSchema.extend({
   nature: z.literal("kind"),
   definitions: z.array(z.string()),
   supertypes: z.array(z.number()),
+  supertype_refs: z.array(NamedRefSchema).optional(),
   ...KindValuesFields,
+  // Direct subtypes (* > 1146 > kind) and individuals (* > 1225 > kind):
+  // the first ones, lowest UID first, and how many there are.
+  subtypes: z.array(NamedRefSchema).optional(),
+  subtypes_total: z.number().optional(),
+  individuals: z.array(NamedRefSchema).optional(),
+  individuals_total: z.number().optional(),
+  names: z.array(EntityNameSchema).optional(),
 });
 
+// An individual's kinds named, and its names (#1227); `classifiers` stays a
+// list of UIDs.
 export const IndividualEntitySchema = EntityBaseSchema.extend({
   nature: z.literal("individual"),
   classifiers: z.array(z.number()),
+  classifier_refs: z.array(NamedRefSchema).optional(),
+  names: z.array(EntityNameSchema).optional(),
 });
 
 export const QualificationEntitySchema = EntityBaseSchema.extend({
@@ -621,6 +651,7 @@ export type KindOfRole = z.infer<typeof KindOfRoleSchema>;
 export type RoleModel = z.infer<typeof RoleModelSchema>;
 
 export type NamedRef = z.infer<typeof NamedRefSchema>;
+export type EntityName = z.infer<typeof EntityNameSchema>;
 export type AspectValueRef = z.infer<typeof AspectValueRefSchema>;
 export type InformationStatus = z.infer<typeof InformationStatusSchema>;
 export type InformationVersion = z.infer<typeof InformationVersionSchema>;

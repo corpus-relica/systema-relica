@@ -291,6 +291,40 @@ describe("ModelReader routing", () => {
     expect(model).toMatchObject({ uid: 970178, category: "anything" });
   });
 
+  it("gives a value its names: a unit named by its symbol keeps its term (#1227)", async () => {
+    archivistService.getEntityType.mockResolvedValue("qualification");
+    archivistService.getEntityCategory.mockResolvedValue("relation");
+    archivistService.getEntityName.mockResolvedValue("megaohm");
+    archivistService.getKindValues.mockResolvedValue({
+      values: [],
+      total: 0,
+      valueOf: [{ uid: 570599, name: "electric resistance scale" }],
+    });
+    archivistService.getAllRelatedFacts.mockResolvedValue([
+      {
+        fact_uid: 1,
+        lh_object_uid: 570200,
+        lh_object_name: "megaohm",
+        rel_type_uid: 5523,
+        rel_type_name: "is symbolised by",
+        rh_object_uid: 570200,
+        rh_object_name: "Mohm",
+      },
+    ]);
+
+    const model = (await reader.readModel(570200, [1])) as any;
+
+    expect(model.names).toEqual([
+      {
+        name: "Mohm",
+        relation: { uid: 5523, name: "is symbolised by" },
+        language: null,
+        factUid: 1,
+        of: "megaohm",
+      },
+    ]);
+  });
+
   describe("a value (#1156)", () => {
     beforeEach(() => {
       archivistService.getEntityType.mockResolvedValue("qualification");
@@ -318,6 +352,7 @@ describe("ModelReader routing", () => {
         value_of: [{ uid: 1000004336, name: "sky condition" }],
         versions: [],
         version_of: [],
+        names: [],
       });
       expect(archivistService.getKindValues).toHaveBeenCalledWith(
         1000004351,

@@ -10,6 +10,8 @@ import type { NamedRef } from "@relica/types";
 
 /** How many of a kind's values a model lists; the rest are counted (#1156). */
 export const KIND_VALUES_SHOWN = 25;
+/** How many subtypes and individuals a kind's model lists (#1227). */
+export const KIND_LIST_SHOWN = 25;
 
 /**
  * Archivist answers a rejected batch as data, `{success: false, message,
@@ -35,6 +37,35 @@ export function describeBatchRejection(response: {
     }),
   ].join("\n");
 }
+
+/**
+ * Things a list of facts points at, each once, with the name the fact
+ * stores: `side` "rh" for what the facts point to, "lh" for what points at
+ * the entity (#1227).
+ */
+export function refsFromFacts(facts: any[], side: "lh" | "rh"): NamedRef[] {
+  const named = new Map<number, string>();
+  for (const fact of facts) {
+    const refUid = Number(fact[`${side}_object_uid`]);
+    if (!Number.isFinite(refUid) || named.has(refUid)) continue;
+    named.set(refUid, fact[`${side}_object_name`] ?? "");
+  }
+  return [...named].map(([refUid, name]) => ({ uid: refUid, name }));
+}
+
+/** The first `cap`, lowest UID first, and how many there are (#1227). */
+function firstByUid(
+  refs: NamedRef[],
+  cap: number,
+): { refs: NamedRef[]; total: number } {
+  return {
+    refs: [...refs].sort((a, b) => a.uid - b.uid).slice(0, cap),
+    total: refs.length,
+  };
+}
+
+const asArray = (response: unknown): any[] =>
+  Array.isArray(response) ? response : [];
 
 // Real WebSocket client integration - port from archivist_api.clj
 @Injectable()
@@ -512,6 +543,96 @@ export class ArchivistService {
     } catch (error) {
       this.logger.error(`Failed to get supertypes for UID: ${uid}`, error);
       return [];
+    }
+  }
+
+  /**
+   * A kind's supertypes (kind > 1146 > supertype) named, in the order of
+   * their facts, in the caller's collections (#1227).
+   */
+  async getSupertypeRefs(
+    uid: number,
+    visibleCollections: number[],
+  ): Promise<NamedRef[]> {
+    try {
+      const facts = asArray(
+        await this.archivistClient.getSupertypes(uid, visibleCollections),
+      )
+        .filter((f) => Number(f.lh_object_uid) === uid)
+        .sort((a, b) => Number(a.fact_uid) - Number(b.fact_uid));
+      return refsFromFacts(facts, "rh");
+    } catch (error) {
+      this.logger.error(`Failed to get supertypes for UID: ${uid}`, error);
+      return [];
+    }
+  }
+
+  /**
+   * An individual's kinds (individual > 1225 > kind) named, in the order of
+   * their facts, in the caller's collections (#1227).
+   */
+  async getClassifierRefs(
+    uid: number,
+    visibleCollections: number[],
+  ): Promise<NamedRef[]> {
+    try {
+      const facts = asArray(
+        await this.archivistClient.getClassificationFact(
+          uid,
+          visibleCollections,
+        ),
+      ).sort((a, b) => Number(a.fact_uid) - Number(b.fact_uid));
+      return refsFromFacts(facts, "rh");
+    } catch (error) {
+      this.logger.error(`Failed to get classifiers for UID: ${uid}`, error);
+      return [];
+    }
+  }
+
+  /**
+   * A kind's direct subtypes (* > 1146 > kind; Archivist's subtypes include
+   * the 1726 values, which `getKindValues` lists): the first `cap`, lowest
+   * UID first, and how many there are (#1227).
+   */
+  async getSubtypeRefs(
+    uid: number,
+    visibleCollections: number[],
+    cap: number,
+  ): Promise<{ refs: NamedRef[]; total: number }> {
+    try {
+      const facts = asArray(
+        await this.archivistClient.getSubtypes(uid, visibleCollections),
+      ).filter(
+        (f) =>
+          Number(f.rel_type_uid) === 1146 && Number(f.rh_object_uid) === uid,
+      );
+      return firstByUid(refsFromFacts(facts, "lh"), cap);
+    } catch (error) {
+      this.logger.error(`Failed to get subtypes for UID: ${uid}`, error);
+      return { refs: [], total: 0 };
+    }
+  }
+
+  /**
+   * A kind's individuals (* > 1225 > kind, directly): the first `cap`,
+   * lowest UID first, and how many there are (#1227).
+   */
+  async getIndividualRefs(
+    uid: number,
+    visibleCollections: number[],
+    cap: number,
+  ): Promise<{ refs: NamedRef[]; total: number }> {
+    try {
+      const facts = asArray(
+        await this.archivistClient.getClassified(uid, visibleCollections),
+      ).filter(
+        (f) =>
+          Number(f.rel_type_uid) === 1225 && Number(f.rh_object_uid) === uid,
+      );
+      return firstByUid(refsFromFacts(facts, "lh"), cap);
+    } catch (error) {
+      this.logger.error(`Failed to get individuals for UID: ${uid}`, error);
+      return { refs: [], total: 0 };
     }
   }
 

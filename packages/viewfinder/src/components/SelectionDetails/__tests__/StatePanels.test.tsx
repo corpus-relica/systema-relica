@@ -1,10 +1,8 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import StateKindDetails from "../KindDetails/State";
-import IndividualStateDetails, {
-  formatDuration,
-  formatPeriod,
-} from "../IndividualDetails/State";
+import IndividualStateDetails from "../IndividualDetails/State";
+import { formatDuration, formatPeriod } from "../shared/time";
 
 // Clicking a name loads it in the graph; the socket and stores stay out.
 const loadInGraph = jest.fn();

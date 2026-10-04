@@ -119,11 +119,8 @@ export class OccurrenceIndividualReader {
       ]);
 
       const occurrenceModel: IndividualOccurrence = {
-        uid: baseModel.uid,
-        name: baseModel.name,
-        nature: "individual" as const,
+        ...baseModel,
         category: "occurrence" as const,
-        classifiers: baseModel.classifiers || [],
         location_in_time: locationInTimeOf(uid, facts),
         involvements: involvementsOf(uid, involvementFacts),
       };

@@ -26,6 +26,7 @@ import {
   MethodDefinitionInfo,
 } from "../../../types/base-entity";
 import { ENTITY_TYPES, ENTITY_CATEGORIES } from "../../../constants";
+import { namesOf } from "../../../foundation/core/entity/entity-names";
 
 /** 1393 "is a next version of": version > 1393 > original. */
 const VERSION_OF = 1393;
@@ -187,6 +188,8 @@ export class ModelReader {
           .filter((f: any) => Number(f.lh_object_uid) === uid)
           .map((f: any) => [Number(f.rh_object_uid), f.rh_object_name]),
       ),
+      // A unit's symbols ("Mohm"), a value's synonyms (#1227).
+      names: namesOf(uid, related),
     };
   }
 

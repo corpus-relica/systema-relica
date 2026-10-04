@@ -11,6 +11,7 @@ import type {
   StateRef,
   StateAspect,
   OccurrenceInvolvement,
+  EntityName,
 } from "@relica/types";
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -208,6 +209,8 @@ export type PhysicalObjectModel =
 export interface ValueModel extends EntityBase, KindValues {
   nature: "qualification";
   definitions: string[];
+  // Its names, as every entity's (#1227).
+  names?: EntityName[];
   // version > 1393 > self, and self > 1393 > original: the library's
   // standards and their editions are values (#1156).
   versions?: NamedRef[];

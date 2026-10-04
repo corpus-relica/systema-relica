@@ -33,7 +33,8 @@ import { panelTabSx } from "../shared/styles";
 import { useEntityDefinitiveFactCollection } from "../hooks/useCollections";
 import { useEntityFacts } from "../hooks/useEntityFacts";
 
-import Classification from "../display/Classification";
+import { EntityRefList } from "../shared/EntityRefList";
+import { NamesSection } from "../shared/CommonSections";
 import { retrieveIndividualModel } from "../../../CCClient.js";
 
 import IndividualSection from "./IndividualSection";
@@ -137,13 +138,25 @@ const IndividualDetails: React.FC = () => {
     );
   }
 
-  const { uid, name, nature, category, classifiers, facts: modelFacts } = data;
+  const {
+    uid,
+    name,
+    nature,
+    category,
+    classifiers,
+    classifier_refs,
+    names,
+    facts: modelFacts,
+  } = data;
 
   // Prefer fetched facts over model facts (individual models don't include facts)
   const facts =
     entityFacts && entityFacts.length > 0 ? entityFacts : modelFacts;
 
-  const classComp = <Classification uids={classifiers} individualUID={uid} />;
+  // Its kinds as named links (#1227).
+  const classComp = (
+    <EntityRefList title="Classified as" refs={classifier_refs} />
+  );
 
   // The category's section; role and anything individuals have none (#1226).
   const catComp = <IndividualSection data={data} />;
@@ -161,33 +174,6 @@ const IndividualDetails: React.FC = () => {
           partial_definition: f.partial_definition || "",
           full_definition: f.full_definition || "",
         }))
-    : [];
-
-  // Derive synonyms (1981) and inverse phrases (1986) from facts.
-  // Self-referential facts appear twice in all-related-facts (lh + rh query), so dedupe by fact_uid.
-  const synonymFacts = facts
-    ? Array.from(
-        new Map(
-          facts
-            .filter(
-              (f: any) =>
-                f.rel_type_uid === 1981 && Number(f.lh_object_uid) === uid,
-            )
-            .map((f: any) => [f.fact_uid, f]),
-        ).values(),
-      )
-    : [];
-  const inversePhraseFacts = facts
-    ? Array.from(
-        new Map(
-          facts
-            .filter(
-              (f: any) =>
-                f.rel_type_uid === 1986 && Number(f.lh_object_uid) === uid,
-            )
-            .map((f: any) => [f.fact_uid, f]),
-        ).values(),
-      )
     : [];
 
   const pushDataToClipboard = async () => {
@@ -313,46 +299,13 @@ const IndividualDetails: React.FC = () => {
             />
           )}
 
-          {/* Standard definitions (non-method individuals) */}
+          {/* Standard definitions (non-method individuals); the display
+              has its own "Definition" header (#1227). */}
           {!data.methodDefinition && definitionFacts.length > 0 && (
-            <Box>
-              <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
-                Definitions
-              </Typography>
-              <DefinitionDisplay
-                definitions={definitionFacts}
-                editable={false}
-              />
-            </Box>
+            <DefinitionDisplay definitions={definitionFacts} editable={false} />
           )}
 
-          {/* Synonyms */}
-          {synonymFacts.length > 0 && (
-            <Box>
-              <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
-                Synonyms
-              </Typography>
-              {synonymFacts.map((f: any) => (
-                <Typography key={f.fact_uid} variant="body2" sx={{ ml: 1 }}>
-                  {f.lh_object_name}
-                </Typography>
-              ))}
-            </Box>
-          )}
-
-          {/* Inverse Phrases */}
-          {inversePhraseFacts.length > 0 && (
-            <Box>
-              <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
-                Inverse Phrases
-              </Typography>
-              {inversePhraseFacts.map((f: any) => (
-                <Typography key={f.fact_uid} variant="body2" sx={{ ml: 1 }}>
-                  {f.lh_object_name}
-                </Typography>
-              ))}
-            </Box>
-          )}
+          <NamesSection names={names} />
 
           {catComp}
         </Stack>
@@ -522,50 +475,3 @@ const IndividualDetails: React.FC = () => {
 };
 
 export default IndividualDetails;
-
-// <Grid item xs={12}>
-//   <Typography size="18px" style={{ fontWeight: 800 }}>
-//     {uid}
-//   </Typography>
-//   <IndividualName uid={classFact.fact_uid} name={name} />
-//   <Synonyms synonymFacts={synFacts} />
-//   <Collection uid={definition[0].fact_uid} collection={collection} />
-//   <Typography size="12px" style={{ fontWeight: 500 }}>
-//     {classification && classification.length > 0
-//       ? `Classification:`
-//       : "error, concept seemingly not classified"}
-//   </Typography>
-//   {classification && classification.length > 0 ? (
-//     <Classification uids={classification} individualUID={uid} />
-//   ) : (
-//     "error, concept seemingly not classified"
-//   )}
-//   {value && <Value value={value} />}
-//   {definition && <Definition definitions={definition} />}
-// </Grid>
-// <Grid
-//   item
-//   xs={12}
-//   border={1}
-//   borderRadius={2}
-//   borderColor={"orange"}
-//   margin={1}
-// >
-//   <IconButton onClick={pushDataToClipboard}>
-//     <CopyAllIcon />
-//   </IconButton>
-// </Grid>
-
-// {facts && facts.length > 0 && (
-//   <Box>
-//     <Typography size="12px" style={{ fontWeight: 600 }}>
-//       AllRelatedFacts:
-//     </Typography>
-//     {/*<TableContainer component={Paper}>
-//         <Table>
-//           <TableBody>{factTableRows}</TableBody>
-//         </Table>
-//       </TableContainer>*/}
-//     <WorkflowFactsVisualizer facts={facts} sparse={true} />
-//   </Box>
-// )}

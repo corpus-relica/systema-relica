@@ -6,13 +6,10 @@ import {
   EntityRefList,
   NamedRef,
 } from "../shared/EntityRefList";
+import { TimedPeriod, formatPeriod } from "../shared/time";
 
 /** A state's period (state > 4872 > period), in ms; no end while current. */
-export interface StatePeriod extends NamedRef {
-  start_ms: number | null;
-  end_ms: number | null;
-  duration_ms: number | null;
-}
+export type StatePeriod = TimedPeriod;
 
 interface StateRef extends NamedRef {
   period: StatePeriod | null;
@@ -33,62 +30,6 @@ interface IndividualStateDetailsProps {
   aspects?: StateAspect[];
   [key: string]: any;
 }
-
-const dateTime = (ms: number, timeZone?: string) =>
-  new Date(ms).toLocaleString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-    timeZone,
-  });
-
-const time = (ms: number, timeZone?: string) =>
-  new Date(ms).toLocaleTimeString("en-US", {
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-    timeZone,
-  });
-
-const day = (ms: number, timeZone?: string) =>
-  new Date(ms).toLocaleDateString("en-US", { timeZone });
-
-/** "7 h 44 min", "2 d 3 h", "12 min", "2 s" under a minute. */
-export const formatDuration = (ms: number): string => {
-  if (ms < 60000) return `${Math.floor(ms / 1000)} s`;
-  const minutes = Math.round(ms / 60000);
-  const days = Math.floor(minutes / 1440);
-  const hours = Math.floor((minutes % 1440) / 60);
-  const mins = minutes % 60;
-  if (days > 0) return hours > 0 ? `${days} d ${hours} h` : `${days} d`;
-  if (hours > 0) return mins > 0 ? `${hours} h ${mins} min` : `${hours} h`;
-  return `${mins} min`;
-};
-
-/**
- * A period as readable times (#1155 D1): "Jul 11, 2026, 14:11 → 21:55
- * (7 h 44 min)", the end's date only when it falls on another day; "since
- * …, ongoing" while the state is current.
- */
-export const formatPeriod = (
-  period: StatePeriod,
-  timeZone?: string,
-): string => {
-  const { start_ms: start, end_ms: end, duration_ms: duration } = period;
-  if (start == null && end == null) return "no times recorded";
-  if (start == null) return `until ${dateTime(end as number, timeZone)}`;
-  if (end == null) return `since ${dateTime(start, timeZone)}, ongoing`;
-  const endText =
-    day(start, timeZone) === day(end, timeZone)
-      ? time(end, timeZone)
-      : dateTime(end, timeZone);
-  return `${dateTime(start, timeZone)} → ${endText} (${formatDuration(
-    duration ?? end - start,
-  )})`;
-};
 
 const Section: React.FC<{ title: string; children: React.ReactNode }> = ({
   title,

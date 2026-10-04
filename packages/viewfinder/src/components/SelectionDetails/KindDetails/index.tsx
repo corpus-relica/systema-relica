@@ -4,8 +4,6 @@ import { useQuery } from "@tanstack/react-query";
 
 import { retrieveKindModel } from "../../../CCClient.js";
 
-import { sockSendCC } from "../../../socket.js";
-
 import Box from "@mui/material/Box";
 import IconButton from "@mui/material/IconButton";
 import Tabs from "@mui/material/Tabs";
@@ -21,7 +19,6 @@ import TableCell from "@mui/material/TableCell";
 import TableContainer from "@mui/material/TableContainer";
 import TableHead from "@mui/material/TableHead";
 import TableRow from "@mui/material/TableRow";
-import Paper from "@mui/material/Paper";
 
 import {
   PanelChrome,
@@ -36,9 +33,8 @@ import { panelTabSx } from "../shared/styles";
 import { useEntityDefinitiveFactCollection } from "../hooks/useCollections";
 import { useEntityFacts } from "../hooks/useEntityFacts";
 
-import Specialization from "../display/Specialization.js";
-import Definition from "../display/Definition.js";
-import PossibleRole from "../display/PossibleRole.js";
+import { EntityRefList } from "../shared/EntityRefList";
+import { KindMembers, NamesSection } from "../shared/CommonSections";
 
 import KindSections from "./KindSections";
 import RelationUsages from "./RelationUsages";
@@ -78,8 +74,6 @@ const KindDetails: React.FC = () => {
     }
   }, [isRelation, activeTab]);
 
-  console.log("KindDetails data: ", data);
-
   // Handle close functionality
   const handleClose = () => {
     setSelectedNode(null);
@@ -92,7 +86,6 @@ const KindDetails: React.FC = () => {
   // Fetch all related facts for the Facts tab
   const { data: entityFacts } = useEntityFacts(selectedNode);
 
-  console.log("FOOBARBAZ $$$$$$$$$$$ ", definitiveFactCollection);
   // Keyboard shortcuts
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -160,43 +153,15 @@ const KindDetails: React.FC = () => {
     nature,
     category,
     supertypes,
+    supertype_refs,
     definitions,
+    names,
     facts: modelFacts,
-    possRoles,
-    reqRole1,
-    reqRole2,
   } = data;
 
   // Prefer fetched facts over model facts
   const facts =
     entityFacts && entityFacts.length > 0 ? entityFacts : modelFacts;
-
-  // Derive synonyms (1981) and inverse phrases (1986) from facts.
-  // Self-referential facts appear twice in all-related-facts (lh + rh query), so dedupe by fact_uid.
-  const synonymFacts = facts
-    ? Array.from(
-        new Map(
-          facts
-            .filter(
-              (f: any) =>
-                f.rel_type_uid === 1981 && Number(f.lh_object_uid) === uid,
-            )
-            .map((f: any) => [f.fact_uid, f]),
-        ).values(),
-      )
-    : [];
-  const inversePhraseFacts = facts
-    ? Array.from(
-        new Map(
-          facts
-            .filter(
-              (f: any) =>
-                f.rel_type_uid === 1986 && Number(f.lh_object_uid) === uid,
-            )
-            .map((f: any) => [f.fact_uid, f]),
-        ).values(),
-      )
-    : [];
 
   if (!definitions) {
     return (
@@ -219,7 +184,8 @@ const KindDetails: React.FC = () => {
         .filter(
           (f: any) =>
             Number(f.lh_object_uid) === uid &&
-            (f.rel_type_uid === 1146 || f.rel_type_uid === 1225) &&
+            // A value's definitions are on its 1726 facts (#1227).
+            [1146, 1225, 1726].includes(Number(f.rel_type_uid)) &&
             (f.partial_definition || f.full_definition),
         )
         .map((f: any) => ({
@@ -242,34 +208,16 @@ const KindDetails: React.FC = () => {
   const defsComp = (
     <DefinitionDisplay definitions={displayDefs} editable={false} />
   );
-  // A value (#1156) has no supertypes, only what it is a value of.
-  const specComp = <Specialization uids={supertypes ?? []} childUID={uid} />;
+  // Supertypes as named links (#1227). A value (#1156) has none: what it
+  // is a value of is in its value section.
+  const specComp =
+    nature === "qualification" ? null : (
+      <EntityRefList title="Supertypes" refs={supertype_refs} />
+    );
 
   // The category's section and the kind's values; a value gets only its
   // value section, whatever its category (#1226).
   const catComp = <KindSections data={data} facts={facts} />;
-
-  // <Typography size="18px" style={{ fontWeight: 800, color: "black" }}>
-  //   {category}
-  // </Typography>
-
-  // const synFacts = facts.filter((fact) => fact.rel_type_uid === 1981);
-
-  // const specialization = data[1146];
-  // const synonyms = data[1981];
-  // const inverses = data[1986];
-  // const reqRole1 = data[4731];
-  // const reqRole2 = data[4733];
-  // const possRoles = data[4714];
-
-  const loadAllPossRoles = (uid: number) => {
-    // TODO: Implement batch loading for possible roles
-    // This was stubbed out as requested - implement later
-    console.log("TODO: Batch load possible roles for UID:", uid);
-    // possRoles.forEach((possRole) => {
-    //   sockSendCC("user", "loadEntity", { uid: possRole });
-    // });
-  };
 
   const pushDataToClipboard = async () => {
     try {
@@ -283,7 +231,7 @@ const KindDetails: React.FC = () => {
         },
         metadata: {
           supertypes,
-          synonyms: synonymFacts.map((f: any) => f.lh_object_name),
+          names: (names ?? []).map((n: any) => n.name),
           definitions,
         },
         timestamp: new Date().toISOString(),
@@ -304,25 +252,6 @@ const KindDetails: React.FC = () => {
       document.body.removeChild(textArea);
     }
   };
-
-  // const text = `${uid} (${type}) :: ${name}`;
-  // const factTableRows = facts.map((fact) => {
-  //   return (
-  //     <TableRow>
-  //       <TableCell>
-  //         <Typography size="10px">{fact.lh_object_name}</Typography>
-  //       </TableCell>
-  //       <TableCell>
-  //         <Typography size="10px">{fact.rel_type_name}</Typography>
-  //       </TableCell>
-  //       <TableCell>
-  //         <Typography size="10px">{fact.rh_object_name}</Typography>
-  //       </TableCell>
-  //     </TableRow>
-  //   );
-  // });
-
-  // console.log("data: ", data);
 
   // Create entity object for EntityBadge
   const entity = {
@@ -402,86 +331,12 @@ const KindDetails: React.FC = () => {
 
           {specComp}
 
-          {synonymFacts.length > 0 && (
-            <Box>
-              <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
-                Synonyms
-              </Typography>
-              {synonymFacts.map((f: any) => (
-                <Typography key={f.fact_uid} variant="body2" sx={{ ml: 1 }}>
-                  {f.lh_object_name}
-                </Typography>
-              ))}
-            </Box>
-          )}
-
-          {/* Inverse Phrases — directly beneath synonyms */}
-          {inversePhraseFacts.length > 0 && (
-            <Box>
-              <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
-                Inverse Phrases
-              </Typography>
-              {inversePhraseFacts.map((f: any) => (
-                <Typography key={f.fact_uid} variant="body2" sx={{ ml: 1 }}>
-                  {f.lh_object_name}
-                </Typography>
-              ))}
-            </Box>
-          )}
+          <NamesSection names={names} />
 
           {defsComp}
           {catComp}
 
-          {/* Required Roles */}
-          {((reqRole1 && reqRole1.length > 0) ||
-            (reqRole2 && reqRole2.length > 0)) && (
-            <Box>
-              <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
-                Required Roles:
-              </Typography>
-              {reqRole1 && reqRole1.length > 0 && (
-                <Typography variant="body2" sx={{ ml: 1 }}>
-                  Role 1: {reqRole1.join(", ")}
-                </Typography>
-              )}
-              {reqRole2 && reqRole2.length > 0 && (
-                <Typography variant="body2" sx={{ ml: 1 }}>
-                  Role 2: {reqRole2.join(", ")}
-                </Typography>
-              )}
-            </Box>
-          )}
-
-          {/* Possible Roles */}
-          {possRoles && possRoles.length > 0 && (
-            <Box>
-              <Stack
-                direction="row"
-                spacing={1}
-                sx={{ mb: 1, alignItems: "center" }}
-              >
-                <Typography
-                  variant="caption"
-                  sx={{
-                    fontWeight: 600,
-                    cursor: "pointer",
-                    color: "primary.main",
-                    "&:hover": { textDecoration: "underline" },
-                  }}
-                  onClick={() => loadAllPossRoles(uid)}
-                  title="Load all possible roles (TODO: implement batch loading)"
-                >
-                  [Load All]
-                </Typography>
-                <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
-                  Possible Roles:
-                </Typography>
-              </Stack>
-              {possRoles.map((roleUID: number) => (
-                <PossibleRole key={roleUID} uid={roleUID} roleplayerUID={uid} />
-              ))}
-            </Box>
-          )}
+          <KindMembers {...data} />
         </Stack>
       )}
 
@@ -652,91 +507,3 @@ const KindDetails: React.FC = () => {
 };
 
 export default KindDetails;
-
-{
-  /*<Box>
-        <Stack direction="row" spacing="1">
-          <Box>
-            <Typography size="18px" style={{ fontWeight: 800, color: "black" }}>
-              {text}
-            </Typography>
-            <Typography size="12px" style={{ fontWeight: 500, color: "black" }}>
-              Specialization:
-            </Typography>
-            {specialization && specialization.length > 0 && (
-              <Specialization uids={specialization} childUID={uid} />
-            )}
-            <Synonyms synonymFacts={synFacts} />
-          </Box>
-          <IconButton aria-label="copy to clipboard">
-            <CopyAllIcon onClick={pushDataToClipboard} />
-          </IconButton>
-        </Stack>
-        {category && (
-          <Stack direction="row" spacing="1">
-            <Typography size="12px" style={{ fontWeight: 600 }}>
-              Category:
-            </Typography>
-            <Typography size="12px">{category}</Typography>
-          </Stack>
-        )}
-        {definition && <Definition definitions={definition} />}
-
-        {inverses && inverses.length > 0 && (
-          <Box>
-            <Typography size="12px" style={{ fontWeight: 600 }}>
-              Inverses:
-            </Typography>
-            <Typography size="12px">{inverses.join(", ")}</Typography>
-          </Box>
-        )}
-
-        {((reqRole1 && reqRole1.length > 0) ||
-          (reqRole2 && reqRole2.length > 0)) && (
-          <Box>
-            <Typography size="12px" style={{ fontWeight: 600 }}>
-              Required Roles:
-            </Typography>
-            <Typography size="12px">{reqRole1.join(", ")}</Typography>
-            <Typography size="12px">{reqRole2.join(", ")}</Typography>
-          </Box>
-        )}
-
-        {possRoles && possRoles.length > 0 && (
-          <Box>
-            <Stack direction="row" gap="xxsmall">
-              <Typography
-                size="12px"
-                style={{ fontWeight: 600 }}
-                onClick={loadAllPossRoles}
-              >
-                [x]
-              </Typography>
-              <Typography size="12px" style={{ fontWeight: 600 }}>
-                Possible Roles:
-              </Typography>
-            </Stack>
-            {possRoles.map((roleUID) => {
-              //check if is one of known entities
-              // if so return the entity name
-              // otherwise just return the id with a link to load entity
-              return <PossibleRole uid={roleUID} roleplayerUID={uid} />;
-            })}
-          </Box>
-        )}
-
-        {facts && facts.length > 0 && (
-          <Box>
-            <Typography size="12px" style={{ fontWeight: 600 }}>
-              AllRelatedFacts:
-            </Typography>
-            {/*<TableContainer component={Paper}>
-              <Table>
-                <TableBody>{factTableRows}</TableBody>
-              </Table>
-            </TableContainer>*/
-}
-//       <WorkflowFactsVisualizer facts={facts} sparse={true} />
-//     </Box>
-//   )}
-// </Box>*/}

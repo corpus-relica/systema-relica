@@ -1,8 +1,10 @@
 import { Injectable, Logger } from "@nestjs/common";
 import {
   ArchivistService,
+  KIND_LIST_SHOWN,
   KIND_VALUES_SHOWN,
 } from "../archivist/archivist.service";
+import { namesOf } from "./entity-names";
 import { KindOfEntity, IndividualEntity } from "../../../types/base-entity";
 
 // Port from entity_model_service.clj
@@ -12,87 +14,13 @@ export class EntityBaseService {
 
   constructor(private readonly archivistService: ArchivistService) {}
 
-  // Port from retrieve-supertypes-and-definitions
-  private async retrieveSupertypesAndDefinitions(
-    uid: number,
-    visibleCollections: number[],
-  ): Promise<{
-    names: string[];
-    supertypes: number[];
-    definitions: string[];
-  }> {
-    try {
-      // TODO: Implement actual archivist API calls
-      // For now, use the basic archivist service methods
-      const name = await this.archivistService.getEntityName(
-        uid,
-        visibleCollections,
-      );
-      const supertypes = await this.archivistService.getSupertypes(
-        uid,
-        visibleCollections,
-      );
-      const definitions = await this.archivistService.getDefinitions(
-        uid,
-        visibleCollections,
-      );
-
-      return {
-        names: [name],
-        supertypes,
-        definitions,
-      };
-    } catch (error) {
-      this.logger.error(
-        `Failed to retrieve supertypes and definitions for UID: ${uid}`,
-        error,
-      );
-      throw error;
-    }
-  }
-
-  // Port from retrieve-classifiers
-  private async retrieveClassifiers(
-    uid: number,
-    visibleCollections: number[],
-  ): Promise<number[]> {
-    try {
-      return await this.archivistService.getClassifiers(
-        uid,
-        visibleCollections,
-      );
-    } catch (error) {
-      this.logger.error(
-        `Failed to retrieve classifiers for UID: ${uid}`,
-        error,
-      );
-      throw error;
-    }
-  }
-
-  // Port from retrieve-stuff - get additional entity facts
-  private async retrieveStuff(uid: number): Promise<{
-    classifications: any[];
-    specializations: any[];
-    qualifications: any[];
-    synonyms: string[];
-  }> {
-    try {
-      // TODO: Implement actual related facts retrieval
-      // This is a simplified version for now
-      return {
-        classifications: [],
-        specializations: [],
-        qualifications: [],
-        synonyms: [],
-      };
-    } catch (error) {
-      this.logger.error(`Failed to retrieve stuff for UID: ${uid}`, error);
-      throw error;
-    }
-  }
-
   // Port from retrieve-kind-of-entity-model
+  /**
+   * The common kind model every kind reader spreads: name, definitions,
+   * supertypes (UIDs, and named), its values (#1226), and the common part
+   * of every kind's panel (#1227): its direct subtypes and individuals, the
+   * first 25 and how many, and its names.
+   */
   async retrieveKindOfEntityModel(
     uid: number,
     visibleCollections: number[],
@@ -100,35 +28,52 @@ export class EntityBaseService {
     try {
       this.logger.debug(`Retrieving kind of entity model for UID: ${uid}`);
 
-      const [{ names, supertypes, definitions }, { values, total, valueOf }] =
-        await Promise.all([
-          this.retrieveSupertypesAndDefinitions(uid, visibleCollections),
-          // Every kind's values, and what it is a value of (#1156, #1226).
-          this.archivistService.getKindValues(
-            uid,
-            visibleCollections,
-            KIND_VALUES_SHOWN,
-          ),
-        ]);
-      const _stuff = await this.retrieveStuff(uid);
-
-      // console.log("WHAT IS STUFF:", stuff);
-
-      this.logger.debug(`Supertypes: ${supertypes.length}`);
-      this.logger.debug(`Definitions: ${definitions.length}`);
-      this.logger.debug(`Names: ${names.length}, First name: ${names[0]}`);
+      const [
+        name,
+        supertypeRefs,
+        definitions,
+        { values, total, valueOf },
+        subtypes,
+        individuals,
+        facts,
+      ] = await Promise.all([
+        this.archivistService.getEntityName(uid, visibleCollections),
+        this.archivistService.getSupertypeRefs(uid, visibleCollections),
+        this.archivistService.getDefinitions(uid, visibleCollections),
+        this.archivistService.getKindValues(
+          uid,
+          visibleCollections,
+          KIND_VALUES_SHOWN,
+        ),
+        this.archivistService.getSubtypeRefs(
+          uid,
+          visibleCollections,
+          KIND_LIST_SHOWN,
+        ),
+        this.archivistService.getIndividualRefs(
+          uid,
+          visibleCollections,
+          KIND_LIST_SHOWN,
+        ),
+        this.archivistService.getAllRelatedFacts(uid, visibleCollections),
+      ]);
 
       return {
         uid,
-        name: names[0] || `Entity ${uid}`,
+        name: name || `Entity ${uid}`,
         nature: "kind",
         category: "anything", // Default category
         definitions,
-        supertypes,
+        supertypes: supertypeRefs.map((ref) => ref.uid),
+        supertype_refs: supertypeRefs,
         values,
         values_total: total,
         value_of: valueOf,
-        // Note: Clojure version includes synonyms from stuff, but we'll keep it simple for now
+        subtypes: subtypes.refs,
+        subtypes_total: subtypes.total,
+        individuals: individuals.refs,
+        individuals_total: individuals.total,
+        names: namesOf(uid, facts),
       };
     } catch (error) {
       this.logger.error(
@@ -140,6 +85,10 @@ export class EntityBaseService {
   }
 
   // Port from retrieve-individual-entity-model
+  /**
+   * The common individual model every individual reader spreads: name,
+   * classifiers (UIDs, and named, #1227) and its names (#1227).
+   */
   async retrieveIndividualEntityModel(
     uid: number,
     visibleCollections: number[],
@@ -147,25 +96,20 @@ export class EntityBaseService {
     try {
       this.logger.debug(`Retrieving individual entity model for UID: ${uid}`);
 
-      const classifiers = await this.retrieveClassifiers(
-        uid,
-        visibleCollections,
-      );
-      const name = await this.archivistService.getEntityName(
-        uid,
-        visibleCollections,
-      );
-
-      this.logger.debug(
-        `Classifiers: ${classifiers.length}, Name: ${name || "Unnamed"}`,
-      );
+      const [classifierRefs, name, facts] = await Promise.all([
+        this.archivistService.getClassifierRefs(uid, visibleCollections),
+        this.archivistService.getEntityName(uid, visibleCollections),
+        this.archivistService.getAllRelatedFacts(uid, visibleCollections),
+      ]);
 
       return {
         uid,
         name: name || `Individual ${uid}`,
         nature: "individual",
         category: "anything", // Default category
-        classifiers,
+        classifiers: classifierRefs.map((ref) => ref.uid),
+        classifier_refs: classifierRefs,
+        names: namesOf(uid, facts),
       };
     } catch (error) {
       this.logger.error(

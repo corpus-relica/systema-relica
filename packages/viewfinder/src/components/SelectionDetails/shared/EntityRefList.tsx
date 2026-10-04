@@ -16,6 +16,11 @@ interface EntityRefListProps {
   total?: number;
   /** Text after a name, e.g. a version's status. */
   suffix?: (ref: NamedRef) => React.ReactNode;
+  /**
+   * Show nothing when there is nothing to list: for relations a thing may
+   * not have. Sections every entity of the category has say "None" (#1227).
+   */
+  hideWhenEmpty?: boolean;
 }
 
 const linkStyle: React.CSSProperties = {
@@ -43,9 +48,11 @@ export const EntityRefList: React.FC<EntityRefListProps> = ({
   refs,
   total,
   suffix,
+  hideWhenEmpty,
 }) => {
   const shown = refs ?? [];
   const more = (total ?? shown.length) - shown.length;
+  if (hideWhenEmpty && shown.length === 0 && more <= 0) return null;
   return (
     <Box>
       <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
