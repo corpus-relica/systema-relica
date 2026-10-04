@@ -88,9 +88,7 @@ const RelationUsages: React.FC<RelationUsagesProps> = ({ uid }) => {
               }}
             />
           }
-          label={
-            <Typography variant="caption">Include subtypes</Typography>
-          }
+          label={<Typography variant="caption">Include subtypes</Typography>}
         />
       </Box>
 

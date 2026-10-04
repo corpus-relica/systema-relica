@@ -87,7 +87,7 @@ const SetupWizard: React.FC<SetupWizardProps> = ({ onSetupComplete }) => {
     return () => {
       portalSocket.off(
         PrismEvents.SETUP_STATUS_UPDATE,
-        handleSetupStatusUpdate
+        handleSetupStatusUpdate,
       );
     };
   }, [error]);
@@ -145,7 +145,7 @@ const SetupWizard: React.FC<SetupWizardProps> = ({ onSetupComplete }) => {
         setError(
           `Connection failed: ${setupError.message}${
             setupError.retryable ? " (retrying...)" : ""
-          }`
+          }`,
         );
       }
 
@@ -173,7 +173,7 @@ const SetupWizard: React.FC<SetupWizardProps> = ({ onSetupComplete }) => {
       const setupError =
         err instanceof SetupError ? err : SetupError.fromError(err);
       setError(
-        `Authentication failed: ${setupError.message}. Please refresh and try again.`
+        `Authentication failed: ${setupError.message}. Please refresh and try again.`,
       );
     }
   };

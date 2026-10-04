@@ -19,7 +19,7 @@ export interface KindOfAspectFormValues {
 }
 
 export const kindOfAspectInitialValues = (
-  collection: CollectionRef
+  collection: CollectionRef,
 ): KindOfAspectFormValues => ({
   uid: 1,
   name: "",
@@ -36,7 +36,7 @@ export const kindOfAspectInitialValues = (
 });
 
 export const kindOfAspectPayload = (
-  values: KindOfAspectFormValues
+  values: KindOfAspectFormValues,
 ): PayloadOf<"kind-of-aspect"> => ({
   modelType: "kind-of-aspect",
   uid: values.uid,

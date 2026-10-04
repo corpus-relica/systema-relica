@@ -1,5 +1,5 @@
-import { z } from 'zod';
-import { BaseRequestSchema, BaseResponseSchema } from '../../base';
+import { z } from "zod";
+import { BaseRequestSchema, BaseResponseSchema } from "../../base";
 
 // =====================================================
 // KIND MESSAGE TYPES (from archivist websocket.types.ts)
@@ -22,8 +22,8 @@ export type KindMessage = z.infer<typeof KindMessageSchema>;
 // =====================================================
 
 export const KindGetRequestSchema = BaseRequestSchema.extend({
-  service: z.literal('archivist'),
-  action: z.literal('kind:get'),
+  service: z.literal("archivist"),
+  action: z.literal("kind:get"),
   payload: KindMessageSchema,
 });
 
@@ -40,8 +40,8 @@ export type KindGetResponse = z.infer<typeof KindGetResponseSchema>;
 // =====================================================
 
 export const KindsListRequestSchema = BaseRequestSchema.extend({
-  service: z.literal('archivist'),
-  action: z.literal('kinds:list'),
+  service: z.literal("archivist"),
+  action: z.literal("kinds:list"),
   payload: KindMessageSchema,
 });
 
@@ -58,8 +58,8 @@ export type KindsListResponse = z.infer<typeof KindsListResponseSchema>;
 // =====================================================
 
 export const KindsSearchRequestSchema = BaseRequestSchema.extend({
-  service: z.literal('archivist'),
-  action: z.literal('kinds:search'),
+  service: z.literal("archivist"),
+  action: z.literal("kinds:search"),
   payload: KindMessageSchema,
 });
 
@@ -76,22 +76,22 @@ export type KindsSearchResponse = z.infer<typeof KindsSearchResponseSchema>;
 // =====================================================
 
 export const KindActions = {
-  GET: 'kind:get',
-  LIST: 'kinds:list',
-  SEARCH: 'kinds:search',
+  GET: "kind:get",
+  LIST: "kinds:list",
+  SEARCH: "kinds:search",
 } as const;
 
-export type KindActionType = typeof KindActions[keyof typeof KindActions];
+export type KindActionType = (typeof KindActions)[keyof typeof KindActions];
 
 // =====================================================
 // KIND EVENTS
 // =====================================================
 
 export const KindEvents = {
-  RETRIEVED: 'kind:retrieved',
-  LIST: 'kinds:list',
-  SEARCH_RESULTS: 'kinds:search:results',
-  ERROR: 'kind:error',
+  RETRIEVED: "kind:retrieved",
+  LIST: "kinds:list",
+  SEARCH_RESULTS: "kinds:search:results",
+  ERROR: "kind:error",
 } as const;
 
-export type KindEventType = typeof KindEvents[keyof typeof KindEvents];
+export type KindEventType = (typeof KindEvents)[keyof typeof KindEvents];

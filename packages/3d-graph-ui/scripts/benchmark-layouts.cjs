@@ -1,47 +1,47 @@
 #!/usr/bin/env node
 // Actual solver/publication timings, not rendered FPS. Run with node --expose-gc.
-const fs = require('node:fs');
-const os = require('node:os');
-const path = require('node:path');
-const { execFileSync } = require('node:child_process');
-const { performance } = require('node:perf_hooks');
-const { createRequire } = require('node:module');
-const root = execFileSync('git', ['rev-parse', '--show-toplevel'], {
-  encoding: 'utf8',
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { execFileSync } = require("node:child_process");
+const { performance } = require("node:perf_hooks");
+const { createRequire } = require("node:module");
+const root = execFileSync("git", ["rev-parse", "--show-toplevel"], {
+  encoding: "utf8",
 }).trim();
-const req = createRequire(path.join(root, 'package.json'));
-const esbuild = req('esbuild');
-const baseline = '6ad8403b406fb638694c61cb716fc28f79332721';
+const req = createRequire(path.join(root, "package.json"));
+const esbuild = req("esbuild");
+const baseline = "6ad8403b406fb638694c61cb716fc28f79332721";
 const temporary = fs.mkdtempSync(
-  path.join(os.tmpdir(), 'graph-layout-benchmark-')
+  path.join(os.tmpdir(), "graph-layout-benchmark-"),
 );
 fs.symlinkSync(
-  path.join(root, 'node_modules'),
-  path.join(temporary, 'node_modules'),
-  'dir'
+  path.join(root, "node_modules"),
+  path.join(temporary, "node_modules"),
+  "dir",
 );
 function bundle(contents, name, resolveDir) {
-  const file = path.join(temporary, name + '.cjs');
+  const file = path.join(temporary, name + ".cjs");
   esbuild.buildSync({
-    stdin: { contents, resolveDir, loader: 'ts' },
+    stdin: { contents, resolveDir, loader: "ts" },
     outfile: file,
     bundle: true,
-    platform: 'node',
-    format: 'cjs',
-    packages: 'external',
-    logLevel: 'silent',
+    platform: "node",
+    format: "cjs",
+    packages: "external",
+    logLevel: "silent",
   });
   return require(file);
 }
-const source = path.join(root, 'packages/3d-graph-ui/src');
+const source = path.join(root, "packages/3d-graph-ui/src");
 const old = bundle(
   execFileSync(
-    'git',
-    ['show', baseline + ':packages/3d-graph-ui/src/stores/SimulationStore.ts'],
-    { encoding: 'utf8' }
+    "git",
+    ["show", baseline + ":packages/3d-graph-ui/src/stores/SimulationStore.ts"],
+    { encoding: "utf8" },
   ),
-  'before',
-  path.join(source, 'stores')
+  "before",
+  path.join(source, "stores"),
 );
 const current = bundle(
   `export { sphericalDefinition } from './layouts/SphericalLayoutStrategy';
@@ -51,18 +51,18 @@ export { default as LayoutOutput } from './layouts/LayoutOutput';
 export { default as LayoutController } from './layouts/LayoutController';
 export { default as LayoutRegistry } from './layouts/LayoutRegistry';
 export { default as LayoutViewState } from './layouts/LayoutViewState';`,
-  'after',
-  source
+  "after",
+  source,
 );
 const categories = [
-  'physical-object',
-  'aspect',
-  'information',
-  'role',
-  'relation',
-  'state',
-  'occurrence',
-  'anything',
+  "physical-object",
+  "aspect",
+  "information",
+  "role",
+  "relation",
+  "state",
+  "occurrence",
+  "anything",
 ];
 function fixture(count) {
   const nodes = new Map(),
@@ -70,10 +70,10 @@ function fixture(count) {
     metadata = new Map(),
     seeds = new Map();
   for (let uid = 1; uid <= count; uid++) {
-    nodes.set(uid, { id: uid, name: 'Entity ' + uid, val: 0.25 });
+    nodes.set(uid, { id: uid, name: "Entity " + uid, val: 0.25 });
     metadata.set(uid, {
       uid,
-      nature: 'kind',
+      nature: "kind",
       category: categories[(uid - 1) % 8],
     });
     seeds.set(uid, { x: (uid % 17) - 8, y: (uid % 7) - 3, z: (uid % 13) - 6 });
@@ -83,7 +83,7 @@ function fixture(count) {
         source: uid,
         target: uid + 8,
         type: 1146,
-        label: 'subtype',
+        label: "subtype",
       });
     if (uid < count)
       edges.set(count + uid, {
@@ -91,7 +91,7 @@ function fixture(count) {
         source: uid,
         target: uid + 1,
         type: 4907,
-        label: 'related',
+        label: "related",
       });
   }
   return {
@@ -101,13 +101,13 @@ function fixture(count) {
     seeds,
     palette: () =>
       new Map([
-        [1146, '#bbaadd'],
-        [4907, '#55aaaa'],
+        [1146, "#bbaadd"],
+        [4907, "#55aaaa"],
       ]),
   };
 }
 function construct(mode, context) {
-  if (mode === 'before-sphere') {
+  if (mode === "before-sphere") {
     old.nodePositionCache.clear();
     for (const [uid, p] of context.seeds) old.nodePositionCache.set(uid, p);
     const sim = new old.default();
@@ -120,13 +120,13 @@ function construct(mode, context) {
       dispose: () => {
         sim.graph.clear();
         sim.layout.dispose();
-        sim.layout.simulator.removeForce('hello');
+        sim.layout.simulator.removeForce("hello");
         old.nodePositionCache.clear();
       },
     };
   }
   const definition =
-    mode === 'after-sphere'
+    mode === "after-sphere"
       ? current.sphericalDefinition
       : current.quintessentialDefinition;
   const strategy = definition.create(definition.parseOptions());
@@ -173,27 +173,27 @@ function retention(count) {
     controller.setReducedMotion(true);
     controller.start();
     for (let i = 0; i < 8; i++) {
-      controller.activate(i % 2 ? 'spherical' : 'quintessential', {
+      controller.activate(i % 2 ? "spherical" : "quintessential", {
         radius: 42 + i,
       });
       controller.pause();
       if (frames.size)
-        throw Error('Paused reduced-motion controller scheduled idle work');
+        throw Error("Paused reduced-motion controller scheduled idle work");
     }
     controller.dispose();
     controller = null;
     if (frames.size || view.isAttached)
-      throw Error('Disposed controller retains scheduler/lease');
+      throw Error("Disposed controller retains scheduler/lease");
     let lease = view.attach(),
       saved = lease.read();
     maxCheckpoints = Math.max(maxCheckpoints, saved.size);
     const nodes = [...saved.values()].reduce(
       (n, item) => n + item.positions.size,
-      0
+      0,
     );
     maxRetainedNodes = Math.max(maxRetainedNodes, nodes);
     if (saved.size > 3 || nodes > count * 3)
-      throw Error('Checkpoint bound exceeded');
+      throw Error("Checkpoint bound exceeded");
     lease.release();
     lease = null;
     saved = null;
@@ -219,7 +219,7 @@ function retention(count) {
 const results = [];
 try {
   for (const count of [24, 113, 1000])
-    for (const mode of ['before-sphere', 'after-sphere', 'after-planes']) {
+    for (const mode of ["before-sphere", "after-sphere", "after-planes"]) {
       const context = fixture(count),
         runs = [];
       for (let repeat = 0; repeat < 7; repeat++) {
@@ -242,14 +242,14 @@ try {
         const coordinates = system.positions();
         for (let i = 0; i < count * 3; i++)
           if (!Number.isFinite(coordinates[i]))
-            throw Error('Nonfinite positions');
-        if (mode === 'after-planes')
+            throw Error("Nonfinite positions");
+        if (mode === "after-planes")
           for (let i = 0; i < count; i++) {
             if (
               coordinates[i * 3 + 1] !== ((i % 8) - 3.5) * 24 ||
               Math.hypot(coordinates[i * 3], coordinates[i * 3 + 2]) > 42.001
             )
-              throw Error('Plane constraint violated');
+              throw Error("Plane constraint violated");
           }
         system.dispose();
         system = null;
@@ -260,7 +260,7 @@ try {
             step_p95_ms: percentile(samples, 0.95),
             steps: samples.length,
             settled_at: settledAt,
-            state: settledAt ? 'stable' : 'budget',
+            state: settledAt ? "stable" : "budget",
           });
       }
       let memory = null;
@@ -288,15 +288,15 @@ try {
         edges: context.edges.size,
         setup_median_ms: percentile(
           runs.map((r) => r.setup_ms),
-          0.5
+          0.5,
         ),
         step_median_ms: percentile(
           runs.map((r) => r.step_median_ms),
-          0.5
+          0.5,
         ),
         step_p95_ms: percentile(
           runs.map((r) => r.step_p95_ms),
-          0.5
+          0.5,
         ),
         runs,
         memory,
@@ -308,18 +308,18 @@ try {
       {
         retainedViews,
         baseline,
-        after: execFileSync('git', ['rev-parse', 'HEAD'], {
-          encoding: 'utf8',
+        after: execFileSync("git", ["rev-parse", "HEAD"], {
+          encoding: "utf8",
         }).trim(),
         node: process.version,
         cpu: os.cpus()[0].model,
         methodology:
-          'CPU only; real solver + position publication (after uses actual LayoutOutput); 2 warmups, 5 measured runs; 60-step minimum + 30 stable verdicts, cap1800. Identical deterministic input seeds; no rendering/controller/camera timing. GC heap deltas are process observations, not allocation counts or leak proof. Baseline lifecycle explicitly clears solver/cache to isolate per-mount allocation. Current sphere and baseline have same physics settings; planes are new.',
+          "CPU only; real solver + position publication (after uses actual LayoutOutput); 2 warmups, 5 measured runs; 60-step minimum + 30 stable verdicts, cap1800. Identical deterministic input seeds; no rendering/controller/camera timing. GC heap deltas are process observations, not allocation counts or leak proof. Baseline lifecycle explicitly clears solver/cache to isolate per-mount allocation. Current sphere and baseline have same physics settings; planes are new.",
         results,
       },
       null,
-      2
-    )
+      2,
+    ),
   );
 } finally {
   fs.rmSync(temporary, { recursive: true, force: true });

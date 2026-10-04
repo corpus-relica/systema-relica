@@ -55,7 +55,10 @@ export class EnvironmentManagementController {
     // Default-deny: an empty scope means nothing is visible, never everything.
     // The interceptor resolves this from the JWT server-side, so it is never
     // something the caller asserts.
-    return { userId: user.userId, visibleCollections: user.visibleCollections ?? [] };
+    return {
+      userId: user.userId,
+      visibleCollections: user.visibleCollections ?? [],
+    };
   }
 
   @Post("load-entity")
@@ -70,7 +73,9 @@ export class EnvironmentManagementController {
   }
 
   @Post("load-entities")
-  @ApiOperation({ summary: "Load several entities into the user's environment" })
+  @ApiOperation({
+    summary: "Load several entities into the user's environment",
+  })
   @ApiBearerAuth()
   async loadEntities(
     @User() user: AuthenticatedRequest["user"],

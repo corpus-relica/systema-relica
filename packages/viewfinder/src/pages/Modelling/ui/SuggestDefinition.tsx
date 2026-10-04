@@ -50,7 +50,7 @@ export default function SuggestDefinition({
           newSupertype && {
             name: newSupertype.name.trim(),
             definition: newSupertype.definition.trim(),
-          }
+          },
         )
       ).trim();
       if (clause) onSuggest(clause);

@@ -1,9 +1,9 @@
 import {
   DELETE_DENIED_MESSAGE,
   DeleteScope,
-} from '@relica/websocket-contracts';
-import { EntityRetrievalService } from '../entity-retrieval.service';
-import { EntityHandlers } from '../../websocket/handlers/entity.handlers';
+} from "@relica/websocket-contracts";
+import { EntityRetrievalService } from "../entity-retrieval.service";
+import { EntityHandlers } from "../../websocket/handlers/entity.handlers";
 
 /**
  * #1061: collection delete applies the #1045 rules here, at the data. The
@@ -31,7 +31,7 @@ const teardownScope = (uid: number): DeleteScope => ({
   isAdmin: true,
 });
 
-describe('EntityRetrievalService.deleteCollection — caller scope (#1061)', () => {
+describe("EntityRetrievalService.deleteCollection — caller scope (#1061)", () => {
   let client: { query: jest.Mock; release: jest.Mock };
   let getClient: jest.Mock;
   let service: EntityRetrievalService;
@@ -43,7 +43,7 @@ describe('EntityRetrievalService.deleteCollection — caller scope (#1061)', () 
     statements().filter((sql: string) => /^\s*DELETE/.test(sql));
 
   beforeEach(() => {
-    classification = [{ fact_uid: '1', name: 'c', collection_uid: PUBLIC }];
+    classification = [{ fact_uid: "1", name: "c", collection_uid: PUBLIC }];
     membership = [];
     client = {
       query: jest.fn(async (sql: string) => {
@@ -63,35 +63,35 @@ describe('EntityRetrievalService.deleteCollection — caller scope (#1061)', () 
     );
   });
 
-  it('refuses a non-admin before any lookup, even for a public collection', async () => {
+  it("refuses a non-admin before any lookup, even for a public collection", async () => {
     const result = await service.deleteCollection(PUBLIC, userScope);
 
     expect(result).toEqual({ success: false, error: DELETE_DENIED_MESSAGE });
     expect(getClient).not.toHaveBeenCalled();
   });
 
-  it('refuses a non-admin their own default collection', async () => {
+  it("refuses a non-admin their own default collection", async () => {
     const result = await service.deleteCollection(OWN_DEFAULT, userScope);
 
     expect(result.error).toBe(DELETE_DENIED_MESSAGE);
     expect(getClient).not.toHaveBeenCalled();
   });
 
-  it('refuses an admin a collection they cannot see', async () => {
+  it("refuses an admin a collection they cannot see", async () => {
     const result = await service.deleteCollection(HIDDEN, adminScope);
 
     expect(result.error).toBe(DELETE_DENIED_MESSAGE);
     expect(getClient).not.toHaveBeenCalled();
   });
 
-  it('refuses an admin their own default collection', async () => {
+  it("refuses an admin their own default collection", async () => {
     const result = await service.deleteCollection(OWN_DEFAULT, adminScope);
 
     expect(result.error).toBe(DELETE_DENIED_MESSAGE);
     expect(getClient).not.toHaveBeenCalled();
   });
 
-  it('keeps the system-collection refusal for everyone', async () => {
+  it("keeps the system-collection refusal for everyone", async () => {
     const result = await service.deleteCollection(1049, adminScope);
 
     expect(result.success).toBe(false);
@@ -99,30 +99,30 @@ describe('EntityRetrievalService.deleteCollection — caller scope (#1061)', () 
     expect(getClient).not.toHaveBeenCalled();
   });
 
-  it('lets an admin delete a visible collection and its facts', async () => {
-    membership = [{ fact_uid: '2', collection_uid: null }]; // global: admin ok
+  it("lets an admin delete a visible collection and its facts", async () => {
+    membership = [{ fact_uid: "2", collection_uid: null }]; // global: admin ok
 
     const result = await service.deleteCollection(PUBLIC, adminScope);
 
     expect(result.success).toBe(true);
     expect(deletes()).toHaveLength(3);
-    expect(statements()).toContain('COMMIT');
+    expect(statements()).toContain("COMMIT");
   });
 
-  it('refuses when the classification sits in a collection the admin cannot see', async () => {
-    classification = [{ fact_uid: '1', name: 'c', collection_uid: HIDDEN }];
+  it("refuses when the classification sits in a collection the admin cannot see", async () => {
+    classification = [{ fact_uid: "1", name: "c", collection_uid: HIDDEN }];
 
     const result = await service.deleteCollection(PUBLIC, adminScope);
 
     expect(result.error).toBe(DELETE_DENIED_MESSAGE);
     expect(deletes()).toEqual([]);
-    expect(statements()).toContain('ROLLBACK');
+    expect(statements()).toContain("ROLLBACK");
   });
 
-  it('refuses when a membership fact sits in a collection the admin cannot see', async () => {
+  it("refuses when a membership fact sits in a collection the admin cannot see", async () => {
     membership = [
-      { fact_uid: '2', collection_uid: PUBLIC },
-      { fact_uid: '3', collection_uid: HIDDEN },
+      { fact_uid: "2", collection_uid: PUBLIC },
+      { fact_uid: "3", collection_uid: HIDDEN },
     ];
 
     const result = await service.deleteCollection(PUBLIC, adminScope);
@@ -133,7 +133,7 @@ describe('EntityRetrievalService.deleteCollection — caller scope (#1061)', () 
 
   it("lets account teardown remove a user's default collection", async () => {
     const DEFAULT = 1_000_003_753;
-    classification = [{ fact_uid: '1', name: 'c', collection_uid: DEFAULT }];
+    classification = [{ fact_uid: "1", name: "c", collection_uid: DEFAULT }];
 
     const result = await service.deleteCollection(
       DEFAULT,
@@ -144,7 +144,7 @@ describe('EntityRetrievalService.deleteCollection — caller scope (#1061)', () 
     expect(deletes()).toHaveLength(3);
   });
 
-  it('tells an admin a visible collection does not exist', async () => {
+  it("tells an admin a visible collection does not exist", async () => {
     classification = [];
 
     const result = await service.deleteCollection(PUBLIC, adminScope);
@@ -154,8 +154,8 @@ describe('EntityRetrievalService.deleteCollection — caller scope (#1061)', () 
     expect(deletes()).toEqual([]);
   });
 
-  it('an internal (null) caller skips the caller rules', async () => {
-    classification = [{ fact_uid: '1', name: 'c', collection_uid: HIDDEN }];
+  it("an internal (null) caller skips the caller rules", async () => {
+    classification = [{ fact_uid: "1", name: "c", collection_uid: HIDDEN }];
 
     const result = await service.deleteCollection(HIDDEN, null);
 
@@ -163,7 +163,7 @@ describe('EntityRetrievalService.deleteCollection — caller scope (#1061)', () 
   });
 });
 
-describe('EntityHandlers collection delete (#1061)', () => {
+describe("EntityHandlers collection delete (#1061)", () => {
   let handlers: EntityHandlers;
   let entityRetrievalService: { deleteCollection: jest.Mock };
 
@@ -176,18 +176,18 @@ describe('EntityHandlers collection delete (#1061)', () => {
     );
   });
 
-  it('rejects a payload without deleteScope before touching the service', async () => {
+  it("rejects a payload without deleteScope before touching the service", async () => {
     await expect(
       handlers.handleEntityCollectionDelete({ uid: PUBLIC } as any, {} as any),
-    ).rejects.toThrow('deleteScope is required');
+    ).rejects.toThrow("deleteScope is required");
     expect(entityRetrievalService.deleteCollection).not.toHaveBeenCalled();
   });
 
-  it('passes the scope through and reports success', async () => {
+  it("passes the scope through and reports success", async () => {
     entityRetrievalService.deleteCollection.mockResolvedValue({
       success: true,
-      deletedCollection: { uid: PUBLIC, name: 'c' },
-      affectedFacts: { count: 2, action: 'deleted' },
+      deletedCollection: { uid: PUBLIC, name: "c" },
+      affectedFacts: { count: 2, action: "deleted" },
     });
 
     const response = await handlers.handleEntityCollectionDelete(
@@ -202,7 +202,7 @@ describe('EntityHandlers collection delete (#1061)', () => {
     expect(response.success).toBe(true);
   });
 
-  it('throws a denial instead of reporting success', async () => {
+  it("throws a denial instead of reporting success", async () => {
     entityRetrievalService.deleteCollection.mockResolvedValue({
       success: false,
       error: DELETE_DENIED_MESSAGE,

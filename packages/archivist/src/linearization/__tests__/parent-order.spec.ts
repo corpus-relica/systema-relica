@@ -1,5 +1,5 @@
-import { linearize } from 'c3-linearization';
-import { orderParents, TaxonomyFactRow } from '../parent-order';
+import { linearize } from "c3-linearization";
+import { orderParents, TaxonomyFactRow } from "../parent-order";
 import {
   ASPECT_UID,
   OCCURRENCE_UID,
@@ -7,7 +7,7 @@ import {
   RELATION_UID,
   ROLE_UID,
   STATE_UID,
-} from '../../bootstrapping';
+} from "../../bootstrapping";
 
 const ROOT = 730000;
 
@@ -31,12 +31,12 @@ const permutations = <T>(items: T[]): T[][] =>
         ),
       );
 
-describe('orderParents (#1059)', () => {
+describe("orderParents (#1059)", () => {
   beforeEach(() => {
     nextFact = 1;
   });
 
-  it('gives the same order whatever order the rows arrive in', () => {
+  it("gives the same order whatever order the rows arrive in", () => {
     // child has a deep parent (via mid) and two shallow ones
     const rows = [
       fact(1, ROOT), // shallow A
@@ -56,7 +56,7 @@ describe('orderParents (#1059)', () => {
     }
   });
 
-  it('puts the deeper parent first even when its fact UID is higher', () => {
+  it("puts the deeper parent first even when its fact UID is higher", () => {
     const rows = [
       fact(1, ROOT, 100),
       fact(2, 1, 101),
@@ -67,7 +67,7 @@ describe('orderParents (#1059)', () => {
     expect(lineageOf(10, rows)).toEqual([10, 2, 1, ROOT]);
   });
 
-  it('breaks equal depth by the defining fact UID', () => {
+  it("breaks equal depth by the defining fact UID", () => {
     const rows = [
       fact(1, ROOT, 10),
       fact(2, ROOT, 11),
@@ -77,7 +77,7 @@ describe('orderParents (#1059)', () => {
     expect(orderParents(rows)[10]).toEqual([2, 1]);
   });
 
-  it('measures the LONGEST route from the root, not the shortest', () => {
+  it("measures the LONGEST route from the root, not the shortest", () => {
     // P reaches the root directly and via a three-step chain: depth 4.
     // Q sits under a two-step chain: depth 3. P is the more specific parent.
     const rows = [
@@ -95,7 +95,7 @@ describe('orderParents (#1059)', () => {
     expect(orderParents(rows)[10]).toEqual([50, 60]);
   });
 
-  describe('category first', () => {
+  describe("category first", () => {
     // the real nesting: role ⊂ aspect, occurrence ⊂ state ⊂ relation
     const roots = () => [
       fact(PHYSICAL_OBJECT_UID, ROOT),
@@ -106,7 +106,7 @@ describe('orderParents (#1059)', () => {
       fact(OCCURRENCE_UID, STATE_UID),
     ];
 
-    it('puts the higher-ranked category first, even when it is shallower', () => {
+    it("puts the higher-ranked category first, even when it is shallower", () => {
       const rows = [
         ...roots(),
         fact(1, ASPECT_UID), // shallow aspect parent
@@ -131,7 +131,7 @@ describe('orderParents (#1059)', () => {
       expect(firstRoot).toBe(ASPECT_UID);
     });
 
-    it('ranks a parent by its best category anywhere up its hierarchy', () => {
+    it("ranks a parent by its best category anywhere up its hierarchy", () => {
       // Parent 1 sits under role, so it is under aspect too and ranks as
       // role. Ranking: physical object, then role, then aspect.
       const rows = [
@@ -148,7 +148,7 @@ describe('orderParents (#1059)', () => {
       expect(orderParents(rows)[10]).toEqual([5, 1, 4]);
     });
 
-    it('falls back to depth, then fact UID, within one category', () => {
+    it("falls back to depth, then fact UID, within one category", () => {
       const rows = [
         ...roots(),
         fact(1, PHYSICAL_OBJECT_UID),
@@ -160,7 +160,7 @@ describe('orderParents (#1059)', () => {
       expect(orderParents(rows)[10]).toEqual([2, 3]);
     });
 
-    it('ranks a parent that reaches no category root last', () => {
+    it("ranks a parent that reaches no category root last", () => {
       const rows = [
         ...roots(),
         fact(1, ROOT),
@@ -173,7 +173,7 @@ describe('orderParents (#1059)', () => {
     });
   });
 
-  it('keeps a parent defined twice once, by its lowest fact UID', () => {
+  it("keeps a parent defined twice once, by its lowest fact UID", () => {
     const rows = [
       fact(1, ROOT, 10),
       fact(2, ROOT, 30),
@@ -184,14 +184,14 @@ describe('orderParents (#1059)', () => {
     expect(orderParents(rows)[10]).toEqual([1, 2]);
   });
 
-  it('accepts bigint columns as strings', () => {
+  it("accepts bigint columns as strings", () => {
     const rows: TaxonomyFactRow[] = [
-      { fact_uid: '5', lh_object_uid: '10', rh_object_uid: String(ROOT) },
+      { fact_uid: "5", lh_object_uid: "10", rh_object_uid: String(ROOT) },
     ];
     expect(orderParents(rows)).toEqual({ 10: [ROOT] });
   });
 
-  it('terminates on a cycle and leaves the error to C3', () => {
+  it("terminates on a cycle and leaves the error to C3", () => {
     const rows = [fact(1, 2), fact(2, 1), fact(10, 1)];
     const graph = orderParents(rows);
     expect(graph[10]).toEqual([1]);

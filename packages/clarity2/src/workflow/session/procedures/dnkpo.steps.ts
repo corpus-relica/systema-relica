@@ -67,7 +67,7 @@ export const DNKPO: ProcedureDefinition = {
                 defineNew(
                   "DNKPO",
                   "Define a new kind of physical object",
-                  "{new} is by definition a possible part of a {parent}"
+                  "{new} is by definition a possible part of a {parent}",
                 ),
               ],
             },
@@ -114,7 +114,7 @@ export const DNKPO: ProcedureDefinition = {
             defineNew(
               "DNKO",
               "Define a new kind of occurrence",
-              "{parent} is by definition intended to be suitable for a {new}"
+              "{parent} is by definition intended to be suitable for a {new}",
             ),
           ],
         }),
@@ -140,7 +140,7 @@ export const DNKPO: ProcedureDefinition = {
             defineNew(
               "DNKR",
               "Define a new kind of role",
-              "{parent} can by definition have a role as a {new}"
+              "{parent} can by definition have a role as a {new}",
             ),
           ],
         }),
@@ -166,14 +166,14 @@ export const DNKPO: ProcedureDefinition = {
     ...payload,
     defining_aspects: finalizeDefiningAspects(
       payload.defining_aspects,
-      context
+      context,
     ),
     defining_components: (payload.defining_components ?? []).map(
       (row: any) => ({
         part: row.part ?? 0,
         perWhole: row.perWhole ?? null,
         perPart: row.perPart ?? null,
-      })
+      }),
     ),
   }),
 };

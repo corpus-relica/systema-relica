@@ -42,7 +42,7 @@ export const defineNew = (
   procedureId: string,
   label: string,
   reading?: string,
-  readingFallback?: string
+  readingFallback?: string,
 ): FieldSourceSpec => ({
   kind: "child-procedure",
   procedureId,
@@ -118,7 +118,7 @@ export function otherNamesStep(input: {
     id: string,
     label: string,
     path: string,
-    description: string
+    description: string,
   ): FieldSpec => ({
     id,
     label,
@@ -141,19 +141,19 @@ export function otherNamesStep(input: {
         "synonyms",
         "Synonyms",
         "alt_names.synonyms",
-        "Other words for the same kind."
+        "Other words for the same kind.",
       ),
       names(
         "abbreviations",
         "Abbreviations",
         "alt_names.abbrevs",
-        'Short forms, e.g. "e-bike".'
+        'Short forms, e.g. "e-bike".',
       ),
       names(
         "codes",
         "Codes",
         "alt_names.codes",
-        "Codes from a standard or a catalogue."
+        "Codes from a standard or a catalogue.",
       ),
       ...(input.extra ?? []),
     ],
@@ -199,7 +199,7 @@ export function definingAspectsStep(id: string, terminal = false): StepSpec {
               defineNew(
                 "DNKA",
                 "Define a new kind of aspect",
-                "{parent} has by definition as possible intrinsic aspect a {new} of a {parent}, with the value picked in its row"
+                "{parent} has by definition as possible intrinsic aspect a {new} of a {parent}, with the value picked in its row",
               ),
             ],
           },
@@ -256,7 +256,7 @@ export function definingAspectsStep(id: string, terminal = false): StepSpec {
  */
 export function finalizeDefiningAspects(
   rows: any[],
-  context: FinalizeContext
+  context: FinalizeContext,
 ): any[] {
   return (rows ?? []).map((row) => {
     const typedValue = typeof row.value === "string" ? row.value.trim() : "";

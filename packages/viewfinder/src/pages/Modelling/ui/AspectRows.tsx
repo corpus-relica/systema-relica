@@ -40,7 +40,7 @@ export const AspectRows = ({
     setFieldValue: any,
     filter?: number,
     textFilter?: string,
-    options?: PickerOptions
+    options?: PickerOptions,
   ) => void;
   description: string;
   namePlaceholder: string;
@@ -70,13 +70,13 @@ export const AspectRows = ({
                           replaced(
                             rows,
                             i,
-                            rekindedAspectRow(row, ownerName, kind)
-                          )
+                            rekindedAspectRow(row, ownerName, kind),
+                          ),
                         );
                     },
                     ASPECT,
                     "",
-                    { exclude: INFORMATION_AND_ROLES, withoutValues: true }
+                    { exclude: INFORMATION_AND_ROLES, withoutValues: true },
                   )
                 }
               />

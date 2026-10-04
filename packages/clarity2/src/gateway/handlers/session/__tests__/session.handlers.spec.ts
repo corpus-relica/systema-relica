@@ -16,7 +16,7 @@ function setup() {
     listProcedures: jest.fn(() => [{ id: "DNKPO" }]),
     commit: jest.fn(
       async (_id: string, _input: any, _caller: any, persist: any) =>
-        persist([{ lh_object_uid: 1 }])
+        persist([{ lh_object_uid: 1 }]),
     ),
     abort: jest.fn(async () => undefined),
   };
@@ -45,7 +45,7 @@ describe("SessionHandlers", () => {
     expect(runtime.init).toHaveBeenCalledWith(
       "DNKPO",
       {},
-      { actor, readContext }
+      { actor, readContext },
     );
   });
 
@@ -102,7 +102,7 @@ describe("SessionHandlers", () => {
     ]);
     expect(archivist.createFactBatch).toHaveBeenCalledWith(
       [{ lh_object_uid: 1, author: "marc" }],
-      callerScope
+      callerScope,
     );
   });
 
@@ -122,7 +122,7 @@ describe("SessionHandlers", () => {
     const { handlers } = setup();
     const procedures: any = await handlers.handleSessionListProcedures(
       null as any,
-      { payload: {} }
+      { payload: {} },
     );
     expect(procedures.data).toEqual({ procedures: [{ id: "DNKPO" }] });
     const sessions: any = await handlers.handleSessionList(null as any, {

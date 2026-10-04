@@ -30,9 +30,7 @@ import {
   MethodsPanel,
 } from "../shared";
 import { panelTabSx } from "../shared/styles";
-import {
-  useEntityDefinitiveFactCollection,
-} from "../hooks/useCollections";
+import { useEntityDefinitiveFactCollection } from "../hooks/useCollections";
 import { useEntityFacts } from "../hooks/useEntityFacts";
 
 import Classification from "../display/Classification";
@@ -64,7 +62,8 @@ const IndividualDetails: React.FC = () => {
   };
 
   // Collection management for definitive fact
-  const { data: definitiveFactCollection } = useEntityDefinitiveFactCollection(selectedNode);
+  const { data: definitiveFactCollection } =
+    useEntityDefinitiveFactCollection(selectedNode);
 
   // Fetch all related facts for the Facts tab
   const { data: entityFacts } = useEntityFacts(selectedNode);
@@ -146,7 +145,8 @@ const IndividualDetails: React.FC = () => {
   const { uid, name, nature, category, classifiers, facts: modelFacts } = data;
 
   // Prefer fetched facts over model facts (individual models don't include facts)
-  const facts = (entityFacts && entityFacts.length > 0) ? entityFacts : modelFacts;
+  const facts =
+    entityFacts && entityFacts.length > 0 ? entityFacts : modelFacts;
 
   const classComp = <Classification uids={classifiers} individualUID={uid} />;
 
@@ -178,29 +178,44 @@ const IndividualDetails: React.FC = () => {
   // Extract definitions from 1225 classification facts where this entity is the subject
   const definitionFacts = facts
     ? facts
-        .filter((f: any) => Number(f.lh_object_uid) === uid && f.rel_type_uid === 1225 && (f.partial_definition || f.full_definition))
+        .filter(
+          (f: any) =>
+            Number(f.lh_object_uid) === uid &&
+            f.rel_type_uid === 1225 &&
+            (f.partial_definition || f.full_definition),
+        )
         .map((f: any) => ({
           fact_uid: f.fact_uid,
-          partial_definition: f.partial_definition || '',
-          full_definition: f.full_definition || '',
+          partial_definition: f.partial_definition || "",
+          full_definition: f.full_definition || "",
         }))
     : [];
 
   // Derive synonyms (1981) and inverse phrases (1986) from facts.
   // Self-referential facts appear twice in all-related-facts (lh + rh query), so dedupe by fact_uid.
   const synonymFacts = facts
-    ? Array.from(new Map(
-        facts
-          .filter((f: any) => f.rel_type_uid === 1981 && Number(f.lh_object_uid) === uid)
-          .map((f: any) => [f.fact_uid, f])
-      ).values())
+    ? Array.from(
+        new Map(
+          facts
+            .filter(
+              (f: any) =>
+                f.rel_type_uid === 1981 && Number(f.lh_object_uid) === uid,
+            )
+            .map((f: any) => [f.fact_uid, f]),
+        ).values(),
+      )
     : [];
   const inversePhraseFacts = facts
-    ? Array.from(new Map(
-        facts
-          .filter((f: any) => f.rel_type_uid === 1986 && Number(f.lh_object_uid) === uid)
-          .map((f: any) => [f.fact_uid, f])
-      ).values())
+    ? Array.from(
+        new Map(
+          facts
+            .filter(
+              (f: any) =>
+                f.rel_type_uid === 1986 && Number(f.lh_object_uid) === uid,
+            )
+            .map((f: any) => [f.fact_uid, f]),
+        ).values(),
+      )
     : [];
 
   const pushDataToClipboard = async () => {
@@ -265,7 +280,11 @@ const IndividualDetails: React.FC = () => {
       ]}
       noPadding
     >
-      <Tabs value={activeTab} onChange={(_, v) => setActiveTab(v)} sx={panelTabSx}>
+      <Tabs
+        value={activeTab}
+        onChange={(_, v) => setActiveTab(v)}
+        sx={panelTabSx}
+      >
         <Tab label="Overview" />
         <Tab label="Methods" />
         <Tab label="Facts" />
@@ -281,14 +300,26 @@ const IndividualDetails: React.FC = () => {
               Definitive Fact Collection
             </Typography>
             <CollectionChips
-              collections={definitiveFactCollection && definitiveFactCollection.collection_uid ? [{
-                uid: definitiveFactCollection.collection_uid,
-                name: definitiveFactCollection.collection_name || `Collection ${definitiveFactCollection.collection_uid}`
-              }] : []}
+              collections={
+                definitiveFactCollection &&
+                definitiveFactCollection.collection_uid
+                  ? [
+                      {
+                        uid: definitiveFactCollection.collection_uid,
+                        name:
+                          definitiveFactCollection.collection_name ||
+                          `Collection ${definitiveFactCollection.collection_uid}`,
+                      },
+                    ]
+                  : []
+              }
               editable={false}
             />
             {definitiveFactCollection?.fact_uid && (
-              <Typography variant="caption" sx={{ color: 'text.secondary', mt: 0.5 }}>
+              <Typography
+                variant="caption"
+                sx={{ color: "text.secondary", mt: 0.5 }}
+              >
                 From definitive fact #{definitiveFactCollection.fact_uid}
               </Typography>
             )}
@@ -316,7 +347,10 @@ const IndividualDetails: React.FC = () => {
               <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
                 Definitions
               </Typography>
-              <DefinitionDisplay definitions={definitionFacts} editable={false} />
+              <DefinitionDisplay
+                definitions={definitionFacts}
+                editable={false}
+              />
             </Box>
           )}
 
@@ -353,20 +387,34 @@ const IndividualDetails: React.FC = () => {
       )}
 
       {/* Methods Tab */}
-      {activeTab === 1 && (
-        <MethodsPanel entityUid={uid} />
-      )}
+      {activeTab === 1 && <MethodsPanel entityUid={uid} />}
 
       {/* Facts Tab */}
       {activeTab === 2 && (
         <Box sx={{ p: 2 }}>
           {facts && facts.length > 0 ? (
-            <TableContainer sx={{ maxHeight: 400, backgroundColor: 'background.default', borderRadius: 1 }}>
+            <TableContainer
+              sx={{
+                maxHeight: 400,
+                backgroundColor: "background.default",
+                borderRadius: 1,
+              }}
+            >
               <Table size="small" stickyHeader>
                 <TableHead>
                   <TableRow>
-                    {['LH Object', 'Relation', 'RH Object'].map((label) => (
-                      <TableCell key={label} sx={{ fontWeight: 600, fontSize: '0.65rem', color: 'text.secondary', backgroundColor: 'background.default', borderColor: 'divider', py: 0.5 }}>
+                    {["LH Object", "Relation", "RH Object"].map((label) => (
+                      <TableCell
+                        key={label}
+                        sx={{
+                          fontWeight: 600,
+                          fontSize: "0.65rem",
+                          color: "text.secondary",
+                          backgroundColor: "background.default",
+                          borderColor: "divider",
+                          py: 0.5,
+                        }}
+                      >
                         {label}
                       </TableCell>
                     ))}
@@ -377,17 +425,39 @@ const IndividualDetails: React.FC = () => {
                     <TableRow
                       key={index}
                       sx={{
-                        backgroundColor: index % 2 === 0 ? 'action.hover' : 'transparent',
-                        '&:hover': { backgroundColor: 'action.selected' },
+                        backgroundColor:
+                          index % 2 === 0 ? "action.hover" : "transparent",
+                        "&:hover": { backgroundColor: "action.selected" },
                       }}
                     >
-                      <TableCell sx={{ color: 'text.primary', fontSize: '0.65rem', py: 0.5, borderColor: 'divider' }}>
+                      <TableCell
+                        sx={{
+                          color: "text.primary",
+                          fontSize: "0.65rem",
+                          py: 0.5,
+                          borderColor: "divider",
+                        }}
+                      >
                         {fact.lh_object_name}
                       </TableCell>
-                      <TableCell sx={{ color: 'text.secondary', fontSize: '0.65rem', py: 0.5, borderColor: 'divider' }}>
+                      <TableCell
+                        sx={{
+                          color: "text.secondary",
+                          fontSize: "0.65rem",
+                          py: 0.5,
+                          borderColor: "divider",
+                        }}
+                      >
                         {fact.rel_type_name}
                       </TableCell>
-                      <TableCell sx={{ color: 'text.primary', fontSize: '0.65rem', py: 0.5, borderColor: 'divider' }}>
+                      <TableCell
+                        sx={{
+                          color: "text.primary",
+                          fontSize: "0.65rem",
+                          py: 0.5,
+                          borderColor: "divider",
+                        }}
+                      >
                         {fact.rh_object_name}
                       </TableCell>
                     </TableRow>
@@ -396,7 +466,10 @@ const IndividualDetails: React.FC = () => {
               </Table>
             </TableContainer>
           ) : (
-            <Typography variant="body2" sx={{ fontStyle: "italic", opacity: 0.5, fontSize: '0.75rem' }}>
+            <Typography
+              variant="body2"
+              sx={{ fontStyle: "italic", opacity: 0.5, fontSize: "0.75rem" }}
+            >
               No facts available.
             </Typography>
           )}
@@ -407,7 +480,10 @@ const IndividualDetails: React.FC = () => {
       {activeTab === 3 && (
         <Box sx={{ p: 2 }}>
           {(() => {
-            const collectionMap = new Map<number, { name: string; count: number }>();
+            const collectionMap = new Map<
+              number,
+              { name: string; count: number }
+            >();
             if (facts) {
               facts.forEach((f: any) => {
                 if (f.collection_uid) {
@@ -416,7 +492,8 @@ const IndividualDetails: React.FC = () => {
                     existing.count++;
                   } else {
                     collectionMap.set(f.collection_uid, {
-                      name: f.collection_name || `Collection ${f.collection_uid}`,
+                      name:
+                        f.collection_name || `Collection ${f.collection_uid}`,
                       count: 1,
                     });
                   }
@@ -426,7 +503,14 @@ const IndividualDetails: React.FC = () => {
             const collections = Array.from(collectionMap.entries());
             if (collections.length === 0) {
               return (
-                <Typography variant="body2" sx={{ fontStyle: "italic", opacity: 0.5, fontSize: '0.75rem' }}>
+                <Typography
+                  variant="body2"
+                  sx={{
+                    fontStyle: "italic",
+                    opacity: 0.5,
+                    fontSize: "0.75rem",
+                  }}
+                >
                   No collections found.
                 </Typography>
               );
@@ -434,9 +518,26 @@ const IndividualDetails: React.FC = () => {
             return (
               <Stack spacing={1}>
                 {collections.map(([uid, { name, count }]) => (
-                  <Box key={uid} sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', px: 1, py: 0.5, borderRadius: 1, '&:hover': { backgroundColor: 'action.hover' } }}>
-                    <Typography variant="body2" sx={{ fontSize: '0.75rem' }}>{name}</Typography>
-                    <Chip label={`${count} facts`} size="small" sx={{ fontSize: '0.6rem', height: 20 }} />
+                  <Box
+                    key={uid}
+                    sx={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      px: 1,
+                      py: 0.5,
+                      borderRadius: 1,
+                      "&:hover": { backgroundColor: "action.hover" },
+                    }}
+                  >
+                    <Typography variant="body2" sx={{ fontSize: "0.75rem" }}>
+                      {name}
+                    </Typography>
+                    <Chip
+                      label={`${count} facts`}
+                      size="small"
+                      sx={{ fontSize: "0.6rem", height: 20 }}
+                    />
                   </Box>
                 ))}
               </Stack>

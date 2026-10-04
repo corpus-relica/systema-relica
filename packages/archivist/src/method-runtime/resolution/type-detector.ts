@@ -1,12 +1,12 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { GraphServicePg } from '../../graph/graph.service.pg';
-import { CacheService } from '../../cache/cache.service';
+import { Injectable, Logger } from "@nestjs/common";
+import { GraphServicePg } from "../../graph/graph.service.pg";
+import { CacheService } from "../../cache/cache.service";
 import {
   QuintessentialType,
   EntityNature,
   TypeDetectionResult,
   ROOT_UID_TO_QUINT_TYPE,
-} from './resolution.types';
+} from "./resolution.types";
 
 /**
  * Detects the quintessential type and nature of an entity UID.
@@ -35,13 +35,13 @@ export class TypeDetectorService {
   async detect(uid: number): Promise<TypeDetectionResult> {
     // 0. Is this a fact UID? Check the facts table by primary key.
     const factRow = await this.graphService.execQuery(
-      'SELECT fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name FROM facts WHERE fact_uid = $1 LIMIT 1',
+      "SELECT fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name FROM facts WHERE fact_uid = $1 LIMIT 1",
       [uid],
     );
     if (factRow && factRow.length > 0) {
       const row = factRow[0];
       return {
-        kind: 'fact',
+        kind: "fact",
         row: {
           fact_uid: Number(row.fact_uid),
           lh_object_uid: Number(row.lh_object_uid),
@@ -59,7 +59,7 @@ export class TypeDetectorService {
     // (#1059), so the first root on it is the kind's category. Typing by one
     // parent's lineage instead picked an arbitrary parent (LIMIT 1, no order).
     const supertypeFact = await this.graphService.execQuery(
-      'SELECT 1 FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = 1146 LIMIT 1',
+      "SELECT 1 FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = 1146 LIMIT 1",
       [uid],
     );
     if (supertypeFact && supertypeFact.length > 0) {
@@ -67,13 +67,13 @@ export class TypeDetectorService {
         await this.cacheService.lineageOf(uid),
       );
       if (quintType) {
-        return { kind: 'entity', nature: EntityNature.KIND, quintType };
+        return { kind: "entity", nature: EntityNature.KIND, quintType };
       }
     }
 
     // 2. Has classification (1225)? → it's an individual
     const classFact = await this.graphService.execQuery(
-      'SELECT rh_object_uid FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = 1225 LIMIT 1',
+      "SELECT rh_object_uid FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = 1225 LIMIT 1",
       [uid],
     );
     if (classFact && classFact.length > 0) {
@@ -83,17 +83,21 @@ export class TypeDetectorService {
       const chain = [kindUid, ...lineage];
       const quintType = this.matchLineage(chain);
       if (quintType) {
-        return { kind: 'entity', nature: EntityNature.INDIVIDUAL, quintType };
+        return { kind: "entity", nature: EntityNature.INDIVIDUAL, quintType };
       }
     }
 
     // 3. Has qualification (1726)? → individual aspect
     const qualFact = await this.graphService.execQuery(
-      'SELECT 1 FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = 1726 LIMIT 1',
+      "SELECT 1 FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = 1726 LIMIT 1",
       [uid],
     );
     if (qualFact && qualFact.length > 0) {
-      return { kind: 'entity', nature: EntityNature.INDIVIDUAL, quintType: QuintessentialType.ASPECT };
+      return {
+        kind: "entity",
+        nature: EntityNature.INDIVIDUAL,
+        quintType: QuintessentialType.ASPECT,
+      };
     }
 
     // 4. Nothing matched

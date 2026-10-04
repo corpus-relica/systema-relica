@@ -55,7 +55,7 @@ export const DNKR: ProcedureDefinition = {
             defineNew(
               "DNKPO",
               "Define a new kind of physical object",
-              "{new} can by definition have a role as a {parent}"
+              "{new} can by definition have a role as a {parent}",
             ),
           ],
         },
@@ -137,7 +137,7 @@ export const DNKR: ProcedureDefinition = {
       (row: any) => ({
         relation: row.relation ?? 0,
         position: row.position === "role-1" ? "role-1" : "role-2",
-      })
+      }),
     ),
   }),
 };

@@ -31,7 +31,7 @@ const role = (id: string, label: string, path: string, side: string) => ({
     defineNew(
       "DNKR",
       "Define a new kind of role",
-      `{new} is the role every {parent} requires on its ${side} side`
+      `{new} is the role every {parent} requires on its ${side} side`,
     ),
   ],
 });
@@ -40,7 +40,7 @@ const phrases = (
   id: string,
   label: string,
   path: string,
-  description: string
+  description: string,
 ) => ({
   id,
   label,
@@ -91,13 +91,13 @@ export const DNKREL: ProcedureDefinition = {
           "forward",
           "Reads as",
           "phrases.forward",
-          'Phrases read from the first side, e.g. "rides".'
+          'Phrases read from the first side, e.g. "rides".',
         ),
         phrases(
           "inverse",
           "Reads backwards as",
           "phrases.inverse",
-          'Phrases read from the second side, e.g. "is ridden by".'
+          'Phrases read from the second side, e.g. "is ridden by".',
         ),
       ],
     },

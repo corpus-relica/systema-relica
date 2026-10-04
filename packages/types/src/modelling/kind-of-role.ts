@@ -29,7 +29,7 @@ export const KindOfRolePayloadSchema = z.strictObject({
     z.strictObject({
       relation: z.number(),
       position: z.enum(["role-1", "role-2"]),
-    })
+    }),
   ),
   alt_names: NonRelationAltNamesSchema,
   meta: ModellingMetaSchema,

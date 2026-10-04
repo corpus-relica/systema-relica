@@ -1,15 +1,15 @@
-import { makeObservable, observable, runInAction } from 'mobx';
-import PositionStore from '../stores/PositionStore';
-import type { Position } from '../types';
-import LayoutOutput from './LayoutOutput';
-import LayoutRegistry from './LayoutRegistry';
-import LayoutViewState, { SavedLayouts } from './LayoutViewState';
+import { makeObservable, observable, runInAction } from "mobx";
+import PositionStore from "../stores/PositionStore";
+import type { Position } from "../types";
+import LayoutOutput from "./LayoutOutput";
+import LayoutRegistry from "./LayoutRegistry";
+import LayoutViewState, { SavedLayouts } from "./LayoutViewState";
 import type {
   EdgeChange,
   LayoutChange,
   LayoutContext,
   LayoutStrategy,
-} from './types';
+} from "./types";
 
 export interface FrameScheduler {
   request(callback: (time: number) => void): number;
@@ -20,11 +20,11 @@ const browserFrames: FrameScheduler = {
   cancel: (id) => cancelAnimationFrame(id),
 };
 export type LayoutRunState =
-  | 'paused'
-  | 'running'
-  | 'stable'
-  | 'budget'
-  | 'stopped';
+  | "paused"
+  | "running"
+  | "stable"
+  | "budget"
+  | "stopped";
 const STEP = 1 / 60;
 const emptyChange = (): LayoutChange => ({
   graph: false,
@@ -38,10 +38,10 @@ const emptyChange = (): LayoutChange => ({
 export default class LayoutController {
   readonly positions = new PositionStore();
   readonly output: LayoutOutput;
-  state: LayoutRunState = 'stopped';
+  state: LayoutRunState = "stopped";
   private strategy: LayoutStrategy | null = null;
-  private selection = { name: 'spherical', options: undefined as unknown };
-  private key = '';
+  private selection = { name: "spherical", options: undefined as unknown };
+  private key = "";
   private retained: SavedLayouts = new Map();
   private targets = new PositionStore();
   private origins: Map<number, Position> | null = null;
@@ -49,7 +49,7 @@ export default class LayoutController {
   private sourceBounds = { center: { x: 0, y: 0, z: 0 }, radius: 0 };
   private targetBounds = this.sourceBounds;
   private view: LayoutViewState | undefined;
-  private lease: ReturnType<LayoutViewState['attach']> | undefined;
+  private lease: ReturnType<LayoutViewState["attach"]> | undefined;
   private cameraStep: ((delta: number) => boolean) | null = null;
   private cameraActive = false;
   reducedMotion = false;
@@ -58,7 +58,7 @@ export default class LayoutController {
     return this.origins !== null;
   }
   get moving() {
-    return this.state === 'running' || this.transitioning;
+    return this.state === "running" || this.transitioning;
   }
 
   setReducedMotion(value: boolean) {
@@ -97,7 +97,7 @@ export default class LayoutController {
       this.output.nodes.clear();
       this.output.edges.clear();
     });
-    this.setState('stopped');
+    this.setState("stopped");
   }
   private signature() {
     return JSON.stringify([
@@ -112,11 +112,11 @@ export default class LayoutController {
   private compatible(signature: string) {
     const [oldNodes, oldEdges] = JSON.parse(signature) as [
       [number, string | null][],
-      number[][]
+      number[][],
     ];
     const [nodes, edges] = JSON.parse(this.signature()) as [
       [number, string | null][],
-      number[][]
+      number[][],
     ];
     // On remount metadata may still be pending. Preserve the saved arrangement;
     // arriving metadata goes through the strategy's normal physical update path.
@@ -126,7 +126,7 @@ export default class LayoutController {
       nodes.every(
         ([uid, category], index) =>
           oldNodes[index][0] === uid &&
-          (category === null || oldNodes[index][1] === category)
+          (category === null || oldNodes[index][1] === category),
       )
     );
   }
@@ -137,7 +137,7 @@ export default class LayoutController {
       positions: new Map(
         [...this.strategy.capture().positions]
           .filter(([uid]) => this.context.nodes.has(uid))
-          .map(([uid, p]) => [uid, { ...p }])
+          .map(([uid, p]) => [uid, { ...p }]),
       ),
       signature: this.signature(),
       state: this.state,
@@ -166,8 +166,8 @@ export default class LayoutController {
   private invalidate: (() => void) | null = null;
   constructor(
     readonly registry: LayoutRegistry,
-    private context: Omit<LayoutContext, 'seeds'>,
-    private frames: FrameScheduler = browserFrames
+    private context: Omit<LayoutContext, "seeds">,
+    private frames: FrameScheduler = browserFrames,
   ) {
     for (const uid of context.nodes.keys()) this.positions.add(uid);
     this.output = new LayoutOutput(this.positions, context);
@@ -237,8 +237,8 @@ export default class LayoutController {
     if (
       saved &&
       this.compatible(saved.signature) &&
-      saved.state !== 'running' &&
-      saved.state !== 'stopped'
+      saved.state !== "running" &&
+      saved.state !== "stopped"
     ) {
       this.setState(saved.state);
       this.schedule();
@@ -250,7 +250,7 @@ export default class LayoutController {
     this.batchDepth++;
   }
   endUpdate() {
-    if (this.batchDepth === 0) throw new Error('Unbalanced layout update');
+    if (this.batchDepth === 0) throw new Error("Unbalanced layout update");
     if (--this.batchDepth === 0) this.flush();
   }
   change(change: Partial<LayoutChange>) {
@@ -264,7 +264,7 @@ export default class LayoutController {
           value.uid,
           old
             ? { uid: value.uid, before: old.before, after: value.after }
-            : value
+            : value,
         );
       }
     }
@@ -314,7 +314,7 @@ export default class LayoutController {
     if (!this.strategy) return;
     const physical = this.strategy.update(change);
     this.publish();
-    if (physical && this.state !== 'paused') this.wake();
+    if (physical && this.state !== "paused") this.wake();
   }
   private publish() {
     if (!this.strategy) return;
@@ -327,7 +327,7 @@ export default class LayoutController {
           this.targetBounds = bounds;
           this.output.scene(bounds, guides);
         },
-      })
+      }),
     );
     this.display(this.origins ? this.transitionElapsed / 0.6 : 1);
     this.requestCamera();
@@ -347,7 +347,7 @@ export default class LayoutController {
               y: from.y + (to.y - from.y) * alpha,
               z: from.z + (to.z - from.z) * alpha,
             }
-          : to
+          : to,
       );
     }
     if (t === 1) this.origins = null;
@@ -359,8 +359,8 @@ export default class LayoutController {
           Math.hypot(
             this.sourceBounds.center.x - target.center.x,
             this.sourceBounds.center.y - target.center.y,
-            this.sourceBounds.center.z - target.center.z
-          ) + this.sourceBounds.radius
+            this.sourceBounds.center.z - target.center.z,
+          ) + this.sourceBounds.radius,
         )
       : target.radius;
     runInAction(() => {
@@ -371,18 +371,18 @@ export default class LayoutController {
   wake = () => {
     if (!this.strategy) return;
     if (this.context.nodes.size === 0) {
-      this.setState('stable');
+      this.setState("stable");
       this.schedule();
       return;
     }
     this.ticks = this.stableTicks = this.elapsed = this.accumulator = 0;
     this.lastTime = null;
-    this.setState('running');
+    this.setState("running");
     this.schedule();
   };
   pause = () => {
     this.cancelFrame();
-    this.setState('paused');
+    this.setState("paused");
     this.schedule();
   };
   private setState(state: LayoutRunState) {
@@ -403,23 +403,23 @@ export default class LayoutController {
           ? STEP
           : Math.max(0, (time - this.lastTime) / 1000);
       this.lastTime = time;
-      if (this.state === 'running') {
+      if (this.state === "running") {
         this.elapsed += delta;
         this.accumulator += Math.min(delta, STEP * 4);
       }
       let changed = false;
-      while (this.accumulator + 1e-9 >= STEP && this.state === 'running') {
+      while (this.accumulator + 1e-9 >= STEP && this.state === "running") {
         const result = this.strategy.step(STEP);
         changed ||= result.changed;
         this.accumulator -= STEP;
         this.ticks++;
         this.stableTicks =
           result.stable && this.ticks > 60 ? this.stableTicks + 1 : 0;
-        if (this.stableTicks >= 30) this.setState('stable');
+        if (this.stableTicks >= 30) this.setState("stable");
       }
       if (changed) this.publish();
-      if (this.elapsed >= 30 && this.state === 'running')
-        this.setState('budget');
+      if (this.elapsed >= 30 && this.state === "running")
+        this.setState("budget");
       if (this.origins) {
         this.transitionElapsed += delta;
         this.display(this.reducedMotion ? 1 : this.transitionElapsed / 0.6);
@@ -449,6 +449,6 @@ export default class LayoutController {
     this.pending = emptyChange();
     this.pendingEdges.clear();
     this.pendingAnchors.clear();
-    this.setState('stopped');
+    this.setState("stopped");
   };
 }

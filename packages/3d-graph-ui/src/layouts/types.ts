@@ -4,7 +4,7 @@ import type {
   NodeData,
   NodeLabelStyle,
   Position,
-} from '../types';
+} from "../types";
 
 export interface NodeAppearance extends NodeLabelStyle {
   /** Visible label scale; interaction enlargement does not change physical size. */

@@ -13,10 +13,10 @@
  * Talks to the running Archivist (ARCHIVIST_URL, default
  * http://localhost:3000); Archivist does the work with its own connections.
  */
-import { io, Socket } from 'socket.io-client';
-import { randomUUID } from 'crypto';
+import { io, Socket } from "socket.io-client";
+import { randomUUID } from "crypto";
 
-const url = process.env.ARCHIVIST_URL || 'http://localhost:3000';
+const url = process.env.ARCHIVIST_URL || "http://localhost:3000";
 
 function request<T>(
   socket: Socket,
@@ -25,8 +25,8 @@ function request<T>(
 ): Promise<T> {
   const message = {
     id: randomUUID(),
-    type: 'request',
-    service: 'archivist',
+    type: "request",
+    service: "archivist",
     action,
     payload,
   };
@@ -52,48 +52,48 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function main() {
   const [command, ...args] = process.argv.slice(2);
-  const socket = io(url, { transports: ['websocket'] });
+  const socket = io(url, { transports: ["websocket"] });
   await new Promise<void>((resolve, reject) => {
-    socket.once('connect', () => resolve());
-    socket.once('connect_error', reject);
+    socket.once("connect", () => resolve());
+    socket.once("connect_error", reject);
   });
 
   try {
-    if (command === 'reconcile') {
+    if (command === "reconcile") {
       const uids = args.map(Number);
       if (
         uids.length === 0 ||
         uids.some((u) => !Number.isSafeInteger(u) || u <= 0)
       ) {
-        throw new Error('usage: taxonomy:reconcile <uid> [uid…]');
+        throw new Error("usage: taxonomy:reconcile <uid> [uid…]");
       }
-      const summary: any = await request(socket, 'taxonomy:reconcile', {
+      const summary: any = await request(socket, "taxonomy:reconcile", {
         uids,
       });
       console.log(JSON.stringify(summary, null, 2));
       if (summary.failed?.length) process.exitCode = 1;
-    } else if (command === 'rebuild') {
-      let status: any = await request(socket, 'taxonomy:rebuild-start', {});
-      while (status.status === 'running') {
+    } else if (command === "rebuild") {
+      let status: any = await request(socket, "taxonomy:rebuild-start", {});
+      while (status.status === "running") {
         console.log(
           `${status.phase} ${status.progress}% (${status.processed}/${status.total} entities)`,
         );
         await sleep(2000);
-        status = await request(socket, 'taxonomy:rebuild-status', {});
+        status = await request(socket, "taxonomy:rebuild-status", {});
       }
       console.log(JSON.stringify(status, null, 2));
-      if (status.status !== 'complete') process.exitCode = 1;
-    } else if (command === 'status') {
+      if (status.status !== "complete") process.exitCode = 1;
+    } else if (command === "status") {
       console.log(
         JSON.stringify(
-          await request(socket, 'taxonomy:rebuild-status', {}),
+          await request(socket, "taxonomy:rebuild-status", {}),
           null,
           2,
         ),
       );
     } else {
       throw new Error(
-        'usage: taxonomy-cache.ts reconcile <uid…> | rebuild | status',
+        "usage: taxonomy-cache.ts reconcile <uid…> | rebuild | status",
       );
     }
   } finally {

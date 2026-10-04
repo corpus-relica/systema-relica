@@ -74,7 +74,7 @@ const IndividualContextMenu: React.FC<IndividualContextMenuProps> = (props) => {
           console.log(`Unknown value: ${value}`);
       }
     },
-    [uid, handleClose, unloadEntities]
+    [uid, handleClose, unloadEntities],
   );
 
   const menuItemClassName = ({ hover }) =>

@@ -32,9 +32,8 @@ interface IndividualContextMenuProps {
 }
 
 const StageContextMenu: React.FC<IndividualContextMenuProps> = (props) => {
-
   const rootStore: any = useStores();
-  const {  authStore } = rootStore;
+  const { authStore } = rootStore;
 
   const {
     // uid,
@@ -52,7 +51,10 @@ const StageContextMenu: React.FC<IndividualContextMenuProps> = (props) => {
       case CLEAR_ALL:
         const userId = authStore.userId;
         const environmentId = rootStore.environmentId;
-        portalSocket.send(PortalUserActions.CLEAR_ENTITIES, {userId, environmentId});
+        portalSocket.send(PortalUserActions.CLEAR_ENTITIES, {
+          userId,
+          environmentId,
+        });
         handleClose();
         break;
       case SEARCH:

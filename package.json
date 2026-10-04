@@ -17,7 +17,8 @@
     "test:watch": "yarn workspaces run test:watch",
     "test:cov": "yarn workspaces run test:cov",
     "type-check": "yarn workspaces run type-check",
-    "format": "yarn workspaces run format",
+    "format": "prettier --write \"packages/**/*.{ts,tsx,js,jsx,cjs,mjs}\"",
+    "format:check": "prettier --check \"packages/**/*.{ts,tsx,js,jsx,cjs,mjs}\"",
     "clean": "yarn workspaces run clean",
     "start:dev": "./scripts/start-all-services.sh",
     "start:databases": "./scripts/start-databases.sh",
@@ -48,5 +49,8 @@
   },
   "dependencies": {
     "msgpackr": "^1.11.4"
+  },
+  "devDependencies": {
+    "prettier": "3.2.5"
   }
 }

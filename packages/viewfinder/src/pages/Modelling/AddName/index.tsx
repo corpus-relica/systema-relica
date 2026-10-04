@@ -54,7 +54,7 @@ interface AddNameProps {
     setFieldValue: any,
     filter?: number,
     textFilter?: string,
-    options?: PickerOptions
+    options?: PickerOptions,
   ) => void;
   handleClose: (res: any) => void;
   collection: { uid: number; name: string };
@@ -80,7 +80,7 @@ const AddName: React.FC<AddNameProps> = ({ handleOpen, collection }) => {
 
   const handleSubmit = async (
     values: Values,
-    { resetForm }: FormikHelpers<Values>
+    { resetForm }: FormikHelpers<Values>,
   ) => {
     const relation = NAME_RELATIONS.find((r) => r.uid === values.relation);
     const sentence = `"${values.name.trim()}" ${relation?.phrase ?? ""} ${
@@ -119,7 +119,7 @@ const AddName: React.FC<AddNameProps> = ({ handleOpen, collection }) => {
             setValues({ ...values, ...patch });
           };
           const relation = NAME_RELATIONS.find(
-            (r) => r.uid === values.relation
+            (r) => r.uid === values.relation,
           );
           return (
             <Form>
@@ -147,7 +147,7 @@ const AddName: React.FC<AddNameProps> = ({ handleOpen, collection }) => {
                                     thingName: thing.name,
                                   });
                               },
-                              ANYTHING
+                              ANYTHING,
                             )
                           }
                         />
@@ -280,7 +280,7 @@ const LanguageField = ({
   onChange: (language: number) => void;
 }) => {
   const [languages, setLanguages] = useState<{ uid: number; name: string }[]>(
-    []
+    [],
   );
   const [error, setError] = useState<string | null>(null);
 
@@ -306,7 +306,7 @@ const LanguageField = ({
         setLanguages(
           Array.from(found)
             .map(([uid, name]) => ({ uid, name }))
-            .sort((a, b) => a.name.localeCompare(b.name))
+            .sort((a, b) => a.name.localeCompare(b.name)),
         );
       })
       .catch(() => current && setError("Couldn't load the languages"));

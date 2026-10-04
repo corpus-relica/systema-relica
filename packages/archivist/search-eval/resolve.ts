@@ -8,8 +8,8 @@
  * reseed renumbers what Relica minted; `pin` (the dev UID at freeze time)
  * picks among homonyms and flags drift.
  */
-import { EvalCase, Ref, isRelicaRef } from './types';
-import { ResolvedCase } from './metrics';
+import { EvalCase, Ref, isRelicaRef } from "./types";
+import { ResolvedCase } from "./metrics";
 
 /** What resolving and verifying need from the graph. */
 export interface GraphLookup {
@@ -49,7 +49,7 @@ export async function resolveRef(
   if (found.length > 1)
     return {
       uid: null,
-      problem: `"${ref.name}" under "${ref.kind}" is ${found.join(', ')}, none of them the pin ${ref.pin}`,
+      problem: `"${ref.name}" under "${ref.kind}" is ${found.join(", ")}, none of them the pin ${ref.pin}`,
     };
   return {
     uid: found[0],
@@ -82,11 +82,11 @@ export async function resolveCase(
     }
     return uids;
   };
-  const expect = await resolveAll('expect', c.expect);
-  const acceptable = await resolveAll('acceptable', c.acceptable);
-  const forbid = await resolveAll('forbid', c.forbid);
+  const expect = await resolveAll("expect", c.expect);
+  const acceptable = await resolveAll("acceptable", c.acceptable);
+  const forbid = await resolveAll("forbid", c.forbid);
   const [valuesOf] = c.valuesOf
-    ? await resolveAll('valuesOf', [c.valuesOf])
+    ? await resolveAll("valuesOf", [c.valuesOf])
     : [];
   return {
     resolved: { case: c, expect, acceptable, forbid },
@@ -122,10 +122,10 @@ export async function verifyCases(
     problems.push(...r.problems);
     drift.push(...r.drift);
     const fields: [string, Ref[] | undefined, boolean][] = [
-      ['expect', c.expect, true],
-      ['acceptable', c.acceptable, true],
-      ['valuesOf', c.valuesOf && [c.valuesOf], true],
-      ['forbid', c.forbid, false],
+      ["expect", c.expect, true],
+      ["acceptable", c.acceptable, true],
+      ["valuesOf", c.valuesOf && [c.valuesOf], true],
+      ["forbid", c.forbid, false],
     ];
     for (const [field, refs, mustSee] of fields)
       for (const ref of refs ?? []) {

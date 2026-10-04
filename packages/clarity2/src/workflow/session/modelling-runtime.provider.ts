@@ -40,19 +40,19 @@ export const ModellingRuntimeProvider = {
   useFactory: (
     archivistClient: ArchivistSocketClient,
     archivistService: ArchivistService,
-    orchestration: FactOrchestrationService
+    orchestration: FactOrchestrationService,
   ): ModellingRuntime => {
     const registry = new ProcedureRegistry();
     registerGellishProcedures(registry);
     const queries = new SemanticQueryService(
       new ArchivistKGDelegate(archivistClient),
-      archivistService
+      archivistService,
     );
     return new ModellingRuntime(
       registry,
       new FileSessionStore(sessionDir()),
       new StepContextResolver(queries),
-      new SessionPreviewer(orchestration, archivistService)
+      new SessionPreviewer(orchestration, archivistService),
     );
   },
   inject: ["ARCHIVIST_CLIENT", ArchivistService, FactOrchestrationService],

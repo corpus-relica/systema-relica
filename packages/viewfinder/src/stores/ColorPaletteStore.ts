@@ -22,7 +22,7 @@ class ColorPaletteStore {
       () => this.factDataStore.facts,
       (facts) => {
         this.updatePalette(facts);
-      }
+      },
     );
   }
 
@@ -36,7 +36,7 @@ class ColorPaletteStore {
   updatePalette = (facts: Array<Fact>) => {
     console.log(
       "%^&%*^&%^&*#^(&*     UPDATEPALETTE     !**(@!)(#$$#&(()))",
-      facts
+      facts,
     );
     const rel_type_uids = new Set<number>();
     facts.forEach((fact) => {
@@ -62,7 +62,7 @@ class ColorPaletteStore {
       "UPDATEPALETTE",
       Array.from(this.paletteMap.values()).length,
       facts.length,
-      Array.from(this.paletteMap.values())
+      Array.from(this.paletteMap.values()),
     );
   };
 

@@ -26,7 +26,7 @@ export const suggestedAspectName = (aspectName: string, kindName: string) =>
 /** The rows as the payload carries them: by UID, each with its name. */
 export const definingAspectsPayload = (
   rows: DefiningAspectRow[],
-  kindName: string
+  kindName: string,
 ): DefiningAspect[] =>
   rows.map((row) => ({
     name: row.name.trim() || suggestedAspectName(row.aspectName, kindName),

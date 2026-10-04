@@ -152,7 +152,10 @@ export class DefinitionReadHandlers {
       }
 
       const visibleCollections = message?.payload?.visibleCollections || [];
-      const result = await this.nameReader.getNameBatch(uids, visibleCollections);
+      const result = await this.nameReader.getNameBatch(
+        uids,
+        visibleCollections,
+      );
       return this.createSuccessResponse(message.id, result);
     } catch (error) {
       this.logger.error(
@@ -174,7 +177,10 @@ export class DefinitionReadHandlers {
       }
 
       const visibleCollections = message?.payload?.visibleCollections || [];
-      const result = await this.definitionReader.getDefinition(uid, visibleCollections);
+      const result = await this.definitionReader.getDefinition(
+        uid,
+        visibleCollections,
+      );
       return this.createSuccessResponse(message.id, result);
     } catch (error) {
       this.logger.error(
@@ -196,7 +202,10 @@ export class DefinitionReadHandlers {
       }
 
       const visibleCollections = message?.payload?.visibleCollections || [];
-      const result = await this.definitionReader.getDefinitionBatch(uids, visibleCollections);
+      const result = await this.definitionReader.getDefinitionBatch(
+        uids,
+        visibleCollections,
+      );
       return this.createSuccessResponse(message.id, result);
     } catch (error) {
       this.logger.error(
@@ -217,8 +226,7 @@ export class DefinitionReadHandlers {
         uid: classificationUid,
         collectionUid,
         visibleCollections = [],
-      } =
-        message?.payload || message || {};
+      } = message?.payload || message || {};
 
       if (!classificationUid) {
         throw new Error(

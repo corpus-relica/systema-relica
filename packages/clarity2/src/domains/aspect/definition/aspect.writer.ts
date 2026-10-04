@@ -147,7 +147,10 @@ export class AspectWriter implements FactGenerator {
       | UntaggedModel,
     options?: FactGenerationOptions,
   ): Promise<Fact[]> {
-    this.logger.debug("Generating aspect facts", { modelName: model.name, nature: model.nature });
+    this.logger.debug("Generating aspect facts", {
+      modelName: model.name,
+      nature: model.nature,
+    });
 
     if (isIndividualAspectPayload(model)) {
       const facts = await this.individualAspectFacts(model, options);
@@ -190,12 +193,15 @@ export class AspectWriter implements FactGenerator {
     // Extract collection from model.meta (form sends { uid, name } object)
     const metaCollection = (model as any).meta?.collection;
     const collectionUid: number =
-      typeof metaCollection === 'object' ? metaCollection?.uid :
-      typeof metaCollection === 'number' ? metaCollection :
-      options?.collection?.uid || ASPECT_DEFAULTS.COLLECTION_UID;
+      typeof metaCollection === "object"
+        ? metaCollection?.uid
+        : typeof metaCollection === "number"
+          ? metaCollection
+          : options?.collection?.uid || ASPECT_DEFAULTS.COLLECTION_UID;
     const collectionName: string =
-      typeof metaCollection === 'object' ? metaCollection?.name :
-      options?.collection?.name || ASPECT_DEFAULTS.COLLECTION_NAME;
+      typeof metaCollection === "object"
+        ? metaCollection?.name
+        : options?.collection?.name || ASPECT_DEFAULTS.COLLECTION_NAME;
 
     // Handle KindOfAspect
     if (model.nature === "kind") {
@@ -217,7 +223,13 @@ export class AspectWriter implements FactGenerator {
       );
 
       // Generate alternative name facts
-      facts.push(...this.generateAlternativeNameFacts(kindModel, collectionUid, collectionName));
+      facts.push(
+        ...this.generateAlternativeNameFacts(
+          kindModel,
+          collectionUid,
+          collectionName,
+        ),
+      );
     }
 
     this.logger.debug(
@@ -508,5 +520,4 @@ export class AspectWriter implements FactGenerator {
     // Return unique UIDs
     return [...new Set(uids)];
   }
-
 }

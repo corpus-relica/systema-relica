@@ -27,7 +27,7 @@ const dataProvider = {
         // Use Portal's concept/entities endpoint
         const uidsParam = params.uids ? params.uids.join(",") : "";
         return httpClient(
-          `${portalApiUrl}/concept/entities?uids=${uidsParam}`
+          `${portalApiUrl}/concept/entities?uids=${uidsParam}`,
         ).then(({ json }) => {
           if (json.success && json.entities) {
             return {

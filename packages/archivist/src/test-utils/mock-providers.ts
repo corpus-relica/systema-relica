@@ -1,10 +1,10 @@
-import { GraphServicePg } from '../graph/graph.service.pg';
-import { GellishBaseService } from '../gellish-base/gellish-base.service';
-import { CacheService } from '../cache/cache.service';
-import { ConceptService } from '../concept/concept.service';
-import { UIDService } from '../uid/uid.service';
-import { ValidationService } from '../validation/validation.service';
-import { Logger } from '@nestjs/common';
+import { GraphServicePg } from "../graph/graph.service.pg";
+import { GellishBaseService } from "../gellish-base/gellish-base.service";
+import { CacheService } from "../cache/cache.service";
+import { ConceptService } from "../concept/concept.service";
+import { UIDService } from "../uid/uid.service";
+import { ValidationService } from "../validation/validation.service";
+import { Logger } from "@nestjs/common";
 
 export const mockGraphService = {
   execQuery: jest.fn(),

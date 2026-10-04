@@ -1,20 +1,20 @@
-import { Pool } from 'pg';
-import Redis from 'ioredis';
-import { ConfigService } from '@nestjs/config';
-import { MethodInterpreterService } from '../../dsl/method-interpreter.service';
-import { QueryService } from '../../../query/query.service';
-import { GellishToSQLConverter } from '../../../query/GellishToSQLConverter';
-import { QueryResultProcessor } from '../../../query/query-result-processor.service';
-import { MethodContext, MethodDefinition } from '../../method-runtime.types';
-import { MethodRegistry } from '../../method-registry';
-import { GraphServicePg } from '../../../graph/graph.service.pg';
-import { FactService } from '../../../fact/fact.service';
-import { CacheService } from '../../../cache/cache.service';
-import { GellishBaseService } from '../../../gellish-base/gellish-base.service';
-import { LinearizationService } from '../../../linearization/linearization.service';
-import { UIDService } from '../../../uid/uid.service';
-import { ConceptService } from '../../../concept/concept.service';
-import { e2ePool, e2eRedis } from '../../../../test/e2e/harness';
+import { Pool } from "pg";
+import Redis from "ioredis";
+import { ConfigService } from "@nestjs/config";
+import { MethodInterpreterService } from "../../dsl/method-interpreter.service";
+import { QueryService } from "../../../query/query.service";
+import { GellishToSQLConverter } from "../../../query/GellishToSQLConverter";
+import { QueryResultProcessor } from "../../../query/query-result-processor.service";
+import { MethodContext, MethodDefinition } from "../../method-runtime.types";
+import { MethodRegistry } from "../../method-registry";
+import { GraphServicePg } from "../../../graph/graph.service.pg";
+import { FactService } from "../../../fact/fact.service";
+import { CacheService } from "../../../cache/cache.service";
+import { GellishBaseService } from "../../../gellish-base/gellish-base.service";
+import { LinearizationService } from "../../../linearization/linearization.service";
+import { UIDService } from "../../../uid/uid.service";
+import { ConceptService } from "../../../concept/concept.service";
+import { e2ePool, e2eRedis } from "../../../../test/e2e/harness";
 
 /**
  * End-to-end tests for removeAspect method.
@@ -24,7 +24,7 @@ import { e2ePool, e2eRedis } from '../../../../test/e2e/harness';
  *
  * Runs on a per-file clone of the E2E template (`yarn test:e2e`, #1048).
  */
-describe('removeAspect — E2E', () => {
+describe("removeAspect — E2E", () => {
   let interpreter: MethodInterpreterService;
   let pgPool: Pool;
   let redis: Redis;
@@ -45,22 +45,22 @@ describe('removeAspect — E2E', () => {
   let collectionUid: number;
 
   // Known aspect kind + qualification UIDs (must exist in DB)
-  let aspectKindUid: number;   // e.g. colour
+  let aspectKindUid: number; // e.g. colour
   let qualificationUid: number; // e.g. green
 
   const uniqueName = (prefix: string) =>
     `${prefix}_e2e_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 
   const queryFacts = async (where: string, params: any[]): Promise<any[]> => {
-    const result = await pgPool.query(`SELECT * FROM facts WHERE ${where}`, params);
+    const result = await pgPool.query(
+      `SELECT * FROM facts WHERE ${where}`,
+      params,
+    );
     return result.rows;
   };
 
   const queryFactsByEntity = async (entityUid: number): Promise<any[]> => {
-    return queryFacts(
-      'lh_object_uid = $1 OR rh_object_uid = $1',
-      [entityUid],
-    );
+    return queryFacts("lh_object_uid = $1 OR rh_object_uid = $1", [entityUid]);
   };
 
   const buildContext = (params: Record<string, unknown>): MethodContext => ({
@@ -83,9 +83,9 @@ describe('removeAspect — E2E', () => {
     redis = e2eRedis({ lazyConnect: true });
 
     try {
-      await pgPool.query('SELECT 1');
+      await pgPool.query("SELECT 1");
     } catch (err) {
-      console.warn('Skipping E2E: PostgreSQL unavailable.', err.message);
+      console.warn("Skipping E2E: PostgreSQL unavailable.", err.message);
       return;
     }
 
@@ -93,7 +93,7 @@ describe('removeAspect — E2E', () => {
       await redis.connect();
       await redis.ping();
     } catch (err) {
-      console.warn('Skipping E2E: Redis unavailable.', err.message);
+      console.warn("Skipping E2E: Redis unavailable.", err.message);
       return;
     }
 
@@ -102,7 +102,7 @@ describe('removeAspect — E2E', () => {
       `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid IS NOT NULL AND collection_uid > 0 LIMIT 1`,
     );
     if (collRows.rows.length === 0) {
-      console.warn('Skipping E2E: no collection found.');
+      console.warn("Skipping E2E: no collection found.");
       return;
     }
     collectionUid = Number(collRows.rows[0].collection_uid);
@@ -113,7 +113,7 @@ describe('removeAspect — E2E', () => {
       [PHYSICAL_OBJECT_UID],
     );
     if (poRows.rows.length === 0) {
-      console.warn('Skipping E2E: no Physical Object instance found.');
+      console.warn("Skipping E2E: no Physical Object instance found.");
       return;
     }
     instanceUid = Number(poRows.rows[0].lh_object_uid);
@@ -130,7 +130,9 @@ describe('removeAspect — E2E', () => {
        LIMIT 1`,
     );
     if (aspectRows.rows.length === 0) {
-      console.warn('Skipping E2E: no qualified aspect found in DB to derive kind/qualification UIDs.');
+      console.warn(
+        "Skipping E2E: no qualified aspect found in DB to derive kind/qualification UIDs.",
+      );
       return;
     }
     aspectKindUid = Number(aspectRows.rows[0].aspect_kind_uid);
@@ -139,9 +141,12 @@ describe('removeAspect — E2E', () => {
     try {
       const configService = new ConfigService();
       graphService = new GraphServicePg(configService);
-      await graphService.execQuery('SELECT 1');
+      await graphService.execQuery("SELECT 1");
 
-      const linearizationService = new LinearizationService(graphService, null as any);
+      const linearizationService = new LinearizationService(
+        graphService,
+        null as any,
+      );
       cacheService = new CacheService(redis, linearizationService);
       gellishBaseService = new GellishBaseService(graphService, cacheService);
       (linearizationService as any).gellishBaseService = gellishBaseService;
@@ -160,40 +165,62 @@ describe('removeAspect — E2E', () => {
       );
 
       // Real ConceptService for delete: steps
-      conceptService = new ConceptService(graphService, cacheService, gellishBaseService);
+      conceptService = new ConceptService(
+        graphService,
+        cacheService,
+        gellishBaseService,
+      );
 
       const converter = new GellishToSQLConverter({} as any);
       const processor = new QueryResultProcessor();
-      const queryService = new QueryService(graphService, gellishBaseService, converter, processor);
+      const queryService = new QueryService(
+        graphService,
+        gellishBaseService,
+        converter,
+        processor,
+      );
       interpreter = new MethodInterpreterService(queryService);
       registry = new MethodRegistry(graphService);
 
       const lookups = await Promise.all([
-        registry.lookup(PHYSICAL_OBJECT_UID, 'addQualifiedAspect'),
-        registry.lookup(PHYSICAL_OBJECT_UID, 'addQuantitativeAspect'),
-        registry.lookup(PHYSICAL_OBJECT_UID, 'removeAspect'),
+        registry.lookup(PHYSICAL_OBJECT_UID, "addQualifiedAspect"),
+        registry.lookup(PHYSICAL_OBJECT_UID, "addQuantitativeAspect"),
+        registry.lookup(PHYSICAL_OBJECT_UID, "removeAspect"),
       ]);
-      if (lookups.some(d => !d)) {
-        console.warn('Skipping E2E: aspect methods not found in graph');
+      if (lookups.some((d) => !d)) {
+        console.warn("Skipping E2E: aspect methods not found in graph");
         return;
       }
-      [addQualifiedAspectDef, addQuantitativeAspectDef, removeAspectDef] = lookups as MethodDefinition[];
+      [addQualifiedAspectDef, addQuantitativeAspectDef, removeAspectDef] =
+        lookups as MethodDefinition[];
       servicesReady = true;
     } catch (err) {
-      console.warn('Skipping E2E: service construction failed.', err.message);
+      console.warn("Skipping E2E: service construction failed.", err.message);
     }
   }, 15000);
 
   // No data cleanup: the spec runs on its own clone, dropped after the file.
   afterAll(async () => {
     if (graphService) {
-      try { await (graphService as any)?.pgPool?.end?.(); } catch { /* ignore */ }
+      try {
+        await (graphService as any)?.pgPool?.end?.();
+      } catch {
+        /* ignore */
+      }
     }
     if (redis) {
-      try { redis.disconnect(); } catch { /* ignore */ }
+      try {
+        redis.disconnect();
+      } catch {
+        /* ignore */
+      }
     }
     if (pgPool) {
-      try { await pgPool.end(); } catch { /* ignore */ }
+      try {
+        await pgPool.end();
+      } catch {
+        /* ignore */
+      }
     }
   }, 15000);
 
@@ -201,8 +228,8 @@ describe('removeAspect — E2E', () => {
   // Qualified aspect lifecycle: add → verify → remove → verify cleanup
   // =====================================================================
 
-  describe('qualified aspect lifecycle', () => {
-    it('should create and then fully remove a qualified aspect', async () => {
+  describe("qualified aspect lifecycle", () => {
+    it("should create and then fully remove a qualified aspect", async () => {
       if (!servicesReady) return;
 
       // Step 1: Create the qualified aspect via addQualifiedAspect
@@ -210,7 +237,10 @@ describe('removeAspect — E2E', () => {
         aspectKindUid,
         qualificationUid,
       });
-      const addResult = await interpreter.execute(addQualifiedAspectDef.definition, addCtx);
+      const addResult = await interpreter.execute(
+        addQualifiedAspectDef.definition,
+        addCtx,
+      );
 
       expect(addResult.createdFacts).toBeDefined();
       expect(addResult.createdFacts!.length).toBe(3); // classification + qualification + relation
@@ -218,7 +248,9 @@ describe('removeAspect — E2E', () => {
       const addedFactUids = addResult.createdFacts!;
 
       // Identify the aspect entity UID (LH of the classification fact — rel 1225)
-      const classificationFact = await queryFacts('fact_uid = $1', [addedFactUids[0]]);
+      const classificationFact = await queryFacts("fact_uid = $1", [
+        addedFactUids[0],
+      ]);
       const aspectUid = Number(classificationFact[0].lh_object_uid);
 
       // Identify the 1727 relation fact UID (the last one created)
@@ -233,7 +265,10 @@ describe('removeAspect — E2E', () => {
         factUid: relationFactUid,
         aspectUid,
       });
-      const removeResult = await interpreter.execute(removeAspectDef.definition, removeCtx);
+      const removeResult = await interpreter.execute(
+        removeAspectDef.definition,
+        removeCtx,
+      );
 
       expect(removeResult.deletedFacts).toBeDefined();
       expect(removeResult.deletedFacts!).toContain(relationFactUid);
@@ -248,17 +283,20 @@ describe('removeAspect — E2E', () => {
   // Quantitative aspect lifecycle: add → verify → remove → verify cleanup
   // =====================================================================
 
-  describe('quantitative aspect lifecycle', () => {
-    it('should create and then fully remove a quantitative aspect including value entity', async () => {
+  describe("quantitative aspect lifecycle", () => {
+    it("should create and then fully remove a quantitative aspect including value entity", async () => {
       if (!servicesReady) return;
 
       // Step 1: Create the quantitative aspect via addQuantitativeAspect
       const addCtx = buildContext({
         aspectKindUid,
-        valueStr: '42.00',
+        valueStr: "42.00",
         scalarKind: 928234, // rational number 2 decimals
       });
-      const addResult = await interpreter.execute(addQuantitativeAspectDef.definition, addCtx);
+      const addResult = await interpreter.execute(
+        addQuantitativeAspectDef.definition,
+        addCtx,
+      );
 
       expect(addResult.createdFacts).toBeDefined();
       expect(addResult.createdFacts!.length).toBe(4); // classification + value-classification + scale-value + relation
@@ -266,10 +304,14 @@ describe('removeAspect — E2E', () => {
       const addedFactUids = addResult.createdFacts!;
 
       // Identify entities: aspect (LH of first fact), value (LH of second fact)
-      const classificationFact = await queryFacts('fact_uid = $1', [addedFactUids[0]]);
+      const classificationFact = await queryFacts("fact_uid = $1", [
+        addedFactUids[0],
+      ]);
       const aspectUid = Number(classificationFact[0].lh_object_uid);
 
-      const valueClassFact = await queryFacts('fact_uid = $1', [addedFactUids[1]]);
+      const valueClassFact = await queryFacts("fact_uid = $1", [
+        addedFactUids[1],
+      ]);
       const valueUid = Number(valueClassFact[0].lh_object_uid);
 
       // Identify the 1727 relation fact UID (the last one created)
@@ -286,7 +328,10 @@ describe('removeAspect — E2E', () => {
         factUid: relationFactUid,
         aspectUid,
       });
-      const removeResult = await interpreter.execute(removeAspectDef.definition, removeCtx);
+      const removeResult = await interpreter.execute(
+        removeAspectDef.definition,
+        removeCtx,
+      );
 
       expect(removeResult.deletedFacts).toBeDefined();
       expect(removeResult.deletedFacts!).toContain(relationFactUid);
@@ -305,8 +350,8 @@ describe('removeAspect — E2E', () => {
   // Error handling
   // =====================================================================
 
-  describe('error handling', () => {
-    it('should throw when deprecating a non-existent factUid', async () => {
+  describe("error handling", () => {
+    it("should throw when deprecating a non-existent factUid", async () => {
       if (!servicesReady) return;
 
       const removeCtx = buildContext({

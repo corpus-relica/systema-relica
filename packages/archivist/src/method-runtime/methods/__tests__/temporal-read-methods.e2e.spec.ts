@@ -1,27 +1,27 @@
-import { Pool } from 'pg';
-import Redis from 'ioredis';
-import { ConfigService } from '@nestjs/config';
-import { MethodRegistry } from '../../method-registry';
-import { MethodRuntimeService } from '../../method-runtime.service';
-import { MethodInterpreterService } from '../../dsl/method-interpreter.service';
-import { QueryService } from '../../../query/query.service';
-import { GellishToSQLConverter } from '../../../query/GellishToSQLConverter';
-import { QueryResultProcessor } from '../../../query/query-result-processor.service';
-import { GraphServicePg } from '../../../graph/graph.service.pg';
-import { FactService } from '../../../fact/fact.service';
-import { CacheService } from '../../../cache/cache.service';
-import { GellishBaseService } from '../../../gellish-base/gellish-base.service';
-import { LinearizationService } from '../../../linearization/linearization.service';
-import { UIDService } from '../../../uid/uid.service';
-import { ConceptService } from '../../../concept/concept.service';
-import { TypeDetectorService } from '../../resolution/type-detector';
-import { ResolvedResult } from '../../resolution/resolution.types';
+import { Pool } from "pg";
+import Redis from "ioredis";
+import { ConfigService } from "@nestjs/config";
+import { MethodRegistry } from "../../method-registry";
+import { MethodRuntimeService } from "../../method-runtime.service";
+import { MethodInterpreterService } from "../../dsl/method-interpreter.service";
+import { QueryService } from "../../../query/query.service";
+import { GellishToSQLConverter } from "../../../query/GellishToSQLConverter";
+import { QueryResultProcessor } from "../../../query/query-result-processor.service";
+import { GraphServicePg } from "../../../graph/graph.service.pg";
+import { FactService } from "../../../fact/fact.service";
+import { CacheService } from "../../../cache/cache.service";
+import { GellishBaseService } from "../../../gellish-base/gellish-base.service";
+import { LinearizationService } from "../../../linearization/linearization.service";
+import { UIDService } from "../../../uid/uid.service";
+import { ConceptService } from "../../../concept/concept.service";
+import { TypeDetectorService } from "../../resolution/type-detector";
+import { ResolvedResult } from "../../resolution/resolution.types";
 import {
   e2ePool,
   e2eRedis,
   mintIndividual,
   mintKind,
-} from '../../../../test/e2e/harness';
+} from "../../../../test/e2e/harness";
 
 /**
  * End-to-end tests for temporal/causal read methods (#694).
@@ -37,7 +37,7 @@ import {
  *
  * Runs on a per-file clone of the E2E template (`yarn test:e2e`, #1048).
  */
-describe('Temporal/causal read methods — E2E (#694)', () => {
+describe("Temporal/causal read methods — E2E (#694)", () => {
   let pgPool: Pool;
   let redis: Redis;
   let graphService: GraphServicePg;
@@ -68,7 +68,10 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
   const unwrap = (result: any) => result?.raw ?? result;
 
   const queryFacts = async (where: string, params: any[]): Promise<any[]> => {
-    const res = await pgPool.query(`SELECT * FROM facts WHERE ${where}`, params);
+    const res = await pgPool.query(
+      `SELECT * FROM facts WHERE ${where}`,
+      params,
+    );
     return res.rows;
   };
 
@@ -92,9 +95,12 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
     redis = e2eRedis({ lazyConnect: true });
 
     try {
-      await pgPool.query('SELECT 1');
+      await pgPool.query("SELECT 1");
     } catch (err) {
-      console.warn('Skipping E2E: PostgreSQL unavailable.', (err as Error).message);
+      console.warn(
+        "Skipping E2E: PostgreSQL unavailable.",
+        (err as Error).message,
+      );
       return;
     }
 
@@ -102,7 +108,7 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
       await redis.connect();
       await redis.ping();
     } catch (err) {
-      console.warn('Skipping E2E: Redis unavailable.', (err as Error).message);
+      console.warn("Skipping E2E: Redis unavailable.", (err as Error).message);
       return;
     }
 
@@ -110,7 +116,7 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
       `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid IS NOT NULL AND collection_uid > 0 LIMIT 1`,
     );
     if (collRows.rows.length === 0) {
-      console.warn('Skipping E2E: no collection found.');
+      console.warn("Skipping E2E: no collection found.");
       return;
     }
     collectionUid = Number(collRows.rows[0].collection_uid);
@@ -118,9 +124,12 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
     try {
       const configService = new ConfigService();
       graphService = new GraphServicePg(configService);
-      await graphService.execQuery('SELECT 1');
+      await graphService.execQuery("SELECT 1");
 
-      const linearizationService = new LinearizationService(graphService, null as any);
+      const linearizationService = new LinearizationService(
+        graphService,
+        null as any,
+      );
       cacheService = new CacheService(redis, linearizationService);
       gellishBaseService = new GellishBaseService(graphService, cacheService);
       (linearizationService as any).gellishBaseService = gellishBaseService;
@@ -138,18 +147,26 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
         { executeQuery: jest.fn() } as any,
       );
 
-      conceptService = new ConceptService(graphService, cacheService, gellishBaseService);
+      conceptService = new ConceptService(
+        graphService,
+        cacheService,
+        gellishBaseService,
+      );
       typeDetector = new TypeDetectorService(graphService, cacheService);
       const converter = new GellishToSQLConverter({} as any);
       const processor = new QueryResultProcessor();
-      const queryService = new QueryService(graphService, gellishBaseService, converter, processor);
+      const queryService = new QueryService(
+        graphService,
+        gellishBaseService,
+        converter,
+        processor,
+      );
       interpreter = new MethodInterpreterService(queryService);
       registry = new MethodRegistry(graphService);
 
-
       const passthroughResolution = {
         resolve: async (raw: any): Promise<ResolvedResult> => ({
-          type: 'passthrough',
+          type: "passthrough",
           raw,
         }),
       };
@@ -168,40 +185,55 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
 
       // Provision synthetic kinds. FactService maintains their lineage caches.
       ({ uid: poKindUid } = await mintKind(factService, {
-        name: uniqueName('TestPOKind'),
+        name: uniqueName("TestPOKind"),
         parentUid: PHYSICAL_OBJECT_UID,
-        parentName: 'physical object',
+        parentName: "physical object",
         collectionUid,
       }));
       ({ uid: stateKindUid } = await mintKind(factService, {
-        name: uniqueName('TestStateKind'),
+        name: uniqueName("TestStateKind"),
         parentUid: STATE_UID,
-        parentName: 'state',
+        parentName: "state",
         collectionUid,
       }));
       ({ uid: occurrenceKindUid } = await mintKind(factService, {
-        name: uniqueName('TestOccurrenceKind'),
+        name: uniqueName("TestOccurrenceKind"),
         parentUid: OCCURRENCE_UID,
-        parentName: 'occurrence',
+        parentName: "occurrence",
         collectionUid,
       }));
 
       servicesReady = true;
     } catch (err) {
-      console.warn('Skipping E2E: service construction failed.', (err as Error).message);
+      console.warn(
+        "Skipping E2E: service construction failed.",
+        (err as Error).message,
+      );
     }
   }, 15000);
 
   // No data cleanup: the spec runs on its own clone, dropped after the file.
   afterAll(async () => {
     if (graphService) {
-      try { await (graphService as any)?.pgPool?.end?.(); } catch { /* ignore */ }
+      try {
+        await (graphService as any)?.pgPool?.end?.();
+      } catch {
+        /* ignore */
+      }
     }
     if (redis) {
-      try { redis.disconnect(); } catch { /* ignore */ }
+      try {
+        redis.disconnect();
+      } catch {
+        /* ignore */
+      }
     }
     if (pgPool) {
-      try { await pgPool.end(); } catch { /* ignore */ }
+      try {
+        await pgPool.end();
+      } catch {
+        /* ignore */
+      }
     }
   }, 15000);
 
@@ -209,17 +241,25 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
   // Scenario A: addInvolvement read-pair consistency
   // =====================================================================
 
-  describe('addInvolvement read-pair consistency', () => {
-    it('getInvolvements (Occ side) and getOccurrencesFor (PO side) both see the same fact', async () => {
+  describe("addInvolvement read-pair consistency", () => {
+    it("getInvolvements (Occ side) and getOccurrencesFor (PO side) both see the same fact", async () => {
       if (!servicesReady) return;
 
-      const poUid = await createIndividual(poKindUid, 'physical object', uniqueName('Valve'));
-      const occUid = await createIndividual(occurrenceKindUid, 'occurrence', uniqueName('Cycle'));
+      const poUid = await createIndividual(
+        poKindUid,
+        "physical object",
+        uniqueName("Valve"),
+      );
+      const occUid = await createIndividual(
+        occurrenceKindUid,
+        "occurrence",
+        uniqueName("Cycle"),
+      );
       const PERFORMER_REL = 5644;
 
       await runtime.invoke(
         occUid,
-        'addInvolvement',
+        "addInvolvement",
         { objectUid: poUid, involvementRelUid: PERFORMER_REL },
         [collectionUid],
         collectionUid,
@@ -228,7 +268,7 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
       // Read from Occurrence side
       const occReadRes: any = await runtime.invoke(
         occUid,
-        'getInvolvements',
+        "getInvolvements",
         { involvementRelUid: PERFORMER_REL },
         [collectionUid],
         collectionUid,
@@ -239,7 +279,7 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
       // Read from PO side
       const poReadRes: any = await runtime.invoke(
         poUid,
-        'getOccurrencesFor',
+        "getOccurrencesFor",
         { involvementRelUid: PERFORMER_REL },
         [collectionUid],
         collectionUid,
@@ -253,15 +293,19 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
   // Scenario B: enterState read-pair consistency
   // =====================================================================
 
-  describe('enterState read-pair consistency', () => {
-    it('getStates (PO side) and getStateOccupant (State side) return symmetric results', async () => {
+  describe("enterState read-pair consistency", () => {
+    it("getStates (PO side) and getStateOccupant (State side) return symmetric results", async () => {
       if (!servicesReady) return;
 
-      const poUid = await createIndividual(poKindUid, 'physical object', uniqueName('Motor'));
+      const poUid = await createIndividual(
+        poKindUid,
+        "physical object",
+        uniqueName("Motor"),
+      );
 
       const enterRes: any = await runtime.invoke(
         poUid,
-        'enterState',
+        "enterState",
         { stateKindUid },
         [collectionUid],
         collectionUid,
@@ -272,7 +316,7 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
       // Read from PO side
       const statesRes: any = await runtime.invoke(
         poUid,
-        'getStates',
+        "getStates",
         {},
         [collectionUid],
         collectionUid,
@@ -283,7 +327,7 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
       // Read from State side — dispatched on the State entity
       const occupantRes: any = await runtime.invoke(
         stateUid,
-        'getStateOccupant',
+        "getStateOccupant",
         {},
         [collectionUid],
         collectionUid,
@@ -297,17 +341,25 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
   // Scenario C: full lifecycle — transition chain reads
   // =====================================================================
 
-  describe('transition chain reads', () => {
-    it('getTransitionSuccessors/Predecessors reflect enterState → transitionState writes', async () => {
+  describe("transition chain reads", () => {
+    it("getTransitionSuccessors/Predecessors reflect enterState → transitionState writes", async () => {
       if (!servicesReady) return;
 
-      const poUid = await createIndividual(poKindUid, 'physical object', uniqueName('Pump'));
-      const occUid = await createIndividual(occurrenceKindUid, 'occurrence', uniqueName('SwitchEvent'));
+      const poUid = await createIndividual(
+        poKindUid,
+        "physical object",
+        uniqueName("Pump"),
+      );
+      const occUid = await createIndividual(
+        occurrenceKindUid,
+        "occurrence",
+        uniqueName("SwitchEvent"),
+      );
 
       // Enter fromState
       const fromRes: any = await runtime.invoke(
         poUid,
-        'enterState',
+        "enterState",
         { stateKindUid },
         [collectionUid],
         collectionUid,
@@ -315,11 +367,15 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
       const fromStateUid = Number(unwrap(fromRes).returnMap?.state);
 
       // Create successor state and transition
-      const toStateUid = await createIndividual(stateKindUid, 'state', uniqueName('S-next'));
+      const toStateUid = await createIndividual(
+        stateKindUid,
+        "state",
+        uniqueName("S-next"),
+      );
 
       await runtime.invoke(
         fromStateUid,
-        'transitionState',
+        "transitionState",
         { toStateUid, viaOccurrenceUid: occUid },
         [collectionUid],
         collectionUid,
@@ -328,7 +384,7 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
       // getTransitionSuccessors from fromState → contains toState
       const succRes: any = await runtime.invoke(
         fromStateUid,
-        'getTransitionSuccessors',
+        "getTransitionSuccessors",
         {},
         [collectionUid],
         collectionUid,
@@ -338,7 +394,7 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
       // getTransitionPredecessors from toState → contains fromState
       const predRes: any = await runtime.invoke(
         toStateUid,
-        'getTransitionPredecessors',
+        "getTransitionPredecessors",
         {},
         [collectionUid],
         collectionUid,
@@ -351,25 +407,25 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
   // Scenario D: getCauses dispatch reach from Occurrence (supertype walk)
   // =====================================================================
 
-  describe('cause/effect supertype-walk dispatch', () => {
-    it('getCauses (State-registered) reaches occurrence entities via supertype walk', async () => {
+  describe("cause/effect supertype-walk dispatch", () => {
+    it("getCauses (State-registered) reaches occurrence entities via supertype walk", async () => {
       if (!servicesReady) return;
 
       const effectOccUid = await createIndividual(
         occurrenceKindUid,
-        'occurrence',
-        uniqueName('Effect'),
+        "occurrence",
+        uniqueName("Effect"),
       );
       const causeOccUid = await createIndividual(
         occurrenceKindUid,
-        'occurrence',
-        uniqueName('Cause'),
+        "occurrence",
+        uniqueName("Cause"),
       );
 
       // Use relateCause (State-registered) on an occurrence entity — exercises supertype dispatch.
       await runtime.invoke(
         effectOccUid,
-        'relateCause',
+        "relateCause",
         { causeUid: causeOccUid },
         [collectionUid],
         collectionUid,
@@ -378,7 +434,7 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
       // getCauses on the occurrence effect entity must resolve to the State-registered method.
       const causesRes: any = await runtime.invoke(
         effectOccUid,
-        'getCauses',
+        "getCauses",
         {},
         [collectionUid],
         collectionUid,
@@ -388,7 +444,7 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
       // Symmetric: getEffects on the cause should surface the effect.
       const effectsRes: any = await runtime.invoke(
         causeOccUid,
-        'getEffects',
+        "getEffects",
         {},
         [collectionUid],
         collectionUid,
@@ -401,14 +457,14 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
   // Scenario E: getPeriod multi-hop against setOccurrencePeriod
   // =====================================================================
 
-  describe('getPeriod multi-hop', () => {
-    it('returns period + start/end points + values for an occurrence anchored via setOccurrencePeriod', async () => {
+  describe("getPeriod multi-hop", () => {
+    it("returns period + start/end points + values for an occurrence anchored via setOccurrencePeriod", async () => {
       if (!servicesReady) return;
 
       const occUid = await createIndividual(
         occurrenceKindUid,
-        'occurrence',
-        uniqueName('IntervalEvent'),
+        "occurrence",
+        uniqueName("IntervalEvent"),
       );
 
       const beginMs = Date.now();
@@ -416,7 +472,7 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
 
       const periodRes: any = await runtime.invoke(
         occUid,
-        'setOccurrencePeriod',
+        "setOccurrencePeriod",
         { beginMs, endMs },
         [collectionUid],
         collectionUid,
@@ -424,7 +480,13 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
       const periodRaw = unwrap(periodRes);
       const periodUid = Number(periodRaw.returnMap?.period);
 
-      const readRes: any = await runtime.invoke(occUid, 'getPeriod', {}, [collectionUid], collectionUid);
+      const readRes: any = await runtime.invoke(
+        occUid,
+        "getPeriod",
+        {},
+        [collectionUid],
+        collectionUid,
+      );
       const readRaw = unwrap(readRes);
 
       // Multi-key returnMap: periods, startPoints, startValues, endPoints, endValues
@@ -434,16 +496,22 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
       expect(totalValues).toBeGreaterThanOrEqual(5);
     }, 15000);
 
-    it('returns an empty bag for an occurrence with no period anchor (graceful)', async () => {
+    it("returns an empty bag for an occurrence with no period anchor (graceful)", async () => {
       if (!servicesReady) return;
 
       const occUid = await createIndividual(
         occurrenceKindUid,
-        'occurrence',
-        uniqueName('NoTimeEvent'),
+        "occurrence",
+        uniqueName("NoTimeEvent"),
       );
 
-      const readRes: any = await runtime.invoke(occUid, 'getPeriod', {}, [collectionUid], collectionUid);
+      const readRes: any = await runtime.invoke(
+        occUid,
+        "getPeriod",
+        {},
+        [collectionUid],
+        collectionUid,
+      );
       const readRaw = unwrap(readRes);
       // All query-result keys present but with empty arrays (no matching facts)
       expect(Object.values(readRaw.returnMap ?? {}).flat()).toHaveLength(0);
@@ -454,20 +522,20 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
   // Scenario F: getPoint multi-hop against refactored setOccurrencePoint
   // =====================================================================
 
-  describe('getPoint multi-hop (direct-point model)', () => {
-    it('returns point + value for an occurrence anchored via refactored setOccurrencePoint', async () => {
+  describe("getPoint multi-hop (direct-point model)", () => {
+    it("returns point + value for an occurrence anchored via refactored setOccurrencePoint", async () => {
       if (!servicesReady) return;
 
       const occUid = await createIndividual(
         occurrenceKindUid,
-        'occurrence',
-        uniqueName('InstantEvent'),
+        "occurrence",
+        uniqueName("InstantEvent"),
       );
 
       const atMs = Date.now();
       const pointRes: any = await runtime.invoke(
         occUid,
-        'setOccurrencePoint',
+        "setOccurrencePoint",
         { atMs },
         [collectionUid],
         collectionUid,
@@ -477,12 +545,18 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
 
       // Point should be classified as point-in-time
       const pointClass = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = 1225',
+        "lh_object_uid = $1 AND rel_type_uid = 1225",
         [pointUid],
       );
       expect(Number(pointClass[0].rh_object_uid)).toBe(POINT_IN_TIME_UID);
 
-      const readRes: any = await runtime.invoke(occUid, 'getPoint', {}, [collectionUid], collectionUid);
+      const readRes: any = await runtime.invoke(
+        occUid,
+        "getPoint",
+        {},
+        [collectionUid],
+        collectionUid,
+      );
       const readRaw = unwrap(readRes);
 
       expect(readRaw.returnMap?.points).toContain(pointUid);
@@ -491,18 +565,18 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
       expect(totalValues).toBeGreaterThanOrEqual(2);
     }, 15000);
 
-    it('returns period anchor for a period-anchored occurrence (GEL descendant expansion includes 4872 under 4800)', async () => {
+    it("returns period anchor for a period-anchored occurrence (GEL descendant expansion includes 4872 under 4800)", async () => {
       if (!servicesReady) return;
 
       const occUid = await createIndividual(
         occurrenceKindUid,
-        'occurrence',
-        uniqueName('PeriodOnlyEvent'),
+        "occurrence",
+        uniqueName("PeriodOnlyEvent"),
       );
 
       const periodRes: any = await runtime.invoke(
         occUid,
-        'setOccurrencePeriod',
+        "setOccurrencePeriod",
         { beginMs: Date.now(), endMs: Date.now() + 1000 },
         [collectionUid],
         collectionUid,
@@ -511,9 +585,17 @@ describe('Temporal/causal read methods — E2E (#694)', () => {
       // With GEL routing (#762), query `occ > 4800 > ?` includes descendant
       // relations of 4800. Since 4872 (occurred during period) specializes
       // 4800 (location in time), getPoint now finds the period anchor.
-      const readRes: any = await runtime.invoke(occUid, 'getPoint', {}, [collectionUid], collectionUid);
+      const readRes: any = await runtime.invoke(
+        occUid,
+        "getPoint",
+        {},
+        [collectionUid],
+        collectionUid,
+      );
       const readRaw = unwrap(readRes);
-      expect(Object.values(readRaw.returnMap ?? {}).flat().length).toBeGreaterThan(0);
+      expect(
+        Object.values(readRaw.returnMap ?? {}).flat().length,
+      ).toBeGreaterThan(0);
     }, 15000);
   });
 });

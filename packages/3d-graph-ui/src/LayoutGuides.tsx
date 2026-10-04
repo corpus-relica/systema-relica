@@ -1,7 +1,7 @@
-import React from 'react';
-import { Line } from '@react-three/drei';
-import { observer } from 'mobx-react';
-import { useStores } from './context/RootStoreContext';
+import React from "react";
+import { Line } from "@react-three/drei";
+import { observer } from "mobx-react";
+import { useStores } from "./context/RootStoreContext";
 
 const LayoutGuides: React.FC = observer(() => {
   const { output } = useStores();
@@ -13,7 +13,7 @@ const LayoutGuides: React.FC = observer(() => {
           <Line
             key={guide.id}
             points={guide.points.map(
-              (p) => [p.x, p.y, p.z] as [number, number, number]
+              (p) => [p.x, p.y, p.z] as [number, number, number],
             )}
             color={guide.color}
             opacity={guide.opacity}

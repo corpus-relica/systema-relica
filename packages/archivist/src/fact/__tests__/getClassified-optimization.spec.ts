@@ -1,14 +1,14 @@
-import { Test, TestingModule } from '@nestjs/testing';
-import { FactService } from '../fact.service';
-import { GraphServicePg } from '../../graph/graph.service.pg';
-import { CacheService } from '../../cache/cache.service';
-import { UIDService } from '../../uid/uid.service';
-import { QueryService } from '../../query/query.service';
-import { ConceptService } from '../../concept/concept.service';
-import { GellishBaseService } from '../../gellish-base/gellish-base.service';
-import { ValidationService } from '../../validation/validation.service';
+import { Test, TestingModule } from "@nestjs/testing";
+import { FactService } from "../fact.service";
+import { GraphServicePg } from "../../graph/graph.service.pg";
+import { CacheService } from "../../cache/cache.service";
+import { UIDService } from "../../uid/uid.service";
+import { QueryService } from "../../query/query.service";
+import { ConceptService } from "../../concept/concept.service";
+import { GellishBaseService } from "../../gellish-base/gellish-base.service";
+import { ValidationService } from "../../validation/validation.service";
 
-describe('FactService.getClassified optimization', () => {
+describe("FactService.getClassified optimization", () => {
   let factService: FactService;
   let graphService: GraphServicePg;
   let cacheService: CacheService;
@@ -58,8 +58,8 @@ describe('FactService.getClassified optimization', () => {
     cacheService = module.get<CacheService>(CacheService);
   });
 
-  describe('recursive mode optimization', () => {
-    it('should make single query for multiple subtypes instead of N queries', async () => {
+  describe("recursive mode optimization", () => {
+    it("should make single query for multiple subtypes instead of N queries", async () => {
       const parentTypeUid = 730044; // Physical object
       const subtypeUids = [730045, 730046, 730047]; // Mock subtypes
 
@@ -85,12 +85,12 @@ describe('FactService.getClassified optimization', () => {
 
       // Verify the query was called with an array of all type UIDs + visibleCollections
       expect(graphService.execQuery).toHaveBeenCalledWith(
-        expect.stringContaining('ANY($1::bigint[])'), // The optimized query uses ANY
+        expect.stringContaining("ANY($1::bigint[])"), // The optimized query uses ANY
         expect.arrayContaining([[parentTypeUid, ...subtypeUids]]),
       );
     });
 
-    it('should return empty array when no classified entities found', async () => {
+    it("should return empty array when no classified entities found", async () => {
       const parentTypeUid = 730044;
       const subtypeUids = [730045, 730046];
 
@@ -99,13 +99,15 @@ describe('FactService.getClassified optimization', () => {
       );
       (graphService.execQuery as jest.Mock).mockResolvedValue([]);
 
-      const result = await factService.getClassified(parentTypeUid, true, [500001]);
+      const result = await factService.getClassified(parentTypeUid, true, [
+        500001,
+      ]);
 
       expect(result).toEqual([]);
       expect(graphService.execQuery).toHaveBeenCalledTimes(1);
     });
 
-    it('should work correctly in non-recursive mode', async () => {
+    it("should work correctly in non-recursive mode", async () => {
       const typeUid = 730044;
       const mockFacts = [
         { lh_object_uid: 1001, rel_type_uid: 1225, rh_object_uid: typeUid },
@@ -117,7 +119,7 @@ describe('FactService.getClassified optimization', () => {
 
       // Should use the single UID query, not the array query
       expect(graphService.execQuery).toHaveBeenCalledWith(
-        expect.stringContaining('rh_object_uid = $1'), // Single UID query
+        expect.stringContaining("rh_object_uid = $1"), // Single UID query
         expect.arrayContaining([typeUid]),
       );
 

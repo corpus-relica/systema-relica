@@ -54,7 +54,7 @@ const CreateDate: React.FC<CreateDateProps> = ({ collection }) => {
 
   const handleSubmit = async (
     values: Values,
-    { resetForm }: FormikHelpers<Values>
+    { resetForm }: FormikHelpers<Values>,
   ) => {
     const label = dateLabel(values.date);
     try {

@@ -70,7 +70,7 @@ const useModelling = (modelType: ModellingModelType) => {
         return null;
       }
     },
-    [modelType]
+    [modelType],
   );
 
   useEffect(
@@ -78,7 +78,7 @@ const useModelling = (modelType: ModellingModelType) => {
       latestSeq.current++;
       supersede();
     },
-    []
+    [],
   );
 
   /**
@@ -123,7 +123,7 @@ const useModelling = (modelType: ModellingModelType) => {
               ClarityActions.PREVIEW_MODEL,
               {
                 model,
-              }
+              },
             );
             if (seq !== latestSeq.current) return; // a later request owns the preview
 
@@ -161,7 +161,7 @@ const useModelling = (modelType: ModellingModelType) => {
         }, PREVIEW_DEBOUNCE_MS);
       });
     },
-    [modelType]
+    [modelType],
   );
 
   /**
@@ -175,7 +175,7 @@ const useModelling = (modelType: ModellingModelType) => {
         staged,
         isSubmitting,
       }),
-    [keyOf, pending, staged, isSubmitting]
+    [keyOf, pending, staged, isSubmitting],
   );
 
   /**
@@ -207,7 +207,7 @@ const useModelling = (modelType: ModellingModelType) => {
               collection: formValues.collection?.name || "Generated Models",
               returnFullFacts: false,
             },
-          }
+          },
         );
 
         // Handle response from PERSIST_FACTS action
@@ -235,7 +235,7 @@ const useModelling = (modelType: ModellingModelType) => {
         setIsSubmitting(false);
       }
     },
-    [keyOf]
+    [keyOf],
   );
 
   /**
@@ -300,7 +300,7 @@ type ModellingHook<Values> = Omit<
  * Classify Individual, went in #1127), so its values are typed.
  */
 export function useClarity2Modelling<K extends ModellingModelType>(
-  modelType: K
+  modelType: K,
 ): ModellingHook<FormValuesOf<K>>;
 export function useClarity2Modelling(modelType: ModellingModelType) {
   return useModelling(modelType);

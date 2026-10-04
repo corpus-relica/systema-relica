@@ -19,7 +19,7 @@ export interface BinaryFactFormValues {
 }
 
 export const binaryFactInitialValues = (
-  collection: CollectionRef
+  collection: CollectionRef,
 ): BinaryFactFormValues => ({
   left: 0,
   leftName: "",
@@ -32,7 +32,7 @@ export const binaryFactInitialValues = (
 });
 
 export const binaryFactPayload = (
-  values: BinaryFactFormValues
+  values: BinaryFactFormValues,
 ): PayloadOf<"binary-fact"> => ({
   modelType: "binary-fact",
   left: values.left,

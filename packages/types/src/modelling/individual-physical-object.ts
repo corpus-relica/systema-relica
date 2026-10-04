@@ -36,7 +36,7 @@ export const IndividualPhysicalObjectPayloadSchema = z.strictObject({
   alt_names: NonRelationAltNamesSchema,
   aspects: z.array(AspectRowSchema),
   involvements: z.array(
-    z.strictObject({ occurrence: z.number(), relation: z.number() })
+    z.strictObject({ occurrence: z.number(), relation: z.number() }),
   ),
   wholes: z.array(z.number()),
   meta: ModellingMetaSchema,

@@ -2,8 +2,8 @@ import {
   EntitiesMetadataMessageSchema,
   EntitiesMetadataResult,
   EntityMetadata,
-} from '@relica/websocket-contracts';
-import { ENTITY_METADATA_QUERY } from './entity-metadata.query';
+} from "@relica/websocket-contracts";
+import { ENTITY_METADATA_QUERY } from "./entity-metadata.query";
 import {
   OCCURRENCE_UID,
   PHYSICAL_OBJECT_UID,
@@ -12,15 +12,15 @@ import {
   INFORMATION_UID,
   RELATION_UID,
   STATE_UID,
-} from '../bootstrapping';
+} from "../bootstrapping";
 
-import { Injectable, Logger, Inject, forwardRef } from '@nestjs/common';
-import { GraphServicePg } from '../graph/graph.service.pg';
+import { Injectable, Logger, Inject, forwardRef } from "@nestjs/common";
+import { GraphServicePg } from "../graph/graph.service.pg";
 import {
   CacheService,
   TAXONOMY_REL_TYPES,
   taxonomyChange,
-} from '../cache/cache.service';
+} from "../cache/cache.service";
 
 /**
  * PostgreSQL implementation of GellishBaseService (now the default)
@@ -60,14 +60,14 @@ export class GellishBaseService {
       STATE_UID,
       RELATION_UID,
     ];
-    const categories: EntityMetadata['category'][] = [
-      'physical-object',
-      'role',
-      'information',
-      'aspect',
-      'occurrence',
-      'state',
-      'relation',
+    const categories: EntityMetadata["category"][] = [
+      "physical-object",
+      "role",
+      "information",
+      "aspect",
+      "occurrence",
+      "state",
+      "relation",
     ];
     const rows = await this.graphService.execQuery(ENTITY_METADATA_QUERY, [
       uniqueUids,
@@ -83,8 +83,8 @@ export class GellishBaseService {
             uid,
             nature: row.nature,
             category:
-              row.nature === 'anything' || row.category_index == null
-                ? 'anything'
+              row.nature === "anything" || row.category_index == null
+                ? "anything"
                 : categories[Number(row.category_index) - 1],
           },
         ];
@@ -113,7 +113,10 @@ export class GellishBaseService {
     uid: number,
     visibleCollections: number[] | null,
   ) => {
-    const classFact = await this._getClassificationFactImpl(uid, visibleCollections);
+    const classFact = await this._getClassificationFactImpl(
+      uid,
+      visibleCollections,
+    );
 
     if (classFact.length > 0) {
       uid = classFact[0].rh_object_uid;
@@ -219,10 +222,7 @@ export class GellishBaseService {
       .filter((entity) => entity !== undefined);
   };
 
-  getSpecializationFact = async (
-    uid: number,
-    visibleCollections: number[],
-  ) => {
+  getSpecializationFact = async (uid: number, visibleCollections: number[]) => {
     if (visibleCollections.length === 0) return [];
     return this._getSpecializationFactImpl(uid, visibleCollections);
   };
@@ -261,7 +261,10 @@ export class GellishBaseService {
       AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
     `;
 
-    const result = await this.graphService.execQuery(query, [uid, visibleCollections]);
+    const result = await this.graphService.execQuery(query, [
+      uid,
+      visibleCollections,
+    ]);
 
     if (result.length === 0) {
       return [];
@@ -322,7 +325,10 @@ export class GellishBaseService {
       AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
     `;
 
-    const result = await this.graphService.execQuery(query, [uid, visibleCollections]);
+    const result = await this.graphService.execQuery(query, [
+      uid,
+      visibleCollections,
+    ]);
 
     if (result.length === 0) {
       return [];
@@ -340,7 +346,10 @@ export class GellishBaseService {
       AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
     `;
 
-    const result = await this.graphService.execQuery(query, [uid, visibleCollections]);
+    const result = await this.graphService.execQuery(query, [
+      uid,
+      visibleCollections,
+    ]);
 
     if (result.length === 0) {
       return [];
@@ -349,10 +358,7 @@ export class GellishBaseService {
     return result;
   };
 
-  getClassificationFact = async (
-    uid: number,
-    visibleCollections: number[],
-  ) => {
+  getClassificationFact = async (uid: number, visibleCollections: number[]) => {
     if (visibleCollections.length === 0) return [];
     return this._getClassificationFactImpl(uid, visibleCollections);
   };
@@ -372,7 +378,10 @@ export class GellishBaseService {
       AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
     `;
 
-    const result = await this.graphService.execQuery(query, [uid, visibleCollections]);
+    const result = await this.graphService.execQuery(query, [
+      uid,
+      visibleCollections,
+    ]);
 
     if (result.length === 0) {
       return [];
@@ -448,7 +457,7 @@ export class GellishBaseService {
   };
 
   getCategory = async (uid: number, visibleCollections: number[]) => {
-    if (visibleCollections.length === 0) return 'anything';
+    if (visibleCollections.length === 0) return "anything";
     return this._getCategoryImpl(uid, visibleCollections);
   };
 
@@ -503,21 +512,21 @@ export class GellishBaseService {
     // information cones are disjoint (neither contains the other), so their relative
     // order is irrelevant (#866).
     if (isUnderRoot(PHYSICAL_OBJECT_UID, physicalObjectSubtypes)) {
-      return 'physical object';
+      return "physical object";
     } else if (isUnderRoot(ROLE_UID, roleSubtypes)) {
-      return 'role';
+      return "role";
     } else if (isUnderRoot(INFORMATION_UID, informationSubtypes)) {
-      return 'information';
+      return "information";
     } else if (isUnderRoot(ASPECT_UID, aspectSubtypes)) {
-      return 'aspect';
+      return "aspect";
     } else if (isUnderRoot(OCCURRENCE_UID, occurrenceSubtypes)) {
-      return 'occurrence';
+      return "occurrence";
     } else if (isUnderRoot(STATE_UID, stateSubtypes)) {
-      return 'state';
+      return "state";
     } else if (isUnderRoot(RELATION_UID, relationSubtypes)) {
-      return 'relation';
+      return "relation";
     } else {
-      return 'anything';
+      return "anything";
     }
   };
 
@@ -554,7 +563,10 @@ export class GellishBaseService {
       ORDER BY fact_uid
     `;
 
-    const result = await this.graphService.execQuery(query, [uid, visibleCollections]);
+    const result = await this.graphService.execQuery(query, [
+      uid,
+      visibleCollections,
+    ]);
 
     if (result.length > 0) {
       return result.map((row) => ({
@@ -595,7 +607,10 @@ export class GellishBaseService {
       AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
     `;
 
-    const result = await this.graphService.execQuery(query, [uid, visibleCollections]);
+    const result = await this.graphService.execQuery(query, [
+      uid,
+      visibleCollections,
+    ]);
     return result;
   };
 
@@ -624,7 +639,7 @@ export class GellishBaseService {
         // Add rel_type_name from the relationship type
         const transformedItem = {
           ...item,
-          rel_type_name: 'can have role', // This would need to be looked up properly
+          rel_type_name: "can have role", // This would need to be looked up properly
         };
         uniqueResults.add(JSON.stringify(transformedItem));
       });
@@ -696,7 +711,9 @@ export class GellishBaseService {
    * Get all names for a UID, including inverse names.
    * Returns both the flat list and a set of inverse names for direction detection.
    */
-  getNamesWithInverses = async (uid: number): Promise<{
+  getNamesWithInverses = async (
+    uid: number,
+  ): Promise<{
     allNames: string[];
     inverseNames: Set<string>;
   }> => {
@@ -726,7 +743,12 @@ export class GellishBaseService {
       }
     }
 
-    const forwardNames = [...specFactNames, ...classFactNames, ...synonymsNames, ...qualFactNames];
+    const forwardNames = [
+      ...specFactNames,
+      ...classFactNames,
+      ...synonymsNames,
+      ...qualFactNames,
+    ];
     const inverseNames = new Set(inverseNamesList);
     const allNames = [...forwardNames, ...inverseNamesList];
 
@@ -851,12 +873,18 @@ export class GellishBaseService {
       const ancestorUid = fact.lh_object_uid;
 
       if (!role1Fact) {
-        const r1 = await this.graphService.execQuery(query, [ancestorUid, 4731]);
+        const r1 = await this.graphService.execQuery(query, [
+          ancestorUid,
+          4731,
+        ]);
         if (r1.length > 0) role1Fact = r1[0];
       }
 
       if (!role2Fact) {
-        const r2 = await this.graphService.execQuery(query, [ancestorUid, 4733]);
+        const r2 = await this.graphService.execQuery(query, [
+          ancestorUid,
+          4733,
+        ]);
         if (r2.length > 0) role2Fact = r2[0];
       }
     }
@@ -1089,12 +1117,12 @@ export class GellishBaseService {
         };
 
         // Add optional fields only if they exist
-        if (row.language_uid) cleanFact['language_uid'] = row.language_uid;
-        if (row.language) cleanFact['language'] = row.language;
+        if (row.language_uid) cleanFact["language_uid"] = row.language_uid;
+        if (row.language) cleanFact["language"] = row.language;
         if (row.approval_status)
-          cleanFact['approval_status'] = row.approval_status;
-        if (row.author) cleanFact['author'] = row.author;
-        if (row.reference) cleanFact['reference'] = row.reference;
+          cleanFact["approval_status"] = row.approval_status;
+        if (row.author) cleanFact["author"] = row.author;
+        if (row.reference) cleanFact["reference"] = row.reference;
 
         factsByUid.get(uid)!.push(cleanFact);
       });
@@ -1161,13 +1189,12 @@ export class GellishBaseService {
     const isRealColumn = (key: string) =>
       Object.prototype.hasOwnProperty.call(existingFact, key);
     const dynamicKeys = Object.keys(updatedFact).filter(
-      (key) =>
-        isRealColumn(key) && key !== 'fact_uid' && key !== 'updated_at',
+      (key) => isRealColumn(key) && key !== "fact_uid" && key !== "updated_at",
     );
 
     const updateFields = dynamicKeys
       .map((key, index) => `${key} = $${index + 2}`)
-      .join(', ');
+      .join(", ");
 
     const values = [
       updatedFact.fact_uid,
@@ -1217,7 +1244,7 @@ export class GellishBaseService {
     collection_name: string,
   ) => {
     this.logger.verbose(
-      'UPDATE FACT COLLECTION',
+      "UPDATE FACT COLLECTION",
       fact_uid,
       collection_uid,
       collection_name,
@@ -1236,13 +1263,13 @@ export class GellishBaseService {
       collection_name,
     ]);
 
-    this.logger.verbose('UPDATE FACT COLLECTION', result);
+    this.logger.verbose("UPDATE FACT COLLECTION", result);
 
     return result[0];
   };
 
   updateFactName = async (fact_uid: number, name: string) => {
-    this.logger.verbose('UPDATE FACT NAME', fact_uid, name);
+    this.logger.verbose("UPDATE FACT NAME", fact_uid, name);
 
     // This might need to update either lh_object_name or rh_object_name
     // For now, assuming it updates lh_object_name
@@ -1255,7 +1282,7 @@ export class GellishBaseService {
 
     const result = await this.graphService.execQuery(query, [fact_uid, name]);
 
-    this.logger.verbose('UPDATE FACT NAME', result);
+    this.logger.verbose("UPDATE FACT NAME", result);
 
     return result[0];
   };

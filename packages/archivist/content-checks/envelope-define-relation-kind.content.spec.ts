@@ -1,22 +1,22 @@
-import { Pool } from 'pg';
-import Redis from 'ioredis';
-import { ConfigService } from '@nestjs/config';
-import { MethodRegistry } from '../src/method-runtime/method-registry';
-import { MethodRuntimeService } from '../src/method-runtime/method-runtime.service';
-import { MethodInterpreterService } from '../src/method-runtime/dsl/method-interpreter.service';
-import { QueryService } from '../src/query/query.service';
-import { GellishToSQLConverter } from '../src/query/GellishToSQLConverter';
-import { QueryResultProcessor } from '../src/query/query-result-processor.service';
-import { GraphServicePg } from '../src/graph/graph.service.pg';
-import { FactService } from '../src/fact/fact.service';
-import { CacheService } from '../src/cache/cache.service';
-import { GellishBaseService } from '../src/gellish-base/gellish-base.service';
-import { LinearizationService } from '../src/linearization/linearization.service';
-import { UIDService } from '../src/uid/uid.service';
-import { ConceptService } from '../src/concept/concept.service';
-import { TypeDetectorService } from '../src/method-runtime/resolution/type-detector';
-import { ResolvedResult } from '../src/method-runtime/resolution/resolution.types';
-import { e2ePool, e2eRedis, mintKind } from '../test/e2e/harness';
+import { Pool } from "pg";
+import Redis from "ioredis";
+import { ConfigService } from "@nestjs/config";
+import { MethodRegistry } from "../src/method-runtime/method-registry";
+import { MethodRuntimeService } from "../src/method-runtime/method-runtime.service";
+import { MethodInterpreterService } from "../src/method-runtime/dsl/method-interpreter.service";
+import { QueryService } from "../src/query/query.service";
+import { GellishToSQLConverter } from "../src/query/GellishToSQLConverter";
+import { QueryResultProcessor } from "../src/query/query-result-processor.service";
+import { GraphServicePg } from "../src/graph/graph.service.pg";
+import { FactService } from "../src/fact/fact.service";
+import { CacheService } from "../src/cache/cache.service";
+import { GellishBaseService } from "../src/gellish-base/gellish-base.service";
+import { LinearizationService } from "../src/linearization/linearization.service";
+import { UIDService } from "../src/uid/uid.service";
+import { ConceptService } from "../src/concept/concept.service";
+import { TypeDetectorService } from "../src/method-runtime/resolution/type-detector";
+import { ResolvedResult } from "../src/method-runtime/resolution/resolution.types";
+import { e2ePool, e2eRedis, mintKind } from "../test/e2e/harness";
 
 /**
  * Content check for the defineRelationKind envelope method (#851).
@@ -45,7 +45,7 @@ import { e2ePool, e2eRedis, mintKind } from '../test/e2e/harness';
  * and fails if a method is missing. A failure is a finding about dev content.
  */
 
-const METHOD_NAME = 'defineRelationKind';
+const METHOD_NAME = "defineRelationKind";
 
 const RELATION_ROOT_UID = 2850;
 const ROLE_ROOT_UID = 160170;
@@ -58,7 +58,7 @@ const STATIC_METHOD_WIRING_REL = 1727;
 
 const REQUIRED_METHODS = [{ kindUid: RELATION_ROOT_UID, name: METHOD_NAME }];
 
-describe('defineRelationKind envelope method — content check (#851)', () => {
+describe("defineRelationKind envelope method — content check (#851)", () => {
   let pgPool: Pool;
   let redis: Redis;
   let graphService: GraphServicePg;
@@ -87,7 +87,10 @@ describe('defineRelationKind envelope method — content check (#851)', () => {
   const unwrap = (result: any) => result?.raw ?? result;
 
   const queryFacts = async (where: string, params: any[]): Promise<any[]> => {
-    const res = await pgPool.query(`SELECT * FROM facts WHERE ${where}`, params);
+    const res = await pgPool.query(
+      `SELECT * FROM facts WHERE ${where}`,
+      params,
+    );
     return res.rows;
   };
 
@@ -111,7 +114,7 @@ describe('defineRelationKind envelope method — content check (#851)', () => {
 
     redis = e2eRedis({ lazyConnect: true });
 
-    await pgPool.query('SELECT 1');
+    await pgPool.query("SELECT 1");
     await redis.connect();
     await redis.ping();
 
@@ -119,15 +122,18 @@ describe('defineRelationKind envelope method — content check (#851)', () => {
       `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid IS NOT NULL AND collection_uid > 0 LIMIT 1`,
     );
     if (collRows.rows.length === 0) {
-      throw new Error('Content check: no collection found in the dev snapshot');
+      throw new Error("Content check: no collection found in the dev snapshot");
     }
     collectionUid = Number(collRows.rows[0].collection_uid);
 
     const configService = new ConfigService();
     graphService = new GraphServicePg(configService);
-    await graphService.execQuery('SELECT 1');
+    await graphService.execQuery("SELECT 1");
 
-    const linearizationService = new LinearizationService(graphService, null as any);
+    const linearizationService = new LinearizationService(
+      graphService,
+      null as any,
+    );
     cacheService = new CacheService(redis, linearizationService);
     gellishBaseService = new GellishBaseService(graphService, cacheService);
     (linearizationService as any).gellishBaseService = gellishBaseService;
@@ -145,11 +151,20 @@ describe('defineRelationKind envelope method — content check (#851)', () => {
       { executeQuery: jest.fn() } as any,
     );
 
-    conceptService = new ConceptService(graphService, cacheService, gellishBaseService);
+    conceptService = new ConceptService(
+      graphService,
+      cacheService,
+      gellishBaseService,
+    );
     typeDetector = new TypeDetectorService(graphService, cacheService);
     const converter = new GellishToSQLConverter({} as any);
     const processor = new QueryResultProcessor();
-    const queryService = new QueryService(graphService, gellishBaseService, converter, processor);
+    const queryService = new QueryService(
+      graphService,
+      gellishBaseService,
+      converter,
+      processor,
+    );
     interpreter = new MethodInterpreterService(queryService);
     registry = new MethodRegistry(graphService);
 
@@ -163,7 +178,7 @@ describe('defineRelationKind envelope method — content check (#851)', () => {
 
     const passthroughResolution = {
       resolve: async (raw: any): Promise<ResolvedResult> => ({
-        type: 'passthrough',
+        type: "passthrough",
         raw,
       }),
     };
@@ -183,46 +198,59 @@ describe('defineRelationKind envelope method — content check (#851)', () => {
     // Dispatch on 2850 walks its cached lineage — fail if the seed cache is cold.
     relationRootLineage = await cacheService.lineageOf(RELATION_ROOT_UID);
     const roleRootLineage = await cacheService.lineageOf(ROLE_ROOT_UID);
-    const involvementLineage = await cacheService.lineageOf(INVOLVEMENT_REL_UID);
+    const involvementLineage =
+      await cacheService.lineageOf(INVOLVEMENT_REL_UID);
     if (
       relationRootLineage.length === 0 ||
       roleRootLineage.length === 0 ||
       involvementLineage.length === 0
     ) {
       throw new Error(
-        'Content check: relation/role/involvement lineage not in Redis cache',
+        "Content check: relation/role/involvement lineage not in Redis cache",
       );
     }
 
     // Fixture: two fresh role kinds under the role root (160170)
     roleKind1Uid = await createKindFixture(
       ROLE_ROOT_UID,
-      'role',
-      uniqueName('TestRole1'),
+      "role",
+      uniqueName("TestRole1"),
     );
     roleKind2Uid = await createKindFixture(
       ROLE_ROOT_UID,
-      'role',
-      uniqueName('TestRole2'),
+      "role",
+      uniqueName("TestRole2"),
     );
   }, 30000);
 
   // No data cleanup: the spec runs on its own clone, dropped after the file.
   afterAll(async () => {
     if (graphService) {
-      try { await (graphService as any)?.pgPool?.end?.(); } catch { /* ignore */ }
+      try {
+        await (graphService as any)?.pgPool?.end?.();
+      } catch {
+        /* ignore */
+      }
     }
     if (redis) {
-      try { redis.disconnect(); } catch { /* ignore */ }
+      try {
+        redis.disconnect();
+      } catch {
+        /* ignore */
+      }
     }
     if (pgPool) {
-      try { await pgPool.end(); } catch { /* ignore */ }
+      try {
+        await pgPool.end();
+      } catch {
+        /* ignore */
+      }
     }
   }, 15000);
 
-  it('is 1727-wired (kind-targeted) to the relation root 2850', async () => {
+  it("is 1727-wired (kind-targeted) to the relation root 2850", async () => {
     const wiringRows = await queryFacts(
-      'lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_name = $3',
+      "lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_name = $3",
       [RELATION_ROOT_UID, STATIC_METHOD_WIRING_REL, METHOD_NAME],
     );
     expect(wiringRows).toHaveLength(1);
@@ -231,10 +259,10 @@ describe('defineRelationKind envelope method — content check (#851)', () => {
     expect(found).toBeDefined();
   });
 
-  it('both-roles variant: creates 1146 + 4731 + 4733 atomically, returnMap keyed newKind-first, getRequiredRoles sees both', async () => {
-    const kindName = uniqueName('WorksOn');
+  it("both-roles variant: creates 1146 + 4731 + 4733 atomically, returnMap keyed newKind-first, getRequiredRoles sees both", async () => {
+    const kindName = uniqueName("WorksOn");
     const definitionText =
-      'A relation indicating that the role-1 player works on the role-2 filler';
+      "A relation indicating that the role-1 player works on the role-2 filler";
 
     const result: any = await runtime.invoke(
       RELATION_ROOT_UID,
@@ -256,14 +284,14 @@ describe('defineRelationKind envelope method — content check (#851)', () => {
 
     // returnMap: newKind FIRST (non-destructured callers capture the first entry)
     expect(raw.returnMap).toBeDefined();
-    expect(Object.keys(raw.returnMap)[0]).toBe('newKind');
+    expect(Object.keys(raw.returnMap)[0]).toBe("newKind");
     const newKindUid = raw.returnMap.newKind;
-    expect(typeof newKindUid).toBe('number');
+    expect(typeof newKindUid).toBe("number");
     bothRolesKindUid = newKindUid;
 
     // 1146 specialization with createKind-style definition text
     const specRows = await queryFacts(
-      'lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3',
+      "lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3",
       [newKindUid, SPECIALIZATION_REL, RELATION_ROOT_UID],
     );
     expect(specRows).toHaveLength(1);
@@ -273,7 +301,7 @@ describe('defineRelationKind envelope method — content check (#851)', () => {
 
     // 4731 role-1 wiring, fact UID surfaced in returnMap
     const role1Rows = await queryFacts(
-      'lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3',
+      "lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3",
       [newKindUid, REQUIRED_ROLE1_REL, roleKind1Uid],
     );
     expect(role1Rows).toHaveLength(1);
@@ -281,7 +309,7 @@ describe('defineRelationKind envelope method — content check (#851)', () => {
 
     // 4733 role-2 wiring, fact UID surfaced in returnMap
     const role2Rows = await queryFacts(
-      'lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3',
+      "lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3",
       [newKindUid, REQUIRED_ROLE2_REL, roleKind2Uid],
     );
     expect(role2Rows).toHaveLength(1);
@@ -297,8 +325,8 @@ describe('defineRelationKind envelope method — content check (#851)', () => {
     expect(Number(roles.role2!.definedOn)).toBe(newKindUid);
   });
 
-  it('role2-only variant (involvement-subtype shape, #821): only 4733 created, role-1 inherited from 4767', async () => {
-    const kindName = uniqueName('IsCookIn');
+  it("role2-only variant (involvement-subtype shape, #821): only 4733 created, role-1 inherited from 4767", async () => {
+    const kindName = uniqueName("IsCookIn");
 
     const result: any = await runtime.invoke(
       RELATION_ROOT_UID,
@@ -317,11 +345,11 @@ describe('defineRelationKind envelope method — content check (#851)', () => {
     expect(raw.createdFacts).toHaveLength(2);
 
     const newKindUid = raw.returnMap.newKind;
-    expect(typeof newKindUid).toBe('number');
+    expect(typeof newKindUid).toBe("number");
 
     // Skipped role slot: no 4731 fact, no role1Fact key in returnMap
     const role1Rows = await queryFacts(
-      'lh_object_uid = $1 AND rel_type_uid = $2',
+      "lh_object_uid = $1 AND rel_type_uid = $2",
       [newKindUid, REQUIRED_ROLE1_REL],
     );
     expect(role1Rows).toHaveLength(0);
@@ -329,7 +357,7 @@ describe('defineRelationKind envelope method — content check (#851)', () => {
 
     // Player role declared on role-2 (4733)
     const role2Rows = await queryFacts(
-      'lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3',
+      "lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3",
       [newKindUid, REQUIRED_ROLE2_REL, roleKind2Uid],
     );
     expect(role2Rows).toHaveLength(1);
@@ -346,10 +374,10 @@ describe('defineRelationKind envelope method — content check (#851)', () => {
     expect(Number(roles.role1!.definedOn)).toBe(INVOLVEMENT_REL_UID);
   });
 
-  it('no-roles variant: plain createKind equivalence, dispatched from a dynamic relation kind entity', async () => {
+  it("no-roles variant: plain createKind equivalence, dispatched from a dynamic relation kind entity", async () => {
     if (bothRolesKindUid === undefined) return;
 
-    const kindName = uniqueName('WorksOnSubtype');
+    const kindName = uniqueName("WorksOnSubtype");
 
     // Invoke ON the relation kind created earlier — kind-targeted dispatch
     // resolves defineRelationKind by walking the 1146 chain up to 2850.
@@ -369,22 +397,22 @@ describe('defineRelationKind envelope method — content check (#851)', () => {
     expect(raw.createdFacts).toHaveLength(1);
 
     // returnMap contains ONLY newKind — no role fact keys
-    expect(Object.keys(raw.returnMap)).toEqual(['newKind']);
+    expect(Object.keys(raw.returnMap)).toEqual(["newKind"]);
     const newKindUid = raw.returnMap.newKind;
-    expect(typeof newKindUid).toBe('number');
+    expect(typeof newKindUid).toBe("number");
 
     const specRows = await queryFacts(
-      'lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3',
+      "lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3",
       [newKindUid, SPECIALIZATION_REL, bothRolesKindUid],
     );
     expect(specRows).toHaveLength(1);
     expect(specRows[0].lh_object_name).toBe(kindName);
     // No definition param → no definition text stamped (column defaults to ''/null)
-    expect(specRows[0].partial_definition ?? '').toBe('');
+    expect(specRows[0].partial_definition ?? "").toBe("");
 
     // No role wiring facts on the new kind
     const roleRows = await queryFacts(
-      'lh_object_uid = $1 AND rel_type_uid = ANY($2::bigint[])',
+      "lh_object_uid = $1 AND rel_type_uid = ANY($2::bigint[])",
       [newKindUid, [REQUIRED_ROLE1_REL, REQUIRED_ROLE2_REL]],
     );
     expect(roleRows).toHaveLength(0);

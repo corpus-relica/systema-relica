@@ -40,7 +40,7 @@ export const emptyInvolvementRow = (): InvolvementRowFormValues => ({
 });
 
 export const individualPhysicalObjectInitialValues = (
-  collection: CollectionRef
+  collection: CollectionRef,
 ): IndividualPhysicalObjectFormValues => ({
   uid: 1,
   name: "",
@@ -58,7 +58,7 @@ export const individualPhysicalObjectInitialValues = (
 });
 
 export const individualPhysicalObjectPayload = (
-  values: IndividualPhysicalObjectFormValues
+  values: IndividualPhysicalObjectFormValues,
 ): PayloadOf<"individual-physical-object"> => ({
   modelType: "individual-physical-object",
   uid: values.uid,

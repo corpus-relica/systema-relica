@@ -4,7 +4,7 @@ import { FactActions } from "@relica/websocket-contracts";
 // #1105: a dry run of submitFactBatch — the facts, and no caller scope.
 describe("Archivist validateFactBatch", () => {
   const client = Object.create(
-    ArchivistSocketClient.prototype
+    ArchivistSocketClient.prototype,
   ) as ArchivistSocketClient;
   const send = jest.fn();
 

@@ -1,18 +1,18 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { MethodRegistry } from './method-registry';
-import { FactService } from '../fact/fact.service';
-import { UIDService } from '../uid/uid.service';
-import { GraphServicePg } from '../graph/graph.service.pg';
-import { parseMethodDSL, extractInvokeTargets } from './dsl';
-import { NATIVE_READERS } from './native/native-registry';
+import { Injectable, Logger } from "@nestjs/common";
+import { MethodRegistry } from "./method-registry";
+import { FactService } from "../fact/fact.service";
+import { UIDService } from "../uid/uid.service";
+import { GraphServicePg } from "../graph/graph.service.pg";
+import { parseMethodDSL, extractInvokeTargets } from "./dsl";
+import { NATIVE_READERS } from "./native/native-registry";
 import {
   INSTANCE_METHOD_WIRING_REL_UID,
   STATIC_METHOD_WIRING_REL_UID,
-} from './method-definition.constants';
-import type { ParamDef, MethodReturnEntry } from '@relica/websocket-contracts';
+} from "./method-definition.constants";
+import type { ParamDef, MethodReturnEntry } from "@relica/websocket-contracts";
 
-import { DeleteScope } from '@relica/websocket-contracts';
-import { classifyDeleteAccess, DeleteDeniedError } from '../fact/delete-access';
+import { DeleteScope } from "@relica/websocket-contracts";
+import { classifyDeleteAccess, DeleteDeniedError } from "../fact/delete-access";
 @Injectable()
 export class MethodAuthorService {
   private readonly logger = new Logger(MethodAuthorService.name);
@@ -32,7 +32,12 @@ export class MethodAuthorService {
     returns?: MethodReturnEntry[],
     description?: string,
     isStatic?: boolean,
-  ): Promise<{ methodEntityUid: number; name: string; kindUid: number; warnings?: string[] }> {
+  ): Promise<{
+    methodEntityUid: number;
+    name: string;
+    kindUid: number;
+    warnings?: string[];
+  }> {
     const warnings: string[] = [];
 
     const parsed = parseMethodDSL(dsl);
@@ -41,14 +46,21 @@ export class MethodAuthorService {
     for (const target of invokeTargets) {
       const found = await this.findMethodByName(target);
       if (!found) {
-        warnings.push(`invoke target '${target}' not found as a registered method`);
+        warnings.push(
+          `invoke target '${target}' not found as a registered method`,
+        );
       }
     }
 
     const defKindUid = await this.registry.resolveMethodDefKindUid();
     const [methodEntityUid] = await this.uidService.reserveEntityUID(1);
 
-    const fullDefinition = JSON.stringify({ params, returns, dsl, description });
+    const fullDefinition = JSON.stringify({
+      params,
+      returns,
+      dsl,
+      description,
+    });
     const wiringRelUid = isStatic
       ? STATIC_METHOD_WIRING_REL_UID
       : INSTANCE_METHOD_WIRING_REL_UID;
@@ -59,7 +71,7 @@ export class MethodAuthorService {
         lh_object_name: name,
         rel_type_uid: 1225,
         rh_object_uid: defKindUid,
-        rh_object_name: 'Relica method definition',
+        rh_object_name: "Relica method definition",
         full_definition: fullDefinition,
       },
       {
@@ -78,7 +90,12 @@ export class MethodAuthorService {
       `Defined method '${name}' (entity ${methodEntityUid}) on kind ${kindUid}`,
     );
 
-    return { methodEntityUid, name, kindUid, ...(warnings.length > 0 && { warnings }) };
+    return {
+      methodEntityUid,
+      name,
+      kindUid,
+      ...(warnings.length > 0 && { warnings }),
+    };
   }
 
   /**
@@ -123,7 +140,7 @@ export class MethodAuthorService {
         lh_object_name: name,
         rel_type_uid: 1225,
         rh_object_uid: defKindUid,
-        rh_object_name: 'Relica method definition',
+        rh_object_name: "Relica method definition",
         full_definition: fullDefinition,
       },
       {
@@ -160,7 +177,7 @@ export class MethodAuthorService {
     }
 
     if (await this.registry.isSystemMethod(methodEntityUid)) {
-      throw new Error('Cannot modify system method');
+      throw new Error("Cannot modify system method");
     }
 
     const warnings: string[] = [];
@@ -171,13 +188,15 @@ export class MethodAuthorService {
       for (const target of invokeTargets) {
         const found = await this.findMethodByName(target);
         if (!found) {
-          warnings.push(`invoke target '${target}' not found as a registered method`);
+          warnings.push(
+            `invoke target '${target}' not found as a registered method`,
+          );
         }
       }
     }
 
     const currentFd =
-      typeof existing.fullDefinition === 'string'
+      typeof existing.fullDefinition === "string"
         ? JSON.parse(existing.fullDefinition)
         : existing.fullDefinition;
 
@@ -185,7 +204,8 @@ export class MethodAuthorService {
     if (updates.dsl !== undefined) merged.dsl = updates.dsl;
     if (updates.params !== undefined) merged.params = updates.params;
     if (updates.returns !== undefined) merged.returns = updates.returns;
-    if (updates.description !== undefined) merged.description = updates.description;
+    if (updates.description !== undefined)
+      merged.description = updates.description;
 
     await this.factService.upsertFact(existing.factUid, {
       full_definition: JSON.stringify(merged),
@@ -195,7 +215,11 @@ export class MethodAuthorService {
       `Updated method '${existing.name}' (entity ${methodEntityUid})`,
     );
 
-    return { methodEntityUid, name: existing.name, ...(warnings.length > 0 && { warnings }) };
+    return {
+      methodEntityUid,
+      name: existing.name,
+      ...(warnings.length > 0 && { warnings }),
+    };
   }
 
   /**
@@ -214,19 +238,23 @@ export class MethodAuthorService {
     }
 
     if (await this.registry.isSystemMethod(methodEntityUid)) {
-      throw new Error('Cannot remove system method');
+      throw new Error("Cannot remove system method");
     }
 
     const rows = await this.graphService.execQuery(
       `SELECT fact_uid, collection_uid FROM facts
        WHERE (rel_type_uid = 1225 AND lh_object_uid = $1)
           OR (rel_type_uid IN ($2, $3) AND rh_object_uid = $1)`,
-      [methodEntityUid, INSTANCE_METHOD_WIRING_REL_UID, STATIC_METHOD_WIRING_REL_UID] as any,
+      [
+        methodEntityUid,
+        INSTANCE_METHOD_WIRING_REL_UID,
+        STATIC_METHOD_WIRING_REL_UID,
+      ] as any,
     );
 
     if (
       rows.some(
-        (r: any) => classifyDeleteAccess(r.collection_uid, scope) !== 'allowed',
+        (r: any) => classifyDeleteAccess(r.collection_uid, scope) !== "allowed",
       )
     ) {
       throw new DeleteDeniedError();

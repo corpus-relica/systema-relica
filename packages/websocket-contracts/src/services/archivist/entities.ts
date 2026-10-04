@@ -37,7 +37,7 @@ export const EntitiesMetadataInputSchema = z.object({
 export const EntitiesMetadataMessageSchema = EntitiesMetadataInputSchema.extend(
   {
     visibleCollections: z.array(MetadataUidSchema),
-  }
+  },
 );
 export const EntitiesMetadataResultSchema = z.object({
   entities: z.array(EntityMetadataSchema),
@@ -209,7 +209,7 @@ export const EntityCollectionsGetResponseSchema = BaseResponseSchema.extend({
         writable: z.boolean().optional(),
         // Marked by Portal from the session: the caller's default (#1102)
         isDefault: z.boolean().optional(),
-      })
+      }),
     )
     .optional(),
 });
@@ -337,7 +337,7 @@ export const EntityCollectionDeleteResponseSchema = BaseResponseSchema.extend({
     }),
     affectedFacts: z.object({
       count: z.number(),
-      action: z.literal('deleted'),
+      action: z.literal("deleted"),
     }),
     defaultCollectionCleared: z.boolean().optional(),
   }),
@@ -404,5 +404,9 @@ export const EntityEvents = {
 export type EntityEventType = (typeof EntityEvents)[keyof typeof EntityEvents];
 
 export type EntitiesMetadataInput = z.infer<typeof EntitiesMetadataInputSchema>;
-export type EntitiesMetadataRequest = z.infer<typeof EntitiesMetadataRequestSchema>;
-export type EntitiesMetadataResponse = z.infer<typeof EntitiesMetadataResponseSchema>;
+export type EntitiesMetadataRequest = z.infer<
+  typeof EntitiesMetadataRequestSchema
+>;
+export type EntitiesMetadataResponse = z.infer<
+  typeof EntitiesMetadataResponseSchema
+>;

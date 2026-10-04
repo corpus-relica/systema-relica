@@ -1,18 +1,18 @@
-import { Test, TestingModule } from '@nestjs/testing';
-import { ConfigModule } from '@nestjs/config';
-import { PullService } from '../pull.service';
-import { PushService, PushFactDraft } from '../push.service';
-import { GraphServicePg } from '../../graph/graph.service.pg';
-import { UIDService } from '../../uid/uid.service';
-import { CacheService } from '../../cache/cache.service';
-import { FactService } from '../../fact/fact.service';
-import { GellishBaseService } from '../../gellish-base/gellish-base.service';
-import { LinearizationService } from '../../linearization/linearization.service';
-import { PullEntity, PullResult, PullScalar, PullSpec } from '../pull.types';
-import Redis from 'ioredis';
-import { e2eRedis, insertFacts } from '../../../test/e2e/harness';
+import { Test, TestingModule } from "@nestjs/testing";
+import { ConfigModule } from "@nestjs/config";
+import { PullService } from "../pull.service";
+import { PushService, PushFactDraft } from "../push.service";
+import { GraphServicePg } from "../../graph/graph.service.pg";
+import { UIDService } from "../../uid/uid.service";
+import { CacheService } from "../../cache/cache.service";
+import { FactService } from "../../fact/fact.service";
+import { GellishBaseService } from "../../gellish-base/gellish-base.service";
+import { LinearizationService } from "../../linearization/linearization.service";
+import { PullEntity, PullResult, PullScalar, PullSpec } from "../pull.types";
+import Redis from "ioredis";
+import { e2eRedis, insertFacts } from "../../../test/e2e/harness";
 
-describe('Pull/Push roundtrip (integration)', () => {
+describe("Pull/Push roundtrip (integration)", () => {
   let testingModule: TestingModule;
   let pullService: PullService;
   let pushService: PushService;
@@ -40,184 +40,185 @@ describe('Pull/Push roundtrip (integration)', () => {
   const endPointName = `Integration End ${testSuffix}`;
 
   const collectionUid = 870000000 + testSuffix;
-  const collectionName = 'Integration Roundtrip Collection';
+  const collectionName = "Integration Roundtrip Collection";
 
   const pullSpec: PullSpec = {
     _type: [1225, 1000000022], // meeting
-    name: { _field: 'lh_object_name' },
+    name: { _field: "lh_object_name" },
     period: {
       _via: 4872,
       _type: [1225, 2064], // period
-      name: { _field: 'rh_object_name' },
+      name: { _field: "rh_object_name" },
       start_point: {
         _via: 1384,
         _type: [1225, 550023], // point in time
-        name: { _field: 'rh_object_name' },
+        name: { _field: "rh_object_name" },
         value: {
           _via: 5025,
-          _field: 'rh_object_name',
+          _field: "rh_object_name",
           _type: [1225, 1000000023],
         },
-        precision: { _via: 5025, _field: 'uom_name' },
+        precision: { _via: 5025, _field: "uom_name" },
       },
       end_point: {
         _via: 1281,
         _type: [1225, 550023],
-        name: { _field: 'rh_object_name' },
+        name: { _field: "rh_object_name" },
         value: {
           _via: 5025,
-          _field: 'rh_object_name',
+          _field: "rh_object_name",
           _type: [1225, 1000000023],
         },
-        precision: { _via: 5025, _field: 'uom_name' },
+        precision: { _via: 5025, _field: "uom_name" },
       },
     },
     participants: {
       _via: 5644,
       _type: [1225, 990010],
       _array: true,
-      name: { _field: 'rh_object_name' },
+      name: { _field: "rh_object_name" },
     },
     information: {
       _via: 5586,
       _array: true,
-      content: { _field: 'rh_object_name' },
+      content: { _field: "rh_object_name" },
     },
   };
 
   // Seed drafts, in order. The fact UIDs are assigned when they are stored.
-  const seedDrafts: Array<Partial<PushFactDraft> & { rel_type_name: string }> = [
-    {
-      lh_object_uid: rootUid,
-      lh_object_name: rootName,
-      rel_type_uid: 1225,
-      rel_type_name: 'is classified as a',
-      rh_object_uid: 520116,
-      rh_object_name: 'Meeting',
-      partial_definition: 'Integration test classification',
-      full_definition: 'Integration test classification',
-      collection_uid: collectionUid,
-      collection_name: collectionName,
-      language_uid: 910066,
-      language: 'English',
-    },
-    {
-      lh_object_uid: rootUid,
-      lh_object_name: rootName,
-      rel_type_uid: 4872,
-      rel_type_name: 'occurs during',
-      rh_object_uid: periodUid,
-      rh_object_name: periodName,
-      partial_definition: 'Meeting occurs during period',
-      full_definition: 'Meeting occurs during period',
-      collection_uid: collectionUid,
-      collection_name: collectionName,
-      language_uid: 910066,
-      language: 'English',
-    },
-    {
-      lh_object_uid: periodUid,
-      lh_object_name: periodName,
-      rel_type_uid: 1384,
-      rel_type_name: 'start point',
-      rh_object_uid: startPointUid,
-      rh_object_name: startPointName,
-      partial_definition: 'Period has start point',
-      full_definition: 'Period has start point',
-      collection_uid: collectionUid,
-      collection_name: collectionName,
-      language_uid: 910066,
-      language: 'English',
-    },
-    {
-      lh_object_uid: startPointUid,
-      lh_object_name: startPointName,
-      rel_type_uid: 5025,
-      rel_type_name: 'has value',
-      rh_object_uid: startScalarUid,
-      rh_object_name: '1704067200000',
-      uom_uid: 1847,
-      uom_name: 'milliseconds',
-      partial_definition: 'Point has scalar value',
-      full_definition: 'Point has scalar value',
-      collection_uid: collectionUid,
-      collection_name: collectionName,
-      language_uid: 910066,
-      language: 'English',
-    },
-    {
-      lh_object_uid: periodUid,
-      lh_object_name: periodName,
-      rel_type_uid: 1281,
-      rel_type_name: 'end point',
-      rh_object_uid: endPointUid,
-      rh_object_name: endPointName,
-      partial_definition: 'Period has end point',
-      full_definition: 'Period has end point',
-      collection_uid: collectionUid,
-      collection_name: collectionName,
-      language_uid: 910066,
-      language: 'English',
-    },
-    {
-      lh_object_uid: endPointUid,
-      lh_object_name: endPointName,
-      rel_type_uid: 5025,
-      rel_type_name: 'has value',
-      rh_object_uid: endScalarUid,
-      rh_object_name: '1704153600000',
-      uom_uid: 1847,
-      uom_name: 'milliseconds',
-      partial_definition: 'Point has scalar value',
-      full_definition: 'Point has scalar value',
-      collection_uid: collectionUid,
-      collection_name: collectionName,
-      language_uid: 910066,
-      language: 'English',
-    },
-    {
-      lh_object_uid: rootUid,
-      lh_object_name: rootName,
-      rel_type_uid: 5644,
-      rel_type_name: 'involves',
-      rh_object_uid: participantAlphaUid,
-      rh_object_name: `${rootName} Participant Alpha`,
-      partial_definition: 'Meeting involves participant',
-      full_definition: 'Meeting involves participant',
-      collection_uid: collectionUid,
-      collection_name: collectionName,
-      language_uid: 910066,
-      language: 'English',
-    },
-    {
-      lh_object_uid: rootUid,
-      lh_object_name: rootName,
-      rel_type_uid: 5644,
-      rel_type_name: 'involves',
-      rh_object_uid: participantBetaUid,
-      rh_object_name: `${rootName} Participant Beta`,
-      partial_definition: 'Meeting involves participant',
-      full_definition: 'Meeting involves participant',
-      collection_uid: collectionUid,
-      collection_name: collectionName,
-      language_uid: 910066,
-      language: 'English',
-    },
-    {
-      lh_object_uid: rootUid,
-      lh_object_name: rootName,
-      rel_type_uid: 5586,
-      rel_type_name: 'has information',
-      rh_object_uid: informationUid,
-      rh_object_name: `Agenda ${testSuffix}`,
-      partial_definition: 'Meeting has information',
-      full_definition: 'Meeting has information',
-      collection_uid: collectionUid,
-      collection_name: collectionName,
-      language_uid: 910066,
-      language: 'English',
-    },
-  ];
+  const seedDrafts: Array<Partial<PushFactDraft> & { rel_type_name: string }> =
+    [
+      {
+        lh_object_uid: rootUid,
+        lh_object_name: rootName,
+        rel_type_uid: 1225,
+        rel_type_name: "is classified as a",
+        rh_object_uid: 520116,
+        rh_object_name: "Meeting",
+        partial_definition: "Integration test classification",
+        full_definition: "Integration test classification",
+        collection_uid: collectionUid,
+        collection_name: collectionName,
+        language_uid: 910066,
+        language: "English",
+      },
+      {
+        lh_object_uid: rootUid,
+        lh_object_name: rootName,
+        rel_type_uid: 4872,
+        rel_type_name: "occurs during",
+        rh_object_uid: periodUid,
+        rh_object_name: periodName,
+        partial_definition: "Meeting occurs during period",
+        full_definition: "Meeting occurs during period",
+        collection_uid: collectionUid,
+        collection_name: collectionName,
+        language_uid: 910066,
+        language: "English",
+      },
+      {
+        lh_object_uid: periodUid,
+        lh_object_name: periodName,
+        rel_type_uid: 1384,
+        rel_type_name: "start point",
+        rh_object_uid: startPointUid,
+        rh_object_name: startPointName,
+        partial_definition: "Period has start point",
+        full_definition: "Period has start point",
+        collection_uid: collectionUid,
+        collection_name: collectionName,
+        language_uid: 910066,
+        language: "English",
+      },
+      {
+        lh_object_uid: startPointUid,
+        lh_object_name: startPointName,
+        rel_type_uid: 5025,
+        rel_type_name: "has value",
+        rh_object_uid: startScalarUid,
+        rh_object_name: "1704067200000",
+        uom_uid: 1847,
+        uom_name: "milliseconds",
+        partial_definition: "Point has scalar value",
+        full_definition: "Point has scalar value",
+        collection_uid: collectionUid,
+        collection_name: collectionName,
+        language_uid: 910066,
+        language: "English",
+      },
+      {
+        lh_object_uid: periodUid,
+        lh_object_name: periodName,
+        rel_type_uid: 1281,
+        rel_type_name: "end point",
+        rh_object_uid: endPointUid,
+        rh_object_name: endPointName,
+        partial_definition: "Period has end point",
+        full_definition: "Period has end point",
+        collection_uid: collectionUid,
+        collection_name: collectionName,
+        language_uid: 910066,
+        language: "English",
+      },
+      {
+        lh_object_uid: endPointUid,
+        lh_object_name: endPointName,
+        rel_type_uid: 5025,
+        rel_type_name: "has value",
+        rh_object_uid: endScalarUid,
+        rh_object_name: "1704153600000",
+        uom_uid: 1847,
+        uom_name: "milliseconds",
+        partial_definition: "Point has scalar value",
+        full_definition: "Point has scalar value",
+        collection_uid: collectionUid,
+        collection_name: collectionName,
+        language_uid: 910066,
+        language: "English",
+      },
+      {
+        lh_object_uid: rootUid,
+        lh_object_name: rootName,
+        rel_type_uid: 5644,
+        rel_type_name: "involves",
+        rh_object_uid: participantAlphaUid,
+        rh_object_name: `${rootName} Participant Alpha`,
+        partial_definition: "Meeting involves participant",
+        full_definition: "Meeting involves participant",
+        collection_uid: collectionUid,
+        collection_name: collectionName,
+        language_uid: 910066,
+        language: "English",
+      },
+      {
+        lh_object_uid: rootUid,
+        lh_object_name: rootName,
+        rel_type_uid: 5644,
+        rel_type_name: "involves",
+        rh_object_uid: participantBetaUid,
+        rh_object_name: `${rootName} Participant Beta`,
+        partial_definition: "Meeting involves participant",
+        full_definition: "Meeting involves participant",
+        collection_uid: collectionUid,
+        collection_name: collectionName,
+        language_uid: 910066,
+        language: "English",
+      },
+      {
+        lh_object_uid: rootUid,
+        lh_object_name: rootName,
+        rel_type_uid: 5586,
+        rel_type_name: "has information",
+        rh_object_uid: informationUid,
+        rh_object_name: `Agenda ${testSuffix}`,
+        partial_definition: "Meeting has information",
+        full_definition: "Meeting has information",
+        collection_uid: collectionUid,
+        collection_name: collectionName,
+        language_uid: 910066,
+        language: "English",
+      },
+    ];
 
   const sortByFactUid = (a: ComparableFact, b: ComparableFact) =>
     Number(a.fact_uid ?? 0) - Number(b.fact_uid ?? 0);
@@ -230,13 +231,13 @@ describe('Pull/Push roundtrip (integration)', () => {
     seedFacts.map(toComparableFact).sort(sortByFactUid);
 
   const relationNameFallback = new Map<number, string>([
-    [1225, 'is classified as a'],
-    [4872, 'occurs during'],
-    [1384, 'start point'],
-    [1281, 'end point'],
-    [5025, 'has value'],
-    [5644, 'involves'],
-    [5586, 'has information'],
+    [1225, "is classified as a"],
+    [4872, "occurs during"],
+    [1384, "start point"],
+    [1281, "end point"],
+    [5025, "has value"],
+    [5644, "involves"],
+    [5586, "has information"],
   ]);
 
   /**
@@ -269,11 +270,11 @@ describe('Pull/Push roundtrip (integration)', () => {
     pushService = testingModule.get(PushService);
 
     try {
-      await graphService.execQuery('SELECT 1 AS health_check');
+      await graphService.execQuery("SELECT 1 AS health_check");
     } catch (error) {
       environmentReady = false;
       console.warn(
-        'Skipping Pull/Push roundtrip integration test: PostgreSQL unavailable.',
+        "Skipping Pull/Push roundtrip integration test: PostgreSQL unavailable.",
         error.message,
       );
       return;
@@ -285,11 +286,21 @@ describe('Pull/Push roundtrip (integration)', () => {
     // module) so PushService keeps its optional dependencies unresolved.
     redis = e2eRedis({ lazyConnect: true });
     await redis.connect();
-    const linearizationService = new LinearizationService(graphService, null as any);
+    const linearizationService = new LinearizationService(
+      graphService,
+      null as any,
+    );
     const cacheService = new CacheService(redis, linearizationService);
-    const gellishBaseService = new GellishBaseService(graphService, cacheService);
+    const gellishBaseService = new GellishBaseService(
+      graphService,
+      cacheService,
+    );
     (linearizationService as any).gellishBaseService = gellishBaseService;
-    pullService = new PullService(graphService, cacheService, gellishBaseService);
+    pullService = new PullService(
+      graphService,
+      cacheService,
+      gellishBaseService,
+    );
     factService = new FactService(
       graphService,
       gellishBaseService,
@@ -306,7 +317,11 @@ describe('Pull/Push roundtrip (integration)', () => {
   // No data cleanup: the spec runs on its own clone, dropped after the file.
   afterAll(async () => {
     if (redis) {
-      try { redis.disconnect(); } catch { /* ignore */ }
+      try {
+        redis.disconnect();
+      } catch {
+        /* ignore */
+      }
     }
 
     if (testingModule) {
@@ -314,12 +329,14 @@ describe('Pull/Push roundtrip (integration)', () => {
     }
   });
 
-  it('roundtrips facts via pull and push scaffolding', async () => {
+  it("roundtrips facts via pull and push scaffolding", async () => {
     if (!environmentReady) {
       return;
     }
 
-    const pullResult = await pullService.pull(rootUid, pullSpec, [collectionUid]);
+    const pullResult = await pullService.pull(rootUid, pullSpec, [
+      collectionUid,
+    ]);
 
     expect(pullResult._uid).toBe(rootUid);
     expect((pullResult.name as PullScalar).value).toBe(rootName);
@@ -330,12 +347,12 @@ describe('Pull/Push roundtrip (integration)', () => {
 
     const startPoint = period.start_point as PullEntity;
     expect(startPoint._uid).toBe(startPointUid);
-    expect((startPoint.value as PullScalar).value).toBe('1704067200000');
+    expect((startPoint.value as PullScalar).value).toBe("1704067200000");
     expect((startPoint.value as PullScalar)._factUid).toBe(seedFactUid(3));
 
     const endPoint = period.end_point as PullEntity;
     expect(endPoint._uid).toBe(endPointUid);
-    expect((endPoint.value as PullScalar).value).toBe('1704153600000');
+    expect((endPoint.value as PullScalar).value).toBe("1704153600000");
     expect((endPoint.value as PullScalar)._factUid).toBe(seedFactUid(5));
 
     const participants = pullResult.participants as PullEntity[];
@@ -354,12 +371,14 @@ describe('Pull/Push roundtrip (integration)', () => {
     expect(normalizedActual).toEqual(getExpectedComparableFacts());
   });
 
-  it('scaffolds placeholders for new participants while preserving existing facts', async () => {
+  it("scaffolds placeholders for new participants while preserving existing facts", async () => {
     if (!environmentReady) {
       return;
     }
 
-    const pullResult = await pullService.pull(rootUid, pullSpec, [collectionUid]);
+    const pullResult = await pullService.pull(rootUid, pullSpec, [
+      collectionUid,
+    ]);
     const originalParticipants = pullResult.participants as PullEntity[];
 
     const edited = JSON.parse(JSON.stringify(pullResult)) as PullResult;
@@ -417,7 +436,7 @@ describe('Pull/Push roundtrip (integration)', () => {
     expect(relationFact!.rh_object_name).toBe(newParticipantName);
   });
 
-  it('persists a new meeting via push scaffolding and retrieves it via pull', async () => {
+  it("persists a new meeting via push scaffolding and retrieves it via pull", async () => {
     if (!environmentReady) {
       return;
     }
@@ -441,15 +460,15 @@ describe('Pull/Push roundtrip (integration)', () => {
           _uid: 3,
           _factUid: 3,
           name: { _factUid: 3, value: newStartName },
-          value: { _factUid: 4, value: '1710000000000' },
-          precision: { _factUid: 4, value: 'milliseconds' },
+          value: { _factUid: 4, value: "1710000000000" },
+          precision: { _factUid: 4, value: "milliseconds" },
         },
         end_point: {
           _uid: 4,
           _factUid: 5,
           name: { _factUid: 5, value: newEndName },
-          value: { _factUid: 6, value: '1710003600000' },
-          precision: { _factUid: 6, value: 'milliseconds' },
+          value: { _factUid: 6, value: "1710003600000" },
+          precision: { _factUid: 6, value: "milliseconds" },
         },
       },
       participants: [
@@ -481,16 +500,14 @@ describe('Pull/Push roundtrip (integration)', () => {
     );
 
     const persistedRootUid = placeholderMapping.get(newPayload._uid!);
-    expect(typeof persistedRootUid).toBe('number');
+    expect(typeof persistedRootUid).toBe("number");
 
     // FactService assigns its own fact UIDs; the entity UIDs are kept.
     await insertFactRows(preparedDrafts);
 
-    const persisted = await pullService.pull(
-      persistedRootUid!,
-      pullSpec,
-      [collectionUid],
-    );
+    const persisted = await pullService.pull(persistedRootUid!, pullSpec, [
+      collectionUid,
+    ]);
 
     expect((persisted.name as PullScalar).value).toBe(newMeetingName);
 
@@ -499,7 +516,7 @@ describe('Pull/Push roundtrip (integration)', () => {
 
     const persistedEnd = persistedPeriod.end_point as PullEntity;
     expect((persistedEnd.name as PullScalar).value).toBe(newEndName);
-    expect((persistedEnd.value as PullScalar).value).toBe('1710003600000');
+    expect((persistedEnd.value as PullScalar).value).toBe("1710003600000");
 
     const persistedParticipants = persisted.participants as PullEntity[];
     expect(persistedParticipants).toHaveLength(1);
@@ -512,19 +529,21 @@ describe('Pull/Push roundtrip (integration)', () => {
     expect((persistedInfo[0].content as PullScalar).value).toBe(newInfo);
   });
 
-  it('automatically detects UPDATE vs CREATE without _factUid in payload', async () => {
+  it("automatically detects UPDATE vs CREATE without _factUid in payload", async () => {
     if (!environmentReady) {
       return;
     }
 
     // Step 1: Pull existing data (includes _factUid metadata)
-    const pullResult = await pullService.pull(rootUid, pullSpec, [collectionUid]);
+    const pullResult = await pullService.pull(rootUid, pullSpec, [
+      collectionUid,
+    ]);
 
     // Step 2: Deep clone and STRIP all _factUid to simulate client not preserving them
     const payloadWithoutFactUids = JSON.parse(JSON.stringify(pullResult));
 
     function stripFactUids(obj: any): void {
-      if (!obj || typeof obj !== 'object') return;
+      if (!obj || typeof obj !== "object") return;
       delete obj._factUid;
       if (Array.isArray(obj)) {
         obj.forEach(stripFactUids);
@@ -628,7 +647,7 @@ function toComparableFact(fact: PushFactDraft): ComparableFact {
     if (value === undefined || value === null) {
       return null;
     }
-    return typeof value === 'number' ? value : Number(value);
+    return typeof value === "number" ? value : Number(value);
   };
 
   return {
@@ -662,9 +681,9 @@ function derivePlaceholderMapping(
 ): Map<number, number> {
   const mapping = new Map<number, number>();
   const trackedKeys: Array<keyof PushFactDraft> = [
-    'fact_uid',
-    'lh_object_uid',
-    'rh_object_uid',
+    "fact_uid",
+    "lh_object_uid",
+    "rh_object_uid",
   ];
 
   originals.forEach((original, index) => {
@@ -675,10 +694,10 @@ function derivePlaceholderMapping(
       const updatedValue = updated[key] as number | undefined;
 
       if (
-        typeof originalValue === 'number' &&
+        typeof originalValue === "number" &&
         originalValue >= 1 &&
         originalValue <= 99 &&
-        typeof updatedValue === 'number' &&
+        typeof updatedValue === "number" &&
         updatedValue !== originalValue
       ) {
         mapping.set(originalValue, updatedValue);

@@ -276,8 +276,8 @@ export const FORM_PAYLOADS: { [K in ModellingModelType]: FormPayload<K> } = {
 /** The payload for an adopted form's values. */
 export const toFormPayload = (
   modelType: ModellingModelType,
-  values: unknown
+  values: unknown,
 ): ModellingPayload =>
   (FORM_PAYLOADS[modelType].toPayload as (v: unknown) => ModellingPayload)(
-    values
+    values,
   );

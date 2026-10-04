@@ -6,7 +6,7 @@ import {
   RELATION_UID,
   ROLE_UID,
   STATE_UID,
-} from '../bootstrapping';
+} from "../bootstrapping";
 
 /**
  * Deterministic parent order for C3 linearization (#1059).

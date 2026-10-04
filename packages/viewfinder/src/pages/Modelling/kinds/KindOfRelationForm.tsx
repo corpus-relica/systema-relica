@@ -123,7 +123,7 @@ const RoleSide = ({
                   setFieldValue(field, result.lh_object_uid);
                   setFieldValue(nameField, result.lh_object_name);
                 },
-                ROLE
+                ROLE,
               )
             }
           />
@@ -190,7 +190,7 @@ const PhraseList = ({
               onClick={() =>
                 setFieldValue(
                   field,
-                  phrases.filter((_, i) => i !== index)
+                  phrases.filter((_, i) => i !== index),
                 )
               }
               aria-label={`Remove ${label} ${index + 1}`}
@@ -217,7 +217,7 @@ const KindOfRelationForm: React.FC<KindOfRelationFormProps> = ({
   collection,
 }) => {
   const [expandedAccordion, setExpandedAccordion] = useState<string | false>(
-    "core"
+    "core",
   );
 
   // Fast feedback only; Clarity2 decides whether the model is complete.

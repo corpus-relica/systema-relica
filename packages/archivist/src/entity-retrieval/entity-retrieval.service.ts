@@ -1,24 +1,24 @@
-import { Injectable, Logger, Optional } from '@nestjs/common';
+import { Injectable, Logger, Optional } from "@nestjs/common";
 import {
   DELETE_DENIED_MESSAGE,
   DeleteScope,
   UPDATE_DENIED_MESSAGE,
-} from '@relica/websocket-contracts';
+} from "@relica/websocket-contracts";
 
-import { CacheService, taxonomyLhUids } from '../cache/cache.service';
-import { GraphServicePg } from '../graph/graph.service.pg';
-import { FactService } from '../fact/fact.service';
-import { DeletionEventBus } from '../events/deletion-event-bus.service';
-import { classifyDeleteAccess, DeleteDeniedError } from '../fact/delete-access';
-import { METHOD_KIND_UID } from '../method-runtime/method-definition.constants';
+import { CacheService, taxonomyLhUids } from "../cache/cache.service";
+import { GraphServicePg } from "../graph/graph.service.pg";
+import { FactService } from "../fact/fact.service";
+import { DeletionEventBus } from "../events/deletion-event-bus.service";
+import { classifyDeleteAccess, DeleteDeniedError } from "../fact/delete-access";
+import { METHOD_KIND_UID } from "../method-runtime/method-definition.constants";
 
 /** Entity rename refusals (#1074); see `renameRefusal`. */
 export const RENAME_COLLECTION_REFUSAL =
-  'Collections are renamed through collection update, which also renames them on their facts';
+  "Collections are renamed through collection update, which also renames them on their facts";
 export const RENAME_METHOD_REFUSAL =
-  'Method definitions cannot be renamed yet: callers invoke them by name (#1077)';
+  "Method definitions cannot be renamed yet: callers invoke them by name (#1077)";
 export const RENAME_SYSTEM_KIND_REFUSAL =
-  'System kinds cannot be renamed yet: the platform finds them by name (#1077)';
+  "System kinds cannot be renamed yet: the platform finds them by name (#1077)";
 
 @Injectable()
 export class EntityRetrievalService {
@@ -45,7 +45,7 @@ export class EntityRetrievalService {
   ) {
     const foo = await this.cacheService.allDescendantsOf(970178); // 970187 : collection of facts
     foo.push(970178);
-    this.logger.verbose('Getting collections');
+    this.logger.verbose("Getting collections");
     this.logger.verbose(foo);
 
     const result = [];
@@ -72,7 +72,7 @@ export class EntityRetrievalService {
           };
           if (callerScope) {
             collection.writable =
-              classifyDeleteAccess(f.lh_object_uid, callerScope) === 'allowed';
+              classifyDeleteAccess(f.lh_object_uid, callerScope) === "allowed";
           }
 
           // Include fact count if requested
@@ -150,11 +150,11 @@ export class EntityRetrievalService {
       return {
         success: false,
         error:
-          'Cannot rename system collections. System collections are protected to maintain data integrity.',
+          "Cannot rename system collections. System collections are protected to maintain data integrity.",
       };
     }
 
-    if (classifyDeleteAccess(collectionUid, scope) !== 'allowed') {
+    if (classifyDeleteAccess(collectionUid, scope) !== "allowed") {
       return { success: false, error: UPDATE_DENIED_MESSAGE };
     }
 
@@ -162,7 +162,7 @@ export class EntityRetrievalService {
     const client = await this.graphService.getClient();
 
     try {
-      await client.query('BEGIN');
+      await client.query("BEGIN");
 
       // The collection's own classification, wherever it is stored
       const classificationRows = (
@@ -177,7 +177,7 @@ export class EntityRetrievalService {
       if (
         classificationRows.some(
           (row) =>
-            classifyDeleteAccess(row.collection_uid, scope) !== 'allowed',
+            classifyDeleteAccess(row.collection_uid, scope) !== "allowed",
         )
       ) {
         throw new Error(UPDATE_DENIED_MESSAGE);
@@ -218,7 +218,7 @@ export class EntityRetrievalService {
       const updatedFactCount = factsResult.rowCount || 0;
 
       // Commit the transaction
-      await client.query('COMMIT');
+      await client.query("COMMIT");
 
       this.logger.log(
         `Successfully updated collection ${collectionUid}: ${updatedFactCount} facts updated`,
@@ -235,13 +235,13 @@ export class EntityRetrievalService {
       };
     } catch (error) {
       // Rollback transaction on error
-      await client.query('ROLLBACK');
+      await client.query("ROLLBACK");
       this.logger.error(`Error updating collection ${collectionUid}:`, error);
 
       return {
         success: false,
         error:
-          error.message || 'Unknown error occurred during collection update',
+          error.message || "Unknown error occurred during collection update",
       };
     } finally {
       // Always release the client
@@ -289,29 +289,29 @@ export class EntityRetrievalService {
       extraWhere?: string;
     }> = [
       {
-        nameCol: 'lh_object_name',
-        uidCol: 'lh_object_uid',
+        nameCol: "lh_object_name",
+        uidCol: "lh_object_uid",
         // Self-referential 1981/1986 facts carry an AUTHORED phrase (synonym /
         // inverse phrase, #872) in lh_object_name — the phrase is not the
         // entity's name and must survive a rename. rh_object_name on those
         // same rows IS the canonical name and is updated by the rh pair.
         extraWhere:
-          'AND NOT (rel_type_uid IN (1981, 1986) AND lh_object_uid = rh_object_uid)',
+          "AND NOT (rel_type_uid IN (1981, 1986) AND lh_object_uid = rh_object_uid)",
       },
-      { nameCol: 'rh_object_name', uidCol: 'rh_object_uid' },
-      { nameCol: 'rel_type_name', uidCol: 'rel_type_uid' },
-      { nameCol: 'lh_role_name', uidCol: 'lh_role_uid' },
-      { nameCol: 'rh_role_name', uidCol: 'rh_role_uid' },
-      { nameCol: 'uom_name', uidCol: 'uom_uid' },
-      { nameCol: 'lh_context_name', uidCol: 'lh_context_uid' },
-      { nameCol: 'validity_context_name', uidCol: 'validity_context_uid' },
+      { nameCol: "rh_object_name", uidCol: "rh_object_uid" },
+      { nameCol: "rel_type_name", uidCol: "rel_type_uid" },
+      { nameCol: "lh_role_name", uidCol: "lh_role_uid" },
+      { nameCol: "rh_role_name", uidCol: "rh_role_uid" },
+      { nameCol: "uom_name", uidCol: "uom_uid" },
+      { nameCol: "lh_context_name", uidCol: "lh_context_uid" },
+      { nameCol: "validity_context_name", uidCol: "validity_context_uid" },
     ];
 
     // Start transaction for atomic updates
     const client = await this.graphService.getClient();
 
     try {
-      await client.query('BEGIN');
+      await client.query("BEGIN");
 
       const definingRows = (
         await client.query(
@@ -328,7 +328,7 @@ export class EntityRetrievalService {
         (definingRows.length === 0 ||
           definingRows.some(
             (row) =>
-              classifyDeleteAccess(row.collection_uid, scope) !== 'allowed',
+              classifyDeleteAccess(row.collection_uid, scope) !== "allowed",
           ))
       ) {
         throw new Error(UPDATE_DENIED_MESSAGE);
@@ -342,13 +342,13 @@ export class EntityRetrievalService {
         const res = await client.query(
           `UPDATE facts
              SET ${nameCol} = $2, updated_at = CURRENT_TIMESTAMP
-           WHERE ${uidCol} = $1 ${extraWhere ?? ''}`,
+           WHERE ${uidCol} = $1 ${extraWhere ?? ""}`,
           [entityUid, newName],
         );
         updatedRowCount += res.rowCount || 0;
       }
 
-      await client.query('COMMIT');
+      await client.query("COMMIT");
 
       this.logger.log(
         `Renamed entity ${entityUid}: ${updatedRowCount} fact slots updated`,
@@ -362,12 +362,12 @@ export class EntityRetrievalService {
       };
     } catch (error) {
       // Rollback transaction on error
-      await client.query('ROLLBACK');
+      await client.query("ROLLBACK");
       this.logger.error(`Error renaming entity ${entityUid}:`, error);
 
       return {
         success: false,
-        error: error.message || 'Unknown error occurred during entity rename',
+        error: error.message || "Unknown error occurred during entity rename",
       };
     } finally {
       // Always release the client
@@ -399,9 +399,9 @@ export class EntityRetrievalService {
     if (
       definingRows.some(
         (row) =>
-          isRow(row, 1146, METHOD_KIND_UID, 'Relica method definition') ||
-          isRow(row, 1146, 970178, 'personal collection of facts') ||
-          isRow(row, 1225, 1330, 'public fact collections'),
+          isRow(row, 1146, METHOD_KIND_UID, "Relica method definition") ||
+          isRow(row, 1146, 970178, "personal collection of facts") ||
+          isRow(row, 1225, 1330, "public fact collections"),
       )
     ) {
       return RENAME_SYSTEM_KIND_REFUSAL;
@@ -469,7 +469,7 @@ export class EntityRetrievalService {
     };
     affectedFacts?: {
       count: number;
-      action: 'deleted';
+      action: "deleted";
     };
     error?: string;
   }> {
@@ -481,7 +481,7 @@ export class EntityRetrievalService {
       return {
         success: false,
         error:
-          'Cannot delete system collections. System collections are protected to maintain data integrity.',
+          "Cannot delete system collections. System collections are protected to maintain data integrity.",
       };
     }
 
@@ -498,7 +498,7 @@ export class EntityRetrievalService {
     const client = await this.graphService.getClient();
 
     try {
-      await client.query('BEGIN');
+      await client.query("BEGIN");
 
       // The collection's own classification, wherever it is stored
       const classificationRows = (
@@ -533,7 +533,7 @@ export class EntityRetrievalService {
       if (
         [...classificationRows, ...membershipRows].some(
           (row) =>
-            classifyDeleteAccess(row.collection_uid, scope) !== 'allowed',
+            classifyDeleteAccess(row.collection_uid, scope) !== "allowed",
         )
       ) {
         throw new DeleteDeniedError();
@@ -568,7 +568,7 @@ export class EntityRetrievalService {
       deletedFacts.push(...classification.rows);
 
       // Commit the transaction
-      await client.query('COMMIT');
+      await client.query("COMMIT");
       await this.cacheService.reconcile(taxonomyChanged);
       this.deletionEvents?.factsDeleted(deletedFacts);
 
@@ -584,18 +584,18 @@ export class EntityRetrievalService {
         },
         affectedFacts: {
           count: deleted.rows.length,
-          action: 'deleted',
+          action: "deleted",
         },
       };
     } catch (error) {
       // Rollback transaction on error
-      await client.query('ROLLBACK');
+      await client.query("ROLLBACK");
       this.logger.error(`Error deleting collection ${collectionUid}:`, error);
 
       return {
         success: false,
         error:
-          error.message || 'Unknown error occurred during collection deletion',
+          error.message || "Unknown error occurred during collection deletion",
       };
     } finally {
       // Always release the client
@@ -637,17 +637,17 @@ export class EntityRetrievalService {
       }
       return result.map((row: any) => {
         const uid = row.lh_object_uid;
-        return typeof uid === 'string' ? parseInt(uid, 10) : uid;
+        return typeof uid === "string" ? parseInt(uid, 10) : uid;
       });
     } catch (error) {
-      this.logger.error('Error fetching public collection UIDs:', error);
+      this.logger.error("Error fetching public collection UIDs:", error);
       return [];
     }
   }
 
   async getEntityType(uid: number) {
     if (uid === undefined) return undefined;
-    if (uid === 730000) return 'anything';
+    if (uid === 730000) return "anything";
 
     const q = `
       SELECT rel_type_uid
@@ -659,25 +659,25 @@ export class EntityRetrievalService {
     const result = await this.graphService.execQuery(q, [uid]);
 
     if (!result || result.length === 0) {
-      console.error('No entity type found for uid', uid);
+      console.error("No entity type found for uid", uid);
       return undefined;
     }
 
     const rel_type_uid = result[0].rel_type_uid;
 
     if (!rel_type_uid) {
-      console.error('No rel_type_uid found for uid', uid);
+      console.error("No rel_type_uid found for uid", uid);
       console.log(result[0]);
       return undefined;
     }
 
     // Convert to number if it's a string
     const relTypeId =
-      typeof rel_type_uid === 'string' ? parseInt(rel_type_uid) : rel_type_uid;
+      typeof rel_type_uid === "string" ? parseInt(rel_type_uid) : rel_type_uid;
 
-    if (relTypeId === 1146) return 'kind';
-    if (relTypeId === 1726) return 'qualification'; // which is a subtype of kind
-    if (relTypeId === 1225) return 'individual';
+    if (relTypeId === 1146) return "kind";
+    if (relTypeId === 1726) return "qualification"; // which is a subtype of kind
+    if (relTypeId === 1225) return "individual";
 
     return undefined;
   }

@@ -1,20 +1,20 @@
-import { Pool } from 'pg';
-import Redis from 'ioredis';
+import { Pool } from "pg";
+import Redis from "ioredis";
 import {
   DELETE_DENIED_MESSAGE,
   DeleteScope,
-} from '@relica/websocket-contracts';
-import { FactService } from '../fact.service';
-import { GraphServicePg } from '../../graph/graph.service.pg';
-import { ValueInUseError } from '../value-in-use';
+} from "@relica/websocket-contracts";
+import { FactService } from "../fact.service";
+import { GraphServicePg } from "../../graph/graph.service.pg";
+import { ValueInUseError } from "../value-in-use";
 import {
   e2ePool,
   e2eRedis,
   insertFacts,
   mintIndividual,
   mintKind,
-} from '../../../test/e2e/harness';
-import { buildMethodServices } from '../../../test/e2e/method-services';
+} from "../../../test/e2e/harness";
+import { buildMethodServices } from "../../../test/e2e/method-services";
 
 /**
  * #1122: a value's link to the kind it qualifies (`teal > 1726 > colour`)
@@ -26,7 +26,7 @@ import { buildMethodServices } from '../../../test/e2e/method-services';
  * Real services against the file's clone. The caller owns collection
  * `own`; collection `hidden` is not visible to it.
  */
-describe('deleting a value in use — E2E (#1122)', () => {
+describe("deleting a value in use — E2E (#1122)", () => {
   const ASPECT_UID = 790229;
   const token = `inuse${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
 
@@ -49,7 +49,7 @@ describe('deleting a value in use — E2E (#1122)', () => {
       name: name(label),
       parentUid: kindUid,
       relTypeUid: 1726,
-      relTypeName: 'is a qualification of',
+      relTypeName: "is a qualification of",
       collectionUid: own,
     });
 
@@ -64,11 +64,11 @@ describe('deleting a value in use — E2E (#1122)', () => {
         await insertFacts(factService, [
           {
             lh_object_uid: thing,
-            lh_object_name: name('thing'),
+            lh_object_name: name("thing"),
             rel_type_uid: 5020,
-            rel_type_name: 'is qualified as',
+            rel_type_name: "is qualified as",
             rh_object_uid: valueUid,
-            rh_object_name: '',
+            rh_object_name: "",
             collection_uid: collection,
             ...columns,
           },
@@ -77,7 +77,7 @@ describe('deleting a value in use — E2E (#1122)', () => {
     );
 
   const exists = async (factUid: number) =>
-    (await pgPool.query('SELECT 1 FROM facts WHERE fact_uid = $1', [factUid]))
+    (await pgPool.query("SELECT 1 FROM facts WHERE fact_uid = $1", [factUid]))
       .rowCount === 1;
 
   beforeAll(async () => {
@@ -101,21 +101,21 @@ describe('deleting a value in use — E2E (#1122)', () => {
 
     kind = (
       await mintKind(factService, {
-        name: name('shade'),
+        name: name("shade"),
         parentUid: ASPECT_UID,
         collectionUid: own,
       })
     ).uid;
     otherKind = (
       await mintKind(factService, {
-        name: name('tint'),
+        name: name("tint"),
         parentUid: ASPECT_UID,
         collectionUid: own,
       })
     ).uid;
     thing = (
       await mintIndividual(factService, {
-        name: name('thing'),
+        name: name("thing"),
         kindUid: kind,
         collectionUid: own,
       })
@@ -128,17 +128,17 @@ describe('deleting a value in use — E2E (#1122)', () => {
     await pgPool?.end();
   }, 15000);
 
-  it('deletes a value link nothing else mentions', async () => {
-    const teal = await value('teal');
+  it("deletes a value link nothing else mentions", async () => {
+    const teal = await value("teal");
 
     await expect(
       factService.deleteFact(teal.factUid, scope),
-    ).resolves.toMatchObject({ result: 'success' });
+    ).resolves.toMatchObject({ result: "success" });
     expect(await exists(teal.factUid)).toBe(false);
   });
 
-  it('refuses while a fact uses the value, naming that fact', async () => {
-    const ochre = await value('ochre');
+  it("refuses while a fact uses the value, naming that fact", async () => {
+    const ochre = await value("ochre");
     const use = await useOf(ochre.uid);
 
     const refusal = factService.deleteFact(ochre.factUid, scope);
@@ -147,14 +147,14 @@ describe('deleting a value in use — E2E (#1122)', () => {
     expect(await exists(ochre.factUid)).toBe(true);
   });
 
-  it('counts a fact using the value as its unit', async () => {
-    const unit = await value('unit');
+  it("counts a fact using the value as its unit", async () => {
+    const unit = await value("unit");
     await useOf(thing, own, {
       rel_type_uid: 5025,
-      rel_type_name: 'has on scale as value',
+      rel_type_name: "has on scale as value",
       rh_object_uid: kind,
       uom_uid: unit.uid,
-      uom_name: name('unit'),
+      uom_name: name("unit"),
     });
 
     await expect(factService.deleteFact(unit.factUid, scope)).rejects.toThrow(
@@ -162,8 +162,8 @@ describe('deleting a value in use — E2E (#1122)', () => {
     );
   });
 
-  it('deletes the link and its use together in one batch', async () => {
-    const sienna = await value('sienna');
+  it("deletes the link and its use together in one batch", async () => {
+    const sienna = await value("sienna");
     const use = await useOf(sienna.uid);
 
     await factService.deleteFacts([use, sienna.factUid], scope);
@@ -172,10 +172,10 @@ describe('deleting a value in use — E2E (#1122)', () => {
     expect(await exists(sienna.factUid)).toBe(false);
   });
 
-  it('refuses a batch that leaves a use behind, deleting nothing', async () => {
-    const umber = await value('umber');
+  it("refuses a batch that leaves a use behind, deleting nothing", async () => {
+    const umber = await value("umber");
     await useOf(umber.uid);
-    const lonely = await value('lonely');
+    const lonely = await value("lonely");
 
     await expect(
       factService.deleteFacts([lonely.factUid, umber.factUid], scope),
@@ -184,16 +184,16 @@ describe('deleting a value in use — E2E (#1122)', () => {
     expect(await exists(umber.factUid)).toBe(true);
   });
 
-  it('ignores the value’s links to other kinds', async () => {
-    const amber = await value('amber');
+  it("ignores the value’s links to other kinds", async () => {
+    const amber = await value("amber");
     const [alsoTint] = await insertFacts(factService, [
       {
         lh_object_uid: amber.uid,
-        lh_object_name: name('amber'),
+        lh_object_name: name("amber"),
         rel_type_uid: 1726,
-        rel_type_name: 'is a qualification of',
+        rel_type_name: "is a qualification of",
         rh_object_uid: otherKind,
-        rh_object_name: name('tint'),
+        rh_object_name: name("tint"),
         collection_uid: own,
       },
     ]);
@@ -204,8 +204,8 @@ describe('deleting a value in use — E2E (#1122)', () => {
     expect(await exists(Number(alsoTint.fact_uid))).toBe(true);
   });
 
-  it('denies opaquely when a use is in a collection the caller can’t see', async () => {
-    const jade = await value('jade');
+  it("denies opaquely when a use is in a collection the caller can’t see", async () => {
+    const jade = await value("jade");
     await useOf(jade.uid, hidden);
 
     await expect(factService.deleteFact(jade.factUid, scope)).rejects.toThrow(

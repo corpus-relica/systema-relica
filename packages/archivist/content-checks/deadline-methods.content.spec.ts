@@ -1,22 +1,22 @@
-import { Pool } from 'pg';
-import Redis from 'ioredis';
-import { ConfigService } from '@nestjs/config';
-import { MethodRegistry } from '../src/method-runtime/method-registry';
-import { MethodRuntimeService } from '../src/method-runtime/method-runtime.service';
-import { MethodInterpreterService } from '../src/method-runtime/dsl/method-interpreter.service';
-import { QueryService } from '../src/query/query.service';
-import { GellishToSQLConverter } from '../src/query/GellishToSQLConverter';
-import { QueryResultProcessor } from '../src/query/query-result-processor.service';
-import { GraphServicePg } from '../src/graph/graph.service.pg';
-import { FactService } from '../src/fact/fact.service';
-import { CacheService } from '../src/cache/cache.service';
-import { GellishBaseService } from '../src/gellish-base/gellish-base.service';
-import { LinearizationService } from '../src/linearization/linearization.service';
-import { UIDService } from '../src/uid/uid.service';
-import { ConceptService } from '../src/concept/concept.service';
-import { TypeDetectorService } from '../src/method-runtime/resolution/type-detector';
-import { ResolvedResult } from '../src/method-runtime/resolution/resolution.types';
-import { e2ePool, e2eRedis, mintIndividual } from '../test/e2e/harness';
+import { Pool } from "pg";
+import Redis from "ioredis";
+import { ConfigService } from "@nestjs/config";
+import { MethodRegistry } from "../src/method-runtime/method-registry";
+import { MethodRuntimeService } from "../src/method-runtime/method-runtime.service";
+import { MethodInterpreterService } from "../src/method-runtime/dsl/method-interpreter.service";
+import { QueryService } from "../src/query/query.service";
+import { GellishToSQLConverter } from "../src/query/GellishToSQLConverter";
+import { QueryResultProcessor } from "../src/query/query-result-processor.service";
+import { GraphServicePg } from "../src/graph/graph.service.pg";
+import { FactService } from "../src/fact/fact.service";
+import { CacheService } from "../src/cache/cache.service";
+import { GellishBaseService } from "../src/gellish-base/gellish-base.service";
+import { LinearizationService } from "../src/linearization/linearization.service";
+import { UIDService } from "../src/uid/uid.service";
+import { ConceptService } from "../src/concept/concept.service";
+import { TypeDetectorService } from "../src/method-runtime/resolution/type-detector";
+import { ResolvedResult } from "../src/method-runtime/resolution/resolution.types";
+import { e2ePool, e2eRedis, mintIndividual } from "../test/e2e/harness";
 
 /**
  * Intended-deadline methods — content check (#1015)
@@ -68,19 +68,19 @@ const PERIOD_BEGIN_REL = 1384;
 const PERIOD_END_REL = 1281;
 const VALUE_REL = 5025;
 
-const DEADLINE_METHOD_NAMES = ['setDeadline', 'getDeadline'];
+const DEADLINE_METHOD_NAMES = ["setDeadline", "getDeadline"];
 
 const REQUIRED_METHODS = [
-  { kindUid: STATE_KIND_UID, name: 'setDeadline' },
-  { kindUid: STATE_KIND_UID, name: 'getDeadline' },
-  { kindUid: OCCURRENCE_KIND_UID, name: 'getPoint' },
+  { kindUid: STATE_KIND_UID, name: "setDeadline" },
+  { kindUid: STATE_KIND_UID, name: "getDeadline" },
+  { kindUid: OCCURRENCE_KIND_UID, name: "getPoint" },
   // The period/point primitives setDeadline composes
-  { kindUid: 2064, name: 'openPeriod' },
-  { kindUid: 550023, name: 'findOrCreatePoint' },
-  { kindUid: STATE_KIND_UID, name: 'setOccurrencePeriod' },
+  { kindUid: 2064, name: "openPeriod" },
+  { kindUid: 550023, name: "findOrCreatePoint" },
+  { kindUid: STATE_KIND_UID, name: "setOccurrencePeriod" },
 ];
 
-describe('Intended-deadline methods — content check (#1015)', () => {
+describe("Intended-deadline methods — content check (#1015)", () => {
   let pgPool: Pool;
   let redis: Redis;
   let graphService: GraphServicePg;
@@ -153,13 +153,13 @@ describe('Intended-deadline methods — content check (#1015)', () => {
 
   /** The active 4871 rows of an entity (exact rel match at the SQL level). */
   const deadlineFactsOf = async (uid: number): Promise<any[]> =>
-    queryFacts('lh_object_uid = $1 AND rel_type_uid = $2', [uid, DEADLINE_REL]);
+    queryFacts("lh_object_uid = $1 AND rel_type_uid = $2", [uid, DEADLINE_REL]);
 
   beforeAll(async () => {
     pgPool = e2ePool();
     redis = e2eRedis({ lazyConnect: true });
 
-    await pgPool.query('SELECT 1');
+    await pgPool.query("SELECT 1");
     await redis.connect();
     await redis.ping();
 
@@ -167,13 +167,13 @@ describe('Intended-deadline methods — content check (#1015)', () => {
       `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid IS NOT NULL AND collection_uid > 0 LIMIT 1`,
     );
     if (collRows.rows.length === 0) {
-      throw new Error('Content check: no collection found in the dev snapshot');
+      throw new Error("Content check: no collection found in the dev snapshot");
     }
     collectionUid = Number(collRows.rows[0].collection_uid);
 
     const configService = new ConfigService();
     graphService = new GraphServicePg(configService);
-    await graphService.execQuery('SELECT 1');
+    await graphService.execQuery("SELECT 1");
 
     const linearizationService = new LinearizationService(
       graphService,
@@ -226,7 +226,7 @@ describe('Intended-deadline methods — content check (#1015)', () => {
 
     const passthroughResolution = {
       resolve: async (raw: any): Promise<ResolvedResult> => ({
-        type: 'passthrough',
+        type: "passthrough",
         raw,
       }),
     };
@@ -260,12 +260,12 @@ describe('Intended-deadline methods — content check (#1015)', () => {
     taskUid = await createIndividual(
       ACTIVITY_KIND_UID,
       activityName,
-      uniqueName('TestTask'),
+      uniqueName("TestTask"),
     );
     stateEntityUid = await createIndividual(
       STATE_KIND_UID,
-      'state',
-      uniqueName('TestState'),
+      "state",
+      uniqueName("TestState"),
     );
   }, 120000);
 
@@ -286,7 +286,7 @@ describe('Intended-deadline methods — content check (#1015)', () => {
   // ==================================================================
 
   itWithTimeout(
-    'both methods are defined on 790123, exactly once each',
+    "both methods are defined on 790123, exactly once each",
     async () => {
       for (const name of DEADLINE_METHOD_NAMES) {
         const def = await registry.lookup(STATE_KIND_UID, name);
@@ -304,8 +304,8 @@ describe('Intended-deadline methods — content check (#1015)', () => {
   // getDeadline — empty before any set
   // ==================================================================
 
-  itWithTimeout('getDeadline is empty before any deadline is set', async () => {
-    const r = await invokeOn(taskUid, 'getDeadline');
+  itWithTimeout("getDeadline is empty before any deadline is set", async () => {
+    const r = await invokeOn(taskUid, "getDeadline");
     expect(r.returnMap?.periods ?? []).toEqual([]);
     expect(r.returnMap?.duePoints ?? []).toEqual([]);
     expect(r.returnMap?.dueValues ?? []).toEqual([]);
@@ -320,9 +320,9 @@ describe('Intended-deadline methods — content check (#1015)', () => {
   let beginPoint1: number;
 
   itWithTimeout(
-    'setDeadline mints the deadline period [fromMs → dueMs] and getDeadline round-trips it',
+    "setDeadline mints the deadline period [fromMs → dueMs] and getDeadline round-trips it",
     async () => {
-      const r = await invokeOn(taskUid, 'setDeadline', {
+      const r = await invokeOn(taskUid, "setDeadline", {
         fromMs: FROM1,
         dueMs: DUE1,
       });
@@ -340,19 +340,19 @@ describe('Intended-deadline methods — content check (#1015)', () => {
 
       // NO 4872 actual-extent fact was written (4871 is the intended bound)
       const actual = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = $2',
+        "lh_object_uid = $1 AND rel_type_uid = $2",
         [taskUid, PERIOD_REL],
       );
       expect(actual.length).toBe(0);
 
       // period shape: 1384 begin at fromMs, 1281 end at dueMs (the due date)
       const begin = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = $2',
+        "lh_object_uid = $1 AND rel_type_uid = $2",
         [period1, PERIOD_BEGIN_REL],
       );
       expect(begin.length).toBe(1);
       beginPoint1 = Number(begin[0].rh_object_uid);
-      const end = await queryFacts('lh_object_uid = $1 AND rel_type_uid = $2', [
+      const end = await queryFacts("lh_object_uid = $1 AND rel_type_uid = $2", [
         period1,
         PERIOD_END_REL,
       ]);
@@ -361,14 +361,14 @@ describe('Intended-deadline methods — content check (#1015)', () => {
 
       // the due point carries a 5025 value whose entity name is the epoch ms
       const dueVal = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = $2',
+        "lh_object_uid = $1 AND rel_type_uid = $2",
         [duePoint1, VALUE_REL],
       );
       expect(dueVal.length).toBe(1);
       expect(Number(dueVal[0].rh_object_name)).toBe(DUE1);
 
       // reader round-trip (array legs)
-      const g = await invokeOn(taskUid, 'getDeadline');
+      const g = await invokeOn(taskUid, "getDeadline");
       expect((g.returnMap?.periods ?? []).map(Number)).toEqual([period1]);
       expect((g.returnMap?.duePoints ?? []).map(Number)).toEqual([duePoint1]);
       const valueUids = (g.returnMap?.dueValues ?? []).map(Number);
@@ -383,12 +383,12 @@ describe('Intended-deadline methods — content check (#1015)', () => {
   // ==================================================================
 
   itWithTimeout(
-    'setDeadline again deprecates the prior 4871 fact (reschedule replaces in place, points interned)',
+    "setDeadline again deprecates the prior 4871 fact (reschedule replaces in place, points interned)",
     async () => {
       const before = await deadlineFactsOf(taskUid);
       const oldFactUid = Number(before[0].fact_uid);
 
-      const r = await invokeOn(taskUid, 'setDeadline', {
+      const r = await invokeOn(taskUid, "setDeadline", {
         fromMs: FROM1,
         dueMs: DUE2,
       });
@@ -405,19 +405,19 @@ describe('Intended-deadline methods — content check (#1015)', () => {
       expect(anchors.length).toBe(1);
       expect(Number(anchors[0].rh_object_uid)).toBe(period2);
       expect(Number(anchors[0].fact_uid)).not.toBe(oldFactUid);
-      const oldRow = await queryFacts('fact_uid = $1', [oldFactUid]);
+      const oldRow = await queryFacts("fact_uid = $1", [oldFactUid]);
       expect(oldRow.length).toBe(0);
 
       // same fromMs → the new period begins on the SAME interned point
       const begin2 = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = $2',
+        "lh_object_uid = $1 AND rel_type_uid = $2",
         [period2, PERIOD_BEGIN_REL],
       );
       expect(begin2.length).toBe(1);
       expect(Number(begin2[0].rh_object_uid)).toBe(beginPoint1);
 
       // reader sees only the new deadline
-      const g = await invokeOn(taskUid, 'getDeadline');
+      const g = await invokeOn(taskUid, "getDeadline");
       expect((g.returnMap?.periods ?? []).map(Number)).toEqual([period2]);
       expect((g.returnMap?.duePoints ?? []).map(Number)).toEqual([duePoint2]);
     },
@@ -429,13 +429,13 @@ describe('Intended-deadline methods — content check (#1015)', () => {
   // ==================================================================
 
   itWithTimeout(
-    'setDeadline guard-skips on dueMs < fromMs, leaving the existing deadline untouched',
+    "setDeadline guard-skips on dueMs < fromMs, leaving the existing deadline untouched",
     async () => {
       const before = await deadlineFactsOf(taskUid);
       expect(before.length).toBe(1);
       const keptFactUid = Number(before[0].fact_uid);
 
-      const r = await invokeOn(taskUid, 'setDeadline', {
+      const r = await invokeOn(taskUid, "setDeadline", {
         fromMs: DUE2,
         dueMs: FROM1,
       });
@@ -455,10 +455,10 @@ describe('Intended-deadline methods — content check (#1015)', () => {
   // ==================================================================
 
   itWithTimeout(
-    'deadline and actual extent coexist without cross-talk (4871 ⊥ 4872 siblings)',
+    "deadline and actual extent coexist without cross-talk (4871 ⊥ 4872 siblings)",
     async () => {
       // give the task an ACTUAL extent alongside its deadline
-      const r = await invokeOn(taskUid, 'setOccurrencePeriod', {
+      const r = await invokeOn(taskUid, "setOccurrencePeriod", {
         beginMs: OCC_BEGIN,
         endMs: OCC_END,
       });
@@ -472,14 +472,14 @@ describe('Intended-deadline methods — content check (#1015)', () => {
       const deadlinePeriod = Number(deadlineAnchors[0].rh_object_uid);
 
       // getDeadline sees ONLY the 4871 period — never the 4872 extent
-      const g = await invokeOn(taskUid, 'getDeadline');
+      const g = await invokeOn(taskUid, "getDeadline");
       expect((g.returnMap?.periods ?? []).map(Number)).toEqual([
         deadlinePeriod,
       ]);
       expect((g.returnMap?.periods ?? []).map(Number)).not.toContain(occPeriod);
 
       // getPeriod (bare 4872 leaf) sees ONLY the actual extent — never the deadline
-      const p = await invokeOn(taskUid, 'getPeriod');
+      const p = await invokeOn(taskUid, "getPeriod");
       const periods = (p.returnMap?.periods ?? []).map(Number);
       expect(periods).toContain(occPeriod);
       expect(periods).not.toContain(deadlinePeriod);
@@ -492,12 +492,12 @@ describe('Intended-deadline methods — content check (#1015)', () => {
   // ==================================================================
 
   itWithTimeout(
-    'getPoint (=4800 exact) returns only direct points — never 4871/4872 period anchors',
+    "getPoint (=4800 exact) returns only direct points — never 4871/4872 period anchors",
     async () => {
       // the task already carries a 4871 deadline AND a 4872 extent (tests above);
       // give it a direct 4800 point too
       const POINT_MS = Date.UTC(2026, 8, 2, 12, 0, 0) + MS_OFFSET;
-      const s = await invokeOn(taskUid, 'setOccurrencePoint', {
+      const s = await invokeOn(taskUid, "setOccurrencePoint", {
         atMs: POINT_MS,
       });
       const pointUid = Number(
@@ -508,12 +508,12 @@ describe('Intended-deadline methods — content check (#1015)', () => {
       const deadlineAnchors = await deadlineFactsOf(taskUid);
       const deadlinePeriod = Number(deadlineAnchors[0].rh_object_uid);
       const extents = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = $2',
+        "lh_object_uid = $1 AND rel_type_uid = $2",
         [taskUid, PERIOD_REL],
       );
       const extentPeriod = Number(extents[0].rh_object_uid);
 
-      const g = await invokeOn(taskUid, 'getPoint');
+      const g = await invokeOn(taskUid, "getPoint");
       const points = (g.returnMap?.points ?? []).map(Number);
       expect(points).toEqual([pointUid]);
       expect(points).not.toContain(deadlinePeriod);
@@ -527,9 +527,9 @@ describe('Intended-deadline methods — content check (#1015)', () => {
   // ==================================================================
 
   itWithTimeout(
-    'single 790123 wiring dispatches on a state-classified individual too',
+    "single 790123 wiring dispatches on a state-classified individual too",
     async () => {
-      const r = await invokeOn(stateEntityUid, 'setDeadline', {
+      const r = await invokeOn(stateEntityUid, "setDeadline", {
         fromMs: FROM_B,
         dueMs: DUE_B,
       });
@@ -538,7 +538,7 @@ describe('Intended-deadline methods — content check (#1015)', () => {
       const duePoint = Number(r.returnMap?.duePoint);
       expect(period).toBeGreaterThan(0);
 
-      const g = await invokeOn(stateEntityUid, 'getDeadline');
+      const g = await invokeOn(stateEntityUid, "getDeadline");
       expect((g.returnMap?.periods ?? []).map(Number)).toEqual([period]);
       expect((g.returnMap?.duePoints ?? []).map(Number)).toEqual([duePoint]);
     },

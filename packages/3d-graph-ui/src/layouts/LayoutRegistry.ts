@@ -1,13 +1,13 @@
-import type { LayoutDefinition, LayoutStrategy } from './types';
+import type { LayoutDefinition, LayoutStrategy } from "./types";
 
 function canonical(value: unknown): string {
-  if (value === null || typeof value === 'string' || typeof value === 'boolean')
+  if (value === null || typeof value === "string" || typeof value === "boolean")
     return JSON.stringify(value);
-  if (typeof value === 'number' && Number.isFinite(value))
+  if (typeof value === "number" && Number.isFinite(value))
     return JSON.stringify(value);
-  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
+  if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
   if (
-    typeof value === 'object' &&
+    typeof value === "object" &&
     value &&
     Object.getPrototypeOf(value) === Object.prototype
   ) {
@@ -16,12 +16,12 @@ function canonical(value: unknown): string {
       .map(
         (key) =>
           `${JSON.stringify(key)}:${canonical(
-            (value as Record<string, unknown>)[key]
-          )}`
+            (value as Record<string, unknown>)[key],
+          )}`,
       )
-      .join(',')}}`;
+      .join(",")}}`;
   }
-  throw new TypeError('Normalized layout options must be finite JSON values');
+  throw new TypeError("Normalized layout options must be finite JSON values");
 }
 export default class LayoutRegistry {
   private definitions = new Map<

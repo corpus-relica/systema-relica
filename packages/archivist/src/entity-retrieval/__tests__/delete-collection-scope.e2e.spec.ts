@@ -1,25 +1,25 @@
-import { Pool } from 'pg';
-import Redis from 'ioredis';
-import { ConfigService } from '@nestjs/config';
+import { Pool } from "pg";
+import Redis from "ioredis";
+import { ConfigService } from "@nestjs/config";
 import {
   DELETE_DENIED_MESSAGE,
   DeleteScope,
-} from '@relica/websocket-contracts';
-import { GraphServicePg } from '../../graph/graph.service.pg';
-import { FactService } from '../../fact/fact.service';
-import { ConceptService } from '../../concept/concept.service';
-import { CacheService } from '../../cache/cache.service';
-import { GellishBaseService } from '../../gellish-base/gellish-base.service';
-import { LinearizationService } from '../../linearization/linearization.service';
-import { UIDService } from '../../uid/uid.service';
-import { SubmissionService } from '../../submission/submission.service';
-import { EntityRetrievalService } from '../entity-retrieval.service';
+} from "@relica/websocket-contracts";
+import { GraphServicePg } from "../../graph/graph.service.pg";
+import { FactService } from "../../fact/fact.service";
+import { ConceptService } from "../../concept/concept.service";
+import { CacheService } from "../../cache/cache.service";
+import { GellishBaseService } from "../../gellish-base/gellish-base.service";
+import { LinearizationService } from "../../linearization/linearization.service";
+import { UIDService } from "../../uid/uid.service";
+import { SubmissionService } from "../../submission/submission.service";
+import { EntityRetrievalService } from "../entity-retrieval.service";
 import {
   e2ePool,
   e2eRedis,
   insertFacts,
   mintIndividual,
-} from '../../../test/e2e/harness';
+} from "../../../test/e2e/harness";
 
 /**
  * #1061: who may delete a collection, against the file's clone.
@@ -28,7 +28,7 @@ import {
  * (`createPersonalCollection`: the classification lives in the collection
  * itself); the scopes are the ones Portal and Shutter send.
  */
-describe('collection delete authorization — E2E (#1061)', () => {
+describe("collection delete authorization — E2E (#1061)", () => {
   let pgPool: Pool;
   let redis: Redis;
   let graphService: GraphServicePg;
@@ -47,7 +47,7 @@ describe('collection delete authorization — E2E (#1061)', () => {
     Number(
       (
         await pgPool.query(
-          'SELECT COUNT(*) AS n FROM facts WHERE collection_uid = $1',
+          "SELECT COUNT(*) AS n FROM facts WHERE collection_uid = $1",
           [collectionUid],
         )
       ).rows[0].n,
@@ -56,7 +56,7 @@ describe('collection delete authorization — E2E (#1061)', () => {
   const classificationExists = async (collectionUid: number) =>
     (
       await pgPool.query(
-        'SELECT 1 FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = 1225',
+        "SELECT 1 FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = 1225",
         [collectionUid],
       )
     ).rows.length > 0;
@@ -66,7 +66,7 @@ describe('collection delete authorization — E2E (#1061)', () => {
     insertFacts(factService, [
       {
         lh_object_uid: 1,
-        lh_object_name: uniqueName('Member'),
+        lh_object_name: uniqueName("Member"),
         rel_type_uid: 1225,
         rh_object_uid: PHYSICAL_OBJECT_UID,
         collection_uid: collectionUid,
@@ -82,7 +82,7 @@ describe('collection delete authorization — E2E (#1061)', () => {
   /** A personal collection, as signup creates it, holding two facts. */
   const personalCollection = async () => {
     const created: any = await submission.createPersonalCollection(
-      uniqueName('Personal'),
+      uniqueName("Personal"),
     );
     expect(created.success).toBe(true);
     const uid = Number(created.collection.uid);
@@ -93,7 +93,7 @@ describe('collection delete authorization — E2E (#1061)', () => {
   /** A collection whose classification is stored in `home`. */
   const collectionClassifiedIn = async (homeUid: number) => {
     const { uid } = await mintIndividual(factService, {
-      name: uniqueName('Collection'),
+      name: uniqueName("Collection"),
       kindUid: 970178,
       collectionUid: homeUid,
     });
@@ -165,7 +165,7 @@ describe('collection delete authorization — E2E (#1061)', () => {
     await pgPool?.end();
   }, 15000);
 
-  it('refuses the owner of a personal collection and changes nothing', async () => {
+  it("refuses the owner of a personal collection and changes nothing", async () => {
     const uid = await personalCollection();
     const before = await factsIn(uid);
 
@@ -176,7 +176,7 @@ describe('collection delete authorization — E2E (#1061)', () => {
     expect(await classificationExists(uid)).toBe(true);
   }, 20000);
 
-  it('refuses a non-admin any other visible collection', async () => {
+  it("refuses a non-admin any other visible collection", async () => {
     const uid = await collectionClassifiedIn(home);
     const own = await personalCollection();
 
@@ -189,7 +189,7 @@ describe('collection delete authorization — E2E (#1061)', () => {
     expect(await classificationExists(uid)).toBe(true);
   }, 20000);
 
-  it('refuses an admin their own default collection', async () => {
+  it("refuses an admin their own default collection", async () => {
     const uid = await personalCollection();
 
     const result = await entityRetrieval.deleteCollection(uid, admin(uid));
@@ -198,7 +198,7 @@ describe('collection delete authorization — E2E (#1061)', () => {
     expect(await classificationExists(uid)).toBe(true);
   }, 20000);
 
-  it('refuses an admin when the classification sits in a collection they cannot see', async () => {
+  it("refuses an admin when the classification sits in a collection they cannot see", async () => {
     const uid = await collectionClassifiedIn(home);
     const own = await personalCollection();
     const before = await factsIn(uid);
@@ -210,7 +210,7 @@ describe('collection delete authorization — E2E (#1061)', () => {
     expect(await classificationExists(uid)).toBe(true);
   }, 20000);
 
-  it('lets an admin delete a collection they can see, with its facts', async () => {
+  it("lets an admin delete a collection they can see, with its facts", async () => {
     const uid = await collectionClassifiedIn(home);
     const own = await personalCollection();
 
@@ -221,7 +221,7 @@ describe('collection delete authorization — E2E (#1061)', () => {
 
     expect(result).toMatchObject({
       success: true,
-      affectedFacts: { count: 2, action: 'deleted' },
+      affectedFacts: { count: 2, action: "deleted" },
     });
     expect(await factsIn(uid)).toBe(0);
     expect(await classificationExists(uid)).toBe(false);

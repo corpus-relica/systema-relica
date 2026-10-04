@@ -1,10 +1,10 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { Socket } from 'socket.io';
-import { GellishBaseService } from '../../gellish-base/gellish-base.service';
+import { Injectable, Logger } from "@nestjs/common";
+import { Socket } from "socket.io";
+import { GellishBaseService } from "../../gellish-base/gellish-base.service";
 import {
   SpecializationFactGetRequest,
   SpecializationHierarchyGetRequest,
-} from '@relica/websocket-contracts';
+} from "@relica/websocket-contracts";
 
 @Injectable()
 export class SpecializationHandlers {

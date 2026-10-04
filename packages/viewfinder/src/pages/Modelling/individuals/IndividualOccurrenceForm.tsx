@@ -70,7 +70,7 @@ type HandleOpen = (
   setFieldValue: any,
   filter?: number,
   textFilter?: string,
-  options?: PickerOptions
+  options?: PickerOptions,
 ) => void;
 
 interface IndividualOccurrenceFormProps {
@@ -132,12 +132,12 @@ const OccurrenceList = ({
                   if (p)
                     onChange(
                       replaced(uids, i, p.uid),
-                      replaced(names, i, p.name)
+                      replaced(names, i, p.name),
                     );
                 },
                 OCCURRENCE,
                 "",
-                { picker: "individuals" }
+                { picker: "individuals" },
               )
             }
           />
@@ -183,7 +183,7 @@ const IndividualOccurrenceForm: React.FC<IndividualOccurrenceFormProps> = ({
 
   const handleSubmit = async (
     values: Values,
-    { resetForm }: FormikHelpers<Values>
+    { resetForm }: FormikHelpers<Values>,
   ) => {
     try {
       clearErrors();
@@ -268,19 +268,19 @@ const IndividualOccurrenceForm: React.FC<IndividualOccurrenceFormProps> = ({
                                             kinds: replaced(
                                               values.kinds,
                                               i,
-                                              k.uid
+                                              k.uid,
                                             ),
                                             kindNames: replaced(
                                               values.kindNames,
                                               i,
-                                              k.name
+                                              k.name,
                                             ),
                                           });
                                       },
                                       OCCURRENCE,
                                       "",
                                       // A kind is picked, never a value.
-                                      { withoutValues: true }
+                                      { withoutValues: true },
                                     )
                                   }
                                 />
@@ -398,7 +398,7 @@ const IndividualOccurrenceForm: React.FC<IndividualOccurrenceFormProps> = ({
                               },
                               PHYSICAL_OBJECT,
                               "",
-                              { picker: "individuals" }
+                              { picker: "individuals" },
                             )
                           }
                         />
@@ -449,13 +449,13 @@ const IndividualOccurrenceForm: React.FC<IndividualOccurrenceFormProps> = ({
                                               ...row,
                                               entity: entity.uid,
                                               entityName: entity.name,
-                                            }
+                                            },
                                           ),
                                         });
                                     },
                                     ANYTHING,
                                     "",
-                                    { picker: "individuals" }
+                                    { picker: "individuals" },
                                   )
                                 }
                               />
@@ -477,13 +477,13 @@ const IndividualOccurrenceForm: React.FC<IndividualOccurrenceFormProps> = ({
                                               ...row,
                                               relation: relation.uid,
                                               relationName: relation.name,
-                                            }
+                                            },
                                           ),
                                         });
                                     },
                                     INVOLVEMENT,
                                     "",
-                                    { exclude: [PLACE_OF_OCCURRENCE] }
+                                    { exclude: [PLACE_OF_OCCURRENCE] },
                                   )
                                 }
                               />

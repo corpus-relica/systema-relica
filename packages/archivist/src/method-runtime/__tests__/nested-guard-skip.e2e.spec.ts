@@ -1,16 +1,16 @@
-import Redis from 'ioredis';
-import { Pool } from 'pg';
+import Redis from "ioredis";
+import { Pool } from "pg";
 import {
   defineFixtureMethod,
   e2ePool,
   e2eRedis,
   mintFixtureKind,
   mintIndividual,
-} from '../../../test/e2e/harness';
+} from "../../../test/e2e/harness";
 import {
   buildMethodServices,
   MethodServices,
-} from '../../../test/e2e/method-services';
+} from "../../../test/e2e/method-services";
 
 /**
  * Platform: a nested `invoke:` whose callee guard-skips is swallowed (#727),
@@ -18,7 +18,7 @@ import {
  * facts from that call and no error, which is what lets a lifecycle method
  * call something like setOccurrenceEnd when there may be nothing to end.
  */
-describe('nested invoke with a guard-skipping callee — platform E2E (#1056)', () => {
+describe("nested invoke with a guard-skipping callee — platform E2E (#1056)", () => {
   let pgPool: Pool;
   let redis: Redis;
   let s: MethodServices;
@@ -30,17 +30,17 @@ describe('nested invoke with a guard-skipping callee — platform E2E (#1056)', 
 
   // Writes one fact, but only when given a marker.
   const CALLEE_DSL = [
-    'let $self = $entityUid.$entityName',
-    'guard: $marker exists',
+    "let $self = $entityUid.$entityName",
+    "guard: $marker exists",
     `$self > ${CALLEE_REL} > $self`,
-  ].join('\n');
+  ].join("\n");
 
   // Calls the callee without a marker, then writes its own fact.
   const CALLER_DSL = [
-    'let $self = $entityUid.$entityName',
-    'invoke: fx_callee($self)',
+    "let $self = $entityUid.$entityName",
+    "invoke: fx_callee($self)",
     `$self > ${CALLER_REL} > $self`,
-  ].join('\n');
+  ].join("\n");
 
   let kindUid: number;
   let individual: number;
@@ -82,19 +82,19 @@ describe('nested invoke with a guard-skipping callee — platform E2E (#1056)', 
     );
 
     kindUid = await mintFixtureKind(s.factService, {
-      name: 'fx_nestingKind',
+      name: "fx_nestingKind",
       parentUid: PHYSICAL_OBJECT_UID,
-      parentName: 'physical object',
+      parentName: "physical object",
       collectionUid,
     });
     await defineFixtureMethod(s.author, {
-      name: 'fx_callee',
+      name: "fx_callee",
       kindUid,
-      params: [{ name: 'marker', type: 'string', required: false }],
+      params: [{ name: "marker", type: "string", required: false }],
       dsl: CALLEE_DSL,
     });
     await defineFixtureMethod(s.author, {
-      name: 'fx_caller',
+      name: "fx_caller",
       kindUid,
       dsl: CALLER_DSL,
     });
@@ -102,9 +102,9 @@ describe('nested invoke with a guard-skipping callee — platform E2E (#1056)', 
 
   beforeEach(async () => {
     ({ uid: individual } = await mintIndividual(s.factService, {
-      name: 'fx_nested',
+      name: "fx_nested",
       kindUid,
-      kindName: 'fx_nestingKind',
+      kindName: "fx_nestingKind",
       collectionUid,
     }));
   });
@@ -116,22 +116,22 @@ describe('nested invoke with a guard-skipping callee — platform E2E (#1056)', 
     await pgPool?.end();
   }, 15000);
 
-  it('the callee writes when its guard passes (control)', async () => {
-    const result = await invoke('fx_callee', { marker: 'yes' });
+  it("the callee writes when its guard passes (control)", async () => {
+    const result = await invoke("fx_callee", { marker: "yes" });
 
     expect(result.guardSkipped).not.toBe(true);
     expect(await relsOf()).toEqual([CALLEE_REL]);
   }, 20000);
 
-  it('the callee guard-skips on its own when the guard fails', async () => {
-    const result = await invoke('fx_callee');
+  it("the callee guard-skips on its own when the guard fails", async () => {
+    const result = await invoke("fx_callee");
 
     expect(result.guardSkipped).toBe(true);
     expect(await relsOf()).toEqual([]);
   }, 20000);
 
-  it('a caller carries on after its callee guard-skips: no error, only its own fact', async () => {
-    const result = await invoke('fx_caller');
+  it("a caller carries on after its callee guard-skips: no error, only its own fact", async () => {
+    const result = await invoke("fx_caller");
 
     expect(result.guardSkipped).not.toBe(true);
     expect(result.createdFacts).toHaveLength(1);

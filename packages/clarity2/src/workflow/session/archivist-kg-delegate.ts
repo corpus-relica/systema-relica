@@ -13,23 +13,23 @@ import type { KGQueryDelegate } from "./semantic-query.service";
 export class ArchivistKGDelegate implements KGQueryDelegate {
   constructor(
     @Inject("ARCHIVIST_CLIENT")
-    private readonly archivistClient: ArchivistSocketClient
+    private readonly archivistClient: ArchivistSocketClient,
   ) {}
 
   async executeGEL(
     patterns: string[],
     matchVar: number,
-    readContext: ReadContext
+    readContext: ReadContext,
   ): Promise<EntityRef[]> {
     const visibleCollections = readContext?.visibleCollections ?? [];
     if (visibleCollections.length === 0) return [];
 
     const result = await this.archivistClient.executeQuery(
       patterns.join("\n"),
-      visibleCollections as any
+      visibleCollections as any,
     );
     const resolvedVar = result?.vars?.find(
-      (v: { uid: number }) => v.uid === matchVar
+      (v: { uid: number }) => v.uid === matchVar,
     );
     if (!resolvedVar?.possibleValues) return [];
 
@@ -43,7 +43,7 @@ export class ArchivistKGDelegate implements KGQueryDelegate {
       (pv: number | { uid: number; name: string }) =>
         typeof pv === "number"
           ? { uid: pv, name: names.get(pv) ?? `entity-${pv}`, isDraft: false }
-          : { uid: pv.uid, name: pv.name, isDraft: false }
+          : { uid: pv.uid, name: pv.name, isDraft: false },
     );
   }
 }

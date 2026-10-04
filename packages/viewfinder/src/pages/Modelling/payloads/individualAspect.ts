@@ -48,7 +48,7 @@ export const emptyAspectValue = (): AspectValueFormValues => ({
 });
 
 export const individualAspectInitialValues = (
-  collection: CollectionRef
+  collection: CollectionRef,
 ): IndividualAspectFormValues => ({
   uid: 1,
   name: "",
@@ -66,7 +66,7 @@ export const individualAspectInitialValues = (
  */
 export const suggestedIndividualAspectName = (
   possessorName: string,
-  kindName: string
+  kindName: string,
 ) =>
   possessorName.trim() && kindName.trim()
     ? `${possessorName.trim()}-${kindName.trim()}`
@@ -74,7 +74,7 @@ export const suggestedIndividualAspectName = (
 
 /** Only the chosen kind of value is sent, by UID; names are display only. */
 export const aspectValuePayload = (
-  value: AspectValueFormValues
+  value: AspectValueFormValues,
 ): AspectValue => {
   switch (value.mode) {
     case "none":
@@ -96,7 +96,7 @@ export const aspectValuePayload = (
 };
 
 export const individualAspectPayload = (
-  values: IndividualAspectFormValues
+  values: IndividualAspectFormValues,
 ): PayloadOf<"individual-aspect"> => ({
   modelType: "individual-aspect",
   uid: values.uid,

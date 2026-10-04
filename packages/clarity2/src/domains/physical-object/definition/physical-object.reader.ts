@@ -32,8 +32,10 @@ export class PhysicalObjectReader {
       );
 
       // Get base entity model
-      const baseModel =
-        await this.entityModelService.retrieveKindOfEntityModel(uid, visibleCollections);
+      const baseModel = await this.entityModelService.retrieveKindOfEntityModel(
+        uid,
+        visibleCollections,
+      );
 
       // Get definitive aspects using different relation types
       const definitiveQualAspects = await this.archivistService.getCoreSample(

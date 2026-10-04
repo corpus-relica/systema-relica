@@ -10,20 +10,20 @@
  * it finds them and writes nothing. If only some exist, it stops and says
  * which, rather than guess.
  */
-import { Pool } from 'pg';
-import { Fetch } from '../adapters/adapter';
-import { BENSON, bensonToken } from '../adapters/auth';
-import { pgLookup } from '../resolve';
+import { Pool } from "pg";
+import { Fetch } from "../adapters/adapter";
+import { BENSON, bensonToken } from "../adapters/auth";
+import { pgLookup } from "../resolve";
 
 const VEHICLE = 670122;
 const CAR = 670024;
 
 /** name, the kind's name, and the facts that make it (temp UIDs 1–4). */
 export const ENTITIES = [
-  { name: 'bicycle', kind: 'vehicle' },
-  { name: 'cargo bike', kind: 'bicycle' },
-  { name: "Benson's cargo bike", kind: 'cargo bike' },
-  { name: "Benson's car", kind: 'car' },
+  { name: "bicycle", kind: "vehicle" },
+  { name: "cargo bike", kind: "bicycle" },
+  { name: "Benson's cargo bike", kind: "cargo bike" },
+  { name: "Benson's car", kind: "car" },
 ];
 
 const kindFact = (
@@ -36,7 +36,7 @@ const kindFact = (
   lh_object_uid: uid,
   lh_object_name: name,
   rel_type_uid: 1146,
-  rel_type_name: 'is a specialization of',
+  rel_type_name: "is a specialization of",
   rh_object_uid: parentUid,
   rh_object_name: parentName,
   partial_definition: clause,
@@ -53,7 +53,7 @@ const individualFact = (
   lh_object_uid: uid,
   lh_object_name: name,
   rel_type_uid: 1225,
-  rel_type_name: 'is classified as a',
+  rel_type_name: "is classified as a",
   rh_object_uid: kindUid,
   rh_object_name: kindName,
   partial_definition: description,
@@ -61,39 +61,39 @@ const individualFact = (
 });
 
 export const FACTS = [
-  kindFact(1, 'bicycle', VEHICLE, 'vehicle', 'that has two wheels and pedals'),
+  kindFact(1, "bicycle", VEHICLE, "vehicle", "that has two wheels and pedals"),
   {
     lh_object_uid: 1,
-    lh_object_name: 'push bike',
+    lh_object_name: "push bike",
     rel_type_uid: 1981,
-    rel_type_name: 'is a synonym of',
+    rel_type_name: "is a synonym of",
     rh_object_uid: 1,
-    rh_object_name: 'bicycle',
+    rh_object_name: "bicycle",
   },
   kindFact(
     2,
-    'cargo bike',
+    "cargo bike",
     1,
-    'bicycle',
-    'that has a platform or box for loads',
+    "bicycle",
+    "that has a platform or box for loads",
   ),
   individualFact(
     3,
     "Benson's cargo bike",
     2,
-    'cargo bike',
+    "cargo bike",
     "the test account's cargo bike",
   ),
-  individualFact(4, "Benson's car", CAR, 'car', "the test account's car"),
+  individualFact(4, "Benson's car", CAR, "car", "the test account's car"),
 ];
 
 async function main(): Promise<number> {
   const pool = new Pool({
-    host: process.env.POSTGRES_HOST || 'localhost',
+    host: process.env.POSTGRES_HOST || "localhost",
     port: Number(process.env.POSTGRES_PORT || 5432),
-    database: process.env.POSTGRES_DB || 'postgres',
-    user: process.env.POSTGRES_USER || 'postgres',
-    password: process.env.POSTGRES_PASSWORD || 'password',
+    database: process.env.POSTGRES_DB || "postgres",
+    user: process.env.POSTGRES_USER || "postgres",
+    password: process.env.POSTGRES_PASSWORD || "password",
     max: 1,
   });
   try {
@@ -107,12 +107,12 @@ async function main(): Promise<number> {
     const present = found.filter((e) => e.uids.length);
     if (present.length === ENTITIES.length) {
       for (const e of found)
-        console.log(`exists  ${e.name} (${e.kind}): ${e.uids.join(', ')}`);
+        console.log(`exists  ${e.name} (${e.kind}): ${e.uids.join(", ")}`);
       return 0;
     }
     if (present.length) {
       for (const e of present)
-        console.log(`exists  ${e.name} (${e.kind}): ${e.uids.join(', ')}`);
+        console.log(`exists  ${e.name} (${e.kind}): ${e.uids.join(", ")}`);
       console.error(
         "only some exist: remove them from benson's collection, or finish by hand",
       );
@@ -121,12 +121,12 @@ async function main(): Promise<number> {
 
     const fetchFn = fetch as unknown as Fetch;
     const token = await bensonToken(fetchFn);
-    const portal = process.env.PORTAL_URL || 'http://localhost:2204';
+    const portal = process.env.PORTAL_URL || "http://localhost:2204";
     const response = await fetchFn(`${portal}/fact/submit-batch`, {
-      method: 'POST',
+      method: "POST",
       headers: {
         authorization: `Bearer ${token}`,
-        'content-type': 'application/json',
+        "content-type": "application/json",
       },
       body: JSON.stringify({ facts: FACTS }),
     });
@@ -149,7 +149,7 @@ async function main(): Promise<number> {
       !Array.isArray(body?.facts)
     ) {
       console.error(
-        `not written: HTTP ${response.status} ${body?.message ?? body?.error ?? ''} ${JSON.stringify(body?.validationErrors ?? [])}`,
+        `not written: HTTP ${response.status} ${body?.message ?? body?.error ?? ""} ${JSON.stringify(body?.validationErrors ?? [])}`,
       );
       return 1;
     }

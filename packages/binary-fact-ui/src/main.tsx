@@ -40,5 +40,5 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
     <App config={config2} setFact={setFact} />
     <App config={config3} setFact={setFact} />
     <App config={config4} setFact={setFact} />
-  </React.StrictMode>
+  </React.StrictMode>,
 );

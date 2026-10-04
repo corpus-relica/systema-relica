@@ -1,22 +1,22 @@
-import { Pool } from 'pg';
-import Redis from 'ioredis';
-import { ConfigService } from '@nestjs/config';
-import { MethodRegistry } from '../src/method-runtime/method-registry';
-import { MethodRuntimeService } from '../src/method-runtime/method-runtime.service';
-import { MethodInterpreterService } from '../src/method-runtime/dsl/method-interpreter.service';
-import { QueryService } from '../src/query/query.service';
-import { GellishToSQLConverter } from '../src/query/GellishToSQLConverter';
-import { QueryResultProcessor } from '../src/query/query-result-processor.service';
-import { GraphServicePg } from '../src/graph/graph.service.pg';
-import { FactService } from '../src/fact/fact.service';
-import { CacheService } from '../src/cache/cache.service';
-import { GellishBaseService } from '../src/gellish-base/gellish-base.service';
-import { LinearizationService } from '../src/linearization/linearization.service';
-import { UIDService } from '../src/uid/uid.service';
-import { ConceptService } from '../src/concept/concept.service';
-import { TypeDetectorService } from '../src/method-runtime/resolution/type-detector';
-import { ResolvedResult } from '../src/method-runtime/resolution/resolution.types';
-import { e2ePool, e2eRedis, mintKind } from '../test/e2e/harness';
+import { Pool } from "pg";
+import Redis from "ioredis";
+import { ConfigService } from "@nestjs/config";
+import { MethodRegistry } from "../src/method-runtime/method-registry";
+import { MethodRuntimeService } from "../src/method-runtime/method-runtime.service";
+import { MethodInterpreterService } from "../src/method-runtime/dsl/method-interpreter.service";
+import { QueryService } from "../src/query/query.service";
+import { GellishToSQLConverter } from "../src/query/GellishToSQLConverter";
+import { QueryResultProcessor } from "../src/query/query-result-processor.service";
+import { GraphServicePg } from "../src/graph/graph.service.pg";
+import { FactService } from "../src/fact/fact.service";
+import { CacheService } from "../src/cache/cache.service";
+import { GellishBaseService } from "../src/gellish-base/gellish-base.service";
+import { LinearizationService } from "../src/linearization/linearization.service";
+import { UIDService } from "../src/uid/uid.service";
+import { ConceptService } from "../src/concept/concept.service";
+import { TypeDetectorService } from "../src/method-runtime/resolution/type-detector";
+import { ResolvedResult } from "../src/method-runtime/resolution/resolution.types";
+import { e2ePool, e2eRedis, mintKind } from "../test/e2e/harness";
 
 /**
  * Kind phrase-authoring — content check (#872, 5th T2 child of #852)
@@ -51,7 +51,7 @@ import { e2ePool, e2eRedis, mintKind } from '../test/e2e/harness';
  * (`yarn workspace @relica/archivist content:check`). It installs nothing,
  * and fails if a method is missing. A failure is a finding about dev content.
  */
-describe('Kind phrase-authoring — content check (#872)', () => {
+describe("Kind phrase-authoring — content check (#872)", () => {
   let pgPool: Pool;
   let redis: Redis;
   let graphService: GraphServicePg;
@@ -69,8 +69,8 @@ describe('Kind phrase-authoring — content check (#872)', () => {
   const SYNONYM_REL = 1981;
 
   const REQUIRED_METHODS = [
-    { kindUid: RELATION_ROOT_UID, name: 'addInversePhrase' },
-    { kindUid: ANYTHING_UID, name: 'addSynonym' },
+    { kindUid: RELATION_ROOT_UID, name: "addInversePhrase" },
+    { kindUid: ANYTHING_UID, name: "addSynonym" },
   ];
 
   let collectionUid: number;
@@ -102,7 +102,7 @@ describe('Kind phrase-authoring — content check (#872)', () => {
     pgPool = e2ePool();
     redis = e2eRedis({ lazyConnect: true });
 
-    await pgPool.query('SELECT 1');
+    await pgPool.query("SELECT 1");
     await redis.connect();
     await redis.ping();
 
@@ -110,13 +110,13 @@ describe('Kind phrase-authoring — content check (#872)', () => {
       `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid IS NOT NULL AND collection_uid > 0 LIMIT 1`,
     );
     if (collRows.rows.length === 0) {
-      throw new Error('Content check: no collection found in the dev snapshot');
+      throw new Error("Content check: no collection found in the dev snapshot");
     }
     collectionUid = Number(collRows.rows[0].collection_uid);
 
     const configService = new ConfigService();
     graphService = new GraphServicePg(configService);
-    await graphService.execQuery('SELECT 1');
+    await graphService.execQuery("SELECT 1");
 
     const linearizationService = new LinearizationService(
       graphService,
@@ -175,7 +175,7 @@ describe('Kind phrase-authoring — content check (#872)', () => {
     // (createdFacts + empty returnMap), which we assert against the DB.
     const passthroughResolution = {
       resolve: async (raw: any): Promise<ResolvedResult> => ({
-        type: 'passthrough',
+        type: "passthrough",
         raw,
       }),
     };
@@ -193,10 +193,10 @@ describe('Kind phrase-authoring — content check (#872)', () => {
     );
 
     // ----- Fixture graph -----
-    relRName = uniqueName('relR');
-    relR = await createKind(RELATION_ROOT_UID, 'relation', relRName);
-    poPName = uniqueName('poP');
-    poP = await createKind(PHYSICAL_OBJECT_UID, 'physical object', poPName);
+    relRName = uniqueName("relR");
+    relR = await createKind(RELATION_ROOT_UID, "relation", relRName);
+    poPName = uniqueName("poP");
+    poP = await createKind(PHYSICAL_OBJECT_UID, "physical object", poPName);
   }, 30000);
 
   // No data cleanup: the spec runs on its own clone, dropped after the file.
@@ -251,9 +251,9 @@ describe('Kind phrase-authoring — content check (#872)', () => {
 
   // ---- addInversePhrase (relation kind, 2850) ----
 
-  it('addInversePhrase writes a self-referential 1986 fact with the phrase in lh_object_name', async () => {
-    const phrase = uniqueName('is an inverse-test of');
-    const result = await invoke(relR, 'addInversePhrase', { phrase });
+  it("addInversePhrase writes a self-referential 1986 fact with the phrase in lh_object_name", async () => {
+    const phrase = uniqueName("is an inverse-test of");
+    const result = await invoke(relR, "addInversePhrase", { phrase });
 
     expect(result.createdFacts).toHaveLength(1);
     const fact = await fetchFact(Number(result.createdFacts[0]));
@@ -266,9 +266,9 @@ describe('Kind phrase-authoring — content check (#872)', () => {
 
   // ---- addSynonym on a relation kind (dispatched from 730000) ----
 
-  it('addSynonym writes a self-referential 1981 fact on a relation kind', async () => {
-    const phrase = uniqueName('rel-synonym-test');
-    const result = await invoke(relR, 'addSynonym', { phrase });
+  it("addSynonym writes a self-referential 1981 fact on a relation kind", async () => {
+    const phrase = uniqueName("rel-synonym-test");
+    const result = await invoke(relR, "addSynonym", { phrase });
 
     expect(result.createdFacts).toHaveLength(1);
     const fact = await fetchFact(Number(result.createdFacts[0]));
@@ -281,9 +281,9 @@ describe('Kind phrase-authoring — content check (#872)', () => {
 
   // ---- addSynonym on a NON-relation kind (proves the 730000 mount) ----
 
-  it('addSynonym dispatches on a non-relation kind (physical object) via the 730000 mount', async () => {
-    const phrase = uniqueName('po-synonym-test');
-    const result = await invoke(poP, 'addSynonym', { phrase });
+  it("addSynonym dispatches on a non-relation kind (physical object) via the 730000 mount", async () => {
+    const phrase = uniqueName("po-synonym-test");
+    const result = await invoke(poP, "addSynonym", { phrase });
 
     expect(result.createdFacts).toHaveLength(1);
     const fact = await fetchFact(Number(result.createdFacts[0]));
@@ -296,21 +296,21 @@ describe('Kind phrase-authoring — content check (#872)', () => {
 
   // ---- negative: addInversePhrase is relation-only (not on 730000) ----
 
-  it('addInversePhrase does NOT dispatch on a non-relation kind (relation-only mount)', async () => {
+  it("addInversePhrase does NOT dispatch on a non-relation kind (relation-only mount)", async () => {
     await expect(
-      invoke(poP, 'addInversePhrase', { phrase: uniqueName('nope') }),
+      invoke(poP, "addInversePhrase", { phrase: uniqueName("nope") }),
     ).rejects.toThrow(/No method "addInversePhrase"/);
   }, 20000);
 
   // ---- duplicate-safety (#892): [lhName=$phrase] query filter guard ----
 
-  it('addInversePhrase is duplicate-safe: same phrase no-ops, different phrase still writes', async () => {
-    const phrase = uniqueName('dup-inverse of');
-    const first = await invoke(relR, 'addInversePhrase', { phrase });
+  it("addInversePhrase is duplicate-safe: same phrase no-ops, different phrase still writes", async () => {
+    const phrase = uniqueName("dup-inverse of");
+    const first = await invoke(relR, "addInversePhrase", { phrase });
     expect(first.createdFacts).toHaveLength(1);
 
     // Same phrase again → guard matches by lh_object_name → no duplicate
-    const again = await invoke(relR, 'addInversePhrase', { phrase });
+    const again = await invoke(relR, "addInversePhrase", { phrase });
     expect(again.createdFacts ?? []).toHaveLength(0);
     const rows = await pgPool.query(
       `SELECT fact_uid FROM facts
@@ -322,18 +322,18 @@ describe('Kind phrase-authoring — content check (#872)', () => {
 
     // A DIFFERENT phrase is NOT blocked (the guard filters on the phrase,
     // not on mere existence of any 1986 fact)
-    const other = await invoke(relR, 'addInversePhrase', {
-      phrase: uniqueName('other-inverse of'),
+    const other = await invoke(relR, "addInversePhrase", {
+      phrase: uniqueName("other-inverse of"),
     });
     expect(other.createdFacts).toHaveLength(1);
   }, 20000);
 
-  it('addSynonym is duplicate-safe: same phrase no-ops, different phrase still writes', async () => {
-    const phrase = uniqueName('dup-synonym');
-    const first = await invoke(poP, 'addSynonym', { phrase });
+  it("addSynonym is duplicate-safe: same phrase no-ops, different phrase still writes", async () => {
+    const phrase = uniqueName("dup-synonym");
+    const first = await invoke(poP, "addSynonym", { phrase });
     expect(first.createdFacts).toHaveLength(1);
 
-    const again = await invoke(poP, 'addSynonym', { phrase });
+    const again = await invoke(poP, "addSynonym", { phrase });
     expect(again.createdFacts ?? []).toHaveLength(0);
     const rows = await pgPool.query(
       `SELECT fact_uid FROM facts
@@ -343,19 +343,19 @@ describe('Kind phrase-authoring — content check (#872)', () => {
     );
     expect(rows.rows).toHaveLength(1);
 
-    const other = await invoke(poP, 'addSynonym', {
-      phrase: uniqueName('other-synonym'),
+    const other = await invoke(poP, "addSynonym", {
+      phrase: uniqueName("other-synonym"),
     });
     expect(other.createdFacts).toHaveLength(1);
   }, 20000);
 
   // ---- read-back through the canonical readers ----
 
-  it('the written phrases are surfaced by getInverses / getSynonyms', async () => {
-    const inversePhrase = uniqueName('readback-inverse');
-    const synonymPhrase = uniqueName('readback-synonym');
-    await invoke(relR, 'addInversePhrase', { phrase: inversePhrase });
-    await invoke(relR, 'addSynonym', { phrase: synonymPhrase });
+  it("the written phrases are surfaced by getInverses / getSynonyms", async () => {
+    const inversePhrase = uniqueName("readback-inverse");
+    const synonymPhrase = uniqueName("readback-synonym");
+    await invoke(relR, "addInversePhrase", { phrase: inversePhrase });
+    await invoke(relR, "addSynonym", { phrase: synonymPhrase });
 
     const gbs = new GellishBaseService(graphService, cacheService);
     const inverses = await gbs.getInverses(relR, [collectionUid]);

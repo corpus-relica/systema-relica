@@ -1,5 +1,5 @@
-import { Injectable, OnModuleInit } from '@nestjs/common';
-import { GraphServicePg } from '../graph/graph.service.pg';
+import { Injectable, OnModuleInit } from "@nestjs/common";
+import { GraphServicePg } from "../graph/graph.service.pg";
 
 /**
  * PostgreSQL implementation of UID Service
@@ -18,8 +18,8 @@ import { GraphServicePg } from '../graph/graph.service.pg';
  */
 @Injectable()
 export class UIDService implements OnModuleInit {
-  private static readonly FACT_SEQ = 'fact_uid_seq';
-  private static readonly ENTITY_SEQ = 'entity_uid_seq';
+  private static readonly FACT_SEQ = "fact_uid_seq";
+  private static readonly ENTITY_SEQ = "entity_uid_seq";
 
   private static readonly FACT_MIN = 2000000000;
   private static readonly FACT_MAX = 2999999999;
@@ -137,7 +137,9 @@ export class UIDService implements OnModuleInit {
       await this.graphService.execQuery(`SELECT setval('${seq}', $1, true)`, [
         dbMax,
       ]);
-      console.log(`UIDService: ${seq} synced forward, next value: ${dbMax + 1}`);
+      console.log(
+        `UIDService: ${seq} synced forward, next value: ${dbMax + 1}`,
+      );
     }
   }
 }

@@ -66,7 +66,10 @@ export class MethodController {
     summary:
       "List all methods available on an entity, including inherited methods",
   })
-  @ApiResponse({ status: 200, description: "Method list returned successfully" })
+  @ApiResponse({
+    status: 200,
+    description: "Method list returned successfully",
+  })
   @ApiResponse({ status: 401, description: "Unauthorized" })
   @UseInterceptors(CollectionScopeInterceptor)
   async listMethods(
@@ -83,7 +86,11 @@ export class MethodController {
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       throw new HttpException(
-        { statusCode: HttpStatus.UNPROCESSABLE_ENTITY, message, entityUid: uid },
+        {
+          statusCode: HttpStatus.UNPROCESSABLE_ENTITY,
+          message,
+          entityUid: uid,
+        },
         HttpStatus.UNPROCESSABLE_ENTITY,
       );
     }

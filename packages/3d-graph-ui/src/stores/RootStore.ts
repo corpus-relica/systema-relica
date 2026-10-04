@@ -1,16 +1,16 @@
-import { makeAutoObservable, observable, reaction } from 'mobx';
+import { makeAutoObservable, observable, reaction } from "mobx";
 import {
   NodeData,
   EdgeData,
   Fact,
   NodeAffordance,
   HoveredAffordance,
-} from '../types';
-import EntityMetadataStore from './EntityMetadataStore';
-import LayoutController from '../layouts/LayoutController';
-import LayoutRegistry from '../layouts/LayoutRegistry';
-import { quintessentialDefinition } from '../layouts/QuintessentialLayoutStrategy';
-import { sphericalDefinition } from '../layouts/SphericalLayoutStrategy';
+} from "../types";
+import EntityMetadataStore from "./EntityMetadataStore";
+import LayoutController from "../layouts/LayoutController";
+import LayoutRegistry from "../layouts/LayoutRegistry";
+import { quintessentialDefinition } from "../layouts/QuintessentialLayoutStrategy";
+import { sphericalDefinition } from "../layouts/SphericalLayoutStrategy";
 
 class RootStore {
   layoutController: LayoutController;
@@ -22,7 +22,7 @@ class RootStore {
     return this.layoutController.output;
   }
   get isRunning() {
-    return this.layoutController.state === 'running';
+    return this.layoutController.state === "running";
   }
 
   nodeData: Map<number, NodeData>;
@@ -178,7 +178,7 @@ class RootStore {
     label: string,
     source: number,
     target: number,
-    type?: number
+    type?: number,
   ) => {
     const edge = this.edgeData.get(id);
     if (!edge) return;
@@ -192,7 +192,7 @@ class RootStore {
       {},
       edge,
       { label, source, target },
-      type !== undefined ? { type } : {}
+      type !== undefined ? { type } : {},
     );
     this.edgeData.set(id, updatedEdge);
 
@@ -210,7 +210,7 @@ class RootStore {
         () =>
           Array.from(
             this.nodeData.keys(),
-            (uid) => [uid, this.metadataStore.get(uid)] as const
+            (uid) => [uid, this.metadataStore.get(uid)] as const,
           ),
         (next, previous) => {
           const old = new Map(previous);
@@ -219,7 +219,7 @@ class RootStore {
             .map(([uid]) => uid);
           if (changed.length)
             this.layoutController.change({ metadata: changed });
-        }
+        },
       );
   };
   stop = () => {
@@ -273,7 +273,7 @@ class RootStore {
 
   /** True while the pointer is physically over the mounted affordance strip. */
   isPointerOnAffordanceStrip = (): boolean =>
-    this.affordanceStripEl !== null && this.affordanceStripEl.matches(':hover');
+    this.affordanceStripEl !== null && this.affordanceStripEl.matches(":hover");
 
   setNodeAffordances = (affordances: NodeAffordance[] | null | undefined) => {
     this.nodeAffordances = affordances ?? [];

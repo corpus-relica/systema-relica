@@ -1,14 +1,14 @@
-import React, { useRef, useState, useMemo, useEffect } from 'react';
-import * as THREE from 'three';
-import { observer } from 'mobx-react';
-import { useFrame } from '@react-three/fiber';
-import { Billboard, Text } from '@react-three/drei';
-import { useStores } from './context/RootStoreContext';
-import type PositionStore from './stores/PositionStore';
-import type LayoutOutput from './layouts/LayoutOutput';
-import { edgeInteraction } from './interactionAppearance';
-import { instanceOpacityMaterial } from './instanceOpacity';
-import { EdgeData } from './types';
+import React, { useRef, useState, useMemo, useEffect } from "react";
+import * as THREE from "three";
+import { observer } from "mobx-react";
+import { useFrame } from "@react-three/fiber";
+import { Billboard, Text } from "@react-three/drei";
+import { useStores } from "./context/RootStoreContext";
+import type PositionStore from "./stores/PositionStore";
+import type LayoutOutput from "./layouts/LayoutOutput";
+import { edgeInteraction } from "./interactionAppearance";
+import { instanceOpacityMaterial } from "./instanceOpacity";
+import { EdgeData } from "./types";
 import {
   MEDIUM_RADIUS,
   CONE_RADIUS,
@@ -18,8 +18,8 @@ import {
   CYLINDER_SEGMENTS_COMPLEX,
   TEXT_FONT_SIZE,
   TEXT_Z_OFFSET,
-} from './constants';
-import { TEXT_HIGHLIGHT_COLOR } from './colors';
+} from "./constants";
+import { TEXT_HIGHLIGHT_COLOR } from "./colors";
 
 // #908 Task 3: ALL binary edges render as three InstancedMeshes — visible
 // shafts (unit cylinder, per-instance width/length/orientation via matrix,
@@ -57,7 +57,7 @@ export function writeLinkInstances(
   shaft: THREE.InstancedMesh,
   hit: THREE.InstancedMesh,
   cone: THREE.InstancedMesh,
-  alpha: THREE.InstancedBufferAttribute[]
+  alpha: THREE.InstancedBufferAttribute[],
 ) {
   const P = positions.positions;
 
@@ -97,7 +97,7 @@ export function writeLinkInstances(
     _scale.set(
       width,
       Math.max(dist - sourceExtent - targetExtent, MIN_LENGTH),
-      width
+      width,
     );
     _mat.compose(_mid, _quat, _scale);
     shaft.setMatrixAt(i, _mat);
@@ -105,7 +105,7 @@ export function writeLinkInstances(
     _scale.set(
       Math.max(1, width / MEDIUM_RADIUS),
       Math.max(dist - sourceExtent - targetExtent, MIN_LENGTH),
-      Math.max(1, width / MEDIUM_RADIUS)
+      Math.max(1, width / MEDIUM_RADIUS),
     );
     _mat.compose(_mid, _quat, _scale);
     hit.setMatrixAt(i, _mat);
@@ -187,10 +187,10 @@ const LinksInstanced: React.FC = observer(() => {
   // One userData for N instances — hover resolves uid via instanceId (#908 T2)
   const linkUserData = useMemo(
     () => ({
-      type: 'link',
+      type: "link",
       resolveUid: (instanceId: number) => edgesRef.current[instanceId]?.id,
     }),
-    []
+    [],
   );
 
   useEffect(() => {
@@ -203,18 +203,18 @@ const LinksInstanced: React.FC = observer(() => {
 
   const materials = useMemo(
     () => [instanceOpacityMaterial(), instanceOpacityMaterial()],
-    []
+    [],
   );
   useEffect(
     () => () => materials.forEach((material) => material.dispose()),
-    [materials]
+    [materials],
   );
   const alpha = useMemo(
     () => [
       new THREE.InstancedBufferAttribute(new Float32Array(capacity).fill(1), 1),
       new THREE.InstancedBufferAttribute(new Float32Array(capacity).fill(1), 1),
     ],
-    [capacity]
+    [capacity],
   );
   const lastOutputRevision = useRef(-1);
   const lastVersion = useRef(-1);
@@ -260,7 +260,7 @@ const LinksInstanced: React.FC = observer(() => {
       shaft,
       hit,
       cone,
-      alpha
+      alpha,
     );
   });
 
@@ -329,13 +329,13 @@ export const LinkLabel: React.FC<{ uid: number | null }> = observer(
       groupRef.current.position.set(
         (P[s * 3] + P[t * 3]) * 0.5,
         (P[s * 3 + 1] + P[t * 3 + 1]) * 0.5,
-        (P[s * 3 + 2] + P[t * 3 + 2]) * 0.5
+        (P[s * 3 + 2] + P[t * 3 + 2]) * 0.5,
       );
     });
 
     if (!edge || edge.source === edge.target) return null;
 
-    const userData = { uid: edge.id, type: 'link' };
+    const userData = { uid: edge.id, type: "link" };
 
     return (
       <Billboard ref={groupRef} follow>
@@ -351,7 +351,7 @@ export const LinkLabel: React.FC<{ uid: number | null }> = observer(
         </Text>
       </Billboard>
     );
-  }
+  },
 );
 
 export default LinksInstanced;

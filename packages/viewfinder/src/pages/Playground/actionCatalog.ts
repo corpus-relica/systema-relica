@@ -39,7 +39,12 @@ const portalEnvironmentActions: ActionDef[] = [
     description: "Select an entity in the current environment",
     payloadExample: { uid: 730044 },
     payloadFields: [
-      { name: "uid", type: "number", required: true, description: "Entity UID to select" },
+      {
+        name: "uid",
+        type: "number",
+        required: true,
+        description: "Entity UID to select",
+      },
     ],
   },
   {
@@ -50,7 +55,12 @@ const portalEnvironmentActions: ActionDef[] = [
     description: "Select a fact in the current environment",
     payloadExample: { uid: 100001 },
     payloadFields: [
-      { name: "uid", type: "number", required: true, description: "Fact UID to select" },
+      {
+        name: "uid",
+        type: "number",
+        required: true,
+        description: "Fact UID to select",
+      },
     ],
   },
   {
@@ -70,7 +80,12 @@ const portalEnvironmentActions: ActionDef[] = [
     description: "Load an entity into the working environment",
     payloadExample: { uid: 730044 },
     payloadFields: [
-      { name: "uid", type: "number", required: true, description: "Entity UID to load" },
+      {
+        name: "uid",
+        type: "number",
+        required: true,
+        description: "Entity UID to load",
+      },
     ],
   },
   {
@@ -81,7 +96,12 @@ const portalEnvironmentActions: ActionDef[] = [
     description: "Load multiple entities into the working environment",
     payloadExample: { uids: [730044, 730000] },
     payloadFields: [
-      { name: "uids", type: "array", required: true, description: "Array of entity UIDs" },
+      {
+        name: "uids",
+        type: "array",
+        required: true,
+        description: "Array of entity UIDs",
+      },
     ],
   },
   {
@@ -92,7 +112,12 @@ const portalEnvironmentActions: ActionDef[] = [
     description: "Unload an entity from the working environment",
     payloadExample: { uid: 730044 },
     payloadFields: [
-      { name: "uid", type: "number", required: true, description: "Entity UID to unload" },
+      {
+        name: "uid",
+        type: "number",
+        required: true,
+        description: "Entity UID to unload",
+      },
     ],
   },
   {
@@ -103,7 +128,12 @@ const portalEnvironmentActions: ActionDef[] = [
     description: "Unload multiple entities from the working environment",
     payloadExample: { uids: [730044, 730000] },
     payloadFields: [
-      { name: "uids", type: "array", required: true, description: "Array of entity UIDs" },
+      {
+        name: "uids",
+        type: "array",
+        required: true,
+        description: "Array of entity UIDs",
+      },
     ],
   },
   {
@@ -114,7 +144,12 @@ const portalEnvironmentActions: ActionDef[] = [
     description: "Load specialization hierarchy for an entity",
     payloadExample: { uid: 730044 },
     payloadFields: [
-      { name: "uid", type: "number", required: true, description: "Root entity UID" },
+      {
+        name: "uid",
+        type: "number",
+        required: true,
+        description: "Root entity UID",
+      },
     ],
   },
   {
@@ -125,7 +160,12 @@ const portalEnvironmentActions: ActionDef[] = [
     description: "Load the full subtypes cone for an entity",
     payloadExample: { uid: 730044 },
     payloadFields: [
-      { name: "uid", type: "number", required: true, description: "Root entity UID" },
+      {
+        name: "uid",
+        type: "number",
+        required: true,
+        description: "Root entity UID",
+      },
     ],
   },
   {
@@ -136,7 +176,12 @@ const portalEnvironmentActions: ActionDef[] = [
     description: "Unload the subtypes cone for an entity",
     payloadExample: { uid: 730044 },
     payloadFields: [
-      { name: "uid", type: "number", required: true, description: "Root entity UID" },
+      {
+        name: "uid",
+        type: "number",
+        required: true,
+        description: "Root entity UID",
+      },
     ],
   },
   {
@@ -147,7 +192,12 @@ const portalEnvironmentActions: ActionDef[] = [
     description: "Load all facts related to an entity",
     payloadExample: { uid: 730044 },
     payloadFields: [
-      { name: "uid", type: "number", required: true, description: "Entity UID" },
+      {
+        name: "uid",
+        type: "number",
+        required: true,
+        description: "Entity UID",
+      },
     ],
   },
   {
@@ -171,11 +221,32 @@ const portalQueryActions: ActionDef[] = [
     service: "Archivist",
     group: "Query",
     description: "Execute a GEL query against the knowledge graph",
-    payloadExample: { query: "< physical object > is a specialization of < ? >", page: 1, pageSize: 50 },
+    payloadExample: {
+      query: "< physical object > is a specialization of < ? >",
+      page: 1,
+      pageSize: 50,
+    },
     payloadFields: [
-      { name: "query", type: "string", required: true, description: "GEL query string" },
-      { name: "page", type: "number", required: false, description: "Page number", default: 1 },
-      { name: "pageSize", type: "number", required: false, description: "Results per page", default: 50 },
+      {
+        name: "query",
+        type: "string",
+        required: true,
+        description: "GEL query string",
+      },
+      {
+        name: "page",
+        type: "number",
+        required: false,
+        description: "Page number",
+        default: 1,
+      },
+      {
+        name: "pageSize",
+        type: "number",
+        required: false,
+        description: "Results per page",
+        default: 50,
+      },
     ],
   },
   {
@@ -184,9 +255,16 @@ const portalQueryActions: ActionDef[] = [
     service: "Archivist",
     group: "Query",
     description: "Validate a GEL query without executing it",
-    payloadExample: { query: "< physical object > is a specialization of < ? >" },
+    payloadExample: {
+      query: "< physical object > is a specialization of < ? >",
+    },
     payloadFields: [
-      { name: "query", type: "string", required: true, description: "GEL query string" },
+      {
+        name: "query",
+        type: "string",
+        required: true,
+        description: "GEL query string",
+      },
     ],
   },
   {
@@ -197,10 +275,20 @@ const portalQueryActions: ActionDef[] = [
     description: "Full-text search across the knowledge graph",
     payloadExample: { searchTerm: "physical object", page: 1, pageSize: 50 },
     payloadFields: [
-      { name: "searchTerm", type: "string", required: true, description: "Search term" },
+      {
+        name: "searchTerm",
+        type: "string",
+        required: true,
+        description: "Search term",
+      },
       { name: "page", type: "number", required: false, default: 1 },
       { name: "pageSize", type: "number", required: false, default: 50 },
-      { name: "filter", type: "object", required: false, description: "Optional filter criteria" },
+      {
+        name: "filter",
+        type: "object",
+        required: false,
+        description: "Optional filter criteria",
+      },
     ],
   },
   {
@@ -211,7 +299,12 @@ const portalQueryActions: ActionDef[] = [
     description: "Search by UID",
     payloadExample: { uid: 730044, page: 1, pageSize: 50 },
     payloadFields: [
-      { name: "uid", type: "number", required: true, description: "UID to search for" },
+      {
+        name: "uid",
+        type: "number",
+        required: true,
+        description: "UID to search for",
+      },
       { name: "page", type: "number", required: false, default: 1 },
       { name: "pageSize", type: "number", required: false, default: 50 },
     ],
@@ -224,7 +317,12 @@ const portalQueryActions: ActionDef[] = [
     description: "List all visible collections",
     payloadExample: { includeCounts: true },
     payloadFields: [
-      { name: "includeCounts", type: "boolean", required: false, default: true },
+      {
+        name: "includeCounts",
+        type: "boolean",
+        required: false,
+        default: true,
+      },
     ],
   },
   {
@@ -235,7 +333,12 @@ const portalQueryActions: ActionDef[] = [
     description: "Get full specialization hierarchy for an entity",
     payloadExample: { uid: 730044 },
     payloadFields: [
-      { name: "uid", type: "number", required: true, description: "Entity UID" },
+      {
+        name: "uid",
+        type: "number",
+        required: true,
+        description: "Entity UID",
+      },
     ],
   },
 ];
@@ -251,7 +354,12 @@ const portalDeleteActions: ActionDef[] = [
     description: "Permanently delete an entity and all its facts",
     payloadExample: { uid: 0 },
     payloadFields: [
-      { name: "uid", type: "number", required: true, description: "Entity UID to delete" },
+      {
+        name: "uid",
+        type: "number",
+        required: true,
+        description: "Entity UID to delete",
+      },
     ],
     dangerous: true,
   },
@@ -263,7 +371,12 @@ const portalDeleteActions: ActionDef[] = [
     description: "Permanently delete a fact",
     payloadExample: { uid: 0 },
     payloadFields: [
-      { name: "uid", type: "number", required: true, description: "Fact UID to delete" },
+      {
+        name: "uid",
+        type: "number",
+        required: true,
+        description: "Fact UID to delete",
+      },
     ],
     dangerous: true,
   },
@@ -283,8 +396,18 @@ const portalExportActions: ActionDef[] = [
       options: { format: "csv", includeMetadata: true, maxRecords: 10000 },
     },
     payloadFields: [
-      { name: "criteria", type: "object", required: true, description: "Export filter criteria" },
-      { name: "options", type: "object", required: true, description: "Export options (format, maxRecords, etc.)" },
+      {
+        name: "criteria",
+        type: "object",
+        required: true,
+        description: "Export filter criteria",
+      },
+      {
+        name: "options",
+        type: "object",
+        required: true,
+        description: "Export options (format, maxRecords, etc.)",
+      },
     ],
   },
   {
@@ -313,7 +436,12 @@ const portalExportActions: ActionDef[] = [
     description: "Preview export record count before executing",
     payloadExample: { criteria: { collections: [] } },
     payloadFields: [
-      { name: "criteria", type: "object", required: true, description: "Export filter criteria" },
+      {
+        name: "criteria",
+        type: "object",
+        required: true,
+        description: "Export filter criteria",
+      },
     ],
   },
   {
@@ -322,10 +450,23 @@ const portalExportActions: ActionDef[] = [
     service: "Prism",
     group: "Export",
     description: "Validate a GEL query for export with performance estimation",
-    payloadExample: { query: "< physical object > is a specialization of < ? >", estimatePerformance: true },
+    payloadExample: {
+      query: "< physical object > is a specialization of < ? >",
+      estimatePerformance: true,
+    },
     payloadFields: [
-      { name: "query", type: "string", required: true, description: "GEL query to validate" },
-      { name: "estimatePerformance", type: "boolean", required: false, default: true },
+      {
+        name: "query",
+        type: "string",
+        required: true,
+        description: "GEL query to validate",
+      },
+      {
+        name: "estimatePerformance",
+        type: "boolean",
+        required: false,
+        default: true,
+      },
     ],
   },
 ];
@@ -338,10 +479,16 @@ const portalChatActions: ActionDef[] = [
     topic: "user:chatUserInput",
     service: "NOUS",
     group: "Chat",
-    description: "Send a chat message to the AI agent (response comes via event)",
+    description:
+      "Send a chat message to the AI agent (response comes via event)",
     payloadExample: { message: "What is a physical object?" },
     payloadFields: [
-      { name: "message", type: "string", required: true, description: "Chat message text" },
+      {
+        name: "message",
+        type: "string",
+        required: true,
+        description: "Chat message text",
+      },
     ],
   },
 ];
@@ -366,7 +513,12 @@ const factActions: ActionDef[] = [
       },
     },
     payloadFields: [
-      { name: "fact", type: "object", required: true, description: "Fact object with lh/rel/rh UIDs and names" },
+      {
+        name: "fact",
+        type: "object",
+        required: true,
+        description: "Fact object with lh/rel/rh UIDs and names",
+      },
     ],
   },
   {
@@ -387,7 +539,12 @@ const factActions: ActionDef[] = [
       },
     },
     payloadFields: [
-      { name: "fact", type: "object", required: true, description: "Fact to submit" },
+      {
+        name: "fact",
+        type: "object",
+        required: true,
+        description: "Fact to submit",
+      },
     ],
   },
   {
@@ -398,7 +555,12 @@ const factActions: ActionDef[] = [
     description: "Submit multiple facts in batch (with validation)",
     payloadExample: { facts: [] },
     payloadFields: [
-      { name: "facts", type: "array", required: true, description: "Array of fact objects" },
+      {
+        name: "facts",
+        type: "array",
+        required: true,
+        description: "Array of fact objects",
+      },
     ],
   },
   {
@@ -418,7 +580,12 @@ const factActions: ActionDef[] = [
       },
     },
     payloadFields: [
-      { name: "fact", type: "object", required: true, description: "Fact to validate" },
+      {
+        name: "fact",
+        type: "object",
+        required: true,
+        description: "Fact to validate",
+      },
     ],
   },
   {
@@ -429,8 +596,18 @@ const factActions: ActionDef[] = [
     description: "Update an existing fact",
     payloadExample: { fact_uid: 0, updates: {} },
     payloadFields: [
-      { name: "fact_uid", type: "number", required: true, description: "Fact UID to update" },
-      { name: "updates", type: "object", required: true, description: "Fields to update" },
+      {
+        name: "fact_uid",
+        type: "number",
+        required: true,
+        description: "Fact UID to update",
+      },
+      {
+        name: "updates",
+        type: "object",
+        required: true,
+        description: "Fields to update",
+      },
     ],
   },
   {
@@ -452,7 +629,12 @@ const factActions: ActionDef[] = [
     description: "Delete a fact by UID",
     payloadExample: { uid: 0 },
     payloadFields: [
-      { name: "uid", type: "number", required: true, description: "Fact UID to delete" },
+      {
+        name: "uid",
+        type: "number",
+        required: true,
+        description: "Fact UID to delete",
+      },
     ],
     dangerous: true,
   },
@@ -464,7 +646,12 @@ const factActions: ActionDef[] = [
     description: "Get definitive facts for an entity",
     payloadExample: { uid: 730044 },
     payloadFields: [
-      { name: "uid", type: "number", required: true, description: "Entity UID" },
+      {
+        name: "uid",
+        type: "number",
+        required: true,
+        description: "Entity UID",
+      },
     ],
   },
   {
@@ -486,8 +673,18 @@ const factActions: ActionDef[] = [
     description: "Get related subtypes cone for entity + relation type",
     payloadExample: { uid: 730044, rel_type_uid: 1146 },
     payloadFields: [
-      { name: "uid", type: "number", required: true, description: "Entity UID" },
-      { name: "rel_type_uid", type: "number", required: true, description: "Relation type UID" },
+      {
+        name: "uid",
+        type: "number",
+        required: true,
+        description: "Entity UID",
+      },
+      {
+        name: "rel_type_uid",
+        type: "number",
+        required: true,
+        description: "Relation type UID",
+      },
     ],
   },
   {
@@ -498,10 +695,30 @@ const factActions: ActionDef[] = [
     description: "Create a relation between two entities by triple",
     payloadExample: { lh_uid: 730044, rel_type_uid: 1146, rh_uid: 730000 },
     payloadFields: [
-      { name: "lh_uid", type: "number", required: true, description: "Left-hand entity UID" },
-      { name: "rel_type_uid", type: "number", required: true, description: "Relation type UID" },
-      { name: "rh_uid", type: "number", required: true, description: "Right-hand entity UID" },
-      { name: "collection_uid", type: "number", required: false, description: "Collection UID" },
+      {
+        name: "lh_uid",
+        type: "number",
+        required: true,
+        description: "Left-hand entity UID",
+      },
+      {
+        name: "rel_type_uid",
+        type: "number",
+        required: true,
+        description: "Relation type UID",
+      },
+      {
+        name: "rh_uid",
+        type: "number",
+        required: true,
+        description: "Right-hand entity UID",
+      },
+      {
+        name: "collection_uid",
+        type: "number",
+        required: false,
+        description: "Collection UID",
+      },
     ],
   },
   {
@@ -512,9 +729,24 @@ const factActions: ActionDef[] = [
     description: "Remove a relation between two entities by triple",
     payloadExample: { lh_uid: 730044, rel_type_uid: 1146, rh_uid: 730000 },
     payloadFields: [
-      { name: "lh_uid", type: "number", required: true, description: "Left-hand entity UID" },
-      { name: "rel_type_uid", type: "number", required: true, description: "Relation type UID" },
-      { name: "rh_uid", type: "number", required: true, description: "Right-hand entity UID" },
+      {
+        name: "lh_uid",
+        type: "number",
+        required: true,
+        description: "Left-hand entity UID",
+      },
+      {
+        name: "rel_type_uid",
+        type: "number",
+        required: true,
+        description: "Relation type UID",
+      },
+      {
+        name: "rh_uid",
+        type: "number",
+        required: true,
+        description: "Right-hand entity UID",
+      },
     ],
     dangerous: true,
   },
@@ -531,7 +763,12 @@ const clarityActions: ActionDef[] = [
     description: "Get the name for a UID",
     payloadExample: { uid: 730044 },
     payloadFields: [
-      { name: "uid", type: "number", required: true, description: "Entity UID" },
+      {
+        name: "uid",
+        type: "number",
+        required: true,
+        description: "Entity UID",
+      },
     ],
   },
   {
@@ -542,7 +779,12 @@ const clarityActions: ActionDef[] = [
     description: "Get names for multiple UIDs",
     payloadExample: { uids: [730044, 730000, 160170] },
     payloadFields: [
-      { name: "uids", type: "array", required: true, description: "Array of UIDs" },
+      {
+        name: "uids",
+        type: "array",
+        required: true,
+        description: "Array of UIDs",
+      },
     ],
   },
   {
@@ -553,7 +795,12 @@ const clarityActions: ActionDef[] = [
     description: "Get the definition for a UID",
     payloadExample: { uid: 730044 },
     payloadFields: [
-      { name: "uid", type: "number", required: true, description: "Entity UID" },
+      {
+        name: "uid",
+        type: "number",
+        required: true,
+        description: "Entity UID",
+      },
     ],
   },
   {
@@ -564,7 +811,12 @@ const clarityActions: ActionDef[] = [
     description: "Get definitions for multiple UIDs",
     payloadExample: { uids: [730044, 730000] },
     payloadFields: [
-      { name: "uids", type: "array", required: true, description: "Array of UIDs" },
+      {
+        name: "uids",
+        type: "array",
+        required: true,
+        description: "Array of UIDs",
+      },
     ],
   },
   {
@@ -575,7 +827,12 @@ const clarityActions: ActionDef[] = [
     description: "Get full individual model for a UID",
     payloadExample: { uid: 730044 },
     payloadFields: [
-      { name: "uid", type: "number", required: true, description: "Individual UID" },
+      {
+        name: "uid",
+        type: "number",
+        required: true,
+        description: "Individual UID",
+      },
     ],
   },
   {
@@ -597,7 +854,12 @@ const clarityActions: ActionDef[] = [
     description: "Get model (auto-detects kind vs individual) for a UID",
     payloadExample: { uid: 730044 },
     payloadFields: [
-      { name: "uid", type: "number", required: true, description: "Entity UID" },
+      {
+        name: "uid",
+        type: "number",
+        required: true,
+        description: "Entity UID",
+      },
     ],
   },
   {
@@ -608,7 +870,12 @@ const clarityActions: ActionDef[] = [
     description: "Get models for multiple UIDs",
     payloadExample: { uids: [730044, 730000] },
     payloadFields: [
-      { name: "uids", type: "array", required: true, description: "Array of UIDs" },
+      {
+        name: "uids",
+        type: "array",
+        required: true,
+        description: "Array of UIDs",
+      },
     ],
   },
   {
@@ -619,7 +886,12 @@ const clarityActions: ActionDef[] = [
     description: "Get location-in-time model for a UID",
     payloadExample: { uid: 730044 },
     payloadFields: [
-      { name: "uid", type: "number", required: true, description: "Entity UID" },
+      {
+        name: "uid",
+        type: "number",
+        required: true,
+        description: "Entity UID",
+      },
     ],
   },
   {
@@ -630,8 +902,18 @@ const clarityActions: ActionDef[] = [
     description: "Pull/fetch entity data using a pull spec",
     payloadExample: { rootUid: 730044, spec: {} },
     payloadFields: [
-      { name: "rootUid", type: "number", required: true, description: "Root entity UID" },
-      { name: "spec", type: "object", required: true, description: "Pull specification" },
+      {
+        name: "rootUid",
+        type: "number",
+        required: true,
+        description: "Root entity UID",
+      },
+      {
+        name: "spec",
+        type: "object",
+        required: true,
+        description: "Pull specification",
+      },
     ],
   },
 ];
@@ -647,8 +929,18 @@ const clarityModellingActions: ActionDef[] = [
     description: "Preview facts that would be generated for a model",
     payloadExample: { modelType: "kind-of-physical-object", model: {} },
     payloadFields: [
-      { name: "modelType", type: "string", required: true, description: "Model type identifier" },
-      { name: "model", type: "object", required: true, description: "Model data" },
+      {
+        name: "modelType",
+        type: "string",
+        required: true,
+        description: "Model type identifier",
+      },
+      {
+        name: "model",
+        type: "object",
+        required: true,
+        description: "Model data",
+      },
     ],
   },
   {
@@ -659,9 +951,24 @@ const clarityModellingActions: ActionDef[] = [
     description: "Persist an array of facts to the knowledge graph",
     payloadExample: { facts: [], collectionUid: 0, collectionName: "" },
     payloadFields: [
-      { name: "facts", type: "array", required: true, description: "Array of fact objects" },
-      { name: "collectionUid", type: "number", required: true, description: "Target collection UID" },
-      { name: "collectionName", type: "string", required: true, description: "Target collection name" },
+      {
+        name: "facts",
+        type: "array",
+        required: true,
+        description: "Array of fact objects",
+      },
+      {
+        name: "collectionUid",
+        type: "number",
+        required: true,
+        description: "Target collection UID",
+      },
+      {
+        name: "collectionName",
+        type: "string",
+        required: true,
+        description: "Target collection name",
+      },
     ],
   },
   {
@@ -678,14 +985,25 @@ const clarityModellingActions: ActionDef[] = [
     topic: "modelling/session-init",
     service: "Clarity2",
     group: "Modelling",
-    description: "Start a modelling session; Portal adds who is asking and what they may read",
+    description:
+      "Start a modelling session; Portal adds who is asking and what they may read",
     payloadExample: {
       procedureId: "DNKPO",
       prefill: { "dnkpo-what": { name: "e-bike" } },
     },
     payloadFields: [
-      { name: "procedureId", type: "string", required: true, description: "Procedure id (DNKPO, DNKA, DNKR, DNKRel, DNKO)" },
-      { name: "prefill", type: "object", required: false, description: "Values to start from: { stepId: { fieldId: value } }" },
+      {
+        name: "procedureId",
+        type: "string",
+        required: true,
+        description: "Procedure id (DNKPO, DNKA, DNKR, DNKRel, DNKO)",
+      },
+      {
+        name: "prefill",
+        type: "object",
+        required: false,
+        description: "Values to start from: { stepId: { fieldId: value } }",
+      },
     ],
   },
   {
@@ -693,11 +1011,25 @@ const clarityModellingActions: ActionDef[] = [
     topic: "modelling/session-event",
     service: "Clarity2",
     group: "Modelling",
-    description: "Drive a modelling session: SET_FIELD, NEXT, SKIP, PUSH_CHILD, BACK",
-    payloadExample: { sessionId: "", event: { type: "SET_FIELD", fieldId: "name", value: "e-bike" } },
+    description:
+      "Drive a modelling session: SET_FIELD, NEXT, SKIP, PUSH_CHILD, BACK",
+    payloadExample: {
+      sessionId: "",
+      event: { type: "SET_FIELD", fieldId: "name", value: "e-bike" },
+    },
     payloadFields: [
-      { name: "sessionId", type: "string", required: true, description: "Session ID" },
-      { name: "event", type: "object", required: true, description: "Session event" },
+      {
+        name: "sessionId",
+        type: "string",
+        required: true,
+        description: "Session ID",
+      },
+      {
+        name: "event",
+        type: "object",
+        required: true,
+        description: "Session event",
+      },
     ],
   },
   {
@@ -708,7 +1040,12 @@ const clarityModellingActions: ActionDef[] = [
     description: "A session's current view model (yours only)",
     payloadExample: { sessionId: "" },
     payloadFields: [
-      { name: "sessionId", type: "string", required: true, description: "Session ID" },
+      {
+        name: "sessionId",
+        type: "string",
+        required: true,
+        description: "Session ID",
+      },
     ],
   },
   {
@@ -728,9 +1065,24 @@ const clarityModellingActions: ActionDef[] = [
     description: "Write the reviewed preview (its key) to a collection",
     payloadExample: { sessionId: "", previewKey: "", collectionUid: 0 },
     payloadFields: [
-      { name: "sessionId", type: "string", required: true, description: "Session ID" },
-      { name: "previewKey", type: "string", required: true, description: "The key of the preview you reviewed" },
-      { name: "collectionUid", type: "number", required: false, description: "Collection to write to (default: yours)" },
+      {
+        name: "sessionId",
+        type: "string",
+        required: true,
+        description: "Session ID",
+      },
+      {
+        name: "previewKey",
+        type: "string",
+        required: true,
+        description: "The key of the preview you reviewed",
+      },
+      {
+        name: "collectionUid",
+        type: "number",
+        required: false,
+        description: "Collection to write to (default: yours)",
+      },
     ],
   },
   {
@@ -741,7 +1093,12 @@ const clarityModellingActions: ActionDef[] = [
     description: "Discard a modelling session",
     payloadExample: { sessionId: "" },
     payloadFields: [
-      { name: "sessionId", type: "string", required: true, description: "Session ID" },
+      {
+        name: "sessionId",
+        type: "string",
+        required: true,
+        description: "Session ID",
+      },
     ],
   },
   {
@@ -749,10 +1106,16 @@ const clarityModellingActions: ActionDef[] = [
     topic: "modelling/session-suggest",
     service: "NOUS",
     group: "Modelling",
-    description: "Ask NOUS for proposals for the session's current step; they arrive as modelling/session-suggestions",
+    description:
+      "Ask NOUS for proposals for the session's current step; they arrive as modelling/session-suggestions",
     payloadExample: { sessionId: "" },
     payloadFields: [
-      { name: "sessionId", type: "string", required: true, description: "Session ID" },
+      {
+        name: "sessionId",
+        type: "string",
+        required: true,
+        description: "Session ID",
+      },
     ],
   },
 ];
@@ -775,11 +1138,25 @@ const entityCollectionActions: ActionDef[] = [
     service: "Archivist",
     group: "Collections",
     description: "Create a new collection",
-    payloadExample: { name: "Test Collection", description: "A test collection", visibility: "private" },
+    payloadExample: {
+      name: "Test Collection",
+      description: "A test collection",
+      visibility: "private",
+    },
     payloadFields: [
-      { name: "name", type: "string", required: true, description: "Collection name" },
+      {
+        name: "name",
+        type: "string",
+        required: true,
+        description: "Collection name",
+      },
       { name: "description", type: "string", required: false },
-      { name: "visibility", type: "string", required: false, description: "'public' or 'private'" },
+      {
+        name: "visibility",
+        type: "string",
+        required: false,
+        description: "'public' or 'private'",
+      },
     ],
   },
   {
@@ -787,10 +1164,16 @@ const entityCollectionActions: ActionDef[] = [
     topic: "entity:collection-update",
     service: "Archivist",
     group: "Collections",
-    description: "Rename / redescribe a collection (your own default, or any visible one if admin; never a system collection)",
+    description:
+      "Rename / redescribe a collection (your own default, or any visible one if admin; never a system collection)",
     payloadExample: { uid: 0, name: "Updated Name" },
     payloadFields: [
-      { name: "uid", type: "number", required: true, description: "Collection UID" },
+      {
+        name: "uid",
+        type: "number",
+        required: true,
+        description: "Collection UID",
+      },
       { name: "name", type: "string", required: true, description: "New name" },
       { name: "description", type: "string", required: false },
     ],
@@ -800,10 +1183,16 @@ const entityCollectionActions: ActionDef[] = [
     topic: "entity:collection-delete",
     service: "Archivist",
     group: "Collections",
-    description: "Delete a collection and all its facts (admins only, never your own default)",
+    description:
+      "Delete a collection and all its facts (admins only, never your own default)",
     payloadExample: { uid: 0 },
     payloadFields: [
-      { name: "uid", type: "number", required: true, description: "Collection UID" },
+      {
+        name: "uid",
+        type: "number",
+        required: true,
+        description: "Collection UID",
+      },
     ],
     dangerous: true,
   },
@@ -836,7 +1225,11 @@ const prismActions: ActionDef[] = [
     service: "Prism",
     group: "System",
     description: "Create a new user during setup",
-    payloadExample: { username: "testuser", email: "test@example.com", password: "password123" },
+    payloadExample: {
+      username: "testuser",
+      email: "test@example.com",
+      password: "password123",
+    },
     payloadFields: [
       { name: "username", type: "string", required: true },
       { name: "email", type: "string", required: true },
@@ -874,8 +1267,18 @@ const nousActions: ActionDef[] = [
     description: "Ask AI to generate a definition for a new kind",
     payloadExample: { supertypeUID: 730044, newKindName: "electric car" },
     payloadFields: [
-      { name: "supertypeUID", type: "number", required: true, description: "Supertype UID" },
-      { name: "newKindName", type: "string", required: true, description: "Name of the new kind" },
+      {
+        name: "supertypeUID",
+        type: "number",
+        required: true,
+        description: "Supertype UID",
+      },
+      {
+        name: "newKindName",
+        type: "string",
+        required: true,
+        description: "Name of the new kind",
+      },
     ],
   },
 ];
@@ -883,7 +1286,11 @@ const nousActions: ActionDef[] = [
 // ─── Grouped Export ──────────────────────────────────────────────────────────
 
 export const ACTION_GROUPS: ActionGroup[] = [
-  { name: "Environment", service: "Aperture", actions: portalEnvironmentActions },
+  {
+    name: "Environment",
+    service: "Aperture",
+    actions: portalEnvironmentActions,
+  },
   { name: "Query & Search", service: "Archivist", actions: portalQueryActions },
   { name: "Delete", service: "Archivist", actions: portalDeleteActions },
   { name: "Export", service: "Prism", actions: portalExportActions },
@@ -891,17 +1298,21 @@ export const ACTION_GROUPS: ActionGroup[] = [
   { name: "Facts", service: "Archivist", actions: factActions },
   { name: "Clarity", service: "Clarity2", actions: clarityActions },
   { name: "Modelling", service: "Clarity2", actions: clarityModellingActions },
-  { name: "Collections", service: "Archivist", actions: entityCollectionActions },
+  {
+    name: "Collections",
+    service: "Archivist",
+    actions: entityCollectionActions,
+  },
   { name: "System", service: "Prism", actions: prismActions },
   { name: "AI", service: "NOUS", actions: nousActions },
 ];
 
 // Flat list of all actions
-export const ALL_ACTIONS: ActionDef[] = ACTION_GROUPS.flatMap(g => g.actions);
+export const ALL_ACTIONS: ActionDef[] = ACTION_GROUPS.flatMap((g) => g.actions);
 
 // Lookup by topic string
 export const ACTION_BY_TOPIC = new Map<string, ActionDef>(
-  ALL_ACTIONS.map(a => [a.topic, a]),
+  ALL_ACTIONS.map((a) => [a.topic, a]),
 );
 
 // Infrastructure events to filter from event log

@@ -86,10 +86,7 @@ export class ApertureWebSocketClientService implements OnModuleInit {
   // }
 
   // Delegate all methods to the shared ApertureSocketClient
-  async getEnvironment(
-    userId: number,
-    environmentId?: string,
-  ): Promise<any> {
+  async getEnvironment(userId: number, environmentId?: string): Promise<any> {
     const result = await this.apertureClient.getEnvironment(
       userId.toString(),
       environmentId,

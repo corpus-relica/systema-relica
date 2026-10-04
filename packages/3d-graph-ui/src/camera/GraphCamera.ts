@@ -1,6 +1,6 @@
-import { PerspectiveCamera, Vector3 } from 'three';
-import type LayoutController from '../layouts/LayoutController';
-import type { LayoutBounds } from '../layouts/types';
+import { PerspectiveCamera, Vector3 } from "three";
+import type LayoutController from "../layouts/LayoutController";
+import type { LayoutBounds } from "../layouts/types";
 
 /** Fit a sphere against the narrower viewport angle, including portrait canvases. */
 export function fitDistance(bounds: LayoutBounds, fov: number, aspect: number) {
@@ -20,7 +20,7 @@ export interface CameraControls {
 
 /** Camera motion shares the controller clock but never starts/stops physics. */
 export default class GraphCamera {
-  private mode: 'fit' | 'focus' | null = null;
+  private mode: "fit" | "focus" | null = null;
   private selected: number | null = null;
   private destination = new Vector3();
   private target = new Vector3();
@@ -29,15 +29,15 @@ export default class GraphCamera {
     private controller: LayoutController,
     private camera: PerspectiveCamera,
     private controls: CameraControls,
-    private fog: { near: number; far: number }
+    private fog: { near: number; far: number },
   ) {}
   fit() {
-    this.mode = 'fit';
+    this.mode = "fit";
     this.controller.requestCamera();
   }
   focus(uid: number | null) {
     this.selected = uid;
-    this.mode = uid === null ? null : 'focus';
+    this.mode = uid === null ? null : "focus";
     this.direction.copy(this.camera.position).sub(this.controls.target);
     if (this.direction.lengthSq() < 1e-8) this.direction.set(1, 0.65, 1);
     this.direction.normalize();
@@ -55,14 +55,14 @@ export default class GraphCamera {
     this.camera.near = Math.max(0.01, radius / 10000);
     this.camera.far = this.controls.maxDistance + radius * 4;
     this.camera.updateProjectionMatrix();
-    if (this.mode === 'fit') {
+    if (this.mode === "fit") {
       this.target.set(bounds.center.x, bounds.center.y, bounds.center.z);
       this.destination
         .set(1, 0.65, 1)
         .normalize()
         .multiplyScalar(distance)
         .add(this.target);
-    } else if (this.mode === 'focus') {
+    } else if (this.mode === "focus") {
       const p =
         this.selected === null
           ? null
@@ -99,7 +99,7 @@ export default class GraphCamera {
     const viewDistance = Math.hypot(
       this.camera.position.x - center.x,
       this.camera.position.y - center.y,
-      this.camera.position.z - center.z
+      this.camera.position.z - center.z,
     );
     this.fog.near = Math.max(0, viewDistance + radius * 0.5);
     this.fog.far = viewDistance + radius * 3;

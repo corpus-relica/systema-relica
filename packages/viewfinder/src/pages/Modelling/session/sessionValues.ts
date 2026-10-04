@@ -25,7 +25,7 @@ export const isEntityRef = (value: unknown): value is EntityRef =>
   typeof (value as EntityRef).name === "string";
 
 export const isCardinality = (
-  value: unknown
+  value: unknown,
 ): value is { min: number; max: number | "n" } =>
   !!value &&
   typeof value === "object" &&
@@ -34,7 +34,7 @@ export const isCardinality = (
 
 /** text, entity or cardinality: the spec's, or what its sources imply. */
 export function valueTypeOf(
-  field: FieldSpec
+  field: FieldSpec,
 ): "text" | "entity" | "cardinality" {
   if (field.valueType) return field.valueType;
   return field.sources.some((s) => s.kind !== "context") ? "entity" : "text";
@@ -55,7 +55,7 @@ export function searchOf(field: FieldSpec): SearchSpec | undefined {
 
 /** The child procedure "Define new" pushes, if the field offers one. */
 export function childProcedureOf(
-  field: FieldSpec
+  field: FieldSpec,
 ): { procedureId: string; label?: string } | undefined {
   for (const source of field.sources) {
     if (source.kind === "child-procedure") {
@@ -72,7 +72,7 @@ export function childProcedureOf(
  */
 export function constraintOf(
   search: SearchSpec,
-  row?: RowValue
+  row?: RowValue,
 ): number | undefined {
   if (search.fromColumn) {
     const picked = row?.[search.fromColumn];
@@ -86,8 +86,8 @@ export const pickerOf = (search: SearchSpec): PickerKind =>
   search.type === "individuals-of"
     ? "individuals"
     : search.type === "values-of"
-    ? "values"
-    : "kinds";
+      ? "values"
+      : "kinds";
 
 /** The empty value of a field. */
 export const emptyValue = (field: FieldSpec): FieldValueData =>
@@ -105,7 +105,7 @@ export function withCell(
   rows: RowValue[],
   index: number,
   column: string,
-  cell: CellValue
+  cell: CellValue,
 ): RowValue[] {
   return rows.map((row, i) => (i === index ? { ...row, [column]: cell } : row));
 }
@@ -125,7 +125,7 @@ export function withItem<T>(items: T[], index: number, item: T | null): T[] {
 export function acceptProposal(
   field: FieldSpec,
   current: FieldValueData,
-  proposal: Pick<FieldProposal, "value" | "row" | "column">
+  proposal: Pick<FieldProposal, "value" | "row" | "column">,
 ): FieldValueData {
   if (field.columns && proposal.column) {
     const rows = rowsOf(current);
@@ -160,7 +160,7 @@ export function describeValue(value: unknown): string {
 
 /** "min,max" typed by a person, or null when it doesn't parse. */
 export function parseCardinality(
-  text: string
+  text: string,
 ): { min: number; max: number | "n" } | null {
   const match = text.trim().match(/^(\d+)\s*[,–-]\s*(\d+|n)$/i);
   if (!match) return null;
@@ -195,7 +195,7 @@ export const stampOf = (vm: {
  */
 export function sameStep(
   stamp: StepStamp | null,
-  vm: Parameters<typeof stampOf>[0] | null
+  vm: Parameters<typeof stampOf>[0] | null,
 ): boolean {
   if (!stamp || !vm) return false;
   const now = stampOf(vm);
@@ -246,7 +246,7 @@ export function previewCsv(preview: SessionPreview): string {
     [
       ...PREVIEW_CSV_COLUMNS.map((column) => csvCell(fact[column])),
       csvCell(rejected.get(index)),
-    ].join(",")
+    ].join(","),
   );
   return [header, ...lines].join("\n") + "\n";
 }

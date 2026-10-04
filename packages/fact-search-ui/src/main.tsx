@@ -18,5 +18,5 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
         mode="query"
       />
     </Box>
-  </React.StrictMode>
+  </React.StrictMode>,
 );

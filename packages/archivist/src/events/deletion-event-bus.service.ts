@@ -1,11 +1,11 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger } from "@nestjs/common";
 import type {
   DeletedFactRow,
   EntitiesDeletedEvent,
   FactsDeletedEvent,
-} from '@relica/websocket-contracts';
+} from "@relica/websocket-contracts";
 
-import { inRolledBackScope } from '../graph/transaction-scope';
+import { inRolledBackScope } from "../graph/transaction-scope";
 
 type Listener<T> = (event: T) => void;
 
@@ -62,7 +62,7 @@ export class DeletionEventBus {
       try {
         listener(event);
       } catch (error) {
-        this.logger.error('Deletion event listener failed', error);
+        this.logger.error("Deletion event listener failed", error);
       }
     }
   }

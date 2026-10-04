@@ -25,7 +25,7 @@ type HandleOpen = (
   setFieldValue: any,
   filter?: number,
   textFilter?: string,
-  options?: PickerOptions
+  options?: PickerOptions,
 ) => void;
 
 type ValueOption = { uid: number; name: string; isNew?: boolean };
@@ -89,7 +89,7 @@ export const ValuePicker = ({
         setOptions(
           Array.from(values)
             .map(([uid, name]) => ({ uid, name }))
-            .sort((a, b) => a.name.localeCompare(b.name))
+            .sort((a, b) => a.name.localeCompare(b.name)),
         );
       })
       .catch(() => current && setError("Couldn't load its values"))
@@ -102,8 +102,8 @@ export const ValuePicker = ({
   const selected: ValueOption | null = newValue
     ? { uid: 0, name: newValue.name, isNew: true }
     : value
-    ? { uid: value, name: valueName }
-    : null;
+      ? { uid: value, name: valueName }
+      : null;
 
   return (
     <Autocomplete
@@ -122,7 +122,7 @@ export const ValuePicker = ({
         const shown = filterValues(all, params);
         const typed = params.inputValue.trim();
         const known = all.some(
-          (option) => option.name.toLowerCase() === typed.toLowerCase()
+          (option) => option.name.toLowerCase() === typed.toLowerCase(),
         );
         if (typed && !known) shown.push({ uid: 0, name: typed, isNew: true });
         return shown;
@@ -310,7 +310,7 @@ export const AspectValueFields = ({
                   SCALE,
                   "",
                   // Units are values of scales (#1209).
-                  { picker: "values" }
+                  { picker: "values" },
                 )
               }
             />

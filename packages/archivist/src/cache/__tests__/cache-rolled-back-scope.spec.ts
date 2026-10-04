@@ -1,13 +1,13 @@
-import { CacheService } from '../cache.service';
-import { runInScope } from '../../graph/transaction-scope';
+import { CacheService } from "../cache.service";
+import { runInScope } from "../../graph/transaction-scope";
 
 /**
  * #1046: a method dry-run rolls back its Postgres writes, so it must not
  * write Redis either. Since #1047 reconcile is CacheService's only Redis
  * writer, and inside a rolled-back scope it writes to the scope's overlay.
  */
-describe('CacheService inside a rolled-back scope (#1046, #1047)', () => {
-  const WRITES = ['multi', 'sadd', 'srem', 'del', 'rpush', 'set', 'lpush'];
+describe("CacheService inside a rolled-back scope (#1046, #1047)", () => {
+  const WRITES = ["multi", "sadd", "srem", "del", "rpush", "set", "lpush"];
   let redis: Record<string, jest.Mock>;
   let cache: CacheService;
 
@@ -19,13 +19,13 @@ describe('CacheService inside a rolled-back scope (#1046, #1047)', () => {
 
   beforeEach(() => {
     redis = {
-      smembers: jest.fn().mockResolvedValue(['11']),
+      smembers: jest.fn().mockResolvedValue(["11"]),
       sismember: jest.fn().mockResolvedValue(0),
-      lrange: jest.fn().mockResolvedValue(['5', '4', '730000']),
+      lrange: jest.fn().mockResolvedValue(["5", "4", "730000"]),
     };
     for (const command of WRITES) redis[command] = jest.fn();
     const tx: any = {};
-    for (const command of ['del', 'rpush', 'sadd', 'srem']) {
+    for (const command of ["del", "rpush", "sadd", "srem"]) {
       tx[command] = jest.fn(() => tx);
     }
     tx.exec = jest.fn().mockResolvedValue([]);
@@ -37,13 +37,13 @@ describe('CacheService inside a rolled-back scope (#1046, #1047)', () => {
     cache = new CacheService(redis as any, linearization as any);
   });
 
-  it('writes nothing to Redis when reconciling inside a scope', async () => {
+  it("writes nothing to Redis when reconciling inside a scope", async () => {
     await inScope(() => cache.reconcile([5, 4]));
 
     expect(writesMade()).toEqual([]);
   });
 
-  it('still reads the real cache', async () => {
+  it("still reads the real cache", async () => {
     const [lineage, descendants] = await inScope(() =>
       Promise.all([cache.lineageOf(9), cache.allDescendantsOf(4)]),
     );
@@ -52,9 +52,9 @@ describe('CacheService inside a rolled-back scope (#1046, #1047)', () => {
     expect(descendants).toEqual([11]);
   });
 
-  it('writes normally outside a scope', async () => {
+  it("writes normally outside a scope", async () => {
     await cache.reconcile([5]);
 
-    expect(writesMade()).toEqual(['multi']);
+    expect(writesMade()).toEqual(["multi"]);
   });
 });

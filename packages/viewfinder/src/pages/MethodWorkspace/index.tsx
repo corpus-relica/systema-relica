@@ -1,34 +1,38 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { Title } from 'react-admin';
-import { Box, Typography, CircularProgress } from '@mui/material';
-import { useSearchParams } from 'react-router-dom';
-import type { MethodDefinitionRecord, ParamDef } from '@relica/websocket-contracts';
-import { BORDER_SUBTLE, TEXT_PLACEHOLDER } from '../../tokens';
-import { useAllMethods } from './hooks';
-import { MethodList } from './MethodList';
-import { MethodAuthorForm } from './MethodAuthorForm';
-import { DryRunPanel } from './DryRunPanel';
-import { DeleteMethodDialog } from './DeleteMethodDialog';
+import React, { useState, useEffect, useCallback } from "react";
+import { Title } from "react-admin";
+import { Box, Typography, CircularProgress } from "@mui/material";
+import { useSearchParams } from "react-router-dom";
+import type {
+  MethodDefinitionRecord,
+  ParamDef,
+} from "@relica/websocket-contracts";
+import { BORDER_SUBTLE, TEXT_PLACEHOLDER } from "../../tokens";
+import { useAllMethods } from "./hooks";
+import { MethodList } from "./MethodList";
+import { MethodAuthorForm } from "./MethodAuthorForm";
+import { DryRunPanel } from "./DryRunPanel";
+import { DeleteMethodDialog } from "./DeleteMethodDialog";
 
-type Mode = 'view' | 'create' | 'edit';
+type Mode = "view" | "create" | "edit";
 
 const MethodWorkspace: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const { data: methods = [], isLoading, refetch } = useAllMethods();
 
-  const [mode, setMode] = useState<Mode>('view');
+  const [mode, setMode] = useState<Mode>("view");
   const [selected, setSelected] = useState<MethodDefinitionRecord | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<MethodDefinitionRecord | null>(null);
-  const [liveDsl, setLiveDsl] = useState('');
+  const [deleteTarget, setDeleteTarget] =
+    useState<MethodDefinitionRecord | null>(null);
+  const [liveDsl, setLiveDsl] = useState("");
   const [liveParams, setLiveParams] = useState<ParamDef[]>([]);
 
   useEffect(() => {
-    const entityUid = searchParams.get('entityUid');
+    const entityUid = searchParams.get("entityUid");
     if (entityUid && methods.length > 0) {
       const match = methods.find((m) => m.entityUid === Number(entityUid));
       if (match) {
         setSelected(match);
-        setMode('edit');
+        setMode("edit");
         setSearchParams({}, { replace: true });
       }
     }
@@ -36,41 +40,51 @@ const MethodWorkspace: React.FC = () => {
 
   const handleSelect = useCallback((method: MethodDefinitionRecord) => {
     setSelected(method);
-    setMode('edit');
+    setMode("edit");
   }, []);
 
   const handleCreate = useCallback(() => {
     setSelected(null);
-    setMode('create');
+    setMode("create");
   }, []);
 
   const handleSuccess = useCallback(() => {
     refetch();
-    setMode('view');
+    setMode("view");
     setSelected(null);
   }, [refetch]);
 
   const handleCancel = useCallback(() => {
-    setMode('view');
+    setMode("view");
   }, []);
 
-  const handleFormChange = useCallback((state: { dsl: string; params: ParamDef[] }) => {
-    setLiveDsl(state.dsl);
-    setLiveParams(state.params);
-  }, []);
+  const handleFormChange = useCallback(
+    (state: { dsl: string; params: ParamDef[] }) => {
+      setLiveDsl(state.dsl);
+      setLiveParams(state.params);
+    },
+    [],
+  );
 
   const handleDeleted = useCallback(() => {
     setDeleteTarget(null);
     if (selected?.entityUid === deleteTarget?.entityUid) {
       setSelected(null);
-      setMode('view');
+      setMode("view");
     }
     refetch();
   }, [selected, deleteTarget, refetch]);
 
   if (isLoading) {
     return (
-      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: 'calc(100vh - 44px)' }}>
+      <Box
+        sx={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          height: "calc(100vh - 44px)",
+        }}
+      >
         <Title title="Methods" />
         <CircularProgress />
       </Box>
@@ -78,19 +92,26 @@ const MethodWorkspace: React.FC = () => {
   }
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', height: 'calc(100vh - 44px)', overflow: 'hidden' }}>
+    <Box
+      sx={{
+        display: "flex",
+        flexDirection: "column",
+        height: "calc(100vh - 44px)",
+        overflow: "hidden",
+      }}
+    >
       <Title title="Methods" />
 
-      <Box sx={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
+      <Box sx={{ display: "flex", flex: 1, overflow: "hidden" }}>
         {/* Left: Method List */}
         <Box
           sx={{
             width: 320,
             minWidth: 260,
             borderRight: `1px solid ${BORDER_SUBTLE}`,
-            display: 'flex',
-            flexDirection: 'column',
-            overflow: 'hidden',
+            display: "flex",
+            flexDirection: "column",
+            overflow: "hidden",
           }}
         >
           <MethodList
@@ -103,14 +124,20 @@ const MethodWorkspace: React.FC = () => {
         </Box>
 
         {/* Center: Form or empty state */}
-        <Box sx={{ flex: 1, overflow: 'hidden', borderRight: `1px solid ${BORDER_SUBTLE}` }}>
-          {mode === 'create' ? (
+        <Box
+          sx={{
+            flex: 1,
+            overflow: "hidden",
+            borderRight: `1px solid ${BORDER_SUBTLE}`,
+          }}
+        >
+          {mode === "create" ? (
             <MethodAuthorForm
               onSuccess={handleSuccess}
               onCancel={handleCancel}
               onFormChange={handleFormChange}
             />
-          ) : mode === 'edit' && selected ? (
+          ) : mode === "edit" && selected ? (
             <MethodAuthorForm
               key={selected.entityUid}
               initialValues={selected}
@@ -119,8 +146,15 @@ const MethodWorkspace: React.FC = () => {
               onFormChange={handleFormChange}
             />
           ) : (
-            <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%' }}>
-              <Typography sx={{ color: TEXT_PLACEHOLDER, fontSize: '0.9rem' }}>
+            <Box
+              sx={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                height: "100%",
+              }}
+            >
+              <Typography sx={{ color: TEXT_PLACEHOLDER, fontSize: "0.9rem" }}>
                 Select a method to edit, or create a new one
               </Typography>
             </Box>
@@ -128,8 +162,20 @@ const MethodWorkspace: React.FC = () => {
         </Box>
 
         {/* Right: Dry Run Panel */}
-        <Box sx={{ width: 360, minWidth: 300, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-          <DryRunPanel method={selected} liveDsl={liveDsl} liveParams={liveParams} />
+        <Box
+          sx={{
+            width: 360,
+            minWidth: 300,
+            display: "flex",
+            flexDirection: "column",
+            overflow: "hidden",
+          }}
+        >
+          <DryRunPanel
+            method={selected}
+            liveDsl={liveDsl}
+            liveParams={liveParams}
+          />
         </Box>
       </Box>
 

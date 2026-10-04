@@ -42,7 +42,7 @@ export const emptyAboutRow = (): AboutRowFormValues => ({
 });
 
 export const informationInitialValues = (
-  collection: CollectionRef
+  collection: CollectionRef,
 ): InformationFormValues => ({
   uid: 1,
   name: "",
@@ -56,7 +56,7 @@ export const informationInitialValues = (
 });
 
 export const informationPayload = (
-  values: InformationFormValues
+  values: InformationFormValues,
 ): PayloadOf<"piece-of-information"> => ({
   modelType: "piece-of-information",
   uid: values.uid,

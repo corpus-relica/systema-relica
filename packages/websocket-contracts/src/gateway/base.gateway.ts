@@ -121,7 +121,7 @@ export abstract class BaseGateway
   protected async handleMessage<T = any, R = any>(
     handler: (payload: T, client: Socket) => Promise<R> | R,
     message: BaseMessage & { payload?: T },
-    client: Socket
+    client: Socket,
   ) {
     const startTime = Date.now();
     const requestId = message.id;
@@ -142,12 +142,12 @@ export abstract class BaseGateway
       const duration = Date.now() - startTime;
       this.logger.error(
         `[${requestId}] Request failed after ${duration}ms`,
-        error instanceof Error ? error.stack : String(error)
+        error instanceof Error ? error.stack : String(error),
       );
 
       return toErrorResponse(
         error instanceof Error ? error : String(error),
-        requestId
+        requestId,
       );
     }
   }
@@ -247,7 +247,7 @@ export abstract class BaseGateway
    */
   protected async joinClientsToRoom(
     clientIds: string[],
-    room: string
+    room: string,
   ): Promise<void> {
     await this.server.in(clientIds).socketsJoin(room);
     this.logger.log(`Joined ${clientIds.length} clients to room: ${room}`);
@@ -258,7 +258,7 @@ export abstract class BaseGateway
    */
   protected async removeClientsFromRoom(
     clientIds: string[],
-    room: string
+    room: string,
   ): Promise<void> {
     await this.server.in(clientIds).socketsLeave(room);
     this.logger.log(`Removed ${clientIds.length} clients from room: ${room}`);

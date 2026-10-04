@@ -1,8 +1,8 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable } from "@nestjs/common";
 
-import { GraphServicePg } from '../graph/graph.service.pg';
-import { CacheService } from '../cache/cache.service';
-import { GellishBaseService } from '../gellish-base/gellish-base.service';
+import { GraphServicePg } from "../graph/graph.service.pg";
+import { CacheService } from "../cache/cache.service";
+import { GellishBaseService } from "../gellish-base/gellish-base.service";
 import {
   ANYTHING,
   ASPECT_UID,
@@ -12,9 +12,9 @@ import {
   RELATION_UID,
   ROLE_UID,
   STATE_UID,
-} from '../bootstrapping';
+} from "../bootstrapping";
 
-import { buildPullQuery, parsePullSpec } from './pull.parse';
+import { buildPullQuery, parsePullSpec } from "./pull.parse";
 
 import {
   AllowedEdge,
@@ -28,13 +28,13 @@ import {
   PullScalar,
   PullSpec,
   ScalarPrimitive,
-} from './pull.types';
+} from "./pull.types";
 
 // Maps the bare category string returned by GellishBaseService.getCategory to
 // its quintessential root UID, so `_category` can be emitted as { uid, name }.
 // 'anything' (the ontology root / default-deny fallback) maps to ANYTHING.
 const CATEGORY_NAME_TO_UID: Record<string, number> = {
-  'physical object': PHYSICAL_OBJECT_UID,
+  "physical object": PHYSICAL_OBJECT_UID,
   role: ROLE_UID,
   aspect: ASPECT_UID,
   information: INFORMATION_UID,
@@ -118,7 +118,7 @@ export class PullService {
     if (hasTraversals) {
       const query = buildPullQuery(parsed.allowedEdges, parsed.maxDepth);
       if (!query) {
-        throw new Error('Pull spec produced an empty query.');
+        throw new Error("Pull spec produced an empty query.");
       }
 
       const rows = await this.graphService.execQuery(query, [rootUid]);
@@ -177,7 +177,7 @@ export class PullService {
     }
 
     // Log if period is missing time data
-    if (rootResult.period && typeof rootResult.period === 'object') {
+    if (rootResult.period && typeof rootResult.period === "object") {
       const period = rootResult.period as any;
       if (!period.start_point || !period.end_point) {
         console.warn(`[PULL] Entity ${rootUid} period missing time points:`, {
@@ -248,7 +248,7 @@ export class PullService {
       ORDER BY CASE f.rel_type_uid
         ${ROOT_REL_TYPE_PRIORITIES.map(
           ({ relTypeUid, priority }) => `WHEN ${relTypeUid} THEN ${priority}`,
-        ).join('\n        ')}
+        ).join("\n        ")}
         ELSE 99
       END,
       f.created_at DESC
@@ -280,7 +280,7 @@ function indexFacts(rows: FactRow[]): IndexedFacts {
   rows.forEach((row) => {
     const direction = getDirectionFromPath(row.path ?? []);
     const parentUid =
-      direction === 'reverse' ? row.rh_object_uid : row.lh_object_uid;
+      direction === "reverse" ? row.rh_object_uid : row.lh_object_uid;
     // Key by the DECLARED via (the last path token), not the matched leaf
     // rel_type_uid. Under `_cone`, a fact typed at a subtype leaf (e.g. an
     // "involvement as cook") carries the parent token (e.g. F4767) in its path,
@@ -288,7 +288,7 @@ function indexFacts(rows: FactRow[]): IndexedFacts {
     // equals the leaf, so this is identical to the prior keying.
     const tokenUid = relTypeUidFromPathToken(row.path ?? []);
     const key = composeRelationKey(
-      direction === 'reverse',
+      direction === "reverse",
       parentUid,
       tokenUid ?? row.rel_type_uid,
     );
@@ -301,9 +301,9 @@ function indexFacts(rows: FactRow[]): IndexedFacts {
   return { byRelation };
 }
 
-function getDirectionFromPath(path: string[]): 'forward' | 'reverse' {
-  const last = path[path.length - 1] ?? '';
-  return last.startsWith('R') ? 'reverse' : 'forward';
+function getDirectionFromPath(path: string[]): "forward" | "reverse" {
+  const last = path[path.length - 1] ?? "";
+  return last.startsWith("R") ? "reverse" : "forward";
 }
 
 // Extract the relation UID from the last path token (e.g. 'F4767' -> 4767,
@@ -322,7 +322,7 @@ function composeRelationKey(
   parentUid: number,
   relTypeUid: number,
 ): string {
-  return `${reverse ? 'R' : 'F'}:${parentUid}:${relTypeUid}`;
+  return `${reverse ? "R" : "F"}:${parentUid}:${relTypeUid}`;
 }
 
 /**
@@ -397,7 +397,7 @@ interface ResolveNodeParams {
 async function resolveNode(params: ResolveNodeParams): Promise<PullNode> {
   const { node, parentUid, indexed, cacheService, resolveCategory } = params;
 
-  if (typeof node.via !== 'number') {
+  if (typeof node.via !== "number") {
     return null;
   }
 
@@ -452,7 +452,7 @@ async function resolveNode(params: ResolveNodeParams): Promise<PullNode> {
     if (node.scalar) {
       return createScalar(
         fact.fact_uid,
-        extractColumnValue(fact, node.fieldColumn ?? 'rh_object_name'),
+        extractColumnValue(fact, node.fieldColumn ?? "rh_object_name"),
       );
     }
 

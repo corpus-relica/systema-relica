@@ -49,7 +49,7 @@ const AffordanceStrip: React.FC<AffordanceStripProps> = observer(
         </RootStoreContext.Provider>
       </Html>
     );
-  }
+  },
 );
 
 // Rendered inside Html's portal root (React 18 createRoot, i.e. asynchronously

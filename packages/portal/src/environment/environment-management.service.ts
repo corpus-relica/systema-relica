@@ -50,9 +50,7 @@ export class EnvironmentManagementService {
     const id = env?.id;
 
     if (id === undefined || id === null) {
-      throw new NotFoundException(
-        `No environment found for user ${userId}`,
-      );
+      throw new NotFoundException(`No environment found for user ${userId}`);
     }
     return String(id);
   }
@@ -78,7 +76,9 @@ export class EnvironmentManagementService {
 
     // Presence is keyed on the rows, never on truthiness: the socket client
     // resolves `{success, data: null}` for a miss, which is itself truthy.
-    const facts = Array.isArray(result) ? result : (result?.facts ?? result?.data);
+    const facts = Array.isArray(result)
+      ? result
+      : result?.facts ?? result?.data;
 
     if (!Array.isArray(facts) || facts.length === 0) {
       throw new NotFoundException(

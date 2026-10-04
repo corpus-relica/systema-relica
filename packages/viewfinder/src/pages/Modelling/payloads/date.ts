@@ -11,7 +11,7 @@ export interface DateFormValues {
 }
 
 export const dateInitialValues = (
-  collection: CollectionRef
+  collection: CollectionRef,
 ): DateFormValues => ({
   date: "",
   collection,

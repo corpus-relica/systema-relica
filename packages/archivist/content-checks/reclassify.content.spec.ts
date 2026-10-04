@@ -1,30 +1,30 @@
-import { Pool } from 'pg';
-import Redis from 'ioredis';
-import { ConfigService } from '@nestjs/config';
-import { MethodRegistry } from '../src/method-runtime/method-registry';
-import { MethodRuntimeService } from '../src/method-runtime/method-runtime.service';
-import { MethodInterpreterService } from '../src/method-runtime/dsl/method-interpreter.service';
-import { QueryService } from '../src/query/query.service';
-import { GellishToSQLConverter } from '../src/query/GellishToSQLConverter';
-import { QueryResultProcessor } from '../src/query/query-result-processor.service';
-import { GraphServicePg } from '../src/graph/graph.service.pg';
-import { FactService } from '../src/fact/fact.service';
-import { CacheService } from '../src/cache/cache.service';
-import { GellishBaseService } from '../src/gellish-base/gellish-base.service';
-import { LinearizationService } from '../src/linearization/linearization.service';
-import { UIDService } from '../src/uid/uid.service';
-import { ConceptService } from '../src/concept/concept.service';
-import { EntityRetrievalService } from '../src/entity-retrieval/entity-retrieval.service';
-import { ValidationService } from '../src/validation/validation.service';
-import { TypeDetectorService } from '../src/method-runtime/resolution/type-detector';
-import { ResolvedResult } from '../src/method-runtime/resolution/resolution.types';
+import { Pool } from "pg";
+import Redis from "ioredis";
+import { ConfigService } from "@nestjs/config";
+import { MethodRegistry } from "../src/method-runtime/method-registry";
+import { MethodRuntimeService } from "../src/method-runtime/method-runtime.service";
+import { MethodInterpreterService } from "../src/method-runtime/dsl/method-interpreter.service";
+import { QueryService } from "../src/query/query.service";
+import { GellishToSQLConverter } from "../src/query/GellishToSQLConverter";
+import { QueryResultProcessor } from "../src/query/query-result-processor.service";
+import { GraphServicePg } from "../src/graph/graph.service.pg";
+import { FactService } from "../src/fact/fact.service";
+import { CacheService } from "../src/cache/cache.service";
+import { GellishBaseService } from "../src/gellish-base/gellish-base.service";
+import { LinearizationService } from "../src/linearization/linearization.service";
+import { UIDService } from "../src/uid/uid.service";
+import { ConceptService } from "../src/concept/concept.service";
+import { EntityRetrievalService } from "../src/entity-retrieval/entity-retrieval.service";
+import { ValidationService } from "../src/validation/validation.service";
+import { TypeDetectorService } from "../src/method-runtime/resolution/type-detector";
+import { ResolvedResult } from "../src/method-runtime/resolution/resolution.types";
 import {
   e2ePool,
   e2eRedis,
   insertFacts,
   mintIndividual,
   mintKind,
-} from '../test/e2e/harness';
+} from "../test/e2e/harness";
 
 /**
  * reclassify(newKindUid) — content check (#868)
@@ -51,7 +51,7 @@ import {
  * content:check`). It installs nothing, and fails if a method is missing. A
  * failure is a finding about dev content.
  */
-describe('reclassify(newKindUid) — content check (#868)', () => {
+describe("reclassify(newKindUid) — content check (#868)", () => {
   let pgPool: Pool;
   let redis: Redis;
   let graphService: GraphServicePg;
@@ -70,7 +70,7 @@ describe('reclassify(newKindUid) — content check (#868)', () => {
   const CAN_PLAY = 4714;
   const CLASSIFICATION = 1225;
 
-  const REQUIRED_METHODS = [{ kindUid: ANYTHING_UID, name: 'reclassify' }];
+  const REQUIRED_METHODS = [{ kindUid: ANYTHING_UID, name: "reclassify" }];
 
   let collectionUid: number;
 
@@ -142,7 +142,7 @@ describe('reclassify(newKindUid) — content check (#868)', () => {
     pgPool = e2ePool();
     redis = e2eRedis({ lazyConnect: true });
 
-    await pgPool.query('SELECT 1');
+    await pgPool.query("SELECT 1");
     await redis.connect();
     await redis.ping();
 
@@ -150,17 +150,23 @@ describe('reclassify(newKindUid) — content check (#868)', () => {
       `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid IS NOT NULL AND collection_uid > 0 LIMIT 1`,
     );
     if (collRows.rows.length === 0) {
-      throw new Error('Content check: no collection found in the dev snapshot');
+      throw new Error("Content check: no collection found in the dev snapshot");
     }
     collectionUid = Number(collRows.rows[0].collection_uid);
 
     const configService = new ConfigService();
     graphService = new GraphServicePg(configService);
-    await graphService.execQuery('SELECT 1');
+    await graphService.execQuery("SELECT 1");
 
-    const linearizationService = new LinearizationService(graphService, null as any);
+    const linearizationService = new LinearizationService(
+      graphService,
+      null as any,
+    );
     cacheService = new CacheService(redis, linearizationService);
-    const gellishBaseService = new GellishBaseService(graphService, cacheService);
+    const gellishBaseService = new GellishBaseService(
+      graphService,
+      cacheService,
+    );
     (linearizationService as any).gellishBaseService = gellishBaseService;
 
     uidService = new UIDService(graphService);
@@ -209,12 +215,14 @@ describe('reclassify(newKindUid) — content check (#868)', () => {
 
     const defKindUid = await registry.resolveMethodDefKindUid();
     if (!defKindUid) {
-      throw new Error('Content check: Relica method definition kind not found in the dev snapshot');
+      throw new Error(
+        "Content check: Relica method definition kind not found in the dev snapshot",
+      );
     }
 
     const passthroughResolution = {
       resolve: async (raw: any): Promise<ResolvedResult> => ({
-        type: 'passthrough',
+        type: "passthrough",
         raw,
       }),
     };
@@ -240,23 +248,63 @@ describe('reclassify(newKindUid) — content check (#868)', () => {
     }
 
     // ----- Fixture graph -----
-    kindA = await createKind(PHYSICAL_OBJECT_UID, 'physical object', uniqueName('KindA'));
-    kindA2 = await createKind(kindA, uniqueName('KindA'), uniqueName('KindA2'));
-    kindB = await createKind(PHYSICAL_OBJECT_UID, 'physical object', uniqueName('KindB'));
-    role1 = await createKind(ROLE_ROOT_UID, 'role', uniqueName('role1'));
-    role2 = await createKind(ROLE_ROOT_UID, 'role', uniqueName('role2'));
-    relR = await createKind(RELATION_ROOT_UID, 'relation', uniqueName('relR'));
-    relRName = uniqueName('relR');
+    kindA = await createKind(
+      PHYSICAL_OBJECT_UID,
+      "physical object",
+      uniqueName("KindA"),
+    );
+    kindA2 = await createKind(kindA, uniqueName("KindA"), uniqueName("KindA2"));
+    kindB = await createKind(
+      PHYSICAL_OBJECT_UID,
+      "physical object",
+      uniqueName("KindB"),
+    );
+    role1 = await createKind(ROLE_ROOT_UID, "role", uniqueName("role1"));
+    role2 = await createKind(ROLE_ROOT_UID, "role", uniqueName("role2"));
+    relR = await createKind(RELATION_ROOT_UID, "relation", uniqueName("relR"));
+    relRName = uniqueName("relR");
 
     // relR requires role1 (role-1) and role2 (role-2)
-    await insertFact(relR, relRName, REQ_ROLE1, 'requires role-1 as a', role1, uniqueName('role1'));
-    await insertFact(relR, relRName, REQ_ROLE2, 'requires role-2 as a', role2, uniqueName('role2'));
+    await insertFact(
+      relR,
+      relRName,
+      REQ_ROLE1,
+      "requires role-1 as a",
+      role1,
+      uniqueName("role1"),
+    );
+    await insertFact(
+      relR,
+      relRName,
+      REQ_ROLE2,
+      "requires role-2 as a",
+      role2,
+      uniqueName("role2"),
+    );
     // kindA can play BOTH roles; kindB can play neither
-    await insertFact(kindA, uniqueName('KindA'), CAN_PLAY, 'can play role', role1, uniqueName('role1'));
-    await insertFact(kindA, uniqueName('KindA'), CAN_PLAY, 'can play role', role2, uniqueName('role2'));
+    await insertFact(
+      kindA,
+      uniqueName("KindA"),
+      CAN_PLAY,
+      "can play role",
+      role1,
+      uniqueName("role1"),
+    );
+    await insertFact(
+      kindA,
+      uniqueName("KindA"),
+      CAN_PLAY,
+      "can play role",
+      role2,
+      uniqueName("role2"),
+    );
 
     // other individual (kindA) fills role-2 of the participation fact
-    otherUid = await createIndividual(kindA, uniqueName('KindA'), uniqueName('other'));
+    otherUid = await createIndividual(
+      kindA,
+      uniqueName("KindA"),
+      uniqueName("other"),
+    );
 
     // FactService maintained the fixture kinds' lineage caches and put relR
     // in the 2850 descendant cone (getAllRelatedFacts needs it there to see
@@ -306,15 +354,26 @@ describe('reclassify(newKindUid) — content check (#868)', () => {
 
   // Fresh individual (kindA) with a participation fact `ind > relR > other`.
   const freshParticipant = async (label: string): Promise<number> => {
-    const ind = await createIndividual(kindA, uniqueName('KindA'), uniqueName(label));
-    await insertFact(ind, uniqueName(label), relR, relRName, otherUid, uniqueName('other'));
+    const ind = await createIndividual(
+      kindA,
+      uniqueName("KindA"),
+      uniqueName(label),
+    );
+    await insertFact(
+      ind,
+      uniqueName(label),
+      relR,
+      relRName,
+      otherUid,
+      uniqueName("other"),
+    );
     return ind;
   };
 
-  it('reclassify to a compatible subtype (kindA2) succeeds — swaps 1225', async () => {
-    const ind = await freshParticipant('indOK');
+  it("reclassify to a compatible subtype (kindA2) succeeds — swaps 1225", async () => {
+    const ind = await freshParticipant("indOK");
 
-    const result = await invoke(ind, 'reclassify', { newKindUid: kindA2 });
+    const result = await invoke(ind, "reclassify", { newKindUid: kindA2 });
 
     expect(result.guardSkipped).not.toBe(true);
     expect(result.createdFacts).toHaveLength(1);
@@ -329,12 +388,12 @@ describe('reclassify(newKindUid) — content check (#868)', () => {
     expect(Number(classRows.rows[0].rh_object_uid)).toBe(kindA2);
   }, 20000);
 
-  it('reclassify to an incompatible kind (kindB) is rejected — no swap', async () => {
-    const ind = await freshParticipant('indBad');
+  it("reclassify to an incompatible kind (kindB) is rejected — no swap", async () => {
+    const ind = await freshParticipant("indBad");
 
-    await expect(invoke(ind, 'reclassify', { newKindUid: kindB })).rejects.toThrow(
-      /reclassify blocked|cannot become|can't play/i,
-    );
+    await expect(
+      invoke(ind, "reclassify", { newKindUid: kindB }),
+    ).rejects.toThrow(/reclassify blocked|cannot become|can't play/i);
 
     // classification unchanged — still kindA
     const classRows = await pgPool.query(

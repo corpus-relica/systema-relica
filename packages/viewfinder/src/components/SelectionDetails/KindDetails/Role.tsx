@@ -18,10 +18,14 @@ const RoleKindDetails: React.FC<RoleKindDetailsProps> = ({ uid, facts }) => {
     const userId = rootStore.authStore.userId;
     const environmentId = rootStore.environmentId;
     portalSocket.send(PortalUserActions.LOAD_SPECIALIZATION_HIERARCHY, {
-      uid: targetUid, userId, environmentId,
+      uid: targetUid,
+      userId,
+      environmentId,
     });
     portalSocket.send(PortalUserActions.SELECT_ENTITY, {
-      uid: targetUid, userId, environmentId,
+      uid: targetUid,
+      userId,
+      environmentId,
     });
   };
 
@@ -32,19 +36,30 @@ const RoleKindDetails: React.FC<RoleKindDetailsProps> = ({ uid, facts }) => {
   };
 
   const possibleRolePlayerFacts = facts
-    ? Array.from(new Map(
-        facts
-          .filter((f: any) => f.rel_type_uid === 4714 && Number(f.rh_object_uid) === uid)
-          .map((f: any) => [f.fact_uid, f])
-      ).values())
+    ? Array.from(
+        new Map(
+          facts
+            .filter(
+              (f: any) =>
+                f.rel_type_uid === 4714 && Number(f.rh_object_uid) === uid,
+            )
+            .map((f: any) => [f.fact_uid, f]),
+        ).values(),
+      )
     : [];
 
   const requiringRelationFacts = facts
-    ? Array.from(new Map(
-        facts
-          .filter((f: any) => (f.rel_type_uid === 4731 || f.rel_type_uid === 4733) && Number(f.rh_object_uid) === uid)
-          .map((f: any) => [f.fact_uid, f])
-      ).values())
+    ? Array.from(
+        new Map(
+          facts
+            .filter(
+              (f: any) =>
+                (f.rel_type_uid === 4731 || f.rel_type_uid === 4733) &&
+                Number(f.rh_object_uid) === uid,
+            )
+            .map((f: any) => [f.fact_uid, f]),
+        ).values(),
+      )
     : [];
 
   return (
@@ -68,7 +83,10 @@ const RoleKindDetails: React.FC<RoleKindDetailsProps> = ({ uid, facts }) => {
             </Typography>
           ))
         ) : (
-          <Typography variant="body2" sx={{ ml: 1, fontStyle: "italic", opacity: 0.5 }}>
+          <Typography
+            variant="body2"
+            sx={{ ml: 1, fontStyle: "italic", opacity: 0.5 }}
+          >
             None
           </Typography>
         )}
@@ -93,7 +111,10 @@ const RoleKindDetails: React.FC<RoleKindDetailsProps> = ({ uid, facts }) => {
             </Typography>
           ))
         ) : (
-          <Typography variant="body2" sx={{ ml: 1, fontStyle: "italic", opacity: 0.5 }}>
+          <Typography
+            variant="body2"
+            sx={{ ml: 1, fontStyle: "italic", opacity: 0.5 }}
+          >
             None
           </Typography>
         )}

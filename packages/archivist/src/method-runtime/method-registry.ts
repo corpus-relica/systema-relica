@@ -1,11 +1,11 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { GraphServicePg } from '../graph/graph.service.pg';
-import { MethodDefinition } from './method-runtime.types';
+import { Injectable, Logger } from "@nestjs/common";
+import { GraphServicePg } from "../graph/graph.service.pg";
+import { MethodDefinition } from "./method-runtime.types";
 import {
   METHOD_KIND_UID,
   INSTANCE_METHOD_WIRING_REL_UID,
   STATIC_METHOD_WIRING_REL_UID,
-} from './method-definition.constants';
+} from "./method-definition.constants";
 
 @Injectable()
 export class MethodRegistry {
@@ -30,7 +30,7 @@ export class MethodRegistry {
 
     if (rows.length === 0) {
       throw new Error(
-        'Relica method definition kind not found in graph — methods not seeded?',
+        "Relica method definition kind not found in graph — methods not seeded?",
       );
     }
 
@@ -94,12 +94,17 @@ export class MethodRegistry {
 
     return rows
       .map((row: any) => this.rowToDefinition(row, kindUid))
-      .filter((d: MethodDefinition | undefined): d is MethodDefinition => d !== undefined);
+      .filter(
+        (d: MethodDefinition | undefined): d is MethodDefinition =>
+          d !== undefined,
+      );
   }
 
   async lookupByEntityUid(
     methodEntityUid: number,
-  ): Promise<{ factUid: number; name: string; fullDefinition: string } | undefined> {
+  ): Promise<
+    { factUid: number; name: string; fullDefinition: string } | undefined
+  > {
     const defKindUid = await this.resolveMethodDefKindUid();
 
     const rows = await this.graphService.execQuery(
@@ -121,18 +126,20 @@ export class MethodRegistry {
     };
   }
 
-  async listAll(): Promise<Array<{
-    entityUid: number;
-    name: string;
-    kindUid: number;
-    kindName: string;
-    wiringType: 'instance' | 'static';
-    params: any[];
-    returns?: any[];
-    description?: string;
-    dsl: string;
-    isSystem: boolean;
-  }>> {
+  async listAll(): Promise<
+    Array<{
+      entityUid: number;
+      name: string;
+      kindUid: number;
+      kindName: string;
+      wiringType: "instance" | "static";
+      params: any[];
+      returns?: any[];
+      description?: string;
+      dsl: string;
+      isSystem: boolean;
+    }>
+  > {
     const defKindUid = await this.resolveMethodDefKindUid();
 
     const sql = `
@@ -161,7 +168,7 @@ export class MethodRegistry {
       name: string;
       kindUid: number;
       kindName: string;
-      wiringType: 'instance' | 'static';
+      wiringType: "instance" | "static";
       params: any[];
       returns?: any[];
       description?: string;
@@ -172,7 +179,7 @@ export class MethodRegistry {
     for (const row of rows) {
       try {
         const raw =
-          typeof row.full_definition === 'string'
+          typeof row.full_definition === "string"
             ? JSON.parse(row.full_definition)
             : row.full_definition;
 
@@ -183,12 +190,12 @@ export class MethodRegistry {
           kindName: row.kind_name,
           wiringType:
             Number(row.wiring_rel) === INSTANCE_METHOD_WIRING_REL_UID
-              ? 'instance'
-              : 'static',
+              ? "instance"
+              : "static",
           params: raw.params ?? [],
           returns: raw.returns,
           description: raw.description,
-          dsl: raw.dsl ?? '',
+          dsl: raw.dsl ?? "",
           isSystem: raw.system === true,
         });
       } catch (err) {
@@ -207,7 +214,7 @@ export class MethodRegistry {
 
     try {
       const fd =
-        typeof existing.fullDefinition === 'string'
+        typeof existing.fullDefinition === "string"
           ? JSON.parse(existing.fullDefinition)
           : existing.fullDefinition;
       return fd?.system === true;
@@ -222,7 +229,7 @@ export class MethodRegistry {
   ): MethodDefinition | undefined {
     try {
       const raw =
-        typeof row.full_definition === 'string'
+        typeof row.full_definition === "string"
           ? JSON.parse(row.full_definition)
           : row.full_definition;
 
@@ -231,7 +238,7 @@ export class MethodRegistry {
         kindUid,
         params: raw.params ?? [],
         description: raw.description,
-        definition: raw.dsl ?? '',
+        definition: raw.dsl ?? "",
         native: raw.native,
         returns: raw.returns,
         entityUid: Number(row.lh_object_uid),

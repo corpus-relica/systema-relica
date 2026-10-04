@@ -4,12 +4,12 @@
  * The hash is over canonical JSON (keys sorted), so reformatting a file
  * doesn't count as a change and editing a case does.
  */
-import { createHash } from 'crypto';
-import { readdirSync, readFileSync } from 'fs';
-import { join } from 'path';
-import { Bucket, EvalCase, caseErrors, holdoutIds } from './types';
+import { createHash } from "crypto";
+import { readdirSync, readFileSync } from "fs";
+import { join } from "path";
+import { Bucket, EvalCase, caseErrors, holdoutIds } from "./types";
 
-export const MANIFEST = 'MANIFEST.json';
+export const MANIFEST = "MANIFEST.json";
 
 export interface Manifest {
   set: number;
@@ -24,20 +24,20 @@ export interface Manifest {
 
 /** JSON with object keys sorted at every level. */
 export function canonicalJson(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
-  if (value && typeof value === 'object')
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
+  if (value && typeof value === "object")
     return `{${Object.keys(value)
       .sort()
       .map(
         (k) =>
           `${JSON.stringify(k)}:${canonicalJson((value as Record<string, unknown>)[k])}`,
       )
-      .join(',')}}`;
+      .join(",")}}`;
   return JSON.stringify(value);
 }
 
 const sha256 = (text: string) =>
-  createHash('sha256').update(text).digest('hex');
+  createHash("sha256").update(text).digest("hex");
 
 export const hashContent = (json: string) =>
   sha256(canonicalJson(JSON.parse(json)));
@@ -47,13 +47,13 @@ export function setHashOf(files: Record<string, string>): string {
     Object.keys(files)
       .sort()
       .map((f) => `${f}:${files[f]}`)
-      .join('\n'),
+      .join("\n"),
   );
 }
 
 export function bucketFiles(dir: string): string[] {
   return readdirSync(dir)
-    .filter((f) => f.endsWith('.json') && f !== MANIFEST)
+    .filter((f) => f.endsWith(".json") && f !== MANIFEST)
     .sort();
 }
 
@@ -61,7 +61,7 @@ export function hashSet(dir: string): Record<string, string> {
   return Object.fromEntries(
     bucketFiles(dir).map((f) => [
       f,
-      hashContent(readFileSync(join(dir, f), 'utf8')),
+      hashContent(readFileSync(join(dir, f), "utf8")),
     ]),
   );
 }
@@ -69,7 +69,7 @@ export function hashSet(dir: string): Record<string, string> {
 export function buildManifest(
   dir: string,
   set: number,
-  extra: Pick<Manifest, 'supersedes' | 'note'> = {},
+  extra: Pick<Manifest, "supersedes" | "note"> = {},
 ): Manifest {
   const files = hashSet(dir);
   return {
@@ -100,18 +100,18 @@ export function loadCases(dir: string): EvalCase[] {
   const cases: EvalCase[] = [];
   const errors: string[] = [];
   for (const f of bucketFiles(dir)) {
-    const list = JSON.parse(readFileSync(join(dir, f), 'utf8'));
+    const list = JSON.parse(readFileSync(join(dir, f), "utf8"));
     if (!Array.isArray(list)) {
       errors.push(`${f}: not a list of cases`);
       continue;
     }
-    const bucket = f.replace(/\.json$/, '') as Bucket;
+    const bucket = f.replace(/\.json$/, "") as Bucket;
     for (const c of list) errors.push(...caseErrors(c, bucket));
     const held = holdoutIds(list.map((c: EvalCase) => c.id));
     for (const c of list as EvalCase[])
-      if ((c.split === 'holdout') !== held.has(c.id))
+      if ((c.split === "holdout") !== held.has(c.id))
         errors.push(
-          `${c.id}: split should be ${held.has(c.id) ? 'holdout' : 'tune'} (holdoutIds)`,
+          `${c.id}: split should be ${held.has(c.id) ? "holdout" : "tune"} (holdoutIds)`,
         );
     cases.push(...list);
   }
@@ -121,6 +121,6 @@ export function loadCases(dir: string): EvalCase[] {
     seen.add(c.id);
   }
   if (errors.length)
-    throw new Error(`invalid set ${dir}:\n${errors.join('\n')}`);
+    throw new Error(`invalid set ${dir}:\n${errors.join("\n")}`);
   return cases;
 }

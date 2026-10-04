@@ -1,28 +1,28 @@
-import { Pool } from 'pg';
-import Redis from 'ioredis';
-import { ConfigService } from '@nestjs/config';
-import { MethodRegistry } from '../../method-registry';
-import { MethodRuntimeService } from '../../method-runtime.service';
-import { MethodAuthorService } from '../../method-author.service';
-import { MethodInterpreterService } from '../../dsl/method-interpreter.service';
-import { QueryService } from '../../../query/query.service';
-import { GellishToSQLConverter } from '../../../query/GellishToSQLConverter';
-import { QueryResultProcessor } from '../../../query/query-result-processor.service';
-import { GraphServicePg } from '../../../graph/graph.service.pg';
-import { FactService } from '../../../fact/fact.service';
-import { CacheService } from '../../../cache/cache.service';
-import { GellishBaseService } from '../../../gellish-base/gellish-base.service';
-import { LinearizationService } from '../../../linearization/linearization.service';
-import { UIDService } from '../../../uid/uid.service';
-import { ConceptService } from '../../../concept/concept.service';
-import { TypeDetectorService } from '../../resolution/type-detector';
-import { ResolvedResult } from '../../resolution/resolution.types';
+import { Pool } from "pg";
+import Redis from "ioredis";
+import { ConfigService } from "@nestjs/config";
+import { MethodRegistry } from "../../method-registry";
+import { MethodRuntimeService } from "../../method-runtime.service";
+import { MethodAuthorService } from "../../method-author.service";
+import { MethodInterpreterService } from "../../dsl/method-interpreter.service";
+import { QueryService } from "../../../query/query.service";
+import { GellishToSQLConverter } from "../../../query/GellishToSQLConverter";
+import { QueryResultProcessor } from "../../../query/query-result-processor.service";
+import { GraphServicePg } from "../../../graph/graph.service.pg";
+import { FactService } from "../../../fact/fact.service";
+import { CacheService } from "../../../cache/cache.service";
+import { GellishBaseService } from "../../../gellish-base/gellish-base.service";
+import { LinearizationService } from "../../../linearization/linearization.service";
+import { UIDService } from "../../../uid/uid.service";
+import { ConceptService } from "../../../concept/concept.service";
+import { TypeDetectorService } from "../../resolution/type-detector";
+import { ResolvedResult } from "../../resolution/resolution.types";
 import {
   e2ePool,
   e2eRedis,
   mintIndividual,
   mintKind,
-} from '../../../../test/e2e/harness';
+} from "../../../../test/e2e/harness";
 
 /**
  * Dual-branch same-varname composite write — #925 capability probe.
@@ -43,7 +43,7 @@ import {
  * The probe method is a THROWAWAY (#925 decision): defined on a test-created
  * PO kind (not 730044), on the spec's own clone (dropped after the file).
  */
-describe('dual-branch same-varname composite write — E2E probe (#925)', () => {
+describe("dual-branch same-varname composite write — E2E probe (#925)", () => {
   let pgPool: Pool;
   let redis: Redis;
   let graphService: GraphServicePg;
@@ -68,36 +68,39 @@ describe('dual-branch same-varname composite write — E2E probe (#925)', () => 
   const IS_CAUSE_OF_END_OF_REL = 4672;
   const HAS_ASPECT_REL = 1727;
 
-  const METHOD_NAME = 'probeMintOrTransition';
+  const METHOD_NAME = "probeMintOrTransition";
 
   // The shape under test: both `if:` branches bind $newState; the
   // addQualifiedAspect invoke and the return block consume it afterward.
   const PROBE_DSL = [
-    'let $selfRef = $entityUid.$entityName',
-    'let $currentStates = query:',
-    '  $selfRef > 5448 > ?1',
-    '  !? > 4672 > ?1',
-    'let $currentState = first($currentStates)',
-    'if: $currentState not_exists',
-    '  let $newState = invoke: enterState($selfRef, stateKindUid=$stateKindUid)',
-    'if: $currentState exists',
-    '  let { toState: $newState, viaOccurrence: $viaOcc } = invoke: transitionTo($selfRef, toStateKindUid=$stateKindUid, viaOccurrenceKindUid=$occurrenceKindUid)',
-    'let $aspect = invoke: addQualifiedAspect($newState, aspectKindUid=$aspectKindUid, qualificationUid=$qualificationUid)',
-    'return:',
-    '  newState: $newState',
-    '  aspect: $aspect',
-  ].join('\n');
+    "let $selfRef = $entityUid.$entityName",
+    "let $currentStates = query:",
+    "  $selfRef > 5448 > ?1",
+    "  !? > 4672 > ?1",
+    "let $currentState = first($currentStates)",
+    "if: $currentState not_exists",
+    "  let $newState = invoke: enterState($selfRef, stateKindUid=$stateKindUid)",
+    "if: $currentState exists",
+    "  let { toState: $newState, viaOccurrence: $viaOcc } = invoke: transitionTo($selfRef, toStateKindUid=$stateKindUid, viaOccurrenceKindUid=$occurrenceKindUid)",
+    "let $aspect = invoke: addQualifiedAspect($newState, aspectKindUid=$aspectKindUid, qualificationUid=$qualificationUid)",
+    "return:",
+    "  newState: $newState",
+    "  aspect: $aspect",
+  ].join("\n");
 
   const PROBE_PARAMS = [
-    { name: 'stateKindUid', type: 'uid', required: true },
-    { name: 'occurrenceKindUid', type: 'uid', required: true },
-    { name: 'aspectKindUid', type: 'uid', required: true },
-    { name: 'qualificationUid', type: 'uid', required: true },
+    { name: "stateKindUid", type: "uid", required: true },
+    { name: "occurrenceKindUid", type: "uid", required: true },
+    { name: "aspectKindUid", type: "uid", required: true },
+    { name: "qualificationUid", type: "uid", required: true },
   ];
 
   const PROBE_RETURNS = [
-    { key: 'newState', description: 'The minted or transitioned-to state.' },
-    { key: 'aspect', description: 'Qualified aspect created against the new state.' },
+    { key: "newState", description: "The minted or transitioned-to state." },
+    {
+      key: "aspect",
+      description: "Qualified aspect created against the new state.",
+    },
   ];
 
   let collectionUid: number;
@@ -107,7 +110,6 @@ describe('dual-branch same-varname composite write — E2E probe (#925)', () => 
   let aspectKindUid: number;
   let qualificationUid: number;
   let poUid: number;
-
 
   const uniqueName = (prefix: string) =>
     `${prefix}_dualBranch_e2e_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -159,7 +161,7 @@ describe('dual-branch same-varname composite write — E2E probe (#925)', () => 
   };
 
   const factRows = async (relUid: number, lhUid?: number, rhUid?: number) => {
-    const conditions = ['rel_type_uid = $1'];
+    const conditions = ["rel_type_uid = $1"];
     const params: number[] = [relUid];
     if (lhUid !== undefined) {
       params.push(lhUid);
@@ -170,7 +172,7 @@ describe('dual-branch same-varname composite write — E2E probe (#925)', () => 
       conditions.push(`rh_object_uid = $${params.length}`);
     }
     const res = await pgPool.query(
-      `SELECT * FROM facts WHERE ${conditions.join(' AND ')}`,
+      `SELECT * FROM facts WHERE ${conditions.join(" AND ")}`,
       params,
     );
     return res.rows;
@@ -182,9 +184,12 @@ describe('dual-branch same-varname composite write — E2E probe (#925)', () => 
     redis = e2eRedis({ lazyConnect: true });
 
     try {
-      await pgPool.query('SELECT 1');
+      await pgPool.query("SELECT 1");
     } catch (err) {
-      console.warn('Skipping E2E: PostgreSQL unavailable.', (err as Error).message);
+      console.warn(
+        "Skipping E2E: PostgreSQL unavailable.",
+        (err as Error).message,
+      );
       return;
     }
 
@@ -192,7 +197,7 @@ describe('dual-branch same-varname composite write — E2E probe (#925)', () => 
       await redis.connect();
       await redis.ping();
     } catch (err) {
-      console.warn('Skipping E2E: Redis unavailable.', (err as Error).message);
+      console.warn("Skipping E2E: Redis unavailable.", (err as Error).message);
       return;
     }
 
@@ -200,7 +205,7 @@ describe('dual-branch same-varname composite write — E2E probe (#925)', () => 
       `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid IS NOT NULL AND collection_uid > 0 LIMIT 1`,
     );
     if (collRows.rows.length === 0) {
-      console.warn('Skipping E2E: no collection found.');
+      console.warn("Skipping E2E: no collection found.");
       return;
     }
     collectionUid = Number(collRows.rows[0].collection_uid);
@@ -208,9 +213,12 @@ describe('dual-branch same-varname composite write — E2E probe (#925)', () => 
     try {
       const configService = new ConfigService();
       graphService = new GraphServicePg(configService);
-      await graphService.execQuery('SELECT 1');
+      await graphService.execQuery("SELECT 1");
 
-      const linearizationService = new LinearizationService(graphService, null as any);
+      const linearizationService = new LinearizationService(
+        graphService,
+        null as any,
+      );
       cacheService = new CacheService(redis, linearizationService);
       gellishBaseService = new GellishBaseService(graphService, cacheService);
       (linearizationService as any).gellishBaseService = gellishBaseService;
@@ -228,18 +236,32 @@ describe('dual-branch same-varname composite write — E2E probe (#925)', () => 
         { executeQuery: jest.fn() } as any,
       );
 
-      conceptService = new ConceptService(graphService, cacheService, gellishBaseService);
+      conceptService = new ConceptService(
+        graphService,
+        cacheService,
+        gellishBaseService,
+      );
       typeDetector = new TypeDetectorService(graphService, cacheService);
       const converter = new GellishToSQLConverter({} as any);
       const processor = new QueryResultProcessor();
-      const queryService = new QueryService(graphService, gellishBaseService, converter, processor);
+      const queryService = new QueryService(
+        graphService,
+        gellishBaseService,
+        converter,
+        processor,
+      );
       interpreter = new MethodInterpreterService(queryService);
       registry = new MethodRegistry(graphService);
-      authorService = new MethodAuthorService(registry, factService, uidService, graphService);
+      authorService = new MethodAuthorService(
+        registry,
+        factService,
+        uidService,
+        graphService,
+      );
 
       const passthroughResolution = {
         resolve: async (raw: any): Promise<ResolvedResult> => ({
-          type: 'passthrough',
+          type: "passthrough",
           raw,
         }),
       };
@@ -257,14 +279,30 @@ describe('dual-branch same-varname composite write — E2E probe (#925)', () => 
       );
 
       // Provision throwaway kinds (FactService maintains their lineage caches)
-      poKindUid = await createKind(uniqueName('TestPOKind'), PHYSICAL_OBJECT_UID, 'physical object');
-      stateKindUid = await createKind(uniqueName('TestStateKind'), STATE_UID, 'state');
-      occurrenceKindUid = await createKind(uniqueName('TestOccKind'), OCCURRENCE_UID, 'occurrence');
-      aspectKindUid = await createKind(uniqueName('TestAspectKind'), ASPECT_UID, 'aspect');
+      poKindUid = await createKind(
+        uniqueName("TestPOKind"),
+        PHYSICAL_OBJECT_UID,
+        "physical object",
+      );
+      stateKindUid = await createKind(
+        uniqueName("TestStateKind"),
+        STATE_UID,
+        "state",
+      );
+      occurrenceKindUid = await createKind(
+        uniqueName("TestOccKind"),
+        OCCURRENCE_UID,
+        "occurrence",
+      );
+      aspectKindUid = await createKind(
+        uniqueName("TestAspectKind"),
+        ASPECT_UID,
+        "aspect",
+      );
       qualificationUid = await createIndividual(
         aspectKindUid,
-        'test aspect kind',
-        uniqueName('TestQualification'),
+        "test aspect kind",
+        uniqueName("TestQualification"),
       );
 
       // Define the throwaway probe method on the TEST PO kind (not 730044)
@@ -274,33 +312,52 @@ describe('dual-branch same-varname composite write — E2E probe (#925)', () => 
         PROBE_PARAMS,
         PROBE_DSL,
         PROBE_RETURNS,
-        '#925 probe: mint-or-transition dual-branch same-varname composite write. THROWAWAY.',
+        "#925 probe: mint-or-transition dual-branch same-varname composite write. THROWAWAY.",
       );
       expect(defined.methodEntityUid).toBeGreaterThan(0);
 
       // One PO individual shared by the sequential first/second write tests
-      poUid = await createIndividual(poKindUid, 'physical object', uniqueName('ProbePO'));
+      poUid = await createIndividual(
+        poKindUid,
+        "physical object",
+        uniqueName("ProbePO"),
+      );
 
       servicesReady = true;
     } catch (err) {
-      console.warn('Skipping E2E: service construction failed.', (err as Error).message);
+      console.warn(
+        "Skipping E2E: service construction failed.",
+        (err as Error).message,
+      );
     }
   }, 20000);
 
   // No data cleanup: the spec runs on its own clone, dropped after the file.
   afterAll(async () => {
     if (graphService) {
-      try { await (graphService as any)?.pgPool?.end?.(); } catch { /* ignore */ }
+      try {
+        await (graphService as any)?.pgPool?.end?.();
+      } catch {
+        /* ignore */
+      }
     }
     if (redis) {
-      try { redis.disconnect(); } catch { /* ignore */ }
+      try {
+        redis.disconnect();
+      } catch {
+        /* ignore */
+      }
     }
     if (pgPool) {
-      try { await pgPool.end(); } catch { /* ignore */ }
+      try {
+        await pgPool.end();
+      } catch {
+        /* ignore */
+      }
     }
   }, 20000);
 
-  it('is defined on the test kind and resolvable via registry.lookup', async () => {
+  it("is defined on the test kind and resolvable via registry.lookup", async () => {
     if (!servicesReady) return;
 
     const def = await registry.lookup(poKindUid, METHOD_NAME);
@@ -310,7 +367,7 @@ describe('dual-branch same-varname composite write — E2E probe (#925)', () => 
 
   let firstStateUid: number;
 
-  it('first write takes the MINT branch — enterState binding is visible to the post-branch aspect invoke', async () => {
+  it("first write takes the MINT branch — enterState binding is visible to the post-branch aspect invoke", async () => {
     if (!servicesReady) return;
 
     const raw = await invokeRaw(poUid, METHOD_NAME, {
@@ -322,24 +379,28 @@ describe('dual-branch same-varname composite write — E2E probe (#925)', () => 
 
     const newState = raw.returnMap?.newState;
     const aspect = raw.returnMap?.aspect;
-    expect(typeof newState).toBe('number');
-    expect(typeof aspect).toBe('number');
+    expect(typeof newState).toBe("number");
+    expect(typeof aspect).toBe("number");
     firstStateUid = newState;
 
     // Mint branch ran: PO occupies the new state, and nothing has ended it
     expect(await factRows(HAS_STATE_REL, poUid, newState)).toHaveLength(1);
-    expect(await factRows(IS_CAUSE_OF_END_OF_REL, undefined, newState)).toHaveLength(0);
+    expect(
+      await factRows(IS_CAUSE_OF_END_OF_REL, undefined, newState),
+    ).toHaveLength(0);
     // No transition machinery on a first write
-    expect(await factRows(SUCCESSOR_STATE_REL, undefined, newState)).toHaveLength(0);
+    expect(
+      await factRows(SUCCESSOR_STATE_REL, undefined, newState),
+    ).toHaveLength(0);
 
     // THE probe assertion: $newState (bound inside the mint `if:` block) was
     // consumed by the top-level addQualifiedAspect invoke after the branch.
     expect(await factRows(HAS_ASPECT_REL, newState, aspect)).toHaveLength(1);
   }, 30000);
 
-  it('second write takes the TRANSITION branch — destructured binding is visible to the post-branch aspect invoke', async () => {
+  it("second write takes the TRANSITION branch — destructured binding is visible to the post-branch aspect invoke", async () => {
     if (!servicesReady) return;
-    expect(typeof firstStateUid).toBe('number');
+    expect(typeof firstStateUid).toBe("number");
 
     const raw = await invokeRaw(poUid, METHOD_NAME, {
       stateKindUid,
@@ -350,25 +411,33 @@ describe('dual-branch same-varname composite write — E2E probe (#925)', () => 
 
     const newState = raw.returnMap?.newState;
     const aspect = raw.returnMap?.aspect;
-    expect(typeof newState).toBe('number');
-    expect(typeof aspect).toBe('number');
+    expect(typeof newState).toBe("number");
+    expect(typeof aspect).toBe("number");
     expect(newState).not.toBe(firstStateUid);
 
     // Transition branch ran: 1199 succession + 4672 end-cause against state 1
-    expect(await factRows(SUCCESSOR_STATE_REL, firstStateUid, newState)).toHaveLength(1);
-    expect((await factRows(IS_CAUSE_OF_END_OF_REL, undefined, firstStateUid)).length).toBeGreaterThanOrEqual(1);
+    expect(
+      await factRows(SUCCESSOR_STATE_REL, firstStateUid, newState),
+    ).toHaveLength(1);
+    expect(
+      (await factRows(IS_CAUSE_OF_END_OF_REL, undefined, firstStateUid)).length,
+    ).toBeGreaterThanOrEqual(1);
     // New state is occupied and open
     expect(await factRows(HAS_STATE_REL, poUid, newState)).toHaveLength(1);
-    expect(await factRows(IS_CAUSE_OF_END_OF_REL, undefined, newState)).toHaveLength(0);
+    expect(
+      await factRows(IS_CAUSE_OF_END_OF_REL, undefined, newState),
+    ).toHaveLength(0);
 
     // THE probe assertion, transition side: $newState from the destructured
     // capture inside the second `if:` block reached the top-level invoke.
     expect(await factRows(HAS_ASPECT_REL, newState, aspect)).toHaveLength(1);
     // And the aspect went on the NEW state, not the ended one
-    expect(await factRows(HAS_ASPECT_REL, firstStateUid, aspect)).toHaveLength(0);
+    expect(await factRows(HAS_ASPECT_REL, firstStateUid, aspect)).toHaveLength(
+      0,
+    );
   }, 30000);
 
-  it('absence-of-fact query inside the method saw exactly one current state on the second write', async () => {
+  it("absence-of-fact query inside the method saw exactly one current state on the second write", async () => {
     if (!servicesReady) return;
 
     // Mirror the method's own negated query directly against the DB: after

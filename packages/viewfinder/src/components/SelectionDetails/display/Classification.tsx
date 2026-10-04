@@ -21,22 +21,28 @@ const Classification: React.FC<ClassificationProps> = ({
     portalSocket.send(PortalUserActions.LOAD_ENTITY, { uid: individualUID });
   };
 
-  const ui = uids? uids.map((uid, index) => {
-    const [model] = useStore("model:" + uid);
-    if (model) {
-      return <Typography size="xsmall">{model.name}</Typography>;
-    } else {
-      return (
-        <Typography
-          size="xsmall"
-          color="brand"
-          onClick={handleUIDClick.bind(this, uid)}
-        >
-          {uid}
-        </Typography>
-      );
-    }
-  }) : <Typography size="xsmall" color="textSecondary">No classifiers</Typography>;
+  const ui = uids ? (
+    uids.map((uid, index) => {
+      const [model] = useStore("model:" + uid);
+      if (model) {
+        return <Typography size="xsmall">{model.name}</Typography>;
+      } else {
+        return (
+          <Typography
+            size="xsmall"
+            color="brand"
+            onClick={handleUIDClick.bind(this, uid)}
+          >
+            {uid}
+          </Typography>
+        );
+      }
+    })
+  ) : (
+    <Typography size="xsmall" color="textSecondary">
+      No classifiers
+    </Typography>
+  );
 
   return (
     <Stack direction="column" align="start">

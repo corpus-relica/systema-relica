@@ -19,7 +19,7 @@ type HandleOpen = (
   setFieldValue: any,
   filter?: number,
   textFilter?: string,
-  options?: PickerOptions
+  options?: PickerOptions,
 ) => void;
 
 /** How a time is stored, for the line under its field. */
@@ -179,7 +179,7 @@ export const PeriodFields = ({
               },
               PERIOD_IN_TIME,
               "",
-              { picker: "individuals" }
+              { picker: "individuals" },
             )
           }
         />

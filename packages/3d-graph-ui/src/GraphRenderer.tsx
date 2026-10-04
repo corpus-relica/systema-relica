@@ -1,23 +1,23 @@
-import React, { useRef, useEffect } from 'react';
+import React, { useRef, useEffect } from "react";
 // @ts-ignore
-import * as THREE from 'three';
-import { observer } from 'mobx-react';
-import { useThree } from '@react-three/fiber';
-import CameraDriver from './camera/CameraDriver';
+import * as THREE from "three";
+import { observer } from "mobx-react";
+import { useThree } from "@react-three/fiber";
+import CameraDriver from "./camera/CameraDriver";
 
-import { useStores } from './context/RootStoreContext';
+import { useStores } from "./context/RootStoreContext";
 
-import { NodeData, EdgeData } from './types';
+import { NodeData, EdgeData } from "./types";
 
-import NodeLabel from './Node';
-import PositionsDriver from './PositionsDriver';
-import LinksInstanced, { LinkLabel } from './LinksInstanced';
-import UnaryLink, { UnaryCluster } from './UnaryLink';
+import NodeLabel from "./Node";
+import PositionsDriver from "./PositionsDriver";
+import LinksInstanced, { LinkLabel } from "./LinksInstanced";
+import UnaryLink, { UnaryCluster } from "./UnaryLink";
 
-import LayoutGuides from './LayoutGuides';
-import { edgeInteraction } from './interactionAppearance';
+import LayoutGuides from "./LayoutGuides";
+import { edgeInteraction } from "./interactionAppearance";
 
-import useMouseRaycast from './useMouseRaycast';
+import useMouseRaycast from "./useMouseRaycast";
 
 type GroupedEdges = {
   [key: string]: EdgeData[];
@@ -77,17 +77,17 @@ const GraphRenderer: React.FC = observer(() => {
         // userData.uid; per-object pieces (labels, unary links) keep .uid.
         const ud = intersected.object.userData;
         const uid: number | undefined =
-          typeof ud.resolveUid === 'function' && intersected.instanceId != null
+          typeof ud.resolveUid === "function" && intersected.instanceId != null
             ? ud.resolveUid(intersected.instanceId)
             : ud.uid;
         switch (ud.type) {
-          case 'node':
+          case "node":
             if (uid !== undefined && hoveredNode !== uid) {
               setHoveredNode(uid);
               unsetHoveredLink();
             }
             break;
-          case 'link':
+          case "link":
             if (uid !== undefined && hoveredLink !== uid) {
               setHoveredLink(uid);
               unsetHoveredNode();
@@ -95,8 +95,8 @@ const GraphRenderer: React.FC = observer(() => {
             break;
           default:
             console.warn(
-              '[3d-graph-ui] raycast hit object with unknown userData.type:',
-              ud.type
+              "[3d-graph-ui] raycast hit object with unknown userData.type:",
+              ud.type,
             );
         }
       } else {
@@ -109,7 +109,7 @@ const GraphRenderer: React.FC = observer(() => {
         }
       }
     },
-    { root: graphGroupRef }
+    { root: graphGroupRef },
   );
 
   // #908 Task 3: unary/binary split by uid identity, not position equality —
@@ -140,9 +140,9 @@ const GraphRenderer: React.FC = observer(() => {
           const appearance = edgeInteraction(
             base,
             hovered,
-            selectedEdge === id
+            selectedEdge === id,
           );
-          const offset = parseFloat('0.' + source);
+          const offset = parseFloat("0." + source);
           return (
             <UnaryLink
               hovered={hovered}

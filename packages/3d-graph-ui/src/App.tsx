@@ -1,16 +1,16 @@
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useState, useRef } from "react";
 
-import { Canvas, useThree } from '@react-three/fiber';
-import { Stats, Stars } from '@react-three/drei';
-import { Fact, NodeAffordance, ResolveEntities } from './types';
-import GraphRenderer from './GraphRenderer';
-import type { LayoutSelection } from './layouts/types';
-import type LayoutViewState from './layouts/LayoutViewState';
+import { Canvas, useThree } from "@react-three/fiber";
+import { Stats, Stars } from "@react-three/drei";
+import { Fact, NodeAffordance, ResolveEntities } from "./types";
+import GraphRenderer from "./GraphRenderer";
+import type { LayoutSelection } from "./layouts/types";
+import type LayoutViewState from "./layouts/LayoutViewState";
 
-import RootStoreContext from './context/RootStoreContext';
-import RootStore from './stores/RootStore';
-import { reaction } from 'mobx';
-import { observer } from 'mobx-react';
+import RootStoreContext from "./context/RootStoreContext";
+import RootStore from "./stores/RootStore";
+import { reaction } from "mobx";
+import { observer } from "mobx-react";
 
 export interface AppProps {
   /** Resolve semantic metadata independently of the displayed facts. */
@@ -41,7 +41,7 @@ export interface AppProps {
   onNodeAffordance?: (
     uid: number,
     affordanceId: string,
-    e: MouseEvent
+    e: MouseEvent,
   ) => void | null;
 }
 
@@ -72,10 +72,10 @@ const RenderInfoProbe: React.FC = () => {
   useEffect(() => {
     const timer = setInterval(() => {
       console.log(
-        '[3d-graph-ui] draw calls:',
+        "[3d-graph-ui] draw calls:",
         gl.info.render.calls,
-        'triangles:',
-        gl.info.render.triangles
+        "triangles:",
+        gl.info.render.triangles,
       );
     }, 5000);
     return () => clearInterval(timer);
@@ -125,15 +125,15 @@ const App: React.FC<AppProps> = observer(
 
     useEffect(() => {
       const preference = window.matchMedia?.(
-        '(prefers-reduced-motion: reduce)'
+        "(prefers-reduced-motion: reduce)",
       );
       const update = () =>
         rootStore.layoutController.setReducedMotion(
-          preference?.matches ?? false
+          preference?.matches ?? false,
         );
       update();
-      preference?.addEventListener('change', update);
-      return () => preference?.removeEventListener('change', update);
+      preference?.addEventListener("change", update);
+      return () => preference?.removeEventListener("change", update);
     }, [rootStore]);
 
     // Edge hover is resolved internally (raycast → store.hoveredLink); this
@@ -145,7 +145,7 @@ const App: React.FC<AppProps> = observer(
         (uid, prev) => {
           if (prev != null && onEdgeRollOut) onEdgeRollOut(prev);
           if (uid != null && onEdgeRollOver) onEdgeRollOver(uid);
-        }
+        },
       );
     }, [rootStore, onEdgeRollOver, onEdgeRollOut]);
 
@@ -167,9 +167,9 @@ const App: React.FC<AppProps> = observer(
         reaction(
           () => Array.from(paletteMap ?? []),
           (entries) => rootStore.setPaletteMap(new Map(entries)),
-          { fireImmediately: true }
+          { fireImmediately: true },
         ),
-      [rootStore, paletteMap]
+      [rootStore, paletteMap],
     );
 
     useEffect(() => {
@@ -234,7 +234,7 @@ const App: React.FC<AppProps> = observer(
           if (!lhExisted) {
             rootStore.addNode(
               { id: lh_object_uid, name: lh_object_name, val: 0.25 },
-              rhExisted ? rh_object_uid : undefined
+              rhExisted ? rh_object_uid : undefined,
             );
           } else {
             rootStore.updateNodeName(lh_object_uid, lh_object_name);
@@ -243,7 +243,7 @@ const App: React.FC<AppProps> = observer(
             // lh is guaranteed present by now — a both-new pair seeds together
             rootStore.addNode(
               { id: rh_object_uid, name: rh_object_name, val: 0.25 },
-              lh_object_uid
+              lh_object_uid,
             );
           } else if (rhExisted) {
             rootStore.updateNodeName(rh_object_uid, rh_object_name);
@@ -260,7 +260,7 @@ const App: React.FC<AppProps> = observer(
               rel_type_name,
               lh_object_uid,
               rh_object_uid,
-              rel_type_uid
+              rel_type_uid,
             );
           }
         });
@@ -270,8 +270,8 @@ const App: React.FC<AppProps> = observer(
 
     useEffect(() => {
       rootStore.layoutController.activate(
-        layout?.name ?? 'spherical',
-        layout?.options
+        layout?.name ?? "spherical",
+        layout?.options,
       );
     }, [rootStore, layout, viewState]);
 
@@ -286,15 +286,15 @@ const App: React.FC<AppProps> = observer(
       };
 
       handleResize(); // Call it initially
-      window.addEventListener('resize', handleResize);
+      window.addEventListener("resize", handleResize);
       const resize =
-        typeof ResizeObserver === 'undefined'
+        typeof ResizeObserver === "undefined"
           ? null
           : new ResizeObserver(handleResize);
       if (containerRef.current) resize?.observe(containerRef.current);
 
       return () => {
-        window.removeEventListener('resize', handleResize);
+        window.removeEventListener("resize", handleResize);
         resize?.disconnect();
       };
     }, []);
@@ -351,8 +351,8 @@ const App: React.FC<AppProps> = observer(
         <div
           ref={containerRef}
           style={{
-            width: '100%',
-            height: '100%',
+            width: "100%",
+            height: "100%",
           }}
         >
           <div style={{ width: dimensions.width, height: dimensions.height }}>
@@ -409,7 +409,7 @@ const App: React.FC<AppProps> = observer(
     );
 
     return AppContent;
-  }
+  },
 );
 
 export default App;

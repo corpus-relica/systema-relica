@@ -1,8 +1,8 @@
-import { ApertureGateway } from './aperture.gateway';
+import { ApertureGateway } from "./aperture.gateway";
 
-describe('ApertureGateway', () => {
-  describe('clearEnvironment', () => {
-    it('broadcasts facts unloaded with the UUID environment id', async () => {
+describe("ApertureGateway", () => {
+  describe("clearEnvironment", () => {
+    it("broadcasts facts unloaded with the UUID environment id", async () => {
       const environmentService = {
         findOne: jest.fn(),
         clearFacts: jest.fn(),
@@ -18,22 +18,19 @@ describe('ApertureGateway', () => {
       const serverEmit = jest.fn();
       (gateway as any).server = { emit: serverEmit };
 
-      const environmentId = '2f6fc924-6e6c-4b0c-bf83-c298b2e5cf41';
-      const userId = '42';
+      const environmentId = "2f6fc924-6e6c-4b0c-bf83-c298b2e5cf41";
+      const userId = "42";
       environmentService.findOne.mockResolvedValue({
         id: environmentId,
         facts: [{ fact_uid: 10 }, { fact_uid: 11 }],
       });
       environmentService.clearFacts.mockResolvedValue(undefined);
 
-      const response = await gateway.clearEnvironment(
-        {} as any,
-        {
-          id: 'req-1',
-          type: 'aperture.environment/clear',
-          payload: { userId, environmentId },
-        },
-      );
+      const response = await gateway.clearEnvironment({} as any, {
+        id: "req-1",
+        type: "aperture.environment/clear",
+        payload: { userId, environmentId },
+      });
 
       expect(environmentService.findOne).toHaveBeenCalledWith(
         environmentId,
@@ -44,7 +41,7 @@ describe('ApertureGateway', () => {
         userId,
       );
       expect(serverEmit).toHaveBeenCalledWith(
-        'aperture.facts/unloaded',
+        "aperture.facts/unloaded",
         expect.objectContaining({
           factUids: [10, 11],
           modelUids: [],
@@ -61,7 +58,7 @@ describe('ApertureGateway', () => {
     });
   });
 
-  describe('change origin (#995)', () => {
+  describe("change origin (#995)", () => {
     // Origin is pure pass-through: the payload declares it, the broadcast
     // repeats it, Aperture never decides it. That makes it exactly the kind of
     // wiring that regresses without a single error — a dropped argument leaves
@@ -83,9 +80,9 @@ describe('ApertureGateway', () => {
       return { gateway, environmentService, serverEmit };
     };
 
-    const environmentId = '2f6fc924-6e6c-4b0c-bf83-c298b2e5cf41';
+    const environmentId = "2f6fc924-6e6c-4b0c-bf83-c298b2e5cf41";
 
-    it('carries an agent origin through to the unloaded broadcast', async () => {
+    it("carries an agent origin through to the unloaded broadcast", async () => {
       const { gateway, environmentService, serverEmit } = makeGateway();
       environmentService.findOne.mockResolvedValue({
         id: environmentId,
@@ -93,19 +90,22 @@ describe('ApertureGateway', () => {
       });
       environmentService.clearFacts.mockResolvedValue(undefined);
 
-      await gateway.clearEnvironment({} as any, {
-        id: 'req-1',
-        type: 'aperture.environment/clear',
-        payload: { userId: '42', environmentId, origin: 'agent' },
-      } as any);
+      await gateway.clearEnvironment(
+        {} as any,
+        {
+          id: "req-1",
+          type: "aperture.environment/clear",
+          payload: { userId: "42", environmentId, origin: "agent" },
+        } as any,
+      );
 
       expect(serverEmit).toHaveBeenCalledWith(
-        'aperture.facts/unloaded',
-        expect.objectContaining({ origin: 'agent' }),
+        "aperture.facts/unloaded",
+        expect.objectContaining({ origin: "agent" }),
       );
     });
 
-    it('leaves origin undefined when the caller declares none', async () => {
+    it("leaves origin undefined when the caller declares none", async () => {
       const { gateway, environmentService, serverEmit } = makeGateway();
       environmentService.findOne.mockResolvedValue({
         id: environmentId,
@@ -113,57 +113,71 @@ describe('ApertureGateway', () => {
       });
       environmentService.clearFacts.mockResolvedValue(undefined);
 
-      await gateway.clearEnvironment({} as any, {
-        id: 'req-2',
-        type: 'aperture.environment/clear',
-        payload: { userId: '42', environmentId },
-      } as any);
+      await gateway.clearEnvironment(
+        {} as any,
+        {
+          id: "req-2",
+          type: "aperture.environment/clear",
+          payload: { userId: "42", environmentId },
+        } as any,
+      );
 
       // Absent, not 'user' — Aperture reports what it was told and nothing
       // more. Consumers must treat absence as unknown/legacy.
       expect(serverEmit).toHaveBeenCalledWith(
-        'aperture.facts/unloaded',
+        "aperture.facts/unloaded",
         expect.objectContaining({ origin: undefined }),
       );
     });
 
-    it('carries an agent origin through to the entity-selected broadcast', async () => {
+    it("carries an agent origin through to the entity-selected broadcast", async () => {
       const { gateway, environmentService, serverEmit } = makeGateway();
       environmentService.selectEntity.mockResolvedValue(undefined);
 
-      await gateway.selectEntity({} as any, {
-        id: 'req-3',
-        type: 'aperture.entity/select',
-        payload: { userId: 42, environmentId, uid: 1000000081, origin: 'agent' },
-      } as any);
+      await gateway.selectEntity(
+        {} as any,
+        {
+          id: "req-3",
+          type: "aperture.entity/select",
+          payload: {
+            userId: 42,
+            environmentId,
+            uid: 1000000081,
+            origin: "agent",
+          },
+        } as any,
+      );
 
       expect(serverEmit).toHaveBeenCalledWith(
-        'aperture.entity/selected',
-        expect.objectContaining({ uid: 1000000081, origin: 'agent' }),
+        "aperture.entity/selected",
+        expect.objectContaining({ uid: 1000000081, origin: "agent" }),
       );
     });
 
-    it('carries agent origin into every nested bulk-load request', async () => {
+    it("carries agent origin into every nested bulk-load request", async () => {
       const { gateway, environmentService } = makeGateway();
       environmentService.findOne.mockResolvedValue({
         id: environmentId,
         facts: [],
       });
       const entityLoad = jest
-        .spyOn(gateway, 'entityLoad')
+        .spyOn(gateway, "entityLoad")
         .mockResolvedValue({ success: true, data: { facts: [] } } as any);
 
-      await gateway.entityLoadMultiple({} as any, {
-        id: 'req-4',
-        type: 'aperture.entity/load-multiple',
-        payload: {
-          userId: 42,
-          environmentId,
-          entityUids: [1000000081, 1000000082],
-          visibleCollections: [500001],
-          origin: 'agent',
-        },
-      } as any);
+      await gateway.entityLoadMultiple(
+        {} as any,
+        {
+          id: "req-4",
+          type: "aperture.entity/load-multiple",
+          payload: {
+            userId: 42,
+            environmentId,
+            entityUids: [1000000081, 1000000082],
+            visibleCollections: [500001],
+            origin: "agent",
+          },
+        } as any,
+      );
 
       expect(entityLoad).toHaveBeenCalledTimes(2);
       expect(entityLoad).toHaveBeenNthCalledWith(
@@ -172,7 +186,7 @@ describe('ApertureGateway', () => {
         expect.objectContaining({
           payload: expect.objectContaining({
             entityUid: 1000000081,
-            origin: 'agent',
+            origin: "agent",
           }),
         }),
       );
@@ -182,14 +196,14 @@ describe('ApertureGateway', () => {
         expect.objectContaining({
           payload: expect.objectContaining({
             entityUid: 1000000082,
-            origin: 'agent',
+            origin: "agent",
           }),
         }),
       );
     });
   });
 
-  describe('relationInstanceLoad (#948)', () => {
+  describe("relationInstanceLoad (#948)", () => {
     const fact = {
       fact_uid: 2000000001,
       lh_object_uid: 100,
@@ -217,37 +231,40 @@ describe('ApertureGateway', () => {
       return { gateway, environmentService, archivistClient, serverEmit };
     };
 
-    it('re-fetches the fact scoped, adds it to the environment, and broadcasts', async () => {
+    it("re-fetches the fact scoped, adds it to the environment, and broadcasts", async () => {
       const { gateway, environmentService, archivistClient, serverEmit } =
         makeGateway();
-      const environmentId = '2f6fc924-6e6c-4b0c-bf83-c298b2e5cf41';
+      const environmentId = "2f6fc924-6e6c-4b0c-bf83-c298b2e5cf41";
       environmentService.findOne.mockResolvedValue({ id: environmentId });
       environmentService.addFacts.mockResolvedValue({
         id: environmentId,
         facts: [fact],
       });
 
-      const response = await gateway.relationInstanceLoad({} as any, {
-        id: 'req-1',
-        type: 'aperture.relation/instance-load',
-        payload: {
-          userId: 42,
-          environmentId,
-          factUid: fact.fact_uid,
-          visibleCollections: [500001],
-        },
-      } as any);
+      const response = await gateway.relationInstanceLoad(
+        {} as any,
+        {
+          id: "req-1",
+          type: "aperture.relation/instance-load",
+          payload: {
+            userId: 42,
+            environmentId,
+            factUid: fact.fact_uid,
+            visibleCollections: [500001],
+          },
+        } as any,
+      );
 
       expect(archivistClient.getFact).toHaveBeenCalledWith(fact.fact_uid, [
         500001,
       ]);
       expect(environmentService.addFacts).toHaveBeenCalledWith(
         environmentId,
-        '42',
+        "42",
         [fact],
       );
       expect(serverEmit).toHaveBeenCalledWith(
-        'aperture.facts/loaded',
+        "aperture.facts/loaded",
         expect.objectContaining({ facts: [fact], environmentId }),
       );
       expect(response).toEqual(
@@ -258,32 +275,42 @@ describe('ApertureGateway', () => {
       );
     });
 
-    it('falls back to the default environment when environmentId is absent', async () => {
+    it("falls back to the default environment when environmentId is absent", async () => {
       const { gateway, environmentService } = makeGateway();
-      environmentService.findDefaultForUser.mockResolvedValue({ id: 'env-1' });
-      environmentService.addFacts.mockResolvedValue({ id: 'env-1' });
+      environmentService.findDefaultForUser.mockResolvedValue({ id: "env-1" });
+      environmentService.addFacts.mockResolvedValue({ id: "env-1" });
 
-      await gateway.relationInstanceLoad({} as any, {
-        id: 'req-2',
-        type: 'aperture.relation/instance-load',
-        payload: { userId: 42, factUid: fact.fact_uid, visibleCollections: [] },
-      } as any);
+      await gateway.relationInstanceLoad(
+        {} as any,
+        {
+          id: "req-2",
+          type: "aperture.relation/instance-load",
+          payload: {
+            userId: 42,
+            factUid: fact.fact_uid,
+            visibleCollections: [],
+          },
+        } as any,
+      );
 
-      expect(environmentService.findDefaultForUser).toHaveBeenCalledWith('42');
+      expect(environmentService.findDefaultForUser).toHaveBeenCalledWith("42");
       expect(environmentService.findOne).not.toHaveBeenCalled();
     });
 
-    it('errors without touching the environment when the fact is not visible (truthy miss-envelope)', async () => {
+    it("errors without touching the environment when the fact is not visible (truthy miss-envelope)", async () => {
       const { gateway, environmentService, serverEmit } = makeGateway({
         // #937: socket client resolves {success, data: null} on misses
         getFact: jest.fn().mockResolvedValue({ success: true, data: null }),
       });
 
-      const response = await gateway.relationInstanceLoad({} as any, {
-        id: 'req-3',
-        type: 'aperture.relation/instance-load',
-        payload: { userId: 42, factUid: 999, visibleCollections: [500001] },
-      } as any);
+      const response = await gateway.relationInstanceLoad(
+        {} as any,
+        {
+          id: "req-3",
+          type: "aperture.relation/instance-load",
+          payload: { userId: 42, factUid: 999, visibleCollections: [500001] },
+        } as any,
+      );
 
       expect(response.success).toBe(false);
       expect(environmentService.addFacts).not.toHaveBeenCalled();

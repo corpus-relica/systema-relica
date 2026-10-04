@@ -12,29 +12,29 @@ import {
   KIND_ROLE_SPEC,
   KIND_RELATION_SPEC,
   KIND_STATE_SPEC,
-} from '../canonical-specs';
-import { QuintessentialType, EntityNature } from '../resolution.types';
+} from "../canonical-specs";
+import { QuintessentialType, EntityNature } from "../resolution.types";
 
-describe('canonical specs', () => {
-  describe('getCanonicalSpec lookup', () => {
+describe("canonical specs", () => {
+  describe("getCanonicalSpec lookup", () => {
     const allTypes = Object.values(QuintessentialType);
     const allNatures = Object.values(EntityNature);
 
-    it('should return a spec for every type × nature combination (12 total)', () => {
+    it("should return a spec for every type × nature combination (12 total)", () => {
       for (const nature of allNatures) {
         for (const quintType of allTypes) {
           const spec = getCanonicalSpec(quintType, nature);
           expect(spec).toBeDefined();
-          expect(typeof spec).toBe('object');
+          expect(typeof spec).toBe("object");
         }
       }
     });
   });
 
-  describe('individual specs', () => {
-    it('Physical Object: has connections, parts, whole, aspects, states', () => {
+  describe("individual specs", () => {
+    it("Physical Object: has connections, parts, whole, aspects, states", () => {
       const spec = INDIVIDUAL_PHYSICAL_OBJECT_SPEC;
-      expect(spec.name).toEqual({ _field: 'lh_object_name' });
+      expect(spec.name).toEqual({ _field: "lh_object_name" });
       expect(spec.connections).toBeDefined();
       expect((spec.connections as any)._via).toBe(1487);
       expect((spec.connections as any)._array).toBe(true);
@@ -46,18 +46,18 @@ describe('canonical specs', () => {
       expect(spec.states).toBeDefined();
     });
 
-    it('Aspect: has value (5025) and qualification (5020)', () => {
+    it("Aspect: has value (5025) and qualification (5020)", () => {
       const spec = INDIVIDUAL_ASPECT_SPEC;
-      expect(spec.name).toEqual({ _field: 'lh_object_name' });
+      expect(spec.name).toEqual({ _field: "lh_object_name" });
       expect(spec.value).toBeDefined();
       expect((spec.value as any)._via).toBe(5025);
       expect(spec.qualification).toBeDefined();
       expect((spec.qualification as any)._via).toBe(5020);
     });
 
-    it('Occurrence: has period (4872) with start/end points, participants (5644)', () => {
+    it("Occurrence: has period (4872) with start/end points, participants (5644)", () => {
       const spec = INDIVIDUAL_OCCURRENCE_SPEC;
-      expect(spec.name).toEqual({ _field: 'lh_object_name' });
+      expect(spec.name).toEqual({ _field: "lh_object_name" });
       expect(spec.period).toBeDefined();
       expect((spec.period as any)._via).toBe(4872);
       expect((spec.period as any).start_point).toBeDefined();
@@ -69,21 +69,21 @@ describe('canonical specs', () => {
       expect((spec.participants as any)._array).toBe(true);
     });
 
-    it('Role: has name and description', () => {
+    it("Role: has name and description", () => {
       const spec = INDIVIDUAL_ROLE_SPEC;
-      expect(spec.name).toEqual({ _field: 'lh_object_name' });
-      expect(spec.description).toEqual({ _field: 'full_definition' });
+      expect(spec.name).toEqual({ _field: "lh_object_name" });
+      expect(spec.description).toEqual({ _field: "full_definition" });
     });
 
-    it('Relation: has name and description', () => {
+    it("Relation: has name and description", () => {
       const spec = INDIVIDUAL_RELATION_SPEC;
-      expect(spec.name).toEqual({ _field: 'lh_object_name' });
-      expect(spec.description).toEqual({ _field: 'full_definition' });
+      expect(spec.name).toEqual({ _field: "lh_object_name" });
+      expect(spec.description).toEqual({ _field: "full_definition" });
     });
 
-    it('State: has aspects (1727) and succession (1199)', () => {
+    it("State: has aspects (1727) and succession (1199)", () => {
       const spec = INDIVIDUAL_STATE_SPEC;
-      expect(spec.name).toEqual({ _field: 'lh_object_name' });
+      expect(spec.name).toEqual({ _field: "lh_object_name" });
       expect(spec.aspects).toBeDefined();
       expect((spec.aspects as any)._via).toBe(1727);
       expect(spec.succession).toBeDefined();
@@ -91,19 +91,19 @@ describe('canonical specs', () => {
     });
   });
 
-  describe('kind specs', () => {
+  describe("kind specs", () => {
     const kindSpecs = [
-      { name: 'Physical Object', spec: KIND_PHYSICAL_OBJECT_SPEC },
-      { name: 'Aspect', spec: KIND_ASPECT_SPEC },
-      { name: 'Occurrence', spec: KIND_OCCURRENCE_SPEC },
-      { name: 'Role', spec: KIND_ROLE_SPEC },
-      { name: 'Relation', spec: KIND_RELATION_SPEC },
-      { name: 'State', spec: KIND_STATE_SPEC },
+      { name: "Physical Object", spec: KIND_PHYSICAL_OBJECT_SPEC },
+      { name: "Aspect", spec: KIND_ASPECT_SPEC },
+      { name: "Occurrence", spec: KIND_OCCURRENCE_SPEC },
+      { name: "Role", spec: KIND_ROLE_SPEC },
+      { name: "Relation", spec: KIND_RELATION_SPEC },
+      { name: "State", spec: KIND_STATE_SPEC },
     ];
 
-    it.each(kindSpecs)('$name: has name and description fields', ({ spec }) => {
-      expect(spec.name).toEqual({ _field: 'lh_object_name' });
-      expect(spec.description).toEqual({ _field: 'full_definition' });
+    it.each(kindSpecs)("$name: has name and description fields", ({ spec }) => {
+      expect(spec.name).toEqual({ _field: "lh_object_name" });
+      expect(spec.description).toEqual({ _field: "full_definition" });
     });
   });
 });

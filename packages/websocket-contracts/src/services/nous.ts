@@ -1,27 +1,27 @@
-import { z } from 'zod';
+import { z } from "zod";
 
 // NOUS WebSocket Actions - direct event names matching Python server
 export const NOUSActions = {
-  CHAT_PROCESS_INPUT: 'process-chat-input',
-  AI_GENERATE_RESPONSE: 'generate-response',
-  SYSTEM_PING: 'ping',
-  CHAT_CLEAR_HISTORY: 'nous.chat/clear-history',
-  CONJURE_DEFINITION: 'conjure-definition',
+  CHAT_PROCESS_INPUT: "process-chat-input",
+  AI_GENERATE_RESPONSE: "generate-response",
+  SYSTEM_PING: "ping",
+  CHAT_CLEAR_HISTORY: "nous.chat/clear-history",
+  CONJURE_DEFINITION: "conjure-definition",
   /** Proposals for a modelling session's current step (#1170). */
-  SESSION_SUGGEST: 'nous.session/suggest'
+  SESSION_SUGGEST: "nous.session/suggest",
 } as const;
 
 // NOUS WebSocket Events - server emission events
 export const NOUSEvents = {
-  CHAT_RESPONSE: 'nous.chat/response',
-  CHAT_ERROR: 'nous.chat/error',
+  CHAT_RESPONSE: "nous.chat/response",
+  CHAT_ERROR: "nous.chat/error",
   /** Declared by #987, emitted by #989. See ChatProgressEventSchema. */
-  CHAT_PROGRESS: 'nous.chat/progress',
-  AI_RESPONSE: 'nous.ai/response',
-  AI_ERROR: 'nous.ai/error',
-  CONNECTION_STATUS: 'connection',
+  CHAT_PROGRESS: "nous.chat/progress",
+  AI_RESPONSE: "nous.ai/response",
+  AI_ERROR: "nous.ai/error",
+  CONNECTION_STATUS: "connection",
   /** The answer to SESSION_SUGGEST, routed by requestId (#1170). */
-  SESSION_SUGGESTIONS: 'nous.session/suggestions'
+  SESSION_SUGGESTIONS: "nous.session/suggestions",
 } as const;
 
 /**
@@ -35,18 +35,20 @@ export const NOUSEvents = {
  * would make every downstream read silently return empty.
  */
 export const NOUSCallerAuthSchema = z.object({
-  jwt: z.string().min(1, 'JWT is required')
+  jwt: z.string().min(1, "JWT is required"),
 });
 
 // Request Schemas
 export const ProcessChatInputRequestSchema = z.object({
-  message: z.string().min(1, 'Message cannot be empty'),
-  userId: z.string().min(1, 'User ID is required'),
-  context: z.object({
-    environmentId: z.string().optional(),
-    timestamp: z.number().optional(),
-    metadata: z.record(z.unknown()).optional()
-  }).optional(),
+  message: z.string().min(1, "Message cannot be empty"),
+  userId: z.string().min(1, "User ID is required"),
+  context: z
+    .object({
+      environmentId: z.string().optional(),
+      timestamp: z.number().optional(),
+      metadata: z.record(z.unknown()).optional(),
+    })
+    .optional(),
   /**
    * Optional in the schema, mandatory in Portal's send path. Optional here so a
    * pre-#987 payload still parses — the existing round-trip must not break
@@ -61,25 +63,27 @@ export const ProcessChatInputRequestSchema = z.object({
    * is never populated by `BaseWebSocketClient.sendRequestMessage` and would not
    * reach the Python handler.
    */
-  requestId: z.string().min(1).optional()
+  requestId: z.string().min(1).optional(),
 });
 
 export const GenerateResponseRequestSchema = z.object({
-  prompt: z.string().min(1, 'Prompt cannot be empty'),
-  context: z.object({
-    environmentId: z.string().optional(),
-    userId: z.string().optional(),
-    metadata: z.record(z.unknown()).optional()
-  }).optional()
+  prompt: z.string().min(1, "Prompt cannot be empty"),
+  context: z
+    .object({
+      environmentId: z.string().optional(),
+      userId: z.string().optional(),
+      metadata: z.record(z.unknown()).optional(),
+    })
+    .optional(),
 });
 
 export const PingRequestSchema = z.object({
-  timestamp: z.number().optional()
+  timestamp: z.number().optional(),
 });
 
 export const ConjureDefinitionRequestSchema = z.object({
-  supertypeUID: z.number().min(1, 'Supertype UID must be a positive number'),
-  newKindName: z.string().min(1, 'New kind name is required'),
+  supertypeUID: z.number().min(1, "Supertype UID must be a positive number"),
+  newKindName: z.string().min(1, "New kind name is required"),
   /**
    * A supertype the caller is still defining, not in the DB yet (#1111): it
    * sits directly under `supertypeUID`, and the suggestion is for
@@ -97,7 +101,7 @@ export const ConjureDefinitionRequestSchema = z.object({
    * Optional in the schema, mandatory in Portal's send path — same shape as
    * the chat request, so a pre-#988 payload still parses.
    */
-  auth: NOUSCallerAuthSchema.optional()
+  auth: NOUSCallerAuthSchema.optional(),
 });
 
 /**
@@ -113,7 +117,7 @@ export const NOUSSessionSuggestRequestSchema = z.object({
   sessionId: z.string().min(1),
   /** The session's StepViewModel (@relica/types), as Clarity2 returned it. */
   viewModel: z.record(z.unknown()),
-  auth: NOUSCallerAuthSchema
+  auth: NOUSCallerAuthSchema,
 });
 
 // Response Schemas
@@ -125,8 +129,8 @@ export const ChatResponseSchema = z.object({
     user_id: z.string().optional(),
     processed_at: z.number(),
     status: z.string(),
-    context: z.record(z.unknown()).optional()
-  })
+    context: z.record(z.unknown()).optional(),
+  }),
 });
 
 /**
@@ -138,7 +142,7 @@ export const ChatErrorEventSchema = z.object({
   error: z.string(),
   requestId: z.string().optional(),
   timestamp: z.number().optional(),
-  details: z.record(z.unknown()).optional()
+  details: z.record(z.unknown()).optional(),
 });
 
 /**
@@ -164,7 +168,7 @@ export const ChatProgressEventSchema = z.object({
   requestId: z.string(),
   /** Monotonic per request, starting at 1 — lets a client detect gaps. */
   step: z.number().int().positive(),
-  kind: z.enum(['tool_call', 'tool_result', 'thought']),
+  kind: z.enum(["tool_call", "tool_result", "thought"]),
   /** Tool name; absent on `thought`. */
   tool: z.string().optional(),
   /** LangChain tool-call id, pairing a result to its call. */
@@ -173,7 +177,7 @@ export const ChatProgressEventSchema = z.object({
   args: z.record(z.unknown()).optional(),
   /** Human-readable rendering — summarized, never a raw result dump. */
   summary: z.string().optional(),
-  timestamp: z.number()
+  timestamp: z.number(),
 });
 
 /** NOUS's answer to SESSION_SUGGEST: `suggestions` (StepSuggestions) or `error`. */
@@ -181,20 +185,20 @@ export const NOUSSessionSuggestionsEventSchema = z.object({
   requestId: z.string(),
   sessionId: z.string(),
   suggestions: z.record(z.unknown()).optional(),
-  error: z.string().optional()
+  error: z.string().optional(),
 });
 
 export const AIResponseSchema = z.object({
   response: z.string(),
   metadata: z.object({
     generated_at: z.number(),
-    context: z.record(z.unknown()).optional()
-  })
+    context: z.record(z.unknown()).optional(),
+  }),
 });
 
 export const PongResponseSchema = z.object({
   pong: z.boolean(),
-  timestamp: z.number()
+  timestamp: z.number(),
 });
 
 export const ConjureDefinitionResponseSchema = z.object({
@@ -204,39 +208,63 @@ export const ConjureDefinitionResponseSchema = z.object({
     newKindName: z.string(),
     generated_at: z.number(),
     model_used: z.string().optional(),
-    hierarchy_context: z.array(z.string()).optional()
-  })
+    hierarchy_context: z.array(z.string()).optional(),
+  }),
 });
 
 export const ChatReceiptAcknowledgmentSchema = z.object({
   success: z.boolean(),
   message: z.string(),
-  timestamp: z.number()
+  timestamp: z.number(),
 });
 
 export const ErrorResponseSchema = z.object({
   error: z.string(),
   timestamp: z.number().optional(),
-  details: z.record(z.unknown()).optional()
+  details: z.record(z.unknown()).optional(),
 });
 
 // Type definitions
 export type NOUSCallerAuth = z.infer<typeof NOUSCallerAuthSchema>;
 export type ChatErrorEvent = z.infer<typeof ChatErrorEventSchema>;
 export type ChatProgressEvent = z.infer<typeof ChatProgressEventSchema>;
-export type NOUSSessionSuggestRequest = z.infer<typeof NOUSSessionSuggestRequestSchema>;
-export type NOUSSessionSuggestionsEvent = z.infer<typeof NOUSSessionSuggestionsEventSchema>;
-export type ProcessChatInputRequest = z.infer<typeof ProcessChatInputRequestSchema>;
-export type GenerateResponseRequest = z.infer<typeof GenerateResponseRequestSchema>;
+export type NOUSSessionSuggestRequest = z.infer<
+  typeof NOUSSessionSuggestRequestSchema
+>;
+export type NOUSSessionSuggestionsEvent = z.infer<
+  typeof NOUSSessionSuggestionsEventSchema
+>;
+export type ProcessChatInputRequest = z.infer<
+  typeof ProcessChatInputRequestSchema
+>;
+export type GenerateResponseRequest = z.infer<
+  typeof GenerateResponseRequestSchema
+>;
 export type PingRequest = z.infer<typeof PingRequestSchema>;
-export type ConjureDefinitionRequest = z.infer<typeof ConjureDefinitionRequestSchema>;
+export type ConjureDefinitionRequest = z.infer<
+  typeof ConjureDefinitionRequestSchema
+>;
 export type ChatResponse = z.infer<typeof ChatResponseSchema>;
 export type AIResponse = z.infer<typeof AIResponseSchema>;
 export type PongResponse = z.infer<typeof PongResponseSchema>;
-export type ConjureDefinitionResponse = z.infer<typeof ConjureDefinitionResponseSchema>;
-export type ChatReceiptAcknowledgment = z.infer<typeof ChatReceiptAcknowledgmentSchema>;
+export type ConjureDefinitionResponse = z.infer<
+  typeof ConjureDefinitionResponseSchema
+>;
+export type ChatReceiptAcknowledgment = z.infer<
+  typeof ChatReceiptAcknowledgmentSchema
+>;
 export type NOUSErrorResponse = z.infer<typeof ErrorResponseSchema>;
 
 // Union types for convenience
-export type NOUSRequest = ProcessChatInputRequest | GenerateResponseRequest | PingRequest | ConjureDefinitionRequest;
-export type NOUSResponse = ChatResponse | AIResponse | PongResponse | ConjureDefinitionResponse | ChatReceiptAcknowledgment | NOUSErrorResponse;
+export type NOUSRequest =
+  | ProcessChatInputRequest
+  | GenerateResponseRequest
+  | PingRequest
+  | ConjureDefinitionRequest;
+export type NOUSResponse =
+  | ChatResponse
+  | AIResponse
+  | PongResponse
+  | ConjureDefinitionResponse
+  | ChatReceiptAcknowledgment
+  | NOUSErrorResponse;

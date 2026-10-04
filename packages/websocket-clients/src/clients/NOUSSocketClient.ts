@@ -77,7 +77,7 @@ export class NOUSSocketClient extends BaseWebSocketClient {
    *                          reply can be routed to the client that asked
    */
   async processChatInput(
-    options: ProcessChatInputRequest
+    options: ProcessChatInputRequest,
   ): Promise<ChatReceiptAcknowledgment> {
     return this.sendRequestMessage(NOUSActions.CHAT_PROCESS_INPUT, options);
   }
@@ -88,7 +88,7 @@ export class NOUSSocketClient extends BaseWebSocketClient {
    * nous.session/suggestions with the same `requestId`.
    */
   async suggestForSession(
-    request: NOUSSessionSuggestRequest
+    request: NOUSSessionSuggestRequest,
   ): Promise<ChatReceiptAcknowledgment> {
     return this.sendRequestMessage(NOUSActions.SESSION_SUGGEST, request);
   }
@@ -105,7 +105,7 @@ export class NOUSSocketClient extends BaseWebSocketClient {
       environmentId?: string;
       userId?: string;
       metadata?: Record<string, unknown>;
-    }
+    },
   ): Promise<AIResponse> {
     const payload: GenerateResponseRequest = {
       prompt,

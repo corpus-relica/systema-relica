@@ -343,7 +343,7 @@ const PROBE = { __probe__: true };
 function reads(
   toPayload: (values: any) => unknown,
   values: Record<string, unknown>,
-  field: string
+  field: string,
 ): boolean {
   const before = modelKey(toPayload(values));
   try {
@@ -386,15 +386,15 @@ describe.each(Object.keys(FORM_PAYLOADS) as ModellingModelType[])(
         } else {
           expect(reads(toPayload, initial, field)).toBe(true);
         }
-      }
+      },
     );
 
     it("lists only fields the form has", () => {
       expect(
-        Object.keys(notSent).filter((field) => !(field in initial))
+        Object.keys(notSent).filter((field) => !(field in initial)),
       ).toEqual([]);
     });
-  }
+  },
 );
 
 describe("Kind of Aspect payload (#1111)", () => {
@@ -554,7 +554,7 @@ describe("Kind of Occurrence payload (#1114)", () => {
       active_forms: [],
     });
     expect(JSON.stringify(payload)).not.toMatch(
-      /supertypeNames|kindName|aspectName|valueName|inverses|possible/
+      /supertypeNames|kindName|aspectName|valueName|inverses|possible/,
     );
   });
 });
@@ -597,7 +597,7 @@ describe("Kind of State payload (#1115)", () => {
       codes: ["OH"],
     });
     expect(JSON.stringify(payload)).not.toMatch(
-      /supertypeNames|aspectName|valueName|inverses|"values"/
+      /supertypeNames|aspectName|valueName|inverses|"values"/,
     );
   });
 });
@@ -642,7 +642,7 @@ describe("Kind of Information payload (#1116)", () => {
       codes: ["IR-C"],
     });
     expect(JSON.stringify(payload)).not.toMatch(
-      /supertypeNames|aboutNames|aspectName|valueName|inverses|"values"/
+      /supertypeNames|aboutNames|aspectName|valueName|inverses|"values"/,
     );
   });
 });
@@ -718,7 +718,7 @@ describe("Kind of Physical Object payload (#1110)", () => {
         perWholeMax: "",
         perPartMin: "",
         perPartMax: "",
-      })
+      }),
     ).toMatchObject({ perWhole: { min: 2, max: "n" }, perPart: null });
     expect(() => counts({ perWholeMax: "many" })).toThrow('"n"');
   });
@@ -756,7 +756,7 @@ describe("Kind of Physical Object payload (#1110)", () => {
       codes: [],
     });
     expect(JSON.stringify(payload)).not.toMatch(
-      /supertypeNames|aspectName|valueName|inverses|functions_names|roles_names/
+      /supertypeNames|aspectName|valueName|inverses|functions_names|roles_names/,
     );
   });
 });
@@ -772,7 +772,7 @@ describe("Qualify Aspect payload (#1122)", () => {
 
   it("sends the picked kind as `aspect`", () => {
     expect(
-      toPayload({ ...initialValues(COLLECTION), kind: 550003 })
+      toPayload({ ...initialValues(COLLECTION), kind: 550003 }),
     ).not.toHaveProperty("information");
   });
 
@@ -822,7 +822,7 @@ describe("Qualify Information payload (#1123)", () => {
 
   it("shares Qualify Aspect's form values", () => {
     expect(initialValues(COLLECTION)).toEqual(
-      FORM_PAYLOADS["qualify-aspect"].initialValues(COLLECTION)
+      FORM_PAYLOADS["qualify-aspect"].initialValues(COLLECTION),
     );
   });
 });
@@ -835,8 +835,8 @@ describe("a value's definition in the Qualify value list (#1123)", () => {
           partial_definition: "for the testing of widget pumps",
           full_definition: "is an API standard for the testing of widget pumps",
         },
-        "API standard"
-      )
+        "API standard",
+      ),
     ).toBe("for the testing of widget pumps");
   });
 
@@ -847,8 +847,8 @@ describe("a value's definition in the Qualify value list (#1123)", () => {
           partial_definition: "",
           full_definition: "is a dimensional specification ",
         },
-        "dimensional specification"
-      )
+        "dimensional specification",
+      ),
     ).toBe("");
     expect(valueDefinition({}, "API standard")).toBe("");
   });
@@ -857,8 +857,8 @@ describe("a value's definition in the Qualify value list (#1123)", () => {
     expect(
       valueDefinition(
         { partial_definition: null, full_definition: "is a note on safety" },
-        "information"
-      )
+        "information",
+      ),
     ).toBe("is a note on safety");
   });
 });
@@ -921,7 +921,7 @@ describe("Individual Aspect payload (#1118)", () => {
         ...emptyAspectValue(),
         quality: 550004,
         newQuality: { name: "teal", definition: "between green and blue" },
-      })
+      }),
     ).toEqual({
       mode: "quality",
       quality: 0,
@@ -931,7 +931,7 @@ describe("Individual Aspect payload (#1118)", () => {
 
   it("suggests the methods' name, owner-kind, once both are picked", () => {
     expect(suggestedIndividualAspectName(" Marc's phone ", "mass")).toBe(
-      "Marc's phone-mass"
+      "Marc's phone-mass",
     );
     expect(suggestedIndividualAspectName("Marc's phone", "")).toBe("");
   });
@@ -940,8 +940,8 @@ describe("Individual Aspect payload (#1118)", () => {
     for (const mode of ["none", "quality", "number"] as const) {
       expect(
         checkModellingPayload(
-          toPayload({ ...filled, value: { ...filled.value, mode } })
-        )
+          toPayload({ ...filled, value: { ...filled.value, mode } }),
+        ),
       ).toEqual({ status: "valid" });
     }
   });
@@ -1015,7 +1015,7 @@ describe("Individual Physical Object payload (#1117)", () => {
     const renamed = renamedAspectRows(
       [row, { ...row, name: "the weight" }],
       "Zephyr's phone",
-      "Zed's phone"
+      "Zed's phone",
     );
     expect(renamed.map((r) => r.name)).toEqual([
       "Zed's phone-mass",
@@ -1038,7 +1038,7 @@ describe("Individual Physical Object payload (#1117)", () => {
       rekindedAspectRow(colour, "Zephyr's phone", {
         uid: 550003,
         name: "colour",
-      }).value
+      }).value,
     ).toBe(colour.value);
   });
 });
@@ -1162,7 +1162,7 @@ describe("Information payload (#1121)", () => {
 
   it("shows the text as it will be stored for the kind", () => {
     expect(fullDefinition("note", filled.text)).toBe(
-      "is a note Water comes through over the kitchen when it rains."
+      "is a note Water comes through over the kitchen when it rains.",
     );
   });
 });
@@ -1250,7 +1250,7 @@ describe("Individual State payload (#1120)", () => {
 
   it("suggests the methods' name, object - kind, once both are picked", () => {
     expect(suggestedIndividualStateName(" demoKettle ", "Hot State")).toBe(
-      "demoKettle - Hot State"
+      "demoKettle - Hot State",
     );
     expect(suggestedIndividualStateName("demoKettle", "")).toBe("");
     expect(suggestedIndividualStateName("", "Hot State")).toBe("");
@@ -1282,7 +1282,7 @@ describe("Create Binary Fact payload (#1124)", () => {
         expression: "has as part",
         right: 1000000110,
         rightName: "postal area 94610",
-      })
+      }),
     ).toEqual({
       modelType: "binary-fact",
       left: 2700848,
@@ -1317,7 +1317,7 @@ describe("Add Name payload (#1194)", () => {
         relation: 1981,
         name: "ÉGYPTE ",
         language: 910039,
-      })
+      }),
     ).toEqual({
       modelType: "name",
       thing: 2700848,
@@ -1342,7 +1342,7 @@ describe("Create Date payload (#1125)", () => {
 
   it("sends the date as the date field gives it", () => {
     expect(
-      toPayload({ ...initialValues(COLLECTION), date: " 2026-10-01 " }).date
+      toPayload({ ...initialValues(COLLECTION), date: " 2026-10-01 " }).date,
     ).toBe("2026-10-01");
   });
 

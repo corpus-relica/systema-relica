@@ -143,7 +143,7 @@ function defineNewFor(
   spec: FieldSpec,
   name: string | undefined,
   onDefineNew: (target: DefineNewTarget) => void,
-  target: Omit<DefineNewTarget, "procedureId">
+  target: Omit<DefineNewTarget, "procedureId">,
 ) {
   const child = childProcedureOf(spec);
   if (child) onDefineNew({ ...target, procedureId: child.procedureId, name });
@@ -176,7 +176,7 @@ function SingleValue({
     const index = spec.options.findIndex((o) =>
       isEntityRef(o.value) && isEntityRef(value)
         ? o.value.uid === value.uid
-        : o.value === value
+        : o.value === value,
     );
     return (
       <TextField
@@ -449,8 +449,8 @@ function Candidates({
                 candidate.inProgress
                   ? `${candidate.name} (being defined)`
                   : candidate.source === "draft"
-                  ? `${candidate.name} (new)`
-                  : candidate.name
+                    ? `${candidate.name} (new)`
+                    : candidate.name
               }
               variant="outlined"
               color={candidate.source === "draft" ? "secondary" : "default"}
@@ -562,7 +562,7 @@ function ListField({
         spec={{ ...spec, many: false }}
         value={adding}
         candidates={candidates.filter(
-          (c) => !items.some((item) => isEntityRef(item) && item.uid === c.uid)
+          (c) => !items.some((item) => isEntityRef(item) && item.uid === c.uid),
         )}
         disabled={disabled}
         onChange={(value) =>

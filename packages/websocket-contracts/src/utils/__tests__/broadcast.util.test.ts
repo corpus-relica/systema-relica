@@ -128,7 +128,7 @@ describe("Broadcast Utility", () => {
       // This should not throw
       expect(() => createBroadcast(null as any, "event", {})).not.toThrow();
       expect(() =>
-        createBroadcast(undefined as any, "event", {})
+        createBroadcast(undefined as any, "event", {}),
       ).not.toThrow();
     });
   });

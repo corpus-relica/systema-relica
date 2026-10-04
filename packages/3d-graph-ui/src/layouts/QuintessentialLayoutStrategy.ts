@@ -1,6 +1,6 @@
-import type { EdgeData, EntityMetadata, Position } from '../types';
-import { CATEGORY_COLORS, entityAppearance } from './entityAppearance';
-import PlaneSolver from './PlaneSolver';
+import type { EdgeData, EntityMetadata, Position } from "../types";
+import { CATEGORY_COLORS, entityAppearance } from "./entityAppearance";
+import PlaneSolver from "./PlaneSolver";
 import type {
   LayoutBounds,
   LayoutChange,
@@ -9,11 +9,11 @@ import type {
   LayoutGuide,
   LayoutOutputWriter,
   LayoutStrategy,
-} from './types';
+} from "./types";
 
-type Category = EntityMetadata['category'];
+type Category = EntityMetadata["category"];
 const ROOTS: Readonly<Record<Category, number>> = Object.freeze({
-  'physical-object': 730044,
+  "physical-object": 730044,
   aspect: 790229,
   information: 970002,
   role: 160170,
@@ -31,22 +31,22 @@ export interface QuintessentialOptions {
 }
 export const quintessentialDefinition: LayoutDefinition<QuintessentialOptions> =
   {
-    name: 'quintessential',
+    name: "quintessential",
     parseOptions(input) {
       const value = input ?? {};
       if (
-        typeof value !== 'object' ||
+        typeof value !== "object" ||
         Array.isArray(value) ||
         Object.getPrototypeOf(value) !== Object.prototype
       )
-        throw new TypeError('Expected quintessential options');
+        throw new TypeError("Expected quintessential options");
       const options = value as Record<string, unknown>;
       if (
         Object.keys(options).some(
-          (key) => !['radius', 'spacing', 'nodeScale', 'order'].includes(key)
+          (key) => !["radius", "spacing", "nodeScale", "order"].includes(key),
         )
       )
-        throw new TypeError('Unknown quintessential option');
+        throw new TypeError("Unknown quintessential option");
       const radius = options.radius ?? 42,
         spacing = options.spacing ?? 24,
         nodeScale = options.nodeScale ?? 1,
@@ -54,13 +54,13 @@ export const quintessentialDefinition: LayoutDefinition<QuintessentialOptions> =
       if (
         ![radius, spacing, nodeScale].every(
           (n) =>
-            typeof n === 'number' &&
+            typeof n === "number" &&
             Number.isFinite(n) &&
             Math.fround(n) > 0 &&
-            Number.isFinite(Math.fround(n))
+            Number.isFinite(Math.fround(n)),
         )
       )
-        throw new RangeError('Invalid quintessential size');
+        throw new RangeError("Invalid quintessential size");
       const r = radius as number,
         s = spacing as number,
         scale = nodeScale as number;
@@ -69,7 +69,7 @@ export const quintessentialDefinition: LayoutDefinition<QuintessentialOptions> =
         Math.fround(r) <= Math.fround(extent) ||
         !Number.isFinite(Math.fround(Math.hypot(r, 3.5 * s) + extent))
       )
-        throw new RangeError('Invalid quintessential bounds');
+        throw new RangeError("Invalid quintessential bounds");
       if (
         !Array.isArray(order) ||
         order.length !== 8 ||
@@ -77,7 +77,7 @@ export const quintessentialDefinition: LayoutDefinition<QuintessentialOptions> =
         order.some((category) => !ORDER.includes(category))
       )
         throw new TypeError(
-          'Plane order must contain each category exactly once'
+          "Plane order must contain each category exactly once",
         );
       return {
         radius: r,
@@ -122,8 +122,8 @@ export default class QuintessentialLayoutStrategy implements LayoutStrategy {
           y,
           ROOTS[category],
           options.radius - extent,
-          options.nodeScale
-        )
+          options.nodeScale,
+        ),
       );
       const points = Array.from({ length: 64 }, (_, i) => ({
         x: options.radius * Math.cos((i * Math.PI) / 32),
@@ -240,7 +240,7 @@ export default class QuintessentialLayoutStrategy implements LayoutStrategy {
               seed ? this.safeSeed(seed) : undefined,
               anchor !== undefined && this.membership.get(anchor) === category
                 ? anchor
-                : undefined
+                : undefined,
             );
           physical = true;
         } else this.pending.set(uid, this.safeSeed(seed));
@@ -313,7 +313,7 @@ export default class QuintessentialLayoutStrategy implements LayoutStrategy {
           0.4 /
           Math.max(
             this.crossingDegree.get(edge.source)!,
-            this.crossingDegree.get(edge.target)!
+            this.crossingDegree.get(edge.target)!,
           );
         const x = (target.x - source.x) * strength,
           z = (target.z - source.z) * strength;
@@ -346,14 +346,14 @@ export default class QuintessentialLayoutStrategy implements LayoutStrategy {
           entityAppearance(
             uid,
             this.context.metadata.get(uid),
-            this.options.nodeScale
-          )
+            this.options.nodeScale,
+          ),
         );
       for (const edge of this.context.edges.values()) {
         const source = this.membership.get(edge.source),
           destination = this.membership.get(edge.target);
         target.edge(edge.id, {
-          color: this.context.palette().get(edge.type) || 'white',
+          color: this.context.palette().get(edge.type) || "white",
           width: 0.05,
           opacity: source && destination && source !== destination ? 0.65 : 1,
         });
@@ -371,7 +371,7 @@ export default class QuintessentialLayoutStrategy implements LayoutStrategy {
         [...this.membership.keys()].map((uid) => [
           uid,
           { ...this.position(uid)! },
-        ])
+        ]),
       ),
     };
   }

@@ -1,36 +1,36 @@
-import { Pool } from 'pg';
-import Redis from 'ioredis';
-import { ConfigService } from '@nestjs/config';
+import { Pool } from "pg";
+import Redis from "ioredis";
+import { ConfigService } from "@nestjs/config";
 import {
   DeleteScope,
   UPDATE_DENIED_MESSAGE,
-} from '@relica/websocket-contracts';
-import { GraphServicePg } from '../../graph/graph.service.pg';
-import { FactService } from '../../fact/fact.service';
-import { ConceptService } from '../../concept/concept.service';
-import { CacheService } from '../../cache/cache.service';
-import { GellishBaseService } from '../../gellish-base/gellish-base.service';
-import { LinearizationService } from '../../linearization/linearization.service';
-import { UIDService } from '../../uid/uid.service';
-import { SubmissionService } from '../../submission/submission.service';
+} from "@relica/websocket-contracts";
+import { GraphServicePg } from "../../graph/graph.service.pg";
+import { FactService } from "../../fact/fact.service";
+import { ConceptService } from "../../concept/concept.service";
+import { CacheService } from "../../cache/cache.service";
+import { GellishBaseService } from "../../gellish-base/gellish-base.service";
+import { LinearizationService } from "../../linearization/linearization.service";
+import { UIDService } from "../../uid/uid.service";
+import { SubmissionService } from "../../submission/submission.service";
 import {
   EntityRetrievalService,
   RENAME_COLLECTION_REFUSAL,
   RENAME_METHOD_REFUSAL,
-} from '../entity-retrieval.service';
+} from "../entity-retrieval.service";
 import {
   e2ePool,
   e2eRedis,
   mintIndividual,
   mintKind,
-} from '../../../test/e2e/harness';
+} from "../../../test/e2e/harness";
 
 /**
  * #1074: who may rename an entity, against the file's clone. Every fact
  * defining the entity must be in a collection the caller may write; then
  * collection entities and method definitions are refused for everyone.
  */
-describe('entity rename authorization — E2E (#1074)', () => {
+describe("entity rename authorization — E2E (#1074)", () => {
   let pgPool: Pool;
   let redis: Redis;
   let graphService: GraphServicePg;
@@ -58,7 +58,7 @@ describe('entity rename authorization — E2E (#1074)', () => {
   /** A personal collection, as signup creates it. */
   const personalCollection = async () => {
     const created: any = await submission.createPersonalCollection(
-      uniqueName('Personal'),
+      uniqueName("Personal"),
     );
     expect(created.success).toBe(true);
     return Number(created.collection.uid);
@@ -66,14 +66,14 @@ describe('entity rename authorization — E2E (#1074)', () => {
 
   /** A kind defined in `collectionUid`, with one individual referencing it. */
   const kindIn = async (collectionUid: number) => {
-    const name = uniqueName('Kind');
+    const name = uniqueName("Kind");
     const { uid } = await mintKind(factService, {
       name,
       parentUid: PHYSICAL_OBJECT_UID,
       collectionUid,
     });
     await mintIndividual(factService, {
-      name: uniqueName('Instance'),
+      name: uniqueName("Instance"),
       kindUid: uid,
       kindName: name,
       collectionUid,
@@ -139,10 +139,10 @@ describe('entity rename authorization — E2E (#1074)', () => {
     await pgPool?.end();
   }, 15000);
 
-  it('lets the owner rename a kind defined in their own default, everywhere it is named', async () => {
+  it("lets the owner rename a kind defined in their own default, everywhere it is named", async () => {
     const own = await personalCollection();
     const { uid } = await kindIn(own);
-    const name = uniqueName('Renamed');
+    const name = uniqueName("Renamed");
 
     const result = await entityRetrieval.renameEntity(
       uid,
@@ -154,13 +154,13 @@ describe('entity rename authorization — E2E (#1074)', () => {
     expect(await namesOf(uid)).toEqual([name]);
   }, 20000);
 
-  it('refuses a non-admin a kind defined in another visible collection, and changes nothing', async () => {
+  it("refuses a non-admin a kind defined in another visible collection, and changes nothing", async () => {
     const own = await personalCollection();
     const { uid, name } = await kindIn(home);
 
     const result = await entityRetrieval.renameEntity(
       uid,
-      uniqueName('Hijacked'),
+      uniqueName("Hijacked"),
       user(own, home),
     );
 
@@ -168,10 +168,10 @@ describe('entity rename authorization — E2E (#1074)', () => {
     expect(await namesOf(uid)).toEqual([name]);
   }, 20000);
 
-  it('lets an admin rename a kind defined in a collection they can see', async () => {
+  it("lets an admin rename a kind defined in a collection they can see", async () => {
     const own = await personalCollection();
     const { uid } = await kindIn(home);
-    const name = uniqueName('AdminRenamed');
+    const name = uniqueName("AdminRenamed");
 
     const result = await entityRetrieval.renameEntity(
       uid,
@@ -183,13 +183,13 @@ describe('entity rename authorization — E2E (#1074)', () => {
     expect(await namesOf(uid)).toEqual([name]);
   }, 20000);
 
-  it('refuses a collection entity, even to its owner', async () => {
+  it("refuses a collection entity, even to its owner", async () => {
     const own = await personalCollection();
     const before = await namesOf(own);
 
     const result = await entityRetrieval.renameEntity(
       own,
-      uniqueName('Renamed'),
+      uniqueName("Renamed"),
       user(own, home),
     );
 
@@ -197,7 +197,7 @@ describe('entity rename authorization — E2E (#1074)', () => {
     expect(await namesOf(own)).toEqual(before);
   }, 20000);
 
-  it('refuses a method definition, even to its owner (#1077)', async () => {
+  it("refuses a method definition, even to its owner (#1077)", async () => {
     const own = await personalCollection();
     // The method-definition kind, found the way MethodRegistry finds it
     const methodDefKind = Number(
@@ -209,17 +209,17 @@ describe('entity rename authorization — E2E (#1074)', () => {
         )
       ).rows[0].lh_object_uid,
     );
-    const name = uniqueName('method');
+    const name = uniqueName("method");
     const { uid } = await mintIndividual(factService, {
       name,
       kindUid: methodDefKind,
-      kindName: 'Relica method definition',
+      kindName: "Relica method definition",
       collectionUid: own,
     });
 
     const result = await entityRetrieval.renameEntity(
       uid,
-      uniqueName('Renamed'),
+      uniqueName("Renamed"),
       user(own, home),
     );
 

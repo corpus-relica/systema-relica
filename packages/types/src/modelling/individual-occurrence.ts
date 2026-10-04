@@ -39,7 +39,7 @@ export const IndividualOccurrencePayloadSchema = z.strictObject({
   period: PeriodChoiceSchema,
   place: z.number(),
   involvements: z.array(
-    z.strictObject({ entity: z.number(), relation: z.number() })
+    z.strictObject({ entity: z.number(), relation: z.number() }),
   ),
   parts: z.array(z.number()),
   wholes: z.array(z.number()),

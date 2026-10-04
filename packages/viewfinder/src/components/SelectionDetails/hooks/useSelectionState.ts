@@ -1,6 +1,10 @@
-import { useStore } from 'react-admin';
-import { useMemo } from 'react';
-import { SelectionState, PanelType, SelectionContext } from '../types/selection-state';
+import { useStore } from "react-admin";
+import { useMemo } from "react";
+import {
+  SelectionState,
+  PanelType,
+  SelectionContext,
+} from "../types/selection-state";
 
 /**
  * Hook to manage selection state from react-admin stores
@@ -8,22 +12,22 @@ import { SelectionState, PanelType, SelectionContext } from '../types/selection-
  */
 export const useSelectionState = (): SelectionState => {
   // Get current selections from react-admin stores
-  const [selectedNode] = useStore('selectedNode');
-  const [selectedEdge] = useStore('selectedEdge');
-  const [selectedNodes] = useStore('selectedNodes', []);
-  const [selectedEdges] = useStore('selectedEdges', []);
+  const [selectedNode] = useStore("selectedNode");
+  const [selectedEdge] = useStore("selectedEdge");
+  const [selectedNodes] = useStore("selectedNodes", []);
+  const [selectedEdges] = useStore("selectedEdges", []);
 
   // Compute selection state
   const selectionState = useMemo((): SelectionState => {
     // Build arrays including single selections
     const allSelectedNodes = [
       ...(selectedNode ? [selectedNode] : []),
-      ...selectedNodes
+      ...selectedNodes,
     ].filter((uid, index, self) => self.indexOf(uid) === index); // Remove duplicates
 
     const allSelectedEdges = [
       ...(selectedEdge ? [selectedEdge] : []),
-      ...selectedEdges
+      ...selectedEdges,
     ].filter((uid, index, self) => self.indexOf(uid) === index); // Remove duplicates
 
     // Determine selection mode and panel type
@@ -32,65 +36,65 @@ export const useSelectionState = (): SelectionState => {
 
     if (nodeCount === 0 && edgeCount === 0) {
       return {
-        mode: 'none',
+        mode: "none",
         selectedNodes: [],
         selectedEdges: [],
-        activePanel: PanelType.NONE
+        activePanel: PanelType.NONE,
       };
     }
 
     if (nodeCount === 1 && edgeCount === 0) {
       return {
-        mode: 'entity',
+        mode: "entity",
         selectedNodes: allSelectedNodes,
         selectedEdges: [],
-        activePanel: PanelType.ENTITY
+        activePanel: PanelType.ENTITY,
       };
     }
 
     if (nodeCount === 0 && edgeCount === 1) {
       return {
-        mode: 'fact',
+        mode: "fact",
         selectedNodes: [],
         selectedEdges: allSelectedEdges,
-        activePanel: PanelType.FACT
+        activePanel: PanelType.FACT,
       };
     }
 
     if (nodeCount > 1 && edgeCount === 0) {
       return {
-        mode: 'multi-entity',
+        mode: "multi-entity",
         selectedNodes: allSelectedNodes,
         selectedEdges: [],
-        activePanel: PanelType.MULTI_ENTITY
+        activePanel: PanelType.MULTI_ENTITY,
       };
     }
 
     if (nodeCount === 0 && edgeCount > 1) {
       return {
-        mode: 'multi-fact',
+        mode: "multi-fact",
         selectedNodes: [],
         selectedEdges: allSelectedEdges,
-        activePanel: PanelType.MULTI_FACT
+        activePanel: PanelType.MULTI_FACT,
       };
     }
 
     // Mixed selection
     if (nodeCount > 0 && edgeCount > 0) {
       return {
-        mode: 'mixed',
+        mode: "mixed",
         selectedNodes: allSelectedNodes,
         selectedEdges: allSelectedEdges,
-        activePanel: PanelType.MIXED
+        activePanel: PanelType.MIXED,
       };
     }
 
     // Default to incompatible (shouldn't reach here)
     return {
-      mode: 'none',
+      mode: "none",
       selectedNodes: allSelectedNodes,
       selectedEdges: allSelectedEdges,
-      activePanel: PanelType.INCOMPATIBLE
+      activePanel: PanelType.INCOMPATIBLE,
     };
   }, [selectedNode, selectedEdge, selectedNodes, selectedEdges]);
 
@@ -104,12 +108,12 @@ export const useSelectionState = (): SelectionState => {
 export const determinePanelType = (context: SelectionContext): PanelType => {
   const nodes = [
     ...(context.selectedNode ? [context.selectedNode] : []),
-    ...(context.selectedNodes || [])
+    ...(context.selectedNodes || []),
   ].filter(Boolean);
 
   const edges = [
     ...(context.selectedEdge ? [context.selectedEdge] : []),
-    ...(context.selectedEdges || [])
+    ...(context.selectedEdges || []),
   ].filter(Boolean);
 
   const nodeCount = nodes.length;

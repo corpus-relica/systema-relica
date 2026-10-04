@@ -26,8 +26,7 @@ interface QualificationContextMenuProps {
 const QualificationContextMenu: React.FC<QualificationContextMenuProps> = (
   props,
 ) => {
-  const { uid, open, handleClose, x, y, setUidToDelete, setWarnIsOpen } =
-    props;
+  const { uid, open, handleClose, x, y, setUidToDelete, setWarnIsOpen } = props;
 
   const rootStore = useStores();
   const { authStore } = rootStore;

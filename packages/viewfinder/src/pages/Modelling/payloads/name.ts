@@ -70,7 +70,7 @@ export const NAME_RELATIONS: {
 ];
 
 export const nameInitialValues = (
-  collection: CollectionRef
+  collection: CollectionRef,
 ): NameFormValues => ({
   thing: 0,
   thingName: "",

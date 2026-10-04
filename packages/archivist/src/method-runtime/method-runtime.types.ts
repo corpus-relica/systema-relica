@@ -1,13 +1,13 @@
 import {
   type ParamDef,
   type MethodReturnEntry,
-} from '@relica/websocket-contracts';
-import { FactService } from '../fact/fact.service';
-import { GellishBaseService } from '../gellish-base/gellish-base.service';
-import { CacheService } from '../cache/cache.service';
-import { ConceptService } from '../concept/concept.service';
-import { GraphServicePg } from '../graph/graph.service.pg';
-import type { ResolvedResult } from './resolution/resolution.types';
+} from "@relica/websocket-contracts";
+import { FactService } from "../fact/fact.service";
+import { GellishBaseService } from "../gellish-base/gellish-base.service";
+import { CacheService } from "../cache/cache.service";
+import { ConceptService } from "../concept/concept.service";
+import { GraphServicePg } from "../graph/graph.service.pg";
+import type { ResolvedResult } from "./resolution/resolution.types";
 
 /**
  * Callback for nested method invocation from inside a DSL body.
@@ -91,24 +91,24 @@ export interface MethodDefinition {
 /** A let binding: reference to existing entity, new entity, find-or-create, computed string, first/last-element extraction, or query. */
 export type DSLBinding =
   | {
-      type: 'ref';
+      type: "ref";
       name: string;
       uidVar: string;
       nameVar: string;
       optional?: boolean;
     }
-  | { type: 'new'; name: string; nameExpr: string; tempUid: number }
+  | { type: "new"; name: string; nameExpr: string; tempUid: number }
   | {
-      type: 'findOrNew';
+      type: "findOrNew";
       name: string;
       nameExpr: string;
       classifyRelUid: number;
       classifyVar: string;
       tempUid: number;
     }
-  | { type: 'str'; name: string; nameExpr: string }
-  | { type: 'firstElement'; name: string; sourceRef: string }
-  | { type: 'lastElement'; name: string; sourceRef: string }
+  | { type: "str"; name: string; nameExpr: string }
+  | { type: "firstElement"; name: string; sourceRef: string }
+  | { type: "lastElement"; name: string; sourceRef: string }
   | DSLQueryBinding
   | DSLGelQueryBinding;
 
@@ -120,7 +120,7 @@ export type DSLBinding =
  * resolved against `MethodContext.params`. See DSLv2b (#688).
  */
 export interface DSLFactStep {
-  type: 'fact';
+  type: "fact";
   lhRef: string;
   relUid: number | string;
   rhRef: string;
@@ -129,19 +129,19 @@ export interface DSLFactStep {
 
 /** A deprecate step: delete a fact by its UID reference. */
 export interface DSLDeprecateStep {
-  type: 'deprecate';
+  type: "deprecate";
   factRef: string; // e.g., '$factUid'
 }
 
 /** A delete step: delete an entity and all its facts by UID reference. */
 export interface DSLDeleteStep {
-  type: 'delete';
+  type: "delete";
   entityRef: string; // e.g., '$entityUid'
 }
 
 /** A guard step: conditional gate that skips remaining steps when condition is false. */
 export interface DSLGuardStep {
-  type: 'guard';
+  type: "guard";
   condition: GuardCondition;
 }
 
@@ -158,7 +158,7 @@ export interface DSLGuardStep {
  * (guards only test row presence). Reusable by any validated-mutation method.
  */
 export interface DSLAssertStep {
-  type: 'assert';
+  type: "assert";
   validator: string; // named validator, e.g. 'reclassificationValid'
   args: string[]; // ordered $ref arg names, e.g. ['$self', '$newKind']
 }
@@ -173,11 +173,11 @@ export interface DSLAssertStep {
  * uncoercible/absent FAILS (skips) — an unordered pair is never a pass.
  */
 export type GuardCondition =
-  | { kind: 'exists'; ref: string }
-  | { kind: 'not_exists'; ref: string }
-  | { kind: 'numeric'; ref: string }
-  | { kind: 'not_numeric'; ref: string }
-  | { kind: 'gte'; ref: string; compareRef: string };
+  | { kind: "exists"; ref: string }
+  | { kind: "not_exists"; ref: string }
+  | { kind: "numeric"; ref: string }
+  | { kind: "not_numeric"; ref: string }
+  | { kind: "gte"; ref: string; compareRef: string };
 
 /**
  * An if step: block-scoped conditional. Unlike `guard:` (which terminates the
@@ -191,14 +191,14 @@ export type GuardCondition =
  *   <next top-level step>
  */
 export interface DSLIfStep {
-  type: 'if';
+  type: "if";
   condition: GuardCondition;
   body: DSLExecutableStep[];
 }
 
 /** A query binding: graph pattern match that binds an array of results. */
 export interface DSLQueryBinding {
-  type: 'query';
+  type: "query";
   name: string;
   pattern: {
     lh: string; // '$varName' or '*' (wildcard)
@@ -234,7 +234,7 @@ export interface DSLQueryBinding {
 
 /** A GEL-routed query binding: multi-line GEL block dispatched through the GEL pipeline. */
 export interface DSLGelQueryBinding {
-  type: 'gelQuery';
+  type: "gelQuery";
   name: string;
   lines: string[];
   destructuredNames?: [string, string];
@@ -258,7 +258,7 @@ export interface QueryResultItem {
  * Supports arbitrary N collections. Iterates to shortest collection length.
  */
 export interface DSLForEachStep {
-  type: 'for_each';
+  type: "for_each";
   loopVars: string[];
   collections: string[];
   body: DSLExecutableStep[];
@@ -266,7 +266,7 @@ export interface DSLForEachStep {
 
 /** A return step: declares which refs to hydrate via the resolution layer. Sugar form auto-keys from variable name; block form uses explicit keys. */
 export interface DSLReturnStep {
-  type: 'return';
+  type: "return";
   entries: Array<{ key: string; ref: string }>; // e.g., [{ key: 'event', ref: '$event' }]
 }
 
@@ -280,7 +280,7 @@ export interface DSLReturnStep {
  * After the fact is submitted, the returned fact_uid is stored in refs as { uid: factUid, name: '' }.
  */
 export interface DSLFactCaptureStep {
-  type: 'factCapture';
+  type: "factCapture";
   varName: string; // e.g., '$f'
   lhRef: string; // e.g., '$entityRef'
   relUid: number | string; // numeric literal or '$paramName' — see DSLv2b (#688)
@@ -314,7 +314,7 @@ export interface DSLFactCaptureStep {
  *      method-runtime.service.ts if the catalog grows legitimately.
  */
 export interface DSLCallStep {
-  type: 'call';
+  type: "call";
   /** Optional: capture the returned entity UID into this ref in the caller's map. */
   varName?: string;
   /** Target entity ref, always starts with `$` (e.g. `$periodKindRef`). */
@@ -346,7 +346,7 @@ export type DSLExecutableStep =
 /**
  * @deprecated Use DSLFactStep instead. Kept for backward compatibility.
  */
-export type DSLStep = Omit<DSLFactStep, 'type'>;
+export type DSLStep = Omit<DSLFactStep, "type">;
 
 /** Parsed DSL output. */
 export interface ParsedMethodDSL {

@@ -1,14 +1,14 @@
 import {
   DELETE_DENIED_MESSAGE,
   DeleteScope,
-} from '@relica/websocket-contracts';
-import { ConceptService } from '../concept.service';
-import { ConceptHandlers } from '../../websocket/handlers/concept.handlers';
+} from "@relica/websocket-contracts";
+import { ConceptService } from "../concept.service";
+import { ConceptHandlers } from "../../websocket/handlers/concept.handlers";
 import {
   allFactsInvolvingEntity,
   deleteEntityQuery,
-} from '../../graph/queries.pg';
-import { DeletionEventBus } from '../../events/deletion-event-bus.service';
+} from "../../graph/queries.pg";
+import { DeletionEventBus } from "../../events/deletion-event-bus.service";
 
 /**
  * #1045: an entity delete removes every fact touching the entity, so the
@@ -35,7 +35,7 @@ const fact = (fact_uid: number, rel_type_uid: number, collection_uid: any) => ({
   collection_uid,
 });
 
-describe('ConceptService entity deletes — caller scope (#1045)', () => {
+describe("ConceptService entity deletes — caller scope (#1045)", () => {
   let service: ConceptService;
   let graphService: { execQuery: jest.Mock; execWriteQuery: jest.Mock };
   let factsByEntity: Record<number, any[]>;
@@ -63,16 +63,16 @@ describe('ConceptService entity deletes — caller scope (#1045)', () => {
     );
   });
 
-  it('deletes an entity whose facts are all in the caller’s collection', async () => {
+  it("deletes an entity whose facts are all in the caller’s collection", async () => {
     factsByEntity[42] = [fact(1, 1225, OWN), fact(2, 5935, OWN)];
 
     await expect(service.deleteEntity(42, userScope)).resolves.toMatchObject({
-      result: 'success',
+      result: "success",
     });
     expect(entityDeletes()).toHaveLength(1);
   });
 
-  it('denies when any fact sits in an unseen collection, deleting nothing', async () => {
+  it("denies when any fact sits in an unseen collection, deleting nothing", async () => {
     factsByEntity[42] = [fact(1, 1225, OWN), fact(2, 5935, HIDDEN)];
 
     await expect(service.deleteEntity(42, userScope)).rejects.toThrow(
@@ -81,7 +81,7 @@ describe('ConceptService entity deletes — caller scope (#1045)', () => {
     expect(graphService.execWriteQuery).not.toHaveBeenCalled();
   });
 
-  it('gives the same denial for an unseen fact and a visible unwritable one', async () => {
+  it("gives the same denial for an unseen fact and a visible unwritable one", async () => {
     factsByEntity[42] = [fact(1, 1225, HIDDEN)];
     factsByEntity[43] = [fact(2, 1225, PUBLIC)];
 
@@ -94,7 +94,7 @@ describe('ConceptService entity deletes — caller scope (#1045)', () => {
     expect(unwritable.message).toBe(DELETE_DENIED_MESSAGE);
   });
 
-  it('counts specialization (1146) facts, which getAllRelatedFacts skips', async () => {
+  it("counts specialization (1146) facts, which getAllRelatedFacts skips", async () => {
     factsByEntity[42] = [fact(1, 1146, PUBLIC)];
 
     await expect(service.deleteEntity(42, userScope)).rejects.toThrow(
@@ -102,7 +102,7 @@ describe('ConceptService entity deletes — caller scope (#1045)', () => {
     );
   });
 
-  it('keeps global facts admin-only', async () => {
+  it("keeps global facts admin-only", async () => {
     factsByEntity[42] = [fact(1, 1225, null)];
 
     await expect(service.deleteEntity(42, userScope)).rejects.toThrow(
@@ -111,7 +111,7 @@ describe('ConceptService entity deletes — caller scope (#1045)', () => {
     await expect(service.deleteEntity(42, adminScope)).resolves.toBeDefined();
   });
 
-  it('lets an admin delete across visible collections but not unseen ones', async () => {
+  it("lets an admin delete across visible collections but not unseen ones", async () => {
     factsByEntity[42] = [fact(1, 1225, OWN), fact(2, 1146, PUBLIC)];
     factsByEntity[43] = [fact(3, 1225, HIDDEN)];
 
@@ -121,14 +121,14 @@ describe('ConceptService entity deletes — caller scope (#1045)', () => {
     );
   });
 
-  it('skips the check for internal (null) callers', async () => {
+  it("skips the check for internal (null) callers", async () => {
     factsByEntity[42] = [fact(1, 1225, HIDDEN)];
 
     await expect(service.deleteEntity(42, null)).resolves.toBeDefined();
     expect(graphService.execQuery).not.toHaveBeenCalled();
   });
 
-  it('batch: one denied entity leaves the whole batch untouched', async () => {
+  it("batch: one denied entity leaves the whole batch untouched", async () => {
     factsByEntity[41] = [fact(1, 1225, OWN)];
     factsByEntity[42] = [fact(2, 1225, PUBLIC)];
     factsByEntity[43] = [fact(3, 1225, OWN)];
@@ -139,7 +139,7 @@ describe('ConceptService entity deletes — caller scope (#1045)', () => {
     expect(graphService.execWriteQuery).not.toHaveBeenCalled();
   });
 
-  it('batch: deletes every entity when all are allowed', async () => {
+  it("batch: deletes every entity when all are allowed", async () => {
     factsByEntity[41] = [fact(1, 1225, OWN)];
     factsByEntity[43] = [fact(3, 1225, OWN)];
 
@@ -148,7 +148,7 @@ describe('ConceptService entity deletes — caller scope (#1045)', () => {
   });
 });
 
-describe('ConceptService.deleteEntity (#1044, #1047, #1050)', () => {
+describe("ConceptService.deleteEntity (#1044, #1047, #1050)", () => {
   const rows = [
     { ...fact(1, 1225, OWN) },
     { ...fact(2, 1146, OWN) }, // the entity's own parent
@@ -177,7 +177,7 @@ describe('ConceptService.deleteEntity (#1044, #1047, #1050)', () => {
         `entities ${event.uids}: facts ${event.deletedFacts.map((f) => f.fact_uid)}`,
       ),
     );
-    bus.onFactsDeleted(() => log.push('facts'));
+    bus.onFactsDeleted(() => log.push("facts"));
     service = new ConceptService(
       graphService as any,
       { reconcile } as any,
@@ -186,26 +186,26 @@ describe('ConceptService.deleteEntity (#1044, #1047, #1050)', () => {
     );
   });
 
-  it('deletes every fact in one statement, reconciles the entity and its subtypes, then announces it', async () => {
+  it("deletes every fact in one statement, reconciles the entity and its subtypes, then announces it", async () => {
     const result = await service.deleteEntity(42, null);
 
     expect(log).toEqual([
-      'DELETE 42',
-      'reconcile 42,42,77',
-      'entities 42: facts 1,2,3',
+      "DELETE 42",
+      "reconcile 42,42,77",
+      "entities 42: facts 1,2,3",
     ]);
-    expect(result).toEqual({ result: 'success', uid: 42, deletedFacts: rows });
+    expect(result).toEqual({ result: "success", uid: 42, deletedFacts: rows });
   });
 
-  it('leaves the caches alone and announces nothing when the delete fails', async () => {
-    graphService.execWriteQuery.mockRejectedValue(new Error('boom'));
+  it("leaves the caches alone and announces nothing when the delete fails", async () => {
+    graphService.execWriteQuery.mockRejectedValue(new Error("boom"));
 
-    await expect(service.deleteEntity(42, null)).rejects.toThrow('boom');
+    await expect(service.deleteEntity(42, null)).rejects.toThrow("boom");
     expect(reconcile).not.toHaveBeenCalled();
     expect(log).toEqual([]);
   });
 
-  it('announces nothing when the caller may not delete the entity', async () => {
+  it("announces nothing when the caller may not delete the entity", async () => {
     graphService.execQuery.mockResolvedValue([fact(1, 1225, PUBLIC)]);
 
     await expect(service.deleteEntity(42, userScope)).rejects.toThrow(
@@ -214,16 +214,16 @@ describe('ConceptService.deleteEntity (#1044, #1047, #1050)', () => {
     expect(log).toEqual([]);
   });
 
-  it('announces nothing for an entity with no facts', async () => {
+  it("announces nothing for an entity with no facts", async () => {
     graphService.execWriteQuery.mockResolvedValue([]);
 
     await service.deleteEntity(42, null);
 
-    expect(log).toEqual(['reconcile 42']);
+    expect(log).toEqual(["reconcile 42"]);
   });
 });
 
-describe('ConceptHandlers delete — failures propagate (#1045)', () => {
+describe("ConceptHandlers delete — failures propagate (#1045)", () => {
   let handlers: ConceptHandlers;
   let conceptService: { deleteEntity: jest.Mock; deleteEntities: jest.Mock };
 
@@ -235,15 +235,15 @@ describe('ConceptHandlers delete — failures propagate (#1045)', () => {
     handlers = new ConceptHandlers(conceptService as any);
   });
 
-  it('rejects a payload without deleteScope before touching the service', async () => {
+  it("rejects a payload without deleteScope before touching the service", async () => {
     await expect(
       handlers.handleConceptDelete({ uid: 42 } as any, {} as any),
-    ).rejects.toThrow('deleteScope is required');
+    ).rejects.toThrow("deleteScope is required");
     expect(conceptService.deleteEntity).not.toHaveBeenCalled();
   });
 
-  it('passes the scope through and reports success', async () => {
-    conceptService.deleteEntity.mockResolvedValue({ result: 'success' });
+  it("passes the scope through and reports success", async () => {
+    conceptService.deleteEntity.mockResolvedValue({ result: "success" });
 
     const response = await handlers.handleConceptDelete(
       { uid: 42, deleteScope: userScope },
@@ -254,7 +254,7 @@ describe('ConceptHandlers delete — failures propagate (#1045)', () => {
     expect(response.data).toEqual({ uid: 42, success: true });
   });
 
-  it('throws a denial instead of reporting success', async () => {
+  it("throws a denial instead of reporting success", async () => {
     conceptService.deleteEntity.mockRejectedValue(
       new Error(DELETE_DENIED_MESSAGE),
     );
@@ -267,7 +267,7 @@ describe('ConceptHandlers delete — failures propagate (#1045)', () => {
     ).rejects.toThrow(DELETE_DENIED_MESSAGE);
   });
 
-  it('batch: throws a denial', async () => {
+  it("batch: throws a denial", async () => {
     conceptService.deleteEntities.mockRejectedValue(
       new Error(DELETE_DENIED_MESSAGE),
     );

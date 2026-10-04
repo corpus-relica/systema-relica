@@ -1,12 +1,12 @@
-import { Injectable } from '@nestjs/common';
-import { Socket } from 'socket.io';
-import { ConceptService } from '../../concept/concept.service';
-import { ConceptMessage, WsResponse } from '../types/websocket.types';
+import { Injectable } from "@nestjs/common";
+import { Socket } from "socket.io";
+import { ConceptService } from "../../concept/concept.service";
+import { ConceptMessage, WsResponse } from "../types/websocket.types";
 import {
   ConceptBatchDeleteMessage,
   ConceptDeleteMessage,
-} from '@relica/websocket-contracts';
-import { requireDeleteScope } from '../../fact/delete-access';
+} from "@relica/websocket-contracts";
+import { requireDeleteScope } from "../../fact/delete-access";
 
 @Injectable()
 export class ConceptHandlers {
@@ -20,12 +20,12 @@ export class ConceptHandlers {
       // getConcept method doesn't exist - returning empty result
       const result = null;
       return {
-        event: 'concept:retrieved',
+        event: "concept:retrieved",
         data: result,
       };
     } catch (error) {
       return {
-        event: 'concept:error',
+        event: "concept:error",
         data: { message: error.message },
       };
     }
@@ -37,14 +37,14 @@ export class ConceptHandlers {
   ): Promise<WsResponse> {
     try {
       // createConcept method doesn't exist - returning success stub
-      const result = { success: true, message: 'Create not implemented' };
+      const result = { success: true, message: "Create not implemented" };
       return {
-        event: 'concept:created',
+        event: "concept:created",
         data: result,
       };
     } catch (error) {
       return {
-        event: 'concept:error',
+        event: "concept:error",
         data: { message: error.message },
       };
     }
@@ -56,14 +56,14 @@ export class ConceptHandlers {
   ): Promise<WsResponse> {
     try {
       // updateConcept method doesn't exist - returning success stub
-      const result = { success: true, message: 'Update not implemented' };
+      const result = { success: true, message: "Update not implemented" };
       return {
-        event: 'concept:updated',
+        event: "concept:updated",
         data: result,
       };
     } catch (error) {
       return {
-        event: 'concept:error',
+        event: "concept:error",
         data: { message: error.message },
       };
     }
@@ -80,7 +80,7 @@ export class ConceptHandlers {
     await this.conceptService.deleteEntity(data.uid, requireDeleteScope(data));
 
     return {
-      event: 'concept:deleted',
+      event: "concept:deleted",
       data: { uid: data.uid, success: true },
     };
   }
@@ -95,7 +95,7 @@ export class ConceptHandlers {
     );
 
     return {
-      event: 'concepts:deleted',
+      event: "concepts:deleted",
       data: { uids: data.uids, success: true },
     };
   }

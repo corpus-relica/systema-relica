@@ -36,10 +36,16 @@ export class PeriodInTimeReader {
       );
 
       // Get start point
-      const startPoint = await this.retrieveStartPoint(baseModel.uid, visibleCollections);
+      const startPoint = await this.retrieveStartPoint(
+        baseModel.uid,
+        visibleCollections,
+      );
 
       // Get end point
-      const endPoint = await this.retrieveEndPoint(baseModel.uid, visibleCollections);
+      const endPoint = await this.retrieveEndPoint(
+        baseModel.uid,
+        visibleCollections,
+      );
 
       // Calculate duration if both points exist
       let durationMs: number | undefined;
@@ -89,7 +95,10 @@ export class PeriodInTimeReader {
       }
 
       const pointUid = startResult[0].rh_object_uid;
-      const timestampValue = await this.retrievePointUnixMillis(pointUid, visibleCollections);
+      const timestampValue = await this.retrievePointUnixMillis(
+        pointUid,
+        visibleCollections,
+      );
 
       if (!timestampValue) {
         return undefined;
@@ -138,7 +147,10 @@ export class PeriodInTimeReader {
       }
 
       const pointUid = endResult[0].rh_object_uid;
-      const timestampValue = await this.retrievePointUnixMillis(pointUid, visibleCollections);
+      const timestampValue = await this.retrievePointUnixMillis(
+        pointUid,
+        visibleCollections,
+      );
 
       if (!timestampValue) {
         return undefined;

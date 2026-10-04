@@ -1,15 +1,15 @@
-export { ArchivistSocketClient } from './clients/ArchivistSocketClient';
-export { ClaritySocketClient } from './clients/ClaritySocketClient';
-export { ApertureSocketClient } from './clients/ApertureSocketClient';
-export { PrismSocketClient } from './clients/PrismSocketClient';
-export { NOUSSocketClient } from './clients/NOUSSocketClient';
-export { PortalSocketClient } from './clients/PortalSocketClient';
-export { 
+export { ArchivistSocketClient } from "./clients/ArchivistSocketClient";
+export { ClaritySocketClient } from "./clients/ClaritySocketClient";
+export { ApertureSocketClient } from "./clients/ApertureSocketClient";
+export { PrismSocketClient } from "./clients/PrismSocketClient";
+export { NOUSSocketClient } from "./clients/NOUSSocketClient";
+export { PortalSocketClient } from "./clients/PortalSocketClient";
+export {
   BaseWebSocketClient,
   type ServiceMessage,
   type ServiceResponse,
-  type WebSocketServiceClient 
-} from './clients/BaseWebSocketClient';
+  type WebSocketServiceClient,
+} from "./clients/BaseWebSocketClient";
 
 // Re-export commonly used types for convenience
 export type {
@@ -31,4 +31,4 @@ export type {
   PrismEvents,
   NOUSActions,
   NOUSEvents,
-} from '@relica/websocket-contracts';
+} from "@relica/websocket-contracts";

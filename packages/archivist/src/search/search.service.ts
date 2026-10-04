@@ -1,6 +1,6 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { GraphServicePg } from '../graph/graph.service.pg';
-import { CacheService } from '../cache/cache.service';
+import { Injectable, Logger } from "@nestjs/common";
+import { GraphServicePg } from "../graph/graph.service.pg";
+import { CacheService } from "../cache/cache.service";
 import {
   textSearchQuery,
   countTextSearchQuery,
@@ -10,14 +10,14 @@ import {
   countIndividualsOfKindsQuery,
   hybridSearchQuery,
   entityDefinitionsQuery,
-} from '../graph/queries.pg';
+} from "../graph/queries.pg";
 import {
   EntityMetadata,
   SearchFilter,
   SearchFilterSchema,
   hybridSearchHiddenCollectionMessage,
-} from '@relica/websocket-contracts';
-import { GellishBaseService } from '../gellish-base/gellish-base.service';
+} from "@relica/websocket-contracts";
+import { GellishBaseService } from "../gellish-base/gellish-base.service";
 
 const ANYTHING_UID = 730000;
 
@@ -52,7 +52,7 @@ const SHORT_TERM = 3;
  * (tempreature, voltge, documnet, Berkley, Oaklnd). `<%` reads the setting,
  * so a lower number in the query alone would find nothing more.
  */
-export const TRIGRAM_THRESHOLD = '0.5';
+export const TRIGRAM_THRESHOLD = "0.5";
 
 export const HYBRID_DEFAULT_LIMIT = 20;
 export const HYBRID_MAX_LIMIT = 100;
@@ -85,8 +85,8 @@ export interface HybridParent {
 
 /** A hit as the contract has it (HybridSearchHit): what the thing is, too. */
 export interface HybridHit extends HybridMatch {
-  nature: EntityMetadata['nature'];
-  category: EntityMetadata['category'];
+  nature: EntityMetadata["nature"];
+  category: EntityMetadata["category"];
   definition: string;
   parents: HybridParent[];
 }
@@ -102,7 +102,7 @@ function parentsFrom(rows: unknown): HybridParent[] {
   for (const row of rows) {
     const parent = {
       uid: Number(row?.uid),
-      name: row?.name ?? '',
+      name: row?.name ?? "",
       via: Number(row?.via),
     };
     const key = `${parent.uid}:${parent.via}`;
@@ -159,7 +159,7 @@ export class SearchService {
     if (filter != null) {
       const parsed = parseSearchFilter(filter);
       const { type, uid, exclude } = parsed;
-      if (type === 'individuals-of') {
+      if (type === "individuals-of") {
         return this.searchIndividualsOfKind(
           searchTerm,
           uid,
@@ -346,8 +346,8 @@ export class SearchService {
     if (kinds && !kinds.length) return { facts: [], totalCount: 0 };
     const filters = [
       kinds,
-      searchTerm ?? '',
-      collectionUID ? String(collectionUID) : '',
+      searchTerm ?? "",
+      collectionUID ? String(collectionUID) : "",
       visibleCollections,
     ];
 
@@ -381,7 +381,7 @@ export class SearchService {
     const nothing = { hits: [] };
     const filter =
       input.filter != null ? parseSearchFilter(input.filter) : undefined;
-    const query = (input.query ?? '').trim();
+    const query = (input.query ?? "").trim();
     if (!visibleCollections?.length || !query) return nothing;
     // Narrowing never widens: a collection the caller can't see is refused,
     // not searched and not answered as "nothing found" (#1217).
@@ -393,10 +393,10 @@ export class SearchService {
     let cone: number[] | null = null;
     let individualsOnly = false;
     let individualKinds: number[] | null = null;
-    if (filter?.type === 'constraint') {
+    if (filter?.type === "constraint") {
       cone = await this.kindCone(filter.uid, filter.exclude);
       if (!cone.length) return nothing;
-    } else if (filter?.type === 'individuals-of') {
+    } else if (filter?.type === "individuals-of") {
       individualsOnly = true;
       if (filter.uid !== ANYTHING_UID || filter.exclude?.length) {
         individualKinds = await this.kindCone(filter.uid, filter.exclude);
@@ -418,10 +418,10 @@ export class SearchService {
     // query leaves its number values out.
     const match =
       input.valuesOf != null && numberKinds.includes(input.valuesOf)
-        ? 'exact'
+        ? "exact"
         : query.length < SHORT_TERM
-          ? 'prefix'
-          : 'fuzzy';
+          ? "prefix"
+          : "fuzzy";
     const limit = Math.min(
       Math.max(1, Math.trunc(input.limit ?? HYBRID_DEFAULT_LIMIT)),
       HYBRID_MAX_LIMIT,
@@ -444,12 +444,12 @@ export class SearchService {
         limit,
         collectionUID != null ? [collectionUID] : null,
       ],
-      { 'pg_trgm.word_similarity_threshold': TRIGRAM_THRESHOLD },
+      { "pg_trgm.word_similarity_threshold": TRIGRAM_THRESHOLD },
     );
     const matches: HybridMatch[] = rows.map((row) => ({
       uid: Number(row.uid),
-      name: row.name ?? '',
-      matchedName: row.matched_name ?? '',
+      name: row.name ?? "",
+      matchedName: row.matched_name ?? "",
       matchedVia: Number(row.via),
       score: Number(row.score),
       sources: { trgm: Number(row.score) },
@@ -477,16 +477,16 @@ export class SearchService {
     ]);
     const metadata = new Map(entities.map((entity) => [entity.uid, entity]));
     const definitionOf = new Map<number, string>(
-      definitions.map((row) => [Number(row.uid), row.definition ?? '']),
+      definitions.map((row) => [Number(row.uid), row.definition ?? ""]),
     );
     const parentsOf = new Map<number, HybridParent[]>(
       definitions.map((row) => [Number(row.uid), parentsFrom(row.parents)]),
     );
     return matches.map((match) => ({
       ...match,
-      nature: metadata.get(match.uid)?.nature ?? 'anything',
-      category: metadata.get(match.uid)?.category ?? 'anything',
-      definition: definitionOf.get(match.uid) ?? '',
+      nature: metadata.get(match.uid)?.nature ?? "anything",
+      category: metadata.get(match.uid)?.category ?? "anything",
+      definition: definitionOf.get(match.uid) ?? "",
       parents: parentsOf.get(match.uid) ?? [],
     }));
   }
@@ -554,7 +554,7 @@ export class SearchService {
       searchTerm,
       relTypeUIDs,
       filterUIDs,
-      collectionUID: collectionUID || '',
+      collectionUID: collectionUID || "",
       skip: skip,
       pageSize: pageSize,
       exactMatch,
@@ -573,7 +573,7 @@ export class SearchService {
       searchTerm,
       relTypeUIDs,
       filterUIDs,
-      collectionUID: collectionUID || '',
+      collectionUID: collectionUID || "",
       exactMatch,
       visibleCollections: visibleCollections?.length
         ? visibleCollections

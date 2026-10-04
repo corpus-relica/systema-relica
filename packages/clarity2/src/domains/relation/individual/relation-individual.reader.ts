@@ -38,7 +38,10 @@ export class RelationIndividualReader {
 
       // Get base individual entity model
       const baseModel =
-        await this.entityModelService.retrieveIndividualEntityModel(uid, visibleCollections);
+        await this.entityModelService.retrieveIndividualEntityModel(
+          uid,
+          visibleCollections,
+        );
 
       // Get role players (entities playing roles in this relation instance)
       const rolePlayersResult = await this.archivistService.getRelatedFacts(
@@ -68,11 +71,17 @@ export class RelationIndividualReader {
 
       // Get temporal context of this relation instance
       const _temporalContext =
-        await this.individualBaseService.retrieveIndividualTemporalContext(uid, visibleCollections);
+        await this.individualBaseService.retrieveIndividualTemporalContext(
+          uid,
+          visibleCollections,
+        );
 
       // Get spatial context of this relation instance
       const _spatialContext =
-        await this.individualBaseService.retrieveIndividualSpatialContext(uid, visibleCollections);
+        await this.individualBaseService.retrieveIndividualSpatialContext(
+          uid,
+          visibleCollections,
+        );
 
       return {
         ...baseModel,

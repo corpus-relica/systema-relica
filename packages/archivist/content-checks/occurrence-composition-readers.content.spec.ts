@@ -1,28 +1,28 @@
-import { Pool } from 'pg';
-import Redis from 'ioredis';
-import { ConfigService } from '@nestjs/config';
-import { MethodRegistry } from '../src/method-runtime/method-registry';
-import { MethodRuntimeService } from '../src/method-runtime/method-runtime.service';
-import { MethodInterpreterService } from '../src/method-runtime/dsl/method-interpreter.service';
-import { QueryService } from '../src/query/query.service';
-import { GellishToSQLConverter } from '../src/query/GellishToSQLConverter';
-import { QueryResultProcessor } from '../src/query/query-result-processor.service';
-import { GraphServicePg } from '../src/graph/graph.service.pg';
-import { FactService } from '../src/fact/fact.service';
-import { CacheService } from '../src/cache/cache.service';
-import { GellishBaseService } from '../src/gellish-base/gellish-base.service';
-import { LinearizationService } from '../src/linearization/linearization.service';
-import { UIDService } from '../src/uid/uid.service';
-import { ConceptService } from '../src/concept/concept.service';
-import { TypeDetectorService } from '../src/method-runtime/resolution/type-detector';
-import { ResolvedResult } from '../src/method-runtime/resolution/resolution.types';
+import { Pool } from "pg";
+import Redis from "ioredis";
+import { ConfigService } from "@nestjs/config";
+import { MethodRegistry } from "../src/method-runtime/method-registry";
+import { MethodRuntimeService } from "../src/method-runtime/method-runtime.service";
+import { MethodInterpreterService } from "../src/method-runtime/dsl/method-interpreter.service";
+import { QueryService } from "../src/query/query.service";
+import { GellishToSQLConverter } from "../src/query/GellishToSQLConverter";
+import { QueryResultProcessor } from "../src/query/query-result-processor.service";
+import { GraphServicePg } from "../src/graph/graph.service.pg";
+import { FactService } from "../src/fact/fact.service";
+import { CacheService } from "../src/cache/cache.service";
+import { GellishBaseService } from "../src/gellish-base/gellish-base.service";
+import { LinearizationService } from "../src/linearization/linearization.service";
+import { UIDService } from "../src/uid/uid.service";
+import { ConceptService } from "../src/concept/concept.service";
+import { TypeDetectorService } from "../src/method-runtime/resolution/type-detector";
+import { ResolvedResult } from "../src/method-runtime/resolution/resolution.types";
 import {
   e2ePool,
   e2eRedis,
   insertFacts,
   mintIndividual,
   mintKind,
-} from '../test/e2e/harness';
+} from "../test/e2e/harness";
 
 /**
  * Occurrence composition readers — getSubOccurrences / getWholeOccurrence (#869)
@@ -50,11 +50,11 @@ const OCCURRENCE_UID = 193671; // method mount (occurrence root)
 const IS_PART_OF_REL = 1254; // composition of an occurrence (part → whole)
 
 const REQUIRED_METHODS = [
-  { kindUid: OCCURRENCE_UID, name: 'getSubOccurrences' },
-  { kindUid: OCCURRENCE_UID, name: 'getWholeOccurrence' },
+  { kindUid: OCCURRENCE_UID, name: "getSubOccurrences" },
+  { kindUid: OCCURRENCE_UID, name: "getWholeOccurrence" },
 ];
 
-describe('Occurrence composition readers — content check (#869)', () => {
+describe("Occurrence composition readers — content check (#869)", () => {
   let pgPool: Pool;
   let redis: Redis;
   let graphService: GraphServicePg;
@@ -149,7 +149,7 @@ describe('Occurrence composition readers — content check (#869)', () => {
 
     redis = e2eRedis({ lazyConnect: true });
 
-    await pgPool.query('SELECT 1');
+    await pgPool.query("SELECT 1");
     await redis.connect();
     await redis.ping();
 
@@ -157,15 +157,18 @@ describe('Occurrence composition readers — content check (#869)', () => {
       `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid IS NOT NULL AND collection_uid > 0 LIMIT 1`,
     );
     if (collRows.rows.length === 0) {
-      throw new Error('Content check: no collection found in the dev snapshot');
+      throw new Error("Content check: no collection found in the dev snapshot");
     }
     collectionUid = Number(collRows.rows[0].collection_uid);
 
     const configService = new ConfigService();
     graphService = new GraphServicePg(configService);
-    await graphService.execQuery('SELECT 1');
+    await graphService.execQuery("SELECT 1");
 
-    const linearizationService = new LinearizationService(graphService, null as any);
+    const linearizationService = new LinearizationService(
+      graphService,
+      null as any,
+    );
     cacheService = new CacheService(redis, linearizationService);
     gellishBaseService = new GellishBaseService(graphService, cacheService);
     (linearizationService as any).gellishBaseService = gellishBaseService;
@@ -183,11 +186,20 @@ describe('Occurrence composition readers — content check (#869)', () => {
       { executeQuery: jest.fn() } as any,
     );
 
-    const conceptService = new ConceptService(graphService, cacheService, gellishBaseService);
+    const conceptService = new ConceptService(
+      graphService,
+      cacheService,
+      gellishBaseService,
+    );
     const typeDetector = new TypeDetectorService(graphService, cacheService);
     const converter = new GellishToSQLConverter({} as any);
     const processor = new QueryResultProcessor();
-    const queryService = new QueryService(graphService, gellishBaseService, converter, processor);
+    const queryService = new QueryService(
+      graphService,
+      gellishBaseService,
+      converter,
+      processor,
+    );
     const interpreter = new MethodInterpreterService(queryService);
     registry = new MethodRegistry(graphService);
 
@@ -201,7 +213,7 @@ describe('Occurrence composition readers — content check (#869)', () => {
 
     const passthroughResolution = {
       resolve: async (raw: any): Promise<ResolvedResult> => ({
-        type: 'passthrough',
+        type: "passthrough",
         raw,
       }),
     };
@@ -224,34 +236,34 @@ describe('Occurrence composition readers — content check (#869)', () => {
     // ----------------------------------------------------------------
     wholeKindUid = await createKind(
       OCCURRENCE_UID,
-      'occurrence',
-      uniqueName('AssemblyProcess'),
+      "occurrence",
+      uniqueName("AssemblyProcess"),
     );
     partKindUid = await createKind(
       OCCURRENCE_UID,
-      'occurrence',
-      uniqueName('AssemblyStep'),
+      "occurrence",
+      uniqueName("AssemblyStep"),
     );
 
     // The whole occurrence + three sub-occurrences wired part → 1254 → whole.
     wholeUid = await createIndividual(
       wholeKindUid,
-      uniqueName('AssemblyProcess'),
-      uniqueName('TheAssembly'),
+      uniqueName("AssemblyProcess"),
+      uniqueName("TheAssembly"),
     );
     for (let i = 1; i <= 3; i++) {
       const partUid = await createIndividual(
         partKindUid,
-        uniqueName('AssemblyStep'),
+        uniqueName("AssemblyStep"),
         uniqueName(`step${i}`),
       );
       await createFact(
         partUid,
         uniqueName(`step${i}`),
         IS_PART_OF_REL,
-        'is a part of',
+        "is a part of",
         wholeUid,
-        uniqueName('TheAssembly'),
+        uniqueName("TheAssembly"),
       );
       partUids.push(partUid);
     }
@@ -259,21 +271,33 @@ describe('Occurrence composition readers — content check (#869)', () => {
     // A leaf part-kind individual with NO 1254 fact (empty-result case).
     orphanPartUid = await createIndividual(
       partKindUid,
-      uniqueName('AssemblyStep'),
-      uniqueName('orphanStep'),
+      uniqueName("AssemblyStep"),
+      uniqueName("orphanStep"),
     );
   }, 60000);
 
   // No data cleanup: the spec runs on its own clone, dropped after the file.
   afterAll(async () => {
     if (graphService) {
-      try { await (graphService as any)?.pgPool?.end?.(); } catch { /* ignore */ }
+      try {
+        await (graphService as any)?.pgPool?.end?.();
+      } catch {
+        /* ignore */
+      }
     }
     if (redis) {
-      try { redis.disconnect(); } catch { /* ignore */ }
+      try {
+        redis.disconnect();
+      } catch {
+        /* ignore */
+      }
     }
     if (pgPool) {
-      try { await pgPool.end(); } catch { /* ignore */ }
+      try {
+        await pgPool.end();
+      } catch {
+        /* ignore */
+      }
     }
   }, 30000);
 
@@ -281,37 +305,41 @@ describe('Occurrence composition readers — content check (#869)', () => {
   // getSubOccurrences — parts of a whole
   // =====================================================================
 
-  it('getSubOccurrences returns all three sub-occurrences of the whole', async () => {
-    const raw = await invokeOn(wholeUid, 'getSubOccurrences');
+  it("getSubOccurrences returns all three sub-occurrences of the whole", async () => {
+    const raw = await invokeOn(wholeUid, "getSubOccurrences");
     const parts = raw.returnMap?.parts;
     expect(Array.isArray(parts)).toBe(true);
     expect(parts.map(Number)).toEqual(expect.arrayContaining(partUids));
     expect(parts.length).toBe(3);
   }, 30000);
 
-  it('getSubOccurrences on a leaf occurrence (no parts) returns an empty set', async () => {
-    const raw = await invokeOn(orphanPartUid, 'getSubOccurrences');
+  it("getSubOccurrences on a leaf occurrence (no parts) returns an empty set", async () => {
+    const raw = await invokeOn(orphanPartUid, "getSubOccurrences");
     const parts = raw.returnMap?.parts;
     // Empty query result — either an empty array or no key; both mean "no parts".
-    expect(parts === undefined || (Array.isArray(parts) && parts.length === 0)).toBe(true);
+    expect(
+      parts === undefined || (Array.isArray(parts) && parts.length === 0),
+    ).toBe(true);
   }, 30000);
 
   // =====================================================================
   // getWholeOccurrence — the whole a part belongs to
   // =====================================================================
 
-  it('getWholeOccurrence returns the whole for each sub-occurrence', async () => {
+  it("getWholeOccurrence returns the whole for each sub-occurrence", async () => {
     for (const partUid of partUids) {
-      const raw = await invokeOn(partUid, 'getWholeOccurrence');
+      const raw = await invokeOn(partUid, "getWholeOccurrence");
       const whole = raw.returnMap?.whole;
       expect(Array.isArray(whole)).toBe(true);
       expect(whole.map(Number)).toEqual([wholeUid]);
     }
   }, 30000);
 
-  it('getWholeOccurrence on an orphan occurrence (not a part) returns an empty set', async () => {
-    const raw = await invokeOn(orphanPartUid, 'getWholeOccurrence');
+  it("getWholeOccurrence on an orphan occurrence (not a part) returns an empty set", async () => {
+    const raw = await invokeOn(orphanPartUid, "getWholeOccurrence");
     const whole = raw.returnMap?.whole;
-    expect(whole === undefined || (Array.isArray(whole) && whole.length === 0)).toBe(true);
+    expect(
+      whole === undefined || (Array.isArray(whole) && whole.length === 0),
+    ).toBe(true);
   }, 30000);
 });

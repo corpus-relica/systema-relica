@@ -1,13 +1,13 @@
-import { Injectable, Inject, Optional } from '@nestjs/common';
+import { Injectable, Inject, Optional } from "@nestjs/common";
 
-import { UIDService } from '../uid/uid.service';
-import { FactService } from '../fact/fact.service';
-import { GraphServicePg } from '../graph/graph.service.pg';
-import { GellishBaseService } from '../gellish-base/gellish-base.service';
+import { UIDService } from "../uid/uid.service";
+import { FactService } from "../fact/fact.service";
+import { GraphServicePg } from "../graph/graph.service.pg";
+import { GellishBaseService } from "../gellish-base/gellish-base.service";
 
-import { parsePullSpec } from './pull.parse';
-import { DeleteScope } from '@relica/websocket-contracts';
-import { assertCreateAccess } from '../fact/create-access';
+import { parsePullSpec } from "./pull.parse";
+import { DeleteScope } from "@relica/websocket-contracts";
+import { assertCreateAccess } from "../fact/create-access";
 
 import {
   FactRow,
@@ -19,7 +19,7 @@ import {
   PullScalar,
   PullSpec,
   ScalarPrimitive,
-} from './pull.types';
+} from "./pull.types";
 
 interface PushOptions {
   useUidService?: boolean;
@@ -109,7 +109,7 @@ export class PushService {
     failed: Array<{ fact: PushFactDraft; error: string }>;
   }> {
     if (!this.factService) {
-      throw new Error('FactService not available - cannot persist drafts');
+      throw new Error("FactService not available - cannot persist drafts");
     }
 
     // Validate no temp UIDs (1-99) are being persisted
@@ -160,7 +160,7 @@ export class PushService {
       } catch (error) {
         failed.push({
           fact: draft,
-          error: error.message || 'Operation failed',
+          error: error.message || "Operation failed",
         });
       }
     }
@@ -180,7 +180,7 @@ export class PushService {
     }
 
     try {
-      const result = await this.graphService.execQuery('entity', [uid]);
+      const result = await this.graphService.execQuery("entity", [uid]);
       if (result && result.length > 0 && result[0].name) {
         return result[0].name;
       }
@@ -215,7 +215,7 @@ export class PushService {
     try {
       // Batch query all entity names at once
       for (const uid of existingUIDs) {
-        const result = await this.graphService.execQuery('entity', [uid]);
+        const result = await this.graphService.execQuery("entity", [uid]);
         if (result && result.length > 0 && result[0].name) {
           nameMap.set(uid, result[0].name);
         }
@@ -288,10 +288,10 @@ export class PushService {
     payload: Record<string, any>,
     options: PushOptions = {},
   ): Promise<PushResult> {
-    console.log('PushService: Starting scaffold process...');
-    console.log('Spec:', JSON.stringify(spec, null, 2));
-    console.log('Payload:', JSON.stringify(payload, null, 2));
-    console.log('Options:', JSON.stringify(options, null, 2));
+    console.log("PushService: Starting scaffold process...");
+    console.log("Spec:", JSON.stringify(spec, null, 2));
+    console.log("Payload:", JSON.stringify(payload, null, 2));
+    console.log("Options:", JSON.stringify(options, null, 2));
 
     const parsed = parsePullSpec(spec);
 
@@ -307,10 +307,10 @@ export class PushService {
 
     const rootUid =
       options.rootUid ??
-      (typeof input._uid === 'number' ? input._uid : undefined);
+      (typeof input._uid === "number" ? input._uid : undefined);
     if (!rootUid) {
       throw new Error(
-        'Root object must include a numeric `_uid` or be provided via options.',
+        "Root object must include a numeric `_uid` or be provided via options.",
       );
     }
 
@@ -323,7 +323,7 @@ export class PushService {
 
     // Extract root entity's _factUid if provided
     const rootFactUid =
-      typeof input._factUid === 'number' ? input._factUid : undefined;
+      typeof input._factUid === "number" ? input._factUid : undefined;
 
     // Handle root-level _type for classification
     const rootType = spec._type as [number, number] | undefined;
@@ -357,7 +357,7 @@ export class PushService {
     }
 
     const result: PullResult = { _uid: rootUid };
-    if (typeof rootFactUid === 'number') {
+    if (typeof rootFactUid === "number") {
       result._factUid = rootFactUid;
       factRefs.set(composePathKey([]), rootFactUid);
     }
@@ -411,7 +411,7 @@ export class PushService {
       if (fact.lh_object_uid >= 100) {
         const cachedName = entityNames.get(fact.lh_object_uid);
         // Resolve if name is not set AND (not in cache OR cache has empty value)
-        if (!fact.lh_object_name && (!cachedName || cachedName === '')) {
+        if (!fact.lh_object_name && (!cachedName || cachedName === "")) {
           uidsToResolve.add(fact.lh_object_uid);
         }
       }
@@ -419,7 +419,7 @@ export class PushService {
       if (fact.rh_object_uid >= 100) {
         const cachedName = entityNames.get(fact.rh_object_uid);
         // Resolve if name is not set AND (not in cache OR cache has empty value)
-        if (!fact.rh_object_name && (!cachedName || cachedName === '')) {
+        if (!fact.rh_object_name && (!cachedName || cachedName === "")) {
           uidsToResolve.add(fact.rh_object_uid);
         }
       }
@@ -531,7 +531,7 @@ export class PushService {
       }
     } catch (error) {
       console.warn(
-        'PushService: Failed to load fact metadata for scaffold',
+        "PushService: Failed to load fact metadata for scaffold",
         error,
       );
     }
@@ -547,7 +547,7 @@ export class PushService {
       return accumulator;
     }
 
-    if (typeof value === 'number') {
+    if (typeof value === "number") {
       return accumulator;
     }
 
@@ -556,9 +556,9 @@ export class PushService {
       return accumulator;
     }
 
-    if (typeof value === 'object') {
+    if (typeof value === "object") {
       const factUid = (value as { _factUid?: unknown })._factUid;
-      if (typeof factUid === 'number') {
+      if (typeof factUid === "number") {
         accumulator.add(factUid);
       }
 
@@ -586,21 +586,21 @@ export class PushService {
     }
 
     const columns: Array<keyof FactRow> = [
-      'rel_type_uid',
-      'rel_type_name',
-      'rh_object_uid',
-      'rh_object_name',
-      'rh_role_uid',
-      'rh_role_name',
-      'lh_object_name',
-      'uom_uid',
-      'uom_name',
-      'partial_definition',
-      'full_definition',
-      'collection_uid',
-      'collection_name',
-      'language_uid',
-      'language',
+      "rel_type_uid",
+      "rel_type_name",
+      "rh_object_uid",
+      "rh_object_name",
+      "rh_role_uid",
+      "rh_role_name",
+      "lh_object_name",
+      "uom_uid",
+      "uom_name",
+      "partial_definition",
+      "full_definition",
+      "collection_uid",
+      "collection_name",
+      "language_uid",
+      "language",
     ];
 
     for (const column of columns) {
@@ -707,8 +707,8 @@ export class PushService {
     this.applyFactMetadata(factUid, draft, factMetadata);
 
     if (
-      field.column === 'lh_object_name' ||
-      field.column === 'rh_object_name'
+      field.column === "lh_object_name" ||
+      field.column === "rh_object_name"
     ) {
       entityNames.set(rootUid, coerceScalarToString(normalized.value));
     }
@@ -716,7 +716,7 @@ export class PushService {
     if (
       classificationDraft &&
       classificationDraft.lh_object_name === undefined &&
-      (field.column === 'lh_object_name' || field.column === 'rh_object_name')
+      (field.column === "lh_object_name" || field.column === "rh_object_name")
     ) {
       classificationDraft.lh_object_name = coerceScalarToString(
         normalized.value,
@@ -743,7 +743,7 @@ export class PushService {
       if (existing) {
         // Merge fields from draft into existing
         Object.keys(draft).forEach((key) => {
-          if (key !== 'fact_uid' && draft[key] !== undefined) {
+          if (key !== "fact_uid" && draft[key] !== undefined) {
             if (existing[key] !== undefined && existing[key] !== draft[key]) {
               // Conflict detection - fields should match or be undefined
               console.warn(
@@ -814,7 +814,7 @@ export class PushService {
       factMetadata,
     } = params;
 
-    if (typeof node.via !== 'number') {
+    if (typeof node.via !== "number") {
       throw new Error(`Node '${node.key}' is missing _via definition.`);
     }
 
@@ -822,18 +822,18 @@ export class PushService {
     const entry: PullEntity = { ...source };
 
     const childUid =
-      typeof source._uid === 'number' ? source._uid : allocator.next();
+      typeof source._uid === "number" ? source._uid : allocator.next();
     if (isPlaceholder(childUid)) {
       allocator.reserve(childUid);
     }
     const isNewEntity = childUid >= 1 && childUid <= 99;
     const entrySegments =
-      typeof arrayIndex === 'number'
+      typeof arrayIndex === "number"
         ? adjustSegmentsForArray(pathSegments, childUid, arrayIndex)
         : [...pathSegments];
 
     const providedFactUid =
-      typeof source._factUid === 'number' ? source._factUid : undefined;
+      typeof source._factUid === "number" ? source._factUid : undefined;
     const { factUid } = await resolveFactUid({
       providedFactUid,
       factRefs,
@@ -946,7 +946,7 @@ export class PushService {
       factMetadata,
     } = params;
 
-    if (typeof node.via !== 'number') {
+    if (typeof node.via !== "number") {
       throw new Error(`Node '${node.key}' is missing _via definition.`);
     }
 
@@ -971,7 +971,7 @@ export class PushService {
       draft = cachedDraft;
     } else {
       const scalarSegments =
-        typeof arrayIndex === 'number'
+        typeof arrayIndex === "number"
           ? adjustSegmentsForArray(pathSegments, undefined, arrayIndex)
           : [...pathSegments];
 
@@ -1152,7 +1152,7 @@ export class PushService {
 
     if (
       draft.rh_object_uid !== undefined &&
-      (node.fieldColumn === 'rh_object_name' || !node.fieldColumn)
+      (node.fieldColumn === "rh_object_name" || !node.fieldColumn)
     ) {
       entityNames.set(draft.rh_object_uid, coerceScalarToString(scalarValue));
     }
@@ -1168,7 +1168,7 @@ export class PushService {
       // Only do database lookup if the target entity already exists (not a placeholder)
       const classificationFactUid = await resolveFactUid({
         factRefs,
-        pathSegments: [...pathSegments, '_classification'],
+        pathSegments: [...pathSegments, "_classification"],
         allocator,
         lh_object_uid: classificationTargetUid,
         rel_type_uid: relationUid,
@@ -1190,7 +1190,7 @@ export class PushService {
     this.applyFactMetadata(factUid, draft, factMetadata);
 
     const segmentsForPath =
-      typeof arrayIndex === 'number'
+      typeof arrayIndex === "number"
         ? adjustSegmentsForArray(pathSegments, draft.rh_object_uid, arrayIndex)
         : [...pathSegments];
     factRefs.set(composePathKey(segmentsForPath), factUid);
@@ -1219,8 +1219,8 @@ export class PushService {
     assignColumn(draft, field.column, columnValue);
 
     if (
-      field.column === 'lh_object_name' ||
-      field.column === 'rh_object_name'
+      field.column === "lh_object_name" ||
+      field.column === "rh_object_name"
     ) {
       entityNames.set(targetUid, coerceScalarToString(columnValue));
     }
@@ -1228,7 +1228,7 @@ export class PushService {
     if (
       classificationDraft &&
       classificationDraft.lh_object_name === undefined &&
-      (field.column === 'rh_object_name' || field.column === 'lh_object_name')
+      (field.column === "rh_object_name" || field.column === "lh_object_name")
     ) {
       classificationDraft.lh_object_name = coerceScalarToString(columnValue);
     }
@@ -1245,7 +1245,7 @@ export class PushService {
     value: any,
     allocator: IdAllocator,
   ): void {
-    if (!value || typeof value !== 'object') {
+    if (!value || typeof value !== "object") {
       return;
     }
 
@@ -1266,7 +1266,7 @@ export class PushService {
     }
 
     Object.entries(record).forEach(([key, child]) => {
-      if (key === '_type') {
+      if (key === "_type") {
         return;
       }
       this.reserveProvidedPlaceholders(child, allocator);
@@ -1285,7 +1285,7 @@ export class PushService {
           // This is a temporary solution until scaffold can be made fully async
           // We'll need to batch-allocate or refactor this in the future
           throw new Error(
-            'Synchronous UID allocation via useUidService is deprecated. Use placeholder mode instead.',
+            "Synchronous UID allocation via useUidService is deprecated. Use placeholder mode instead.",
           );
         },
         reserve: () => {
@@ -1366,7 +1366,7 @@ class PlaceholderAllocator implements IdAllocator {
       candidate += 1;
     }
     if (candidate > this.end) {
-      throw new Error('Placeholder UID range exhausted.');
+      throw new Error("Placeholder UID range exhausted.");
     }
     this.used.add(candidate);
     this.current = candidate + 1;
@@ -1385,7 +1385,7 @@ class PlaceholderAllocator implements IdAllocator {
 }
 
 function isPlaceholder(uid: number | undefined): uid is number {
-  return typeof uid === 'number' && uid >= 1 && uid <= 99;
+  return typeof uid === "number" && uid >= 1 && uid <= 99;
 }
 
 async function resolveFactUid(params: {
@@ -1414,7 +1414,7 @@ async function resolveFactUid(params: {
   } = params;
 
   // If _factUid explicitly provided, use it (backward compatibility)
-  if (typeof providedFactUid === 'number') {
+  if (typeof providedFactUid === "number") {
     // UIDs 1-99 are placeholders for new facts
     // UIDs 100+ are existing facts
     const isNew = providedFactUid >= 1 && providedFactUid <= 99;
@@ -1493,9 +1493,9 @@ async function resolveFactUid(params: {
 
 function composePathKey(pathSegments: string[]): string {
   if (!pathSegments.length) {
-    return '';
+    return "";
   }
-  return `.${pathSegments.join('.')}`;
+  return `.${pathSegments.join(".")}`;
 }
 
 function adjustSegmentsForArray(
@@ -1518,7 +1518,7 @@ function assignColumn(
   column: string,
   value: ScalarPrimitive,
 ) {
-  if (column === 'rh_object_name') {
+  if (column === "rh_object_name") {
     draft.rh_object_name = coerceScalarToString(value);
     return;
   }
@@ -1532,13 +1532,13 @@ function normalizeScalarInput(value: any): {
   // Check if this is a PullScalar object (has _factUid or value property)
   if (
     value &&
-    typeof value === 'object' &&
-    ('_factUid' in value || 'value' in value)
+    typeof value === "object" &&
+    ("_factUid" in value || "value" in value)
   ) {
     const scalar = value as PullScalar;
     return {
       factUid:
-        typeof scalar._factUid === 'number' ? scalar._factUid : undefined,
+        typeof scalar._factUid === "number" ? scalar._factUid : undefined,
       value: coerceScalar(scalar.value),
     };
   }
@@ -1553,9 +1553,9 @@ function coerceScalar(value: any): ScalarPrimitive {
     return null;
   }
   if (
-    typeof value === 'string' ||
-    typeof value === 'number' ||
-    typeof value === 'boolean'
+    typeof value === "string" ||
+    typeof value === "number" ||
+    typeof value === "boolean"
   ) {
     return value;
   }
@@ -1564,9 +1564,9 @@ function coerceScalar(value: any): ScalarPrimitive {
 
 function coerceScalarToString(value: ScalarPrimitive): string {
   if (value === null || value === undefined) {
-    return '';
+    return "";
   }
-  return typeof value === 'string' ? value : String(value);
+  return typeof value === "string" ? value : String(value);
 }
 
 function buildScalarCacheKey(
@@ -1579,5 +1579,5 @@ function buildScalarCacheKey(
 }
 
 function isRecord(value: any): value is Record<string, any> {
-  return !!value && typeof value === 'object';
+  return !!value && typeof value === "object";
 }

@@ -105,7 +105,10 @@ export class ModelReader {
 
       // 1. Get entity type and category directly
       const entityType = await this.archivistService.getEntityType(uid);
-      const category = await this.archivistService.getEntityCategory(uid, visibleCollections);
+      const category = await this.archivistService.getEntityCategory(
+        uid,
+        visibleCollections,
+      );
 
       this.logger.debug(`Entity type: ${entityType}, category: ${category}`);
 
@@ -113,7 +116,11 @@ export class ModelReader {
       if (entityType === ENTITY_TYPES.KIND) {
         return await this.routeKindModel(uid, category, visibleCollections);
       } else if (entityType === ENTITY_TYPES.INDIVIDUAL) {
-        return await this.routeIndividualModel(uid, category, visibleCollections);
+        return await this.routeIndividualModel(
+          uid,
+          category,
+          visibleCollections,
+        );
       } else if (entityType === ENTITY_TYPES.QUALIFICATION) {
         return await this.readValueModel(uid, category, visibleCollections);
       }
@@ -245,10 +252,11 @@ export class ModelReader {
 
     switch (category) {
       case ENTITY_CATEGORIES.PHYSICAL_OBJECT:
-        model = await this.physicalObjectIndividualReader.retrieveIndividualPhysicalObjectModel(
-          uid,
-          visibleCollections,
-        );
+        model =
+          await this.physicalObjectIndividualReader.retrieveIndividualPhysicalObjectModel(
+            uid,
+            visibleCollections,
+          );
         break;
       case ENTITY_CATEGORIES.ASPECT:
         model = await this.aspectIndividualReader.retrieveIndividualAspectModel(
@@ -265,16 +273,18 @@ export class ModelReader {
         break;
       // NOTE: Individual roles are intentionally omitted (as in original Clojure)
       case ENTITY_CATEGORIES.RELATION:
-        model = await this.relationIndividualReader.retrieveIndividualRelationModel(
-          uid,
-          visibleCollections,
-        );
+        model =
+          await this.relationIndividualReader.retrieveIndividualRelationModel(
+            uid,
+            visibleCollections,
+          );
         break;
       case ENTITY_CATEGORIES.OCCURRENCE:
-        model = await this.occurrenceIndividualReader.retrieveIndividualOccurrenceModel(
-          uid,
-          visibleCollections,
-        );
+        model =
+          await this.occurrenceIndividualReader.retrieveIndividualOccurrenceModel(
+            uid,
+            visibleCollections,
+          );
         break;
       default:
         this.logger.warn(
@@ -287,9 +297,13 @@ export class ModelReader {
         };
     }
 
-    if ('valid' in model && model.valid === false) return model;
+    if ("valid" in model && model.valid === false) return model;
 
-    return this.enrichWithMethodDefinition(model as IndividualEntity, uid, visibleCollections);
+    return this.enrichWithMethodDefinition(
+      model as IndividualEntity,
+      uid,
+      visibleCollections,
+    );
   }
 
   /**
@@ -302,21 +316,27 @@ export class ModelReader {
     visibleCollections: number[],
   ): Promise<IndividualEntity> {
     try {
-      const methodDefKindUid = await this.archivistService.getMethodDefKindUid();
+      const methodDefKindUid =
+        await this.archivistService.getMethodDefKindUid();
       if (methodDefKindUid === null) return model;
 
       const classifiers = (model as any).classifiers as number[] | undefined;
       if (!classifiers || !classifiers.includes(methodDefKindUid)) return model;
 
-      const classificationFacts = await this.archivistService.getClassificationFacts(uid, visibleCollections);
+      const classificationFacts =
+        await this.archivistService.getClassificationFacts(
+          uid,
+          visibleCollections,
+        );
       const methodFact = classificationFacts.find(
         (f: any) => f.rh_object_uid === methodDefKindUid,
       );
       if (!methodFact?.full_definition) return model;
 
-      const raw = typeof methodFact.full_definition === 'string'
-        ? JSON.parse(methodFact.full_definition)
-        : methodFact.full_definition;
+      const raw =
+        typeof methodFact.full_definition === "string"
+          ? JSON.parse(methodFact.full_definition)
+          : methodFact.full_definition;
 
       if (!raw?.dsl) return model;
 
@@ -331,7 +351,9 @@ export class ModelReader {
 
       return { ...model, methodDefinition };
     } catch (error) {
-      this.logger.warn(`Failed to enrich method definition for UID ${uid}: ${(error as Error).message}`);
+      this.logger.warn(
+        `Failed to enrich method definition for UID ${uid}: ${(error as Error).message}`,
+      );
       return model;
     }
   }

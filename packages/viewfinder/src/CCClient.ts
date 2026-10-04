@@ -41,7 +41,7 @@ export const retrieveModels = async (uids: number[]) => {
 export const updateModelDefinition = async (
   fact_uid: number,
   partial_definition: string,
-  full_definition: string
+  full_definition: string,
 ) => {
   const response = await CCAxiosInstance.put("/model/definition", {
     fact_uid,
@@ -62,7 +62,7 @@ export const updateModelName = async (fact_uid: number, name: string) => {
 export const updateModelCollection = async (
   fact_uid: number,
   collection_uid: number,
-  collection_name: string
+  collection_name: string,
 ) => {
   const response = await CCAxiosInstance.put("/model/collection", {
     fact_uid,
@@ -75,13 +75,13 @@ export const updateModelCollection = async (
 export const conjureDefinition = async (
   apiKey: string,
   supertypeUID: number,
-  newKindName: string
+  newKindName: string,
 ) => {
   const response = await CCAxiosInstance.get(
     "/artificialIntelligence/conjureDefinition",
     {
       params: { apiKey, supertypeUID, newKindName },
-    }
+    },
   );
   return response.data;
 };
@@ -95,7 +95,7 @@ export const conjureDefinition = async (
 export const conjureDefinitionViaWebSocket = async (
   supertypeUID: number,
   newKindName: string,
-  newSupertype?: { name: string; definition: string }
+  newSupertype?: { name: string; definition: string },
 ): Promise<string> => {
   try {
     const result = await portalWs.sendRequest(NOUSActions.CONJURE_DEFINITION, {
@@ -110,4 +110,3 @@ export const conjureDefinitionViaWebSocket = async (
     throw error;
   }
 };
-

@@ -83,11 +83,11 @@ const SubtypesDialogue: React.FC<SubtypesDialogueProps> = ({
         <Button
           onClick={() => {
             let notChecked = alphaSortedObjs.filter(
-              (obj) => !value.includes(obj.lh_object_uid)
+              (obj) => !value.includes(obj.lh_object_uid),
             );
             handleOk(
               value,
-              notChecked.map((obj) => obj.lh_object_uid)
+              notChecked.map((obj) => obj.lh_object_uid),
             );
           }}
         >

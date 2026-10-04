@@ -1,16 +1,16 @@
-import { Pool } from 'pg';
-import Redis from 'ioredis';
-import { ConfigService } from '@nestjs/config';
-import { GraphServicePg } from '../../graph/graph.service.pg';
-import { FactService } from '../../fact/fact.service';
-import { CacheService, lineageKey, subtypesKey } from '../cache.service';
-import { GellishBaseService } from '../../gellish-base/gellish-base.service';
-import { LinearizationService } from '../../linearization/linearization.service';
-import { UIDService } from '../../uid/uid.service';
-import { TaxonomyRebuildService } from '../taxonomy-rebuild.service';
-import { TaxonomyHandlers } from '../../websocket/handlers/taxonomy.handlers';
-import { checkTaxonomyInvariant } from '../taxonomy-invariant';
-import { e2ePool, e2eRedis, mintKind } from '../../../test/e2e/harness';
+import { Pool } from "pg";
+import Redis from "ioredis";
+import { ConfigService } from "@nestjs/config";
+import { GraphServicePg } from "../../graph/graph.service.pg";
+import { FactService } from "../../fact/fact.service";
+import { CacheService, lineageKey, subtypesKey } from "../cache.service";
+import { GellishBaseService } from "../../gellish-base/gellish-base.service";
+import { LinearizationService } from "../../linearization/linearization.service";
+import { UIDService } from "../../uid/uid.service";
+import { TaxonomyRebuildService } from "../taxonomy-rebuild.service";
+import { TaxonomyHandlers } from "../../websocket/handlers/taxonomy.handlers";
+import { checkTaxonomyInvariant } from "../taxonomy-invariant";
+import { e2ePool, e2eRedis, mintKind } from "../../../test/e2e/harness";
 
 /**
  * #1047: the admin paths that bypass write-path maintenance.
@@ -23,7 +23,7 @@ import { e2ePool, e2eRedis, mintKind } from '../../../test/e2e/harness';
 const PHYSICAL_OBJECT = 730044;
 const SPECIALIZATION = 1146;
 
-describe('taxonomy cache administration — E2E (#1047)', () => {
+describe("taxonomy cache administration — E2E (#1047)", () => {
   let pgPool: Pool;
   let redis: Redis;
   let graphService: GraphServicePg;
@@ -89,10 +89,10 @@ describe('taxonomy cache administration — E2E (#1047)', () => {
 
   afterEach(() => jest.restoreAllMocks());
 
-  describe('taxonomy:reconcile', () => {
-    it('brings the caches in line after a raw psql change', async () => {
-      const root = await kind('Root', PHYSICAL_OBJECT);
-      const a = await kind('A', root);
+  describe("taxonomy:reconcile", () => {
+    it("brings the caches in line after a raw psql change", async () => {
+      const root = await kind("Root", PHYSICAL_OBJECT);
+      const a = await kind("A", root);
       const [{ uid: patched }] = (
         await pgPool.query("SELECT nextval('entity_uid_seq') AS uid")
       ).rows.map((row) => ({ uid: Number(row.uid) }));
@@ -100,7 +100,7 @@ describe('taxonomy cache administration — E2E (#1047)', () => {
         // e2e-policy-exception: a surgical psql patch is the scenario under test
         `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name)
          VALUES (nextval('fact_uid_seq'), $1, $2, 1146, 'is a specialization of', $3, '')`,
-        [patched, uniqueName('Patched'), a],
+        [patched, uniqueName("Patched"), a],
       );
       expect(await cache.lineageOf(patched)).toEqual([]);
 
@@ -117,44 +117,56 @@ describe('taxonomy cache administration — E2E (#1047)', () => {
       ).toEqual([]);
     });
 
-    it('rejects a payload without UIDs', async () => {
+    it("rejects a payload without UIDs", async () => {
       await expect(handlers.handleReconcile({ uids: [] })).rejects.toThrow(
-        'needs { uids',
+        "needs { uids",
       );
       await expect(handlers.handleReconcile({})).rejects.toThrow(
-        'needs { uids',
+        "needs { uids",
       );
     });
   });
 
-  describe('taxonomy:rebuild', () => {
+  describe("taxonomy:rebuild", () => {
     const STALE = 999_999_991;
 
-    it('fails loudly on a query error and leaves Redis alone', async () => {
+    it("fails loudly on a query error and leaves Redis alone", async () => {
       await redis.rpush(lineageKey(STALE), String(STALE)); // e2e-policy-exception: residue the rebuild must keep on failure
       jest
-        .spyOn(graphService, 'execQuery')
-        .mockRejectedValueOnce(new Error('database went away'));
+        .spyOn(graphService, "execQuery")
+        .mockRejectedValueOnce(new Error("database went away"));
 
-      expect(rebuild.start().status).toBe('running');
+      expect(rebuild.start().status).toBe("running");
       const status = await rebuild.finished();
 
-      expect(status.status).toBe('error');
-      expect(status.error).toBe('database went away');
+      expect(status.status).toBe("error");
+      expect(status.error).toBe("database went away");
       expect(await redis.exists(lineageKey(STALE))).toBe(1);
     });
 
-    it('rebuilds everything: residue goes, write-path state stays, C3 failures are reported', async () => {
-      const root = await kind('Root', PHYSICAL_OBJECT);
-      const a = await kind('A', root);
-      const b = await kind('B', root);
-      const diamond = await kind('Diamond', a);
-      await factService.relateByTriple(diamond, SPECIALIZATION, b, undefined, null);
-      const leaf = await kind('Leaf', diamond);
+    it("rebuilds everything: residue goes, write-path state stays, C3 failures are reported", async () => {
+      const root = await kind("Root", PHYSICAL_OBJECT);
+      const a = await kind("A", root);
+      const b = await kind("B", root);
+      const diamond = await kind("Diamond", a);
+      await factService.relateByTriple(
+        diamond,
+        SPECIALIZATION,
+        b,
+        undefined,
+        null,
+      );
+      const leaf = await kind("Leaf", diamond);
       // A specialization cycle has no C3 lineage.
-      const cycleA = await kind('CycleA', root);
-      const cycleB = await kind('CycleB', cycleA);
-      await factService.relateByTriple(cycleA, SPECIALIZATION, cycleB, undefined, null);
+      const cycleA = await kind("CycleA", root);
+      const cycleB = await kind("CycleB", cycleA);
+      await factService.relateByTriple(
+        cycleA,
+        SPECIALIZATION,
+        cycleB,
+        undefined,
+        null,
+      );
 
       const minted = [root, a, b, diamond, leaf];
       const writePathState = await snapshot(minted);
@@ -174,7 +186,7 @@ describe('taxonomy cache administration — E2E (#1047)', () => {
           `${status.staleKeysRemoved} stale keys removed, ${status.c3Errors.length} C3 errors`,
       );
 
-      expect(status.status).toBe('complete');
+      expect(status.status).toBe("complete");
       expect(status.processed).toBe(status.total);
       expect(status.c3Errors).toEqual(expect.arrayContaining([cycleA, cycleB]));
       expect(status.staleKeysRemoved).toBeGreaterThanOrEqual(2);

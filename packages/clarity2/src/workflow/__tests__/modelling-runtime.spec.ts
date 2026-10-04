@@ -31,7 +31,7 @@ async function startEbike(runtime: any, who = caller()) {
         definition: "that has a motor",
       },
     },
-    who
+    who,
   );
 }
 
@@ -60,24 +60,24 @@ describe("ModellingRuntime", () => {
           },
           "dnkpo-names": { abbreviations: ["ebike"] },
         },
-        caller()
+        caller(),
       );
       expect(viewModel.stepNumber).toBe(1);
       expect(viewModel.stack[0].subjectName).toBe("e-bike");
       const names = await runtime.apply(sessionId, { type: "NEXT" }, caller());
       expect(
         names.resolvedFields.find((f) => f.spec.id === "abbreviations")
-          ?.currentValue
+          ?.currentValue,
       ).toEqual(["ebike"]);
     });
 
     it("refuses a pre-fill for a step or field that does not exist", async () => {
       const { runtime } = setup();
       await expect(
-        runtime.init("DNKPO", { nowhere: { name: "x" } }, caller())
+        runtime.init("DNKPO", { nowhere: { name: "x" } }, caller()),
       ).rejects.toThrow('No step "nowhere"');
       await expect(
-        runtime.init("DNKPO", { "dnkpo-what": { colour: "x" } }, caller())
+        runtime.init("DNKPO", { "dnkpo-what": { colour: "x" } }, caller()),
       ).rejects.toThrow('has no field "colour"');
     });
 
@@ -87,7 +87,7 @@ describe("ModellingRuntime", () => {
         runtime.init("DNKPO", undefined, {
           actor: { userId: "7", kind: "user" },
           readContext: { visibleCollections: [] },
-        })
+        }),
       ).rejects.toThrow("visible collections");
     });
 
@@ -110,24 +110,24 @@ describe("ModellingRuntime", () => {
       const { sessionId } = await startEbike(runtime);
       const other = caller("8");
       await expect(runtime.get(sessionId, other)).rejects.toThrow(
-        SessionNotFoundError
+        SessionNotFoundError,
       );
       await expect(
-        runtime.apply(sessionId, { type: "NEXT" }, other)
+        runtime.apply(sessionId, { type: "NEXT" }, other),
       ).rejects.toThrow("Session not found");
       await expect(runtime.abort(sessionId, other)).rejects.toThrow(
-        "Session not found"
+        "Session not found",
       );
       await expect(
         runtime.commit(
           sessionId,
           { previewKey: "x", collection: { uid: 1, name: "" } },
           other,
-          async () => []
-        )
+          async () => [],
+        ),
       ).rejects.toThrow("Session not found");
       await expect(runtime.get("no-such-session", caller())).rejects.toThrow(
-        "Session not found"
+        "Session not found",
       );
       // The owner still has it
       await expect(runtime.get(sessionId, caller())).resolves.toMatchObject({
@@ -160,7 +160,7 @@ describe("ModellingRuntime", () => {
           value: "that has a motor",
           fromProposalId: "p1",
         },
-        caller()
+        caller(),
       );
       const record = await store.get(sessionId);
       expect(record?.history.map((h) => h.event)).toEqual([
@@ -195,15 +195,15 @@ describe("ModellingRuntime", () => {
         runtime.apply(
           sessionId,
           { type: "SET_FIELD", fieldId: "codes", value: [] },
-          caller()
-        )
+          caller(),
+        ),
       ).rejects.toThrow('has no field "codes"');
       await expect(
         runtime.apply(
           sessionId,
           { type: "SET_FIELD", fieldId: "name", value: ["a"] },
-          caller()
-        )
+          caller(),
+        ),
       ).rejects.toThrow("takes one value");
     });
 
@@ -213,7 +213,7 @@ describe("ModellingRuntime", () => {
       let vm = await runtime.apply(
         sessionId,
         { type: "SET_FIELD", fieldId: "name", value: "pedelec" },
-        caller()
+        caller(),
       );
       expect(vm.preview?.stale).toBe(true);
       vm = await runtime.apply(sessionId, { type: "NEXT" }, caller());
@@ -228,7 +228,7 @@ describe("ModellingRuntime", () => {
       await runtime.apply(
         sessionId,
         { type: "SET_FIELD", fieldId: "synonyms", value: ["pedelec"] },
-        caller()
+        caller(),
       );
       await runtime.apply(sessionId, { type: "BACK" }, caller());
       let vm = await runtime.apply(sessionId, { type: "BACK" }, caller());
@@ -236,7 +236,7 @@ describe("ModellingRuntime", () => {
       expect(vm.isFirstStepOfRoot).toBe(true);
       vm = await runtime.apply(sessionId, { type: "NEXT" }, caller());
       expect(
-        vm.resolvedFields.find((f) => f.spec.id === "synonyms")?.currentValue
+        vm.resolvedFields.find((f) => f.spec.id === "synonyms")?.currentValue,
       ).toEqual(["pedelec"]);
     });
 
@@ -247,7 +247,7 @@ describe("ModellingRuntime", () => {
       await runtime.apply(
         sessionId,
         { type: "SET_FIELD", fieldId: "synonyms", value: ["pedelec"] },
-        caller()
+        caller(),
       );
       await runtime.apply(sessionId, { type: "SKIP" }, caller());
       const last = (writer as any).models.at(-1);
@@ -258,7 +258,7 @@ describe("ModellingRuntime", () => {
       const { runtime } = setup();
       const { sessionId } = await startEbike(runtime);
       await expect(
-        runtime.apply(sessionId, { type: "SKIP" }, caller())
+        runtime.apply(sessionId, { type: "SKIP" }, caller()),
       ).rejects.toThrow("can't be skipped");
     });
   });
@@ -270,7 +270,7 @@ describe("ModellingRuntime", () => {
         await runtime.apply(
           started.sessionId,
           { type: i === 0 ? "NEXT" : "SKIP" },
-          caller()
+          caller(),
         );
       }
       const vm = await runtime.get(started.sessionId, caller());
@@ -290,7 +290,7 @@ describe("ModellingRuntime", () => {
           target: { column: "part" },
           name: "hub motor",
         },
-        caller()
+        caller(),
       );
       expect(vm.stack.map((f) => f.procedureId)).toEqual(["DNKPO", "DNKPO"]);
       expect(vm.activeFrame.subjectName).toBe("hub motor");
@@ -303,7 +303,7 @@ describe("ModellingRuntime", () => {
           fieldId: "supertype",
           value: kg(1000000700, "electric motor"),
         },
-        caller()
+        caller(),
       );
       await runtime.apply(
         sessionId,
@@ -312,7 +312,7 @@ describe("ModellingRuntime", () => {
           fieldId: "definition",
           value: "that turns the wheel",
         },
-        caller()
+        caller(),
       );
       vm = await runtime.get(sessionId, caller());
       for (let guard = 0; vm.stack.length > 1; guard++) {
@@ -320,7 +320,7 @@ describe("ModellingRuntime", () => {
         vm = await runtime.apply(
           sessionId,
           { type: vm.currentStep.skippable ? "SKIP" : "NEXT" },
-          caller()
+          caller(),
         );
       }
       expect(vm.currentStep.id).toBe("dnkpo-parts");
@@ -328,7 +328,7 @@ describe("ModellingRuntime", () => {
       expect((rows[0].part as EntityRef).name).toBe("hub motor");
       expect((rows[0].part as EntityRef).isDraft).toBe(true);
       expect(vm.drafts.find((d) => d.name === "hub motor")?.complete).toBe(
-        true
+        true,
       );
     });
 
@@ -345,7 +345,7 @@ describe("ModellingRuntime", () => {
           target: { column: "part" },
           name: "hub motor",
         },
-        caller()
+        caller(),
       );
       await runtime.apply(
         sessionId,
@@ -354,7 +354,7 @@ describe("ModellingRuntime", () => {
           fieldId: "supertype",
           value: kg(1000000700, "electric motor"),
         },
-        caller()
+        caller(),
       );
       await runtime.apply(
         sessionId,
@@ -363,7 +363,7 @@ describe("ModellingRuntime", () => {
           fieldId: "definition",
           value: "that turns the wheel",
         },
-        caller()
+        caller(),
       );
       let vm = await runtime.get(sessionId, caller());
       for (let guard = 0; vm.stack.length > 1; guard++) {
@@ -371,12 +371,12 @@ describe("ModellingRuntime", () => {
         vm = await runtime.apply(
           sessionId,
           { type: vm.currentStep.skippable ? "SKIP" : "NEXT" },
-          caller()
+          caller(),
         );
       }
       const facts = vm.preview!.facts;
       const child = facts.find(
-        (f) => f.lh_object_name === "hub motor" && f.rel_type_uid === 1146
+        (f) => f.lh_object_name === "hub motor" && f.rel_type_uid === 1146,
       )!;
       const parent = facts.find((f) => f.lh_object_name === "e-bike")!;
       const part = facts.find((f) => f.rel_type_uid === 5519)!;
@@ -398,7 +398,7 @@ describe("ModellingRuntime", () => {
           target: { column: "part" },
           name: "hub motor",
         },
-        caller()
+        caller(),
       );
       const vm = await runtime.apply(sessionId, { type: "BACK" }, caller());
       expect(vm.stack).toHaveLength(1);
@@ -417,7 +417,7 @@ describe("ModellingRuntime", () => {
           target: { column: "part" },
           name: "hub motor",
         },
-        caller()
+        caller(),
       );
       await runtime.apply(
         sessionId,
@@ -426,7 +426,7 @@ describe("ModellingRuntime", () => {
           fieldId: "supertype",
           value: kg(1000000700, "electric motor"),
         },
-        caller()
+        caller(),
       );
       await runtime.apply(
         sessionId,
@@ -435,7 +435,7 @@ describe("ModellingRuntime", () => {
           fieldId: "definition",
           value: "that turns the wheel",
         },
-        caller()
+        caller(),
       );
       let vm = await runtime.get(sessionId, caller());
       for (let guard = 0; vm.stack.length > 1; guard++) {
@@ -443,7 +443,7 @@ describe("ModellingRuntime", () => {
         vm = await runtime.apply(
           sessionId,
           { type: vm.currentStep.skippable ? "SKIP" : "NEXT" },
-          caller()
+          caller(),
         );
       }
       vm = await runtime.apply(
@@ -453,7 +453,7 @@ describe("ModellingRuntime", () => {
           fieldId: "defining-components",
           value: [{ part: BATTERY }],
         },
-        caller()
+        caller(),
       );
       expect(vm.drafts.map((d) => d.name)).toEqual(["e-bike"]);
     });
@@ -470,8 +470,8 @@ describe("ModellingRuntime", () => {
             procedureId: "DNKR",
             target: { column: "part" },
           },
-          caller()
-        )
+          caller(),
+        ),
       ).rejects.toThrow("can't define a new one with DNKR");
     });
 
@@ -487,7 +487,7 @@ describe("ModellingRuntime", () => {
           target: { column: "part" },
           name: "hub motor",
         },
-        caller()
+        caller(),
       );
       await runtime.apply(
         sessionId,
@@ -496,7 +496,7 @@ describe("ModellingRuntime", () => {
           fieldId: "supertype",
           value: kg(1000000700, "electric motor"),
         },
-        caller()
+        caller(),
       );
       await runtime.apply(
         sessionId,
@@ -505,7 +505,7 @@ describe("ModellingRuntime", () => {
           fieldId: "definition",
           value: "that turns the wheel",
         },
-        caller()
+        caller(),
       );
       let vm = await runtime.get(sessionId, caller());
       for (let guard = 0; vm.stack.length > 1; guard++) {
@@ -513,7 +513,7 @@ describe("ModellingRuntime", () => {
         vm = await runtime.apply(
           sessionId,
           { type: vm.currentStep.skippable ? "SKIP" : "NEXT" },
-          caller()
+          caller(),
         );
       }
       const parts = vm.resolvedFields[0].columnCandidates?.part ?? [];
@@ -531,7 +531,7 @@ describe("ModellingRuntime", () => {
       const pending = await runtime.apply(
         sessionId,
         { type: "SKIP" },
-        caller()
+        caller(),
       );
       expect(pending.status).toBe("pending-commit");
       expect(vm.isTerminalStep).toBe(true);
@@ -547,7 +547,7 @@ describe("ModellingRuntime", () => {
         async (facts) => {
           written = facts;
           return facts.map((f, i) => ({ ...f, fact_uid: 2000000000 + i }));
-        }
+        },
       );
       expect(persisted).toHaveLength(1);
       expect(written[0]).toMatchObject({
@@ -567,8 +567,8 @@ describe("ModellingRuntime", () => {
           sessionId,
           { previewKey: "stale", collection: { uid: 1, name: "" } },
           caller(),
-          async () => []
-        )
+          async () => [],
+        ),
       ).rejects.toThrow("changed since you reviewed it");
       await expect(runtime.get(sessionId, caller())).resolves.toMatchObject({
         status: "pending-commit",
@@ -586,8 +586,8 @@ describe("ModellingRuntime", () => {
             collection: { uid: 1, name: "" },
           },
           caller(),
-          async () => []
-        )
+          async () => [],
+        ),
       ).rejects.toThrow("Finish the procedure first");
     });
 
@@ -600,7 +600,7 @@ describe("ModellingRuntime", () => {
       const pending = await runtime.apply(
         sessionId,
         { type: "SKIP" },
-        caller()
+        caller(),
       );
       await expect(
         runtime.commit(
@@ -610,8 +610,8 @@ describe("ModellingRuntime", () => {
             collection: { uid: 1, name: "" },
           },
           caller(),
-          async () => []
-        )
+          async () => [],
+        ),
       ).rejects.toThrow("pick its value");
     });
 
@@ -622,7 +622,7 @@ describe("ModellingRuntime", () => {
       const pending = await runtime.apply(
         sessionId,
         { type: "SKIP" },
-        caller()
+        caller(),
       );
       await expect(
         runtime.commit(
@@ -634,10 +634,10 @@ describe("ModellingRuntime", () => {
           caller(),
           async () => {
             throw new Error(
-              "Batch validation failed: fact 1: role not playable"
+              "Batch validation failed: fact 1: role not playable",
             );
-          }
-        )
+          },
+        ),
       ).rejects.toThrow("role not playable");
       await expect(runtime.get(sessionId, caller())).resolves.toMatchObject({
         status: "pending-commit",
@@ -661,7 +661,7 @@ describe("ModellingRuntime", () => {
           target: { column: "part" },
           name: "hub motor",
         },
-        caller()
+        caller(),
       );
       const record = await store.get(sessionId);
       // Everything is plain data
@@ -687,7 +687,7 @@ describe("ModellingRuntime", () => {
     const { runtime, graph } = setup();
     const { viewModel } = await startEbike(runtime);
     const supertype = viewModel.resolvedFields.find(
-      (f) => f.spec.id === "supertype"
+      (f) => f.spec.id === "supertype",
     )!;
     expect(supertype.candidates).toEqual([]);
     expect(supertype.spec.sources[0]).toMatchObject({
@@ -700,7 +700,7 @@ describe("ModellingRuntime", () => {
   it("offers the supertype's discriminating aspects as suggestions, scoped", async () => {
     const { runtime, graph } = setup();
     graph.executeGEL.mockImplementation(async (patterns: string[]) =>
-      patterns[0].includes("5652") ? [kg(550010, "drive")] : []
+      patterns[0].includes("5652") ? [kg(550010, "drive")] : [],
     );
     const { sessionId } = await startEbike(runtime);
     await runtime.apply(sessionId, { type: "NEXT" }, caller());
@@ -720,15 +720,15 @@ describe("ModellingRuntime", () => {
         runtime.apply(
           sessionId,
           { type: "SET_FIELD", fieldId: "definition", value: { x: 1 } as any },
-          caller()
-        )
+          caller(),
+        ),
       ).rejects.toThrow("takes text");
       await expect(
         runtime.apply(
           sessionId,
           { type: "SET_FIELD", fieldId: "supertype", value: "bicycle" },
-          caller()
-        )
+          caller(),
+        ),
       ).rejects.toThrow("not a typed name");
     });
 
@@ -744,8 +744,8 @@ describe("ModellingRuntime", () => {
             fieldId: "supertype",
             value: { uid: own.uid, name: own.name, isDraft: true },
           },
-          caller()
-        )
+          caller(),
+        ),
       ).rejects.toThrow("before it is defined");
     });
 
@@ -757,8 +757,8 @@ describe("ModellingRuntime", () => {
           {
             "dnkpo-what": { supertype: { uid: -5, name: "x", isDraft: true } },
           },
-          caller()
-        )
+          caller(),
+        ),
       ).rejects.toThrow("can't refer to a draft");
     });
 
@@ -775,8 +775,8 @@ describe("ModellingRuntime", () => {
             fieldId: "defining-aspects",
             value: [{ colour: null }],
           },
-          caller()
-        )
+          caller(),
+        ),
       ).rejects.toThrow('has no column "colour"');
     });
   });
@@ -793,10 +793,10 @@ describe("ModellingRuntime", () => {
     await expect(
       runtime.commit(sessionId, input, caller(), async () => {
         throw new Error("Request timeout after 30000ms");
-      })
+      }),
     ).rejects.toThrow("may have been written");
     await expect(
-      runtime.commit(sessionId, input, caller(), async () => [])
+      runtime.commit(sessionId, input, caller(), async () => []),
     ).rejects.toThrow("may have been written");
   });
 
@@ -832,7 +832,7 @@ describe("ModellingRuntime", () => {
           target: { column: "part" },
           name: "hub motor",
         },
-        caller()
+        caller(),
       );
       await runtime.apply(
         sessionId,
@@ -841,19 +841,23 @@ describe("ModellingRuntime", () => {
           fieldId: "supertype",
           value: kg(1000000700, "electric motor"),
         },
-        caller()
+        caller(),
       );
       await runtime.apply(
         sessionId,
-        { type: "SET_FIELD", fieldId: "definition", value: "that turns the wheel" },
-        caller()
+        {
+          type: "SET_FIELD",
+          fieldId: "definition",
+          value: "that turns the wheel",
+        },
+        caller(),
       );
       let vm = await runtime.get(sessionId, caller());
       while (vm.stack.length > 1) {
         vm = await runtime.apply(
           sessionId,
           { type: vm.currentStep.skippable ? "SKIP" : "NEXT" },
-          caller()
+          caller(),
         );
       }
       const hub = vm.drafts.find((d: any) => d.name === "hub motor");
@@ -873,7 +877,7 @@ describe("ModellingRuntime", () => {
           fieldId: "defining-components",
           value: [{ part: null, "per-whole": null, "per-part": null }],
         },
-        caller()
+        caller(),
       );
       const vm = await runtime.apply(sessionId, { type: "NEXT" }, caller());
       expect(vm.currentStep.id).toBe("dnkpo-functions");
@@ -895,7 +899,7 @@ describe("ModellingRuntime", () => {
             { part: null, "per-whole": { min: 1, max: 1 } },
           ],
         },
-        caller()
+        caller(),
       );
       const vm = await runtime.apply(sessionId, { type: "NEXT" }, caller());
       expect(vm.currentStep.id).toBe("dnkpo-parts");
@@ -915,32 +919,41 @@ describe("ModellingRuntime", () => {
       vm = await runtime.apply(
         sessionId,
         { type: "EDIT_DRAFT", uid: hubUid },
-        caller()
+        caller(),
       );
       expect(vm.status).toBe("in-progress");
-      expect(vm.stack.map((f: any) => f.procedureId)).toEqual(["DNKPO", "DNKPO"]);
+      expect(vm.stack.map((f: any) => f.procedureId)).toEqual([
+        "DNKPO",
+        "DNKPO",
+      ]);
       expect(vm.activeFrame.subjectName).toBe("hub motor");
       expect(
         vm.resolvedFields.find((f: any) => f.spec.id === "definition")
-          ?.currentValue
+          ?.currentValue,
       ).toBe("that turns the wheel");
 
       await runtime.apply(
         sessionId,
-        { type: "SET_FIELD", fieldId: "definition", value: "that drives the hub" },
-        caller()
+        {
+          type: "SET_FIELD",
+          fieldId: "definition",
+          value: "that drives the hub",
+        },
+        caller(),
       );
       while (vm.stack.length > 1 || !vm.isTerminalStep) {
         vm = await runtime.apply(
           sessionId,
           { type: vm.currentStep.skippable ? "SKIP" : "NEXT" },
-          caller()
+          caller(),
         );
         if (vm.stack.length === 1) break;
       }
       expect(vm.stack).toHaveLength(1);
       expect(vm.currentStep.id).toBe("dnkpo-roles");
-      expect(vm.drafts.filter((d: any) => d.name === "hub motor")).toHaveLength(1);
+      expect(vm.drafts.filter((d: any) => d.name === "hub motor")).toHaveLength(
+        1,
+      );
       expect(lastPayloadOf(writer, "hub motor").definitions).toEqual([
         "that drives the hub",
       ]);
@@ -955,11 +968,15 @@ describe("ModellingRuntime", () => {
     it("leaves the draft as it was when going back past its first step", async () => {
       const { runtime, writer } = setup();
       const { sessionId, hubUid } = await withHubMotor(runtime);
-      await runtime.apply(sessionId, { type: "EDIT_DRAFT", uid: hubUid }, caller());
+      await runtime.apply(
+        sessionId,
+        { type: "EDIT_DRAFT", uid: hubUid },
+        caller(),
+      );
       await runtime.apply(
         sessionId,
         { type: "SET_FIELD", fieldId: "definition", value: "changed my mind" },
-        caller()
+        caller(),
       );
       const vm = await runtime.apply(sessionId, { type: "BACK" }, caller());
       expect(vm.stack).toHaveLength(1);
@@ -977,14 +994,22 @@ describe("ModellingRuntime", () => {
       const rootUid = vm.drafts.find((d: any) => d.name === "e-bike").uid;
       expect(root.procedureId).toBe("DNKPO");
       await expect(
-        runtime.apply(sessionId, { type: "EDIT_DRAFT", uid: rootUid }, caller())
+        runtime.apply(
+          sessionId,
+          { type: "EDIT_DRAFT", uid: rootUid },
+          caller(),
+        ),
       ).rejects.toThrow("e-bike is already open");
       await expect(
-        runtime.apply(sessionId, { type: "EDIT_DRAFT", uid: -99 }, caller())
+        runtime.apply(sessionId, { type: "EDIT_DRAFT", uid: -99 }, caller()),
       ).rejects.toThrow("No such draft");
-      await runtime.apply(sessionId, { type: "EDIT_DRAFT", uid: hubUid }, caller());
+      await runtime.apply(
+        sessionId,
+        { type: "EDIT_DRAFT", uid: hubUid },
+        caller(),
+      );
       await expect(
-        runtime.apply(sessionId, { type: "EDIT_DRAFT", uid: hubUid }, caller())
+        runtime.apply(sessionId, { type: "EDIT_DRAFT", uid: hubUid }, caller()),
       ).rejects.toThrow("hub motor is already open");
     });
   });
@@ -1010,7 +1035,7 @@ describe("ModellingRuntime", () => {
           procedureId: "DNKO",
           name: "riding",
         },
-        caller()
+        caller(),
       );
       const purpose =
         "e-bike is by definition intended to be suitable for a riding";
@@ -1024,17 +1049,17 @@ describe("ModellingRuntime", () => {
           fieldId: "supertype",
           value: kg(193437, "activity"),
         },
-        caller()
+        caller(),
       );
       await runtime.apply(
         sessionId,
         { type: "SET_FIELD", fieldId: "definition", value: "that moves you" },
-        caller()
+        caller(),
       );
       vm = await runtime.apply(sessionId, { type: "NEXT" }, caller());
       expect(vm.currentStep.id).toBe("dnko-involvements");
       const offered = vm.resolvedFields[0].columnCandidates.kind.find(
-        (c: any) => c.uid === ebike.uid
+        (c: any) => c.uid === ebike.uid,
       );
       expect(offered).toMatchObject({ inProgress: true, isDraft: true });
       expect(offered.rationale).toContain(purpose);
@@ -1052,7 +1077,7 @@ describe("ModellingRuntime", () => {
             },
           ],
         },
-        caller()
+        caller(),
       );
       expect(vm.resolvedFields[0].currentValue[0].kind.uid).toBe(ebike.uid);
 
@@ -1062,7 +1087,7 @@ describe("ModellingRuntime", () => {
         vm = await runtime.apply(
           sessionId,
           { type: vm.currentStep.skippable ? "SKIP" : "NEXT" },
-          caller()
+          caller(),
         );
       }
       await runtime.apply(sessionId, { type: "NEXT" }, caller()); // functions
@@ -1082,7 +1107,7 @@ describe("ModellingRuntime", () => {
             definition: "that moves you",
           },
         },
-        caller()
+        caller(),
       );
       let vm = await runtime.apply(sessionId, { type: "NEXT" }, caller());
       await runtime.apply(
@@ -1092,7 +1117,7 @@ describe("ModellingRuntime", () => {
           fieldId: "defining-involvements",
           value: [{ relation: involvedAs(vm, "performer") }],
         },
-        caller()
+        caller(),
       );
       vm = await runtime.apply(
         sessionId,
@@ -1103,10 +1128,10 @@ describe("ModellingRuntime", () => {
           target: { row: 0, column: "kind" },
           name: "rider",
         },
-        caller()
+        caller(),
       );
       expect(vm.activeFrame.purpose).toBe(
-        "riding has by definition as possible performer a rider"
+        "riding has by definition as possible performer a rider",
       );
       await runtime.apply(sessionId, { type: "BACK" }, caller());
       vm = await runtime.apply(
@@ -1118,10 +1143,10 @@ describe("ModellingRuntime", () => {
           target: { column: "kind" },
           name: "saddle",
         },
-        caller()
+        caller(),
       );
       expect(vm.activeFrame.purpose).toBe(
-        "riding by definition involves a saddle, in the way picked in its row"
+        "riding by definition involves a saddle, in the way picked in its row",
       );
     });
 
@@ -1133,7 +1158,9 @@ describe("ModellingRuntime", () => {
         ...f.candidates,
         ...Object.values(f.columnCandidates ?? {}).flat(),
       ]);
-      expect(all.some((c: any) => c.uid === viewModel.drafts[0].uid)).toBe(false);
+      expect(all.some((c: any) => c.uid === viewModel.drafts[0].uid)).toBe(
+        false,
+      );
     });
   });
 });

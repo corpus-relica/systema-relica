@@ -7,18 +7,20 @@ import { FONT_MONO, ENTITY_COLORS } from "./tokens";
 const BrandMark = () => (
   <Box sx={{ display: "flex", alignItems: "center", gap: 1, mr: 2 }}>
     <Box sx={{ display: "flex", gap: "2px" }}>
-      {Object.values(ENTITY_COLORS).slice(0, 5).map((c, i) => (
-        <Box
-          key={i}
-          sx={{
-            width: 3,
-            height: 14,
-            backgroundColor: c,
-            borderRadius: "1px",
-            opacity: 0.9,
-          }}
-        />
-      ))}
+      {Object.values(ENTITY_COLORS)
+        .slice(0, 5)
+        .map((c, i) => (
+          <Box
+            key={i}
+            sx={{
+              width: 3,
+              height: 14,
+              backgroundColor: c,
+              borderRadius: "1px",
+              opacity: 0.9,
+            }}
+          />
+        ))}
     </Box>
     <Typography
       sx={{

@@ -73,7 +73,7 @@ const Settings = observer(() => {
   const [openAIAPIKey, setOpenAIAPIKey] = useStore(OPEN_AI_API_KEY, "set key");
   const [anthropicAPIKey, setAnthropicAPIKey] = useStore(
     ANTHROPIC_API_KEY,
-    "set key"
+    "set key",
   );
 
   const [localOpenAIAPIKey, setLocalOpenAIAPIKey] = useState(openAIAPIKey);
@@ -82,7 +82,7 @@ const Settings = observer(() => {
 
   const [showGraphStats, setShowGraphStats] = useStore(
     "graph_show_stats",
-    false
+    false,
   );
 
   // API Token state
@@ -95,7 +95,7 @@ const Settings = observer(() => {
   const [snackbarOpen, setSnackbarOpen] = useState(false);
   const [snackbarMessage, setSnackbarMessage] = useState("");
   const [snackbarSeverity, setSnackbarSeverity] = useState<"success" | "error">(
-    "success"
+    "success",
   );
 
   // Export state
@@ -188,7 +188,7 @@ const Settings = observer(() => {
           userId: rootStore.authStore.userId,
           query: query.trim(),
           estimatePerformance: true,
-        }
+        },
       );
 
       console.log("Validation response:", response);
@@ -251,7 +251,7 @@ const Settings = observer(() => {
                 : undefined,
             customGelQuery: customGelQuery.trim() || undefined,
           },
-        }
+        },
       );
 
       if (response?.data) {
@@ -296,7 +296,7 @@ const Settings = observer(() => {
         {
           userId: rootStore.authStore.userId,
           environmentId: rootStore.environmentId,
-        }
+        },
       );
 
       if (creatorsResponse?.success && creatorsResponse?.data) {
@@ -309,9 +309,8 @@ const Settings = observer(() => {
         {
           userId: rootStore.authStore.userId,
           environmentId: rootStore.environmentId,
-        }
+        },
       );
-
 
       if (factTypesResponse?.success && factTypesResponse?.data) {
         setAvailableFactTypes(factTypesResponse.data);
@@ -367,7 +366,7 @@ const Settings = observer(() => {
             userId: rootStore.authStore.userId,
             environmentId: rootStore.environmentId,
             includeCounts: true,
-          }
+          },
         );
 
         if (result && Array.isArray(result)) {
@@ -468,7 +467,7 @@ const Settings = observer(() => {
               },
             }),
           },
-        }
+        },
       );
 
       if (response?.csvData || response?.excelData) {
@@ -504,13 +503,13 @@ const Settings = observer(() => {
         setExportStatus(
           `Export completed successfully! Downloaded ${
             response.recordCount || 0
-          } records as ${formatName}.`
+          } records as ${formatName}.`,
         );
         showSnackbar(
           `${formatName} export completed: ${
             response.recordCount || 0
           } records downloaded`,
-          "success"
+          "success",
         );
       } else {
         const formatName = exportFormat === "excel" ? "Excel" : "CSV";
@@ -569,10 +568,13 @@ const Settings = observer(() => {
     }
 
     try {
-      const response = await authFetch(`http://localhost:3004/api/tokens/create`, {
-        method: "POST",
-        body: JSON.stringify({ name: newTokenName.trim() }),
-      });
+      const response = await authFetch(
+        `http://localhost:3004/api/tokens/create`,
+        {
+          method: "POST",
+          body: JSON.stringify({ name: newTokenName.trim() }),
+        },
+      );
 
       if (response.ok) {
         const data: CreateTokenResponse = await response.json();
@@ -597,7 +599,7 @@ const Settings = observer(() => {
     try {
       const response = await authFetch(
         `http://localhost:3004/api/tokens/${tokenId}`,
-        { method: "DELETE" }
+        { method: "DELETE" },
       );
 
       if (response.ok) {
@@ -628,7 +630,7 @@ const Settings = observer(() => {
   const loadCacheStatus = async () => {
     if (!portalWs.isConnected() || !portalWs.getAuthenticationStatus()) {
       console.warn(
-        "WebSocket not connected or authenticated, skipping cache status load"
+        "WebSocket not connected or authenticated, skipping cache status load",
       );
       return;
     }
@@ -636,7 +638,7 @@ const Settings = observer(() => {
     try {
       const statusData = await portalWs.sendRequest(
         PrismActions.GET_CACHE_STATUS,
-        {}
+        {},
       );
 
       const status = statusData || { status: "idle", progress: 0 };
@@ -648,7 +650,7 @@ const Settings = observer(() => {
     if (!portalWs.isConnected() || !portalWs.getAuthenticationStatus()) {
       showSnackbar(
         "WebSocket not connected. Please refresh the page.",
-        "error"
+        "error",
       );
       return;
     }
@@ -667,7 +669,7 @@ const Settings = observer(() => {
       } else {
         showSnackbar(
           `Failed to start cache rebuild: ${result.message || "Unknown error"}`,
-          "error"
+          "error",
         );
         prismStore.setCacheLoading(false);
       }
@@ -1113,8 +1115,8 @@ const Settings = observer(() => {
                   exportStatus.includes("Error")
                     ? "error"
                     : exportStatus.includes("completed")
-                    ? "success"
-                    : "info"
+                      ? "success"
+                      : "info"
                 }
               >
                 {exportStatus}
@@ -1164,7 +1166,7 @@ const Settings = observer(() => {
                     <ListItemText
                       primary={token.name}
                       secondary={`Created ${new Date(
-                        token.createdAt
+                        token.createdAt,
                       ).toLocaleDateString()}`}
                     />
                     <ListItemSecondaryAction>

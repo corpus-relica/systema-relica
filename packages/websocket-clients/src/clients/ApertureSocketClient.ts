@@ -163,7 +163,7 @@ export class ApertureSocketClient extends BaseWebSocketClient {
     };
     return this.sendRequestMessage(
       ApertureActions.ENTITY_LOAD_MULTIPLE,
-      payload
+      payload,
     );
   }
 
@@ -181,7 +181,7 @@ export class ApertureSocketClient extends BaseWebSocketClient {
     };
     return this.sendRequestMessage(
       ApertureActions.ENTITY_UNLOAD_MULTIPLE,
-      payload
+      payload,
     );
   }
 
@@ -227,7 +227,7 @@ export class ApertureSocketClient extends BaseWebSocketClient {
     };
     return this.sendRequestMessage(
       ApertureActions.SPECIALIZATION_LOAD,
-      payload
+      payload,
     );
   }
 
@@ -245,7 +245,7 @@ export class ApertureSocketClient extends BaseWebSocketClient {
     };
     return this.sendRequestMessage(
       ApertureActions.SPECIALIZATION_LOAD_FACT,
-      payload
+      payload,
     );
   }
 
@@ -301,7 +301,7 @@ export class ApertureSocketClient extends BaseWebSocketClient {
     };
     return this.sendRequestMessage(
       ApertureActions.SUBTYPE_UNLOAD_CONE,
-      payload
+      payload,
     );
   }
 
@@ -323,7 +323,7 @@ export class ApertureSocketClient extends BaseWebSocketClient {
     };
     return this.sendRequestMessage(
       ApertureActions.CLASSIFICATION_LOAD,
-      payload
+      payload,
     );
   }
 
@@ -341,7 +341,7 @@ export class ApertureSocketClient extends BaseWebSocketClient {
     };
     return this.sendRequestMessage(
       ApertureActions.CLASSIFICATION_LOAD_FACT,
-      payload
+      payload,
     );
   }
 
@@ -378,7 +378,7 @@ export class ApertureSocketClient extends BaseWebSocketClient {
     };
     return this.sendRequestMessage(
       ApertureActions.COMPOSITION_LOAD_IN,
-      payload
+      payload,
     );
   }
 
@@ -434,7 +434,7 @@ export class ApertureSocketClient extends BaseWebSocketClient {
     };
     return this.sendRequestMessage(
       ApertureActions.RELATION_REQUIRED_ROLES_LOAD,
-      payload
+      payload,
     );
   }
 
@@ -452,7 +452,7 @@ export class ApertureSocketClient extends BaseWebSocketClient {
     };
     return this.sendRequestMessage(
       ApertureActions.RELATION_ROLE_PLAYERS_LOAD,
-      payload
+      payload,
     );
   }
 
@@ -476,7 +476,7 @@ export class ApertureSocketClient extends BaseWebSocketClient {
     };
     return this.sendRequestMessage(
       ApertureActions.LOAD_ALL_RELATED_FACTS,
-      payload
+      payload,
     );
   }
 
@@ -497,7 +497,7 @@ export class ApertureSocketClient extends BaseWebSocketClient {
     };
     return this.sendRequestMessage(
       ApertureActions.RELATION_INSTANCE_LOAD,
-      payload
+      payload,
     );
   }
 
@@ -527,13 +527,13 @@ export class ApertureSocketClient extends BaseWebSocketClient {
   async updateEnvironment(
     userId: number,
     environmentId: string,
-    updateData: any
+    updateData: any,
   ): Promise<any> {
     // For now, there's no specific UPDATE action in the contracts
     // This could be implemented as a combination of other operations
     // or a new action could be added to the contracts
     throw new Error(
-      "updateEnvironment not yet available in Aperture contracts"
+      "updateEnvironment not yet available in Aperture contracts",
     );
   }
 

@@ -24,7 +24,7 @@ describe("Modelling collection dropdown (#1102)", () => {
       initialCollection([
         { uid: 700, name: "Shared" },
         { uid: 800, name: "Other" },
-      ])?.uid
+      ])?.uid,
     ).toBe(700);
     expect(initialCollection([])).toBeUndefined();
   });

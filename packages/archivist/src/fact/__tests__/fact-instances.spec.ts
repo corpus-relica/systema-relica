@@ -1,14 +1,14 @@
-import { Test, TestingModule } from '@nestjs/testing';
-import { FactService } from '../fact.service';
-import { GraphServicePg } from '../../graph/graph.service.pg';
-import { GellishBaseService } from '../../gellish-base/gellish-base.service';
-import { CacheService } from '../../cache/cache.service';
-import { ConceptService } from '../../concept/concept.service';
-import { UIDService } from '../../uid/uid.service';
-import { ValidationService } from '../../validation/validation.service';
-import { QueryService } from '../../query/query.service';
+import { Test, TestingModule } from "@nestjs/testing";
+import { FactService } from "../fact.service";
+import { GraphServicePg } from "../../graph/graph.service.pg";
+import { GellishBaseService } from "../../gellish-base/gellish-base.service";
+import { CacheService } from "../../cache/cache.service";
+import { ConceptService } from "../../concept/concept.service";
+import { UIDService } from "../../uid/uid.service";
+import { ValidationService } from "../../validation/validation.service";
+import { QueryService } from "../../query/query.service";
 
-describe('FactService.getFactInstancesOfRelation', () => {
+describe("FactService.getFactInstancesOfRelation", () => {
   let factService: FactService;
   let mockGraphService: jest.Mocked<GraphServicePg>;
   let mockCacheService: { allDescendantsOf: jest.Mock };
@@ -16,11 +16,11 @@ describe('FactService.getFactInstancesOfRelation', () => {
   const makeFact = (fact_uid: number, rel_type_uid: number) => ({
     fact_uid,
     lh_object_uid: 100,
-    lh_object_name: 'lh',
+    lh_object_name: "lh",
     rel_type_uid,
-    rel_type_name: 'rel',
+    rel_type_name: "rel",
     rh_object_uid: 200,
-    rh_object_name: 'rh',
+    rh_object_name: "rh",
   });
 
   beforeEach(async () => {
@@ -47,7 +47,7 @@ describe('FactService.getFactInstancesOfRelation', () => {
     factService = module.get<FactService>(FactService);
   });
 
-  it('returns empty result without querying when visibleCollections is empty (default-deny)', async () => {
+  it("returns empty result without querying when visibleCollections is empty (default-deny)", async () => {
     const result = await factService.getFactInstancesOfRelation(1190, []);
 
     expect(result).toEqual({ facts: [], totalCount: 0 });
@@ -55,28 +55,28 @@ describe('FactService.getFactInstancesOfRelation', () => {
     expect(mockCacheService.allDescendantsOf).not.toHaveBeenCalled();
   });
 
-  it('expands the subtype cone and prepends the root uid by default', async () => {
+  it("expands the subtype cone and prepends the root uid by default", async () => {
     mockCacheService.allDescendantsOf.mockResolvedValue([4872, 4871]);
     mockGraphService.execQuery
       .mockResolvedValueOnce([makeFact(1, 4872)])
-      .mockResolvedValueOnce([{ total: '1' }]);
+      .mockResolvedValueOnce([{ total: "1" }]);
 
     const result = await factService.getFactInstancesOfRelation(4800, [500001]);
 
     expect(mockCacheService.allDescendantsOf).toHaveBeenCalledWith(4800);
     expect(mockGraphService.execQuery).toHaveBeenNthCalledWith(
       1,
-      expect.stringContaining('rel_type_uid = ANY($1::bigint[])'),
+      expect.stringContaining("rel_type_uid = ANY($1::bigint[])"),
       [[4872, 4871, 4800], [500001], 0, 25],
     );
     expect(result.facts).toHaveLength(1);
     expect(result.totalCount).toBe(1);
   });
 
-  it('skips cone expansion when includeCone is false', async () => {
+  it("skips cone expansion when includeCone is false", async () => {
     mockGraphService.execQuery
       .mockResolvedValueOnce([makeFact(1, 1190)])
-      .mockResolvedValueOnce([{ total: '1' }]);
+      .mockResolvedValueOnce([{ total: "1" }]);
 
     await factService.getFactInstancesOfRelation(1190, [500001], {
       includeCone: false,
@@ -90,10 +90,10 @@ describe('FactService.getFactInstancesOfRelation', () => {
     );
   });
 
-  it('computes offset/limit from page and pageSize', async () => {
+  it("computes offset/limit from page and pageSize", async () => {
     mockGraphService.execQuery
       .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([{ total: '120' }]);
+      .mockResolvedValueOnce([{ total: "120" }]);
 
     const result = await factService.getFactInstancesOfRelation(
       1190,
@@ -109,10 +109,10 @@ describe('FactService.getFactInstancesOfRelation', () => {
     expect(result.totalCount).toBe(120);
   });
 
-  it('clamps page below 1 to the first page', async () => {
+  it("clamps page below 1 to the first page", async () => {
     mockGraphService.execQuery
       .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([{ total: '0' }]);
+      .mockResolvedValueOnce([{ total: "0" }]);
 
     await factService.getFactInstancesOfRelation(1190, [500001], {
       includeCone: false,
@@ -126,10 +126,10 @@ describe('FactService.getFactInstancesOfRelation', () => {
     );
   });
 
-  it('passes visibleCollections through to both data and count queries', async () => {
+  it("passes visibleCollections through to both data and count queries", async () => {
     mockGraphService.execQuery
       .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([{ total: '0' }]);
+      .mockResolvedValueOnce([{ total: "0" }]);
 
     await factService.getFactInstancesOfRelation(1190, [500001, 500002], {
       includeCone: false,
@@ -137,7 +137,7 @@ describe('FactService.getFactInstancesOfRelation', () => {
 
     expect(mockGraphService.execQuery).toHaveBeenNthCalledWith(
       2,
-      expect.stringContaining('COUNT(*)'),
+      expect.stringContaining("COUNT(*)"),
       [[1190], [500001, 500002]],
     );
   });

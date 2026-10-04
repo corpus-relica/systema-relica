@@ -1,14 +1,14 @@
-import { Injectable, Logger, Inject, forwardRef } from '@nestjs/common';
-import { GraphServicePg } from '../graph/graph.service.pg';
-import { GellishBaseService } from '../gellish-base/gellish-base.service';
+import { Injectable, Logger, Inject, forwardRef } from "@nestjs/common";
+import { GraphServicePg } from "../graph/graph.service.pg";
+import { GellishBaseService } from "../gellish-base/gellish-base.service";
 
 import {
   specializationHierarchyInline,
   allRelatedFactsQueryc,
-} from '../graph/queries.pg';
+} from "../graph/queries.pg";
 
-import { linearize } from 'c3-linearization';
-import { orderParents } from './parent-order';
+import { linearize } from "c3-linearization";
+import { orderParents } from "./parent-order";
 
 /** The entity's specialization hierarchy has no C3 linearization (#1047). */
 export class LineageC3Error extends Error {
@@ -17,7 +17,7 @@ export class LineageC3Error extends Error {
     reason: string,
   ) {
     super(`No C3 lineage for entity ${uid}: ${reason}`);
-    this.name = 'LineageC3Error';
+    this.name = "LineageC3Error";
   }
 }
 
@@ -58,7 +58,7 @@ export class LinearizationService {
       return result;
     } catch (error) {
       if (strict) throw error;
-      console.error('Error fetching specialization hierarchy:', error);
+      console.error("Error fetching specialization hierarchy:", error);
       return [];
     }
   }
@@ -86,7 +86,7 @@ export class LinearizationService {
     }
 
     const facts = result.map((record) =>
-      record.get ? record.get('r').properties : record,
+      record.get ? record.get("r").properties : record,
     );
 
     // Build graph for C3 linearization. Parent order decides C3's ties, so it
@@ -104,7 +104,7 @@ export class LinearizationService {
     // Ensure all UIDs are integers
     Object.keys(lineage).forEach((key) => {
       lineage[key] = lineage[key].map((uid) =>
-        typeof uid === 'number' ? uid : parseInt(uid),
+        typeof uid === "number" ? uid : parseInt(uid),
       );
     });
 

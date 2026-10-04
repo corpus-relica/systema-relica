@@ -1,19 +1,19 @@
-import { Module } from '@nestjs/common';
-import { ConfigModule } from '@nestjs/config';
-import { FactService } from './fact.service';
-import { EntityRetrievalService } from '../entity-retrieval/entity-retrieval.service';
-import { ValidationService } from '../validation/validation.service';
-import { GraphModule } from '../graph/graph.module';
-import { GraphServicePg } from '../graph/graph.service.pg';
-import { UIDModule } from '../uid/uid.module';
-import { CoreModule } from '../core/core.module';
-import { QueryModule } from '../query/query.module';
-import { GellishBaseService } from '../gellish-base/gellish-base.service';
-import { CacheService } from '../cache/cache.service';
-import { ConceptService } from '../concept/concept.service';
-import { UIDService } from '../uid/uid.service';
-import { QueryService } from '../query/query.service';
-import { DeletionEventBus } from '../events/deletion-event-bus.service';
+import { Module } from "@nestjs/common";
+import { ConfigModule } from "@nestjs/config";
+import { FactService } from "./fact.service";
+import { EntityRetrievalService } from "../entity-retrieval/entity-retrieval.service";
+import { ValidationService } from "../validation/validation.service";
+import { GraphModule } from "../graph/graph.module";
+import { GraphServicePg } from "../graph/graph.service.pg";
+import { UIDModule } from "../uid/uid.module";
+import { CoreModule } from "../core/core.module";
+import { QueryModule } from "../query/query.module";
+import { GellishBaseService } from "../gellish-base/gellish-base.service";
+import { CacheService } from "../cache/cache.service";
+import { ConceptService } from "../concept/concept.service";
+import { UIDService } from "../uid/uid.service";
+import { QueryService } from "../query/query.service";
+import { DeletionEventBus } from "../events/deletion-event-bus.service";
 
 /**
  * FactModule - PostgreSQL implementation
@@ -37,7 +37,7 @@ import { DeletionEventBus } from '../events/deletion-event-bus.service';
         queryService: QueryService,
         deletionEvents: DeletionEventBus,
       ) => {
-        console.log('🐘 FactModule: Using PostgreSQL implementation');
+        console.log("🐘 FactModule: Using PostgreSQL implementation");
         return new FactService(
           graphServicePg,
           gellishBaseService,
@@ -68,6 +68,6 @@ import { DeletionEventBus } from '../events/deletion-event-bus.service';
 })
 export class FactModule {
   constructor() {
-    console.log('📦 FactModule initialized');
+    console.log("📦 FactModule initialized");
   }
 }

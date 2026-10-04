@@ -4,18 +4,18 @@ import type {
   DSLCallStep,
   DSLIfStep,
   DSLForEachStep,
-} from '../method-runtime.types';
+} from "../method-runtime.types";
 
 export function extractInvokeTargets(parsed: ParsedMethodDSL): string[] {
   const targets: Set<string> = new Set();
 
   function walkSteps(steps: DSLExecutableStep[]) {
     for (const step of steps) {
-      if (step.type === 'call') {
+      if (step.type === "call") {
         targets.add((step as DSLCallStep).methodName);
-      } else if (step.type === 'if') {
+      } else if (step.type === "if") {
         walkSteps((step as DSLIfStep).body);
-      } else if (step.type === 'for_each') {
+      } else if (step.type === "for_each") {
         walkSteps((step as DSLForEachStep).body);
       }
     }

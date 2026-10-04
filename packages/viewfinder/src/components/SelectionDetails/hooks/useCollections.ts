@@ -63,7 +63,7 @@ export const useAllCollections = () => {
         console.log("Fetching collections via WebSocket...");
         const result = await portalWs.sendRequest(
           EntityActions.COLLECTIONS_GET,
-          {}
+          {},
         );
         console.log("Collections fetched:", result);
 

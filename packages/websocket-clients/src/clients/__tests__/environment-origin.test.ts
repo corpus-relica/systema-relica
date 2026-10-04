@@ -7,7 +7,7 @@ import { ApertureActions } from "@relica/websocket-contracts";
 // These four were the ones that did.
 describe("Aperture client forwards origin", () => {
   const client = Object.create(
-    ApertureSocketClient.prototype
+    ApertureSocketClient.prototype,
   ) as ApertureSocketClient;
   const send = jest.fn();
 
@@ -23,18 +23,39 @@ describe("Aperture client forwards origin", () => {
     await client.loadFactInstance(7, "env-1", 2000000001, [11], "user");
 
     expect(send.mock.calls).toEqual([
-      [ApertureActions.ENTITY_DESELECT, { userId: "7", environmentId: "env-1", origin: "user" }],
+      [
+        ApertureActions.ENTITY_DESELECT,
+        { userId: "7", environmentId: "env-1", origin: "user" },
+      ],
       [
         ApertureActions.SPECIALIZATION_LOAD,
-        { userId: 7, uid: 42, environmentId: undefined, visibleCollections: [11], origin: "user" },
+        {
+          userId: 7,
+          uid: 42,
+          environmentId: undefined,
+          visibleCollections: [11],
+          origin: "user",
+        },
       ],
       [
         ApertureActions.SUBTYPE_UNLOAD_CONE,
-        { userId: 7, uid: 42, environmentId: undefined, visibleCollections: [11], origin: "user" },
+        {
+          userId: 7,
+          uid: 42,
+          environmentId: undefined,
+          visibleCollections: [11],
+          origin: "user",
+        },
       ],
       [
         ApertureActions.RELATION_INSTANCE_LOAD,
-        { userId: 7, factUid: 2000000001, environmentId: "env-1", visibleCollections: [11], origin: "user" },
+        {
+          userId: 7,
+          factUid: 2000000001,
+          environmentId: "env-1",
+          visibleCollections: [11],
+          origin: "user",
+        },
       ],
     ]);
   });

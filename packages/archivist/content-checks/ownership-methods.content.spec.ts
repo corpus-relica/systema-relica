@@ -1,27 +1,27 @@
-import { Pool } from 'pg';
-import Redis from 'ioredis';
-import { ConfigService } from '@nestjs/config';
-import { MethodRegistry } from '../src/method-runtime/method-registry';
-import { MethodRuntimeService } from '../src/method-runtime/method-runtime.service';
-import { MethodInterpreterService } from '../src/method-runtime/dsl/method-interpreter.service';
-import { QueryService } from '../src/query/query.service';
-import { GellishToSQLConverter } from '../src/query/GellishToSQLConverter';
-import { QueryResultProcessor } from '../src/query/query-result-processor.service';
-import { GraphServicePg } from '../src/graph/graph.service.pg';
-import { FactService } from '../src/fact/fact.service';
-import { CacheService } from '../src/cache/cache.service';
-import { GellishBaseService } from '../src/gellish-base/gellish-base.service';
-import { LinearizationService } from '../src/linearization/linearization.service';
-import { UIDService } from '../src/uid/uid.service';
-import { ConceptService } from '../src/concept/concept.service';
-import { TypeDetectorService } from '../src/method-runtime/resolution/type-detector';
-import { ResolvedResult } from '../src/method-runtime/resolution/resolution.types';
+import { Pool } from "pg";
+import Redis from "ioredis";
+import { ConfigService } from "@nestjs/config";
+import { MethodRegistry } from "../src/method-runtime/method-registry";
+import { MethodRuntimeService } from "../src/method-runtime/method-runtime.service";
+import { MethodInterpreterService } from "../src/method-runtime/dsl/method-interpreter.service";
+import { QueryService } from "../src/query/query.service";
+import { GellishToSQLConverter } from "../src/query/GellishToSQLConverter";
+import { QueryResultProcessor } from "../src/query/query-result-processor.service";
+import { GraphServicePg } from "../src/graph/graph.service.pg";
+import { FactService } from "../src/fact/fact.service";
+import { CacheService } from "../src/cache/cache.service";
+import { GellishBaseService } from "../src/gellish-base/gellish-base.service";
+import { LinearizationService } from "../src/linearization/linearization.service";
+import { UIDService } from "../src/uid/uid.service";
+import { ConceptService } from "../src/concept/concept.service";
+import { TypeDetectorService } from "../src/method-runtime/resolution/type-detector";
+import { ResolvedResult } from "../src/method-runtime/resolution/resolution.types";
 import {
   e2ePool,
   e2eRedis,
   mintIndividual,
   mintKind,
-} from '../test/e2e/harness';
+} from "../test/e2e/harness";
 
 /**
  * Ownership method set — owns / removeOwnership / getOwned / getOwner (#870)
@@ -50,13 +50,13 @@ const PHYSICAL_OBJECT_UID = 730044; // fixture kind parent (owner/owned are phys
 const OWNERSHIP_REL = 4907; // "ownership" — owner-first (owner → 4907 → owned)
 
 const REQUIRED_METHODS = [
-  { kindUid: ANYTHING_UID, name: 'owns' },
-  { kindUid: ANYTHING_UID, name: 'removeOwnership' },
-  { kindUid: ANYTHING_UID, name: 'getOwned' },
-  { kindUid: ANYTHING_UID, name: 'getOwner' },
+  { kindUid: ANYTHING_UID, name: "owns" },
+  { kindUid: ANYTHING_UID, name: "removeOwnership" },
+  { kindUid: ANYTHING_UID, name: "getOwned" },
+  { kindUid: ANYTHING_UID, name: "getOwner" },
 ];
 
-describe('Ownership methods — content check (#870)', () => {
+describe("Ownership methods — content check (#870)", () => {
   let pgPool: Pool;
   let redis: Redis;
   let graphService: GraphServicePg;
@@ -109,13 +109,16 @@ describe('Ownership methods — content check (#870)', () => {
   };
 
   const queryFacts = async (where: string, params: any[]): Promise<any[]> => {
-    const res = await pgPool.query(`SELECT * FROM facts WHERE ${where}`, params);
+    const res = await pgPool.query(
+      `SELECT * FROM facts WHERE ${where}`,
+      params,
+    );
     return res.rows;
   };
 
   const ownershipFacts = (lh: number, rh: number) =>
     queryFacts(
-      'lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3',
+      "lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3",
       [lh, OWNERSHIP_REL, rh],
     );
 
@@ -139,7 +142,7 @@ describe('Ownership methods — content check (#870)', () => {
 
     redis = e2eRedis({ lazyConnect: true });
 
-    await pgPool.query('SELECT 1');
+    await pgPool.query("SELECT 1");
     await redis.connect();
     await redis.ping();
 
@@ -147,15 +150,18 @@ describe('Ownership methods — content check (#870)', () => {
       `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid IS NOT NULL AND collection_uid > 0 LIMIT 1`,
     );
     if (collRows.rows.length === 0) {
-      throw new Error('Content check: no collection found in the dev snapshot');
+      throw new Error("Content check: no collection found in the dev snapshot");
     }
     collectionUid = Number(collRows.rows[0].collection_uid);
 
     const configService = new ConfigService();
     graphService = new GraphServicePg(configService);
-    await graphService.execQuery('SELECT 1');
+    await graphService.execQuery("SELECT 1");
 
-    const linearizationService = new LinearizationService(graphService, null as any);
+    const linearizationService = new LinearizationService(
+      graphService,
+      null as any,
+    );
     cacheService = new CacheService(redis, linearizationService);
     gellishBaseService = new GellishBaseService(graphService, cacheService);
     (linearizationService as any).gellishBaseService = gellishBaseService;
@@ -173,11 +179,20 @@ describe('Ownership methods — content check (#870)', () => {
       { executeQuery: jest.fn() } as any,
     );
 
-    const conceptService = new ConceptService(graphService, cacheService, gellishBaseService);
+    const conceptService = new ConceptService(
+      graphService,
+      cacheService,
+      gellishBaseService,
+    );
     const typeDetector = new TypeDetectorService(graphService, cacheService);
     const converter = new GellishToSQLConverter({} as any);
     const processor = new QueryResultProcessor();
-    const queryService = new QueryService(graphService, gellishBaseService, converter, processor);
+    const queryService = new QueryService(
+      graphService,
+      gellishBaseService,
+      converter,
+      processor,
+    );
     const interpreter = new MethodInterpreterService(queryService);
     registry = new MethodRegistry(graphService);
 
@@ -191,7 +206,7 @@ describe('Ownership methods — content check (#870)', () => {
 
     const passthroughResolution = {
       resolve: async (raw: any): Promise<ResolvedResult> => ({
-        type: 'passthrough',
+        type: "passthrough",
         raw,
       }),
     };
@@ -215,40 +230,52 @@ describe('Ownership methods — content check (#870)', () => {
     // ----------------------------------------------------------------
     poKindUid = await createKind(
       PHYSICAL_OBJECT_UID,
-      'physical object',
-      uniqueName('Asset'),
+      "physical object",
+      uniqueName("Asset"),
     );
 
     ownerUid = await createIndividual(
       poKindUid,
-      uniqueName('Asset'),
-      uniqueName('Owner'),
+      uniqueName("Asset"),
+      uniqueName("Owner"),
     );
     for (let i = 1; i <= 3; i++) {
       const ownedUid = await createIndividual(
         poKindUid,
-        uniqueName('Asset'),
+        uniqueName("Asset"),
         uniqueName(`owned${i}`),
       );
       ownedUids.push(ownedUid);
     }
     lonelyUid = await createIndividual(
       poKindUid,
-      uniqueName('Asset'),
-      uniqueName('Lonely'),
+      uniqueName("Asset"),
+      uniqueName("Lonely"),
     );
   }, 60000);
 
   // No data cleanup: the spec runs on its own clone, dropped after the file.
   afterAll(async () => {
     if (graphService) {
-      try { await (graphService as any)?.pgPool?.end?.(); } catch { /* ignore */ }
+      try {
+        await (graphService as any)?.pgPool?.end?.();
+      } catch {
+        /* ignore */
+      }
     }
     if (redis) {
-      try { redis.disconnect(); } catch { /* ignore */ }
+      try {
+        redis.disconnect();
+      } catch {
+        /* ignore */
+      }
     }
     if (pgPool) {
-      try { await pgPool.end(); } catch { /* ignore */ }
+      try {
+        await pgPool.end();
+      } catch {
+        /* ignore */
+      }
     }
   }, 30000);
 
@@ -256,8 +283,8 @@ describe('Ownership methods — content check (#870)', () => {
   // owns — write ownership (dup-guarded)
   // =====================================================================
 
-  it('owns writes a single owner-first 4907 fact', async () => {
-    const raw = await invokeOn(ownerUid, 'owns', { ownedUid: ownedUids[0] });
+  it("owns writes a single owner-first 4907 fact", async () => {
+    const raw = await invokeOn(ownerUid, "owns", { ownedUid: ownedUids[0] });
     // returnMap.f is the created fact (shape is resolver-dependent) — assert on DB.
     expect(raw.returnMap?.f).toBeDefined();
 
@@ -265,10 +292,12 @@ describe('Ownership methods — content check (#870)', () => {
     expect(rows).toHaveLength(1);
   }, 30000);
 
-  it('owns is idempotent — a repeat call creates no second fact (dup-guard)', async () => {
-    const raw = await invokeOn(ownerUid, 'owns', { ownedUid: ownedUids[0] });
+  it("owns is idempotent — a repeat call creates no second fact (dup-guard)", async () => {
+    const raw = await invokeOn(ownerUid, "owns", { ownedUid: ownedUids[0] });
     // Guard-skip: the `if:` block did not run, so no new fact was captured.
-    expect(raw.returnMap?.f === undefined || raw.returnMap?.f === null).toBe(true);
+    expect(raw.returnMap?.f === undefined || raw.returnMap?.f === null).toBe(
+      true,
+    );
 
     const rows = await ownershipFacts(ownerUid, ownedUids[0]);
     expect(rows).toHaveLength(1);
@@ -278,12 +307,12 @@ describe('Ownership methods — content check (#870)', () => {
   // getOwned — what an owner owns
   // =====================================================================
 
-  it('getOwned returns every owned entity', async () => {
+  it("getOwned returns every owned entity", async () => {
     // Wire the remaining two owned entities.
-    await invokeOn(ownerUid, 'owns', { ownedUid: ownedUids[1] });
-    await invokeOn(ownerUid, 'owns', { ownedUid: ownedUids[2] });
+    await invokeOn(ownerUid, "owns", { ownedUid: ownedUids[1] });
+    await invokeOn(ownerUid, "owns", { ownedUid: ownedUids[2] });
 
-    const raw = await invokeOn(ownerUid, 'getOwned');
+    const raw = await invokeOn(ownerUid, "getOwned");
     const owned = raw.returnMap?.owned;
     expect(Array.isArray(owned)).toBe(true);
     expect(owned.map(Number)).toEqual(expect.arrayContaining(ownedUids));
@@ -294,8 +323,8 @@ describe('Ownership methods — content check (#870)', () => {
   // getOwner — who owns an entity
   // =====================================================================
 
-  it('getOwner resolves the owner of an owned entity', async () => {
-    const raw = await invokeOn(ownedUids[0], 'getOwner');
+  it("getOwner resolves the owner of an owned entity", async () => {
+    const raw = await invokeOn(ownedUids[0], "getOwner");
     const owner = raw.returnMap?.owner;
     expect(Array.isArray(owner)).toBe(true);
     expect(owner.map(Number)).toEqual([ownerUid]);
@@ -305,13 +334,13 @@ describe('Ownership methods — content check (#870)', () => {
   // removeOwnership — retract ownership (delete by match)
   // =====================================================================
 
-  it('removeOwnership deletes the ownership fact and drops it from getOwned', async () => {
-    await invokeOn(ownerUid, 'removeOwnership', { ownedUid: ownedUids[0] });
+  it("removeOwnership deletes the ownership fact and drops it from getOwned", async () => {
+    await invokeOn(ownerUid, "removeOwnership", { ownedUid: ownedUids[0] });
 
     const rows = await ownershipFacts(ownerUid, ownedUids[0]);
     expect(rows).toHaveLength(0);
 
-    const raw = await invokeOn(ownerUid, 'getOwned');
+    const raw = await invokeOn(ownerUid, "getOwned");
     const owned = (raw.returnMap?.owned ?? []).map(Number);
     expect(owned).not.toContain(ownedUids[0]);
     expect(owned.length).toBe(2);
@@ -322,13 +351,17 @@ describe('Ownership methods — content check (#870)', () => {
   // Empty cases — an entity with no ownership either way
   // =====================================================================
 
-  it('getOwned / getOwner on an unrelated entity return empty sets', async () => {
-    const ownedRaw = await invokeOn(lonelyUid, 'getOwned');
+  it("getOwned / getOwner on an unrelated entity return empty sets", async () => {
+    const ownedRaw = await invokeOn(lonelyUid, "getOwned");
     const owned = ownedRaw.returnMap?.owned;
-    expect(owned === undefined || (Array.isArray(owned) && owned.length === 0)).toBe(true);
+    expect(
+      owned === undefined || (Array.isArray(owned) && owned.length === 0),
+    ).toBe(true);
 
-    const ownerRaw = await invokeOn(lonelyUid, 'getOwner');
+    const ownerRaw = await invokeOn(lonelyUid, "getOwner");
     const owner = ownerRaw.returnMap?.owner;
-    expect(owner === undefined || (Array.isArray(owner) && owner.length === 0)).toBe(true);
+    expect(
+      owner === undefined || (Array.isArray(owner) && owner.length === 0),
+    ).toBe(true);
   }, 30000);
 });

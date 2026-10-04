@@ -1,5 +1,5 @@
-import { EntityRetrievalService } from '../entity-retrieval.service';
-import { DeletionEventBus } from '../../events/deletion-event-bus.service';
+import { EntityRetrievalService } from "../entity-retrieval.service";
+import { DeletionEventBus } from "../../events/deletion-event-bus.service";
 
 /**
  * #1050: a collection teardown announces every fact it deleted, once, after
@@ -8,13 +8,13 @@ import { DeletionEventBus } from '../../events/deletion-event-bus.service';
  * Authorization is covered in delete-collection-scope.spec.ts; these run as
  * an internal (`null` scope) caller.
  */
-describe('EntityRetrievalService.deleteCollection deletion event (#1050)', () => {
+describe("EntityRetrievalService.deleteCollection deletion event (#1050)", () => {
   const COLLECTION = 1_000_000_500;
   const row = (fact_uid: number, rel_type_uid: number) => ({
     fact_uid: String(fact_uid),
     lh_object_uid: String(COLLECTION),
     rel_type_uid: String(rel_type_uid),
-    rh_object_uid: '4',
+    rh_object_uid: "4",
   });
   const classification = row(1, 1225);
   const collectionFacts = [row(2, 5138), row(3, 1146)];
@@ -27,7 +27,7 @@ describe('EntityRetrievalService.deleteCollection deletion event (#1050)', () =>
 
   const respond = async (sql: string) => {
     if (/^\s*SELECT fact_uid, lh_object_name/.test(sql))
-      return { rows: [{ fact_uid: '1', name: 'c', collection_uid: null }] };
+      return { rows: [{ fact_uid: "1", name: "c", collection_uid: null }] };
     if (/^\s*SELECT fact_uid, collection_uid/.test(sql))
       return { rows: membership };
     if (/DELETE FROM facts\s+WHERE collection_uid/.test(sql))
@@ -42,31 +42,31 @@ describe('EntityRetrievalService.deleteCollection deletion event (#1050)', () =>
     events = [];
     client = {
       query: jest.fn(async (sql: string) => {
-        if (['BEGIN', 'COMMIT', 'ROLLBACK'].includes(sql)) log.push(sql);
+        if (["BEGIN", "COMMIT", "ROLLBACK"].includes(sql)) log.push(sql);
         return respond(sql);
       }),
       release: jest.fn(),
     };
     const bus = new DeletionEventBus();
     bus.onFactsDeleted((event) => {
-      log.push('event');
+      log.push("event");
       events.push(event);
     });
     service = new EntityRetrievalService(
-      { reconcile: jest.fn(async () => log.push('reconcile')) } as any,
+      { reconcile: jest.fn(async () => log.push("reconcile")) } as any,
       { getClient: jest.fn().mockResolvedValue(client) } as any,
       {} as any,
       bus,
     );
   });
 
-  it('announces the collection facts, memberships and classification in one event', async () => {
+  it("announces the collection facts, memberships and classification in one event", async () => {
     const result = await service.deleteCollection(COLLECTION, null);
 
     expect(result.success).toBe(true);
-    expect(result.affectedFacts).toEqual({ count: 2, action: 'deleted' });
+    expect(result.affectedFacts).toEqual({ count: 2, action: "deleted" });
 
-    expect(log).toEqual(['BEGIN', 'COMMIT', 'reconcile', 'event']);
+    expect(log).toEqual(["BEGIN", "COMMIT", "reconcile", "event"]);
     expect(events).toHaveLength(1);
     expect(events[0].fact_uids).toEqual([2, 3, 4, 1]);
     expect(events[0].deletedFacts[0]).toEqual({
@@ -77,23 +77,23 @@ describe('EntityRetrievalService.deleteCollection deletion event (#1050)', () =>
     });
   });
 
-  it('announces nothing when the teardown rolls back', async () => {
+  it("announces nothing when the teardown rolls back", async () => {
     client.query.mockImplementation(async (sql: string) => {
-      if (['BEGIN', 'COMMIT', 'ROLLBACK'].includes(sql)) log.push(sql);
-      if (/rel_type_uid = 1225\s+RETURNING/.test(sql)) throw new Error('boom');
+      if (["BEGIN", "COMMIT", "ROLLBACK"].includes(sql)) log.push(sql);
+      if (/rel_type_uid = 1225\s+RETURNING/.test(sql)) throw new Error("boom");
       return respond(sql);
     });
 
     const result = await service.deleteCollection(COLLECTION, null);
 
     expect(result.success).toBe(false);
-    expect(log).toEqual(['BEGIN', 'ROLLBACK']);
+    expect(log).toEqual(["BEGIN", "ROLLBACK"]);
     expect(events).toEqual([]);
   });
 
-  it('announces nothing for a collection that does not exist', async () => {
+  it("announces nothing for a collection that does not exist", async () => {
     client.query.mockImplementation(async (sql: string) => {
-      if (['BEGIN', 'COMMIT', 'ROLLBACK'].includes(sql)) log.push(sql);
+      if (["BEGIN", "COMMIT", "ROLLBACK"].includes(sql)) log.push(sql);
       return { rows: [] };
     });
 

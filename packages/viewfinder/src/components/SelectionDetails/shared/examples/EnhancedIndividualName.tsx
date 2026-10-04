@@ -1,6 +1,10 @@
 import React, { useState, useEffect } from "react";
 import { Box, TextField, IconButton, Stack, Typography } from "@mui/material";
-import { Check as CheckIcon, Edit as EditIcon, Close as CloseIcon } from "@mui/icons-material";
+import {
+  Check as CheckIcon,
+  Edit as EditIcon,
+  Close as CloseIcon,
+} from "@mui/icons-material";
 import { updateModelName } from "../../../../CCClient";
 import { UIDChip, ValidationIndicator } from "../index";
 import { panelStyles } from "../styles";
@@ -13,7 +17,7 @@ interface EnhancedIndividualNameProps {
 
 /**
  * Enhanced version of IndividualName demonstrating shared component integration.
- * 
+ *
  * Improvements over original:
  * - Uses shared UIDChip for consistent UID display
  * - ValidationIndicator for loading/success/error states
@@ -21,10 +25,10 @@ interface EnhancedIndividualNameProps {
  * - Better TypeScript typing
  * - Improved accessibility
  */
-const EnhancedIndividualName: React.FC<EnhancedIndividualNameProps> = ({ 
-  uid, 
-  name, 
-  editable = true 
+const EnhancedIndividualName: React.FC<EnhancedIndividualNameProps> = ({
+  uid,
+  name,
+  editable = true,
 }) => {
   const [isEditing, setIsEditing] = useState(false);
   const [newName, setNewName] = useState(name);
@@ -82,34 +86,34 @@ const EnhancedIndividualName: React.FC<EnhancedIndividualNameProps> = ({
         helperText={error}
         disabled={isLoading}
         sx={{
-          '& .MuiOutlinedInput-root': {
-            backgroundColor: 'rgba(255, 255, 255, 0.05)',
-            color: 'white',
+          "& .MuiOutlinedInput-root": {
+            backgroundColor: "rgba(255, 255, 255, 0.05)",
+            color: "white",
           },
-          '& .MuiOutlinedInput-notchedOutline': {
-            borderColor: 'rgba(255, 255, 255, 0.23)',
+          "& .MuiOutlinedInput-notchedOutline": {
+            borderColor: "rgba(255, 255, 255, 0.23)",
           },
-          '& .MuiFormLabel-root': {
-            color: 'rgba(255, 255, 255, 0.7)',
+          "& .MuiFormLabel-root": {
+            color: "rgba(255, 255, 255, 0.7)",
           },
-          '& .MuiFormHelperText-root': {
-            color: '#F44336',
+          "& .MuiFormHelperText-root": {
+            color: "#F44336",
           },
         }}
       />
-      
+
       <Stack direction="row" spacing={1} justifyContent="flex-end">
         <IconButton
           onClick={handleSave}
           disabled={isLoading}
-          sx={{ color: '#4CAF50' }}
+          sx={{ color: "#4CAF50" }}
         >
           <CheckIcon />
         </IconButton>
         <IconButton
           onClick={handleCancel}
           disabled={isLoading}
-          sx={{ color: '#F44336' }}
+          sx={{ color: "#F44336" }}
         >
           <CloseIcon />
         </IconButton>
@@ -118,28 +122,31 @@ const EnhancedIndividualName: React.FC<EnhancedIndividualNameProps> = ({
   );
 
   const renderDisplayMode = () => (
-    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+    <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
       <Box sx={{ flex: 1 }}>
-        <Typography variant="body2" sx={{ fontSize: '0.75rem', marginBottom: 0.5 }}>
+        <Typography
+          variant="body2"
+          sx={{ fontSize: "0.75rem", marginBottom: 0.5 }}
+        >
           Name:
         </Typography>
-        <Typography 
-          variant="body1" 
-          sx={{ 
-            fontSize: '0.875rem', 
+        <Typography
+          variant="body1"
+          sx={{
+            fontSize: "0.875rem",
             fontWeight: 500,
-            color: 'white',
+            color: "white",
           }}
         >
           {displayName}
         </Typography>
       </Box>
-      
+
       {editable && (
         <IconButton
           onClick={handleEdit}
           size="small"
-          sx={{ color: 'rgba(255, 255, 255, 0.7)' }}
+          sx={{ color: "rgba(255, 255, 255, 0.7)" }}
         >
           <EditIcon fontSize="small" />
         </IconButton>
@@ -150,28 +157,25 @@ const EnhancedIndividualName: React.FC<EnhancedIndividualNameProps> = ({
   return (
     <Box sx={panelStyles.section}>
       {/* Header with UID and status */}
-      <Box sx={{ 
-        display: 'flex', 
-        alignItems: 'center', 
-        justifyContent: 'space-between',
-        marginBottom: 1,
-      }}>
+      <Box
+        sx={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          marginBottom: 1,
+        }}
+      >
         <UIDChip uid={uid} label="Entity" copyable={true} />
-        
+
         {isLoading && (
-          <ValidationIndicator 
-            status="loading" 
-            message="Updating..." 
+          <ValidationIndicator
+            status="loading"
+            message="Updating..."
             tooltip="Saving name changes"
           />
         )}
-        
-        {error && (
-          <ValidationIndicator 
-            status="error" 
-            tooltip={error}
-          />
-        )}
+
+        {error && <ValidationIndicator status="error" tooltip={error} />}
       </Box>
 
       {/* Name content */}

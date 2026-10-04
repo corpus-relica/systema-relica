@@ -1,7 +1,7 @@
-import { Injectable } from '@nestjs/common';
-import { Socket } from 'socket.io';
-import { ValidationService } from '../../validation/validation.service';
-import { ValidationMessage, WsResponse } from '../types/websocket.types';
+import { Injectable } from "@nestjs/common";
+import { Socket } from "socket.io";
+import { ValidationService } from "../../validation/validation.service";
+import { ValidationMessage, WsResponse } from "../types/websocket.types";
 
 @Injectable()
 export class ValidationHandlers {
@@ -16,19 +16,19 @@ export class ValidationHandlers {
         data.fact,
       );
       return {
-        event: 'validation:result',
+        event: "validation:result",
         data: result,
       };
     } catch (error) {
       return {
-        event: 'validation:error',
+        event: "validation:error",
         data: { message: error.message },
       };
     }
   }
 
   async handleCollectionValidation(
-    data: { facts: ValidationMessage['fact'][] },
+    data: { facts: ValidationMessage["fact"][] },
     client: Socket,
   ): Promise<WsResponse> {
     try {
@@ -38,12 +38,12 @@ export class ValidationHandlers {
         ),
       );
       return {
-        event: 'validation:collection:result',
+        event: "validation:collection:result",
         data: results,
       };
     } catch (error) {
       return {
-        event: 'validation:error',
+        event: "validation:error",
         data: { message: error.message },
       };
     }

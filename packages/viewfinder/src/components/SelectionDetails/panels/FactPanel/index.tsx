@@ -116,7 +116,7 @@ export const FactPanel: React.FC = () => {
   // must run before the early returns below, so they read the nullable `fact`.
   const { reExpress, isReExpressing } = useFactReExpressMutation(factUid);
   const { data: relationNames } = useRelationNames(
-    (fact as Fact | null)?.rel_type_uid ?? null
+    (fact as Fact | null)?.rel_type_uid ?? null,
   );
   // Stable, server-ordered list of the relation kind's surface forms (canonical
   // + synonyms, then inverse phrases). The order is FIXED (independent of the
@@ -127,7 +127,7 @@ export const FactPanel: React.FC = () => {
   // Played roles (#949): the relation kind's effective required role-1/role-2
   // (#841 walk) — displayed for every fact; per-fact slots override below.
   const { data: requiredRoles } = useRequiredRoles(
-    (fact as Fact | null)?.rel_type_uid ?? null
+    (fact as Fact | null)?.rel_type_uid ?? null,
   );
 
   // Relation-type swap (#838): fact-search-ui prop functions + auth token to
@@ -177,7 +177,7 @@ export const FactPanel: React.FC = () => {
   const handleDefinitionUpdate = (
     factUid: number,
     partial: string,
-    full: string
+    full: string,
   ) => {
     console.log("Update definition for fact:", factUid, { partial, full });
     // TODO: Implement definition update using FactActions.UPDATE
@@ -281,7 +281,7 @@ export const FactPanel: React.FC = () => {
     }
     renameEntity(
       { entityUid: typedFact.lh_object_uid, newName: next },
-      { onSuccess: () => setEditingLhName(false) }
+      { onSuccess: () => setEditingLhName(false) },
     );
   };
 
@@ -290,7 +290,7 @@ export const FactPanel: React.FC = () => {
   // counter to drift).
   const currentRelIndex = Math.max(
     0,
-    allRelNames.findIndex((x) => x.label === typedFact.rel_type_name)
+    allRelNames.findIndex((x) => x.label === typedFact.rel_type_name),
   );
   const currentRelName = allRelNames[currentRelIndex] ?? {
     label: typedFact.rel_type_name,
@@ -418,19 +418,97 @@ export const FactPanel: React.FC = () => {
 
   const properties = [
     { key: "Fact UID", value: typedFact.fact_uid, type: "uid" as const },
-    { key: "Relation Type", value: typedFact.rel_type_name || "Unknown", type: "text" as const },
-    { key: "Author", value: typedFact.author || "Unknown", type: "text" as const },
-    { key: "Created", value: typedFact.effective_from || "Unknown", type: "text" as const },
-    { key: "Last Modified", value: typedFact.latest_update || "Unknown", type: "text" as const },
-    { key: "Approval Status", value: typedFact.approval_status || "Pending", type: "text" as const },
-    ...(typedFact.language ? [{ key: "Language", value: typedFact.language, type: "text" as const }] : []),
-    ...(typedFact.lh_context_name ? [{ key: "LH Context", value: typedFact.lh_context_name, type: "text" as const }] : []),
-    ...(typedFact.validity_context_name ? [{ key: "Validity Context", value: typedFact.validity_context_name, type: "text" as const }] : []),
-    ...(typedFact.lh_role_name ? [{ key: "LH Role", value: typedFact.lh_role_name, type: "text" as const }] : []),
-    ...(typedFact.rh_role_name ? [{ key: "RH Role", value: typedFact.rh_role_name, type: "text" as const }] : []),
-    ...(typedFact.uom_name ? [{ key: "Unit of Measure", value: typedFact.uom_name, type: "text" as const }] : []),
-    ...(typedFact.sequence != null ? [{ key: "Sequence", value: typedFact.sequence, type: "number" as const }] : []),
-    ...(typedFact.reference ? [{ key: "Reference", value: typedFact.reference, type: "text" as const }] : []),
+    {
+      key: "Relation Type",
+      value: typedFact.rel_type_name || "Unknown",
+      type: "text" as const,
+    },
+    {
+      key: "Author",
+      value: typedFact.author || "Unknown",
+      type: "text" as const,
+    },
+    {
+      key: "Created",
+      value: typedFact.effective_from || "Unknown",
+      type: "text" as const,
+    },
+    {
+      key: "Last Modified",
+      value: typedFact.latest_update || "Unknown",
+      type: "text" as const,
+    },
+    {
+      key: "Approval Status",
+      value: typedFact.approval_status || "Pending",
+      type: "text" as const,
+    },
+    ...(typedFact.language
+      ? [{ key: "Language", value: typedFact.language, type: "text" as const }]
+      : []),
+    ...(typedFact.lh_context_name
+      ? [
+          {
+            key: "LH Context",
+            value: typedFact.lh_context_name,
+            type: "text" as const,
+          },
+        ]
+      : []),
+    ...(typedFact.validity_context_name
+      ? [
+          {
+            key: "Validity Context",
+            value: typedFact.validity_context_name,
+            type: "text" as const,
+          },
+        ]
+      : []),
+    ...(typedFact.lh_role_name
+      ? [
+          {
+            key: "LH Role",
+            value: typedFact.lh_role_name,
+            type: "text" as const,
+          },
+        ]
+      : []),
+    ...(typedFact.rh_role_name
+      ? [
+          {
+            key: "RH Role",
+            value: typedFact.rh_role_name,
+            type: "text" as const,
+          },
+        ]
+      : []),
+    ...(typedFact.uom_name
+      ? [
+          {
+            key: "Unit of Measure",
+            value: typedFact.uom_name,
+            type: "text" as const,
+          },
+        ]
+      : []),
+    ...(typedFact.sequence != null
+      ? [
+          {
+            key: "Sequence",
+            value: typedFact.sequence,
+            type: "number" as const,
+          },
+        ]
+      : []),
+    ...(typedFact.reference
+      ? [
+          {
+            key: "Reference",
+            value: typedFact.reference,
+            type: "text" as const,
+          },
+        ]
+      : []),
   ];
 
   // Get the currently selected collection UID
@@ -445,12 +523,18 @@ export const FactPanel: React.FC = () => {
   ];
 
   // Detect method definition 1225 facts by trying to parse full_definition as JSON with a dsl key
-  let parsedMethodDef: { dsl: string; params: any[]; returns?: any[]; description?: string } | null = null;
+  let parsedMethodDef: {
+    dsl: string;
+    params: any[];
+    returns?: any[];
+    description?: string;
+  } | null = null;
   if (typedFact.rel_type_uid === 1225 && typedFact.full_definition) {
     try {
-      const parsed = typeof typedFact.full_definition === 'string'
-        ? JSON.parse(typedFact.full_definition)
-        : typedFact.full_definition;
+      const parsed =
+        typeof typedFact.full_definition === "string"
+          ? JSON.parse(typedFact.full_definition)
+          : typedFact.full_definition;
       if (parsed?.dsl) {
         parsedMethodDef = parsed;
       }
@@ -796,19 +880,21 @@ export const FactPanel: React.FC = () => {
           {parsedMethodDef ? (
             <>
               <MethodDefinitionDisplay
-                name={typedFact.lh_object_name || 'Method'}
+                name={typedFact.lh_object_name || "Method"}
                 factUid={typedFact.fact_uid}
                 parsedDefinition={parsedMethodDef}
               />
               <Button
                 size="small"
                 variant="outlined"
-                startIcon={<CodeIcon sx={{ fontSize: '0.8rem' }} />}
-                onClick={() => navigate(`/methods?entityUid=${typedFact.lh_object_uid}`)}
+                startIcon={<CodeIcon sx={{ fontSize: "0.8rem" }} />}
+                onClick={() =>
+                  navigate(`/methods?entityUid=${typedFact.lh_object_uid}`)
+                }
                 color="info"
                 sx={{
                   mt: 1,
-                  fontSize: '0.7rem',
+                  fontSize: "0.7rem",
                 }}
               >
                 Edit in Workspace

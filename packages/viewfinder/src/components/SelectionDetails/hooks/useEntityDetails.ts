@@ -12,13 +12,15 @@ export const useEntityDetails = (uid: number | null) => {
     queryKey: ["entityDetails", uid],
     queryFn: async (): Promise<SemanticModel | null> => {
       if (!uid) return null;
-      
+
       // TODO: Replace with actual Clarity2 socket call
       // const response = await claritySocket.send(ClarityActions.MODEL_GET, { uid });
       // return response.model;
-      
+
       // Placeholder - returns null for now
-      console.log(`useEntityDetails: Would fetch semantic model for UID ${uid}`);
+      console.log(
+        `useEntityDetails: Would fetch semantic model for UID ${uid}`,
+      );
       return null;
     },
     enabled: !!uid,
@@ -34,13 +36,15 @@ export const useEntityDetailsBatch = (uids: number[]) => {
     queryKey: ["entityDetailsBatch", uids],
     queryFn: async (): Promise<SemanticModel[]> => {
       if (uids.length === 0) return [];
-      
+
       // TODO: Replace with actual Clarity2 socket call
       // const response = await claritySocket.send(ClarityActions.MODEL_GET_BATCH, { uids });
       // return response.models;
-      
+
       // Placeholder - returns empty array for now
-      console.log(`useEntityDetailsBatch: Would fetch semantic models for UIDs [${uids.join(', ')}]`);
+      console.log(
+        `useEntityDetailsBatch: Would fetch semantic models for UIDs [${uids.join(", ")}]`,
+      );
       return [];
     },
     enabled: uids.length > 0,

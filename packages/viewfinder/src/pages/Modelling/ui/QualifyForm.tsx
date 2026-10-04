@@ -89,7 +89,7 @@ interface QualifyFormProps {
     setFieldValue: any,
     filter?: number,
     textFilter?: string,
-    options?: PickerOptions
+    options?: PickerOptions,
   ) => void;
   collection: { uid: number; name: string };
 }
@@ -121,14 +121,14 @@ const ValueList = ({
     try {
       const result = await portalWs.sendRequest(
         FactActions.GET_QUALIFICATIONS,
-        { uid: kind }
+        { uid: kind },
       );
       // Archivist answers the 1726 facts on either side; the kind's values
       // are the ones that qualify it.
       setRows(
         (Array.isArray(result) ? result : []).filter(
-          (q: Qualification) => Number(q.rh_object_uid) === kind
-        )
+          (q: Qualification) => Number(q.rh_object_uid) === kind,
+        ),
       );
     } catch (err) {
       console.error("Failed to fetch values:", err);
@@ -257,7 +257,7 @@ const QualifyForm: React.FC<QualifyFormProps> = ({
 
   const handleSubmit = async (
     values: Values,
-    { setFieldValue }: FormikHelpers<Values>
+    { setFieldValue }: FormikHelpers<Values>,
   ) => {
     try {
       clearErrors();
@@ -328,7 +328,7 @@ const QualifyForm: React.FC<QualifyFormProps> = ({
                             settings.root,
                             "",
                             // A kind is picked, never a value (#1123).
-                            { exclude: settings.exclude, withoutValues: true }
+                            { exclude: settings.exclude, withoutValues: true },
                           )
                         }
                         sx={{

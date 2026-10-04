@@ -18,7 +18,7 @@ import { Server, Socket } from "socket.io";
 export function createBroadcastEvent(
   type: string,
   data: any,
-  source: string = "backend"
+  source: string = "backend",
 ): any {
   return {
     type,
@@ -40,12 +40,12 @@ export function createBroadcast(
   server: Server,
   eventType: string,
   data: any,
-  source?: string
+  source?: string,
 ): void {
   if (!server || !server.emit) {
     return;
   }
-  
+
   const event = createBroadcastEvent(eventType, data, source);
   server.emit(eventType, event);
 }
@@ -62,7 +62,7 @@ export function createTargetedBroadcast(
   clients: Socket[],
   eventType: string,
   data: any,
-  source?: string
+  source?: string,
 ): void {
   const event = createBroadcastEvent(eventType, data, source);
   clients.forEach((client) => {

@@ -6,10 +6,12 @@ describe("EnvironmentManagementService (#995)", () => {
   const USER_ID = "42";
   const SCOPE = [500001, 500002];
 
-  const makeService = (overrides: {
-    aperture?: Record<string, unknown>;
-    archivist?: Record<string, unknown>;
-  } = {}) => {
+  const makeService = (
+    overrides: {
+      aperture?: Record<string, unknown>;
+      archivist?: Record<string, unknown>;
+    } = {},
+  ) => {
     const apertureClient = {
       getEnvironment: jest.fn().mockResolvedValue({ id: ENV_ID }),
       loadEntity: jest.fn().mockResolvedValue({}),
@@ -187,9 +189,7 @@ describe("EnvironmentManagementService (#995)", () => {
     it("refuses a fact returned in a truthy miss envelope", async () => {
       const { service, apertureClient } = makeService({
         archivist: {
-          getFact: jest
-            .fn()
-            .mockResolvedValue({ success: true, data: null }),
+          getFact: jest.fn().mockResolvedValue({ success: true, data: null }),
         },
       });
 
@@ -227,9 +227,9 @@ describe("EnvironmentManagementService (#995)", () => {
         aperture: { getEnvironment: jest.fn().mockResolvedValue({}) },
       });
 
-      await expect(service.resolveEnvironmentId(USER_ID)).rejects.toBeInstanceOf(
-        NotFoundException,
-      );
+      await expect(
+        service.resolveEnvironmentId(USER_ID),
+      ).rejects.toBeInstanceOf(NotFoundException);
       expect(apertureClient.loadEntity).not.toHaveBeenCalled();
     });
   });

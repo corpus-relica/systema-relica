@@ -90,7 +90,7 @@ export const partialDefs = `
 export const nameTextOf = (alias: string) =>
   `(CASE WHEN ${alias}.rel_type_uid = 5523 AND ${alias}.rel_type_name = 'is symbolised by' THEN ${alias}.rh_object_name ELSE ${alias}.lh_object_name END)`;
 
-const FACT_NAME_TEXT = nameTextOf('f');
+const FACT_NAME_TEXT = nameTextOf("f");
 
 /**
  * `search:general`'s name match, in a shape the trigram index serves (#959):
@@ -133,12 +133,12 @@ const inScope = (alias: string) =>
   `(${alias}.collection_uid = ANY($4::bigint[]) OR ${alias}.collection_uid IS NULL)`;
 
 /** Whether a thing has a scoped fact of relation `rel` on its left. */
-const has = (uid: string, rel: string, extra = '') =>
-  `EXISTS (SELECT 1 FROM facts h WHERE h.lh_object_uid = ${uid} AND h.rel_type_uid = ${rel}${extra} AND ${inScope('h')})`;
+const has = (uid: string, rel: string, extra = "") =>
+  `EXISTS (SELECT 1 FROM facts h WHERE h.lh_object_uid = ${uid} AND h.rel_type_uid = ${rel}${extra} AND ${inScope("h")})`;
 
 /** A value: a thing with a 1726 fact and no 1146 fact (#959), in scope. */
 const isValue = (uid: string) =>
-  `(${has(uid, '1726')} AND NOT ${has(uid, '1146')})`;
+  `(${has(uid, "1726")} AND NOT ${has(uid, "1146")})`;
 
 /**
  * search:hybrid (#959): things whose names look like the term, one row per
@@ -186,12 +186,12 @@ export const hybridSearchQuery = `
       similarity($1, ${FACT_NAME_TEXT}) AS whole
     FROM facts f
     WHERE f.rel_type_uid = ANY($2::bigint[])
-      AND ${inScope('f')}
+      AND ${inScope("f")}
       AND ($13::bigint[] IS NULL OR f.collection_uid = ANY($13::bigint[]))
       AND (
         CASE $5
-          WHEN 'exact' THEN ${FACT_NAME_TEXT} ILIKE ${literalPattern('$1')}
-          WHEN 'prefix' THEN ${FACT_NAME_TEXT} ILIKE ${literalPattern('$1')} || '%'
+          WHEN 'exact' THEN ${FACT_NAME_TEXT} ILIKE ${literalPattern("$1")}
+          WHEN 'prefix' THEN ${FACT_NAME_TEXT} ILIKE ${literalPattern("$1")} || '%'
           ELSE $1 <% ${FACT_NAME_TEXT}
         END
       )
@@ -205,21 +205,21 @@ export const hybridSearchQuery = `
   SELECT b.uid, b.name, b.matched_name, b.via, b.score
   FROM best b
   WHERE b.uid NOT BETWEEN 15000000 AND 29999999
-    AND NOT ${has('b.uid', '1225', ' AND h.rh_object_uid = ANY($11::bigint[])')}
+    AND NOT ${has("b.uid", "1225", " AND h.rh_object_uid = ANY($11::bigint[])")}
     AND (
       NOT $7
-      OR ${has('b.uid', '1225', ' AND ($8::bigint[] IS NULL OR h.rh_object_uid = ANY($8::bigint[]))')}
+      OR ${has("b.uid", "1225", " AND ($8::bigint[] IS NULL OR h.rh_object_uid = ANY($8::bigint[]))")}
     )
     AND (
       CASE
-        WHEN $9::bigint[] IS NULL THEN NOT ${isValue('b.uid')}
-        ELSE ${isValue('b.uid')}
-          AND ${has('b.uid', '1726', ' AND h.rh_object_uid = ANY($9::bigint[])')}
+        WHEN $9::bigint[] IS NULL THEN NOT ${isValue("b.uid")}
+        ELSE ${isValue("b.uid")}
+          AND ${has("b.uid", "1726", " AND h.rh_object_uid = ANY($9::bigint[])")}
       END
     )
     AND (
       $5 = 'exact'
-      OR NOT ${has('b.uid', '1726', ' AND h.rh_object_uid = ANY($10::bigint[])')}
+      OR NOT ${has("b.uid", "1726", " AND h.rh_object_uid = ANY($10::bigint[])")}
     )
   ORDER BY b.score DESC, b.whole DESC, b.name, b.uid
   LIMIT $12

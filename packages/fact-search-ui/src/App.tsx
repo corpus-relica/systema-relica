@@ -8,7 +8,6 @@ import rootStore from "./stores/RootStore";
 import Box from "@mui/material/Box";
 import { ExecuteHybridSearch } from "./hybrid";
 
-
 const queryClient = new QueryClient();
 
 interface FactTableProps {
@@ -34,27 +33,36 @@ interface FactTableProps {
   autoload?: boolean;
   readonly?: boolean;
   token?: string;
-  executeQuery?: (query: string, options?: {
-    page?: number;
-    pageSize?: number;
-    filterOptions?: {
-      search?: {
-        field: 'lh_object_name' | 'rh_object_name' | 'rel_type_name';
-        term: string;
-        mode: 'contains' | 'prefix' | 'fuzzy';
+  executeQuery?: (
+    query: string,
+    options?: {
+      page?: number;
+      pageSize?: number;
+      filterOptions?: {
+        search?: {
+          field: "lh_object_name" | "rh_object_name" | "rel_type_name";
+          term: string;
+          mode: "contains" | "prefix" | "fuzzy";
+        };
       };
-    };
-  }) => Promise<any>;
+    },
+  ) => Promise<any>;
   validateQuery?: (query: string) => Promise<any>;
-  executeSearch?: (searchTerm: string, options?: {
-    page?: number;
-    pageSize?: number;
-    filter?: any;
-  }) => Promise<any>;
-  executeUidSearch?: (uid: number, options?: {
-    page?: number;
-    pageSize?: number;
-  }) => Promise<any>;
+  executeSearch?: (
+    searchTerm: string,
+    options?: {
+      page?: number;
+      pageSize?: number;
+      filter?: any;
+    },
+  ) => Promise<any>;
+  executeUidSearch?: (
+    uid: number,
+    options?: {
+      page?: number;
+      pageSize?: number;
+    },
+  ) => Promise<any>;
   getCollections?: () => Promise<any>;
   // search:hybrid (#1209): with it, a typed term is ranked by hybrid and the
   // hits are listed one per thing; without it, the picker works as before.
@@ -93,7 +101,9 @@ const FactTable: React.FC<FactTableProps> = ({
       (mode === "constrained" || mode === "individuals" || mode === "values") &&
       !constraintUID
     ) {
-      console.warn(`FactTable: constraintUID is required when mode is '${mode}'`);
+      console.warn(
+        `FactTable: constraintUID is required when mode is '${mode}'`,
+      );
     }
   }, [mode, constraintUID]);
 

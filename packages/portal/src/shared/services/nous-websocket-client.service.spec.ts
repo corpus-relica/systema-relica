@@ -297,7 +297,12 @@ describe("NousWebSocketClientService", () => {
 
       expect(emitFor("socket-A")).toHaveBeenCalledWith(
         PortalSystemEvents.NOUS_CHAT_RESPONSE,
-        { payload: { response: "A car is a physical object.", requestId: "req-A" } },
+        {
+          payload: {
+            response: "A car is a physical object.",
+            requestId: "req-A",
+          },
+        },
       );
       expect(emitFor("socket-B")).not.toHaveBeenCalled();
       expect(broadcastEmit).not.toHaveBeenCalled();

@@ -10,7 +10,16 @@ interface Props {
 const ResponseViewer: React.FC<Props> = ({ response }) => {
   if (!response) {
     return (
-      <Box sx={{ p: 2, display: "flex", alignItems: "center", justifyContent: "center", height: "100%", color: "text.disabled" }}>
+      <Box
+        sx={{
+          p: 2,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          height: "100%",
+          color: "text.disabled",
+        }}
+      >
         <Typography variant="body2">Response will appear here</Typography>
       </Box>
     );
@@ -27,7 +36,14 @@ const ResponseViewer: React.FC<Props> = ({ response }) => {
   };
 
   return (
-    <Box sx={{ display: "flex", flexDirection: "column", height: "100%", overflow: "hidden" }}>
+    <Box
+      sx={{
+        display: "flex",
+        flexDirection: "column",
+        height: "100%",
+        overflow: "hidden",
+      }}
+    >
       {/* Status bar */}
       <Box
         sx={{

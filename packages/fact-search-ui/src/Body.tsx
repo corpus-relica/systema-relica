@@ -31,7 +31,14 @@ const Body = observer((props: { callback: (fact: Fact) => void }) => {
   }
 
   return (
-    <Box sx={{ height: "100%", overflow: "auto", fontSize: "10px", color: "inherit" }}>
+    <Box
+      sx={{
+        height: "100%",
+        overflow: "auto",
+        fontSize: "10px",
+        color: "inherit",
+      }}
+    >
       <Grid container direction="row" spacing={1}>
         <Grid item xs={0.25} />
         <Grid item xs={1}>

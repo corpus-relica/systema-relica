@@ -65,7 +65,7 @@ const CreateTemporalEntity: React.FC<CreateTemporalEntityProps> = ({
 
   const handleSubmit = async (
     values: Values,
-    { resetForm }: FormikHelpers<Values>
+    { resetForm }: FormikHelpers<Values>,
   ) => {
     const name = previewFacts[0]?.lh_object_name;
     try {

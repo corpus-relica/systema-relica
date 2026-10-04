@@ -51,7 +51,7 @@ interface CreateBinaryFactProps {
     setFieldValue: any,
     filter?: number,
     textFilter?: string,
-    options?: PickerOptions
+    options?: PickerOptions,
   ) => void;
   handleClose: (res: any) => void;
   collection: { uid: number; name: string };
@@ -80,7 +80,7 @@ const CreateBinaryFact: React.FC<CreateBinaryFactProps> = ({
 
   const handleSubmit = async (
     values: Values,
-    { resetForm }: FormikHelpers<Values>
+    { resetForm }: FormikHelpers<Values>,
   ) => {
     const sentence = `${values.leftName} ${values.expression} ${values.rightName}`;
     try {
@@ -124,10 +124,10 @@ const CreateBinaryFact: React.FC<CreateBinaryFactProps> = ({
                   change(
                     side === "left"
                       ? { left: thing.uid, leftName: thing.name }
-                      : { right: thing.uid, rightName: thing.name }
+                      : { right: thing.uid, rightName: thing.name },
                   );
               },
-              ANYTHING
+              ANYTHING,
             );
           return (
             <Form>
@@ -169,7 +169,7 @@ const CreateBinaryFact: React.FC<CreateBinaryFactProps> = ({
                               },
                               RELATION,
                               "",
-                              { exclude: MADE_ELSEWHERE }
+                              { exclude: MADE_ELSEWHERE },
                             )
                           }
                         />
@@ -288,7 +288,7 @@ const ExpressionField = ({
 }) => {
   const { data, isFetching } = useRelationNames(relation || null);
   const labels = Array.from(
-    new Set((data?.forms ?? []).map((form) => form.label))
+    new Set((data?.forms ?? []).map((form) => form.label)),
   );
   return (
     <TextField

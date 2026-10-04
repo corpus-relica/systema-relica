@@ -52,7 +52,8 @@ export class AuthService {
       });
     }
 
-    const validationResult = await this.shutterClient.validateToken(accessToken);
+    const validationResult =
+      await this.shutterClient.validateToken(accessToken);
     if (!validationResult.valid || !validationResult.user) {
       throw new UnauthorizedException("Invalid token");
     }
@@ -77,7 +78,9 @@ export class AuthService {
         username: validationResult.user.username || "",
         email: validationResult.user.email || "",
         is_admin:
-          validationResult.user.admin ?? validationResult.user.is_admin ?? false,
+          validationResult.user.admin ??
+          validationResult.user.is_admin ??
+          false,
       },
     };
 
@@ -89,7 +92,8 @@ export class AuthService {
   async logout(accessToken: string, refreshToken?: string): Promise<any> {
     this.assertAccessTokenShape(accessToken);
 
-    const validationResult = await this.shutterClient.validateToken(accessToken);
+    const validationResult =
+      await this.shutterClient.validateToken(accessToken);
     if (!validationResult.valid || !validationResult.user) {
       throw new HttpException(
         {

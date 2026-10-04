@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect } from "react";
 import {
   Box,
   Typography,
@@ -8,19 +8,18 @@ import {
   CircularProgress,
   Chip,
   Tooltip,
-} from '@mui/material';
+} from "@mui/material";
 import {
   PlayArrow as PlayArrowIcon,
   CheckCircleOutline as CheckCircleOutlineIcon,
-} from '@mui/icons-material';
-import type { MethodDefinitionRecord, ParamDef } from '@relica/websocket-contracts';
-import { useDryRunMethod, useInvokeMethod } from './hooks';
-import { MethodResultView } from './MethodResultView';
-import {
-  BORDER_SUBTLE,
-  TEXT_PLACEHOLDER,
-  TEXT_DISABLED,
-} from '../../tokens';
+} from "@mui/icons-material";
+import type {
+  MethodDefinitionRecord,
+  ParamDef,
+} from "@relica/websocket-contracts";
+import { useDryRunMethod, useInvokeMethod } from "./hooks";
+import { MethodResultView } from "./MethodResultView";
+import { BORDER_SUBTLE, TEXT_PLACEHOLDER, TEXT_DISABLED } from "../../tokens";
 
 export interface DryRunPanelProps {
   method: MethodDefinitionRecord | null;
@@ -46,7 +45,11 @@ const shallowEqualRecord = (
   return aKeys.every((k) => a[k] === b[k]);
 };
 
-export const DryRunPanel: React.FC<DryRunPanelProps> = ({ method, liveDsl, liveParams }) => {
+export const DryRunPanel: React.FC<DryRunPanelProps> = ({
+  method,
+  liveDsl,
+  liveParams,
+}) => {
   const [formValues, setFormValues] = useState<Record<string, string>>({});
   const [testSnapshot, setTestSnapshot] = useState<TestSnapshot | null>(null);
   const dryRun = useDryRunMethod();
@@ -61,7 +64,7 @@ export const DryRunPanel: React.FC<DryRunPanelProps> = ({ method, liveDsl, liveP
     if (!method) return;
     const values: Record<string, string> = {};
     for (const p of method.params) {
-      values[p.name] = '';
+      values[p.name] = "";
     }
     setFormValues(values);
     setTestSnapshot(null);
@@ -71,8 +74,16 @@ export const DryRunPanel: React.FC<DryRunPanelProps> = ({ method, liveDsl, liveP
 
   if (!method) {
     return (
-      <Box sx={{ p: 2, display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%' }}>
-        <Typography sx={{ color: TEXT_PLACEHOLDER, fontSize: '0.85rem' }}>
+      <Box
+        sx={{
+          p: 2,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          height: "100%",
+        }}
+      >
+        <Typography sx={{ color: TEXT_PLACEHOLDER, fontSize: "0.85rem" }}>
           Select a method to test
         </Typography>
       </Box>
@@ -89,14 +100,15 @@ export const DryRunPanel: React.FC<DryRunPanelProps> = ({ method, liveDsl, liveP
         if (p.required) return;
         continue;
       }
-      const coerced = (p.type === 'uid' || p.type === 'number') ? Number(raw) : raw;
+      const coerced =
+        p.type === "uid" || p.type === "number" ? Number(raw) : raw;
       built[p.name] = coerced;
 
-      if (p.name === 'entityUid') entityUid = Number(raw);
+      if (p.name === "entityUid") entityUid = Number(raw);
     }
 
     if (!entityUid) {
-      entityUid = Number(formValues['entityUid']?.trim());
+      entityUid = Number(formValues["entityUid"]?.trim());
       if (!entityUid) return;
     }
 
@@ -153,18 +165,25 @@ export const DryRunPanel: React.FC<DryRunPanelProps> = ({ method, liveDsl, liveP
     dslSaved;
 
   const commitTooltip = !dslSaved
-    ? 'Save method before committing — Commit runs the saved DSL, not the editor draft'
+    ? "Save method before committing — Commit runs the saved DSL, not the editor draft"
     : !armed
-      ? 'Run a successful Test first'
-      : 'Execute for real with the tested args';
+      ? "Run a successful Test first"
+      : "Execute for real with the tested args";
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden' }}>
+    <Box
+      sx={{
+        display: "flex",
+        flexDirection: "column",
+        height: "100%",
+        overflow: "hidden",
+      }}
+    >
       <Box sx={{ p: 1.5, borderBottom: `1px solid ${BORDER_SUBTLE}` }}>
-        <Typography sx={{ fontSize: '0.85rem', fontWeight: 600, mb: 0.5 }}>
+        <Typography sx={{ fontSize: "0.85rem", fontWeight: 600, mb: 0.5 }}>
           Dry Run: {method.name}
         </Typography>
-        <Typography sx={{ fontSize: '0.7rem', color: TEXT_DISABLED, mb: 1.5 }}>
+        <Typography sx={{ fontSize: "0.7rem", color: TEXT_DISABLED, mb: 1.5 }}>
           Execute without persisting — see what facts would be created.
         </Typography>
 
@@ -175,62 +194,85 @@ export const DryRunPanel: React.FC<DryRunPanelProps> = ({ method, liveDsl, liveP
               size="small"
               fullWidth
               label={
-                <Box component="span" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                <Box
+                  component="span"
+                  sx={{ display: "flex", alignItems: "center", gap: 0.5 }}
+                >
                   <span>{p.name}</span>
                   {!p.required && (
                     <Chip
                       label="optional"
                       size="small"
-                      sx={{ height: 14, fontSize: '0.55rem', backgroundColor: BORDER_SUBTLE, color: TEXT_DISABLED }}
+                      sx={{
+                        height: 14,
+                        fontSize: "0.55rem",
+                        backgroundColor: BORDER_SUBTLE,
+                        color: TEXT_DISABLED,
+                      }}
                     />
                   )}
                 </Box>
               }
-              value={formValues[p.name] || ''}
-              onChange={(e) => setFormValues((prev) => ({ ...prev, [p.name]: e.target.value }))}
-              placeholder={p.description || (p.type === 'uid' ? 'Entity UID' : p.type)}
+              value={formValues[p.name] || ""}
+              onChange={(e) =>
+                setFormValues((prev) => ({ ...prev, [p.name]: e.target.value }))
+              }
+              placeholder={
+                p.description || (p.type === "uid" ? "Entity UID" : p.type)
+              }
               inputProps={
-                (p.type === 'uid' || p.type === 'number')
-                  ? { inputMode: 'numeric' as const, pattern: '[0-9]*' }
+                p.type === "uid" || p.type === "number"
+                  ? { inputMode: "numeric" as const, pattern: "[0-9]*" }
                   : undefined
               }
               sx={{
-                '& .MuiInputBase-root': { fontSize: '0.8rem' },
-                '& .MuiInputLabel-root': { fontSize: '0.75rem' },
+                "& .MuiInputBase-root": { fontSize: "0.8rem" },
+                "& .MuiInputLabel-root": { fontSize: "0.75rem" },
               }}
             />
           </Box>
         ))}
 
         {/* entityUid field if not already a param */}
-        {!params.some((p) => p.name === 'entityUid') && (
+        {!params.some((p) => p.name === "entityUid") && (
           <Box sx={{ mb: 1 }}>
             <TextField
               size="small"
               fullWidth
               label="entityUid (target)"
-              value={formValues['entityUid'] || ''}
-              onChange={(e) => setFormValues((prev) => ({ ...prev, entityUid: e.target.value }))}
+              value={formValues["entityUid"] || ""}
+              onChange={(e) =>
+                setFormValues((prev) => ({
+                  ...prev,
+                  entityUid: e.target.value,
+                }))
+              }
               placeholder="Entity UID to invoke on"
-              inputProps={{ inputMode: 'numeric' as const, pattern: '[0-9]*' }}
+              inputProps={{ inputMode: "numeric" as const, pattern: "[0-9]*" }}
               sx={{
-                '& .MuiInputBase-root': { fontSize: '0.8rem' },
-                '& .MuiInputLabel-root': { fontSize: '0.75rem' },
+                "& .MuiInputBase-root": { fontSize: "0.8rem" },
+                "& .MuiInputLabel-root": { fontSize: "0.75rem" },
               }}
             />
           </Box>
         )}
 
-        <Box sx={{ display: 'flex', gap: 1 }}>
+        <Box sx={{ display: "flex", gap: 1 }}>
           <Button
             size="small"
             variant="contained"
             onClick={handleRun}
             disabled={hasRequiredEmpty || dryRun.isPending || commit.isPending}
-            startIcon={dryRun.isPending ? <CircularProgress size={14} /> : <PlayArrowIcon />}
+            startIcon={
+              dryRun.isPending ? (
+                <CircularProgress size={14} />
+              ) : (
+                <PlayArrowIcon />
+              )
+            }
             color="primary"
           >
-            {dryRun.isPending ? 'Running...' : 'Test'}
+            {dryRun.isPending ? "Running..." : "Test"}
           </Button>
           <Tooltip title={commitTooltip}>
             <span>
@@ -240,11 +282,15 @@ export const DryRunPanel: React.FC<DryRunPanelProps> = ({ method, liveDsl, liveP
                 onClick={handleCommit}
                 disabled={!armed || commit.isPending}
                 startIcon={
-                  commit.isPending ? <CircularProgress size={14} /> : <CheckCircleOutlineIcon />
+                  commit.isPending ? (
+                    <CircularProgress size={14} />
+                  ) : (
+                    <CheckCircleOutlineIcon />
+                  )
                 }
                 color="success"
               >
-                {commit.isPending ? 'Committing...' : 'Commit'}
+                {commit.isPending ? "Committing..." : "Commit"}
               </Button>
             </span>
           </Tooltip>
@@ -252,21 +298,23 @@ export const DryRunPanel: React.FC<DryRunPanelProps> = ({ method, liveDsl, liveP
       </Box>
 
       {/* Results — committed result replaces the dry-run preview */}
-      <Box sx={{ flex: 1, overflow: 'auto', p: 1.5 }}>
+      <Box sx={{ flex: 1, overflow: "auto", p: 1.5 }}>
         {dryRun.error && (
-          <Alert severity="error" sx={{ mb: 1, fontSize: '0.75rem' }}>
+          <Alert severity="error" sx={{ mb: 1, fontSize: "0.75rem" }}>
             {dryRun.error.message}
           </Alert>
         )}
         {commit.error && (
-          <Alert severity="error" sx={{ mb: 1, fontSize: '0.75rem' }}>
-            Commit failed: {(commit.error as any)?.response?.data?.message ?? commit.error.message}
+          <Alert severity="error" sx={{ mb: 1, fontSize: "0.75rem" }}>
+            Commit failed:{" "}
+            {(commit.error as any)?.response?.data?.message ??
+              commit.error.message}
           </Alert>
         )}
 
         {commit.isSuccess && commit.data ? (
           <>
-            <Alert severity="success" sx={{ mb: 1, fontSize: '0.75rem' }}>
+            <Alert severity="success" sx={{ mb: 1, fontSize: "0.75rem" }}>
               Method executed — facts persisted.
             </Alert>
             <MethodResultView
@@ -276,7 +324,7 @@ export const DryRunPanel: React.FC<DryRunPanelProps> = ({ method, liveDsl, liveP
               deleteTitle="Deleted"
               deletedFactUids={commit.data.raw?.deletedFacts ?? []}
               returnMap={
-                commit.data.type === 'resolved'
+                commit.data.type === "resolved"
                   ? commit.data.returnMap
                   : commit.data.raw?.returnMap
               }

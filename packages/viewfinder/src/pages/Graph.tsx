@@ -23,7 +23,7 @@ import Modal from "@mui/material/Modal";
 
 import GraphAndSelectionLayout from "./GraphToo";
 import { Fact } from "../types";
-import type { AppProps } from '@relica/3d-graph-ui';
+import type { AppProps } from "@relica/3d-graph-ui";
 
 import authProvider from "../authProvider";
 import { resolveEntities } from "../PortalClient";
@@ -61,7 +61,7 @@ const Graph = observer(() => {
   const PANEL_MAX = 560;
   const PANEL_DEFAULT = 320;
   const PANEL_COLLAPSED_WIDTH = 48;
-  const STORAGE_KEY = 'relica.graph.panelWidth';
+  const STORAGE_KEY = "relica.graph.panelWidth";
 
   const [panelCollapsed, setPanelCollapsed] = useState(false);
   const [panelWidth, setPanelWidth] = useState(() => {
@@ -121,8 +121,8 @@ const Graph = observer(() => {
   const handleContextMenuTrigger = async (
     uid: number | null,
     type: string,
-    event: Parameters<AppProps['onNodeRightClick']>[1],
-    rel_type_uid?: number
+    event: Parameters<AppProps["onNodeRightClick"]>[1],
+    rel_type_uid?: number,
   ) => {
     event.preventDefault();
     setX(event.clientX);
@@ -171,7 +171,7 @@ const Graph = observer(() => {
   const loadQueryResultEntities = async (
     queryResult: any,
     userId: number,
-    environmentId: string
+    environmentId: string,
   ) => {
     try {
       const { facts = [], groundingFacts = [] } = queryResult;
@@ -206,7 +206,7 @@ const Graph = observer(() => {
 
         console.log(
           `Loaded ${uniqueUIDs.length} entities from query results:`,
-          uniqueUIDs
+          uniqueUIDs,
         );
       }
     } catch (error) {
@@ -230,7 +230,7 @@ const Graph = observer(() => {
       // Single entity result (search mode)
       console.log(
         "Loading single entity from search result:",
-        res.lh_object_uid
+        res.lh_object_uid,
       );
       portalSocket.send(PortalUserActions.LOAD_SPECIALIZATION_HIERARCHY, {
         uid: res.lh_object_uid,
@@ -243,7 +243,7 @@ const Graph = observer(() => {
       console.log(
         "Loading entities from query results:",
         res.facts.length,
-        "facts"
+        "facts",
       );
       await loadQueryResultEntities(res, userId, environmentId);
     } else {
@@ -284,27 +284,30 @@ const Graph = observer(() => {
             borderColor: "divider",
             p: 2,
             // Force dark styling on fact-search-ui's bundled MUI components
-            '& .MuiOutlinedInput-root': {
-              color: 'text.primary',
-              '& fieldset': { borderColor: 'divider' },
-              '&:hover fieldset': { borderColor: 'text.secondary' },
-              '& input': { color: 'inherit' },
+            "& .MuiOutlinedInput-root": {
+              color: "text.primary",
+              "& fieldset": { borderColor: "divider" },
+              "&:hover fieldset": { borderColor: "text.secondary" },
+              "& input": { color: "inherit" },
             },
-            '& .MuiInputLabel-root': { color: 'text.secondary' },
-            '& .MuiInputBase-input': { color: 'text.primary' },
-            '& .MuiSelect-select': { color: 'text.primary' },
-            '& .MuiSelect-icon': { color: 'text.secondary' },
-            '& .MuiButton-root': { color: 'text.primary' },
-            '& .MuiTypography-root': { color: 'inherit' },
-            '& .MuiIconButton-root': { color: 'text.secondary' },
-            '& .MuiToggleButton-root': {
-              color: 'text.secondary',
-              borderColor: 'divider',
-              '&.Mui-selected': { color: 'text.primary', bgcolor: 'action.selected' },
+            "& .MuiInputLabel-root": { color: "text.secondary" },
+            "& .MuiInputBase-input": { color: "text.primary" },
+            "& .MuiSelect-select": { color: "text.primary" },
+            "& .MuiSelect-icon": { color: "text.secondary" },
+            "& .MuiButton-root": { color: "text.primary" },
+            "& .MuiTypography-root": { color: "inherit" },
+            "& .MuiIconButton-root": { color: "text.secondary" },
+            "& .MuiToggleButton-root": {
+              color: "text.secondary",
+              borderColor: "divider",
+              "&.Mui-selected": {
+                color: "text.primary",
+                bgcolor: "action.selected",
+              },
             },
-            '& .MuiTab-root': { color: 'text.secondary' },
-            '& .MuiTabs-indicator': { bgcolor: 'primary.main' },
-            '& .MuiChip-root': { color: 'text.primary' },
+            "& .MuiTab-root": { color: "text.secondary" },
+            "& .MuiTabs-indicator": { bgcolor: "primary.main" },
+            "& .MuiChip-root": { color: "text.primary" },
           }}
         >
           <XXX
@@ -350,7 +353,9 @@ const Graph = observer(() => {
           sx={{
             position: "absolute",
             top: 10,
-            right: panelCollapsed ? PANEL_COLLAPSED_WIDTH + 11 : panelWidth + 11,
+            right: panelCollapsed
+              ? PANEL_COLLAPSED_WIDTH + 11
+              : panelWidth + 11,
           }}
           onClick={copyAll}
         >

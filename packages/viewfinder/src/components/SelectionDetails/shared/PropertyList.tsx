@@ -1,25 +1,25 @@
-import React, { useState } from 'react';
-import { 
-  Box, 
-  Typography, 
-  TextField, 
+import React, { useState } from "react";
+import {
+  Box,
+  Typography,
+  TextField,
   IconButton,
   List,
   ListItem,
   Chip,
-} from '@mui/material';
-import { 
+} from "@mui/material";
+import {
   Edit as EditIcon,
   Check as CheckIcon,
   Close as CloseIcon,
-} from '@mui/icons-material';
-import { PropertyListProps } from './types';
-import { componentStyles, panelStyles } from './styles';
-import { UIDChip } from './UIDChip';
+} from "@mui/icons-material";
+import { PropertyListProps } from "./types";
+import { componentStyles, panelStyles } from "./styles";
+import { UIDChip } from "./UIDChip";
 
 /**
  * PropertyList displays key-value properties in a consistent format.
- * 
+ *
  * Features:
  * - Flexible property types (text, number, uid, list)
  * - Inline editing for editable properties
@@ -32,7 +32,7 @@ export const PropertyList: React.FC<PropertyListProps> = ({
   onPropertyUpdate,
 }) => {
   const [editingKey, setEditingKey] = useState<string | null>(null);
-  const [editValue, setEditValue] = useState<string>('');
+  const [editValue, setEditValue] = useState<string>("");
 
   const handleEdit = (key: string, currentValue: string | number) => {
     setEditingKey(key);
@@ -41,61 +41,61 @@ export const PropertyList: React.FC<PropertyListProps> = ({
 
   const handleSave = async (key: string) => {
     if (onPropertyUpdate) {
-      const property = properties.find(p => p.key === key);
+      const property = properties.find((p) => p.key === key);
       let processedValue: any = editValue;
 
       // Convert value based on property type
-      if (property?.type === 'number') {
+      if (property?.type === "number") {
         processedValue = parseFloat(editValue) || 0;
       }
 
       await onPropertyUpdate(key, processedValue);
     }
     setEditingKey(null);
-    setEditValue('');
+    setEditValue("");
   };
 
   const handleCancel = () => {
     setEditingKey(null);
-    setEditValue('');
+    setEditValue("");
   };
 
-  const renderValue = (property: PropertyListProps['properties'][0]) => {
+  const renderValue = (property: PropertyListProps["properties"][0]) => {
     const { key, value, type } = property;
     const isEditing = editingKey === key;
 
     if (isEditing) {
       return (
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flex: 1 }}>
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1, flex: 1 }}>
           <TextField
             value={editValue}
             onChange={(e) => setEditValue(e.target.value)}
             size="small"
             fullWidth
-            type={type === 'number' ? 'number' : 'text'}
+            type={type === "number" ? "number" : "text"}
             sx={{
-              '& .MuiOutlinedInput-root': {
-                backgroundColor: 'rgba(255, 255, 255, 0.05)',
-                color: 'white',
-                fontSize: '0.75rem',
-                height: '28px',
+              "& .MuiOutlinedInput-root": {
+                backgroundColor: "rgba(255, 255, 255, 0.05)",
+                color: "white",
+                fontSize: "0.75rem",
+                height: "28px",
               },
-              '& .MuiOutlinedInput-notchedOutline': {
-                borderColor: 'rgba(255, 255, 255, 0.23)',
+              "& .MuiOutlinedInput-notchedOutline": {
+                borderColor: "rgba(255, 255, 255, 0.23)",
               },
             }}
           />
           <IconButton
             size="small"
             onClick={() => handleSave(key)}
-            sx={{ color: '#4CAF50', padding: '2px' }}
+            sx={{ color: "#4CAF50", padding: "2px" }}
           >
             <CheckIcon fontSize="small" />
           </IconButton>
           <IconButton
             size="small"
             onClick={handleCancel}
-            sx={{ color: '#F44336', padding: '2px' }}
+            sx={{ color: "#F44336", padding: "2px" }}
           >
             <CloseIcon fontSize="small" />
           </IconButton>
@@ -104,23 +104,23 @@ export const PropertyList: React.FC<PropertyListProps> = ({
     }
 
     // Handle different value types
-    if (type === 'uid' && typeof value === 'number') {
+    if (type === "uid" && typeof value === "number") {
       return <UIDChip uid={value} />;
     }
 
-    if (type === 'list' && Array.isArray(value)) {
+    if (type === "list" && Array.isArray(value)) {
       return (
-        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
+        <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}>
           {value.map((item, index) => (
             <Chip
               key={index}
               label={item}
               size="small"
               sx={{
-                backgroundColor: 'rgba(255, 255, 255, 0.1)',
-                color: 'white',
-                fontSize: '0.65rem',
-                height: '20px',
+                backgroundColor: "rgba(255, 255, 255, 0.1)",
+                color: "white",
+                fontSize: "0.65rem",
+                height: "20px",
               }}
             />
           ))}
@@ -136,13 +136,13 @@ export const PropertyList: React.FC<PropertyListProps> = ({
       <Typography
         variant="body2"
         sx={{
-          fontSize: '0.75rem',
-          color: 'white',
-          wordBreak: 'break-word',
+          fontSize: "0.75rem",
+          color: "white",
+          wordBreak: "break-word",
           flex: 1,
         }}
       >
-        {value?.toString() || '—'}
+        {value?.toString() || "—"}
       </Typography>
     );
   };
@@ -150,7 +150,7 @@ export const PropertyList: React.FC<PropertyListProps> = ({
   if (properties.length === 0) {
     return (
       <Box sx={panelStyles.section}>
-        <Typography variant="body2" sx={{ opacity: 0.6, fontStyle: 'italic' }}>
+        <Typography variant="body2" sx={{ opacity: 0.6, fontStyle: "italic" }}>
           No properties available
         </Typography>
       </Box>
@@ -159,10 +159,13 @@ export const PropertyList: React.FC<PropertyListProps> = ({
 
   return (
     <Box sx={panelStyles.section}>
-      <Typography variant="subtitle2" sx={{ fontSize: '0.9rem', marginBottom: 1 }}>
+      <Typography
+        variant="subtitle2"
+        sx={{ fontSize: "0.9rem", marginBottom: 1 }}
+      >
         Properties
       </Typography>
-      
+
       <List disablePadding>
         {properties.map((property, index) => {
           const { key, editable = false } = property;
@@ -174,9 +177,9 @@ export const PropertyList: React.FC<PropertyListProps> = ({
               disablePadding
               sx={{
                 ...componentStyles.propertyRow,
-                minHeight: '32px',
-                flexDirection: 'row',
-                alignItems: 'center',
+                minHeight: "32px",
+                flexDirection: "row",
+                alignItems: "center",
                 gap: 1,
               }}
             >
@@ -184,10 +187,10 @@ export const PropertyList: React.FC<PropertyListProps> = ({
               <Typography
                 variant="body2"
                 sx={{
-                  fontSize: '0.75rem',
+                  fontSize: "0.75rem",
                   fontWeight: 500,
-                  color: 'rgba(255, 255, 255, 0.8)',
-                  minWidth: '80px',
+                  color: "rgba(255, 255, 255, 0.8)",
+                  minWidth: "80px",
                   flexShrink: 0,
                 }}
               >
@@ -195,29 +198,33 @@ export const PropertyList: React.FC<PropertyListProps> = ({
               </Typography>
 
               {/* Property value */}
-              <Box sx={{ 
-                display: 'flex', 
-                alignItems: 'center', 
-                flex: 1,
-                gap: 0.5,
-              }}>
+              <Box
+                sx={{
+                  display: "flex",
+                  alignItems: "center",
+                  flex: 1,
+                  gap: 0.5,
+                }}
+              >
                 {renderValue(property)}
 
                 {/* Edit button */}
                 {editable && !isEditing && onPropertyUpdate && (
                   <IconButton
                     size="small"
-                    onClick={() => handleEdit(key, property.value as string | number)}
-                    sx={{ 
-                      color: 'rgba(255, 255, 255, 0.6)',
-                      padding: '2px',
-                      '&:hover': {
-                        color: 'white',
-                        backgroundColor: 'rgba(255, 255, 255, 0.1)',
+                    onClick={() =>
+                      handleEdit(key, property.value as string | number)
+                    }
+                    sx={{
+                      color: "rgba(255, 255, 255, 0.6)",
+                      padding: "2px",
+                      "&:hover": {
+                        color: "white",
+                        backgroundColor: "rgba(255, 255, 255, 0.1)",
                       },
                     }}
                   >
-                    <EditIcon sx={{ fontSize: '0.75rem' }} />
+                    <EditIcon sx={{ fontSize: "0.75rem" }} />
                   </IconButton>
                 )}
               </Box>

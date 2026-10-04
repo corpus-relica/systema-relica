@@ -15,7 +15,7 @@ export function writableCollectionsOf(items: unknown): WritableCollection[] {
 
 /** The one to preselect: the caller's default, else the first. */
 export function initialCollection(
-  collections: WritableCollection[]
+  collections: WritableCollection[],
 ): WritableCollection | undefined {
   return collections.find((item) => item.isDefault) ?? collections[0];
 }

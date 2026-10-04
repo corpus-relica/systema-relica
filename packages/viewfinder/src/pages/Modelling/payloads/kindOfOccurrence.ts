@@ -36,7 +36,7 @@ export interface KindOfOccurrenceFormValues {
 }
 
 export const kindOfOccurrenceInitialValues = (
-  collection: CollectionRef
+  collection: CollectionRef,
 ): KindOfOccurrenceFormValues => ({
   uid: 1,
   name: "",
@@ -56,7 +56,7 @@ export const kindOfOccurrenceInitialValues = (
 });
 
 export const kindOfOccurrencePayload = (
-  values: KindOfOccurrenceFormValues
+  values: KindOfOccurrenceFormValues,
 ): PayloadOf<"kind-of-occurrence"> => ({
   modelType: "kind-of-occurrence",
   uid: values.uid,
@@ -67,7 +67,7 @@ export const kindOfOccurrencePayload = (
   supertypes: values.supertypes,
   defining_aspects: definingAspectsPayload(
     values.defining_aspects,
-    values.name
+    values.name,
   ),
   defining_involvements: values.defining_involvements.map((row) => ({
     relation: row.relation,

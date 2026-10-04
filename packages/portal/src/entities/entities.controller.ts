@@ -301,9 +301,7 @@ export class EntitiesController {
     description: "Entity collections retrieved successfully",
   })
   @UseInterceptors(CollectionScopeInterceptor)
-  async retrieveEntityCollections(
-    @User() user: AuthenticatedRequest["user"],
-  ) {
+  async retrieveEntityCollections(@User() user: AuthenticatedRequest["user"]) {
     try {
       const visibleCollections = user?.visibleCollections || [];
       const collections =
@@ -437,11 +435,10 @@ export class EntitiesController {
       }
 
       const visibleCollections = user?.visibleCollections || [];
-      const result =
-        await this.entitiesService.getSpecializationHierarchy(
-          uid,
-          visibleCollections,
-        );
+      const result = await this.entitiesService.getSpecializationHierarchy(
+        uid,
+        visibleCollections,
+      );
 
       return {
         success: true,

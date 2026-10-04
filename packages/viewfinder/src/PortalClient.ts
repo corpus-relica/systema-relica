@@ -10,7 +10,8 @@ const PortalAxiosInstance = axios.create({
 // Shared auth interceptors with automatic token refresh on 401
 setupAuthInterceptors(PortalAxiosInstance);
 
-export const resolveEntities = createEntityMetadataResolver(PortalAxiosInstance);
+export const resolveEntities =
+  createEntityMetadataResolver(PortalAxiosInstance);
 
 // Import canonical types from contracts
 import type { SetupStatus } from "@relica/websocket-contracts";
@@ -30,7 +31,7 @@ export const getSetupStatus = async (retries = 3): Promise<SetupStatus> => {
     } catch (error) {
       console.error(
         `Setup status check failed (attempt ${attempt}/${retries}):`,
-        error
+        error,
       );
 
       // If 401/403 and no token, try to get guest token first
@@ -43,7 +44,7 @@ export const getSetupStatus = async (retries = 3): Promise<SetupStatus> => {
           localStorage.setItem("access_token", access_token);
           // Retry the request with the guest token
           const response = await PortalAxiosInstance.get(
-            "/api/prism/setup/status"
+            "/api/prism/setup/status",
           );
           return response.data;
         } catch (guestError) {
@@ -54,20 +55,20 @@ export const getSetupStatus = async (retries = 3): Promise<SetupStatus> => {
 
       if (attempt === retries) {
         throw new Error(
-          `Failed to get setup status after ${retries} attempts: ${error.message}`
+          `Failed to get setup status after ${retries} attempts: ${error.message}`,
         );
       }
 
       // Exponential backoff: 1s, 2s, 4s
       await new Promise((resolve) =>
-        setTimeout(resolve, Math.pow(2, attempt - 1) * 1000)
+        setTimeout(resolve, Math.pow(2, attempt - 1) * 1000),
       );
     }
   }
 };
 
 export const startSetup = async (
-  retries = 2
+  retries = 2,
 ): Promise<{ success: boolean; message?: string }> => {
   for (let attempt = 1; attempt <= retries; attempt++) {
     try {
@@ -76,12 +77,12 @@ export const startSetup = async (
     } catch (error) {
       console.error(
         `Start setup failed (attempt ${attempt}/${retries}):`,
-        error
+        error,
       );
 
       if (attempt === retries) {
         throw new Error(
-          `Failed to start setup after ${retries} attempts: ${error.message}`
+          `Failed to start setup after ${retries} attempts: ${error.message}`,
         );
       }
 
@@ -92,24 +93,24 @@ export const startSetup = async (
 
 export const createAdminUser = async (
   userData: AdminUserData,
-  retries = 2
+  retries = 2,
 ): Promise<{ success: boolean; user?: any; message?: string }> => {
   for (let attempt = 1; attempt <= retries; attempt++) {
     try {
       const response = await PortalAxiosInstance.post(
         "/api/prism/setup/create-admin-user",
-        userData
+        userData,
       );
       return response.data;
     } catch (error) {
       console.error(
         `Create admin user failed (attempt ${attempt}/${retries}):`,
-        error
+        error,
       );
 
       if (attempt === retries) {
         throw new Error(
-          `Failed to create admin user after ${retries} attempts: ${error.message}`
+          `Failed to create admin user after ${retries} attempts: ${error.message}`,
         );
       }
 
@@ -119,7 +120,7 @@ export const createAdminUser = async (
 };
 
 export const getGuestToken = async (
-  retries = 3
+  retries = 3,
 ): Promise<{ access_token: string }> => {
   // Create a fresh axios instance without auth interceptor for guest token
   const guestAxios = axios.create({
@@ -136,12 +137,12 @@ export const getGuestToken = async (
     } catch (error) {
       console.error(
         `Get guest token failed (attempt ${attempt}/${retries}):`,
-        error
+        error,
       );
 
       if (attempt === retries) {
         throw new Error(
-          `Failed to get guest token after ${retries} attempts: ${error.message}`
+          `Failed to get guest token after ${retries} attempts: ${error.message}`,
         );
       }
 
@@ -166,12 +167,9 @@ export const loadUserEnvironment = async (): Promise<any> => {
   try {
     console.log(`🔄 Loading user environment`);
 
-    const response = await PortalAxiosInstance.get(
-      "/environment/retrieve",
-      {
-        timeout: 10000 // 10 second timeout
-      }
-    );
+    const response = await PortalAxiosInstance.get("/environment/retrieve", {
+      timeout: 10000, // 10 second timeout
+    });
 
     console.log(`✅ User environment loaded successfully:`, response.data);
     return response.data;
@@ -183,18 +181,18 @@ export const loadUserEnvironment = async (): Promise<any> => {
 
 export const resolveUIDs = async (uids: number[]): Promise<any> => {
   try {
-    console.log(`🔄 Resolving UIDs: [${uids.join(', ')}]`);
-    
+    console.log(`🔄 Resolving UIDs: [${uids.join(", ")}]`);
+
     const response = await PortalAxiosInstance.get("/concept/entities", {
       params: { uids: "[" + uids.join(",") + "]" },
-      timeout: 10000 // 10 second timeout
+      timeout: 10000, // 10 second timeout
     });
 
     console.log(`✅ UIDs resolved successfully:`, response.data);
     return response.data;
   } catch (error) {
     console.error("❌ Failed to resolve UIDs:", error);
-    
+
     // Return empty array to allow app to continue
     console.warn("⚠️ Using empty UID resolution due to error");
     return [];

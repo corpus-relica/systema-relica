@@ -14,7 +14,8 @@
  */
 import type { AxiosInstance } from "axios";
 
-const PORTAL_URL = import.meta.env.VITE_PORTAL_API_URL || "http://localhost:2204";
+const PORTAL_URL =
+  import.meta.env.VITE_PORTAL_API_URL || "http://localhost:2204";
 const TOKEN_REFRESH_CHANNEL_NAME = "relica-token-refresh";
 const TOKEN_REFRESH_STORAGE_EVENT_KEY = "relica-token-refresh-event";
 const TOKEN_REFRESH_SUPPRESSION_MS = 3_000;
@@ -74,7 +75,10 @@ function applyIncomingRefreshSync(message: RefreshSyncMessage): void {
   void syncTokensLocally(message.accessToken, message.refreshToken);
 }
 
-function broadcastRefreshSync(accessToken: string, refreshToken?: string): void {
+function broadcastRefreshSync(
+  accessToken: string,
+  refreshToken?: string,
+): void {
   const message: RefreshSyncMessage = {
     type: "refresh-success",
     senderId: TAB_ID,
@@ -88,7 +92,10 @@ function broadcastRefreshSync(accessToken: string, refreshToken?: string): void 
   }
 
   try {
-    localStorage.setItem(TOKEN_REFRESH_STORAGE_EVENT_KEY, JSON.stringify(message));
+    localStorage.setItem(
+      TOKEN_REFRESH_STORAGE_EVENT_KEY,
+      JSON.stringify(message),
+    );
   } catch {
     // best-effort fallback signal only
   }
@@ -96,7 +103,10 @@ function broadcastRefreshSync(accessToken: string, refreshToken?: string): void 
 
 function hasRecentSiblingRefresh(): boolean {
   const hasAccessToken = Boolean(localStorage.getItem("access_token"));
-  return hasAccessToken && Date.now() - lastSiblingRefreshAt <= TOKEN_REFRESH_SUPPRESSION_MS;
+  return (
+    hasAccessToken &&
+    Date.now() - lastSiblingRefreshAt <= TOKEN_REFRESH_SUPPRESSION_MS
+  );
 }
 
 function setupCrossTabRefreshSync(): void {

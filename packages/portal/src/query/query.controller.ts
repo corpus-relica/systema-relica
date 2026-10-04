@@ -76,7 +76,7 @@ Optionally filter results by text search on name fields:
   @ApiResponse({ status: 500, description: "Query execution failed" })
   @UseInterceptors(CollectionScopeInterceptor)
   async executeQuery(
-    @User() user: AuthenticatedRequest['user'],
+    @User() user: AuthenticatedRequest["user"],
     @Body() body: ExecuteQueryDto,
   ): Promise<QueryExecuteResponseDto> {
     try {
@@ -133,7 +133,7 @@ Useful for validating queries before execution or providing real-time syntax fee
     type: QueryValidateResponseDto,
   })
   async validateQuery(
-    @User() user: AuthenticatedRequest['user'],
+    @User() user: AuthenticatedRequest["user"],
     @Body() body: ValidateQueryDto,
   ): Promise<QueryValidateResponseDto> {
     try {

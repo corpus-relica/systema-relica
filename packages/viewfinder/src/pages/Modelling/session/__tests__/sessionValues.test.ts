@@ -65,7 +65,7 @@ const transport = { uid: 600, name: "transport", isDraft: false };
 describe("session values", () => {
   it("replaces a single value with an accepted proposal", () => {
     expect(acceptProposal(supertype, null, { value: bicycle })).toEqual(
-      bicycle
+      bicycle,
     );
   });
 
@@ -84,10 +84,10 @@ describe("session values", () => {
         value: bicycle,
         row: 0,
         column: "aspect",
-      })
+      }),
     ).toEqual([{ aspect: bicycle, value: null }]);
     expect(
-      acceptProposal(aspects, rows, { value: "electric", column: "value" })
+      acceptProposal(aspects, rows, { value: "electric", column: "value" }),
     ).toEqual([
       { aspect: null, value: null },
       { aspect: null, value: "electric" },
@@ -99,12 +99,12 @@ describe("session values", () => {
     expect(
       constraintOf(search, {
         aspect: { uid: 550003, name: "colour", isDraft: false },
-      })
+      }),
     ).toBe(550003);
     expect(
       constraintOf(search, {
         aspect: { uid: -2, name: "propulsion", isDraft: true },
-      })
+      }),
     ).toBeUndefined();
     expect(constraintOf(searchOf(supertype)!)).toBe(730044);
   });
@@ -112,7 +112,7 @@ describe("session values", () => {
   it("opens the picker on kinds, individuals or values (#1209)", () => {
     expect(pickerOf(searchOf(supertype)!)).toBe("kinds");
     expect(pickerOf({ type: "individuals-of", uid: 730044 })).toBe(
-      "individuals"
+      "individuals",
     );
     expect(pickerOf(searchOf(aspects.columns![1])!)).toBe("values");
   });
@@ -132,7 +132,7 @@ describe("session values", () => {
 
   it("describes values in plain words", () => {
     expect(describeValue({ uid: -1, name: "hub motor", isDraft: true })).toBe(
-      "hub motor (new)"
+      "hub motor (new)",
     );
     expect(describeValue({ min: 0, max: "n" })).toBe("0–n");
     expect(describeValue([])).toBe("—");
@@ -142,7 +142,7 @@ describe("session values", () => {
         label: "x",
         required: false,
         sources: [{ kind: "context" }],
-      })
+      }),
     ).toBe("text");
   });
 
@@ -195,13 +195,13 @@ describe("previewCsv", () => {
     });
     const lines = csv.trimEnd().split("\n");
     expect(lines[0]).toBe(
-      "lh_object_uid,lh_object_name,rel_type_uid,rel_type_name,rh_object_uid,rh_object_name,lh_cardinalities,rh_cardinalities,partial_definition,full_definition,uom_uid,uom_name,archivist"
+      "lh_object_uid,lh_object_name,rel_type_uid,rel_type_name,rh_object_uid,rh_object_name,lh_cardinalities,rh_cardinalities,partial_definition,full_definition,uom_uid,uom_name,archivist",
     );
     expect(lines[1]).toBe(
-      '4,bicycle wheel,5519,is by definition a possible part of a,19,bicycle,"2,2",,,,,,'
+      '4,bicycle wheel,5519,is by definition a possible part of a,19,bicycle,"2,2",,,,,,',
     );
     expect(lines[2]).toBe(
-      '7,bicycle saddle,1146,is a specialization of,730063,artefact,,,"the ""seat"", where a rider sits",,,,no such role'
+      '7,bicycle saddle,1146,is a specialization of,730063,artefact,,,"the ""seat"", where a rider sits",,,,no such role',
     );
   });
 });

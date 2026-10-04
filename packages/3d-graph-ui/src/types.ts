@@ -1,5 +1,5 @@
-import type { EntityMetadata } from '@relica/websocket-contracts';
-export type { EntityMetadata } from '@relica/websocket-contracts';
+import type { EntityMetadata } from "@relica/websocket-contracts";
+export type { EntityMetadata } from "@relica/websocket-contracts";
 export type ResolveEntities = (uids: number[]) => Promise<EntityMetadata[]>;
 
 export interface Position {
@@ -24,7 +24,7 @@ export interface EdgeData {
   target: number;
 }
 
-import type { ReactNode } from 'react';
+import type { ReactNode } from "react";
 
 // #1013: a hover-revealed action icon on a node label. The graph package only
 // renders the glyph and reports clicks by id — the consumer owns what the id

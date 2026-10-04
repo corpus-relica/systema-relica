@@ -73,7 +73,7 @@ export const emptyInvolvedRow = (): InvolvedRowFormValues => ({
 });
 
 export const individualOccurrenceInitialValues = (
-  collection: CollectionRef
+  collection: CollectionRef,
 ): IndividualOccurrenceFormValues => ({
   uid: 1,
   name: "",
@@ -125,7 +125,7 @@ export const periodPayload = (period: PeriodFormValues): PeriodChoice => {
 };
 
 export const individualOccurrencePayload = (
-  values: IndividualOccurrenceFormValues
+  values: IndividualOccurrenceFormValues,
 ): PayloadOf<"individual-occurrence"> => ({
   modelType: "individual-occurrence",
   uid: values.uid,

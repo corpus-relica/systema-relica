@@ -1,15 +1,15 @@
-import createGraph, { Graph, Link } from 'ngraph.graph';
-import createLayout, { Layout } from 'ngraph.forcelayout';
-import type { EdgeData, Position } from '../types';
+import createGraph, { Graph, Link } from "ngraph.graph";
+import createLayout, { Layout } from "ngraph.forcelayout";
+import type { EdgeData, Position } from "../types";
 import type {
   LayoutChange,
   LayoutContext,
   LayoutDefinition,
   LayoutOutputWriter,
   LayoutStrategy,
-} from './types';
+} from "./types";
 
-import { entityAppearance } from './entityAppearance';
+import { entityAppearance } from "./entityAppearance";
 
 const SETTINGS = {
   timeStep: 1,
@@ -25,26 +25,26 @@ export interface SphericalOptions {
   nodeScale: number;
 }
 export const sphericalDefinition: LayoutDefinition<SphericalOptions> = {
-  name: 'spherical',
+  name: "spherical",
   parseOptions(input) {
     const options = input ?? {};
-    if (typeof options !== 'object' || Array.isArray(options))
-      throw new TypeError('Expected spherical options');
+    if (typeof options !== "object" || Array.isArray(options))
+      throw new TypeError("Expected spherical options");
     const value = options as Record<string, unknown>;
-    if (Object.keys(value).some((k) => k !== 'radius' && k !== 'nodeScale'))
-      throw new TypeError('Unknown spherical option');
+    if (Object.keys(value).some((k) => k !== "radius" && k !== "nodeScale"))
+      throw new TypeError("Unknown spherical option");
     const radius = value.radius ?? 61.8,
       nodeScale = value.nodeScale ?? 1;
     if (
-      typeof radius !== 'number' ||
+      typeof radius !== "number" ||
       !Number.isFinite(radius) ||
       radius < 25 ||
-      typeof nodeScale !== 'number' ||
+      typeof nodeScale !== "number" ||
       !Number.isFinite(nodeScale) ||
       nodeScale <= 0 ||
       nodeScale * 1.618 > radius
     )
-      throw new RangeError('Invalid spherical size');
+      throw new RangeError("Invalid spherical size");
     return { radius, nodeScale };
   },
   create: (options) => new SphericalLayoutStrategy(options),
@@ -62,7 +62,7 @@ export default class SphericalLayoutStrategy implements LayoutStrategy {
       ...SETTINGS,
       springLength: SETTINGS.springLength * options.nodeScale,
     });
-    this.layout.simulator.addForce('specialization', () => {
+    this.layout.simulator.addForce("specialization", () => {
       this.graph.forEachLink((link) => {
         if ((link.data as EdgeData).type === 1146) {
           const body = this.layout.getBody(link.fromId);
@@ -118,7 +118,7 @@ export default class SphericalLayoutStrategy implements LayoutStrategy {
         if (edge.source !== edge.target && !this.links.has(edge.id))
           this.links.set(
             edge.id,
-            this.graph.addLink(edge.source, edge.target, { ...edge })
+            this.graph.addLink(edge.source, edge.target, { ...edge }),
           );
       }
     } finally {
@@ -142,7 +142,7 @@ export default class SphericalLayoutStrategy implements LayoutStrategy {
           uid,
           near.x + (Math.random() - 0.5) * 10,
           near.y + (Math.random() - 0.5) * 10,
-          (near.z || 0) + (Math.random() - 0.5) * 10
+          (near.z || 0) + (Math.random() - 0.5) * 10,
         );
     }
     this.constrain();
@@ -162,7 +162,7 @@ export default class SphericalLayoutStrategy implements LayoutStrategy {
           node.id,
           p.x * factor,
           p.y * factor,
-          (p.z || 0) * factor
+          (p.z || 0) * factor,
         );
       }
     });
@@ -187,18 +187,18 @@ export default class SphericalLayoutStrategy implements LayoutStrategy {
         entityAppearance(
           uid,
           this.context.metadata.get(uid),
-          this.options.nodeScale
-        )
+          this.options.nodeScale,
+        ),
       );
     for (const edge of this.context.edges.values())
       target.edge(edge.id, {
-        color: this.context.palette().get(edge.type) || 'white',
+        color: this.context.palette().get(edge.type) || "white",
         width: 0.05,
         opacity: 1,
       });
     target.scene(
       { center: { x: 0, y: 0, z: 0 }, radius: this.options.radius },
-      []
+      [],
     );
     this.dirty = false;
   }
@@ -212,7 +212,7 @@ export default class SphericalLayoutStrategy implements LayoutStrategy {
   }
   dispose() {
     this.graph.clear();
-    this.layout.simulator.removeForce('specialization');
+    this.layout.simulator.removeForce("specialization");
     this.layout.dispose();
     this.links.clear();
   }

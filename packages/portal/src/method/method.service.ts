@@ -10,10 +10,10 @@ export class MethodService {
 
   async listAllMethods() {
     try {
-      this.logger.debug('Listing all method definitions');
+      this.logger.debug("Listing all method definitions");
       return await this.archivistClient.listAllMethods();
     } catch (error) {
-      this.logger.error('Failed to list all method definitions:', error);
+      this.logger.error("Failed to list all method definitions:", error);
       throw error;
     }
   }
@@ -30,7 +30,7 @@ export class MethodService {
   ) {
     try {
       this.logger.debug(
-        `Dry-run invoking method ${methodName} on entity ${entityUid}${dsl ? ' (DSL override)' : ''}`,
+        `Dry-run invoking method ${methodName} on entity ${entityUid}${dsl ? " (DSL override)" : ""}`,
       );
       return await this.archivistClient.dryRunInvokeMethod(
         entityUid,
@@ -77,9 +77,7 @@ export class MethodService {
     isAdmin = false,
   ) {
     try {
-      this.logger.debug(
-        `Invoking method ${methodName} on entity ${entityUid}`,
-      );
+      this.logger.debug(`Invoking method ${methodName} on entity ${entityUid}`);
       return await this.archivistClient.invokeMethod(
         entityUid,
         methodName,
@@ -126,7 +124,12 @@ export class MethodService {
 
   async updateMethodDefinition(
     methodEntityUid: number,
-    updates: { dsl?: string; params?: any[]; returns?: any[]; description?: string },
+    updates: {
+      dsl?: string;
+      params?: any[];
+      returns?: any[];
+      description?: string;
+    },
   ) {
     try {
       this.logger.debug(`Updating method definition ${methodEntityUid}`);

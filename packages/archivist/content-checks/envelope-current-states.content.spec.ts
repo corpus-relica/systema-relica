@@ -1,27 +1,27 @@
-import { Pool } from 'pg';
-import Redis from 'ioredis';
-import { ConfigService } from '@nestjs/config';
-import { MethodRegistry } from '../src/method-runtime/method-registry';
-import { MethodRuntimeService } from '../src/method-runtime/method-runtime.service';
-import { MethodInterpreterService } from '../src/method-runtime/dsl/method-interpreter.service';
-import { QueryService } from '../src/query/query.service';
-import { GellishToSQLConverter } from '../src/query/GellishToSQLConverter';
-import { QueryResultProcessor } from '../src/query/query-result-processor.service';
-import { GraphServicePg } from '../src/graph/graph.service.pg';
-import { FactService } from '../src/fact/fact.service';
-import { CacheService } from '../src/cache/cache.service';
-import { GellishBaseService } from '../src/gellish-base/gellish-base.service';
-import { LinearizationService } from '../src/linearization/linearization.service';
-import { UIDService } from '../src/uid/uid.service';
-import { ConceptService } from '../src/concept/concept.service';
-import { TypeDetectorService } from '../src/method-runtime/resolution/type-detector';
-import { ResolvedResult } from '../src/method-runtime/resolution/resolution.types';
+import { Pool } from "pg";
+import Redis from "ioredis";
+import { ConfigService } from "@nestjs/config";
+import { MethodRegistry } from "../src/method-runtime/method-registry";
+import { MethodRuntimeService } from "../src/method-runtime/method-runtime.service";
+import { MethodInterpreterService } from "../src/method-runtime/dsl/method-interpreter.service";
+import { QueryService } from "../src/query/query.service";
+import { GellishToSQLConverter } from "../src/query/GellishToSQLConverter";
+import { QueryResultProcessor } from "../src/query/query-result-processor.service";
+import { GraphServicePg } from "../src/graph/graph.service.pg";
+import { FactService } from "../src/fact/fact.service";
+import { CacheService } from "../src/cache/cache.service";
+import { GellishBaseService } from "../src/gellish-base/gellish-base.service";
+import { LinearizationService } from "../src/linearization/linearization.service";
+import { UIDService } from "../src/uid/uid.service";
+import { ConceptService } from "../src/concept/concept.service";
+import { TypeDetectorService } from "../src/method-runtime/resolution/type-detector";
+import { ResolvedResult } from "../src/method-runtime/resolution/resolution.types";
 import {
   e2ePool,
   e2eRedis,
   mintIndividual,
   mintKind,
-} from '../test/e2e/harness';
+} from "../test/e2e/harness";
 
 /**
  * getCurrentStates — envelope T1 gap (#849)
@@ -38,7 +38,7 @@ import {
  * It installs nothing, and fails if a method is missing. A failure is a
  * finding about dev content.
  */
-describe('getCurrentStates envelope method — content check (#849)', () => {
+describe("getCurrentStates envelope method — content check (#849)", () => {
   let pgPool: Pool;
   let redis: Redis;
   let graphService: GraphServicePg;
@@ -57,11 +57,11 @@ describe('getCurrentStates envelope method — content check (#849)', () => {
   const OCCURRENCE_UID = 193671;
   const IS_CAUSE_OF_END_OF_REL = 4672;
 
-  const METHOD_NAME = 'getCurrentStates';
+  const METHOD_NAME = "getCurrentStates";
 
   const REQUIRED_METHODS = [
     { kindUid: PHYSICAL_OBJECT_UID, name: METHOD_NAME },
-    { kindUid: PHYSICAL_OBJECT_UID, name: 'enterState' },
+    { kindUid: PHYSICAL_OBJECT_UID, name: "enterState" },
   ];
 
   let collectionUid: number;
@@ -110,9 +110,9 @@ describe('getCurrentStates envelope method — content check (#849)', () => {
     poUid: number,
     stateKindUid: number,
   ): Promise<number> => {
-    const raw = await invokeTracked(poUid, 'enterState', { stateKindUid });
+    const raw = await invokeTracked(poUid, "enterState", { stateKindUid });
     const stateUid = raw.returnMap?.state;
-    expect(typeof stateUid).toBe('number');
+    expect(typeof stateUid).toBe("number");
     return stateUid;
   };
 
@@ -131,15 +131,18 @@ describe('getCurrentStates envelope method — content check (#849)', () => {
       `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid IS NOT NULL AND collection_uid > 0 LIMIT 1`,
     );
     if (collRows.rows.length === 0) {
-      throw new Error('Content check: no collection found in the dev snapshot');
+      throw new Error("Content check: no collection found in the dev snapshot");
     }
     collectionUid = Number(collRows.rows[0].collection_uid);
 
     const configService = new ConfigService();
     graphService = new GraphServicePg(configService);
-    await graphService.execQuery('SELECT 1');
+    await graphService.execQuery("SELECT 1");
 
-    const linearizationService = new LinearizationService(graphService, null as any);
+    const linearizationService = new LinearizationService(
+      graphService,
+      null as any,
+    );
     cacheService = new CacheService(redis, linearizationService);
     gellishBaseService = new GellishBaseService(graphService, cacheService);
     (linearizationService as any).gellishBaseService = gellishBaseService;
@@ -157,17 +160,26 @@ describe('getCurrentStates envelope method — content check (#849)', () => {
       { executeQuery: jest.fn() } as any,
     );
 
-    conceptService = new ConceptService(graphService, cacheService, gellishBaseService);
+    conceptService = new ConceptService(
+      graphService,
+      cacheService,
+      gellishBaseService,
+    );
     typeDetector = new TypeDetectorService(graphService, cacheService);
     const converter = new GellishToSQLConverter({} as any);
     const processor = new QueryResultProcessor();
-    const queryService = new QueryService(graphService, gellishBaseService, converter, processor);
+    const queryService = new QueryService(
+      graphService,
+      gellishBaseService,
+      converter,
+      processor,
+    );
     interpreter = new MethodInterpreterService(queryService);
     registry = new MethodRegistry(graphService);
 
     const passthroughResolution = {
       resolve: async (raw: any): Promise<ResolvedResult> => ({
-        type: 'passthrough',
+        type: "passthrough",
         raw,
       }),
     };
@@ -197,27 +209,27 @@ describe('getCurrentStates envelope method — content check (#849)', () => {
     // (specialization of 193671) for end-causes. FactService maintains
     // their lineage caches.
     ({ uid: poKindUid } = await mintKind(factService, {
-      name: uniqueName('TestPOKind'),
+      name: uniqueName("TestPOKind"),
       parentUid: PHYSICAL_OBJECT_UID,
-      parentName: 'physical object',
+      parentName: "physical object",
       collectionUid,
     }));
     ({ uid: stateKindAUid } = await mintKind(factService, {
-      name: uniqueName('TestStateKindA'),
+      name: uniqueName("TestStateKindA"),
       parentUid: STATE_UID,
-      parentName: 'state',
+      parentName: "state",
       collectionUid,
     }));
     ({ uid: stateKindBUid } = await mintKind(factService, {
-      name: uniqueName('TestStateKindB'),
+      name: uniqueName("TestStateKindB"),
       parentUid: STATE_UID,
-      parentName: 'state',
+      parentName: "state",
       collectionUid,
     }));
     ({ uid: occurrenceKindUid } = await mintKind(factService, {
-      name: uniqueName('TestOccKind'),
+      name: uniqueName("TestOccKind"),
       parentUid: OCCURRENCE_UID,
-      parentName: 'occurrence',
+      parentName: "occurrence",
       collectionUid,
     }));
   }, 20000);
@@ -225,27 +237,39 @@ describe('getCurrentStates envelope method — content check (#849)', () => {
   // No data cleanup: the spec runs on its own clone, dropped after the file.
   afterAll(async () => {
     if (graphService) {
-      try { await (graphService as any)?.pgPool?.end?.(); } catch { /* ignore */ }
+      try {
+        await (graphService as any)?.pgPool?.end?.();
+      } catch {
+        /* ignore */
+      }
     }
     if (redis) {
-      try { redis.disconnect(); } catch { /* ignore */ }
+      try {
+        redis.disconnect();
+      } catch {
+        /* ignore */
+      }
     }
     if (pgPool) {
-      try { await pgPool.end(); } catch { /* ignore */ }
+      try {
+        await pgPool.end();
+      } catch {
+        /* ignore */
+      }
     }
   }, 20000);
 
-  it('is defined on 730044 and resolvable via registry.lookup', async () => {
+  it("is defined on 730044 and resolvable via registry.lookup", async () => {
     const def = await registry.lookup(PHYSICAL_OBJECT_UID, METHOD_NAME);
     expect(def).toBeDefined();
     expect(def!.name).toBe(METHOD_NAME);
   });
 
-  it('returns an empty array for a PO that never entered any state (0-current)', async () => {
+  it("returns an empty array for a PO that never entered any state (0-current)", async () => {
     const poUid = await createIndividual(
       poKindUid,
-      'physical object',
-      uniqueName('StatelessPO'),
+      "physical object",
+      uniqueName("StatelessPO"),
     );
 
     const raw = await getCurrentStates(poUid);
@@ -255,11 +279,11 @@ describe('getCurrentStates envelope method — content check (#849)', () => {
     expect(currents).toHaveLength(0);
   });
 
-  it('returns both states when a PO holds two concurrent open states (N-current)', async () => {
+  it("returns both states when a PO holds two concurrent open states (N-current)", async () => {
     const poUid = await createIndividual(
       poKindUid,
-      'physical object',
-      uniqueName('ConcurrentPO'),
+      "physical object",
+      uniqueName("ConcurrentPO"),
     );
 
     const stateAUid = await enterState(poUid, stateKindAUid);
@@ -273,11 +297,11 @@ describe('getCurrentStates envelope method — content check (#849)', () => {
     expect(currents).toEqual(expect.arrayContaining([stateAUid, stateBUid]));
   }, 20000);
 
-  it('is read-only — invocation creates no facts', async () => {
+  it("is read-only — invocation creates no facts", async () => {
     const poUid = await createIndividual(
       poKindUid,
-      'physical object',
-      uniqueName('ReadOnlyPO'),
+      "physical object",
+      uniqueName("ReadOnlyPO"),
     );
     await enterState(poUid, stateKindAUid);
 
@@ -286,18 +310,18 @@ describe('getCurrentStates envelope method — content check (#849)', () => {
     expect(raw.createdFacts ?? []).toHaveLength(0);
   }, 20000);
 
-  it('excludes a state ended via endState — exactly the other remains current (1-current)', async () => {
+  it("excludes a state ended via endState — exactly the other remains current (1-current)", async () => {
     const poUid = await createIndividual(
       poKindUid,
-      'physical object',
-      uniqueName('EndOnePO'),
+      "physical object",
+      uniqueName("EndOnePO"),
     );
 
     const stateAUid = await enterState(poUid, stateKindAUid);
     const stateBUid = await enterState(poUid, stateKindBUid);
 
     // End state A (writes viaOcc > 4672 > stateA)
-    await invokeTracked(stateAUid, 'endState', {
+    await invokeTracked(stateAUid, "endState", {
       viaOccurrenceKindUid: occurrenceKindUid,
     });
 
@@ -310,21 +334,21 @@ describe('getCurrentStates envelope method — content check (#849)', () => {
     expect(currents).not.toContain(stateAUid);
   }, 20000);
 
-  it('excludes the from-state after transitionTo — only the new state is current', async () => {
+  it("excludes the from-state after transitionTo — only the new state is current", async () => {
     const poUid = await createIndividual(
       poKindUid,
-      'physical object',
-      uniqueName('TransitionPO'),
+      "physical object",
+      uniqueName("TransitionPO"),
     );
 
     const fromStateUid = await enterState(poUid, stateKindAUid);
 
-    const transRaw = await invokeTracked(poUid, 'transitionTo', {
+    const transRaw = await invokeTracked(poUid, "transitionTo", {
       toStateKindUid: stateKindBUid,
       viaOccurrenceKindUid: occurrenceKindUid,
     });
     const newStateUid = transRaw.returnMap?.toState;
-    expect(typeof newStateUid).toBe('number');
+    expect(typeof newStateUid).toBe("number");
 
     // Sanity: the 4672 end-cause fact exists against the from-state
     const causeEndRows = await pgPool.query(
@@ -342,16 +366,16 @@ describe('getCurrentStates envelope method — content check (#849)', () => {
     expect(currents).not.toContain(fromStateUid);
   }, 20000);
 
-  it('returns an empty array after the sole state is ended (0-current after lifecycle)', async () => {
+  it("returns an empty array after the sole state is ended (0-current after lifecycle)", async () => {
     const poUid = await createIndividual(
       poKindUid,
-      'physical object',
-      uniqueName('AllEndedPO'),
+      "physical object",
+      uniqueName("AllEndedPO"),
     );
 
     const stateUid = await enterState(poUid, stateKindAUid);
 
-    await invokeTracked(stateUid, 'endState', {
+    await invokeTracked(stateUid, "endState", {
       viaOccurrenceKindUid: occurrenceKindUid,
     });
 

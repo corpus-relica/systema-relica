@@ -60,7 +60,7 @@ describe("PortalGateway: modelling sessions", () => {
       { setPortalGateway: jest.fn() } as any,
       {} as any,
       clarityClient as any,
-      {} as any
+      {} as any,
     );
     gateway.server = {
       to: (socketId: string) => ({
@@ -83,7 +83,7 @@ describe("PortalGateway: modelling sessions", () => {
         prefill: { "dnkpo-what": { name: "e-bike" } },
         visibleCollections: [999],
         actor: { userId: "1", kind: "agent" },
-      })
+      }),
     );
     expect(response.success).toBe(true);
     expect(clarityClient.sessionInit).toHaveBeenCalledWith(
@@ -92,7 +92,7 @@ describe("PortalGateway: modelling sessions", () => {
       {
         actor: { userId: "7", kind: "user" },
         readContext: { visibleCollections: [11, 22] },
-      }
+      },
     );
   });
 
@@ -101,7 +101,7 @@ describe("PortalGateway: modelling sessions", () => {
     connect(guest, { isGuest: true });
     const refused = await gateway.sessionInit(
       guest as any,
-      message({ procedureId: "DNKPO" })
+      message({ procedureId: "DNKPO" }),
     );
     expect(refused.success).toBe(false);
     expect(refused.error).toContain("Guest sessions cannot model");
@@ -110,7 +110,7 @@ describe("PortalGateway: modelling sessions", () => {
     connect(empty, { visibleCollections: [] });
     const noScope = await gateway.sessionEvent(
       empty as any,
-      message({ sessionId: "s1", event: { type: "NEXT" } })
+      message({ sessionId: "s1", event: { type: "NEXT" } }),
     );
     expect(noScope.success).toBe(false);
     expect(clarityClient.sessionEvent).not.toHaveBeenCalled();
@@ -125,7 +125,7 @@ describe("PortalGateway: modelling sessions", () => {
     connect(stranger, { userId: "8" });
     await gateway.sessionEvent(
       tab1 as any,
-      message({ sessionId: "s1", event: { type: "NEXT" } })
+      message({ sessionId: "s1", event: { type: "NEXT" } }),
     );
     expect(emitted.map((e) => e.socketId).sort()).toEqual(["t1", "t2"]);
     expect(emitted[0]).toMatchObject({
@@ -139,7 +139,7 @@ describe("PortalGateway: modelling sessions", () => {
     connect(socket);
     const response = await gateway.sessionCommit(
       socket as any,
-      message({ sessionId: "s1", previewKey: "k", collectionUid: 11 })
+      message({ sessionId: "s1", previewKey: "k", collectionUid: 11 }),
     );
     expect(response.success).toBe(true);
     expect(clarityClient.sessionCommit).toHaveBeenCalledWith(
@@ -151,7 +151,7 @@ describe("PortalGateway: modelling sessions", () => {
         actor: { userId: "7", kind: "user" },
         readContext: { visibleCollections: [11, 22] },
         callerScope: expect.objectContaining({ writableCollections: [11] }),
-      })
+      }),
     );
   });
 
@@ -160,7 +160,7 @@ describe("PortalGateway: modelling sessions", () => {
     connect(socket);
     await gateway.sessionCommit(
       socket as any,
-      message({ sessionId: "s1", previewKey: "k", collectionUid: 11 })
+      message({ sessionId: "s1", previewKey: "k", collectionUid: 11 }),
     );
     await gateway.sessionAbort(socket as any, message({ sessionId: "s2" }));
     expect(emitted.map((e) => e.body.data)).toEqual([
@@ -174,10 +174,10 @@ describe("PortalGateway: modelling sessions", () => {
     connect(socket);
     await gateway.sessionCommit(
       socket as any,
-      message({ sessionId: "s1", previewKey: "k" })
+      message({ sessionId: "s1", previewKey: "k" }),
     );
     expect(clarityClient.sessionCommit).toHaveBeenCalledWith(
-      expect.objectContaining({ collectionUid: 11 })
+      expect.objectContaining({ collectionUid: 11 }),
     );
   });
 
@@ -186,13 +186,13 @@ describe("PortalGateway: modelling sessions", () => {
     connect(socket);
     const response = await gateway.sessionSuggest(
       socket as any,
-      message({ sessionId: "s1" })
+      message({ sessionId: "s1" }),
     );
     expect(response.success).toBe(true);
     const requestId = (response.data as any).requestId;
     expect(nousClient.registerPendingRequest).toHaveBeenCalledWith(
       requestId,
-      "a"
+      "a",
     );
     expect(nousClient.suggestForSession).toHaveBeenCalledWith({
       requestId,
@@ -208,7 +208,7 @@ describe("PortalGateway: modelling sessions", () => {
     connect(socket, { jwt: undefined });
     const response = await gateway.sessionSuggest(
       socket as any,
-      message({ sessionId: "s1" })
+      message({ sessionId: "s1" }),
     );
     expect(response.success).toBe(false);
     expect(nousClient.suggestForSession).not.toHaveBeenCalled();

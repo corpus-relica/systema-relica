@@ -1,6 +1,6 @@
-import React, { useRef } from 'react';
-import { useFrame } from '@react-three/fiber';
-import { useStores } from './context/RootStoreContext';
+import React, { useRef } from "react";
+import { useFrame } from "@react-three/fiber";
+import { useStores } from "./context/RootStoreContext";
 
 // #908 (operator revision): nodes have NO instanced marker — the always-
 // mounted label IS the node visual and click target, exactly as pre-#908.

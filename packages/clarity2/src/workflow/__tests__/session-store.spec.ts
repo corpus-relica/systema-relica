@@ -17,7 +17,7 @@ const record = (owner: string, updatedAt: string): SessionRecord =>
     frameStack: [],
     drafts: { uidCounter: 0, completedCounter: 0, records: [] },
     history: [],
-  } as any);
+  }) as any;
 
 describe("FileSessionStore", () => {
   let dir: string;
@@ -63,7 +63,7 @@ describe("FileSessionStore", () => {
       store.save({
         ...record("7", "2026-09-30T11:00:00.000Z"),
         sessionId: "../x",
-      })
+      }),
     ).rejects.toThrow("Not a session id");
     await store.delete("../outside");
     expect(statSync(join(tmpdir(), "outside.json")).isFile()).toBe(true);

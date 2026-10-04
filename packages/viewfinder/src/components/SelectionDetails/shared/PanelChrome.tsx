@@ -1,9 +1,9 @@
-import React from 'react';
-import { Box, Typography, IconButton, Stack } from '@mui/material';
-import { Close as CloseIcon } from '@mui/icons-material';
-import { PanelChromeProps } from './types';
-import { panelStyles } from './styles';
-import { HOVER_HIGHLIGHT } from '../../../tokens';
+import React from "react";
+import { Box, Typography, IconButton, Stack } from "@mui/material";
+import { Close as CloseIcon } from "@mui/icons-material";
+import { PanelChromeProps } from "./types";
+import { panelStyles } from "./styles";
+import { HOVER_HIGHLIGHT } from "../../../tokens";
 
 export const PanelChrome: React.FC<PanelChromeProps> = ({
   title,
@@ -22,11 +22,11 @@ export const PanelChrome: React.FC<PanelChromeProps> = ({
           <Typography
             variant="h6"
             sx={{
-              fontSize: '1rem',
+              fontSize: "1rem",
               fontWeight: 600,
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              whiteSpace: 'nowrap',
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+              whiteSpace: "nowrap",
             }}
           >
             {title}
@@ -35,12 +35,12 @@ export const PanelChrome: React.FC<PanelChromeProps> = ({
             <Typography
               variant="body2"
               sx={{
-                fontSize: '0.75rem',
+                fontSize: "0.75rem",
                 opacity: 0.7,
                 marginTop: 0.25,
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                whiteSpace: 'nowrap',
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                whiteSpace: "nowrap",
               }}
             >
               {subtitle}
@@ -49,7 +49,12 @@ export const PanelChrome: React.FC<PanelChromeProps> = ({
         </Box>
 
         {(actions.length > 0 || onClose) && (
-          <Stack direction="row" spacing={0.5} alignItems="center" sx={{ flexShrink: 0 }}>
+          <Stack
+            direction="row"
+            spacing={0.5}
+            alignItems="center"
+            sx={{ flexShrink: 0 }}
+          >
             {actions.map((action, index) => (
               <Box key={index}>{action}</Box>
             ))}
@@ -59,8 +64,8 @@ export const PanelChrome: React.FC<PanelChromeProps> = ({
                 onClick={onClose}
                 size="small"
                 sx={{
-                  color: 'white',
-                  '&:hover': {
+                  color: "white",
+                  "&:hover": {
                     backgroundColor: HOVER_HIGHLIGHT,
                   },
                 }}
@@ -74,13 +79,18 @@ export const PanelChrome: React.FC<PanelChromeProps> = ({
 
       {/* Breadcrumb slot */}
       {breadcrumb && (
-        <Box sx={{ px: 2, py: 0.5, borderBottom: 1, borderColor: 'divider' }}>
+        <Box sx={{ px: 2, py: 0.5, borderBottom: 1, borderColor: "divider" }}>
           {breadcrumb}
         </Box>
       )}
 
       {/* Content */}
-      <Box sx={{ ...panelStyles.content as any, ...(noPadding && { padding: 0 }) }}>
+      <Box
+        sx={{
+          ...(panelStyles.content as any),
+          ...(noPadding && { padding: 0 }),
+        }}
+      >
         {children}
       </Box>
     </Box>

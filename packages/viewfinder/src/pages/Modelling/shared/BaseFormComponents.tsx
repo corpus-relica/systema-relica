@@ -72,7 +72,12 @@ export const EntitySelector: React.FC<EntitySelectorProps> = ({
       </IconButton>
     </Box>
     {helperText && (
-      <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5 }}>
+      <Typography
+        variant="caption"
+        color="text.secondary"
+        display="block"
+        sx={{ mt: 0.5 }}
+      >
         {helperText}
       </Typography>
     )}
@@ -107,29 +112,36 @@ export const AlternativeNamesSection: React.FC<AlternativeNamesProps> = ({
           {({ push, remove }) => (
             <Box>
               <Stack spacing={1} sx={{ mb: 2 }}>
-                {(values.synonyms || []).map((synonym: string, index: number) => (
-                  <Box key={index} sx={{ display: "flex", gap: 1 }}>
-                    <TextField
-                      size="small"
-                      value={synonym}
-                      onChange={(e) => {
-                        const newSynonyms = [...(values.synonyms || [])];
-                        newSynonyms[index] = e.target.value;
-                        setFieldValue("synonyms", newSynonyms);
-                        onUpdate?.({ ...values, synonyms: newSynonyms });
-                      }}
-                      placeholder="Enter synonym"
-                      fullWidth
-                    />
-                    <IconButton size="small" onClick={() => {
-                      const updated = (values.synonyms || []).filter((_: any, i: number) => i !== index);
-                      remove(index);
-                      onUpdate?.({ ...values, synonyms: updated });
-                    }}>
-                      <DeleteIcon fontSize="small" />
-                    </IconButton>
-                  </Box>
-                ))}
+                {(values.synonyms || []).map(
+                  (synonym: string, index: number) => (
+                    <Box key={index} sx={{ display: "flex", gap: 1 }}>
+                      <TextField
+                        size="small"
+                        value={synonym}
+                        onChange={(e) => {
+                          const newSynonyms = [...(values.synonyms || [])];
+                          newSynonyms[index] = e.target.value;
+                          setFieldValue("synonyms", newSynonyms);
+                          onUpdate?.({ ...values, synonyms: newSynonyms });
+                        }}
+                        placeholder="Enter synonym"
+                        fullWidth
+                      />
+                      <IconButton
+                        size="small"
+                        onClick={() => {
+                          const updated = (values.synonyms || []).filter(
+                            (_: any, i: number) => i !== index,
+                          );
+                          remove(index);
+                          onUpdate?.({ ...values, synonyms: updated });
+                        }}
+                      >
+                        <DeleteIcon fontSize="small" />
+                      </IconButton>
+                    </Box>
+                  ),
+                )}
               </Stack>
               <Button
                 size="small"
@@ -153,29 +165,36 @@ export const AlternativeNamesSection: React.FC<AlternativeNamesProps> = ({
           {({ push, remove }) => (
             <Box>
               <Stack spacing={1} sx={{ mb: 2 }}>
-                {(values.abbreviations || []).map((abbrev: string, index: number) => (
-                  <Box key={index} sx={{ display: "flex", gap: 1 }}>
-                    <TextField
-                      size="small"
-                      value={abbrev}
-                      onChange={(e) => {
-                        const newAbbrevs = [...(values.abbreviations || [])];
-                        newAbbrevs[index] = e.target.value;
-                        setFieldValue("abbreviations", newAbbrevs);
-                        onUpdate?.({ ...values, abbreviations: newAbbrevs });
-                      }}
-                      placeholder="Enter abbreviation"
-                      fullWidth
-                    />
-                    <IconButton size="small" onClick={() => {
-                      const updated = (values.abbreviations || []).filter((_: any, i: number) => i !== index);
-                      remove(index);
-                      onUpdate?.({ ...values, abbreviations: updated });
-                    }}>
-                      <DeleteIcon fontSize="small" />
-                    </IconButton>
-                  </Box>
-                ))}
+                {(values.abbreviations || []).map(
+                  (abbrev: string, index: number) => (
+                    <Box key={index} sx={{ display: "flex", gap: 1 }}>
+                      <TextField
+                        size="small"
+                        value={abbrev}
+                        onChange={(e) => {
+                          const newAbbrevs = [...(values.abbreviations || [])];
+                          newAbbrevs[index] = e.target.value;
+                          setFieldValue("abbreviations", newAbbrevs);
+                          onUpdate?.({ ...values, abbreviations: newAbbrevs });
+                        }}
+                        placeholder="Enter abbreviation"
+                        fullWidth
+                      />
+                      <IconButton
+                        size="small"
+                        onClick={() => {
+                          const updated = (values.abbreviations || []).filter(
+                            (_: any, i: number) => i !== index,
+                          );
+                          remove(index);
+                          onUpdate?.({ ...values, abbreviations: updated });
+                        }}
+                      >
+                        <DeleteIcon fontSize="small" />
+                      </IconButton>
+                    </Box>
+                  ),
+                )}
               </Stack>
               <Button
                 size="small"
@@ -213,11 +232,16 @@ export const AlternativeNamesSection: React.FC<AlternativeNamesProps> = ({
                       placeholder="Enter code"
                       fullWidth
                     />
-                    <IconButton size="small" onClick={() => {
-                      const updated = (values.codes || []).filter((_: any, i: number) => i !== index);
-                      remove(index);
-                      onUpdate?.({ ...values, codes: updated });
-                    }}>
+                    <IconButton
+                      size="small"
+                      onClick={() => {
+                        const updated = (values.codes || []).filter(
+                          (_: any, i: number) => i !== index,
+                        );
+                        remove(index);
+                        onUpdate?.({ ...values, codes: updated });
+                      }}
+                    >
                       <DeleteIcon fontSize="small" />
                     </IconButton>
                   </Box>
@@ -265,7 +289,7 @@ export const AlternativeNamesSection: React.FC<AlternativeNamesProps> = ({
                           size="small"
                           onClick={() => {
                             const updated = (values.inverses || []).filter(
-                              (_: any, i: number) => i !== index
+                              (_: any, i: number) => i !== index,
                             );
                             remove(index);
                             onUpdate?.({ ...values, inverses: updated });
@@ -274,7 +298,7 @@ export const AlternativeNamesSection: React.FC<AlternativeNamesProps> = ({
                           <DeleteIcon fontSize="small" />
                         </IconButton>
                       </Box>
-                    )
+                    ),
                   )}
                 </Stack>
                 <Button
@@ -307,7 +331,7 @@ interface MultiEntitySelectorProps {
 }
 
 // Re-export TupleSelector for convenience
-export { TupleSelector } from './TupleSelector';
+export { TupleSelector } from "./TupleSelector";
 
 export const MultiEntitySelector: React.FC<MultiEntitySelectorProps> = ({
   items,
@@ -335,11 +359,11 @@ export const MultiEntitySelector: React.FC<MultiEntitySelectorProps> = ({
                 p: 0.5,
                 borderRadius: 1,
                 bgcolor: "background.paper",
-                border: '1px solid',
-                borderColor: 'divider',
-                "&:hover": { 
-                  borderColor: 'primary.main',
-                  bgcolor: 'action.hover',
+                border: "1px solid",
+                borderColor: "divider",
+                "&:hover": {
+                  borderColor: "primary.main",
+                  bgcolor: "action.hover",
                 },
               }}
             >
@@ -398,8 +422,12 @@ export const MultiEntitySelector: React.FC<MultiEntitySelectorProps> = ({
       <Stack spacing={2}>
         {items.map((item, index) => (
           <Paper key={index} sx={{ p: 2 }}>
-            <Box sx={{ display: "flex", justifyContent: "space-between", mb: 2 }}>
-              <Typography variant="subtitle2">{itemLabel(item, index)}</Typography>
+            <Box
+              sx={{ display: "flex", justifyContent: "space-between", mb: 2 }}
+            >
+              <Typography variant="subtitle2">
+                {itemLabel(item, index)}
+              </Typography>
               <IconButton size="small" onClick={() => onRemove(index)}>
                 <DeleteIcon />
               </IconButton>

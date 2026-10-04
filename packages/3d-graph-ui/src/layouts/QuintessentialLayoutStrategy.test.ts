@@ -1,27 +1,27 @@
 import QuintessentialLayoutStrategy, {
   quintessentialDefinition,
-} from './QuintessentialLayoutStrategy';
-import PlaneSolver from './PlaneSolver';
-import LayoutRegistry from './LayoutRegistry';
-import LayoutController, { FrameScheduler } from './LayoutController';
-import { sphericalDefinition } from './SphericalLayoutStrategy';
-import LayoutOutput from './LayoutOutput';
-import PositionStore from '../stores/PositionStore';
-import { entityAppearance } from './entityAppearance';
-import type { EdgeData, EntityMetadata, NodeData, Position } from '../types';
-import type { LayoutChange } from './types';
-import type { Layout } from 'ngraph.forcelayout';
-import type { Graph } from 'ngraph.graph';
+} from "./QuintessentialLayoutStrategy";
+import PlaneSolver from "./PlaneSolver";
+import LayoutRegistry from "./LayoutRegistry";
+import LayoutController, { FrameScheduler } from "./LayoutController";
+import { sphericalDefinition } from "./SphericalLayoutStrategy";
+import LayoutOutput from "./LayoutOutput";
+import PositionStore from "../stores/PositionStore";
+import { entityAppearance } from "./entityAppearance";
+import type { EdgeData, EntityMetadata, NodeData, Position } from "../types";
+import type { LayoutChange } from "./types";
+import type { Layout } from "ngraph.forcelayout";
+import type { Graph } from "ngraph.graph";
 
-const categories: EntityMetadata['category'][] = [
-  'physical-object',
-  'aspect',
-  'information',
-  'role',
-  'relation',
-  'state',
-  'occurrence',
-  'anything',
+const categories: EntityMetadata["category"][] = [
+  "physical-object",
+  "aspect",
+  "information",
+  "role",
+  "relation",
+  "state",
+  "occurrence",
+  "anything",
 ];
 const roots = [730044, 790229, 970002, 160170, 2850, 790123, 193671, 730000];
 const graphChange: LayoutChange = {
@@ -45,8 +45,8 @@ const edge = (
   id: number,
   source: number,
   target: number,
-  type = 1146
-): EdgeData => ({ id, source, target, type, label: 'fact' });
+  type = 1146,
+): EdgeData => ({ id, source, target, type, label: "fact" });
 function setup(count = 8, options?: unknown) {
   const nodes = new Map<number, NodeData>();
   const edges = new Map<number, EdgeData>();
@@ -57,13 +57,13 @@ function setup(count = 8, options?: unknown) {
     metadata.set(i, {
       uid: i,
       category: categories[(i - 1) % 8],
-      nature: i % 2 ? 'kind' : 'individual',
+      nature: i % 2 ? "kind" : "individual",
     });
     seeds.set(i, { x: (i % 17) - 8, y: 100, z: (i % 13) - 6 });
   }
   const palette = new Map([
-    [1146, '#123456'],
-    [4907, '#654321'],
+    [1146, "#123456"],
+    [4907, "#654321"],
   ]);
   const context = {
     nodes,
@@ -73,7 +73,7 @@ function setup(count = 8, options?: unknown) {
     palette: () => palette,
   };
   const strategy = new QuintessentialLayoutStrategy(
-    quintessentialDefinition.parseOptions(options)
+    quintessentialDefinition.parseOptions(options),
   );
   strategy.initialize(context);
   const positions = new PositionStore();
@@ -91,7 +91,7 @@ function setup(count = 8, options?: unknown) {
 }
 function internals(strategy: QuintessentialLayoutStrategy) {
   return strategy as unknown as {
-    planes: Map<EntityMetadata['category'], PlaneSolver>;
+    planes: Map<EntityMetadata["category"], PlaneSolver>;
     edgePlanes: Map<number, string>;
     incident: Map<number, Set<number>>;
   };
@@ -106,15 +106,15 @@ function physics(plane: PlaneSolver) {
 function settle(strategy: QuintessentialLayoutStrategy, limit = 1800) {
   for (let i = 0; i < limit; i++)
     if (strategy.step(1 / 60).stable) return i + 1;
-  throw new Error('Fixture did not converge');
+  throw new Error("Fixture did not converge");
 }
 
-it('validates options and canonicalizes explicit defaults without disturbing an active strategy', () => {
+it("validates options and canonicalizes explicit defaults without disturbing an active strategy", () => {
   const registry = new LayoutRegistry();
   registry.register(quintessentialDefinition);
   const normalized = quintessentialDefinition.parseOptions(undefined);
-  expect(registry.prepare('quintessential').key).toBe(
-    registry.prepare('quintessential', { ...normalized }).key
+  expect(registry.prepare("quintessential").key).toBe(
+    registry.prepare("quintessential", { ...normalized }).key,
   );
   for (const bad of [
     [],
@@ -127,10 +127,10 @@ it('validates options and canonicalizes explicit defaults without disturbing an 
     { spacing: 1e39 },
     { radius: 1 },
     { order: categories.slice(1) },
-    { order: categories.map(() => 'anything') },
-    { order: [...categories.slice(1), 'unknown'] },
+    { order: categories.map(() => "anything") },
+    { order: [...categories.slice(1), "unknown"] },
   ])
-    expect(() => registry.prepare('quintessential', bad)).toThrow();
+    expect(() => registry.prepare("quintessential", bad)).toThrow();
   const s = setup(0);
   expect(s.output.guides).toHaveLength(8);
   expect(s.strategy.step(1 / 60)).toEqual({
@@ -142,14 +142,14 @@ it('validates options and canonicalizes explicit defaults without disturbing an 
   s.strategy.dispose();
 });
 
-it('keeps eight stable circles and category-root anchors without synthesizing nodes', () => {
+it("keeps eight stable circles and category-root anchors without synthesizing nodes", () => {
   const s = setup();
   for (let i = 0; i < 8; i++) {
     s.nodes.set(roots[i], node(roots[i]));
     s.metadata.set(roots[i], {
       uid: roots[i],
       category: categories[i],
-      nature: i === 7 ? 'anything' : 'kind',
+      nature: i === 7 ? "anything" : "kind",
     });
     s.edges.set(100 + i, edge(100 + i, i + 1, roots[i]));
   }
@@ -166,12 +166,12 @@ it('keeps eight stable circles and category-root anchors without synthesizing no
       expect(point.y).toBe(y);
       expect(Math.hypot(point.x, point.z)).toBeCloseTo(42);
       expect(Math.hypot(point.x, point.y, point.z)).toBeLessThan(
-        s.output.bounds.radius
+        s.output.bounds.radius,
       );
     }
   }
   expect([...s.strategy.capture().positions.keys()].sort()).toEqual(
-    [...s.nodes.keys()].sort()
+    [...s.nodes.keys()].sort(),
   );
   const guides = s.output.guides;
   s.nodes.delete(roots[0]);
@@ -180,11 +180,11 @@ it('keeps eight stable circles and category-root anchors without synthesizing no
   s.publish();
   expect(s.strategy.capture().positions.has(roots[0])).toBe(false);
   expect(s.output.guides).toBe(guides);
-  expect(s.output.nodes.get(730000)?.background).toBe('#fff');
+  expect(s.output.nodes.get(730000)?.background).toBe("#fff");
   s.strategy.dispose();
 });
 
-it('repairs only affected springs on category, endpoint, type and self-loop changes', () => {
+it("repairs only affected springs on category, endpoint, type and self-loop changes", () => {
   const s = setup(9);
   s.edges.set(10, edge(10, 1, 9));
   s.edges.set(11, edge(11, 1, 9));
@@ -193,27 +193,27 @@ it('repairs only affected springs on category, endpoint, type and self-loop chan
   s.strategy.update(graphChange);
   s.publish();
   const state = internals(s.strategy);
-  const physical = physics(state.planes.get('physical-object')!);
+  const physical = physics(state.planes.get("physical-object")!);
   expect(physical.links.size).toBe(2);
   expect(state.edgePlanes.size).toBe(2);
   expect(s.output.edges.get(12)).toEqual({
-    color: '#654321',
+    color: "#654321",
     width: 0.05,
     opacity: 0.65,
   });
   expect(s.output.edges.has(13)).toBe(true);
-  const unrelated = physics(state.planes.get('information')!).layout.getBody(3);
+  const unrelated = physics(state.planes.get("information")!).layout.getBody(3);
   s.metadata.set(9, {
     uid: 9,
-    category: 'aspect',
-    nature: 'qualification',
+    category: "aspect",
+    nature: "qualification",
   });
   s.strategy.update(metadataChange(9));
   expect(physical.links.size).toBe(0);
   expect(state.edgePlanes.size).toBe(0);
-  s.metadata.set(1, { uid: 1, category: 'aspect', nature: 'individual' });
+  s.metadata.set(1, { uid: 1, category: "aspect", nature: "individual" });
   s.strategy.update(metadataChange(1));
-  const aspect = physics(state.planes.get('aspect')!);
+  const aspect = physics(state.planes.get("aspect")!);
   expect(aspect.links.size).toBe(3);
   s.edges.set(10, edge(10, 1, 2, 4907));
   s.edges.set(11, edge(11, 1, 1));
@@ -227,8 +227,8 @@ it('repairs only affected springs on category, endpoint, type and self-loop chan
   s.edges.set(11, edge(11, 2, 9));
   s.strategy.update(graphChange);
   expect(aspect.links.has(11)).toBe(true);
-  expect(physics(state.planes.get('information')!).layout.getBody(3)).toBe(
-    unrelated
+  expect(physics(state.planes.get("information")!).layout.getBody(3)).toBe(
+    unrelated,
   );
   s.nodes.delete(9);
   s.edges.delete(11);
@@ -242,7 +242,7 @@ it('repairs only affected springs on category, endpoint, type and self-loop chan
   expect(state.incident.size).toBe(0);
 });
 
-it('keeps neutral pending nodes visible, migrates without classifier facts and ignores removed UIDs', () => {
+it("keeps neutral pending nodes visible, migrates without classifier facts and ignores removed UIDs", () => {
   const s = setup(0);
   s.nodes.set(1, node(1));
   s.nodes.set(2, node(2));
@@ -250,52 +250,52 @@ it('keeps neutral pending nodes visible, migrates without classifier facts and i
   expect(s.strategy.update(graphChange)).toBe(false);
   s.publish();
   expect(s.positions.getPositionOf(1)).toEqual({ x: 0, y: 0, z: 0 });
-  expect(s.output.nodes.get(1)?.background).toBe('#999');
+  expect(s.output.nodes.get(1)?.background).toBe("#999");
   expect(internals(s.strategy).edgePlanes.size).toBe(0);
   s.nodes.delete(2);
   s.edges.delete(10);
   s.strategy.update(graphChange);
-  s.metadata.set(1, { uid: 1, category: 'anything', nature: 'kind' });
+  s.metadata.set(1, { uid: 1, category: "anything", nature: "kind" });
   s.metadata.set(2, {
     uid: 2,
-    category: 'occurrence',
-    nature: 'individual',
+    category: "occurrence",
+    nature: "individual",
   });
   expect(s.strategy.update(metadataChange(1, 2))).toBe(true);
   s.publish();
   expect(s.positions.getPositionOf(1)?.y).toBe(84);
-  expect(s.output.nodes.get(1)?.background).toBe('#C5A58D');
+  expect(s.output.nodes.get(1)?.background).toBe("#C5A58D");
   expect(s.strategy.capture().positions.has(2)).toBe(false);
   expect(s.output.nodes.size).toBe(1);
   s.strategy.dispose();
 });
 
-it('sleeps locally and leaves unrelated planes and positions untouched during appearance updates', () => {
+it("sleeps locally and leaves unrelated planes and positions untouched during appearance updates", () => {
   const s = setup();
   settle(s.strategy);
   s.publish();
   const state = internals(s.strategy);
-  const unrelated = physics(state.planes.get('aspect')!).layout;
-  const spy = jest.spyOn(unrelated, 'step');
+  const unrelated = physics(state.planes.get("aspect")!).layout;
+  const spy = jest.spyOn(unrelated, "step");
   const old = s.positions.capture(),
     version = s.positions.positionsVersion;
   s.metadata.set(1, {
     uid: 1,
-    category: 'physical-object',
-    nature: 'individual',
+    category: "physical-object",
+    nature: "individual",
   });
   expect(s.strategy.update(metadataChange(1))).toBe(false);
   s.strategy.writeOutput(s.output);
   expect(s.positions.positionsVersion).toBe(version);
-  expect(s.output.nodes.get(1)?.border).toBe('#8d70c9');
+  expect(s.output.nodes.get(1)?.border).toBe("#8d70c9");
   expect(
-    s.strategy.update({ ...metadataChange(), labels: true, theme: true })
+    s.strategy.update({ ...metadataChange(), labels: true, theme: true }),
   ).toBe(false);
   expect(s.strategy.step(1 / 60)).toEqual({
     changed: false,
     stable: true,
   });
-  s.metadata.set(1, { uid: 1, category: 'role', nature: 'individual' });
+  s.metadata.set(1, { uid: 1, category: "role", nature: "individual" });
   s.strategy.update(metadataChange(1));
   for (let i = 0; i < 10; i++) s.strategy.step(1 / 60);
   s.publish();
@@ -305,13 +305,13 @@ it('sleeps locally and leaves unrelated planes and positions untouched during ap
   s.strategy.dispose();
 });
 
-it('constrains radial motion and removes outward velocity even under sustained rim pressure', () => {
+it("constrains radial motion and removes outward velocity even under sustained rim pressure", () => {
   const plane = new PlaneSolver(12, 730044, 5, 1);
   plane.beginUpdate();
   plane.add(1, { x: 100, y: 99, z: 0 });
   plane.endUpdate();
   const internal = physics(plane);
-  internal.layout.simulator.addForce('outward-test', () => {
+  internal.layout.simulator.addForce("outward-test", () => {
     internal.layout.getBody(1)!.force.x += 100;
   });
   for (let i = 0; i < 200; i++) {
@@ -321,7 +321,7 @@ it('constrains radial motion and removes outward velocity even under sustained r
     expect(p.y).toBe(12);
     const body = internal.layout.getBody(1)!;
     expect(body.velocity.x * p.x + body.velocity.y * p.z).toBeLessThanOrEqual(
-      1e-9
+      1e-9,
     );
   }
   expect(plane.awake).toBe(false);
@@ -333,7 +333,7 @@ it('constrains radial motion and removes outward velocity even under sustained r
 });
 
 it.each([8, 100, 1000])(
-  'keeps %i mixed nodes finite and bounded with independent plane physics',
+  "keeps %i mixed nodes finite and bounded with independent plane physics",
   (count) => {
     const s = setup(count, { radius: 25, spacing: 12, nodeScale: 1.5 });
     for (let uid = 1; uid <= count; uid++) {
@@ -352,31 +352,31 @@ it.each([8, 100, 1000])(
     }
     expect(s.output.edges.size).toBe(s.edges.size);
     s.strategy.dispose();
-  }
+  },
 );
 
-it('preserves approved semantic label treatment for every nature/category', () => {
+it("preserves approved semantic label treatment for every nature/category", () => {
   for (const category of categories)
     for (const nature of [
-      'kind',
-      'individual',
-      'qualification',
-      'anything',
+      "kind",
+      "individual",
+      "qualification",
+      "anything",
     ] as const) {
       const appearance = entityAppearance(1, { uid: 1, category, nature }, 2);
       expect(appearance.extent).toBe(3.236);
       expect(appearance.scale).toBe(2);
-      if (nature === 'individual') {
-        expect(appearance.background).toBe('#08090D');
+      if (nature === "individual") {
+        expect(appearance.background).toBe("#08090D");
         expect(appearance.text).toBe(appearance.border);
       } else {
         expect(appearance.border).toBeNull();
-        expect(appearance.text).toBe('#333');
+        expect(appearance.text).toBe("#333");
       }
     }
 });
 
-it('uses one controller frame chain, sleeps, restarts and cancels fully', () => {
+it("uses one controller frame chain, sleeps, restarts and cancels fully", () => {
   const s = setup();
   s.strategy.dispose();
   const frames = new Map<number, (time: number) => void>();
@@ -394,19 +394,19 @@ it('uses one controller frame chain, sleeps, restarts and cancels fully', () => 
   registry.register(sphericalDefinition);
   registry.register(quintessentialDefinition);
   const controller = new LayoutController(registry, s, scheduler);
-  controller.activate('quintessential');
+  controller.activate("quintessential");
   for (let i = 0; frames.size && i < 1800; i++) {
     expect(frames.size).toBe(1);
     const [id, cb] = frames.entries().next().value!;
     frames.delete(id);
     cb((i * 1000) / 60);
   }
-  expect(controller.state).toBe('stable');
+  expect(controller.state).toBe("stable");
   expect(frames.size).toBe(0);
   const before = controller.positions.capture();
-  controller.activate('quintessential', { radius: 42, spacing: 24 });
+  controller.activate("quintessential", { radius: 42, spacing: 24 });
   expect(frames.size).toBe(0);
-  expect(() => controller.activate('quintessential', { order: [] })).toThrow();
+  expect(() => controller.activate("quintessential", { order: [] })).toThrow();
   expect(controller.positions.capture()).toEqual(before);
   controller.dispose();
   controller.start();
@@ -415,7 +415,7 @@ it('uses one controller frame chain, sleeps, restarts and cancels fully', () => 
   expect(frames.size).toBe(0);
 });
 
-it('aligns crossing endpoints horizontally without plane-order bias or changing category Y', () => {
+it("aligns crossing endpoints horizontally without plane-order bias or changing category Y", () => {
   const unlinked = setup(16),
     linked = setup(16),
     reordered = setup(16, { order: [...categories].reverse() });
@@ -448,7 +448,7 @@ it('aligns crossing endpoints horizontally without plane-order bias or changing 
   for (const s of [unlinked, linked, reordered]) s.strategy.dispose();
 });
 
-it('caps parallel crossing pulls and leaves unrelated planes alone', () => {
+it("caps parallel crossing pulls and leaves unrelated planes alone", () => {
   const single = setup(8),
     multiple = setup(8),
     unlinked = setup(8);
@@ -469,14 +469,14 @@ it('caps parallel crossing pulls and leaves unrelated planes alone', () => {
   for (const s of [single, multiple, unlinked]) s.strategy.dispose();
 });
 
-it('separates a crowded plane and keeps roots pinned under crossing attraction', () => {
+it("separates a crowded plane and keeps roots pinned under crossing attraction", () => {
   const s = setup(0);
   for (let uid = 1; uid <= 24; uid++) {
     s.nodes.set(uid, node(uid));
     s.metadata.set(uid, {
       uid,
-      category: 'physical-object',
-      nature: 'individual',
+      category: "physical-object",
+      nature: "individual",
     });
     s.edges.set(uid, edge(uid, uid, roots[0]));
   }
@@ -485,7 +485,7 @@ it('separates a crowded plane and keeps roots pinned under crossing attraction',
     s.metadata.set(roots[i], {
       uid: roots[i],
       category: categories[i],
-      nature: 'kind',
+      nature: "kind",
     });
   }
   s.edges.set(100, edge(100, roots[0], roots[1]));
@@ -502,7 +502,7 @@ it('separates a crowded plane and keeps roots pinned under crossing attraction',
   s.strategy.dispose();
 });
 
-it('wakes sleeping crossing endpoints and removes coupling on deletion or pending metadata', () => {
+it("wakes sleeping crossing endpoints and removes coupling on deletion or pending metadata", () => {
   const s = setup(2);
   settle(s.strategy);
   s.edges.set(1, edge(1, 1, 2));
@@ -516,7 +516,7 @@ it('wakes sleeping crossing endpoints and removes coupling on deletion or pendin
   s.metadata.delete(2);
   expect(s.strategy.update(metadataChange(2))).toBe(true);
   expect(() => settle(s.strategy)).not.toThrow();
-  s.metadata.set(2, { uid: 2, nature: 'kind', category: 'aspect' });
+  s.metadata.set(2, { uid: 2, nature: "kind", category: "aspect" });
   s.strategy.update(metadataChange(2));
   settle(s.strategy);
   s.edges.delete(1);
@@ -532,15 +532,15 @@ it('wakes sleeping crossing endpoints and removes coupling on deletion or pendin
   s.strategy.dispose();
 });
 
-it('resolves a coincident pending batch and preserves bounded seeds on category moves and reloads', () => {
+it("resolves a coincident pending batch and preserves bounded seeds on category moves and reloads", () => {
   const s = setup(0);
   for (let uid = 1; uid <= 30; uid++) s.nodes.set(uid, node(uid));
   s.strategy.update(graphChange);
   for (let uid = 1; uid <= 30; uid++)
     s.metadata.set(uid, {
       uid,
-      nature: 'individual',
-      category: 'physical-object',
+      nature: "individual",
+      category: "physical-object",
     });
   s.strategy.update(metadataChange(...s.nodes.keys()));
   for (let i = 0; i < 300; i++) s.strategy.step(1 / 60);
@@ -548,8 +548,8 @@ it('resolves a coincident pending batch and preserves bounded seeds on category 
   expect(Math.hypot(before.x, before.z)).toBeGreaterThan(0);
   s.metadata.set(1, {
     uid: 1,
-    nature: 'individual',
-    category: 'information',
+    nature: "individual",
+    category: "information",
   });
   s.strategy.update(metadataChange(1));
   const moved = s.strategy.capture().positions.get(1)!;

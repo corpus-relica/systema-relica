@@ -2,7 +2,7 @@
  * The search eval report (#960): what a run writes to JSON, the table it
  * prints, and the comparison with an earlier run.
  */
-import { CaseResult, Summary } from './metrics';
+import { CaseResult, Summary } from "./metrics";
 
 export interface Report {
   set: number;
@@ -28,17 +28,17 @@ const pct = (x: number) => `${(x * 100).toFixed(0)}%`.padStart(5);
 
 export function formatTable(report: Report): string {
   const header = [
-    'bucket'.padEnd(18),
-    'cases'.padStart(5),
-    'hit@1',
-    'hit@5',
-    'hit@10',
-    '  MRR',
-    '+acc@10',
-    'leaks',
-    'errors',
-    'xfail still/now',
-  ].join('  ');
+    "bucket".padEnd(18),
+    "cases".padStart(5),
+    "hit@1",
+    "hit@5",
+    "hit@10",
+    "  MRR",
+    "+acc@10",
+    "leaks",
+    "errors",
+    "xfail still/now",
+  ].join("  ");
   const line = (name: string, s: Summary) =>
     [
       name.padEnd(18),
@@ -51,15 +51,15 @@ export function formatTable(report: Report): string {
       String(s.leaks).padStart(5),
       String(s.errors).padStart(6),
       `${s.xfail.stillFailing}/${s.xfail.nowPassing}`.padStart(15),
-    ].join('  ');
+    ].join("  ");
   return [
     `set ${report.set} · ${report.adapter} · split ${report.split} · window ${report.window} · ${report.commit} · ${report.date}`,
     header,
     ...Object.keys(report.buckets)
       .sort()
       .map((b) => line(b, report.buckets[b])),
-    line('ALL', report.overall),
-  ].join('\n');
+    line("ALL", report.overall),
+  ].join("\n");
 }
 
 export interface Comparison {
@@ -81,10 +81,10 @@ export function compareReports(before: Report, now: Report): Comparison {
     if (!was || r.expected === 0) continue;
     if (inTop10(was) && !inTop10(r) && !r.expectedToFail)
       regressions.push(
-        `${r.id}: rank ${was.rank} → ${r.error ?? r.rank ?? 'miss'}`,
+        `${r.id}: rank ${was.rank} → ${r.error ?? r.rank ?? "miss"}`,
       );
     if (!inTop10(was) && inTop10(r))
-      improvements.push(`${r.id}: ${was.rank ?? 'miss'} → rank ${r.rank}`);
+      improvements.push(`${r.id}: ${was.rank ?? "miss"} → rank ${r.rank}`);
   }
   return { regressions, improvements };
 }

@@ -179,12 +179,12 @@ export const PointInTimeIndividualAspectSchema =
     // formatted_display: z.string(),
     starting_periods: z
       .array(
-        z.union([z.number(), z.lazy(() => PeriodInTimeIndividualAspectSchema)])
+        z.union([z.number(), z.lazy(() => PeriodInTimeIndividualAspectSchema)]),
       )
       .optional(),
     ending_periods: z
       .array(
-        z.union([z.number(), z.lazy(() => PeriodInTimeIndividualAspectSchema)])
+        z.union([z.number(), z.lazy(() => PeriodInTimeIndividualAspectSchema)]),
       )
       .optional(),
   });
@@ -207,7 +207,7 @@ export const PeriodInTimeIndividualAspectSchema = IndividualAspectSchema.extend(
       })
       .optional(),
     duration_ms: z.number().optional(),
-  }
+  },
 );
 
 // ============================================================================
@@ -270,7 +270,7 @@ export const KindOfConceptualRelationSchema = KindOfRelationSchema.extend({
   type: z.literal("conceptual"),
   possible_realizations: z
     .array(
-      z.union([z.number(), z.lazy((): any => KindOfRealizedRelationSchema)])
+      z.union([z.number(), z.lazy((): any => KindOfRealizedRelationSchema)]),
     )
     .optional(),
 });
@@ -305,14 +305,14 @@ export const involvementOfKindsSchema = z.array(
   z.tuple([
     z.union([z.number(), z.lazy((): any => KindOfEntitySchema)]),
     z.union([z.number(), z.lazy((): any => KindOfRelationSchema)]),
-  ])
+  ]),
 );
 
 export const involvementOfIndividualsSchema = z.array(
   z.tuple([
     z.union([z.number(), z.lazy(() => IndividualPhysicalObjectSchema)]),
     z.union([z.number(), z.lazy((): any => KindOfRelationSchema)]),
-  ])
+  ]),
 );
 
 export const KindOfOccurrenceSchema: z.ZodType<any> = KindOfEntitySchema.extend(
@@ -340,7 +340,7 @@ export const KindOfOccurrenceSchema: z.ZodType<any> = KindOfEntitySchema.extend(
     possible_place_of_occurrence: z
       .union([z.number(), z.lazy(() => KindOfPhysicalObjectSchema)])
       .optional(),
-  }
+  },
 );
 
 export const IndividualOccurrenceSchema: z.ZodType<any> =
@@ -349,23 +349,23 @@ export const IndividualOccurrenceSchema: z.ZodType<any> =
 
     components: z
       .array(
-        z.union([z.number(), z.lazy((): any => IndividualOccurrenceSchema)])
+        z.union([z.number(), z.lazy((): any => IndividualOccurrenceSchema)]),
       )
       .optional(),
     composed: z
       .array(
-        z.union([z.number(), z.lazy((): any => IndividualOccurrenceSchema)])
+        z.union([z.number(), z.lazy((): any => IndividualOccurrenceSchema)]),
       )
       .optional(),
 
     previous_occurrences: z
       .array(
-        z.union([z.number(), z.lazy((): any => IndividualOccurrenceSchema)])
+        z.union([z.number(), z.lazy((): any => IndividualOccurrenceSchema)]),
       )
       .optional(),
     next_occurrences: z
       .array(
-        z.union([z.number(), z.lazy((): any => IndividualOccurrenceSchema)])
+        z.union([z.number(), z.lazy((): any => IndividualOccurrenceSchema)]),
       )
       .optional(),
 
@@ -566,13 +566,13 @@ export type TemporalModel = z.infer<typeof TemporalModelSchema>;
 // ============================================================================
 
 export const isPointInTimeAspect = (
-  aspect: unknown
+  aspect: unknown,
 ): aspect is PointInTimeIndividualAspect => {
   return PointInTimeIndividualAspectSchema.safeParse(aspect).success;
 };
 
 export const isPeriodInTimeAspect = (
-  aspect: unknown
+  aspect: unknown,
 ): aspect is PeriodInTimeIndividualAspect => {
   return PeriodInTimeIndividualAspectSchema.safeParse(aspect).success;
 };

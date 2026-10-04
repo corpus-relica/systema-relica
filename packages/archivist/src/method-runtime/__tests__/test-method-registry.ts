@@ -1,4 +1,4 @@
-import { MethodDefinition } from '../method-runtime.types';
+import { MethodDefinition } from "../method-runtime.types";
 
 /**
  * In-memory registry for tests that need to register method definitions

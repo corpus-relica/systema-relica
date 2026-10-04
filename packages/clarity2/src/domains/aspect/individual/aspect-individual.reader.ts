@@ -83,22 +83,35 @@ export class AspectIndividualReader {
    * @param uid - The UID of the individual aspect
    * @returns Individual aspect model with all properties
    */
-  async retrieveIndividualAspectModel(uid: number, visibleCollections: number[] = []): Promise<IndividualAspect> {
+  async retrieveIndividualAspectModel(
+    uid: number,
+    visibleCollections: number[] = [],
+  ): Promise<IndividualAspect> {
     try {
       this.logger.debug(`Retrieving individual aspect model for UID: ${uid}`);
 
       // Get base individual entity model
       const baseModel =
-        await this.entityModelService.retrieveIndividualEntityModel(uid, visibleCollections);
+        await this.entityModelService.retrieveIndividualEntityModel(
+          uid,
+          visibleCollections,
+        );
 
       // Check if this is a temporal aspect
-      const classifierUid = await this.getAspectClassifier(uid, visibleCollections);
+      const classifierUid = await this.getAspectClassifier(
+        uid,
+        visibleCollections,
+      );
 
       // Handle point-in-time aspects
       if (classifierUid === POINT_IN_TIME_UID) {
         this.logger.debug(`Detected point-in-time aspect: ${uid}`);
         // Get basic aspect properties first
-        const basicAspectModel = await this.getBasicAspectModel(uid, baseModel, visibleCollections);
+        const basicAspectModel = await this.getBasicAspectModel(
+          uid,
+          baseModel,
+          visibleCollections,
+        );
         // Enrich with temporal data
         return await this.pointInTimeReader.enrichPointInTimeAspect(
           basicAspectModel,
@@ -110,7 +123,11 @@ export class AspectIndividualReader {
       if (classifierUid === PERIOD_IN_TIME_UID) {
         this.logger.debug(`Detected period-in-time aspect: ${uid}`);
         // Get basic aspect properties first
-        const basicAspectModel = await this.getBasicAspectModel(uid, baseModel, visibleCollections);
+        const basicAspectModel = await this.getBasicAspectModel(
+          uid,
+          baseModel,
+          visibleCollections,
+        );
         // Enrich with temporal data
         return await this.periodInTimeReader.enrichPeriodInTimeAspect(
           basicAspectModel,
@@ -166,7 +183,10 @@ export class AspectIndividualReader {
    * @param uid - The UID of the aspect
    * @returns The classifier UID or null
    */
-  private async getAspectClassifier(uid: number, visibleCollections: number[]): Promise<number | null> {
+  private async getAspectClassifier(
+    uid: number,
+    visibleCollections: number[],
+  ): Promise<number | null> {
     try {
       // Get the kind/classifier of this individual
       const classificationResult = await this.archivistService.getRelatedFacts(

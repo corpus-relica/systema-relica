@@ -57,13 +57,13 @@ export abstract class BaseWebSocketClient
   constructor(
     protected readonly configService: ConfigService,
     protected readonly serviceName: string,
-    protected readonly defaultPort: number
+    protected readonly defaultPort: number,
   ) {}
 
   async onModuleInit() {
     this.connect().catch((err) => {
       this.logger.warn(
-        `Could not connect to ${this.serviceName} on startup: ${err.message}`
+        `Could not connect to ${this.serviceName} on startup: ${err.message}`,
       );
       this.logger.warn(`Will retry when first request is made`);
     });
@@ -80,11 +80,11 @@ export abstract class BaseWebSocketClient
 
     const host = this.configService.get<string>(
       `${this.serviceName.toUpperCase()}_HOST`,
-      "localhost"
+      "localhost",
     );
     const port = this.configService.get<number>(
       `${this.serviceName.toUpperCase()}_PORT`,
-      this.defaultPort
+      this.defaultPort,
     );
     const url = `ws://${host}:${port}`;
 
@@ -119,7 +119,7 @@ export abstract class BaseWebSocketClient
         clearTimeout(timeout);
         this.logger.error(
           `Failed to connect to ${this.serviceName} service:`,
-          error
+          error,
         );
         reject(error);
       });
@@ -145,7 +145,7 @@ export abstract class BaseWebSocketClient
 
     this.socket.on("reconnect", (attemptNumber) => {
       this.logger.log(
-        `Reconnected to ${this.serviceName} service after ${attemptNumber} attempts`
+        `Reconnected to ${this.serviceName} service after ${attemptNumber} attempts`,
       );
       this.reconnectAttempts = 0;
       this.flushMessageQueue();
@@ -156,12 +156,12 @@ export abstract class BaseWebSocketClient
       // Reduce log level after 5 attempts to avoid log spam
       if (attemptNumber <= 5) {
         this.logger.warn(
-          `Reconnection attempt ${attemptNumber} to ${this.serviceName} service`
+          `Reconnection attempt ${attemptNumber} to ${this.serviceName} service`,
         );
       } else if (attemptNumber % 10 === 0) {
         // Log every 10th attempt after the first 5
         this.logger.warn(
-          `Still attempting to reconnect to ${this.serviceName} service (attempt ${attemptNumber})`
+          `Still attempting to reconnect to ${this.serviceName} service (attempt ${attemptNumber})`,
         );
       }
     });
@@ -171,14 +171,14 @@ export abstract class BaseWebSocketClient
       if (this.reconnectAttempts <= 3) {
         this.logger.error(
           `Reconnection error for ${this.serviceName} service:`,
-          error.message
+          error.message,
         );
       }
     });
 
     this.socket.on("reconnect_failed", () => {
       this.logger.error(
-        `Failed to reconnect to ${this.serviceName} service after all attempts`
+        `Failed to reconnect to ${this.serviceName} service after all attempts`,
       );
     });
 
@@ -189,7 +189,7 @@ export abstract class BaseWebSocketClient
     this.socket.on("connect", () => {
       if (this.reconnectAttempts > 0) {
         this.logger.log(
-          `Successfully connected to ${this.serviceName} service`
+          `Successfully connected to ${this.serviceName} service`,
         );
         this.reconnectAttempts = 0;
       }
@@ -218,7 +218,7 @@ export abstract class BaseWebSocketClient
         const r = (Math.random() * 16) | 0;
         const v = c === "x" ? r : (r & 0x3) | 0x8;
         return v.toString(16);
-      }
+      },
     );
   }
 
@@ -226,12 +226,12 @@ export abstract class BaseWebSocketClient
 
   protected async sendRequestMessage(
     action: string,
-    payload: any
+    payload: any,
   ): Promise<any> {
     // If socket is disconnected, queue the message
     if (!this.socket?.connected) {
       this.logger.log(
-        `Not connected to ${this.serviceName}, queueing message for ${action}`
+        `Not connected to ${this.serviceName}, queueing message for ${action}`,
       );
 
       return new Promise((resolve, reject) => {
@@ -276,7 +276,7 @@ export abstract class BaseWebSocketClient
     if (this.messageQueue.length === 0) return;
 
     this.logger.log(
-      `Flushing ${this.messageQueue.length} queued messages for ${this.serviceName}`
+      `Flushing ${this.messageQueue.length} queued messages for ${this.serviceName}`,
     );
 
     while (this.messageQueue.length > 0) {

@@ -1,9 +1,9 @@
-import { Injectable } from '@nestjs/common';
-import { Socket } from 'socket.io';
-import { QueryService } from '../../query/query.service';
-import { QueryMessage } from '../types/websocket.types';
-import { GELIRResult } from '../../query/gel-ir';
-import { GellishParser } from '../../query/GellishParser2';
+import { Injectable } from "@nestjs/common";
+import { Socket } from "socket.io";
+import { QueryService } from "../../query/query.service";
+import { QueryMessage } from "../types/websocket.types";
+import { GELIRResult } from "../../query/gel-ir";
+import { GellishParser } from "../../query/GellishParser2";
 
 @Injectable()
 export class QueryHandlers {
@@ -40,7 +40,7 @@ export class QueryHandlers {
       }
 
       // If query is empty, bypass parsing and use filters only
-      if (!data.query || data.query.trim() === '') {
+      if (!data.query || data.query.trim() === "") {
         // Direct execution with filters only - no GEL parsing needed
         return await this.queryService.executeWithFiltersOnly(
           filterOptions,
@@ -69,11 +69,11 @@ export class QueryHandlers {
     try {
       // Validate input
       const query = data.query;
-      if (typeof query !== 'string') {
+      if (typeof query !== "string") {
         throw new Error(`Query must be a string, got ${typeof query}`);
       }
-      if (query.trim() === '') {
-        throw new Error('Query cannot be empty');
+      if (query.trim() === "") {
+        throw new Error("Query cannot be empty");
       }
 
       // Create a fresh parser instance to avoid state issues
@@ -81,12 +81,12 @@ export class QueryHandlers {
       validationParser.parse(query);
       return {
         valid: true,
-        message: 'Query syntax is valid',
+        message: "Query syntax is valid",
         query: query,
       };
     } catch (error) {
       // Return detailed parsing error information with safer error handling
-      let errorMessage = 'Unknown parsing error';
+      let errorMessage = "Unknown parsing error";
       let line = 1;
       let column = 1;
 
@@ -100,7 +100,7 @@ export class QueryHandlers {
           column = parseInt(lineMatch[2], 10) || 1;
         }
       } catch (innerError) {
-        errorMessage = 'Error processing validation result';
+        errorMessage = "Error processing validation result";
       }
 
       return {
@@ -115,6 +115,6 @@ export class QueryHandlers {
 
   async handleQueryParse(data: QueryMessage, client: Socket) {
     // parseQuery method doesn't exist - returning empty result
-    return { parsed: null, message: 'Query parsing not implemented' };
+    return { parsed: null, message: "Query parsing not implemented" };
   }
 }

@@ -2519,9 +2519,9 @@ export class PortalGateway extends BaseGateway {
   private pushSessionState(userId: string, sessionId: string, viewModel: any) {
     for (const [socketId, connected] of this.connectedClients) {
       if (String(connected.userId) === userId) {
-        this.server
-          .to(socketId)
-          .emit(ClarityActions.SESSION_STATE, { data: { sessionId, viewModel } });
+        this.server.to(socketId).emit(ClarityActions.SESSION_STATE, {
+          data: { sessionId, viewModel },
+        });
       }
     }
   }
@@ -2554,7 +2554,11 @@ export class PortalGateway extends BaseGateway {
           payload?.prefill,
           caller,
         );
-        this.pushSessionState(caller.actor.userId, result.sessionId, result.viewModel);
+        this.pushSessionState(
+          caller.actor.userId,
+          result.sessionId,
+          result.viewModel,
+        );
         return result;
       },
       message,
@@ -2575,7 +2579,11 @@ export class PortalGateway extends BaseGateway {
           payload?.event,
           caller,
         );
-        this.pushSessionState(caller.actor.userId, result.sessionId, result.viewModel);
+        this.pushSessionState(
+          caller.actor.userId,
+          result.sessionId,
+          result.viewModel,
+        );
         return result;
       },
       message,
@@ -2590,7 +2598,10 @@ export class PortalGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) =>
-        this.clarityClient.sessionGet(payload?.sessionId, this.sessionCaller(client)),
+        this.clarityClient.sessionGet(
+          payload?.sessionId,
+          this.sessionCaller(client),
+        ),
       message,
       client,
     );

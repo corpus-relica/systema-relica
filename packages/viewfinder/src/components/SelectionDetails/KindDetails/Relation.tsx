@@ -2,7 +2,7 @@ import React, { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { PortalUserActions } from "@relica/websocket-contracts";
 
-import {retrieveKindModel} from "../../../CCClient.js";
+import { retrieveKindModel } from "../../../CCClient.js";
 import { portalSocket } from "../../../socket";
 import { useStores } from "../../../context/RootStoreContext";
 
@@ -12,9 +12,7 @@ const RelationKindDetails: React.FC = (data: any) => {
   // #841: read the snake-case fields the clarity2 relation model now populates
   // (required_role1 / required_role2 = resolved role kind UIDs), NOT the old
   // kebab keys that were never set.
-  const {category,
-         required_role1:reqRole1,
-         required_role2:reqRole2} = data
+  const { category, required_role1: reqRole1, required_role2: reqRole2 } = data;
 
   // #841: click a resolved role to load+focus it in the 3D graph — the canonical
   // two-step (load specialization hierarchy, then select). Mirrors the
@@ -49,7 +47,11 @@ const RelationKindDetails: React.FC = (data: any) => {
     textDecoration: "underline",
   };
 
-  const { isLoading:reqRole1IsLoading, error:reqRole1Error, data:reqRole1Data } = useQuery({
+  const {
+    isLoading: reqRole1IsLoading,
+    error: reqRole1Error,
+    data: reqRole1Data,
+  } = useQuery({
     queryKey: ["kindModel", reqRole1],
     queryFn: () =>
       reqRole1
@@ -57,7 +59,11 @@ const RelationKindDetails: React.FC = (data: any) => {
         : Promise.resolve(null),
   });
 
-  const { isLoading:reqRole2IsLoading, error:reqRole2Error, data:reqRole2Data } = useQuery({
+  const {
+    isLoading: reqRole2IsLoading,
+    error: reqRole2Error,
+    data: reqRole2Data,
+  } = useQuery({
     queryKey: ["kindModel", reqRole2],
     queryFn: () =>
       reqRole2
@@ -69,31 +75,39 @@ const RelationKindDetails: React.FC = (data: any) => {
   if (reqRole1Error) return <div>Error: {reqRole1Error.message}</div>;
   if (reqRole2Error) return <div>Error: {reqRole2Error.message}</div>;
 
-  console.log("RelationKindDetails", reqRole1Data, reqRole2Data)
-  return <div>
-    <div>Required Role 1:{" "}
-      {reqRole1 ? (
-        <span
-          style={roleRefStyle}
-          title="Click to load in graph"
-          onClick={() => handleRoleClick(reqRole1)}
-        >
-          {reqRole1} - {reqRole1Data?.name}
-        </span>
-      ) : "-"}
+  console.log("RelationKindDetails", reqRole1Data, reqRole2Data);
+  return (
+    <div>
+      <div>
+        Required Role 1:{" "}
+        {reqRole1 ? (
+          <span
+            style={roleRefStyle}
+            title="Click to load in graph"
+            onClick={() => handleRoleClick(reqRole1)}
+          >
+            {reqRole1} - {reqRole1Data?.name}
+          </span>
+        ) : (
+          "-"
+        )}
+      </div>
+      <div>
+        Required Role 2:{" "}
+        {reqRole2 ? (
+          <span
+            style={roleRefStyle}
+            title="Click to load in graph"
+            onClick={() => handleRoleClick(reqRole2)}
+          >
+            {reqRole2} - {reqRole2Data?.name}
+          </span>
+        ) : (
+          "-"
+        )}
+      </div>
     </div>
-    <div>Required Role 2:{" "}
-      {reqRole2 ? (
-        <span
-          style={roleRefStyle}
-          title="Click to load in graph"
-          onClick={() => handleRoleClick(reqRole2)}
-        >
-          {reqRole2} - {reqRole2Data?.name}
-        </span>
-      ) : "-"}
-    </div>
-    </div>;
+  );
 };
 
 export default RelationKindDetails;

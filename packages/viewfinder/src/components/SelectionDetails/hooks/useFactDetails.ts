@@ -27,7 +27,7 @@ export const useFactDetails = (factUid: number | null) => {
       } catch (error) {
         console.error(
           `useFactDetails: Failed to fetch fact ${factUid}:`,
-          error
+          error,
         );
         return null;
       }
@@ -49,8 +49,8 @@ export const useFactDetailsBatch = (factUids: number[]) => {
       // TODO: Replace with actual batch fact retrieval endpoint
       console.log(
         `useFactDetailsBatch: Would fetch facts for UIDs [${factUids.join(
-          ", "
-        )}]`
+          ", ",
+        )}]`,
       );
 
       // Mock batch facts
@@ -72,7 +72,7 @@ export const useFactDetailsBatch = (factUids: number[]) => {
             approval_status: "approved",
             collection_uid: 500001,
             collection_name: "Default Collection",
-          } as Fact)
+          }) as Fact,
       );
     },
     enabled: factUids.length > 0,
@@ -133,7 +133,7 @@ export const useRelatedFacts = (fact: Fact | null) => {
         ];
         const uniqueFacts = allRelated.filter(
           (fact, index, self) =>
-            index === self.findIndex((f) => f.fact_uid === fact.fact_uid)
+            index === self.findIndex((f) => f.fact_uid === fact.fact_uid),
         );
 
         // Filter out the current fact itself

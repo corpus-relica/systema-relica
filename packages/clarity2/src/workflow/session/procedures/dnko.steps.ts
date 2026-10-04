@@ -26,7 +26,7 @@ const nameForms = (
   id: string,
   label: string,
   path: string,
-  description: string
+  description: string,
 ) => ({
   id,
   label,
@@ -93,7 +93,7 @@ export const DNKO: ProcedureDefinition = {
                   "DNKPO",
                   "Define a new kind of physical object",
                   "{parent} {row.relation} {new}",
-                  "{parent} by definition involves a {new}, in the way picked in its row"
+                  "{parent} by definition involves a {new}, in the way picked in its row",
                 ),
               ],
             },
@@ -110,13 +110,13 @@ export const DNKO: ProcedureDefinition = {
           "noun-forms",
           "Noun forms",
           "alt_names.noun_forms",
-          'e.g. "turn" for "turning".'
+          'e.g. "turn" for "turning".',
         ),
         nameForms(
           "active-forms",
           "Active forms",
           "alt_names.active_forms",
-          'e.g. "acceptance testing" for "acceptance test".'
+          'e.g. "acceptance testing" for "acceptance test".',
         ),
       ],
     }),
@@ -144,10 +144,10 @@ export const DNKO: ProcedureDefinition = {
     ...payload,
     defining_aspects: finalizeDefiningAspects(
       payload.defining_aspects,
-      context
+      context,
     ),
     defining_involvements: (payload.defining_involvements ?? []).map(
-      (row: any) => ({ relation: row.relation ?? 0, kind: row.kind ?? 0 })
+      (row: any) => ({ relation: row.relation ?? 0, kind: row.kind ?? 0 }),
     ),
   }),
 };

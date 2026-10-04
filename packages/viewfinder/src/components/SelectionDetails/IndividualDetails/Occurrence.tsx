@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from "react";
 
 const IndividualOccurrenceDetails: React.FC = (data) => {
-  const {category} = data
+  const { category } = data;
 
-  console.log("IndividualOccurrenceDetails", data)
+  console.log("IndividualOccurrenceDetails", data);
 
   return <div>Occurrence</div>;
 };

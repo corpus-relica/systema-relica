@@ -1,6 +1,6 @@
-import GraphViewStore from './GraphViewStore';
-import { makeObservable, observable, computed, action } from 'mobx';
-import type { Fact } from '../types';
+import GraphViewStore from "./GraphViewStore";
+import { makeObservable, observable, computed, action } from "mobx";
+import type { Fact } from "../types";
 import FactDataStore from "./FactDataStore";
 // import EntityDataStore from "./EntityDataStore";
 import ColorPaletteStore from "./ColorPaletteStore";
@@ -37,7 +37,7 @@ export class RootStore {
     this.prismStore = new PrismStore();
 
     this._environmentId = null;
-    makeObservable<this, '_environmentId'>(this, {
+    makeObservable<this, "_environmentId">(this, {
       _environmentId: observable,
       environmentId: computed,
       setEnvironmentFacts: action,

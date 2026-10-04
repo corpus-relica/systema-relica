@@ -1,31 +1,31 @@
-import { Pool } from 'pg';
-import Redis from 'ioredis';
-import { ConfigService } from '@nestjs/config';
+import { Pool } from "pg";
+import Redis from "ioredis";
+import { ConfigService } from "@nestjs/config";
 import type {
   EntitiesDeletedEvent,
   FactsDeletedEvent,
-} from '@relica/websocket-contracts';
-import { DeletionEventBus } from '../deletion-event-bus.service';
-import { TestMethodRegistry } from '../../method-runtime/__tests__/test-method-registry';
-import { MethodRuntimeService } from '../../method-runtime/method-runtime.service';
-import { MethodDefinition } from '../../method-runtime/method-runtime.types';
-import { MethodInterpreterService } from '../../method-runtime/dsl/method-interpreter.service';
-import { ResolvedResult } from '../../method-runtime/resolution/resolution.types';
-import { TypeDetectorService } from '../../method-runtime/resolution/type-detector';
-import { GraphServicePg } from '../../graph/graph.service.pg';
-import { FactService } from '../../fact/fact.service';
-import { ConceptService } from '../../concept/concept.service';
-import { CacheService } from '../../cache/cache.service';
-import { GellishBaseService } from '../../gellish-base/gellish-base.service';
-import { LinearizationService } from '../../linearization/linearization.service';
-import { UIDService } from '../../uid/uid.service';
-import { EntityRetrievalService } from '../../entity-retrieval/entity-retrieval.service';
+} from "@relica/websocket-contracts";
+import { DeletionEventBus } from "../deletion-event-bus.service";
+import { TestMethodRegistry } from "../../method-runtime/__tests__/test-method-registry";
+import { MethodRuntimeService } from "../../method-runtime/method-runtime.service";
+import { MethodDefinition } from "../../method-runtime/method-runtime.types";
+import { MethodInterpreterService } from "../../method-runtime/dsl/method-interpreter.service";
+import { ResolvedResult } from "../../method-runtime/resolution/resolution.types";
+import { TypeDetectorService } from "../../method-runtime/resolution/type-detector";
+import { GraphServicePg } from "../../graph/graph.service.pg";
+import { FactService } from "../../fact/fact.service";
+import { ConceptService } from "../../concept/concept.service";
+import { CacheService } from "../../cache/cache.service";
+import { GellishBaseService } from "../../gellish-base/gellish-base.service";
+import { LinearizationService } from "../../linearization/linearization.service";
+import { UIDService } from "../../uid/uid.service";
+import { EntityRetrievalService } from "../../entity-retrieval/entity-retrieval.service";
 import {
   e2ePool,
   e2eRedis,
   insertFacts,
   mintIndividual,
-} from '../../../test/e2e/harness';
+} from "../../../test/e2e/harness";
 
 /**
  * #1050: every committed deletion is announced exactly once, whoever deletes
@@ -35,7 +35,7 @@ import {
  * Real services against the file's clone; the bus is the one the services
  * were built with, with a listener recording what it hears.
  */
-describe('deletion events — E2E (#1050)', () => {
+describe("deletion events — E2E (#1050)", () => {
   let pgPool: Pool;
   let redis: Redis;
   let graphService: GraphServicePg;
@@ -83,9 +83,9 @@ describe('deletion events — E2E (#1050)', () => {
 
   /** Two classified individuals, linked a > 1487 > b, created for real. */
   const seedPair = async () => {
-    const result: any = await invoke('e2e_del_seed', {
-      aName: uniqueName('A'),
-      bName: uniqueName('B'),
+    const result: any = await invoke("e2e_del_seed", {
+      aName: uniqueName("A"),
+      bName: uniqueName("B"),
     });
     const map = result.raw.returnMap;
     return {
@@ -98,7 +98,7 @@ describe('deletion events — E2E (#1050)', () => {
   };
 
   const factExists = async (factUid: number) =>
-    (await pgPool.query('SELECT 1 FROM facts WHERE fact_uid = $1', [factUid]))
+    (await pgPool.query("SELECT 1 FROM facts WHERE fact_uid = $1", [factUid]))
       .rows.length === 1;
 
   beforeAll(async () => {
@@ -151,7 +151,7 @@ describe('deletion events — E2E (#1050)', () => {
     registry = new TestMethodRegistry();
     const passthroughResolution = {
       resolve: async (raw: any): Promise<ResolvedResult> => ({
-        type: 'passthrough',
+        type: "passthrough",
         raw,
       }),
     };
@@ -168,7 +168,7 @@ describe('deletion events — E2E (#1050)', () => {
     );
 
     define(
-      'e2e_del_seed',
+      "e2e_del_seed",
       `let $kindRef = $entityUid.$entityName
 let $a = new($aName)
 let $b = new($bName)
@@ -182,8 +182,8 @@ return:
   classB: $classB
   link: $link`,
     );
-    define('e2e_del_deprecate', 'deprecate: $factUid');
-    define('e2e_del_delete', 'delete: $target');
+    define("e2e_del_deprecate", "deprecate: $factUid");
+    define("e2e_del_delete", "delete: $target");
   }, 30000);
 
   beforeEach(() => {
@@ -198,10 +198,10 @@ return:
     await pgPool?.end();
   }, 15000);
 
-  it('DSL deprecate: announces the deleted fact once', async () => {
+  it("DSL deprecate: announces the deleted fact once", async () => {
     const { a, b, link } = await seedPair();
 
-    await invoke('e2e_del_deprecate', { factUid: link });
+    await invoke("e2e_del_deprecate", { factUid: link });
 
     expect(await factExists(link)).toBe(false);
     expect(entityEvents).toEqual([]);
@@ -220,10 +220,10 @@ return:
     ]);
   }, 20000);
 
-  it('DSL delete: announces the entity once, with every fact it took part in', async () => {
+  it("DSL delete: announces the entity once, with every fact it took part in", async () => {
     const { b, classB, link } = await seedPair();
 
-    await invoke('e2e_del_delete', { target: b });
+    await invoke("e2e_del_delete", { target: b });
 
     expect(factEvents).toEqual([]);
     expect(entityEvents).toHaveLength(1);
@@ -233,7 +233,7 @@ return:
     );
   }, 20000);
 
-  it('unrelate announces the deleted fact once', async () => {
+  it("unrelate announces the deleted fact once", async () => {
     const { a, b, link } = await seedPair();
 
     await factService.unrelateByTriple(a, CONNECTION_REL, b, null);
@@ -241,7 +241,7 @@ return:
     expect(factEvents.map((e) => e.fact_uids)).toEqual([[link]]);
   }, 20000);
 
-  it('a batch delete announces each fact as it commits', async () => {
+  it("a batch delete announces each fact as it commits", async () => {
     const { classA, link } = await seedPair();
 
     await factService.deleteFacts([classA, link], null);
@@ -251,18 +251,18 @@ return:
     );
   }, 20000);
 
-  describe('collection teardown', () => {
+  describe("collection teardown", () => {
     /** A fresh collection holding two facts. */
     const seedCollection = async () => {
       const collection = await mintIndividual(factService, {
-        name: uniqueName('Collection'),
+        name: uniqueName("Collection"),
         kindUid: PHYSICAL_OBJECT_UID,
         collectionUid,
       });
       const facts = await insertFacts(factService, [
         {
           lh_object_uid: 1,
-          lh_object_name: uniqueName('Member'),
+          lh_object_name: uniqueName("Member"),
           rel_type_uid: 1225,
           rh_object_uid: PHYSICAL_OBJECT_UID,
           collection_uid: collection.uid,
@@ -280,7 +280,7 @@ return:
       };
     };
 
-    it('announces its facts and the collection classification in one event', async () => {
+    it("announces its facts and the collection classification in one event", async () => {
       const { collection, memberFacts } = await seedCollection();
       factEvents = [];
 
@@ -299,21 +299,21 @@ return:
     }, 20000);
   });
 
-  describe('a dry run', () => {
-    it('announces nothing for deprecate:', async () => {
+  describe("a dry run", () => {
+    it("announces nothing for deprecate:", async () => {
       const { link } = await seedPair();
 
-      const result = await dryRun('e2e_del_deprecate', { factUid: link });
+      const result = await dryRun("e2e_del_deprecate", { factUid: link });
 
       expect(result.wouldDelete).toHaveLength(1);
       expect(factEvents).toEqual([]);
       expect(entityEvents).toEqual([]);
     }, 20000);
 
-    it('announces nothing for delete:', async () => {
+    it("announces nothing for delete:", async () => {
       const { b } = await seedPair();
 
-      const result = await dryRun('e2e_del_delete', { target: b });
+      const result = await dryRun("e2e_del_delete", { target: b });
 
       expect(result.wouldDelete.length).toBeGreaterThan(0);
       expect(factEvents).toEqual([]);

@@ -52,16 +52,16 @@ export const INDIVIDUAL = "individual";
 
 // Setup State IDs (shared between frontend and backend)
 export const SETUP_STATES = {
-  IDLE: 'idle',
-  CHECKING_DB: 'checking_db',
-  AWAITING_USER_CREDENTIALS: 'awaiting_user_credentials',
-  CREATING_ADMIN_USER: 'creating_admin_user',
-  SEEDING_DB: 'seeding_db',
-  BUILDING_CACHES: 'building_caches',
-  BUILDING_TAXONOMY_CACHE: 'building_taxonomy_cache',
-  BUILDING_CACHES_COMPLETE: 'building_caches_complete',
-  SETUP_COMPLETE: 'setup_complete',
-  ERROR: 'error'
+  IDLE: "idle",
+  CHECKING_DB: "checking_db",
+  AWAITING_USER_CREDENTIALS: "awaiting_user_credentials",
+  CREATING_ADMIN_USER: "creating_admin_user",
+  SEEDING_DB: "seeding_db",
+  BUILDING_CACHES: "building_caches",
+  BUILDING_TAXONOMY_CACHE: "building_taxonomy_cache",
+  BUILDING_CACHES_COMPLETE: "building_caches_complete",
+  SETUP_COMPLETE: "setup_complete",
+  ERROR: "error",
 } as const;
 
-export type SetupStateId = typeof SETUP_STATES[keyof typeof SETUP_STATES];
+export type SetupStateId = (typeof SETUP_STATES)[keyof typeof SETUP_STATES];

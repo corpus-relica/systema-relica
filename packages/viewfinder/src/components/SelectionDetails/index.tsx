@@ -22,7 +22,10 @@ const SelectionDetails = () => {
       primaryNodeUid
         ? getEntityType(primaryNodeUid).then((res) => res)
         : Promise.resolve(null),
-    enabled: activePanel === PanelType.ENTITY && !!primaryNodeUid && primaryNodeUid < START_INT_UID_RANGE,
+    enabled:
+      activePanel === PanelType.ENTITY &&
+      !!primaryNodeUid &&
+      primaryNodeUid < START_INT_UID_RANGE,
   });
 
   // Handle loading states for entity queries
@@ -41,7 +44,7 @@ const SelectionDetails = () => {
 
     case PanelType.ENTITY:
       if (!primaryNodeUid) return <NullPanel message="No entity selected" />;
-      
+
       // Handle integer UIDs (special case)
       if (primaryNodeUid >= START_INT_UID_RANGE) {
         return <NullPanel message={`Integer UID: ${primaryNodeUid}`} />;
@@ -69,7 +72,7 @@ const SelectionDetails = () => {
 
     case PanelType.MIXED:
       return (
-        <MixedPanel 
+        <MixedPanel
           selectedNodes={selectedNodes}
           selectedEdges={selectedEdges}
         />

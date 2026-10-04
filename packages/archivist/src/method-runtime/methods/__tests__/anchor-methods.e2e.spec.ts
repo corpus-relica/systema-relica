@@ -1,22 +1,22 @@
-import { Pool } from 'pg';
-import Redis from 'ioredis';
-import { ConfigService } from '@nestjs/config';
-import { MethodRegistry } from '../../method-registry';
-import { MethodRuntimeService } from '../../method-runtime.service';
-import { MethodInterpreterService } from '../../dsl/method-interpreter.service';
-import { QueryService } from '../../../query/query.service';
-import { GellishToSQLConverter } from '../../../query/GellishToSQLConverter';
-import { QueryResultProcessor } from '../../../query/query-result-processor.service';
-import { GraphServicePg } from '../../../graph/graph.service.pg';
-import { FactService } from '../../../fact/fact.service';
-import { CacheService } from '../../../cache/cache.service';
-import { GellishBaseService } from '../../../gellish-base/gellish-base.service';
-import { LinearizationService } from '../../../linearization/linearization.service';
-import { UIDService } from '../../../uid/uid.service';
-import { ConceptService } from '../../../concept/concept.service';
-import { TypeDetectorService } from '../../resolution/type-detector';
-import { ResolvedResult } from '../../resolution/resolution.types';
-import { e2ePool, e2eRedis, mintKind } from '../../../../test/e2e/harness';
+import { Pool } from "pg";
+import Redis from "ioredis";
+import { ConfigService } from "@nestjs/config";
+import { MethodRegistry } from "../../method-registry";
+import { MethodRuntimeService } from "../../method-runtime.service";
+import { MethodInterpreterService } from "../../dsl/method-interpreter.service";
+import { QueryService } from "../../../query/query.service";
+import { GellishToSQLConverter } from "../../../query/GellishToSQLConverter";
+import { QueryResultProcessor } from "../../../query/query-result-processor.service";
+import { GraphServicePg } from "../../../graph/graph.service.pg";
+import { FactService } from "../../../fact/fact.service";
+import { CacheService } from "../../../cache/cache.service";
+import { GellishBaseService } from "../../../gellish-base/gellish-base.service";
+import { LinearizationService } from "../../../linearization/linearization.service";
+import { UIDService } from "../../../uid/uid.service";
+import { ConceptService } from "../../../concept/concept.service";
+import { TypeDetectorService } from "../../resolution/type-detector";
+import { ResolvedResult } from "../../resolution/resolution.types";
+import { e2ePool, e2eRedis, mintKind } from "../../../../test/e2e/harness";
 
 /**
  * End-to-end tests for the Vantage-API anchor wrapper methods (#737):
@@ -29,7 +29,7 @@ import { e2ePool, e2eRedis, mintKind } from '../../../../test/e2e/harness';
  *
  * Runs on a per-file clone of the E2E template (`yarn test:e2e`, #1048).
  */
-describe('Anchor wrapper methods — E2E (#737)', () => {
+describe("Anchor wrapper methods — E2E (#737)", () => {
   let pgPool: Pool;
   let redis: Redis;
   let graphService: GraphServicePg;
@@ -59,13 +59,18 @@ describe('Anchor wrapper methods — E2E (#737)', () => {
   const unwrap = (result: any) => result?.raw ?? result;
 
   const queryFacts = async (where: string, params: any[]): Promise<any[]> => {
-    const res = await pgPool.query(`SELECT * FROM facts WHERE ${where}`, params);
+    const res = await pgPool.query(
+      `SELECT * FROM facts WHERE ${where}`,
+      params,
+    );
     return res.rows;
   };
 
-  const findClassificationFactByEntity = async (entityUid: number): Promise<any | null> => {
+  const findClassificationFactByEntity = async (
+    entityUid: number,
+  ): Promise<any | null> => {
     const rows = await queryFacts(
-      'lh_object_uid = $1 AND rel_type_uid = 1225',
+      "lh_object_uid = $1 AND rel_type_uid = 1225",
       [entityUid],
     );
     return rows[0] ?? null;
@@ -75,7 +80,7 @@ describe('Anchor wrapper methods — E2E (#737)', () => {
     const name = uniqueName(prefix);
     const res: any = await runtime.invoke(
       occurrenceKindUid,
-      'createOccurrence',
+      "createOccurrence",
       { name, kindUid: occurrenceKindUid },
       [collectionUid],
       collectionUid,
@@ -90,9 +95,12 @@ describe('Anchor wrapper methods — E2E (#737)', () => {
     redis = e2eRedis({ lazyConnect: true });
 
     try {
-      await pgPool.query('SELECT 1');
+      await pgPool.query("SELECT 1");
     } catch (err) {
-      console.warn('Skipping E2E: PostgreSQL unavailable.', (err as Error).message);
+      console.warn(
+        "Skipping E2E: PostgreSQL unavailable.",
+        (err as Error).message,
+      );
       return;
     }
 
@@ -100,7 +108,7 @@ describe('Anchor wrapper methods — E2E (#737)', () => {
       await redis.connect();
       await redis.ping();
     } catch (err) {
-      console.warn('Skipping E2E: Redis unavailable.', (err as Error).message);
+      console.warn("Skipping E2E: Redis unavailable.", (err as Error).message);
       return;
     }
 
@@ -108,7 +116,7 @@ describe('Anchor wrapper methods — E2E (#737)', () => {
       `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid IS NOT NULL AND collection_uid > 0 LIMIT 1`,
     );
     if (collRows.rows.length === 0) {
-      console.warn('Skipping E2E: no collection found.');
+      console.warn("Skipping E2E: no collection found.");
       return;
     }
     collectionUid = Number(collRows.rows[0].collection_uid);
@@ -116,9 +124,12 @@ describe('Anchor wrapper methods — E2E (#737)', () => {
     try {
       const configService = new ConfigService();
       graphService = new GraphServicePg(configService);
-      await graphService.execQuery('SELECT 1');
+      await graphService.execQuery("SELECT 1");
 
-      const linearizationService = new LinearizationService(graphService, null as any);
+      const linearizationService = new LinearizationService(
+        graphService,
+        null as any,
+      );
       cacheService = new CacheService(redis, linearizationService);
       gellishBaseService = new GellishBaseService(graphService, cacheService);
       (linearizationService as any).gellishBaseService = gellishBaseService;
@@ -136,18 +147,26 @@ describe('Anchor wrapper methods — E2E (#737)', () => {
         { executeQuery: jest.fn() } as any,
       );
 
-      conceptService = new ConceptService(graphService, cacheService, gellishBaseService);
+      conceptService = new ConceptService(
+        graphService,
+        cacheService,
+        gellishBaseService,
+      );
       typeDetector = new TypeDetectorService(graphService, cacheService);
       const converter = new GellishToSQLConverter({} as any);
       const processor = new QueryResultProcessor();
-      const queryService = new QueryService(graphService, gellishBaseService, converter, processor);
+      const queryService = new QueryService(
+        graphService,
+        gellishBaseService,
+        converter,
+        processor,
+      );
       interpreter = new MethodInterpreterService(queryService);
       registry = new MethodRegistry(graphService);
 
-
       const passthroughResolution = {
         resolve: async (raw: any): Promise<ResolvedResult> => ({
-          type: 'passthrough',
+          type: "passthrough",
           raw,
         }),
       };
@@ -164,45 +183,60 @@ describe('Anchor wrapper methods — E2E (#737)', () => {
         typeDetector,
       );
 
-      occurrenceKindName = uniqueName('TestAnchorKind');
+      occurrenceKindName = uniqueName("TestAnchorKind");
       // FactService maintains the kind's lineage cache.
       ({ uid: occurrenceKindUid, factUid: occurrenceKindClassFactUid } =
         await mintKind(factService, {
           name: occurrenceKindName,
           parentUid: OCCURRENCE_UID,
-          parentName: 'occurrence',
+          parentName: "occurrence",
           collectionUid,
         }));
 
       servicesReady = true;
     } catch (err) {
-      console.warn('Skipping E2E: service construction failed.', (err as Error).message);
+      console.warn(
+        "Skipping E2E: service construction failed.",
+        (err as Error).message,
+      );
     }
   }, 15000);
 
   // No data cleanup: the spec runs on its own clone, dropped after the file.
   afterAll(async () => {
     if (graphService) {
-      try { await (graphService as any)?.pgPool?.end?.(); } catch { /* ignore */ }
+      try {
+        await (graphService as any)?.pgPool?.end?.();
+      } catch {
+        /* ignore */
+      }
     }
     if (redis) {
-      try { redis.disconnect(); } catch { /* ignore */ }
+      try {
+        redis.disconnect();
+      } catch {
+        /* ignore */
+      }
     }
     if (pgPool) {
-      try { await pgPool.end(); } catch { /* ignore */ }
+      try {
+        await pgPool.end();
+      } catch {
+        /* ignore */
+      }
     }
   }, 15000);
 
-  describe('anchorAtPoint', () => {
-    it('produces the same 4-fact direct-point anchor as setOccurrencePoint', async () => {
+  describe("anchorAtPoint", () => {
+    it("produces the same 4-fact direct-point anchor as setOccurrencePoint", async () => {
       if (!servicesReady) return;
 
-      const occUid = await createOccurrence('AnchorPt');
+      const occUid = await createOccurrence("AnchorPt");
 
       const atMs = Date.now();
       const res: any = await runtime.invoke(
         occUid,
-        'anchorAtPoint',
+        "anchorAtPoint",
         { atMs },
         [collectionUid],
         collectionUid,
@@ -213,7 +247,7 @@ describe('Anchor wrapper methods — E2E (#737)', () => {
 
       // 4800 fact: occurrence → point
       const locRows = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = 4800',
+        "lh_object_uid = $1 AND rel_type_uid = 4800",
         [occUid],
       );
       expect(locRows).toHaveLength(1);
@@ -226,24 +260,24 @@ describe('Anchor wrapper methods — E2E (#737)', () => {
 
       // No period facts (4872, 1384, 1281) on the occurrence
       const periodRows = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid IN (4872, 1384, 1281)',
+        "lh_object_uid = $1 AND rel_type_uid IN (4872, 1384, 1281)",
         [occUid],
       );
       expect(periodRows).toHaveLength(0);
     }, 30000);
   });
 
-  describe('anchorWithPeriod', () => {
-    it('produces the same 10-fact period chain as setOccurrencePeriod', async () => {
+  describe("anchorWithPeriod", () => {
+    it("produces the same 10-fact period chain as setOccurrencePeriod", async () => {
       if (!servicesReady) return;
 
-      const occUid = await createOccurrence('AnchorPeriod');
+      const occUid = await createOccurrence("AnchorPeriod");
 
       const beginMs = Date.now();
       const endMs = beginMs + 3600_000;
       const res: any = await runtime.invoke(
         occUid,
-        'anchorWithPeriod',
+        "anchorWithPeriod",
         { beginMs, endMs },
         [collectionUid],
         collectionUid,
@@ -254,7 +288,7 @@ describe('Anchor wrapper methods — E2E (#737)', () => {
 
       // 4872 fact: occurrence → period
       const duringRows = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = 4872',
+        "lh_object_uid = $1 AND rel_type_uid = 4872",
         [occUid],
       );
       expect(duringRows).toHaveLength(1);
@@ -266,14 +300,14 @@ describe('Anchor wrapper methods — E2E (#737)', () => {
 
       // Period has begin (1384) and end (1281)
       const beginRows = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = 1384',
+        "lh_object_uid = $1 AND rel_type_uid = 1384",
         [periodUid],
       );
       expect(beginRows).toHaveLength(1);
       const beginPointUid = Number(beginRows[0].rh_object_uid);
 
       const endRows = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = 1281',
+        "lh_object_uid = $1 AND rel_type_uid = 1281",
         [periodUid],
       );
       expect(endRows).toHaveLength(1);
@@ -282,16 +316,16 @@ describe('Anchor wrapper methods — E2E (#737)', () => {
     }, 30000);
   });
 
-  describe('anchorBegin', () => {
-    it('opens a period with begin point, no end (same as setOccurrenceBegin)', async () => {
+  describe("anchorBegin", () => {
+    it("opens a period with begin point, no end (same as setOccurrenceBegin)", async () => {
       if (!servicesReady) return;
 
-      const occUid = await createOccurrence('AnchorBegin');
+      const occUid = await createOccurrence("AnchorBegin");
 
       const atMs = Date.now();
       const res: any = await runtime.invoke(
         occUid,
-        'anchorBegin',
+        "anchorBegin",
         { atMs },
         [collectionUid],
         collectionUid,
@@ -302,7 +336,7 @@ describe('Anchor wrapper methods — E2E (#737)', () => {
 
       // 4872 fact exists
       const duringRows = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = 4872',
+        "lh_object_uid = $1 AND rel_type_uid = 4872",
         [occUid],
       );
       expect(duringRows).toHaveLength(1);
@@ -310,37 +344,37 @@ describe('Anchor wrapper methods — E2E (#737)', () => {
 
       // Period has begin (1384) but no end (1281)
       const beginRows = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = 1384',
+        "lh_object_uid = $1 AND rel_type_uid = 1384",
         [periodUid],
       );
       expect(beginRows).toHaveLength(1);
 
       const endRows = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = 1281',
+        "lh_object_uid = $1 AND rel_type_uid = 1281",
         [periodUid],
       );
       expect(endRows).toHaveLength(0);
     }, 30000);
   });
 
-  describe('anchorEnd', () => {
-    it('closes an existing open period (same as setOccurrenceEnd)', async () => {
+  describe("anchorEnd", () => {
+    it("closes an existing open period (same as setOccurrenceEnd)", async () => {
       if (!servicesReady) return;
 
-      const occUid = await createOccurrence('AnchorEnd');
+      const occUid = await createOccurrence("AnchorEnd");
 
       // First open a period via anchorBegin
       const beginMs = Date.now();
       await runtime.invoke(
         occUid,
-        'anchorBegin',
+        "anchorBegin",
         { atMs: beginMs },
         [collectionUid],
         collectionUid,
       );
 
       const duringRows = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = 4872',
+        "lh_object_uid = $1 AND rel_type_uid = 4872",
         [occUid],
       );
       const periodUid = Number(duringRows[0].rh_object_uid);
@@ -349,7 +383,7 @@ describe('Anchor wrapper methods — E2E (#737)', () => {
       const endMs = beginMs + 3600_000;
       const endRes: any = await runtime.invoke(
         occUid,
-        'anchorEnd',
+        "anchorEnd",
         { atMs: endMs },
         [collectionUid],
         collectionUid,
@@ -360,20 +394,20 @@ describe('Anchor wrapper methods — E2E (#737)', () => {
 
       // Period now has both 1384 and 1281
       const endRows = await queryFacts(
-        'lh_object_uid = $1 AND rel_type_uid = 1281',
+        "lh_object_uid = $1 AND rel_type_uid = 1281",
         [periodUid],
       );
       expect(endRows).toHaveLength(1);
     }, 30000);
 
-    it('guard-skips when occurrence has no open period', async () => {
+    it("guard-skips when occurrence has no open period", async () => {
       if (!servicesReady) return;
 
-      const occUid = await createOccurrence('AnchorEndNoPeriod');
+      const occUid = await createOccurrence("AnchorEndNoPeriod");
 
       const res: any = await runtime.invoke(
         occUid,
-        'anchorEnd',
+        "anchorEnd",
         { atMs: Date.now() },
         [collectionUid],
         collectionUid,

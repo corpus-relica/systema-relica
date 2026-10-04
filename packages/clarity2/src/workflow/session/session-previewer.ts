@@ -25,13 +25,13 @@ export interface FactChecker {
 export class SessionPreviewer {
   constructor(
     private readonly writer: PayloadWriter,
-    private readonly checker: FactChecker
+    private readonly checker: FactChecker,
   ) {}
 
   async preview(
     models: SessionModel[],
     readContext: ReadContext,
-    collection?: CollectionRef
+    collection?: CollectionRef,
   ): Promise<{ preview: SessionPreview; materialized?: MaterializedSession }> {
     const key = previewKey(models);
     let materialized: MaterializedSession;

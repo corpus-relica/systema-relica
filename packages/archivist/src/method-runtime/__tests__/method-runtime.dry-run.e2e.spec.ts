@@ -1,20 +1,20 @@
-import { Pool } from 'pg';
-import Redis from 'ioredis';
-import { ConfigService } from '@nestjs/config';
-import { TestMethodRegistry } from './test-method-registry';
-import { MethodRuntimeService } from '../method-runtime.service';
-import { MethodDefinition } from '../method-runtime.types';
-import { MethodInterpreterService } from '../dsl/method-interpreter.service';
-import { ResolvedResult } from '../resolution/resolution.types';
-import { TypeDetectorService } from '../resolution/type-detector';
-import { GraphServicePg } from '../../graph/graph.service.pg';
-import { FactService } from '../../fact/fact.service';
-import { ConceptService } from '../../concept/concept.service';
-import { CacheService } from '../../cache/cache.service';
-import { GellishBaseService } from '../../gellish-base/gellish-base.service';
-import { LinearizationService } from '../../linearization/linearization.service';
-import { UIDService } from '../../uid/uid.service';
-import { e2ePool, e2eRedis } from '../../../test/e2e/harness';
+import { Pool } from "pg";
+import Redis from "ioredis";
+import { ConfigService } from "@nestjs/config";
+import { TestMethodRegistry } from "./test-method-registry";
+import { MethodRuntimeService } from "../method-runtime.service";
+import { MethodDefinition } from "../method-runtime.types";
+import { MethodInterpreterService } from "../dsl/method-interpreter.service";
+import { ResolvedResult } from "../resolution/resolution.types";
+import { TypeDetectorService } from "../resolution/type-detector";
+import { GraphServicePg } from "../../graph/graph.service.pg";
+import { FactService } from "../../fact/fact.service";
+import { ConceptService } from "../../concept/concept.service";
+import { CacheService } from "../../cache/cache.service";
+import { GellishBaseService } from "../../gellish-base/gellish-base.service";
+import { LinearizationService } from "../../linearization/linearization.service";
+import { UIDService } from "../../uid/uid.service";
+import { e2ePool, e2eRedis } from "../../../test/e2e/harness";
 
 /**
  * #1046 regression: a method dry-run leaves Postgres and Redis exactly as it
@@ -28,7 +28,7 @@ import { e2ePool, e2eRedis } from '../../../test/e2e/harness';
  *
  * Runs on a per-file clone of the E2E template (`yarn test:e2e`, #1048).
  */
-describe('MethodRuntimeService.dryRunInvoke — E2E (#1046)', () => {
+describe("MethodRuntimeService.dryRunInvoke — E2E (#1046)", () => {
   let pgPool: Pool;
   let redis: Redis;
   let graphService: GraphServicePg;
@@ -84,22 +84,22 @@ describe('MethodRuntimeService.dryRunInvoke — E2E (#1046)', () => {
     );
 
   const factExists = async (factUid: number) =>
-    (await pgPool.query('SELECT 1 FROM facts WHERE fact_uid = $1', [factUid]))
+    (await pgPool.query("SELECT 1 FROM facts WHERE fact_uid = $1", [factUid]))
       .rows.length === 1;
 
   const factsNamed = async (name: string) =>
     (
       await pgPool.query(
-        'SELECT fact_uid FROM facts WHERE lh_object_name = $1 OR rh_object_name = $1',
+        "SELECT fact_uid FROM facts WHERE lh_object_name = $1 OR rh_object_name = $1",
         [name],
       )
     ).rows.length;
 
   /** Seed a linked pair for real, through the same write path as the app. */
   const seedPair = async () => {
-    const aName = uniqueName('A');
-    const bName = uniqueName('B');
-    const result: any = await invokeFor('e2e_dry_seed', { aName, bName });
+    const aName = uniqueName("A");
+    const bName = uniqueName("B");
+    const result: any = await invokeFor("e2e_dry_seed", { aName, bName });
     const map = result.raw.returnMap;
     return {
       a: Number(map.a),
@@ -114,12 +114,12 @@ describe('MethodRuntimeService.dryRunInvoke — E2E (#1046)', () => {
     redis = e2eRedis({ lazyConnect: true });
 
     try {
-      await pgPool.query('SELECT 1');
+      await pgPool.query("SELECT 1");
       await redis.connect();
       await redis.ping();
     } catch (err) {
       console.warn(
-        'Skipping E2E: databases unavailable.',
+        "Skipping E2E: databases unavailable.",
         (err as Error).message,
       );
       return;
@@ -129,14 +129,14 @@ describe('MethodRuntimeService.dryRunInvoke — E2E (#1046)', () => {
       `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid IS NOT NULL AND collection_uid > 0 LIMIT 1`,
     );
     if (collRows.rows.length === 0) {
-      console.warn('Skipping E2E: no collection found.');
+      console.warn("Skipping E2E: no collection found.");
       return;
     }
     collectionUid = Number(collRows.rows[0].collection_uid);
 
     try {
       graphService = new GraphServicePg(new ConfigService());
-      await graphService.execQuery('SELECT 1');
+      await graphService.execQuery("SELECT 1");
 
       const linearizationService = new LinearizationService(
         graphService,
@@ -179,7 +179,7 @@ describe('MethodRuntimeService.dryRunInvoke — E2E (#1046)', () => {
 
       const passthroughResolution = {
         resolve: async (raw: any): Promise<ResolvedResult> => ({
-          type: 'passthrough',
+          type: "passthrough",
           raw,
         }),
       };
@@ -197,7 +197,7 @@ describe('MethodRuntimeService.dryRunInvoke — E2E (#1046)', () => {
       );
 
       define(
-        'e2e_dry_seed',
+        "e2e_dry_seed",
         `let $kindRef = $entityUid.$entityName
 let $a = new($aName)
 let $b = new($bName)
@@ -210,29 +210,29 @@ return:
   classB: $classB
   link: $link`,
       );
-      define('e2e_dry_deprecate', 'deprecate: $factUid');
-      define('e2e_dry_delete', 'delete: $target');
+      define("e2e_dry_deprecate", "deprecate: $factUid");
+      define("e2e_dry_delete", "delete: $target");
       define(
-        'e2e_dry_nested_deprecate',
+        "e2e_dry_nested_deprecate",
         `let $self = $entityUid.$entityName
 invoke: e2e_dry_deprecate($self, factUid=$factUid)`,
       );
       define(
-        'e2e_dry_create_kind',
+        "e2e_dry_create_kind",
         `let $supertype = $entityUid.$entityName
 let $newKind = new($kindName)
 $newKind > 1146 > $supertype
 return $newKind`,
       );
       define(
-        'e2e_dry_write_then_throw',
+        "e2e_dry_write_then_throw",
         `let $kindRef = $entityUid.$entityName
 let $x = new($xName)
 $x > 1225 > $kindRef
 deprecate: $missingFact`,
       );
       define(
-        'e2e_dry_noop',
+        "e2e_dry_noop",
         `let $self = $entityUid.$entityName
 return $self`,
       );
@@ -246,7 +246,7 @@ return $self`,
       servicesReady = true;
     } catch (err) {
       console.warn(
-        'Skipping E2E: service construction failed.',
+        "Skipping E2E: service construction failed.",
         (err as Error).message,
       );
     }
@@ -263,10 +263,10 @@ return $self`,
     await pgPool?.end();
   }, 15000);
 
-  it('deprecate: leaves the fact, and reports the full row', async () => {
+  it("deprecate: leaves the fact, and reports the full row", async () => {
     if (!servicesReady) return;
 
-    const result = await dryRun('e2e_dry_deprecate', { factUid: linkFact });
+    const result = await dryRun("e2e_dry_deprecate", { factUid: linkFact });
 
     expect(await factExists(linkFact)).toBe(true);
     expect(result.wouldDelete).toHaveLength(1);
@@ -278,10 +278,10 @@ return $self`,
     });
   }, 15000);
 
-  it('delete: leaves every fact of the entity', async () => {
+  it("delete: leaves every fact of the entity", async () => {
     if (!servicesReady) return;
 
-    const result = await dryRun('e2e_dry_delete', { target: bUid });
+    const result = await dryRun("e2e_dry_delete", { target: bUid });
 
     expect(await factExists(classBFact)).toBe(true);
     expect(await factExists(linkFact)).toBe(true);
@@ -290,10 +290,10 @@ return $self`,
     ).toEqual([classBFact, linkFact].sort());
   }, 15000);
 
-  it('a deprecate: reached through a nested invoke: leaves the fact', async () => {
+  it("a deprecate: reached through a nested invoke: leaves the fact", async () => {
     if (!servicesReady) return;
 
-    const result = await dryRun('e2e_dry_nested_deprecate', {
+    const result = await dryRun("e2e_dry_nested_deprecate", {
       factUid: linkFact,
     });
 
@@ -303,12 +303,12 @@ return $self`,
     ]);
   }, 15000);
 
-  it('creating a kind leaves no row and no lineage/subtypes trace', async () => {
+  it("creating a kind leaves no row and no lineage/subtypes trace", async () => {
     if (!servicesReady) return;
-    const kindName = uniqueName('Kind');
+    const kindName = uniqueName("Kind");
     const ancestors = await cacheService.lineageOf(PHYSICAL_OBJECT_UID);
 
-    const result = await dryRun('e2e_dry_create_kind', { kindName });
+    const result = await dryRun("e2e_dry_create_kind", { kindName });
 
     expect(result.wouldCreate).toHaveLength(1);
     const newKind = Number(result.wouldCreate[0].lh_object_uid);
@@ -326,26 +326,26 @@ return $self`,
     }
   }, 15000);
 
-  it('a method that throws after writing leaves nothing behind', async () => {
+  it("a method that throws after writing leaves nothing behind", async () => {
     if (!servicesReady) return;
-    const xName = uniqueName('X');
+    const xName = uniqueName("X");
 
     await expect(
-      dryRun('e2e_dry_write_then_throw', { xName, missingFact: 1 }),
-    ).rejects.toThrow('not found for deprecation');
+      dryRun("e2e_dry_write_then_throw", { xName, missingFact: 1 }),
+    ).rejects.toThrow("not found for deprecation");
 
     expect(await factsNamed(xName)).toBe(0);
   }, 15000);
 
-  it('a kind created in the same dry run can be dispatched on (#1047 overlay)', async () => {
+  it("a kind created in the same dry run can be dispatched on (#1047 overlay)", async () => {
     if (!servicesReady) return;
-    const kindName = uniqueName('KindThenInvoke');
+    const kindName = uniqueName("KindThenInvoke");
 
     // The dry run's reconcile writes the new kind's lineage to the run's
     // overlay, so the invoke finds e2e_dry_noop via 730044. Nothing reaches
     // Postgres or Redis.
     const result = await dryRun(
-      'e2e_dry_draft',
+      "e2e_dry_draft",
       { kindName },
       `let $supertype = $entityUid.$entityName
 let $newKind = new($kindName)
@@ -359,11 +359,11 @@ invoke: e2e_dry_noop($newKind)`,
     expect(await redis.exists(`rlc:entity:${newKind}:lineage`)).toBe(0);
   }, 15000);
 
-  it('a real invoke of the same deprecate method still deletes', async () => {
+  it("a real invoke of the same deprecate method still deletes", async () => {
     if (!servicesReady) return;
     const pair = await seedPair();
 
-    await invokeFor('e2e_dry_deprecate', { factUid: pair.link });
+    await invokeFor("e2e_dry_deprecate", { factUid: pair.link });
 
     expect(await factExists(pair.link)).toBe(false);
   }, 15000);

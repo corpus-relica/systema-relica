@@ -90,7 +90,7 @@ export const LoadedModelsEventSchema = z.object({
     z.object({
       uid: z.union([z.string(), z.number()]),
       // Additional model properties as needed
-    })
+    }),
   ),
 });
 
@@ -172,9 +172,7 @@ export type UpdateCategoryDescendantsCacheEvent = z.infer<
 >;
 export type NOUSChatResponseEvent = z.infer<typeof NOUSChatResponseEventSchema>;
 export type NOUSChatErrorEvent = z.infer<typeof NOUSChatErrorEventSchema>;
-export type NOUSChatProgressEvent = z.infer<
-  typeof NOUSChatProgressEventSchema
->;
+export type NOUSChatProgressEvent = z.infer<typeof NOUSChatProgressEventSchema>;
 export type NOUSAIResponseEvent = z.infer<typeof NOUSAIResponseEventSchema>;
 export type NOUSAIErrorEvent = z.infer<typeof NOUSAIErrorEventSchema>;
 export type NOUSConnectionStatusEvent = z.infer<

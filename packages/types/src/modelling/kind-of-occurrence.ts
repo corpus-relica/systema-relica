@@ -31,7 +31,7 @@ export const KindOfOccurrencePayloadSchema = z.strictObject({
     z.strictObject({
       relation: z.number(),
       kind: z.number(),
-    })
+    }),
   ),
   alt_names: OccurrenceAltNamesSchema,
   meta: ModellingMetaSchema,
@@ -81,6 +81,6 @@ export type DefiningInvolvement = (typeof DEFINING_INVOLVEMENTS)[number];
 
 /** The offered involvement with this relation UID, if it is one. */
 export const definingInvolvement = (
-  relation: number
+  relation: number,
 ): DefiningInvolvement | undefined =>
   DEFINING_INVOLVEMENTS.find((i) => i.relation === relation);

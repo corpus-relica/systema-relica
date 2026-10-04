@@ -1,6 +1,6 @@
-import { z } from 'zod';
-import { BaseRequestSchema, BaseResponseSchema } from '../../base';
-import { EntityCategorySchema, EntityNatureSchema } from './entities';
+import { z } from "zod";
+import { BaseRequestSchema, BaseResponseSchema } from "../../base";
+import { EntityCategorySchema, EntityNatureSchema } from "./entities";
 
 // =====================================================
 // SEARCH MESSAGE TYPES (from archivist websocket.types.ts)
@@ -20,7 +20,7 @@ import { EntityCategorySchema, EntityNatureSchema } from './entities';
  * Qualify Information pick a kind, never a value.
  */
 export const SearchFilterSchema = z.object({
-  type: z.enum(['constraint', 'individuals-of']),
+  type: z.enum(["constraint", "individuals-of"]),
   uid: z.number().int().positive(),
   exclude: z.array(z.number().int().positive()).optional(),
   withoutValues: z.boolean().optional(),
@@ -57,8 +57,8 @@ export type UidSearchMessage = z.infer<typeof UidSearchMessageSchema>;
 // =====================================================
 
 export const SearchGeneralRequestSchema = BaseRequestSchema.extend({
-  service: z.literal('archivist'),
-  action: z.literal('search:general'),
+  service: z.literal("archivist"),
+  action: z.literal("search:general"),
   payload: SearchMessageSchema,
 });
 
@@ -75,26 +75,30 @@ export type SearchGeneralResponse = z.infer<typeof SearchGeneralResponseSchema>;
 // =====================================================
 
 export const SearchIndividualRequestSchema = BaseRequestSchema.extend({
-  service: z.literal('archivist'),
-  action: z.literal('search:individual'),
+  service: z.literal("archivist"),
+  action: z.literal("search:individual"),
   payload: SearchMessageSchema,
 });
 
-export type SearchIndividualRequest = z.infer<typeof SearchIndividualRequestSchema>;
+export type SearchIndividualRequest = z.infer<
+  typeof SearchIndividualRequestSchema
+>;
 
 export const SearchIndividualResponseSchema = BaseResponseSchema.extend({
   data: z.array(z.any()),
 });
 
-export type SearchIndividualResponse = z.infer<typeof SearchIndividualResponseSchema>;
+export type SearchIndividualResponse = z.infer<
+  typeof SearchIndividualResponseSchema
+>;
 
 // =====================================================
 // SEARCH KIND CONTRACT
 // =====================================================
 
 export const SearchKindRequestSchema = BaseRequestSchema.extend({
-  service: z.literal('archivist'),
-  action: z.literal('search:kind'),
+  service: z.literal("archivist"),
+  action: z.literal("search:kind"),
   payload: SearchMessageSchema,
 });
 
@@ -111,8 +115,8 @@ export type SearchKindResponse = z.infer<typeof SearchKindResponseSchema>;
 // =====================================================
 
 export const SearchExecuteRequestSchema = BaseRequestSchema.extend({
-  service: z.literal('archivist'),
-  action: z.literal('search:execute'),
+  service: z.literal("archivist"),
+  action: z.literal("search:execute"),
   payload: SearchMessageSchema,
 });
 
@@ -129,8 +133,8 @@ export type SearchExecuteResponse = z.infer<typeof SearchExecuteResponseSchema>;
 // =====================================================
 
 export const SearchUidRequestSchema = BaseRequestSchema.extend({
-  service: z.literal('archivist'),
-  action: z.literal('search:uid'),
+  service: z.literal("archivist"),
+  action: z.literal("search:uid"),
   payload: UidSearchMessageSchema,
 });
 
@@ -234,8 +238,8 @@ export const HybridSearchResultSchema = z.object({
 export type HybridSearchResult = z.infer<typeof HybridSearchResultSchema>;
 
 export const SearchHybridRequestSchema = BaseRequestSchema.extend({
-  service: z.literal('archivist'),
-  action: z.literal('search:hybrid'),
+  service: z.literal("archivist"),
+  action: z.literal("search:hybrid"),
   payload: HybridSearchMessageSchema,
 });
 
@@ -252,28 +256,29 @@ export type SearchHybridResponse = z.infer<typeof SearchHybridResponseSchema>;
 // =====================================================
 
 export const SearchActions = {
-  GENERAL: 'search:general',
-  INDIVIDUAL: 'search:individual',
-  KIND: 'search:kind',
-  EXECUTE: 'search:execute',
-  UID: 'search:uid',
-  HYBRID: 'search:hybrid',
+  GENERAL: "search:general",
+  INDIVIDUAL: "search:individual",
+  KIND: "search:kind",
+  EXECUTE: "search:execute",
+  UID: "search:uid",
+  HYBRID: "search:hybrid",
 } as const;
 
-export type SearchActionType = typeof SearchActions[keyof typeof SearchActions];
+export type SearchActionType =
+  (typeof SearchActions)[keyof typeof SearchActions];
 
 // =====================================================
 // SEARCH EVENTS
 // =====================================================
 
 export const SearchEvents = {
-  GENERAL_RESULTS: 'search:general:results',
-  INDIVIDUAL_RESULTS: 'search:individual:results',
-  KIND_RESULTS: 'search:kind:results',
-  EXECUTE_RESULTS: 'search:execute:results',
-  UID_RESULTS: 'search:uid:results',
-  HYBRID_RESULTS: 'search:hybrid:results',
-  ERROR: 'search:error',
+  GENERAL_RESULTS: "search:general:results",
+  INDIVIDUAL_RESULTS: "search:individual:results",
+  KIND_RESULTS: "search:kind:results",
+  EXECUTE_RESULTS: "search:execute:results",
+  UID_RESULTS: "search:uid:results",
+  HYBRID_RESULTS: "search:hybrid:results",
+  ERROR: "search:error",
 } as const;
 
-export type SearchEventType = typeof SearchEvents[keyof typeof SearchEvents];
+export type SearchEventType = (typeof SearchEvents)[keyof typeof SearchEvents];

@@ -225,7 +225,9 @@ export class NousWebSocketClientService implements OnModuleInit {
       this.pendingRequests.delete(request.requestId);
       this.logger.error("Failed to ask NOUS for suggestions:", error);
       throw new Error(
-        error instanceof Error ? error.message : "Failed to ask NOUS for suggestions",
+        error instanceof Error
+          ? error.message
+          : "Failed to ask NOUS for suggestions",
       );
     }
   }

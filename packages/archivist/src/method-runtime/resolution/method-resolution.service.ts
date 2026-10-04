@@ -1,17 +1,17 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { PullService } from '../../pull/pull.service';
-import { CacheService } from '../../cache/cache.service';
-import { GraphServicePg } from '../../graph/graph.service.pg';
-import { MethodResult } from '../method-runtime.types';
-import { TypeDetectorService } from './type-detector';
-import { getCanonicalSpec } from './canonical-specs';
+import { Injectable, Logger } from "@nestjs/common";
+import { PullService } from "../../pull/pull.service";
+import { CacheService } from "../../cache/cache.service";
+import { GraphServicePg } from "../../graph/graph.service.pg";
+import { MethodResult } from "../method-runtime.types";
+import { TypeDetectorService } from "./type-detector";
+import { getCanonicalSpec } from "./canonical-specs";
 import {
   EntityNature,
   ResolvedEntity,
   ResolvedFact,
   ResolvedResult,
   ResolvedReturnValue,
-} from './resolution.types';
+} from "./resolution.types";
 
 /**
  * Resolution layer that transforms raw method return UIDs into hydrated models.
@@ -47,28 +47,41 @@ export class MethodResolutionService {
     const rawMap = result.returnMap;
 
     if (!rawMap || Object.keys(rawMap).length === 0) {
-      return { type: 'passthrough', raw: result };
+      return { type: "passthrough", raw: result };
     }
 
     const entities: ResolvedEntity[] = [];
     const facts: ResolvedFact[] = [];
-    const returnMap: Record<string, ResolvedReturnValue | ResolvedReturnValue[]> = {};
+    const returnMap: Record<
+      string,
+      ResolvedReturnValue | ResolvedReturnValue[]
+    > = {};
 
     for (const [key, value] of Object.entries(rawMap)) {
       if (Array.isArray(value)) {
         const resolved: ResolvedReturnValue[] = [];
         for (const uid of value) {
-          const item = await this.resolveUid(uid, visibleCollections, entities, facts);
+          const item = await this.resolveUid(
+            uid,
+            visibleCollections,
+            entities,
+            facts,
+          );
           if (item) resolved.push(item);
         }
         returnMap[key] = resolved;
       } else {
-        const item = await this.resolveUid(value, visibleCollections, entities, facts);
+        const item = await this.resolveUid(
+          value,
+          visibleCollections,
+          entities,
+          facts,
+        );
         if (item) returnMap[key] = item;
       }
     }
 
-    return { type: 'resolved', entities, facts, returnMap, raw: result };
+    return { type: "resolved", entities, facts, returnMap, raw: result };
   }
 
   private async resolveUid(
@@ -80,7 +93,7 @@ export class MethodResolutionService {
     try {
       const detection = await this.typeDetector.detect(uid);
 
-      if (detection.kind === 'fact') {
+      if (detection.kind === "fact") {
         const row = detection.row;
         this.logger.debug(
           `Resolving UID ${uid} as fact: ${row.lh_object_name} > ${row.rel_type_name} > ${row.rh_object_name}`,
@@ -98,7 +111,11 @@ export class MethodResolutionService {
           `Resolving UID ${uid}: ${detection.nature} ${detection.quintType}`,
         );
         const spec = getCanonicalSpec(detection.quintType, detection.nature);
-        const model = await this.pullService.pull(uid, spec, visibleCollections);
+        const model = await this.pullService.pull(
+          uid,
+          spec,
+          visibleCollections,
+        );
 
         // Enrich with _taxonomy so SDK consumers can resolve behavior methods.
         // Individuals: classification kind + its lineage; Kinds: own lineage.
@@ -108,7 +125,9 @@ export class MethodResolutionService {
             (model as any)._taxonomy = taxonomy;
           }
         } catch (e) {
-          this.logger.warn(`Failed to build _taxonomy for ${uid}: ${e.message}`);
+          this.logger.warn(
+            `Failed to build _taxonomy for ${uid}: ${e.message}`,
+          );
         }
 
         const entity: ResolvedEntity = {
@@ -128,13 +147,16 @@ export class MethodResolutionService {
     }
   }
 
-  private async buildTaxonomy(uid: number, nature: EntityNature): Promise<number[]> {
+  private async buildTaxonomy(
+    uid: number,
+    nature: EntityNature,
+  ): Promise<number[]> {
     if (nature === EntityNature.KIND) {
       return this.cacheService.lineageOf(uid);
     }
     // Individual: find classification kind, then walk its lineage.
     const rows = await this.graphService.execQuery(
-      'SELECT rh_object_uid FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = 1225 LIMIT 1',
+      "SELECT rh_object_uid FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = 1225 LIMIT 1",
       [uid],
     );
     if (!rows || rows.length === 0) return [];

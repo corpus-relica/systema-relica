@@ -41,7 +41,10 @@ export class OccurrenceIndividualReader {
 
       // Get base individual entity model
       const baseModel =
-        await this.entityModelService.retrieveIndividualEntityModel(uid, visibleCollections);
+        await this.entityModelService.retrieveIndividualEntityModel(
+          uid,
+          visibleCollections,
+        );
 
       // Get temporal location information
       const location_in_time_result =
@@ -173,9 +176,7 @@ export class OccurrenceIndividualReader {
         visibleCollections,
       );
 
-      return supertypes.some(
-        (st: any) => Number(st.rh_object_uid) === 193671,
-      );
+      return supertypes.some((st: any) => Number(st.rh_object_uid) === 193671);
     } catch (error) {
       this.logger.error(
         `Failed to check if ${uid} is an individual occurrence`,

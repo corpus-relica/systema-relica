@@ -1,29 +1,29 @@
-import { Pool } from 'pg';
-import Redis from 'ioredis';
-import { ConfigService } from '@nestjs/config';
-import { MethodRegistry } from '../../method-registry';
-import { MethodRuntimeService } from '../../method-runtime.service';
-import { MethodInterpreterService } from '../../dsl/method-interpreter.service';
-import { QueryService } from '../../../query/query.service';
-import { GellishToSQLConverter } from '../../../query/GellishToSQLConverter';
-import { QueryResultProcessor } from '../../../query/query-result-processor.service';
-import { GraphServicePg } from '../../../graph/graph.service.pg';
-import { FactService } from '../../../fact/fact.service';
-import { CacheService } from '../../../cache/cache.service';
-import { GellishBaseService } from '../../../gellish-base/gellish-base.service';
-import { LinearizationService } from '../../../linearization/linearization.service';
-import { UIDService } from '../../../uid/uid.service';
-import { ConceptService } from '../../../concept/concept.service';
-import { TypeDetectorService } from '../../resolution/type-detector';
-import { ResolvedResult } from '../../resolution/resolution.types';
+import { Pool } from "pg";
+import Redis from "ioredis";
+import { ConfigService } from "@nestjs/config";
+import { MethodRegistry } from "../../method-registry";
+import { MethodRuntimeService } from "../../method-runtime.service";
+import { MethodInterpreterService } from "../../dsl/method-interpreter.service";
+import { QueryService } from "../../../query/query.service";
+import { GellishToSQLConverter } from "../../../query/GellishToSQLConverter";
+import { QueryResultProcessor } from "../../../query/query-result-processor.service";
+import { GraphServicePg } from "../../../graph/graph.service.pg";
+import { FactService } from "../../../fact/fact.service";
+import { CacheService } from "../../../cache/cache.service";
+import { GellishBaseService } from "../../../gellish-base/gellish-base.service";
+import { LinearizationService } from "../../../linearization/linearization.service";
+import { UIDService } from "../../../uid/uid.service";
+import { ConceptService } from "../../../concept/concept.service";
+import { TypeDetectorService } from "../../resolution/type-detector";
+import { ResolvedResult } from "../../resolution/resolution.types";
 import {
   e2ePool,
   e2eRedis,
   mintIndividual,
   mintKind,
-} from '../../../../test/e2e/harness';
+} from "../../../../test/e2e/harness";
 
-describe('endState compound method — E2E (#739)', () => {
+describe("endState compound method — E2E (#739)", () => {
   let pgPool: Pool;
   let redis: Redis;
   let graphService: GraphServicePg;
@@ -49,14 +49,16 @@ describe('endState compound method — E2E (#739)', () => {
   let stateKindUid: number;
   let occurrenceKindUid: number;
 
-
   const uniqueName = (prefix: string) =>
     `${prefix}_endState_e2e_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 
   const unwrap = (result: any) => result?.raw ?? result;
 
   const queryFacts = async (where: string, params: any[]): Promise<any[]> => {
-    const res = await pgPool.query(`SELECT * FROM facts WHERE ${where}`, params);
+    const res = await pgPool.query(
+      `SELECT * FROM facts WHERE ${where}`,
+      params,
+    );
     return res.rows;
   };
 
@@ -80,9 +82,12 @@ describe('endState compound method — E2E (#739)', () => {
     redis = e2eRedis({ lazyConnect: true });
 
     try {
-      await pgPool.query('SELECT 1');
+      await pgPool.query("SELECT 1");
     } catch (err) {
-      console.warn('Skipping E2E: PostgreSQL unavailable.', (err as Error).message);
+      console.warn(
+        "Skipping E2E: PostgreSQL unavailable.",
+        (err as Error).message,
+      );
       return;
     }
 
@@ -90,7 +95,7 @@ describe('endState compound method — E2E (#739)', () => {
       await redis.connect();
       await redis.ping();
     } catch (err) {
-      console.warn('Skipping E2E: Redis unavailable.', (err as Error).message);
+      console.warn("Skipping E2E: Redis unavailable.", (err as Error).message);
       return;
     }
 
@@ -98,7 +103,7 @@ describe('endState compound method — E2E (#739)', () => {
       `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid IS NOT NULL AND collection_uid > 0 LIMIT 1`,
     );
     if (collRows.rows.length === 0) {
-      console.warn('Skipping E2E: no collection found.');
+      console.warn("Skipping E2E: no collection found.");
       return;
     }
     collectionUid = Number(collRows.rows[0].collection_uid);
@@ -106,9 +111,12 @@ describe('endState compound method — E2E (#739)', () => {
     try {
       const configService = new ConfigService();
       graphService = new GraphServicePg(configService);
-      await graphService.execQuery('SELECT 1');
+      await graphService.execQuery("SELECT 1");
 
-      const linearizationService = new LinearizationService(graphService, null as any);
+      const linearizationService = new LinearizationService(
+        graphService,
+        null as any,
+      );
       cacheService = new CacheService(redis, linearizationService);
       gellishBaseService = new GellishBaseService(graphService, cacheService);
       (linearizationService as any).gellishBaseService = gellishBaseService;
@@ -126,18 +134,26 @@ describe('endState compound method — E2E (#739)', () => {
         { executeQuery: jest.fn() } as any,
       );
 
-      conceptService = new ConceptService(graphService, cacheService, gellishBaseService);
+      conceptService = new ConceptService(
+        graphService,
+        cacheService,
+        gellishBaseService,
+      );
       typeDetector = new TypeDetectorService(graphService, cacheService);
       const converter = new GellishToSQLConverter({} as any);
       const processor = new QueryResultProcessor();
-      const queryService = new QueryService(graphService, gellishBaseService, converter, processor);
+      const queryService = new QueryService(
+        graphService,
+        gellishBaseService,
+        converter,
+        processor,
+      );
       interpreter = new MethodInterpreterService(queryService);
       registry = new MethodRegistry(graphService);
 
-
       const passthroughResolution = {
         resolve: async (raw: any): Promise<ResolvedResult> => ({
-          type: 'passthrough',
+          type: "passthrough",
           raw,
         }),
       };
@@ -157,45 +173,64 @@ describe('endState compound method — E2E (#739)', () => {
       // Synthetic state kind (⊂ 790123) and occurrence kind (⊂ 193671).
       // FactService maintains their lineage caches.
       ({ uid: stateKindUid } = await mintKind(factService, {
-        name: uniqueName('TestStateKind'),
+        name: uniqueName("TestStateKind"),
         parentUid: STATE_UID,
-        parentName: 'state',
+        parentName: "state",
         collectionUid,
       }));
       ({ uid: occurrenceKindUid } = await mintKind(factService, {
-        name: uniqueName('TestOccKind'),
+        name: uniqueName("TestOccKind"),
         parentUid: OCCURRENCE_UID,
-        parentName: 'occurrence',
+        parentName: "occurrence",
         collectionUid,
       }));
 
       servicesReady = true;
     } catch (err) {
-      console.warn('Skipping E2E: service construction failed.', (err as Error).message);
+      console.warn(
+        "Skipping E2E: service construction failed.",
+        (err as Error).message,
+      );
     }
   }, 15000);
 
   // No data cleanup: the spec runs on its own clone, dropped after the file.
   afterAll(async () => {
     if (graphService) {
-      try { await (graphService as any)?.pgPool?.end?.(); } catch { /* ignore */ }
+      try {
+        await (graphService as any)?.pgPool?.end?.();
+      } catch {
+        /* ignore */
+      }
     }
     if (redis) {
-      try { redis.disconnect(); } catch { /* ignore */ }
+      try {
+        redis.disconnect();
+      } catch {
+        /* ignore */
+      }
     }
     if (pgPool) {
-      try { await pgPool.end(); } catch { /* ignore */ }
+      try {
+        await pgPool.end();
+      } catch {
+        /* ignore */
+      }
     }
   }, 15000);
 
-  it('endState without atMs creates via-occurrence + wires 4672', async () => {
+  it("endState without atMs creates via-occurrence + wires 4672", async () => {
     if (!servicesReady) return;
 
-    const stateUid = await createIndividual(stateKindUid, 'state', uniqueName('ActiveState'));
+    const stateUid = await createIndividual(
+      stateKindUid,
+      "state",
+      uniqueName("ActiveState"),
+    );
 
     const result: any = await runtime.invoke(
       stateUid,
-      'endState',
+      "endState",
       { viaOccurrenceKindUid: occurrenceKindUid },
       [collectionUid],
       collectionUid,
@@ -208,11 +243,11 @@ describe('endState compound method — E2E (#739)', () => {
     const returnedUid = raw.returnMap?.state;
     expect(returnedUid).toBe(stateUid);
     expect(raw.returnMap?.viaOccurrence).toBeDefined();
-    expect(typeof raw.returnMap?.viaOccurrence).toBe('number');
+    expect(typeof raw.returnMap?.viaOccurrence).toBe("number");
 
     // Find the via-occurrence: look for 4672 fact with stateUid on RH
     const causalRows = await queryFacts(
-      'rel_type_uid = $1 AND rh_object_uid = $2',
+      "rel_type_uid = $1 AND rh_object_uid = $2",
       [IS_CAUSE_OF_END_OF_REL, stateUid],
     );
     expect(causalRows).toHaveLength(1);
@@ -223,21 +258,25 @@ describe('endState compound method — E2E (#739)', () => {
 
     // Verify via-occurrence is classified under the given kind
     const classRows = await queryFacts(
-      'lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3',
+      "lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3",
       [viaOccUid, CLASSIFICATION_REL, occurrenceKindUid],
     );
     expect(classRows).toHaveLength(1);
   });
 
-  it('endState with atMs + pre-established open period closes the period', async () => {
+  it("endState with atMs + pre-established open period closes the period", async () => {
     if (!servicesReady) return;
 
-    const stateUid = await createIndividual(stateKindUid, 'state', uniqueName('TimedState'));
+    const stateUid = await createIndividual(
+      stateKindUid,
+      "state",
+      uniqueName("TimedState"),
+    );
 
     // Pre-establish an open period via setOccurrenceBegin
     await runtime.invoke(
       stateUid,
-      'setOccurrenceBegin',
+      "setOccurrenceBegin",
       { atMs: 1000000000000 },
       [collectionUid],
       collectionUid,
@@ -246,7 +285,7 @@ describe('endState compound method — E2E (#739)', () => {
     // Now end the state with atMs
     const result: any = await runtime.invoke(
       stateUid,
-      'endState',
+      "endState",
       { viaOccurrenceKindUid: occurrenceKindUid, atMs: 1000000060000 },
       [collectionUid],
       collectionUid,
@@ -257,34 +296,38 @@ describe('endState compound method — E2E (#739)', () => {
 
     // Verify 4672 fact exists
     const causalRows = await queryFacts(
-      'rel_type_uid = $1 AND rh_object_uid = $2',
+      "rel_type_uid = $1 AND rh_object_uid = $2",
       [IS_CAUSE_OF_END_OF_REL, stateUid],
     );
     expect(causalRows).toHaveLength(1);
 
     // Verify the period was closed: find 4872 period, check it has 1281
     const periodRows = await queryFacts(
-      'lh_object_uid = $1 AND rel_type_uid = $2',
+      "lh_object_uid = $1 AND rel_type_uid = $2",
       [stateUid, OCCURRED_DURING_REL],
     );
     expect(periodRows.length).toBeGreaterThanOrEqual(1);
     const periodUid = Number(periodRows[0].rh_object_uid);
 
     const endRows = await queryFacts(
-      'lh_object_uid = $1 AND rel_type_uid = $2',
+      "lh_object_uid = $1 AND rel_type_uid = $2",
       [periodUid, TERMINATES_AT_REL],
     );
     expect(endRows).toHaveLength(1);
   });
 
-  it('endState with atMs but no pre-established period guard-skips temporal anchoring', async () => {
+  it("endState with atMs but no pre-established period guard-skips temporal anchoring", async () => {
     if (!servicesReady) return;
 
-    const stateUid = await createIndividual(stateKindUid, 'state', uniqueName('NoPeriodState'));
+    const stateUid = await createIndividual(
+      stateKindUid,
+      "state",
+      uniqueName("NoPeriodState"),
+    );
 
     const result: any = await runtime.invoke(
       stateUid,
-      'endState',
+      "endState",
       { viaOccurrenceKindUid: occurrenceKindUid, atMs: 1000000120000 },
       [collectionUid],
       collectionUid,
@@ -297,27 +340,31 @@ describe('endState compound method — E2E (#739)', () => {
 
     // 4672 fact should still exist
     const causalRows = await queryFacts(
-      'rel_type_uid = $1 AND rh_object_uid = $2',
+      "rel_type_uid = $1 AND rh_object_uid = $2",
       [IS_CAUSE_OF_END_OF_REL, stateUid],
     );
     expect(causalRows).toHaveLength(1);
 
     // No period should exist on this state (no 4872 fact)
     const periodRows = await queryFacts(
-      'lh_object_uid = $1 AND rel_type_uid = $2',
+      "lh_object_uid = $1 AND rel_type_uid = $2",
       [stateUid, OCCURRED_DURING_REL],
     );
     expect(periodRows).toHaveLength(0);
   });
 
-  it('returned UID is the state, not the via-occurrence', async () => {
+  it("returned UID is the state, not the via-occurrence", async () => {
     if (!servicesReady) return;
 
-    const stateUid = await createIndividual(stateKindUid, 'state', uniqueName('ReturnCheck'));
+    const stateUid = await createIndividual(
+      stateKindUid,
+      "state",
+      uniqueName("ReturnCheck"),
+    );
 
     const result: any = await runtime.invoke(
       stateUid,
-      'endState',
+      "endState",
       { viaOccurrenceKindUid: occurrenceKindUid },
       [collectionUid],
       collectionUid,
@@ -329,7 +376,7 @@ describe('endState compound method — E2E (#739)', () => {
 
     // The via-occurrence is a different UID
     const causalRows = await queryFacts(
-      'rel_type_uid = $1 AND rh_object_uid = $2',
+      "rel_type_uid = $1 AND rh_object_uid = $2",
       [IS_CAUSE_OF_END_OF_REL, stateUid],
     );
     const viaOccUid = Number(causalRows[0].lh_object_uid);

@@ -1,13 +1,13 @@
 import {
   DeleteScope,
   UPDATE_DENIED_MESSAGE,
-} from '@relica/websocket-contracts';
+} from "@relica/websocket-contracts";
 import {
   EntityRetrievalService,
   RENAME_COLLECTION_REFUSAL,
   RENAME_METHOD_REFUSAL,
   RENAME_SYSTEM_KIND_REFUSAL,
-} from '../entity-retrieval.service';
+} from "../entity-retrieval.service";
 
 /**
  * #1074: entity rename applies its rules here, at the data. The scope only
@@ -37,16 +37,16 @@ const defining = (
   rel_type_uid: number,
   rh_object_uid: number,
   collection_uid: number | null,
-  lh_object_name = 'widget',
+  lh_object_name = "widget",
 ) => ({
-  fact_uid: '1',
+  fact_uid: "1",
   rel_type_uid,
   rh_object_uid,
   lh_object_name,
   collection_uid,
 });
 
-describe('EntityRetrievalService.renameEntity — caller scope (#1074)', () => {
+describe("EntityRetrievalService.renameEntity — caller scope (#1074)", () => {
   let client: { query: jest.Mock; release: jest.Mock };
   let getClient: jest.Mock;
   let service: EntityRetrievalService;
@@ -58,7 +58,7 @@ describe('EntityRetrievalService.renameEntity — caller scope (#1074)', () => {
     statements().filter((sql: string) => /^\s*UPDATE/.test(sql));
 
   const rename = (scope: DeleteScope | null) =>
-    service.renameEntity(WIDGET, 'gadget', scope);
+    service.renameEntity(WIDGET, "gadget", scope);
 
   beforeEach(() => {
     definingRows = [defining(1146, 730044, OWN_DEFAULT)];
@@ -86,31 +86,31 @@ describe('EntityRetrievalService.renameEntity — caller scope (#1074)', () => {
     );
   });
 
-  it('lets a caller rename an entity defined in their own default', async () => {
+  it("lets a caller rename an entity defined in their own default", async () => {
     const result = await rename(userScope);
 
     expect(result.success).toBe(true);
     expect(updates()).toHaveLength(8);
-    expect(statements()).toContain('COMMIT');
+    expect(statements()).toContain("COMMIT");
   });
 
-  it('refuses a non-admin an entity defined in a public collection', async () => {
+  it("refuses a non-admin an entity defined in a public collection", async () => {
     definingRows = [defining(1146, 730044, PUBLIC)];
 
     const result = await rename(userScope);
 
     expect(result).toEqual({ success: false, error: UPDATE_DENIED_MESSAGE });
     expect(updates()).toEqual([]);
-    expect(statements()).toContain('ROLLBACK');
+    expect(statements()).toContain("ROLLBACK");
   });
 
-  it('lets an admin rename an entity defined in a visible collection', async () => {
+  it("lets an admin rename an entity defined in a visible collection", async () => {
     definingRows = [defining(1146, 730044, PUBLIC)];
 
     expect((await rename(adminScope)).success).toBe(true);
   });
 
-  it('refuses an admin an entity defined in a collection they cannot see', async () => {
+  it("refuses an admin an entity defined in a collection they cannot see", async () => {
     definingRows = [defining(1146, 730044, HIDDEN)];
 
     const result = await rename(adminScope);
@@ -119,14 +119,14 @@ describe('EntityRetrievalService.renameEntity — caller scope (#1074)', () => {
     expect(updates()).toEqual([]);
   });
 
-  it('lets only an admin rename an entity with a global defining fact', async () => {
+  it("lets only an admin rename an entity with a global defining fact", async () => {
     definingRows = [defining(1146, 730044, null)];
 
     expect((await rename(userScope)).error).toBe(UPDATE_DENIED_MESSAGE);
     expect((await rename(adminScope)).success).toBe(true);
   });
 
-  it('requires EVERY defining fact to be writable', async () => {
+  it("requires EVERY defining fact to be writable", async () => {
     definingRows = [
       defining(1146, 730044, OWN_DEFAULT),
       defining(1726, 790229, PUBLIC),
@@ -136,13 +136,13 @@ describe('EntityRetrievalService.renameEntity — caller scope (#1074)', () => {
     expect(updates()).toEqual([]);
   });
 
-  it('refuses an entity with no defining fact', async () => {
+  it("refuses an entity with no defining fact", async () => {
     definingRows = [];
 
     expect((await rename(adminScope)).error).toBe(UPDATE_DENIED_MESSAGE);
   });
 
-  it('refuses a collection entity, pointing to collection update', async () => {
+  it("refuses a collection entity, pointing to collection update", async () => {
     definingRows = [defining(1225, PERSONAL_COLLECTION_KIND, OWN_DEFAULT)];
 
     const result = await rename(userScope);
@@ -151,9 +151,9 @@ describe('EntityRetrievalService.renameEntity — caller scope (#1074)', () => {
     expect(updates()).toEqual([]);
   });
 
-  it('refuses a method definition (#1077)', async () => {
+  it("refuses a method definition (#1077)", async () => {
     definingRows = [defining(1225, METHOD_DEF_KIND, OWN_DEFAULT)];
-    methodKindRows = [{ '?column?': 1 }];
+    methodKindRows = [{ "?column?": 1 }];
 
     const result = await rename(adminScope);
 
@@ -162,15 +162,15 @@ describe('EntityRetrievalService.renameEntity — caller scope (#1074)', () => {
   });
 
   it.each([
-    ['the method-definition kind', 1146, 911621, 'Relica method definition'],
+    ["the method-definition kind", 1146, 911621, "Relica method definition"],
     [
-      'the personal-collection kind',
+      "the personal-collection kind",
       1146,
       970178,
-      'personal collection of facts',
+      "personal collection of facts",
     ],
-    ['the public-collections entity', 1225, 1330, 'public fact collections'],
-  ])('refuses %s (#1077)', async (_label, rel, rh, name) => {
+    ["the public-collections entity", 1225, 1330, "public fact collections"],
+  ])("refuses %s (#1077)", async (_label, rel, rh, name) => {
     definingRows = [defining(rel, rh, null, name)];
 
     const result = await rename(adminScope);
@@ -179,18 +179,18 @@ describe('EntityRetrievalService.renameEntity — caller scope (#1074)', () => {
     expect(updates()).toEqual([]);
   });
 
-  it('never tells a caller who may not rename what the entity is', async () => {
+  it("never tells a caller who may not rename what the entity is", async () => {
     definingRows = [defining(1225, METHOD_DEF_KIND, PUBLIC)];
-    methodKindRows = [{ '?column?': 1 }];
+    methodKindRows = [{ "?column?": 1 }];
 
     expect((await rename(userScope)).error).toBe(UPDATE_DENIED_MESSAGE);
   });
 
-  it('an internal (null) caller skips the caller rules but not the guard', async () => {
+  it("an internal (null) caller skips the caller rules but not the guard", async () => {
     definingRows = [defining(1146, 730044, HIDDEN)];
     expect((await rename(null)).success).toBe(true);
 
-    definingRows = [defining(1146, 911621, null, 'Relica method definition')];
+    definingRows = [defining(1146, 911621, null, "Relica method definition")];
     expect((await rename(null)).error).toBe(RENAME_SYSTEM_KIND_REFUSAL);
   });
 });

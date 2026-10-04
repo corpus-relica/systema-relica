@@ -80,7 +80,7 @@ export type ModellingPayload = {
 }[ModellingModelType];
 
 export const isModellingModelType = (
-  modelType: unknown
+  modelType: unknown,
 ): modelType is ModellingModelType =>
   typeof modelType === "string" &&
   Object.prototype.hasOwnProperty.call(MODELLING_PAYLOAD_SCHEMAS, modelType);

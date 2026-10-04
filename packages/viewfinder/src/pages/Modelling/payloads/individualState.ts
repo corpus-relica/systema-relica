@@ -25,7 +25,7 @@ export interface IndividualStateFormValues {
 }
 
 export const individualStateInitialValues = (
-  collection: CollectionRef
+  collection: CollectionRef,
 ): IndividualStateFormValues => ({
   uid: 1,
   name: "",
@@ -44,14 +44,14 @@ export const individualStateInitialValues = (
  */
 export const suggestedIndividualStateName = (
   objectName: string,
-  kindName: string
+  kindName: string,
 ) =>
   objectName.trim() && kindName.trim()
     ? `${objectName.trim()} - ${kindName.trim()}`
     : "";
 
 export const individualStatePayload = (
-  values: IndividualStateFormValues
+  values: IndividualStateFormValues,
 ): PayloadOf<"individual-state"> => ({
   modelType: "individual-state",
   uid: values.uid,

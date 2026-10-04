@@ -1,13 +1,13 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { Pool } from 'pg';
-import { ConfigService } from '@nestjs/config';
-import * as queries from './queries.pg';
+import { Injectable, Logger } from "@nestjs/common";
+import { Pool } from "pg";
+import { ConfigService } from "@nestjs/config";
+import * as queries from "./queries.pg";
 import {
   currentScope,
   runInScope,
   savepointClient,
   scopedQuery,
-} from './transaction-scope';
+} from "./transaction-scope";
 
 @Injectable()
 export class GraphServicePg {
@@ -15,32 +15,32 @@ export class GraphServicePg {
   private pgPool: Pool;
 
   constructor(private readonly configService: ConfigService) {
-    this.logger.log('Initializing PostgreSQL-only GraphService');
+    this.logger.log("Initializing PostgreSQL-only GraphService");
 
     // Initialize PostgreSQL connection pool
     // Handle case where configService might not be available in tests
     this.pgPool = new Pool({
       host:
-        this.configService?.get?.('POSTGRES_HOST') ||
+        this.configService?.get?.("POSTGRES_HOST") ||
         process.env.POSTGRES_HOST ||
-        'localhost',
+        "localhost",
       port: parseInt(
-        this.configService?.get?.('POSTGRES_PORT') ||
+        this.configService?.get?.("POSTGRES_PORT") ||
           process.env.POSTGRES_PORT ||
-          '5432',
+          "5432",
       ),
       database:
-        this.configService?.get?.('POSTGRES_DB') ||
+        this.configService?.get?.("POSTGRES_DB") ||
         process.env.POSTGRES_DB ||
-        'postgres',
+        "postgres",
       user:
-        this.configService?.get?.('POSTGRES_USER') ||
+        this.configService?.get?.("POSTGRES_USER") ||
         process.env.POSTGRES_USER ||
-        'postgres',
+        "postgres",
       password:
-        this.configService?.get?.('POSTGRES_PASSWORD') ||
+        this.configService?.get?.("POSTGRES_PASSWORD") ||
         process.env.POSTGRES_PASSWORD ||
-        'password',
+        "password",
       max: 20,
       idleTimeoutMillis: 30000,
       connectionTimeoutMillis: 2000,
@@ -72,7 +72,7 @@ export class GraphServicePg {
         : await this.query(query, pgParams);
       return this.mapPostgresResult(result);
     } catch (error) {
-      this.logger.error('PostgreSQL query error:', error);
+      this.logger.error("PostgreSQL query error:", error);
       throw error;
     }
   }
@@ -103,7 +103,7 @@ export class GraphServicePg {
     const client = await this.pgPool.connect();
     let releaseError: Error | undefined;
     const { scope, result } = runInScope(client, async () => {
-      await client.query('BEGIN');
+      await client.query("BEGIN");
       return fn();
     });
     try {
@@ -115,10 +115,10 @@ export class GraphServicePg {
       await scope.queue;
       scope.closed = true;
       try {
-        await client.query('ROLLBACK');
+        await client.query("ROLLBACK");
       } catch (error) {
         releaseError = error as Error;
-        this.logger.error('Rolled-back scope: ROLLBACK failed', error);
+        this.logger.error("Rolled-back scope: ROLLBACK failed", error);
       }
       client.release(releaseError);
     }
@@ -137,15 +137,15 @@ export class GraphServicePg {
   ) {
     const client = await this.getClient();
     try {
-      await client.query('BEGIN');
+      await client.query("BEGIN");
       for (const [name, value] of Object.entries(settings)) {
-        await client.query('SELECT set_config($1, $2, true)', [name, value]);
+        await client.query("SELECT set_config($1, $2, true)", [name, value]);
       }
       const result = await client.query(text, params as any[]);
-      await client.query('COMMIT');
+      await client.query("COMMIT");
       return result;
     } catch (error) {
-      await client.query('ROLLBACK').catch(() => undefined);
+      await client.query("ROLLBACK").catch(() => undefined);
       throw error;
     } finally {
       client.release();
@@ -225,30 +225,30 @@ export class GraphServicePg {
   ): Promise<{ fact_uid: number; rh_object_uid: number } | undefined> {
     // Whitelist of allowed field names from Fact interface
     const allowedFields = [
-      'lh_object_name',
-      'lh_role_name',
-      'lh_context_name',
-      'rel_type_name',
-      'rh_object_name',
-      'rh_role_name',
-      'uom_name',
-      'partial_definition',
-      'full_definition',
-      'collection_name',
-      'validity_context_name',
-      'language',
-      'remarks',
-      'approval_status',
-      'effective_from',
-      'latest_update',
-      'author',
-      'reference',
-      'intention',
+      "lh_object_name",
+      "lh_role_name",
+      "lh_context_name",
+      "rel_type_name",
+      "rh_object_name",
+      "rh_role_name",
+      "uom_name",
+      "partial_definition",
+      "full_definition",
+      "collection_name",
+      "validity_context_name",
+      "language",
+      "remarks",
+      "approval_status",
+      "effective_from",
+      "latest_update",
+      "author",
+      "reference",
+      "intention",
     ];
 
     if (!allowedFields.includes(field_name)) {
       throw new Error(
-        `Invalid field name for fact lookup: ${field_name}. Must be one of: ${allowedFields.join(', ')}`,
+        `Invalid field name for fact lookup: ${field_name}. Must be one of: ${allowedFields.join(", ")}`,
       );
     }
 
@@ -378,97 +378,97 @@ export class GraphServicePg {
 
     // Parameter mappings for each query (Neo4j param name -> PostgreSQL position)
     const parameterMappings = {
-      fact: ['uid'],
-      facts: ['uids'],
-      entity: ['uid'],
-      entities: ['uids'],
-      partialDefs: ['uid'],
+      fact: ["uid"],
+      facts: ["uids"],
+      entity: ["uid"],
+      entities: ["uids"],
+      partialDefs: ["uid"],
       textSearchQuery: [
-        'relTypeUIDs',
-        'exactMatch',
-        'searchTerm',
-        'collectionUID',
-        'filterUIDs',
-        'skip',
-        'pageSize',
-        'visibleCollections',
+        "relTypeUIDs",
+        "exactMatch",
+        "searchTerm",
+        "collectionUID",
+        "filterUIDs",
+        "skip",
+        "pageSize",
+        "visibleCollections",
       ],
       countTextSearchQuery: [
-        'relTypeUIDs',
-        'exactMatch',
-        'searchTerm',
-        'collectionUID',
-        'filterUIDs',
-        'visibleCollections',
+        "relTypeUIDs",
+        "exactMatch",
+        "searchTerm",
+        "collectionUID",
+        "filterUIDs",
+        "visibleCollections",
       ],
       uidSearchQuery: [
-        'relTypeUIDs',
-        'searchTerm',
-        'collectionUID',
-        'skip',
-        'pageSize',
-        'visibleCollections',
+        "relTypeUIDs",
+        "searchTerm",
+        "collectionUID",
+        "skip",
+        "pageSize",
+        "visibleCollections",
       ],
       countUIDSearchQuery: [
-        'relTypeUIDs',
-        'searchTerm',
-        'collectionUID',
-        'visibleCollections',
+        "relTypeUIDs",
+        "searchTerm",
+        "collectionUID",
+        "visibleCollections",
       ],
-      specializationHierarchy: ['uid', 'rel_type_uids'],
-      allSubtypePaths: ['uid'],
-      specializationFact: ['uid'],
-      qualificationFact: ['uid'],
-      qualificationsFact: ['uid'],
-      supertypes: ['uid'],
-      subtypes: ['uid'],
-      classified: ['uid'],
-      classificationFact: ['uid'],
-      requiredRole1: ['uid'],
-      requiredRole2: ['uid'],
-      requiringRelations: ['uid'],
-      factFromFactUID: ['factUID'],
-      possibleRolePlayers: ['uid'],
-      possibleRoles: ['uid'],
-      synonyms: ['uid'],
-      inverses: ['uid'],
-      factsAboutIndividual: ['uid'],
-      intrinsicAspectsDef: ['uid'],
-      qualitativeAspectsDef: ['uid'],
-      qualificationsOfAspect: ['uid'],
-      partsDef: ['uid'],
-      collectionsDef: ['uid'],
-      allFactsInvolvingEntity: ['uid'],
-      deleteFactQuery: ['uid'],
-      deleteEntityQuery: ['uid'],
-      getFactsBatch: ['skip', 'range'],
-      getFactsBatchOnRelationType: ['relationTypeUIDs', 'skip', 'range'],
+      specializationHierarchy: ["uid", "rel_type_uids"],
+      allSubtypePaths: ["uid"],
+      specializationFact: ["uid"],
+      qualificationFact: ["uid"],
+      qualificationsFact: ["uid"],
+      supertypes: ["uid"],
+      subtypes: ["uid"],
+      classified: ["uid"],
+      classificationFact: ["uid"],
+      requiredRole1: ["uid"],
+      requiredRole2: ["uid"],
+      requiringRelations: ["uid"],
+      factFromFactUID: ["factUID"],
+      possibleRolePlayers: ["uid"],
+      possibleRoles: ["uid"],
+      synonyms: ["uid"],
+      inverses: ["uid"],
+      factsAboutIndividual: ["uid"],
+      intrinsicAspectsDef: ["uid"],
+      qualitativeAspectsDef: ["uid"],
+      qualificationsOfAspect: ["uid"],
+      partsDef: ["uid"],
+      collectionsDef: ["uid"],
+      allFactsInvolvingEntity: ["uid"],
+      deleteFactQuery: ["uid"],
+      deleteEntityQuery: ["uid"],
+      getFactsBatch: ["skip", "range"],
+      getFactsBatchOnRelationType: ["relationTypeUIDs", "skip", "range"],
       updateFactDefinitionQuery: [
-        'fact_uid',
-        'full_definition',
-        'partial_definition',
+        "fact_uid",
+        "full_definition",
+        "partial_definition",
       ],
       updateFactCollectionQuery: [
-        'fact_uid',
-        'collection_uid',
-        'collection_name',
+        "fact_uid",
+        "collection_uid",
+        "collection_name",
       ],
-      updateFactNameQuery: ['fact_uid', 'name'],
-      updateFactNamesQuery: ['fact_uid', 'lh_name', 'rh_name'],
-      getListOfKindsQuery: ['sortOrder', 'sortField', 'skip', 'pageSize'],
+      updateFactNameQuery: ["fact_uid", "name"],
+      updateFactNamesQuery: ["fact_uid", "lh_name", "rh_name"],
+      getListOfKindsQuery: ["sortOrder", "sortField", "skip", "pageSize"],
       reparentKindQuery: [
-        'uid',
-        'newParentUID',
-        'partialDefinition',
-        'fullDefinition',
-        'latestUpdate',
+        "uid",
+        "newParentUID",
+        "partialDefinition",
+        "fullDefinition",
+        "latestUpdate",
       ],
-      removeSupertypeQuery: ['uid', 'supertypeUid'],
-      allRelatedFactsQuery: ['start_uid', 'end_uid'],
-      allRelatedFactsQueryb: ['start_uid', 'end_uid'],
-      allRelatedFactsQueryc: ['start_uid', 'rel_type_uids'],
-      allRelatedFactsQueryd: ['start_uid', 'rel_type_uids'],
-      highestUID: ['minThreshold', 'maxThreshold'],
+      removeSupertypeQuery: ["uid", "supertypeUid"],
+      allRelatedFactsQuery: ["start_uid", "end_uid"],
+      allRelatedFactsQueryb: ["start_uid", "end_uid"],
+      allRelatedFactsQueryc: ["start_uid", "rel_type_uids"],
+      allRelatedFactsQueryd: ["start_uid", "rel_type_uids"],
+      highestUID: ["minThreshold", "maxThreshold"],
     };
 
     // Check if queryName exists in queries
@@ -481,8 +481,8 @@ export class GraphServicePg {
     if (!mapping) {
       // Special handling for createFact
       if (
-        queryName === 'createFact' ||
-        queryName.includes('INSERT INTO facts')
+        queryName === "createFact" ||
+        queryName.includes("INSERT INTO facts")
       ) {
         const props = params.properties || {};
         return [
@@ -512,7 +512,7 @@ export class GraphServicePg {
     return mapping.map((paramName) => {
       const value = params[paramName];
       // Handle numeric conversions
-      if (typeof value === 'object' && value?.toNumber) {
+      if (typeof value === "object" && value?.toNumber) {
         return value.toNumber();
       }
       return value;
@@ -527,20 +527,20 @@ export class GraphServicePg {
 
       // Convert known numeric fields from strings to numbers
       const numericFields = [
-        'fact_uid',
-        'lh_object_uid',
-        'rh_object_uid',
-        'rel_type_uid',
-        'collection_uid',
-        'language_uid',
-        'uom_uid',
-        'successor_uid',
-        'validity_context_uid',
-        'lh_context_uid',
-        'rh_role_uid',
-        'lh_role_uid',
-        'total',
-        'count',
+        "fact_uid",
+        "lh_object_uid",
+        "rh_object_uid",
+        "rel_type_uid",
+        "collection_uid",
+        "language_uid",
+        "uom_uid",
+        "successor_uid",
+        "validity_context_uid",
+        "lh_context_uid",
+        "rh_role_uid",
+        "lh_role_uid",
+        "total",
+        "count",
       ];
 
       numericFields.forEach((field) => {
@@ -585,14 +585,14 @@ export class GraphServicePg {
   }
 
   transformPathResults(res) {
-    this.logger.debug('transformPathResults');
+    this.logger.debug("transformPathResults");
     this.logger.debug(res);
 
     const result = res.map((item) => {
-      const path = item.get('path');
+      const path = item.get("path");
       const rels = path.segments.map((seg) => {
         const { end } = seg;
-        if (end.labels && end.labels.includes('Fact')) {
+        if (end.labels && end.labels.includes("Fact")) {
           return end.properties;
         }
         return null;

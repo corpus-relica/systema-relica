@@ -75,7 +75,7 @@ export function previewKey(models: SessionModel[]): string {
 export async function materializeSession(
   models: SessionModel[],
   writer: PayloadWriter,
-  options: { visibleCollections: number[]; collection?: CollectionRef }
+  options: { visibleCollections: number[]; collection?: CollectionRef },
 ): Promise<MaterializedSession> {
   let pass = await writeInOrder(models, writer, options, null);
   if (!refersForward(models)) return pass.session;
@@ -89,7 +89,7 @@ export async function materializeSession(
     pass = next;
   }
   throw new Error(
-    "Couldn't number this session's new things consistently; try going back a step"
+    "Couldn't number this session's new things consistently; try going back a step",
   );
 }
 
@@ -112,7 +112,7 @@ function refersForward(models: SessionModel[]): boolean {
 /** Each payload's first number, the payloads one after another. */
 function planFrom(
   models: SessionModel[],
-  blocks: Map<number, Block>
+  blocks: Map<number, Block>,
 ): Map<number, number> {
   const plan = new Map<number, number>();
   let next = 1;
@@ -127,7 +127,7 @@ function planFrom(
 function sameSizes(
   models: SessionModel[],
   a: Map<number, Block>,
-  b: Map<number, Block>
+  b: Map<number, Block>,
 ): boolean {
   return models.every((model) => {
     const x = a.get(model.draftUid)!;
@@ -144,7 +144,7 @@ async function writeInOrder(
   models: SessionModel[],
   writer: PayloadWriter,
   options: { visibleCollections: number[]; collection?: CollectionRef },
-  plan: Map<number, number> | null
+  plan: Map<number, number> | null,
 ): Promise<{ session: MaterializedSession; blocks: Map<number, Block> }> {
   const temps = new Map<number, number>();
   const drafts = new Map<number, DraftRef>();
@@ -163,7 +163,7 @@ async function writeInOrder(
     category: model.category,
     nature: "kind",
     supertypes: ((model.payload as any).supertypes ?? []).filter(
-      (uid: number) => uid > MAX_TEMP_UID
+      (uid: number) => uid > MAX_TEMP_UID,
     ),
   });
   // With a plan, every draft is known before the first payload is written.
@@ -188,7 +188,7 @@ async function writeInOrder(
       if (temp !== undefined) return temp;
       if (plan) {
         throw new Error(
-          `${model.name || model.label} refers to something not in this session`
+          `${model.name || model.label} refers to something not in this session`,
         );
       }
       return base;
@@ -207,8 +207,9 @@ async function writeInOrder(
     if (shape.status === "invalid") {
       errors.push(
         ...shape.problems.map(
-          (problem) => `${model.label} "${model.name || "unnamed"}": ${problem}`
-        )
+          (problem) =>
+            `${model.label} "${model.name || "unnamed"}": ${problem}`,
+        ),
       );
       payloads.push(payload);
       blocks.set(model.draftUid, { base, used: base });
@@ -216,14 +217,14 @@ async function writeInOrder(
       continue;
     }
     const written = await withDrafts(new Map(drafts), () =>
-      writer.writeModel(payload, options.visibleCollections)
+      writer.writeModel(payload, options.visibleCollections),
     );
     const prefix = several
       ? `${model.label} "${model.name || "unnamed"}": `
       : "";
     errors.push(...(written.validation.errors ?? []).map((e) => prefix + e));
     warnings.push(
-      ...(written.validation.warnings ?? []).map((w) => prefix + w)
+      ...(written.validation.warnings ?? []).map((w) => prefix + w),
     );
     facts.push(...written.facts);
     payloads.push(payload);
@@ -235,13 +236,13 @@ async function writeInOrder(
       base,
       ...written.facts
         .flatMap(tempsIn)
-        .filter((t: number) => t >= base && (t === base || !otherBases.has(t)))
+        .filter((t: number) => t >= base && (t === base || !otherBases.has(t))),
     );
     blocks.set(model.draftUid, { base, used });
     next = used + 1;
     if (next > MAX_TEMP_UID + 1) {
       throw new Error(
-        "A session can define at most 99 new things (kinds, aspects and values) in one commit"
+        "A session can define at most 99 new things (kinds, aspects and values) in one commit",
       );
     }
   }
@@ -258,7 +259,10 @@ function mapDraftUids(value: unknown, map: (uid: number) => number): unknown {
   if (Array.isArray(value)) return value.map((item) => mapDraftUids(item, map));
   if (value && typeof value === "object") {
     return Object.fromEntries(
-      Object.entries(value).map(([key, item]) => [key, mapDraftUids(item, map)])
+      Object.entries(value).map(([key, item]) => [
+        key,
+        mapDraftUids(item, map),
+      ]),
     );
   }
   return value;
@@ -266,7 +270,7 @@ function mapDraftUids(value: unknown, map: (uid: number) => number): unknown {
 
 const tempsIn = (fact: any): number[] =>
   [fact.lh_object_uid, fact.rh_object_uid].filter(
-    (uid) => typeof uid === "number" && uid >= 1 && uid <= MAX_TEMP_UID
+    (uid) => typeof uid === "number" && uid >= 1 && uid <= MAX_TEMP_UID,
   );
 
 /**
@@ -291,7 +295,7 @@ function dedupe(facts: PreviewFact[]): PreviewFact[] {
 function harvestValues(
   facts: any[],
   drafts: Map<number, DraftRef>,
-  valuesOf: Map<number, Map<string, number>>
+  valuesOf: Map<number, Map<string, number>>,
 ): void {
   for (const fact of facts) {
     const lh = fact.lh_object_uid;
@@ -318,7 +322,7 @@ function harvestValues(
  */
 function reuseDraftValues(
   payload: any,
-  valuesOf: Map<number, Map<string, number>>
+  valuesOf: Map<number, Map<string, number>>,
 ): void {
   for (const row of payload.defining_aspects ?? []) {
     const existing = row.newValue

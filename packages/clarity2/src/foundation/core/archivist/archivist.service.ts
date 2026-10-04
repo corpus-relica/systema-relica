@@ -68,11 +68,17 @@ export class ArchivistService {
   }
 
   // Port from archivist_api.clj:get-entity-category
-  async getEntityCategory(uid: number, visibleCollections: number[]): Promise<string> {
+  async getEntityCategory(
+    uid: number,
+    visibleCollections: number[],
+  ): Promise<string> {
     this.logger.debug(`Getting entity category for UID: ${uid}`);
 
     try {
-      const response = await this.archivistClient.getEntityCategory(uid, visibleCollections);
+      const response = await this.archivistClient.getEntityCategory(
+        uid,
+        visibleCollections,
+      );
 
       // Handle response format - extract category from response
       // if (response?.success && response?.data) {
@@ -115,7 +121,11 @@ export class ArchivistService {
   }
 
   // Port from archivist_api.clj:get-related-facts
-  async getRelatedFacts(uid: number, relTypeUid: number, visibleCollections: number[]): Promise<any[]> {
+  async getRelatedFacts(
+    uid: number,
+    relTypeUid: number,
+    visibleCollections: number[],
+  ): Promise<any[]> {
     this.logger.debug(
       `Getting related facts for UID: ${uid}, relTypeUid: ${relTypeUid}`,
     );
@@ -397,7 +407,10 @@ export class ArchivistService {
   // relations whose canonical direction puts uid on the RH side (e.g. 4996
   // carrier-first: carrier > 4996 > information) — getRelatedFacts above is
   // LH-anchored only. Excludes the 1146-taxonomic subtree by design.
-  async getAllRelatedFacts(uid: number, visibleCollections: number[]): Promise<any[]> {
+  async getAllRelatedFacts(
+    uid: number,
+    visibleCollections: number[],
+  ): Promise<any[]> {
     this.logger.debug(`Getting all related facts for UID: ${uid}`);
 
     try {
@@ -417,11 +430,17 @@ export class ArchivistService {
   }
 
   // Port from archivist_api.clj:get-entity-name
-  async getEntityName(uid: number, visibleCollections: number[]): Promise<string> {
+  async getEntityName(
+    uid: number,
+    visibleCollections: number[],
+  ): Promise<string> {
     this.logger.debug(`Getting entity name for UID: ${uid}`);
 
     try {
-      const response = await this.archivistClient.getEntity(uid, visibleCollections);
+      const response = await this.archivistClient.getEntity(
+        uid,
+        visibleCollections,
+      );
 
       if (response?.length > 0) {
         // If response is an array, return the first entity's name
@@ -441,11 +460,17 @@ export class ArchivistService {
   }
 
   // Port from archivist_api.clj:get-definitions
-  async getDefinitions(uid: number, visibleCollections: number[]): Promise<string[]> {
+  async getDefinitions(
+    uid: number,
+    visibleCollections: number[],
+  ): Promise<string[]> {
     this.logger.debug(`Getting definitions for UID: ${uid}`);
 
     try {
-      const response = await this.archivistClient.getDefinitiveFacts(uid, visibleCollections);
+      const response = await this.archivistClient.getDefinitiveFacts(
+        uid,
+        visibleCollections,
+      );
 
       if (!response || response?.length === 0) return [];
 
@@ -464,11 +489,17 @@ export class ArchivistService {
   }
 
   // Port from archivist_api.clj:get-supertypes
-  async getSupertypes(uid: number, visibleCollections: number[]): Promise<number[]> {
+  async getSupertypes(
+    uid: number,
+    visibleCollections: number[],
+  ): Promise<number[]> {
     this.logger.debug(`Getting supertypes for UID: ${uid}`);
 
     try {
-      const response = await this.archivistClient.getSupertypes(uid, visibleCollections);
+      const response = await this.archivistClient.getSupertypes(
+        uid,
+        visibleCollections,
+      );
 
       if (!response || response?.length === 0) return [];
 
@@ -505,11 +536,17 @@ export class ArchivistService {
   }
 
   // Port from archivist_api.clj:get-classifiers
-  async getClassifiers(uid: number, visibleCollections: number[]): Promise<number[]> {
+  async getClassifiers(
+    uid: number,
+    visibleCollections: number[],
+  ): Promise<number[]> {
     this.logger.debug(`Getting classifiers for UID: ${uid}`);
 
     try {
-      const response = await this.archivistClient.getClassificationFact(uid, visibleCollections);
+      const response = await this.archivistClient.getClassificationFact(
+        uid,
+        visibleCollections,
+      );
 
       if (response.length > 0) {
         return response.map((fact) => fact.rh_object_uid).filter((uid) => uid);
@@ -522,11 +559,20 @@ export class ArchivistService {
     }
   }
 
-  async getClassificationFacts(uid: number, visibleCollections: number[]): Promise<any[]> {
+  async getClassificationFacts(
+    uid: number,
+    visibleCollections: number[],
+  ): Promise<any[]> {
     try {
-      return await this.archivistClient.getClassificationFact(uid, visibleCollections);
+      return await this.archivistClient.getClassificationFact(
+        uid,
+        visibleCollections,
+      );
     } catch (error) {
-      this.logger.error(`Failed to get classification facts for UID: ${uid}`, error);
+      this.logger.error(
+        `Failed to get classification facts for UID: ${uid}`,
+        error,
+      );
       return [];
     }
   }
@@ -542,21 +588,35 @@ export class ArchivistService {
       this.logger.log(`Cached method def kind UID: ${this.methodDefKindUid}`);
       return this.methodDefKindUid;
     } catch (error) {
-      this.logger.warn('Failed to resolve method def kind UID — methods may not be seeded');
+      this.logger.warn(
+        "Failed to resolve method def kind UID — methods may not be seeded",
+      );
       return null;
     }
   }
 
   // Thin wrapper around archivistClient.getDefinitiveFacts
-  async getDefinitiveFacts(uid: number, visibleCollections: number[]): Promise<any[]> {
+  async getDefinitiveFacts(
+    uid: number,
+    visibleCollections: number[],
+  ): Promise<any[]> {
     this.logger.debug(`Getting definitive facts for UID: ${uid}`);
-    return await this.archivistClient.getDefinitiveFacts(uid, visibleCollections);
+    return await this.archivistClient.getDefinitiveFacts(
+      uid,
+      visibleCollections,
+    );
   }
 
   // Thin wrapper around archivistClient.getDefinitiveFactsBatch
-  async getDefinitiveFactsBatch(uids: number[], visibleCollections: number[]): Promise<any> {
+  async getDefinitiveFactsBatch(
+    uids: number[],
+    visibleCollections: number[],
+  ): Promise<any> {
     this.logger.debug(`Getting definitive facts batch for ${uids.length} UIDs`);
-    return await this.archivistClient.getDefinitiveFactsBatch(uids, visibleCollections);
+    return await this.archivistClient.getDefinitiveFactsBatch(
+      uids,
+      visibleCollections,
+    );
   }
 
   /**
@@ -673,19 +733,28 @@ export class ArchivistService {
     try {
       return await this.archivistClient.allocateUIDs(count);
     } catch (error) {
-      this.logger.error(`Failed to allocate ${count} UIDs: ${error.message}`, error);
+      this.logger.error(
+        `Failed to allocate ${count} UIDs: ${error.message}`,
+        error,
+      );
       throw error;
     }
   }
 
   // Get classified instances recursively (for Sightcone integration)
-  async getClassifiedRecursive(uid: number, visibleCollections: number[]): Promise<any[]> {
+  async getClassifiedRecursive(
+    uid: number,
+    visibleCollections: number[],
+  ): Promise<any[]> {
     this.logger.debug(
       `Getting classified instances recursively for UID: ${uid}`,
     );
 
     try {
-      const response = await this.archivistClient.getClassifiedRecursive(uid, visibleCollections);
+      const response = await this.archivistClient.getClassifiedRecursive(
+        uid,
+        visibleCollections,
+      );
 
       if (Array.isArray(response)) {
         return response;

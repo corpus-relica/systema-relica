@@ -34,8 +34,8 @@ function deferredRequests() {
   send.mockImplementation(
     (action: string, payload: any) =>
       new Promise((resolve, reject) =>
-        calls.push({ action, payload, resolve, reject })
-      )
+        calls.push({ action, payload, resolve, reject }),
+      ),
   );
   return calls;
 }
@@ -66,7 +66,7 @@ const debounce = async () => {
 describe("modelling preview helpers", () => {
   it("keys a model the same whatever its key order", () => {
     expect(modelKey({ a: 1, b: { c: 2, d: [3] } })).toBe(
-      modelKey({ b: { d: [3], c: 2 }, a: 1 })
+      modelKey({ b: { d: [3], c: 2 }, a: 1 }),
     );
     expect(modelKey({ a: 1 })).not.toBe(modelKey({ a: 2 }));
   });
@@ -78,17 +78,17 @@ describe("modelling preview helpers", () => {
         status: "checked",
         valid: false,
         validationErrors: [error],
-      }).get(2)
+      }).get(2),
     ).toBe(error);
     expect(
-      rejectionsOf({ status: "unavailable", validationErrors: [error] }).size
+      rejectionsOf({ status: "unavailable", validationErrors: [error] }).size,
     ).toBe(0);
   });
 
   it("opens the gate only for a current, accepted preview", () => {
     const staged = { seq: 1, key: "k", facts: [{}] };
     expect(submitGate({ currentKey: "k", pending: false, staged }).ok).toBe(
-      true
+      true,
     );
     for (const state of [
       { currentKey: "k", pending: true, staged },
@@ -115,7 +115,7 @@ describe("modelling preview helpers", () => {
         status: "checked",
         valid: false,
         validationErrors: [{ index: 0, message: "no" }],
-      })
+      }),
     ).toEqual({ ok: false, reason: "Archivist rejects 1 of these facts" });
     expect(
       gate({
@@ -123,7 +123,7 @@ describe("modelling preview helpers", () => {
         valid: false,
         message: "Validation error: boom",
         validationErrors: [],
-      }).ok
+      }).ok,
     ).toBe(false);
     expect(gate({ status: "unavailable", validationErrors: [] }).ok).toBe(true);
   });
@@ -137,7 +137,7 @@ describe("modelling preview helpers", () => {
       });
 
     expect(
-      gate({ valid: false, errors: ["Pick a supertype.", "Give it a name."] })
+      gate({ valid: false, errors: ["Pick a supertype.", "Give it a name."] }),
     ).toEqual({ ok: false, reason: "The form has 2 things to fix" });
     expect(gate({ valid: false, errors: ["Pick a supertype."] })).toEqual({
       ok: false,
@@ -162,7 +162,7 @@ describe("a preview row's details (#1110)", () => {
         rh_cardinalities: "0,1",
         collection_name: "benson's Facts",
         author: null,
-      })
+      }),
     ).toEqual([
       ["Left-hand cardinality", "1,1"],
       ["Right-hand cardinality", "0,1"],
@@ -175,7 +175,7 @@ describe("a preview row's details (#1110)", () => {
       detailsOf({
         partial_definition: "of which its colour is red",
         full_definition: "is a car of which its colour is red",
-      })
+      }),
     ).toEqual([
       ["Definition", "of which its colour is red"],
       ["Full definition", "is a car of which its colour is red"],
@@ -191,7 +191,7 @@ describe("the note on Clarity2's check (#1110)", () => {
       validationNote({
         valid: false,
         errors: ["Pick a supertype.", "The kind needs a name."],
-      })
+      }),
     ).toEqual({
       severity: "error",
       text: "Before submitting:\n• Pick a supertype.\n• The kind needs a name.",
@@ -203,14 +203,14 @@ describe("the note on what Clarity2 only suggests (#1113)", () => {
   it("lists the warnings, whether or not the model passes", () => {
     expect(validationWarningNote(undefined)).toBeNull();
     expect(
-      validationWarningNote({ valid: true, errors: [], warnings: [] })
+      validationWarningNote({ valid: true, errors: [], warnings: [] }),
     ).toBeNull();
     expect(
       validationWarningNote({
         valid: true,
         errors: [],
         warnings: ['No "Reads as" phrase.'],
-      })
+      }),
     ).toEqual({
       severity: "warning",
       text: 'Not required, but:\n• No "Reads as" phrase.',
@@ -220,7 +220,7 @@ describe("the note on what Clarity2 only suggests (#1113)", () => {
         valid: false,
         errors: ["Pick a supertype."],
         warnings: ["No inverse."],
-      })?.text
+      })?.text,
     ).toBe("Not required, but:\n• No inverse.");
   });
 });
@@ -228,7 +228,7 @@ describe("the note on what Clarity2 only suggests (#1113)", () => {
 describe("the note on Archivist's check", () => {
   it("says nothing when Archivist accepts, or nothing was checked", () => {
     expect(
-      factCheckNote({ status: "checked", valid: true, validationErrors: [] })
+      factCheckNote({ status: "checked", valid: true, validationErrors: [] }),
     ).toBeNull();
     expect(factCheckNote(undefined)).toBeNull();
   });
@@ -254,7 +254,7 @@ describe("the note on Archivist's check", () => {
             message: "b",
           },
         ],
-      })
+      }),
     ).toEqual({
       severity: "error",
       text:
@@ -268,7 +268,7 @@ describe("the note on Archivist's check", () => {
         valid: false,
         message: "Batch validation failed: Validation error: boom",
         validationErrors: [],
-      })
+      }),
     ).toEqual({
       severity: "error",
       text: "Archivist rejects these facts: Batch validation failed: Validation error: boom",
@@ -277,7 +277,7 @@ describe("the note on Archivist's check", () => {
 
   it("says when the check couldn't run, without blocking", () => {
     expect(
-      factCheckNote({ status: "unavailable", validationErrors: [] })
+      factCheckNote({ status: "unavailable", validationErrors: [] }),
     ).toMatchObject({ severity: "info" });
   });
 });
@@ -433,7 +433,7 @@ describe("useClarity2Modelling", () => {
     expect(result.current.canSubmit(values("2026-09-29")).ok).toBe(false);
     await act(async () => {
       await expect(
-        result.current.submitModel(values("2026-09-29"))
+        result.current.submitModel(values("2026-09-29")),
       ).rejects.toThrow("Waiting for the preview");
     });
     expect(calls).toHaveLength(1);
@@ -463,7 +463,7 @@ describe("useClarity2Modelling", () => {
         status: "checked",
         valid: false,
         validationErrors: [{ index: 0, message: "name mismatch" }],
-      })
+      }),
     );
     await settle();
 
@@ -474,7 +474,7 @@ describe("useClarity2Modelling", () => {
     });
     await act(async () => {
       await expect(
-        result.current.submitModel(values("2026-09-28"))
+        result.current.submitModel(values("2026-09-28")),
       ).rejects.toThrow("Archivist rejects");
     });
     expect(calls).toHaveLength(1);

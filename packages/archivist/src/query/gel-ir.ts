@@ -14,7 +14,7 @@
 // ---------------------------------------------------------------------------
 
 export interface EntityRef {
-  kind: 'entity';
+  kind: "entity";
   uid: number;
   name?: string;
   /**
@@ -26,12 +26,12 @@ export interface EntityRef {
    *     deletes data the author never named — the #890 reanchorPoint bug).
    *   - 'ancestors' — reserved, not yet produced by the grammar.
    */
-  matchMode?: 'exact' | 'descendants' | 'ancestors';
+  matchMode?: "exact" | "descendants" | "ancestors";
   role?: { uid: number | null; name: string };
 }
 
 export interface VariableRef {
-  kind: 'variable';
+  kind: "variable";
   /** Numeric ID: the explicit N from `?N`, or an internal negative ID for anonymous `?`. */
   id: number;
   /** True for anonymous `?` placeholders (no explicit number). */
@@ -41,9 +41,9 @@ export interface VariableRef {
 }
 
 export interface Literal {
-  kind: 'literal';
+  kind: "literal";
   value: string;
-  type?: 'string' | 'number' | 'date';
+  type?: "string" | "number" | "date";
 }
 
 export type Position = EntityRef | VariableRef | Literal;
@@ -56,7 +56,7 @@ export interface GELAtom {
   lh: Position;
   rel: Position;
   rh: Position;
-  intention: 'assertion' | 'question';
+  intention: "assertion" | "question";
   negate?: boolean;
   /** Metadata from @key=value lines preceding this statement. */
   [key: string]: unknown;
@@ -67,7 +67,7 @@ export interface GELAtom {
 // ---------------------------------------------------------------------------
 
 export interface GELIRResult {
-  type: 'facts' | 'or_blocks' | 'or_statements';
+  type: "facts" | "or_blocks" | "or_statements";
   content: GELAtom[] | GELIRResult[];
 }
 
@@ -76,31 +76,31 @@ export interface GELIRResult {
 // ---------------------------------------------------------------------------
 
 export function isEntityRef(pos: Position): pos is EntityRef {
-  return pos.kind === 'entity';
+  return pos.kind === "entity";
 }
 
 export function isVariableRef(pos: Position): pos is VariableRef {
-  return pos.kind === 'variable';
+  return pos.kind === "variable";
 }
 
 export function isLiteral(pos: Position): pos is Literal {
-  return pos.kind === 'literal';
+  return pos.kind === "literal";
 }
 
 export function isFactsIRResult(
   result: GELIRResult,
-): result is GELIRResult & { type: 'facts'; content: GELAtom[] } {
-  return result.type === 'facts';
+): result is GELIRResult & { type: "facts"; content: GELAtom[] } {
+  return result.type === "facts";
 }
 
 export function isOrBlocksIRResult(
   result: GELIRResult,
-): result is GELIRResult & { type: 'or_blocks'; content: GELIRResult[] } {
-  return result.type === 'or_blocks';
+): result is GELIRResult & { type: "or_blocks"; content: GELIRResult[] } {
+  return result.type === "or_blocks";
 }
 
 export function isOrStatementsIRResult(
   result: GELIRResult,
-): result is GELIRResult & { type: 'or_statements'; content: GELIRResult[] } {
-  return result.type === 'or_statements';
+): result is GELIRResult & { type: "or_statements"; content: GELIRResult[] } {
+  return result.type === "or_statements";
 }

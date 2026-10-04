@@ -222,7 +222,10 @@ export class AuthController {
     @Body() body: { refresh_token?: string },
   ) {
     const accessToken = authHeader?.replace("Bearer ", "");
-    const result = await this.authService.logout(accessToken, body.refresh_token);
+    const result = await this.authService.logout(
+      accessToken,
+      body.refresh_token,
+    );
     return {
       success: true,
       ...result,

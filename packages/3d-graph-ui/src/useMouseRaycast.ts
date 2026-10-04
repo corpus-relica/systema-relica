@@ -41,7 +41,7 @@ export interface RaycastOptions {
  */
 const useMouseRaycast = (
   callback: RaycastCallback,
-  options: RaycastOptions = {}
+  options: RaycastOptions = {},
 ) => {
   const { camera, scene, gl, invalidate } = useThree();
   const [raycaster] = useState(() => new THREE.Raycaster());

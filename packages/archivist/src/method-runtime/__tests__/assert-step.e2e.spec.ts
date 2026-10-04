@@ -1,5 +1,5 @@
-import Redis from 'ioredis';
-import { Pool } from 'pg';
+import Redis from "ioredis";
+import { Pool } from "pg";
 import {
   defineFixtureMethod,
   e2ePool,
@@ -7,11 +7,11 @@ import {
   insertFacts,
   mintFixtureKind,
   mintIndividual,
-} from '../../../test/e2e/harness';
+} from "../../../test/e2e/harness";
 import {
   buildMethodServices,
   MethodServices,
-} from '../../../test/e2e/method-services';
+} from "../../../test/e2e/method-services";
 
 /**
  * Platform: the `assert:` step and the reclassification validator (#868, #892,
@@ -27,7 +27,7 @@ import {
  * play both (4714), fx_KindA2 ⊂ fx_KindA inherits that, fx_KindB can play
  * neither. `ind > fx_relR > other` makes an individual depend on its roles.
  */
-describe('assert: step and reclassification validator — platform E2E (#1056)', () => {
+describe("assert: step and reclassification validator — platform E2E (#1056)", () => {
   let pgPool: Pool;
   let redis: Redis;
   let s: MethodServices;
@@ -49,26 +49,26 @@ describe('assert: step and reclassification validator — platform E2E (#1056)',
   let relR: number;
   let otherUid: number;
 
-  const METHOD = 'fx_classifyIfValid';
+  const METHOD = "fx_classifyIfValid";
   const DSL = [
-    'let $self = $entityUid.$entityName',
-    'let $newKind = $newKindUid.$newKindName',
-    'assert: reclassificationValid($self, $newKind)',
-    'let $classFact = $self > 1225 > $newKind',
-    'return $classFact',
-  ].join('\n');
+    "let $self = $entityUid.$entityName",
+    "let $newKind = $newKindUid.$newKindName",
+    "assert: reclassificationValid($self, $newKind)",
+    "let $classFact = $self > 1225 > $newKind",
+    "return $classFact",
+  ].join("\n");
 
   // Name columns matter: the validator reads a fact's relation phrase to
   // decide its orientation, so fixture facts carry real names.
   const names = new Map<number, string>([
-    [REQ_ROLE1, 'requires role-1 as a'],
-    [REQ_ROLE2, 'requires role-2 as a'],
-    [CAN_PLAY, 'can play role'],
-    [PHYSICAL_OBJECT_UID, 'physical object'],
-    [ROLE_ROOT_UID, 'role'],
-    [RELATION_ROOT_UID, 'relation'],
+    [REQ_ROLE1, "requires role-1 as a"],
+    [REQ_ROLE2, "requires role-2 as a"],
+    [CAN_PLAY, "can play role"],
+    [PHYSICAL_OBJECT_UID, "physical object"],
+    [ROLE_ROOT_UID, "role"],
+    [RELATION_ROOT_UID, "relation"],
   ]);
-  const nameOf = (uid: number) => names.get(uid) ?? '';
+  const nameOf = (uid: number) => names.get(uid) ?? "";
 
   // `coll` overrides the fact's collection: another UID stands for a
   // collection the caller can't see (#898); null = uncollected (global).
@@ -156,24 +156,24 @@ describe('assert: step and reclassification validator — platform E2E (#1056)',
       ).rows[0].collection_uid,
     );
 
-    kindA = await kind('fx_KindA', PHYSICAL_OBJECT_UID);
-    kindA2 = await kind('fx_KindA2', kindA);
-    kindB = await kind('fx_KindB', PHYSICAL_OBJECT_UID);
-    role1 = await kind('fx_role1', ROLE_ROOT_UID);
-    role2 = await kind('fx_role2', ROLE_ROOT_UID);
-    relR = await kind('fx_relR', RELATION_ROOT_UID);
+    kindA = await kind("fx_KindA", PHYSICAL_OBJECT_UID);
+    kindA2 = await kind("fx_KindA2", kindA);
+    kindB = await kind("fx_KindB", PHYSICAL_OBJECT_UID);
+    role1 = await kind("fx_role1", ROLE_ROOT_UID);
+    role2 = await kind("fx_role2", ROLE_ROOT_UID);
+    relR = await kind("fx_relR", RELATION_ROOT_UID);
     await fact(relR, REQ_ROLE1, role1);
     await fact(relR, REQ_ROLE2, role2);
     await fact(kindA, CAN_PLAY, role1);
     await fact(kindA, CAN_PLAY, role2);
-    otherUid = await individual(kindA, 'fx_other');
+    otherUid = await individual(kindA, "fx_other");
 
     // Mounted on fx_KindA: its individuals (and fx_KindA2's) dispatch to it.
     await defineFixtureMethod(s.author, {
       name: METHOD,
       kindUid: kindA,
-      params: [{ name: 'newKindUid', type: 'uid', required: true }],
-      returns: [{ key: 'classFact' }],
+      params: [{ name: "newKindUid", type: "uid", required: true }],
+      returns: [{ key: "classFact" }],
       dsl: DSL,
     });
   }, 60000);
@@ -185,9 +185,9 @@ describe('assert: step and reclassification validator — platform E2E (#1056)',
     await pgPool?.end();
   }, 15000);
 
-  describe('the assert: step', () => {
-    it('lets the method continue when the validator passes', async () => {
-      const ind = await participant('pass');
+  describe("the assert: step", () => {
+    it("lets the method continue when the validator passes", async () => {
+      const ind = await participant("pass");
 
       const result = await invoke(ind, kindA2);
 
@@ -196,7 +196,7 @@ describe('assert: step and reclassification validator — platform E2E (#1056)',
     }, 20000);
 
     it("aborts the whole method with the validator's message when it fails", async () => {
-      const ind = await participant('fail');
+      const ind = await participant("fail");
 
       await expect(invoke(ind, kindB)).rejects.toThrow(
         /reclassify blocked: .* cannot become .* would break/,
@@ -204,8 +204,8 @@ describe('assert: step and reclassification validator — platform E2E (#1056)',
       expect(await classifiersOf(ind)).toEqual([kindA]);
     }, 20000);
 
-    it('checks the individual on the RH side of a relation too', async () => {
-      const ind = await individual(kindA, 'fx_rh');
+    it("checks the individual on the RH side of a relation too", async () => {
+      const ind = await individual(kindA, "fx_rh");
       await fact(otherUid, relR, ind); // ind plays role-2
 
       await expect(invoke(ind, kindB)).rejects.toThrow(/cannot become/);
@@ -213,14 +213,14 @@ describe('assert: step and reclassification validator — platform E2E (#1056)',
     }, 30000);
   });
 
-  describe('validateReclassification', () => {
-    it('counts only breaks the swap causes, never pre-existing invalid facts (#892)', async () => {
+  describe("validateReclassification", () => {
+    it("counts only breaks the swap causes, never pre-existing invalid facts (#892)", async () => {
       // fx_relS needs fx_roleX, which no kind can play: invalid before and after.
-      const roleX = await kind('fx_roleX', ROLE_ROOT_UID);
-      const relS = await kind('fx_relS', RELATION_ROOT_UID);
+      const roleX = await kind("fx_roleX", ROLE_ROOT_UID);
+      const relS = await kind("fx_relS", RELATION_ROOT_UID);
       await fact(relS, REQ_ROLE1, roleX);
       await fact(relS, REQ_ROLE2, roleX);
-      const ind = await participant('delta');
+      const ind = await participant("delta");
       await fact(ind, relS, otherUid);
 
       const toB = await s.factService.validateReclassification(ind, kindB, [
@@ -236,9 +236,9 @@ describe('assert: step and reclassification validator — platform E2E (#1056)',
       expect(toA2.violations).toHaveLength(0);
     }, 30000);
 
-    it('fails closed when the relation cone cache is empty (#892)', async () => {
+    it("fails closed when the relation cone cache is empty (#892)", async () => {
       const spy = jest
-        .spyOn(s.cacheService, 'allDescendantsOf')
+        .spyOn(s.cacheService, "allDescendantsOf")
         .mockResolvedValueOnce([] as any);
       try {
         await expect(
@@ -252,12 +252,12 @@ describe('assert: step and reclassification validator — platform E2E (#1056)',
     }, 20000);
   });
 
-  describe('#898: validate globally, deny opaquely', () => {
+  describe("#898: validate globally, deny opaquely", () => {
     // facts.collection_uid has no FK, so a made-up UID is a valid fixture.
     const HIDDEN = 999999901;
 
-    it('a break on an unseen fact is a generic denial that leaks nothing', async () => {
-      const ind = await individual(kindA, 'fx_hidden');
+    it("a break on an unseen fact is a generic denial that leaks nothing", async () => {
+      const ind = await individual(kindA, "fx_hidden");
       const hiddenFactUid = await fact(ind, relR, otherUid, HIDDEN);
 
       const verdict = await s.factService.validateReclassification(ind, kindB, [
@@ -295,8 +295,8 @@ describe('assert: step and reclassification validator — platform E2E (#1056)',
       expect(await classifiersOf(ind)).toEqual([kindA]);
     }, 30000);
 
-    it('a break on visible facts only keeps the detailed message', async () => {
-      const ind = await participant('visible');
+    it("a break on visible facts only keeps the detailed message", async () => {
+      const ind = await participant("visible");
 
       const verdict = await s.factService.validateReclassification(ind, kindB, [
         collectionUid,
@@ -309,8 +309,8 @@ describe('assert: step and reclassification validator — platform E2E (#1056)',
       );
     }, 30000);
 
-    it('an unseen fact the swap keeps valid does not block', async () => {
-      const ind = await individual(kindA, 'fx_hiddenOk');
+    it("an unseen fact the swap keeps valid does not block", async () => {
+      const ind = await individual(kindA, "fx_hiddenOk");
       await fact(ind, relR, otherUid, HIDDEN);
 
       const verdict = await s.factService.validateReclassification(
@@ -326,8 +326,8 @@ describe('assert: step and reclassification validator — platform E2E (#1056)',
       expect((await invoke(ind, kindA2)).createdFacts).toHaveLength(1);
     }, 30000);
 
-    it('an uncollected (global) fact is visible to everyone, so the message is detailed', async () => {
-      const ind = await individual(kindA, 'fx_global');
+    it("an uncollected (global) fact is visible to everyone, so the message is detailed", async () => {
+      const ind = await individual(kindA, "fx_global");
       await fact(ind, relR, otherUid, null);
 
       const verdict = await s.factService.validateReclassification(ind, kindB, [

@@ -1,19 +1,19 @@
-import { Pool } from 'pg';
-import Redis from 'ioredis';
-import { ConfigService } from '@nestjs/config';
-import { MethodInterpreterService } from '../../dsl/method-interpreter.service';
-import { QueryService } from '../../../query/query.service';
-import { GellishToSQLConverter } from '../../../query/GellishToSQLConverter';
-import { QueryResultProcessor } from '../../../query/query-result-processor.service';
-import { MethodContext, MethodDefinition } from '../../method-runtime.types';
-import { MethodRegistry } from '../../method-registry';
-import { GraphServicePg } from '../../../graph/graph.service.pg';
-import { FactService } from '../../../fact/fact.service';
-import { CacheService } from '../../../cache/cache.service';
-import { GellishBaseService } from '../../../gellish-base/gellish-base.service';
-import { LinearizationService } from '../../../linearization/linearization.service';
-import { UIDService } from '../../../uid/uid.service';
-import { e2ePool, e2eRedis } from '../../../../test/e2e/harness';
+import { Pool } from "pg";
+import Redis from "ioredis";
+import { ConfigService } from "@nestjs/config";
+import { MethodInterpreterService } from "../../dsl/method-interpreter.service";
+import { QueryService } from "../../../query/query.service";
+import { GellishToSQLConverter } from "../../../query/GellishToSQLConverter";
+import { QueryResultProcessor } from "../../../query/query-result-processor.service";
+import { MethodContext, MethodDefinition } from "../../method-runtime.types";
+import { MethodRegistry } from "../../method-registry";
+import { GraphServicePg } from "../../../graph/graph.service.pg";
+import { FactService } from "../../../fact/fact.service";
+import { CacheService } from "../../../cache/cache.service";
+import { GellishBaseService } from "../../../gellish-base/gellish-base.service";
+import { LinearizationService } from "../../../linearization/linearization.service";
+import { UIDService } from "../../../uid/uid.service";
+import { e2ePool, e2eRedis } from "../../../../test/e2e/harness";
 
 /**
  * End-to-end tests for createKind and create methods.
@@ -23,7 +23,7 @@ import { e2ePool, e2eRedis } from '../../../../test/e2e/harness';
  *
  * Runs on a per-file clone of the E2E template (`yarn test:e2e`, #1048).
  */
-describe('Entity creation methods — E2E', () => {
+describe("Entity creation methods — E2E", () => {
   let interpreter: MethodInterpreterService;
   let pgPool: Pool;
   let redis: Redis;
@@ -42,7 +42,10 @@ describe('Entity creation methods — E2E', () => {
     `${prefix}_e2e_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 
   const queryFacts = async (where: string, params: any[]): Promise<any[]> => {
-    const result = await pgPool.query(`SELECT * FROM facts WHERE ${where}`, params);
+    const result = await pgPool.query(
+      `SELECT * FROM facts WHERE ${where}`,
+      params,
+    );
     return result.rows;
   };
 
@@ -67,9 +70,9 @@ describe('Entity creation methods — E2E', () => {
     redis = e2eRedis({ lazyConnect: true });
 
     try {
-      await pgPool.query('SELECT 1');
+      await pgPool.query("SELECT 1");
     } catch (err) {
-      console.warn('Skipping E2E: PostgreSQL unavailable.', err.message);
+      console.warn("Skipping E2E: PostgreSQL unavailable.", err.message);
       return;
     }
 
@@ -77,7 +80,7 @@ describe('Entity creation methods — E2E', () => {
       await redis.connect();
       await redis.ping();
     } catch (err) {
-      console.warn('Skipping E2E: Redis unavailable.', err.message);
+      console.warn("Skipping E2E: Redis unavailable.", err.message);
       return;
     }
 
@@ -85,7 +88,7 @@ describe('Entity creation methods — E2E', () => {
       `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid IS NOT NULL AND collection_uid > 0 LIMIT 1`,
     );
     if (collRows.rows.length === 0) {
-      console.warn('Skipping E2E: no collection found.');
+      console.warn("Skipping E2E: no collection found.");
       return;
     }
     collectionUid = Number(collRows.rows[0].collection_uid);
@@ -95,7 +98,7 @@ describe('Entity creation methods — E2E', () => {
       [PHYSICAL_OBJECT_UID],
     );
     if (instanceRows.rows.length === 0) {
-      console.warn('Skipping E2E: no Physical Object instance found.');
+      console.warn("Skipping E2E: no Physical Object instance found.");
       return;
     }
     instanceUid = Number(instanceRows.rows[0].lh_object_uid);
@@ -103,11 +106,14 @@ describe('Entity creation methods — E2E', () => {
     try {
       const configService = new ConfigService();
       graphService = new GraphServicePg(configService);
-      await graphService.execQuery('SELECT 1');
+      await graphService.execQuery("SELECT 1");
 
       // Circular dep: LinearizationService ↔ GellishBaseService ↔ CacheService
       // Construct with null, then wire up manually.
-      const linearizationService = new LinearizationService(graphService, null as any);
+      const linearizationService = new LinearizationService(
+        graphService,
+        null as any,
+      );
       cacheService = new CacheService(redis, linearizationService);
       gellishBaseService = new GellishBaseService(graphService, cacheService);
       // Patch the circular reference
@@ -130,12 +136,17 @@ describe('Entity creation methods — E2E', () => {
 
       const converter = new GellishToSQLConverter({} as any);
       const processor = new QueryResultProcessor();
-      const queryService = new QueryService(graphService, gellishBaseService, converter, processor);
+      const queryService = new QueryService(
+        graphService,
+        gellishBaseService,
+        converter,
+        processor,
+      );
       interpreter = new MethodInterpreterService(queryService);
       registry = new MethodRegistry(graphService);
       servicesReady = true;
     } catch (err) {
-      console.warn('Skipping E2E: service construction failed.', err.message);
+      console.warn("Skipping E2E: service construction failed.", err.message);
     }
   }, 15000);
 
@@ -143,13 +154,25 @@ describe('Entity creation methods — E2E', () => {
   afterAll(async () => {
     // Close the GraphServicePg pool (separate from pgPool)
     if (graphService) {
-      try { await (graphService as any)?.pgPool?.end?.(); } catch { /* ignore */ }
+      try {
+        await (graphService as any)?.pgPool?.end?.();
+      } catch {
+        /* ignore */
+      }
     }
     if (redis) {
-      try { redis.disconnect(); } catch { /* ignore */ }
+      try {
+        redis.disconnect();
+      } catch {
+        /* ignore */
+      }
     }
     if (pgPool) {
-      try { await pgPool.end(); } catch { /* ignore */ }
+      try {
+        await pgPool.end();
+      } catch {
+        /* ignore */
+      }
     }
   }, 15000);
 
@@ -157,23 +180,25 @@ describe('Entity creation methods — E2E', () => {
   // createKind — real DB + cache verification
   // =====================================================================
 
-  describe('createKind', () => {
+  describe("createKind", () => {
     let createKindDef: MethodDefinition;
 
     beforeAll(async () => {
       if (!servicesReady) return;
-      const def = await registry.lookup(PHYSICAL_OBJECT_UID, 'createKind');
+      const def = await registry.lookup(PHYSICAL_OBJECT_UID, "createKind");
       if (!def) {
-        console.warn('Skipping E2E: createKind method not found in graph for kind 730044');
+        console.warn(
+          "Skipping E2E: createKind method not found in graph for kind 730044",
+        );
         return;
       }
       createKindDef = def;
     });
 
-    it('should create a specialization fact (1146) in PostgreSQL', async () => {
+    it("should create a specialization fact (1146) in PostgreSQL", async () => {
       if (!servicesReady || !createKindDef) return;
 
-      const kindName = uniqueName('TestKind');
+      const kindName = uniqueName("TestKind");
       const ctx = buildContext({
         name: kindName,
         supertypeUid: PHYSICAL_OBJECT_UID,
@@ -186,7 +211,7 @@ describe('Entity creation methods — E2E', () => {
 
       const factUid = result.createdFacts![0];
 
-      const facts = await queryFacts('fact_uid = $1', [factUid]);
+      const facts = await queryFacts("fact_uid = $1", [factUid]);
       expect(facts).toHaveLength(1);
 
       const fact = facts[0];
@@ -195,11 +220,11 @@ describe('Entity creation methods — E2E', () => {
       expect(Number(fact.rh_object_uid)).toBe(PHYSICAL_OBJECT_UID);
     });
 
-    it('should persist partial_definition and full_definition in PostgreSQL', async () => {
+    it("should persist partial_definition and full_definition in PostgreSQL", async () => {
       if (!servicesReady || !createKindDef) return;
 
-      const kindName = uniqueName('DescribedKind');
-      const description = 'A kind for E2E definition metadata testing';
+      const kindName = uniqueName("DescribedKind");
+      const description = "A kind for E2E definition metadata testing";
       const ctx = buildContext({
         name: kindName,
         supertypeUid: PHYSICAL_OBJECT_UID,
@@ -209,16 +234,16 @@ describe('Entity creation methods — E2E', () => {
       const result = await interpreter.execute(createKindDef.definition, ctx);
       const factUid = result.createdFacts![0];
 
-      const facts = await queryFacts('fact_uid = $1', [factUid]);
+      const facts = await queryFacts("fact_uid = $1", [factUid]);
       expect(facts).toHaveLength(1);
       expect(facts[0].partial_definition).toBe(description);
       expect(facts[0].full_definition).toBe(description);
     });
 
-    it('should update the Redis descendants cache for the supertype', async () => {
+    it("should update the Redis descendants cache for the supertype", async () => {
       if (!servicesReady || !createKindDef) return;
 
-      const kindName = uniqueName('CacheTestKind');
+      const kindName = uniqueName("CacheTestKind");
       const ctx = buildContext({
         name: kindName,
         supertypeUid: PHYSICAL_OBJECT_UID,
@@ -227,7 +252,7 @@ describe('Entity creation methods — E2E', () => {
       const result = await interpreter.execute(createKindDef.definition, ctx);
       const factUid = result.createdFacts![0];
 
-      const facts = await queryFacts('fact_uid = $1', [factUid]);
+      const facts = await queryFacts("fact_uid = $1", [factUid]);
       const newEntityUid = Number(facts[0].lh_object_uid);
 
       const descendants = await redis.smembers(
@@ -242,23 +267,25 @@ describe('Entity creation methods — E2E', () => {
   // create — real DB verification
   // =====================================================================
 
-  describe('create', () => {
+  describe("create", () => {
     let createDef: MethodDefinition;
 
     beforeAll(async () => {
       if (!servicesReady) return;
-      const def = await registry.lookup(PHYSICAL_OBJECT_UID, 'create');
+      const def = await registry.lookup(PHYSICAL_OBJECT_UID, "create");
       if (!def) {
-        console.warn('Skipping E2E: create method not found in graph for kind 730044');
+        console.warn(
+          "Skipping E2E: create method not found in graph for kind 730044",
+        );
         return;
       }
       createDef = def;
     });
 
-    it('should create a classification fact (1225) in PostgreSQL', async () => {
+    it("should create a classification fact (1225) in PostgreSQL", async () => {
       if (!servicesReady || !createDef) return;
 
-      const entityName = uniqueName('TestIndividual');
+      const entityName = uniqueName("TestIndividual");
       const ctx = buildContext({
         name: entityName,
         kindUid: PHYSICAL_OBJECT_UID,
@@ -271,7 +298,7 @@ describe('Entity creation methods — E2E', () => {
 
       const factUid = result.createdFacts![0];
 
-      const facts = await queryFacts('fact_uid = $1', [factUid]);
+      const facts = await queryFacts("fact_uid = $1", [factUid]);
       expect(facts).toHaveLength(1);
 
       const fact = facts[0];
@@ -285,11 +312,11 @@ describe('Entity creation methods — E2E', () => {
       expect(fact.full_definition || null).toBeNull();
     });
 
-    it('should persist partial_definition and full_definition when description is provided', async () => {
+    it("should persist partial_definition and full_definition when description is provided", async () => {
       if (!servicesReady || !createDef) return;
 
-      const entityName = uniqueName('DescribedIndividual');
-      const description = 'An individual for E2E definition metadata testing';
+      const entityName = uniqueName("DescribedIndividual");
+      const description = "An individual for E2E definition metadata testing";
       const ctx = buildContext({
         name: entityName,
         kindUid: PHYSICAL_OBJECT_UID,
@@ -299,7 +326,7 @@ describe('Entity creation methods — E2E', () => {
       const result = await interpreter.execute(createDef.definition, ctx);
       const factUid = result.createdFacts![0];
 
-      const facts = await queryFacts('fact_uid = $1', [factUid]);
+      const facts = await queryFacts("fact_uid = $1", [factUid]);
       expect(facts).toHaveLength(1);
       expect(Number(facts[0].rel_type_uid)).toBe(1225);
       expect(facts[0].partial_definition).toBe(description);

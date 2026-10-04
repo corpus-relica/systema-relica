@@ -44,7 +44,7 @@ export interface KindOfPhysicalObjectFormValues {
 }
 
 export const kindOfPhysicalObjectInitialValues = (
-  collection: CollectionRef
+  collection: CollectionRef,
 ): KindOfPhysicalObjectFormValues => ({
   uid: 1,
   name: "",
@@ -83,7 +83,7 @@ export function cardinalityOf(min: string, max: string): Cardinality | null {
 }
 
 export const kindOfPhysicalObjectPayload = (
-  values: KindOfPhysicalObjectFormValues
+  values: KindOfPhysicalObjectFormValues,
 ): PayloadOf<"kind-of-physical-object"> => ({
   modelType: "kind-of-physical-object",
   uid: values.uid,
@@ -94,7 +94,7 @@ export const kindOfPhysicalObjectPayload = (
   supertypes: values.supertypes,
   defining_aspects: definingAspectsPayload(
     values.defining_aspects,
-    values.name
+    values.name,
   ),
   defining_components: values.defining_components.map((row) => ({
     part: row.part,

@@ -16,7 +16,7 @@ export interface TemporalEntityFormValues {
 }
 
 export const temporalEntityInitialValues = (
-  collection: CollectionRef
+  collection: CollectionRef,
 ): TemporalEntityFormValues => ({
   uid: 1,
   type: "point",
@@ -27,7 +27,7 @@ export const temporalEntityInitialValues = (
 
 /** Times in milliseconds since 1970 (MDR-001); a point has no end. */
 export const temporalEntityPayload = (
-  values: TemporalEntityFormValues
+  values: TemporalEntityFormValues,
 ): PayloadOf<"temporal-entity"> => ({
   modelType: "temporal-entity",
   uid: values.uid,

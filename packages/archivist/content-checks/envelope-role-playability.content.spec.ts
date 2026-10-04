@@ -1,22 +1,22 @@
-import { Pool } from 'pg';
-import Redis from 'ioredis';
-import { ConfigService } from '@nestjs/config';
-import { MethodRegistry } from '../src/method-runtime/method-registry';
-import { MethodRuntimeService } from '../src/method-runtime/method-runtime.service';
-import { MethodInterpreterService } from '../src/method-runtime/dsl/method-interpreter.service';
-import { QueryService } from '../src/query/query.service';
-import { GellishToSQLConverter } from '../src/query/GellishToSQLConverter';
-import { QueryResultProcessor } from '../src/query/query-result-processor.service';
-import { GraphServicePg } from '../src/graph/graph.service.pg';
-import { FactService } from '../src/fact/fact.service';
-import { CacheService } from '../src/cache/cache.service';
-import { GellishBaseService } from '../src/gellish-base/gellish-base.service';
-import { LinearizationService } from '../src/linearization/linearization.service';
-import { UIDService } from '../src/uid/uid.service';
-import { ConceptService } from '../src/concept/concept.service';
-import { TypeDetectorService } from '../src/method-runtime/resolution/type-detector';
-import { ResolvedResult } from '../src/method-runtime/resolution/resolution.types';
-import { e2ePool, e2eRedis, mintKind } from '../test/e2e/harness';
+import { Pool } from "pg";
+import Redis from "ioredis";
+import { ConfigService } from "@nestjs/config";
+import { MethodRegistry } from "../src/method-runtime/method-registry";
+import { MethodRuntimeService } from "../src/method-runtime/method-runtime.service";
+import { MethodInterpreterService } from "../src/method-runtime/dsl/method-interpreter.service";
+import { QueryService } from "../src/query/query.service";
+import { GellishToSQLConverter } from "../src/query/GellishToSQLConverter";
+import { QueryResultProcessor } from "../src/query/query-result-processor.service";
+import { GraphServicePg } from "../src/graph/graph.service.pg";
+import { FactService } from "../src/fact/fact.service";
+import { CacheService } from "../src/cache/cache.service";
+import { GellishBaseService } from "../src/gellish-base/gellish-base.service";
+import { LinearizationService } from "../src/linearization/linearization.service";
+import { UIDService } from "../src/uid/uid.service";
+import { ConceptService } from "../src/concept/concept.service";
+import { TypeDetectorService } from "../src/method-runtime/resolution/type-detector";
+import { ResolvedResult } from "../src/method-runtime/resolution/resolution.types";
+import { e2ePool, e2eRedis, mintKind } from "../test/e2e/harness";
 
 /**
  * Envelope role kind-authoring — content check (#850)
@@ -40,7 +40,7 @@ import { e2ePool, e2eRedis, mintKind } from '../test/e2e/harness';
  * (`yarn workspace @relica/archivist content:check`). It installs nothing,
  * and fails if a method is missing. A failure is a finding about dev content.
  */
-describe('Envelope role playability methods — content check (#850)', () => {
+describe("Envelope role playability methods — content check (#850)", () => {
   let pgPool: Pool;
   let redis: Redis;
   let graphService: GraphServicePg;
@@ -57,9 +57,9 @@ describe('Envelope role playability methods — content check (#850)', () => {
 
   // Static (1727) methods on 730000 (anything), invoked ON kind entities.
   const REQUIRED_METHODS = [
-    { kindUid: ANYTHING_UID, name: 'canPlayRole' },
-    { kindUid: ANYTHING_UID, name: 'removeRolePlayability' },
-    { kindUid: ANYTHING_UID, name: 'getPlayableRoles' },
+    { kindUid: ANYTHING_UID, name: "canPlayRole" },
+    { kindUid: ANYTHING_UID, name: "removeRolePlayability" },
+    { kindUid: ANYTHING_UID, name: "getPlayableRoles" },
   ];
 
   let collectionUid: number;
@@ -98,7 +98,7 @@ describe('Envelope role playability methods — content check (#850)', () => {
 
     redis = e2eRedis({ lazyConnect: true });
 
-    await pgPool.query('SELECT 1');
+    await pgPool.query("SELECT 1");
     await redis.connect();
     await redis.ping();
 
@@ -106,17 +106,23 @@ describe('Envelope role playability methods — content check (#850)', () => {
       `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid IS NOT NULL AND collection_uid > 0 LIMIT 1`,
     );
     if (collRows.rows.length === 0) {
-      throw new Error('Content check: no collection found in the dev snapshot');
+      throw new Error("Content check: no collection found in the dev snapshot");
     }
     collectionUid = Number(collRows.rows[0].collection_uid);
 
     const configService = new ConfigService();
     graphService = new GraphServicePg(configService);
-    await graphService.execQuery('SELECT 1');
+    await graphService.execQuery("SELECT 1");
 
-    const linearizationService = new LinearizationService(graphService, null as any);
+    const linearizationService = new LinearizationService(
+      graphService,
+      null as any,
+    );
     cacheService = new CacheService(redis, linearizationService);
-    const gellishBaseService = new GellishBaseService(graphService, cacheService);
+    const gellishBaseService = new GellishBaseService(
+      graphService,
+      cacheService,
+    );
     (linearizationService as any).gellishBaseService = gellishBaseService;
 
     uidService = new UIDService(graphService);
@@ -132,11 +138,20 @@ describe('Envelope role playability methods — content check (#850)', () => {
       { executeQuery: jest.fn() } as any,
     );
 
-    const conceptService = new ConceptService(graphService, cacheService, gellishBaseService);
+    const conceptService = new ConceptService(
+      graphService,
+      cacheService,
+      gellishBaseService,
+    );
     const typeDetector = new TypeDetectorService(graphService, cacheService);
     const converter = new GellishToSQLConverter({} as any);
     const processor = new QueryResultProcessor();
-    const queryService = new QueryService(graphService, gellishBaseService, converter, processor);
+    const queryService = new QueryService(
+      graphService,
+      gellishBaseService,
+      converter,
+      processor,
+    );
     const interpreter = new MethodInterpreterService(queryService);
     registry = new MethodRegistry(graphService);
 
@@ -150,7 +165,7 @@ describe('Envelope role playability methods — content check (#850)', () => {
 
     const passthroughResolution = {
       resolve: async (raw: any): Promise<ResolvedResult> => ({
-        type: 'passthrough',
+        type: "passthrough",
         raw,
       }),
     };
@@ -175,14 +190,18 @@ describe('Envelope role playability methods — content check (#850)', () => {
     // ----------------------------------------------------------
     playerKindUid = await createKind(
       PHYSICAL_OBJECT_UID,
-      'physical object',
-      uniqueName('PersonLike'),
+      "physical object",
+      uniqueName("PersonLike"),
     );
-    roleParentUid = await createKind(ROLE_ROOT_UID, 'role', uniqueName('domainRole'));
+    roleParentUid = await createKind(
+      ROLE_ROOT_UID,
+      "role",
+      uniqueName("domainRole"),
+    );
     testRoleUid = await createKind(
       roleParentUid,
-      uniqueName('domainRole'),
-      uniqueName('greeter'),
+      uniqueName("domainRole"),
+      uniqueName("greeter"),
     );
   }, 30000);
 
@@ -231,7 +250,7 @@ describe('Envelope role playability methods — content check (#850)', () => {
   // Wiring & dispatch
   // =====================================================================
 
-  it('wires all three methods to 730000 via 1727 (static)', async () => {
+  it("wires all three methods to 730000 via 1727 (static)", async () => {
     const rows = await pgPool.query(
       `SELECT f_wiring.rel_type_uid, f_wiring.lh_object_uid, f_wiring.rh_object_name
        FROM facts f_wiring
@@ -240,34 +259,42 @@ describe('Envelope role playability methods — content check (#850)', () => {
          AND f_def.rel_type_uid = 1225
          AND f_def.rh_object_name = 'Relica method definition'
          AND f_def.lh_object_name = ANY($1::text[])`,
-      [['canPlayRole', 'removeRolePlayability', 'getPlayableRoles']],
+      [["canPlayRole", "removeRolePlayability", "getPlayableRoles"]],
     );
 
     expect(rows.rows).toHaveLength(3);
     const names = rows.rows.map((r) => r.rh_object_name).sort();
-    expect(names).toEqual(['canPlayRole', 'getPlayableRoles', 'removeRolePlayability']);
+    expect(names).toEqual([
+      "canPlayRole",
+      "getPlayableRoles",
+      "removeRolePlayability",
+    ]);
     for (const row of rows.rows) {
       expect(Number(row.rel_type_uid)).toBe(1727);
       expect(Number(row.lh_object_uid)).toBe(ANYTHING_UID);
     }
   });
 
-  it('dispatch resolves canPlayRole for a kind entity from 730000 (1727 path)', async () => {
-    const resolution = await runtime.resolve(playerKindUid, 'canPlayRole', [collectionUid]);
+  it("dispatch resolves canPlayRole for a kind entity from 730000 (1727 path)", async () => {
+    const resolution = await runtime.resolve(playerKindUid, "canPlayRole", [
+      collectionUid,
+    ]);
 
     expect(resolution.resolvedFrom).toBe(ANYTHING_UID);
     expect(resolution.chain).toContain(ANYTHING_UID);
     // The kind entity's own lineage is the dispatch chain (nature=KIND path)
     expect(resolution.chain).toContain(playerKindUid);
-    expect(resolution.params.map((p) => p.name)).toEqual(['roleKindUid']);
+    expect(resolution.params.map((p) => p.name)).toEqual(["roleKindUid"]);
   });
 
   // =====================================================================
   // canPlayRole
   // =====================================================================
 
-  it('canPlayRole writes K > 4714 > Y (player-kind-first) when invoked ON the kind', async () => {
-    const result = await invoke(playerKindUid, 'canPlayRole', { roleKindUid: testRoleUid });
+  it("canPlayRole writes K > 4714 > Y (player-kind-first) when invoked ON the kind", async () => {
+    const result = await invoke(playerKindUid, "canPlayRole", {
+      roleKindUid: testRoleUid,
+    });
 
     expect(result.guardSkipped).not.toBe(true);
     expect(result.createdFacts).toBeDefined();
@@ -286,8 +313,10 @@ describe('Envelope role playability methods — content check (#850)', () => {
     expect(Number(fact.rh_object_uid)).toBe(testRoleUid);
   });
 
-  it('canPlayRole is a no-op on duplicate invocation (not_exists guard)', async () => {
-    const result = await invoke(playerKindUid, 'canPlayRole', { roleKindUid: testRoleUid });
+  it("canPlayRole is a no-op on duplicate invocation (not_exists guard)", async () => {
+    const result = await invoke(playerKindUid, "canPlayRole", {
+      roleKindUid: testRoleUid,
+    });
 
     expect(result.guardSkipped).not.toBe(true);
     expect(result.createdFacts ?? []).toHaveLength(0);
@@ -299,9 +328,11 @@ describe('Envelope role playability methods — content check (#850)', () => {
     expect(rows.rows).toHaveLength(1);
   });
 
-  it('canPlayRole guard-skips when roleKindUid is not a role kind (⊄ 160170)', async () => {
+  it("canPlayRole guard-skips when roleKindUid is not a role kind (⊄ 160170)", async () => {
     // playerKindUid is a physical-object kind — not under the role root.
-    const result = await invoke(playerKindUid, 'canPlayRole', { roleKindUid: playerKindUid });
+    const result = await invoke(playerKindUid, "canPlayRole", {
+      roleKindUid: playerKindUid,
+    });
 
     expect(result.guardSkipped).toBe(true);
     expect(result.createdFacts ?? []).toHaveLength(0);
@@ -317,8 +348,8 @@ describe('Envelope role playability methods — content check (#850)', () => {
   // getPlayableRoles
   // =====================================================================
 
-  it('getPlayableRoles returns the playable role under the stable `roles` key', async () => {
-    const result = await invoke(playerKindUid, 'getPlayableRoles');
+  it("getPlayableRoles returns the playable role under the stable `roles` key", async () => {
+    const result = await invoke(playerKindUid, "getPlayableRoles");
 
     expect(result.returnMap).toBeDefined();
     expect(Array.isArray(result.returnMap.roles)).toBe(true);
@@ -329,24 +360,25 @@ describe('Envelope role playability methods — content check (#850)', () => {
   // removeRolePlayability
   // =====================================================================
 
-  it('removeRolePlayability deprecates the 4714 fact', async () => {
+  it("removeRolePlayability deprecates the 4714 fact", async () => {
     expect(playabilityFactUid).toBeDefined();
 
-    const result = await invoke(playerKindUid, 'removeRolePlayability', {
+    const result = await invoke(playerKindUid, "removeRolePlayability", {
       factUid: playabilityFactUid,
     });
 
     expect(result.deletedFacts).toBeDefined();
     expect(result.deletedFacts.map(Number)).toContain(playabilityFactUid);
 
-    const rows = await pgPool.query(`SELECT fact_uid FROM facts WHERE fact_uid = $1`, [
-      playabilityFactUid,
-    ]);
+    const rows = await pgPool.query(
+      `SELECT fact_uid FROM facts WHERE fact_uid = $1`,
+      [playabilityFactUid],
+    );
     expect(rows.rows).toHaveLength(0);
   });
 
-  it('getPlayableRoles returns empty after removal', async () => {
-    const result = await invoke(playerKindUid, 'getPlayableRoles');
+  it("getPlayableRoles returns empty after removal", async () => {
+    const result = await invoke(playerKindUid, "getPlayableRoles");
 
     expect(result.returnMap?.roles ?? []).toHaveLength(0);
   });

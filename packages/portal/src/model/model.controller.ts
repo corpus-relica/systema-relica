@@ -85,7 +85,10 @@ export class ModelController {
         user?.userId || "anonymous",
       );
       const visibleCollections = user?.visibleCollections || [];
-      const modelResponse = await this.modelService.getModel(uid, visibleCollections);
+      const modelResponse = await this.modelService.getModel(
+        uid,
+        visibleCollections,
+      );
 
       const model = modelResponse.model;
 
@@ -157,7 +160,10 @@ export class ModelController {
         user?.userId || "anonymous",
       );
       const visibleCollections = user?.visibleCollections || [];
-      const kindModelResponse = await this.modelService.getKindModel(uid, visibleCollections);
+      const kindModelResponse = await this.modelService.getKindModel(
+        uid,
+        visibleCollections,
+      );
 
       const model = kindModelResponse.kind;
 
@@ -305,7 +311,10 @@ export class ModelController {
       );
 
       const visibleCollections = user?.visibleCollections || [];
-      const result = await this.modelService.getClassifiedModels(uid, visibleCollections);
+      const result = await this.modelService.getClassifiedModels(
+        uid,
+        visibleCollections,
+      );
 
       return {
         success: true,
@@ -384,7 +393,10 @@ export class ModelController {
       );
 
       const visibleCollections = user?.visibleCollections || [];
-      const result = await this.modelService.getLocationInTimeModel(uid, visibleCollections);
+      const result = await this.modelService.getLocationInTimeModel(
+        uid,
+        visibleCollections,
+      );
 
       return {
         success: true,

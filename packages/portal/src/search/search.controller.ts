@@ -199,7 +199,10 @@ export class SearchController {
         .map((collectionUid) => Number(collectionUid))
         .filter((collectionUid) => Number.isFinite(collectionUid));
 
-      const entity = await this.searchService.searchUid(uid, visibleCollections);
+      const entity = await this.searchService.searchUid(
+        uid,
+        visibleCollections,
+      );
 
       return {
         success: true,

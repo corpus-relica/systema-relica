@@ -1,10 +1,10 @@
-import { Injectable, Logger, Optional } from '@nestjs/common';
-import { Fact } from '@relica/types';
-import { UIDService } from '../uid/uid.service';
-import { GraphServicePg } from '../graph/graph.service.pg';
-import { QueryService } from '../query/query.service';
-import { DeletionEventBus } from '../events/deletion-event-bus.service';
-import { ConceptService } from '../concept/concept.service';
+import { Injectable, Logger, Optional } from "@nestjs/common";
+import { Fact } from "@relica/types";
+import { UIDService } from "../uid/uid.service";
+import { GraphServicePg } from "../graph/graph.service.pg";
+import { QueryService } from "../query/query.service";
+import { DeletionEventBus } from "../events/deletion-event-bus.service";
+import { ConceptService } from "../concept/concept.service";
 
 import {
   subtypes,
@@ -23,23 +23,23 @@ import {
   createFact,
   factsByRelationTypeQuery,
   countFactsByRelationTypeQuery,
-} from '../graph/queries.pg';
-import { GellishBaseService } from '../gellish-base/gellish-base.service';
+} from "../graph/queries.pg";
+import { GellishBaseService } from "../gellish-base/gellish-base.service";
 import {
   CacheService,
   taxonomyChange,
   taxonomyLhUids,
-} from '../cache/cache.service';
-import { DeleteScope } from '@relica/websocket-contracts';
-import { classifyDeleteAccess, DeleteDeniedError } from './delete-access';
+} from "../cache/cache.service";
+import { DeleteScope } from "@relica/websocket-contracts";
+import { classifyDeleteAccess, DeleteDeniedError } from "./delete-access";
 import {
   assertValueUnused,
   isQualification,
   valueUsesQuery,
   ValueInUseError,
-} from './value-in-use';
-import { assertCreateAccess, DEFAULT_LANGUAGE } from './create-access';
-import { ValidationService } from '../validation/validation.service';
+} from "./value-in-use";
+import { assertCreateAccess, DEFAULT_LANGUAGE } from "./create-access";
+import { ValidationService } from "../validation/validation.service";
 
 export interface ExportFilterCriteria {
   collections?: number[];
@@ -82,13 +82,13 @@ export class FactService {
 
     // Convert null to undefined for optional fields
     const undefinedFields = [
-      'collection_uid',
-      'uom_uid',
-      'uom_name',
-      'validity_context_uid',
-      'successor_uid',
-      'author',
-      'reference',
+      "collection_uid",
+      "uom_uid",
+      "uom_name",
+      "validity_context_uid",
+      "successor_uid",
+      "author",
+      "reference",
     ];
 
     undefinedFields.forEach((field) => {
@@ -99,24 +99,24 @@ export class FactService {
 
     // Convert null/undefined to empty string for text fields
     const emptyStringFields = [
-      'partial_definition',
-      'full_definition',
-      'lh_object_name',
-      'rh_object_name',
-      'rel_type_name',
-      'collection_name',
+      "partial_definition",
+      "full_definition",
+      "lh_object_name",
+      "rh_object_name",
+      "rel_type_name",
+      "collection_name",
     ];
 
     emptyStringFields.forEach((field) => {
       if (normalized[field] === null || normalized[field] === undefined) {
-        normalized[field] = '';
+        normalized[field] = "";
       }
     });
 
     // Handle approval_status - normalize null or 'accepted' to undefined
     if (
       normalized.approval_status === null ||
-      normalized.approval_status === 'accepted'
+      normalized.approval_status === "accepted"
     ) {
       normalized.approval_status = undefined;
     }
@@ -282,8 +282,14 @@ export class FactService {
       uid,
       visibleCollections,
     );
-    const syn = await this.gellishBaseService.getSynonyms(uid, visibleCollections);
-    const inv = await this.gellishBaseService.getInverses(uid, visibleCollections);
+    const syn = await this.gellishBaseService.getSynonyms(
+      uid,
+      visibleCollections,
+    );
+    const inv = await this.gellishBaseService.getInverses(
+      uid,
+      visibleCollections,
+    );
     const partialDefs = await this.gellishBaseService.getPartialDefs(uid);
     const possRoles = await this.gellishBaseService.getPossibleRoles(uid);
 
@@ -297,31 +303,31 @@ export class FactService {
     };
 
     switch (category) {
-      case 'occurrence':
+      case "occurrence":
         return Object.assign(
           {},
           commonComponents,
           await this.getFactsAboutOccurrence(uid),
         );
-      case 'physical object':
+      case "physical object":
         return Object.assign(
           {},
           commonComponents,
           await this.getFactsAboutPhysicalObject(uid),
         );
-      case 'role':
+      case "role":
         return Object.assign(
           {},
           commonComponents,
           await this.getFactsAboutRole(uid),
         );
-      case 'aspect':
+      case "aspect":
         return Object.assign(
           {},
           commonComponents,
           await this.getFactsAboutAspect(uid),
         );
-      case 'relation':
+      case "relation":
         return Object.assign(
           {},
           commonComponents,
@@ -417,8 +423,7 @@ export class FactService {
     uid: number,
     visibleCollections: number[],
   ) => {
-    if (visibleCollections.length === 0)
-      return { factsAboutIndividual: [] };
+    if (visibleCollections.length === 0) return { factsAboutIndividual: [] };
     const result = await this.graphService.execQuery(factsAboutIndividual, [
       uid,
       visibleCollections,
@@ -438,13 +443,13 @@ export class FactService {
     const { fact_uid, ...updateFields } = updates as any;
 
     if (Object.keys(updateFields).length === 0) {
-      throw new Error('No fields to update');
+      throw new Error("No fields to update");
     }
 
     // Build dynamic update query
     const setClause = Object.keys(updateFields)
       .map((key, index) => `${key} = $${index + 2}`)
-      .join(', ');
+      .join(", ");
 
     const values = [factUid, ...Object.values(updateFields)];
 
@@ -493,7 +498,7 @@ export class FactService {
       } catch (error) {
         failed.push({
           fact_uid: update.fact_uid,
-          error: error.message || 'Update failed',
+          error: error.message || "Update failed",
         });
       }
     }
@@ -540,7 +545,7 @@ export class FactService {
     // If we get an empty result, ensure we return empty array not [{}]
     if (uniqueResults.length === 1 && !uniqueResults[0].fact_uid) {
       this.logger.warn(
-        'getRelatedOnUIDSubtypeCone: Returning empty array due to invalid result',
+        "getRelatedOnUIDSubtypeCone: Returning empty array due to invalid result",
       );
       return [];
     }
@@ -580,7 +585,7 @@ export class FactService {
       countFactsByRelationTypeQuery,
       [relTypeUids, visibleCollections],
     );
-    const totalCount = parseInt(countResult[0]?.total ?? '0', 10);
+    const totalCount = parseInt(countResult[0]?.total ?? "0", 10);
 
     return { facts: this.normalizeFactResults(facts), totalCount };
   };
@@ -635,7 +640,7 @@ export class FactService {
       }
       return result[0];
     } catch (error) {
-      this.logger.error('Error while finding fact:', error);
+      this.logger.error("Error while finding fact:", error);
     }
     return null;
   };
@@ -651,7 +656,7 @@ export class FactService {
       rh_object_uids === null
     ) {
       throw new Error(
-        'At least one of lh_object_uid, rel_type_uid, or rh_object_uid must be non-null',
+        "At least one of lh_object_uid, rel_type_uid, or rh_object_uid must be non-null",
       );
     }
 
@@ -687,7 +692,7 @@ export class FactService {
     const query = `
       SELECT *
       FROM facts
-      WHERE ${conditions.join(' AND ')}
+      WHERE ${conditions.join(" AND ")}
     `;
 
     try {
@@ -699,7 +704,7 @@ export class FactService {
 
       return results;
     } catch (error) {
-      this.logger.error('Error while finding facts:', error);
+      this.logger.error("Error while finding facts:", error);
       return null;
     }
   }
@@ -722,25 +727,25 @@ export class FactService {
     let fact;
 
     try {
-      await client.query('BEGIN');
+      await client.query("BEGIN");
 
       // Get fact details (write-path: use _internal to bypass collection scoping)
       fact = await this.gellishBaseService._getFactInternal(uid);
 
       // Handle case where fact doesn't exist
       if (!fact) {
-        await client.query('ROLLBACK');
+        await client.query("ROLLBACK");
         this.logger.warn(`Fact ${uid} not found for deletion`);
         return false;
       }
 
       const access = classifyDeleteAccess(fact.collection_uid, scope);
-      if (access === 'unseen') {
-        await client.query('ROLLBACK');
+      if (access === "unseen") {
+        await client.query("ROLLBACK");
         this.logger.warn(`Fact ${uid} not found for deletion`);
         return false;
       }
-      if (access === 'forbidden') {
+      if (access === "forbidden") {
         throw new DeleteDeniedError(); // catch below rolls back
       }
       if (isQualification(fact)) {
@@ -752,9 +757,9 @@ export class FactService {
       }
 
       await client.query(deleteFactQuery, [fact.fact_uid]);
-      await client.query('COMMIT');
+      await client.query("COMMIT");
     } catch (error) {
-      await client.query('ROLLBACK');
+      await client.query("ROLLBACK");
       if (error instanceof DeleteDeniedError) {
         this.logger.warn(`Delete of fact ${uid} denied by caller scope`);
       } else if (error instanceof ValueInUseError) {
@@ -770,7 +775,7 @@ export class FactService {
     // After COMMIT and outside the try: the delete has happened (#1044).
     await this.cacheService.reconcile(taxonomyLhUids([fact]));
     this.deletionEvents?.factsDeleted([fact]);
-    return { result: 'success', uid: uid, deletedFact: fact };
+    return { result: "success", uid: uid, deletedFact: fact };
   };
 
   /**
@@ -787,14 +792,14 @@ export class FactService {
       const denied = facts.some(
         (fact) =>
           fact &&
-          classifyDeleteAccess(fact.collection_uid, scope) === 'forbidden',
+          classifyDeleteAccess(fact.collection_uid, scope) === "forbidden",
       );
       if (denied) throw new DeleteDeniedError();
     }
     const batch = uids.map(Number);
     for (const fact of facts) {
       if (!fact || !isQualification(fact)) continue;
-      if (classifyDeleteAccess(fact.collection_uid, scope) === 'unseen') {
+      if (classifyDeleteAccess(fact.collection_uid, scope) === "unseen") {
         continue;
       }
       const uses = await this.graphService.execQuery(valueUsesQuery, [
@@ -837,7 +842,11 @@ export class FactService {
     Object.assign(finalFact, this.languageOf(finalFact));
 
     // Handle rel_type_name resolution
-    if (finalFact.rel_type_uid && finalFact.rel_type_uid > 99 && !finalFact.rel_type_name) {
+    if (
+      finalFact.rel_type_uid &&
+      finalFact.rel_type_uid > 99 &&
+      !finalFact.rel_type_name
+    ) {
       try {
         const names = await this.gellishBaseService.getNames(
           finalFact.rel_type_uid,
@@ -883,43 +892,43 @@ export class FactService {
       finalFact.lh_object_uid,
       finalFact.rh_object_uid,
       finalFact.rel_type_uid,
-      finalFact.lh_object_name || '',
-      finalFact.rh_object_name || '',
-      finalFact.rel_type_name || '',
-      finalFact.partial_definition || '',
-      finalFact.full_definition || '',
+      finalFact.lh_object_name || "",
+      finalFact.rh_object_name || "",
+      finalFact.rel_type_name || "",
+      finalFact.partial_definition || "",
+      finalFact.full_definition || "",
       finalFact.collection_uid || null,
-      finalFact.collection_name || '',
+      finalFact.collection_name || "",
       finalFact.language_uid || null,
-      finalFact.language || '',
-      finalFact.approval_status || 'accepted',
+      finalFact.language || "",
+      finalFact.approval_status || "accepted",
       finalFact.author || null,
       finalFact.reference || null,
       finalFact.sequence || null,
       finalFact.lh_context_uid || null,
-      finalFact.lh_context_name || '',
+      finalFact.lh_context_name || "",
       finalFact.lh_role_uid || null,
-      finalFact.lh_role_name || '',
-      finalFact.lh_cardinalities || '',
+      finalFact.lh_role_name || "",
+      finalFact.lh_cardinalities || "",
       finalFact.rh_role_uid || null,
-      finalFact.rh_role_name || '',
-      finalFact.rh_cardinalities || '',
+      finalFact.rh_role_name || "",
+      finalFact.rh_cardinalities || "",
       finalFact.uom_uid || null,
-      finalFact.uom_name || '',
-      finalFact.remarks || '',
+      finalFact.uom_name || "",
+      finalFact.remarks || "",
       finalFact.successor_uid || null,
       finalFact.effective_from || new Date().toISOString(),
       finalFact.latest_update || new Date().toISOString(),
       finalFact.validity_context_uid || null,
-      finalFact.validity_context_name || '',
-      finalFact.intention || '',
+      finalFact.validity_context_name || "",
+      finalFact.intention || "",
       // Note: created_at and updated_at are handled by CURRENT_TIMESTAMP in the query
     ];
 
     const result = await this.graphService.execWriteQuery(createFact, params);
 
     if (!result || result.length == 0) {
-      throw new Error('Execution of createFact failed');
+      throw new Error("Execution of createFact failed");
     }
 
     const returnFact = result[0];
@@ -959,7 +968,9 @@ export class FactService {
 
     // Allocate fact UIDs (one batch round trip) and resolve temp UIDs
     const factUids =
-      facts.length > 0 ? await this.uidService.reserveFactUID(facts.length) : [];
+      facts.length > 0
+        ? await this.uidService.reserveFactUID(facts.length)
+        : [];
     const resolvedFacts = [];
     for (const [i, fact] of facts.entries()) {
       const { lh_object_uid, rel_type_uid, rh_object_uid } = fact;
@@ -982,7 +993,7 @@ export class FactService {
       );
     }
 
-    console.log('$$$$$$$$$$$$$$$$$ -- Updating cache with new facts...');
+    console.log("$$$$$$$$$$$$$$$$$ -- Updating cache with new facts...");
     console.log(resolvedFacts);
 
     const collectionNames = new Map<number, string>();
@@ -1000,7 +1011,7 @@ export class FactService {
     const client = await this.graphService.getClient();
 
     try {
-      await client.query('BEGIN');
+      await client.query("BEGIN");
 
       // Batch insert facts using VALUES with multiple rows
       // Matches full column set from createFact query (queries.pg.ts)
@@ -1025,10 +1036,13 @@ export class FactService {
         ) VALUES ${factsWithCollectionNames
           .map((_, index) => {
             const base = index * COLS_PER_FACT;
-            const placeholders = Array.from({ length: COLS_PER_FACT }, (__, i) => `$${base + i + 1}`).join(', ');
+            const placeholders = Array.from(
+              { length: COLS_PER_FACT },
+              (__, i) => `$${base + i + 1}`,
+            ).join(", ");
             return `(${placeholders}, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`;
           })
-          .join(', ')}
+          .join(", ")}
         RETURNING *
       `;
 
@@ -1039,41 +1053,41 @@ export class FactService {
         fact.lh_object_uid,
         fact.rh_object_uid,
         fact.rel_type_uid,
-        fact.lh_object_name || '',
-        fact.rh_object_name || '',
-        fact.rel_type_name || '',
-        fact.partial_definition || '',
-        fact.full_definition || '',
+        fact.lh_object_name || "",
+        fact.rh_object_name || "",
+        fact.rel_type_name || "",
+        fact.partial_definition || "",
+        fact.full_definition || "",
         fact.collection_uid || null,
-        fact.collection_name || '',
+        fact.collection_name || "",
         fact.language_uid || null,
-        fact.language || '',
-        fact.approval_status || 'accepted',
+        fact.language || "",
+        fact.approval_status || "accepted",
         fact.author || null,
         fact.reference || null,
         fact.sequence || null,
         fact.lh_context_uid || null,
-        fact.lh_context_name || '',
+        fact.lh_context_name || "",
         fact.lh_role_uid || null,
-        fact.lh_role_name || '',
-        fact.lh_cardinalities || '',
+        fact.lh_role_name || "",
+        fact.lh_cardinalities || "",
         fact.rh_role_uid || null,
-        fact.rh_role_name || '',
-        fact.rh_cardinalities || '',
+        fact.rh_role_name || "",
+        fact.rh_cardinalities || "",
         fact.uom_uid || null,
-        fact.uom_name || '',
-        fact.remarks || '',
+        fact.uom_name || "",
+        fact.remarks || "",
         fact.successor_uid || null,
         fact.effective_from || now,
         fact.latest_update || now,
         fact.validity_context_uid || null,
-        fact.validity_context_name || '',
-        fact.intention || '',
+        fact.validity_context_name || "",
+        fact.intention || "",
       ]);
 
       const result = await client.query(insertQuery, params);
 
-      await client.query('COMMIT');
+      await client.query("COMMIT");
 
       const returnFacts = result.rows;
 
@@ -1082,7 +1096,7 @@ export class FactService {
       // Return the facts in the expected format
       return { facts: returnFacts };
     } catch (error) {
-      await client.query('ROLLBACK');
+      await client.query("ROLLBACK");
       this.logger.error(
         `Error in submitBinaryFacts: ${error.message}`,
         error.stack,
@@ -1099,22 +1113,22 @@ export class FactService {
    */
   private async collectionNameOf(collectionUid: unknown): Promise<string> {
     const uid = Number(collectionUid ?? 0);
-    if (!uid) return '';
+    if (!uid) return "";
     try {
       const names = await this.gellishBaseService.getNames(uid);
-      return names?.[0] ?? '';
+      return names?.[0] ?? "";
     } catch (error) {
       this.logger.warn(
         `Failed to resolve collection_name for collection_uid ${uid}: ${error.message}`,
       );
-      return '';
+      return "";
     }
   }
 
   /** A fact written without a language is English (#1102). */
   private languageOf(fact: any): { language_uid: number; language: string } {
     return fact.language_uid
-      ? { language_uid: fact.language_uid, language: fact.language || '' }
+      ? { language_uid: fact.language_uid, language: fact.language || "" }
       : { language_uid: DEFAULT_LANGUAGE.uid, language: DEFAULT_LANGUAGE.name };
   }
 
@@ -1241,9 +1255,9 @@ export class FactService {
     const relationCone = await this.cacheService.allDescendantsOf(2850);
     if (!relationCone || relationCone.length === 0) {
       throw new Error(
-        'reclassification validation unavailable: the relation cone cache ' +
-          '(allDescendantsOf 2850) is empty, so participation facts cannot be ' +
-          'enumerated — rebuild the Redis cone cache and retry',
+        "reclassification validation unavailable: the relation cone cache " +
+          "(allDescendantsOf 2850) is empty, so participation facts cannot be " +
+          "enumerated — rebuild the Redis cone cache and retry",
       );
     }
 
@@ -1321,7 +1335,7 @@ export class FactService {
       // PostgreSQL results are already in correct format
       return { facts: result };
     } catch (error) {
-      this.logger.error('Error getting batch facts:', error);
+      this.logger.error("Error getting batch facts:", error);
       return { facts: [] };
     }
   }
@@ -1338,21 +1352,21 @@ export class FactService {
         );
         return parsedCount;
       }
-      this.logger.warn('getFactsCount: No results returned from query');
+      this.logger.warn("getFactsCount: No results returned from query");
       return 0;
     } catch (error) {
-      this.logger.error('Error getting facts count:', error);
+      this.logger.error("Error getting facts count:", error);
       return 0;
     }
   }
 
   async getFilteredFactsCount(criteria: ExportFilterCriteria): Promise<number> {
-    this.logger.log('Getting filtered facts count', {
-      hasGelQuery: !!criteria['customGelQuery'],
+    this.logger.log("Getting filtered facts count", {
+      hasGelQuery: !!criteria["customGelQuery"],
     });
 
     // Check if we have a custom GEL query - use unified approach
-    if (criteria['customGelQuery'] && criteria['customGelQuery'].trim()) {
+    if (criteria["customGelQuery"] && criteria["customGelQuery"].trim()) {
       try {
         // Convert ExportFilterCriteria to ExportFilterOptions format
         const filterOptions = {
@@ -1365,7 +1379,7 @@ export class FactService {
 
         // Use the unified query approach with filters
         const result = await this.queryService.execute(
-          criteria['customGelQuery'],
+          criteria["customGelQuery"],
           filterOptions,
         );
 
@@ -1374,7 +1388,7 @@ export class FactService {
         );
         return result.facts.length;
       } catch (error) {
-        this.logger.error('Unified GEL query execution failed:', error);
+        this.logger.error("Unified GEL query execution failed:", error);
         // Fall through to traditional filtering
       }
     }
@@ -1385,9 +1399,9 @@ export class FactService {
     // Modify query to return count instead of full results
     // Remove SELECT, ORDER BY, and LIMIT clauses for count query
     const countQuery = query
-      .replace(/SELECT[\s\S]*?FROM/, 'SELECT COUNT(*) as total FROM')
-      .replace(/ORDER BY[\s\S]*$/, '')
-      .replace(/LIMIT\s+\$\d+/, '');
+      .replace(/SELECT[\s\S]*?FROM/, "SELECT COUNT(*) as total FROM")
+      .replace(/ORDER BY[\s\S]*$/, "")
+      .replace(/LIMIT\s+\$\d+/, "");
 
     // Remove the last parameter (maxRecords) since we removed the LIMIT clause
     const countParameters = parameters.slice(0, -1);
@@ -1399,7 +1413,7 @@ export class FactService {
       );
 
       if (!result || result.length === 0) {
-        this.logger.warn('Count query returned no results, defaulting to 0');
+        this.logger.warn("Count query returned no results, defaulting to 0");
         return 0;
       }
 
@@ -1407,7 +1421,7 @@ export class FactService {
       this.logger.log(`Traditional filtering returned count: ${count}`);
       return count;
     } catch (error) {
-      this.logger.error('Error executing count query:', error);
+      this.logger.error("Error executing count query:", error);
       return 0;
     }
   }
@@ -1573,7 +1587,7 @@ export class FactService {
 
     // Build the complete query for PostgreSQL
     const whereClause =
-      whereClauses.length > 0 ? `WHERE ${whereClauses.join(' AND ')}` : '';
+      whereClauses.length > 0 ? `WHERE ${whereClauses.join(" AND ")}` : "";
 
     const query = `
       SELECT
@@ -1670,9 +1684,9 @@ export class FactService {
     }
 
     // Extract entity names from definitive facts
-    const lh_object_name = lhEntity[0].lh_object_name || '';
-    const rh_object_name = rhEntity[0].lh_object_name || '';
-    const rel_type_name = relTypeEntity[0].lh_object_name || '';
+    const lh_object_name = lhEntity[0].lh_object_name || "";
+    const rh_object_name = rhEntity[0].lh_object_name || "";
+    const rel_type_name = relTypeEntity[0].lh_object_name || "";
 
     const [fact_uid] = await this.uidService.reserveFactUID(1);
 
@@ -1685,33 +1699,33 @@ export class FactService {
       lh_object_name,
       rh_object_name,
       rel_type_name,
-      partial_definition: '',
-      full_definition: '',
+      partial_definition: "",
+      full_definition: "",
       collection_uid: null,
-      collection_name: '',
+      collection_name: "",
       language_uid: null,
-      language: '',
-      approval_status: 'accepted',
+      language: "",
+      approval_status: "accepted",
       author: null,
       reference: null,
       sequence: null,
       lh_context_uid: null,
-      lh_context_name: '',
+      lh_context_name: "",
       lh_role_uid: null,
-      lh_role_name: '',
-      lh_cardinalities: '',
+      lh_role_name: "",
+      lh_cardinalities: "",
       rh_role_uid: null,
-      rh_role_name: '',
-      rh_cardinalities: '',
+      rh_role_name: "",
+      rh_cardinalities: "",
       uom_uid: null,
-      uom_name: '',
-      remarks: '',
+      uom_name: "",
+      remarks: "",
       successor_uid: null,
-      effective_from: '',
-      latest_update: '',
+      effective_from: "",
+      latest_update: "",
       validity_context_uid: null,
-      validity_context_name: '',
-      intention: '',
+      validity_context_name: "",
+      intention: "",
       ...additionalFields, // Client-provided values override defaults
     };
 
@@ -1769,7 +1783,7 @@ export class FactService {
     const result = await this.graphService.execWriteQuery(createFact, params);
 
     if (!result || result.length === 0) {
-      throw new Error('Failed to create relationship fact');
+      throw new Error("Failed to create relationship fact");
     }
 
     const newFact = result[0];

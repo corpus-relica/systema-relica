@@ -2,7 +2,7 @@ import {
   DELETE_DENIED_MESSAGE,
   DeleteScope,
   DeleteScopeSchema,
-} from '@relica/websocket-contracts';
+} from "@relica/websocket-contracts";
 
 /**
  * Delete authorization (#1045).
@@ -16,13 +16,13 @@ import {
  * (e.g. method-definition removal); it is never accepted over the wire.
  */
 
-export type DeleteAccess = 'allowed' | 'unseen' | 'forbidden';
+export type DeleteAccess = "allowed" | "unseen" | "forbidden";
 
 /** Thrown on any denial. The message names no fact, count or collection. */
 export class DeleteDeniedError extends Error {
   constructor() {
     super(DELETE_DENIED_MESSAGE);
-    this.name = 'DeleteDeniedError';
+    this.name = "DeleteDeniedError";
   }
 }
 
@@ -37,17 +37,17 @@ export function classifyDeleteAccess(
   collectionUid: unknown,
   scope: DeleteScope | null,
 ): DeleteAccess {
-  if (scope === null) return 'allowed';
+  if (scope === null) return "allowed";
 
   // pg returns bigint columns as strings
   const collection = Number(collectionUid ?? 0);
-  if (!collection) return scope.isAdmin ? 'allowed' : 'forbidden';
+  if (!collection) return scope.isAdmin ? "allowed" : "forbidden";
 
-  if (!scope.visibleCollections.includes(collection)) return 'unseen';
+  if (!scope.visibleCollections.includes(collection)) return "unseen";
   if (scope.isAdmin || scope.writableCollections.includes(collection)) {
-    return 'allowed';
+    return "allowed";
   }
-  return 'forbidden';
+  return "forbidden";
 }
 
 /**
@@ -57,7 +57,7 @@ export function classifyDeleteAccess(
 export function requireDeleteScope(payload: any): DeleteScope {
   const parsed = DeleteScopeSchema.safeParse(payload?.deleteScope);
   if (!parsed.success) {
-    throw new Error('deleteScope is required for deletes');
+    throw new Error("deleteScope is required for deletes");
   }
   return parsed.data;
 }
@@ -70,7 +70,7 @@ export function requireDeleteScope(payload: any): DeleteScope {
 export function requireCallerScope(payload: any): DeleteScope {
   const parsed = DeleteScopeSchema.safeParse(payload?.callerScope);
   if (!parsed.success) {
-    throw new Error('callerScope is required');
+    throw new Error("callerScope is required");
   }
   return parsed.data;
 }

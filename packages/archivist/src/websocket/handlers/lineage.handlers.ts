@@ -1,11 +1,11 @@
-import { Injectable, Inject } from '@nestjs/common';
-import { Socket } from 'socket.io';
-import { LinearizationService } from '../../linearization/linearization.service';
+import { Injectable, Inject } from "@nestjs/common";
+import { Socket } from "socket.io";
+import { LinearizationService } from "../../linearization/linearization.service";
 
 @Injectable()
 export class LineageHandlers {
   constructor(
-    @Inject('LinearizationService')
+    @Inject("LinearizationService")
     private readonly linearizationService: LinearizationService,
   ) {}
 
@@ -14,7 +14,7 @@ export class LineageHandlers {
     const { uid } = data;
 
     if (!uid) {
-      throw new Error('UID is required');
+      throw new Error("UID is required");
     }
 
     const visibleCollections = data.visibleCollections || null;
@@ -28,11 +28,11 @@ export class LineageHandlers {
     const { uid, relTypeUid } = data;
 
     if (!uid) {
-      throw new Error('UID is required');
+      throw new Error("UID is required");
     }
 
     if (!relTypeUid) {
-      throw new Error('Relationship type UID is required');
+      throw new Error("Relationship type UID is required");
     }
 
     // The caller's collections; none sees nothing (#1173). Never null:

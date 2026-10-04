@@ -8,13 +8,13 @@ describe("suggestions and the graph they read (#990, #1169)", () => {
     const executeQuery = jest.fn(async () => ({ vars: [], facts: [] }));
     const delegate = new ArchivistKGDelegate({ executeQuery } as any);
     await expect(
-      delegate.executeGEL(["1 > 1146 > ?1"], 1, { visibleCollections: [] })
+      delegate.executeGEL(["1 > 1146 > ?1"], 1, { visibleCollections: [] }),
     ).resolves.toEqual([]);
     expect(executeQuery).not.toHaveBeenCalled();
     await delegate.executeGEL(["1 > 1146 > ?1"], 1, SCOPE);
     expect(executeQuery).toHaveBeenCalledWith(
       "1 > 1146 > ?1",
-      SCOPE.visibleCollections
+      SCOPE.visibleCollections,
     );
   });
 
@@ -24,17 +24,17 @@ describe("suggestions and the graph they read (#990, #1169)", () => {
         patterns[0].startsWith("500 ")
           ? [kg(550003, "colour")]
           : patterns[0].startsWith("400 ")
-          ? [kg(550003, "colour"), kg(550010, "drive")]
-          : []
+            ? [kg(550003, "colour"), kg(550010, "drive")]
+            : [],
     );
     const service = new SemanticQueryService(
       { executeGEL },
-      { getAncestors: jest.fn(async () => [400, 730044]) }
+      { getAncestors: jest.fn(async () => [400, 730044]) },
     );
     const options = await service.suggest(
       "discriminating-aspects-of-supertypes",
       { supertypes: [kg(500, "bicycle")] },
-      SCOPE
+      SCOPE,
     );
     expect(options.map((o) => [o.name, o.rationale])).toEqual([
       ["colour", "bicycle tells its subtypes apart by it"],
@@ -49,10 +49,10 @@ describe("suggestions and the graph they read (#990, #1169)", () => {
     const executeGEL = jest.fn(async () => []);
     const service = new SemanticQueryService(
       { executeGEL },
-      { getAncestors: jest.fn(async () => []) }
+      { getAncestors: jest.fn(async () => []) },
     );
     await expect(
-      service.suggest("roles-of-supertypes", { supertypes: [] }, SCOPE)
+      service.suggest("roles-of-supertypes", { supertypes: [] }, SCOPE),
     ).resolves.toEqual([]);
     expect(executeGEL).not.toHaveBeenCalled();
   });

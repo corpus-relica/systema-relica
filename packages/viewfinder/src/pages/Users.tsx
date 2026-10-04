@@ -73,7 +73,7 @@ const Users = observer(() => {
   const [snackbarOpen, setSnackbarOpen] = useState(false);
   const [snackbarMessage, setSnackbarMessage] = useState("");
   const [snackbarSeverity, setSnackbarSeverity] = useState<"success" | "error">(
-    "success"
+    "success",
   );
 
   const showSnackbar = (message: string, severity: "success" | "error") => {
@@ -157,7 +157,7 @@ const Users = observer(() => {
     } catch (error) {
       showSnackbar(
         `Error creating user: ${error instanceof Error ? error.message : "Unknown error"}`,
-        "error"
+        "error",
       );
     } finally {
       setIsCreating(false);
@@ -171,7 +171,7 @@ const Users = observer(() => {
     try {
       const response = await authFetch(
         `${PORTAL_URL}/admin/users/${deleteTarget.id}`,
-        { method: "DELETE" }
+        { method: "DELETE" },
       );
 
       if (response.ok) {
@@ -183,7 +183,7 @@ const Users = observer(() => {
         const errorData = await response.json().catch(() => null);
         showSnackbar(
           errorData?.message || `Failed to delete user (${response.status})`,
-          "error"
+          "error",
         );
       }
     } catch (error) {
@@ -276,7 +276,9 @@ const Users = observer(() => {
                           size="small"
                           color="error"
                           onClick={() => setDeleteTarget(user)}
-                          disabled={String(user.id) === String(authStore.user?.id)}
+                          disabled={
+                            String(user.id) === String(authStore.user?.id)
+                          }
                           title={
                             String(user.id) === String(authStore.user?.id)
                               ? "Cannot delete your own account"
@@ -359,7 +361,10 @@ const Users = observer(() => {
               }
               onClick={handleCreateUser}
               disabled={
-                isCreating || !username.trim() || !email.trim() || !password.trim()
+                isCreating ||
+                !username.trim() ||
+                !email.trim() ||
+                !password.trim()
               }
               sx={{ mt: 1, alignSelf: "flex-start" }}
             >
@@ -374,8 +379,8 @@ const Users = observer(() => {
         <DialogTitle>Delete User</DialogTitle>
         <DialogContent>
           <DialogContentText>
-            Are you sure you want to delete user "{deleteTarget?.username}"? This
-            action cannot be undone.
+            Are you sure you want to delete user "{deleteTarget?.username}"?
+            This action cannot be undone.
           </DialogContentText>
         </DialogContent>
         <DialogActions>
