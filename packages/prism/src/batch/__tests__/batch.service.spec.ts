@@ -459,11 +459,9 @@ describe("BatchService", () => {
         .mockReturnValueOnce(sheetRows);
 
       const writtenCsvs: string[] = [];
-      mockedFs.writeFileSync.mockImplementation(
-        (_path: any, content: any) => {
-          writtenCsvs.push(String(content));
-        },
-      );
+      mockedFs.writeFileSync.mockImplementation((_path: any, content: any) => {
+        writtenCsvs.push(String(content));
+      });
 
       const result = service.processSeedDirectory();
 
@@ -537,9 +535,9 @@ describe("BatchService", () => {
 
     describe("substituteFullDefinitionTokens", () => {
       it("should substitute @{N} tokens from entity mappings", () => {
-        const substitute = (
-          service as any
-        ).substituteFullDefinitionTokens.bind(service);
+        const substitute = (service as any).substituteFullDefinitionTokens.bind(
+          service,
+        );
         const uidMap = uidMapWith({ 600: 1000000042, 709: 1000000050 });
 
         const dsl =
@@ -552,22 +550,22 @@ describe("BatchService", () => {
       });
 
       it("should return token-free input byte-identical", () => {
-        const substitute = (
-          service as any
-        ).substituteFullDefinitionTokens.bind(service);
+        const substitute = (service as any).substituteFullDefinitionTokens.bind(
+          service,
+        );
         const uidMap = uidMapWith({});
 
         // Prose with numbers, braces, even an email-style @ — none are tokens
         const prose =
-          'a vehicle {with wheels} per ISO 1146, contact x@y.org, rel 1225';
+          "a vehicle {with wheels} per ISO 1146, contact x@y.org, rel 1225";
         expect(substitute(prose, uidMap)).toBe(prose);
         expect(substitute("", uidMap)).toBe("");
       });
 
       it("should throw TokenSubstitutionError on unknown token", () => {
-        const substitute = (
-          service as any
-        ).substituteFullDefinitionTokens.bind(service);
+        const substitute = (service as any).substituteFullDefinitionTokens.bind(
+          service,
+        );
         const uidMap = uidMapWith({ 600: 1000000042 });
 
         expect(() => substitute("let $x = @{999}", uidMap)).toThrow(
@@ -576,9 +574,9 @@ describe("BatchService", () => {
       });
 
       it("should substitute negative @{N} tokens (#939)", () => {
-        const substitute = (
-          service as any
-        ).substituteFullDefinitionTokens.bind(service);
+        const substitute = (service as any).substituteFullDefinitionTokens.bind(
+          service,
+        );
         const uidMap = uidMapWith({ [-939001]: 1000000060 });
 
         expect(substitute("occurrenceKindUid=@{-939001}", uidMap)).toBe(
@@ -587,20 +585,20 @@ describe("BatchService", () => {
       });
 
       it("should substitute mixed positive and negative tokens in one body (#939)", () => {
-        const substitute = (
-          service as any
-        ).substituteFullDefinitionTokens.bind(service);
+        const substitute = (service as any).substituteFullDefinitionTokens.bind(
+          service,
+        );
         const uidMap = uidMapWith({ 600: 1000000042, [-939002]: 1000000061 });
 
-        expect(substitute("let $a = @{600} / let $b = @{-939002}", uidMap)).toBe(
-          "let $a = 1000000042 / let $b = 1000000061",
-        );
+        expect(
+          substitute("let $a = @{600} / let $b = @{-939002}", uidMap),
+        ).toBe("let $a = 1000000042 / let $b = 1000000061");
       });
 
       it("should throw TokenSubstitutionError on unknown negative token (#939)", () => {
-        const substitute = (
-          service as any
-        ).substituteFullDefinitionTokens.bind(service);
+        const substitute = (service as any).substituteFullDefinitionTokens.bind(
+          service,
+        );
         const uidMap = uidMapWith({ [-939001]: 1000000060 });
 
         expect(() => substitute("let $x = @{-939099}", uidMap)).toThrow(
