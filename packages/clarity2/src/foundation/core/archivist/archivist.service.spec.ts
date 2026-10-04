@@ -116,3 +116,53 @@ describe("ArchivistService.getQualificationNames (#1122)", () => {
     expect(client.getQualifications).toHaveBeenCalledWith(550003, [7]);
   });
 });
+
+describe("ArchivistService.getKindValues (#1156)", () => {
+  const answering = (facts: any[]) => {
+    const client = { getQualifications: jest.fn(async () => facts) };
+    return { client, service: new ArchivistService(client as any) };
+  };
+
+  it("lists the kind's values and what the kind is a value of, apart", async () => {
+    const { client, service } = answering([
+      { lh_object_uid: 12, lh_object_name: "clear", rh_object_uid: "500" },
+      { lh_object_uid: 11, lh_object_name: "overcast", rh_object_uid: 500 },
+      { lh_object_uid: 500, rh_object_uid: 790229, rh_object_name: "aspect" },
+    ]);
+
+    await expect(service.getKindValues(500, [7], 25)).resolves.toEqual({
+      values: [
+        { uid: 11, name: "overcast" },
+        { uid: 12, name: "clear" },
+      ],
+      total: 2,
+      valueOf: [{ uid: 790229, name: "aspect" }],
+    });
+    expect(client.getQualifications).toHaveBeenCalledWith(500, [7]);
+  });
+
+  it("shows the first ones, lowest UID first, and counts all", async () => {
+    const facts = [5, 3, 4, 1, 2, 3].map((uid) => ({
+      lh_object_uid: uid,
+      lh_object_name: `v${uid}`,
+      rh_object_uid: 500,
+    }));
+    const { service } = answering(facts);
+
+    const { values, total } = await service.getKindValues(500, [7], 2);
+    expect(values).toEqual([
+      { uid: 1, name: "v1" },
+      { uid: 2, name: "v2" },
+    ]);
+    expect(total).toBe(5);
+  });
+
+  it("is empty for a kind with no values", async () => {
+    const { service } = answering([]);
+    await expect(service.getKindValues(500, [7], 25)).resolves.toEqual({
+      values: [],
+      total: 0,
+      valueOf: [],
+    });
+  });
+});

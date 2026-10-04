@@ -40,6 +40,7 @@ import { retrieveIndividualModel } from "../../../CCClient.js";
 
 import IndividualPhysicalObjectDetails from "./PhysicalObject.js";
 import IndividualAspectDetails from "./Aspect.js";
+import IndividualInformationDetails from "./Information.js";
 // import RoleKindDetails from "./Role.js"
 import IndividualRelationDetails from "./Relation.js";
 import IndividualOccurrenceDetails from "./Occurrence.js";
@@ -156,11 +157,10 @@ const IndividualDetails: React.FC = () => {
       catComp = <IndividualPhysicalObjectDetails {...data} />;
       break;
     case "aspect":
-    // MVP routing for #901: information (970002 ⊂ aspect) renders the aspect
-    // placeholder — parity with pre-#885 behavior. A dedicated Information
-    // detail component (versions/carriers/status from #885) is a follow-up.
-    case "information":
       catComp = <IndividualAspectDetails {...data} />;
+      break;
+    case "information":
+      catComp = <IndividualInformationDetails {...data} />;
       break;
     // case "role":
     //   catComp = <RoleIndividualDetails {...data}/>

@@ -33,6 +33,8 @@ export const CATEGORY_TO_SPEC = {
 export const ENTITY_TYPES = {
   KIND: "kind",
   INDIVIDUAL: "individual",
+  // A value: value > 1726 > kind, with no 1146 or 1225 (#1156)
+  QUALIFICATION: "qualification",
 } as const;
 
 // Entity categories

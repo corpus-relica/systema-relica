@@ -45,6 +45,7 @@ describe("InformationIndividualReader", () => {
             lh_object_uid: WORK_UID,
             rel_type_uid: 5444,
             rh_object_uid: s,
+            rh_object_name: `v${s}`,
           }));
         }
         if (relTypeUid === 1393) {
@@ -59,9 +60,11 @@ describe("InformationIndividualReader", () => {
         if (relTypeUid === 1727 && statusByUid[uid] !== undefined) {
           return [
             {
+              fact_uid: 2000000000 + uid,
               lh_object_uid: uid,
               rel_type_uid: 1727,
               rh_object_uid: statusByUid[uid],
+              rh_object_name: `status of ${uid}`,
             },
           ];
         }
@@ -116,7 +119,8 @@ describe("InformationIndividualReader", () => {
     expect(model.status).toBeUndefined();
   });
 
-  it("single slice with no 1393 is both the only version and the current version", async () => {
+  it("an included piece with no 1393 is a part, not a version (#1156)", async () => {
+    // Shaped like Blake statement > 5444 > "Blake: Reyes ran the red light".
     stubGraph({ slices: [1001] });
 
     const model = await reader.retrieveIndividualInformationModel(
@@ -124,8 +128,87 @@ describe("InformationIndividualReader", () => {
       VC,
     );
 
-    expect(model.versions).toEqual([1001]);
-    expect(model.current_version).toBe(1001);
+    expect(model.versions).toBeUndefined();
+    expect(model.current_version).toBeUndefined();
+    expect(model.includes).toEqual([{ uid: 1001, name: "v1001" }]);
+  });
+
+  it("tells chained versions from the other parts", async () => {
+    stubGraph({ slices: [1001, 1002, 2001], succession: [[1002, 1001]] });
+
+    const model = await reader.retrieveIndividualInformationModel(
+      WORK_UID,
+      VC,
+    );
+
+    expect(model.versions).toEqual([
+      { uid: 1001, name: "v1001", status: null },
+      { uid: 1002, name: "v1002", status: null },
+    ]);
+    expect(model.current_version).toEqual({ uid: 1002, name: "v1002" });
+    expect(model.includes).toEqual([{ uid: 2001, name: "v2001" }]);
+  });
+
+  it("lists several unchained parts without failing (#1156)", async () => {
+    // Shaped like Police Report 26-4411 and its three findings.
+    stubGraph({ slices: [2001, 2002, 2003] });
+
+    const model = await reader.retrieveIndividualInformationModel(
+      WORK_UID,
+      VC,
+    );
+
+    expect(model.versions).toBeUndefined();
+    expect(model.includes?.map((p) => p.uid)).toEqual([2001, 2002, 2003]);
+  });
+
+  it("takes versions of this one (version > 1393 > self) as versions, by UID when unchained", async () => {
+    // Shaped like the library's "MSS SP-75, 1993 edition" and "1998 edition".
+    archivistService.getAllRelatedFacts.mockResolvedValue([
+      {
+        lh_object_uid: 3002,
+        lh_object_name: "1998 edition",
+        rel_type_uid: 1393,
+        rh_object_uid: WORK_UID,
+      },
+      {
+        lh_object_uid: 3001,
+        lh_object_name: "1993 edition",
+        rel_type_uid: 1393,
+        rh_object_uid: WORK_UID,
+      },
+    ]);
+
+    const model = await reader.retrieveIndividualInformationModel(
+      WORK_UID,
+      VC,
+    );
+
+    expect(model.versions?.map((v) => v.name)).toEqual([
+      "1993 edition",
+      "1998 edition",
+    ]);
+    expect(model.current_version).toBeUndefined();
+  });
+
+  it("says what includes this piece", async () => {
+    archivistService.getAllRelatedFacts.mockResolvedValue([
+      {
+        lh_object_uid: 1000006762,
+        lh_object_name: "Blake statement",
+        rel_type_uid: 5444,
+        rh_object_uid: WORK_UID,
+      },
+    ]);
+
+    const model = await reader.retrieveIndividualInformationModel(
+      WORK_UID,
+      VC,
+    );
+
+    expect(model.included_in).toEqual([
+      { uid: 1000006762, name: "Blake statement" },
+    ]);
   });
 
   it("orders a three-slice chain oldest → newest and picks the 1393-head as current", async () => {
@@ -143,8 +226,8 @@ describe("InformationIndividualReader", () => {
       VC,
     );
 
-    expect(model.versions).toEqual([1001, 1002, 1003]);
-    expect(model.current_version).toBe(1003);
+    expect(model.versions?.map((v) => v.uid)).toEqual([1001, 1002, 1003]);
+    expect(model.current_version?.uid).toBe(1003);
   });
 
   it("ignores 1393 edges pointing outside the slice set", async () => {
@@ -161,11 +244,11 @@ describe("InformationIndividualReader", () => {
       VC,
     );
 
-    expect(model.versions).toEqual([1001, 1002]);
-    expect(model.current_version).toBe(1002);
+    expect(model.versions?.map((v) => v.uid)).toEqual([1001, 1002]);
+    expect(model.current_version?.uid).toBe(1002);
   });
 
-  it("throws on a forked chain (two heads)", async () => {
+  it("lists a forked chain by UID with no current version", async () => {
     // v2 and v3 both supersede v1 → two heads
     stubGraph({
       slices: [1001, 1002, 1003],
@@ -175,12 +258,16 @@ describe("InformationIndividualReader", () => {
       ],
     });
 
-    await expect(
-      reader.retrieveIndividualInformationModel(WORK_UID, VC),
-    ).rejects.toThrow(/Malformed version chain for 490211: 2 head slices/);
+    const model = await reader.retrieveIndividualInformationModel(
+      WORK_UID,
+      VC,
+    );
+
+    expect(model.versions?.map((v) => v.uid)).toEqual([1001, 1002, 1003]);
+    expect(model.current_version).toBeUndefined();
   });
 
-  it("throws on a 1393 cycle (zero heads)", async () => {
+  it("lists a 1393 cycle by UID with no current version", async () => {
     stubGraph({
       slices: [1001, 1002],
       succession: [
@@ -189,16 +276,30 @@ describe("InformationIndividualReader", () => {
       ],
     });
 
-    await expect(
-      reader.retrieveIndividualInformationModel(WORK_UID, VC),
-    ).rejects.toThrow(/Malformed version chain for 490211: 0 head slices/);
+    const model = await reader.retrieveIndividualInformationModel(
+      WORK_UID,
+      VC,
+    );
+
+    expect(model.versions?.map((v) => v.uid)).toEqual([1001, 1002]);
+    expect(model.current_version).toBeUndefined();
   });
 
   it("finds carriers via the bidirectional lookup, filtering rh === self", async () => {
     archivistService.getAllRelatedFacts.mockResolvedValue([
       // carrier-first: carrier > 4996 > information
-      { lh_object_uid: 700001, rel_type_uid: 4996, rh_object_uid: WORK_UID },
-      { lh_object_uid: 700002, rel_type_uid: 4996, rh_object_uid: WORK_UID },
+      {
+        lh_object_uid: 700001,
+        lh_object_name: "TheProposalFile",
+        rel_type_uid: 4996,
+        rh_object_uid: WORK_UID,
+      },
+      {
+        lh_object_uid: 700002,
+        lh_object_name: "printout",
+        rel_type_uid: 4996,
+        rh_object_uid: WORK_UID,
+      },
       // reverse-slot 4996 fact (self as carrier of something else) — excluded
       { lh_object_uid: WORK_UID, rel_type_uid: 4996, rh_object_uid: 700003 },
       // unrelated relation type — excluded
@@ -210,22 +311,109 @@ describe("InformationIndividualReader", () => {
       VC,
     );
 
-    expect(model.carriers).toEqual([700001, 700002]);
+    expect(model.carriers).toEqual([
+      { uid: 700001, name: "TheProposalFile" },
+      { uid: 700002, name: "printout" },
+    ]);
     expect(archivistService.getAllRelatedFacts).toHaveBeenCalledWith(
       WORK_UID,
       VC,
     );
   });
 
-  it("surfaces a possessed 1727 aspect as status", async () => {
+  // The status aspect's value: aspect > 5020 > quality.
+  function stubStatusValues(valueByAspect: Record<number, string>) {
+    archivistService.getAllRelatedFacts.mockImplementation(
+      async (uid: number) =>
+        valueByAspect[uid] === undefined
+          ? []
+          : [
+              {
+                fact_uid: 1,
+                lh_object_uid: uid,
+                rel_type_uid: 5020,
+                rh_object_uid: 99,
+                rh_object_name: valueByAspect[uid],
+              },
+            ],
+    );
+  }
+
+  it("surfaces a possessed 1727 aspect as status, with its value", async () => {
     stubGraph({ statusByUid: { [WORK_UID]: 880001 } });
+    stubStatusValues({ 880001: "approved" });
 
     const model = await reader.retrieveIndividualInformationModel(
       WORK_UID,
       VC,
     );
 
-    expect(model.status).toBe(880001);
+    expect(model.status).toEqual({
+      uid: 880001,
+      name: `status of ${WORK_UID}`,
+      value: { uid: 99, name: "approved" },
+    });
+  });
+
+  it("gives each version its status, and the work the current version's (#1156)", async () => {
+    // Shaped like TheProposalDraft: the statuses sit on the slices.
+    stubGraph({
+      slices: [1001, 1002],
+      succession: [[1002, 1001]],
+      statusByUid: { 1001: 880001, 1002: 880002 },
+    });
+    stubStatusValues({ 880001: "in progress", 880002: "under review" });
+
+    const model = await reader.retrieveIndividualInformationModel(
+      WORK_UID,
+      VC,
+    );
+
+    expect(model.versions?.map((v) => v.status?.value?.name)).toEqual([
+      "in progress",
+      "under review",
+    ]);
+    expect(model.status?.uid).toBe(880002);
+    expect(model.status?.value?.name).toBe("under review");
+  });
+
+  it("keeps the work's own status over its current version's", async () => {
+    stubGraph({
+      slices: [1001, 1002],
+      succession: [[1002, 1001]],
+      statusByUid: { [WORK_UID]: 880000, 1002: 880002 },
+    });
+
+    const model = await reader.retrieveIndividualInformationModel(
+      WORK_UID,
+      VC,
+    );
+
+    expect(model.status?.uid).toBe(880000);
+    expect(model.status?.value).toBeNull();
+  });
+
+  it("doesn't take a temporal anchor (in 1727's cone) as a status", async () => {
+    archivistService.getRelatedFacts.mockImplementation(
+      async (_uid: number, relTypeUid: number) =>
+        relTypeUid === 1727
+          ? [
+              {
+                fact_uid: 3,
+                lh_object_uid: WORK_UID,
+                rel_type_uid: 4872,
+                rh_object_uid: 5,
+              },
+            ]
+          : [],
+    );
+
+    const model = await reader.retrieveIndividualInformationModel(
+      WORK_UID,
+      VC,
+    );
+
+    expect(model.status).toBeUndefined();
   });
 
   describe("isIndividualInformation", () => {

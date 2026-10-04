@@ -27,6 +27,10 @@ describe("ModelReader routing", () => {
     getEntityCategory: jest.Mock;
     getMethodDefKindUid: jest.Mock;
     getClassificationFacts: jest.Mock;
+    getEntityName: jest.Mock;
+    getDefinitions: jest.Mock;
+    getKindValues: jest.Mock;
+    getAllRelatedFacts: jest.Mock;
   };
   let aspectReader: { retrieveKindOfAspectModel: jest.Mock };
   let aspectIndividualReader: { retrieveIndividualAspectModel: jest.Mock };
@@ -41,6 +45,10 @@ describe("ModelReader routing", () => {
       getEntityCategory: jest.fn(),
       getMethodDefKindUid: jest.fn().mockResolvedValue(null),
       getClassificationFacts: jest.fn().mockResolvedValue([]),
+      getEntityName: jest.fn(),
+      getDefinitions: jest.fn().mockResolvedValue([]),
+      getKindValues: jest.fn(),
+      getAllRelatedFacts: jest.fn().mockResolvedValue([]),
     };
     aspectReader = {
       retrieveKindOfAspectModel: jest.fn().mockResolvedValue({
@@ -168,5 +176,95 @@ describe("ModelReader routing", () => {
     expect(
       informationIndividualReader.retrieveIndividualInformationModel,
     ).not.toHaveBeenCalled();
+  });
+
+  describe("a value (#1156)", () => {
+    beforeEach(() => {
+      archivistService.getEntityType.mockResolvedValue("qualification");
+      archivistService.getEntityName.mockResolvedValue("overcast");
+      archivistService.getKindValues.mockResolvedValue({
+        values: [],
+        total: 0,
+        valueOf: [{ uid: 1000004336, name: "sky condition" }],
+      });
+    });
+
+    it("reads a value as a value model that says what it is a value of", async () => {
+      archivistService.getEntityCategory.mockResolvedValue("aspect");
+
+      const model = await reader.readModel(1000004351, [1]);
+
+      expect(model).toEqual({
+        uid: 1000004351,
+        name: "overcast",
+        nature: "qualification",
+        category: "aspect",
+        definitions: [],
+        values: [],
+        values_total: 0,
+        value_of: [{ uid: 1000004336, name: "sky condition" }],
+        versions: [],
+        version_of: [],
+      });
+      expect(archivistService.getKindValues).toHaveBeenCalledWith(
+        1000004351,
+        [1],
+        25,
+      );
+      expect(aspectReader.retrieveKindOfAspectModel).not.toHaveBeenCalled();
+    });
+
+    it("lists a standard's editions, and what an edition is a version of", async () => {
+      archivistService.getEntityCategory.mockResolvedValue("information");
+      // The library: "MSS SP-75, 1998 edition" > 1393 > "MSS SP-75", and the
+      // 1993 edition likewise; the two editions aren't linked to each other.
+      archivistService.getAllRelatedFacts.mockResolvedValue([
+        {
+          lh_object_uid: 491999,
+          lh_object_name: "MSS SP-75, 1998 edition",
+          rel_type_uid: 1393,
+          rh_object_uid: 491997,
+          rh_object_name: "MSS SP-75",
+        },
+        {
+          lh_object_uid: 491998,
+          lh_object_name: "MSS SP-75, 1993 edition",
+          rel_type_uid: 1393,
+          rh_object_uid: 491997,
+          rh_object_name: "MSS SP-75",
+        },
+      ]);
+
+      const standard = await reader.readModel(491997, [1]);
+      expect(standard).toMatchObject({
+        versions: [
+          { uid: 491998, name: "MSS SP-75, 1993 edition" },
+          { uid: 491999, name: "MSS SP-75, 1998 edition" },
+        ],
+        version_of: [],
+      });
+
+      const edition = await reader.readModel(491999, [1]);
+      expect(edition).toMatchObject({
+        versions: [],
+        version_of: [{ uid: 491997, name: "MSS SP-75" }],
+      });
+    });
+
+    it("writes a physical object's category with a hyphen", async () => {
+      archivistService.getEntityCategory.mockResolvedValue("physical object");
+
+      const model = await reader.readModel(1000004351, [1]);
+
+      expect(model).toMatchObject({ category: "physical-object" });
+    });
+
+    it("calls an unknown category anything", async () => {
+      archivistService.getEntityCategory.mockResolvedValue("something new");
+
+      const model = await reader.readModel(1000004351, [1]);
+
+      expect(model).toMatchObject({ category: "anything" });
+    });
   });
 });

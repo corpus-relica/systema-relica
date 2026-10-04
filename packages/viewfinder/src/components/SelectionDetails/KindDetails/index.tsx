@@ -42,6 +42,7 @@ import PossibleRole from "../display/PossibleRole.js";
 
 import PhysicalObjectKindDetails from "./PhysicalObject.js";
 import AspectKindDetails from "./Aspect.js";
+import InformationKindDetails from "./Information.js";
 import RoleKindDetails from "./Role.js";
 import RelationKindDetails from "./Relation.js";
 import OccurrenceKindDetails from "./Occurrence.js";
@@ -233,7 +234,8 @@ const KindDetails: React.FC = () => {
   const defsComp = (
     <DefinitionDisplay definitions={displayDefs} editable={false} />
   );
-  const specComp = <Specialization uids={supertypes} childUID={uid} />;
+  // A value (#1156) has no supertypes, only what it is a value of.
+  const specComp = <Specialization uids={supertypes ?? []} childUID={uid} />;
 
   let catComp;
   switch (category) {
@@ -242,11 +244,10 @@ const KindDetails: React.FC = () => {
       catComp = <PhysicalObjectKindDetails {...data} facts={facts} />;
       break;
     case "aspect":
-    // MVP routing for #901: information (970002 ⊂ aspect) renders the aspect
-    // placeholder — parity with pre-#885 behavior. A dedicated Information
-    // detail component (versions/carriers/status from #885) is a follow-up.
-    case "information":
       catComp = <AspectKindDetails {...data} />;
+      break;
+    case "information":
+      catComp = <InformationKindDetails {...data} />;
       break;
     case "role":
       catComp = <RoleKindDetails {...data} facts={facts} />;

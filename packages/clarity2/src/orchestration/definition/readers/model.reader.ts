@@ -1,5 +1,8 @@
 import { Injectable, Logger } from "@nestjs/common";
-import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
+import {
+  ArchivistService,
+  KIND_VALUES_SHOWN,
+} from "../../../foundation/core/archivist/archivist.service";
 import { EntityBaseService } from "../../../foundation/core/entity/entity-base.service";
 import { PhysicalObjectReader } from "../../../domains/physical-object/definition/physical-object.reader";
 import { PhysicalObjectIndividualReader } from "../../../domains/physical-object/individual/physical-object-individual.reader";
@@ -13,9 +16,48 @@ import { RelationIndividualReader } from "../../../domains/relation/individual/r
 import { OccurrenceReader } from "../../../domains/occurrence/definition/occurrence.reader";
 import { OccurrenceIndividualReader } from "../../../domains/occurrence/individual/occurrence-individual.reader";
 import { TypeDetector } from "../validation/type.detector";
-import { SemanticModel } from "../../../types/semantic-models";
-import { IndividualEntity, MethodDefinitionInfo } from "../../../types/base-entity";
+import { SemanticModel, ValueModel } from "../../../types/semantic-models";
+import type { NamedRef } from "@relica/types";
+import {
+  EntityCategory,
+  IndividualEntity,
+  MethodDefinitionInfo,
+} from "../../../types/base-entity";
 import { ENTITY_TYPES, ENTITY_CATEGORIES } from "../../../constants";
+
+/** 1393 "is a next version of": version > 1393 > original. */
+const VERSION_OF = 1393;
+
+/** Each thing once, by UID, with its name. */
+function namedOnce(pairs: Array<[number, string | undefined]>): NamedRef[] {
+  const names = new Map<number, string>();
+  for (const [refUid, name] of pairs) {
+    if (!names.has(refUid)) names.set(refUid, name ?? "");
+  }
+  return [...names]
+    .map(([refUid, name]) => ({ uid: refUid, name }))
+    .sort((a, b) => a.uid - b.uid);
+}
+
+/** Archivist's category word as a model's category ("physical object" has a space). */
+function valueCategory(category: string): EntityCategory {
+  const known: EntityCategory[] = [
+    "physical-object",
+    "aspect",
+    "role",
+    "information",
+    "relation",
+    "state",
+    "occurrence",
+  ];
+  const word =
+    category === ENTITY_CATEGORIES.PHYSICAL_OBJECT
+      ? "physical-object"
+      : category;
+  return known.includes(word as EntityCategory)
+    ? (word as EntityCategory)
+    : "anything";
+}
 
 /**
  * ModelReader - Orchestrates read operations across domain readers
@@ -72,6 +114,8 @@ export class ModelReader {
         return await this.routeKindModel(uid, category, visibleCollections);
       } else if (entityType === ENTITY_TYPES.INDIVIDUAL) {
         return await this.routeIndividualModel(uid, category, visibleCollections);
+      } else if (entityType === ENTITY_TYPES.QUALIFICATION) {
+        return await this.readValueModel(uid, category, visibleCollections);
       }
 
       this.logger.warn(`Unknown entity type: ${entityType} for UID: ${uid}`);
@@ -84,6 +128,55 @@ export class ModelReader {
         uid,
       };
     }
+  }
+
+  /**
+   * A value (value > 1726 > kind, no 1146 or 1225): its name, its
+   * definitions (from its 1726 facts), and the kinds it is a value of, plus
+   * its own values if it has any (#1156). The category is its kinds'.
+   * Its versions (version > 1393 > self) and what it is a version of
+   * (self > 1393 > original), by UID: the library's standards and their
+   * editions are values ("MSS SP-75, 1998 edition" > 1393 > "MSS SP-75").
+   */
+  private async readValueModel(
+    uid: number,
+    category: string,
+    visibleCollections: number[],
+  ): Promise<ValueModel> {
+    const [name, definitions, { values, total, valueOf }, related] =
+      await Promise.all([
+        this.archivistService.getEntityName(uid, visibleCollections),
+        this.archivistService.getDefinitions(uid, visibleCollections),
+        this.archivistService.getKindValues(
+          uid,
+          visibleCollections,
+          KIND_VALUES_SHOWN,
+        ),
+        this.archivistService.getAllRelatedFacts(uid, visibleCollections),
+      ]);
+    const versionFacts = related.filter(
+      (f: any) => Number(f.rel_type_uid) === VERSION_OF,
+    );
+    return {
+      uid,
+      name: name || `Entity ${uid}`,
+      nature: "qualification",
+      category: valueCategory(category),
+      definitions,
+      values,
+      values_total: total,
+      value_of: valueOf,
+      versions: namedOnce(
+        versionFacts
+          .filter((f: any) => Number(f.rh_object_uid) === uid)
+          .map((f: any) => [Number(f.lh_object_uid), f.lh_object_name]),
+      ),
+      version_of: namedOnce(
+        versionFacts
+          .filter((f: any) => Number(f.lh_object_uid) === uid)
+          .map((f: any) => [Number(f.rh_object_uid), f.rh_object_name]),
+      ),
+    };
   }
 
   /**

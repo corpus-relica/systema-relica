@@ -9,9 +9,11 @@
 export const INFORMATION_UID = 970002;
 
 export const INFORMATION_RELATION_UIDS = {
-  // 5444 "is made up of" — includer-first: work > 5444 > version slice (#863)
+  // 5444 "inclusion of information" — includer-first: whole > 5444 > piece;
+  // a piece is a version only when 1393 says so (#1156)
   INCLUDES: 5444,
-  // 1393 succession — successor-first: slice > 1393 > olderSlice (#863)
+  // 1393 "is a next version of" — version-first: newer > 1393 > older (#863),
+  // or edition > 1393 > the work, as the library's editions of standards
   SUCCESSION: 1393,
   // 4996 "presentation of information on physical object" — carrier-first:
   // carrier > 4996 > information (#865)

@@ -1,22 +1,35 @@
 // Semantic model types ported from Clojure specs
 // Source: packages_clj/clarity/src/io/relica/clarity/specs/
 
-import { KindOfEntity, IndividualEntity } from "./base-entity";
+import { KindOfEntity, IndividualEntity, EntityBase } from "./base-entity";
+import type {
+  NamedRef,
+  AspectValueRef,
+  InformationStatus,
+  InformationVersion,
+} from "@relica/types";
 
 ////////////////////////////////////////////////////////////////////////////////
 //                                                                   PRIMARY  //
 ////////////////////////////////////////////////////////////////////////////////
 
 // Aspect models
-export interface KindOfAspect extends KindOfEntity {
+// A kind's values (* > 1726 > kind): the first ones, how many in all, and the
+// kinds this thing is itself a value of (#1156).
+export interface KindValues {
+  values?: NamedRef[];
+  values_total?: number;
+  value_of?: NamedRef[];
+}
+
+export interface KindOfAspect extends KindOfEntity, KindValues {
   category: "aspect";
-  // Add aspect-specific properties here
 }
 
 export interface IndividualAspect extends IndividualEntity {
   category: "aspect";
-  possessed_by?: number[]; // Entities that have this aspect instance
-  qualification_value?: number | null; // If this is a quantified aspect
+  possessed_by?: NamedRef[]; // possessor > 1727 > aspect
+  qualification_value?: AspectValueRef | null; // aspect > 5020 / 5025 > value
 }
 
 // Temporal aspect interfaces
@@ -61,21 +74,24 @@ export function isPeriodInTimeAspect(
 // Information models
 // information (970002) ⊂ aspect (790229) but is its own detected quintessential
 // category since #866; dedicated model shape since #885.
-export interface KindOfInformation extends KindOfEntity {
+export interface KindOfInformation extends KindOfEntity, KindValues {
   category: "information";
 }
 
 export interface IndividualInformation extends IndividualEntity {
   category: "information";
-  // Version slices (rel 5444, includer-first: work > 5444 > slice),
-  // chain-ordered oldest → newest via 1393 succession edges.
-  versions?: number[];
-  // The 1393-head slice UID (1393 is successor-first: slice > 1393 > olderSlice).
-  current_version?: number | null;
-  // Physical carrier UIDs (rel 4996, carrier-first: carrier > 4996 > information).
-  carriers?: number[];
-  // Status aspect UID (rel 1727 possession); no status semantics interpreted.
-  status?: number | null;
+  // Versions, decided by 1393 alone (#1156), oldest → newest when they
+  // form one chain.
+  versions?: InformationVersion[];
+  // The 1393-head slice (1393 is successor-first: slice > 1393 > olderSlice).
+  current_version?: NamedRef | null;
+  // Other included pieces (self > 5444 > piece), and what includes it (#1156).
+  includes?: NamedRef[];
+  included_in?: NamedRef[];
+  // Physical carriers (rel 4996, carrier-first: carrier > 4996 > information).
+  carriers?: NamedRef[];
+  // The work's own status, else its current version's (#1156).
+  status?: InformationStatus | null;
 }
 
 // Role models
@@ -151,6 +167,18 @@ export interface IndividualPhysicalObject extends IndividualEntity {
 export type PhysicalObjectModel =
   | KindOfPhysicalObject
   | IndividualPhysicalObject;
+// A value (value > 1726 > kind, no 1146 or 1225), e.g. "overcast" or a piece
+// of information made on the Information form (#1121). Its definitions come
+// from its 1726 facts; value_of names the kinds it is a value of (#1156).
+export interface ValueModel extends EntityBase, KindValues {
+  nature: "qualification";
+  definitions: string[];
+  // version > 1393 > self, and self > 1393 > original: the library's
+  // standards and their editions are values (#1156).
+  versions?: NamedRef[];
+  version_of?: NamedRef[];
+}
+
 export type AspectModel = KindOfAspect | IndividualAspect;
 export type InformationModel = KindOfInformation | IndividualInformation;
 export type RoleModel = KindOfRole;
@@ -197,6 +225,7 @@ export type SemanticModel =
   | OccurrenceModel
   | KindOfEntity
   | IndividualEntity
+  | ValueModel
   //
   | IndividualPointInTime
   | IndividualPeriodOfTime;

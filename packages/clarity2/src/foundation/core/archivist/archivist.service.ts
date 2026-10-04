@@ -6,6 +6,10 @@ import type {
   FactValidationError,
   PreviewFactCheck,
 } from "@relica/websocket-contracts";
+import type { NamedRef } from "@relica/types";
+
+/** How many of a kind's values a model lists; the rest are counted (#1156). */
+export const KIND_VALUES_SHOWN = 25;
 
 /**
  * Archivist answers a rejected batch as data, `{success: false, message,
@@ -249,6 +253,45 @@ export class ArchivistService {
     return (Array.isArray(facts) ? facts : [])
       .filter((fact: any) => Number(fact.lh_object_uid) === uid)
       .map((fact: any) => Number(fact.rh_object_uid));
+  }
+
+  /**
+   * A kind's values (`value > 1726 > uid`), the first `cap` of them, lowest
+   * UID first, with how many there are; and the kinds `uid` is itself a
+   * value of (`uid > 1726 > kind`). In the caller's collections, for the
+   * details panel (#1156). Errors propagate.
+   */
+  async getKindValues(
+    uid: number,
+    visibleCollections: number[],
+    cap: number,
+  ): Promise<{ values: NamedRef[]; total: number; valueOf: NamedRef[] }> {
+    if (draftAt(uid)) return { values: [], total: 0, valueOf: [] };
+    const facts = await this.archivistClient.getQualifications(
+      uid,
+      visibleCollections,
+    );
+    const values = new Map<number, string>();
+    const valueOf = new Map<number, string>();
+    // Archivist answers the 1726 facts on either side (#1122).
+    for (const fact of Array.isArray(facts) ? facts : []) {
+      const lh = Number(fact.lh_object_uid);
+      const rh = Number(fact.rh_object_uid);
+      if (rh === uid && !values.has(lh)) {
+        values.set(lh, fact.lh_object_name ?? "");
+      } else if (lh === uid && !valueOf.has(rh)) {
+        valueOf.set(rh, fact.rh_object_name ?? "");
+      }
+    }
+    const refs = (named: Map<number, string>) =>
+      [...named]
+        .map(([refUid, name]) => ({ uid: refUid, name }))
+        .sort((a, b) => a.uid - b.uid);
+    return {
+      values: refs(values).slice(0, cap),
+      total: values.size,
+      valueOf: refs(valueOf),
+    };
   }
 
   /**

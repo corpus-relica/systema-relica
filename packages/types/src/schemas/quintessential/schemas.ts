@@ -50,6 +50,20 @@ export const EntityBaseSchema = z.object({
   meta: MetadataSchema.optional(),
 });
 
+// A thing a model points at, with its name so a panel can show it (#1156).
+export const NamedRefSchema = z.object({
+  uid: z.number(),
+  name: z.string(),
+});
+
+// A kind's values (* > 1726 > kind), the first ones only, and how many there are.
+// "value_of" is the other way round: the kinds this thing is a value of.
+const KindValuesFields = {
+  values: z.array(NamedRefSchema).optional(),
+  values_total: z.number().optional(),
+  value_of: z.array(NamedRefSchema).optional(),
+};
+
 export const KindOfEntitySchema = EntityBaseSchema.extend({
   nature: z.literal("kind"),
   definitions: z.array(z.string()),
@@ -103,6 +117,7 @@ export const IndividualRoleSchema = IndividualEntitySchema.extend({
 
 export const KindOfAspectSchema = KindOfEntitySchema.extend({
   category: z.literal("aspect"),
+  ...KindValuesFields,
 });
 
 // see page 362; Semantic Information Modeling Methodology
@@ -119,11 +134,18 @@ export const KindOfConceptualAspectSchema: z.ZodType<any> =
 
 // --
 
+// An aspect's value: a quality (aspect > 5020 > quality) or a number on a
+// scale (aspect > 5025 > number), with the fact's unit of measure.
+export const AspectValueRefSchema = NamedRefSchema.extend({
+  kind: z.enum(["quality", "number"]),
+  unit: NamedRefSchema.nullable(),
+});
+
 export const IndividualAspectSchema = IndividualEntitySchema.extend({
   category: z.literal("aspect"),
-  possessed_by: z
-    .array(z.union([z.number(), z.lazy(() => KindOfEntitySchema)]))
-    .optional(),
+  // Possessors (possessor > 1727 > aspect).
+  possessed_by: z.array(NamedRefSchema).optional(),
+  qualification_value: AspectValueRefSchema.nullable().optional(),
 });
 
 export const QualitativeAspectSchema: z.ZodType<any> =
@@ -196,19 +218,35 @@ export const PeriodInTimeIndividualAspectSchema = IndividualAspectSchema.extend(
 
 export const KindOfInformationSchema = KindOfEntitySchema.extend({
   category: z.literal("information"),
+  // values = the pieces of information of this kind (#1121).
+  ...KindValuesFields,
+});
+
+// A status: the aspect possessed (entity > 1727 > aspect) and its value's
+// name, if it has one (aspect > 5020 > quality); no semantics interpreted.
+export const InformationStatusSchema = NamedRefSchema.extend({
+  value: NamedRefSchema.nullable(),
+});
+
+export const InformationVersionSchema = NamedRefSchema.extend({
+  status: InformationStatusSchema.nullable(),
 });
 
 export const IndividualInformationSchema = IndividualEntitySchema.extend({
   category: z.literal("information"),
-  // Version slices (rel 5444, includer-first: work > 5444 > slice),
-  // chain-ordered oldest → newest via 1393 succession edges.
-  versions: z.array(z.number()).optional(),
-  // The 1393-head slice UID (1393 is successor-first: slice > 1393 > olderSlice).
-  current_version: z.number().nullable().optional(),
-  // Physical carrier UIDs (rel 4996, carrier-first: carrier > 4996 > information).
-  carriers: z.array(z.number()).optional(),
-  // Status aspect UID (rel 1727 possession); no status semantics interpreted.
-  status: z.number().nullable().optional(),
+  // Versions, decided by 1393 alone (#1156): included pieces that succeed
+  // one another (newer > 1393 > older) and versions of this one
+  // (version > 1393 > self); oldest → newest when they form one chain.
+  versions: z.array(InformationVersionSchema).optional(),
+  // The head of that chain; absent when the versions don't form one.
+  current_version: NamedRefSchema.nullable().optional(),
+  // The other pieces it includes (self > 5444 > piece), and what includes it.
+  includes: z.array(NamedRefSchema).optional(),
+  included_in: z.array(NamedRefSchema).optional(),
+  // Physical carriers (rel 4996, carrier-first: carrier > 4996 > information).
+  carriers: z.array(NamedRefSchema).optional(),
+  // The work's own status, else its current version's (#1156).
+  status: InformationStatusSchema.nullable().optional(),
 });
 
 // ============================================================================
@@ -505,6 +543,10 @@ export type AspectModel = z.infer<typeof AspectModelSchema>;
 export type KindOfRole = z.infer<typeof KindOfRoleSchema>;
 export type RoleModel = z.infer<typeof RoleModelSchema>;
 
+export type NamedRef = z.infer<typeof NamedRefSchema>;
+export type AspectValueRef = z.infer<typeof AspectValueRefSchema>;
+export type InformationStatus = z.infer<typeof InformationStatusSchema>;
+export type InformationVersion = z.infer<typeof InformationVersionSchema>;
 export type KindOfInformation = z.infer<typeof KindOfInformationSchema>;
 export type IndividualInformation = z.infer<typeof IndividualInformationSchema>;
 export type InformationModel = z.infer<typeof InformationModelSchema>;

@@ -1,5 +1,9 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { EntityBaseService } from "../../../foundation/core/entity/entity-base.service";
+import {
+  ArchivistService,
+  KIND_VALUES_SHOWN,
+} from "../../../foundation/core/archivist/archivist.service";
 import { KindOfInformation } from "../shared/information.types";
 
 /**
@@ -14,7 +18,10 @@ import { KindOfInformation } from "../shared/information.types";
 export class InformationReader {
   private readonly logger = new Logger(InformationReader.name);
 
-  constructor(private readonly entityModelService: EntityBaseService) {}
+  constructor(
+    private readonly entityModelService: EntityBaseService,
+    private readonly archivistService: ArchivistService,
+  ) {}
 
   /**
    * Retrieve kind of information model
@@ -31,9 +38,21 @@ export class InformationReader {
         visibleCollections,
       );
 
+      // Its values are its pieces of information (#1121); and what it is a
+      // value of, if it is a piece itself (#1156).
+      const { values, total, valueOf } =
+        await this.archivistService.getKindValues(
+          uid,
+          visibleCollections,
+          KIND_VALUES_SHOWN,
+        );
+
       return {
         ...baseModel,
         category: "information",
+        values,
+        values_total: total,
+        value_of: valueOf,
       };
     } catch (error) {
       this.logger.error(

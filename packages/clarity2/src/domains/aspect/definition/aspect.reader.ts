@@ -1,5 +1,8 @@
 import { Injectable, Logger } from "@nestjs/common";
-import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
+import {
+  ArchivistService,
+  KIND_VALUES_SHOWN,
+} from "../../../foundation/core/archivist/archivist.service";
 import { EntityBaseService } from "../../../foundation/core/entity/entity-base.service";
 import { KindOfAspect } from "../shared/aspect.types";
 
@@ -28,13 +31,20 @@ export class AspectReader {
       const baseModel =
         await this.entityModelService.retrieveKindOfEntityModel(uid, visibleCollections);
 
+      // Its values, and what it is a value of if it is one (#1156).
+      const { values, total, valueOf } =
+        await this.archivistService.getKindValues(
+          uid,
+          visibleCollections,
+          KIND_VALUES_SHOWN,
+        );
+
       return {
         ...baseModel,
         category: "aspect",
-        // TODO: Add aspect-specific properties from Clojure service
-        // Properties to add in future:
-        // - possible_possessors: entities that can have this aspect
-        // - qualifications: possible qualifications for this aspect
+        values,
+        values_total: total,
+        value_of: valueOf,
       };
     } catch (error) {
       this.logger.error(

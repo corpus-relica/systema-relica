@@ -1,13 +1,9 @@
-import React, { useState, useEffect } from "react";
+import React from "react";
+import KindValues from "./KindValues";
 
-const AspectKindDetails: React.FC<any> = (data) => {
-  const {category} = data
-
-  console.log("AspectKindDetails", data)
-
-  // Placeholder panel shared by aspect and information (#901) kinds —
-  // render the model's actual category, not a hardcoded label.
-  return <div>{category}</div>;
-};
+/** A kind of aspect, or a value of one: its values and what it is a value of. */
+const AspectKindDetails: React.FC<any> = (data) => (
+  <KindValues {...data} valuesTitle="Values" />
+);
 
 export default AspectKindDetails;

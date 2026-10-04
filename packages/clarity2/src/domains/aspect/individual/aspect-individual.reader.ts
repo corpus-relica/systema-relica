@@ -10,6 +10,52 @@ import {
   PERIOD_IN_TIME_UID,
   IS_CLASSIFIED_AS,
 } from "../../../constants/temporal-entities.constants";
+import type { AspectValueRef, NamedRef } from "@relica/types";
+
+const HAS_ASPECT = 1727;
+const IS_QUALIFIED_AS = 5020;
+const IS_QUANTIFIED_AS = 5025;
+
+/** The aspect's possessors (possessor > 1727 > aspect), each once. */
+export function aspectPossessors(uid: number, facts: any[]): NamedRef[] {
+  const seen = new Set<number>();
+  const possessors: NamedRef[] = [];
+  for (const fact of facts) {
+    if (Number(fact.rel_type_uid) !== HAS_ASPECT) continue;
+    if (Number(fact.rh_object_uid) !== uid) continue;
+    const possessor = Number(fact.lh_object_uid);
+    if (seen.has(possessor)) continue;
+    seen.add(possessor);
+    possessors.push({ uid: possessor, name: fact.lh_object_name ?? "" });
+  }
+  return possessors;
+}
+
+/**
+ * The aspect's value: a quality (aspect > 5020 > quality) or a number
+ * (aspect > 5025 > number, with the unit). The lowest fact UID wins if
+ * there are several.
+ */
+export function aspectValue(uid: number, facts: any[]): AspectValueRef | null {
+  const fact = facts
+    .filter(
+      (f) =>
+        Number(f.lh_object_uid) === uid &&
+        [IS_QUALIFIED_AS, IS_QUANTIFIED_AS].includes(Number(f.rel_type_uid)),
+    )
+    .sort((a, b) => Number(a.fact_uid) - Number(b.fact_uid))[0];
+  if (!fact) return null;
+  const unitUid = fact.uom_uid == null ? NaN : Number(fact.uom_uid);
+  return {
+    uid: Number(fact.rh_object_uid),
+    name: fact.rh_object_name ?? "",
+    kind: Number(fact.rel_type_uid) === IS_QUALIFIED_AS ? "quality" : "number",
+    unit:
+      Number.isFinite(unitUid) && unitUid > 0
+        ? { uid: unitUid, name: fact.uom_name ?? "" }
+        : null,
+  };
+}
 
 /**
  * Aspect Individual Reader Service
@@ -86,6 +132,13 @@ export class AspectIndividualReader {
   /**
    * Get the basic aspect model with standard properties
    *
+   * One read of the aspect's facts, both sides (#1156):
+   * - possessors: possessor > 1727 > aspect, so the aspect is on the RH, which
+   *   the LH-anchored getRelatedFacts never sees; exactly 1727, since its cone
+   *   holds the temporal anchors 4800/4872;
+   * - value: aspect > 5020 > quality, or aspect > 5025 > number with the
+   *   fact's unit of measure.
+   *
    * @param uid - The UID of the aspect
    * @param baseModel - The base entity model
    * @returns Basic aspect model
@@ -95,33 +148,15 @@ export class AspectIndividualReader {
     baseModel: any,
     visibleCollections: number[],
   ): Promise<IndividualAspect> {
-    // Get entities that possess this aspect
-    const possessedByResult = await this.archivistService.getRelatedFacts(
+    const facts = await this.archivistService.getAllRelatedFacts(
       uid,
-      1727, // is possessed by
       visibleCollections,
     );
-    const possessedBy = possessedByResult.map(
-      (fact: any) => fact.lh_object_uid,
-    );
-
-    // Get qualification value if this is a quantified aspect
-    const qualificationResult = await this.archivistService.getRelatedFacts(
-      uid,
-      5025, // has as qualification
-      visibleCollections,
-    );
-    const qualificationValue =
-      qualificationResult.length > 0
-        ? qualificationResult[0].rh_object_uid
-        : null;
-
     return {
       ...baseModel,
       category: "aspect",
-      // Individual aspect-specific properties
-      possessed_by: possessedBy, // Entities that have this aspect instance
-      qualification_value: qualificationValue, // If this is a quantified aspect
+      possessed_by: aspectPossessors(uid, facts),
+      qualification_value: aspectValue(uid, facts),
     };
   }
 

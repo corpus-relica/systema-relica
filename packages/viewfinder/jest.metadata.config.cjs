@@ -14,6 +14,7 @@ module.exports = {
     '<rootDir>/src/pages/Modelling/payloads/__tests__/payloads.test.ts',
     '<rootDir>/src/pages/Modelling/session/__tests__/sessionValues.test.ts',
     '<rootDir>/src/hooks/__tests__/factSearchHybrid.test.ts',
+    '<rootDir>/src/components/SelectionDetails/__tests__/AspectInformationPanels.test.tsx',
   ],
   transform: {
     '^.+\\.tsx?$': [
