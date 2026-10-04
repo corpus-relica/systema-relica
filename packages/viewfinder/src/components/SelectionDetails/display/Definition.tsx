@@ -2,12 +2,12 @@ import React, { useContext, useState, useEffect } from "react";
 import { updateModelDefinition } from "../../../CCClient";
 import Box from "@mui/material/Box";
 import IconButton from "@mui/material/IconButton";
-import { 
+import {
   Check as CheckIcon,
   Edit as EditIcon,
   Close as CloseIcon,
   ArrowRight as ArrowRightIcon,
-  ArrowLeft as ArrowLeftIcon
+  ArrowLeft as ArrowLeftIcon,
 } from "@mui/icons-material";
 import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
@@ -43,7 +43,7 @@ const Definition: React.FC<DefinitionProps> = ({ definitions }) => {
     const result = await updateModelDefinition(
       definitions[currDefIdx].fact_uid,
       newPartialDef,
-      newFullDef
+      newFullDef,
     );
 
     // TODO: this is a hack, in reality we need to complete the round trip on the update; show the actual updated definition state

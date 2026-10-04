@@ -143,7 +143,8 @@ export const MyLayout = observer((props: any) => {
     // change may have no visible cause. Only explicit agent provenance creates
     // an activity record; missing provenance is unknown/legacy.
     const noteIfAgent = (d: any, describe: () => string) => {
-      if (d?.origin === "agent") nousDataStore.addEnvironmentActivity(describe());
+      if (d?.origin === "agent")
+        nousDataStore.addEnvironmentActivity(describe());
     };
 
     const onSelectEntity = (d) => {
@@ -319,7 +320,7 @@ export const MyLayout = observer((props: any) => {
       portalSocket.off(PortalSystemEvents.NOUS_CHAT_RESPONSE, onFinalAnswer);
       portalSocket.off(PortalSystemEvents.NOUS_CHAT_PROGRESS, onChatProgress);
       portalSocket.off(PortalSystemEvents.NOUS_CHAT_ERROR, onChatError);
-      
+
       // Prism event cleanup
       portalSocket.off(PrismEvents.CACHE_STATUS_UPDATE, onCacheStatusUpdate);
     };

@@ -118,16 +118,21 @@ export const componentStyles = {
 
 export const panelTabSx = {
   borderBottom: 1,
-  borderColor: 'divider',
+  borderColor: "divider",
   minHeight: 36,
   px: 1,
-  '.MuiTab-root': { color: 'text.secondary', minHeight: 36, py: 0.5, fontSize: '0.75rem' },
-  '.Mui-selected': { color: 'text.primary' },
+  ".MuiTab-root": {
+    color: "text.secondary",
+    minHeight: 36,
+    py: 0.5,
+    fontSize: "0.75rem",
+  },
+  ".Mui-selected": { color: "text.primary" },
 } as const;
 
 export const statusColors = {
-  loading: '#FFC107',
-  success: '#4CAF50',
-  error: '#F44336',
-  warning: '#FF9800',
+  loading: "#FFC107",
+  success: "#4CAF50",
+  error: "#F44336",
+  warning: "#FF9800",
 } as const;

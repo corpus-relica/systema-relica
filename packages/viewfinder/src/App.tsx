@@ -67,7 +67,7 @@ const dataProvider = new Proxy(defaultDataProvider, {
       if (resource.startsWith("db/")) {
         return (ArchivistDataProvider as any)[name](
           resource.substring(3),
-          params
+          params,
         );
       }
       if (resource.startsWith("env/")) {
@@ -117,7 +117,7 @@ export const App = () => {
         setSetupError(
           `Setup check failed: ${
             error instanceof Error ? error.message : String(error)
-          }`
+          }`,
         );
 
         // If we can't check setup status, assume setup is required
@@ -149,7 +149,6 @@ export const App = () => {
   //     if (userEnv.facts) {
   //       factDataStore.addFacts(userEnv.facts);
   //     }
-
 
   //     console.log("✅ Application ready!");
 
@@ -238,7 +237,7 @@ export const App = () => {
             console.log(
               "🔧 Setup status re-checked:",
               status,
-              SETUP_STATES.SETUP_COMPLETE
+              SETUP_STATES.SETUP_COMPLETE,
             );
 
             if (status.status === SETUP_STATES.SETUP_COMPLETE) {
@@ -249,7 +248,7 @@ export const App = () => {
           } catch (error) {
             console.error(
               "Failed to re-check setup status after completion:",
-              error
+              error,
             );
             // Fallback to page reload if something goes wrong
             window.location.reload();

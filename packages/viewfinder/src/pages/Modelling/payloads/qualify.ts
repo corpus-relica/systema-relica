@@ -16,7 +16,7 @@ export interface QualifyFormValues {
 }
 
 export const qualifyInitialValues = (
-  collection: CollectionRef
+  collection: CollectionRef,
 ): QualifyFormValues => ({
   uid: 1,
   kind: 0,
@@ -37,7 +37,7 @@ const newValues = (values: QualifyFormValues) => ({
 });
 
 export const qualifyAspectPayload = (
-  values: QualifyFormValues
+  values: QualifyFormValues,
 ): PayloadOf<"qualify-aspect"> => ({
   modelType: "qualify-aspect",
   aspect: values.kind,
@@ -45,7 +45,7 @@ export const qualifyAspectPayload = (
 });
 
 export const qualifyInformationPayload = (
-  values: QualifyFormValues
+  values: QualifyFormValues,
 ): PayloadOf<"qualify-information"> => ({
   modelType: "qualify-information",
   information: values.kind,
@@ -62,7 +62,7 @@ export const valueDefinition = (
     partial_definition?: string | null;
     full_definition?: string | null;
   },
-  kindName: string
+  kindName: string,
 ): string => {
   const clause = (value.partial_definition ?? "").trim();
   if (clause) return clause;

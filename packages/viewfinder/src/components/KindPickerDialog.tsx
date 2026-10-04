@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useRef, useEffect } from 'react';
+import React, { useState, useCallback, useRef, useEffect } from "react";
 import {
   Dialog,
   DialogTitle,
@@ -11,11 +11,11 @@ import {
   CircularProgress,
   Box,
   InputAdornment,
-} from '@mui/material';
-import { Search as SearchIcon } from '@mui/icons-material';
-import { portalSocket } from '../socket';
-import { PortalUserActions } from '@relica/websocket-contracts';
-import { useStores } from '../context/RootStoreContext';
+} from "@mui/material";
+import { Search as SearchIcon } from "@mui/icons-material";
+import { portalSocket } from "../socket";
+import { PortalUserActions } from "@relica/websocket-contracts";
+import { useStores } from "../context/RootStoreContext";
 
 export interface KindPickerDialogProps {
   open: boolean;
@@ -28,17 +28,19 @@ export const KindPickerDialog: React.FC<KindPickerDialogProps> = ({
   open,
   onClose,
   onSelect,
-  title = 'Select Kind',
+  title = "Select Kind",
 }) => {
   const rootStore = useStores();
-  const [searchTerm, setSearchTerm] = useState('');
-  const [results, setResults] = useState<Array<{ uid: number; name: string }>>([]);
+  const [searchTerm, setSearchTerm] = useState("");
+  const [results, setResults] = useState<Array<{ uid: number; name: string }>>(
+    [],
+  );
   const [loading, setLoading] = useState(false);
   const debounceRef = useRef<ReturnType<typeof setTimeout>>();
 
   useEffect(() => {
     if (!open) {
-      setSearchTerm('');
+      setSearchTerm("");
       setResults([]);
     }
   }, [open]);
@@ -65,7 +67,7 @@ export const KindPickerDialog: React.FC<KindPickerDialogProps> = ({
         setResults(
           items.slice(0, 50).map((r: any) => ({
             uid: Number(r.uid ?? r.lh_object_uid ?? r.entity_uid),
-            name: String(r.name ?? r.lh_object_name ?? r.entity_name ?? ''),
+            name: String(r.name ?? r.lh_object_name ?? r.entity_name ?? ""),
           })),
         );
       } catch {
@@ -99,27 +101,34 @@ export const KindPickerDialog: React.FC<KindPickerDialogProps> = ({
           InputProps={{
             startAdornment: (
               <InputAdornment position="start">
-                <SearchIcon sx={{ fontSize: '1.2rem', color: 'rgba(255,255,255,0.4)' }} />
+                <SearchIcon
+                  sx={{ fontSize: "1.2rem", color: "rgba(255,255,255,0.4)" }}
+                />
               </InputAdornment>
             ),
           }}
         />
 
         {loading && (
-          <Box sx={{ display: 'flex', justifyContent: 'center', py: 2 }}>
+          <Box sx={{ display: "flex", justifyContent: "center", py: 2 }}>
             <CircularProgress size={24} />
           </Box>
         )}
 
         {!loading && results.length === 0 && searchTerm.length >= 2 && (
           <Typography
-            sx={{ py: 2, textAlign: 'center', color: 'rgba(255,255,255,0.4)', fontSize: '0.85rem' }}
+            sx={{
+              py: 2,
+              textAlign: "center",
+              color: "rgba(255,255,255,0.4)",
+              fontSize: "0.85rem",
+            }}
           >
             No results
           </Typography>
         )}
 
-        <List dense sx={{ maxHeight: 300, overflow: 'auto' }}>
+        <List dense sx={{ maxHeight: 300, overflow: "auto" }}>
           {results.map((r) => (
             <ListItemButton
               key={r.uid}
@@ -131,8 +140,11 @@ export const KindPickerDialog: React.FC<KindPickerDialogProps> = ({
               <ListItemText
                 primary={r.name}
                 secondary={`UID: ${r.uid}`}
-                primaryTypographyProps={{ fontSize: '0.85rem' }}
-                secondaryTypographyProps={{ fontSize: '0.7rem', fontFamily: 'monospace' }}
+                primaryTypographyProps={{ fontSize: "0.85rem" }}
+                secondaryTypographyProps={{
+                  fontSize: "0.7rem",
+                  fontFamily: "monospace",
+                }}
               />
             </ListItemButton>
           ))}

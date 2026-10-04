@@ -21,10 +21,14 @@ const PhysicalObjectKindDetails: React.FC<PhysicalObjectKindDetailsProps> = ({
     const userId = rootStore.authStore.userId;
     const environmentId = rootStore.environmentId;
     portalSocket.send(PortalUserActions.LOAD_SPECIALIZATION_HIERARCHY, {
-      uid: targetUid, userId, environmentId,
+      uid: targetUid,
+      userId,
+      environmentId,
     });
     portalSocket.send(PortalUserActions.SELECT_ENTITY, {
-      uid: targetUid, userId, environmentId,
+      uid: targetUid,
+      userId,
+      environmentId,
     });
   };
 
@@ -34,13 +38,19 @@ const PhysicalObjectKindDetails: React.FC<PhysicalObjectKindDetailsProps> = ({
     textDecoration: "underline",
   };
 
-  const possibleRoleFacts = facts && uid
-    ? Array.from(new Map(
-        facts
-          .filter((f: any) => f.rel_type_uid === 4714 && Number(f.lh_object_uid) === uid)
-          .map((f: any) => [f.fact_uid, f])
-      ).values())
-    : [];
+  const possibleRoleFacts =
+    facts && uid
+      ? Array.from(
+          new Map(
+            facts
+              .filter(
+                (f: any) =>
+                  f.rel_type_uid === 4714 && Number(f.lh_object_uid) === uid,
+              )
+              .map((f: any) => [f.fact_uid, f]),
+          ).values(),
+        )
+      : [];
 
   return (
     <Box>
@@ -61,7 +71,10 @@ const PhysicalObjectKindDetails: React.FC<PhysicalObjectKindDetailsProps> = ({
           </Typography>
         ))
       ) : (
-        <Typography variant="body2" sx={{ ml: 1, fontStyle: "italic", opacity: 0.5 }}>
+        <Typography
+          variant="body2"
+          sx={{ ml: 1, fontStyle: "italic", opacity: 0.5 }}
+        >
           None
         </Typography>
       )}

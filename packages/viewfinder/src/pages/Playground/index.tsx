@@ -43,7 +43,11 @@ const Playground: React.FC = observer(() => {
     try {
       parsed = JSON.parse(payload);
     } catch {
-      setResponse({ success: false, error: "Invalid JSON payload", durationMs: 0 });
+      setResponse({
+        success: false,
+        error: "Invalid JSON payload",
+        durationMs: 0,
+      });
       return;
     }
 
@@ -51,7 +55,7 @@ const Playground: React.FC = observer(() => {
     setResponse(result);
 
     // Add to history
-    setHistory(prev => {
+    setHistory((prev) => {
       const entry: HistoryEntry = {
         id: `hist-${Date.now()}`,
         timestamp: new Date(),
@@ -71,7 +75,14 @@ const Playground: React.FC = observer(() => {
   }, []);
 
   return (
-    <Box sx={{ display: "flex", flexDirection: "column", height: "calc(100vh - 48px)", overflow: "hidden" }}>
+    <Box
+      sx={{
+        display: "flex",
+        flexDirection: "column",
+        height: "calc(100vh - 48px)",
+        overflow: "hidden",
+      }}
+    >
       <Title title="Playground" />
 
       {/* Connection status bar */}
@@ -98,11 +109,25 @@ const Playground: React.FC = observer(() => {
         </Box>
 
         {/* Main content area */}
-        <Box sx={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>
+        <Box
+          sx={{
+            flex: 1,
+            display: "flex",
+            flexDirection: "column",
+            overflow: "hidden",
+          }}
+        >
           {/* Top: Request + Response side by side */}
           <Box sx={{ flex: 1, display: "flex", overflow: "hidden" }}>
             {/* Payload editor */}
-            <Box sx={{ flex: 1, borderRight: 1, borderColor: "divider", overflow: "hidden" }}>
+            <Box
+              sx={{
+                flex: 1,
+                borderRight: 1,
+                borderColor: "divider",
+                overflow: "hidden",
+              }}
+            >
               <PayloadEditor
                 action={selectedAction}
                 payload={payload}
@@ -124,13 +149,24 @@ const Playground: React.FC = observer(() => {
           <Divider />
 
           {/* Bottom: Event log + History */}
-          <Box sx={{ height: 200, minHeight: 120, display: "flex", borderTop: 1, borderColor: "divider" }}>
+          <Box
+            sx={{
+              height: 200,
+              minHeight: 120,
+              display: "flex",
+              borderTop: 1,
+              borderColor: "divider",
+            }}
+          >
             <Box sx={{ flex: 2, overflow: "hidden" }}>
               <EventLog entries={eventLog} onClear={clearEventLog} />
             </Box>
             <Divider orientation="vertical" flexItem />
             <Box sx={{ flex: 1, overflow: "hidden" }}>
-              <RequestHistory entries={history} onReplay={handleReplayHistory} />
+              <RequestHistory
+                entries={history}
+                onReplay={handleReplayHistory}
+              />
             </Box>
           </Box>
         </Box>

@@ -65,8 +65,8 @@ export function PreviewPanel({
             {copied === "yes"
               ? "Copied"
               : copied === "failed"
-              ? "Couldn't copy"
-              : "Copy as CSV"}
+                ? "Couldn't copy"
+                : "Copy as CSV"}
           </Button>
         )}
       </Box>

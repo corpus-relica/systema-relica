@@ -60,7 +60,7 @@ const DefiningAspects = ({
                         newValue: null,
                       });
                   },
-                  ASPECT
+                  ASPECT,
                 )
               }
             />

@@ -1,4 +1,4 @@
-import React from 'react';
+import React from "react";
 import {
   Box,
   Typography,
@@ -9,7 +9,7 @@ import {
   TableContainer,
   TableHead,
   TableRow,
-} from '@mui/material';
+} from "@mui/material";
 import {
   SURFACE_TABLE_ROW,
   TEXT_PLACEHOLDER,
@@ -20,7 +20,7 @@ import {
   STATUS_ERROR,
   STATUS_ERROR_BG,
   STATUS_INFO,
-} from '../../tokens';
+} from "../../tokens";
 
 export interface MethodResultViewProps {
   /** Heading for the created-facts table ("Would Create" / "Created") */
@@ -40,26 +40,34 @@ export interface MethodResultViewProps {
   returnMap?: Record<string, unknown>;
 }
 
-const FactTable: React.FC<{ facts: Record<string, unknown>[] }> = ({ facts }) => (
+const FactTable: React.FC<{ facts: Record<string, unknown>[] }> = ({
+  facts,
+}) => (
   <TableContainer sx={{ backgroundColor: SURFACE_TABLE_ROW, borderRadius: 1 }}>
     <Table size="small">
       <TableHead>
         <TableRow>
-          <TableCell sx={{ fontSize: '0.65rem', fontWeight: 600, py: 0.5 }}>LH</TableCell>
-          <TableCell sx={{ fontSize: '0.65rem', fontWeight: 600, py: 0.5 }}>Rel</TableCell>
-          <TableCell sx={{ fontSize: '0.65rem', fontWeight: 600, py: 0.5 }}>RH</TableCell>
+          <TableCell sx={{ fontSize: "0.65rem", fontWeight: 600, py: 0.5 }}>
+            LH
+          </TableCell>
+          <TableCell sx={{ fontSize: "0.65rem", fontWeight: 600, py: 0.5 }}>
+            Rel
+          </TableCell>
+          <TableCell sx={{ fontSize: "0.65rem", fontWeight: 600, py: 0.5 }}>
+            RH
+          </TableCell>
         </TableRow>
       </TableHead>
       <TableBody>
         {facts.map((fact: any, i: number) => (
           <TableRow key={i}>
-            <TableCell sx={{ fontSize: '0.65rem', py: 0.5 }}>
+            <TableCell sx={{ fontSize: "0.65rem", py: 0.5 }}>
               {fact.lh_object_name ?? fact.lh_object_uid}
             </TableCell>
-            <TableCell sx={{ fontSize: '0.65rem', py: 0.5 }}>
+            <TableCell sx={{ fontSize: "0.65rem", py: 0.5 }}>
               {fact.rel_type_name ?? fact.rel_type_uid}
             </TableCell>
-            <TableCell sx={{ fontSize: '0.65rem', py: 0.5 }}>
+            <TableCell sx={{ fontSize: "0.65rem", py: 0.5 }}>
               {fact.rh_object_name ?? fact.rh_object_uid}
             </TableCell>
           </TableRow>
@@ -83,25 +91,40 @@ export const MethodResultView: React.FC<MethodResultViewProps> = ({
   deletedFactUids = [],
   returnMap,
 }) => {
-  const deletedCount = deletedFacts ? deletedFacts.length : deletedFactUids.length;
+  const deletedCount = deletedFacts
+    ? deletedFacts.length
+    : deletedFactUids.length;
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+    <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
       {/* Created facts */}
       <Box>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
-          <Typography sx={{ fontSize: '0.8rem', fontWeight: 600, color: STATUS_SUCCESS }}>
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 0.5 }}>
+          <Typography
+            sx={{ fontSize: "0.8rem", fontWeight: 600, color: STATUS_SUCCESS }}
+          >
             {createTitle}
           </Typography>
           <Chip
             label={facts.length}
             size="small"
-            sx={{ height: 18, fontSize: '0.6rem', backgroundColor: STATUS_SUCCESS_BG, color: STATUS_SUCCESS }}
+            sx={{
+              height: 18,
+              fontSize: "0.6rem",
+              backgroundColor: STATUS_SUCCESS_BG,
+              color: STATUS_SUCCESS,
+            }}
           />
         </Box>
         {facts.length > 0 ? (
           <FactTable facts={facts} />
         ) : (
-          <Typography sx={{ fontSize: '0.7rem', color: TEXT_PLACEHOLDER, fontStyle: 'italic' }}>
+          <Typography
+            sx={{
+              fontSize: "0.7rem",
+              color: TEXT_PLACEHOLDER,
+              fontStyle: "italic",
+            }}
+          >
             {createEmptyText}
           </Typography>
         )}
@@ -110,21 +133,34 @@ export const MethodResultView: React.FC<MethodResultViewProps> = ({
       {/* Deleted facts */}
       {deletedCount > 0 && (
         <Box>
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
-            <Typography sx={{ fontSize: '0.8rem', fontWeight: 600, color: STATUS_ERROR }}>
+          <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 0.5 }}>
+            <Typography
+              sx={{ fontSize: "0.8rem", fontWeight: 600, color: STATUS_ERROR }}
+            >
               {deleteTitle}
             </Typography>
             <Chip
               label={deletedCount}
               size="small"
-              sx={{ height: 18, fontSize: '0.6rem', backgroundColor: STATUS_ERROR_BG, color: STATUS_ERROR }}
+              sx={{
+                height: 18,
+                fontSize: "0.6rem",
+                backgroundColor: STATUS_ERROR_BG,
+                color: STATUS_ERROR,
+              }}
             />
           </Box>
           {deletedFacts ? (
             <FactTable facts={deletedFacts} />
           ) : (
-            <Typography sx={{ fontSize: '0.7rem', color: TEXT_MUTED, fontFamily: 'monospace' }}>
-              {deletedFactUids.join(', ')}
+            <Typography
+              sx={{
+                fontSize: "0.7rem",
+                color: TEXT_MUTED,
+                fontFamily: "monospace",
+              }}
+            >
+              {deletedFactUids.join(", ")}
             </Typography>
           )}
         </Box>
@@ -133,11 +169,30 @@ export const MethodResultView: React.FC<MethodResultViewProps> = ({
       {/* ReturnMap */}
       {returnMap && Object.keys(returnMap).length > 0 && (
         <Box>
-          <Typography sx={{ fontSize: '0.8rem', fontWeight: 600, color: STATUS_INFO, mb: 0.5 }}>
+          <Typography
+            sx={{
+              fontSize: "0.8rem",
+              fontWeight: 600,
+              color: STATUS_INFO,
+              mb: 0.5,
+            }}
+          >
             Return Map
           </Typography>
-          <Box sx={{ fontFamily: 'monospace', fontSize: '0.7rem', color: TEXT_SECONDARY }}>
-            <pre style={{ margin: 0, whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}>
+          <Box
+            sx={{
+              fontFamily: "monospace",
+              fontSize: "0.7rem",
+              color: TEXT_SECONDARY,
+            }}
+          >
+            <pre
+              style={{
+                margin: 0,
+                whiteSpace: "pre-wrap",
+                wordBreak: "break-all",
+              }}
+            >
               {JSON.stringify(returnMap, null, 2)}
             </pre>
           </Box>

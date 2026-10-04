@@ -71,18 +71,21 @@ class PortalWebSocketClient extends EventEmitter {
       let payload = message.payload || message.data;
 
       // Handle standardized response format
-      if ('success' in message) {
+      if ("success" in message) {
         if (message.success) {
           payload = message.data;
         } else {
           payload = {
-            error: typeof message.error === 'object' ? message.error : { message: message.error }
+            error:
+              typeof message.error === "object"
+                ? message.error
+                : { message: message.error },
           };
           console.error("Socket.IO error response:", message.error);
         }
       }
 
-      console.log("MESSGE PAYLOAD:", message, message.payload)
+      console.log("MESSGE PAYLOAD:", message, message.payload);
       // Emit to our internal event system
       this.emit(message.type || message.event, payload);
 
@@ -96,7 +99,6 @@ class PortalWebSocketClient extends EventEmitter {
         console.log("Client registered with ID:", payload.clientID);
         this.clientId = payload.clientID;
       }
-
     } catch (error) {
       console.error("Error handling Socket.IO message:", error);
     }
@@ -112,15 +114,18 @@ class PortalWebSocketClient extends EventEmitter {
       console.error("❌ Authentication failed:", message.error);
       this.isAuthenticated = false;
       this.emit("authenticationFailed", message.error);
-      
+
       // If auth failed due to invalid token, redirect to login
-      if (message.error?.includes('Invalid JWT') || message.error?.includes('Unauthorized')) {
-        localStorage.removeItem('access_token');
-        localStorage.removeItem('user');
-        
+      if (
+        message.error?.includes("Invalid JWT") ||
+        message.error?.includes("Unauthorized")
+      ) {
+        localStorage.removeItem("access_token");
+        localStorage.removeItem("user");
+
         // Only redirect if not already on login page
-        if (!window.location.hash.includes('/login')) {
-          window.location.href = '/#/login';
+        if (!window.location.hash.includes("/login")) {
+          window.location.href = "/#/login";
         }
       }
     }
@@ -168,7 +173,7 @@ class PortalWebSocketClient extends EventEmitter {
 
       const id = Math.random().toString(36).substr(2, 9);
       const user = JSON.parse(localStorage.getItem("user") || "{}");
-      
+
       const message = {
         id,
         type: action,
@@ -176,11 +181,11 @@ class PortalWebSocketClient extends EventEmitter {
       };
 
       console.log("Sending Socket.IO request:", message);
-      
+
       // Socket.IO acknowledgment callback
       this.socket.emit(action, message, (response: any) => {
         console.log("Received Socket.IO response:", response);
-        
+
         if (response.success) {
           resolve(response.data);
         } else {
@@ -212,8 +217,9 @@ class PortalWebSocketClient extends EventEmitter {
     console.log("🔌 Connecting to Portal via Socket.IO...");
 
     try {
-      const portalUrl = import.meta.env.VITE_PORTAL_API_URL || "http://localhost:2204";
-      
+      const portalUrl =
+        import.meta.env.VITE_PORTAL_API_URL || "http://localhost:2204";
+
       this.socket = io(portalUrl, {
         transports: ["websocket"],
         timeout: 10000,
@@ -252,7 +258,6 @@ class PortalWebSocketClient extends EventEmitter {
 
       // Connect the socket
       this.socket.connect();
-
     } catch (error) {
       console.error("Portal Socket.IO connection error:", error);
       this.isConnecting = false;
@@ -262,7 +267,9 @@ class PortalWebSocketClient extends EventEmitter {
 
   private async authenticateSocket() {
     if (!this.jwtToken || !this.socket?.connected) {
-      console.error("Cannot authenticate: missing token or socket not connected");
+      console.error(
+        "Cannot authenticate: missing token or socket not connected",
+      );
       return;
     }
 
@@ -375,7 +382,7 @@ class PortalWebSocketClient extends EventEmitter {
 
       this.reconnectTimeout = Math.min(
         this.reconnectTimeout * 1.5,
-        this.maxReconnectTimeout
+        this.maxReconnectTimeout,
       );
     }
   }
@@ -428,9 +435,9 @@ export const portalWs = new PortalWebSocketClient();
 export const initializeWebSocket = async (token?: string) => {
   try {
     const res = await portalWs.connect(token);
-    console.log('WebSocket initialized', res);
+    console.log("WebSocket initialized", res);
   } catch (error) {
-    console.error('Failed to initialize WebSocket:', error);
+    console.error("Failed to initialize WebSocket:", error);
   }
 };
 
@@ -440,11 +447,11 @@ export const closeWebSocket = () => {
 
 export const sendSocketMessage = (type: string, payload: any) => {
   if (!portalWs.isConnected()) {
-    console.warn('Socket not connected');
+    console.warn("Socket not connected");
     return;
   }
   if (!portalWs.getAuthenticationStatus()) {
-    console.warn('Not authenticated, cannot send message');
+    console.warn("Not authenticated, cannot send message");
     return;
   }
   portalWs.send(type, payload);

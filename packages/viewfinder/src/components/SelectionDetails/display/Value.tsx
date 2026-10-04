@@ -11,7 +11,9 @@ interface ValueProps {
 
 const Value: React.FC<ValueProps> = ({ value }) => {
   const performRequest = async () => {
-    portalSocket.send(PortalUserActions.GET_SPECIALIZATION_HIERARCHY, { uid: value.uom.uid });
+    portalSocket.send(PortalUserActions.GET_SPECIALIZATION_HIERARCHY, {
+      uid: value.uom.uid,
+    });
   };
 
   return (

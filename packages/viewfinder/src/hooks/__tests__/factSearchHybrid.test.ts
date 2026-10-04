@@ -82,7 +82,7 @@ describe("fact-search-ui search:hybrid helpers (#1209)", () => {
     [1985, "via another name 'locality'"],
   ])("names the relation a match came through (%p)", (via, text) => {
     expect(matchedVia(hit({ matchedName: "locality", matchedVia: via }))).toBe(
-      text
+      text,
     );
   });
 
@@ -99,10 +99,10 @@ describe("fact-search-ui search:hybrid helpers (#1209)", () => {
       border: "#8d70c9",
     });
     expect(
-      pillColors(hit({ nature: "individual", category: "occurrence" }))
+      pillColors(hit({ nature: "individual", category: "occurrence" })),
     ).toEqual({ background: "#08090D", text: "#7fa44a", border: "#7fa44a" });
     expect(
-      pillColors(hit({ uid: 730000, category: "anything" })).background
+      pillColors(hit({ uid: 730000, category: "anything" })).background,
     ).toBe("#fff");
     expect(pillColors(hit({ category: "unknown" })).background).toBe("#999");
   });
@@ -115,8 +115,8 @@ describe("fact-search-ui search:hybrid helpers (#1209)", () => {
             { uid: 730044, name: "physical object", via: 1146 },
             { uid: 40018, name: "", via: 1146 },
           ],
-        })
-      )
+        }),
+      ),
     ).toBe("under: physical object, 40018");
     expect(parentsLine(hit({ parents: [] }))).toBeNull();
   });

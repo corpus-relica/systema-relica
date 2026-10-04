@@ -42,7 +42,7 @@ export const useModellingSession = () => {
   const [inFlight, setInFlight] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [committed, setCommitted] = useState<{ factCount: number } | null>(
-    null
+    null,
   );
   const [suggestions, setSuggestions] = useState<StepSuggestions | null>(null);
   const [suggesting, setSuggesting] = useState(false);
@@ -72,7 +72,7 @@ export const useModellingSession = () => {
       setViewModelState(vm);
       if (!sameStep(suggestStampRef.current, vm)) forgetSuggestions();
     },
-    [forgetSuggestions]
+    [forgetSuggestions],
   );
 
   /**
@@ -93,7 +93,7 @@ export const useModellingSession = () => {
         setInFlight((n) => n - 1);
       }
     },
-    []
+    [],
   );
 
   // Pushed state and proposals (#1161, #1170).
@@ -146,11 +146,11 @@ export const useModellingSession = () => {
       run(async () => {
         const result = await portalWs.sendRequest(
           ClarityActions.SESSION_LIST_PROCEDURES,
-          {}
+          {},
         );
         setProcedures(result?.procedures ?? []);
       }),
-    [run]
+    [run],
   );
 
   const loadSessions = useCallback(
@@ -158,11 +158,11 @@ export const useModellingSession = () => {
       run(async () => {
         const result = await portalWs.sendRequest(
           ClarityActions.SESSION_LIST,
-          {}
+          {},
         );
         setSessions(result?.sessions ?? []);
       }),
-    [run]
+    [run],
   );
 
   const initSession = useCallback(
@@ -171,12 +171,12 @@ export const useModellingSession = () => {
         setCommitted(null);
         const result: SessionInitResponse = await portalWs.sendRequest(
           ClarityActions.SESSION_INIT,
-          { procedureId, prefill }
+          { procedureId, prefill },
         );
         show(result.viewModel);
         return result.sessionId;
       }),
-    [run, show]
+    [run, show],
   );
 
   const resume = useCallback(
@@ -185,11 +185,11 @@ export const useModellingSession = () => {
         setCommitted(null);
         const result: SessionEventResponse = await portalWs.sendRequest(
           ClarityActions.SESSION_GET,
-          { sessionId }
+          { sessionId },
         );
         show(result.viewModel);
       }),
-    [run, show]
+    [run, show],
   );
 
   const sendEvent = useCallback(
@@ -199,11 +199,11 @@ export const useModellingSession = () => {
         if (!sessionId) return;
         const result: SessionEventResponse = await portalWs.sendRequest(
           ClarityActions.SESSION_EVENT,
-          { sessionId, event }
+          { sessionId, event },
         );
         show(result.viewModel);
       }),
-    [run, show]
+    [run, show],
   );
 
   /** Write what was reviewed: the preview's key goes with it (#1163). */
@@ -217,7 +217,7 @@ export const useModellingSession = () => {
         try {
           const result: SessionCommitResponse = await portalWs.sendRequest(
             ClarityActions.SESSION_COMMIT,
-            { sessionId: vm.sessionId, previewKey, collectionUid }
+            { sessionId: vm.sessionId, previewKey, collectionUid },
           );
           setCommitted({ factCount: result.persistedFacts?.length ?? 0 });
           show(null);
@@ -225,7 +225,7 @@ export const useModellingSession = () => {
           closingRef.current = false;
         }
       }),
-    [run, show]
+    [run, show],
   );
 
   const abort = useCallback(
@@ -244,7 +244,7 @@ export const useModellingSession = () => {
           closingRef.current = false;
         }
       }),
-    [run, show]
+    [run, show],
   );
 
   /** Ask the agent for proposals for the current step (#1170). */
@@ -259,7 +259,7 @@ export const useModellingSession = () => {
         try {
           const result = await portalWs.sendRequest(
             ClarityActions.SESSION_SUGGEST,
-            { sessionId: vm.sessionId }
+            { sessionId: vm.sessionId },
           );
           const requestId: string | null = result?.requestId ?? null;
           suggestRequestRef.current = requestId;
@@ -275,7 +275,7 @@ export const useModellingSession = () => {
           throw err;
         }
       }),
-    [run, forgetSuggestions]
+    [run, forgetSuggestions],
   );
 
   const leave = useCallback(() => {

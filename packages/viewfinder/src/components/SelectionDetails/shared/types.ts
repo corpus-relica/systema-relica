@@ -1,7 +1,7 @@
 // Shared TypeScript interfaces for selection detail panels
 // Based on clarity2 semantic model types
 
-import { SemanticModel } from '@relica/clarity2/src/types/semantic-models';
+import { SemanticModel } from "@relica/clarity2/src/types/semantic-models";
 
 export interface PanelChromeProps {
   title: string | React.ReactNode;
@@ -17,10 +17,10 @@ export interface EntityBadgeProps {
   entity: {
     uid: number;
     name: string;
-    nature: 'kind' | 'individual' | 'qualification';
+    nature: "kind" | "individual" | "qualification";
     category: string;
   };
-  size?: 'small' | 'medium' | 'large';
+  size?: "small" | "medium" | "large";
   showIcon?: boolean;
 }
 
@@ -62,7 +62,7 @@ export interface DefinitionDisplayProps {
 }
 
 export interface ValidationIndicatorProps {
-  status: 'loading' | 'success' | 'error' | 'warning';
+  status: "loading" | "success" | "error" | "warning";
   message?: string;
   tooltip?: string;
 }
@@ -72,7 +72,7 @@ export interface PropertyListProps {
     key: string;
     value: string | number | React.ReactNode;
     editable?: boolean;
-    type?: 'text' | 'number' | 'uid' | 'list';
+    type?: "text" | "number" | "uid" | "list";
   }>;
   onPropertyUpdate?: (key: string, value: any) => void;
 }

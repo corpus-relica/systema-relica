@@ -20,7 +20,7 @@ export interface KindOfStateFormValues {
 }
 
 export const kindOfStateInitialValues = (
-  collection: CollectionRef
+  collection: CollectionRef,
 ): KindOfStateFormValues => ({
   uid: 1,
   name: "",
@@ -37,7 +37,7 @@ export const kindOfStateInitialValues = (
 });
 
 export const kindOfStatePayload = (
-  values: KindOfStateFormValues
+  values: KindOfStateFormValues,
 ): PayloadOf<"kind-of-state"> => ({
   modelType: "kind-of-state",
   uid: values.uid,
@@ -48,7 +48,7 @@ export const kindOfStatePayload = (
   supertypes: values.supertypes,
   defining_aspects: definingAspectsPayload(
     values.defining_aspects,
-    values.name
+    values.name,
   ),
   alt_names: {
     synonyms: values.synonyms,

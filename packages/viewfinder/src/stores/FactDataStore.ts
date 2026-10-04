@@ -37,19 +37,21 @@ class FactDataStore {
     return this.facts.filter(
       (fact) =>
         fact.lh_object_uid === termUID &&
-        [1146, 1225, 1726].includes(fact.rel_type_uid)
+        [1146, 1225, 1726].includes(fact.rel_type_uid),
     );
   };
 
   findAllRelatedFacts = (termUID: number) => {
     return this.facts.filter(
-      (fact) => fact.lh_object_uid === termUID || fact.rh_object_uid === termUID
+      (fact) =>
+        fact.lh_object_uid === termUID || fact.rh_object_uid === termUID,
     );
   };
 
   findAllRelatedFactsFOAF = (termUID: number) => {
     const relatedFacts = this.facts.filter(
-      (fact) => fact.lh_object_uid === termUID || fact.rh_object_uid === termUID
+      (fact) =>
+        fact.lh_object_uid === termUID || fact.rh_object_uid === termUID,
     );
     const relatedFactsFOAF = relatedFacts.reduce((acc, fact) => {
       const { lh_object_uid, rel_type_uid, rh_object_uid } = fact;
@@ -167,7 +169,7 @@ class FactDataStore {
   hasObject = (objectUID: number) => {
     return this.facts.some(
       (fact) =>
-        fact.lh_object_uid === objectUID || fact.rh_object_uid === objectUID
+        fact.lh_object_uid === objectUID || fact.rh_object_uid === objectUID,
     );
   };
 }

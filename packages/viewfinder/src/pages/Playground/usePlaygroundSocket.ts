@@ -45,7 +45,12 @@ export function usePlaygroundSocket() {
 
   // Capture server-pushed events for the log
   useEffect(() => {
-    const handler = (eventData: { event?: string; type?: string; payload?: unknown; data?: unknown }) => {
+    const handler = (eventData: {
+      event?: string;
+      type?: string;
+      payload?: unknown;
+      data?: unknown;
+    }) => {
       const eventName = eventData.event || eventData.type || "unknown";
 
       // Filter out infrastructure noise
@@ -58,7 +63,7 @@ export function usePlaygroundSocket() {
         payload: eventData.payload || eventData.data || eventData,
       };
 
-      setEventLog(prev => {
+      setEventLog((prev) => {
         const next = [...prev, entry];
         return next.length > MAX_EVENT_LOG ? next.slice(-MAX_EVENT_LOG) : next;
       });
@@ -88,7 +93,7 @@ export function usePlaygroundSocket() {
     ];
 
     // Create stable references so we can properly unsubscribe
-    const listeners = systemEvents.map(evt => {
+    const listeners = systemEvents.map((evt) => {
       const listener = (data: unknown) => {
         handler({ event: evt, payload: data });
       };
@@ -104,9 +109,16 @@ export function usePlaygroundSocket() {
   }, []);
 
   const sendAction = useCallback(
-    async (topic: string, payload: Record<string, unknown>): Promise<ActionResponse> => {
+    async (
+      topic: string,
+      payload: Record<string, unknown>,
+    ): Promise<ActionResponse> => {
       if (!portalWs.isConnected()) {
-        return { success: false, error: "Not connected to Portal", durationMs: 0 };
+        return {
+          success: false,
+          error: "Not connected to Portal",
+          durationMs: 0,
+        };
       }
       if (!portalWs.getAuthenticationStatus()) {
         return { success: false, error: "Not authenticated", durationMs: 0 };

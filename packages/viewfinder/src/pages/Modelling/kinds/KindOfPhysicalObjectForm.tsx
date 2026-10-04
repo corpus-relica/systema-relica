@@ -125,7 +125,7 @@ const DefiningParts = ({
   const update = (index: number, patch: Partial<DefiningPartRow>) =>
     setFieldValue(
       "defining_components",
-      rows.map((row, i) => (i === index ? { ...row, ...patch } : row))
+      rows.map((row, i) => (i === index ? { ...row, ...patch } : row)),
     );
 
   return (
@@ -145,7 +145,7 @@ const DefiningParts = ({
                     if (part)
                       update(index, { part: part.uid, partName: part.name });
                   },
-                  PHYSICAL_OBJECT
+                  PHYSICAL_OBJECT,
                 )
               }
             />
@@ -154,7 +154,7 @@ const DefiningParts = ({
               onClick={() =>
                 setFieldValue(
                   "defining_components",
-                  rows.filter((_, i) => i !== index)
+                  rows.filter((_, i) => i !== index),
                 )
               }
               sx={{ p: 0.5 }}
@@ -240,14 +240,14 @@ const PickedKinds = ({
             if (!kind) return;
             setFieldValue(
               field,
-              items.map((uid, i) => (i === index ? kind.uid : uid))
+              items.map((uid, i) => (i === index ? kind.uid : uid)),
             );
             setFieldValue(
               namesField,
-              items.map((_, i) => (i === index ? kind.name : names[i] || ""))
+              items.map((_, i) => (i === index ? kind.name : names[i] || "")),
             );
           },
-          filter
+          filter,
         )
       }
       onAdd={() => {
@@ -257,11 +257,11 @@ const PickedKinds = ({
       onRemove={(index) => {
         setFieldValue(
           field,
-          items.filter((_, i) => i !== index)
+          items.filter((_, i) => i !== index),
         );
         setFieldValue(
           namesField,
-          names.filter((_, i) => i !== index)
+          names.filter((_, i) => i !== index),
         );
       }}
       compact
@@ -286,7 +286,7 @@ const KindOfPhysicalObjectForm: React.FC<KindOfPhysicalObjectFormProps> = ({
   collection,
 }) => {
   const [expandedAccordion, setExpandedAccordion] = useState<string | false>(
-    "core"
+    "core",
   );
   // Fast feedback only; Clarity2 decides whether the model is complete.
   const validationSchema = z.object({

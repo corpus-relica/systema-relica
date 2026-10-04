@@ -20,7 +20,7 @@ type HandleOpen = (
   setFieldValue: any,
   filter?: number,
   textFilter?: string,
-  options?: PickerOptions
+  options?: PickerOptions,
 ) => void;
 
 /**
@@ -74,7 +74,7 @@ export default function SupertypeDefinitions({
       },
       filter,
       "",
-      { exclude }
+      { exclude },
     );
 
   const add = () => {
@@ -128,7 +128,7 @@ export default function SupertypeDefinitions({
                   label={
                     supertypeName
                       ? `Definition: what makes it ${article(
-                          supertypeName
+                          supertypeName,
                         )} ${supertypeName}?`
                       : "Definition"
                   }

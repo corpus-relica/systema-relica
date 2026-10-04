@@ -86,7 +86,7 @@ export default function DenseTable({
     field: string,
     nameField: string,
     headerName: string,
-    color: string
+    color: string,
   ) => {
     const column = uidColumn(field, headerName, color);
     return {
@@ -110,7 +110,7 @@ export default function DenseTable({
       "lh_object_uid",
       "lh_object_name",
       "LH UID",
-      columnGroupColors.leftHand
+      columnGroupColors.leftHand,
     ),
     nameColumn("lh_object_name", "Left Hand", columnGroupColors.leftHand),
     uidColumn("rel_type_uid", "Rel UID", columnGroupColors.relation),
@@ -119,7 +119,7 @@ export default function DenseTable({
       "rh_object_uid",
       "rh_object_name",
       "RH UID",
-      columnGroupColors.rightHand
+      columnGroupColors.rightHand,
     ),
     nameColumn("rh_object_name", "Right Hand", columnGroupColors.rightHand),
   ];
@@ -127,7 +127,7 @@ export default function DenseTable({
   // Rows carry their preview index on a copy, so marks survive sorting.
   const indexedRows = useMemo(
     () => rows.map((row, index) => ({ ...row, [PREVIEW_INDEX]: index })),
-    [rows]
+    [rows],
   );
   const reasonOf = (data: any): string | undefined =>
     rejections?.get(data?.[PREVIEW_INDEX])?.message;
@@ -138,18 +138,18 @@ export default function DenseTable({
         reasonOf(params.data)
           ? { ...col.cellStyle, backgroundColor: REJECTED_BACKGROUND }
           : params.data?.[PREVIEW_INDEX] === selected
-          ? { ...col.cellStyle, backgroundColor: SELECTED_BACKGROUND }
-          : uidCellStyle
-          ? uidCellStyle(params.value)
-          : col.cellStyle,
+            ? { ...col.cellStyle, backgroundColor: SELECTED_BACKGROUND }
+            : uidCellStyle
+              ? uidCellStyle(params.value)
+              : col.cellStyle,
       tooltipValueGetter: (params: any) =>
         reasonOf(params.data) ??
         (col.tooltipValueGetter
           ? col.tooltipValueGetter(params)
           : col.tooltipField
-          ? params.data?.[col.tooltipField]
-          : undefined),
-    })
+            ? params.data?.[col.tooltipField]
+            : undefined),
+    }),
   );
   const archivistColumn = {
     headerName: "Archivist",
@@ -231,8 +231,8 @@ export default function DenseTable({
               openRow.rel_type_name ?? ""
             } ${openRow.rh_object_name ?? ""}`
           : rows.length
-          ? "Grey UIDs exist already. Click a row to see its other fields"
-          : ""}
+            ? "Grey UIDs exist already. Click a row to see its other fields"
+            : ""}
       </Typography>
 
       {openRow && (

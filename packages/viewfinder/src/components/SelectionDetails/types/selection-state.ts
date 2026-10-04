@@ -1,17 +1,17 @@
 // Selection state management types for panel routing
 
 export enum PanelType {
-  NONE = 'none',                   // No selection
-  ENTITY = 'entity',               // Single node
-  FACT = 'fact',                   // Single edge  
-  MULTI_ENTITY = 'multi-entity',   // Multiple nodes
-  MULTI_FACT = 'multi-fact',       // Multiple edges
-  MIXED = 'mixed',                 // Mixed selection - show minimal list
-  INCOMPATIBLE = 'incompatible'   // Null panel for incompatible selections
+  NONE = "none", // No selection
+  ENTITY = "entity", // Single node
+  FACT = "fact", // Single edge
+  MULTI_ENTITY = "multi-entity", // Multiple nodes
+  MULTI_FACT = "multi-fact", // Multiple edges
+  MIXED = "mixed", // Mixed selection - show minimal list
+  INCOMPATIBLE = "incompatible", // Null panel for incompatible selections
 }
 
 export interface SelectionState {
-  mode: 'none' | 'entity' | 'fact' | 'multi-entity' | 'multi-fact' | 'mixed';
+  mode: "none" | "entity" | "fact" | "multi-entity" | "multi-fact" | "mixed";
   selectedNodes: number[];
   selectedEdges: number[];
   activePanel: PanelType;

@@ -1,16 +1,16 @@
 /* eslint-env jest */
-import { graphStore } from '../../../../3d-graph-ui/src/__tests__/graph-harness';
+import { graphStore } from "../../../../3d-graph-ui/src/__tests__/graph-harness";
 import {
   act,
   cleanup,
   render,
   screen as testScreen,
-} from '@testing-library/react';
-import { SessionGraphView } from '../SessionGraphView';
-import RootStoreContext from '../../context/RootStoreContext';
-import AuthStore from '../../stores/AuthStore';
-import type { RootStore } from '../../stores/RootStore';
-import type { AppProps, EntityMetadata, Fact } from '@relica/3d-graph-ui';
+} from "@testing-library/react";
+import { SessionGraphView } from "../SessionGraphView";
+import RootStoreContext from "../../context/RootStoreContext";
+import AuthStore from "../../stores/AuthStore";
+import type { RootStore } from "../../stores/RootStore";
+import type { AppProps, EntityMetadata, Fact } from "@relica/3d-graph-ui";
 
 const flush = async () => {
   await act(async () => {
@@ -20,7 +20,7 @@ const flush = async () => {
 beforeEach(() => {
   localStorage.clear();
   jest.useFakeTimers();
-  jest.spyOn(window, 'requestAnimationFrame').mockReturnValue(1);
+  jest.spyOn(window, "requestAnimationFrame").mockReturnValue(1);
 });
 afterEach(() => {
   cleanup();
@@ -29,12 +29,12 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
-it('isolates mounted user changes and logout/relogin; preserves same-user cache on token/environment change', async () => {
+it("isolates mounted user changes and logout/relogin; preserves same-user cache on token/environment change", async () => {
   const authStore = new AuthStore();
   const host = { authStore } as RootStore;
   const responses: ((value: EntityMetadata[]) => void)[] = [];
   const resolve = jest.fn(
-    () => new Promise<EntityMetadata[]>((yes) => responses.push(yes))
+    () => new Promise<EntityMetadata[]>((yes) => responses.push(yes)),
   );
   const facts = [
     {
@@ -63,32 +63,32 @@ it('isolates mounted user changes and logout/relogin; preserves same-user cache 
   await flush();
   expect(resolve).not.toHaveBeenCalled();
   act(() =>
-    authStore.setAuthenticated(true, { id: 'a', username: 'A' }, 'token-a')
+    authStore.setAuthenticated(true, { id: "a", username: "A" }, "token-a"),
   );
   await flush();
   const old = graphStore();
   expect(resolve).toHaveBeenCalledTimes(1);
   act(() =>
-    authStore.setAuthenticated(true, { id: 'b', username: 'B' }, 'token-b')
+    authStore.setAuthenticated(true, { id: "b", username: "B" }, "token-b"),
   );
   await flush();
   const next = graphStore();
   expect(next).not.toBe(old);
   expect(old.metadataStore.size).toBe(0);
   await act(async () =>
-    responses[0]([{ uid: 1, nature: 'individual', category: 'state' }])
+    responses[0]([{ uid: 1, nature: "individual", category: "state" }]),
   );
   await flush();
   expect(next.metadataStore.get(1)).toBeUndefined();
   await act(async () =>
     responses[1]([
-      { uid: 1, nature: 'individual', category: 'anything' },
-      { uid: 2, nature: 'kind', category: 'aspect' },
-    ])
+      { uid: 1, nature: "individual", category: "anything" },
+      { uid: 2, nature: "kind", category: "aspect" },
+    ]),
   );
   await flush();
-  expect(next.output.nodes.get(1)?.border).toBe('#C5A58D');
-  act(() => authStore.setTokens('refreshed-token'));
+  expect(next.output.nodes.get(1)?.border).toBe("#C5A58D");
+  act(() => authStore.setTokens("refreshed-token"));
   view.rerender(tree([]));
   view.rerender(tree());
   await flush();
@@ -96,17 +96,17 @@ it('isolates mounted user changes and logout/relogin; preserves same-user cache 
   expect(resolve).toHaveBeenCalledTimes(2);
   act(() => authStore.clearAuth());
   await flush();
-  expect(testScreen.queryByTestId('graph-colors')).toBeNull();
+  expect(testScreen.queryByTestId("graph-colors")).toBeNull();
   expect(next.metadataStore.size).toBe(0);
   act(() =>
-    authStore.setAuthenticated(true, { id: 'b', username: 'B' }, 'new-token')
+    authStore.setAuthenticated(true, { id: "b", username: "B" }, "new-token"),
   );
   await flush();
   expect(graphStore()).not.toBe(next);
   expect(resolve).toHaveBeenCalledTimes(3);
   view.unmount();
   await act(async () =>
-    responses[2]([{ uid: 1, nature: 'kind', category: 'state' }])
+    responses[2]([{ uid: 1, nature: "kind", category: "state" }]),
   );
   await flush();
   expect(graphStore().metadataStore.size).toBe(0);

@@ -23,7 +23,7 @@ export interface KindOfInformationFormValues {
 }
 
 export const kindOfInformationInitialValues = (
-  collection: CollectionRef
+  collection: CollectionRef,
 ): KindOfInformationFormValues => ({
   uid: 1,
   name: "",
@@ -42,7 +42,7 @@ export const kindOfInformationInitialValues = (
 });
 
 export const kindOfInformationPayload = (
-  values: KindOfInformationFormValues
+  values: KindOfInformationFormValues,
 ): PayloadOf<"kind-of-information"> => ({
   modelType: "kind-of-information",
   uid: values.uid,
@@ -54,7 +54,7 @@ export const kindOfInformationPayload = (
   about: values.about,
   defining_aspects: definingAspectsPayload(
     values.defining_aspects,
-    values.name
+    values.name,
   ),
   alt_names: {
     synonyms: values.synonyms,

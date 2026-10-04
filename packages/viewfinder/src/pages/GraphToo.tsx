@@ -1,10 +1,10 @@
 import React, { useRef, useCallback } from "react";
-import type { AppProps, LayoutSelection } from '@relica/3d-graph-ui';
+import type { AppProps, LayoutSelection } from "@relica/3d-graph-ui";
 import { useStore } from "react-admin";
 import Box from "@mui/material/Box";
 import IconButton from "@mui/material/IconButton";
-import ToggleButton from '@mui/material/ToggleButton';
-import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
+import ToggleButton from "@mui/material/ToggleButton";
+import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
 import { useTheme } from "@mui/material/styles";
 import {
   ChevronLeft as CollapseIcon,
@@ -17,9 +17,18 @@ import { SessionGraphView } from "../components/SessionGraphView";
 import SelectionDetails from "../components/SelectionDetails";
 import { BORDER_SUBTLE } from "../tokens";
 
-interface GraphAndSelectionProps extends Pick<AppProps,
-  'resolveEntities' | 'facts' | 'nodeAffordances' | 'onNodeAffordance' |
-  'onStageClick' | 'selectedEdge' | 'paletteMap' | 'viewState'> {
+interface GraphAndSelectionProps
+  extends Pick<
+    AppProps,
+    | "resolveEntities"
+    | "facts"
+    | "nodeAffordances"
+    | "onNodeAffordance"
+    | "onStageClick"
+    | "selectedEdge"
+    | "paletteMap"
+    | "viewState"
+  > {
   layout: LayoutSelection;
   onLayoutChange: (name: string) => void;
   open: boolean;
@@ -29,12 +38,16 @@ interface GraphAndSelectionProps extends Pick<AppProps,
   uid: number | null;
   type: string;
   relType: number;
-  selectNode: AppProps['onNodeClick'];
-  handleContextMenuTrigger: (uid: number | null, type: string,
-    event: Parameters<AppProps['onNodeRightClick']>[1], relType?: number) => void;
-  handleEdgeRollOver: AppProps['onEdgeRollOver'];
-  handleEdgeRollOut: AppProps['onEdgeRollOut'];
-  handleEdgeClick: AppProps['onEdgeClick'];
+  selectNode: AppProps["onNodeClick"];
+  handleContextMenuTrigger: (
+    uid: number | null,
+    type: string,
+    event: Parameters<AppProps["onNodeRightClick"]>[1],
+    relType?: number,
+  ) => void;
+  handleEdgeRollOver: AppProps["onEdgeRollOver"];
+  handleEdgeRollOut: AppProps["onEdgeRollOut"];
+  handleEdgeClick: AppProps["onEdgeClick"];
   selectedNode: string | number | null;
   setSearchUIOpen: (open: boolean) => void;
   panelCollapsed: boolean;
@@ -91,7 +104,10 @@ const GraphAndSelectionLayout = ({
       const onMove = (ev: MouseEvent) => {
         if (!isDragging.current) return;
         const delta = dragStart.current.x - ev.clientX;
-        const next = Math.max(panelMin, Math.min(panelMax, dragStart.current.width + delta));
+        const next = Math.max(
+          panelMin,
+          Math.min(panelMax, dragStart.current.width + delta),
+        );
         onPanelResize(next);
       };
 
@@ -108,7 +124,7 @@ const GraphAndSelectionLayout = ({
       document.addEventListener("mousemove", onMove);
       document.addEventListener("mouseup", onUp);
     },
-    [panelWidth, panelMin, panelMax, onPanelResize]
+    [panelWidth, panelMin, panelMax, onPanelResize],
   );
 
   return (
@@ -146,10 +162,17 @@ const GraphAndSelectionLayout = ({
             exclusive
             size="small"
             value={layout.name}
-            onChange={(_, name) => { if (name) onLayoutChange(name); }}
+            onChange={(_, name) => {
+              if (name) onLayoutChange(name);
+            }}
             aria-label="Graph layout"
-            sx={{ position: 'absolute', top: 12, left: 12, zIndex: 2,
-              bgcolor: 'background.paper' }}
+            sx={{
+              position: "absolute",
+              top: 12,
+              left: 12,
+              zIndex: 2,
+              bgcolor: "background.paper",
+            }}
           >
             <ToggleButton value="spherical">Sphere</ToggleButton>
             <ToggleButton value="quintessential">Quintessential</ToggleButton>
@@ -176,7 +199,7 @@ const GraphAndSelectionLayout = ({
                 uid,
                 "fact",
                 event,
-                fact && fact.rel_type_uid
+                fact && fact.rel_type_uid,
               );
             }}
             selectedNode={selectedNode == null ? null : Number(selectedNode)}
@@ -200,7 +223,11 @@ const GraphAndSelectionLayout = ({
             backgroundColor: "background.paper",
           }}
         >
-          <IconButton size="small" onClick={onPanelToggle} sx={{ color: "text.secondary" }}>
+          <IconButton
+            size="small"
+            onClick={onPanelToggle}
+            sx={{ color: "text.secondary" }}
+          >
             <CollapseIcon fontSize="small" />
           </IconButton>
         </Box>
@@ -232,7 +259,11 @@ const GraphAndSelectionLayout = ({
 
           {/* Collapse toggle pinned at top-right */}
           <Box sx={{ position: "absolute", top: 8, right: 8, zIndex: 5 }}>
-            <IconButton size="small" onClick={onPanelToggle} sx={{ color: "text.secondary" }}>
+            <IconButton
+              size="small"
+              onClick={onPanelToggle}
+              sx={{ color: "text.secondary" }}
+            >
               <ExpandIcon fontSize="small" />
             </IconButton>
           </Box>

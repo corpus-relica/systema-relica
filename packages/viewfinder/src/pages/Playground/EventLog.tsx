@@ -36,10 +36,22 @@ const EventLog: React.FC<Props> = ({ entries, onClear }) => {
   };
 
   const formatTime = (d: Date) =>
-    d.toLocaleTimeString("en-US", { hour12: false, hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    d.toLocaleTimeString("en-US", {
+      hour12: false,
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    });
 
   return (
-    <Box sx={{ display: "flex", flexDirection: "column", height: "100%", overflow: "hidden" }}>
+    <Box
+      sx={{
+        display: "flex",
+        flexDirection: "column",
+        height: "100%",
+        overflow: "hidden",
+      }}
+    >
       {/* Header */}
       <Box
         sx={{
@@ -84,7 +96,7 @@ const EventLog: React.FC<Props> = ({ entries, onClear }) => {
           </Box>
         )}
 
-        {entries.map(entry => {
+        {entries.map((entry) => {
           const isExpanded = expandedId === entry.id;
 
           return (
@@ -137,7 +149,8 @@ const EventLog: React.FC<Props> = ({ entries, onClear }) => {
                   <pre
                     style={{
                       margin: 0,
-                      fontFamily: "'JetBrains Mono', 'Fira Code', 'Consolas', monospace",
+                      fontFamily:
+                        "'JetBrains Mono', 'Fira Code', 'Consolas', monospace",
                       fontSize: 11,
                       lineHeight: 1.4,
                       whiteSpace: "pre-wrap",

@@ -33,13 +33,13 @@ export const emptyAspectRow = (): AspectRowFormValues => ({
 export const renamedAspectRows = (
   rows: AspectRowFormValues[],
   before: string,
-  after: string
+  after: string,
 ): AspectRowFormValues[] =>
   rows.map((row) =>
     !row.name.trim() ||
     row.name === suggestedIndividualAspectName(before, row.kindName)
       ? { ...row, name: suggestedIndividualAspectName(after, row.kindName) }
-      : row
+      : row,
   );
 
 /**
@@ -49,7 +49,7 @@ export const renamedAspectRows = (
 export const rekindedAspectRow = (
   row: AspectRowFormValues,
   ownerName: string,
-  kind: { uid: number; name: string }
+  kind: { uid: number; name: string },
 ): AspectRowFormValues => ({
   name:
     !row.name.trim() ||

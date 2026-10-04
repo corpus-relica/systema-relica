@@ -81,7 +81,7 @@ const GraphContextMenu: React.FC<GraphContextMenuProps> = (props) => {
                 setExistingClassified={setExistingClassified}
                 setUidToDelete={setUidToDelete}
                 setWarnIsOpen={setWarnIsOpen}
-              />
+              />,
             );
           } else if (kind === "individual") {
             console.log("KIND INDIVIDUAL MENU"); //, model);
@@ -95,7 +95,7 @@ const GraphContextMenu: React.FC<GraphContextMenuProps> = (props) => {
                 y={y}
                 setUidToDelete={setUidToDelete}
                 setWarnIsOpen={setWarnIsOpen}
-              />
+              />,
             );
           } else if (kind === "qualification") {
             setMenu(
@@ -107,7 +107,7 @@ const GraphContextMenu: React.FC<GraphContextMenuProps> = (props) => {
                 y={y}
                 setUidToDelete={setUidToDelete}
                 setWarnIsOpen={setWarnIsOpen}
-              />
+              />,
             );
           } else {
             console.log("unknown model type: ", kind);
@@ -123,7 +123,7 @@ const GraphContextMenu: React.FC<GraphContextMenuProps> = (props) => {
               setUidToDelete={setFactUidToDelete}
               setWarnIsOpen={setFactWarnIsOpen}
               relType={relType || 0}
-            />
+            />,
           );
         }
       } else if (x !== null && y !== null) {
@@ -134,7 +134,7 @@ const GraphContextMenu: React.FC<GraphContextMenuProps> = (props) => {
             open={open}
             handleClose={handleClose}
             setSearchUIOpen={setSearchUIOpen}
-          />
+          />,
         );
       }
     };

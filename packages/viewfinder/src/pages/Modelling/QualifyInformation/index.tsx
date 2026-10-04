@@ -32,7 +32,7 @@ interface QualifyInformationProps {
     setFieldValue: any,
     filter?: number,
     textFilter?: string,
-    options?: PickerOptions
+    options?: PickerOptions,
   ) => void;
   handleClose: (res: any) => void;
   collection: { uid: number; name: string };

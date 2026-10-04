@@ -25,7 +25,7 @@ describe("kind panels", () => {
         ]}
         values_total={2}
         value_of={[]}
-      />
+      />,
     );
 
     expect(screen.getByText("Values")).toBeInTheDocument();
@@ -41,7 +41,7 @@ describe("kind panels", () => {
         values={[{ uid: 1, name: "0" }]}
         values_total={2304}
         value_of={[]}
-      />
+      />,
     );
 
     expect(screen.getByText("and 2,303 more")).toBeInTheDocument();
@@ -61,7 +61,7 @@ describe("kind panels", () => {
         values={[]}
         values_total={0}
         value_of={[{ uid: 1000004336, name: "sky condition" }]}
-      />
+      />,
     );
 
     expect(screen.getByText("Value of")).toBeInTheDocument();
@@ -76,7 +76,7 @@ describe("kind panels", () => {
         values={[{ uid: 1000000075, name: "Test Information" }]}
         values_total={9}
         value_of={[]}
-      />
+      />,
     );
 
     expect(screen.getByText("Pieces of information")).toBeInTheDocument();
@@ -95,7 +95,7 @@ describe("kind panels", () => {
           { uid: 491999, name: "MSS SP-75, 1998 edition" },
         ]}
         version_of={[]}
-      />
+      />,
     );
     expect(screen.getByText("Versions")).toBeInTheDocument();
     expect(screen.getByText("MSS SP-75, 1998 edition")).toBeInTheDocument();
@@ -110,7 +110,7 @@ describe("kind panels", () => {
         value_of={[{ uid: 1, name: "MSS standard" }]}
         versions={[]}
         version_of={[{ uid: 491997, name: "MSS SP-75" }]}
-      />
+      />,
     );
     expect(screen.getByText("Version of")).toBeInTheDocument();
     expect(screen.getByText("MSS SP-75")).toBeInTheDocument();
@@ -123,7 +123,7 @@ describe("kind panels", () => {
         nature="kind"
         values={[{ uid: 1000004351, name: "overcast" }]}
         values_total={1}
-      />
+      />,
     );
 
     fireEvent.click(screen.getByText("overcast"));
@@ -142,7 +142,7 @@ describe("individual aspect panel", () => {
           kind: "quality",
           unit: null,
         }}
-      />
+      />,
     );
 
     expect(screen.getByText("Aspect of")).toBeInTheDocument();
@@ -160,7 +160,7 @@ describe("individual aspect panel", () => {
           kind: "number",
           unit: { uid: 1000004343, name: "degree Fahrenheit" },
         }}
-      />
+      />,
     );
 
     expect(screen.getByText("55.4")).toBeInTheDocument();
@@ -169,7 +169,7 @@ describe("individual aspect panel", () => {
 
   it("shows None for no possessor and no value", () => {
     render(
-      <IndividualAspectDetails possessed_by={[]} qualification_value={null} />
+      <IndividualAspectDetails possessed_by={[]} qualification_value={null} />,
     );
 
     expect(screen.getAllByText("None")).toHaveLength(2);
@@ -203,15 +203,15 @@ describe("individual information panel", () => {
         current_version={{ uid: v2.uid, name: v2.name }}
         carriers={[{ uid: 1000003811, name: "TheProposalFile" }]}
         status={v2.status}
-      />
+      />,
     );
 
     expect(screen.getByText("under review")).toBeInTheDocument();
     expect(
-      screen.getByText("(in progress)", { exact: false })
+      screen.getByText("(in progress)", { exact: false }),
     ).toBeInTheDocument();
     expect(
-      screen.getByText("(current, under review)", { exact: false })
+      screen.getByText("(current, under review)", { exact: false }),
     ).toBeInTheDocument();
     // v2 appears in the status line ("of v2") and in the versions list
     expect(screen.getAllByText("TheProposalDraft-v2")).toHaveLength(2);
@@ -222,7 +222,7 @@ describe("individual information panel", () => {
     render(
       <IndividualInformationDetails
         status={{ uid: 880000, name: "draft status", value: null }}
-      />
+      />,
     );
 
     expect(screen.getByText("draft status")).toBeInTheDocument();
@@ -233,12 +233,12 @@ describe("individual information panel", () => {
       <IndividualInformationDetails
         includes={[{ uid: 1000006763, name: "Blake: Reyes ran the red light" }]}
         included_in={[{ uid: 1000006709, name: "TheCollision file" }]}
-      />
+      />,
     );
 
     expect(screen.getByText("Includes")).toBeInTheDocument();
     expect(
-      screen.getByText("Blake: Reyes ran the red light")
+      screen.getByText("Blake: Reyes ran the red light"),
     ).toBeInTheDocument();
     expect(screen.getByText("Included in")).toBeInTheDocument();
     expect(screen.getByText("TheCollision file")).toBeInTheDocument();

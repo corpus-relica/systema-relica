@@ -98,7 +98,7 @@ const KindContextMenu: React.FC<KindContextMenuProps> = (props) => {
           const existingClassified = classified
             .filter((individual: any) => {
               const foo = factDataStore.findDefinitiveFacts(
-                individual.lh_object_uid
+                individual.lh_object_uid,
               );
               return (
                 factDataStore.findDefinitiveFacts(individual.lh_object_uid)
@@ -124,7 +124,7 @@ const KindContextMenu: React.FC<KindContextMenuProps> = (props) => {
           const existingSubtypes = subtypes
             .filter((subtype) => {
               const foo = factDataStore.findDefinitiveFacts(
-                subtype.lh_object_uid
+                subtype.lh_object_uid,
               );
               return (
                 factDataStore.findDefinitiveFacts(subtype.lh_object_uid)
@@ -174,7 +174,7 @@ const KindContextMenu: React.FC<KindContextMenuProps> = (props) => {
           break;
       }
     },
-    [uid]
+    [uid],
   );
 
   const menuItemClassName = ({ hover }) =>

@@ -66,7 +66,7 @@ export default function NewValues({
                 onClick={() => {
                   setFieldValue(
                     "values",
-                    rows.filter((_, i) => i !== index)
+                    rows.filter((_, i) => i !== index),
                   );
                   setNotes({});
                 }}

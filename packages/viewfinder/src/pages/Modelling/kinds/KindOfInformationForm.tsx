@@ -96,8 +96,8 @@ const About = ({
                     set(
                       about.map((u, i) => (i === index ? subject.uid : u)),
                       about.map((_, i) =>
-                        i === index ? subject.name : aboutNames[i] ?? ""
-                      )
+                        i === index ? subject.name : aboutNames[i] ?? "",
+                      ),
                     );
                   }
                 })
@@ -108,7 +108,7 @@ const About = ({
               onClick={() =>
                 set(
                   about.filter((_, i) => i !== index),
-                  aboutNames.filter((_, i) => i !== index)
+                  aboutNames.filter((_, i) => i !== index),
                 )
               }
               aria-label={`Remove subject ${index + 1}`}
@@ -149,7 +149,7 @@ const KindOfInformationForm: React.FC<KindOfInformationFormProps> = ({
   collection,
 }) => {
   const [expandedAccordion, setExpandedAccordion] = useState<string | false>(
-    "core"
+    "core",
   );
 
   // Fast feedback only; Clarity2 decides whether the model is complete.

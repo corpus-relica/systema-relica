@@ -61,7 +61,7 @@ type HandleOpen = (
   setFieldValue: any,
   filter?: number,
   textFilter?: string,
-  options?: PickerOptions
+  options?: PickerOptions,
 ) => void;
 
 interface InformationFormProps {
@@ -98,7 +98,7 @@ const InformationForm: React.FC<InformationFormProps> = ({
 
   const handleSubmit = async (
     values: Values,
-    { resetForm }: FormikHelpers<Values>
+    { resetForm }: FormikHelpers<Values>,
   ) => {
     try {
       clearErrors();
@@ -183,19 +183,19 @@ const InformationForm: React.FC<InformationFormProps> = ({
                                             kinds: replaced(
                                               values.kinds,
                                               i,
-                                              k.uid
+                                              k.uid,
                                             ),
                                             kindNames: replaced(
                                               values.kindNames,
                                               i,
-                                              k.name
+                                              k.name,
                                             ),
                                           });
                                       },
                                       INFORMATION,
                                       "",
                                       // A kind is picked, never a value.
-                                      { withoutValues: true }
+                                      { withoutValues: true },
                                     )
                                   }
                                 />
@@ -293,7 +293,7 @@ const InformationForm: React.FC<InformationFormProps> = ({
                                     },
                                     ANYTHING,
                                     "",
-                                    { picker: "individuals" }
+                                    { picker: "individuals" },
                                   )
                                 }
                               />
@@ -316,7 +316,7 @@ const InformationForm: React.FC<InformationFormProps> = ({
                                         });
                                     },
                                     ABOUT,
-                                    ""
+                                    "",
                                   )
                                 }
                               />
@@ -374,18 +374,18 @@ const InformationForm: React.FC<InformationFormProps> = ({
                                         carriers: replaced(
                                           values.carriers,
                                           i,
-                                          c.uid
+                                          c.uid,
                                         ),
                                         carrierNames: replaced(
                                           values.carrierNames,
                                           i,
-                                          c.name
+                                          c.name,
                                         ),
                                       });
                                   },
                                   PHYSICAL_OBJECT,
                                   "",
-                                  { picker: "individuals" }
+                                  { picker: "individuals" },
                                 )
                               }
                             />

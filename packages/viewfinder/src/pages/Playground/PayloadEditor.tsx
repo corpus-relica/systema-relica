@@ -34,8 +34,19 @@ const PayloadEditor: React.FC<Props> = ({
 }) => {
   if (!action) {
     return (
-      <Box sx={{ p: 3, display: "flex", alignItems: "center", justifyContent: "center", height: "100%", color: "text.disabled" }}>
-        <Typography variant="body2">Select an action from the sidebar</Typography>
+      <Box
+        sx={{
+          p: 3,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          height: "100%",
+          color: "text.disabled",
+        }}
+      >
+        <Typography variant="body2">
+          Select an action from the sidebar
+        </Typography>
       </Box>
     );
   }
@@ -55,16 +66,37 @@ const PayloadEditor: React.FC<Props> = ({
   }
 
   return (
-    <Box sx={{ display: "flex", flexDirection: "column", height: "100%", overflow: "hidden" }}>
+    <Box
+      sx={{
+        display: "flex",
+        flexDirection: "column",
+        height: "100%",
+        overflow: "hidden",
+      }}
+    >
       {/* Header */}
       <Box sx={{ px: 2, py: 1, borderBottom: 1, borderColor: "divider" }}>
         <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 0.5 }}>
-          <Typography variant="subtitle2" fontWeight={700} sx={{ fontFamily: "monospace" }}>
+          <Typography
+            variant="subtitle2"
+            fontWeight={700}
+            sx={{ fontFamily: "monospace" }}
+          >
             {action.topic}
           </Typography>
-          <Chip label={action.service} size="small" variant="outlined" sx={{ fontSize: 10, height: 20 }} />
+          <Chip
+            label={action.service}
+            size="small"
+            variant="outlined"
+            sx={{ fontSize: 10, height: 20 }}
+          />
           {action.dangerous && (
-            <Chip label="DESTRUCTIVE" size="small" color="warning" sx={{ fontSize: 10, height: 20 }} />
+            <Chip
+              label="DESTRUCTIVE"
+              size="small"
+              color="warning"
+              sx={{ fontSize: 10, height: 20 }}
+            />
           )}
         </Box>
         <Typography variant="caption" color="text.secondary">
@@ -79,9 +111,19 @@ const PayloadEditor: React.FC<Props> = ({
       )}
 
       {/* Auto-injected fields */}
-      <Box sx={{ px: 2, py: 0.5, bgcolor: "action.hover", display: "flex", gap: 2, flexWrap: "wrap" }}>
+      <Box
+        sx={{
+          px: 2,
+          py: 0.5,
+          bgcolor: "action.hover",
+          display: "flex",
+          gap: 2,
+          flexWrap: "wrap",
+        }}
+      >
         <Typography variant="caption" color="text.secondary">
-          Auto-injected: userId={userId || "?"}, clientId={clientId?.slice(0, 8) || "?"}...
+          Auto-injected: userId={userId || "?"}, clientId=
+          {clientId?.slice(0, 8) || "?"}...
         </Typography>
       </Box>
 
@@ -89,7 +131,7 @@ const PayloadEditor: React.FC<Props> = ({
       <Box sx={{ flex: 1, overflow: "hidden", position: "relative" }}>
         <textarea
           value={payload}
-          onChange={e => onPayloadChange(e.target.value)}
+          onChange={(e) => onPayloadChange(e.target.value)}
           onKeyDown={handleKeyDown}
           spellCheck={false}
           style={{
@@ -124,7 +166,13 @@ const PayloadEditor: React.FC<Props> = ({
         <Button
           variant="contained"
           size="small"
-          startIcon={isLoading ? <CircularProgress size={14} color="inherit" /> : <SendIcon />}
+          startIcon={
+            isLoading ? (
+              <CircularProgress size={14} color="inherit" />
+            ) : (
+              <SendIcon />
+            )
+          }
           onClick={onSend}
           disabled={isLoading || !isValidJson}
           color={action.dangerous ? "warning" : "primary"}

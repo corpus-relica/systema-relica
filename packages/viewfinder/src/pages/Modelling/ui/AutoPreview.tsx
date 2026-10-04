@@ -21,7 +21,7 @@ export default function AutoPreview({
       return;
     }
     generatePreview(values).catch((error) =>
-      console.error("Preview generation failed:", error)
+      console.error("Preview generation failed:", error),
     );
   }, [values, generatePreview]);
   return null;

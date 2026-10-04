@@ -77,7 +77,7 @@ export default function BasicSelect() {
         console.log("Fetching collections via WebSocket...");
         const result = await portalWs.sendRequest(
           EntityActions.COLLECTIONS_GET,
-          {}
+          {},
         );
         console.log("Collections fetched via WebSocket:", result);
         return result;
@@ -225,7 +225,7 @@ export default function BasicSelect() {
         />
       );
       break;
-    
+
     // New Individual forms
     case "individual-physical-object":
       element = (
@@ -413,15 +413,9 @@ export default function BasicSelect() {
                   <MenuItem value={"kind-physical-object"}>
                     Kind of Physical Object
                   </MenuItem>
-                  <MenuItem value={"kind-aspect"}>
-                    Kind of Aspect
-                  </MenuItem>
-                  <MenuItem value={"kind-role"}>
-                    Kind of Role
-                  </MenuItem>
-                  <MenuItem value={"kind-relation"}>
-                    Kind of Relation
-                  </MenuItem>
+                  <MenuItem value={"kind-aspect"}>Kind of Aspect</MenuItem>
+                  <MenuItem value={"kind-role"}>Kind of Role</MenuItem>
+                  <MenuItem value={"kind-relation"}>Kind of Relation</MenuItem>
                   <MenuItem value={"kind-occurrence"}>
                     Kind of Occurrence
                   </MenuItem>
@@ -429,9 +423,9 @@ export default function BasicSelect() {
                   <MenuItem value={"kind-information"}>
                     Kind of Information
                   </MenuItem>
-                  
+
                   <Divider />
-                  
+
                   {/* New Individual Forms */}
                   <MenuItem disabled style={{ opacity: 1 }}>
                     <Typography variant="caption" color="secondary">
@@ -455,9 +449,7 @@ export default function BasicSelect() {
                   <MenuItem value={"qualify-information"}>
                     Qualify Information
                   </MenuItem>
-                  <MenuItem value={"qualify-aspect"}>
-                    Qualify Aspect
-                  </MenuItem>
+                  <MenuItem value={"qualify-aspect"}>Qualify Aspect</MenuItem>
                   <Divider />
                   <MenuItem value={"create binary fact"}>
                     Create Binary Fact

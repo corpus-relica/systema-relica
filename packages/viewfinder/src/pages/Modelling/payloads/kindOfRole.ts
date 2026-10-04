@@ -28,7 +28,7 @@ export interface KindOfRoleFormValues {
 }
 
 export const kindOfRoleInitialValues = (
-  collection: CollectionRef
+  collection: CollectionRef,
 ): KindOfRoleFormValues => ({
   uid: 1,
   name: "",
@@ -50,7 +50,7 @@ export const kindOfRoleInitialValues = (
 });
 
 export const kindOfRolePayload = (
-  values: KindOfRoleFormValues
+  values: KindOfRoleFormValues,
 ): PayloadOf<"kind-of-role"> => ({
   modelType: "kind-of-role",
   uid: values.uid,

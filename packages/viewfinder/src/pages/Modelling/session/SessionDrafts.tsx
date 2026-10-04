@@ -53,7 +53,7 @@ export function SessionDrafts({
 export function editableDrafts(viewModel: StepViewModel) {
   const open = new Set(viewModel.stack.map((frame) => frame.subjectUid));
   return viewModel.drafts.filter(
-    (draft) => draft.complete && !open.has(draft.uid)
+    (draft) => draft.complete && !open.has(draft.uid),
   );
 }
 

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState } from "react";
 import {
   Box,
   Button,
@@ -11,40 +11,40 @@ import {
   CircularProgress,
   Typography,
   Paper,
-  styled
-} from '@mui/material';
-import { resetSystemState } from '../PortalClient';
+  styled,
+} from "@mui/material";
+import { resetSystemState } from "../PortalClient";
 
 const DebugPaper = styled(Paper)(({ theme }) => ({
-  position: 'fixed',
+  position: "fixed",
   top: 20,
   right: 20,
   padding: theme.spacing(2),
-  backgroundColor: 'rgba(255, 0, 0, 0.1)',
-  border: '2px solid red',
+  backgroundColor: "rgba(255, 0, 0, 0.1)",
+  border: "2px solid red",
   zIndex: 9999,
 }));
 
 const DebugPanel: React.FC = () => {
   const [isResetDialogOpen, setIsResetDialogOpen] = useState(false);
   const [isResetting, setIsResetting] = useState(false);
-  const [resetResult, setResetResult] = useState<string>('');
+  const [resetResult, setResetResult] = useState<string>("");
 
   const handleResetSystem = async () => {
     setIsResetting(true);
-    setResetResult('');
-    
+    setResetResult("");
+
     try {
       // Clear frontend state first
       localStorage.clear();
       sessionStorage.clear();
-      
+
       // Call backend reset
       const result = await resetSystemState();
-      
+
       if (result.success) {
-        setResetResult('✅ System reset successful! Reloading page...');
-        
+        setResetResult("✅ System reset successful! Reloading page...");
+
         // Reload the page after a short delay
         setTimeout(() => {
           window.location.reload();
@@ -72,8 +72,8 @@ const DebugPanel: React.FC = () => {
         <Typography variant="h6" color="error" gutterBottom>
           🐛 DEBUG PANEL
         </Typography>
-        
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+
+        <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
           <Button
             variant="outlined"
             color="warning"
@@ -82,7 +82,7 @@ const DebugPanel: React.FC = () => {
           >
             🔄 Quick Reset (Frontend Only)
           </Button>
-          
+
           <Button
             variant="contained"
             color="error"
@@ -92,11 +92,11 @@ const DebugPanel: React.FC = () => {
             💣 Full System Reset
           </Button>
         </Box>
-        
+
         {resetResult && (
-          <Alert 
-            severity={resetResult.includes('✅') ? 'success' : 'error'} 
-            sx={{ mt: 1, fontSize: '0.8rem' }}
+          <Alert
+            severity={resetResult.includes("✅") ? "success" : "error"}
+            sx={{ mt: 1, fontSize: "0.8rem" }}
           >
             {resetResult}
           </Alert>
@@ -114,7 +114,7 @@ const DebugPanel: React.FC = () => {
             <br />
             • Clear Neo4j database
             <br />
-            • Clear PostgreSQL database  
+            • Clear PostgreSQL database
             <br />
             • Clear Redis cache
             <br />
@@ -125,23 +125,23 @@ const DebugPanel: React.FC = () => {
             <br />
             <strong>This action cannot be undone!</strong>
           </DialogContentText>
-          
+
           {isResetting && (
-            <Box sx={{ display: 'flex', alignItems: 'center', mt: 2 }}>
+            <Box sx={{ display: "flex", alignItems: "center", mt: 2 }}>
               <CircularProgress size={20} sx={{ mr: 1 }} />
               <Typography variant="body2">Resetting system...</Typography>
             </Box>
           )}
         </DialogContent>
-        
+
         <DialogActions>
-          <Button 
+          <Button
             onClick={() => setIsResetDialogOpen(false)}
             disabled={isResetting}
           >
             Cancel
           </Button>
-          <Button 
+          <Button
             onClick={handleResetSystem}
             color="error"
             variant="contained"

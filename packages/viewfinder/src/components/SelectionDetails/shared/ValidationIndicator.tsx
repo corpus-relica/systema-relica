@@ -1,13 +1,13 @@
-import React from 'react';
-import { Box, Typography, Tooltip, CircularProgress } from '@mui/material';
-import { 
+import React from "react";
+import { Box, Typography, Tooltip, CircularProgress } from "@mui/material";
+import {
   CheckCircle as SuccessIcon,
   Error as ErrorIcon,
   Warning as WarningIcon,
   Info as InfoIcon,
-} from '@mui/icons-material';
-import { ValidationIndicatorProps } from './types';
-import { statusColors, componentStyles } from './styles';
+} from "@mui/icons-material";
+import { ValidationIndicatorProps } from "./types";
+import { statusColors, componentStyles } from "./styles";
 
 // Icon mapping for validation status
 const statusIcons = {
@@ -19,7 +19,7 @@ const statusIcons = {
 
 /**
  * ValidationIndicator shows status with appropriate icons and colors.
- * 
+ *
  * Features:
  * - Status-specific icons and colors
  * - Loading spinner for async operations
@@ -37,16 +37,16 @@ export const ValidationIndicator: React.FC<ValidationIndicatorProps> = ({
 
   const getAriaLabel = () => {
     switch (status) {
-      case 'loading':
-        return 'Loading...';
-      case 'success':
-        return 'Success';
-      case 'error':
-        return 'Error';
-      case 'warning':
-        return 'Warning';
+      case "loading":
+        return "Loading...";
+      case "success":
+        return "Success";
+      case "error":
+        return "Error";
+      case "warning":
+        return "Warning";
       default:
-        return 'Status indicator';
+        return "Status indicator";
     }
   };
 
@@ -59,15 +59,12 @@ export const ValidationIndicator: React.FC<ValidationIndicatorProps> = ({
       role="status"
       aria-label={getAriaLabel()}
     >
-      {status === 'loading' ? (
-        <CircularProgress
-          size={12}
-          sx={{ color: statusColor }}
-        />
+      {status === "loading" ? (
+        <CircularProgress size={12} sx={{ color: statusColor }} />
       ) : (
         <IconComponent
           sx={{
-            fontSize: '0.875rem',
+            fontSize: "0.875rem",
             color: statusColor,
           }}
         />
@@ -77,8 +74,8 @@ export const ValidationIndicator: React.FC<ValidationIndicatorProps> = ({
         <Typography
           variant="body2"
           sx={{
-            fontSize: 'inherit',
-            color: 'inherit',
+            fontSize: "inherit",
+            color: "inherit",
           }}
         >
           {message}
@@ -90,11 +87,7 @@ export const ValidationIndicator: React.FC<ValidationIndicatorProps> = ({
   // Wrap with tooltip if provided
   if (tooltip) {
     return (
-      <Tooltip 
-        title={tooltip} 
-        placement="top"
-        arrow
-      >
+      <Tooltip title={tooltip} placement="top" arrow>
         <span>{indicatorContent}</span>
       </Tooltip>
     );

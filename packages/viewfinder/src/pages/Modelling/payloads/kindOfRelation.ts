@@ -26,7 +26,7 @@ export interface KindOfRelationFormValues {
 }
 
 export const kindOfRelationInitialValues = (
-  collection: CollectionRef
+  collection: CollectionRef,
 ): KindOfRelationFormValues => ({
   uid: 1,
   name: "",
@@ -45,7 +45,7 @@ export const kindOfRelationInitialValues = (
 });
 
 export const kindOfRelationPayload = (
-  values: KindOfRelationFormValues
+  values: KindOfRelationFormValues,
 ): PayloadOf<"kind-of-relation"> => ({
   modelType: "kind-of-relation",
   uid: values.uid,

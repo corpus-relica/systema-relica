@@ -52,7 +52,7 @@ export function StepView({
     });
   const acceptSuggestion = (
     proposal: FieldProposal,
-    value: FieldProposal["value"]
+    value: FieldProposal["value"],
   ) => {
     const field = resolvedFields.find((f) => f.spec.id === proposal.fieldId);
     if (!field) return;

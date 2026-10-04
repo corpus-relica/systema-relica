@@ -116,7 +116,7 @@ const DefiningInvolvements = ({
                       if (kind) {
                         update(index, { kind: kind.uid, kindName: kind.name });
                       }
-                    }
+                    },
                   )
                 }
               />
@@ -196,7 +196,7 @@ const NameList = ({
               onClick={() =>
                 setFieldValue(
                   field,
-                  names.filter((_, i) => i !== index)
+                  names.filter((_, i) => i !== index),
                 )
               }
               aria-label={`Remove ${label} ${index + 1}`}
@@ -223,7 +223,7 @@ const KindOfOccurrenceForm: React.FC<KindOfOccurrenceFormProps> = ({
   collection,
 }) => {
   const [expandedAccordion, setExpandedAccordion] = useState<string | false>(
-    "core"
+    "core",
   );
 
   // Fast feedback only; Clarity2 decides whether the model is complete.

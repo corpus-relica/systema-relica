@@ -14,7 +14,7 @@ const DefinitionField = (props: any) => {
 
   const conjureDef = async (
     values: any,
-    setFieldValue: (field: string, value: any) => void
+    setFieldValue: (field: string, value: any) => void,
   ) => {
     const term = _.get(values, termName);
     const st = _.get(values, supertype);
@@ -23,7 +23,7 @@ const DefinitionField = (props: any) => {
       try {
         const completion = await conjureDefinitionViaWebSocket(
           st.lh_object_uid,
-          term
+          term,
         );
         // The definition field, not a field named after the term (#1110).
         if (completion) setFieldValue(name, completion);

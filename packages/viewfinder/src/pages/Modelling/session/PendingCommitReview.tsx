@@ -59,12 +59,12 @@ export function PendingCommitReview({
   const reason = !preview
     ? "There is no preview yet."
     : errors.length
-    ? "Fix what the checks list first."
-    : rejected
-    ? "Archivist would reject these facts."
-    : preview.facts.length === 0
-    ? "There is nothing to write."
-    : null;
+      ? "Fix what the checks list first."
+      : rejected
+        ? "Archivist would reject these facts."
+        : preview.facts.length === 0
+          ? "There is nothing to write."
+          : null;
 
   return (
     <Paper variant="outlined" sx={{ p: 2 }}>

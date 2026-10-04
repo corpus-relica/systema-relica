@@ -18,7 +18,7 @@ describe("pickerSettings (#1104)", () => {
         constraintUID: 730000,
         constraintLabel: "all individuals",
       });
-    }
+    },
   );
 
   it("picks a kind and its subtypes by default", () => {
@@ -53,16 +53,16 @@ describe("pickerSettings (#1104)", () => {
 
   it("asks for no values only from a kinds picker", () => {
     expect(
-      pickerSettings(730044, "individuals", [], true).constraintWithoutValues
+      pickerSettings(730044, "individuals", [], true).constraintWithoutValues,
     ).toBeUndefined();
     expect(pickerSettings(0, "kinds", [], true).constraintWithoutValues).toBe(
-      undefined
+      undefined,
     );
   });
 
   it("names a single excluded kind", () => {
     expect(pickerSettings(730044, "individuals", [40018]).constraintLabel).toBe(
-      "individuals of UID 730044 and its subtypes, except UID 40018 and its subtypes"
+      "individuals of UID 730044 and its subtypes, except UID 40018 and its subtypes",
     );
   });
 
@@ -83,7 +83,7 @@ describe("pickerSettings (#1104)", () => {
         constraintUID: 730000,
         constraintLabel: "all values",
       });
-    }
+    },
   );
 
   it("sends no exclusions or value switch with a values picker", () => {

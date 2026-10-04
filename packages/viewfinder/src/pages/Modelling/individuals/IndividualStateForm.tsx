@@ -55,7 +55,7 @@ interface IndividualStateFormProps {
     setFieldValue: any,
     filter?: number,
     textFilter?: string,
-    options?: PickerOptions
+    options?: PickerOptions,
   ) => void;
   handleClose: (res: any) => void;
   collection: { uid: number; name: string };
@@ -84,7 +84,7 @@ const IndividualStateForm: React.FC<IndividualStateFormProps> = ({
 
   const handleSubmit = async (
     values: Values,
-    { resetForm }: FormikHelpers<Values>
+    { resetForm }: FormikHelpers<Values>,
   ) => {
     try {
       clearErrors();
@@ -120,13 +120,13 @@ const IndividualStateForm: React.FC<IndividualStateFormProps> = ({
            */
           const pick = (
             patch: Partial<Pick<Values, "object" | "objectName">> &
-              Partial<Pick<Values, "kind" | "kindName">>
+              Partial<Pick<Values, "kind" | "kindName">>,
           ) => {
             setCreated(null);
             const next = { ...values, ...patch };
             const before = suggestedIndividualStateName(
               values.objectName,
-              values.kindName
+              values.kindName,
             );
             const name =
               !values.name.trim() || values.name === before
@@ -166,7 +166,7 @@ const IndividualStateForm: React.FC<IndividualStateFormProps> = ({
                             },
                             PHYSICAL_OBJECT,
                             "",
-                            { picker: "individuals" }
+                            { picker: "individuals" },
                           )
                         }
                       />
@@ -192,7 +192,7 @@ const IndividualStateForm: React.FC<IndividualStateFormProps> = ({
                             "",
                             // An occurrence is a kind of state in Gellish,
                             // but not a state something is in (#1120).
-                            { exclude: [OCCURRENCE], withoutValues: true }
+                            { exclude: [OCCURRENCE], withoutValues: true },
                           )
                         }
                       />
@@ -213,7 +213,7 @@ const IndividualStateForm: React.FC<IndividualStateFormProps> = ({
                               aspects: renamedAspectRows(
                                 values.aspects,
                                 values.name,
-                                e.target.value
+                                e.target.value,
                               ),
                             });
                           }}

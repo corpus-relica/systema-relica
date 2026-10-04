@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect } from "react";
 import {
   Box,
   TextField,
@@ -20,7 +20,7 @@ import {
   Checkbox,
   FormControl,
   FormLabel,
-} from '@mui/material';
+} from "@mui/material";
 import {
   Save as SaveIcon,
   Add as AddIcon,
@@ -28,23 +28,23 @@ import {
   Search as SearchIcon,
   Lock as LockIcon,
   HelpOutline as HelpIcon,
-} from '@mui/icons-material';
-import CodeMirror from '@uiw/react-codemirror';
-import { javascript } from '@codemirror/lang-javascript';
+} from "@mui/icons-material";
+import CodeMirror from "@uiw/react-codemirror";
+import { javascript } from "@codemirror/lang-javascript";
 import type {
   MethodDefinitionRecord,
   ParamDef,
   MethodReturnEntry,
-} from '@relica/websocket-contracts';
-import { useDefineMethod, useUpdateMethod } from './hooks';
-import { KindPickerDialog } from '../../components/KindPickerDialog';
-import { DslReferenceDialog } from './DslReferenceDialog';
+} from "@relica/websocket-contracts";
+import { useDefineMethod, useUpdateMethod } from "./hooks";
+import { KindPickerDialog } from "../../components/KindPickerDialog";
+import { DslReferenceDialog } from "./DslReferenceDialog";
 import {
   BORDER_MEDIUM,
   SURFACE_TABLE_ROW,
   TEXT_DISABLED,
   TEXT_MUTED,
-} from '../../tokens';
+} from "../../tokens";
 
 export interface MethodAuthorFormProps {
   initialValues?: MethodDefinitionRecord;
@@ -53,8 +53,8 @@ export interface MethodAuthorFormProps {
   onFormChange?: (state: { dsl: string; params: ParamDef[] }) => void;
 }
 
-const emptyParam = (): ParamDef => ({ name: '', type: 'uid', required: true });
-const emptyReturn = (): MethodReturnEntry => ({ key: '' });
+const emptyParam = (): ParamDef => ({ name: "", type: "uid", required: true });
+const emptyReturn = (): MethodReturnEntry => ({ key: "" });
 
 export const MethodAuthorForm: React.FC<MethodAuthorFormProps> = ({
   initialValues,
@@ -65,14 +65,18 @@ export const MethodAuthorForm: React.FC<MethodAuthorFormProps> = ({
   const isEdit = !!initialValues;
   const isSystem = initialValues?.isSystem ?? false;
 
-  const [name, setName] = useState(initialValues?.name ?? '');
-  const [kindUid, setKindUid] = useState<number | null>(initialValues?.kindUid ?? null);
-  const [kindName, setKindName] = useState(initialValues?.kindName ?? '');
-  const [wiringType, setWiringType] = useState<'instance' | 'static'>(
-    initialValues?.wiringType ?? 'instance',
+  const [name, setName] = useState(initialValues?.name ?? "");
+  const [kindUid, setKindUid] = useState<number | null>(
+    initialValues?.kindUid ?? null,
   );
-  const [description, setDescription] = useState(initialValues?.description ?? '');
-  const [dsl, setDsl] = useState(initialValues?.dsl ?? '');
+  const [kindName, setKindName] = useState(initialValues?.kindName ?? "");
+  const [wiringType, setWiringType] = useState<"instance" | "static">(
+    initialValues?.wiringType ?? "instance",
+  );
+  const [description, setDescription] = useState(
+    initialValues?.description ?? "",
+  );
+  const [dsl, setDsl] = useState(initialValues?.dsl ?? "");
   const [params, setParams] = useState<ParamDef[]>(
     initialValues?.params?.length ? [...initialValues.params] : [emptyParam()],
   );
@@ -93,10 +97,16 @@ export const MethodAuthorForm: React.FC<MethodAuthorFormProps> = ({
       setKindUid(initialValues.kindUid);
       setKindName(initialValues.kindName);
       setWiringType(initialValues.wiringType);
-      setDescription(initialValues.description ?? '');
+      setDescription(initialValues.description ?? "");
       setDsl(initialValues.dsl);
-      setParams(initialValues.params?.length ? [...initialValues.params] : [emptyParam()]);
-      setReturns(initialValues.returns?.length ? [...initialValues.returns] : []);
+      setParams(
+        initialValues.params?.length
+          ? [...initialValues.params]
+          : [emptyParam()],
+      );
+      setReturns(
+        initialValues.returns?.length ? [...initialValues.returns] : [],
+      );
       setError(null);
     }
   }, [initialValues?.entityUid]);
@@ -130,23 +140,31 @@ export const MethodAuthorForm: React.FC<MethodAuthorFormProps> = ({
           dsl,
           returns: cleanReturns.length > 0 ? cleanReturns : undefined,
           description: description || undefined,
-          isStatic: wiringType === 'static',
+          isStatic: wiringType === "static",
         });
       }
       onSuccess();
     } catch (err: any) {
       const msg =
-        err?.response?.data?.message ?? err?.message ?? 'Operation failed';
+        err?.response?.data?.message ?? err?.message ?? "Operation failed";
       setError(msg);
     }
   };
 
   const updateParam = (idx: number, field: keyof ParamDef, value: any) => {
-    setParams((prev) => prev.map((p, i) => (i === idx ? { ...p, [field]: value } : p)));
+    setParams((prev) =>
+      prev.map((p, i) => (i === idx ? { ...p, [field]: value } : p)),
+    );
   };
 
-  const updateReturn = (idx: number, field: keyof MethodReturnEntry, value: string) => {
-    setReturns((prev) => prev.map((r, i) => (i === idx ? { ...r, [field]: value } : r)));
+  const updateReturn = (
+    idx: number,
+    field: keyof MethodReturnEntry,
+    value: string,
+  ) => {
+    setReturns((prev) =>
+      prev.map((r, i) => (i === idx ? { ...r, [field]: value } : r)),
+    );
   };
 
   const canSubmit =
@@ -158,20 +176,31 @@ export const MethodAuthorForm: React.FC<MethodAuthorFormProps> = ({
     <Box
       component="form"
       onSubmit={handleSubmit}
-      sx={{ display: 'flex', flexDirection: 'column', gap: 2, height: '100%', overflow: 'auto', p: 2 }}
+      sx={{
+        display: "flex",
+        flexDirection: "column",
+        gap: 2,
+        height: "100%",
+        overflow: "auto",
+        p: 2,
+      }}
     >
       {/* Header */}
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-        <Typography variant="h6" sx={{ fontSize: '1rem', fontWeight: 600 }}>
-          {isSystem ? 'View System Method' : isEdit ? 'Edit Method' : 'Create Method'}
+      <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+        <Typography variant="h6" sx={{ fontSize: "1rem", fontWeight: 600 }}>
+          {isSystem
+            ? "View System Method"
+            : isEdit
+              ? "Edit Method"
+              : "Create Method"}
         </Typography>
         {isSystem && (
           <Chip
-            icon={<LockIcon sx={{ fontSize: '0.8rem' }} />}
+            icon={<LockIcon sx={{ fontSize: "0.8rem" }} />}
             label="System (read-only)"
             size="small"
             color="warning"
-            sx={{ height: 22, fontSize: '0.7rem' }}
+            sx={{ height: 22, fontSize: "0.7rem" }}
           />
         )}
       </Box>
@@ -188,17 +217,23 @@ export const MethodAuthorForm: React.FC<MethodAuthorFormProps> = ({
       />
 
       {/* Target Kind */}
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+      <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
         <TextField
           label="Target Kind"
           size="small"
-          value={kindName ? `${kindName} (${kindUid})` : kindUid ? String(kindUid) : ''}
+          value={
+            kindName
+              ? `${kindName} (${kindUid})`
+              : kindUid
+                ? String(kindUid)
+                : ""
+          }
           disabled
           fullWidth
           InputProps={{
             endAdornment: !isEdit && !isSystem && (
               <IconButton size="small" onClick={() => setKindPickerOpen(true)}>
-                <SearchIcon sx={{ fontSize: '1rem' }} />
+                <SearchIcon sx={{ fontSize: "1rem" }} />
               </IconButton>
             ),
           }}
@@ -207,21 +242,29 @@ export const MethodAuthorForm: React.FC<MethodAuthorFormProps> = ({
 
       {/* Wiring Type */}
       <FormControl disabled={isEdit || isSystem} size="small">
-        <FormLabel sx={{ fontSize: '0.8rem' }}>Wiring Type</FormLabel>
+        <FormLabel sx={{ fontSize: "0.8rem" }}>Wiring Type</FormLabel>
         <RadioGroup
           row
           value={wiringType}
-          onChange={(e) => setWiringType(e.target.value as 'instance' | 'static')}
+          onChange={(e) =>
+            setWiringType(e.target.value as "instance" | "static")
+          }
         >
           <FormControlLabel
             value="instance"
             control={<Radio size="small" />}
-            label={<Typography sx={{ fontSize: '0.8rem' }}>Instance (2069)</Typography>}
+            label={
+              <Typography sx={{ fontSize: "0.8rem" }}>
+                Instance (2069)
+              </Typography>
+            }
           />
           <FormControlLabel
             value="static"
             control={<Radio size="small" />}
-            label={<Typography sx={{ fontSize: '0.8rem' }}>Static (1727)</Typography>}
+            label={
+              <Typography sx={{ fontSize: "0.8rem" }}>Static (1727)</Typography>
+            }
           />
         </RadioGroup>
       </FormControl>
@@ -241,19 +284,23 @@ export const MethodAuthorForm: React.FC<MethodAuthorFormProps> = ({
 
       {/* DSL Editor */}
       <Box>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mb: 0.5 }}>
-          <Typography sx={{ fontSize: '0.8rem', fontWeight: 600 }}>
+        <Box sx={{ display: "flex", alignItems: "center", gap: 0.5, mb: 0.5 }}>
+          <Typography sx={{ fontSize: "0.8rem", fontWeight: 600 }}>
             DSL Body
           </Typography>
-          <IconButton size="small" onClick={() => setDslHelpOpen(true)} title="DSL Reference">
-            <HelpIcon sx={{ fontSize: '0.9rem', color: TEXT_DISABLED }} />
+          <IconButton
+            size="small"
+            onClick={() => setDslHelpOpen(true)}
+            title="DSL Reference"
+          >
+            <HelpIcon sx={{ fontSize: "0.9rem", color: TEXT_DISABLED }} />
           </IconButton>
         </Box>
         <Box
           sx={{
             border: `1px solid ${BORDER_MEDIUM}`,
             borderRadius: 1,
-            overflow: 'hidden',
+            overflow: "hidden",
             opacity: isSystem ? 0.7 : 1,
           }}
         >
@@ -276,27 +323,54 @@ export const MethodAuthorForm: React.FC<MethodAuthorFormProps> = ({
 
       {/* Parameters */}
       <Box>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
-          <Typography sx={{ fontSize: '0.8rem', fontWeight: 600 }}>Parameters</Typography>
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 0.5 }}>
+          <Typography sx={{ fontSize: "0.8rem", fontWeight: 600 }}>
+            Parameters
+          </Typography>
           {!isSystem && (
             <IconButton
               size="small"
               onClick={() => setParams((prev) => [...prev, emptyParam()])}
             >
-              <AddIcon sx={{ fontSize: '0.9rem' }} />
+              <AddIcon sx={{ fontSize: "0.9rem" }} />
             </IconButton>
           )}
         </Box>
-        <TableContainer sx={{ backgroundColor: SURFACE_TABLE_ROW, borderRadius: 1 }}>
+        <TableContainer
+          sx={{ backgroundColor: SURFACE_TABLE_ROW, borderRadius: 1 }}
+        >
           <Table size="small">
             <TableHead>
               <TableRow>
-                <TableCell sx={{ fontSize: '0.7rem', fontWeight: 600, py: 0.5 }}>Name</TableCell>
-                <TableCell sx={{ fontSize: '0.7rem', fontWeight: 600, py: 0.5 }}>Type</TableCell>
-                <TableCell sx={{ fontSize: '0.7rem', fontWeight: 600, py: 0.5 }}>Required</TableCell>
-                <TableCell sx={{ fontSize: '0.7rem', fontWeight: 600, py: 0.5 }}>Description</TableCell>
+                <TableCell
+                  sx={{ fontSize: "0.7rem", fontWeight: 600, py: 0.5 }}
+                >
+                  Name
+                </TableCell>
+                <TableCell
+                  sx={{ fontSize: "0.7rem", fontWeight: 600, py: 0.5 }}
+                >
+                  Type
+                </TableCell>
+                <TableCell
+                  sx={{ fontSize: "0.7rem", fontWeight: 600, py: 0.5 }}
+                >
+                  Required
+                </TableCell>
+                <TableCell
+                  sx={{ fontSize: "0.7rem", fontWeight: 600, py: 0.5 }}
+                >
+                  Description
+                </TableCell>
                 {!isSystem && (
-                  <TableCell sx={{ fontSize: '0.7rem', fontWeight: 600, py: 0.5, width: 40 }} />
+                  <TableCell
+                    sx={{
+                      fontSize: "0.7rem",
+                      fontWeight: 600,
+                      py: 0.5,
+                      width: 40,
+                    }}
+                  />
                 )}
               </TableRow>
             </TableHead>
@@ -307,47 +381,53 @@ export const MethodAuthorForm: React.FC<MethodAuthorFormProps> = ({
                     <TextField
                       size="small"
                       value={p.name}
-                      onChange={(e) => updateParam(i, 'name', e.target.value)}
+                      onChange={(e) => updateParam(i, "name", e.target.value)}
                       disabled={isSystem}
                       variant="standard"
-                      inputProps={{ style: { fontSize: '0.75rem' } }}
+                      inputProps={{ style: { fontSize: "0.75rem" } }}
                     />
                   </TableCell>
                   <TableCell sx={{ py: 0.5 }}>
                     <TextField
                       size="small"
                       value={p.type}
-                      onChange={(e) => updateParam(i, 'type', e.target.value)}
+                      onChange={(e) => updateParam(i, "type", e.target.value)}
                       disabled={isSystem}
                       variant="standard"
-                      inputProps={{ style: { fontSize: '0.75rem' } }}
+                      inputProps={{ style: { fontSize: "0.75rem" } }}
                     />
                   </TableCell>
                   <TableCell sx={{ py: 0.5 }}>
                     <Checkbox
                       size="small"
                       checked={p.required}
-                      onChange={(e) => updateParam(i, 'required', e.target.checked)}
+                      onChange={(e) =>
+                        updateParam(i, "required", e.target.checked)
+                      }
                       disabled={isSystem}
                     />
                   </TableCell>
                   <TableCell sx={{ py: 0.5 }}>
                     <TextField
                       size="small"
-                      value={p.description ?? ''}
-                      onChange={(e) => updateParam(i, 'description', e.target.value)}
+                      value={p.description ?? ""}
+                      onChange={(e) =>
+                        updateParam(i, "description", e.target.value)
+                      }
                       disabled={isSystem}
                       variant="standard"
-                      inputProps={{ style: { fontSize: '0.75rem' } }}
+                      inputProps={{ style: { fontSize: "0.75rem" } }}
                     />
                   </TableCell>
                   {!isSystem && (
                     <TableCell sx={{ py: 0.5 }}>
                       <IconButton
                         size="small"
-                        onClick={() => setParams((prev) => prev.filter((_, j) => j !== i))}
+                        onClick={() =>
+                          setParams((prev) => prev.filter((_, j) => j !== i))
+                        }
                       >
-                        <DeleteIcon sx={{ fontSize: '0.8rem' }} />
+                        <DeleteIcon sx={{ fontSize: "0.8rem" }} />
                       </IconButton>
                     </TableCell>
                   )}
@@ -360,26 +440,45 @@ export const MethodAuthorForm: React.FC<MethodAuthorFormProps> = ({
 
       {/* Returns */}
       <Box>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
-          <Typography sx={{ fontSize: '0.8rem', fontWeight: 600 }}>Returns</Typography>
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 0.5 }}>
+          <Typography sx={{ fontSize: "0.8rem", fontWeight: 600 }}>
+            Returns
+          </Typography>
           {!isSystem && (
             <IconButton
               size="small"
               onClick={() => setReturns((prev) => [...prev, emptyReturn()])}
             >
-              <AddIcon sx={{ fontSize: '0.9rem' }} />
+              <AddIcon sx={{ fontSize: "0.9rem" }} />
             </IconButton>
           )}
         </Box>
         {returns.length > 0 && (
-          <TableContainer sx={{ backgroundColor: SURFACE_TABLE_ROW, borderRadius: 1 }}>
+          <TableContainer
+            sx={{ backgroundColor: SURFACE_TABLE_ROW, borderRadius: 1 }}
+          >
             <Table size="small">
               <TableHead>
                 <TableRow>
-                  <TableCell sx={{ fontSize: '0.7rem', fontWeight: 600, py: 0.5 }}>Key</TableCell>
-                  <TableCell sx={{ fontSize: '0.7rem', fontWeight: 600, py: 0.5 }}>Description</TableCell>
+                  <TableCell
+                    sx={{ fontSize: "0.7rem", fontWeight: 600, py: 0.5 }}
+                  >
+                    Key
+                  </TableCell>
+                  <TableCell
+                    sx={{ fontSize: "0.7rem", fontWeight: 600, py: 0.5 }}
+                  >
+                    Description
+                  </TableCell>
                   {!isSystem && (
-                    <TableCell sx={{ fontSize: '0.7rem', fontWeight: 600, py: 0.5, width: 40 }} />
+                    <TableCell
+                      sx={{
+                        fontSize: "0.7rem",
+                        fontWeight: 600,
+                        py: 0.5,
+                        width: 40,
+                      }}
+                    />
                   )}
                 </TableRow>
               </TableHead>
@@ -390,29 +489,33 @@ export const MethodAuthorForm: React.FC<MethodAuthorFormProps> = ({
                       <TextField
                         size="small"
                         value={r.key}
-                        onChange={(e) => updateReturn(i, 'key', e.target.value)}
+                        onChange={(e) => updateReturn(i, "key", e.target.value)}
                         disabled={isSystem}
                         variant="standard"
-                        inputProps={{ style: { fontSize: '0.75rem' } }}
+                        inputProps={{ style: { fontSize: "0.75rem" } }}
                       />
                     </TableCell>
                     <TableCell sx={{ py: 0.5 }}>
                       <TextField
                         size="small"
-                        value={r.description ?? ''}
-                        onChange={(e) => updateReturn(i, 'description', e.target.value)}
+                        value={r.description ?? ""}
+                        onChange={(e) =>
+                          updateReturn(i, "description", e.target.value)
+                        }
                         disabled={isSystem}
                         variant="standard"
-                        inputProps={{ style: { fontSize: '0.75rem' } }}
+                        inputProps={{ style: { fontSize: "0.75rem" } }}
                       />
                     </TableCell>
                     {!isSystem && (
                       <TableCell sx={{ py: 0.5 }}>
                         <IconButton
                           size="small"
-                          onClick={() => setReturns((prev) => prev.filter((_, j) => j !== i))}
+                          onClick={() =>
+                            setReturns((prev) => prev.filter((_, j) => j !== i))
+                          }
                         >
-                          <DeleteIcon sx={{ fontSize: '0.8rem' }} />
+                          <DeleteIcon sx={{ fontSize: "0.8rem" }} />
                         </IconButton>
                       </TableCell>
                     )}
@@ -423,7 +526,13 @@ export const MethodAuthorForm: React.FC<MethodAuthorFormProps> = ({
           </TableContainer>
         )}
         {returns.length === 0 && (
-          <Typography sx={{ fontSize: '0.75rem', color: TEXT_DISABLED, fontStyle: 'italic' }}>
+          <Typography
+            sx={{
+              fontSize: "0.75rem",
+              color: TEXT_DISABLED,
+              fontStyle: "italic",
+            }}
+          >
             No return values defined
           </Typography>
         )}
@@ -431,29 +540,31 @@ export const MethodAuthorForm: React.FC<MethodAuthorFormProps> = ({
 
       {/* Error */}
       {error && (
-        <Alert severity="error" sx={{ fontSize: '0.8rem' }}>
+        <Alert severity="error" sx={{ fontSize: "0.8rem" }}>
           {error}
         </Alert>
       )}
 
       {/* Actions */}
       {!isSystem && (
-        <Box sx={{ display: 'flex', gap: 1, pt: 1 }}>
+        <Box sx={{ display: "flex", gap: 1, pt: 1 }}>
           <Button
             type="submit"
             variant="contained"
             size="small"
             disabled={!canSubmit}
-            startIcon={isPending ? <CircularProgress size={14} /> : <SaveIcon />}
-            sx={{ textTransform: 'none' }}
+            startIcon={
+              isPending ? <CircularProgress size={14} /> : <SaveIcon />
+            }
+            sx={{ textTransform: "none" }}
           >
-            {isPending ? 'Saving...' : isEdit ? 'Update' : 'Create'}
+            {isPending ? "Saving..." : isEdit ? "Update" : "Create"}
           </Button>
           <Button
             variant="text"
             size="small"
             onClick={onCancel}
-            sx={{ textTransform: 'none', color: TEXT_MUTED }}
+            sx={{ textTransform: "none", color: TEXT_MUTED }}
           >
             Cancel
           </Button>
@@ -470,7 +581,10 @@ export const MethodAuthorForm: React.FC<MethodAuthorFormProps> = ({
         title="Select Target Kind"
       />
 
-      <DslReferenceDialog open={dslHelpOpen} onClose={() => setDslHelpOpen(false)} />
+      <DslReferenceDialog
+        open={dslHelpOpen}
+        onClose={() => setDslHelpOpen(false)}
+      />
     </Box>
   );
 };

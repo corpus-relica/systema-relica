@@ -66,7 +66,7 @@ interface IndividualPhysicalObjectFormProps {
     setFieldValue: any,
     filter?: number,
     textFilter?: string,
-    options?: PickerOptions
+    options?: PickerOptions,
   ) => void;
   handleClose: (res: any) => void;
   collection: { uid: number; name: string };
@@ -99,7 +99,7 @@ const IndividualPhysicalObjectForm: React.FC<
 
   const handleSubmit = async (
     values: Values,
-    { resetForm }: FormikHelpers<Values>
+    { resetForm }: FormikHelpers<Values>,
   ) => {
     try {
       clearErrors();
@@ -157,7 +157,7 @@ const IndividualPhysicalObjectForm: React.FC<
                               aspects: renamedAspectRows(
                                 values.aspects,
                                 values.name,
-                                e.target.value
+                                e.target.value,
                               ),
                             })
                           }
@@ -192,19 +192,19 @@ const IndividualPhysicalObjectForm: React.FC<
                                             kinds: replaced(
                                               values.kinds,
                                               i,
-                                              k.uid
+                                              k.uid,
                                             ),
                                             kindNames: replaced(
                                               values.kindNames,
                                               i,
-                                              k.name
+                                              k.name,
                                             ),
                                           });
                                       },
                                       PHYSICAL_OBJECT,
                                       "",
                                       // A kind is picked, never a value.
-                                      { withoutValues: true }
+                                      { withoutValues: true },
                                     )
                                   }
                                 />
@@ -322,13 +322,13 @@ const IndividualPhysicalObjectForm: React.FC<
                                               ...row,
                                               occurrence: occurrence.uid,
                                               occurrenceName: occurrence.name,
-                                            }
+                                            },
                                           ),
                                         });
                                     },
                                     OCCURRENCE,
                                     "",
-                                    { picker: "individuals" }
+                                    { picker: "individuals" },
                                   )
                                 }
                               />
@@ -350,13 +350,13 @@ const IndividualPhysicalObjectForm: React.FC<
                                               ...row,
                                               relation: relation.uid,
                                               relationName: relation.name,
-                                            }
+                                            },
                                           ),
                                         });
                                     },
                                     INVOLVEMENT,
                                     "",
-                                    { exclude: [PLACE_OF_OCCURRENCE] }
+                                    { exclude: [PLACE_OF_OCCURRENCE] },
                                   )
                                 }
                               />
@@ -421,18 +421,18 @@ const IndividualPhysicalObjectForm: React.FC<
                                         wholes: replaced(
                                           values.wholes,
                                           i,
-                                          w.uid
+                                          w.uid,
                                         ),
                                         wholeNames: replaced(
                                           values.wholeNames,
                                           i,
-                                          w.name
+                                          w.name,
                                         ),
                                       });
                                   },
                                   PHYSICAL_OBJECT,
                                   "",
-                                  { picker: "individuals" }
+                                  { picker: "individuals" },
                                 )
                               }
                             />

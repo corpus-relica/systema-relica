@@ -28,6 +28,9 @@ export const focusEntityMessages = (
   userId: unknown,
   environmentId: unknown,
 ): Array<[string, Record<string, unknown>]> => [
-  [PortalUserActions.LOAD_SPECIALIZATION_HIERARCHY, { uid, userId, environmentId }],
+  [
+    PortalUserActions.LOAD_SPECIALIZATION_HIERARCHY,
+    { uid, userId, environmentId },
+  ],
   [PortalUserActions.SELECT_ENTITY, { uid, userId, environmentId }],
 ];

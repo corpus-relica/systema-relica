@@ -107,7 +107,7 @@ const OptionalEntity = ({
               setFieldValue(field, result.lh_object_uid);
               setFieldValue(`${field}Name`, result.lh_object_name);
             },
-            ANYTHING
+            ANYTHING,
           )
         }
       />
@@ -151,14 +151,14 @@ const RequiringRelations = ({
         if (!result?.lh_object_uid || !result?.lh_object_name) return;
         setFieldValue(
           `requiring_relations[${index}].relation`,
-          result.lh_object_uid
+          result.lh_object_uid,
         );
         setFieldValue(
           `requiringRelationNames[${index}]`,
-          result.lh_object_name
+          result.lh_object_name,
         );
       },
-      RELATION
+      RELATION,
     );
 
   const remove = (index: number) => {
@@ -250,7 +250,7 @@ const KindOfRoleForm: React.FC<KindOfRoleFormProps> = ({
   collection,
 }) => {
   const [expandedAccordion, setExpandedAccordion] = useState<string | false>(
-    "core"
+    "core",
   );
 
   // Fast feedback only; Clarity2 decides whether the model is complete.

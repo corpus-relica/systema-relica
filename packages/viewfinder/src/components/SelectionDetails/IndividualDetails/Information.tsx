@@ -46,7 +46,7 @@ const IndividualInformationDetails: React.FC<
   status,
 }) => {
   const statusVersion = versions?.find(
-    (v) => v.status && status && v.status.uid === status.uid
+    (v) => v.status && status && v.status.uid === status.uid,
   );
   return (
     <>

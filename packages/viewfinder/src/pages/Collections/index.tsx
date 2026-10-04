@@ -1,11 +1,11 @@
 import React, { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { 
-  Box, 
-  Card, 
-  CardContent, 
-  Typography, 
-  Button, 
+import {
+  Box,
+  Card,
+  CardContent,
+  Typography,
+  Button,
   List,
   ListItem,
   ListItemText,
@@ -22,7 +22,7 @@ import {
   Tooltip,
   Autocomplete,
   TextField,
-  Paper
+  Paper,
 } from "@mui/material";
 import { Title } from "react-admin";
 import AddIcon from "@mui/icons-material/Add";
@@ -31,7 +31,11 @@ import DeleteIcon from "@mui/icons-material/Delete";
 import FolderIcon from "@mui/icons-material/Folder";
 
 import { portalWs } from "../../socket";
-import { PortalUserActions, EntityActions, FactActions } from "@relica/websocket-contracts";
+import {
+  PortalUserActions,
+  EntityActions,
+  FactActions,
+} from "@relica/websocket-contracts";
 import { observer } from "mobx-react-lite";
 import { useStores } from "../../context/RootStoreContext";
 import { authFetch } from "../../utils/authFetch";
@@ -46,27 +50,39 @@ interface Collection {
 }
 
 const Collections: React.FC = () => {
-  const [selectedView, setSelectedView] = useState<"list" | "create" | "settings">("list");
-  const [selectedCollection, setSelectedCollection] = useState<Collection | null>(null);
+  const [selectedView, setSelectedView] = useState<
+    "list" | "create" | "settings"
+  >("list");
+  const [selectedCollection, setSelectedCollection] =
+    useState<Collection | null>(null);
   const [snackbarOpen, setSnackbarOpen] = useState(false);
   const [snackbarMessage, setSnackbarMessage] = useState("");
-  const [snackbarSeverity, setSnackbarSeverity] = useState<"success" | "error">("success");
-  
+  const [snackbarSeverity, setSnackbarSeverity] = useState<"success" | "error">(
+    "success",
+  );
+
   // Dialog states
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
-  const [collectionToDelete, setCollectionToDelete] = useState<Collection | null>(null);
+  const [collectionToDelete, setCollectionToDelete] =
+    useState<Collection | null>(null);
   const [editDialogOpen, setEditDialogOpen] = useState(false);
-  const [collectionToEdit, setCollectionToEdit] = useState<Collection | null>(null);
+  const [collectionToEdit, setCollectionToEdit] = useState<Collection | null>(
+    null,
+  );
   const [editForm, setEditForm] = useState({ name: "", description: "" });
   const [isUpdatingCollection, setIsUpdatingCollection] = useState(false);
   const [isDeletingCollection, setIsDeletingCollection] = useState(false);
-  
+
   // Collection preferences
-  const [localDefaultCollectionId, setLocalDefaultCollectionId] = useState<number | null>(null);
+  const [localDefaultCollectionId, setLocalDefaultCollectionId] = useState<
+    number | null
+  >(null);
   // The saved default (localDefaultCollectionId is also the settings form's pending choice)
-  const [savedDefaultCollectionId, setSavedDefaultCollectionId] = useState<number | null>(null);
+  const [savedDefaultCollectionId, setSavedDefaultCollectionId] = useState<
+    number | null
+  >(null);
   const [isLoadingUserSettings, setIsLoadingUserSettings] = useState(false);
-  
+
   // Search/filter
   const [searchTerm, setSearchTerm] = useState("");
 
@@ -79,17 +95,20 @@ const Collections: React.FC = () => {
     isError,
     data: collections,
     error,
-    refetch: refetchCollections
+    refetch: refetchCollections,
   } = useQuery({
     queryKey: ["collections"],
     queryFn: async () => {
       try {
         console.log("Fetching collections via WebSocket...");
-        const result = await portalWs.sendRequest(PortalUserActions.GET_COLLECTIONS, {
-          userId: rootStore.authStore.userId,
-          environmentId: rootStore.environmentId,
-          includeCounts: true,
-        });
+        const result = await portalWs.sendRequest(
+          PortalUserActions.GET_COLLECTIONS,
+          {
+            userId: rootStore.authStore.userId,
+            environmentId: rootStore.environmentId,
+            includeCounts: true,
+          },
+        );
         console.log("Collections fetched via WebSocket:", result);
         return result as Collection[];
       } catch (error) {
@@ -130,11 +149,13 @@ const Collections: React.FC = () => {
   const filteredCollections = React.useMemo(() => {
     if (!collections) return [];
     if (!searchTerm) return collections;
-    
+
     const term = searchTerm.toLowerCase();
-    return collections.filter(collection => 
-      collection.name.toLowerCase().includes(term) ||
-      (collection.description && collection.description.toLowerCase().includes(term))
+    return collections.filter(
+      (collection) =>
+        collection.name.toLowerCase().includes(term) ||
+        (collection.description &&
+          collection.description.toLowerCase().includes(term)),
     );
   }, [collections, searchTerm]);
 
@@ -146,10 +167,12 @@ const Collections: React.FC = () => {
 
   const loadUserSettings = async () => {
     if (!authStore.token) return;
-    
+
     setIsLoadingUserSettings(true);
     try {
-      const response = await authFetch(`http://localhost:3004/api/user-settings`);
+      const response = await authFetch(
+        `http://localhost:3004/api/user-settings`,
+      );
 
       if (response.ok) {
         const data = await response.json();
@@ -169,12 +192,15 @@ const Collections: React.FC = () => {
     if (!authStore.token) return;
 
     try {
-      const response = await authFetch(`http://localhost:3004/api/user-settings`, {
-        method: 'PUT',
-        body: JSON.stringify({
-          default_collection_id: localDefaultCollectionId,
-        }),
-      });
+      const response = await authFetch(
+        `http://localhost:3004/api/user-settings`,
+        {
+          method: "PUT",
+          body: JSON.stringify({
+            default_collection_id: localDefaultCollectionId,
+          }),
+        },
+      );
 
       if (response.ok) {
         showSnackbar("Collection settings saved successfully", "success");
@@ -191,23 +217,26 @@ const Collections: React.FC = () => {
     setIsDeletingCollection(true);
     try {
       console.log("Deleting collection:", collection);
-      
+
       // Deletes the collection and all its facts. Archivist decides who may
       // (#1061): admins only, never their own default collection.
-      const result = await portalWs.sendRequest(EntityActions.COLLECTION_DELETE, {
-        uid: collection.uid,
-      });
-      
+      const result = await portalWs.sendRequest(
+        EntityActions.COLLECTION_DELETE,
+        {
+          uid: collection.uid,
+        },
+      );
+
       console.log("Collection delete result:", result);
-      
+
       // Build success message with affected fact count
       let successMessage = `Collection "${collection.name}" deleted successfully`;
       if (result.affectedFacts && result.affectedFacts.count > 0) {
         successMessage += ` (${result.affectedFacts.count} facts deleted)`;
       }
-      
+
       showSnackbar(successMessage, "success");
-      
+
       refetchCollections();
       setDeleteDialogOpen(false);
       setCollectionToDelete(null);
@@ -243,7 +272,7 @@ const Collections: React.FC = () => {
     setCollectionToEdit(collection);
     setEditForm({
       name: collection.name,
-      description: collection.description || ""
+      description: collection.description || "",
     });
     setEditDialogOpen(true);
   };
@@ -254,39 +283,38 @@ const Collections: React.FC = () => {
     setIsUpdatingCollection(true);
     try {
       console.log("Updating collection:", collectionToEdit.uid, editForm);
-      
-      const result = await portalWs.sendRequest(EntityActions.COLLECTION_UPDATE, { 
-        uid: collectionToEdit.uid,
-        name: editForm.name.trim(),
-        description: editForm.description.trim() || undefined
-      });
-      
-      console.log("Collection update result:", result);
-      
-      // Show success message with fact count if available
-      const factCountMessage = result.collection?.updatedFactCount 
-        ? ` (${result.collection.updatedFactCount} facts updated)`
-        : '';
-      
-      showSnackbar(
-        `Collection "${editForm.name}" updated successfully${factCountMessage}`, 
-        "success"
+
+      const result = await portalWs.sendRequest(
+        EntityActions.COLLECTION_UPDATE,
+        {
+          uid: collectionToEdit.uid,
+          name: editForm.name.trim(),
+          description: editForm.description.trim() || undefined,
+        },
       );
-      
+
+      console.log("Collection update result:", result);
+
+      // Show success message with fact count if available
+      const factCountMessage = result.collection?.updatedFactCount
+        ? ` (${result.collection.updatedFactCount} facts updated)`
+        : "";
+
+      showSnackbar(
+        `Collection "${editForm.name}" updated successfully${factCountMessage}`,
+        "success",
+      );
+
       // Refresh collections list to show updated data
       refetchCollections();
-      
+
       // Close dialog and reset form
       setEditDialogOpen(false);
       setCollectionToEdit(null);
       setEditForm({ name: "", description: "" });
-      
     } catch (error) {
       console.error("Error updating collection:", error);
-      showSnackbar(
-        error.message || "Failed to update collection", 
-        "error"
-      );
+      showSnackbar(error.message || "Failed to update collection", "error");
     } finally {
       setIsUpdatingCollection(false);
     }
@@ -295,10 +323,13 @@ const Collections: React.FC = () => {
   const renderCollectionsList = () => (
     <Card>
       <CardContent>
-        <Box display="flex" justifyContent="space-between" alignItems="center" mb={2}>
-          <Typography variant="h6">
-            Your Collections
-          </Typography>
+        <Box
+          display="flex"
+          justifyContent="space-between"
+          alignItems="center"
+          mb={2}
+        >
+          <Typography variant="h6">Your Collections</Typography>
           <Button
             variant="contained"
             startIcon={<AddIcon />}
@@ -307,7 +338,7 @@ const Collections: React.FC = () => {
             Create Collection
           </Button>
         </Box>
-        
+
         <Typography variant="body2" color="textSecondary" sx={{ mb: 2 }}>
           Manage your collections to organize facts and knowledge modeling work.
         </Typography>
@@ -336,14 +367,15 @@ const Collections: React.FC = () => {
           </Alert>
         ) : filteredCollections.length === 0 ? (
           <Alert severity="info">
-            No collections match your search criteria. Try a different search term.
+            No collections match your search criteria. Try a different search
+            term.
           </Alert>
         ) : (
           <List>
             {filteredCollections.map((collection, index) => (
               <React.Fragment key={collection.uid}>
                 <ListItem>
-                  <FolderIcon sx={{ mr: 2, color: 'primary.main' }} />
+                  <FolderIcon sx={{ mr: 2, color: "primary.main" }} />
                   <ListItemText
                     primary={collection.name}
                     secondary={
@@ -353,16 +385,34 @@ const Collections: React.FC = () => {
                             {collection.description}
                           </Typography>
                         )}
-                        <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', mt: 0.5 }}>
-                          <Chip 
-                            size="small" 
-                            label={collection.factCount ? `${collection.factCount} facts` : '0 facts'} 
-                            color={collection.factCount && collection.factCount > 0 ? 'primary' : 'default'}
+                        <Box
+                          sx={{
+                            display: "flex",
+                            gap: 1,
+                            alignItems: "center",
+                            mt: 0.5,
+                          }}
+                        >
+                          <Chip
+                            size="small"
+                            label={
+                              collection.factCount
+                                ? `${collection.factCount} facts`
+                                : "0 facts"
+                            }
+                            color={
+                              collection.factCount && collection.factCount > 0
+                                ? "primary"
+                                : "default"
+                            }
                             variant="outlined"
                           />
                           {collection.createdAt && (
                             <Typography variant="caption" color="textSecondary">
-                              Created {new Date(collection.createdAt).toLocaleDateString()}
+                              Created{" "}
+                              {new Date(
+                                collection.createdAt,
+                              ).toLocaleDateString()}
                             </Typography>
                           )}
                           {collection.uid && (
@@ -420,8 +470,13 @@ const Collections: React.FC = () => {
           <Autocomplete
             options={collections || []}
             getOptionLabel={(option) => option.name}
-            value={collections?.find(c => c.uid === localDefaultCollectionId) || null}
-            onChange={(event, newValue) => setLocalDefaultCollectionId(newValue?.uid || null)}
+            value={
+              collections?.find((c) => c.uid === localDefaultCollectionId) ||
+              null
+            }
+            onChange={(event, newValue) =>
+              setLocalDefaultCollectionId(newValue?.uid || null)
+            }
             loading={isLoadingCollections || isLoadingUserSettings}
             disabled={isLoadingUserSettings}
             renderInput={(params) => (
@@ -430,15 +485,19 @@ const Collections: React.FC = () => {
                 label="Default Collection"
                 variant="outlined"
                 margin="normal"
-                helperText={isLoadingUserSettings ? "Loading user settings..." : "New facts will be automatically added to this collection"}
+                helperText={
+                  isLoadingUserSettings
+                    ? "Loading user settings..."
+                    : "New facts will be automatically added to this collection"
+                }
               />
             )}
           />
-          <Button 
-            variant="contained" 
-            color="primary" 
-            onClick={saveCollectionSettings} 
-            sx={{ mt: 2, alignSelf: 'flex-start' }}
+          <Button
+            variant="contained"
+            color="primary"
+            onClick={saveCollectionSettings}
+            sx={{ mt: 2, alignSelf: "flex-start" }}
             disabled={isLoadingUserSettings}
           >
             Save Settings
@@ -478,11 +537,11 @@ const Collections: React.FC = () => {
   return (
     <Box>
       <Title title="Collections" />
-      
+
       {renderViewSelector()}
 
       {selectedView === "list" && renderCollectionsList()}
-      
+
       {selectedView === "create" && (
         <Card>
           <CardContent>
@@ -499,14 +558,16 @@ const Collections: React.FC = () => {
           </CardContent>
         </Card>
       )}
-      
+
       {selectedView === "settings" && renderCollectionSettings()}
 
       {/* Edit Collection Dialog */}
-      <Dialog 
-        open={editDialogOpen} 
-        onClose={isUpdatingCollection ? undefined : () => setEditDialogOpen(false)} 
-        maxWidth="sm" 
+      <Dialog
+        open={editDialogOpen}
+        onClose={
+          isUpdatingCollection ? undefined : () => setEditDialogOpen(false)
+        }
+        maxWidth="sm"
         fullWidth
       >
         <DialogTitle>Edit Collection</DialogTitle>
@@ -523,73 +584,87 @@ const Collections: React.FC = () => {
             fullWidth
             label="Description (Optional)"
             value={editForm.description}
-            onChange={(e) => setEditForm({ ...editForm, description: e.target.value })}
+            onChange={(e) =>
+              setEditForm({ ...editForm, description: e.target.value })
+            }
             margin="normal"
             multiline
             rows={3}
           />
         </DialogContent>
         <DialogActions>
-          <Button 
+          <Button
             onClick={() => setEditDialogOpen(false)}
             disabled={isUpdatingCollection}
           >
             Cancel
           </Button>
-          <Button 
-            onClick={handleSaveEdit} 
-            variant="contained" 
+          <Button
+            onClick={handleSaveEdit}
+            variant="contained"
             disabled={!editForm.name.trim() || isUpdatingCollection}
-            startIcon={isUpdatingCollection ? <CircularProgress size={16} /> : undefined}
+            startIcon={
+              isUpdatingCollection ? <CircularProgress size={16} /> : undefined
+            }
           >
-            {isUpdatingCollection ? 'Updating...' : 'Save Changes'}
+            {isUpdatingCollection ? "Updating..." : "Save Changes"}
           </Button>
         </DialogActions>
       </Dialog>
 
       {/* Delete Confirmation Dialog */}
-      <Dialog 
-        open={deleteDialogOpen} 
-        onClose={isDeletingCollection ? undefined : () => setDeleteDialogOpen(false)} 
-        maxWidth="sm" 
+      <Dialog
+        open={deleteDialogOpen}
+        onClose={
+          isDeletingCollection ? undefined : () => setDeleteDialogOpen(false)
+        }
+        maxWidth="sm"
         fullWidth
       >
         <DialogTitle>Delete Collection</DialogTitle>
         <DialogContent>
           <Typography>
-            Are you sure you want to delete the collection "{collectionToDelete?.name}"?
+            Are you sure you want to delete the collection "
+            {collectionToDelete?.name}"?
           </Typography>
-          
-          {collectionToDelete?.factCount && collectionToDelete.factCount > 0 && (
-            <Alert severity="warning" sx={{ mt: 2, mb: 2 }}>
-              <Typography variant="body2">
-                This collection contains <strong>{collectionToDelete.factCount} facts</strong>.
-              </Typography>
-              <Typography variant="body2" sx={{ mt: 1 }}>
-                All of these facts will be deleted along with the collection.
-              </Typography>
-            </Alert>
-          )}
-          
+
+          {collectionToDelete?.factCount &&
+            collectionToDelete.factCount > 0 && (
+              <Alert severity="warning" sx={{ mt: 2, mb: 2 }}>
+                <Typography variant="body2">
+                  This collection contains{" "}
+                  <strong>{collectionToDelete.factCount} facts</strong>.
+                </Typography>
+                <Typography variant="body2" sx={{ mt: 1 }}>
+                  All of these facts will be deleted along with the collection.
+                </Typography>
+              </Alert>
+            )}
+
           <Typography variant="body2" color="textSecondary" sx={{ mt: 2 }}>
-            This action cannot be undone. The collection and its facts will be permanently removed.
+            This action cannot be undone. The collection and its facts will be
+            permanently removed.
           </Typography>
         </DialogContent>
         <DialogActions>
-          <Button 
+          <Button
             onClick={() => setDeleteDialogOpen(false)}
             disabled={isDeletingCollection}
           >
             Cancel
           </Button>
-          <Button 
-            onClick={() => collectionToDelete && handleDeleteCollection(collectionToDelete)} 
-            variant="contained" 
+          <Button
+            onClick={() =>
+              collectionToDelete && handleDeleteCollection(collectionToDelete)
+            }
+            variant="contained"
             color="error"
             disabled={isDeletingCollection}
-            startIcon={isDeletingCollection ? <CircularProgress size={16} /> : undefined}
+            startIcon={
+              isDeletingCollection ? <CircularProgress size={16} /> : undefined
+            }
           >
-            {isDeletingCollection ? 'Deleting...' : 'Delete Collection'}
+            {isDeletingCollection ? "Deleting..." : "Delete Collection"}
           </Button>
         </DialogActions>
       </Dialog>
@@ -600,7 +675,10 @@ const Collections: React.FC = () => {
         autoHideDuration={6000}
         onClose={() => setSnackbarOpen(false)}
       >
-        <Alert onClose={() => setSnackbarOpen(false)} severity={snackbarSeverity}>
+        <Alert
+          onClose={() => setSnackbarOpen(false)}
+          severity={snackbarSeverity}
+        >
           {snackbarMessage}
         </Alert>
       </Snackbar>

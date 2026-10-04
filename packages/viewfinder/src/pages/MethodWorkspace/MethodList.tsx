@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo } from "react";
 import {
   Box,
   TextField,
@@ -11,14 +11,14 @@ import {
   InputAdornment,
   ToggleButtonGroup,
   ToggleButton,
-} from '@mui/material';
+} from "@mui/material";
 import {
   Search as SearchIcon,
   Delete as DeleteIcon,
   Add as AddIcon,
   SearchOff as SearchOffIcon,
-} from '@mui/icons-material';
-import type { MethodDefinitionRecord } from '@relica/websocket-contracts';
+} from "@mui/icons-material";
+import type { MethodDefinitionRecord } from "@relica/websocket-contracts";
 import {
   BORDER_SUBTLE,
   TEXT_PLACEHOLDER,
@@ -27,7 +27,7 @@ import {
   STATUS_WARNING_BG,
   TEXT_MUTED,
   SURFACE_RAISED,
-} from '../../tokens';
+} from "../../tokens";
 
 export interface MethodListProps {
   methods: MethodDefinitionRecord[];
@@ -44,13 +44,13 @@ export const MethodList: React.FC<MethodListProps> = ({
   onCreate,
   onDelete,
 }) => {
-  const [search, setSearch] = useState('');
-  const [filter, setFilter] = useState<'all' | 'domain' | 'system'>('all');
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState<"all" | "domain" | "system">("all");
 
   const filtered = useMemo(() => {
     let list = methods;
-    if (filter === 'domain') list = list.filter((m) => !m.isSystem);
-    if (filter === 'system') list = list.filter((m) => m.isSystem);
+    if (filter === "domain") list = list.filter((m) => !m.isSystem);
+    if (filter === "system") list = list.filter((m) => m.isSystem);
     if (search.trim()) {
       const q = search.toLowerCase();
       list = list.filter(
@@ -63,13 +63,29 @@ export const MethodList: React.FC<MethodListProps> = ({
   }, [methods, filter, search]);
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden' }}>
+    <Box
+      sx={{
+        display: "flex",
+        flexDirection: "column",
+        height: "100%",
+        overflow: "hidden",
+      }}
+    >
       {/* Header */}
       <Box sx={{ p: 1.5, borderBottom: `1px solid ${BORDER_SUBTLE}` }}>
-        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1 }}>
-          <Typography sx={{ fontSize: '0.85rem', fontWeight: 600 }}>Methods</Typography>
+        <Box
+          sx={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            mb: 1,
+          }}
+        >
+          <Typography sx={{ fontSize: "0.85rem", fontWeight: 600 }}>
+            Methods
+          </Typography>
           <IconButton size="small" onClick={onCreate} title="New method">
-            <AddIcon sx={{ fontSize: '1rem' }} />
+            <AddIcon sx={{ fontSize: "1rem" }} />
           </IconButton>
         </Box>
 
@@ -83,10 +99,12 @@ export const MethodList: React.FC<MethodListProps> = ({
           InputProps={{
             startAdornment: (
               <InputAdornment position="start">
-                <SearchIcon sx={{ fontSize: '0.9rem', color: TEXT_PLACEHOLDER }} />
+                <SearchIcon
+                  sx={{ fontSize: "0.9rem", color: TEXT_PLACEHOLDER }}
+                />
               </InputAdornment>
             ),
-            sx: { fontSize: '0.8rem' },
+            sx: { fontSize: "0.8rem" },
           }}
         />
 
@@ -95,7 +113,13 @@ export const MethodList: React.FC<MethodListProps> = ({
           exclusive
           value={filter}
           onChange={(_, v) => v && setFilter(v)}
-          sx={{ '& .MuiToggleButton-root': { fontSize: '0.65rem', py: 0.25, textTransform: 'none' } }}
+          sx={{
+            "& .MuiToggleButton-root": {
+              fontSize: "0.65rem",
+              py: 0.25,
+              textTransform: "none",
+            },
+          }}
         >
           <ToggleButton value="all">All</ToggleButton>
           <ToggleButton value="domain">Domain</ToggleButton>
@@ -104,7 +128,7 @@ export const MethodList: React.FC<MethodListProps> = ({
       </Box>
 
       {/* List */}
-      <List dense sx={{ flex: 1, overflow: 'auto', py: 0 }}>
+      <List dense sx={{ flex: 1, overflow: "auto", py: 0 }}>
         {filtered.map((m) => (
           <ListItemButton
             key={m.entityUid}
@@ -114,29 +138,52 @@ export const MethodList: React.FC<MethodListProps> = ({
           >
             <ListItemText
               primary={
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                  <Typography sx={{ fontSize: '0.8rem', fontFamily: 'monospace', fontWeight: 600 }}>
+                <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
+                  <Typography
+                    sx={{
+                      fontSize: "0.8rem",
+                      fontFamily: "monospace",
+                      fontWeight: 600,
+                    }}
+                  >
                     {m.name}
                   </Typography>
                 </Box>
               }
               secondary={
-                <Box sx={{ display: 'flex', gap: 0.5, mt: 0.25, flexWrap: 'wrap' }}>
+                <Box
+                  sx={{ display: "flex", gap: 0.5, mt: 0.25, flexWrap: "wrap" }}
+                >
                   <Chip
                     label={m.kindName}
                     size="small"
-                    sx={{ height: 16, fontSize: '0.55rem', backgroundColor: 'rgba(144, 202, 249, 0.12)', color: STATUS_INFO }}
+                    sx={{
+                      height: 16,
+                      fontSize: "0.55rem",
+                      backgroundColor: "rgba(144, 202, 249, 0.12)",
+                      color: STATUS_INFO,
+                    }}
                   />
                   <Chip
                     label={m.wiringType}
                     size="small"
-                    sx={{ height: 16, fontSize: '0.55rem', backgroundColor: SURFACE_RAISED, color: TEXT_MUTED }}
+                    sx={{
+                      height: 16,
+                      fontSize: "0.55rem",
+                      backgroundColor: SURFACE_RAISED,
+                      color: TEXT_MUTED,
+                    }}
                   />
                   {m.isSystem && (
                     <Chip
                       label="system"
                       size="small"
-                      sx={{ height: 16, fontSize: '0.55rem', backgroundColor: STATUS_WARNING_BG, color: STATUS_WARNING }}
+                      sx={{
+                        height: 16,
+                        fontSize: "0.55rem",
+                        backgroundColor: STATUS_WARNING_BG,
+                        color: STATUS_WARNING,
+                      }}
                     />
                   )}
                 </Box>
@@ -151,16 +198,30 @@ export const MethodList: React.FC<MethodListProps> = ({
                 }}
                 sx={{ ml: 0.5 }}
               >
-                <DeleteIcon sx={{ fontSize: '0.8rem', color: TEXT_PLACEHOLDER }} />
+                <DeleteIcon
+                  sx={{ fontSize: "0.8rem", color: TEXT_PLACEHOLDER }}
+                />
               </IconButton>
             )}
           </ListItemButton>
         ))}
         {filtered.length === 0 && (
-          <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1, py: 4 }}>
-            <SearchOffIcon sx={{ fontSize: '1.5rem', color: TEXT_PLACEHOLDER, opacity: 0.5 }} />
-            <Typography sx={{ color: TEXT_PLACEHOLDER, fontSize: '0.8rem' }}>
-              {search.trim() ? 'No methods match your search' : 'No methods found'}
+          <Box
+            sx={{
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              gap: 1,
+              py: 4,
+            }}
+          >
+            <SearchOffIcon
+              sx={{ fontSize: "1.5rem", color: TEXT_PLACEHOLDER, opacity: 0.5 }}
+            />
+            <Typography sx={{ color: TEXT_PLACEHOLDER, fontSize: "0.8rem" }}>
+              {search.trim()
+                ? "No methods match your search"
+                : "No methods found"}
             </Typography>
           </Box>
         )}
@@ -168,7 +229,7 @@ export const MethodList: React.FC<MethodListProps> = ({
 
       {/* Count */}
       <Box sx={{ p: 1, borderTop: `1px solid ${BORDER_SUBTLE}` }}>
-        <Typography sx={{ fontSize: '0.65rem', color: TEXT_PLACEHOLDER }}>
+        <Typography sx={{ fontSize: "0.65rem", color: TEXT_PLACEHOLDER }}>
           {filtered.length} of {methods.length} methods
         </Typography>
       </Box>

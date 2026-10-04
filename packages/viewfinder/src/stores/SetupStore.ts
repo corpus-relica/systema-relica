@@ -4,11 +4,11 @@ import { makeAutoObservable, runInAction } from "mobx";
 class SetupStore {
   // Backend-driven state
   setupRequired = true;
-  stage = '';
+  stage = "";
   progress = 0;
-  message = '';
-  error = '';
-  
+  message = "";
+  error = "";
+
   // UI state
   isChecking = true;
   isLoading = false;
@@ -26,7 +26,8 @@ class SetupStore {
     error?: string;
   }) {
     runInAction(() => {
-      if (data.setupRequired !== undefined) this.setupRequired = data.setupRequired;
+      if (data.setupRequired !== undefined)
+        this.setupRequired = data.setupRequired;
       if (data.stage !== undefined) this.stage = data.stage;
       if (data.progress !== undefined) this.progress = data.progress;
       if (data.message !== undefined) this.message = data.message;
@@ -43,20 +44,25 @@ class SetupStore {
   }
 
   clearError() {
-    this.error = '';
+    this.error = "";
   }
 
   // Simple computed values based on backend stage
   get isComplete() {
-    return this.stage === 'setup_complete' || !this.setupRequired;
+    return this.stage === "setup_complete" || !this.setupRequired;
   }
 
   get needsUserInput() {
-    return this.stage === 'awaiting_user_credentials';
+    return this.stage === "awaiting_user_credentials";
   }
 
   get isInProgress() {
-    return this.stage && this.stage !== 'idle' && this.stage !== 'setup_complete' && this.stage !== 'awaiting_user_credentials';
+    return (
+      this.stage &&
+      this.stage !== "idle" &&
+      this.stage !== "setup_complete" &&
+      this.stage !== "awaiting_user_credentials"
+    );
   }
 }
 

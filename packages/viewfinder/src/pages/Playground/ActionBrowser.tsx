@@ -21,10 +21,12 @@ interface Props {
 
 const ActionBrowser: React.FC<Props> = ({ selectedAction, onSelectAction }) => {
   const [filter, setFilter] = useState("");
-  const [openGroups, setOpenGroups] = useState<Set<string>>(new Set(["Environment", "Query & Search"]));
+  const [openGroups, setOpenGroups] = useState<Set<string>>(
+    new Set(["Environment", "Query & Search"]),
+  );
 
   const toggleGroup = (name: string) => {
-    setOpenGroups(prev => {
+    setOpenGroups((prev) => {
       const next = new Set(prev);
       if (next.has(name)) next.delete(name);
       else next.add(name);
@@ -35,14 +37,21 @@ const ActionBrowser: React.FC<Props> = ({ selectedAction, onSelectAction }) => {
   const lowerFilter = filter.toLowerCase();
 
   return (
-    <Box sx={{ display: "flex", flexDirection: "column", height: "100%", overflow: "hidden" }}>
+    <Box
+      sx={{
+        display: "flex",
+        flexDirection: "column",
+        height: "100%",
+        overflow: "hidden",
+      }}
+    >
       <Box sx={{ p: 1 }}>
         <TextField
           size="small"
           fullWidth
           placeholder="Filter actions..."
           value={filter}
-          onChange={e => setFilter(e.target.value)}
+          onChange={(e) => setFilter(e.target.value)}
           sx={{ "& input": { fontSize: 13 } }}
         />
       </Box>
@@ -52,9 +61,9 @@ const ActionBrowser: React.FC<Props> = ({ selectedAction, onSelectAction }) => {
         disablePadding
         sx={{ flex: 1, overflowY: "auto", overflowX: "hidden" }}
       >
-        {ACTION_GROUPS.map(group => {
+        {ACTION_GROUPS.map((group) => {
           const filtered = group.actions.filter(
-            a =>
+            (a) =>
               !lowerFilter ||
               a.topic.toLowerCase().includes(lowerFilter) ||
               a.id.toLowerCase().includes(lowerFilter) ||
@@ -72,22 +81,35 @@ const ActionBrowser: React.FC<Props> = ({ selectedAction, onSelectAction }) => {
               >
                 <ListItemText
                   primary={
-                    <Typography variant="caption" fontWeight={700} textTransform="uppercase" letterSpacing={0.5}>
+                    <Typography
+                      variant="caption"
+                      fontWeight={700}
+                      textTransform="uppercase"
+                      letterSpacing={0.5}
+                    >
                       {group.name}
                     </Typography>
                   }
                   secondary={
-                    <Typography variant="caption" color="text.disabled" fontSize={10}>
+                    <Typography
+                      variant="caption"
+                      color="text.disabled"
+                      fontSize={10}
+                    >
                       {group.service} ({filtered.length})
                     </Typography>
                   }
                 />
-                {isOpen ? <ExpandLess fontSize="small" /> : <ExpandMore fontSize="small" />}
+                {isOpen ? (
+                  <ExpandLess fontSize="small" />
+                ) : (
+                  <ExpandMore fontSize="small" />
+                )}
               </ListItemButton>
 
               <Collapse in={isOpen} timeout="auto" unmountOnExit>
                 <List dense disablePadding>
-                  {filtered.map(action => (
+                  {filtered.map((action) => (
                     <ListItemButton
                       key={action.id}
                       selected={selectedAction?.id === action.id}
@@ -96,7 +118,9 @@ const ActionBrowser: React.FC<Props> = ({ selectedAction, onSelectAction }) => {
                     >
                       {action.dangerous && (
                         <ListItemIcon sx={{ minWidth: 24 }}>
-                          <WarningAmberIcon sx={{ fontSize: 14, color: "warning.main" }} />
+                          <WarningAmberIcon
+                            sx={{ fontSize: 14, color: "warning.main" }}
+                          />
                         </ListItemIcon>
                       )}
                       <ListItemText

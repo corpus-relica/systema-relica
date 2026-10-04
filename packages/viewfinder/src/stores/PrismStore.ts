@@ -4,24 +4,24 @@ import { makeAutoObservable, runInAction } from "mobx";
 // Handles cache operations, bulk import/export, and other Prism functionality
 class PrismStore {
   // Cache rebuild state - mirrors backend CacheRebuildStatus schema
-  cacheStatus: 'idle' | 'rebuilding' | 'complete' | 'error' = 'idle';
+  cacheStatus: "idle" | "rebuilding" | "complete" | "error" = "idle";
   cacheProgress = 0;
-  cacheMessage = '';
-  cacheError = '';
-  
+  cacheMessage = "";
+  cacheError = "";
+
   // UI state for cache operations
   isCacheLoading = false;
-  
+
   // Future: Bulk import/export state
-  importStatus: 'idle' | 'importing' | 'complete' | 'error' = 'idle';
+  importStatus: "idle" | "importing" | "complete" | "error" = "idle";
   importProgress = 0;
-  importMessage = '';
-  importError = '';
-  
-  exportStatus: 'idle' | 'exporting' | 'complete' | 'error' = 'idle';
+  importMessage = "";
+  importError = "";
+
+  exportStatus: "idle" | "exporting" | "complete" | "error" = "idle";
   exportProgress = 0;
-  exportMessage = '';
-  exportError = '';
+  exportMessage = "";
+  exportError = "";
 
   constructor() {
     makeAutoObservable(this);
@@ -29,7 +29,7 @@ class PrismStore {
 
   // Cache management methods
   updateCacheStatus(data: {
-    status?: 'idle' | 'rebuilding' | 'complete' | 'error';
+    status?: "idle" | "rebuilding" | "complete" | "error";
     progress?: number;
     message?: string;
     error?: string;
@@ -47,12 +47,12 @@ class PrismStore {
   }
 
   clearCacheError() {
-    this.cacheError = '';
+    this.cacheError = "";
   }
 
   // Future: Bulk import methods
   updateImportStatus(data: {
-    status?: 'idle' | 'importing' | 'complete' | 'error';
+    status?: "idle" | "importing" | "complete" | "error";
     progress?: number;
     message?: string;
     error?: string;
@@ -67,7 +67,7 @@ class PrismStore {
 
   // Future: Bulk export methods
   updateExportStatus(data: {
-    status?: 'idle' | 'exporting' | 'complete' | 'error';
+    status?: "idle" | "exporting" | "complete" | "error";
     progress?: number;
     message?: string;
     error?: string;
@@ -82,48 +82,58 @@ class PrismStore {
 
   // Computed properties for cache management
   get isCacheRebuilding() {
-    return this.cacheStatus === 'rebuilding';
+    return this.cacheStatus === "rebuilding";
   }
 
   get isCacheComplete() {
-    return this.cacheStatus === 'complete';
+    return this.cacheStatus === "complete";
   }
 
   get isCacheError() {
-    return this.cacheStatus === 'error';
+    return this.cacheStatus === "error";
   }
 
   get isCacheIdle() {
-    return this.cacheStatus === 'idle';
+    return this.cacheStatus === "idle";
   }
 
   get cacheStatusLabel() {
     switch (this.cacheStatus) {
-      case 'idle': return 'Ready';
-      case 'rebuilding': return 'Rebuilding...';
-      case 'complete': return 'Complete';
-      case 'error': return 'Error';
-      default: return 'Unknown';
+      case "idle":
+        return "Ready";
+      case "rebuilding":
+        return "Rebuilding...";
+      case "complete":
+        return "Complete";
+      case "error":
+        return "Error";
+      default:
+        return "Unknown";
     }
   }
 
-  get cacheStatusColor(): 'default' | 'warning' | 'success' | 'error' {
+  get cacheStatusColor(): "default" | "warning" | "success" | "error" {
     switch (this.cacheStatus) {
-      case 'idle': return 'default';
-      case 'rebuilding': return 'warning';
-      case 'complete': return 'success';
-      case 'error': return 'error';
-      default: return 'default';
+      case "idle":
+        return "default";
+      case "rebuilding":
+        return "warning";
+      case "complete":
+        return "success";
+      case "error":
+        return "error";
+      default:
+        return "default";
     }
   }
 
   // Future: Computed properties for import/export
   get isImporting() {
-    return this.importStatus === 'importing';
+    return this.importStatus === "importing";
   }
 
   get isExporting() {
-    return this.exportStatus === 'exporting';
+    return this.exportStatus === "exporting";
   }
 
   get hasActiveOperation() {

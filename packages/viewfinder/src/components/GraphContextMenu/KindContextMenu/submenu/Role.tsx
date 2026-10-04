@@ -11,7 +11,7 @@ import Divider from "@mui/material/Divider";
 interface KindContextRoleSubmenuProps {}
 
 const KindContextRoleSubmenu: React.FC<KindContextRoleSubmenuProps> = (
-  props
+  props,
 ) => {
   return (
     <>

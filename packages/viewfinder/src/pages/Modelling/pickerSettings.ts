@@ -37,14 +37,14 @@ export function pickerSettings(
   filter: number,
   picker: PickerKind = "kinds",
   exclude: number[] = [],
-  withoutValues = false
+  withoutValues = false,
 ): PickerSettings {
   const constraintExclude = exclude.length ? exclude : undefined;
   const without = !constraintExclude
     ? ""
     : constraintExclude.length === 1
-    ? `, except UID ${constraintExclude[0]} and its subtypes`
-    : `, except UIDs ${constraintExclude.join(", ")} and their subtypes`;
+      ? `, except UID ${constraintExclude[0]} and its subtypes`
+      : `, except UIDs ${constraintExclude.join(", ")} and their subtypes`;
 
   if (picker === "individuals") {
     // No kind, or "anything", lists every individual.

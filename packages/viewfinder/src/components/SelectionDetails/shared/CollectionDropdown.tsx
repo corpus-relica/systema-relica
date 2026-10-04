@@ -89,7 +89,10 @@ export const CollectionDropdown: React.FC<CollectionDropdownProps> = ({
           {/* None/Empty option */}
           <MenuItem value="" sx={{ fontSize: "0.875rem" }}>
             <Box sx={{ display: "flex", alignItems: "center" }}>
-              <Typography variant="body2" sx={{ fontStyle: "italic", opacity: 0.7 }}>
+              <Typography
+                variant="body2"
+                sx={{ fontStyle: "italic", opacity: 0.7 }}
+              >
                 No collection
               </Typography>
             </Box>
@@ -117,7 +120,9 @@ export const CollectionDropdown: React.FC<CollectionDropdownProps> = ({
                 }}
               >
                 <Box sx={{ display: "flex", alignItems: "center" }}>
-                  <CollectionIcon sx={{ fontSize: "1rem", marginRight: 1, opacity: 0.7 }} />
+                  <CollectionIcon
+                    sx={{ fontSize: "1rem", marginRight: 1, opacity: 0.7 }}
+                  />
                   {collection.name}
                 </Box>
               </MenuItem>
@@ -126,7 +131,10 @@ export const CollectionDropdown: React.FC<CollectionDropdownProps> = ({
           {/* Empty state */}
           {!isLoading && allCollections.length === 0 && (
             <MenuItem disabled sx={{ fontSize: "0.875rem" }}>
-              <Typography variant="body2" sx={{ fontStyle: "italic", opacity: 0.7 }}>
+              <Typography
+                variant="body2"
+                sx={{ fontStyle: "italic", opacity: 0.7 }}
+              >
                 No collections available
               </Typography>
             </MenuItem>

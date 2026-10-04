@@ -1,4 +1,4 @@
-import React from 'react';
+import React from "react";
 import {
   Dialog,
   DialogTitle,
@@ -7,9 +7,9 @@ import {
   DialogActions,
   Button,
   CircularProgress,
-} from '@mui/material';
-import type { MethodDefinitionRecord } from '@relica/websocket-contracts';
-import { useDeleteMethod } from './hooks';
+} from "@mui/material";
+import type { MethodDefinitionRecord } from "@relica/websocket-contracts";
+import { useDeleteMethod } from "./hooks";
 
 export interface DeleteMethodDialogProps {
   method: MethodDefinitionRecord | null;
@@ -39,13 +39,13 @@ export const DeleteMethodDialog: React.FC<DeleteMethodDialogProps> = ({
       <DialogTitle>Delete Method</DialogTitle>
       <DialogContent>
         <DialogContentText>
-          Are you sure you want to delete the method{' '}
-          <strong>{method?.name}</strong> (wired to {method?.kindName})?
-          This cannot be undone.
+          Are you sure you want to delete the method{" "}
+          <strong>{method?.name}</strong> (wired to {method?.kindName})? This
+          cannot be undone.
         </DialogContentText>
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose} sx={{ textTransform: 'none' }}>
+        <Button onClick={onClose} sx={{ textTransform: "none" }}>
           Cancel
         </Button>
         <Button
@@ -53,8 +53,12 @@ export const DeleteMethodDialog: React.FC<DeleteMethodDialogProps> = ({
           color="error"
           variant="contained"
           disabled={deleteMutation.isPending}
-          startIcon={deleteMutation.isPending ? <CircularProgress size={14} /> : undefined}
-          sx={{ textTransform: 'none' }}
+          startIcon={
+            deleteMutation.isPending ? (
+              <CircularProgress size={14} />
+            ) : undefined
+          }
+          sx={{ textTransform: "none" }}
         >
           Delete
         </Button>

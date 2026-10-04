@@ -24,11 +24,23 @@ interface Props {
 }
 
 const formatTime = (d: Date) =>
-  d.toLocaleTimeString("en-US", { hour12: false, hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  d.toLocaleTimeString("en-US", {
+    hour12: false,
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  });
 
 const RequestHistory: React.FC<Props> = ({ entries, onReplay }) => {
   return (
-    <Box sx={{ display: "flex", flexDirection: "column", height: "100%", overflow: "hidden" }}>
+    <Box
+      sx={{
+        display: "flex",
+        flexDirection: "column",
+        height: "100%",
+        overflow: "hidden",
+      }}
+    >
       <Box sx={{ px: 2, py: 0.5, borderBottom: 1, borderColor: "divider" }}>
         <Typography variant="subtitle2" fontWeight={700}>
           History
@@ -44,7 +56,7 @@ const RequestHistory: React.FC<Props> = ({ entries, onReplay }) => {
           </Box>
         )}
 
-        {entries.map(entry => (
+        {entries.map((entry) => (
           <ListItemButton
             key={entry.id}
             onClick={() => onReplay(entry)}
@@ -53,11 +65,21 @@ const RequestHistory: React.FC<Props> = ({ entries, onReplay }) => {
             <ListItemText
               primary={
                 <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
-                  <Typography variant="caption" fontFamily="monospace" fontSize={11} noWrap sx={{ flex: 1 }}>
+                  <Typography
+                    variant="caption"
+                    fontFamily="monospace"
+                    fontSize={11}
+                    noWrap
+                    sx={{ flex: 1 }}
+                  >
                     {entry.action.topic}
                   </Typography>
                   <Chip
-                    label={entry.response.success ? `${entry.response.durationMs}ms` : "ERR"}
+                    label={
+                      entry.response.success
+                        ? `${entry.response.durationMs}ms`
+                        : "ERR"
+                    }
                     size="small"
                     color={entry.response.success ? "default" : "error"}
                     sx={{ fontSize: 9, height: 16 }}
@@ -65,7 +87,11 @@ const RequestHistory: React.FC<Props> = ({ entries, onReplay }) => {
                 </Box>
               }
               secondary={
-                <Typography variant="caption" color="text.disabled" fontSize={10}>
+                <Typography
+                  variant="caption"
+                  color="text.disabled"
+                  fontSize={10}
+                >
                   {formatTime(entry.timestamp)}
                 </Typography>
               }

@@ -50,7 +50,7 @@ interface IndividualAspectFormProps {
     setFieldValue: any,
     filter?: number,
     textFilter?: string,
-    options?: PickerOptions
+    options?: PickerOptions,
   ) => void;
   handleClose: (res: any) => void;
   collection: { uid: number; name: string };
@@ -79,7 +79,7 @@ const IndividualAspectForm: React.FC<IndividualAspectFormProps> = ({
 
   const handleSubmit = async (
     values: Values,
-    { resetForm }: FormikHelpers<Values>
+    { resetForm }: FormikHelpers<Values>,
   ) => {
     try {
       clearErrors();
@@ -116,19 +116,19 @@ const IndividualAspectForm: React.FC<IndividualAspectFormProps> = ({
            */
           const pick = (
             patch: Partial<Pick<Values, "possessor" | "possessorName">> &
-              Partial<Pick<Values, "kind" | "kindName">>
+              Partial<Pick<Values, "kind" | "kindName">>,
           ) => {
             setCreated(null);
             const next = { ...values, ...patch };
             const before = suggestedIndividualAspectName(
               values.possessorName,
-              values.kindName
+              values.kindName,
             );
             const name =
               !values.name.trim() || values.name === before
                 ? suggestedIndividualAspectName(
                     next.possessorName,
-                    next.kindName
+                    next.kindName,
                   )
                 : values.name;
             const value =
@@ -165,7 +165,7 @@ const IndividualAspectForm: React.FC<IndividualAspectFormProps> = ({
                             },
                             undefined,
                             "",
-                            { picker: "individuals" }
+                            { picker: "individuals" },
                           )
                         }
                       />
@@ -193,7 +193,7 @@ const IndividualAspectForm: React.FC<IndividualAspectFormProps> = ({
                             {
                               exclude: INFORMATION_AND_ROLES,
                               withoutValues: true,
-                            }
+                            },
                           )
                         }
                       />

@@ -12,7 +12,7 @@ import FactDataStore from "./FactDataStore";
 export const createNodeData = (
   id: number,
   label: string,
-  type: string
+  type: string,
 ): nodeData => {
   // console.log("createNodeData", id, label, type);
   return {
@@ -26,7 +26,7 @@ export const createEdgeData = (
   source: number,
   target: number,
   label: number,
-  id: number
+  id: number,
 ) => {
   return {
     source,
@@ -53,7 +53,7 @@ class GraphDataStore {
       () => this.factDataStore.facts,
       (facts) => {
         this.updateNodesAndEdges(facts);
-      }
+      },
     );
     makeObservable(this, {
       nodes: observable,
@@ -75,13 +75,13 @@ class GraphDataStore {
       edgeIds.add(fact_uid);
     });
     const nodeIdsToDelete = Array.from(nodes.keys()).filter(
-      (id) => !nodeIds.has(id)
+      (id) => !nodeIds.has(id),
     );
     nodeIdsToDelete.forEach((id) => nodes.delete(id));
 
     // Remove edges
     const edgeIdsToDelete = Array.from(edges.keys()).filter(
-      (id) => !edgeIds.has(id)
+      (id) => !edgeIds.has(id),
     );
     edgeIdsToDelete.forEach((id) => edges.delete(id));
 
@@ -98,7 +98,7 @@ class GraphDataStore {
         const newNode: nodeData = createNodeData(
           lh_object_uid,
           lh_object_name,
-          rel_type_uid === 1225 ? INDIVIDUAL : KIND
+          rel_type_uid === 1225 ? INDIVIDUAL : KIND,
         );
         nodes.set(lh_object_uid, newNode);
       }
@@ -106,7 +106,7 @@ class GraphDataStore {
         const newNode: nodeData = createNodeData(
           rh_object_uid,
           rh_object_name,
-          KIND
+          KIND,
         );
         nodes.set(rh_object_uid, newNode);
       }
@@ -120,7 +120,7 @@ class GraphDataStore {
           lh_object_uid,
           rh_object_uid,
           rel_type_uid,
-          fact_uid
+          fact_uid,
         );
         edges.set(fact_uid, newEdge);
       }

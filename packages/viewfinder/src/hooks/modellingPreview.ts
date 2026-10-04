@@ -36,15 +36,15 @@ export function modelKey(model: unknown): string {
       ? Object.fromEntries(
           Object.keys(value)
             .sort()
-            .map((k) => [k, value[k]])
+            .map((k) => [k, value[k]]),
         )
-      : value
+      : value,
   );
 }
 
 /** Archivist's rejections, keyed by the index of the fact in the preview. */
 export function rejectionsOf(
-  factCheck?: PreviewFactCheck
+  factCheck?: PreviewFactCheck,
 ): Map<number, FactValidationError> {
   const rejections = new Map<number, FactValidationError>();
   if (factCheck?.status !== "checked") return rejections;
@@ -87,8 +87,8 @@ export function submitGate(state: {
         count === 0
           ? "Clarity2 doesn't accept these values"
           : count === 1
-          ? "The form has 1 thing to fix"
-          : `The form has ${count} things to fix`,
+            ? "The form has 1 thing to fix"
+            : `The form has ${count} things to fix`,
     };
   }
   if (staged.facts.length === 0) {
@@ -140,7 +140,7 @@ export function existingPeriodPoints(facts: any[]): {
 } {
   const pointOf = (rel: number): ExistingPoint | null => {
     const fact = facts.find(
-      (f) => Number(f.rel_type_uid) === rel && isNewUid(f.lh_object_uid)
+      (f) => Number(f.rel_type_uid) === rel && isNewUid(f.lh_object_uid),
     );
     return fact && !isNewUid(fact.rh_object_uid)
       ? { uid: Number(fact.rh_object_uid), name: fact.rh_object_name }
@@ -155,7 +155,7 @@ export function existingPeriodPoints(facts: any[]): {
  * Nothing when it accepted.
  */
 export function factCheckNote(
-  factCheck?: PreviewFactCheck
+  factCheck?: PreviewFactCheck,
 ): { severity: "error" | "info"; text: string } | null {
   if (!factCheck) return null;
   if (factCheck.status === "unavailable") {
@@ -186,7 +186,7 @@ export function factCheckNote(
  * when the model passes.
  */
 export function validationNote(
-  validation?: ModelValidationSummary
+  validation?: ModelValidationSummary,
 ): { severity: "error"; text: string } | null {
   if (!validation || validation.valid !== false) return null;
   const errors = validation.errors ?? [];
@@ -203,7 +203,7 @@ export function validationNote(
  * relation with no reading phrase. It never holds Submit back.
  */
 export function validationWarningNote(
-  validation?: ModelValidationSummary
+  validation?: ModelValidationSummary,
 ): { severity: "warning"; text: string } | null {
   const warnings = validation?.warnings ?? [];
   if (!warnings.length) return null;
@@ -240,6 +240,6 @@ const filled = (value: unknown) =>
 /** The row's filled-in fields beyond its triple, as label/value pairs. */
 export function detailsOf(row: any): Array<[string, string]> {
   return DETAIL_FIELDS.filter(([field]) => filled(row?.[field])).map(
-    ([field, label]) => [label, String(row[field])]
+    ([field, label]) => [label, String(row[field])],
   );
 }

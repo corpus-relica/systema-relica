@@ -61,10 +61,9 @@ class NOUSDataStore {
   addEnvironmentActivity = (description: string) => {
     this._activitySeq += 1;
     const entry = { id: this._activitySeq, description };
-    this._environmentActivity = [
-      ...this._environmentActivity,
-      entry,
-    ].slice(-MAX_ENVIRONMENT_ACTIVITY);
+    this._environmentActivity = [...this._environmentActivity, entry].slice(
+      -MAX_ENVIRONMENT_ACTIVITY,
+    );
   };
 
   addMessage = (role: "user" | "assistant", content: string) => {
@@ -72,9 +71,10 @@ class NOUSDataStore {
     // work that produced THIS answer, so they belong to it — and attaching
     // them here is what keeps them rendered above it rather than trailing
     // below, which would read as work done after the reply.
-    const steps = role === "assistant" && this._progress.length
-      ? this._progress
-      : undefined;
+    const steps =
+      role === "assistant" && this._progress.length
+        ? this._progress
+        : undefined;
 
     this._messages = [...this._messages, { role, content, steps }];
 
@@ -86,7 +86,9 @@ class NOUSDataStore {
   addMessages = (newMessages: Message[]) => {
     // check if message already exists first
     if (
-      this.messages.some((message) => message.content === newMessages[0].content)
+      this.messages.some(
+        (message) => message.content === newMessages[0].content,
+      )
     ) {
       return;
     }

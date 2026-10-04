@@ -2,10 +2,10 @@ import React, { useContext, useState, useEffect } from "react";
 import Box from "@mui/material/Box";
 import Stack from "@mui/material/Stack";
 import IconButton from "@mui/material/IconButton";
-import { 
+import {
   Check as CheckIcon,
   Edit as EditIcon,
-  Close as CloseIcon
+  Close as CloseIcon,
 } from "@mui/icons-material";
 import { useQuery } from "@tanstack/react-query";
 import { updateModelCollection, retrieveCollections } from "../../../CCClient";

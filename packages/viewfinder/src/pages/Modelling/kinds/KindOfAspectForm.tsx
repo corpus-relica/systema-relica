@@ -57,7 +57,7 @@ const KindOfAspectForm: React.FC<KindOfAspectFormProps> = ({
   collection,
 }) => {
   const [expandedAccordion, setExpandedAccordion] = useState<string | false>(
-    "core"
+    "core",
   );
 
   // Fast feedback only; Clarity2 decides whether the model is complete.
