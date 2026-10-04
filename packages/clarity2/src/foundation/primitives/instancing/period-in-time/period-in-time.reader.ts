@@ -6,6 +6,7 @@ import {
   BEGINS_AT,
   TERMINATES_AT,
 } from "../../../../constants/temporal-entities.constants";
+import { msOfTimeValueName } from "../time-value";
 
 /**
  * Period-in-Time Reader Service
@@ -100,7 +101,7 @@ export class PeriodInTimeReader {
         visibleCollections,
       );
 
-      if (!timestampValue) {
+      if (timestampValue === undefined) {
         return undefined;
       }
 
@@ -152,7 +153,7 @@ export class PeriodInTimeReader {
         visibleCollections,
       );
 
-      if (!timestampValue) {
+      if (timestampValue === undefined) {
         return undefined;
       }
 
@@ -196,7 +197,8 @@ export class PeriodInTimeReader {
         return undefined;
       }
 
-      return parseInt(valueResult[0].rh_object_name);
+      // parseInt read "1.75572E+12" as 1 (#1226).
+      return msOfTimeValueName(valueResult[0].rh_object_name) ?? undefined;
     } catch (error) {
       this.logger.error(
         `Failed to retrieve timestamp for point ${pointUid}`,

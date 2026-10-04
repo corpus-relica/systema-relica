@@ -42,6 +42,10 @@ describe("ModelReader routing", () => {
   };
   let stateReader: { retrieveKindOfStateModel: jest.Mock };
   let stateIndividualReader: { retrieveIndividualStateModel: jest.Mock };
+  let entityModelService: {
+    retrieveKindOfEntityModel: jest.Mock;
+    retrieveIndividualEntityModel: jest.Mock;
+  };
 
   beforeEach(async () => {
     archivistService = {
@@ -114,11 +118,32 @@ describe("ModelReader routing", () => {
       }),
     };
 
+    entityModelService = {
+      retrieveKindOfEntityModel: jest.fn().mockResolvedValue({
+        uid: 970178,
+        name: "collection of facts",
+        nature: "kind",
+        category: "anything",
+        definitions: [],
+        supertypes: [2849],
+        values: [],
+        values_total: 0,
+        value_of: [],
+      }),
+      retrieveIndividualEntityModel: jest.fn(async (uid: number) => ({
+        uid,
+        name: `individual ${uid}`,
+        nature: "individual",
+        category: "anything",
+        classifiers: [970178],
+      })),
+    };
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         ModelReader,
         { provide: ArchivistService, useValue: archivistService },
-        { provide: EntityBaseService, useValue: {} },
+        { provide: EntityBaseService, useValue: entityModelService },
         { provide: PhysicalObjectReader, useValue: {} },
         { provide: PhysicalObjectIndividualReader, useValue: {} },
         { provide: AspectReader, useValue: aspectReader },
@@ -229,6 +254,41 @@ describe("ModelReader routing", () => {
     expect((model as any).category).toBe("state");
     // break, not return: method-definition enrichment still runs (#798).
     expect(archivistService.getMethodDefKindUid).toHaveBeenCalled();
+  });
+
+  // #1226: these answered "Unknown individual category" before.
+  it.each([
+    ["a collection", 1049, "anything"],
+    ["an ordered triple", 1000000172, "anything"],
+    ["a coordinate system (a role individual)", 1000000151, "role"],
+  ])(
+    "gives %s the common individual model, with its category",
+    async (_label, uid, category) => {
+      archivistService.getEntityType.mockResolvedValue("individual");
+      archivistService.getEntityCategory.mockResolvedValue(category);
+
+      const model = await reader.readModel(uid, [1]);
+
+      expect(
+        entityModelService.retrieveIndividualEntityModel,
+      ).toHaveBeenCalledWith(uid, [1]);
+      expect(model).toMatchObject({ uid, nature: "individual", category });
+      // break, not return: method-definition enrichment still runs (#798).
+      expect(archivistService.getMethodDefKindUid).toHaveBeenCalled();
+    },
+  );
+
+  it("gives an anything kind the common kind model (#1226)", async () => {
+    archivistService.getEntityType.mockResolvedValue("kind");
+    archivistService.getEntityCategory.mockResolvedValue("anything");
+
+    const model = await reader.readModel(970178, [1]);
+
+    expect(entityModelService.retrieveKindOfEntityModel).toHaveBeenCalledWith(
+      970178,
+      [1],
+    );
+    expect(model).toMatchObject({ uid: 970178, category: "anything" });
   });
 
   describe("a value (#1156)", () => {

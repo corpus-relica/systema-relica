@@ -280,7 +280,20 @@ export class ModelReader {
             visibleCollections,
           );
         break;
-      // NOTE: Individual roles are intentionally omitted (as in original Clojure)
+      // Role individuals aren't modelled by design (they come from
+      // recordWeather's wind directions and the coordinate systems), and
+      // "anything" individuals (collections, ordered triples) have no reader:
+      // both get the common individual model, so their panel opens (#1226).
+      case ENTITY_CATEGORIES.ROLE:
+      case ENTITY_CATEGORIES.ANYTHING:
+        model = {
+          ...(await this.entityModelService.retrieveIndividualEntityModel(
+            uid,
+            visibleCollections,
+          )),
+          category: category as EntityCategory,
+        };
+        break;
       case ENTITY_CATEGORIES.RELATION:
         model =
           await this.relationIndividualReader.retrieveIndividualRelationModel(

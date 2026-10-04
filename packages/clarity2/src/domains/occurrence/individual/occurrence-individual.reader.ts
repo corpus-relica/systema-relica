@@ -4,6 +4,70 @@ import { IndividualBaseService } from "../../../foundation/core/individual/indiv
 import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
 import { IndividualOccurrence } from "../shared/occurrence.types";
 import { OCCURRENCE_RELATION_UIDS } from "../shared/occurrence.constants";
+import type { NamedRef, OccurrenceInvolvement } from "@relica/types";
+
+/** occurrence > 4872 > period: the period it actually occurs during. */
+const OCCURS_DURING = 4872;
+/** occurrence > 4800 > point: its location in time, a point (#1015). */
+const LOCATION_IN_TIME = 4800;
+/** occurrence > 5083 > place: in the 4767 cone, but not an involvement. */
+const PLACE_OF_OCCURRENCE = 5083;
+
+const byFactUid = (a: any, b: any) => Number(a.fact_uid) - Number(b.fact_uid);
+
+/**
+ * Where the occurrence is in time (#1226): its exact 4872 period, else its
+ * exact 4800 point. Both are under 4800 with 4871 (a deadline) beside them,
+ * so the cone would mix them (the 4800-family lore). Lowest fact UID first.
+ */
+export function locationInTimeOf(uid: number, facts: any[]): NamedRef | null {
+  for (const rel of [OCCURS_DURING, LOCATION_IN_TIME]) {
+    const fact = facts
+      .filter(
+        (f) =>
+          Number(f.rel_type_uid) === rel && Number(f.lh_object_uid) === uid,
+      )
+      .sort(byFactUid)[0];
+    if (fact) {
+      return {
+        uid: Number(fact.rh_object_uid),
+        name: fact.rh_object_name ?? "",
+      };
+    }
+  }
+  return null;
+}
+
+/**
+ * What is involved in the occurrence (#1226): occurrence > R > thing, from
+ * the facts of the 4767 cone (the occurrence on the left, as every form and
+ * method writes them), each fact once, place (5083) left out: it is in the
+ * cone, but where an occurrence happens isn't something involved in it.
+ */
+export function involvementsOf(
+  uid: number,
+  coneFacts: any[],
+): OccurrenceInvolvement[] {
+  const seen = new Set<number>();
+  return coneFacts
+    .filter(
+      (f) =>
+        Number(f.lh_object_uid) === uid &&
+        Number(f.rel_type_uid) !== PLACE_OF_OCCURRENCE,
+    )
+    .sort(byFactUid)
+    .filter((f) => {
+      const factUid = Number(f.fact_uid);
+      if (seen.has(factUid)) return false;
+      seen.add(factUid);
+      return true;
+    })
+    .map((f) => ({
+      relation: { uid: Number(f.rel_type_uid), name: f.rel_type_name ?? "" },
+      thing: { uid: Number(f.rh_object_uid), name: f.rh_object_name ?? "" },
+      factUid: Number(f.fact_uid),
+    }));
+}
 
 /**
  * Occurrence Individual Reader Service
@@ -39,58 +103,29 @@ export class OccurrenceIndividualReader {
         `Retrieving individual occurrence model for UID: ${uid}`,
       );
 
-      // Get base individual entity model
-      const baseModel =
-        await this.entityModelService.retrieveIndividualEntityModel(
+      // One read of its facts, both sides, and the 4767 cone's facts with
+      // the occurrence on the left.
+      const [baseModel, facts, involvementFacts] = await Promise.all([
+        this.entityModelService.retrieveIndividualEntityModel(
           uid,
           visibleCollections,
-        );
-
-      // Get temporal location information
-      const location_in_time_result =
-        await this.archivistService.getRelatedFacts(
+        ),
+        this.archivistService.getAllRelatedFacts(uid, visibleCollections),
+        this.archivistService.getRelatedFacts(
           uid,
-          OCCURRENCE_RELATION_UIDS.LOCATION_IN_TIME_UID,
+          OCCURRENCE_RELATION_UIDS.INVOLVEMENT_IN_OCCURRENCE_UID,
           visibleCollections,
-        );
-
-      // Handle location_in_time according to quintessential schema
-      // Can be a number, an object (IndividualPointInTime or IndividualPeriodOfTime), or null
-      let location_in_time: number | any | null = null;
-
-      if (location_in_time_result.length > 0) {
-        // For now, just use the UID
-        // TODO: Could potentially fetch the full temporal entity model
-        location_in_time = location_in_time_result[0].rh_object_uid;
-      }
-
-      // Get involved entities information
-      const involved_result = await this.archivistService.getRelatedFacts(
-        uid,
-        OCCURRENCE_RELATION_UIDS.INVOLVEMENT_IN_OCCURRENCE_UID,
-        visibleCollections,
-      );
-
-      // Map to array of UIDs or IndividualPhysicalObject references
-      const involved = involved_result.map((fact) => [
-        fact.rh_object_uid,
-        fact.rel_type_uid,
+        ),
       ]);
 
-      this.logger.debug(
-        `Retrieved individual occurrence: ${baseModel.name} with ${involved.length} involved entities`,
-      );
-
-      // Ensure it conforms to IndividualOccurrence structure from quintessential schema
       const occurrenceModel: IndividualOccurrence = {
         uid: baseModel.uid,
         name: baseModel.name,
         nature: "individual" as const,
         category: "occurrence" as const,
         classifiers: baseModel.classifiers || [],
-        // Optional fields
-        location_in_time: location_in_time || undefined,
-        involvements: involved.length > 0 ? involved : undefined,
+        location_in_time: locationInTimeOf(uid, facts),
+        involvements: involvementsOf(uid, involvementFacts),
       };
 
       return occurrenceModel;

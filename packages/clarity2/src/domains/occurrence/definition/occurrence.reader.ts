@@ -81,6 +81,9 @@ export class OccurrenceReader {
         category: "occurrence" as const,
         definitions: baseModel.definitions || [],
         supertypes: baseModel.supertypes || [],
+        values: baseModel.values,
+        values_total: baseModel.values_total,
+        value_of: baseModel.value_of,
       };
 
       return occurrenceModel;

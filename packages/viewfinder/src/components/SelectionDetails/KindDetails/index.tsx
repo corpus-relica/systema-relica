@@ -40,13 +40,7 @@ import Specialization from "../display/Specialization.js";
 import Definition from "../display/Definition.js";
 import PossibleRole from "../display/PossibleRole.js";
 
-import PhysicalObjectKindDetails from "./PhysicalObject.js";
-import AspectKindDetails from "./Aspect.js";
-import InformationKindDetails from "./Information.js";
-import RoleKindDetails from "./Role.js";
-import RelationKindDetails from "./Relation.js";
-import OccurrenceKindDetails from "./Occurrence.js";
-import StateKindDetails from "./State.js";
+import KindSections from "./KindSections";
 import RelationUsages from "./RelationUsages";
 
 const KindDetails: React.FC = () => {
@@ -251,34 +245,9 @@ const KindDetails: React.FC = () => {
   // A value (#1156) has no supertypes, only what it is a value of.
   const specComp = <Specialization uids={supertypes ?? []} childUID={uid} />;
 
-  let catComp;
-  switch (category) {
-    case "physical-object":
-    case "physical object":
-      catComp = <PhysicalObjectKindDetails {...data} />;
-      break;
-    case "aspect":
-      catComp = <AspectKindDetails {...data} />;
-      break;
-    case "information":
-      catComp = <InformationKindDetails {...data} />;
-      break;
-    case "role":
-      catComp = <RoleKindDetails {...data} facts={facts} />;
-      break;
-    case "relation":
-      catComp = <RelationKindDetails {...data} />;
-      break;
-    case "occurrence":
-      catComp = <OccurrenceKindDetails {...data} />;
-      break;
-    case "state":
-      catComp = <StateKindDetails {...data} />;
-      break;
-    default:
-      catComp = <div>Unknown Entity Category: {category}</div>;
-      break;
-  }
+  // The category's section and the kind's values; a value gets only its
+  // value section, whatever its category (#1226).
+  const catComp = <KindSections data={data} facts={facts} />;
 
   // <Typography size="18px" style={{ fontWeight: 800, color: "black" }}>
   //   {category}

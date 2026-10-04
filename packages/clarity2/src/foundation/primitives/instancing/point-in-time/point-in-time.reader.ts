@@ -2,6 +2,7 @@ import { Injectable, Logger } from "@nestjs/common";
 import { ArchivistService } from "../../../core/archivist/archivist.service";
 import { PointInTimeIndividualAspect } from "../../../../types/semantic-models";
 import { HAS_ON_SCALE_AS_VALUE } from "../../../../constants/temporal-entities.constants";
+import { msOfTimeValueName } from "../time-value";
 
 /**
  * Point-in-Time Reader Service
@@ -44,11 +45,13 @@ export class PointInTimeReader {
       const isStartOfPeriods: number[] = [];
       const isEndOfPeriods: number[] = [];
 
-      // Format timestamps
-      const unixTimeMs = Number(timestampValue);
-      const date = new Date(unixTimeMs);
-      const isoString = date.toISOString();
-      const formattedDisplay = this.formatTimestampForDisplay(date);
+      // Format timestamps; a point with no readable value has no time.
+      const unixTimeMs = timestampValue;
+      const date = unixTimeMs === null ? null : new Date(unixTimeMs);
+      const isoString = date ? date.toISOString() : null;
+      const formattedDisplay = date
+        ? this.formatTimestampForDisplay(date)
+        : null;
 
       return {
         ...baseModel,
@@ -70,15 +73,16 @@ export class PointInTimeReader {
   }
 
   /**
-   * Retrieves the timestamp value for a point-in-time
+   * The point's time in ms: the NAME of its value (point > 5025 > value),
+   * never the value's UID (#1226), or null if it has none.
    *
    * @param uid - The UID of the point-in-time
-   * @returns The timestamp value
+   * @returns The time in ms, or null
    */
   private async retrieveTimestampValue(
     uid: number,
     visibleCollections: number[],
-  ): Promise<number> {
+  ): Promise<number | null> {
     try {
       // Get timestamp value using "has on scale as value" relation
       const valueResult = await this.archivistService.getRelatedFacts(
@@ -89,11 +93,10 @@ export class PointInTimeReader {
 
       if (valueResult.length === 0) {
         this.logger.warn(`No timestamp value found for point-in-time ${uid}`);
-        return 0;
+        return null;
       }
 
-      // The value is stored in rh_object_uid
-      return valueResult[0].rh_object_uid;
+      return msOfTimeValueName(valueResult[0].rh_object_name);
     } catch (error) {
       this.logger.error(`Failed to retrieve timestamp value for ${uid}`, error);
       throw error;

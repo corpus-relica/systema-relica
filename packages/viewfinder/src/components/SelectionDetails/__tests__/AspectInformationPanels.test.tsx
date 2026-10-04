@@ -1,7 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom";
-import AspectKindDetails from "../KindDetails/Aspect";
-import InformationKindDetails from "../KindDetails/Information";
+import KindSections from "../KindDetails/KindSections";
 import IndividualAspectDetails from "../IndividualDetails/Aspect";
 import IndividualInformationDetails from "../IndividualDetails/Information";
 
@@ -10,6 +9,17 @@ const loadInGraph = jest.fn();
 jest.mock("../shared/useLoadInGraph", () => ({
   useLoadInGraph: () => loadInGraph,
 }));
+// The relation and role sections read the socket; not under test here.
+jest.mock("../KindDetails/Relation", () => () => null);
+jest.mock("../KindDetails/Role", () => () => null);
+
+// An aspect or information kind's panel below its common part (#1226).
+const AspectKindDetails = (props: any) => (
+  <KindSections data={{ category: "aspect", ...props }} />
+);
+const InformationKindDetails = (props: any) => (
+  <KindSections data={{ category: "information", ...props }} />
+);
 
 beforeEach(() => loadInGraph.mockClear());
 

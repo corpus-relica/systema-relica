@@ -1,8 +1,4 @@
 import { Injectable, Logger } from "@nestjs/common";
-import {
-  ArchivistService,
-  KIND_VALUES_SHOWN,
-} from "../../../foundation/core/archivist/archivist.service";
 import { EntityBaseService } from "../../../foundation/core/entity/entity-base.service";
 import { KindOfAspect } from "../shared/aspect.types";
 
@@ -15,10 +11,7 @@ import { KindOfAspect } from "../shared/aspect.types";
 export class AspectReader {
   private readonly logger = new Logger(AspectReader.name);
 
-  constructor(
-    private readonly archivistService: ArchivistService,
-    private readonly entityModelService: EntityBaseService,
-  ) {}
+  constructor(private readonly entityModelService: EntityBaseService) {}
 
   /**
    * Retrieve kind of aspect model
@@ -30,27 +23,13 @@ export class AspectReader {
     try {
       this.logger.debug(`Retrieving kind of aspect model for UID: ${uid}`);
 
-      // Get base entity model
+      // The base kind model, with its values (#1156, #1226).
       const baseModel = await this.entityModelService.retrieveKindOfEntityModel(
         uid,
         visibleCollections,
       );
 
-      // Its values, and what it is a value of if it is one (#1156).
-      const { values, total, valueOf } =
-        await this.archivistService.getKindValues(
-          uid,
-          visibleCollections,
-          KIND_VALUES_SHOWN,
-        );
-
-      return {
-        ...baseModel,
-        category: "aspect",
-        values,
-        values_total: total,
-        value_of: valueOf,
-      };
+      return { ...baseModel, category: "aspect" };
     } catch (error) {
       this.logger.error(
         `Failed to retrieve kind of aspect model for UID: ${uid}`,

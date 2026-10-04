@@ -1,6 +1,8 @@
 // Base entity types ported from Clojure specs
 // Source: packages_clj/clarity/src/io/relica/clarity/specs/base.clj
 
+import type { NamedRef } from "@relica/types";
+
 export type EntityNature = "kind" | "individual" | "qualification";
 
 export type EntityCategory =
@@ -24,6 +26,11 @@ export interface KindOfEntity extends EntityBase {
   nature: "kind";
   definitions: string[];
   supertypes: number[];
+  // Its values (* > 1726 > kind): the first ones, how many in all, and the
+  // kinds it is itself a value of; every kind has them (#1156, #1226).
+  values?: NamedRef[];
+  values_total?: number;
+  value_of?: NamedRef[];
 }
 
 export interface MethodDefinitionInfo {

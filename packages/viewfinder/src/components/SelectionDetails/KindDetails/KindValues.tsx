@@ -9,6 +9,8 @@ interface KindValuesProps {
   versions?: NamedRef[];
   version_of?: NamedRef[];
   valuesTitle: string;
+  /** Hide the values section when a kind has none (#1226). */
+  hideWhenEmpty?: boolean;
 }
 
 /**
@@ -16,6 +18,7 @@ interface KindValuesProps {
  * it is a value of (#1156). A value with no values of its own doesn't list
  * an empty "Values" section. A value's versions and what it is a version of
  * (1393), when it has any: the library's standards and their editions.
+ * With `hideWhenEmpty`, a kind with no values shows no section either.
  */
 const KindValues: React.FC<KindValuesProps> = ({
   nature,
@@ -25,8 +28,10 @@ const KindValues: React.FC<KindValuesProps> = ({
   versions,
   version_of,
   valuesTitle,
+  hideWhenEmpty,
 }) => {
   const isValue = nature === "qualification";
+  const hasValues = (values_total ?? values?.length ?? 0) > 0;
   return (
     <>
       {value_of && value_of.length > 0 && (
@@ -38,7 +43,7 @@ const KindValues: React.FC<KindValuesProps> = ({
       {versions && versions.length > 0 && (
         <EntityRefList title="Versions" refs={versions} />
       )}
-      {(!isValue || (values_total ?? 0) > 0) && (
+      {(hasValues || (!isValue && !hideWhenEmpty)) && (
         <EntityRefList title={valuesTitle} refs={values} total={values_total} />
       )}
     </>

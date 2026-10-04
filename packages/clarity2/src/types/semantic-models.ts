@@ -10,6 +10,7 @@ import type {
   StatePeriod,
   StateRef,
   StateAspect,
+  OccurrenceInvolvement,
 } from "@relica/types";
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -38,10 +39,12 @@ export interface IndividualAspect extends IndividualEntity {
 // Temporal aspect interfaces
 export interface PointInTimeIndividualAspect extends IndividualAspect {
   type: "point_in_time";
-  timestamp_value: number; // Raw timestamp value
-  unix_time_ms: number; // Unix time in milliseconds
-  iso_string: string; // ISO 8601 formatted
-  formatted_display: string; // Human-readable format
+  // The point's time in ms, from its value's name; null when it has no
+  // readable value (#1226).
+  timestamp_value: number | null;
+  unix_time_ms: number | null; // Unix time in milliseconds
+  iso_string: string | null; // ISO 8601 formatted
+  formatted_display: string | null; // Human-readable format
   is_start_of_periods: number[]; // Periods where this is start point
   is_end_of_periods: number[]; // Periods where this is end point
 }
@@ -132,15 +135,10 @@ export interface KindOfOccurrence extends KindOfEntity {
 
 export interface IndividualOccurrence extends IndividualEntity {
   category: "occurrence";
-  // Add individual occurrence properties here
-  // location_in_time is a single UID or null for frontend compatibility
-  // (internally may be stored as array but exposed as single value)
-  location_in_time?:
-    | number
-    | IndividualPointInTime
-    | IndividualPeriodOfTime
-    | null;
-  involved?: Array<number | IndividualPhysicalObject>;
+  // Its exact 4872 period, else its exact 4800 point in time (#1226).
+  location_in_time?: NamedRef | null;
+  // occurrence > R > thing, R in the 4767 cone, place (5083) left out.
+  involvements?: OccurrenceInvolvement[];
 }
 
 // A role a kind's members can play (4714), granted on the kind or one of

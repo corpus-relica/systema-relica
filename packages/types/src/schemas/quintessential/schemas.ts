@@ -64,10 +64,12 @@ const KindValuesFields = {
   value_of: z.array(NamedRefSchema).optional(),
 };
 
+// Every kind model carries its values (#1226), whatever its category.
 export const KindOfEntitySchema = EntityBaseSchema.extend({
   nature: z.literal("kind"),
   definitions: z.array(z.string()),
   supertypes: z.array(z.number()),
+  ...KindValuesFields,
 });
 
 export const IndividualEntitySchema = EntityBaseSchema.extend({
@@ -117,7 +119,6 @@ export const IndividualRoleSchema = IndividualEntitySchema.extend({
 
 export const KindOfAspectSchema = KindOfEntitySchema.extend({
   category: z.literal("aspect"),
-  ...KindValuesFields,
 });
 
 // see page 362; Semantic Information Modeling Methodology
@@ -216,10 +217,9 @@ export const PeriodInTimeIndividualAspectSchema = IndividualAspectSchema.extend(
 // information (970002) ⊂ aspect (790229) but is its own detected quintessential
 // category since #866; dedicated model shape since #885.
 
+// Its values (from the kind base) are its pieces of information (#1121).
 export const KindOfInformationSchema = KindOfEntitySchema.extend({
   category: z.literal("information"),
-  // values = the pieces of information of this kind (#1121).
-  ...KindValuesFields,
 });
 
 // A status: the aspect possessed (entity > 1727 > aspect) and its value's
@@ -402,9 +402,22 @@ export const KindOfOccurrenceSchema: z.ZodType<any> = KindOfEntitySchema.extend(
   },
 );
 
+// Something involved in an occurrence (occurrence > R > thing, R in the 4767
+// cone, place 5083 left out), with the fact's relation (#1226).
+export const OccurrenceInvolvementSchema = z.object({
+  relation: NamedRefSchema,
+  thing: NamedRefSchema,
+  factUid: z.number(),
+});
+
 export const IndividualOccurrenceSchema: z.ZodType<any> =
   IndividualEntitySchema.extend({
     category: z.literal("occurrence"),
+
+    // Where it is in time (#1226): its exact 4872 period, else its exact 4800
+    // point in time.
+    location_in_time: NamedRefSchema.nullable().optional(),
+    involvements: z.array(OccurrenceInvolvementSchema).optional(),
 
     components: z
       .array(
@@ -629,6 +642,7 @@ export type IndividualRelation = z.infer<typeof IndividualRelationSchema>;
 export type RelationModel = z.infer<typeof RelationModelSchema>;
 
 export type KindOfOccurrence = z.infer<typeof KindOfOccurrenceSchema>;
+export type OccurrenceInvolvement = z.infer<typeof OccurrenceInvolvementSchema>;
 export type IndividualOccurrence = z.infer<typeof IndividualOccurrenceSchema>;
 export type OccurrenceModel = z.infer<typeof OccurrenceModelSchema>;
 

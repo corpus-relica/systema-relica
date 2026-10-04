@@ -1,5 +1,8 @@
 import { Injectable, Logger } from "@nestjs/common";
-import { ArchivistService } from "../archivist/archivist.service";
+import {
+  ArchivistService,
+  KIND_VALUES_SHOWN,
+} from "../archivist/archivist.service";
 import { KindOfEntity, IndividualEntity } from "../../../types/base-entity";
 
 // Port from entity_model_service.clj
@@ -97,8 +100,16 @@ export class EntityBaseService {
     try {
       this.logger.debug(`Retrieving kind of entity model for UID: ${uid}`);
 
-      const { names, supertypes, definitions } =
-        await this.retrieveSupertypesAndDefinitions(uid, visibleCollections);
+      const [{ names, supertypes, definitions }, { values, total, valueOf }] =
+        await Promise.all([
+          this.retrieveSupertypesAndDefinitions(uid, visibleCollections),
+          // Every kind's values, and what it is a value of (#1156, #1226).
+          this.archivistService.getKindValues(
+            uid,
+            visibleCollections,
+            KIND_VALUES_SHOWN,
+          ),
+        ]);
       const _stuff = await this.retrieveStuff(uid);
 
       // console.log("WHAT IS STUFF:", stuff);
@@ -114,6 +125,9 @@ export class EntityBaseService {
         category: "anything", // Default category
         definitions,
         supertypes,
+        values,
+        values_total: total,
+        value_of: valueOf,
         // Note: Clojure version includes synonyms from stuff, but we'll keep it simple for now
       };
     } catch (error) {

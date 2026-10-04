@@ -36,13 +36,7 @@ import { useEntityFacts } from "../hooks/useEntityFacts";
 import Classification from "../display/Classification";
 import { retrieveIndividualModel } from "../../../CCClient.js";
 
-import IndividualPhysicalObjectDetails from "./PhysicalObject.js";
-import IndividualAspectDetails from "./Aspect.js";
-import IndividualInformationDetails from "./Information.js";
-// import RoleKindDetails from "./Role.js"
-import IndividualRelationDetails from "./Relation.js";
-import IndividualOccurrenceDetails from "./Occurrence.js";
-import IndividualStateDetails from "./State.js";
+import IndividualSection from "./IndividualSection";
 
 const IndividualDetails: React.FC = () => {
   const [selectedNode, setSelectedNode] = useStore("selectedNode");
@@ -151,34 +145,8 @@ const IndividualDetails: React.FC = () => {
 
   const classComp = <Classification uids={classifiers} individualUID={uid} />;
 
-  let catComp;
-  switch (category) {
-    case "physical-object":
-    case "physical object":
-      catComp = <IndividualPhysicalObjectDetails {...data} />;
-      break;
-    case "aspect":
-      catComp = <IndividualAspectDetails {...data} />;
-      break;
-    case "information":
-      catComp = <IndividualInformationDetails {...data} />;
-      break;
-    // case "role":
-    //   catComp = <RoleIndividualDetails {...data}/>
-    // break;
-    case "relation":
-      catComp = <IndividualRelationDetails {...data} />;
-      break;
-    case "occurrence":
-      catComp = <IndividualOccurrenceDetails {...data} />;
-      break;
-    case "state":
-      catComp = <IndividualStateDetails {...data} />;
-      break;
-    default:
-      catComp = <div>Unknown Entity Category: {category}</div>;
-      break;
-  }
+  // The category's section; role and anything individuals have none (#1226).
+  const catComp = <IndividualSection data={data} />;
   // Extract definitions from 1225 classification facts where this entity is the subject
   const definitionFacts = facts
     ? facts
