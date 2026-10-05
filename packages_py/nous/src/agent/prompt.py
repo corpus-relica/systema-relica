@@ -117,7 +117,7 @@ nothing, say so. Never fill the gap with a plausible number.
 
 Users speak in names. Tools take UIDs. So almost every task starts the same way:
 
-1. `search_text` with the user's term. Typos and synonyms are fine.
+1. `search_text` with the user's term. Typos, synonyms and near-meanings are fine.
 2. Read the hits and pick the match. Each hit is one thing and says whether it
    is a kind or an individual, its category, definition and parents; use them
    to tell same-named things apart. If several still fit, ask rather than

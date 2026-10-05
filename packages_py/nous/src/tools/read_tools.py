@@ -44,15 +44,21 @@ SEARCH_MAX_LIMIT = 25
         "This is the usual entry point: names are how a user refers to things, "
         "UIDs are how the graph does, and almost every task starts by turning "
         "one into the other. Typos are tolerated, and any of a thing's names "
-        "counts (synonyms, abbreviations, codes, symbols). Returns `hits`, one "
-        "per thing, best first: its uid and own name, the name that matched "
+        "counts (synonyms, abbreviations, codes, symbols). It also finds things "
+        "by meaning: a description or a related word ('a vehicle for "
+        "passengers', 'worker') can find a thing none of whose names match "
+        "(car, employee). Name matches come first, then meaning matches. "
+        "Returns `hits`, one per thing, best first: its uid and own name, how "
+        "it was found (found: name, meaning or both), the name that matched "
         "(matchedName) and the relation type of the fact carrying that name "
         "(matchedVia: 1981 synonym, 5523 symbol …), whether it is a kind or an "
         "individual (nature), its category, its definition, and its parents: "
         "a kind's supertypes (via 1146), an individual's kind (via 1225), a "
         "value's kind (via 1726). Values (colours, units, currencies …) are "
         "left out unless valuesOf names the kind they are values of. Numbers "
-        "match only by their exact name, and dates and periods never match."
+        "match only by their exact name, and dates and periods never match. "
+        "`retrieval.vectors` is `unavailable` when meaning search couldn't run "
+        "this time: then only names were searched, so a miss proves less."
     ),
     properties={
         "searchTerm": {
@@ -91,7 +97,7 @@ async def search_text(
     valuesOf: int = None,
 ) -> Any:
     limit = SEARCH_DEFAULT_LIMIT if limit is None else limit
-    return await ctx.rest.get(
+    result = await ctx.rest.get(
         "/generalSearch/hybrid",
         ctx.jwt,
         params={
@@ -107,6 +113,41 @@ async def search_text(
             "valuesOf": valuesOf,
         },
     )
+    return with_found(result)
+
+
+def found_by(sources: Any) -> Optional[str]:
+    """How search:hybrid found a hit (#965): by name, by meaning or both."""
+    if not isinstance(sources, dict):
+        return None
+    name = sources.get("trgm") is not None
+    meaning = sources.get("vector") is not None
+    if name and meaning:
+        return "both"
+    if name:
+        return "name"
+    if meaning:
+        return "meaning"
+    return None
+
+
+def with_found(result: Any) -> Any:
+    """Each hit's `sources` (two scores the model can't act on) as one word.
+
+    `found` is shorter, says whether a hit only means something like the term,
+    and is what the search log reads (`agent/search_tracker.py`).
+    """
+    if not isinstance(result, dict) or not isinstance(result.get("hits"), list):
+        return result
+    hits = []
+    for hit in result["hits"]:
+        if isinstance(hit, dict) and "sources" in hit:
+            found = found_by(hit["sources"])
+            hit = {k: v for k, v in hit.items() if k != "sources"}
+            if found:
+                hit["found"] = found
+        hits.append(hit)
+    return {**result, "hits": hits}
 
 
 @tool(

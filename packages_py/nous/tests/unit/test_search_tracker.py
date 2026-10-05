@@ -58,8 +58,15 @@ def test_a_later_lookup_of_a_hit_is_the_pick():
         "valuesOf": None,
         "limit": None,
         "resultCount": 2,
+        "vectors": None,
         "error": False,
-        "picked": {"uid": 101, "name": "bicycle", "kindName": "vehicle", "rank": 1},
+        "picked": {
+            "uid": 101,
+            "name": "bicycle",
+            "kindName": "vehicle",
+            "rank": 1,
+            "found": None,
+        },
         "linkedInAnswer": [],
     }
 
@@ -74,7 +81,13 @@ def test_a_pick_can_come_through_uids_or_an_environment_tool():
         search("s1", "bike", [BICYCLE, BIKE_RACK])
         + [call("load_entities", "c2", uids=[555, "102"])]
     )
-    assert record["picked"] == {"uid": 102, "name": "bike rack", "kindName": None, "rank": 2}
+    assert record["picked"] == {
+        "uid": 102,
+        "name": "bike rack",
+        "kindName": None,
+        "rank": 2,
+        "found": None,
+    }
 
 
 def test_only_the_first_lookup_counts():
@@ -157,6 +170,7 @@ def test_records_say_nothing_about_who_asked():
         "valuesOf",
         "limit",
         "resultCount",
+        "vectors",
         "error",
         "picked",
         "linkedInAnswer",
@@ -166,3 +180,29 @@ def test_records_say_nothing_about_who_asked():
 
 def test_a_turn_without_searches_has_no_records():
     assert run([call("get_model", "c1", uid=101)], answer="done") == []
+
+
+# #965: how the search found the pick, and whether meaning search ran.
+def test_a_pick_says_whether_it_was_found_by_name_or_meaning():
+    car = {**BICYCLE, "uid": 103, "name": "car", "found": "meaning"}
+    steps = [
+        call("search_text", "s1", searchTerm="passenger"),
+        result(
+            "search_text",
+            "s1",
+            {"hits": [car, {**BIKE_RACK, "found": "name"}], "retrieval": {"vectors": "used"}},
+        ),
+        call("get_model", "c2", uid=103),
+    ]
+    (record,) = run(steps)
+    assert record["vectors"] == "used"
+    assert record["picked"]["found"] == "meaning"
+
+
+def test_a_search_without_meaning_matches_says_so():
+    steps = [
+        call("search_text", "s1", searchTerm="bike"),
+        result("search_text", "s1", {"hits": [BICYCLE], "retrieval": {"vectors": "unavailable"}}),
+    ]
+    (record,) = run(steps)
+    assert record["vectors"] == "unavailable"

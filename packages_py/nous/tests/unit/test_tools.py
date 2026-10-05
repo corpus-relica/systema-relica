@@ -162,6 +162,37 @@ class TestEndpointMapping:
         # A JSON string: httpx can't send a nested object as a query parameter.
         assert json.loads(params["filter"]) == {"type": "constraint", "uid": 730044}
 
+    async def test_search_text_says_how_each_hit_was_found(self, registry, rest, ctx):
+        # #965: `sources` (two scores) becomes one word the model can use.
+        rest.get.return_value = {
+            "hits": [
+                {"uid": 1, "name": "automobile", "sources": {"trgm": 1, "vector": 0.62}},
+                {"uid": 2, "name": "car", "sources": {"vector": 0.53}},
+                {"uid": 3, "name": "automotive", "sources": {"trgm": 0.55}},
+                {"uid": 4, "name": "no scores", "sources": {}},
+            ],
+            "retrieval": {"vectors": "used"},
+        }
+
+        answer = await registry.invoke("search_text", ctx, {"searchTerm": "automobile"})
+
+        assert [hit.get("found") for hit in answer["hits"]] == [
+            "both",
+            "meaning",
+            "name",
+            None,
+        ]
+        assert all("sources" not in hit for hit in answer["hits"])
+        assert answer["retrieval"] == {"vectors": "used"}
+
+    async def test_search_text_passes_an_answer_without_hits_through(
+        self, registry, rest, ctx
+    ):
+        rest.get.return_value = {"error": "x"}
+        assert await registry.invoke("search_text", ctx, {"searchTerm": "car"}) == {
+            "error": "x"
+        }
+
     async def test_search_text_defaults_to_ten_hits_and_no_filter(
         self, registry, rest, ctx
     ):

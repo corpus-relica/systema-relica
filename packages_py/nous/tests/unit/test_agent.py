@@ -455,7 +455,13 @@ class TestSearchLog:
         assert record["query"] == "bike"
         assert record["kindUID"] == 730044
         assert record["resultCount"] == 2
-        assert record["picked"] == {"uid": 102, "name": "bike rack", "kindName": None, "rank": 2}
+        assert record["picked"] == {
+            "uid": 102,
+            "name": "bike rack",
+            "kindName": None,
+            "rank": 2,
+            "found": None,
+        }
         assert record["linkedInAnswer"] == [102]
         assert len(record["turn"]) == 32
 

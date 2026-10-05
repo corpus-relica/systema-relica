@@ -9,6 +9,11 @@ can link things the agent never weighed, so a link is not a choice.
 
 A pick in a later turn is not seen; each turn has its own tracker.
 
+Since #965 a pick says how the search found it (`found`: name, meaning or
+both, from the tool's answer), and each record whether meaning search ran
+(`vectors`: used, skipped or unavailable), so a later eval set can see how
+often a meaning match is the one used.
+
 Records carry the search as the agent sent it, the hit count and the pick —
 never who asked, in which environment or conversation, nor the hits'
 definitions (`services/search_log.py`).
@@ -52,8 +57,8 @@ def _uids_in(args: Dict[str, Any]) -> List[int]:
     return [uid for uid in found if uid is not None]
 
 
-def _hits(result: Any) -> Optional[List[Dict[str, Any]]]:
-    """A search result's hits, or None when it failed or has no hit list."""
+def _answer(result: Any) -> Optional[Dict[str, Any]]:
+    """A search result as a dict with a hit list, or None when it failed."""
     if isinstance(result, str):
         if result.startswith(TOOL_ERROR_PREFIX):
             return None
@@ -62,6 +67,21 @@ def _hits(result: Any) -> Optional[List[Dict[str, Any]]]:
         except ValueError:
             return None
     if not isinstance(result, dict) or not isinstance(result.get("hits"), list):
+        return None
+    return result
+
+
+def _vectors(result: Any) -> Optional[str]:
+    """Whether meaning search ran for this answer: used, skipped, unavailable."""
+    answer = _answer(result)
+    retrieval = answer.get("retrieval") if answer else None
+    return retrieval.get("vectors") if isinstance(retrieval, dict) else None
+
+
+def _hits(result: Any) -> Optional[List[Dict[str, Any]]]:
+    """A search result's hits, or None when it failed or has no hit list."""
+    result = _answer(result)
+    if result is None:
         return None
     hits = []
     for rank, hit in enumerate(result["hits"], start=1):
@@ -75,6 +95,7 @@ def _hits(result: Any) -> Optional[List[Dict[str, Any]]]:
                 "name": hit.get("name"),
                 "kindName": first.get("name") or None,
                 "rank": rank,
+                "found": hit.get("found"),
             }
         )
     return hits
@@ -84,6 +105,7 @@ class _Search:
     def __init__(self, args: Dict[str, Any]):
         self.args = args
         self.hits: Optional[List[Dict[str, Any]]] = None
+        self.vectors: Optional[str] = None
         self.answered = False
         self.picked: Optional[Dict[str, Any]] = None
         self.linked: List[int] = []
@@ -103,6 +125,7 @@ class _Search:
             "valuesOf": self.args.get("valuesOf"),
             "limit": self.args.get("limit"),
             "resultCount": len(self.hits) if self.hits is not None else None,
+            "vectors": self.vectors,
             "error": self.answered and self.hits is None,
             "picked": self.picked,
             "linkedInAnswer": self.linked,
@@ -131,7 +154,9 @@ class SearchTracker:
             search = self._by_call.get(call_id)
             if search is not None:
                 search.answered = True
-                search.hits = _hits(getattr(step, "result", None))
+                result = getattr(step, "result", None)
+                search.hits = _hits(result)
+                search.vectors = _vectors(result)
         elif kind == "tool_call" and tool not in NOT_A_PICK:
             for uid in _uids_in(getattr(step, "args", None) or {}):
                 self._pick(uid)
