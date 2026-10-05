@@ -16,6 +16,9 @@ import {
   TaxonomyActions,
   TaxonomyReconcileSummary,
   TaxonomyRebuildStatus,
+  EmbeddingActions,
+  EmbeddingBackfillPayload,
+  EmbeddingBackfillStatus,
   ValidationActions,
   SpecializationActions,
   LineageActions,
@@ -369,6 +372,19 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
 
   async getTaxonomyRebuildStatus(): Promise<TaxonomyRebuildStatus> {
     return this.sendRequestMessage(TaxonomyActions.REBUILD_STATUS, {});
+  }
+
+  // Entity embeddings backfill (#963)
+
+  /** Starts a backfill, or reports the one running; poll the status. */
+  async startEmbeddingBackfill(
+    payload: EmbeddingBackfillPayload = {},
+  ): Promise<EmbeddingBackfillStatus> {
+    return this.sendRequestMessage(EmbeddingActions.BACKFILL_START, payload);
+  }
+
+  async getEmbeddingBackfillStatus(): Promise<EmbeddingBackfillStatus> {
+    return this.sendRequestMessage(EmbeddingActions.BACKFILL_STATUS, {});
   }
 
   // Renames / redescribes a collection. `callerScope` describes the caller;

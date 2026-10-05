@@ -29,6 +29,9 @@ export * from "./uids";
 // Taxonomy cache administration (#1047)
 export * from "./taxonomy";
 
+// Entity embeddings backfill (#963)
+export * from "./embeddings";
+
 // Deletion events (#1050)
 export * from "./deletion-events";
 

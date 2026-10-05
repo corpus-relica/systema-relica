@@ -321,7 +321,8 @@ On subsequent starts, the data volume persists and initialization is skipped.
 | `facts`, `entities` | Prism | init.sql |
 | `users`, `refresh_tokens`, `access_tokens`, `user_settings` | Shutter | init.sql + TypeORM |
 | `environments` | Aperture | init.sql + TypeORM |
-| `chat_history`, `vector_store` | NOUS | init.sql |
+| `chat_history` | NOUS | init.sql |
+| `entity_embeddings` | Archivist | init.sql + `db/migrations/008` |
 | `modelling_session` | Clarity | init.sql |
 
 #### Seed Data

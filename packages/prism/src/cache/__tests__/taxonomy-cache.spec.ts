@@ -97,3 +97,74 @@ describe("Prism CacheService taxonomy build (#1047)", () => {
     });
   });
 });
+
+/**
+ * #963: Prism runs Archivist's embeddings backfill after the taxonomy caches,
+ * the same start-and-poll way; it waits through `waiting` (NOUS away).
+ */
+describe("Prism CacheService embeddings build (#963)", () => {
+  let archivist: {
+    isConnected: jest.Mock;
+    startEmbeddingBackfill: jest.Mock;
+    getEmbeddingBackfillStatus: jest.Mock;
+  };
+  let service: CacheService;
+
+  const status = (overrides: object) => ({
+    status: "running",
+    total: 10,
+    done: 0,
+    progress: 0,
+    embedded: 0,
+    skipped: 0,
+    excluded: 0,
+    failed: 0,
+    truncated: 0,
+    pruned: 0,
+    ...overrides,
+  });
+
+  beforeEach(() => {
+    archivist = {
+      isConnected: jest.fn().mockReturnValue(true),
+      startEmbeddingBackfill: jest.fn(),
+      getEmbeddingBackfillStatus: jest.fn(),
+    };
+    const config = { get: (_key: string, fallback: string) => fallback };
+    service = new CacheService(config as any, archivist as any);
+  });
+
+  it("starts the backfill and polls it through waiting until it completes", async () => {
+    archivist.startEmbeddingBackfill.mockResolvedValue(status({ progress: 0 }));
+    archivist.getEmbeddingBackfillStatus
+      .mockResolvedValueOnce(status({ status: "waiting", progress: 0 }))
+      .mockResolvedValueOnce(status({ progress: 50 }))
+      .mockResolvedValueOnce(status({ status: "complete", progress: 100 }));
+    const progress: number[] = [];
+
+    const result = await service.buildEmbeddings((p) => progress.push(p), 0);
+
+    expect(result.status).toBe("complete");
+    expect(progress).toEqual([0, 0, 50]);
+    expect(archivist.startEmbeddingBackfill).toHaveBeenCalledTimes(1);
+  });
+
+  it("throws with the job's error when it doesn't complete", async () => {
+    archivist.startEmbeddingBackfill.mockResolvedValue(
+      status({ status: "error", error: "not_configured: no key" }),
+    );
+
+    await expect(service.buildEmbeddings(undefined, 0)).rejects.toThrow(
+      "not_configured: no key",
+    );
+  });
+
+  it("refuses to start without an Archivist connection", async () => {
+    archivist.isConnected.mockReturnValue(false);
+
+    await expect(service.buildEmbeddings(undefined, 0)).rejects.toThrow(
+      "not connected",
+    );
+    expect(archivist.startEmbeddingBackfill).not.toHaveBeenCalled();
+  });
+});

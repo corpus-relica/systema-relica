@@ -354,7 +354,11 @@ describe("SetupService", () => {
 
       if (cachingBroadcast) {
         expect(cachingBroadcast.stage).toBeTruthy();
-        expect(["building_taxonomy_cache"]).toContain(cachingBroadcast.stage);
+        expect([
+          "building_taxonomy_cache",
+          "building_embeddings",
+          "building_caches_complete",
+        ]).toContain(cachingBroadcast.stage);
       }
     });
 

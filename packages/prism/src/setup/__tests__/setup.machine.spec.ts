@@ -226,22 +226,57 @@ describe("Setup State Machine", () => {
       );
     });
 
-    it("should reach building_caches_complete once the taxonomy caches are built", () => {
+    it("should build the entity embeddings once the taxonomy caches are built (#963)", () => {
       service.send({ type: "TAXONOMY_CACHE_COMPLETE" });
 
       expect(service.getSnapshot().value).toEqual({
-        building_caches: "building_caches_complete",
+        building_caches: "building_embeddings",
       });
       expect(service.getSnapshot().context.statusMessage).toBe(
-        "...finished building taxonomy caches.",
+        "Building entity embeddings...",
       );
       expect(service.getSnapshot().context.cacheResults.taxonomy).toBe(
         "success",
       );
     });
 
+    it("should reach building_caches_complete once the embeddings are built", () => {
+      service.send({ type: "TAXONOMY_CACHE_COMPLETE" });
+      service.send({ type: "EMBEDDINGS_COMPLETE" });
+
+      expect(service.getSnapshot().value).toEqual({
+        building_caches: "building_caches_complete",
+      });
+      expect(service.getSnapshot().context.statusMessage).toBe(
+        "...finished building entity embeddings.",
+      );
+      expect(service.getSnapshot().context.cacheResults.embeddings).toBe(
+        "success",
+      );
+    });
+
+    it("should carry on, not fail, when the embeddings are skipped", () => {
+      service.send({ type: "TAXONOMY_CACHE_COMPLETE" });
+      service.send({
+        type: "EMBEDDINGS_SKIPPED",
+        reason: "not_configured: no OPENAI_API_KEY",
+      });
+
+      expect(service.getSnapshot().value).toEqual({
+        building_caches: "building_caches_complete",
+      });
+      expect(service.getSnapshot().context.statusMessage).toContain(
+        "not_configured: no OPENAI_API_KEY",
+      );
+      expect(service.getSnapshot().context.cacheResults.embeddings).toBe(
+        "skipped",
+      );
+      expect(service.getSnapshot().context.errorMessage).toBeUndefined();
+    });
+
     it("should transition to setup_complete after all caches are built", () => {
       service.send({ type: "TAXONOMY_CACHE_COMPLETE" });
+      service.send({ type: "EMBEDDINGS_COMPLETE" });
       service.send({ type: "CACHE_BUILD_COMPLETE" });
 
       expect(service.getSnapshot().value).toBe("setup_complete");
@@ -317,6 +352,7 @@ describe("Setup State Machine", () => {
       service.send({ type: "USER_CREATION_SUCCESS" });
       service.send({ type: "SEEDING_COMPLETE" });
       service.send({ type: "TAXONOMY_CACHE_COMPLETE" });
+      service.send({ type: "EMBEDDINGS_COMPLETE" });
       service.send({ type: "CACHE_BUILD_COMPLETE" });
 
       expect(service.getSnapshot().value).toBe("setup_complete");
@@ -324,6 +360,7 @@ describe("Setup State Machine", () => {
       expect(service.getSnapshot().context.masterUser).toBe("admin");
       expect(service.getSnapshot().context.cacheResults).toEqual({
         taxonomy: "success",
+        embeddings: "success",
       });
     });
   });
@@ -359,6 +396,12 @@ describe("Setup State Machine", () => {
       service.send({ type: "TAXONOMY_CACHE_COMPLETE" });
       expect(service.getSnapshot().context.cacheResults).toEqual({
         taxonomy: "success",
+      });
+
+      service.send({ type: "EMBEDDINGS_SKIPPED", reason: "NOUS away" });
+      expect(service.getSnapshot().context.cacheResults).toEqual({
+        taxonomy: "success",
+        embeddings: "skipped",
       });
     });
   });

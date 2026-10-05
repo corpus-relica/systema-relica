@@ -59,6 +59,7 @@ export const SETUP_STATES = {
   SEEDING_DB: "seeding_db",
   BUILDING_CACHES: "building_caches",
   BUILDING_TAXONOMY_CACHE: "building_taxonomy_cache",
+  BUILDING_EMBEDDINGS: "building_embeddings",
   BUILDING_CACHES_COMPLETE: "building_caches_complete",
   SETUP_COMPLETE: "setup_complete",
   ERROR: "error",

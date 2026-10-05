@@ -102,6 +102,16 @@ write path keeps the caches correct.
 There is no per-entity facts cache: which facts an entity takes part in is
 answered by Postgres (#1044).
 
+### Entity Embeddings After Setup (#963)
+
+After the taxonomy caches, setup runs Archivist's embeddings backfill
+(`building_embeddings` stage) and waits for it: one embedding per thing in
+`entity_embeddings`, embedded by NOUS. It never fails setup. When NOUS is
+down or has no `OPENAI_API_KEY`, the stage ends as skipped
+(`cacheResults.embeddings: "skipped"`), search stays trigram-only, and the
+operator runs `yarn workspace @relica/archivist embeddings:backfill` later.
+A rerun re-embeds only what changed. The rebuild button doesn't run it.
+
 ### Progress Monitoring
 
 Real-time progress updates are available through:

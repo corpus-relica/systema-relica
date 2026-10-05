@@ -18,6 +18,13 @@ import {
   hybridSearchHiddenCollectionMessage,
 } from "@relica/websocket-contracts";
 import { GellishBaseService } from "../gellish-base/gellish-base.service";
+import {
+  NAME_FAMILY_UID,
+  NUMBER_KINDS,
+  TEMPORAL_KINDS,
+  coneOf,
+  conesOf,
+} from "./never-fuzzy";
 
 const ANYTHING_UID = 730000;
 
@@ -28,20 +35,6 @@ const ANYTHING_UID = 730000;
  */
 const NAMING_FAMILIES = [1146, 1225, 1980];
 const QUALIFICATION_UID = 1726;
-const NAME_FAMILY_UID = 1980;
-
-/**
- * Kinds whose values are numbers (#959): number, numeric array (the ordered
- * pairs) and representation of time (Relica's "time in milliseconds", whose
- * UID differs per environment). Their values are matched by exact name only.
- */
-const NUMBER_KINDS = [910132, 2034, 4690];
-
-/**
- * Temporal kinds: dates (550571 date, 553136 day in time), points (550023)
- * and periods (2064). Their individuals are machine-named and never matched.
- */
-const TEMPORAL_KINDS = [550571, 553136, 550023, 2064];
 
 /** Terms shorter than this match names that start with them, not by trigram. */
 const SHORT_TERM = 3;
@@ -492,9 +485,8 @@ export class SearchService {
   }
 
   /** Each kind with its subtypes, in one list. */
-  private async conesOf(uids: number[]): Promise<number[]> {
-    const cones = await Promise.all(uids.map((uid) => this.coneOf(uid)));
-    return [...new Set(cones.flat())];
+  private conesOf(uids: number[]): Promise<number[]> {
+    return conesOf(this.cacheService, uids);
   }
 
   /**
@@ -527,9 +519,8 @@ export class SearchService {
     return cone.filter((uid) => !left.has(uid));
   }
 
-  private async coneOf(kindUid: number): Promise<number[]> {
-    const descendants = await this.cacheService.allDescendantsOf(kindUid);
-    return [kindUid, ...descendants.filter((uid) => uid !== kindUid)];
+  private coneOf(kindUid: number): Promise<number[]> {
+    return coneOf(this.cacheService, kindUid);
   }
 
   /**

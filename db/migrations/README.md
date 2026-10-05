@@ -195,6 +195,32 @@ next dev snapshot, or by hand as below.
 ### After applying:
 No cache work: no triple changes. Apply on each environment.
 
+## Migration 008: Entity Embeddings
+
+**File:** `008_entity_embeddings.sql`
+**Issue:** #963 - Archivist: entity_embeddings table, embed-text builder, batch backfill + Prism post-seed hook
+**Date:** 2026-10-04
+
+### What it does:
+- Creates `entity_embeddings(uid PK, embedding vector(1536), source_text_hash,
+  model_id, updated_at)`: one embedding per thing, written by Archivist's
+  embeddings backfill (`yarn workspace @relica/archivist embeddings:backfill`).
+- Adds `idx_entity_embeddings_hnsw`, an HNSW cosine index (`vector_cosine_ops`),
+  for the nearest-neighbour search of #965.
+- Drops `vector_store`: unused, and at 4096 dimensions it can't be indexed.
+- `db/init.sql` carries the same, for fresh bootstraps. Idempotent.
+- Needs pgvector 0.5.0 or later (HNSW). Check on a droplet first:
+  `SELECT default_version FROM pg_available_extensions WHERE name = 'vector'`
+  (dev runs 0.8.2).
+
+### Deploy ordering:
+Apply before the Archivist build that runs the backfill: the table is inert to
+older code, and without it the backfill fails. On dev, refresh the E2E template
+afterwards (`yarn workspace @relica/archivist e2e:template --refresh`); the
+template copies the table's structure but not its rows. After applying, fill it:
+`yarn workspace @relica/archivist embeddings:backfill` (NOUS up, with
+`OPENAI_API_KEY`).
+
 ## How to Apply Migrations
 
 Nothing applies migrations automatically: apply each one by hand, in order, on every

@@ -9,7 +9,8 @@
 --   Shutter:   users, refresh_tokens, access_tokens, user_settings
 --   Aperture:  environments
 --   Clarity:   modelling_session
---   NOUS:      chat_history, vector_store
+--   NOUS:      chat_history
+--   Archivist: entity_embeddings
 --   Prism:     facts, entities
 -- =============================================================================
 
@@ -81,16 +82,25 @@ ALTER TABLE public.modelling_session OWNER TO postgres;
 GRANT ALL ON TABLE public.modelling_session TO postgres;
 
 -- =============================================================================
--- NOUS/Archivist: Vector Store
+-- Archivist: Entity Embeddings (#963, migration 008)
 -- =============================================================================
+-- One embedding per thing, written by Archivist's embeddings backfill; the
+-- model id and a hash of the embedded text are kept per row. HNSW needs
+-- pgvector 0.5.0 or later.
 
-CREATE TABLE IF NOT EXISTS public.vector_store (
+CREATE TABLE IF NOT EXISTS public.entity_embeddings (
     uid bigint PRIMARY KEY,
-    embedding vector(4096)
+    embedding vector(1536) NOT NULL,
+    source_text_hash text NOT NULL,
+    model_id text NOT NULL,
+    updated_at timestamptz NOT NULL DEFAULT now()
 );
 
-ALTER TABLE public.vector_store OWNER TO postgres;
-GRANT ALL ON TABLE public.vector_store TO postgres;
+CREATE INDEX IF NOT EXISTS idx_entity_embeddings_hnsw ON public.entity_embeddings
+  USING hnsw (embedding vector_cosine_ops);
+
+ALTER TABLE public.entity_embeddings OWNER TO postgres;
+GRANT ALL ON TABLE public.entity_embeddings TO postgres;
 
 -- =============================================================================
 -- Schema Permissions

@@ -1,5 +1,6 @@
 export const mockCacheService = {
   buildTaxonomyCache: jest.fn(),
+  buildEmbeddings: jest.fn(),
   rebuildAllCaches: jest.fn(),
   clearCache: jest.fn(),
   getRebuildStatus: jest.fn(),
@@ -7,10 +8,12 @@ export const mockCacheService = {
 };
 
 const completed = { status: "complete", progress: 100, c3Errors: [] };
+const embedded = { status: "complete", progress: 100, embedded: 0 };
 
 // Default return values for common scenarios
 export const setupCacheMockDefaults = () => {
   mockCacheService.buildTaxonomyCache.mockResolvedValue(completed);
+  mockCacheService.buildEmbeddings.mockResolvedValue(embedded);
   mockCacheService.rebuildAllCaches.mockResolvedValue(true);
   mockCacheService.clearCache.mockResolvedValue({ success: true });
   mockCacheService.getRebuildStatus.mockReturnValue({
@@ -23,6 +26,7 @@ export const setupCacheMockDefaults = () => {
 // Scenario-specific setups
 export const setupCacheForSuccessfulBuilding = () => {
   mockCacheService.buildTaxonomyCache.mockResolvedValue(completed);
+  mockCacheService.buildEmbeddings.mockResolvedValue(embedded);
 };
 
 export const setupCacheForBuildingException = () => {

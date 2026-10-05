@@ -18,7 +18,8 @@ describe("ArchivistGateway deletion broadcast (#1050)", () => {
     const gateway = new ArchivistGateway(
       {} as any,
       factHandlers as any,
-      ...(Array(10).fill({}) as [
+      ...(Array(11).fill({}) as [
+        any,
         any,
         any,
         any,

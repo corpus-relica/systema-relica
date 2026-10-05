@@ -21,6 +21,7 @@ import {
   PushActions,
   UIDActions,
   TaxonomyActions,
+  EmbeddingActions,
   FactEvents,
   ConceptEvents,
 } from "@relica/websocket-contracts";
@@ -36,6 +37,7 @@ import { ConceptHandlers } from "./handlers/concept.handlers";
 import { UIDHandlers } from "./handlers/uid.handlers";
 import { MethodHandlers } from "./handlers/method.handlers";
 import { TaxonomyHandlers } from "./handlers/taxonomy.handlers";
+import { EmbeddingHandlers } from "./handlers/embedding.handlers";
 import { DeletionEventBus } from "../events/deletion-event-bus.service";
 
 @WebSocketGateway(BaseGateway.createGatewayConfig())
@@ -56,6 +58,7 @@ export class ArchivistGateway extends BaseGateway {
     private readonly uidHandlers: UIDHandlers,
     private readonly methodHandlers: MethodHandlers,
     private readonly taxonomyHandlers: TaxonomyHandlers,
+    private readonly embeddingHandlers: EmbeddingHandlers,
     private readonly deletionEvents: DeletionEventBus,
   ) {
     super("Archivist");
@@ -1113,6 +1116,34 @@ export class ArchivistGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       () => this.taxonomyHandlers.handleRebuildStatus(),
+      message,
+      client,
+    );
+  }
+
+  // =====================================================
+  // ENTITY EMBEDDINGS BACKFILL (#963)
+  // =====================================================
+
+  @SubscribeMessage(EmbeddingActions.BACKFILL_START)
+  async handleEmbeddingBackfillStart(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) => this.embeddingHandlers.handleBackfillStart(payload),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(EmbeddingActions.BACKFILL_STATUS)
+  async handleEmbeddingBackfillStatus(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      () => this.embeddingHandlers.handleBackfillStatus(),
       message,
       client,
     );

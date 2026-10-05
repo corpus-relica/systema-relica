@@ -113,6 +113,8 @@ export class SetupService implements OnModuleInit {
       switch (substate) {
         case "building_taxonomy_cache":
           return "Building taxonomy caches...";
+        case "building_embeddings":
+          return "Building entity embeddings...";
         case "building_caches_complete":
           return "Cache building complete";
         default:
@@ -180,6 +182,8 @@ export class SetupService implements OnModuleInit {
           switch (substate) {
             case "building_taxonomy_cache":
               return 40;
+            case "building_embeddings":
+              return 65;
             case "building_caches_complete":
               return 90;
           }
@@ -851,6 +855,9 @@ export class SetupService implements OnModuleInit {
       case "building_taxonomy_cache":
         await this.buildTaxonomyCacheActivity();
         break;
+      case "building_embeddings":
+        await this.buildEmbeddingsActivity();
+        break;
       case "building_caches_complete":
         this.sendEvent({ type: "CACHE_BUILD_COMPLETE" });
         break;
@@ -868,6 +875,22 @@ export class SetupService implements OnModuleInit {
         type: "ERROR",
         errorMessage: `Taxonomy cache build failed: ${error.message}`,
       });
+    }
+  }
+
+  /**
+   * Entity embeddings (#963): runs Archivist's backfill and waits for it,
+   * but never fails setup. Without NOUS or its key, search stays
+   * trigram-only until `embeddings:backfill` is run.
+   */
+  private async buildEmbeddingsActivity() {
+    console.log("[Activity] Building entity embeddings...");
+    try {
+      await this.cacheService.buildEmbeddings();
+      this.sendEvent({ type: "EMBEDDINGS_COMPLETE" });
+    } catch (error) {
+      console.warn(`Entity embeddings skipped: ${error.message}`);
+      this.sendEvent({ type: "EMBEDDINGS_SKIPPED", reason: error.message });
     }
   }
 

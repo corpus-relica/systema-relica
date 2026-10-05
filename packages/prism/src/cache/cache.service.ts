@@ -2,7 +2,10 @@ import { Injectable, Logger } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { createClient, RedisClientType } from "redis";
 import { ArchivistSocketClient } from "@relica/websocket-clients";
-import type { TaxonomyRebuildStatus } from "@relica/websocket-contracts";
+import type {
+  EmbeddingBackfillStatus,
+  TaxonomyRebuildStatus,
+} from "@relica/websocket-contracts";
 
 export interface CacheRebuildStatus {
   status: "idle" | "rebuilding" | "complete" | "error";
@@ -87,6 +90,38 @@ export class CacheService {
     this.logger.log(
       `[Cache] Taxonomy caches built: ${status.lineageKeys} lineages, ${status.subtypesKeys} subtypes sets, ` +
         `${status.staleKeysRemoved} stale keys removed, ${status.c3Errors.length} entities without a C3 lineage`,
+    );
+    return status;
+  }
+
+  /**
+   * Fill Archivist's entity embeddings (#963) by running its backfill over
+   * the whole corpus and waiting for it. It embeds through NOUS and, while
+   * NOUS is unavailable, waits up to 5 minutes before giving up. Throws
+   * when the job doesn't complete; setup carries on regardless.
+   */
+  async buildEmbeddings(
+    onProgress?: (progress: number) => void,
+    pollMs = 1000,
+  ): Promise<EmbeddingBackfillStatus> {
+    this.logger.log("[Cache] Building entity embeddings in Archivist...");
+    if (!this.archivistClient.isConnected()) {
+      throw new Error("Archivist service is not connected");
+    }
+    let status = await this.archivistClient.startEmbeddingBackfill();
+    while (status.status === "running" || status.status === "waiting") {
+      onProgress?.(status.progress);
+      await new Promise((resolve) => setTimeout(resolve, pollMs));
+      status = await this.archivistClient.getEmbeddingBackfillStatus();
+    }
+    if (status.status !== "complete") {
+      throw new Error(
+        status.error || `Embeddings backfill ended ${status.status}`,
+      );
+    }
+    this.logger.log(
+      `[Cache] Entity embeddings built: ${status.embedded} embedded, ${status.skipped} unchanged, ` +
+        `${status.failed} refused, ${status.pruned} removed (${status.model})`,
     );
     return status;
   }

@@ -187,6 +187,13 @@ export async function flushRedisDb(db: number): Promise<void> {
 }
 
 /**
+ * Tables copied without their rows (#963): dev's entity embeddings (~0.5 GB
+ * with the HNSW index) would be copied into every per-file clone. Specs that
+ * need embeddings write their own through the backfill with a fake NOUS.
+ */
+const SKIP_TABLE_DATA = ["public.entity_embeddings"];
+
+/**
  * Rebuild the template from the dev database and dev Redis index. The old
  * template stays usable until the new one is complete; the marker is written
  * last, so an interrupted build is simply rebuilt next time.
@@ -204,7 +211,7 @@ export async function buildTemplate(): Promise<TemplateMarker> {
 
   const conn = `-h ${server.host} -p ${server.port} -U ${server.user}`;
   await run(
-    `pg_dump ${conn} -Fc ${SOURCE_DB} | pg_restore ${conn} -d ${BUILD_DB} --no-owner --no-privileges --exit-on-error`,
+    `pg_dump ${conn} -Fc ${SKIP_TABLE_DATA.map((t) => `--exclude-table-data=${t}`).join(" ")} ${SOURCE_DB} | pg_restore ${conn} -d ${BUILD_DB} --no-owner --no-privileges --exit-on-error`,
     { PGPASSWORD: server.password },
   );
 

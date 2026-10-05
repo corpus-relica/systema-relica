@@ -429,6 +429,10 @@ See existing contracts for reference patterns:
 
 `modelling/session-*` (`services/clarity/session-events.ts`, #1157, ADR-028): a person defines one new concept step by step. Clients send the request; Portal adds `actor` and `readContext` from the session (a client's own claim is ignored) and pushes the new view model as `modelling/session-state` to the owner's sockets after every change. A session's fields fill a #1106 payload, and commit sends the key of the preview the person reviewed. `modelling/session-suggest` asks NOUS for proposals (`nous.session/suggest` → `nous.session/suggestions`), which set nothing. Failures are rejected requests.
 
+## 🧮 Entity embeddings
+
+`embeddings:backfill-start` / `embeddings:backfill-status` (`services/archivist/embeddings.ts`, #963): Archivist fills `entity_embeddings` from each thing's names and definition, embedded by NOUS (`nous.ai/embed`, #962). Start returns at once (or reports the job already running) and the caller polls; never start again because a request timed out. The start payload picks the whole corpus, one `collectionUid`, or a list of `uids`, and `force` re-embeds unchanged rows. Status `waiting` means NOUS is unavailable and the job is retrying. Internal-network actions (Prism, the Archivist CLI), like the taxonomy rebuild.
+
 ## 🔗 Related Documentation
 
 - [WebSocket API Documentation](WEBSOCKET_API_DOCS.md) - Comprehensive API reference for all services

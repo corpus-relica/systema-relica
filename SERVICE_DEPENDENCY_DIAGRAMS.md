@@ -113,6 +113,11 @@ and it degrades: Archivist's `EmbeddingClient` never throws, answers
 failure stops asking for 30 s before one probe, so search falls back to
 trigram-only and NOUS is never flooded on reconnect.
 
+Archivist stores what it embeds in `entity_embeddings` (#963): its backfill
+(`embeddings:backfill`, run by Prism after a seed) waits while NOUS is
+unavailable and gives up after 5 minutes, so a stopped NOUS delays
+embeddings but never blocks setup or writes.
+
 ### REST-Only Services
 ```
 Shutter: REST-only authentication service

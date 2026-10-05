@@ -3,6 +3,8 @@
  * These map to the facts table structure in PostgreSQL
  */
 
+import { DATE_UIDS } from "../search/never-fuzzy";
+
 // Simple fact lookup by UID
 export const fact = `
   SELECT * FROM facts WHERE fact_uid = $1
@@ -204,7 +206,7 @@ export const hybridSearchQuery = `
   )
   SELECT b.uid, b.name, b.matched_name, b.via, b.score
   FROM best b
-  WHERE b.uid NOT BETWEEN 15000000 AND 29999999
+  WHERE b.uid NOT BETWEEN ${DATE_UIDS.first} AND ${DATE_UIDS.last}
     AND NOT ${has("b.uid", "1225", " AND h.rh_object_uid = ANY($11::bigint[])")}
     AND (
       NOT $7
@@ -254,6 +256,111 @@ export const entityDefinitionsQuery = `
     AND f.rel_type_uid IN (1146, 1225, 1726)
     AND (f.collection_uid = ANY($2::bigint[]) OR f.collection_uid IS NULL)
   GROUP BY f.lh_object_uid
+`;
+
+/**
+ * Which things the embeddings backfill embeds (#963), from `$n` on:
+ *   $n   only these things, NULL = any
+ *   $n+1 only things with a fact in this collection, NULL = any
+ *   $n+2 temporal kinds' cones: their individuals are never embedded
+ *   $n+3 number kinds' cones: their values are never embedded
+ * A thing is the left side of a 1146, 1225 or 1726 fact. Left out, as
+ * search:hybrid never fuzzy-matches them (search/never-fuzzy.ts): date UIDs,
+ * individuals of temporal kinds, values of number kinds.
+ */
+const embeddableThingsWhere = (n: number) => `
+  FROM facts f
+  WHERE f.rel_type_uid IN (1146, 1225, 1726)
+    AND ($${n}::bigint[] IS NULL OR f.lh_object_uid = ANY($${n}::bigint[]))
+    AND ($${n + 1}::bigint IS NULL OR EXISTS (
+      SELECT 1 FROM facts c
+      WHERE c.lh_object_uid = f.lh_object_uid AND c.collection_uid = $${n + 1}::bigint))
+    AND f.lh_object_uid NOT BETWEEN ${DATE_UIDS.first} AND ${DATE_UIDS.last}
+    AND NOT EXISTS (
+      SELECT 1 FROM facts h
+      WHERE h.lh_object_uid = f.lh_object_uid AND h.rel_type_uid = 1225
+        AND h.rh_object_uid = ANY($${n + 2}::bigint[]))
+    AND NOT EXISTS (
+      SELECT 1 FROM facts h
+      WHERE h.lh_object_uid = f.lh_object_uid AND h.rel_type_uid = 1726
+        AND h.rh_object_uid = ANY($${n + 3}::bigint[]))
+`;
+
+/**
+ * One page of embeddable things in UID order (keyset): $1 after this UID,
+ * $2 how many, then `embeddableThingsWhere`'s four from $3.
+ */
+export const embeddableThingsQuery = `
+  SELECT DISTINCT f.lh_object_uid AS uid
+  ${embeddableThingsWhere(3)}
+    AND f.lh_object_uid > $1::bigint
+  ORDER BY f.lh_object_uid
+  LIMIT $2
+`;
+
+/** How many things are embeddable: `embeddableThingsWhere`'s four from $1. */
+export const countEmbeddableThingsQuery = `
+  SELECT count(DISTINCT f.lh_object_uid)::int AS total
+  ${embeddableThingsWhere(1)}
+`;
+
+/**
+ * What each thing's embed text is made of (#963), one row per thing:
+ * `composeEmbedText` turns it into the text.
+ * $1 things, $2 the public collections, $3 the name relations (1980 cone).
+ * The text reads public and global facts only, so a private synonym on a
+ * library kind never shapes a vector other users search; a thing with no
+ * public or global defining fact (it exists only in private collections)
+ * reads the collections its defining facts are in. Name facts relate a thing
+ * to itself; the library's symbols (5523) carry theirs on the right
+ * (`nameTextOf`), with the full name on the left, so both count.
+ */
+export const embedTextPartsQuery = `
+  WITH rows AS (
+    SELECT f.fact_uid, f.lh_object_uid AS uid, f.rel_type_uid, f.collection_uid,
+      f.lh_object_name, f.rh_object_name, f.full_definition,
+      ${nameTextOf("f")} AS name_text,
+      f.rel_type_uid IN (1146, 1225, 1726) AS defining
+    FROM facts f
+    WHERE f.lh_object_uid = ANY($1::bigint[])
+      AND (
+        f.rel_type_uid IN (1146, 1225, 1726)
+        OR (f.rel_type_uid = ANY($3::bigint[])
+          AND (f.lh_object_uid = f.rh_object_uid OR f.rel_type_uid = 5523))
+      )
+  ),
+  public_things AS (
+    SELECT DISTINCT uid FROM rows
+    WHERE defining
+      AND (collection_uid IS NULL OR collection_uid = ANY($2::bigint[]))
+  ),
+  own_collections AS (
+    SELECT DISTINCT uid, collection_uid FROM rows
+    WHERE defining AND collection_uid IS NOT NULL
+  ),
+  readable AS (
+    SELECT r.* FROM rows r
+    WHERE r.collection_uid IS NULL
+      OR CASE
+        WHEN r.uid IN (SELECT uid FROM public_things)
+          THEN r.collection_uid = ANY($2::bigint[])
+        ELSE EXISTS (
+          SELECT 1 FROM own_collections o
+          WHERE o.uid = r.uid AND o.collection_uid = r.collection_uid)
+      END
+  )
+  SELECT uid,
+    (array_agg(lh_object_name ORDER BY fact_uid) FILTER (WHERE defining))[1] AS name,
+    -- a symbol's row names the thing twice: the symbol, then its full name
+    COALESCE(array_agg(name_text ORDER BY fact_uid) FILTER (WHERE NOT defining), '{}')
+      || COALESCE(array_agg(lh_object_name ORDER BY fact_uid)
+        FILTER (WHERE NOT defining AND name_text <> lh_object_name), '{}') AS names,
+    (array_agg(full_definition ORDER BY
+        CASE rel_type_uid WHEN 1146 THEN 0 WHEN 1225 THEN 1 ELSE 2 END, fact_uid)
+      FILTER (WHERE defining AND COALESCE(full_definition, '') NOT IN ('', '0')))[1] AS definition,
+    COALESCE(array_agg(rh_object_name ORDER BY fact_uid) FILTER (WHERE defining), '{}') AS parents
+  FROM readable
+  GROUP BY uid
 `;
 
 // Individuals classified (1225) under any of the kinds $1 (NULL = any kind),

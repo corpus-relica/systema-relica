@@ -14,6 +14,8 @@ import { SpecializationHandlers } from "./handlers/specialization.handlers";
 import { PullHandlers } from "./handlers/pull.handlers";
 import { MethodHandlers } from "./handlers/method.handlers";
 import { TaxonomyHandlers } from "./handlers/taxonomy.handlers";
+import { EmbeddingHandlers } from "./handlers/embedding.handlers";
+import { EmbeddingBackfillModule } from "../embedding/embedding-backfill.module";
 
 // Import domain modules
 import { UIDModule } from "../uid/uid.module";
@@ -43,6 +45,7 @@ import { MethodRuntimeModule } from "../method-runtime/method-runtime.module";
     // BasisModule, // Disabled - requires PostgreSQL migration
     PullModule,
     MethodRuntimeModule,
+    EmbeddingBackfillModule,
   ],
   providers: [
     // Main gateway
@@ -63,6 +66,7 @@ import { MethodRuntimeModule } from "../method-runtime/method-runtime.module";
     PullHandlers,
     MethodHandlers,
     TaxonomyHandlers,
+    EmbeddingHandlers,
   ],
   exports: [ArchivistGateway],
 })

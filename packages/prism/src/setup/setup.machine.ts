@@ -14,6 +14,8 @@ export interface SetupContext {
   processedCsvFiles: string[];
   cacheResults: {
     taxonomy?: "success" | "failed";
+    /** Entity embeddings (#963): never fail setup; "skipped" when NOUS can't embed. */
+    embeddings?: "success" | "skipped";
   };
 }
 
@@ -30,6 +32,8 @@ export type SetupEvent =
   | { type: "SEEDING_COMPLETE" }
   | { type: "SEEDING_SKIPPED" }
   | { type: "TAXONOMY_CACHE_COMPLETE" }
+  | { type: "EMBEDDINGS_COMPLETE" }
+  | { type: "EMBEDDINGS_SKIPPED"; reason?: string }
   | { type: "CACHE_BUILD_COMPLETE" }
   | { type: "ERROR"; errorMessage?: string };
 
@@ -167,7 +171,7 @@ export const setupMachine = createMachine({
           }),
           on: {
             TAXONOMY_CACHE_COMPLETE: {
-              target: "building_caches_complete",
+              target: "building_embeddings",
               actions: assign({
                 statusMessage: "...finished building taxonomy caches.",
                 cacheResults: ({ context }) => ({
@@ -184,6 +188,38 @@ export const setupMachine = createMachine({
                 cacheResults: ({ context }) => ({
                   ...context.cacheResults,
                   taxonomy: "failed" as const,
+                }),
+              }),
+            },
+          },
+        },
+
+        // Entity embeddings (#963). Setup never fails here: without NOUS or
+        // an OpenAI key search stays trigram-only, and the operator reruns
+        // `yarn workspace @relica/archivist embeddings:backfill` later.
+        building_embeddings: {
+          entry: assign({
+            statusMessage: "Building entity embeddings...",
+          }),
+          on: {
+            EMBEDDINGS_COMPLETE: {
+              target: "building_caches_complete",
+              actions: assign({
+                statusMessage: "...finished building entity embeddings.",
+                cacheResults: ({ context }) => ({
+                  ...context.cacheResults,
+                  embeddings: "success" as const,
+                }),
+              }),
+            },
+            EMBEDDINGS_SKIPPED: {
+              target: "building_caches_complete",
+              actions: assign({
+                statusMessage: ({ event }) =>
+                  `...skipped entity embeddings (${event.reason || "NOUS could not embed"}); search stays trigram-only until embeddings:backfill runs.`,
+                cacheResults: ({ context }) => ({
+                  ...context.cacheResults,
+                  embeddings: "skipped" as const,
                 }),
               }),
             },
