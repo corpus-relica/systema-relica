@@ -113,7 +113,7 @@ export class SearchController {
   @Get("generalSearch/hybrid")
   @ApiOperation({
     summary:
-      "Ranked search for things by any of their names, typos included (#959)",
+      "Ranked search for things by any of their names, typos included (#959), and by meaning (#965)",
   })
   @ApiBearerAuth()
   @ApiQuery({
@@ -143,10 +143,16 @@ export class SearchController {
     description: "How many hits, 1-100 (20 by default)",
     required: false,
   })
+  @ApiQuery({
+    name: "vectors",
+    description:
+      '"false": names only, no meaning matches (#965); meaning matches are on by default',
+    required: false,
+  })
   @ApiResponse({
     status: 200,
     description:
-      "{ hits: [{ uid, name, matchedName, matchedVia, nature, category, definition, parents, score, sources }] }, best first",
+      '{ hits: [{ uid, name, matchedName, matchedVia, nature, category, definition, parents, score, sources }], retrieval: { vectors: "used" | "skipped" | "unavailable" } }, best first: names first, then meaning matches',
   })
   @UseInterceptors(CollectionScopeInterceptor)
   async searchHybrid(
@@ -156,6 +162,7 @@ export class SearchController {
     @Query("valuesOf") valuesOf?: string,
     @Query("limit") limit?: string,
     @Query("collectionUID") collectionUID?: string,
+    @Query("vectors") vectors?: string,
   ) {
     try {
       const input = parseHybridSearchParams({
@@ -164,12 +171,14 @@ export class SearchController {
         valuesOf,
         collectionUID,
         limit,
+        vectors,
       });
       const visibleCollections = (user?.visibleCollections || [])
         .map((uid) => Number(uid))
         .filter((uid) => Number.isFinite(uid));
       // No collections, nothing to search: never an unscoped query.
-      if (!visibleCollections.length) return { hits: [] };
+      if (!visibleCollections.length)
+        return { hits: [], retrieval: { vectors: "skipped" } };
       assertSearchableCollection(input, visibleCollections);
       return await this.searchService.searchHybrid(input, visibleCollections);
     } catch (error) {

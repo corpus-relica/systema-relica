@@ -1016,6 +1016,23 @@ describe("PortalGateway", () => {
       );
     });
 
+    it("forwards vectors: false, for names only (#965)", async () => {
+      const client = createClient("socket-hybrid-names-only");
+      setConnectedClient(client, { visibleCollections: [500, 1049] });
+
+      const response = await search(client, {
+        userId: 7,
+        query: "passenger",
+        vectors: false,
+      });
+
+      expect(response.success).toBe(true);
+      expect(archivistClient.searchHybrid).toHaveBeenCalledWith(
+        expect.objectContaining({ query: "passenger", vectors: false }),
+        [500, 1049],
+      );
+    });
+
     it("narrows to a collection the session sees (#1217)", async () => {
       const client = createClient("socket-hybrid-narrow");
       setConnectedClient(client, { visibleCollections: [500, 1049] });

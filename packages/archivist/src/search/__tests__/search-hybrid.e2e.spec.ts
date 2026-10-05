@@ -394,6 +394,7 @@ describe("search:hybrid — E2E (#959)", () => {
   it("finds nothing with an empty scope", async () => {
     expect(await search.searchHybrid({ query: "quorvanite" }, [])).toEqual({
       hits: [],
+      retrieval: { vectors: "skipped" },
     });
   });
 });

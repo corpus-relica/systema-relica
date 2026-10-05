@@ -29,7 +29,10 @@ import { Pool } from "pg";
 import { AdapterError, Fetch, SearchAdapter } from "./adapters/adapter";
 import { bensonToken, BENSON } from "./adapters/auth";
 import { portalRestAdapter } from "./adapters/portal-rest";
-import { portalHybridAdapter } from "./adapters/portal-hybrid";
+import {
+  portalHybridAdapter,
+  portalHybridVectorsAdapter,
+} from "./adapters/portal-hybrid";
 import {
   MANIFEST,
   Manifest,
@@ -49,6 +52,7 @@ const ADAPTERS: Record<
 > = {
   "portal-rest": portalRestAdapter,
   "portal-hybrid": portalHybridAdapter,
+  "portal-hybrid-vectors": portalHybridVectorsAdapter,
 };
 
 function args() {

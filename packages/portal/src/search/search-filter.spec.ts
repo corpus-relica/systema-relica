@@ -118,7 +118,25 @@ describe("parseHybridSearchParams (#959)", () => {
     ).toEqual({ query: "car" });
   });
 
+  it("reads vectors=false as names only, and an empty one as absent (#965)", () => {
+    expect(parseHybridSearchParams({ query: "car", vectors: "false" })).toEqual(
+      { query: "car", vectors: false },
+    );
+    expect(parseHybridSearchParams({ query: "car", vectors: "true" })).toEqual({
+      query: "car",
+      vectors: true,
+    });
+    expect(parseHybridSearchParams({ query: "car", vectors: "" })).toEqual({
+      query: "car",
+    });
+  });
+
   it.each([
+    [
+      "vectors that isn't true or false",
+      { query: "car", vectors: "no" },
+      "vectors",
+    ],
     ["no query", {}, "query"],
     ["a limit above 100", { query: "car", limit: "500" }, "limit"],
     ["a zero limit", { query: "car", limit: "0" }, "limit"],

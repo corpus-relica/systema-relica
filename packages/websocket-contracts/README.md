@@ -433,6 +433,8 @@ See existing contracts for reference patterns:
 
 `embeddings:backfill-start` / `embeddings:backfill-status` (`services/archivist/embeddings.ts`, #963): Archivist fills `entity_embeddings` from each thing's names and definition, embedded by NOUS (`nous.ai/embed`, #962). Start returns at once (or reports the job already running) and the caller polls; never start again because a request timed out. The start payload picks the whole corpus, one `collectionUid`, or a list of `uids`, and `force` re-embeds unchanged rows. Status `waiting` means NOUS is unavailable and the job is retrying. Internal-network actions (Prism, the Archivist CLI), like the taxonomy rebuild.
 
+`search:hybrid` / `user:hybridSearch` (`services/archivist/search.ts`, #965) use them for meaning matches: name matches come first, then things whose meaning is close to the term. `vectors: false` asks for names only, and the answer's `retrieval.vectors` (`used | skipped | unavailable`) says whether meaning matches were part of it; `unavailable` (NOUS down, slow or unconfigured) is never an error. Each hit's `sources` says which side found it; `score` only orders one answer.
+
 ## 🔗 Related Documentation
 
 - [WebSocket API Documentation](WEBSOCKET_API_DOCS.md) - Comprehensive API reference for all services

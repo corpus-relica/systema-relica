@@ -1300,9 +1300,16 @@ export class PortalGateway extends BaseGateway {
         }
 
         const visibleCollections = this.requireVisibleCollections(clientData);
-        const { query, filter, valuesOf, collectionUID, limit } =
+        const { query, filter, valuesOf, collectionUID, limit, vectors } =
           validation.data;
-        const input = { query, filter, valuesOf, collectionUID, limit };
+        const input = {
+          query,
+          filter,
+          valuesOf,
+          collectionUID,
+          limit,
+          vectors,
+        };
         assertSearchableCollection(input, visibleCollections);
         return await this.archivistClient.searchHybrid(
           input,

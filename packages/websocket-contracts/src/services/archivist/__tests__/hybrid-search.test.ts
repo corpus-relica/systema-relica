@@ -2,6 +2,7 @@ import {
   HYBRID_SEARCH_MAX_LIMIT,
   HybridSearchHitSchema,
   HybridSearchMessageSchema,
+  HybridSearchResultSchema,
   SearchActions,
 } from "../search";
 import {
@@ -89,13 +90,69 @@ describe("search:hybrid contract", () => {
     ).toBe(false);
   });
 
+  // #965: meaning matches, and whether they were part of the answer.
+  it("takes vectors: false to ask for names only", () => {
+    expect(
+      HybridSearchMessageSchema.safeParse({
+        query: "passenger",
+        vectors: false,
+        visibleCollections: [1049],
+      }).success,
+    ).toBe(true);
+    expect(
+      HybridSearchMessageSchema.safeParse({
+        query: "passenger",
+        vectors: "no",
+        visibleCollections: [1049],
+      }).success,
+    ).toBe(false);
+  });
+
+  it("accepts a hit found only by meaning, and one found both ways", () => {
+    expect(
+      HybridSearchHitSchema.safeParse({
+        ...hit,
+        matchedName: "location",
+        matchedVia: 1146,
+        sources: { vector: 0.52 },
+      }).success,
+    ).toBe(true);
+    expect(
+      HybridSearchHitSchema.safeParse({
+        ...hit,
+        sources: { trgm: 0.6, vector: 0.41 },
+      }).success,
+    ).toBe(true);
+  });
+
+  it.each(["used", "skipped", "unavailable"])(
+    "answers with the hits and whether meaning search was %s",
+    (vectors) => {
+      expect(
+        HybridSearchResultSchema.safeParse({
+          hits: [hit],
+          retrieval: { vectors },
+        }).success,
+      ).toBe(true);
+    },
+  );
+
+  it.each([
+    ["no retrieval", { hits: [] }],
+    ["an unknown status", { hits: [], retrieval: { vectors: "partial" } }],
+  ])("refuses an answer with %s", (_label, answer) => {
+    expect(HybridSearchResultSchema.safeParse(answer).success).toBe(false);
+  });
+
   it("leaves Portal's request without collections: the session supplies them", () => {
     const parsed = HybridSearchRequestSchema.safeParse({
       userId: 36,
       query: "car",
+      vectors: false,
       visibleCollections: [1],
     });
     expect(parsed.success).toBe(true);
     expect(parsed.success && "visibleCollections" in parsed.data).toBe(false);
+    expect(parsed.success && parsed.data.vectors).toBe(false);
   });
 });

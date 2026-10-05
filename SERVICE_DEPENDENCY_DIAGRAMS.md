@@ -120,6 +120,11 @@ embeddings but never blocks setup or writes. After each write, Archivist
 re-embeds the things it re-worded a moment later, off the write's path
 (#964); with NOUS stopped those rows stay stale until the next backfill.
 
+Search embeds the search term too (#965): `search:hybrid` asks NOUS for the
+term's vector while it finds names, waits at most 0.8 s, and answers with
+name matches only (saying so in `retrieval`) when NOUS is down, slow or
+unconfigured. A repeated term is answered from Archivist's own cache.
+
 ### REST-Only Services
 ```
 Shutter: REST-only authentication service
@@ -229,7 +234,7 @@ Single Service Failures:
 - Clarity down → OSM operations fail, raw data access continues
 - Aperture down → Environment operations fail, affects NOUS context
 - NOUS down → AI features fail, manual operations continue; search loses
-  meaning-matching and stays trigram-only (Archivist's embeddings, #962)
+  meaning matches and answers by name only, without an error (#965)
 - Prism down → Setup/health monitoring fails, services continue
 
 Cascade Failure Patterns:

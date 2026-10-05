@@ -63,6 +63,7 @@ How a case names its expected entities:
 
 An adapter implements `search(query, filter, limit) → Hit[]`, with `Hit = {uid, name, matchedName, matchedVia, rank}`, ranked best first and one hit per entity. There are two:
 - **`portal-rest`** (stage `substring`) scores `GET /generalSearch/text` (`search:general`). It has no values filter, so `valuesOf` is sent as the kind's `constraint` cone.
-- **`portal-hybrid`** (stage `trigram`, #959) scores `GET /generalSearch/hybrid` (`search:hybrid`). It sends `valuesOf` natively.
+- **`portal-hybrid`** (stage `trigram`, #959) scores `GET /generalSearch/hybrid` (`search:hybrid`) with names only (`vectors=false`, so it stays comparable with reports from before #965). It sends `valuesOf` natively.
+- **`portal-hybrid-vectors`** (stage `embeddings`, #965) scores the same endpoint with meaning matches. It needs NOUS running with an OpenAI key, and fails the run (exit 3) on an answer whose `retrieval.vectors` is `unavailable`, so names only is never scored as an embeddings run. About 2% of query embeds take longer than search waits (0.8 s); a re-run passes, as the late vector is kept.
 
 Each adapter declares its **stage**: `substring` (today), `trigram` (#959), `embeddings` (#954) or `rerank` (#955). A case that can't pass before some stage says `expectedToFail: {reason, until: <stage>}`, e.g. a typo until `trigram` or a paraphrase until `embeddings`. The runner reports it as a known miss for an adapter at an earlier stage, never as a failure. A frozen set names stages, never adapters, so it stays right as adapters are added.

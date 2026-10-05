@@ -2,6 +2,7 @@ import { AdapterError, Fetch } from "../../search-eval/adapters/adapter";
 import {
   hybridHits,
   portalHybridAdapter,
+  portalHybridVectorsAdapter,
 } from "../../search-eval/adapters/portal-hybrid";
 
 /** #959: the portal-hybrid adapter (search-eval/adapters). */
@@ -74,6 +75,8 @@ describe("search eval portal-hybrid adapter", () => {
     });
     expect(first.searchParams.has("valuesOf")).toBe(false);
     expect(calls[0].auth).toBe("Bearer T0KEN");
+    // The trigram baseline stays names only (#965).
+    expect(first.searchParams.get("vectors")).toBe("false");
 
     const second = new URL(calls[1].url);
     expect(second.searchParams.get("valuesOf")).toBe("550003");
@@ -101,6 +104,56 @@ describe("search eval portal-hybrid adapter", () => {
     );
     await expect(adapter.search({ query: "car", limit: 10 })).rejects.toThrow(
       "Portal unreachable",
+    );
+  });
+
+  // #965: the same endpoint with meaning matches.
+  describe("portal-hybrid-vectors", () => {
+    it("is an embeddings-stage adapter that leaves meaning search on", async () => {
+      const calls: string[] = [];
+      const adapter = portalHybridVectorsAdapter((url) => {
+        calls.push(url);
+        return answer(200, { hits: [], retrieval: { vectors: "used" } });
+      }, "T");
+      expect(adapter).toMatchObject({
+        name: "portal-hybrid-vectors",
+        stage: "embeddings",
+      });
+      await adapter.search({ query: "passenger", limit: 100 });
+      expect(new URL(calls[0]).searchParams.has("vectors")).toBe(false);
+    });
+
+    it.each(["used", "skipped"])(
+      "scores an answer whose meaning search was %s",
+      async (vectors) => {
+        const adapter = portalHybridVectorsAdapter(
+          () =>
+            answer(200, { hits: [hit(670024, "car")], retrieval: { vectors } }),
+          "T",
+        );
+        await expect(
+          adapter.search({ query: "passenger", limit: 10 }),
+        ).resolves.toHaveLength(1);
+      },
+    );
+
+    it.each([
+      [
+        "meaning search unavailable",
+        { hits: [], retrieval: { vectors: "unavailable" } },
+      ],
+      ["no retrieval (a Portal without #965)", { hits: [] }],
+    ])(
+      "fails the run on %s, never scoring names only as embeddings",
+      async (_l, body) => {
+        const adapter = portalHybridVectorsAdapter(
+          () => answer(200, body),
+          "T",
+        );
+        await expect(
+          adapter.search({ query: "passenger", limit: 10 }),
+        ).rejects.toThrow(AdapterError);
+      },
     );
   });
 });

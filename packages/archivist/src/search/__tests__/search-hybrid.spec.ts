@@ -2,6 +2,8 @@ import { SearchService } from "../search.service";
 import {
   entityDefinitionsQuery,
   hybridSearchQuery,
+  VECTOR_SEARCH_SETTINGS,
+  vectorSearchQuery,
 } from "../../graph/queries.pg";
 
 // #959: search:hybrid's inputs become the ranked query's parameters.
@@ -312,8 +314,10 @@ describe("SearchService.searchHybrid", () => {
     it("looks nothing up when nothing is found", async () => {
       graph.execQuery.mockResolvedValue([]);
 
+      // Built without a QueryEmbedder: names only, and it says so (#965).
       expect(await service.searchHybrid({ query: "zzz" }, VISIBLE)).toEqual({
         hits: [],
+        retrieval: { vectors: "unavailable" },
       });
       expect(gellish.getEntitiesMetadata).not.toHaveBeenCalled();
       expect(graph.execQuery).toHaveBeenCalledTimes(1);
@@ -341,7 +345,10 @@ describe("SearchService.searchHybrid", () => {
       VISIBLE,
     ],
   ])("finds nothing and queries nothing with %s", async (_l, input, scope) => {
-    expect(await service.searchHybrid(input, scope)).toEqual({ hits: [] });
+    expect(await service.searchHybrid(input, scope)).toEqual({
+      hits: [],
+      retrieval: { vectors: "skipped" },
+    });
     expect(graph.execQuery).not.toHaveBeenCalled();
   });
 
@@ -353,5 +360,172 @@ describe("SearchService.searchHybrid", () => {
       ),
     ).rejects.toThrow("Invalid search filter");
     expect(graph.execQuery).not.toHaveBeenCalled();
+  });
+
+  // #965: meaning matches from the stored embeddings, names first.
+  describe("meaning matches", () => {
+    const MODEL = "openai/text-embedding-3-large@1536";
+    const VECTOR = [0.6, 0.8];
+    let embedder: { vectorOf: jest.Mock };
+    let nameRows: any[];
+    let meaningRows: any[];
+
+    beforeEach(() => {
+      embedder = {
+        vectorOf: jest.fn(async () => ({
+          ok: true,
+          vector: VECTOR,
+          model: MODEL,
+        })),
+      };
+      nameRows = [];
+      meaningRows = [];
+      graph.execQuery.mockImplementation(async (sql: string) =>
+        sql === hybridSearchQuery
+          ? nameRows
+          : sql === vectorSearchQuery
+            ? meaningRows
+            : [],
+      );
+      service = new SearchService(
+        graph as any,
+        cache as any,
+        gellish as any,
+        embedder as any,
+      );
+    });
+
+    const vectorCalls = () =>
+      graph.execQuery.mock.calls.filter(([sql]) => sql === vectorSearchQuery);
+    const nameRow = (uid: number, score: number) => ({
+      uid: String(uid),
+      name: `name ${uid}`,
+      matched_name: `name ${uid}`,
+      via: "1146",
+      score,
+    });
+
+    it("compares the term's vector with the stored ones under the same rules", async () => {
+      await service.searchHybrid(
+        {
+          query: "passenger",
+          filter: { type: "constraint", uid: 100, exclude: [300] },
+          valuesOf: 790229,
+          collectionUID: 1000006985,
+        },
+        VISIBLE,
+      );
+
+      expect(embedder.vectorOf).toHaveBeenCalledWith("passenger");
+      expect(vectorCalls()).toHaveLength(1);
+      const [, values, settings] = vectorCalls()[0];
+      expect(values).toEqual([
+        JSON.stringify(VECTOR),
+        MODEL,
+        100,
+        VISIBLE,
+        [100, 200],
+        false,
+        null,
+        [790229, 550003, 910132, 928234],
+        [910132, 928234, 2034, 927723, 4690, 1000000023],
+        [550571, 553136, 550023, 2064],
+        [1000006985],
+        0.35,
+      ]);
+      expect(settings).toEqual(VECTOR_SEARCH_SETTINGS);
+    });
+
+    it("puts names first and says meaning matches were used", async () => {
+      nameRows = [nameRow(1, 1), nameRow(2, 0.55)];
+      meaningRows = [
+        { uid: "9", name: "car", via: "1146", similarity: 0.56 },
+        { uid: "1", name: "name 1", via: "1146", similarity: 0.5 },
+      ];
+
+      const { hits, retrieval } = await service.searchHybrid(
+        { query: "passenger" },
+        VISIBLE,
+      );
+
+      expect(retrieval).toEqual({ vectors: "used" });
+      expect(hits.map((h) => h.uid)).toEqual([1, 9, 2]);
+      expect(hits[0].sources).toEqual({ trgm: 1, vector: 0.5 });
+      expect(hits[1]).toMatchObject({
+        name: "car",
+        matchedName: "car",
+        matchedVia: 1146,
+        sources: { vector: 0.56 },
+      });
+    });
+
+    it.each([
+      ["vectors: false", { query: "passenger", vectors: false }],
+      ["a term under 3 letters", { query: "ox" }],
+      ["a number", { query: "3.40" }],
+      ["a number kind's values", { query: "3.4", valuesOf: 928234 }],
+    ])("skips them for %s, without asking NOUS", async (_l, input) => {
+      const { retrieval } = await service.searchHybrid(input as any, VISIBLE);
+
+      expect(retrieval).toEqual({ vectors: "skipped" });
+      expect(embedder.vectorOf).not.toHaveBeenCalled();
+      expect(vectorCalls()).toHaveLength(0);
+    });
+
+    it("skips them when the strong name matches fill the answer", async () => {
+      nameRows = [nameRow(1, 1), nameRow(2, 0.9)];
+
+      const { hits, retrieval } = await service.searchHybrid(
+        { query: "car", limit: 2 },
+        VISIBLE,
+      );
+
+      expect(retrieval).toEqual({ vectors: "skipped" });
+      expect(hits.map((h) => h.uid)).toEqual([1, 2]);
+      expect(vectorCalls()).toHaveLength(0);
+    });
+
+    it("answers with names only when there is no vector", async () => {
+      embedder.vectorOf.mockResolvedValue({
+        ok: false,
+        why: "slow",
+        message: "No vector within 800 ms",
+      });
+      nameRows = [nameRow(2, 0.55)];
+
+      const { hits, retrieval } = await service.searchHybrid(
+        { query: "passenger" },
+        VISIBLE,
+      );
+
+      expect(retrieval).toEqual({ vectors: "unavailable" });
+      expect(hits.map((h) => h.uid)).toEqual([2]);
+      expect(vectorCalls()).toHaveLength(0);
+    });
+
+    it("answers with names only when the vector search fails, e.g. no embeddings table", async () => {
+      nameRows = [nameRow(2, 0.55)];
+      graph.execQuery.mockImplementation(async (sql: string) => {
+        if (sql === vectorSearchQuery) {
+          throw new Error('relation "entity_embeddings" does not exist');
+        }
+        return sql === hybridSearchQuery ? nameRows : [];
+      });
+
+      const { hits, retrieval } = await service.searchHybrid(
+        { query: "passenger" },
+        VISIBLE,
+      );
+
+      expect(retrieval).toEqual({ vectors: "unavailable" });
+      expect(hits.map((h) => h.uid)).toEqual([2]);
+    });
+
+    it("never asks NOUS for an empty scope", async () => {
+      await service.searchHybrid({ query: "passenger" }, []);
+
+      expect(embedder.vectorOf).not.toHaveBeenCalled();
+      expect(graph.execQuery).not.toHaveBeenCalled();
+    });
   });
 });

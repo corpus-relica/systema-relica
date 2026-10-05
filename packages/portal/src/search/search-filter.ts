@@ -68,8 +68,9 @@ export function parseSearchFilterParam(raw: unknown): SearchFilter | undefined {
 /**
  * GET /generalSearch/hybrid's query parameters as search:hybrid input (#959):
  * `query`, `filter` (as for /generalSearch/text), `valuesOf` (a kind UID),
- * `collectionUID` (#1217) and `limit` (1–100), numbers arriving as strings.
- * Anything malformed is a 400.
+ * `collectionUID` (#1217), `limit` (1–100) and `vectors` ("false": names
+ * only, #965), numbers and booleans arriving as strings. Anything malformed
+ * is a 400.
  */
 export function parseHybridSearchParams(params: {
   query?: unknown;
@@ -77,9 +78,12 @@ export function parseHybridSearchParams(params: {
   valuesOf?: unknown;
   collectionUID?: unknown;
   limit?: unknown;
+  vectors?: unknown;
 }): HybridSearchInput {
   const asNumber = (value: unknown) =>
     typeof value === "string" && value.trim() !== "" ? Number(value) : value;
+  const asBoolean = (value: unknown) =>
+    value === "true" ? true : value === "false" ? false : value;
   const filter = parseSearchFilterParam(params.filter);
   const parsed = HybridSearchInputSchema.safeParse({
     query: params.query,
@@ -93,6 +97,9 @@ export function parseHybridSearchParams(params: {
     ...(params.limit === undefined || params.limit === ""
       ? {}
       : { limit: asNumber(params.limit) }),
+    ...(params.vectors === undefined || params.vectors === ""
+      ? {}
+      : { vectors: asBoolean(params.vectors) }),
   });
   if (!parsed.success) {
     throw new BadRequestException(

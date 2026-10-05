@@ -168,7 +168,17 @@ export const HYBRID_SEARCH_MAX_LIMIT = 100;
  * - Numbers and dates are never fuzzy-matched.
  * - `collectionUID` matches only names stored in that collection, which must
  *   be one of the caller's (another is refused, #1217). What each thing is,
- *   its definition and its parents still come from all of them.
+ *   its definition and its parents still come from all of them. A meaning
+ *   match counts only if the thing is defined in that collection.
+ *
+ * Meaning matches (#965): the term is also embedded (NOUS) and compared with
+ * the things' stored embeddings, under the same rules. Names come first: the
+ * strong name matches, then up to one weak name match the meaning side also
+ * found, then up to 5 meaning-only matches, then the weak name matches, then
+ * the other meaning matches. `vectors: false` asks for names only. Terms
+ * under 3 characters, numbers and a number kind's values are never matched
+ * by meaning. When meaning search can't run (NOUS down or slow, no key, no
+ * embeddings), the answer has names only and says so in `retrieval`.
  */
 export const HybridSearchInputSchema = z.object({
   query: z.string(),
@@ -176,6 +186,7 @@ export const HybridSearchInputSchema = z.object({
   valuesOf: z.number().int().positive().optional(),
   collectionUID: z.number().int().positive().optional(),
   limit: z.number().int().positive().max(HYBRID_SEARCH_MAX_LIMIT).optional(),
+  vectors: z.boolean().optional(),
 });
 
 export type HybridSearchInput = z.infer<typeof HybridSearchInputSchema>;
@@ -211,7 +222,12 @@ export type HybridSearchParent = z.infer<typeof HybridSearchParentSchema>;
  * `parents` is the other side of each of its defining facts, lowest fact UID
  * first: a kind's supertypes (`via` 1146), an individual's kind (1225), a
  * value's kind (1726); empty when none is in the caller's collections (#1208).
- * `score` orders the hits; `sources` holds each retriever's own score.
+ * A thing found only by meaning has its own name as `matchedName` and its
+ * defining relation (1146/1225/1726) as `matchedVia`.
+ * `score` only orders the hits (best first, from 1 down towards 0); compare
+ * hits within one answer, never across answers. `sources` says which side
+ * found the thing and how well: `trgm` the name's word similarity (0–1),
+ * `vector` the cosine similarity of the meaning match (#965).
  */
 export const HybridSearchHitSchema = z.object({
   uid: z.number(),
@@ -231,8 +247,21 @@ export const HybridSearchHitSchema = z.object({
 
 export type HybridSearchHit = z.infer<typeof HybridSearchHitSchema>;
 
+/**
+ * Whether meaning matches were part of the answer (#965): `used`; `skipped`
+ * (not asked for, or a term meaning search never runs on, or the name
+ * matches already filled the answer); `unavailable` (NOUS down, slow or
+ * unconfigured, or no embeddings), so the answer has name matches only.
+ */
+export const HybridSearchRetrievalSchema = z.object({
+  vectors: z.enum(["used", "skipped", "unavailable"]),
+});
+
+export type HybridSearchRetrieval = z.infer<typeof HybridSearchRetrievalSchema>;
+
 export const HybridSearchResultSchema = z.object({
   hits: z.array(HybridSearchHitSchema),
+  retrieval: HybridSearchRetrievalSchema,
 });
 
 export type HybridSearchResult = z.infer<typeof HybridSearchResultSchema>;

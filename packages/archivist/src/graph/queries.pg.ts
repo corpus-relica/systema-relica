@@ -130,17 +130,52 @@ export const textSearchQuery = `
 const literalPattern = (param: string) =>
   `replace(replace(replace(${param}, '\\', '\\\\'), '%', '\\%'), '_', '\\_')`;
 
-/** Whether fact `alias` is in the caller's collections, $4 (or global). */
-const inScope = (alias: string) =>
-  `(${alias}.collection_uid = ANY($4::bigint[]) OR ${alias}.collection_uid IS NULL)`;
+/** Whether fact `alias` is in the caller's collections (or global). */
+const inScope = (alias: string, scope = "$4") =>
+  `(${alias}.collection_uid = ANY(${scope}::bigint[]) OR ${alias}.collection_uid IS NULL)`;
 
 /** Whether a thing has a scoped fact of relation `rel` on its left. */
-const has = (uid: string, rel: string, extra = "") =>
-  `EXISTS (SELECT 1 FROM facts h WHERE h.lh_object_uid = ${uid} AND h.rel_type_uid = ${rel}${extra} AND ${inScope("h")})`;
+const has = (uid: string, rel: string, extra = "", scope = "$4") =>
+  `EXISTS (SELECT 1 FROM facts h WHERE h.lh_object_uid = ${uid} AND h.rel_type_uid = ${rel}${extra} AND ${inScope("h", scope)})`;
 
 /** A value: a thing with a 1726 fact and no 1146 fact (#959), in scope. */
-const isValue = (uid: string) =>
-  `(${has(uid, "1726")} AND NOT ${has(uid, "1146")})`;
+const isValue = (uid: string, scope = "$4") =>
+  `(${has(uid, "1726", "", scope)} AND NOT ${has(uid, "1146", "", scope)})`;
+
+/** Where each of `thingRules`' inputs sits in a query's parameters. */
+interface ThingRuleParams {
+  /** the caller's collections */
+  scope: string;
+  /** temporal kinds: their individuals never match */
+  temporalKinds: string;
+  /** only individuals (boolean) */
+  individualsOnly: string;
+  /** kinds those individuals are classified under, NULL = any */
+  individualKinds: string;
+  /** the values of these kinds only, NULL = no values at all */
+  valuesOf: string;
+}
+
+/**
+ * What a found thing must be, for name and meaning matches alike (#959,
+ * #965): never a date or a temporal individual; an individual (of those
+ * kinds) when asked; a value only when its kind's values are asked for, and
+ * then nothing but those values. Read across all the caller's collections.
+ */
+const thingRules = (uid: string, p: ThingRuleParams) => `
+    ${uid} NOT BETWEEN ${DATE_UIDS.first} AND ${DATE_UIDS.last}
+    AND NOT ${has(uid, "1225", ` AND h.rh_object_uid = ANY(${p.temporalKinds}::bigint[])`, p.scope)}
+    AND (
+      NOT ${p.individualsOnly}
+      OR ${has(uid, "1225", ` AND (${p.individualKinds}::bigint[] IS NULL OR h.rh_object_uid = ANY(${p.individualKinds}::bigint[]))`, p.scope)}
+    )
+    AND (
+      CASE
+        WHEN ${p.valuesOf}::bigint[] IS NULL THEN NOT ${isValue(uid, p.scope)}
+        ELSE ${isValue(uid, p.scope)}
+          AND ${has(uid, "1726", ` AND h.rh_object_uid = ANY(${p.valuesOf}::bigint[])`, p.scope)}
+      END
+    )`;
 
 /**
  * search:hybrid (#959): things whose names look like the term, one row per
@@ -206,19 +241,13 @@ export const hybridSearchQuery = `
   )
   SELECT b.uid, b.name, b.matched_name, b.via, b.score
   FROM best b
-  WHERE b.uid NOT BETWEEN ${DATE_UIDS.first} AND ${DATE_UIDS.last}
-    AND NOT ${has("b.uid", "1225", " AND h.rh_object_uid = ANY($11::bigint[])")}
-    AND (
-      NOT $7
-      OR ${has("b.uid", "1225", " AND ($8::bigint[] IS NULL OR h.rh_object_uid = ANY($8::bigint[]))")}
-    )
-    AND (
-      CASE
-        WHEN $9::bigint[] IS NULL THEN NOT ${isValue("b.uid")}
-        ELSE ${isValue("b.uid")}
-          AND ${has("b.uid", "1726", " AND h.rh_object_uid = ANY($9::bigint[])")}
-      END
-    )
+  WHERE ${thingRules("b.uid", {
+    scope: "$4",
+    temporalKinds: "$11",
+    individualsOnly: "$7",
+    individualKinds: "$8",
+    valuesOf: "$9",
+  })}
     AND (
       $5 = 'exact'
       OR NOT ${has("b.uid", "1726", " AND h.rh_object_uid = ANY($10::bigint[])")}
@@ -226,6 +255,80 @@ export const hybridSearchQuery = `
   ORDER BY b.score DESC, b.whole DESC, b.name, b.uid
   LIMIT $12
 `;
+
+/**
+ * search:hybrid's meaning matches (#965): the stored embeddings nearest the
+ * term's, for things the caller may find, one row per thing, most similar
+ * first. Every rule applies inside the nearest-neighbour scan, before LIMIT,
+ * so what's hidden never takes a place or shows in the order; the cut is an
+ * absolute similarity, never relative to the best hit. Run with
+ * `hnsw.iterative_scan` on, or a filter can leave the scan short of LIMIT.
+ * `name`/`via`: the thing's own name and defining relation, from a defining
+ * fact in the caller's collections (1146, then 1225, then 1726, lowest fact
+ * UID), as `entityDefinitionsQuery` picks.
+ *
+ * Positional:
+ *   $1 the term's vector, as text ('[0.1,…]')
+ *   $2 the model that made it: only rows of that model compare
+ *   $3 how many
+ *   $4 the caller's collections (never empty)
+ *   $5 kinds the thing must be (a constraint cone), NULL = any
+ *   $6 only individuals (individuals-of)
+ *   $7 kinds those individuals are classified under, NULL = any kind
+ *   $8 the values of these kinds only (valuesOf), NULL = no values at all
+ *   $9 number kinds: their values never match
+ *   $10 temporal kinds: their individuals never match
+ *   $11 the collection the thing must be defined in (collectionUID, #1217),
+ *       NULL = any of $4
+ *   $12 the lowest cosine similarity that counts
+ */
+export const vectorSearchQuery = `
+  WITH near AS (
+    SELECT e.uid, 1 - (e.embedding <=> $1::vector) AS similarity
+    FROM entity_embeddings e
+    WHERE e.model_id = $2
+      AND ($5::bigint[] IS NULL OR e.uid = ANY($5::bigint[]))
+      AND EXISTS (
+        SELECT 1 FROM facts d
+        WHERE d.lh_object_uid = e.uid AND d.rel_type_uid IN (1146, 1225, 1726)
+          AND ${inScope("d")}
+          AND ($11::bigint[] IS NULL OR d.collection_uid = ANY($11::bigint[]))
+      )
+      AND ${thingRules("e.uid", {
+        scope: "$4",
+        temporalKinds: "$10",
+        individualsOnly: "$6",
+        individualKinds: "$7",
+        valuesOf: "$8",
+      })}
+      AND NOT ${has("e.uid", "1726", " AND h.rh_object_uid = ANY($9::bigint[])")}
+    ORDER BY e.embedding <=> $1::vector
+    LIMIT $3
+  )
+  SELECT n.uid, own.name, own.via, n.similarity
+  FROM near n
+  CROSS JOIN LATERAL (
+    SELECT o.lh_object_name AS name, o.rel_type_uid AS via
+    FROM facts o
+    WHERE o.lh_object_uid = n.uid AND o.rel_type_uid IN (1146, 1225, 1726)
+      AND ${inScope("o")}
+    ORDER BY CASE o.rel_type_uid WHEN 1146 THEN 0 WHEN 1225 THEN 1 ELSE 2 END,
+      o.fact_uid
+    LIMIT 1
+  ) own
+  WHERE n.similarity >= $12
+  ORDER BY n.similarity DESC, n.uid
+`;
+
+/** search:hybrid's nearest-neighbour settings (#965), for this statement only. */
+export const VECTOR_SEARCH_SETTINGS = {
+  // The default 40 candidates can't fill LIMIT 50 (dev: 38 rows).
+  "hnsw.ef_search": "100",
+  // Keep scanning when filters drop candidates; the query re-sorts.
+  "hnsw.iterative_scan": "relaxed_order",
+  // Above the default 20,000, which is below dev's 26.7k rows.
+  "hnsw.max_scan_tuples": "50000",
+};
 
 /**
  * Each thing's definition and parents for search:hybrid (#959, #1208), from

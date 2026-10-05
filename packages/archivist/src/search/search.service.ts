@@ -1,4 +1,4 @@
-import { Injectable, Logger } from "@nestjs/common";
+import { Injectable, Logger, Optional } from "@nestjs/common";
 import { GraphServicePg } from "../graph/graph.service.pg";
 import { CacheService } from "../cache/cache.service";
 import {
@@ -10,13 +10,18 @@ import {
   countIndividualsOfKindsQuery,
   hybridSearchQuery,
   entityDefinitionsQuery,
+  vectorSearchQuery,
+  VECTOR_SEARCH_SETTINGS,
 } from "../graph/queries.pg";
 import {
   EntityMetadata,
   SearchFilter,
   SearchFilterSchema,
+  HybridSearchRetrieval,
   hybridSearchHiddenCollectionMessage,
 } from "@relica/websocket-contracts";
+import { MERGE, mergeHybrid, VectorMatch } from "./merge-hybrid";
+import { QueryEmbedder } from "./query-embedder.service";
 import { GellishBaseService } from "../gellish-base/gellish-base.service";
 import {
   NAME_FAMILY_UID,
@@ -50,6 +55,22 @@ export const TRIGRAM_THRESHOLD = "0.5";
 export const HYBRID_DEFAULT_LIMIT = 20;
 export const HYBRID_MAX_LIMIT = 100;
 
+/**
+ * The lowest cosine similarity a meaning match needs (#965, bake-off on eval
+ * set 1: related things score 0.45–0.67, meaning targets 0.29–0.63). Absolute,
+ * never relative to the best hit, so hidden things can't move it.
+ */
+export const VECTOR_MIN_SIMILARITY = 0.35;
+
+/**
+ * How many meaning matches are fetched: more than the answer's places, so a
+ * weak name match the meaning side also found is recognised as one.
+ */
+export const VECTOR_CANDIDATES = 100;
+
+/** A term that is only a number: meaning search never runs on it. */
+const NUMERIC_TERM = /^(?=.*\d)[\d\s.,+\-%]+$/;
+
 /** What `search:hybrid` takes (the contract's HybridSearchInput, #959). */
 export interface HybridSearchInput {
   query: string;
@@ -57,6 +78,7 @@ export interface HybridSearchInput {
   valuesOf?: number;
   collectionUID?: number;
   limit?: number;
+  vectors?: boolean;
 }
 
 /** One thing found, before its nature, category and definition are added. */
@@ -121,10 +143,15 @@ export function parseSearchFilter(filter: unknown): SearchFilter {
 export class SearchService {
   private readonly logger = new Logger(SearchService.name);
 
+  /** Logged once, so a missing table or extension doesn't flood the log. */
+  private vectorErrorLogged = false;
+
   constructor(
     private readonly graphService: GraphServicePg,
     private readonly cacheService: CacheService,
     private readonly gellishBaseService: GellishBaseService,
+    // Absent (e.g. a test building the service by hand): names only.
+    @Optional() private readonly queryEmbedder?: QueryEmbedder,
   ) {}
 
   /**
@@ -366,12 +393,22 @@ export class SearchService {
    * Values are left out unless `valuesOf` asks for one kind's; numbers are
    * matched by exact name only, and dates, points and periods never. With
    * `collectionUID`, only names stored in that collection match (#1217).
+   *
+   * Meaning matches (#965): the term's vector (QueryEmbedder) is compared with
+   * the stored embeddings under the same rules, and `mergeHybrid` puts names
+   * first. Skipped for `vectors: false`, short or numeric terms and a number
+   * kind's values, and when the strong name matches fill the answer; without
+   * a vector (NOUS down or slow, no embeddings) the answer is names only.
+   * `retrieval` says which.
    */
   async searchHybrid(
     input: HybridSearchInput,
     visibleCollections?: number[],
-  ): Promise<{ hits: HybridHit[] }> {
-    const nothing = { hits: [] };
+  ): Promise<{ hits: HybridHit[]; retrieval: HybridSearchRetrieval }> {
+    const nothing = {
+      hits: [],
+      retrieval: { vectors: "skipped" as const },
+    };
     const filter =
       input.filter != null ? parseSearchFilter(input.filter) : undefined;
     const query = (input.query ?? "").trim();
@@ -420,6 +457,14 @@ export class SearchService {
       HYBRID_MAX_LIMIT,
     );
 
+    // Ask for the term's vector now, so NOUS works while the names are found.
+    const wantVectors =
+      input.vectors !== false && match === "fuzzy" && !NUMERIC_TERM.test(query);
+    const vectorOf =
+      wantVectors && this.queryEmbedder
+        ? this.queryEmbedder.vectorOf(query)
+        : null;
+
     const rows = await this.graphService.execQuery(
       hybridSearchQuery,
       [
@@ -439,7 +484,7 @@ export class SearchService {
       ],
       { "pg_trgm.word_similarity_threshold": TRIGRAM_THRESHOLD },
     );
-    const matches: HybridMatch[] = rows.map((row) => ({
+    const names: HybridMatch[] = rows.map((row) => ({
       uid: Number(row.uid),
       name: row.name ?? "",
       matchedName: row.matched_name ?? "",
@@ -447,7 +492,91 @@ export class SearchService {
       score: Number(row.score),
       sources: { trgm: Number(row.score) },
     }));
-    return { hits: await this.describe(matches, visibleCollections) };
+
+    let retrieval: HybridSearchRetrieval = { vectors: "skipped" };
+    let matches = names;
+    const strong = names.filter((n) => n.sources.trgm >= MERGE.strong).length;
+    if (!wantVectors || strong >= limit) {
+      // Meaning matches would only come after these: don't wait for them.
+    } else {
+      const meanings = vectorOf
+        ? await this.meaningMatches(await vectorOf, {
+            visibleCollections,
+            cone,
+            individualsOnly,
+            individualKinds,
+            valueKinds,
+            numberKinds,
+            temporalKinds,
+            collectionUID,
+          })
+        : null;
+      if (meanings) {
+        retrieval = { vectors: "used" };
+        matches = mergeHybrid(names, meanings, limit);
+      } else {
+        retrieval = { vectors: "unavailable" };
+      }
+    }
+    return {
+      hits: await this.describe(matches, visibleCollections),
+      retrieval,
+    };
+  }
+
+  /**
+   * The meaning matches for a term's vector (#965), most similar first; null
+   * when there is no vector or the vector search fails (no embeddings table
+   * or pgvector, e.g. where migration 008 isn't applied yet): names only.
+   */
+  private async meaningMatches(
+    vector: Awaited<ReturnType<QueryEmbedder["vectorOf"]>>,
+    rules: {
+      visibleCollections: number[];
+      cone: number[] | null;
+      individualsOnly: boolean;
+      individualKinds: number[] | null;
+      valueKinds: number[] | null;
+      numberKinds: number[];
+      temporalKinds: number[];
+      collectionUID?: number;
+    },
+  ): Promise<VectorMatch[] | null> {
+    if (vector.ok === false) return null;
+    try {
+      const rows = await this.graphService.execQuery(
+        vectorSearchQuery,
+        [
+          JSON.stringify(vector.vector),
+          vector.model,
+          VECTOR_CANDIDATES,
+          rules.visibleCollections,
+          rules.cone,
+          rules.individualsOnly,
+          rules.individualKinds,
+          rules.valueKinds,
+          rules.numberKinds,
+          rules.temporalKinds,
+          rules.collectionUID != null ? [rules.collectionUID] : null,
+          VECTOR_MIN_SIMILARITY,
+        ],
+        VECTOR_SEARCH_SETTINGS,
+      );
+      return rows.map((row) => ({
+        uid: Number(row.uid),
+        name: row.name ?? "",
+        via: Number(row.via),
+        similarity: Number(row.similarity),
+      }));
+    } catch (error) {
+      if (!this.vectorErrorLogged) {
+        this.vectorErrorLogged = true;
+        this.logger.warn(
+          `Meaning search failed, answering with names only: ${(error as Error).message}`,
+        );
+      }
+      return null;
+    }
   }
 
   /**
