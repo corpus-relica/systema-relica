@@ -14,10 +14,11 @@
   - NOUSActions.SYSTEM_PING -> src/server/socketio_server.py:handle_ping_direct (line 214)
   - NOUSActions.CONJURE_DEFINITION -> src/server/socketio_server.py:handle_conjure_definition_direct (line 262)
   - NOUSActions.SESSION_SUGGEST -> src/server/socketio_server.py:handle_session_suggest_direct (line 385); answers later with NOUSEvents.SESSION_SUGGESTIONS (#1170)
+  - NOUSActions.EMBED (`nous.ai/embed`) -> src/server/socketio_server.py:handle_embed_direct — texts (1–256) → unit-length vectors, answered in the ack with the model id (`openai/text-embedding-3-large@1536`) and the indices it cut (texts over 8,000 characters); a failure is DATA, `{ok: false, code: not_configured | invalid | provider_error}`, never `success: false` (#962). Stateless: no graph read, no credential; Archivist calls it directly. The provider sits behind `src/services/embedder.py` (`build_embedder`), which normalizes every vector whatever the provider
   - NOUSActions.CHAT_CLEAR_HISTORY -> (handler not implemented)
 - **REST Endpoints**: `GET /health` only (#988). Everything else is Socket.IO.
-- **Dependencies**: **Portal, and nothing else** (ADR-026, #988). LangChain/LangGraph for the agent.
-- **Dependents**: Portal (AI interface), Frontend applications (chat/reasoning interface)
+- **Dependencies**: **Portal, and nothing else** (ADR-026, #988). LangChain/LangGraph for the agent; the embeddings provider (OpenAI) for `nous.ai/embed`.
+- **Dependents**: Portal (AI interface), Archivist (embeddings, #962), Frontend applications (chat/reasoning interface)
 - **Data Stores**:
   - No direct persistence (stateless reasoning)
   - Reads the graph through Portal, as the requesting user
@@ -247,7 +248,8 @@ Practical consequences when working here:
 - **Environment Variables**:
   - `NOUS_PORT`: Service port (default: 3006)
   - `PORTAL_URL`: the only service NOUS addresses (default: http://localhost:2204)
-  - `OPENAI_API_KEY`: used by the definition generator
+  - `OPENAI_API_KEY`: used by the definition generator and embeddings
+  - `EMBED_PROVIDER` / `EMBED_MODEL` / `EMBED_DIMENSIONS`: embeddings (#962), default `openai` / `text-embedding-3-large` / `1536` (the #961 choice); a change means re-embedding every stored vector. `EMBED_TIMEOUT_SECONDS` (12, per provider request), `EMBED_MAX_RETRIES` (1), `EMBED_DEADLINE_SECONDS` (25, the whole call, under the caller's 30 s)
   - `GROQ_API_KEY` / `ANTHROPIC_API_KEY`: LLM provider keys (agent, #989)
   - `NOUS_CACHE_TTL`: prompt-cache lifetime for Anthropic models, `5m` (default) or `1h`
   - `NOUS_SEARCH_LOG`: file for the search log (#1204); unset = no log. On

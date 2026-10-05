@@ -11,7 +11,22 @@ import {
   AIResponse,
   PongResponse,
   ChatReceiptAcknowledgment,
+  NOUSEmbedRequest,
+  NOUSEmbedResponse,
 } from "@relica/websocket-contracts";
+
+/**
+ * NOUS isn't connected, so the request was not sent (#962). Thrown instead of
+ * queueing: the base client holds requests made while disconnected with no
+ * timeout and sends them all at once on reconnect, which is the retry storm a
+ * degrading caller must not cause.
+ */
+export class NOUSUnavailableError extends Error {
+  constructor(message = "NOUS is not connected") {
+    super(message);
+    this.name = "NOUSUnavailableError";
+  }
+}
 
 @Injectable()
 export class NOUSSocketClient extends BaseWebSocketClient {
@@ -113,6 +128,26 @@ export class NOUSSocketClient extends BaseWebSocketClient {
     };
 
     return this.sendRequestMessage(NOUSActions.AI_GENERATE_RESPONSE, payload);
+  }
+
+  // =====================================================
+  // EMBEDDINGS
+  // =====================================================
+
+  /**
+   * Texts → unit-length vectors (#962). A failure NOUS reports comes back as
+   * data (`ok: false` with a code); when NOUS isn't connected this throws
+   * `NOUSUnavailableError` at once and sends nothing, so the caller can fall
+   * back (trigram search) instead of waiting for a reconnect.
+   */
+  async embed(request: NOUSEmbedRequest): Promise<NOUSEmbedResponse> {
+    if (!this.isConnected()) {
+      // Never connected (e.g. a script context): start the socket's own
+      // reconnect loop, but don't wait on it.
+      if (!this.socket) this.connect().catch(() => undefined);
+      throw new NOUSUnavailableError();
+    }
+    return this.sendRequestMessage(NOUSActions.EMBED, request);
   }
 
   // =====================================================

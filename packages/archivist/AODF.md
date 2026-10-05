@@ -20,7 +20,7 @@
   - KindActions.LOAD_KIND -> src/websocket/handlers/kind.handlers.ts:handleLoadKind
   - LineageActions.GET_CORE_SAMPLE (`lineage:get-core-sample`) -> src/websocket/handlers/lineage.handlers.ts:handleLineageGetCoreSample — the core sample (`LinearizationService.getCoreSample`): the facts of ONE relation (exact UID, no cone) with the kind or one of its supertypes on EITHER end (#1251, `factsOnEitherEndQuery`), each kind read once, top of the hierarchy first, the kind's own last (#1201), each fact once, in the caller's collections (an empty list sees nothing, #1173). It decides no roles: the caller reads which end plays which role from the fact's phrase (Clarity2 `domains/kind-grants.ts`, #1248), so it gets the library's backward-stored grants (system architecture > 5738 > system) and facts in which the kind plays role 2 (coal > 4714 > fuel, sampled for fuel)
 - **REST Endpoints**: Full REST API with Swagger docs at /api
-- **Dependencies**: PostgreSQL (knowledge graph, user data), Redis (caching)
+- **Dependencies**: PostgreSQL (knowledge graph, user data), Redis (caching); NOUS, optionally, for embeddings (#962: `src/embedding/`, `EmbeddingClient.embed(texts, inputType)`, its only call to another service). The client never throws: `ok: false` with `unavailable | not_configured | invalid | provider_error` means "fall back to trigram". It answers `unavailable` at once when NOUS isn't connected (the base socket client's offline queue is bypassed: it has no timeout and floods NOUS on reconnect), and after a failure that might pass it stops asking for 30 s, then lets one probe through. `yarn workspace @relica/archivist embed:probe [--watch 5]` checks it live
 - **Dependents**: Portal (API gateway), Clarity (semantic mapping), Aperture (media processing)
 - **Data Stores**:
   - PostgreSQL: Primary knowledge graph storage, user accounts, environments, sessions
@@ -145,6 +145,7 @@
   - `POSTGRES_DB`: PostgreSQL database name (default: postgres)
   - `REDIS_URL`: Redis connection string
   - `REDIS_PASSWORD`: Redis password
+  - `NOUS_HOST` / `NOUS_PORT`: where NOUS is, for embeddings (default localhost:3006)
 - **Database Requirements**: PostgreSQL 13+, Redis 6+
 - **Service Dependencies**: All databases must be running; Portal for auth validation
 - **Docker Configuration**: Uses multi-stage build with health checks

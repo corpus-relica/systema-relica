@@ -339,4 +339,9 @@ export {
   PongResponseSchema,
   ChatReceiptAcknowledgmentSchema,
   ErrorResponseSchema,
+  EMBED_MAX_TEXTS_PER_REQUEST,
+  NOUSEmbedRequestSchema,
+  NOUSEmbedResponseSchema,
+  type NOUSEmbedRequest,
+  type NOUSEmbedResponse,
 } from "./services/nous";

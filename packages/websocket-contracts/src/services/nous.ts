@@ -9,6 +9,8 @@ export const NOUSActions = {
   CONJURE_DEFINITION: "conjure-definition",
   /** Proposals for a modelling session's current step (#1170). */
   SESSION_SUGGEST: "nous.session/suggest",
+  /** Texts → unit-length vectors; stateless, reads no graph data (#962). */
+  EMBED: "nous.ai/embed",
 } as const;
 
 // NOUS WebSocket Events - server emission events
@@ -119,6 +121,60 @@ export const NOUSSessionSuggestRequestSchema = z.object({
   viewModel: z.record(z.string(), z.unknown()),
   auth: NOUSCallerAuthSchema,
 });
+
+/**
+ * The most texts one embed request may carry (#962). A 1536-dimension vector
+ * is about 15 KB of JSON at 8 decimals, so 256 keeps a reply near 4 MB; a
+ * backfill sends its texts in batches of this size.
+ */
+export const EMBED_MAX_TEXTS_PER_REQUEST = 256;
+
+/**
+ * Turn texts into vectors (#962). Stateless: NOUS knows nothing about what the
+ * texts are, reads no graph data and checks no scope, so callers (Archivist)
+ * call it directly rather than through Portal (ADR-026 "Scope Clarification").
+ * Provider, model and dimension are NOUS's configuration, never the caller's.
+ *
+ * `inputType` says whether the texts are search queries or the documents being
+ * searched; some providers embed the two differently (OpenAI doesn't, and
+ * ignores it).
+ */
+export const NOUSEmbedRequestSchema = z.object({
+  texts: z
+    .array(z.string().min(1, "An empty text can't be embedded"))
+    .min(1, "At least one text is required")
+    .max(EMBED_MAX_TEXTS_PER_REQUEST),
+  inputType: z.enum(["query", "document"]).default("document"),
+});
+
+/**
+ * NOUS's answer to EMBED, returned as the ack. A failure is DATA, not a
+ * rejection, so the caller can tell a missing key from bad input (a
+ * `success:false` ack would reach it as a bare message). No field is named
+ * `data`: `BaseWebSocketClient` resolves `response.data || response`.
+ */
+export const NOUSEmbedResponseSchema = z.discriminatedUnion("ok", [
+  z.object({
+    ok: z.literal(true),
+    /** One unit-length vector per text, in the order of `texts`. */
+    vectors: z.array(z.array(z.number())),
+    /** Provider, model and dimension, e.g. `openai/text-embedding-3-large@1536`; store it with each vector. */
+    model: z.string().min(1),
+    dimensions: z.number().int().positive(),
+    /** Indices of texts NOUS cut before embedding because they were too long. */
+    truncated: z.array(z.number().int().nonnegative()),
+  }),
+  z.object({
+    ok: z.literal(false),
+    /**
+     * - `not_configured`: NOUS has no key (or no provider) for embeddings
+     * - `invalid`: the request broke the schema; retrying won't help
+     * - `provider_error`: the provider failed or timed out; may pass later
+     */
+    code: z.enum(["not_configured", "invalid", "provider_error"]),
+    message: z.string(),
+  }),
+]);
 
 // Response Schemas
 export const ChatResponseSchema = z.object({
@@ -254,6 +310,8 @@ export type ChatReceiptAcknowledgment = z.infer<
   typeof ChatReceiptAcknowledgmentSchema
 >;
 export type NOUSErrorResponse = z.infer<typeof ErrorResponseSchema>;
+export type NOUSEmbedRequest = z.input<typeof NOUSEmbedRequestSchema>;
+export type NOUSEmbedResponse = z.infer<typeof NOUSEmbedResponseSchema>;
 
 // Union types for convenience
 export type NOUSRequest =

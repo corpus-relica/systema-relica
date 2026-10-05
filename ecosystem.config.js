@@ -47,7 +47,10 @@ module.exports = {
         POSTGRES_PORT: process.env.POSTGRES_PORT || 5432,
         POSTGRES_USER: process.env.POSTGRES_USER || 'postgres',
         POSTGRES_PASSWORD: process.env.POSTGRES_PASSWORD || 'password',
-        POSTGRES_DB: process.env.POSTGRES_DB || 'postgres'
+        POSTGRES_DB: process.env.POSTGRES_DB || 'postgres',
+        // Embeddings (#962): Archivist's only call to another service
+        NOUS_HOST: 'localhost',
+        NOUS_PORT: 3006
       }
     },
 
@@ -220,7 +223,13 @@ module.exports = {
         // API Keys (from environment)
         OPENAI_API_KEY: process.env.OPENAI_API_KEY || '',
         ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY || '',
-        GROQ_API_KEY: process.env.GROQ_API_KEY || ''
+        GROQ_API_KEY: process.env.GROQ_API_KEY || '',
+        // Embeddings (#962). Unset = NOUS's defaults (the #961 choice: openai
+        // text-embedding-3-large @1536); changing the model or dimension means
+        // re-embedding every stored vector.
+        EMBED_PROVIDER: process.env.EMBED_PROVIDER || '',
+        EMBED_MODEL: process.env.EMBED_MODEL || '',
+        EMBED_DIMENSIONS: process.env.EMBED_DIMENSIONS || ''
       }
     },
 

@@ -99,10 +99,19 @@ NOUS ←WebSocket→ Portal  (session auth, environment event stream via env:<id
 NOUS ──REST────→ Portal  (tool calls, Bearer <caller's JWT>)
 ```
 
-Planned (#954): services may call NOUS's **stateless** AI utilities directly, e.g.
-`Archivist ──→ NOUS embed(texts) → vectors` for search. These read no graph data and
-carry no scope, so ADR-026's routing doesn't apply (see its "Scope Clarification");
-callers degrade without NOUS.
+Services may call NOUS's **stateless** AI utilities directly. The one in use is
+embeddings (#962):
+
+```
+Archivist ──WebSocket──→ NOUS  (nous.ai/embed: texts → unit-length vectors + model id)
+```
+
+It reads no graph data and carries no scope, so ADR-026's routing doesn't apply
+(see its "Scope Clarification"). It is Archivist's only call to another service,
+and it degrades: Archivist's `EmbeddingClient` never throws, answers
+`unavailable` at once when NOUS isn't connected (no queueing), and after a
+failure stops asking for 30 s before one probe, so search falls back to
+trigram-only and NOUS is never flooded on reconnect.
 
 ### REST-Only Services
 ```
@@ -128,7 +137,8 @@ Shutter: REST-only authentication service
 ```
 ┌─────────────────────────────────────────────────┐
 │ Archivist (Knowledge Graph)                     │
-│ - No service dependencies                       │
+│ - Optional: NOUS for embeddings (#962), degrades│
+│   to trigram-only search without it             │
 │ - Direct Neo4j + PostgreSQL + Redis access      │
 │ - Provides: Data persistence, graph operations  │
 └─────────────────────────────────────────────────┘
@@ -157,8 +167,8 @@ Shutter: REST-only authentication service
 │ NOUS (AI/ML)                                    │
 │ - Graph access: via Portal ONLY (ADR-026, #988) │
 │ - No direct database access                     │
-│ - Planned: stateless utilities (embed) that     │
-│   other services call directly (#954)           │
+│ - Stateless utilities (embed, #962) that other  │
+│   services call directly                        │
 │ - Reads as the requesting user, not as itself   │
 │ - Provides: AI reasoning, semantic understanding│
 └─────────────────────────────────────────────────┘
@@ -211,7 +221,8 @@ Single Service Failures:
 - Portal down → External access lost, internal services continue
 - Clarity down → OSM operations fail, raw data access continues
 - Aperture down → Environment operations fail, affects NOUS context
-- NOUS down → AI features fail, manual operations continue
+- NOUS down → AI features fail, manual operations continue; search loses
+  meaning-matching and stays trigram-only (Archivist's embeddings, #962)
 - Prism down → Setup/health monitoring fails, services continue
 
 Cascade Failure Patterns:

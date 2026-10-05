@@ -28,7 +28,8 @@
     "test:parity": "ts-node scripts/test-fact-parity.ts",
     "search:eval": "ts-node search-eval/run.ts",
     "search:eval:verify": "ts-node search-eval/run.ts --verify",
-    "search:eval:fixtures": "ts-node search-eval/fixtures/benson.ts"
+    "search:eval:fixtures": "ts-node search-eval/fixtures/benson.ts",
+    "embed:probe": "ts-node scripts/embed-probe.ts"
   },
   "dependencies": {
     "@nestjs-modules/ioredis": "^2.0.2",
@@ -42,6 +43,7 @@
     "@nestjs/websockets": "^11.0.0",
     "@relica/constants": "*",
     "@relica/types": "*",
+    "@relica/websocket-clients": "*",
     "@relica/websocket-contracts": "*",
     "c3-linearization": "^0.3.0",
     "ioredis": "^5.3.2",

@@ -57,6 +57,20 @@ LOG_LEVEL = os.getenv('LOG_LEVEL', 'INFO')
 # path, or unset for no log at all. Only dev sets it.
 NOUS_SEARCH_LOG = os.getenv('NOUS_SEARCH_LOG', '')
 
+# Embeddings (#962): NOUS is the one place that decides how texts become
+# vectors; callers (Archivist) send texts and store whatever model id comes
+# back. Defaults are the #961 choice. Read with `or`: the droplets' pm2
+# ecosystem forwards an unset variable as '' and `os.getenv(X, default)` would
+# return that ''.
+EMBED_PROVIDER = os.getenv('EMBED_PROVIDER') or 'openai'
+EMBED_MODEL = os.getenv('EMBED_MODEL') or 'text-embedding-3-large'
+EMBED_DIMENSIONS = int(os.getenv('EMBED_DIMENSIONS') or '1536')
+# Per provider request. Kept well under the 30 s a caller's socket waits for an
+# answer, and the whole embed call is bounded by EMBED_DEADLINE_SECONDS.
+EMBED_TIMEOUT_SECONDS = float(os.getenv('EMBED_TIMEOUT_SECONDS') or '12')
+EMBED_MAX_RETRIES = int(os.getenv('EMBED_MAX_RETRIES') or '1')
+EMBED_DEADLINE_SECONDS = float(os.getenv('EMBED_DEADLINE_SECONDS') or '25')
+
 # The quintessential category roots now live in `agent/grounding.py`, where the
 # names are read back from the live graph rather than asserted here (#989).
 #

@@ -7,6 +7,9 @@ import {
   ChatResponseSchema,
   ChatErrorEventSchema,
   ChatProgressEventSchema,
+  EMBED_MAX_TEXTS_PER_REQUEST,
+  NOUSEmbedRequestSchema,
+  NOUSEmbedResponseSchema,
 } from "../nous";
 import { PortalSystemEvents } from "../portal/system-events";
 
@@ -244,5 +247,74 @@ describe("agent progress events", () => {
     expect(
       ChatProgressEventSchema.safeParse({ ...base, kind: "sidequest" }).success,
     ).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Embed (#962)
+// ---------------------------------------------------------------------------
+
+describe("embed contract", () => {
+  it("keeps the action name the Python server subscribes to", () => {
+    expect(NOUSActions.EMBED).toBe("nous.ai/embed");
+  });
+
+  it("defaults inputType to document", () => {
+    const parsed = NOUSEmbedRequestSchema.parse({ texts: ["car"] });
+    expect(parsed.inputType).toBe("document");
+  });
+
+  it("refuses an empty list, an empty text, and more than the cap", () => {
+    expect(NOUSEmbedRequestSchema.safeParse({ texts: [] }).success).toBe(false);
+    expect(
+      NOUSEmbedRequestSchema.safeParse({ texts: ["car", ""] }).success,
+    ).toBe(false);
+    const tooMany = Array.from(
+      { length: EMBED_MAX_TEXTS_PER_REQUEST + 1 },
+      (_, i) => `text ${i}`,
+    );
+    expect(NOUSEmbedRequestSchema.safeParse({ texts: tooMany }).success).toBe(
+      false,
+    );
+  });
+
+  it("refuses an unknown inputType", () => {
+    expect(
+      NOUSEmbedRequestSchema.safeParse({ texts: ["car"], inputType: "passage" })
+        .success,
+    ).toBe(false);
+  });
+
+  it("reads a success with vectors, the model id and truncated indices", () => {
+    const result = NOUSEmbedResponseSchema.safeParse({
+      ok: true,
+      vectors: [[0.6, 0.8]],
+      model: "openai/text-embedding-3-large@1536",
+      dimensions: 2,
+      truncated: [],
+    });
+    expect(result.success).toBe(true);
+  });
+
+  it("reads a failure as data with a code", () => {
+    const result = NOUSEmbedResponseSchema.safeParse({
+      ok: false,
+      code: "not_configured",
+      message: "OPENAI_API_KEY is not set",
+    });
+    expect(result.success).toBe(true);
+    expect(
+      NOUSEmbedResponseSchema.safeParse({
+        ok: false,
+        code: "timeout",
+        message: "x",
+      }).success,
+    ).toBe(false);
+  });
+
+  it("has no top-level `data` field, which the socket client would unwrap", () => {
+    for (const option of NOUSEmbedResponseSchema.options) {
+      expect(Object.keys(option.shape)).not.toContain("data");
+    }
   });
 });

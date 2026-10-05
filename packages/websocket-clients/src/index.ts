@@ -2,7 +2,10 @@ export { ArchivistSocketClient } from "./clients/ArchivistSocketClient";
 export { ClaritySocketClient } from "./clients/ClaritySocketClient";
 export { ApertureSocketClient } from "./clients/ApertureSocketClient";
 export { PrismSocketClient } from "./clients/PrismSocketClient";
-export { NOUSSocketClient } from "./clients/NOUSSocketClient";
+export {
+  NOUSSocketClient,
+  NOUSUnavailableError,
+} from "./clients/NOUSSocketClient";
 export { PortalSocketClient } from "./clients/PortalSocketClient";
 export {
   BaseWebSocketClient,

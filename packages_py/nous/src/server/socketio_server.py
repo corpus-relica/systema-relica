@@ -11,12 +11,25 @@ import socketio
 from typing import Dict, Any, Optional, Set
 import time
 
+from .. import config
+from ..services.embedder import EmbedError, build_embedder
+
 logger = logging.getLogger(__name__)
 
 # Modelling session proposals (#1170): websocket-contracts NOUSActions.
 # SESSION_SUGGEST and NOUSEvents.SESSION_SUGGESTIONS.
 SESSION_SUGGEST = "nous.session/suggest"
 SESSION_SUGGESTIONS = "nous.session/suggestions"
+
+# Texts → vectors (#962): websocket-contracts NOUSActions.EMBED and
+# EMBED_MAX_TEXTS_PER_REQUEST. Change both sides together.
+EMBED = "nous.ai/embed"
+EMBED_MAX_TEXTS_PER_REQUEST = 256
+EMBED_INPUT_TYPES = ("query", "document")
+
+# The largest message NOUS accepts. engineio's default is 1,000,000 bytes and a
+# frame over it CLOSES the socket; 256 texts to embed can pass that.
+MAX_HTTP_BUFFER_SIZE = 16 * 1024 * 1024
 
 
 class NOUSSocketIOServer:
@@ -25,7 +38,10 @@ class NOUSSocketIOServer:
     def __init__(self):
         # Create Socket.IO server
         self.sio = socketio.AsyncServer(
-            cors_allowed_origins="*", logger=logger, engineio_logger=logger
+            cors_allowed_origins="*",
+            logger=logger,
+            engineio_logger=logger,
+            max_http_buffer_size=MAX_HTTP_BUFFER_SIZE,
         )
 
         # Connected clients
@@ -37,6 +53,11 @@ class NOUSSocketIOServer:
         # Suggestion runs answered after their receipt (#1170). Held so the
         # event loop does not drop a running task it only weakly references.
         self._suggestion_tasks: Set[asyncio.Task] = set()
+
+        # Built on the first embed request, and again after a failed build
+        # (e.g. the key was missing), so a fixed config needs no restart logic.
+        self._embedder_factory = build_embedder
+        self._embedder = None
 
         # Register event handlers
         self.sio.on("connect", self.handle_connect)
@@ -50,6 +71,7 @@ class NOUSSocketIOServer:
         self.sio.on("generate-response", self.handle_generate_response_direct)
         self.sio.on("conjure-definition", self.handle_conjure_definition_direct)
         self.sio.on(SESSION_SUGGEST, self.handle_session_suggest_direct)
+        self.sio.on(EMBED, self.handle_embed_direct)
 
         # Register standard handlers for backwards compatibility
         # self.register_handler('ping', self.handle_ping)
@@ -381,6 +403,62 @@ class NOUSSocketIOServer:
         except Exception as e:
             logger.error(f"Error generating definition: {e}")
             raise
+
+    async def handle_embed_direct(self, sid: str, data):
+        """Texts → unit-length vectors (#962), answered in the ack.
+
+        Stateless: no graph read, no scope, no credential. A failure is
+        returned as data (`ok: false` with a code), never as `success: false`,
+        which the caller's socket client would turn into a bare message.
+        """
+        payload = data.get("payload") if isinstance(data, dict) else None
+        if not isinstance(payload, dict):
+            return self._embed_failure("invalid", "An embed request needs a payload")
+        texts = payload.get("texts")
+        input_type = payload.get("inputType") or "document"
+        if not isinstance(texts, list) or not texts:
+            return self._embed_failure("invalid", "An embed request needs at least one text")
+        if len(texts) > EMBED_MAX_TEXTS_PER_REQUEST:
+            return self._embed_failure(
+                "invalid",
+                f"{len(texts)} texts is more than the {EMBED_MAX_TEXTS_PER_REQUEST} one request may carry",
+            )
+        if input_type not in EMBED_INPUT_TYPES:
+            return self._embed_failure("invalid", f"unknown inputType {input_type!r}")
+
+        try:
+            if self._embedder is None:
+                self._embedder = self._embedder_factory()
+            embedder = self._embedder
+            vectors, truncated = await asyncio.wait_for(
+                embedder.embed(texts, input_type), timeout=config.EMBED_DEADLINE_SECONDS
+            )
+        except EmbedError as e:
+            if e.code != "invalid":
+                logger.warning(f"Embed failed ({e.code}): {e.message}")
+            return self._embed_failure(e.code, e.message)
+        except asyncio.TimeoutError:
+            logger.warning(f"Embed of {len(texts)} texts passed {config.EMBED_DEADLINE_SECONDS}s")
+            return self._embed_failure(
+                "provider_error", f"Embedding took longer than {config.EMBED_DEADLINE_SECONDS}s"
+            )
+        except Exception as e:
+            logger.error(f"Embed failed: {e}", exc_info=True)
+            return self._embed_failure("provider_error", f"{type(e).__name__}: {e}")
+
+        if truncated:
+            logger.info(f"Embed cut {len(truncated)} over-long text(s): {truncated}")
+        return {
+            "ok": True,
+            "vectors": vectors,
+            "model": embedder.model_id,
+            "dimensions": embedder.dimensions,
+            "truncated": truncated,
+        }
+
+    @staticmethod
+    def _embed_failure(code: str, message: str) -> Dict[str, Any]:
+        return {"ok": False, "code": code, "message": message}
 
     async def handle_session_suggest_direct(self, sid: str, data):
         """Proposals for a modelling session's current step (#1170).
