@@ -28,6 +28,9 @@ def wired(monkeypatch):
     main.turn_contexts.clear()
     main._agent = None
     monkeypatch.setattr(main, "grounding_resolver", GroundingResolver())
+    # The root .env.local names dev's real search log (#1204): a test turn's
+    # searches must never land in it.
+    monkeypatch.setattr(main, "NOUS_SEARCH_LOG", "")
 
     scope = MagicMock()
     scope.user_id = "7"
@@ -236,6 +239,13 @@ class TestASuccessfulTurn:
         assert {"search_text", "get_environment_facts"} <= bound
         # Both categories reach the agent in one turn (#995).
         assert {"load_entity", "select_entity"} <= bound
+
+
+    async def test_it_never_writes_the_dev_search_log(self, wired):
+        import main
+
+        await run_turn(main)
+        assert main.agent().search_log.enabled is False
 
 
 class TestRefusalsAndFailures:
