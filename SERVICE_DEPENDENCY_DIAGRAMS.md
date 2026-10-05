@@ -116,7 +116,9 @@ trigram-only and NOUS is never flooded on reconnect.
 Archivist stores what it embeds in `entity_embeddings` (#963): its backfill
 (`embeddings:backfill`, run by Prism after a seed) waits while NOUS is
 unavailable and gives up after 5 minutes, so a stopped NOUS delays
-embeddings but never blocks setup or writes.
+embeddings but never blocks setup or writes. After each write, Archivist
+re-embeds the things it re-worded a moment later, off the write's path
+(#964); with NOUS stopped those rows stay stale until the next backfill.
 
 ### REST-Only Services
 ```

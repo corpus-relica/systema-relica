@@ -8,6 +8,7 @@ import { ConceptService } from "../concept/concept.service";
 import { GraphModule } from "../graph/graph.module";
 import { UIDModule } from "../uid/uid.module";
 import { DeletionEventBus } from "../events/deletion-event-bus.service";
+import { ThingChangeBus } from "../events/thing-change-bus.service";
 
 /**
  * CoreModule manages circular dependencies between core services.
@@ -27,6 +28,7 @@ import { DeletionEventBus } from "../events/deletion-event-bus.service";
     SubmissionService,
     ConceptService,
     DeletionEventBus,
+    ThingChangeBus,
   ],
   exports: [
     CacheService,
@@ -37,6 +39,7 @@ import { DeletionEventBus } from "../events/deletion-event-bus.service";
     SubmissionService,
     ConceptService,
     DeletionEventBus,
+    ThingChangeBus,
   ],
 })
 export class CoreModule {}

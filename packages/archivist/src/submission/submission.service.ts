@@ -1,7 +1,8 @@
-import { Injectable, Logger } from "@nestjs/common";
+import { Injectable, Logger, Optional } from "@nestjs/common";
 import { CacheService, taxonomyLhUids } from "../cache/cache.service";
 import { UIDService } from "../uid/uid.service";
 import { GraphServicePg } from "../graph/graph.service.pg";
+import { ThingChangeBus } from "../events/thing-change-bus.service";
 
 /**
  * PostgreSQL implementation of SubmissionService (default)
@@ -15,6 +16,8 @@ export class SubmissionService {
     private readonly cacheService: CacheService,
     private readonly graphService: GraphServicePg,
     private readonly uidService: UIDService,
+    // Optional so specs that build the service without it keep working.
+    @Optional() private readonly thingChanges?: ThingChangeBus,
   ) {}
 
   /**
@@ -341,6 +344,7 @@ export class SubmissionService {
         this.logger.log(
           `✅ Successfully created collection: ${name} with UID ${result.fact.lh_object_uid}`,
         );
+        this.thingChanges?.thingChanged(result.fact.lh_object_uid);
 
         return {
           success: true,
@@ -423,6 +427,7 @@ export class SubmissionService {
            WHERE fact_uid = $3`,
           [uid, name, result.fact.fact_uid],
         );
+        this.thingChanges?.thingChanged(uid);
 
         return {
           success: true,

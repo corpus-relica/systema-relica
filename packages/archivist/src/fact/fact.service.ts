@@ -4,6 +4,7 @@ import { UIDService } from "../uid/uid.service";
 import { GraphServicePg } from "../graph/graph.service.pg";
 import { QueryService } from "../query/query.service";
 import { DeletionEventBus } from "../events/deletion-event-bus.service";
+import { ThingChangeBus } from "../events/thing-change-bus.service";
 import { ConceptService } from "../concept/concept.service";
 
 import {
@@ -144,9 +145,10 @@ export class FactService {
     private readonly uidService: UIDService,
     private readonly validationService: ValidationService,
     private readonly queryService: QueryService,
-    // Optional so specs that build the service without it keep working;
-    // FactModule's factory always provides it.
+    // Optional so specs that build the service without them keep working;
+    // FactModule's factory always provides both.
     @Optional() private readonly deletionEvents?: DeletionEventBus,
+    @Optional() private readonly thingChanges?: ThingChangeBus,
   ) {}
 
   isTempUIDP = (uid) => {
@@ -475,6 +477,7 @@ export class FactService {
     if (before) {
       await this.cacheService.reconcile(taxonomyChange(before, result[0]));
     }
+    this.thingChanges?.factChanged(before, result[0]);
     return this.normalizeFactResult(result[0]);
   }
 
@@ -936,6 +939,7 @@ export class FactService {
 
     const returnFact = result[0];
     await this.cacheService.reconcile(taxonomyLhUids([returnFact]));
+    this.thingChanges?.factsCreated([returnFact]);
 
     return returnFact;
   };
@@ -1095,6 +1099,7 @@ export class FactService {
       const returnFacts = result.rows;
 
       await this.cacheService.reconcile(taxonomyLhUids(returnFacts));
+      this.thingChanges?.factsCreated(returnFacts);
 
       // Return the facts in the expected format
       return { facts: returnFacts };
@@ -1791,6 +1796,7 @@ export class FactService {
 
     const newFact = result[0];
     await this.cacheService.reconcile(taxonomyLhUids([newFact]));
+    this.thingChanges?.factsCreated([newFact]);
 
     return this.normalizeFactResult(newFact);
   }

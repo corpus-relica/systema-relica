@@ -14,6 +14,7 @@ import { ConceptService } from "../concept/concept.service";
 import { UIDService } from "../uid/uid.service";
 import { QueryService } from "../query/query.service";
 import { DeletionEventBus } from "../events/deletion-event-bus.service";
+import { ThingChangeBus } from "../events/thing-change-bus.service";
 
 /**
  * FactModule - PostgreSQL implementation
@@ -36,6 +37,7 @@ import { DeletionEventBus } from "../events/deletion-event-bus.service";
         validationService: ValidationService,
         queryService: QueryService,
         deletionEvents: DeletionEventBus,
+        thingChanges: ThingChangeBus,
       ) => {
         console.log("🐘 FactModule: Using PostgreSQL implementation");
         return new FactService(
@@ -47,6 +49,7 @@ import { DeletionEventBus } from "../events/deletion-event-bus.service";
           validationService,
           queryService,
           deletionEvents,
+          thingChanges,
         );
       },
       inject: [
@@ -58,6 +61,7 @@ import { DeletionEventBus } from "../events/deletion-event-bus.service";
         ValidationService,
         QueryService,
         DeletionEventBus,
+        ThingChangeBus,
       ],
     },
 

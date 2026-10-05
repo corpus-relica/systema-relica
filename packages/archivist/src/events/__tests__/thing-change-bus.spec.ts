@@ -1,0 +1,80 @@
+import { ThingChangeBus } from "../thing-change-bus.service";
+import { runInScope } from "../../graph/transaction-scope";
+
+/** #964: the bus services announce committed fact creations and edits on. */
+describe("ThingChangeBus (#964)", () => {
+  let bus: ThingChangeBus;
+  const row = (lh = 1, rel = 1146, rh = 2) => ({
+    lh_object_uid: lh,
+    rel_type_uid: rel,
+    rh_object_uid: rh,
+  });
+
+  beforeEach(() => {
+    bus = new ThingChangeBus();
+  });
+
+  it("announces each kind of change", () => {
+    const listener = jest.fn();
+    bus.onChange(listener);
+
+    bus.factsCreated([row(1), row(2)]);
+    bus.factChanged(row(1), row(3));
+    bus.entityRenamed("7" as any);
+    bus.thingChanged(8);
+
+    expect(listener.mock.calls.map(([change]) => change)).toEqual([
+      { kind: "facts-created", rows: [row(1), row(2)] },
+      { kind: "fact-changed", before: row(1), after: row(3) },
+      { kind: "entity-renamed", uid: 7 },
+      { kind: "thing-changed", uid: 8 },
+    ]);
+  });
+
+  it("announces nothing when nothing was written", () => {
+    const listener = jest.fn();
+    bus.onChange(listener);
+
+    bus.factsCreated([]);
+    bus.factsCreated(undefined as any);
+    bus.factChanged(null, row());
+    bus.factChanged(row(), null);
+
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it("announces nothing inside a rolled-back scope (a dry run commits nothing)", async () => {
+    const listener = jest.fn();
+    bus.onChange(listener);
+
+    await runInScope({ query: jest.fn() } as any, async () => {
+      bus.factsCreated([row()]);
+      bus.factChanged(row(1), row(2));
+      bus.entityRenamed(7);
+      bus.thingChanged(8);
+    }).result;
+
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it("never throws when a listener does, and still reaches the others", () => {
+    const second = jest.fn();
+    bus.onChange(() => {
+      throw new Error("NOUS gone");
+    });
+    bus.onChange(second);
+
+    expect(() => bus.factsCreated([row()])).not.toThrow();
+    expect(second).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops announcing to a listener that unsubscribed", () => {
+    const listener = jest.fn();
+    const off = bus.onChange(listener);
+    off();
+
+    bus.thingChanged(1);
+
+    expect(listener).not.toHaveBeenCalled();
+  });
+});

@@ -11,15 +11,7 @@ import { EntityRetrievalService } from "../entity-retrieval/entity-retrieval.ser
 import {
   countEmbeddableThingsQuery,
   embeddableThingsQuery,
-  embedTextPartsQuery,
 } from "../graph/queries.pg";
-import {
-  NAME_FAMILY_UID,
-  NUMBER_KINDS,
-  TEMPORAL_KINDS,
-  coneOf,
-  conesOf,
-} from "../search/never-fuzzy";
 import {
   EmbedFailure,
   EmbedResult,
@@ -27,16 +19,21 @@ import {
   EmbeddingClient,
   isEmbedFailure,
 } from "./embedding-client.service";
-import { composeEmbedText, hashEmbedText } from "./embed-text";
+import {
+  EMBED_BATCH,
+  EMBEDDING_DIMENSIONS,
+  EmbedSources,
+  ThingText,
+  loadEmbedSources,
+  needsEmbedding,
+  readThingTexts,
+  storeEmbeddings,
+} from "./embed-sync";
 
-/** The `entity_embeddings.embedding` column's size (migration 008). */
-export const EMBEDDING_DIMENSIONS = 1536;
+export { EMBEDDING_DIMENSIONS } from "./embed-sync";
 
 /** Things read per step of the walk. */
 const PAGE_SIZE = 500;
-
-/** Texts per embed call: a failed call costs at most this many. */
-const EMBED_BATCH = 256;
 
 /** How long the job keeps retrying while NOUS is unavailable before giving up. */
 export const WAIT_BUDGET_MS = 5 * 60_000;
@@ -44,37 +41,23 @@ export const WAIT_BUDGET_MS = 5 * 60_000;
 /** Pause between retries while waiting (Archivist's own cooldown is 30 s). */
 export const RETRY_EVERY_MS = 5_000;
 
-const upsertEmbeddingsQuery = `
-  INSERT INTO entity_embeddings (uid, embedding, source_text_hash, model_id, updated_at)
-  SELECT t.uid, t.vector::vector, t.hash, $4, now()
-  FROM unnest($1::bigint[], $2::text[], $3::text[]) AS t(uid, vector, hash)
-  ON CONFLICT (uid) DO UPDATE SET
-    embedding = EXCLUDED.embedding,
-    source_text_hash = EXCLUDED.source_text_hash,
-    model_id = EXCLUDED.model_id,
-    updated_at = now()
-`;
-
-const existingRowsQuery = `
-  SELECT uid, source_text_hash, model_id FROM entity_embeddings
-  WHERE uid = ANY($1::bigint[])
-`;
-
+/**
+ * Rows of things the walk didn't keep, written before the job started ($2):
+ * a row the write-path refresh stored after the walk passed its thing is
+ * newer than the walk's list, so it stays.
+ */
 const pruneQuery = `
-  DELETE FROM entity_embeddings WHERE NOT (uid = ANY($1::bigint[]))
+  DELETE FROM entity_embeddings
+  WHERE NOT (uid = ANY($1::bigint[])) AND updated_at < $2::timestamptz
+  RETURNING uid
 `;
+
+/** The database's clock: rows' `updated_at` come from it, not from ours. */
+const databaseNowQuery = `SELECT now()::text AS now`;
 
 interface WalkFilter {
   uids: number[] | null;
   collectionUid: number | null;
-  temporal: number[];
-  numbers: number[];
-}
-
-interface Pending {
-  uid: number;
-  text: string;
-  hash: string;
 }
 
 /**
@@ -96,14 +79,15 @@ interface Pending {
  *   wrote stays, and a rerun skips it. A batch NOUS refuses as `invalid` is
  *   counted as failed and the job carries on.
  *
- * One job at a time. A write made while a job runs can be overwritten by the
- * job's older text; the next run (or #964's write-path refresh) fixes it.
+ * One job at a time. A row the write-path refresh (#964) rewrote while the
+ * job ran is never overwritten with the job's older text, nor pruned.
  */
 @Injectable()
 export class EmbeddingBackfillService {
   private readonly logger = new Logger(EmbeddingBackfillService.name);
   private state: EmbeddingBackfillStatus = EmbeddingBackfillService.idle();
   private job: Promise<void> = Promise.resolve();
+  private readonly waiting: EmbeddingBackfillPayload[] = [];
   private waitingSinceMs: number | null = null;
 
   /** Overridable in tests. */
@@ -157,10 +141,29 @@ export class EmbeddingBackfillService {
     return this.status();
   }
 
-  /** The status once the current job has finished. */
+  /**
+   * Runs this backfill once the current job (and those queued before it) has
+   * finished, or now if none runs. A scope already waiting isn't queued
+   * twice. For the write-path refresh (#964), which must not lose a job to a
+   * running one, as `start` would.
+   */
+  queue(payload: EmbeddingBackfillPayload): void {
+    if (!this.busy()) {
+      this.start(payload);
+      return;
+    }
+    const key = jobKey(payload);
+    if (this.waiting.some((queued) => jobKey(queued) === key)) return;
+    this.waiting.push(payload);
+  }
+
+  /** The status once the current job, and every queued one, has finished. */
   async finished(): Promise<EmbeddingBackfillStatus> {
-    await this.job;
-    return this.status();
+    for (;;) {
+      const job = this.job;
+      await job;
+      if (job === this.job) return this.status();
+    }
   }
 
   private busy(): boolean {
@@ -172,45 +175,38 @@ export class EmbeddingBackfillService {
     uids: number[] | null,
   ): Promise<void> {
     try {
+      const [{ now: startedInDatabase }] = await this.graphService.execQuery(
+        databaseNowQuery,
+        [],
+      );
       const model = await this.preflight();
       this.state.model = model;
 
-      const [temporal, numbers, nameRels, publicCollections] =
-        await Promise.all([
-          conesOf(this.cacheService, TEMPORAL_KINDS),
-          conesOf(this.cacheService, NUMBER_KINDS),
-          coneOf(this.cacheService, NAME_FAMILY_UID),
-          this.entityRetrieval.getPublicCollectionUids(),
-        ]);
+      const sources = await loadEmbedSources(
+        this.cacheService,
+        this.entityRetrieval,
+      );
       const filter: WalkFilter = {
         uids: uids && [...new Set(uids)],
         collectionUid: scope.collectionUid ?? null,
-        temporal,
-        numbers,
       };
 
       const [{ total }] = await this.graphService.execQuery(
         countEmbeddableThingsQuery,
-        [filter.uids, filter.collectionUid, temporal, numbers],
+        [filter.uids, filter.collectionUid, sources.temporal, sources.numbers],
       );
       this.state.total = total;
       if (filter.uids) this.state.excluded = filter.uids.length - total;
       this.state.phase = "embedding";
 
-      const kept = await this.walk(
-        filter,
-        nameRels,
-        publicCollections,
-        model,
-        scope.force,
-      );
+      const kept = await this.walk(filter, sources, model, scope.force);
 
       if (scope.kind === "all") {
         this.state.phase = "pruning";
-        const removed = await this.graphService.execQuery(
-          `${pruneQuery} RETURNING uid`,
-          [kept],
-        );
+        const removed = await this.graphService.execQuery(pruneQuery, [
+          kept,
+          startedInDatabase,
+        ]);
         this.state.pruned = removed.length;
       }
 
@@ -236,6 +232,8 @@ export class EmbeddingBackfillService {
       };
       this.logger.error(`Embeddings backfill failed: ${this.state.error}`);
     }
+    const next = this.waiting.shift();
+    if (next) this.start(next);
   }
 
   /** One small embed: NOUS is there, configured, and on the expected model. */
@@ -257,8 +255,7 @@ export class EmbeddingBackfillService {
    */
   private async walk(
     filter: WalkFilter,
-    nameRels: number[],
-    publicCollections: number[],
+    sources: EmbedSources,
     model: string,
     force: boolean,
   ): Promise<number[]> {
@@ -270,46 +267,25 @@ export class EmbeddingBackfillService {
         PAGE_SIZE,
         filter.uids,
         filter.collectionUid,
-        filter.temporal,
-        filter.numbers,
+        sources.temporal,
+        sources.numbers,
       ]);
       if (page.length === 0) break;
       const uids = page.map((row) => Number(row.uid));
       after = uids[uids.length - 1];
 
-      const [parts, existing] = await Promise.all([
-        this.graphService.execQuery(embedTextPartsQuery, [
-          uids,
-          publicCollections,
-          nameRels,
-        ]),
-        this.graphService.execQuery(existingRowsQuery, [uids]),
-      ]);
-      const rowOf = new Map(existing.map((row) => [Number(row.uid), row]));
-
-      const pending: Pending[] = [];
-      for (const row of parts) {
-        const uid = Number(row.uid);
-        const text = composeEmbedText(row);
-        if (!text) {
-          this.state.excluded++;
-          continue;
-        }
-        kept.push(uid);
-        const hash = hashEmbedText(text);
-        const current = rowOf.get(uid);
-        if (
-          !force &&
-          current?.source_text_hash === hash &&
-          current?.model_id === model
-        ) {
-          this.state.skipped++;
-          continue;
-        }
-        pending.push({ uid, text, hash });
+      const { texts, withoutText } = await readThingTexts(
+        this.graphService,
+        uids,
+        sources,
+      );
+      this.state.excluded += withoutText.length;
+      const pending: ThingText[] = [];
+      for (const thing of texts) {
+        kept.push(thing.uid);
+        if (needsEmbedding(thing, model, force)) pending.push(thing);
+        else this.state.skipped++;
       }
-      // A thing with no readable defining fact gives no parts row.
-      this.state.excluded += uids.length - parts.length;
 
       for (let i = 0; i < pending.length; i += EMBED_BATCH) {
         await this.embedBatch(pending.slice(i, i + EMBED_BATCH), model);
@@ -324,7 +300,7 @@ export class EmbeddingBackfillService {
     return kept;
   }
 
-  private async embedBatch(batch: Pending[], model: string): Promise<void> {
+  private async embedBatch(batch: ThingText[], model: string): Promise<void> {
     const answer = await this.embedWaiting(batch.map((p) => p.text));
     if (isEmbedFailure(answer)) {
       if (answer.reason === "invalid") {
@@ -341,13 +317,16 @@ export class EmbeddingBackfillService {
         `NOUS switched model during the backfill (${model} → ${answer.model}); run it again`,
       );
     }
-    await this.graphService.execQuery(upsertEmbeddingsQuery, [
-      batch.map((p) => p.uid),
-      answer.vectors.map((v) => JSON.stringify(v)),
-      batch.map((p) => p.hash),
+    const written = await storeEmbeddings(
+      this.graphService,
+      batch,
+      answer.vectors,
       model,
-    ]);
-    this.state.embedded += batch.length;
+      { ifUnchanged: true },
+    );
+    // A row rewritten meanwhile (by the write-path refresh) holds newer text.
+    this.state.embedded += written.length;
+    this.state.skipped += batch.length - written.length;
     this.state.truncated += answer.truncated.length;
   }
 
@@ -403,6 +382,15 @@ function scopeOf(payload: EmbeddingBackfillPayload): EmbeddingBackfillScope {
     return { kind: "collection", collectionUid: payload.collectionUid, force };
   }
   return { kind: "all", force };
+}
+
+/** Two payloads with the same key run the same job. */
+function jobKey(payload: EmbeddingBackfillPayload): string {
+  return JSON.stringify({
+    uids: payload.uids && [...new Set(payload.uids)].sort((a, b) => a - b),
+    collectionUid: payload.collectionUid ?? null,
+    force: payload.force ?? false,
+  });
 }
 
 function failureMessage(answer: EmbedFailure): string {

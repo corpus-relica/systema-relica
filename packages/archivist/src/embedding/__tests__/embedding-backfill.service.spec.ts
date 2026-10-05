@@ -33,15 +33,30 @@ const unit = (dims = EMBEDDING_DIMENSIONS) => [
   ...Array.from({ length: dims - 1 }, () => 0),
 ];
 
-/** A database holding the things and the embedding rows, as the queries see them. */
+type Row = { hash: string; model: string; vector: string; updated: number };
+
+/**
+ * A database holding the things and the embedding rows, as the queries see
+ * them. Its clock ticks once per write; `now()` reads it.
+ */
 class FakeGraph {
-  rows = new Map<number, { hash: string; model: string; vector: string }>();
+  rows = new Map<number, Row>();
   upserts = 0;
   pruneArgs: number[][] = [];
+  clock = 0;
+  /** Runs just before each guarded store: another writer's chance to interleave. */
+  beforeStore?: () => void;
 
   constructor(public things: Map<number, Parts>) {}
 
+  write(uid: number, row: Omit<Row, "updated">) {
+    this.rows.set(uid, { ...row, updated: ++this.clock });
+  }
+
   async execQuery(sql: string, params: any[]): Promise<any[]> {
+    if (sql.includes("SELECT now()")) {
+      return [{ now: String(++this.clock) }];
+    }
     if (sql === countEmbeddableThingsQuery) {
       return [{ total: this.filtered(params[0]).length }];
     }
@@ -67,17 +82,26 @@ class FakeGraph {
         }));
     }
     if (sql.includes("INSERT INTO entity_embeddings")) {
-      const [uids, vectors, hashes, model] = params;
-      uids.forEach((uid: number, i: number) =>
-        this.rows.set(uid, { hash: hashes[i], model, vector: vectors[i] }),
-      );
+      const [uids, vectors, hashes, model, expected] = params;
+      const guarded = sql.includes("expected");
+      if (guarded) this.beforeStore?.();
+      const written: number[] = [];
+      uids.forEach((uid: number, i: number) => {
+        const stored = this.rows.get(uid)?.hash ?? null;
+        if (guarded && stored !== expected[i]) return;
+        this.write(uid, { hash: hashes[i], model, vector: vectors[i] });
+        written.push(uid);
+      });
       this.upserts++;
-      return [];
+      return written.map((uid) => ({ uid }));
     }
     if (sql.includes("DELETE FROM entity_embeddings")) {
-      this.pruneArgs.push(params[0]);
-      const keep = new Set(params[0]);
-      const removed = [...this.rows.keys()].filter((uid) => !keep.has(uid));
+      const [kept, before] = params;
+      this.pruneArgs.push(kept);
+      const keep = new Set(kept);
+      const removed = [...this.rows.entries()]
+        .filter(([uid, row]) => !keep.has(uid) && row.updated < Number(before))
+        .map(([uid]) => uid);
       removed.forEach((uid) => this.rows.delete(uid));
       return removed.map((uid) => ({ uid }));
     }
@@ -163,7 +187,7 @@ describe("EmbeddingBackfillService (#963)", () => {
     });
     expect(client.calls[0]).toEqual(["preflight"]);
     expect(client.calls[1]).toEqual(["car: is a vehicle", "teal: is a colour"]);
-    expect(graph.rows.get(1)).toEqual({
+    expect(graph.rows.get(1)).toMatchObject({
       hash: hashEmbedText("car: is a vehicle"),
       model: MODEL,
       vector: JSON.stringify(unit()),
@@ -327,6 +351,37 @@ describe("EmbeddingBackfillService (#963)", () => {
     expect([...graph.rows.keys()].sort()).toEqual([1000, 1001]);
   });
 
+  it("never overwrites a row the write-path refresh rewrote meanwhile", async () => {
+    const things = corpus(2);
+    const { graph, service } = setup(things);
+    graph.beforeStore = () => {
+      graph.write(1001, { hash: "newer", model: MODEL, vector: "[]" });
+      graph.beforeStore = undefined;
+    };
+
+    service.start();
+    const status = await service.finished();
+
+    expect(status).toMatchObject({ embedded: 1, skipped: 1 });
+    expect(graph.rows.get(1001)?.hash).toBe("newer");
+  });
+
+  it("keeps a row stored after the job started, though the walk didn't list it", async () => {
+    const things = corpus(2);
+    const { graph, service } = setup(things);
+    graph.beforeStore = () => {
+      // a thing made while the job runs, after the walk passed its UID
+      graph.write(500, { hash: "fresh", model: MODEL, vector: "[]" });
+      graph.beforeStore = undefined;
+    };
+
+    service.start();
+    const status = await service.finished();
+
+    expect(status.pruned).toBe(0);
+    expect(graph.rows.has(500)).toBe(true);
+  });
+
   it("leaves a thing with no name out, and prunes its old row", async () => {
     const things = corpus(2);
     const { graph, service } = setup(things);
@@ -366,6 +421,28 @@ describe("EmbeddingBackfillService (#963)", () => {
     expect(second.scope).toEqual({ kind: "all", force: false });
     await service.finished();
     expect(client.calls.filter((c) => c[0] === "preflight")).toHaveLength(1);
+  });
+
+  it("runs a queued backfill after the running one, and a scope only once", async () => {
+    const { client, service } = setup(corpus(3));
+    service.start();
+    service.queue({ uids: [1001] });
+    service.queue({ uids: [1001] });
+    service.queue({ uids: [1002] });
+
+    const status = await service.finished();
+
+    expect(client.calls.filter((c) => c[0] === "preflight")).toHaveLength(3);
+    expect(status.scope).toEqual({ kind: "uids", uidCount: 1, force: false });
+  });
+
+  it("starts a queued backfill at once when none runs", async () => {
+    const { service } = setup(corpus(2));
+
+    service.queue({ uids: [1000] });
+
+    expect(service.status().status).toBe("running");
+    expect((await service.finished()).embedded).toBe(1);
   });
 
   it("composes texts the way the builder does", () => {

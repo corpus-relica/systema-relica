@@ -87,13 +87,22 @@
     - it removes keys nothing implies.
     - Entities with no C3 lineage are reported and get no key.
     - It takes about 24 s on dev-sized data. Not for routine repair; writes made during a run can be overwritten.
-- **Entity embeddings** (#963): `entity_embeddings` (migration 008) holds one embedding per thing, `vector(1536)` with an HNSW cosine index, plus the model id and a hash of the text it was made from. Search reads it in #965; write paths keep it fresh in #964.
+- **Entity embeddings** (#963): `entity_embeddings` (migration 008) holds one embedding per thing, `vector(1536)` with an HNSW cosine index, plus the model id and a hash of the text it was made from. Search reads it in #965; writes keep it fresh (#964, below).
   - Text (`src/embedding/embed-text.ts` `composeEmbedText`): `name (other names): full definition`, or `name (other names): is a <parents>` without one; up to 8 names from the 1980 family (a symbol and its full name both count); 2000-char cap; sha256 per text. The parts come from `embedTextPartsQuery`, which reads **public and global facts only**, so a private synonym on a library kind never shapes a vector other users search; a thing with no public or global defining fact reads the collections its defining facts are in.
   - Which things: the lh of every 1146/1225/1726 fact, minus what `search:hybrid` never fuzzy-matches (`src/search/never-fuzzy.ts`, shared): date UIDs, individuals of temporal kinds, values of number kinds. About 26,700 on dev.
   - `EmbeddingBackfillService` (`src/embedding/embedding-backfill.service.ts`, module `EmbeddingBackfillModule`) runs as a job: `embeddings:backfill-start` (scope: whole corpus, `collectionUid`, or `uids`; `force`), polled through `embeddings:backfill-status`. CLI: `yarn workspace @relica/archivist embeddings:backfill [--collection <uid> | --uids a,b] [--force]` / `embeddings:status`. Prism setup runs it after the taxonomy caches and never fails on it.
     - A preflight embed checks NOUS, its key (`not_configured` fails the job at once) and the 1536 dimensions.
     - It walks things in UID order (500 per page) and embeds, 256 per call, only rows whose text hash or model changed; a new model re-embeds everything. A full run that reaches the end removes rows of things that are gone.
     - NOUS unavailable (the first call after Archivist boots, or the client's 30 s cooldown): status `waiting`, the same batch retried every 5 s, `error` after 5 minutes; what was written stays. A batch NOUS refuses as `invalid` counts as failed and the run carries on.
+    - It writes a row only if the row still holds the hash it read with the text, and a full run prunes only rows written before it started, so it never undoes the refresh below. `queue()` runs a backfill after the current one (the refresh's collection backfills); `start()` reports a running job instead.
+  - Write-path refresh (#964): `EmbeddingRefreshService` (`src/embedding/embedding-refresh.service.ts`) keeps rows in step with writes, off the write's path.
+    - Write paths announce committed changes on `ThingChangeBus` (`src/events/thing-change-bus.service.ts`: creations, edits, renames, collection updates), next to their taxonomy `reconcile`; deletions come from `DeletionEventBus`. Both are silent in a rolled-back scope (dry runs). A new write path that changes names, definitions or defining facts must announce on one of them, or its things stay stale until a backfill. The `reconcile` calls are the right places but not the right filter: they see only 1146/1726, and a synonym, a classification or a definition edit changes a text too.
+    - Which things a change re-words: `src/embedding/affected-things.ts` (a defining fact's, symbol's or self-naming fact's left side; an edit's before and after when a column the text reads changed, a collection move included; a deleted entity and what it defined). A rename adds the things the entity defines, whose text may say "is a <its name>".
+    - Changes are collected for 1.5 s (at most 10 s), then each thing is re-read with the backfill's builder (`src/embedding/embed-sync.ts`, shared) and compared with its stored hash: only changed texts reach NOUS, a burst costs a few calls, and a thing no longer embeddable loses its row. At most 5,000 things wait; beyond that they're left to the next backfill.
+    - NOUS unavailable, unconfigured or refusing: logged, rows left stale until the next backfill; no retries.
+    - A collection joining or leaving "public fact collections" (a 1227 fact) changes what its things' texts read: the refresh queues that collection's backfill.
+    - `EMBEDDINGS_REFRESH=off` turns it off.
+    - Not covered: the Prism seed and direct SQL (the post-seed backfill and `embeddings:backfill` cover them).
     - One job at a time; a write made during a run can be overwritten by the run's older text.
 - **Deletion events** (#1050): every committed deletion of facts is announced on `DeletionEventBus` (`src/events/`), which `ArchivistGateway` broadcasts to every connected service. Aperture uses them to evict the facts from user environments.
   - The services announce, not the WS handlers, so every caller is covered (methods, unrelate, collection teardown, admin tools):
@@ -154,6 +163,7 @@
   - `REDIS_URL`: Redis connection string
   - `REDIS_PASSWORD`: Redis password
   - `NOUS_HOST` / `NOUS_PORT`: where NOUS is, for embeddings (default localhost:3006)
+  - `EMBEDDINGS_REFRESH`: `off` stops re-embedding things after writes (#964); on by default
 - **Database Requirements**: PostgreSQL 13+, Redis 6+
 - **Service Dependencies**: All databases must be running; Portal for auth validation
 - **Docker Configuration**: Uses multi-stage build with health checks

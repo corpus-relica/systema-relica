@@ -9,6 +9,7 @@ import { CacheService, taxonomyLhUids } from "../cache/cache.service";
 import { GraphServicePg } from "../graph/graph.service.pg";
 import { FactService } from "../fact/fact.service";
 import { DeletionEventBus } from "../events/deletion-event-bus.service";
+import { ThingChangeBus } from "../events/thing-change-bus.service";
 import { classifyDeleteAccess, DeleteDeniedError } from "../fact/delete-access";
 import { METHOD_KIND_UID } from "../method-runtime/method-definition.constants";
 
@@ -28,9 +29,10 @@ export class EntityRetrievalService {
     private readonly cacheService: CacheService,
     private readonly graphService: GraphServicePg,
     private readonly factService: FactService,
-    // Optional so specs that build the service without it keep working;
-    // CoreModule always provides it.
+    // Optional so specs that build the service without them keep working;
+    // CoreModule always provides both.
     @Optional() private readonly deletionEvents?: DeletionEventBus,
+    @Optional() private readonly thingChanges?: ThingChangeBus,
   ) {}
 
   /**
@@ -219,6 +221,7 @@ export class EntityRetrievalService {
 
       // Commit the transaction
       await client.query("COMMIT");
+      this.thingChanges?.thingChanged(collectionUid);
 
       this.logger.log(
         `Successfully updated collection ${collectionUid}: ${updatedFactCount} facts updated`,
@@ -349,6 +352,7 @@ export class EntityRetrievalService {
       }
 
       await client.query("COMMIT");
+      this.thingChanges?.entityRenamed(entityUid);
 
       this.logger.log(
         `Renamed entity ${entityUid}: ${updatedRowCount} fact slots updated`,

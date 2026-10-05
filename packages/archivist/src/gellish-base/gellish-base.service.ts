@@ -14,8 +14,15 @@ import {
   STATE_UID,
 } from "../bootstrapping";
 
-import { Injectable, Logger, Inject, forwardRef } from "@nestjs/common";
+import {
+  Injectable,
+  Logger,
+  Inject,
+  Optional,
+  forwardRef,
+} from "@nestjs/common";
 import { GraphServicePg } from "../graph/graph.service.pg";
+import { ThingChangeBus } from "../events/thing-change-bus.service";
 import {
   CacheService,
   TAXONOMY_REL_TYPES,
@@ -33,6 +40,8 @@ export class GellishBaseService {
     private readonly graphService: GraphServicePg,
     @Inject(forwardRef(() => CacheService))
     private readonly cacheService: CacheService,
+    // Optional so specs that build the service without it keep working.
+    @Optional() private readonly thingChanges?: ThingChangeBus,
   ) {}
 
   ////////////////////////////////////////////////////////////////////////////////
@@ -1232,6 +1241,7 @@ export class GellishBaseService {
       await this.cacheService.reconcile(
         taxonomyChange(existingFact, result[0]),
       );
+      this.thingChanges?.factChanged(existingFact, result[0]);
     }
     return result[0];
   };
